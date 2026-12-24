@@ -45,10 +45,11 @@ export const NATIVE_GOAL_ROW_IDS = Object.freeze(['goal-round-driver', 'ui-goal'
  * the top-level rows it inserts, and the ids of its other entries (the guard, policy and Preview
  * Notice rows) in patch order. Their values are other areas' rows (wire, child-plugins, status).
  * Sidebar Project sessions (2026-12-20) adds core's own last-message-time projection row
- * (fishball-core-session-activity, its value checked in ../session-activity.test.mjs).
+ * (fishball-core-session-activity, its value checked in ../session-activity.test.mjs). Installing plugins
+ * from the chat (DESIGN §43) adds the preset of its hidden search Session (preset-fishball-plugin-finder).
  */
 export const CORE_OWN = Object.freeze({
-  inserted: Object.freeze(['preset-fishball', 'preset-fishball-task', 'preset-fishball-project', 'preset-fishball-check', 'fishball-core-guards', 'fishball-core', 'fishball-core-session', 'fishball-core-session-activity', 'fishball-ui', 'fishball-page', 'fishball-recommend-plugins']),
+  inserted: Object.freeze(['preset-fishball', 'preset-fishball-task', 'preset-fishball-project', 'preset-fishball-check', 'preset-fishball-plugin-finder', 'fishball-core-guards', 'fishball-core', 'fishball-core-session', 'fishball-core-session-activity', 'fishball-ui', 'fishball-page', 'fishball-recommend-plugins']),
   entries: Object.freeze([
     // F05 inherits the shipped scheduler; the global schedule UI stays guarded below.
     'open-in-app', 'terminal-controller', 'dsh-instance',

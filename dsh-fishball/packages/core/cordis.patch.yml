@@ -237,6 +237,19 @@
             disabled: !!js process.platform !== 'win32'
             config: *task-shell
           - *compaction
+    # The search for a plugin the owner described (src/plugins/find-session.js): a Session of its own with four tools, which read npm and
+    # hand in one name. Its root is an allowlist (src/tool-registry.js FINDER_ALLOWED); it has no file, no command and cannot install.
+    - id: preset-fishball-plugin-finder
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fishball-plugin-finder
+        name: Fishball Plugin Finder
+        description: Finds a DSH plugin for Fishball.
+        order: 930
+        plugins:
+          - id: tool-registry-native
+            name: fishball-core/plugin-tool-registry
+          - *compaction
     # Core's one-time bundle self-reorder (src/guards/).
     - id: fishball-core-guards
       name: ./src/guards/row.js

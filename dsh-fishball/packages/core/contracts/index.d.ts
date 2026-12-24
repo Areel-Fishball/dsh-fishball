@@ -778,7 +778,7 @@ export interface ProjectCardBinding {
 export type WakeClass = 'ordinary' | 'immediate' | 'context'
 /** `WAKE_ORIGIN`: derived by core from the trusted source, never named by a caller. */
 export type WakeOrigin = 'connector' | 'board' | 'pending-request' | 'schedule' | 'heartbeat' | 'owner' | 'channel'
-  | 'plugin' | 'card-answer' | 'deck-close'
+  | 'plugin' | 'card-answer' | 'deck-close' | 'plugin-install'
 /** `TURN_OUTCOME`: only `completed` is a completed turn (Stop, teardown and other ends are not). */
 export type TurnOutcome = 'completed' | 'stopped' | 'teardown' | 'interrupted'
 /** `WAKE_REFUSAL`: the `code` of an `enqueueWake` rejection. */

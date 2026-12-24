@@ -21,7 +21,7 @@ import { BUDGET, CONNECT_INPUT, GENERATED, HTTP, IDENTITY, MCP, MODEL, OP, PERSO
 import { personaText } from './persona.mjs'
 
 const SYS = Object.freeze({ timeout: 900000 })
-const isCoreTool = (name) => [TOOLS.ask, TOOLS.withdraw, TOOLS.message, ...TOOLS.ownSchedules].includes(name) || TOOLS.privateSkill.test(name)
+const isCoreTool = (name) => [TOOLS.ask, TOOLS.withdraw, TOOLS.message, ...TOOLS.ownSchedules, ...TOOLS.plugins].includes(name) || TOOLS.privateSkill.test(name)
 const set = (path, value) => ({ op: OP.set, path: [...path], value })
 const unset = (path) => ({ op: OP.unset, path: [...path] })
 /** Core's own settings namespace through DSH's settings service (the base world ops). */
@@ -272,6 +272,7 @@ export function registerManagerCases() {
     assert.ok(tools.includes(TOOLS.ask), 'the manager should offer its own nonblocking question tool')
     assert.ok(tools.includes(TOOLS.message), 'the manager should offer its own message tool')
     for (const name of TOOLS.ownSchedules) assert.ok(tools.includes(name), 'the manager should offer its own schedule tool ' + name)
+    for (const name of TOOLS.plugins) assert.ok(tools.includes(name), 'the manager should offer its own plugin tool ' + name)
     assert.deepEqual(tools.filter((t) => !isCoreTool(t)).sort(), [...TOOLS.base, ...TOOLS.nativeAsk, ...TOOLS.member].sort())
   })
   test(name('MGR-SET-EP-03', 'the persona names session_message and approval_answer and none of the V2 names'), async () => {

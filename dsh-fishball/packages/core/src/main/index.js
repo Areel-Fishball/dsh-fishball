@@ -49,6 +49,7 @@ import path from 'node:path'
 import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { SEAM_BRAND, SEAM_PAGE_STREAM, SEAM_TARGETS, UI_SEAM } from 'fishball-shared/ui-seam'
+import { profileLanguage } from 'fishball-shared/profile-language'
 import { decodeWakeSource, WAKE_ORIGIN, WAKE_REFUSAL, WAKE_SOURCE } from 'fishball-shared/wake-source'
 import { ASK_FRAME, QUESTION_CARD, QUESTION_IMAGE } from '../asks/constants.js'
 import { createApprovalRequests } from '../asks/approval-requests.js'
@@ -76,7 +77,7 @@ import { isLegacyScheduleOccurrence } from '../manager/legacy-schedule.js'
 import { isPluginNoticeFrom } from '../manager/notice-source.js'
 import { registerMessageTools } from '../manager/message-user.js'
 import { createManagerService } from '../manager/service.js'
-import { createManagerSession } from '../manager/session.js'
+import { createManagerSession, fishballDirectoryOf } from '../manager/session.js'
 import { applyProjectPersona, applyTaskPersona } from '../manager/persona.js'
 import { installDirectReplies } from '../manager/direct-reply.js'
 import { createCommitGate } from '../manager/commit-gate.js'
@@ -92,6 +93,13 @@ import { createModelFollowers } from '../manager/task-model.js'
 import { defaultModelOf, selectionOf } from '../model/selection.js'
 import { TASK_SESSIONS, createTaskSessionsMember } from '../manager/task-sessions-member.js'
 import { createChecks } from '../manager/check-session.js'
+import { createPluginFinder } from '../plugins/find-session.js'
+import { createPluginInstalls } from '../plugins/installs.js'
+import { createFolderPacker } from '../plugins/pack.js'
+import { createPluginRegistry } from '../plugins/registry.js'
+import { openPluginRequest } from '../plugins/store.js'
+import { pluginTools } from '../plugins/tools.js'
+import { PLUGINS } from '../plugins/constants.js'
 import { checkToolsOf, registerCheckToolRoutes } from '../settings/check-tools.js'
 import { PENDING_REQUESTS, RequestScope, TaskRequestScope, watchPendingRequests } from '../manager/pending-requests.js'
 import { attachPrivateSkills } from '../manager/skills.js'
@@ -213,8 +221,9 @@ export async function apply(ctx, config) {
   // 1. tables, and the generated id (identity.js)
   let targets, questions
   const own = ownedHandles(ctx, () => Promise.all([targets?.close(), questions?.close()]))
-  const [{ table: records }, { table: ledger }, { table: questionTable }, targetTables, generated, scheduleOwners, startStore] = await Promise.all([
+  const [{ table: records }, { table: ledger }, { table: questionTable }, targetTables, generated, scheduleOwners, startStore, pluginRequest] = await Promise.all([
     own(openRecords), own(openLedger), own(openQuestionCards), own(openTargets), own(openGeneratedId), own(openScheduleOwners), own((opened, storage) => openStarts(opened, storage, (id) => logger.warn(MAIN.text.failed, MAIN.text.startRecord, id))),
+    own(openPluginRequest),
   ])
   const clientId = idInForce(() => setting('id'), generated.id, logger)
 
@@ -1045,6 +1054,29 @@ export async function apply(ctx, config) {
   ctx.effect(() => () => notices.close())
   const waiting = createWaitingRows(notices)
   ctx.effect(() => waiting.onChange(questions.providerChanged))
+  // Plugins from the chat (DESIGN §43): main asks, the owner's card decides, and DSH's own plugin manager installs.
+  const pluginManager = () => ctx.get(PLUGINS.service)
+  const pluginDirectory = () => path.join(fishballDirectoryOf(ctx), PLUGINS.packed.directory)
+  const pluginInstalls = createPluginInstalls({
+    store: pluginRequest, plugins: pluginManager, enqueue: queue.enqueue, language: profileLanguage(ctx), warn: warn(MAIN.text.plugins),
+    packer: createFolderPacker({ directory: pluginDirectory, packageManager: () => ctx.get(PLUGINS.profile)?.packageManager }),
+    find: createPluginFinder(ctx, {
+      model: () => session.currentModel(), follow: taskModels.follow, directory: () => path.join(pluginDirectory(), PLUGINS.finder.directory),
+      installed: () => pluginInstalls.installed(),
+      registry: createPluginRegistry({
+        async registries() {
+          const { registry, resolved, fallbackRegistries } = await pluginManager().registries()
+          return [...new Set([registry ?? resolved ?? PLUGINS.npm.fallback, ...fallbackRegistries])]
+        },
+      }),
+    }),
+  })
+  ctx.effect(() => () => pluginInstalls.close())
+  ctx.effect(() => waiting.register(PLUGINS.waiting, pluginInstalls.provider))
+  driver.registerSource({ origin: WAKE_ORIGIN.pluginInstall, isCurrent: () => true, settle() {} })
+  ctx.effect(() => service.coreSetup.registerSetup(PLUGINS.setupId, (agentCtx) => { for (const tool of pluginTools(pluginInstalls)) agentCtx.tools.register(tool) }))
+  // What a restart cut off is read from DSH's own list, so it waits for its plugin manager.
+  ctx.inject([PLUGINS.service], () => { void pluginInstalls.recover().catch(warn(MAIN.text.plugins)) })
   /**
    * W03: a connector record queued on `taskId`'s lane. A record queued on main's lane before owners were decided (an
    * upgrade) must not stay pending there too: its unhanded main item is withdrawn, a no-op for every other record.

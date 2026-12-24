@@ -9,6 +9,7 @@
 - **Coordinates many DSHs from one place.** Link each DSH by its MCP endpoint; Fishball sees their sessions side by side, named after each DSH.
 - **Asks you only when it must.** Managed sessions' permission requests, questions and plan reviews come to Fishball first. What it cannot settle within your words reaches you as question cards above the composer of Fishball's chat.
 - **Keeps a Task Board.** Work and watching tasks in Projects, each Project's own Project session (Project sessions are read-only for files and talk to the owner in Fishball's conversation style), with the sessions attached to them; each new work task gets its own session, which leads the work (`taskSessions`, on by default). Each check of a watch runs in a new session that is closed again and shown in no sidebar (`src/manager/check-session.js`); it can read files, run commands and reach the web, but change no file and ask for no permission.
+- **Installs plugins for you.** Name an npm package, a folder with a plugin you made, or what you need; it installs only after you agree on a card (DESIGN §43).
 - **Remembers how you like it.** A persona, private Skills and creator-only own schedules.
 - **Stays outside your files.** It reaches a managed DSH only through that DSH's public MCP endpoint (`dsh-agent-connector`), never through its files.
 
@@ -90,6 +91,9 @@ row; in a standalone DSH you install it yourself, last (see the [Fishball instal
   uses DSH's `compaction-basic` with automatic compaction on and DSH's `/compact` command (2026-12-09);
   fishball-heartbeat's `compactNow` on cooling (DESIGN §30) runs beside them (heartbeat attaches only to
   main's setup).
+- `preset-fishball-plugin-finder`: the hidden Session that looks for a plugin on npm (`src/plugins/find-session.js`). Its
+  root, `fishball-core/plugin-tool-registry`, allows only its four tools; main has `plugin_install` and `plugin_remove`,
+  which only ask the owner (DESIGN §43).
 - Guard rows: the session-creating service rows (`schedule`, `open-in-app`, `terminal-controller`),
   `dsh-instance` (no nested hosted Fishball), `ui-cua` with `enabled: false` (no computer use, which DSH
   0.3.0-rc.4 turns on by default), every DSH-shipped agent preset (switched off, never
@@ -342,7 +346,7 @@ they bind to `fishballInstance` themselves, and none of them imports core.
 
 | path | what |
 |---|---|
-| `package.json`, `cordis.patch.yml` | the manifest (exports `./client`, `./link`, `./contracts`, `./main`, `./tool-registry`, `./task-tool-registry`, `./project-tool-registry`, `./session-route`; depends on and bundles the three amenities) and the bundle patch: guard rows, `preset-fishball`, `preset-fishball-task`, `preset-fishball-project`, core's and fishball-ui's rows, the amenities' rows |
+| `package.json`, `cordis.patch.yml` | the manifest (exports `./client`, `./link`, `./contracts`, `./main`, `./tool-registry`, `./task-tool-registry`, `./project-tool-registry`, `./plugin-tool-registry`, `./session-route`; depends on and bundles the three amenities) and the bundle patch: guard rows, `preset-fishball`, `preset-fishball-task`, `preset-fishball-project`, `preset-fishball-plugin-finder`, core's and fishball-ui's rows, the amenities' rows |
 | `client.js`, `client.settings.js` | core's own settings page (browser half; the chunk holds the page) |
 | `contracts/` | K3/K3a declarations (`*.d.ts`, not shipped) and `constants.js`, their runtime values and core's copy of the connector's MCP surface ([README](<contracts/README.md>)) |
 | `src/main/` | the main row: composes every module, its settings `Config`, the generated identity, service followers; task/Project session factories and ledgers, main and Project setup wiring (Default-pinned board tools, persona, direct replies, cards, message_user), wake lanes, asks/viewer mapping |
@@ -354,11 +358,12 @@ they bind to `fishballInstance` themselves, and none of them imports core.
 | `src/asks/` | the ask cards: `ask_user` per role scope, issuer rounds/decks, viewer-scope filtering (main all / Project subtree / task none), answer routing to issuer lanes, silent task-card answer copies pinned to owning Project log, high-risk proof (Project cards rejected), card store and `/api/fishball/asks/*` |
 | `src/bridge/` | the façade that offers a target's tools to the model (names, gates, `attachment_read` as an image) |
 | `src/manager/` | the manager/project/task session roles and setup ledgers, handoff/brief gates (`task-handoff`, `project-handoff`, `project-session`, `project-brief-gate`), guard message and Project sessions member, persona registration, private Skills, creator-only own schedules, `message_user`, pending-request reminders, direct replies |
+| `src/plugins/` | plugins installed and removed from the chat: main's two tools, the request and its states, the owner's cards, the npm search and its hidden Session, packed folders (DESIGN §43) |
 | `src/status/` | the status snapshot, the per-target strip line, the set check, the once-per-start notices |
 | `src/guards/` | the guard row: what the patch intends, the check, the standalone self-reorder |
 | `src/page/stream.js` | the Fishball page's one SSE connection and its topic registry |
 | `src/session/route.js` | `/api/fishball/session` (manager ensure/read and read-only per-session direct-reply boundary lookup `?sessionId=`) |
-| `src/tool-registry.js`, `task-tool-registry.js`, `project-tool-registry.js` | Fishball's three role roots: main denials + local effects, task denials, and Project denials (task denials + native ask + local effects) |
+| `src/tool-registry.js`, `task-tool-registry.js`, `project-tool-registry.js`, `plugin-tool-registry.js` | Fishball's role roots: main denials + local effects, task denials, Project denials (task denials + native ask + local effects), and the plugin search's allowlist |
 | `src/schedule/` | creator-only `own_schedule_*` tools and owner store |
 | `src/settings/` | the settings page's Node half (names) |
 | `src/persona.js`, `src/tool-output.js` | Fishball's persona text; how core's tools render a JSON result |

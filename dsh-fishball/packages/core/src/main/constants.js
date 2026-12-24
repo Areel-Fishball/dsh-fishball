@@ -123,6 +123,7 @@ export const MAIN = Object.freeze({
     taskTurnEnd: 'publishing a task turn end',
     taskResume: 'resuming a task session',
     startStore: 'recording a work-session start',
+    plugins: 'installing or removing a plugin',
     startRecord: 'reading a stored work-session start (skipped)',
     projectTurnEnd: 'publishing a project turn end',
     projectResume: 'resuming a project session for an answer',
