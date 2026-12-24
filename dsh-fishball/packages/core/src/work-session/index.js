@@ -6,10 +6,11 @@
  *   the target's name, no-store. Nothing of it is kept, logged or given to a session: no tool reads it (the connector
  *   offers it as a resource only), so what the owner opens never enters a model's context. The
  *   connector decides access and has masked every text before it sent it.
- * - A read of the newest page or of changes follows the session for `leaseMs`: the link listens for
- *   the connector's `resources/updated`, and each one moves the session's count in the page stream's
- *   topic. A page still open renews by reading; a closed one lets the lease run out, so an unwatched
- *   Fishball holds no stream. The link's own state moves the count too, so a page learns at once that
+ * - A read of the newest page or of changes follows the session for its reader (one open page): the link
+ *   listens for the connector's `resources/updated`, and each one moves the session's count in the page
+ *   stream's topic. A reader follows one session, so the connector's few streams per Fishball go to what is
+ *   on screen: reading another session or leaving ends it at once, and `leaseMs` without a read ends it for
+ *   a page that could not say so. Readers of the same session share its stream. The link's own state moves the count too, so a page learns at once that
  *   its target went away or came back.
  */
 import { SEAM_PAGE_STREAM, SEAM_WORK_SESSION } from 'fishball-shared/ui-seam'
@@ -31,46 +32,59 @@ const uriOf = (sessionId, search = '') => MCP.record.uri.replace('{sessionId}', 
 /**
  * @param {object} ctx core's main row context (`connection.fetch`, `logger`)
  * @param {{targets: {linkOf: Function, service: {list: Function}}, page: {register: Function}, timers?: {setTimeout: Function, clearTimeout: Function}}} ports
- * @returns {() => Promise<void>} withdraws the route and the topic and ends every lease
+ * @returns {() => Promise<void>} withdraws the route and the topic and ends every follow
  */
 export function registerWorkSessions(ctx, { targets, page, timers = globalThis }) {
   const logger = ctx.logger?.(WORK_SESSION.logger)
   const listeners = new Set()
-  /** `SEAM_WORK_SESSION.keyOf` → `{count, link, watch, offStatus, timer}` */
-  const leases = new Map()
+  /** `SEAM_WORK_SESSION.keyOf` → `{count, readers, watch, offStatus}`, while it has a reader */
+  const followed = new Map()
+  /** reader → `{key, timer}`: the one session it follows */
+  const readers = new Map()
+  // One count for all: a session followed again must not come back to a number its page already saw.
+  let moves = 0
 
-  function end(key) {
-    const lease = leases.get(key)
-    leases.delete(key)
-    timers.clearTimeout(lease.timer)
-    lease.offStatus()
-    lease.watch.dispose()
+  function leave(reader) {
+    const seat = readers.get(reader)
+    if (seat === undefined) return
+    readers.delete(reader)
+    timers.clearTimeout(seat.timer)
+    const session = followed.get(seat.key)
+    session.readers.delete(reader)
+    if (session.readers.size > 0) return
+    followed.delete(seat.key)
+    session.offStatus()
+    session.watch.dispose()
   }
 
-  function follow(key, link, sessionId) {
-    let lease = leases.get(key)
-    if (lease === undefined) {
-      const moved = () => { lease.count += 1; emitIsolated(listeners) }
-      lease = { count: 0 }
-      leases.set(key, lease)
-      lease.offStatus = link.onStatus(moved)
-      lease.watch = link.watchResource(uriOf(sessionId), moved)
-    } else {
-      timers.clearTimeout(lease.timer)
-      lease.watch.renew()
-    }
-    lease.timer = timers.setTimeout(() => end(key), SEAM_WORK_SESSION.leaseMs)
-    lease.timer?.unref?.()
+  function follow(reader, key, link, sessionId) {
+    if (readers.get(reader)?.key !== key) leave(reader)
+    let session = followed.get(key)
+    if (session === undefined) {
+      const moved = () => { session.count = moves += 1; emitIsolated(listeners) }
+      session = { count: moves, readers: new Set() }
+      followed.set(key, session)
+      session.offStatus = link.onStatus(moved)
+      session.watch = link.watchResource(uriOf(sessionId), moved)
+    } else session.watch.renew()
+    session.readers.add(reader)
+    timers.clearTimeout(readers.get(reader)?.timer)
+    const timer = timers.setTimeout(() => leave(reader), SEAM_WORK_SESSION.leaseMs)
+    timer?.unref?.()
+    readers.set(reader, { key, timer })
   }
 
   async function read(params) {
     const [targetId, endpointEpoch, sessionId] = [QUERY.targetId, QUERY.endpointEpoch, QUERY.sessionId].map((name) => params.get(name) ?? '')
     if (targetId === '' || endpointEpoch === '' || sessionId === '') return refused(MCP.refusal.invalidArguments)
+    const reader = params.get(QUERY.reader) ?? ''
+    const follows = !params.has(QUERY.before) && !params.has(QUERY.entry)
+    if (follows && reader === '') return refused(MCP.refusal.invalidArguments)
     const link = targets.linkOf({ targetId, endpointEpoch })
     if (link === undefined) return refused(REFUSAL.unknownTarget)
     const parts = new URLSearchParams(WORK_SESSION.parts.filter((name) => params.has(name)).map((name) => [name, params.get(name)]))
     // Followed before the read, so nothing that changes during it is missed.
-    if (!parts.has(QUERY.before) && !parts.has(QUERY.entry)) follow(SEAM_WORK_SESSION.keyOf(endpointEpoch, sessionId), link, sessionId)
+    if (follows) follow(reader, SEAM_WORK_SESSION.keyOf(endpointEpoch, sessionId), link, sessionId)
     try {
       const page = await link.readResource(uriOf(sessionId, parts.toString()))
       return page?.ok === true ? { ...page, target: targets.service.list().targets.find((target) => target.targetId === targetId)?.name ?? '' } : page
@@ -83,19 +97,24 @@ export function registerWorkSessions(ctx, { targets, page, timers = globalThis }
   }
 
   const offTopic = page.register(SEAM_PAGE_STREAM.topic.workSession, {
-    frame: () => Object.fromEntries([...leases].map(([key, { count }]) => [key, count])),
+    frame: () => Object.fromEntries([...followed].map(([key, { count }]) => [key, count])),
     onChange: (fn) => subscribe(listeners, fn),
   })
   const withdraw = new RouteRegistrationHelper(ctx.connection.fetch).install([{
-    path: SEAM_WORK_SESSION.route, methods: [HTTP.get],
+    path: SEAM_WORK_SESSION.route, methods: [HTTP.get, HTTP.post],
     fetch: async (request) => {
-      const answer = await read(new URL(request.url).searchParams)
+      const { searchParams } = new URL(request.url)
+      if (request.method === HTTP.post) {
+        leave(searchParams.get(QUERY.reader))
+        return jsonResponse(WORK_SESSION_HTTP.ok, { ok: true })
+      }
+      const answer = await read(searchParams)
       return jsonResponse(statusOf(answer), answer)
     },
   }])
   return async () => {
     offTopic()
-    for (const key of [...leases.keys()]) end(key)
+    for (const reader of [...readers.keys()]) leave(reader)
     await withdraw()
   }
 }

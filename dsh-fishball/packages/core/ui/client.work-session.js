@@ -33,7 +33,8 @@ window.__ModuleLoader__.load({
       panel: 'fishball-work-session',
       client: 'fishballWorkSession',
       route: 'api/fishball/work-session',
-      query: Object.freeze({ targetId: 'targetId', endpointEpoch: 'endpointEpoch', sessionId: 'sessionId', before: 'before', after: 'after', entry: 'entry' }),
+      query: Object.freeze({ targetId: 'targetId', endpointEpoch: 'endpointEpoch', sessionId: 'sessionId', before: 'before', after: 'after', entry: 'entry', reader: 'reader' }),
+      readerWords: 2,
       keyOf: (endpointEpoch, sessionId) => `${endpointEpoch}/${sessionId}`,
       renewMs: 25_000,
       type: Object.freeze({ turn: 'turn', message: 'message', reasoning: 'reasoning', tool: 'tool', plan: 'plan', approval: 'approval', question: 'question', note: 'note' }),
@@ -242,13 +243,15 @@ window.__ModuleLoader__.load({
       let reading
       let known = new Map()
       let floor
+      /** This page to core, which follows one session for it. getRandomValues also works on an HTTP LAN origin. */
+      const id = globalThis.crypto.getRandomValues(new Uint32Array(WORK.readerWords)).join('-')
       const listeners = new Set()
       const publish = (changes) => { state = Object.freeze({ ...state, ...changes }); for (const listener of [...listeners]) listener() }
 
       async function ask(target, part = {}) {
         const url = new URL(WORK.route, document.baseURI)
         const { targetId, endpointEpoch, sessionId } = target
-        for (const [name, value] of Object.entries({ targetId, endpointEpoch, sessionId, ...part })) url.searchParams.set(WORK.query[name], value)
+        for (const [name, value] of Object.entries({ targetId, endpointEpoch, sessionId, reader: id, ...part })) url.searchParams.set(WORK.query[name], value)
         let answer
         try { answer = await (await fetch(url, { credentials: 'same-origin', cache: 'no-store' })).json() } catch { answer = undefined }
         // Closed, or another session opened, while this was on its way.
@@ -285,6 +288,14 @@ window.__ModuleLoader__.load({
           if (reading === run) reading = undefined
         })()
       }
+      /** Tells core that nothing is read here now; without it the session stays followed for a minute. */
+      function leave() {
+        if (state.target === null) return
+        const url = new URL(WORK.route, document.baseURI)
+        url.searchParams.set(WORK.query.reader, id)
+        void fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {})
+      }
+
       return Object.freeze({
         get: () => state,
         subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
@@ -296,7 +307,8 @@ window.__ModuleLoader__.load({
           publish({ target: Object.freeze({ ...target }), title: target.title ?? '' })
           refresh()
         },
-        close() { if (state.target !== null) publish(CLOSED) },
+        close() { leave(); if (state.target !== null) publish(CLOSED) },
+        leave,
         refresh,
         /** `arriving` is called right before the older entries are shown. */
         async older(arriving) {
@@ -388,6 +400,13 @@ window.__ModuleLoader__.load({
         // Any other panel or conversation the owner goes to closes the reader, and with it its reads.
         ctx.effect(() => ctx.layout.panelInfo.subscribe(() => { if (ctx.layout.panelInfo.getSnapshot().activePanelId !== WORK.panel) close() }), WORK.name + ': leaving')
         ctx.effect(() => close, WORK.name + ': stop')
+        // The tab closes or is put away; one that comes back reads again.
+        ctx.effect(() => {
+          const shown = (event) => { if (event.persisted) session.refresh() }
+          addEventListener('pagehide', session.leave)
+          addEventListener('pageshow', shown)
+          return () => { removeEventListener('pagehide', session.leave); removeEventListener('pageshow', shown) }
+        }, WORK.name + ': tab')
         ctx.provide(WORK.client, Object.freeze({
           open(target) {
             session.open(target)

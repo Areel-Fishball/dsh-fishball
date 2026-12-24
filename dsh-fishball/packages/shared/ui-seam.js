@@ -232,7 +232,9 @@ export const SEAM_PAGE_STREAM = Object.freeze({
  *   `before` an older page, `after` what changed, `entry` one entry uncut (the connector's `RECORD.query`);
  *   none of them is the newest page. The answer is the connector's `RecordPage`; a refusal is
  *   `{ok: false, code}`: a connector code, `disconnected`, or one of `refusal`;
- * - a `newest` or `after` read also keeps the session followed for `leaseMs`: the topic
+ * - a `newest` or `after` read names its page as `reader` (any id of its own) and keeps the session followed
+ *   for it, for `leaseMs`. A reader follows one session: reading the next one ends the last, and a POST with
+ *   `reader` alone ends it when the page leaves. While a reader follows, the topic
  *   `SEAM_PAGE_STREAM.topic.workSession` then carries `{[key]: <count>}`, a new count each time
  *   something changed, and never a word of the session. The page renews within `renewMs`;
  * - `client`: the browser service, `{open({targetId, endpointEpoch, sessionId, title, task?})}`, with `task` =
@@ -240,7 +242,7 @@ export const SEAM_PAGE_STREAM = Object.freeze({
  */
 export const SEAM_WORK_SESSION = Object.freeze({
   route: '/api/fishball/work-session',
-  query: Object.freeze({ targetId: 'targetId', endpointEpoch: 'endpointEpoch', sessionId: 'sessionId', before: 'before', after: 'after', entry: 'entry' }),
+  query: Object.freeze({ targetId: 'targetId', endpointEpoch: 'endpointEpoch', sessionId: 'sessionId', before: 'before', after: 'after', entry: 'entry', reader: 'reader' }),
   refusal: Object.freeze({ unknownTarget: 'unknown-target', unsupported: 'record-unsupported', failed: 'record-failed' }),
   keyOf: (endpointEpoch, sessionId) => `${endpointEpoch}/${sessionId}`,
   leaseMs: 60_000,
