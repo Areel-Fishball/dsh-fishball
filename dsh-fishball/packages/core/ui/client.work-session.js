@@ -160,10 +160,10 @@ window.__ModuleLoader__.load({
     const Part = ({ label, text, labels }) => (text ? h(React.Fragment, null, h('span', { className: C.who }, label), h(Code, { text, labels })) : null)
 
     /** What one call did, by DSH's own block for its kind; any other shows its input and output as they are. */
-    function ToolDetail({ entry, t, labels }) {
+    function ToolDetail({ entry, live, t, labels }) {
       const { kind, output = '' } = entry
       if (kind === WORK.kind.command) {
-        const running = entry.status === WORK.status.running
+        const running = live && entry.status === WORK.status.running
         // A command that failed before it ran has no exit code; DSH's block then says so.
         const ended = running ? {} : { output, exitCode: entry.exitCode ?? null, ...(entry.signal === undefined ? {} : { signal: entry.signal }) }
         return h(TerminalBlock, { command: entry.title || entry.input, cwd: entry.cwd, running, labels, ...ended })
@@ -182,7 +182,7 @@ window.__ModuleLoader__.load({
     const Steps = ({ steps }) => h('ul', { className: C.steps }, steps.map((step, index) => h('li', { key: index, className: C.step }, h(StateDot, { state: WORK.stepDot[step.status] ?? WORK.stepIdle }), step.text)))
 
     /** A folded entry: its icon, word, one line of what it is about, its detail, and a tag that shows while folded too. */
-    function foldOf(entry, t, labels) {
+    function foldOf(entry, live, t, labels) {
       if (entry.type === T.reasoning) return { icon: IconThinkOutlineRegular, title: t.think, summary: firstLine(entry.text), detail: () => h(Lines, null, entry.text) }
       if (entry.role === WORK.role.context) return { icon: IconCodeOutlineRegular, title: t.context, summary: firstLine(entry.text), detail: () => h(Lines, null, entry.text) }
       if (entry.type === T.note) return { icon: IconCodeOutlineRegular, title: entry.code === WORK.compacted ? t.compacted : entry.code, summary: firstLine(entry.text), detail: () => h(Lines, null, entry.text) }
@@ -197,7 +197,7 @@ window.__ModuleLoader__.load({
       const agent = entry.kind === WORK.kind.agent
       return {
         icon: KIND_ICON[entry.kind] ?? IconCodeOutlineRegular, title: agent ? t.kindAgent : KIND_ICON[entry.kind] ? t[entry.kind] : entry.name, code: !agent, summary: firstLine(entry.title || entry.input || ''),
-        tag: failure !== null ? { tone: 'danger', text: failure } : agent ? { tone: 'neutral', text: t.agentHidden } : undefined, detail: () => h(ToolDetail, { entry, t, labels }),
+        tag: failure !== null ? { tone: 'danger', text: failure } : agent ? { tone: 'neutral', text: t.agentHidden } : undefined, detail: () => h(ToolDetail, { entry, live, t, labels }),
       }
     }
 
@@ -217,7 +217,7 @@ window.__ModuleLoader__.load({
         const word = entry.outcome === WORK.completed ? t.completed : entry.outcome === WORK.status.failed ? t.turnFailed : t.ended
         return h(React.Fragment, null, h('div', { className: C.end }, word), entry.reason === undefined ? null : h(Lines, null, entry.reason))
       }
-      const { icon, title, summary, code, tag, detail } = foldOf(entry, t, labels)
+      const { icon, title, summary, code, tag, detail } = foldOf(entry, live, t, labels)
       const open = own.n >= all.n ? own.open : all.open
       const running = live && entry.status === WORK.status.running
       return h(DisclosureRow, {
@@ -232,12 +232,16 @@ window.__ModuleLoader__.load({
      * The open session and what was read of it: `{target, entries, title, state, name, older, refusal}`.
      * One read at a time: a change told meanwhile asks for one more after it, so the last read is never
      * older than the last change. An answer for a session no longer open is dropped.
+     * `known` is all that was read; `entries` shows it from `floor`, the oldest place read without a gap.
+     * A call from further back that ends now is known before what lies between, so it waits for its page.
      */
     function reader() {
       const CLOSED = Object.freeze({ target: null, entries: Object.freeze([]), title: '', state: null, name: '', older: false, refusal: null })
       let state = CLOSED
       let next
       let reading
+      let known = new Map()
+      let floor
       const listeners = new Set()
       const publish = (changes) => { state = Object.freeze({ ...state, ...changes }); for (const listener of [...listeners]) listener() }
 
@@ -252,11 +256,13 @@ window.__ModuleLoader__.load({
         return answer?.ok === true ? answer : { ok: false, code: answer?.code ?? WORK.refusal.failed }
       }
       function take(entries) {
-        const known = new Map(state.entries.map((entry) => [entry.id, entry]))
         // A page read earlier but answered later must not undo a newer state of an entry.
         for (const entry of entries) if (!(known.get(entry.id)?.seq > entry.seq)) known.set(entry.id, Object.freeze(entry))
-        return Object.freeze([...known.values()].sort((a, b) => a.pos - b.pos))
+        return Object.freeze([...known.values()].filter((entry) => entry.pos >= floor).sort((a, b) => a.pos - b.pos))
       }
+
+      /** Moves the floor to the start of a page read backwards; with nothing older there is none. */
+      const lower = ({ entries, more }) => { floor = more ? entries[0].pos : -Infinity }
 
       function refresh() {
         const { target } = state
@@ -272,6 +278,7 @@ window.__ModuleLoader__.load({
             if (answer === undefined) break
             if (!answer.ok) { publish({ refusal: answer.code }); continue }
             next = answer.next
+            if (first) lower(answer)
             publish({ entries: take(answer.entries), title: answer.title, state: answer.state, name: answer.target, refusal: null, ...(first ? { older: answer.more } : {}) })
             if (!first && answer.more) run.again = true
           }
@@ -283,15 +290,22 @@ window.__ModuleLoader__.load({
         subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
         open(target) {
           next = undefined
+          known = new Map()
+          floor = undefined
           state = CLOSED
           publish({ target: Object.freeze({ ...target }), title: target.title ?? '' })
           refresh()
         },
         close() { if (state.target !== null) publish(CLOSED) },
         refresh,
-        async older() {
-          const answer = await ask(state.target, { before: state.entries[0].pos })
-          if (answer?.ok) publish({ entries: take(answer.entries), older: answer.more })
+        /** `arriving` is called right before the older entries are shown. */
+        async older(arriving) {
+          const answer = await ask(state.target, { before: floor })
+          if (answer?.ok) {
+            lower(answer)
+            arriving()
+            publish({ entries: take(answer.entries), older: answer.more })
+          }
           else if (answer !== undefined) publish({ refusal: answer.code })
         },
         /** Replaces one cut entry by the whole one, as far as the connector sends it. */
@@ -322,7 +336,7 @@ window.__ModuleLoader__.load({
         const rows = React.useMemo(() => rowsOf(entries), [entries])
         const [all, setAll] = React.useState({ open: false, n: 0 })
         const body = React.useRef(null)
-        // Whether the reader follows the end, and, while earlier entries load, the height they push down.
+        // Whether the reader follows the end, and the height just before earlier entries came in above.
         const [atEnd, setAtEnd] = React.useState(true)
         const heightBefore = React.useRef(null)
         const key = target === null ? null : WORK.keyOf(target.endpointEpoch, target.sessionId)
@@ -342,7 +356,7 @@ window.__ModuleLoader__.load({
         if (target === null) return null
         const live = state === 'running' || state === 'waiting'
         const notice = noticeOf(refusal, entries.length === 0, t)
-        const showOlder = () => { heightBefore.current = body.current.scrollHeight; void session.older() }
+        const showOlder = () => void session.older(() => { heightBefore.current = body.current?.scrollHeight ?? null })
         return h('section', { className: C.root, 'aria-label': title, [WORK.hook.root]: target.sessionId },
           h('header', { className: C.head },
             h(Tooltip, { label: t.back, side: 'bottom', portal: true }, h(Button, { type: 'button', size: 'sm', variant: 'ghost', className: kit.css.iconButton, 'aria-label': t.back, onClick: () => ctx.layout.selectPanel(null) }, h(IconChevronLeftOutlineRegular, { size: WORK.backIcon }))),

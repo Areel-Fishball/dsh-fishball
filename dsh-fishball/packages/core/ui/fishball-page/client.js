@@ -3466,13 +3466,13 @@ window.__ModuleLoader__.load({
      * One session's facts, read as DSH's own session rows read them (dsh-client-ui-workspace): running from
      * the status table, else the session list, and never while DSH's own request waits (owner, 2026-12-23); `attention` what asks for the owner in DSH's own terms (waiting,
      * or an unread reply, red when its run failed), which a folded parent counts; `active` (README "折叠"):
-     * running, any attention, a message within TREE.activeWindowMs, or on screen now. `lights` are the row's
+     * running, any attention, a message within TREE.activeWindowMs, or on screen now, also behind a panel (`kept`). `lights` are the row's
      * own true facts in TREE.light's order, the first one drawn: the failure is core's projection, which stays
      * after the reply is read, and `asked` (askedSessions) adds Fishball's cards to DSH's own requests. Neither
      * moves `attention` or `active`: folds and a folded parent's count stay DSH's, and childLights repeats these beside it. `null` session: the
      * empty facts of a row without one.
      */
-    function sessionFacts(sessionId, { list, statuses, asked, now, shown }) {
+    function sessionFacts(sessionId, { list, statuses, asked, now, shown, kept }) {
       if (sessionId === null) return NO_FACTS
       const status = statuses?.get?.(sessionId)
       const pending = TREE.waitingKinds.includes(status?.pendingInteraction?.kind)
@@ -3484,7 +3484,7 @@ window.__ModuleLoader__.load({
       const at = activityOf(list, sessionId)
       const current = sessionId === shown
       return Object.freeze({ at, unread, running, attention, lights: TREE.light.order.filter(light => on[light]), current,
-        active: running || attention !== null || current || (at !== null && now - at < TREE.activeWindowMs) })
+        active: running || attention !== null || sessionId === kept || (at !== null && now - at < TREE.activeWindowMs) })
     }
     const NO_FACTS = Object.freeze({ at: null, unread: false, running: false, attention: null, lights: Object.freeze([]), current: false, active: false })
     /** The signal of a session's one drawn light, or undefined without one. */
@@ -4486,7 +4486,9 @@ window.__ModuleLoader__.load({
           const root = React.useRef(null)
           const [archived, setArchived] = React.useState(false)
           useLanguageSwap(root)
-          const shown = view === PAGE.view.main ? managerId : view === PAGE.view.project ? projectTarget?.sessionId ?? null : null
+          const sessionOf = kind => kind === PAGE.view.main ? managerId : kind === PAGE.view.project ? projectTarget?.sessionId ?? null : null
+          const shown = sessionOf(view)
+          const kept = sessionOf(conversation)
           const forest = projectForest(projects)
           // The main row's own session: while the page's lookup of it fails or finds none (a page left open over a
           // DSH restart), its lights are still true, so the one core named last (asksReader) stands in.
@@ -4494,7 +4496,7 @@ window.__ModuleLoader__.load({
           const mainId = filled(managerId) ? managerId : cardsMain
           const withSession = recordsOf(forest).filter(record => sessionStateOf(record) !== null)
           const openable = withSession.filter(record => sessionStateOf(record) === SIDEBAR.status.active)
-          const read = { list, statuses, asked: askedSessions(asks?.cards ?? [], cardsMain, projects === null ? null : openable), now, shown }
+          const read = { list, statuses, asked: askedSessions(asks?.cards ?? [], cardsMain, projects === null ? null : openable), now, shown, kept }
           const tree = projectTree(forest, read)
           const top = tree.children(TREE.home)
           const dated = [mainId, ...withSession.map(record => record.projectSessionId)].filter(filled)
@@ -4516,7 +4518,8 @@ window.__ModuleLoader__.load({
           // rail is drawn is still revealed when the tree comes back. Like the lapse above, only once the
           // Projects are known: before that no session maps to a Project, and recording that null would
           // make a remount's first Projects list look like a newly shown Project and reopen a manual fold.
-          const current = view === PAGE.view.project ? shown : null
+          // The conversation behind a panel still counts: coming back to it shows no new Project.
+          const current = conversation === PAGE.view.project ? kept : null
           const shownProject = current === null ? null : recordsOf(tree).find(record => record.projectSessionId === current)?.id ?? null
           const projectsKnown = projects !== null
           React.useEffect(() => {
