@@ -102,7 +102,8 @@ fs.writeFileSync(overlay, JSON.stringify([
   ...JSON.parse(process.env[WORLD.env.overlay] ?? '[]'),
 ], null, 2))
 
-const { ctx, shutdown } = await runProfile({ environment: loadLayeredEnv(CHILD.layeredEnv), profile: WORLD.profile, patchFiles: [overlay], args: [...CHILD.bootArgs] })
+const packageManager = process.env[WORLD.env.packageManager]
+const { ctx, shutdown } = await runProfile({ ...(packageManager ? { packageManager: JSON.parse(packageManager) } : {}), environment: loadLayeredEnv(CHILD.layeredEnv), profile: WORLD.profile, patchFiles: [overlay], args: [...CHILD.bootArgs] })
 const appReady = { at: null }
 ctx.get('appReady')?.onReady(() => { appReady.at = Date.now() })
 

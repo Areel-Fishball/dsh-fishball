@@ -42,7 +42,7 @@ export const WORLD = Object.freeze({
   profile: 'fbtest', workDir: 'work', overlay: 'fbtest-world.overlay.yml',
   /** The fragment every test-homes root keeps (the runner's layout); a home outside it is refused. */
   homesMarker: HOMES.marker,
-  env: Object.freeze({ packages: 'FBTEST_WORLD_PACKAGES', extension: 'FBTEST_WORLD_EXTENSION', overlay: 'FBTEST_WORLD_OVERLAY', homes: HOMES.env }),
+  env: Object.freeze({ packages: 'FBTEST_WORLD_PACKAGES', extension: 'FBTEST_WORLD_EXTENSION', overlay: 'FBTEST_WORLD_OVERLAY', packageManager: 'FBTEST_WORLD_PACKAGE_MANAGER', homes: HOMES.env }),
   message: Object.freeze({ ready: 'ready', reply: 'reply', call: 'call' }),
   shutdownOp: 'shutdown', waitReadyOp: 'waitReady',
   urlLine: /dsh web: (http\S+)/,
@@ -74,7 +74,7 @@ const normalisePackages = (packages) => packages.map((p) => {
   return { name: entry.name ?? readManifest(dir).name, dir, selected: entry.selected ?? true }
 })
 
-function childEnv(home, { packages, extension, overlay, env }) {
+function childEnv(home, { packages, extension, overlay, env, packageManager }) {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([k]) => WORLD.inherited.includes(k) || k.startsWith(WORLD.inheritedPrefix)))
   return {
     PATH: WORLD.defaultPath, npm_config_userconfig: WORLD.noUserConfig, FBTEST_CHROME: path.join(TEST_HOMES, WORLD.missingChrome),
@@ -87,19 +87,21 @@ function childEnv(home, { packages, extension, overlay, env }) {
     [WORLD.env.packages]: JSON.stringify(normalisePackages(packages)),
     [WORLD.env.overlay]: JSON.stringify(overlay),
     ...(extension ? { [WORLD.env.extension]: extension } : {}),
+    ...(packageManager ? { [WORLD.env.packageManager]: JSON.stringify(packageManager) } : {}),
   }
 }
 
 /**
  * Start one DSH process on `home` and wait until its web listener is up and `waitReady` holds.
  * @param {string} home - a home from newHome (the child refuses any other).
- * @param {{packages?: Array<string | {dir: string, name?: string, selected?: boolean}>, env?: object, extension?: string, overlay?: object[]}} [options]
+ * @param {{packages?: Array<string | {dir: string, name?: string, selected?: boolean}>, env?: object, extension?: string, overlay?: object[], packageManager?: {command: string, args: string[], env: object}}} [options]
  *   `env` more child variables (fake-llm's FAKE_LLM_ENV switches, a package's own); `overlay` more patch
- *   entries after the world's own (e.g. `{id: 'hmr', disabled: true}`).
+ *   entries after the world's own (e.g. `{id: 'hmr', disabled: true}`); `packageManager` the pnpm the launcher hands DSH,
+ *   as a desktop shell with its own copy does (omitted: DSH uses the `pnpm` on PATH).
  */
-export async function bootWorld(home, { packages = [], env = {}, extension, overlay = [] } = {}) {
+export async function bootWorld(home, { packages = [], env = {}, extension, overlay = [], packageManager } = {}) {
   const child = spawn(process.execPath, [WORLD.child], {
-    env: childEnv(home, { packages, extension, overlay, env }),
+    env: childEnv(home, { packages, extension, overlay, env, packageManager }),
     // stdin stays an open pipe: DSH's launcher shuts down on stdin EOF.
     stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
   })
