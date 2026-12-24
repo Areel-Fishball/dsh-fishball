@@ -69,6 +69,15 @@ const message = (error) => (typeof error?.message === 'string' ? error.message :
 /** The end of an installer's output: that is where the reason is. */
 const tail = (text) => [...String(text ?? '').trim()].slice(-LIMIT.diagnosticChars).join('')
 const titleOf = ({ name, version }) => `${name} ${version}`
+/**
+ * The packages whose scripts stopped this very run. DSH's `pendingBuilds` holds every undecided one of the profile, also those the owner
+ * declined for another plugin, and it is filled after any failure.
+ */
+function blockedBuilds({ packageResult, pendingBuilds = [] }) {
+  if (packageResult?.kind !== HOST.buildBlocked) return []
+  const named = new Set(String(packageResult.output ?? '').split(/[\s,]+/).map((word) => word.replace(/:$/, '')))
+  return pendingBuilds.filter((name) => named.has(name))
+}
 const lacksPnpm = ({ kind, exitCode, text }) => kind === NO_PNPM.kind || exitCode === NO_PNPM.exitCode || NO_PNPM.text.test(text ?? '')
 
 /**
@@ -207,10 +216,11 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
     // Core went away meanwhile: the request stays, and the next start reads from DSH's list what became of it.
     if (closed.signal.aborted) return
     await exclusive(async () => {
-      const { application, pendingBuilds, stage } = result
-      if (!removing && stage === HOST.install && pendingBuilds?.length > 0) {
+      const { application, stage } = result
+      const builds = removing || stage !== HOST.install ? [] : blockedBuilds(result)
+      if (builds.length > 0) {
         const cardId = `${request.id}:${newId()}`
-        return save({ ...request, state: STATE.asked, builds: pendingBuilds, cardId, askedAt: now() })
+        return save({ ...request, state: STATE.asked, builds, cardId, askedAt: now() })
       }
       if (application === HOST.applied) return finish(request, HOST.applied, removing ? O.removed(what) : O.installed(what))
       if (application === HOST.restart) return finish(request, HOST.restart, O.restart(what, removing ? 'uninstalled' : 'installed'))

@@ -3,14 +3,14 @@
  * owner's answer does, what main is told, and what a restart keeps. Core's own request module over stand-ins of DSH's plugin
  * manager, the search and the packer (./plugin-install/installs-world.mjs); the same on a real DSH: plugin-install-system,
  * plugin-install-search-system. Markdown is read by DSH's own chat parser.
- * Techniques: EP and BVA (package names, folders), decision table (arguments; how DSH ends; the card), state transition (§43's table).
+ * Techniques: EP and BVA (package names, folders), decision table (arguments; how DSH ends; the card; whose install scripts), state transition (§43's table).
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settledParser } from 'fishball-test-helpers/dsh-primitives'
 import { deferred } from 'fishball-test-helpers/wait'
 import { RECOMMENDED_PLUGINS } from 'fishball-shared/recommended'
-import { LABEL, NPM, bundle, labelsOf, pluginFolder, pnpmFailed, refused, refuses, scriptsStopped, textOf, world } from './plugin-install/installs-world.mjs'
+import { LABEL, NPM, blockedOutput, bundle, labelsOf, pluginFolder, pnpmFailed, refused, refuses, scriptsStopped, textOf, world } from './plugin-install/installs-world.mjs'
 
 const EN = LABEL.en
 const show = (value) => JSON.stringify(value)
@@ -188,10 +188,10 @@ for (const [language, words] of Object.entries(CARDS)) {
     const text = check([label.install, label.dont], FOLDER.name + ' ' + FOLDER.version, w.folder, FOLDER.before, words.rights)
     assert.doesNotMatch(text, words.off, 'the list is about npm packages')
     const first = w.card().cardId
-    w.next.install = scriptsStopped('fbtest-native', '@fbtest/addon')
+    w.next.install = scriptsStopped(['fbtest-native@1.0.0', '@fbtest/addon@2.0.0'])
     await w.answer(label.install)
     await w.cardOther(first)
-    check([label.scripts, label.scriptsNo], 'fbtest-native', '@fbtest/addon', FOLDER.name)
+    check([label.scripts, label.scriptsNo], 'fbtest-native@1.0.0', '@fbtest/addon@2.0.0', FOLDER.name)
     await w.answer(label.scriptsNo)
     await w.hears(1)
     await w.installs.remove({ package: FOLDER.name })
@@ -343,12 +343,12 @@ test('PLG-DT-11 main is told how DSH ended it, with the installer’s own reason
 })
 
 test('PLG-ST-12 pnpm stopped at install scripts: a second card names them, only its yes allows them, and it outlives a restart', async (t) => {
-  const names = ['fbtest-native', '@fbtest/addon']
+  const names = ['fbtest-native@1.0.0', '@fbtest/addon@2.0.0']
   const stopped = async (t) => {
     const w = world(t)
     await w.installs.install({ package: NPM.plain })
     const { cardId } = w.card()
-    w.next.install = scriptsStopped(...names)
+    w.next.install = scriptsStopped(names)
     await w.answer(EN.install)
     await w.cardOther(cardId)
     assert.equal(w.kept.state, 'asked')
@@ -387,6 +387,55 @@ test('PLG-ST-12 pnpm stopped at install scripts: a second card names them, only 
     await w.hears()
     assert.equal(w.callsOf('install').at(-1).args[1].approvedBuilds?.length ?? 0, 0, 'the scripts of the other package were not allowed')
   })
+})
+
+/** This run's packages and ones the owner declined earlier for another plugin, whose names are part of each other. */
+const SCRIPTS = Object.freeze({
+  'npm packages': { run: ['fbtest-builds@1.0.0', 'other@2.0.0'], declined: ['builds@1.0.0', 'fbtest-builds@1.0.0-rc.1'] },
+  'part of a declined name': { run: ['builds@1.0.0'], declined: ['fbtest-builds@1.0.0'] },
+  'a scoped package': { run: ['@fbtest/addon@1.0.0'], declined: ['addon@1.0.0', '@other/addon@1.0.0'] },
+  'a packed folder': { run: ['fbtest-folder@file:../../fishball/plugins/fbtest-1.tgz'], declined: ['fbtest-folder@1.0.0'] },
+  'a Git-hosted package': { run: ['fbtest-git@git+https://fbtest.example/x.git#0123456789abcdef0123456789abcdef01234567'], declined: ['fbtest-git@git+https://fbtest.example/x.git#fedcba9876543210fedcba9876543210fedcba98', 'git@1.0.0'] },
+})
+const PENDING = Object.freeze({
+  'none': () => [], 'none reported': () => undefined, 'only this run’s': ({ run }) => run,
+  'this run’s and one declined earlier': ({ run, declined }) => [...declined, ...run], 'only one declined earlier': ({ declined }) => declined,
+})
+/** How the run ended. The other failures print this run's packages too: a name in the output alone does not make it a scripts stop. */
+const ENDS = Object.freeze({
+  'build-blocked': { output: blockedOutput, reason: /ERR_PNPM_(IGNORED_BUILDS|GIT_DEP_PREPARE_NOT_ALLOWED)/ },
+  'not-found': { output: (names) => '[ERR_PNPM_FETCH_404] GET http://fbtest.example/fbtest-missing: Not Found - 404\n\nThis error happened while installing the dependencies of ' + names[0] + '\n', reason: /ERR_PNPM_FETCH_404\D+fbtest\.example\/fbtest-missing/ },
+  'unknown': { output: (names) => 'FBTEST something else broke at ' + names.join(', ') + '\n', reason: /FBTEST something else broke/ },
+})
+/** Whether `text` has this package as a whole name, not as a part of a longer one. */
+const namesOne = (text, name) => new RegExp('(?<![\\w@/.-])' + RegExp.escape(name) + '(?![\\w.-])').test(text)
+
+test('PLG-DT-18 the scripts card comes only when this run stopped at scripts that DSH can still allow, and names and allows only those of this run', async (t) => {
+  for (const [what, packages] of Object.entries(SCRIPTS)) for (const [kind, { output, reason }] of Object.entries(ENDS)) for (const [listed, pending] of Object.entries(PENDING)) {
+    await t.test('PLG-DT-18 ' + what + ', ' + kind + ', pending: ' + listed, async (t) => {
+      const w = world(t)
+      const pendingBuilds = pending(packages)
+      await w.installs.install({ package: NPM.plain })
+      const { cardId } = w.card()
+      w.next.install = pnpmFailed({ exitCode: 1, output: output(packages.run), kind }, pendingBuilds && { pendingBuilds })
+      await w.answer(EN.install)
+      if (kind === 'build-blocked' && pendingBuilds?.includes(packages.run[0])) {
+        const card = await w.cardOther(cardId)
+        assert.deepEqual(labelsOf(card), [EN.scripts, EN.scriptsNo])
+        for (const name of packages.run) assert.ok(namesOne(textOf(card), name), name + ' in ' + textOf(card))
+        for (const name of packages.declined) assert.ok(!namesOne(textOf(card), name), 'no ' + name + ' in ' + textOf(card))
+        await w.answer(EN.scripts)
+        assert.match(await w.hears(), /is installed and runs/)
+        assert.deepEqual(w.callsOf('install').map(({ args }) => args[1].approvedBuilds ?? []), [[], packages.run])
+        return
+      }
+      const told = await w.hears()
+      assert.match(told, /not installed/)
+      assert.match(told, reason)
+      assert.deepEqual([w.cards(), w.kept], [[], undefined])
+      assert.deepEqual(w.callsOf('install').map(({ args }) => args[1].approvedBuilds ?? []), [[]], 'nothing is allowed')
+    })
+  }
 })
 
 // ---- the search

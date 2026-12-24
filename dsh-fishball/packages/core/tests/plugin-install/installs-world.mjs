@@ -149,8 +149,12 @@ export function world(t, { language = 'en', npm = {}, bundles = [], packer = {} 
 export const refused = (problem, reason = 'fbtest reason of DSH') => ({ status: 'refused', problem, reason })
 /** DSH's answer to an installation that pnpm did not finish. */
 export const pnpmFailed = (packageResult, more = {}) => ({ changed: false, application: 'failed', stage: 'install', target: 'fbtest', error: { code: 'operation-error', diagnostic: packageResult.output }, packageResult: { truncated: false, logPath: '/fbtest.log', ...packageResult }, ...more })
-/** pnpm 11 stopping at packages whose install scripts nobody allowed. */
-export const scriptsStopped = (...names) => pnpmFailed({ exitCode: 1, output: 'ERR_PNPM_IGNORED_BUILDS', kind: 'build-blocked' }, { pendingBuilds: names })
+/** What pnpm 11 prints when it stops at packages whose install scripts nobody allowed; a Git-hosted one it names alone, as a line to add. */
+export const blockedOutput = (names) => names[0].includes('@git+')
+  ? '[ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED] The git-hosted package "fbtest@1.0.0" needs to execute build scripts but is not in the "allowBuilds" allowlist.\n\nAdd the package to "allowBuilds" in your project\'s pnpm-workspace.yaml to allow it to run scripts. For example:\nallowBuilds:\n' + names.map((name) => '  ' + name + ': true\n').join('')
+  : 'Progress: resolved 3, reused 3, downloaded 0, added 3, done\n[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: ' + names.join(', ') + '\n\nRun "pnpm approve-builds" to pick which dependencies should be allowed to run scripts.\n'
+/** DSH's answer to that. `pendingBuilds` is every undecided package of the profile, by default only the ones this run stopped at. */
+export const scriptsStopped = (names, pendingBuilds = names) => pnpmFailed({ exitCode: 1, output: blockedOutput(names), kind: 'build-blocked' }, { pendingBuilds })
 
 /** A refused call: it throws a sentence for the model, and nothing was asked, kept, run or told. */
 export async function refuses(w, run, what, pattern) {

@@ -2,10 +2,13 @@
  * Installing plugins from the chat on a real DSH that runs Fishball and nothing else (DESIGN §43), from the requirement alone: main's
  * two tools, the owner's card and click, DSH's own installer with the pnpm on PATH, and what main is told. Each case goes on from the
  * one before it, as one device would. The request module's own tables: plugin-install; the search: plugin-install-search-system.
- * Techniques: use cases, state transition (install, replace, remove, crash in the middle), decision table (refusals, how a package fails).
+ * Techniques: use cases, state transition (install, replace, remove, crash in the middle), decision table (refusals, how a package fails),
+ * error guessing (scripts declined for one plugin, another one failing).
  */
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { deferred } from 'fishball-test-helpers/wait'
@@ -15,6 +18,9 @@ import { PLUGIN, contentOf, device, optionsOn, wordsOn } from './plugin-install/
 const EN = LABEL.en
 const MINE = 'fbtest-mine', PUBLISHED = '@fbtest/published', BROKEN = 'fbtest-broken', OTHER_DSH = 'fbtest-other-dsh', LIBRARY = 'fbtest-library'
 const TIME = Object.freeze({ timeout: 240_000 })
+/** The pnpm all cases run with. Older ones than 11 skip install scripts without a word, so there is no card about them. */
+const PNPM = execFileSync('pnpm', ['--version'], { cwd: os.tmpdir(), encoding: 'utf8' }).trim().split('\n').at(-1)
+const NO_SCRIPTS_CARD = Number.parseInt(PNPM, 10) < 11 && 'needs pnpm 11 or newer, PATH has ' + PNPM
 let d, mine
 let outcomes = 0
 const outcome = () => d.hears(++outcomes)
@@ -153,4 +159,47 @@ test('PLG-SYS-ST-07 killed in the middle of an installation: main hears once wha
   await d.answer(await d.card(), EN.install)
   assert.match(await outcome(), /1\.2\.0 is installed and runs/)
   assert.equal((await d.running()).version, '1.2.0')
+})
+
+test('PLG-SYS-EG-08 scripts declined for one plugin stay out of another one’s failure, and asking for the first again brings its scripts card back', { ...TIME, skip: NO_SCRIPTS_CARD }, async () => {
+  const SCRIPTED = 'fbtest-scripted', BUILDS = 'fbtest-builds', FAILING = 'fbtest-failing', MISSING = 'fbtest-missing'
+  const ran = path.join(d.scratch, 'ran-postinstall')
+  const builds = path.join(d.scratch, 'builds')
+  fs.mkdirSync(builds)
+  fs.writeFileSync(path.join(builds, 'package.json'), JSON.stringify({ name: BUILDS, version: '1.0.0', scripts: { postinstall: `node -e "require('fs').writeFileSync('${ran}','x')"` } }))
+  await d.registry.publish(builds)
+  await d.publish(SCRIPTED, { manifest: { dependencies: { [PLUGIN.dependency]: '1.0.0', [BUILDS]: '1.0.0' } } })
+  await d.publish(FAILING, { manifest: { dependencies: { [PLUGIN.dependency]: '1.0.0', [MISSING]: '1.0.0' } } })
+  await d.ask('plugin_remove', { package: PUBLISHED })
+  await d.answer(await d.card(), EN.remove)
+  assert.match(await outcome(), /is uninstalled/)
+  /** main asks for the plugin, the owner agrees, pnpm stops at the scripts. */
+  const scriptsCard = async () => {
+    await d.ask('plugin_install', { package: SCRIPTED })
+    const first = await d.card()
+    await d.answer(first, EN.install)
+    const card = await d.card(first.cardId)
+    assert.deepEqual(optionsOn(card), [EN.scripts, EN.scriptsNo])
+    assert.ok(wordsOn(card).includes(BUILDS + '@1.0.0'), wordsOn(card))
+    return card
+  }
+
+  await d.answer(await scriptsCard(), EN.scriptsNo, 'FBTEST never run that')
+  assert.match(await outcome(), /FBTEST never run that/)
+
+  await d.ask('plugin_install', { package: FAILING })
+  await d.answer(await d.card(), EN.install)
+  const failed = await outcome()
+  assert.match(failed, /fbtest-failing 1\.0\.0 was not installed/)
+  assert.match(failed, /fbtest-missing/, 'the installer’s own reason')
+  assert.doesNotMatch(failed, /fbtest-builds/)
+  assert.deepEqual(await d.cards(), [], 'no card about the other plugin’s scripts')
+  assert.equal(fs.existsSync(ran), false, 'the declined script never ran')
+
+  const card = await scriptsCard()
+  assert.equal(fs.existsSync(ran), false, 'not before the owner’s yes')
+  await d.answer(card, EN.scripts)
+  assert.match(await outcome(), /fbtest-scripted 1\.0\.0 is installed and runs/)
+  assert.equal(fs.existsSync(ran), true, 'its script ran')
+  assert.equal((await d.running()).plugin, SCRIPTED)
 })

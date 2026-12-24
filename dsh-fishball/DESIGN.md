@@ -1459,7 +1459,7 @@ A model never runs an install, and what a README says can at worst make the sear
 | `asked` | yes | `working` |
 | `asked` | no | none; main is told with the owner's words |
 | `working` | done or failed | none; main is told, with the installer's own reason |
-| `working` | pnpm stopped at packages whose scripts were not allowed (`pendingBuilds`) | `asked`, a second card that names them |
+| `working` | pnpm stopped at packages whose scripts were not allowed | `asked`, a second card that names those of this run (DSH's `pendingBuilds` also holds ones the owner declined for another plugin) |
 | `working` | a restart | none; DSH's own list says whether it is installed, and main is told that; nothing is run again |
 | `finding`, `working` | a new request | refused as busy |
 
