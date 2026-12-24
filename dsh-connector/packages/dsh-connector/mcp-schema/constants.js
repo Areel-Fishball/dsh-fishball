@@ -82,10 +82,47 @@ export const PATHS = Object.freeze({
  *   exists only so a rename can be pushed with the standard `notifications/resources/updated
  *   {uri}` over the existing `subscriptions/listen` stream: MCP 2026-07-28 has no
  *   server-name-changed notification, and `tools/list_changed` is not one.
+ * - record (SESSION-RECORD amendment, 2026-12-25): everything one managed session said and did, for
+ *   the owner's eyes (`RECORD`). `uri` is the template; `subscription(sessionId)` is the one URI
+ *   `resources/updated` names. It is a resource and never a tool, so no model is offered it and its
+ *   text cannot enter a model's context.
  */
 export const RESOURCE = Object.freeze({
   events: Object.freeze({ name: 'agent-events', uri: 'dsh-agent://events', mimeType: 'application/json' }),
   identity: Object.freeze({ name: 'dsh-identity', uri: 'dsh-agent://identity', mimeType: 'application/json' }),
+  // `{+view}` because the SDK's template matcher takes a query only when every parameter is present.
+  record: Object.freeze({
+    name: 'session-record', uri: 'dsh-agent://session/{sessionId}/{+view}', view: 'record', mimeType: 'application/json',
+    subscription: (sessionId) => `dsh-agent://session/${encodeURIComponent(sessionId)}/record`,
+  }),
+})
+
+/**
+ * The session record (SESSION-RECORD amendment): one list of entries per session, the same shape for
+ * every engine a session can run on. mcp-schema/README.md "Session record" is its prose.
+ * - `query`: the read's parameters. `after` = entries changed since that `seq`; `before` = entries
+ *   that stand before that `pos`; neither = the newest page; `entry` = that one entry, uncut up to
+ *   `limits.entryBytes`;
+ * - `type`, `role`, `kind`, `status`, `outcome`, `level`, `state`: the closed vocabularies;
+ * - `limits`: `pageEntries` and `pageBytes` bound one answer (at least one entry is always sent),
+ *   `textBytes` each text of an entry in a page; a cut entry says `truncated: true`;
+ * - `hintIntervalMs`: at most one `resources/updated` per session in that time.
+ */
+export const RECORD = Object.freeze({
+  query: Object.freeze({ after: 'after', before: 'before', entry: 'entry' }),
+  type: Object.freeze({
+    turn: 'turn', message: 'message', reasoning: 'reasoning', tool: 'tool', plan: 'plan', approval: 'approval', question: 'question', note: 'note',
+  }),
+  role: Object.freeze({ principal: 'principal', user: 'user', agent: 'agent', assistant: 'assistant', context: 'context' }),
+  kind: Object.freeze({ command: 'command', read: 'read', edit: 'edit', search: 'search', web: 'web', agent: 'agent', other: 'other' }),
+  status: Object.freeze({ running: 'running', done: 'done', failed: 'failed', stopped: 'stopped' }),
+  turnState: Object.freeze({ started: 'started', ended: 'ended' }),
+  outcome: Object.freeze({ completed: 'completed', stopped: 'stopped', failed: 'failed' }),
+  change: Object.freeze({ add: 'add', edit: 'edit' }),
+  level: Object.freeze({ info: 'info', warning: 'warning', error: 'error' }),
+  state: Object.freeze({ running: 'running', waiting: 'waiting', idle: 'idle' }),
+  limits: Object.freeze({ pageEntries: 100, pageBytes: 262_144, textBytes: 16_384, entryBytes: 1_048_576 }),
+  hintIntervalMs: 250,
 })
 
 /**
