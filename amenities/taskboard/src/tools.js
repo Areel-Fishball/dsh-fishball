@@ -38,7 +38,7 @@ const FIELD = (description) => ({ type: 'json', description })
 /** `{field: description}` → the parameters of a board tool, each field a free JSON node. */
 export const fieldsOf = (descriptions) => Object.fromEntries(Object.entries(descriptions).map(([name, description]) => [name, FIELD(description)]))
 const JSON_OUTPUT = Object.freeze({ type: 'json' })
-const render = (_args, value) => [{ type: 'text', text: JSON.stringify(value) }]
+const rendered = (value) => [{ type: 'text', text: JSON.stringify(value) }]
 
 /** Some models JSON-encode every value (2026-11-29): a string is decoded only into the kind its field takes. */
 const isBoolean = (value) => typeof value === 'boolean'
@@ -61,15 +61,39 @@ function decodedArgs(args) {
 }
 
 /**
+ * What the model reads of a write's answer: of the card only what the next call may need. Its texts stay out, since each
+ * answer stays in the conversation; a read by the task's id has them. The tool's value itself stays whole.
+ */
+const written = (value) => {
+  if (!isRecord(value) || !isRecord(value.task)) return value
+  const { id, title, status, version, allowed, leadFailure, watch, procedure } = value.task
+  return {
+    ...value, ...(isRecord(value.addition) ? { addition: { id: value.addition.id } } : {}),
+    task: {
+      id, title, status, version, allowed, ...(leadFailure ? { leadFailure } : {}),
+      ...(watch ? { watch: { state: watch.state, everyMinutes: watch.everyMinutes, nextCheckAt: watch.nextCheckAt, hold: watch.hold } } : {}),
+      ...(procedure ? {
+        procedure: {
+          stage: procedure.stage, complete: procedure.complete,
+          steps: (procedure.stages[procedure.stage]?.steps ?? []).map((step) => ({ id: step.id, name: step.name, status: step.status, ...(step.review === true ? { review: true } : {}) })),
+        },
+      } : {}),
+    },
+  }
+}
+
+/**
  * One board tool: `execute` gets the decoded arguments, and any refusal it throws is answered as the returned value.
  * `presentationMeta(args, value)`: fields for the owner's page alone, kept beside the result.
  */
-export const boardTool = (name, description, parameters, execute, presentationMeta) => defineTool({
-  name, description, parameters, output: { schema: JSON_OUTPUT, render, ...(presentationMeta === undefined ? {} : { presentationMeta }) },
-  execute: async (args, exec) => {
-    try { return await execute(decodedArgs(args ?? {}), exec) } catch (error) { return refusalValue(error) }
-  },
-})
+export function boardTool(name, description, parameters, execute, presentationMeta) {
+  return defineTool({
+    name, description, parameters, output: { schema: JSON_OUTPUT, render: (_args, value) => rendered(name === TOOL.readOwn ? value : written(value)), ...(presentationMeta === undefined ? {} : { presentationMeta }) },
+    execute: async (args, exec) => {
+      try { return await execute(decodedArgs(args ?? {}), exec) } catch (error) { return refusalValue(error) }
+    },
+  })
+}
 
 /**
  * A read without taskIds as an index (the owner, 2026-12-25): DSH cuts the middle out of a long tool result, so whole cards
