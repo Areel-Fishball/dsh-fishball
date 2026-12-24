@@ -22,6 +22,7 @@
     "./session-running": "./session-running.js",
     "./wall-clock": "./wall-clock.js",
     "./notify-transport": "./notify-transport.js",
+    "./profile-language": "./profile-language.js",
     "./recommended": "./recommended.js",
     "./wake-notice": "./wake-notice.js",
     "./wake-source": "./wake-source.js",

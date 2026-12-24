@@ -141,14 +141,6 @@ export const HOST = Object.freeze({
   /** How long the pinnable model list is reused (each entry is a prepared call). */
   modelsCacheMs: 60000,
   /**
-   * DSH's settings service (looked up, never injected) and the event it emits when a namespace's form changes
-   * (`settings/document-updated`, with the namespace). The owner's UI language is DSH's own Settings → Language
-   * preference: the profile entry `locale` (dsh-client-locale's LOCALE_SETTINGS_NAMESPACE), field `preference`
-   * (LOCALE_PREFERENCE_FIELD); `chinese` is DSH's Chinese locale id (LOCALE_IDS), matched as DSH matches ids, case-insensitively.
-   */
-  settings: 'settings', settingsUpdated: 'settings/document-updated',
-  localeSetting: Object.freeze({ ns: 'locale', field: 'preference', chinese: 'zh' }),
-  /**
    * fishball-core's role setups (contracts index.d.ts `SessionIdentity`): the role in the identity core hands each
    * setup callback, and the task role's own task id argument, which core's guarded registration requires on every
    * task call (contracts constants.js `TASK_TOOL.argument`).

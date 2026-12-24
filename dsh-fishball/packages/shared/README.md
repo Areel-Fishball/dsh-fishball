@@ -21,6 +21,7 @@ shared across the two sides.
 | `wall-clock` | calendar arithmetic over IANA zones: plain dates, local wall-clock instants (gap → none, overlap → earlier) | none since F01 retired core's reminders; kept pending an owner decision |
 | `notify-transport` | best-effort sidebar notices over embed-UI: parent or connected targets, epoch-bound, no retry, clipped to 4000 code points | fishball-core's asks, fishball-taskboard's notices |
 | `recommended` | Fishball's curated recommended plugins: `RECOMMENDED_PLUGINS`, `RECOMMENDED_CATEGORY`, `recommendedList()` | fishball-core's persona, fishball-ui's Recommended tab |
+| `profile-language` | `CARD_LANGUAGE`, `languageOf`, `profileLanguage`: the language of the owner's cards, from DSH's Settings → Language | fishball-core's plugin cards, fishball-taskboard's review cards |
 | `wake-notice` | the one shape of a repeating wake (`wakeNotice`: headline, Why now, Clears when, items, lettered options, quiet exit), `letteredOptions`, `ageText`, `WAKE_NOTICE` labels | fishball-core's undecided-request reminder, fishball-taskboard's wakes, fishball-heartbeat's text |
 | `wake-source` | wake classes and origins, composite message sources, decoding of current and legacy inputs, and manager turn outcomes | fishball-core, fishball-taskboard, fishball-heartbeat |
 
