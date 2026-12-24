@@ -44,7 +44,7 @@ export const FRAME = Object.freeze({
   // The retired Logo theme (brandStyle) left the frame on 2026-12-22: nothing read it; core's snapshot still has `brand`.
   keys: Object.freeze(['on', 'title', 'empty', 'notices', 'targets', 'words', 'mainIcon']),
   // `sessions`: the running managed sessions under the row (sessions rows), additive.
-  targetKeys: Object.freeze(['targetId', 'kind', 'name', 'placeholder', 'state', 'badge', 'url', 'lines', 'control', 'retry', 'pairing', 'sessions']),
+  targetKeys: Object.freeze(['targetId', 'endpointEpoch', 'kind', 'name', 'placeholder', 'state', 'badge', 'url', 'lines', 'control', 'retry', 'pairing', 'sessions']),
   notice: Object.freeze({ off: SEAM_STATUS.fishball.off, set: SEAM_STATUS.set.incomplete }),
   /** Review amendment (b): no `url` line; the URL is the view's `url` field, drawn in `[data-fishball-target-url]`. */
   lineOrder: Object.freeze(['why', 'contributed-tools', 'identity']),

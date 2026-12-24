@@ -86,7 +86,9 @@ export function registerSessionsCases() {
         const text = inside.find((n) => (n.children ?? []).includes(list[i].title))
         assert.ok(text, 'the title is not one text node')
         assert.equal(text.props.title, list[i].title)
-        assert.equal(inside.some((n) => n.tag === 'button' || n.tag === 'a' || n.props?.onClick !== undefined), false, 'an item is a control')
+        // SESSION-RECORD (2026-12-25): a row opens its session's reader; nothing else in it is a control.
+        assert.equal(inside.filter((n) => n.tag === 'button').length, 1, 'an item is not one button')
+        assert.equal(inside.some((n) => n.tag === 'a'), false, 'an item is a link')
       }
     })
   }
