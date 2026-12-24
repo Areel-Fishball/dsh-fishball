@@ -21,6 +21,8 @@ export const BLOCK = Object.freeze({ text: 'text', reasoning: 'reasoning', image
  * (a plugin's, an MCP server's) is `other`, titled by its whole input.
  */
 export const DSH_TOOLS = Object.freeze({
+  // A model may call a tool by any name, `constructor` included.
+  __proto__: null,
   bash: [kind.command, 'command'], pwsh: [kind.command, 'command'], terminal_send: [kind.command, 'input'],
   read: [kind.read, 'file_path'], read_image: [kind.read, 'file_path'],
   write: [kind.edit, 'file_path'], edit: [kind.edit, 'file_path'], apply_patch: [kind.edit], str_replace_editor: [kind.edit, 'path'],
@@ -33,6 +35,9 @@ export const QUESTION_TOOL = Object.freeze({ name: 'ask_user_question', argument
 
 /** How DSH's shell tools end a result's text (dsh-shell render.ts); no marker is exit code 0. */
 export const EXIT_MARK = Object.freeze({ none: 'null', code: /\n?\[exit code: (-?\d+|null)\]$/, signal: /\n?\[killed by signal: ([^\]\n]+)\]$/ })
+
+/** What a key is written with. A text cut for masking ends before its last run of these, which may be half a key. */
+export const KEY_CHARACTER = /[\w+/=.-]/
 
 /** DSH wraps the context it adds for the model in this tag, which is markup and not text. */
 export const REMINDER = /^<system-reminder>\n?([\s\S]*?)\n?<\/system-reminder>\s*$/

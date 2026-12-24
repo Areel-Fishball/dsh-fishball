@@ -15,6 +15,7 @@ import { eventsOf, senderOf } from '../session-info.js'
 import { byteLength } from '../text.js'
 import { LOG_EVENT, RECORD_LOG } from './constants.js'
 import { entriesOf, shownEntry } from './entries.js'
+import { maskSecrets } from './mask.js'
 
 const { query: QUERY, limits: LIMITS, state: STATE } = RECORD
 const HINTED = new Set(Object.values(LOG_EVENT))
@@ -93,7 +94,7 @@ export function createSessionRecords(ctx, { managed, sessions, hints, senderId, 
     const code = access.recheck(sessionId, principalKey, SESSION_ACCESS.read, checked.root)
     if (code !== undefined) return refused(code)
     const state = summary.pendingInteraction ? STATE.waiting : summary.running || summary.runningSubagents > 0 ? STATE.running : STATE.idle
-    return { ok: true, title: summary.title, state, ...page }
+    return { ok: true, title: typeof summary.title === 'string' ? maskSecrets(summary.title) : summary.title, state, ...page }
   }
 
   /** The managers last seen, so one that just lost a session is told too: its next read is refused. */
@@ -106,9 +107,10 @@ export function createSessionRecords(ctx, { managed, sessions, hints, senderId, 
   /** At most one hint per session per interval, at its end, so the last event is always covered. */
   function hint(sessionId) {
     if (waiting.has(sessionId)) return
-    const principalKey = managed.managerOf(sessionId) ?? managed.managerOf(sessions.rootOf(sessionId))
-    if (principalKey === undefined) return
-    const timer = timers.setTimeout(() => { waiting.delete(sessionId); tell(principalKey, sessionId) }, RECORD.hintIntervalMs)
+    const manager = () => managed.managerOf(sessionId) ?? managed.managerOf(sessions.rootOf(sessionId))
+    if (manager() === undefined) return
+    // Asked again when it fires: the session may have been handed over meanwhile.
+    const timer = timers.setTimeout(() => { waiting.delete(sessionId); tell(manager(), sessionId) }, RECORD.hintIntervalMs)
     timer?.unref?.()
     waiting.set(sessionId, timer)
   }

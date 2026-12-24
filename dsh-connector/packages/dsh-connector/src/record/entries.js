@@ -10,7 +10,7 @@ import { RECORD } from '../../mcp-schema/index.js'
 import { SESSION_INFO } from '../constants.js'
 import { cutToBytes } from '../text.js'
 import {
-  BLOCK, COMPACTED_CODE, DSH_TOOLS, EXIT_MARK, LOG_EVENT, MASK_LOOKAHEAD_BYTES, PLAN_TOOL, POS_STEP, QUESTION_TOOL, REMINDER, TURN_REASON,
+  BLOCK, COMPACTED_CODE, DSH_TOOLS, EXIT_MARK, KEY_CHARACTER, LOG_EVENT, MASK_LOOKAHEAD_BYTES, PLAN_TOOL, POS_STEP, QUESTION_TOOL, REMINDER, TURN_REASON,
 } from './constants.js'
 import { maskSecrets } from './mask.js'
 
@@ -30,9 +30,9 @@ const ROLE_OF = Object.freeze({
 
 function messageOf(data, writerOf) {
   const role = ROLE_OF[writerOf(data.source)]
-  const text = textIn(data.content)
+  const text = textIn(role === ROLE.context ? listOf(data.content).map((block) => ({ ...block, text: REMINDER.exec(block?.text)?.[1] ?? block?.text })) : data.content)
   const images = listOf(data.content).filter((block) => block?.type === BLOCK.image).length
-  return { type: TYPE.message, role, text: role === ROLE.context ? REMINDER.exec(text)?.[1] ?? text : text, ...(images > 0 ? { images } : {}) }
+  return { type: TYPE.message, role, text, ...(images > 0 ? { images } : {}) }
 }
 
 /** What a call is, before its result: a plan, a question, or a tool of a kind. */
@@ -100,7 +100,11 @@ function endOf(reason) {
  * @returns the entries in `pos` order, their texts as the log has them
  */
 export function entriesOf(events, writerOf, folder) {
-  const shortPath = (path) => (typeof folder === 'string' && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path)
+  const shortPath = (path) => {
+    const inside = typeof folder === 'string' && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
+    // A path that climbs out again is not inside.
+    return inside.split('/').includes('..') ? path : inside
+  }
   const entries = []
   /** Calls and approvals by id: what a later event completes. */
   const open = new Map()
@@ -160,6 +164,16 @@ export function entriesOf(events, writerOf, folder) {
 /** The members of an entry that hold a session's text; every other member is a word, a number or an id of ours. */
 const TEXTS = Object.freeze(['text', 'title', 'input', 'output', 'cwd', 'summary', 'reason', 'answer', 'signal', 'name'])
 
+/** The stretch of `text` that is masked: beyond the cut, and never ending inside what may be a key, since masking makes it shorter and its end could show. */
+function maskedStretch(text, textBytes) {
+  const head = cutToBytes(text, textBytes + MASK_LOOKAHEAD_BYTES, '')
+  if (head === text) return head
+  let end = head.length
+  while (end > 0 && KEY_CHARACTER.test(head[end - 1])) end -= 1
+  // One single run is an opaque one, which is masked whole.
+  return end === 0 ? head : head.slice(0, end)
+}
+
 /**
  * An entry as it may leave the device: every text masked, then cut to `textBytes`.
  * @returns a new entry, `truncated: true` when a text was cut
@@ -168,7 +182,7 @@ export function shownEntry(entry, textBytes) {
   let truncated = false
   const shown = (text) => {
     // Masked first, with a stretch beyond the cut, so a secret across the cut never shows its start.
-    const head = cutToBytes(text, textBytes + MASK_LOOKAHEAD_BYTES, '')
+    const head = maskedStretch(text, textBytes)
     const masked = maskSecrets(head)
     const cut = cutToBytes(masked, textBytes, SESSION_INFO.ellipsis)
     if (head !== text || cut !== masked) truncated = true
@@ -177,7 +191,7 @@ export function shownEntry(entry, textBytes) {
   const out = { ...entry }
   for (const key of TEXTS) if (typeof out[key] === 'string') out[key] = shown(out[key])
   if (out.questions !== undefined) out.questions = out.questions.map(shown)
-  if (out.steps !== undefined) out.steps = out.steps.map((step) => ({ ...step, text: shown(step.text) }))
+  if (out.steps !== undefined) out.steps = out.steps.map((step) => ({ ...step, text: shown(step.text), status: shown(step.status) }))
   if (out.diffs !== undefined) out.diffs = out.diffs.map((diff) => ({ ...diff, path: shown(diff.path), old: diff.old === null ? null : shown(diff.old), new: shown(diff.new) }))
   return truncated ? { ...out, truncated: true } : out
 }

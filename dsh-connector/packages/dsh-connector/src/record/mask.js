@@ -20,7 +20,10 @@ const FORMATS = Object.freeze([
   // Provider keys by their fixed start; the long ones are opaque runs already.
   [/\b(?:sk-|AIza|gh[pousr]_|github_pat_|glpat-|npm_|hf_|xox[abprs]-|[sr]k_(?:live|test)_|whsec_)[\w-]{10,}/g, MASK],
   [/\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|LTAI[A-Za-z0-9]{12,20}|AKID[A-Za-z0-9]{28,36})\b/g, MASK],
-  [/\beyJ[\w-]{8,}\.eyJ[\w-]+\.[\w-]+/g, MASK],
+  // The start must follow no key character: with `\b` a long run of `eyJ-` is tried again at every one, which takes minutes.
+  [/(?<![\w-])eyJ[\w-]{8,}\.eyJ[\w-]+\.[\w-]+/g, MASK],
+  // Credential names written as one word (`PGPASSWORD=`, `"apikey": "`), which `redact` does not split.
+  [/\b([A-Za-z]*(?:password|passwd|apikey|secretkey|accesstoken|authtoken)["']?\s*[=:]\s*["']?)[^\s"',;]{4,}/gi, '$1' + MASK],
 ])
 
 /** `text` with every secret shape above replaced. Masking a masked text again changes nothing. */
