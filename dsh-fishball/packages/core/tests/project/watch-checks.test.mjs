@@ -207,6 +207,31 @@ test('WCH-08 a find reaches the session of a blocked task whose manager set the 
   await drop(project.session, [task])
 })
 
+test('WCH-09 its manager\'s message to a task that waits for its own watch: a session that does nothing is reminded three times and its manager told once; one that sets its watch again is left alone', { timeout: TIME.caseMs }, async () => {
+  const word = next('watch')
+  await h.call('wcPlan', { word })
+  const watch = { prompt: 'Look at ' + word, everyMinutes: 10_000 }
+  const task = await createTask(project.session, false, { during: ({ id, session }) => call(session, 'taskboard_watch_own', { taskId: id, watch }) })
+  const started = async () => (await history(task.session)).started
+  const say = async (text) => call(project.session, 'taskboard_task', { action: 'message', taskId: task.id, text })
+  await idle(task.session)
+  const turns = await started()
+  await say('fbtest use the blue lamp')
+  await when(async () => (await told(project.session, 'was reminded 3 times')).length === 1, 'its manager is told')
+  await idle(task.session)
+  await sleep(TIME.settleMs)
+  assert.deepEqual([await started(), (await told(task.session, 'fbtest use the blue lamp')).length], [turns + 4, 1], 'the message and three reminders')
+  await say('fbtest use the green lamp')
+  await when(async () => (await told(task.session, 'fbtest use the green lamp')).length === 1, 'the second message is read')
+  await call(task.session, 'taskboard_watch_own', { taskId: task.id, watch: {} })
+  await idle(task.session)
+  const after = await started()
+  await sleep(2 * TIME.settleMs)
+  assert.equal(await started(), after, 'it only waits for its watch again')
+  assert.equal((await told(project.session, 'was reminded 3 times')).length, 1, 'its manager is not told again')
+  await drop(project.session, [task])
+})
+
 test('WCH-07 only the connected tool the owner names in the settings reaches a check, without anybody asked; a named one that is not connected changes nothing', { timeout: TIME.caseMs }, async () => {
   const send = { tool: 'mcp__mail__send_email', args: { to: 'someone@example.com' } }
   const route = await h.request('/api/fishball/check-tools')
