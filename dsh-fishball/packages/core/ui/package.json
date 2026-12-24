@@ -19,6 +19,7 @@
     "client.brand.js",
     "client.entries.js",
     "client.strip.js",
+    "client.work-session.js",
     "fishball-page/",
     "fishball-recommend-plugins/",
     "src/",

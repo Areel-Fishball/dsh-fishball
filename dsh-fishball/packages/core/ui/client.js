@@ -13,6 +13,7 @@
  * - client.asks.js: the ask cards in Fishball's own conversation, over core's routes;
  * - client.strip.js: Fishball's DSH targets in the sidebar, each with its details, Connect / Cancel,
  *   Retry and pairing choices (MULTI-3; first the status strip, F-WIRE, and the pairing card, R-FIX-FUI);
+ * - client.work-session.js: the reader of one session Fishball manages on a connected DSH, a panel of the page's centre;
  * - client.brand.js: Fishball's logo, wordmark and state in DSH's sidebar brand row (LOGO-BUTTON).
  *
  * A chunk that fails to load loses only its part, logged once; a chunk that arrives after this row
@@ -33,6 +34,7 @@ window.__ModuleLoader__.load({
         Object.freeze({ chunk: './client.asks.js', factory: 'asksPart' }),
         Object.freeze({ chunk: './client.strip.js', factory: 'stripPart' }),
         Object.freeze({ chunk: './client.brand.js', factory: 'brandPart' }),
+        Object.freeze({ chunk: './client.work-session.js', factory: 'workSessionPart' }),
       ]),
       unavailable: 'fishball-ui: part unavailable',
       base: 'fishball-ui-base-style',
@@ -202,7 +204,7 @@ window.__ModuleLoader__.load({
       langParameter: 'lang',
       zoneParameter: 'tz',
       field: Object.freeze({ topic: 'topic', frame: 'frame' }),
-      topic: Object.freeze({ asks: 'asks', strip: 'strip' }),
+      topic: Object.freeze({ asks: 'asks', strip: 'strip', workSession: 'work-session' }),
       /** The browser service this row provides, so an amenity reads its topic without a connection of its own. */
       client: 'fishballPageStream',
     })
@@ -446,6 +448,21 @@ window.__ModuleLoader__.load({
         health === HEALTH.closed ? h(Button, { type: 'button', size: 'sm', variant: 'outline', 'data-fishball-stream-retry': true, onClick: reopenAll }, text.retry) : null)
     }
 
+    /** The work session the reader shows (`SEAM_WORK_SESSION.keyOf`), or null: the reader sets it, and the sidebar marks that session's row by it. */
+    function openedSession() {
+      let key = null
+      const listeners = new Set()
+      return Object.freeze({
+        get: () => key,
+        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+        set(next) {
+          if (next === key) return
+          key = next
+          for (const listener of [...listeners]) listener()
+        },
+      })
+    }
+
     /**
      * What the parts share: `css`, the shared class names, and `mountStyle(id, cssText)`, which adds
      * one style sheet to the document and returns its disposer, for a part's `ctx.effect`; the id
@@ -466,6 +483,7 @@ window.__ModuleLoader__.load({
       HEALTH,
       topic: PAGE_STREAM.topic,
       topicStream,
+      openedSession: openedSession(),
       useLang,
       StreamNotice,
       pressStore,
@@ -566,4 +584,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 62443ec8bd22d4a9 */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): d1049e6dc67b5eec */

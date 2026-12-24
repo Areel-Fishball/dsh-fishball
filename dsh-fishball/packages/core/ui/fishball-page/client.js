@@ -3996,6 +3996,8 @@ window.__ModuleLoader__.load({
         const unopened = createCell(new Set())
         own(unopened.clear)
         // DSH's session list, for the rows' last message times; stable, so React subscribes once.
+        // Whether DSH's centre shows a panel instead of a conversation (`layout.panelInfo`; absent, as on an older layout: never).
+        const panelInfo = { subscribe: listener => ctx.layout.panelInfo?.subscribe(listener) ?? (() => {}), shown: () => (ctx.layout.panelInfo?.getSnapshot().activePanelId ?? null) !== null }
         const sessionList = { subscribe: listener => ctx.sessions.list.subscribe(listener), get: () => ctx.sessions.list.getSnapshot() }
         // DSH's session status table (running, waiting, unread) for the rows' lights; stable likewise.
         const sessionStatus = { subscribe: listener => ctx.uiSession.sessionStatus.subscribe(listener), get: () => ctx.uiSession.sessionStatus.getSnapshot() }
@@ -4470,7 +4472,10 @@ window.__ModuleLoader__.load({
           const projects = useProjects()
           const asks = useTopic(SIDEBAR.asks.topic, readAsks)
           const managerId = useCell(manager)
-          const view = useCell(viewKind)
+          // While a panel of its own (a work session, the plugins page) is on screen, no conversation is the one shown.
+          const panelShown = React.useSyncExternalStore(panelInfo.subscribe, panelInfo.shown)
+          const conversation = useCell(viewKind)
+          const view = panelShown ? null : conversation
           const projectTarget = useCell(approvedProject)
           const failed = useCell(unopened)
           // Read at each render, with no timer of its own (the page keeps none): any list change, a new

@@ -23,8 +23,7 @@
  * Under an expanded target's row (the owner, 2026-12-24), its running managed sessions (`targetsView`
  * `sessions`: the sessions this Fishball started or was handed on that DSH, while they run): each a running dot and its title as plain text (D06). The list is named by its
  * heading for assistive technology only, as DSH's sidebar nests sessions under a workspace without
- * a caption. The items are not controls: the session lives on the remote DSH, so there is nothing
- * here to open. The list goes once no session runs, and while the stream is not live (it would be
+ * a caption. Each opens in the work session reader (client.work-session.js), and the open one is marked. The list goes once no session runs, and while the stream is not live (it would be
  * a stale claim that something runs).
  *
  * In the rail (collapsed sidebar) the list is one dot per target, which expands the sidebar to that
@@ -78,7 +77,7 @@ window.__ModuleLoader__.load({
         row: 'fb-target-row', name: 'fb-target-name', badge: 'fb-target-badge', chevron: 'fb-target-chevron', details: 'fb-target-details',
         line: 'fb-target-line', label: 'fb-target-label', url: 'fb-target-url', actions: 'fb-target-actions', link: 'fb-target-link',
         notice: 'fb-targets-notice', empty: 'fb-targets-empty', rail: 'fb-targets-rail', dot: 'fb-targets-dot', pairing: 'fb-target-pairing', error: 'fb-target-error',
-        sessions: 'fb-target-sessions', session: 'fb-target-session', sessionTitle: 'fb-target-session-title', sessionDot: 'fb-target-session-dot',
+        sessions: 'fb-target-sessions', session: 'fb-target-session', sessionTitle: 'fb-target-session-title', sessionDot: 'fb-target-session-dot', sessionOpen: 'fb-target-session-open',
         look: 'fb-target-look',
       }),
       /**
@@ -87,6 +86,9 @@ window.__ModuleLoader__.load({
        * (`ongoing`); waiting on the owner is the amber `warning` dot, never a spinner.
        */
       sessionDot: Object.freeze({ running: 'ongoing', waiting: 'warning' }),
+      /** The work session reader's client service and its key of a session (fishball-shared `SEAM_WORK_SESSION`, restated). */
+      reader: 'fishballWorkSession',
+      readerKey: ({ endpointEpoch }, { sessionId }) => `${endpointEpoch}/${sessionId}`,
       sessionStateAttribute: 'data-fishball-target-session-state',
       /**
        * Each public state's look (`SEAM_TARGETS.state`): DSH's Tag tone and StateDot state, and the
@@ -147,6 +149,11 @@ window.__ModuleLoader__.load({
       // A target's running sessions: indented under its row as the details are, one quiet line each.
       `.${C.sessions}{display:grid;gap:2px;margin:0;padding:0 10px 6px 26px;list-style:none}`,
       `.${C.session}{display:flex;align-items:center;gap:8px;min-width:0;min-height:24px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-secondary)}`,
+      `.${C.sessionOpen}{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:28px;margin-inline-start:-8px;padding:0 8px;border-radius:8px;transition:background .15s,color .15s}`,
+      `.${C.sessionOpen}:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
+      `.${C.sessionOpen}[aria-current="true"]{background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-state-business-primary);font-weight:600}`,
+      `.${C.sessionOpen}:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}`,
+      `@media (prefers-reduced-motion:reduce){.${C.sessionOpen}{transition:none}}`,
       `.${C.sessionDot}{display:inline-flex;flex:none}`,
       `.${C.sessionTitle}{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
       `.${C.pairing}{display:grid;gap:6px;padding:8px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-label-secondary)}`,
@@ -259,17 +266,20 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * A target's running and waiting managed sessions under its row (the module header): text only,
-     * no control. The dot carries the state's words as its text alternative, so colour and motion
+     * A target's running and waiting managed sessions under its row (the module header), each opening
+     * the reader through its client service, found when pressed. The dot carries the state's words as its text alternative, so colour and motion
      * are not the only signal.
      */
-    function Sessions({ target, words }) {
+    function Sessions({ ctx, kit, target, words }) {
+      const opened = React.useSyncExternalStore(kit.openedSession.subscribe, kit.openedSession.get)
+      const open = ({ sessionId, title }) => ctx.get(TARGETS_UI.reader)?.open({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId, title })
       return h('ul', { className: C.sessions, 'aria-label': words.sessions, 'data-fishball-target-sessions': target.targetId },
         target.sessions.map((session) => h('li', { key: session.sessionId, className: C.session, 'data-fishball-target-session': session.sessionId, [TARGETS_UI.sessionStateAttribute]: session.state },
-          h('span', { className: C.sessionDot, role: 'img', 'aria-label': words[session.state], title: words[session.state] },
-            h(StateDot, { state: TARGETS_UI.sessionDot[session.state] ?? TARGETS_UI.sessionDot.running })),
-          // Plain text children: React escapes them, so a markup-looking title is shown as it is (D06).
-          h('span', { className: C.sessionTitle, title: session.title }, session.title))))
+          h('button', { type: 'button', className: C.sessionOpen, 'aria-current': opened === TARGETS_UI.readerKey(target, session) ? 'true' : undefined, onClick: () => open(session) },
+            h('span', { className: C.sessionDot, role: 'img', 'aria-label': words[session.state], title: words[session.state] },
+              h(StateDot, { state: TARGETS_UI.sessionDot[session.state] ?? TARGETS_UI.sessionDot.running })),
+            // Plain text children: React escapes them, so a markup-looking title is shown as it is (D06).
+            h('span', { className: C.sessionTitle, title: session.title }, session.title)))))
     }
 
     /**
@@ -294,7 +304,7 @@ window.__ModuleLoader__.load({
           // Plain text children: React escapes them, so a markup-looking name is shown as it is (D06).
           h('span', { className: C.name, 'data-fishball-target-name': true, 'data-placeholder': target.name === null ? '' : undefined }, name),
           h('span', { ref: badge, className: C.look }, h(Tag, { tone: tone.tag, className: C.badge }, h('span', { 'data-fishball-target-badge': true }, live ? target.badge : staleBadge)))),
-        open && live && target.sessions?.length > 0 ? h(Sessions, { target, words }) : null,
+        open && live && target.sessions?.length > 0 ? h(Sessions, { ctx, kit, target, words }) : null,
         open ? h(Details, { ctx, kit, lang, presses, target, words, live, id: detailsId }) : null)
     }
 
