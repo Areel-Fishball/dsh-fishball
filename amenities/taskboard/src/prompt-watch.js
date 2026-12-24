@@ -116,11 +116,11 @@ export function ownWatchRecord(task, unit, own, wake) {
 }
 /**
  * The wake record's `ownWatch` of `unit` once the Session set its watch: what the unit needs at that moment is known to it, but for
- * words of its manager that it was not handed yet (`pending`: the notices still on their way).
+ * words of the owner or its manager that it was not handed yet (`pending`: the notices still on their way).
  */
 export function ownWatchSet(task, unit, own, wake, pending) {
   const { over: _before, ...record } = ownWatchRecord(task, unit, own, wake) ?? {}
-  const over = needsOf(task, unit, own, record.out, wake).filter((need) => need !== wake.words || !pending.includes(need))
+  const over = needsOf(task, unit, own, record.out, wake).filter((need) => ![wake.owner?.noticeId, wake.words].includes(need) || !pending.includes(need))
   return over.length === 0 ? record : { ...record, over }
 }
 /**

@@ -283,12 +283,26 @@ for (const [what, row] of Object.entries(BACK)) {
       assert.deepEqual(await told(w, id), QUIET)
     })
   }
-  test('SW-FND-13 ' + what + ', and its session sets its watch before it read the words: they still reach it, once', async (t) => {
+  test('SW-FND-13 ' + what + ', and its session sets its watch before it read the words: that is no answer, it is told and reminded as if it had not', async (t) => {
     const { w, id } = await sentBack(t, row)
     await SET[OWN](w, id)
     await w.look()
     assertWaits(w, id, WORDS)
-    assert.deepEqual(await told(w, id), { atOnce: 1, reminders: 1, reported: 0 })
+    assert.deepEqual(await told(w, id), WOKEN)
+  })
+  test('SW-FND-13 ' + what + ' while its session is in a turn, and in that turn the session sets its watch: the words are told next, and followed up', async (t) => {
+    const { w, x, id } = await arrange(t, row, OWN)
+    for (let i = 0; i < 2; i += 1) await turn(w, id)
+    await turn(w, id, async () => { await row.back(w, x); await SET[OWN](w, id) })
+    await w.look()
+    assertWaits(w, id, WORDS)
+    assert.deepEqual(await told(w, id), WOKEN)
+  })
+  test('SW-FND-13 ' + what + ', and its session sets its watch before and again after it read the words: it only waits for its watch from then on', async (t) => {
+    const { w, id } = await sentBack(t, row)
+    await SET[OWN](w, id)
+    assert.equal((await turn(w, id, () => SET[OWN](w, id))).length, 1)
+    assert.deepEqual(await told(w, id), QUIET)
   })
 }
 
