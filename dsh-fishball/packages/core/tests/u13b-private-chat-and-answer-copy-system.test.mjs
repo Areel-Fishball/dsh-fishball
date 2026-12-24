@@ -27,6 +27,9 @@ import {
   turnOfEvent, twoDirectChats, waitForRecord, waitForWake, wakeItems, wakeOrigins,
 } from './u13b/support.mjs'
 
+/** The task's card as the board serves it: a write tells the model only its short form. */
+const cardOf = async (h, taskId) => (await h.request(U13B.route.board)).json.tasks.find((task) => task.id === taskId)
+
 const OPTIONS = Object.freeze({ timeout: U13B.budget.testMs })
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const directUserMessages = (log) => log.filter((e) => e.type === U13B.dsh.userMessage && e.data?.source?.kind === 'user')
@@ -92,7 +95,7 @@ test('U13b-2 main retrieves unrelated task progress through the task record; the
   const updated = await mainTool(h, U13B.tools.update, { id: task.taskId, note: progress })
   assert.equal(updated.ok, true, 'taskboard_update updates A')
   assert.equal(updated.task?.id, task.taskId, 'the updated card is A')
-  assert.equal(updated.task?.note, progress, 'A\'s task record stores the progress')
+  assert.equal((await cardOf(h, task.taskId))?.note, progress, 'A\'s task record stores the progress')
 
   // Seed an unrelated dependency so main's dynamic board context is non-empty while the test runs.
   const dependent = await createQuietTask(h, 'U13b-2 dependent', { dependencyOn: task.taskId })
@@ -274,7 +277,7 @@ test('U13b boundary: a task-lane mixed wake carrying an unrelated board notice a
   await waitUntil(() => h.call('held', { sessionId: task.sessionId }), 'the task direct-chat turn is held open')
   const appended = await mainTool(h, U13B.tools.append, { id: task.taskId, text: noticeText })
   assert.equal(appended.ok, true, 'taskboard_append succeeds')
-  assert.equal(appended.addition?.text, noticeText, 'the unrelated notice is written to the task record')
+  assert.ok(JSON.stringify(await cardOf(h, task.taskId)).includes(noticeText), 'the unrelated notice is written to the task record')
   const beforeAnswer = await mainState(h, main)
   const body = submissionOf(task, round, cardId, [{ id: question.id, selected: [answerText] }])
   const answered = await postAnswer(h, body)
