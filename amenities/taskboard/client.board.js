@@ -180,7 +180,7 @@ window.__ModuleLoader__.load({
           open.length === 0 ? h(NextSteps, { key: BOARD.zone.next, view, board, sessionId: board.managerSessionId }) : null,
           ...zones.filter((item) => item.rows.length > 0).map((item) => h(RowsZone, { key: item.zone, view, ...item })),
           unassigned.length > 0
-            ? h(Zone, { key: BOARD.zone.unassigned, zone: BOARD.zone.unassigned, title: t('unassigned'), attrs: { [HOOK.unassigned]: true } }, h(SessionList, { t, sessions: unassigned, label: t('unassigned') }))
+            ? h(Zone, { key: BOARD.zone.unassigned, zone: BOARD.zone.unassigned, title: t('unassigned'), attrs: { [HOOK.unassigned]: true } }, h(SessionList, { t, sessions: unassigned, label: t('unassigned'), open: view.readerOf() }))
             : null,
           h(Zone, { key: BOARD.zone.memos, zone: BOARD.zone.memos, title: t('memos') }, board.memos.length === 0 ? h(Empty, { t }) : h('ul', { className: S.list },
             board.memos.map((memo) => h('li', { key: memo.id, className: classes(S.card, S.memo), [HOOK.memo]: memo.id }, h('p', { className: S.memoText }, memo.text))))),
@@ -383,21 +383,6 @@ window.__ModuleLoader__.load({
           // A finished library write returns to the list with its outcome line.
           return framed(h(ProcedureEditorScreen, { key: screen, t, board, draft, setDraft, write, frame, visible, titleId: id + '-delete-procedure', done: () => visit({ name: BOARD.screen.procedures, back: true, keepOutcome: true }) }))
         }
-        // A task's flow shows only while its Project is in this board's scope; otherwise the board place shows, as for a deleted task.
-        const flowTask = board.tasks.find((task) => task.id === flowTaskId && inScope(task.project_id))
-        if (screen === BOARD.screen.flow && flowTask?.procedure) return framed(h(TaskFlow, { key: screen, t, task: flowTask, frame: child(BOARD.screen.board, trailTo(flowTask.project_id)) }))
-        /** One owner write, its line naming the task (or `title`, a step's name), with the write's own `fields`. Answers whether it was done. */
-        const act = async (kind, task, fields = {}, title = task.title) => {
-          const pane = places.scrollport.ref
-          pane.current?.rememberWriteFocus(task)
-          const { done } = await write.send(BOARD.route[kind.route], taskDecision(task, fields), kind, { title })
-          if (done) setPending(undefined)
-          else if (pane.current?.writeFocus?.id === task.id) pane.current.writeFocus = null
-          return done
-        }
-        const sectionKey = (status) => JSON.stringify([here, status])
-        // Open statuses start expanded, closed ones folded; each folder keeps its own choice.
-        const sectionOpen = (status) => sections.get(sectionKey(status)) ?? BOARD.open.includes(status)
         const openReport = (task) => {
           dropLookups()
           const attempt = reportAttempt.current
@@ -419,8 +404,29 @@ window.__ModuleLoader__.load({
             }, refuse)
           })
         }
+        /** Opens a session of `task` (none: an unassigned one) in the page's work session reader; undefined where the page has none, so the rows are plain text. */
+        const readerOf = (task) => {
+          const reader = page.get(BOARD.reader.client)
+          if (reader === undefined) return undefined
+          return ({ targetId, endpointEpoch, sessionId, title }) => reader.open({ targetId, endpointEpoch, sessionId, title, ...(task === undefined ? {} : { task: { title: task.title, open: () => openReport(task) } }) })
+        }
+        // A task's flow shows only while its Project is in this board's scope; otherwise the board place shows, as for a deleted task.
+        const flowTask = board.tasks.find((task) => task.id === flowTaskId && inScope(task.project_id))
+        if (screen === BOARD.screen.flow && flowTask?.procedure) return framed(h(TaskFlow, { key: screen, t, task: flowTask, open: readerOf(flowTask), frame: child(BOARD.screen.board, trailTo(flowTask.project_id)) }))
+        /** One owner write, its line naming the task (or `title`, a step's name), with the write's own `fields`. Answers whether it was done. */
+        const act = async (kind, task, fields = {}, title = task.title) => {
+          const pane = places.scrollport.ref
+          pane.current?.rememberWriteFocus(task)
+          const { done } = await write.send(BOARD.route[kind.route], taskDecision(task, fields), kind, { title })
+          if (done) setPending(undefined)
+          else if (pane.current?.writeFocus?.id === task.id) pane.current.writeFocus = null
+          return done
+        }
+        const sectionKey = (status) => JSON.stringify([here, status])
+        // Open statuses start expanded, closed ones folded; each folder keeps its own choice.
+        const sectionOpen = (status) => sections.get(sectionKey(status)) ?? BOARD.open.includes(status)
         const view = {
-          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, quote, quoteSuggestion, refuseQuote, act, openReport, forest, filter: homeFilter, setFilter: setHomeFilter,
+          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, quote, quoteSuggestion, refuseQuote, act, openReport, readerOf, forest, filter: homeFilter, setFilter: setHomeFilter,
           page, readOnly: hereArchived, rootRef: places.scrollport.rootRef,
           openProcedures: () => { setProcedureScope(here); go(BOARD.screen.procedures) },
           openFlow: (taskId) => { setFlowTaskId(taskId); go(BOARD.screen.flow) },
