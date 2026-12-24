@@ -207,6 +207,12 @@ unchanged effective names send nothing. Rediscover/read on a hint and after reop
 hints are not durable replay. Renames do not remount the endpoint, change tools or OAuth, or require
 re-pairing. Pair-only clients retain their existing restricted surface.
 
+A managed session's whole conversation is the resource `dsh-agent://session/{sessionId}/record`
+(`application/json`), for the page of whoever manages it: messages, thinking, commands with their output,
+edits as diffs, plans, questions and approvals, masked for secrets, in pages, with an update hint when it
+changes. It is a resource and no tool, so no model is offered it. The connector reads DSH's own log each time
+and stores nothing. The contract is in [mcp-schema/README.md](<mcp-schema/README.md#session-record-session-record-2026-12-25>).
+
 The settings page and the server preserve nonblank names verbatim, including leading/trailing
 spaces. A whitespace-only setting counts as unset.
 

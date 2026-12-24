@@ -879,3 +879,19 @@ constants migration, 2026-11-14).
 
 Exactly one (Q-SPEC-1 A): the authorization server and the approval page are plain HTTP on
 loopback. Every non-loopback host is HTTPS, directly or through the user's tunnel (R-OA-08).
+
+## Session record (SESSION-RECORD, 2026-12-25)
+
+- **`RESOURCE.record`**: `session-record`, the template `dsh-agent://session/{sessionId}/{+view}` with
+  `view` = `record` and its query, `application/json`. Full-power callers only. Never a tool: the
+  record is for the owner's page, and a tool would be offered to the model.
+- **Read**: `record` gives the newest page, `record?before=<pos>` the page before it,
+  `record?after=<seq>` what changed since, `record?entry=<id>` one entry uncut. The answer is one JSON
+  text content, `RecordPage` (index.d.ts); a refusal is `{ok: false, code}` with `session_read`'s codes.
+- **Entries (`RECORD`, `RecordEntry`)**: one shape for every engine. The reader of each engine turns its
+  own log into them; the page knows entries only. What is not conversation (system prompt, tool list,
+  step marks) is left out.
+- **Push**: `notifications/resources/updated {uri: RESOURCE.record.subscription(sessionId)}` to the
+  managing principal's streams subscribed to that URI, at most one per `RECORD.hintIntervalMs`.
+- **Access**: as `session_read`: the session's current manager, checked again before the answer.
+- **Secrets**: every text is masked before it is cut and sent, on every kind of read.
