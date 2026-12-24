@@ -8,7 +8,7 @@ import { HOST, ROUTE } from './constants/host.js'
 import { ID, TASK_SESSION } from './constants/persistence.js'
 import { PROJECT } from './constants/projects.js'
 import { SCHEDULE } from './constants/scheduling.js'
-import { CLOSED_STATUSES, isClosed, isWatching, STATUS, TASK_KIND } from './constants/statuses.js'
+import { CLOSED_STATUSES, isClosed, isWatching, STATUS, TASK_KIND, WATCH_STATE } from './constants/statuses.js'
 import { CODE, canonicalProjectCode } from './constants/transitions.js'
 import { WATCH_ACTION } from './constants/prompt-watch.js'
 import { isWatchWrite, pausedWatch, resumedWatch } from './prompt-watch.js'
@@ -331,17 +331,20 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
 
   /**
    * A task session's own watch: `watch` sets it (null ends it), `hook` arms an old watching card. `author` is checked against the
-   * card's binding in the write itself.
+   * card's binding in the write itself. `found`: what the watch it replaces had stopped with; the board takes it as told by this answer.
    */
   async function watchOwn({ taskId, expectedVersion, ...args }, author) {
     const uses = Object.values(OWN_WATCH).filter((name) => Object.hasOwn(args, name))
     if (uses.length !== 1) invalid(Object.values(OWN_WATCH).join('|'))
     if (uses[0] === OWN_WATCH.hook) return armOwn({ taskId, hook: args.hook, expectedVersion }, author)
+    let found
     await board.write((doc, at) => {
-      checkWatchAuthor(openTaskIn(doc, taskId, expectedVersion), author)
+      const task = openTaskIn(doc, taskId, expectedVersion)
+      checkWatchAuthor(task, author)
+      found = task.watch?.state === WATCH_STATE.fired ? task.watch.found : undefined
       return { doc: withOwnWatchSet(updatedDoc(doc, { id: taskId, watch: args.watch }, at, { ownWatch: true }), taskId, stateOf) }
     })
-    return readOwn({ taskId })
+    return { ...readOwn({ taskId }), ...(found === undefined ? {} : { found }) }
   }
   /** taskboard_watch and the owner's Pause and Resume. */
   async function manageWatch(args, scope) {

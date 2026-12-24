@@ -9,6 +9,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { TOOL } from './constants/host.js'
 import { LIMITS } from './constants/persistence.js'
 import { PROJECT } from './constants/projects.js'
+import { WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { isRecord, refusal, refusalValue } from './input.js'
 import { PROJECT_MESSAGE_TOOL, RECLAIM_TEXT } from './project-tools.js'
@@ -62,7 +63,8 @@ function decodedArgs(args) {
 
 /**
  * What the model reads of a write's answer: of the card only what the next call may need. Its texts stay out, since each
- * answer stays in the conversation; a read by the task's id has them. The tool's value itself stays whole.
+ * answer stays in the conversation; a read by the task's id has them. What a stopped watch found stays in: a write such as a
+ * block or a review ends the reminder that would have told it. The tool's value itself stays whole.
  */
 const written = (value) => {
   if (!isRecord(value) || !isRecord(value.task)) return value
@@ -71,7 +73,7 @@ const written = (value) => {
     ...value, ...(isRecord(value.addition) ? { addition: { id: value.addition.id } } : {}),
     task: {
       id, title, status, version, allowed, ...(leadFailure ? { leadFailure } : {}),
-      ...(watch ? { watch: { state: watch.state, everyMinutes: watch.everyMinutes, nextCheckAt: watch.nextCheckAt, hold: watch.hold } } : {}),
+      ...(watch ? { watch: { state: watch.state, everyMinutes: watch.everyMinutes, nextCheckAt: watch.nextCheckAt, hold: watch.hold, ...(watch.state === WATCH_STATE.fired && watch.found ? { found: watch.found } : {}) } } : {}),
       ...(procedure ? {
         procedure: {
           stage: procedure.stage, complete: procedure.complete,
