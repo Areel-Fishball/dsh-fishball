@@ -82,17 +82,39 @@ const written = (value) => {
   }
 }
 
+/** The arguments a tool cannot do without in any use of it. */
+const REQUIRED = Object.freeze({
+  [TOOL.add]: ['tasks'], [TOOL.update]: ['id'], [TOOL.append]: ['id', 'text'], [TOOL.attach]: ['taskId', 'sessionId'], [TOOL.detach]: ['taskId', 'bindingId'],
+  [TOOL.task]: ['action', 'taskId'], [TOOL.watch]: ['action', 'id'], [TOOL.procedure]: ['action'], [TOOL.step]: ['taskId', 'action'],
+  [TOOL.project]: ['action'], [PROJECT_MESSAGE_TOOL.name]: ['project', 'text'], [TOOL.projectExchange]: ['action', 'text'],
+  [TOOL.blockOwn]: ['block'], [TOOL.submitOwn]: ['review'], [TOOL.appendOwn]: ['text'], [TOOL.reportOwn]: ['text'], [TOOL.askProject]: ['question'], [TOOL.giveUpOwn]: ['reason', 'progress'],
+})
+/** Fields that are no plain text; `undefined`: more than one kind (null included), so none is shown. */
+const LIST = (type) => Object.freeze({ type: 'array', items: Object.freeze({ type }) })
+const RECORD = Object.freeze({ type: 'object' })
+const SHOWN = Object.freeze({
+  tasks: LIST('object'), stages: LIST('object'), taskIds: LIST('string'), block: RECORD, review: RECORD, ownerQuestion: RECORD, hook: RECORD,
+  expectedVersion: Object.freeze({ type: 'integer' }), delete: Object.freeze({ type: 'boolean' }), watch: undefined, procedure: undefined, svg: undefined,
+})
+/** The parameters as the model reads them. The tool's own check stays as it was: the board answers what is missing and still reads a list sent as text. */
+const shown = (name, parameters) => ({
+  ...parameters,
+  properties: Object.fromEntries(Object.entries(parameters.properties).map(([field, schema]) => [field, { ...(Object.hasOwn(SHOWN, field) ? SHOWN[field] : { type: 'string' }), ...schema }])),
+  required: [...new Set([...(parameters.required ?? []), ...(REQUIRED[name] ?? [])])],
+})
+
 /**
  * One board tool: `execute` gets the decoded arguments, and any refusal it throws is answered as the returned value.
  * `presentationMeta(args, value)`: fields for the owner's page alone, kept beside the result.
  */
 export function boardTool(name, description, parameters, execute, presentationMeta) {
-  return defineTool({
+  const tool = defineTool({
     name, description, parameters, output: { schema: JSON_OUTPUT, render: (_args, value) => rendered(name === TOOL.readOwn ? value : written(value)), ...(presentationMeta === undefined ? {} : { presentationMeta }) },
     execute: async (args, exec) => {
       try { return await execute(decodedArgs(args ?? {}), exec) } catch (error) { return refusalValue(error) }
     },
   })
+  return { ...tool, parameters: shown(name, tool.parameters) }
 }
 
 /**
