@@ -521,6 +521,8 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     /** Whether that epoch is over for good: its target has another epoch now, or is gone. */
     retired: (source) => records.get(source?.targetId)?.endpointEpoch !== source?.endpointEpoch,
     callTool,
+    /** The link of `source`'s epoch, for a reader of its resources (work-session/index.js); undefined once the epoch is over. */
+    linkOf: (source) => runtimeOf(source)?.link,
     toolName,
     isCurrentWorkTurn,
     ack: (receipts, source) => callTool(source, MCP.tools.inboxAck, { receipts }),

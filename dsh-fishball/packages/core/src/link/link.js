@@ -190,6 +190,8 @@ export class McpLink {
   // The running mailbox drain, `{generation, again}` (R-FIX F03): one per link generation.
   #drainer
   #tools = Object.freeze([])
+  // Followed resources, uri → `{fns, subscription, opening}` (`watchResource`).
+  #watched = new Map()
   #started = false
 
   /** @param {LinkOptions} options */
@@ -291,6 +293,62 @@ export class McpLink {
     } catch { return refused }
   }
 
+  /**
+   * Reads one resource of the target as JSON. Off a connection it sends nothing and resolves to
+   * `{ok: false, code: 'disconnected'}`, as `callTool`; a failed read rejects.
+   */
+  async readResource(uri) {
+    const client = this.#connected
+    if (client === undefined) return { ok: false, code: LINK.disconnected }
+    try {
+      const { contents } = await client.readResource({ uri })
+      return JSON.parse(contents[0].text)
+    } catch (error) {
+      this.#refusedWhileOpen(client, error)
+      throw error
+    }
+  }
+
+  /**
+   * Calls `fn()` on every update of the resource `uri`, and once when its stream opens (what changed
+   * before is then unknown). One listen stream per uri, apart from the link's own, so following one
+   * never touches event delivery; it is opened again with each connection. `renew()` opens it again
+   * if it ended alone (a closed stream, a stream cap).
+   * @returns {{renew(): void, dispose(): void}}
+   */
+  watchResource(uri, fn) {
+    let watch = this.#watched.get(uri)
+    if (watch === undefined) this.#watched.set(uri, watch = { fns: new Set(), subscription: undefined, opening: false })
+    watch.fns.add(fn)
+    this.#openWatch(uri, watch)
+    return Object.freeze({
+      renew: () => this.#openWatch(uri, watch),
+      dispose: () => {
+        watch.fns.delete(fn)
+        if (watch.fns.size > 0 || this.#watched.get(uri) !== watch) return
+        this.#watched.delete(uri)
+        void watch.subscription?.close().catch(() => {})
+      },
+    })
+  }
+
+  /** Opens the watch's listen stream on the open link, unless it has one. A failure is left to the next `renew()` or connection. */
+  #openWatch(uri, watch) {
+    const client = this.#connected
+    if (client === undefined || watch.opening || watch.subscription !== undefined || this.#watched.get(uri) !== watch) return
+    watch.opening = true
+    void client.listen({ resourceSubscriptions: [uri] }).then((subscription) => {
+      if (this.#connected !== client || this.#watched.get(uri) !== watch) { void subscription.close().catch(() => {}); return }
+      watch.subscription = subscription
+      void subscription.closed.then(() => { if (watch.subscription === subscription) watch.subscription = undefined })
+      emitIsolated(watch.fns)
+    }).catch((error) => this.#refusedWhileOpen(client, error)).finally(() => {
+      watch.opening = false
+      // Opened for a connection that is gone: the one that replaced it opens its own.
+      if (this.#connected !== client) this.#openWatch(uri, watch)
+    })
+  }
+
   #setStatus(next) {
     // A classified status ends the attempt (connected, held, refused or failed alike).
     this.#setDetail({ connecting: false })
@@ -342,6 +400,10 @@ export class McpLink {
     // The capability is a fact of an open stream: unknown again until the next one is acknowledged.
     // The last name is kept (a link down is no rename).
     this.#setDetail({ identity: IDENTITY_STATE.pending })
+    for (const watch of this.#watched.values()) {
+      void watch.subscription?.close().catch(() => {})
+      watch.subscription = undefined
+    }
     // Closing is best effort: the peer may already be gone.
     await subscription?.close().catch(() => {})
     await client?.close().catch(() => {})
@@ -378,6 +440,7 @@ export class McpLink {
       this.#failures = 0
       this.#setStatus(STATUS.connected)
       this.#poll(generation)
+      for (const [uri, watch] of [...this.#watched]) this.#openWatch(uri, watch)
     } catch (error) {
       if (!this.#current(generation)) return
       await this.#teardown()
@@ -451,6 +514,7 @@ export class McpLink {
       const uri = notification?.params?.uri
       if (uri === LINK_MCP.eventsUri) this.#poll(generation)
       else if (uri === LINK_MCP.identityUri) this.#rediscover(client, generation)
+      else if (this.#watched.has(uri)) emitIsolated(this.#watched.get(uri).fns)
     })
     // A failed re-list keeps the previous list; the next change or (re)connect lists again.
     client.setNotificationHandler(LINK_MCP.toolsListChanged, () => { this.#listTools(client, generation).catch(() => {}) })
