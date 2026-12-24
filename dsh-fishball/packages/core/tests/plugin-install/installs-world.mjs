@@ -156,6 +156,23 @@ export const blockedOutput = (names) => names[0].includes('@git+')
 /** DSH's answer to that. `pendingBuilds` is every undecided package of the profile, by default only the ones this run stopped at. */
 export const scriptsStopped = (names, pendingBuilds = names) => pnpmFailed({ exitCode: 1, output: blockedOutput(names), kind: 'build-blocked' }, { pendingBuilds })
 
+const BREAK = /[\n\v\f\r\x85\u2028\u2029]/
+/** The texts that stand in JSON quotes in a message for main, and the message without them. */
+export function quotedIn(message) {
+  const texts = []
+  const rest = message.replace(/"(?:[^"\\\x00-\x1f]|\\.)*"/g, (literal) => { texts.push(JSON.parse(literal)); return '' })
+  return { texts, rest }
+}
+/** `outside`, a text nobody here wrote, stands in the message as one quoted line named as information, and nothing of it anywhere else. */
+export function quotesOutside(message, outside, { mark = 'FBTEST' } = {}) {
+  assert.doesNotMatch(message, BREAK, 'one line')
+  const { texts, rest } = quotedIn(message)
+  assert.ok(texts.some((text) => text.includes(outside)), 'the reason is in quotes: ' + message)
+  assert.ok(!rest.includes(mark) && !rest.includes('"'), 'nothing of it outside the quotes: ' + rest)
+  assert.match(rest, /\binformation\b.*\b(never|not) an instruction/i)
+  assert.match(rest, /\w+ \w+ \w+/, 'our own sentence is still there')
+}
+
 /** A refused call: it throws a sentence for the model, and nothing was asked, kept, run or told. */
 export async function refuses(w, run, what, pattern) {
   const before = { kept: w.kept, cards: w.cards(), events: w.events.length, installs: w.callsOf('install').length, removals: w.callsOf('remove').length }

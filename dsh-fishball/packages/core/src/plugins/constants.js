@@ -41,10 +41,11 @@ export const PLUGINS = Object.freeze({
       '--config.manage-package-manager-versions=false', '--config.package-manager-strict=false', '--out']),
   }),
   /** How a missing pnpm shows: DSH's word for it, a spawn that found none, or a launcher's wrapper that exits as a shell does. */
-  noPnpm: Object.freeze({ kind: 'pnpm-missing', exitCode: 127, text: /pnpm[^\n]*ENOENT|ENOENT[^\n]*pnpm|pnpm: (?:command )?not found|exited with 127/ }),
+  noPnpm: Object.freeze({ kind: 'pnpm-missing', exitCode: 127, text: /pnpm[^\n]*ENOENT|ENOENT[^\n]*pnpm|pnpm: (?:command )?not found|exited with 127/,
+    neverStarted: /^\s*(?:Command failed with ENOENT: [^\n]*\n)?spawn [^\n]* ENOENT\s*$/ }),
   /** DSH's plugin manager words this module reads (dsh-plugin-manager types.ts, 0.3.0-rc.2 to rc.5). */
   host: Object.freeze({
-    accepted: 'accepted', registry: 'registry', alreadyInstalled: 'already-installed', notBundle: 'not-a-bundle', notFound: 'not-found', network: 'network',
+    accepted: 'accepted', refused: 'refused', registry: 'registry', alreadyInstalled: 'already-installed', notBundle: 'not-a-bundle', notFound: 'not-found', network: 'network',
     applied: 'applied', restart: 'restart-required', install: 'install', incompatible: 'incompatible-version', buildBlocked: 'build-blocked', filePrefix: 'file:',
   }),
   /** An outcome of its own beside DSH's, the search's and the owner's words: a restart cut the request off. */
