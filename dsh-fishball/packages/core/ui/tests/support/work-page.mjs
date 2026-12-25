@@ -181,7 +181,9 @@ async function boot({ lang, sessions, strips, hook, route, parts }) {
     elsewhere: () => document.getElementById('elsewhere')?.innerText ?? null,
     /** The sidebar's session rows: title and whether each is the current one. */
     side: () => [...document.querySelectorAll('#side [' + hook.side + ']')].map((el) => ({ id: el.getAttribute(hook.side), text: el.innerText.trim(), current: [el, ...el.querySelectorAll('*')].some((n) => n.getAttribute('aria-current') === 'true') })),
-    ofTarget: () => { const el = document.querySelector('#side button[aria-expanded]'); return el && centreOf(el) },
+    /** The line the targets are folded into, then the first target's own row. */
+    ofTargetList: () => { const el = document.querySelector('#side button[data-fishball-targets-fold]'); return el && centreOf(el) },
+    ofTarget: () => { const el = document.querySelector('#side button[aria-expanded]:not([data-fishball-targets-fold])'); return el && centreOf(el) },
     ofSide: (id) => centreOf(document.querySelector('#side [' + hook.side + '="' + id + '"] button')),
     ofButton(label) { const [el, ...more] = named(label); if (!el || more.length) throw new Error((more.length ? 'more than one' : 'no') + ' button ' + label + ': ' + document.body.innerText); return centreOf(el) },
     /** The point that opens an entry: its disclosure's header. */
@@ -253,7 +255,9 @@ export async function workPage(t, sessions, { lang = 'zh', still = true } = {}) 
     async posts(from = 0) { return (await read('calls')).slice(from).filter((c) => c.method === 'POST').map(({ path, query }) => { if (path !== SEAM_WORK_SESSION.route) throw new Error('a POST to ' + path); return query }) },
     screenshot: () => tab.screenshot(),
   }
-  // The owner opens the target's row, which lists its sessions.
+  // The owner opens the list of targets, then the target's row, which lists its sessions.
+  if (!await until(() => read('ofTargetList').catch(() => null), BUDGET_MS)) throw new Error('the sidebar drew no targets: ' + JSON.stringify(await read('errors')))
+  await p.click(await read('ofTargetList'))
   if (!await until(() => read('ofTarget').catch(() => null), BUDGET_MS)) throw new Error('the sidebar drew no target: ' + JSON.stringify(await read('errors')))
   await p.click(await read('ofTarget'))
   if (!await until(async () => (await read('side')).length === listed.length, BUDGET_MS)) throw new Error('the sidebar never listed the sessions: ' + JSON.stringify([await read('side'), await read('errors')]))
