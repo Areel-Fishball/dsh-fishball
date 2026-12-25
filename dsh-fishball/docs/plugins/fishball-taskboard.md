@@ -1132,6 +1132,8 @@ or its review ID, never the board revision. Edits to unrelated tasks do not inva
   `stale` on `submissionId`. The page's closed-task view intercepts DSH's native composer send
   and calls this route instead, so the message is delivered once as the reopen instruction and
   never also as a native archived-session prompt.
+  When the answer is lost but the board shows the task open, the page asks once more by itself with
+  the same submission id; only a failure of that check is shown as a failed reopen.
 - **Send back** (`POST …/send-back {taskId, reviewId, feedback}`; an `expectedVersion` is ignored):
   the owner answers that review, not the roster of workers that filed it. `feedback` is the owner's
   reason or question, a non-empty string after trimming with no length cap (else `invalid-input` field

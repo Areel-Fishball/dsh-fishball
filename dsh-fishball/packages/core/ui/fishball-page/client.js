@@ -3226,7 +3226,7 @@ window.__ModuleLoader__.load({
         const [pending, setPending] = React.useState(() => pendingSubmissionOf(sessionId))
         const [busy, setBusy] = React.useState(false)
         const latest = React.useRef(null)
-        latest.current = { target, sessionId, draft, editable, attachmentIds, pending, busy }
+        latest.current = { target, active, sessionId, draft, editable, attachmentIds, pending, busy }
         const inFlight = React.useRef(false)
         const alive = React.useRef(true)
         const seenDraft = React.useRef(draft)
@@ -3270,7 +3270,8 @@ window.__ModuleLoader__.load({
           } else {
             // A definite refusal for an already-open target (no receipt of ours) settles the record so the
             // next send can take the native path; transient/network failures keep it for receipt replay.
-            if (!active && result.status >= 400 && result.status < 500) {
+            // The board may have opened the target while this answer was on its way: read its state now.
+            if (!latest.current.active && result.status >= 400 && result.status < 500) {
               clearPendingSubmission(sessionId)
               setPending(null)
             }
@@ -3279,12 +3280,14 @@ window.__ModuleLoader__.load({
         }
         // The live board opened the target while our submission is unsettled (response in flight or lost):
         // ask the route with the stored submission id; its receipt answers without reopening/delivering again.
-        React.useEffect(() => {
+        // Once per submission: `busy` runs this again when an answer the target opened before is lost, and as a
+        // layout effect it starts before that failure is painted.
+        React.useLayoutEffect(() => {
           if (active || !sameTarget || pending === null || pending.sessionId !== sessionId || inFlight.current) return
           if (reconcileRef.current === pending.submissionId) return
           reconcileRef.current = pending.submissionId
           void runSubmission(pending)
-        }, [active, sameTarget, targetKey, pending, sessionId])
+        }, [active, sameTarget, targetKey, pending, sessionId, busy])
         React.useEffect(() => {
           if (!guarding || !anchor || !inputActions || !useInput) return undefined
           const card = composerCardNear(anchor)
