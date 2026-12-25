@@ -129,6 +129,7 @@ export function createBrowserSandbox({
     MutationObserver: dom.MutationObserver,
     EventSource,
     CSSStyleSheet: TextStyleSheet,
+    crypto: globalThis.crypto,
     matchMedia,
     navigator: { language: lang, languages: [lang], platform: '', userAgent: '' },
     __ModuleLoader__: { load(entry) { registrations.push(entry) } },
