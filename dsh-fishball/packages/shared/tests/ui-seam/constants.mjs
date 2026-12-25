@@ -99,7 +99,7 @@ export const SEAM_PAGE_STREAM = Object.freeze({
   zoneParameter: 'tz',
   field: Object.freeze({ topic: 'topic', frame: 'frame' }),
   member: 'page',
-  topic: Object.freeze({ asks: 'asks', strip: 'strip' }),
+  topic: Object.freeze({ asks: 'asks', strip: 'strip', workSession: 'work-session' }),
   client: 'fishballPageStream',
 })
 
