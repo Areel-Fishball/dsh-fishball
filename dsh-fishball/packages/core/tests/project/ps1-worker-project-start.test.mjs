@@ -246,7 +246,7 @@ async function failedThenRetried({ id, session, goal }, where) {
   assert.equal(await briefsRead(session, goal), 1, where + ': one brief')
 }
 
-test('AF-REAL a Project archived while its first turn ran has failed to start (project-first-turn-archived); unarchived with an instruction, the same session runs, reads the instruction once and has its brief once; the Project is active, main is told nothing', OPTIONS, async () => {
+test('AF-REAL a Project archived while its first turn ran has failed to start (project-first-turn-archived); unarchived with an instruction, the same session runs, reads the instruction once and has its brief once; the Project is active, main is told of the archive once and of nothing else', OPTIONS, async () => {
   const { id, session, goal } = await archivedInFirstTurn(byDsh)
   const failed = await projectOf(id)
   assert.deepEqual([failed.projectSessionStatus, failed.projectHandoff.lastError], ['start-failed', ARCHIVED_CODE], 'the archive ended its first turn')
@@ -260,7 +260,8 @@ test('AF-REAL a Project archived while its first turn ran has failed to start (p
   assert.equal(await briefsRead(session, goal), 1, 'one brief')
   const row = await projectOf(id)
   assert.deepEqual([row.projectSessionStatus, row.projectSessionId, row.projectHandoff.lastError], ['active', session, undefined])
-  assert.deepEqual(await heard(id), [], 'main')
+  const told = await heard(id)
+  assert.deepEqual(told.map(({ text }) => /was reclaimed and archived/.test(text)), [true], 'main: ' + json(told))
 })
 
 test('AF-REAL-DSH a Project archived during its first turn by DSH\'s own archive and unarchived there, past Fishball: it has failed to start (project-first-turn-archived), nothing runs by itself, and Retry start goes on in the same session with one brief', OPTIONS, async () => {
