@@ -187,18 +187,24 @@ window.__ModuleLoader__.load({
           // An answer that fails once does not take the row away.
           if (typeof answer?.state === 'string' && JSON.stringify(answer) !== JSON.stringify(store.get().status)) store.set({ status: Object.freeze(answer) })
         }
+        /** The next read of the open step. A press asks for one at once. */
+        let ask
         return Object.freeze({
           ...store,
-          act: (name) => press(`${LOCAL.route}/${name}`, {}).then(load),
+          act: (name) => press(`${LOCAL.route}/${name}`, {}).then(() => ask?.()),
           watch() {
             let open = true
-            const next = async () => {
-              await load()
-              if (open) id = setTimeout(next, LOCAL.busy.includes(store.get().status?.state) ? LOCAL.pollMs : JOIN.pollMs * 2)
-            }
             let id
-            void next()
-            return () => { open = false; clearTimeout(id) }
+            let turn = 0
+            const mine = async () => {
+              clearTimeout(id)
+              const now = ++turn
+              await load()
+              if (open && now === turn) id = setTimeout(mine, LOCAL.busy.includes(store.get().status?.state) ? LOCAL.pollMs : JOIN.pollMs * 2)
+            }
+            ask = mine
+            void mine()
+            return () => { open = false; clearTimeout(id); if (ask === mine) ask = undefined }
           },
         })
       }
