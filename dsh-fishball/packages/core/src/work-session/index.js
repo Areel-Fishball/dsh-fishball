@@ -62,7 +62,7 @@ export function registerWorkSessions(ctx, { targets, page, timers = globalThis }
     let session = followed.get(key)
     if (session === undefined) {
       const moved = () => { session.count = moves += 1; emitIsolated(listeners) }
-      session = { count: moves, readers: new Set() }
+      session = { count: moves += 1, readers: new Set() }
       followed.set(key, session)
       session.offStatus = link.onStatus(moved)
       session.watch = link.watchResource(uriOf(sessionId), moved)

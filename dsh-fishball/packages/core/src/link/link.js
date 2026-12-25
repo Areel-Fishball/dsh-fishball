@@ -190,7 +190,7 @@ export class McpLink {
   // The running mailbox drain, `{generation, again}` (R-FIX F03): one per link generation.
   #drainer
   #tools = Object.freeze([])
-  // Followed resources, uri → `{fns, subscription, opening}` (`watchResource`).
+  // Followed resources, uri → `{fns, subscription, opening, left}` (`watchResource`).
   #watched = new Map()
   #started = false
 
@@ -318,7 +318,7 @@ export class McpLink {
    */
   watchResource(uri, fn) {
     let watch = this.#watched.get(uri)
-    if (watch === undefined) this.#watched.set(uri, watch = { fns: new Set(), subscription: undefined, opening: false })
+    if (watch === undefined) this.#watched.set(uri, watch = { fns: new Set(), subscription: undefined, opening: false, left: new AbortController() })
     watch.fns.add(fn)
     this.#openWatch(uri, watch)
     return Object.freeze({
@@ -327,7 +327,8 @@ export class McpLink {
         watch.fns.delete(fn)
         if (watch.fns.size > 0 || this.#watched.get(uri) !== watch) return
         this.#watched.delete(uri)
-        void watch.subscription?.close().catch(() => {})
+        // Also ends a stream still being opened: it takes one of the target's few places until then.
+        watch.left.abort()
       },
     })
   }
@@ -337,7 +338,7 @@ export class McpLink {
     const client = this.#connected
     if (client === undefined || watch.opening || watch.subscription !== undefined || this.#watched.get(uri) !== watch) return
     watch.opening = true
-    void client.listen({ resourceSubscriptions: [uri] }).then((subscription) => {
+    void client.listen({ resourceSubscriptions: [uri] }, { signal: watch.left.signal }).then((subscription) => {
       if (this.#connected !== client || this.#watched.get(uri) !== watch) { void subscription.close().catch(() => {}); return }
       watch.subscription = subscription
       void subscription.closed.then(() => { if (watch.subscription === subscription) watch.subscription = undefined })
