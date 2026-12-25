@@ -6,13 +6,14 @@
  *
  * - What a task session can ask for is always full access (it already writes its own folder), so every request is high risk
  *   and no session can allow one (high-risk.js `highRiskNeedsUser` or not).
- * - Nobody waits unseen: a manager that cannot be woken, loses the wake, or ends the turn that read it without an answer
- *   leaves the request to the owner.
+ * - Nobody waits unseen: a manager that cannot be woken, loses the wake, ends the turn that read it without an answer, or
+ *   gives none within `answerMs` leaves the request to the owner.
  * - A request lives as long as DSH waits for it, in memory: a Stop, the turn's end or a restart ends it, its card and its wake.
  * - Credentials are masked before anything is kept or told (mask.js). What a masked part does cannot be shown, so nobody
  *   can allow such a call, as on any approval card.
  */
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { WAKE_ORIGIN } from 'fishball-shared/wake-source'
 import { APPROVAL, MCP, PROJECT_SESSION } from '../../contracts/constants.js'
@@ -47,21 +48,30 @@ function argumentsOf(session, callId, toolName) {
   return undefined
 }
 
+/** Where the call runs, joined as DSH's shell tools do (as text on this machine), or undefined when it cannot be told or may not be shown. */
+function directoryOf({ toolName, cwd, host, directory }, args, fields) {
+  const asked = P.shells.includes(toolName) && typeof args?.[P.workdir] === 'string' ? args[P.workdir] : undefined
+  if (asked !== undefined && fields.some(({ name, parts }) => name === P.workdir && parts.some(({ mark }) => mark === APPROVAL_CARD.masked))) return undefined
+  if (host !== undefined) return `${host}:${asked === undefined ? directory : path.posix.isAbsolute(asked) ? asked : path.posix.join(directory, asked)}`
+  if (asked !== undefined && path.isAbsolute(asked)) return asked
+  return nonBlank(cwd) ? cwd + (asked === undefined ? '' : path.sep + asked) : undefined
+}
+
 /** What a card shows of the request (approval-requests.js `assessment`), and the session's reason: both masked. */
 function factsOf(req, mode) {
-  const { mode: requestedMode, place = '', why = req.reason ?? '' } = P.escalation.exec(req.reason ?? '')?.groups ?? {}
+  const { mode: requestedMode, host, directory, why = req.reason ?? '' } = P.escalation.exec(req.reason ?? '')?.groups ?? {}
   const args = argumentsOf(req.agent.session, req.callId, req.toolName)
   const given = Object.entries(args ?? {}).filter(([name]) => !P.said.includes(name)).map(([name, value]) => ({ name, text: typeof value === 'string' ? value : JSON.stringify(value) }))
   const [told, ...shown] = maskedTexts(req.toolName, [{ name: P.why, text: why }, ...given])
   const fields = shown.map(({ name, parts }) => ({ name, parts: parts.map((part) => (part.masked ? { mark: APPROVAL_CARD.masked } : part)) }))
   const hides = fields.some(({ parts }) => parts.some(({ mark }) => mark === APPROVAL_CARD.masked))
   const blocked = args === undefined ? 'incomplete' : hides ? 'hidden' : undefined
-  const cwd = req.agent.session.header?.cwd
+  const workdir = directoryOf({ toolName: req.toolName, cwd: req.agent.session.header?.cwd, host, directory }, args, fields)
   return {
     why: plain(told.parts).slice(0, P.whyChars),
     assessment: {
       risk: APPROVAL.risk.high, labels: [requestedMode === P.fullAccess ? P.label.full : P.label.unknown], mode,
-      ...(requestedMode === undefined ? {} : { requestedMode }), ...(nonBlank(cwd) ? { workdir: cwd + place } : {}), fields,
+      ...(requestedMode === undefined ? {} : { requestedMode }), ...(workdir === undefined ? {} : { workdir }), fields,
       ...(blocked === undefined ? {} : { blocked }),
     },
   }
@@ -148,8 +158,10 @@ export function createOwnPermissions({ mode, isBound, projectOf, sessionOf, titl
     open.set(id, request)
     const onAbort = () => end(id, P.outcome.cancelled)
     req.signal?.addEventListener('abort', onAbort, { once: true })
+    const limit = setTimeout(sendUp, P.answerMs, id)
+    limit.unref()
     void tellManager(request)
-    return promise.finally(() => req.signal?.removeEventListener('abort', onAbort))
+    return promise.finally(() => { clearTimeout(limit); req.signal?.removeEventListener('abort', onAbort) })
   }
 
   /** The manager's answer; `projectId`: the Project the calling session manages now. */

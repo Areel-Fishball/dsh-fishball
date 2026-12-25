@@ -83,11 +83,15 @@ export const OWN_PERMISSION = Object.freeze({
   /** DSH's waterfall for one permission request, and its outcomes (dsh-user-approval). */
   event: 'approval/request',
   outcome: Object.freeze({ allowed: 'allowed-once', rejected: 'rejected', cancelled: 'cancelled' }),
-  /** How dsh-sandbox words an escalation: the wider mode, then the session's justification. */
-  escalation: /^escalate sandbox to (?<mode>[\w-]+)(?<place> on [^:]*)?: (?<why>[\s\S]*)$/,
+  /** How dsh-sandbox words an escalation: the wider mode, the other machine and its directory if any, then the session's justification. */
+  escalation: /^escalate sandbox to (?<mode>[\w-]+)(?: on (?<host>[^:]*?) in (?<directory>[^:]*))?: (?<why>[\s\S]*)$/,
   /** The call's arguments the card and the wake already say in their own words. */
   said: Object.freeze(['sandbox_permissions', 'justification']),
   toolCall: 'tool-call',
+  /** The tools whose call may name the directory it runs in, and that argument. */
+  shells: Object.freeze(['bash', 'pwsh']), workdir: 'workdir',
+  /** How long a manager has to answer before the request goes to the owner (the owner, 2026-12-25: 10 minutes). */
+  answerMs: 10 * 60_000,
   label: Object.freeze({ full: 'full-access', unknown: 'unknown' }),
   fullAccess: 'danger-full-access',
   /** What a card can show of a call in all, and of the reason; what a wake quotes of a call. */
