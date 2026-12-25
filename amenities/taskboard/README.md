@@ -98,8 +98,10 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   `icon`/rename/archive/unarchive/start/delete are owner routes; `GET project-session` is the verified
   lookup behind Open Project session. Project deletion archives the removed Projects' bound Project
   sessions **before** closing their tasks (publishing a fresh frame after that archive call), then
-  moves the closed tasks to Default. A task session's abnormal end or failed start is told to its
-  manager (DESIGN §42.11).
+  moves the closed tasks to Default and tells main. Of what was archived before, main is told nothing, and those tasks in
+  Default stay out of sight for the board tools like any archived one (`fromArchive`, the owner, 2026-12-25) until the owner
+  reopens one; the owner's page shows them. A task elsewhere that waited for one of them goes on. A task session's abnormal end
+  or failed start is told to its manager (DESIGN §42.11).
 - **Procedures**: a library (global or per Project, inherited by subprojects) of ordered stages of
   one or more parallel steps. A task copies one when it is added. Each step of the current stage is an
   internal task (no child task on the board) with its own status, session, hooks and wakes; a work

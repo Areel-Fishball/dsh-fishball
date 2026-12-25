@@ -30,7 +30,7 @@ import {
 } from './projects.js'
 import {
   boundProjectSessionId, buildProjectBrief, isLegacyProject, projectBriefBlocks, projectCore, projectHandoffStateOf,
-  projectIconId, projectIconOf, projectSessionArchived, projectSessionIdOf, projectSessionRunning, taskSessionRunning, withProjectHandoff,
+  isHidden, isTaskHidden, projectIconId, projectIconOf, projectSessionArchived, projectSessionIdOf, projectSessionRunning, taskSessionRunning, withProjectHandoff,
 } from './project-handoff.js'
 import { deletionReleased, retried, startFailed, tellNeedsStart, tellUnarchived, unarchiving, withStarted } from './project-start.js'
 import {
@@ -60,19 +60,24 @@ function recordDeleted(doc, taskId, results, at) {
   return { ...next, deletion: { ...claim, closed: [...claim.closed, taskId], sessions: [...claim.sessions, ...outcomes] } }
 }
 
-/** The deletion's last commit: its tasks kept in Default Project, its Projects and their procedures removed, the receipt kept. */
+/**
+ * The deletion's last commit: its tasks kept in Default Project, its Projects and their procedures removed, the receipt kept. What was
+ * archived before (the claim's `archived`, `archived_task_ids`) was not there for main: it is not told of it, and its tools do not get
+ * those tasks now (`fromArchive`); the owner's page shows them (the owner, 2026-12-25).
+ */
 function finalizeDeletion(doc, at) {
   const claim = doc.deletion
+  const unseen = new Set(claim.archived_task_ids)
   const tasks = new Set(claim.task_ids)
   const removed = new Set(claim.project_ids)
   const deleted = {
     operation_id: claim.operation_id, id: claim.id, project_path: claim.project_path, removed_project_ids: claim.project_ids,
     task_ids: claim.task_ids, destination: projection(doc).ref(PROJECT.defaultId), sessions: claim.sessions,
   }
-  const told = claim.caller === PROJECT.caller.owner || claim.sessions.some(({ outcome }) => outcome !== SESSION_OUTCOME.released)
+  const told = claim.archived !== true && (claim.caller === PROJECT.caller.owner || claim.sessions.some(({ outcome }) => outcome !== SESSION_OUTCOME.released))
   const next = {
     ...doc,
-    tasks: doc.tasks.map((task) => (tasks.has(task.id) ? revisedTask(task, { project_id: PROJECT.defaultId }, at) : task)),
+    tasks: doc.tasks.map((task) => (tasks.has(task.id) ? revisedTask(task, { project_id: PROJECT.defaultId, ...(unseen.has(task.id) ? { fromArchive: true } : {}) }, at) : task)),
     projects: doc.projects.filter((item) => !removed.has(item.id)),
     procedures: doc.procedures.filter((item) => !removed.has(item.project_id)),
     deletion: null,
@@ -81,7 +86,7 @@ function finalizeDeletion(doc, at) {
   return {
     operationId: claim.operation_id,
     doc: told ? withNotice(next, {
-      noticeId: SCHEDULE.notice.close + claim.operation_id, taskIds: [], text: OWNER_TEXT.deleteNotice(deleted), wake: false,
+      noticeId: SCHEDULE.notice.close + claim.operation_id, taskIds: [], text: OWNER_TEXT.deleteNotice({ ...deleted, task_ids: deleted.task_ids.filter((id) => !unseen.has(id)) }), wake: false,
     }) : next,
   }
 }
@@ -774,6 +779,9 @@ export function createProjectService({ board, closes, scheduler, instance, notif
           operation_id: newId(ID.deletion), token, caller, id, project_path: scope.project_path,
           project_ids: scope.project_ids, task_ids: scope.task_ids, project_session_ids: scope.project_session_ids,
           at: board.now(), closed: [], sessions: [],
+          // As main saw it before this deletion archives it too.
+          archived: isHidden(doc, projectById(doc, id, 'id'), DEFAULT_PROJECT, archivedProject),
+          archived_task_ids: doc.tasks.filter((task) => scope.task_ids.includes(task.id) && isTaskHidden(doc, task, DEFAULT_PROJECT, archivedProject)).map((task) => task.id),
         }
         return { doc: { ...doc, deletion }, operationId: deletion.operation_id }
       }))

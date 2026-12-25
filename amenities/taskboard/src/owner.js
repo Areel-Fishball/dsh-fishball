@@ -34,6 +34,8 @@ const taskGeneration = (task) => task?.[TASK_SESSION.generationField] ?? TASK_SE
 const reopenedChange = (task, advanceGeneration = false) => ({
   // A watch with a prompt reopens paused; an old scheduled one stays as it is, history only.
   ...(isWatching(task) ? { status: STATUS.watching, ...(isScheduledWatch(task) ? {} : { watch: isPromptWatch(task) ? reopenedWatch(task.watch) : retiredWatch(task) && { ...task.watch, reopened: true } }) } : { status: STATUS.inProgress }),
+  // Of a deleted archived Project, only the owner saw it; open again, it is a task like any other.
+  ...(task.fromArchive === true ? { fromArchive: undefined } : {}),
   ...(advanceGeneration && hasTaskSession(task) ? { [TASK_SESSION.generationField]: taskGeneration(task) + TASK_SESSION.generationStep } : {}),
 })
 /** L08: one stable owner-operation identity per task at the version the owner saw, so a replay cannot queue twice. */

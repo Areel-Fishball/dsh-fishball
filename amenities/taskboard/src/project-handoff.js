@@ -95,6 +95,11 @@ export function isHidden(doc, project, own = DEFAULT_PROJECT, archived = project
   for (let at = project; at !== undefined && at.id !== own; at = doc.projects.find(({ id }) => id === at.parent_project_id)) if (archived(at)) return true
   return false
 }
+/**
+ * The same for `task`: its Project is hidden, or was when the owner deleted it (`fromArchive`, project-service.js finalizeDeletion). Such a
+ * task lies in Default Project for the owner's page alone, until they reopen it.
+ */
+export const isTaskHidden = (doc, task, own, archived) => task.fromArchive === true || isHidden(doc, doc.projects.find(({ id }) => id === task.project_id), own, archived)
 
 /**
  * Whether DSH's archive can be read now. Until its registry is up projectSessionArchived answers false for every

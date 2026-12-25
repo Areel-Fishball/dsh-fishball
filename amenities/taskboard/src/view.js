@@ -91,7 +91,7 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
   const lock = lockView(task, sessions)
   const leadFailure = leadFailureOf(doc, task)
   // Host ownership and bookkeeping are not card fields. Only remote workers appear in sessions.
-  const { taskSessionId: _owner, review: _privateReview, everAttached: _bookkeeping, statusAt: _statusAt, watch: _storedWatch, ...fields } = task
+  const { taskSessionId: _owner, review: _privateReview, everAttached: _bookkeeping, statusAt: _statusAt, watch: _storedWatch, fromArchive: _fromArchive, ...fields } = task
   const review = reviewOf(task)
   const watch = isPromptWatch(task) ? watchView(doc, task) : isWatching(task) ? oldWatchView(task) : undefined
   return {
@@ -110,12 +110,12 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
 /**
  * The whole board. `taskIds` narrows the tasks; `project` narrows them to that folder's direct tasks
  * and adds its `scope`. `listed`: the listed sessions, so unattached ones show as unassigned.
- * `shows(projectId)`: the Projects it holds, with their tasks, procedures and counts; every one unless given (the page).
+ * `shows(projectId)`, `showsTask(task)`: the Projects, with their procedures, and the tasks, also counted, that it holds; every one unless given (the page).
  */
-export function boardView(doc, { stateOf, now, timeZone, targets, listed, managerSessionId, taskIds, project, shows = () => true }) {
-  const projects = projection(doc, shows)
+export function boardView(doc, { stateOf, now, timeZone, targets, listed, managerSessionId, taskIds, project, shows = () => true, showsTask = () => true }) {
+  const projects = projection(doc, showsTask)
   const attached = new Set(activeBindings(doc).map(sessionKey))
-  const shown = doc.tasks.filter((task) => shows(task.project_id))
+  const shown = doc.tasks.filter(showsTask)
   const wanted = shown.filter((task) => (taskIds === undefined || taskIds.includes(task.id)) && (project === undefined || task.project_id === project.id))
   const scope = project && projects.entry(project)
   return {

@@ -71,6 +71,7 @@ export function taskInScope(doc, taskId, field, scope) {
   }
   // A missing card and another Project's card are one refusal: a scoped caller learns nothing about foreign ids.
   if (!task || task.project_id !== scope.projectId) throw refusal(CODE.taskNotInProject, field)
+  if (task.fromArchive === true) throw refusal(CODE.notFound, field, undefined, { hint: PROJECT.archivedHint })
   return task
 }
 

@@ -95,11 +95,11 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     return projectSessionArchived(project)
   }
 
-  function view({ taskIds, project, shows } = {}) {
+  function view({ taskIds, project, shows, showsTask } = {}) {
     const doc = store.read()
     return boardView(doc, {
       stateOf, now: now(), timeZone: zoneOf(doc), targets: sessions.targets(), listed: sessions.listed(),
-      managerSessionId: instance()?.manager?.sessionId?.(), taskIds, project, shows,
+      managerSessionId: instance()?.manager?.sessionId?.(), taskIds, project, shows, showsTask,
     })
   }
   const taskOut = (taskId) => view({ taskIds: [taskId] }).tasks[0]
@@ -131,18 +131,20 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     const doc = store.read()
     const hidden = new Set(doc.projects.filter((item) => isHidden(doc, item, scope?.projectId, projectArchived)).map((item) => item.id))
     const shows = (projectId) => hidden.has(projectId) === inArchive
+    const isGone = (task) => task.fromArchive === true || hidden.has(task.project_id)
+    const showsTask = (task) => isGone(task) === inArchive
     if (scope === undefined) {
-      const board = withGoals(doc, view({ taskIds, shows, project: project === undefined ? undefined : seenProject(doc, project, 'project', undefined, projectArchived, inArchive) }))
-      const missed = !inArchive && taskIds?.some((id) => hidden.has(doc.tasks.find((task) => task.id === id)?.project_id))
+      const board = withGoals(doc, view({ taskIds, shows, showsTask, project: project === undefined ? undefined : seenProject(doc, project, 'project', undefined, projectArchived, inArchive) }))
+      const missed = !inArchive && doc.tasks.some((task) => taskIds?.includes(task.id) && isGone(task))
       return missed ? { ...board, hint: PROJECT.archivedHint } : board
     }
-    const projects = projection(doc, shows)
+    const projects = projection(doc, showsTask)
     const own = projectForScope(doc, project, 'project', projects, scope)
     if (taskIds !== undefined) {
       const direct = new Set(doc.tasks.filter((task) => task.project_id === own.id).map((task) => task.id))
       if (taskIds.some((id) => !direct.has(id))) throw refusal(CODE.taskNotInProject, 'taskIds')
     }
-    const raw = view({ taskIds, project: own, shows })
+    const raw = view({ taskIds, project: own, shows, showsTask })
     const subtree = new Set(projects.descendants(own.id))
     const available = new Set(availableTo(doc, own.id).map((item) => item.id))
     const entry = projects.entry(own)

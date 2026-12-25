@@ -59,7 +59,7 @@ function excerptOf(text, q) {
 function boardRecords(doc, { id, brief }) {
   const { kind } = SEARCH
   const briefOf = (record, source, at) => SEARCH.briefFields.map((field) => ({ text: record?.[field], at, source: { ...source, field } }))
-  const tasks = doc.tasks.filter((task) => task.project_id === id).flatMap((task) => {
+  const tasks = doc.tasks.filter((task) => task.project_id === id && task.fromArchive !== true).flatMap((task) => {
     const source = { kind: kind.task, taskId: task.id, title: task.title, status: task.status }
     return [
       { text: task.title, at: task.updatedAt, source: { ...source, field: SEARCH.titleField } },

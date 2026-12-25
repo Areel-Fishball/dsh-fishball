@@ -49,10 +49,10 @@ function guideText(taskSessions) {
   ].join('\n')
 }
 
-/** `board` with the tasks main sees: those of archived Projects are left out (the owner, 2026-12-25). */
+/** `board` with the tasks main sees: those of archived Projects, deleted since or not, are left out (the owner, 2026-12-25). */
 function seenBoard(board) {
   const seen = visibleProjectIds(projection(board))
-  return { ...board, tasks: board.tasks.filter((task) => seen.has(task.project_id)) }
+  return { ...board, tasks: board.tasks.filter((task) => seen.has(task.project_id) && task.fromArchive !== true) }
 }
 
 function renderMemos(board, compactionSeq) {
