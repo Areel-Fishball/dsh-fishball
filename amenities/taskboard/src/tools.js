@@ -11,7 +11,8 @@ import { LIMITS } from './constants/persistence.js'
 import { PROJECT } from './constants/projects.js'
 import { WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
-import { isRecord, refusal, refusalValue } from './input.js'
+import { isRecord, nonblank, refusal, refusalValue } from './input.js'
+import { loggedCallOf } from './owner-words.js'
 import { PROJECT_MESSAGE_TOOL, RECLAIM_TEXT } from './project-tools.js'
 
 const TEXT = Object.freeze({
@@ -128,10 +129,16 @@ export const boardIndex = (args, board) => (args?.taskIds !== undefined ? board 
   ...board, tasks: board.tasks.map(({ id, title, status, project_id, leadFailure }) => ({ id, title, status, project_id, ...(leadFailure ? { leadFailure } : {}) })),
 })
 
-/** The host-stable identity of one model tool call (S04a): its own call id, never the shared root call id. */
-export const hostRequestId = (exec) => {
+/**
+ * The host-stable identity of one model tool call (S04a): its own call id, never the shared root call id, at its place in its
+ * Session's log. The id alone is the model server's, and some servers give the same ones again in every turn. A call DSH
+ * logged nothing for (outside a model step) has its id alone.
+ */
+export async function hostRequestId(exec) {
   const id = exec?.callId ?? exec?.rootCallId
-  return typeof id === 'string' && id !== '' ? id : undefined
+  if (!nonblank(id)) return undefined
+  const call = await loggedCallOf(exec)
+  return call === undefined ? id : JSON.stringify([exec.agent.session.id, call.seq, id])
 }
 
 /** Project lifecycle actions removed from main's tool (owner routes own them); an explicit refusal names the boundary. */
@@ -152,9 +159,9 @@ export function createTools({ service, isManager, notManager, ownerWords, caller
       goal: FIELD(TEXT.goal), criteria: FIELD(TEXT.criteria), background: FIELD(TEXT.background), id: FIELD(TEXT.projectId),
     }, async (args, exec) => {
       if (isRecord(args) && REMOVED_PROJECT_ACTIONS.includes(args.action)) throw refusal(CODE.projectNotAllowed, 'action')
-      return service.project(args, { ...caller, ownerWords: await ownerWords(exec), requestId: hostRequestId(exec), byMain: true })
+      return service.project(args, { ...caller, ownerWords: await ownerWords(exec), requestId: await hostRequestId(exec), byMain: true })
     }),
-    tool(PROJECT_MESSAGE_TOOL.name, PROJECT_MESSAGE_TOOL.description, fieldsOf(PROJECT_MESSAGE_TOOL.fields), async (args, exec) => service.projectMessage(args, { messageId: hostRequestId(exec) })),
+    tool(PROJECT_MESSAGE_TOOL.name, PROJECT_MESSAGE_TOOL.description, fieldsOf(PROJECT_MESSAGE_TOOL.fields), async (args, exec) => service.projectMessage(args, { messageId: await hostRequestId(exec) })),
     tool(TOOL.memo, TEXT.memo, { id: FIELD(TEXT.memoId), text: FIELD(TEXT.memoText), delete: FIELD(TEXT.memoDelete) }, service.memo),
   ]
 }
