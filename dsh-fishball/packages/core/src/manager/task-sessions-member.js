@@ -20,6 +20,8 @@ export const TASK_SESSIONS = Object.freeze({
   registryArchive: 'archiveSession',
   /** L03/L06: DSH's forced archive stops the task Session's own turn, jobs, subagents and active schedules; paused/ended schedules stay. */
   archiveOptions: Object.freeze({ stopActivity: true }),
+  /** DSH's name for archiving a session that is neither live nor stored: nothing is left to archive (session.js, a cleared main). */
+  unknownSession: 'WorkspaceUnknownSessionError',
   archiveError: Object.freeze({ unavailable: 'archive-unavailable', failed: 'archive-failed', unverified: 'archive-unverified' }),
   /** L07/L08: why a controlled owner reopen could not restore the original task Session. */
   reopenError: Object.freeze({
@@ -170,6 +172,7 @@ export function createTaskSessionsMember(ctx, handoff, withdrawInput = () => 0, 
      * L03: archive one task's original Session with DSH's native archive, forcing activity to stop, then verify the
      * durable archive set names that same id. Resolution of archiveSession is not proof enough: a provider may reject
      * or the registry may not list the id, and the close must keep its incomplete stage instead of claiming success.
+     * A Session DSH no longer knows counts as archived.
      * @param {{taskId: string, sessionId: string}} request - the original committed task Session id, never a worker's.
      * @returns {Promise<{ok: true, taskId: string, sessionId: string, archived: true}
      *   | {ok: false, code: string, taskId: string, sessionId: string}>}
@@ -188,7 +191,9 @@ export function createTaskSessionsMember(ctx, handoff, withdrawInput = () => 0, 
         try { await retireWakes(taskId) } catch { /* the archive still proceeds; closing/archived admission refuses old wakes */ }
       }
       try { await registry[TASK_SESSIONS.registryArchive](sessionId, TASK_SESSIONS.archiveOptions) }
-      catch { return refused(TASK_SESSIONS.archiveError.failed) }
+      catch (error) {
+        return error?.name === TASK_SESSIONS.unknownSession ? { ok: true, taskId, sessionId, archived: true } : refused(TASK_SESSIONS.archiveError.failed)
+      }
       let archived = false
       try { archived = Array.isArray(registry[TASK_SESSIONS.services.archivedSessions]) && registry[TASK_SESSIONS.services.archivedSessions].includes(sessionId) }
       catch { archived = false }

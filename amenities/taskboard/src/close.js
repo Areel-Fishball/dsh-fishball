@@ -499,6 +499,7 @@ export function createCloseService({ board, instance, scheduler }) {
         const archived = await archiveApproved(taskId, pending, operationId)
         if (!archived.ok) {
           // `code` stays the refusal's own code; the archive capability's failure code is a detail.
+          retryArchive()
           throw refusal(CODE.archiveIncomplete, undefined, undefined, {
             sessionId: archived.archive.sessionId, outcome: archived.archive.outcome, archiveCode: archived.archive.code,
           })
@@ -809,12 +810,14 @@ export function createCloseService({ board, instance, scheduler }) {
       await resumeDetached(closing.taskId)
     } finally { unhold() }
   }
-  /** Move the oldest displaced unfinished journal into the closing slot once it is free, for its own recovery turn. */
-  async function promoteNextPending() {
+  /** Move the oldest displaced unfinished journal (that `wanted`) into the closing slot once it is free, for its own recovery turn. */
+  async function promoteNextPending(wanted = () => true) {
     let promoted = false
     await board.change((doc) => {
-      if (doc.closing || !Array.isArray(doc.closings) || doc.closings.length === 0) return {}
-      const [first, ...rest] = doc.closings
+      const at = doc.closing || !Array.isArray(doc.closings) ? -1 : doc.closings.findIndex(wanted)
+      if (at < 0) return {}
+      const first = doc.closings[at]
+      const rest = doc.closings.toSpliced(at, 1)
       const { closings: _closings, ...without } = doc
       promoted = true
       return { doc: rest.length === 0 ? { ...without, closing: first } : { ...without, closing: first, closings: rest } }
@@ -827,13 +830,35 @@ export function createCloseService({ board, instance, scheduler }) {
    * be confirmed stays in the slot untouched, and any other displaced journal remains durably stored for later.
    */
   const recover = () => enqueue(async () => {
+    try { await recoverAll() } finally { if (archiveOwed()) retryArchive() }
+  })
+  async function recoverAll() {
     await recoverOne()
     while (!board.read().closing && Array.isArray(board.read().closings) && board.read().closings.length > 0) {
       if (!await promoteNextPending()) break
       if (board.read().closing?.taskId === undefined) break
       await recoverOne()
     }
-  })
+  }
+
+  /** An approved task whose Session could not be archived: nobody was told that it is done, and it cannot be reopened. */
+  const owesArchive = (journal) => journal?.phase === CLOSING.phase.archiveFailed || journal?.phase === CLOSING.phase.archiving
+  const archiveOwed = () => [board.read().closing, ...(board.read().closings ?? [])].some(owesArchive)
+  let retry
+  /** Finishes such closes later, on the close queue, until none is left or this board's core is gone (then its next start does). */
+  function retryArchive(failures = 0) {
+    if (retry !== undefined) return
+    const { retryMs } = TASK_ARCHIVE
+    retry = setTimeout(() => {
+      void enqueue(async () => {
+        if (instance() == null) return false
+        if (!board.read().closing) await promoteNextPending(owesArchive)
+        if (owesArchive(board.read().closing)) await recoverOne()
+        return archiveOwed()
+      }).catch(() => true).then((again) => { retry = undefined; if (again) retryArchive(failures + 1) })
+    }, retryMs[Math.min(failures, retryMs.length - 1)])
+    retry.unref?.()
+  }
 
   return Object.freeze({
     closeTask, closeApplying, recover,
