@@ -2,7 +2,7 @@
  * Installing plugins from the chat on a real DSH that runs Fishball and nothing else (DESIGN §43), from the requirement alone: main's
  * two tools, the owner's card and click, DSH's own installer with the pnpm on PATH, and what main is told. Each case goes on from the
  * one before it, as one device would. The request module's own tables: plugin-install; the search: plugin-install-search-system.
- * Techniques: use cases, state transition (install, replace, remove, crash in the middle), decision table (refusals, how a package fails),
+ * Techniques: use cases, state transition (install, replace, remove, crash and reload of core alone in the middle), decision table (refusals, how a package fails),
  * error guessing (scripts declined for one plugin, another one failing).
  */
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { deferred } from 'fishball-test-helpers/wait'
+import { deferred, untilOrFail } from 'fishball-test-helpers/wait'
 import { LABEL } from './plugin-install/installs-world.mjs'
 import { PLUGIN, contentOf, device, optionsOn, wordsOn } from './plugin-install/system-world.mjs'
 
@@ -161,6 +161,47 @@ test('PLG-SYS-ST-07 killed in the middle of an installation: main hears once wha
   await d.answer(await d.card(), EN.install)
   assert.match(await outcome(), /1\.2\.0 is installed and runs/)
   assert.equal((await d.running()).version, '1.2.0')
+})
+
+test('PLG-SYS-ST-09 core alone goes off and on while DSH installs: main hears one outcome, the true one, and the plugin runs', TIME, async (t) => {
+  /** `whileHeld`: core is back before the installation ends. DSH switches a plugin off under the lock its installation holds, so there core goes only afterwards. */
+  const ways = [
+    ['1.3.0', 'switched off and on', false, async () => { await d.h.call('disableCoreAt'); return d.h.call('enableCore') }],
+    ['1.4.0', 'reloaded', true, () => d.h.call('piReloadCore')],
+  ]
+  for (const [version, way, whileHeld, reload] of ways) await t.test('PLG-SYS-ST-09 ' + way, async (t) => {
+    await d.ask('plugin_remove', { package: PUBLISHED })
+    await d.answer(await d.card(), EN.remove)
+    assert.match(await outcome(), /is uninstalled/)
+    await d.publish(PUBLISHED, { version })
+    const held = deferred()
+    d.registry.held = held.promise
+    let back
+    try {
+      await d.ask('plugin_install', { package: PUBLISHED })
+      await d.answer(await d.card(), EN.install, 'FBTEST beside the yes')
+      await untilOrFail(() => d.registry.asked.some((asked) => asked.endsWith(version + '.tgz')), 20_000, 'pnpm asks for the tarball', 50)
+      back = reload()
+      const first = await Promise.race([back.then(() => 'core is back'), new Promise((resolve) => setTimeout(resolve, whileHeld ? 30_000 : 3000, 'core waits for the installation'))])
+      t.diagnostic(way + ': ' + first)
+      if (whileHeld) {
+        assert.equal(first, 'core is back')
+        assert.match((await d.ask('plugin_install', { package: BROKEN })).refused ?? 'not refused', /wait/, 'busy: the installation still runs')
+        assert.equal((await d.told()).length, outcomes, 'nothing is told yet')
+        assert.deepEqual(await d.cards(), [])
+      }
+    } finally {
+      held.resolve()
+      d.registry.held = undefined
+    }
+    assert.equal(await back, true, 'core runs again')
+    const told = await outcome()
+    assert.ok(told.includes(PUBLISHED + ' ' + version + ' is installed and runs'), told)
+    assert.match(told, /FBTEST beside the yes/)
+    assert.deepEqual(await d.running(), { plugin: PUBLISHED, version, revision: 'first', word: PLUGIN.word })
+    assert.deepEqual(await d.cards(), [])
+    assert.equal((await d.told()).length, outcomes, 'still one')
+  })
 })
 
 test('PLG-SYS-EG-08 scripts declined for one plugin stay out of another one’s failure, and asking for the first again brings its scripts card back', { ...TIME, skip: NO_SCRIPTS_CARD }, async () => {

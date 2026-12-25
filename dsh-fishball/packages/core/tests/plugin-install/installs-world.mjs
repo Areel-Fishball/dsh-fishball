@@ -6,6 +6,13 @@
  * - `w.installs` is the current instance, `w.told()` what main heard (the text), `w.card()` the one open card.
  * - `w.next.install` / `w.next.remove` / `w.next.inspect` / `w.next.find`: the answer of the next call only (a value, or a
  *   function that may wait or throw); without one the call succeeds.
+ * - `w.restart()`: the whole process starts again, so DSH knows no running installation any more. `w.leave()` closes only the
+ *   instance and `w.come()` starts the next one on the same store and the same DSH, whose installations go on; `w.late` is what a
+ *   closed one still told or wrote into the store.
+ * - `waitForInstall(id)` is DSH's: the result of the installation started with that `requestId` while it runs, else null (DSH keeps
+ *   no ended one). `w.waited` has the ids asked for; `w.next.wait` answers the next call instead, like the others.
+ * - `w.telling` / `w.strictStore`: main's queue takes this long to answer once it has a message; a closed instance's write is refused,
+ *   as DSH's storage does once it closes. The queue knows an occurrence by source and key, also a told one (src/wake-queue/queue.js).
  * Result shapes: DSH's published types (dsh-plugin-manager `ChangeResult`, `PluginSpecInspection`, `BundleInfo`).
  */
 import assert from 'node:assert/strict'
@@ -47,10 +54,13 @@ export function pluginFolder(t, manifest = {}, raw) {
 export function world(t, { language = 'en', npm = {}, bundles = [], packer = {} } = {}) {
   let kept
   let ids = 0
+  let instance
   const languageListeners = new Set()
+  /** DSH's running installations by request id: the promise its caller got. */
+  const running = new Map()
   const w = {
     npm: { [NPM.plain]: NPM.version, [NPM.scoped]: NPM.version, ...npm }, bundles: [...bundles], next: {}, pluginManager: true,
-    events: [], calls: [], packed: new Set(), language,
+    events: [], late: [], calls: [], waited: [], packed: new Set(), language,
     get kept() { return kept },
     callsOf: (name) => w.calls.filter((call) => call.name === name),
     /** Every message main heard, checked for its form. */
@@ -81,7 +91,15 @@ export function world(t, { language = 'en', npm = {}, bundles = [], packer = {} 
     async stop() { await w.installs.close() },
     /** Fishball starts again on what the store kept. The old instance is not waited for: its installer may never answer. */
     async restart() {
+      w.leave()
+      running.clear()
+      await w.come()
+    },
+    leave() {
+      instance.closed = true
       void w.installs.close()
+    },
+    async come() {
       w.start()
       await w.installs.recover()
     },
@@ -93,10 +111,17 @@ export function world(t, { language = 'en', npm = {}, bundles = [], packer = {} 
   }
   /** The answer set for this one call, else `usual()`. */
   const answered = async (name, args, usual) => {
-    w.calls.push({ name, args, kept: structuredClone(kept) })
+    if (name === 'wait') w.waited.push(args[0])
+    else w.calls.push({ name, args, kept: structuredClone(kept) })
     const own = w.next[name]
     delete w.next[name]
     return own === undefined ? usual() : typeof own === 'function' ? own(...args) : own
+  }
+  const tell = async (event) => {
+    const known = w.events.find(({ source, key }) => source === event.source && key === event.key)
+    if (known === undefined) w.events.push(event)
+    else if (known.summary !== event.summary) throw Object.assign(new Error('wake-conflict'), { code: 'wake-conflict' })
+    await w.telling
   }
   const manager = {
     inspect: (...args) => answered('inspect', args, () => {
@@ -110,11 +135,17 @@ export function world(t, { language = 'en', npm = {}, bundles = [], packer = {} 
       if (w.bundles.some((one) => one.name === name)) return refused('already-installed')
       return w.npm[name] === undefined ? refused('not-found') : { status: 'accepted', kind: 'registry', name, version: at < 0 ? w.npm[name] : spec.slice(at + 1), bundle: true, registry: null }
     }),
-    installBundle: (...args) => answered('install', args, () => {
-      const [spec, { expected }] = args
-      w.bundles = [...w.bundles.filter(({ name }) => name !== expected.name), bundle(expected.name, expected.version, { source: spec.startsWith('file:') ? spec : expected.version })]
-      return { changed: true, application: 'applied', stage: 'enable', target: spec, bundle: expected.name, version: expected.version }
-    }),
+    installBundle(...args) {
+      const [spec, { expected, requestId }] = args
+      const result = answered('install', args, () => {
+        w.bundles = [...w.bundles.filter(({ name }) => name !== expected.name), bundle(expected.name, expected.version, { source: spec.startsWith('file:') ? spec : expected.version })]
+        return { changed: true, application: 'applied', stage: 'enable', target: spec, bundle: expected.name, version: expected.version }
+      })
+      if (requestId === undefined) return result
+      running.set(requestId, result)
+      return result.finally(() => running.delete(requestId))
+    },
+    waitForInstall: (...args) => answered('wait', args, () => running.get(args[0]) ?? null),
     removeBundle: (...args) => answered('remove', args, () => {
       w.bundles = w.bundles.filter(({ name }) => name !== args[0])
       return { changed: true, application: 'applied', stage: 'remove', target: args[0] }
@@ -122,8 +153,14 @@ export function world(t, { language = 'en', npm = {}, bundles = [], packer = {} 
     async listBundles({ names } = {}) { return structuredClone(w.bundles.filter(({ name }) => names === undefined || names.includes(name))) },
   }
   w.start = () => {
+    const own = instance = { closed: false }
+    const act = (what, run) => (...args) => {
+      if (own.closed) w.late.push({ what, args: structuredClone(args) })
+      if (own.closed && w.strictStore && what !== 'tell') return Promise.reject(new Error('the domain is closed'))
+      return run(...args)
+    }
     w.installs = createPluginInstalls({
-      store, plugins: () => (w.pluginManager ? manager : undefined),
+      store: { read: store.read, write: act('write', store.write), clear: act('clear', store.clear) }, plugins: () => (w.pluginManager ? manager : undefined),
       find: (request) => answered('find', [request], () => ({ status: 'none', reason: 'nothing fits' })),
       packer: {
         async pack(folder, id) {
@@ -135,7 +172,7 @@ export function world(t, { language = 'en', npm = {}, bundles = [], packer = {} 
         },
         async sweep(keep) { for (const file of [...w.packed]) if (!keep.has(file)) w.packed.delete(file) },
       },
-      enqueue: (event) => { w.events.push(event) },
+      enqueue: act('tell', tell),
       language: { read: () => w.language, onChange: (listener) => { languageListeners.add(listener); return () => languageListeners.delete(listener) } },
       warn: () => {}, now: () => Date.now(), newId: () => 'fbtest-' + (++ids),
     })

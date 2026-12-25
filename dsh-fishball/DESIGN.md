@@ -1461,9 +1461,10 @@ A model never runs an install, and what a README says can at worst make the sear
 | `working` | done or failed | none; main is told, with the installer's own reason |
 | `working` | pnpm stopped at packages whose scripts were not allowed | `asked`, a second card that names those of this run (DSH's `pendingBuilds` also holds ones the owner declined for another plugin) |
 | `working` | a restart | none; DSH's own list says whether it is installed, and main is told that; nothing is run again |
+| `working`, an install | core restarts alone, DSH goes on installing | `working` until DSH says how it ended (`waitForInstall`), then as above |
 | `finding`, `working` | a new request | refused as busy |
 
-Text from outside in these messages (an installer's output, the search's reason) is quoted on one line and named as information. Main hears each outcome once as an own message (`WAKE_ORIGIN.pluginInstall`), which wakes it, and tells the owner in one line.
+Text from outside in these messages (an installer's output, the search's reason) is quoted on one line and named as information. A core that is going away changes and tells nothing more: the next start does. Main hears each outcome once as an own message (`WAKE_ORIGIN.pluginInstall`), which wakes it, and tells the owner in one line.
 
 **A folder is packed, not linked.** DSH installs a folder as a link, and pnpm installs nothing for a link, so the plugin's dependencies would be the owner's to install. `src/plugins/pack.js` packs the folder with the same pnpm when main asks (its own scripts and pnpmfile do not run), and DSH installs the packed file with its dependencies. The owner agrees to that copy; later changes in the folder need a new request, which replaces the installed version, also under the same version number. The packed file stays in `<home>/fishball/plugins/` while it is installed, because pnpm reads it again at every later install; the rest are removed.
 

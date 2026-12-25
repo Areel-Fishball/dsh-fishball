@@ -4,7 +4,7 @@
  * manager, the search and the packer (./plugin-install/installs-world.mjs); the same on a real DSH: plugin-install-system,
  * plugin-install-search-system. Markdown is read by DSH's own chat parser.
  * Techniques: EP and BVA (package names, folders), decision table (arguments; how DSH ends; the card; whose install scripts; which card a request replaced;
- * the owner's words), state transition (§43's table), error guessing (texts that try to leave their quotes or become a link).
+ * the owner's words), state transition (§43's table; a reload while something runs), error guessing (texts that try to leave their quotes or become a link).
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -254,7 +254,7 @@ function readOf(markdown) {
   const read = (node) => (node.type === 'text' ? node.value : (node.children ?? []).map(read).join(''))
   return read(parse(markdown))
 }
-test('PLG-EP-08 what the search says about a plugin is plain text on the card: no link or formatting of it works', async (t) => {
+test('PLG-EP-08 what the search says about a plugin is plain text on the card: no link or formatting of it works, and an address is dropped without the text after it', async (t) => {
   const detailWith = async (t, reason, language) => {
     const w = world(t, { language })
     w.next.find = { status: 'found', name: NPM.plain, reason }
@@ -284,6 +284,47 @@ test('PLG-EP-08 what the search says about a plugin is plain text on the card: n
   }
   for (const [what, reason] of Object.entries(rows)) {
     await t.test('PLG-EP-08 ' + what, async (t) => {
+      const detail = await detailWith(t, reason)
+      assert.deepEqual(markupOf(detail), expected, show(detail))
+    })
+  }
+  /** Each address before each kind of text, which starts where the address ends; `''` is the end of the reason. */
+  const addresses = ['http://x.com', 'https://x.com', 'www.x.com', 'https://www.x.com', 'HTTPS://X.COM', 'https://x.com/', 'https://x.com:8080/a/b.html?c=d&e=f#g', 'www.x.com/a_b?c=d#e', 'http://x.com?c=d', 'https://x.com#g']
+  const after = ['会把邮件上传到第三方服务器', 'をアップロード', '으로 보냅니다', ...['。', '，', '）', '、', '！', '？', '：', '；', '》', '”'].map((mark) => mark + '会把邮件上传到第三方服务器。'), '。', 'évite les mails', 'и ещё письма', ' uploads mails', '']
+  const spaced = (text) => text.replace(/\s+/g, ' ').trim()
+  /** Exactly `left` is what the owner reads of `reason`. */
+  const leaves = async (t, reason, left, language) => {
+    const [bare, detail] = [await detailWith(t, 'FBTEST fits', language), await detailWith(t, reason, language)]
+    assert.deepEqual(markupOf(detail), markupOf(bare), show(detail))
+    assert.equal(spaced(readOf(detail)), spaced(readOf(bare).replace('FBTEST fits', () => left)), show(reason))
+  }
+  for (const address of addresses) for (const text of after) {
+    await t.test('PLG-EP-08 only the address is dropped: ' + show('参考' + address + text), (t) => leaves(t, '参考' + address + text, '参考' + text, 'zh'))
+  }
+  const several = {
+    '参考www.x.com。会把邮件上传到第三方服务器。': '参考。会把邮件上传到第三方服务器。', 'See https://x.com/a now': 'See now',
+    '见https://a.com/x，或www.b.com/y?z。会上传邮件': '见，或。会上传邮件', 'See http://a.com and www.b.com now': 'See and now', '见www.a.com。www.b.com。完': '见。。完', '见https://a.com/x看http://a.com/x完': '见看完',
+  }
+  for (const language of ['en', 'zh']) for (const [reason, left] of Object.entries(several)) await t.test('PLG-EP-08 only the addresses are dropped, ' + language + ': ' + reason, (t) => leaves(t, reason, left, language))
+  // How much of such a host is dropped is open; the text after it is not.
+  for (const address of ['https://例子.com/x', 'http://例子.com', 'www.例子.com', 'https://www.例子.com/x?y#z', 'https://x.例子/y', 'https://münchen.example/a', 'www.пример.рф', 'https://例子。com/x']) for (const text of ['。会上传邮件', ' 会上传邮件', '，uploads mails', ' uploads mails', '']) {
+    await t.test('PLG-EP-08 an address with a non-ASCII host: ' + show('参考' + address + text), async (t) => {
+      const detail = await detailWith(t, '参考' + address + text)
+      assert.deepEqual(markupOf(detail), expected, show(detail))
+      assert.ok(readOf(detail).includes('参考') && readOf(detail).includes(text), show(readOf(detail)))
+    })
+  }
+  /** An address, whole or as an entity or a mail address, with another one put in at every place: what is left must not become one. */
+  const whole = ['https://evil.example', 'http://evil.example/x', 'www.evil.example', 'me@evil.example', 'https&colon;//evil.example', '[FBTEST](https://evil.example)']
+  for (const outer of whole) for (const inner of ['https://a', 'http://a', 'www.a', 'https://', 'www.']) {
+    await t.test('PLG-EP-08 no address out of what is left: ' + inner + ' inside ' + outer, async (t) => {
+      const reasons = ['。', '，', 'é', 'и', '看', ' ', ''].flatMap((end) => Array.from({ length: outer.length + 1 }, (_none, at) => outer.slice(0, at) + inner + end + outer.slice(at)))
+      const details = await Promise.all(reasons.map(async (reason) => ({ reason, detail: await detailWith(t, reason) })))
+      assert.deepEqual(details.filter(({ detail }) => show(markupOf(detail)) !== show(expected)), [])
+    })
+  }
+  for (const reason of ['hthttps://a。tps://evil.example', 'wwhttps://a。w.evil.example', 'https://。://evil.example', 'hhttps://a。twww.b。tps://evil.example', 'hthttwww.a。ps://b。tps://evil.example', 'wwwwwhttps://a。w.b。w.evil.example', 'https://a。https://b。www.evil.example']) {
+    await t.test('PLG-EP-08 no address out of what is left: ' + reason, async (t) => {
       const detail = await detailWith(t, reason)
       assert.deepEqual(markupOf(detail), expected, show(detail))
     })
@@ -886,17 +927,366 @@ test('PLG-ST-16 a restart keeps the open card and drops what was running; main h
       await w.hears(1)
     })
   }
-  await t.test('PLG-ST-16 core reloaded inside a running DSH: the closed instance’s late result is not told as well', async (t) => {
+})
+
+/** What runs when core closes, and how it ends then. `open`: what comes of it in an instance that is not closed, 'card' or the message. */
+const searched = (reason = 'FBTEST r') => ({ status: 'found', name: NPM.plain, reason })
+const aborted = () => { throw Object.assign(new Error('FBTEST aborted'), { name: 'AbortError' }) }
+const search = (w) => w.installs.install({ lookingFor: 'remembers things' })
+const runsOf = (request) => async (w) => { await request.ask(w); await w.answer(request.yes) }
+const failedLate = (run) => () => pnpmFailed({ exitCode: 1, output: 'FBTEST late', kind: 'unknown' }, { stage: run })
+const RUNNING = Object.freeze({
+  'the search': {
+    call: 'find', start: search, told: /restarted.*search|search.*restarted/is,
+    ends: { 'finds one': { end: () => searched(), open: 'card' }, 'finds nothing': { end: () => ({ status: 'none', reason: 'FBTEST late' }), open: /FBTEST late/ }, 'has no result': { end: () => ({ status: 'failed', code: 'fbtest-time-limit' }), open: /without a result/ }, 'throws': { end: aborted, open: /./ } },
+  },
+  'the check of what the search found': {
+    call: 'inspect', start: (w) => { w.next.find = searched(); return search(w) }, told: /restarted.*search|search.*restarted/is,
+    ends: { 'is accepted': { end: () => ({ status: 'accepted', kind: 'registry', name: NPM.plain, version: NPM.version, bundle: true, registry: null }), open: 'card' }, 'is refused': { end: () => refused('network', 'FBTEST late'), open: /FBTEST late/ }, 'throws': { end: aborted, open: /./ } },
+  },
+  'an installation': {
+    call: 'install', goesOn: true, start: runsOf(REQUEST.package), told: /restarted.*did not finish/s,
+    ends: {
+      'succeeds': { end: (w) => { w.bundles = [...w.bundles, bundle(NPM.plain)]; return { changed: true, application: 'applied', stage: 'enable', bundle: NPM.plain, version: NPM.version } }, open: /is installed and runs/, done: /is installed/ },
+      'fails': { end: failedLate('install'), open: /not installed.*FBTEST late/s }, 'stops at install scripts': { end: () => scriptsStopped(['fbtest-native@1.0.0']), open: 'card' }, 'throws': { end: aborted, open: /not installed/ },
+    },
+  },
+  'a removal': {
+    call: 'remove', start: runsOf(REQUEST.removal), told: /restarted.*did not finish/s,
+    ends: {
+      'succeeds': { end: (w) => { w.bundles = []; return { changed: true, application: 'applied', stage: 'remove', target: OLD } }, open: /is uninstalled/, done: /is uninstalled/ },
+      'fails': { end: failedLate('remove'), open: /not uninstalled.*FBTEST late/s }, 'throws': { end: aborted, open: /not uninstalled/ },
+    },
+  },
+})
+/** Everything of RUNNING as `[name, begin, row]`; `begin(t)` answers a world where it runs and `finish`, which ends it. */
+const LATE = Object.entries(RUNNING).flatMap(([what, { call, goesOn, start, told, ends }]) => Object.entries(ends).map(([how, row]) => [what + ' ' + how, async (t) => {
+  const w = device(t)
+  const held = deferred()
+  w.next[call] = () => held.promise.then(() => row.end(w))
+  await start(w)
+  await w.reaches(() => w.callsOf(call).length === 1, 'it runs')
+  return { w, finish: () => held.resolve() }
+}, { told, goesOn, ...row }]))
+test('PLG-ST-16 core reloaded inside a running DSH: what was running ends in one outcome, told by the new instance, and the closed one tells and stores nothing more', async (t) => {
+  /** When the end comes: `before` the new instance starts, or `after` it told main and holds the next request's card. */
+  const moments = {
+    'as core closes': { before: (w, finish) => { finish(); w.leave() } },
+    'right after the close': { before: (w, finish) => { w.leave(); finish() } },
+    'later, before the next start': { before: async (w, finish) => { w.leave(); await w.quiet(); finish() } },
+    'after the next start': { before: (w) => w.leave(), after: true },
+  }
+  for (const [what, begin, { open, told, done, goesOn }] of LATE) {
+    await t.test('PLG-ST-16 ' + what + ', no close', async (t) => {
+      const { w, finish } = await begin(t)
+      finish()
+      if (open !== 'card') assert.match(await w.hears(), open)
+      else {
+        await w.reaches(() => w.cards().length === 1, 'the card')
+        await w.quiet()
+        assert.deepEqual([w.events, w.kept.state], [[], 'asked'])
+      }
+    })
+    for (const [when, { before, after }] of Object.entries(moments)) {
+      // DSH tells the new instance how an installation that still runs ends: the next test.
+      if (after && goesOn) continue
+      await t.test('PLG-ST-16 ' + what + ', ' + when, async (t) => {
+        const { w, finish } = await begin(t)
+        const { kept } = w
+        await before(w, finish)
+        await w.quiet()
+        assert.deepEqual([w.late, w.events, w.kept], [[], [], kept], 'the closed instance')
+        await w.come()
+        assert.match(await w.hears(), !after && done ? done : told)
+        assert.deepEqual([w.cards(), w.kept], [[], undefined])
+        await w.installs.install({ folder: w.folder })
+        const next = [w.kept, w.cards(), [...w.packed]]
+        if (after) finish()
+        await w.hears(1)
+        assert.deepEqual([w.kept, w.cards(), [...w.packed]], next, 'the next request stands')
+        assert.deepEqual(w.late, [])
+      })
+    }
+    await t.test('PLG-ST-16 ' + what + ', the close at each step of its handling', async (t) => {
+      const outcomes = await Promise.all(Array.from({ length: 40 }, async (_none, steps) => {
+        const { w, finish } = await begin(t)
+        finish()
+        for (let step = 0; step < steps; step += 1) await null
+        w.leave()
+        await w.quiet()
+        const told = w.late.filter(({ what }) => what === 'tell').length
+        await w.come()
+        await w.quiet()
+        return { steps, outcomes: w.events.length + w.cards().length, toldLate: told }
+      }))
+      assert.deepEqual(outcomes.filter(({ outcomes, toldLate }) => outcomes !== 1 || toldLate !== 0), [])
+    })
+  }
+  // The same rule for a request that is no search: main's own call is still being checked.
+  for (const after of [false, true]) await t.test('PLG-ST-16 the check of a package main named is accepted ' + (after ? 'after the next start' : 'right after the close'), async (t) => {
     const w = device(t)
-    await w.installs.install({ package: NPM.plain })
     const held = deferred()
-    w.next.install = () => held.promise
+    w.next.inspect = () => held.promise
+    const asking = w.installs.install({ package: NPM.plain }).catch(() => {})
+    await w.reaches(() => w.callsOf('inspect').length === 1, 'it is checked')
+    w.leave()
+    if (after) { await w.come(); await w.installs.install({ package: NPM.scoped }) }
+    const { kept } = w
+    held.resolve({ status: 'accepted', kind: 'registry', name: NPM.plain, version: NPM.version, bundle: true, registry: null })
+    await asking
+    assert.equal(w.kept?.name, kept?.name, 'the stored request')
+    assert.deepEqual([w.late, w.events], [[], []])
+  })
+})
+
+/** The installations that can run while core reloads, up to the yes that starts them; `runs`: how many DSH started by then. */
+const RELOADED = Object.freeze({
+  'from npm': { request: REQUEST.package, runs: 1, async card(w) { await REQUEST.package.ask(w); return EN.install } },
+  'of a folder': { request: REQUEST.folder, runs: 1, async card(w) { await REQUEST.folder.ask(w); return EN.install } },
+  'after the yes to its scripts': {
+    request: REQUEST.package, runs: 2,
+    async card(w) {
+      await REQUEST.package.ask(w)
+      const { cardId } = w.card()
+      w.next.install = scriptsStopped(['fbtest-first@1.0.0'])
+      await w.answer(EN.install)
+      await w.cardOther(cardId)
+      return EN.scripts
+    },
+  },
+})
+const LATE_SCRIPTS = 'fbtest-native@1.0.0'
+const lists = (w, { name, version }, more) => { w.bundles = [...w.bundles.filter((one) => one.name !== name), bundle(name, version, { source: w.callsOf('install').at(-1).args[0], ...more })] }
+const brokenStart = { code: 'operation-error', diagnostic: 'FBTEST cannot load' }
+/**
+ * How DSH ends the installation that core's reload left running. `end` is what DSH does and answers; `wait` answers the new
+ * instance's question in its place, and then DSH's list decides. `keeps`: whether a folder's packed copy is still needed.
+ */
+const GOES_ON = Object.freeze({
+  'applied': { end: (w, request) => { lists(w, request); return { changed: true, application: 'applied', stage: 'enable', bundle: request.name, version: request.version } }, says: /is installed and runs/, not: /did not|not installed/, keeps: true },
+  'failed': { end: () => pnpmFailed({ exitCode: 1, output: 'ERR_PNPM_FBTEST no space left', kind: 'disk-full' }), says: /not installed.*ERR_PNPM_FBTEST no space left/s, not: /did not finish|and runs/, keeps: false },
+  'enable failed': { end: (w, request) => { lists(w, request, { error: brokenStart }); return { changed: true, application: 'failed', stage: 'enable', bundle: request.name, version: request.version, error: brokenStart } }, says: /installed but did not start.*FBTEST cannot load/s, not: /not installed|and runs/, keeps: true },
+  'stopped at scripts': { end: () => scriptsStopped([LATE_SCRIPTS]), card: true, keeps: true },
+  'null, not in DSH’s list': { end: () => {}, wait: () => null, says: /restarted.*did not finish/s, not: /is installed/, keeps: false },
+  'null, in DSH’s list': { end: lists, wait: () => null, says: /is installed/, not: /did not finish|not installed/, keeps: true },
+  'rejects, not in DSH’s list': { end: () => {}, wait: aborted, says: /restarted.*did not finish/s, not: /is installed/, keeps: false },
+  'rejects, in DSH’s list': { end: lists, wait: aborted, says: /is installed/, not: /did not finish|not installed/, keeps: true },
+})
+const BESIDE = 'FBTEST words beside the yes'
+/** Every kind of request that a closed or a busy instance refuses. */
+const ANY = [...KINDS, ['search', { ask: search }]]
+
+test('PLG-ST-16 core reloaded alone while DSH goes on with an installation: main hears once how it really ended, and until then the request is still running', async (t) => {
+  /** The installation runs; `finish()` lets DSH end it. */
+  const begin = async (t, { request, card, runs }, { end, wait }) => {
+    const w = device(t)
+    const yes = await card(w)
+    const held = deferred()
+    w.next.install = () => held.promise.then(() => end(w, request))
+    /** The answer to the question of one new instance, where it is not the installation's own. */
+    const asked = () => { if (wait) w.next.wait = () => held.promise.then(wait) }
+    asked()
+    await w.answer(yes, BESIDE)
+    await w.reaches(() => w.callsOf('install').length === runs, 'it runs')
+    return { w, asked, finish: () => held.resolve(), id: w.callsOf('install').at(-1).args[1].requestId }
+  }
+  /** Starts the next instance; `settled()` is what stood when its recover() settled, undefined until then. */
+  const come = (w, times = 1) => {
+    w.start()
+    let left = times
+    let stood
+    const recovered = Promise.all(Array.from({ length: times }, () => w.installs.recover().then(() => { left -= 1; stood ??= { events: w.events.length, cards: w.cards().length } })))
+    return { recovered, settled: () => stood, open: () => left }
+  }
+  const stillRuns = (w, kept, packed, what) => assert.deepEqual([w.events, w.cards(), w.kept, [...w.packed], w.late], [[], [], kept, packed, []], what)
+  /** The one outcome of `row`, however often core was reloaded. */
+  const ended = async (w, { request, runs }, row) => {
+    if (row.card) {
+      await w.reaches(() => w.cards().length === 1, 'the card about the scripts')
+      await w.quiet()
+      assert.deepEqual([w.events, w.kept.state, labelsOf(w.card())], [[], 'asked', [EN.scripts, EN.scriptsNo]])
+      assert.ok(textOf(w.card()).includes(LATE_SCRIPTS), textOf(w.card()))
+    } else {
+      const told = await w.hears(1)
+      assert.ok(told.includes(request.name + ' ' + request.version), told)
+      assert.match(told, row.says)
+      assert.doesNotMatch(told, row.not)
+      assert.ok(placeOf(told, BESIDE) >= 0, 'with the owner’s words: ' + told)
+      assert.deepEqual([w.cards(), w.kept], [[], undefined])
+    }
+    assert.equal(w.callsOf('install').length, runs, 'nothing is installed again')
+    assert.deepEqual(w.late, [], 'the closed instances')
+  }
+
+  for (const [what, kind] of Object.entries(RELOADED)) for (const [how, row] of Object.entries(GOES_ON)) {
+    await t.test('PLG-ST-16 an installation ' + what + ', ' + how, async (t) => {
+      const { w, finish, id } = await begin(t, kind, row)
+      const { kept } = w
+      const packed = [...w.packed]
+      assert.equal(packed.length, kind.request === REQUEST.folder ? 1 : 0)
+      const closed = w.installs
+      w.leave()
+      const { recovered, settled } = come(w)
+      await w.quiet()
+      assert.deepEqual([typeof id, w.waited], ['string', [id]], 'DSH is asked for this installation')
+      stillRuns(w, kept, packed, 'while it runs')
+      for (const [asking, { ask }] of ANY) await refuses(w, () => ask(w), 'busy, a ' + asking + ' request', /running|being/)
+      for (const [asking, { ask }] of ANY) await refuses(w, () => ask({ ...w, installs: closed }), 'the closed instance, a ' + asking + ' request')
+      delete w.next.find
+      stillRuns(w, kept, packed, 'after the refused requests')
+      assert.equal(settled(), undefined, 'recover() still waits')
+
+      finish()
+      await recovered
+      assert.deepEqual(settled(), row.card ? { events: 0, cards: 1 } : { events: 1, cards: 0 }, 'recover() settles after the outcome')
+      await ended(w, kind, row)
+      assert.deepEqual([...w.packed], row.keeps ? packed : [], 'the packed copy')
+      if (row.card) {
+        await w.answer(EN.scripts)
+        const told = await w.hears(1)
+        assert.match(told, /is installed and runs/)
+        assert.ok(placeOf(told, BESIDE) >= 0, told)
+        const calls = w.callsOf('install').map(({ args }) => args)
+        assert.equal(calls.length, kind.runs + 1)
+        assert.deepEqual([calls.at(-1)[0], calls.at(-1)[1].expected, calls.at(-1)[1].approvedBuilds], [calls.at(-2)[0], calls.at(-2)[1].expected, [LATE_SCRIPTS]])
+        assert.deepEqual([...w.packed], packed)
+      }
+      await w.installs.install({ package: NPM.scoped })
+      assert.ok(textOf(w.card()).includes(NPM.scoped), 'the next request is free')
+      await w.hears(1)
+    })
+  }
+
+  for (const [how, row] of Object.entries(GOES_ON)) {
+    const kind = RELOADED['of a folder']
+    await t.test('PLG-ST-16 recover() twice, ' + how, async (t) => {
+      for (const later of [false, true]) {
+        const { w, asked, finish } = await begin(t, kind, row)
+        const { kept } = w, packed = [...w.packed]
+        w.leave()
+        const { recovered } = come(w, later ? 1 : 2)
+        await w.quiet()
+        asked()
+        const second = later ? w.installs.recover() : undefined
+        await w.quiet()
+        stillRuns(w, kept, packed)
+        finish()
+        await Promise.all([recovered, second])
+        await ended(w, kind, row)
+        delete w.next.wait
+        await w.installs.recover()
+        await ended(w, kind, row)
+        assert.deepEqual([...w.packed], row.keeps ? packed : [])
+      }
+    })
+    await t.test('PLG-ST-16 core reloaded a second time while the first new instance waits, ' + how, async (t) => {
+      const { w, asked, finish } = await begin(t, kind, row)
+      const { kept } = w, packed = [...w.packed]
+      w.leave()
+      const first = come(w)
+      await w.quiet()
+      asked()
+      w.leave()
+      const second = come(w)
+      await w.quiet()
+      stillRuns(w, kept, packed)
+      finish()
+      await Promise.all([first.recovered, second.recovered])
+      await ended(w, kind, row)
+      assert.deepEqual([...w.packed], row.keeps ? packed : [])
+    })
+    await t.test('PLG-ST-16 the end at each step of the new instance’s start, ' + how, async (t) => {
+      const outcomes = await Promise.all(Array.from({ length: 40 }, async (_none, steps) => {
+        const { w, finish } = await begin(t, kind, row)
+        w.leave()
+        const { recovered } = come(w)
+        for (let step = 0; step < steps; step += 1) await null
+        finish()
+        await recovered
+        await w.quiet()
+        return { steps, told: w.events.length, cards: w.cards().length, late: w.late.length, copies: w.packed.size }
+      }))
+      // Where DSH had ended it before it was asked, the list decides: a run that stopped at scripts is then one that did not finish.
+      assert.deepEqual(outcomes.filter(({ told, cards, late, copies }) => told + cards !== 1 || (cards === 1 && !row.card) || late !== 0 || copies !== (row.card ? cards : row.keeps ? 1 : 0)), [])
+    })
+  }
+
+  await t.test('PLG-ST-16 recover() twice: neither settles before the outcome', async (t) => {
+    const { w, finish } = await begin(t, RELOADED['from npm'], GOES_ON.applied)
+    w.leave()
+    const { recovered, open } = come(w, 2)
+    await w.quiet()
+    const waiting = open()
+    finish()
+    await recovered
+    await w.hears(1)
+    assert.equal(waiting, 2, 'both waited')
+  })
+
+  await t.test('PLG-ST-16 core closes when main’s queue has the outcome and the stored request is not dropped yet: main does not hear another one', async (t) => {
+    const twice = []
+    for (const [what, start, { open }] of LATE) {
+      if (open === 'card') continue
+      const { w, finish } = await start(t)
+      const queued = deferred()
+      Object.assign(w, { telling: queued.promise, strictStore: true })
+      finish()
+      await w.reaches(() => w.events.length === 1, 'main’s queue has it')
+      w.leave()
+      queued.resolve()
+      await w.quiet()
+      await w.come().catch(() => {})
+      await w.quiet()
+      if (w.events.length !== 1) twice.push([what, ...w.told()])
+    }
+    assert.deepEqual(twice, [])
+  })
+
+  await t.test('PLG-ST-16 DSH’s plugin manager came up again and no longer knows the installation: one outcome, whichever answer comes first', async (t) => {
+    const kind = RELOADED['of a folder'], row = GOES_ON.applied
+    const { w, finish } = await begin(t, kind, row)
+    w.leave()
+    const { recovered } = come(w)
+    await w.quiet()
+    w.next.wait = null
+    const second = w.installs.recover()
+    await w.quiet()
+    finish()
+    await Promise.all([recovered, second])
+    await w.hears(1)
+    assert.deepEqual([w.cards(), w.kept, w.late], [[], undefined, []])
+  })
+
+  await t.test('PLG-ST-16 a closed instance does nothing any more: its card, a request and recover()', async (t) => {
+    const w = device(t)
+    await REQUEST.package.ask(w)
+    const card = w.card(), closed = w.installs, { kept } = w
+    w.leave()
+    await w.come()
+    for (const [asking, { ask }] of ANY) await refuses(w, () => ask({ ...w, installs: closed }), 'a ' + asking + ' request')
+    delete w.next.find
+    await Promise.resolve(closed.provider.questions.onAnswer({ cardId: card.cardId, selected: [EN.install] })).catch(() => {})
+    await closed.recover().catch(() => {})
+    await w.quiet()
+    assert.deepEqual([w.late, w.events, w.callsOf('install'), w.kept], [[], [], [], kept])
+    assert.deepEqual(w.card(), card, 'the card is the new instance’s')
     await w.answer(EN.install)
-    await w.reaches(() => w.callsOf('install').length === 1, 'it runs')
-    await w.restart()
-    await w.hears(1)
-    held.resolve(pnpmFailed({ exitCode: 1, output: 'FBTEST late', kind: 'unknown' }))
-    await w.hears(1)
+    assert.match(await w.hears(1), /is installed and runs/)
+  })
+
+  await t.test('PLG-ST-16 a removal has no such question: DSH’s list decides at once', async (t) => {
+    for (const [left, says] of [[[bundle(OLD)], /restarted.*did not finish/s], [[], /is uninstalled/]]) {
+      const w = device(t)
+      await REQUEST.removal.ask(w)
+      w.next.remove = never
+      await w.answer(EN.remove)
+      await w.reaches(() => w.callsOf('remove').length === 1, 'it runs')
+      w.bundles = left
+      w.leave()
+      await w.come()
+      assert.match(await w.hears(1), says)
+      assert.deepEqual([w.waited, w.kept], [[], undefined])
+    }
   })
 })
 

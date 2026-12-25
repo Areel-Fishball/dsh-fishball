@@ -48,8 +48,6 @@ export const PLUGINS = Object.freeze({
     accepted: 'accepted', refused: 'refused', registry: 'registry', alreadyInstalled: 'already-installed', notBundle: 'not-a-bundle', notFound: 'not-found', network: 'network',
     applied: 'applied', restart: 'restart-required', install: 'install', incompatible: 'incompatible-version', buildBlocked: 'build-blocked', filePrefix: 'file:',
   }),
-  /** An outcome of its own beside DSH's, the search's and the owner's words: a restart cut the request off. */
-  outcome: Object.freeze({ lost: 'lost' }),
   /** Why a request was refused or did not work, for main. */
   code: Object.freeze({
     input: 'invalid-input', busy: 'busy', unavailable: 'plugins-unavailable', own: 'part-of-fishball', installed: 'already-installed', notInstalled: 'not-installed',

@@ -14,14 +14,13 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { RECOMMENDED_PLUGINS } from 'fishball-shared/recommended'
-import { WAKE_ORIGIN } from 'fishball-shared/wake-source'
+import { WAKE_ORIGIN, WAKE_REFUSAL } from 'fishball-shared/wake-source'
 import { ToolRefusal } from '../refusal.js'
 import { chooseReason, DECISION, pluginCard, pluginDecision } from './cards.js'
 import { PLUGINS } from './constants.js'
 
 const { code: CODE, host: HOST, kind: KIND, limits: LIMIT, noPnpm: NO_PNPM, source: SOURCE, state: STATE } = PLUGINS
 const FOUND = PLUGINS.finder.status
-const OUTCOME = PLUGINS.outcome
 const OWN = new Set(PLUGINS.own)
 const RECOMMENDED = new Set(RECOMMENDED_PLUGINS.map(({ packageName }) => packageName))
 
@@ -109,12 +108,23 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
     return result
   }
   const changed = () => { for (const fn of [...listeners]) fn() }
-  const save = async (request) => { await store.write(request); changed(); return request }
+  /** Once core is going away (`closed`), the request belongs to the next start: neither `save` nor `finish` touches it, whatever still comes in. */
+  const save = async (request) => {
+    if (closed.signal.aborted) refuse(CODE.unavailable, TEXT.unavailable)
+    await store.write(request)
+    changed()
+    return request
+  }
   const manager = () => plugins() ?? refuse(CODE.unavailable, TEXT.unavailable)
 
-  /** Main hears `text` once, then the request is over: told first, so a crash in between repeats the same queue item, not the work. */
-  async function finish(request, outcome, text) {
-    await enqueue({ origin: WAKE_ORIGIN.pluginInstall, source: PLUGINS.wakeSource, key: `${request.id}:${outcome}`, wake: true, summary: TEXT.outcome.head + text + notesOf(request) })
+  /**
+   * Main hears `text` once, then the request is over. It is told first: when core goes away in between, the next start comes here again, and
+   * the queue refuses its words, because the first ones stand under the same `key`. A no has a key of its own: its card may still be open then.
+   */
+  async function finish(request, text, key = request.id) {
+    if (closed.signal.aborted) return
+    const told = enqueue({ origin: WAKE_ORIGIN.pluginInstall, source: PLUGINS.wakeSource, key, wake: true, summary: TEXT.outcome.head + text + notesOf(request) })
+    await told.catch((error) => { if (error?.code !== WAKE_REFUSAL.conflict) throw error })
     if (store.read()?.id === request.id) await store.clear()
     changed()
     await sweep()
@@ -198,15 +208,14 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
 
   async function search(request) {
     const result = await find({ id: request.id, lookingFor: request.lookingFor, signal: closed.signal }).catch((error) => { warn(error); return { status: FOUND.failed, code: CODE.failed } })
-    // Core is going away: the request stays, and the next start tells main.
-    if (closed.signal.aborted) return
     await exclusive(async () => {
-      if (result.status === FOUND.none) return finish(request, FOUND.none, TEXT.outcome.none(result.reason))
-      if (result.status !== FOUND.found) return finish(request, CODE.failed, TEXT.outcome.searchFailed(result.code))
+      if (result.status === FOUND.none) return finish(request, TEXT.outcome.none(result.reason))
+      if (result.status !== FOUND.found) return finish(request, TEXT.outcome.searchFailed(result.code))
       let facts
-      try { facts = await fromNpm(result.name) } catch (error) {
-        return finish(request, CODE.failed, TEXT.outcome.proposalRefused(PLUGINS.spec.test(result.name) ? result.name : quoted(result.name), message(error)))
-      }
+      let refusal
+      try { facts = await fromNpm(result.name) } catch (error) { refusal = message(error) }
+      if (closed.signal.aborted) return
+      if (refusal !== undefined) return finish(request, TEXT.outcome.proposalRefused(PLUGINS.spec.test(result.name) ? result.name : quoted(result.name), refusal))
       return ask(request.id, { ...facts, reason: result.reason })
     })
   }
@@ -225,32 +234,36 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
   }
 
   async function work(request) {
+    let result
+    try { result = await (request.kind === KIND.remove ? manager().removeBundle(request.name) : installOf(request)) } catch (error) { result = { error: { diagnostic: message(error) } } }
+    await settle(request, result)
+  }
+  /** What DSH's `result` of an install or removal means for its request. */
+  function settle(request, result) {
     const what = titleOf(request)
     const O = TEXT.outcome
     const removing = request.kind === KIND.remove
-    let result
-    try { result = await (removing ? manager().removeBundle(request.name) : installOf(request)) } catch (error) { result = { error: { diagnostic: message(error) } } }
-    // Core went away meanwhile: the request stays, and the next start reads from DSH's list what became of it.
-    if (closed.signal.aborted) return
-    await exclusive(async () => {
+    return exclusive(async () => {
+      if (closed.signal.aborted) return
       const { application, stage } = result
       const builds = removing || stage !== HOST.install ? [] : blockedBuilds(result)
       if (builds.length > 0) {
         const cardId = `${request.id}:${newId()}`
         return save({ ...request, state: STATE.asked, builds, cardId, askedAt: now() })
       }
-      if (application === HOST.applied) return finish(request, HOST.applied, removing ? O.removed(what) : O.installed(what))
-      if (application === HOST.restart) return finish(request, HOST.restart, O.restart(what, removing ? 'uninstalled' : 'installed'))
+      if (application === HOST.applied) return finish(request, removing ? O.removed(what) : O.installed(what))
+      if (application === HOST.restart) return finish(request, O.restart(what, removing ? 'uninstalled' : 'installed'))
       // DSH undoes a failed install; one that failed after it (`enable`) is there and does not run.
-      if (!removing && result.bundle !== undefined) return finish(request, CODE.failed, O.notRunning(what, reasonOf(result)))
-      return finish(request, CODE.failed, (removing ? O.removeFailed : O.installFailed)(what, reasonOf(result)))
+      if (!removing && result.bundle !== undefined) return finish(request, O.notRunning(what, reasonOf(result)))
+      return finish(request, (removing ? O.removeFailed : O.installFailed)(what, reasonOf(result)))
     })
   }
 
-  /** Starts `run` for a request this process now works on, beside the caller; the caller does not wait for it. */
+  /** Starts `run` for a request this process now works on. A caller main or the owner waits for does not await it; it never rejects. */
   function begin(request, run) {
-    mine = request
-    void run(request).catch(warn).finally(() => { if (mine === request) mine = undefined })
+    const current = { id: request.id, done: run(request).catch(warn).finally(() => { if (mine === current) mine = undefined }) }
+    mine = current
+    return current.done
   }
 
   async function answered({ cardId, selected, custom }) {
@@ -261,26 +274,29 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
     if (decision === undefined) throw Object.assign(new Error(CODE.input), { code: CODE.input, reason: chooseReason(language.read()) })
     const words = custom?.trim() || undefined
     if (decision === DECISION.no) {
-      await finish(request, DECISION.no, TEXT.outcome.declined(intentOf(request), words))
+      await finish(request, TEXT.outcome.declined(intentOf(request), words), `${request.id}:${DECISION.no}`)
       return
     }
-    begin(await save({ ...request, state: STATE.working, ...(words === undefined ? {} : { notes: [...request.notes ?? [], words] }) }), work)
+    void begin(await save({ ...request, state: STATE.working, ...(words === undefined ? {} : { notes: [...request.notes ?? [], words] }) }), work)
   }
 
-  /** What became of a request a restart cut off. */
-  async function recover() {
-    const request = store.read()
-    if (request === undefined || request.id === mine?.id || request.state === STATE.asked) return
+  /** After a restart of core alone DSH goes on installing and knows how it ends; after one of the whole process it answers null. */
+  async function resume(request) {
+    const result = await manager().waitForInstall(request.id).catch((error) => { warn(error); return null })
+    return result === null ? exclusive(() => reconcile(request)) : settle(request, result)
+  }
+  /** What became of a request a restart cut off, as DSH's list shows it. */
+  async function reconcile(request) {
     const O = TEXT.outcome
-    if (request.state === STATE.finding) return finish(request, OUTCOME.lost, O.searchLost)
+    if (request.state === STATE.finding) return finish(request, O.searchLost)
     const { name, version, packed, source } = request
     const bundle = await bundleNamed(name)
     const what = titleOf(request)
-    if (request.kind === KIND.remove) return bundle?.installed === true ? finish(request, OUTCOME.lost, O.interrupted(what, 'uninstalled')) : finish(request, HOST.applied, O.removed(what))
+    if (request.kind === KIND.remove) return bundle?.installed === true ? finish(request, O.interrupted(what, 'uninstalled')) : finish(request, O.removed(what))
     const there = bundle?.installed === true && bundle.version === version && (source === SOURCE.folder ? bundle.source === HOST.filePrefix + packed : !bundle.source?.startsWith(HOST.filePrefix))
-    if (!there) return finish(request, OUTCOME.lost, O.interrupted(what, 'installed'))
-    if (bundle.enabled && bundle.error === undefined) return finish(request, HOST.applied, O.installed(what))
-    return finish(request, OUTCOME.lost, O.notRunning(what, bundle.error === undefined ? O.cutOff : reasonOf(bundle)))
+    if (!there) return finish(request, O.interrupted(what, 'installed'))
+    if (bundle.enabled && bundle.error === undefined) return finish(request, O.installed(what))
+    return finish(request, O.notRunning(what, bundle.error === undefined ? O.cutOff : reasonOf(bundle)))
   }
 
   return Object.freeze({
@@ -292,7 +308,7 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
       const waiting = free()
       const id = newId()
       if (given(lookingFor)) {
-        begin(await save({ id, kind: KIND.install, state: STATE.finding, lookingFor: [...lookingFor].slice(0, LIMIT.lookingForChars).join('') }), search)
+        void begin(await save({ id, kind: KIND.install, state: STATE.finding, lookingFor: [...lookingFor].slice(0, LIMIT.lookingForChars).join('') }), search)
         return { status: STATE.finding, note: TEXT.finding + replacedNote(waiting) }
       }
       const { name, version } = await ask(id, given(folder) ? await fromFolder(folder.trim(), id) : await fromNpm(spec))
@@ -312,7 +328,12 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
     /** The plugins there are now, for the search. */
     installed: async () => (await manager().listBundles()).filter(({ installed }) => installed).map(({ name, version, enabled }) => ({ name, version, enabled })),
     /** Called whenever DSH's plugin manager comes up. */
-    recover: () => exclusive(recover),
+    async recover() {
+      const request = store.read()
+      if (request === undefined || request.state === STATE.asked) return
+      if (request.id === mine?.id) return mine.done
+      await begin(request, request.state === STATE.working && request.kind === KIND.install ? resume : (cut) => exclusive(() => reconcile(cut)))
+    },
     /** The waiting panel's provider (asks/waiting.js). */
     provider: Object.freeze({
       list: () => [],
