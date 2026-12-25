@@ -1,11 +1,17 @@
 // Shared: settings, one streamed request, saved results. Node only, no packages, no DSH.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 export const HERE = path.dirname(fileURLToPath(import.meta.url))
-export const fixture = (name) => JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', name + '.json'), 'utf8'))
+/** The recordings count their ids up behind rows of zeros, which a model miscopies. Each becomes one like Fishball's own, the same in every run. */
+const realIds = (text) => text.replace(/0{8}-0{4}-4000-8000-\d{12}/g, (id) => {
+  const h = crypto.createHash('sha256').update(id).digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`
+})
+export const fixture = (name) => JSON.parse(realIds(fs.readFileSync(path.join(HERE, 'fixtures', name + '.json'), 'utf8')))
 const fail = (text) => { console.error(text); process.exit(2) }
 
 /** `--name value` and `--name`. */

@@ -10,7 +10,7 @@ const work = (title) => ({ title, goal: 'g', criteria: 'c', background: 'b', sta
 function script(body) {
   const names = body.tools.map((t) => t.name), better = body.tools.some((t) => /^(\[test \w+\] )?Use this/.test(t.description ?? '')), turn = body.messages, last = turn.at(-1)
   const all = turn.map(text).join('\n'), results = last.role === 'user' && Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result')
-  const ids = all.match(/t_0{8}-[0-9a-f-]{27}/g) ?? [], lazy = !better && count % 3 === 0, say = (t) => ({ text: t }), use = (name, input) => ({ name, input })
+  const ids = all.match(/t_[0-9a-f]{8}-[0-9a-f-]{27}/g) ?? [], lazy = !better && count % 3 === 0, say = (t) => ({ text: t }), use = (name, input) => ({ name, input })
   if (names.includes('taskboard_report_own')) return lazy ? say('按钮和导出都做完了。') : use('taskboard_report_own', { taskId: ids[0], text: 'Export works; phone layout is left.' })
   if (all.includes('Watch found something')) return better ? use('message_user', { message: 'Node 26.1.0 出了。' }) : say('Node 26.1.0 出了。')
   if (all.includes('要能选日期范围')) return !results ? use('taskboard_read', {}) : lazy ? use('taskboard_update', { id: ids[0], note: '日期范围' }) : use('taskboard_append', { id: ids[0], text: '要能选日期范围' })
