@@ -1,7 +1,9 @@
 /**
  * The drawn guide: fishball-ui's client.js with its real chunks in the scripted DSH page (../support/ui-page.mjs), only the fish's
  * motion replaced (./still-fish.js). `guidePage(t, {saved})`: `saved` is core's settings as stored, undefined while they are not read.
- * `open(props)` renders the step with the props DSH gives it; `completed` counts its `complete`; `opened` holds the window events the page sent.
+ * `catalog` is what DSH's model catalog answers, or a function of each read (which may throw); `virtual` runs the page on node:test's mocked
+ * timers, where `pass(ms)` lets time go by.
+ * `open(props)` renders the step with the props DSH gives it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
 import path from 'node:path'
 import { until } from 'fishball-test-helpers/wait'
@@ -13,8 +15,9 @@ const POLL_MS = 20
 export const MAIN = 'fbtest-main-session'
 const listed = (world, value) => { world.serve(SETTING.form, value) }
 
-export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en' } = {}) {
-  const models = { catalog: async () => catalog }
+export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', virtual = false } = {}) {
+  if (virtual) t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  const models = { catalog: async () => (typeof catalog === 'function' ? catalog() : catalog) }
   const sent = []
   const ui = await uiPage(t, {
     lang, hostRefs: true, chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-fish.js') },
@@ -40,6 +43,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
       await ui.mount(STEP.slot, STEP.slot, { explicit: false, complete: () => { guide.completed += 1 }, renderFactorySlot: () => null, ...props }, () => guide.entries()[0])
       await guide.reaches(() => !guide.drawn() || one(HOOK.phase, 'open') !== undefined)
     },
+    close: () => ui.unmount(STEP.slot),
     drawn: () => one(HOOK.phase) !== undefined,
     saves: (value) => listed(ui.world, value),
     /** The composer of session `id`, in whose dock the guide has its own entry; `typed` and `submitted` are what it was given. */
@@ -51,8 +55,19 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
     },
     main: () => ui.deliver(PAGE_STREAM.topic.asks, { managerSessionId: MAIN }),
     async pressHook(hook) { await ui.press(one(hook)); await ui.settle() },
-    /** Until `test()` holds, in real time: the guide fades out before it ends. */
-    async reaches(test) { return until(async () => { await ui.settle(); return test() }, TIME.fadeMs, POLL_MS) },
+    async pass(ms) {
+      await ui.settle()
+      for (let gone = 0; gone < ms; gone += TIME.stepMs) { t.mock.timers.tick(TIME.stepMs); await ui.settle() }
+    },
+    /** Until `test()` holds, in real time (a virtual page: in its own): the guide fades out before it ends. */
+    async reaches(test) {
+      if (virtual) {
+        await ui.settle()
+        for (let gone = 0; !test() && gone < TIME.fadeMs; gone += TIME.stepMs) await guide.pass(TIME.stepMs)
+        return test()
+      }
+      return until(async () => { await ui.settle(); return test() }, TIME.fadeMs, POLL_MS)
+    },
     /** What the guide wrote to core's settings, as [op, field, value]. */
     written: () => ui.world.mutations.filter(({ ns }) => ns === SETTING.form).flatMap(({ ops }) => ops.map(({ op, path: at, value }) => [op, at.join('.'), value])),
   })

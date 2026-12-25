@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
         const { state: joining } = kit.useCell(guide.agents)
 
         React.useEffect(() => asks.subscribe(() => {}), [])
+        React.useEffect(() => guide.models.watch(), [guide])
         // The fish: taken over from the desktop app's page at the place it was drawn, or from the middle of this one.
         React.useEffect(() => {
           const root = document.documentElement

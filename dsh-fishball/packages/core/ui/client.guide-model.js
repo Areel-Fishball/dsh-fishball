@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-model.js',
   factory() {
-    const MODEL = Object.freeze({ form: 'agent-default-model', adapters: 'llm/adapters-updated', settleMs: 600, separator: '\n' })
+    const MODEL = Object.freeze({ form: 'agent-default-model', adapters: 'llm/adapters-updated', settleMs: 600, retryMs: 3000, separator: '\n' })
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
@@ -87,6 +87,14 @@ window.__ModuleLoader__.load({
             void load()
             const leave = [form.subscribe(() => show()), ctx.remote.$on(MODEL.adapters, () => { void load(); setTimeout(load, MODEL.settleMs) })]
             return () => { for (const off of leave) off?.() }
+          },
+          /** While the guide is open: a list that could not be read at the start is asked for until it is there. */
+          watch() {
+            if (catalog !== undefined) return undefined
+            const ask = () => { if (catalog === undefined) void load(); else clearInterval(id) }
+            const id = setInterval(ask, MODEL.retryMs)
+            ask()
+            return () => clearInterval(id)
           },
           choose(key) { const model = store.get().models.find((one) => one.key === key); if (model) void save({ provider: model.provider, model: model.id, reasoningEffort: undefined }) },
           think: (effort) => void save({ reasoningEffort: effort || undefined }),
