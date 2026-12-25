@@ -6,7 +6,7 @@
  *
  * State: { registry, packages: {name: {versions: {v: {bundle, deprecated?, engines?}}, tags}},
  *   down: {listing: [key], all: [key]}  key 'own' = no --registry flag, else the registry URL;
- *   addMode: {name: 'clean' | 'dirty' | 'wrong' | 'other' | 'blocked'}, other: name, repairFails, hold: {key: file} }.
+ *   addMode: {name: 'clean' | 'dirty' | 'wrong' | 'other' | 'blocked'}, blockedOutput: what a 'blocked' run prints, other: name, repairFails, hold: {key: file} }.
  * The files it writes are profile-files.mjs's; `install` materializes node_modules from the lockfile,
  * as a frozen-lockfile install does.
  */
@@ -62,7 +62,7 @@ if (command === 'config') {
   await hold('add:' + name)
   const mode = state.addMode?.[name]
   if (mode === 'clean') fail('fbtest: the scripted installation failed')
-  if (mode === 'blocked') fail('ERR_PNPM_IGNORED_BUILDS  Ignored build scripts: fbtest-native-dep')
+  if (mode === 'blocked') fail(state.blockedOutput ?? 'ERR_PNPM_IGNORED_BUILDS  Ignored build scripts: fbtest-native-dep')
   if (mode === 'dirty') { profile.installed(name, version); fail('fbtest: the scripted installation failed after writing') }
   if (mode === 'wrong') profile.installed(name, state.wrongVersion ?? version)
   else profile.installed(name, version)
