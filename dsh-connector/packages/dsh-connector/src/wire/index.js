@@ -51,6 +51,7 @@ import {
   createPhone, createPhoneRedemption, createRequestMarks, createTunnel, createTunnelDoor, doorRoutes, tunnelAwareGate, tunnelGateFor,
 } from '../phone/index.js'
 import { createRevocation } from '../revocation/index.js'
+import { createSessionRecords } from '../record/index.js'
 import { openRouting } from '../routing/index.js'
 import { registerSettingsPage } from '../settings-page/index.js'
 import { createSettings } from '../settings/index.js'
@@ -59,7 +60,7 @@ import { createUiBackend } from '../ui/index.js'
 import { QUICK_ACCESS_SOURCE } from '../ui/constants.js'
 import { createQuickAccess } from '../ui/quick-access.js'
 import { WEB_SERVICE } from '../constants.js'
-import { CONNECTOR_AUTH, LABEL, LOG, MISUSE, OPTIONAL_WIRE_SERVICE, ROUTE_KIND, TLS_FILE } from './constants.js'
+import { CONNECTOR_AUTH, DOMAIN, LABEL, LOG, MISUSE, OPTIONAL_WIRE_SERVICE, ROUTE_KIND, SESSION_EVENT, TLS_FILE } from './constants.js'
 import { createSessionDomain } from './domain.js'
 import { withAckSignal } from './mailbox.js'
 import { createSessionNotes, createSessionSource, sessionExistsIn } from './sessions.js'
@@ -254,6 +255,11 @@ export async function openV3(ctx, { config, storageDomain, limits, volatileEvent
     const contributions = createContributions({ mailbox, router: routing.router, sessionExists: sessionExistsIn(ctx), onToolsChanged: () => endpoint?.toolsChanged(), logger })
     const domain = await createSessionDomain(ctx, { storageDomain, readLimits: limits, routing, stoppedByManager: sessions.stoppedByManager, logger })
     closers.push(() => domain.close())
+    const records = createSessionRecords(ctx, {
+      managed: routing.managed, sessions: domain.sessions, hints, senderId: DOMAIN.senderId,
+      events: { session: SESSION_EVENT.sessionEvent, status: SESSION_EVENT.agentStatus }, logger,
+    })
+    closers.push(() => records.close())
     const quickAccess = createQuickAccess({ tokens, pairs, isHosted: hosted.isHosted, currentHosted: hosted.currentHosted })
     closers.push(tokens.onRevoked(quickAccess.revoke))
     const populate = createCoreTools({
@@ -263,6 +269,7 @@ export async function openV3(ctx, { config, storageDomain, limits, volatileEvent
     endpoint = createMcpEndpoint({
       gate, verifier, failures, pairs, secure: facts.secure,
       readEvents: (principalKey) => readEventsResource(mailbox, principalKey),
+      readRecord: records.resource,
       dshName: dshName.read, populate, now: Date.now, logger, addressOf,
     })
     closers.push(() => endpoint.close())

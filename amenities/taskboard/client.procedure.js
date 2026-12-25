@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
       }
 
       /** One step of the flow; a step with auto-judge instructions has the scale mark, which shows the owner's text in place (procedure-loops mock). */
-      function FlowStep({ t, task, step }) {
+      function FlowStep({ t, task, step, open }) {
         const [shown, setShown] = React.useState(false)
         return h('div', { className: S.stepNode, [HOOK.step]: step.id, [HOOK.stepState]: step.status },
           h('div', { className: S.stepTop }, h('strong', null, step.name), step.review ? h(LoopMark, { t }) : null,
@@ -63,12 +63,12 @@ window.__ModuleLoader__.load({
               h(Glyph, { glyph: BOARD.judgeGlyph, size: BOARD.glyphPx.judge })) : null),
           h(StepBadge, { t, state: step.status }),
           step.autoJudge && shown ? h('p', { className: S.judgeText, [HOOK.judgeText]: true }, step.autoJudge) : null,
-          h(SessionList, { t, sessions: sessionsOfStep(task, step), title: step.name }))
+          h(SessionList, { t, sessions: sessionsOfStep(task, step), title: step.name, open }))
       }
       /** A task's own procedure, read-only: done steps ticked, the current stage outlined, pending muted, skipped struck through. */
-      function TaskFlow({ t, task, frame }) {
+      function TaskFlow({ t, task, open, frame }) {
         const { procedure } = task
-        const stepOf = (step) => h(FlowStep, { key: step.id, t, task, step })
+        const stepOf = (step) => h(FlowStep, { key: step.id, t, task, step, open })
         return h(Screen, { ...frame, title: task.title, extra: { [HOOK.procedure]: task.id } },
           h(ProcHead, { procedure, before: h(Chip, { t, status: task.status }) }),
           h(Flow, { t, stages: procedure.stages, current: procedure.complete ? undefined : procedure.stage, stepOf }))

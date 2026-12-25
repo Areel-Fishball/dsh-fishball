@@ -424,6 +424,40 @@ caseTest('AUTO-ST-04', 'remount keeps a manual fold', 'a session opened inside f
   await noErrors(p)
 })
 
+/** The rows marked as the open conversation. */
+const currentRows = async (p) => (await p.rows()).filter((r) => r.current !== null && r.current !== 'false').map((r) => r.key)
+/** What DSH's centre shows: the panel `id`, or for null the conversation again. */
+async function centre(p, id) {
+  await p.tab.evaluate('(__lite.showPanel(' + JSON.stringify(id) + '), true)')
+  await p.settle()
+}
+// The shown session's last message: within the activity window, or so old that its branch is open only because it is shown.
+for (const [folded, hours] of [[true, 2], [true, HOURS.old], [false, 2], [false, HOURS.old]]) {
+  caseTest('AUTO-ST-05', 'a panel and back, parent ' + (folded ? 'folded' : 'unfolded') + ', last message ' + hours + ' h ago', 'a Project session shown, its parent ' + (folded ? 'folded by hand' : 'left unfolded') + ': opening each of two DSH panels in the centre and going back leaves every fold as it was; while a panel is open no conversation row is current, afterwards the Project\u2019s row is again', async (c) => {
+    const ps = forest([node('r', {}, [node('l', { name: 'Leaf' })]), node('o')])
+    const p = await page(c, ps, { activity: { [sid('r')]: ago(HOURS.old), [sid('l')]: ago(hours), [sid('o')]: ago(1) } })
+    if (!p) return
+    await p.openProject({ projectId: pid('l'), sessionId: sid('l'), name: 'Leaf', icon: 'folder' })
+    assert.deepEqual(await currentRows(p), keys('l'), 'precondition: opened, revealed and current')
+    if (folded) await p.click(pid('r'), 'twistie')
+    const order = folded ? keys('o', 'r') : keys('o', 'r', 'l')
+    const assertFold = async (what) => assert.deepEqual([(await p.row(pid('r'))).expanded, await p.order()], [String(!folded), order], what)
+    await assertFold('precondition')
+    for (const id of ['fbtest-panel', 'fbtest-other-panel']) {
+      await centre(p, id)
+      assert.deepEqual(await currentRows(p), [], id + ' open: no conversation is current')
+      await centre(p, null)
+      assert.equal(await p.current(), sid('l'), 'precondition: the same session is shown again')
+      await assertFold('back from ' + id)
+      assert.equal((await p.row(pid('r'))).currentInside, folded, 'back from ' + id + ': the fold marks the open session inside')
+      if (!folded) assert.deepEqual(await currentRows(p), keys('l'), 'back from ' + id)
+    }
+    if (folded) await p.click(pid('r'), 'twistie')
+    assert.deepEqual(await currentRows(p), keys('l'), 'the Project\u2019s row is current')
+    await noErrors(p)
+  })
+}
+
 // ------------------------------------------------------------------------------------------------ keyboard
 /** a (expanded: a1, a2), c (leaf), b (collapsed: b1) in that order. */
 const KEY_TREE = Object.freeze({

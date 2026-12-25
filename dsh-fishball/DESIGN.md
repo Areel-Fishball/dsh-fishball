@@ -1473,3 +1473,17 @@ Text from outside in these messages (an installer's output, the search's reason)
 **Never touched from here:** Fishball's own packages (`PLUGINS.own`) and whatever DSH says is not removable. DSH alone would let a standalone Fishball uninstall itself. Updating a plugin from npm, Git addresses and package files stay on DSH's Plugins page.
 
 **What the program that starts Fishball has to bring.** DSH and Fishball both use the launcher's `packageManager` when `profileContext` has one, and `pnpm` from PATH otherwise. With neither, main is told that this device has no pnpm, also when the launcher's wrapper answers with exit code 127. pnpm 11 is needed for the card about install scripts: pnpm 10 skips such scripts without saying so, and the plugin may then not run. Packages that must be compiled on the device are not supported.
+
+## 44. The owner reads a work session on Fishball's page (2026-12-25)
+
+**Why.** The owner: "Fishball should also be able to forward the content of the sessions it has taken over, so the user can get to the most detailed part." Until now a work session was a title and a state; the rest was only on the device it runs on.
+
+| Point | Decision |
+|---|---|
+| Carrier | The connector's `session-record` resource (`mcp-schema/README.md`, "Session record"), never a tool: no model is offered it and nothing of it enters a conversation. The connector reads DSH's log each time, masks every text, then cuts it. Neither side stores it. |
+| One shape | Entries (`RecordEntry`), not DSH events. Each engine's reader turns its own log into them; the page and core know entries only. |
+| Core | `src/work-session/`: the owner-only `GET /api/fishball/work-session` reads through the target's own link and answers `no-store`. A read of the newest page or of changes follows the session for that page. A page follows one session at a time: opening another, going elsewhere or closing the tab ends the last at once (the owner, 2026-12-25), and `leaseMs` without a read ends it otherwise. |
+| Push | The link opens one more listen stream per followed session, so the mailbox's own stream is never reopened for it. The page stream (§34) gets a topic `work-session` with a count per session and none of its content; the page then reads what changed. |
+| Page | `ui/client.work-session.js`, a panel in DSH's `main` slot, read-only. Entrances: a card's session rows and the sidebar's running-session rows. While a panel is on screen no conversation row is current; folds and activity still go by the conversation behind it. |
+| Without a gap | A long call that ends far above the loaded page is held until the pages between are read, so "Earlier messages" always reaches everything. |
+| Later | A subagent's own steps: the call says they are not shown, and a nested entry already carries `parent`. The output of a command that still runs: DSH's log holds none. |

@@ -23,7 +23,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { McpServer, createMcpHandler } from '@modelcontextprotocol/server'
+import { McpServer, ResourceTemplate, createMcpHandler } from '@modelcontextprotocol/server'
 import { toNodeHandler } from '@modelcontextprotocol/node'
 import {
   BEARER_CHALLENGE, ENDPOINT_LIMITS, GATE_SURFACE, HTTP_STATUS, OAUTH_ERROR, PAIR_ONLY, PATHS, PROTOCOL, REQUEST_GATE, RESOURCE, SCOPE, SERVER_IDENTITY,
@@ -43,6 +43,8 @@ const SERVER_VERSION = JSON.parse(readFileSync(MANIFEST_URL, TEXT_ENCODING)).ver
 const CAPABILITIES = Object.freeze({ tools: Object.freeze({ listChanged: true }), resources: Object.freeze({ subscribe: true }) })
 /** The Node adapter's own bound: the same as the gate's, so the SDK never answers a size the gate admitted. */
 const NODE_ADAPTER_OPTIONS = Object.freeze({ maxRequestBodySize: ENDPOINT_LIMITS.bodyBytes })
+/** The session record's template. It lists nothing: which sessions exist is `sessions_list`'s answer. */
+const RECORD_TEMPLATE = new ResourceTemplate(RESOURCE.record.uri, { list: undefined })
 const NOT_FOUND = bareRefusal(HTTP_STATUS.notFound)
 const INTERNAL_ERROR = bareRefusal(HTTP_STATUS.internalServerError)
 
@@ -191,6 +193,8 @@ function replayed(req, body, caller) {
  * @param {boolean} ports.secure GateListenerFacts.secure of DSH's listener
  * @param {(principalKey: string) => Promise<object>} ports.readEvents the `resources/read dsh-agent://events`
  *   result for a full caller (C-WIRE binds C-MAILBOX's `readEventsResource`; Fishball 2026-11-14, Q6 B)
+ * @param {(principalKey: string, uri: URL, variables: object) => Promise<object>} [ports.readRecord] the
+ *   `resources/read` result of a session record for a full caller (record/index.js); absent, none is offered
  * @param {() => string} [ports.dshName] live resolved base name, without the literal MCP suffix
  * @param {(server: McpServer, caller: object) => void} [ports.populate] registers the caller's tools
  *   (C-TOOLS, C-EXT; C-WIRE composes them); pair-only callers get `pair` only (R-OA-04)
@@ -200,7 +204,7 @@ function replayed(req, body, caller) {
  *   peer is not the caller (the tunnel door's mark, docs/design/zero-config-pairing/ARCH.md §3.4);
  *   undefined falls back to the socket's peer. The failure limiter's key only, never a trust input
  */
-export function createMcpEndpoint({ gate, verifier, failures, pairs, secure, readEvents, dshName = hostname, populate = () => {}, now, logger, addressOf = () => undefined }) {
+export function createMcpEndpoint({ gate, verifier, failures, pairs, secure, readEvents, readRecord, dshName = hostname, populate = () => {}, now, logger, addressOf = () => undefined }) {
   const onerror = (error) => logger.warn(LOG.format, LOG.sdkError, diagnosticOf(error))
   // MCP Implementation.name has no tool-name grammar. Keep the base verbatim, even its suffix.
   const serverInfo = () => ({ name: dshName() + SERVER_IDENTITY.suffix, version: SERVER_VERSION })
@@ -216,6 +220,9 @@ export function createMcpEndpoint({ gate, verifier, failures, pairs, secure, rea
       server.registerResource(RESOURCE.identity.name, RESOURCE.identity.uri, { mimeType: RESOURCE.identity.mimeType }, () => ({
         contents: [{ uri: RESOURCE.identity.uri, mimeType: RESOURCE.identity.mimeType, text: JSON.stringify(serverInfo()) }],
       }))
+      if (readRecord !== undefined) {
+        server.registerResource(RESOURCE.record.name, RECORD_TEMPLATE, { mimeType: RESOURCE.record.mimeType }, (uri, variables) => readRecord(caller.principalKey, uri, variables))
+      }
     }
     populate(server, caller)
     return server

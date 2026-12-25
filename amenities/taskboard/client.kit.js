@@ -270,13 +270,19 @@ window.__ModuleLoader__.load({
       /** An owner's required text the host takes: not blank and within its bound. */
       const sendable = (text, maxChars) => text.trim() !== '' && !overChars(text, maxChars)
 
-      /** One attached (or unassigned) session: short id, its title (untrusted: plain text) and state. */
-      const SessionRow = ({ t, session }) => h('li', { className: S.session, [HOOK.sessionRow]: session.sessionId },
-        h('code', { className: S.shortId }, shortIdOf(session.sessionId)), h('span', null, session.title || t('untitledSession')),
-        h('span', { className: S.badge, [HOOK.sessionState]: session.state }, vocabText(t, BOARD.vocab.session, session.state)))
+      /**
+       * One attached (or unassigned) session: short id, its title (untrusted: plain text) and state. With
+       * `open` (the page has a work session reader), its name opens it there; the press is not the card's quote.
+       */
+      const SessionRow = ({ t, session, open }) => {
+        const name = [h('code', { key: 'id', className: S.shortId }, shortIdOf(session.sessionId)), h('span', { key: 'title' }, session.title || t('untitledSession'))]
+        return h('li', { className: S.session, [HOOK.sessionRow]: session.sessionId },
+          open === undefined ? name : native({ className: S.sessionOpen, [HOOK.action]: BOARD.action.openSession, onClick: (event) => { event.stopPropagation(); open(session) } }, name, chevron()),
+          h('span', { className: S.badge, [HOOK.sessionState]: session.state }, vocabText(t, BOARD.vocab.session, session.state)))
+      }
       /** Sessions on the connector line, labelled as `title`'s (or by `label`). */
-      const SessionList = ({ t, sessions, title, label = t('sessionsOf', { title }) }) => (sessions.length > 0
-        ? h('ul', { className: S.sessions, 'aria-label': label }, sessions.map((session) => h(SessionRow, { key: session.bindingId ?? session.sessionId, t, session })))
+      const SessionList = ({ t, sessions, title, label = t('sessionsOf', { title }), open }) => (sessions.length > 0
+        ? h('ul', { className: S.sessions, 'aria-label': label }, sessions.map((session) => h(SessionRow, { key: session.bindingId ?? session.sessionId, t, session, open })))
         : null)
 
       /** The wake line of a task or step; nothing for a state without copy (running, not-actionable). */

@@ -109,6 +109,7 @@ import { STATUS_MODEL, createStatus } from '../status/index.js'
 import { TARGET_SESSIONS, OFFER, TARGET_LOG } from '../targets/constants.js'
 import { createTargets } from '../targets/index.js'
 import { registerTargetRoutes } from '../targets/routes.js'
+import { registerWorkSessions } from '../work-session/index.js'
 import { openTargets } from '../targets/store.js'
 import { EXPOSURE } from '../exposure/constants.js'
 import { registerExposureRoutes } from '../exposure/routes.js'
@@ -1428,6 +1429,7 @@ export async function apply(ctx, config) {
   const webCallback = webServer === undefined ? undefined : createWebCallback({ webServer })
   if (webCallback !== undefined) ctx.effect(() => () => webCallback.dispose())
   ctx.effect(() => registerTargetRoutes(ctx, targets, { callbackFor: (request) => webCallback?.callbackFor(request) }))
+  ctx.effect(() => registerWorkSessions(ctx, { targets, page }))
   ctx.effect(() => registerCheckToolRoutes(ctx))
   ctx.effect(() => registerExposureRoutes(ctx, { clientModules: () => ctx.get(EXPOSURE.probe.clientModules) }))
   const frame = () => {

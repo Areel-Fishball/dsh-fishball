@@ -296,6 +296,8 @@ export const MCP = Object.freeze({
   // MULTI-0: K1 `RESOURCE.identity` and `SERVER_IDENTITY` (the live-rename push, PLAN-MULTI §4.3).
   // `suffix` is restated for the drift test only: core shows the raw name and never strips it.
   identity: Object.freeze({ name: 'dsh-identity', uri: 'dsh-agent://identity', mimeType: 'application/json' }),
+  // K1 `RESOURCE.record` (SESSION-RECORD): one managed session's record, for the owner's page only.
+  record: Object.freeze({ name: 'session-record', uri: 'dsh-agent://session/{sessionId}/{+view}', view: 'record', mimeType: 'application/json' }),
   serverIdentity: Object.freeze({ suffix: '-DSH', discoverMetaKey: 'io.modelcontextprotocol/serverInfo', updatedNotification: 'notifications/resources/updated' }),
   scope: Object.freeze({ full: 'agent', pair: 'agent:pair' }),
   tools: Object.freeze({

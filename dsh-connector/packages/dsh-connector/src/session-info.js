@@ -138,7 +138,7 @@ export async function persistedEventsOf(ctx, sessionId) {
 }
 
 /** Events and header of a session: the live one when attached, else the persisted log. */
-async function eventsOf(ctx, sessionId) {
+export async function eventsOf(ctx, sessionId) {
   const live = ctx.sessions.get(sessionId)
   if (live !== undefined) return { events: live.snapshotEvents(), header: live.header }
   return persistedEventsOf(ctx, sessionId)

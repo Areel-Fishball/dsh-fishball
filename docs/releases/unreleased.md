@@ -141,6 +141,11 @@ released, and update the links to this file.
   sessions and answer their low-risk requests; business decisions and high-risk requests come to you. Saved settings of both
   are ignored. If you installed either one separately, see the upgrade notes.
 
+- **Open a work session on Fishball's page.** Press a session on a task card, or a running one under its target in the
+  sidebar, to read all of it while it runs: messages, thinking, commands with their output, file changes, plans,
+  questions and approvals. It is read-only. Keys and passwords are masked on the device before anything is sent. Both
+  sides need this version; with an older connector the page asks to update it.
+
 ## Upgrade notes
 
 - **Update the connector (`dsh-agent-connector`) in every linked DSH too, also on other machines.** Until you do, that DSH's

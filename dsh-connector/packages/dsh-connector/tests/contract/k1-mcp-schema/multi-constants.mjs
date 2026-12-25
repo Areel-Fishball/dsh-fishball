@@ -13,7 +13,7 @@ export const IDENTITY_RESOURCE = Object.freeze({ name: 'dsh-identity', uri: 'dsh
 /** "no tool, schema, OAuth, receipt or event changes": the events resource stays as K1 froze it (R-EVS-01). */
 export const EVENTS_RESOURCE = Object.freeze({ name: 'agent-events', uri: 'dsh-agent://events', mimeType: 'application/json' })
 /** The resource keys after MULTI-0: exactly events and the additive identity. */
-export const RESOURCE_KEYS = Object.freeze(['events', 'identity'])
+export const RESOURCE_KEYS = Object.freeze(['events', 'identity', 'record'])
 
 /** README: `-DSH` appended once; carried at `_meta['io.modelcontextprotocol/serverInfo']`; pushed by `notifications/resources/updated`. */
 export const SERVER_IDENTITY_VALUES = Object.freeze({

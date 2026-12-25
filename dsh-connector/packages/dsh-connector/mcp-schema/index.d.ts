@@ -941,7 +941,61 @@ export declare const REQUEST_GATE: {
 export declare const RESOURCE: {
   readonly events: { readonly name: "agent-events"; readonly uri: "dsh-agent://events"; readonly mimeType: "application/json" }
   readonly identity: { readonly name: "dsh-identity"; readonly uri: "dsh-agent://identity"; readonly mimeType: "application/json" }
+  readonly record: {
+    readonly name: "session-record"; readonly uri: "dsh-agent://session/{sessionId}/{+view}"; readonly view: "record"; readonly mimeType: "application/json"
+    readonly subscription: (sessionId: string) => string
+  }
 }
+/** SESSION-RECORD: the session record's vocabularies and bounds (constants.js `RECORD`). */
+export declare const RECORD: {
+  readonly query: { readonly after: "after"; readonly before: "before"; readonly entry: "entry" }
+  readonly type: { readonly turn: "turn"; readonly message: "message"; readonly reasoning: "reasoning"; readonly tool: "tool"; readonly plan: "plan"; readonly approval: "approval"; readonly question: "question"; readonly note: "note" }
+  readonly role: { readonly principal: "principal"; readonly user: "user"; readonly agent: "agent"; readonly assistant: "assistant"; readonly context: "context" }
+  readonly kind: { readonly command: "command"; readonly read: "read"; readonly edit: "edit"; readonly search: "search"; readonly web: "web"; readonly agent: "agent"; readonly other: "other" }
+  readonly status: { readonly running: "running"; readonly done: "done"; readonly failed: "failed"; readonly stopped: "stopped" }
+  readonly turnState: { readonly started: "started"; readonly ended: "ended" }
+  readonly outcome: { readonly completed: "completed"; readonly stopped: "stopped"; readonly failed: "failed" }
+  readonly change: { readonly add: "add"; readonly edit: "edit" }
+  readonly level: { readonly info: "info"; readonly warning: "warning"; readonly error: "error" }
+  readonly state: { readonly running: "running"; readonly waiting: "waiting"; readonly idle: "idle" }
+  readonly limits: { readonly pageEntries: number; readonly pageBytes: number; readonly textBytes: number; readonly entryBytes: number }
+  readonly hintIntervalMs: number
+}
+/**
+ * One entry of a session record. `id` is stable: an entry with the same `id` and a higher `seq`
+ * replaces the earlier one (a call that finishes). `pos` is where it stands and never changes.
+ * `parent` is the `id` of the call it belongs to (a subagent's or a run-code program's), absent for
+ * the session itself. Every text is masked before it leaves the device.
+ */
+export type RecordEntry = {
+  readonly id: string; readonly pos: number; readonly seq: number; readonly at: number; readonly turn: number
+  readonly status?: "running" | "done" | "failed" | "stopped"; readonly parent?: string; readonly truncated?: true
+} & (
+  | { readonly type: "turn"; readonly state: "started" | "ended"; readonly outcome?: "completed" | "stopped" | "failed"; readonly reason?: string }
+  | { readonly type: "message"; readonly role: "principal" | "user" | "agent" | "assistant" | "context"; readonly text: string; readonly images?: number }
+  | { readonly type: "reasoning"; readonly text: string }
+  | {
+    readonly type: "tool"; readonly name: string; readonly kind: "command" | "read" | "edit" | "search" | "web" | "agent" | "other"; readonly title: string
+    readonly input?: string; readonly output?: string; readonly cwd?: string; readonly exitCode?: number; readonly signal?: string; readonly startLine?: number
+    readonly diffs?: readonly { readonly path: string; readonly change: "add" | "edit"; readonly old: string | null; readonly new: string }[]
+  }
+  | { readonly type: "plan"; readonly steps: readonly { readonly text: string; readonly status: string }[] }
+  | { readonly type: "approval"; readonly requestId: string; readonly summary: string; readonly reason?: string; readonly decision?: string }
+  | { readonly type: "question"; readonly questions: readonly string[]; readonly answer?: string }
+  | { readonly type: "note"; readonly level: "info" | "warning" | "error"; readonly code: string; readonly text: string }
+)
+/** The one JSON text content of a record read; a refusal is `{ok: false, code}`. */
+export type RecordPage =
+  | { readonly ok: false; readonly code: string }
+  | {
+    readonly ok: true; readonly title: string; readonly state: "running" | "waiting" | "idle"
+    /** In `pos` order. */
+    readonly entries: readonly RecordEntry[]
+    /** Pass it as `after` for what changes next; absent on a `before` or `entry` read. */
+    readonly next?: number
+    /** With `after`: more changes wait after `next`. Else: entries stand before the first one. */
+    readonly more: boolean
+  }
 /** MULTI-0: the advertised server identity (constants.js `SERVER_IDENTITY`). */
 export declare const SERVER_IDENTITY: { readonly suffix: "-DSH"; readonly discoverMetaKey: "io.modelcontextprotocol/serverInfo"; readonly updatedNotification: "notifications/resources/updated" }
 /**

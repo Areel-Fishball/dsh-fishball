@@ -35,7 +35,7 @@ export function registerK1MultiCases(sdk) {
   caseTest(sdk, 'K1-MULTI-EP-01', 'events unchanged', `RESOURCE.events is still exactly ${JSON.stringify(EVENTS_RESOURCE)}`, (mod) => {
     assert.deepEqual({ ...mod[X.resource]?.events }, EVENTS_RESOURCE)
   })
-  caseTest(sdk, 'K1-MULTI-BVA-01', 'resource count', `RESOURCE has exactly ${RESOURCE_KEYS.join(' and ')} (two; no third resource), deeply frozen`, (mod) => {
+  caseTest(sdk, 'K1-MULTI-BVA-01', 'resource count', `RESOURCE has exactly ${RESOURCE_KEYS.join(', ')}, deeply frozen`, (mod) => {
     assert.deepEqual(sorted(Object.keys(mod[X.resource])), sorted(RESOURCE_KEYS))
     frozenObjects.assertDeepFrozen(mod[X.resource], X.resource)
   })
