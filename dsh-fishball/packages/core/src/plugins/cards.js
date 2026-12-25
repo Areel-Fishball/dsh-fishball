@@ -30,8 +30,8 @@ const COPY = Object.freeze({
   }),
 })
 
-/** Text from outside (npm, a model) as plain text on a Markdown card: one line, nothing that formats, no web or mail address to click. */
-const plain = (text) => text.replace(/\s+/g, ' ').replace(/(?:https?:\/\/|www\.)\S*/gi, '').replace(/(?<=\S)@/g, ' at ').replace(/[\\`*_~{}[\]<>#+!|$&]/g, '\\$&').trim()
+/** Text from outside (npm, a model) as plain text on a Markdown card: one line, nothing that formats, no web or mail address to click. Only an address's ASCII goes: Chinese puts no space after it. */
+const plain = (text) => text.replace(/\s+/g, ' ').replace(/(?:https?:\/\/|www\.)[\x21-\x7e]*/gi, '').replace(/(?<=\S)@/g, ' at ').replace(/[\\`*_~{}[\]<>#+!|$&]/g, '\\$&').trim()
 const code = (text) => '`' + text.replace(/[`\r\n]/g, ' ') + '`'
 
 /** Which of COPY's three cards `request` shows. */
