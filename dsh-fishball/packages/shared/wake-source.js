@@ -41,6 +41,7 @@ export const WAKE_ORIGIN = Object.freeze({
   deckClose: 'deck-close',
   projectMessage: 'project-message',
   pluginInstall: 'plugin-install',
+  taskPermission: 'task-permission',
 })
 
 const O = WAKE_ORIGIN
@@ -80,6 +81,8 @@ export const WAKE_ORIGIN_RULE = Object.freeze({
   [O.projectMessage]: rule({ wake: K.immediate }),
   // The outcome of a plugin install or removal the owner asked main for (core's src/plugins/): they are waiting to hear it.
   [O.pluginInstall]: rule({ wake: K.immediate, work: WORK.waking }),
+  // A task session's own permission request for its manager, or the refusal's words for the task: someone waits on both.
+  [O.taskPermission]: rule({ wake: K.immediate }),
 })
 
 /**
