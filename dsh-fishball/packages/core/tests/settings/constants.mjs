@@ -116,6 +116,12 @@ export const RETIRED_LOGO = Object.freeze({
 })
 export const TAB = Object.freeze(Object.fromEntries(TABS.map((tab) => [tab.id, tab.id])))
 
+/** The first-run guide: its card on General, the window event its button sends, and the DSH row whose own provider dialog core switches off. */
+export const GUIDE = Object.freeze({
+  card: 'data-fishball-guide-card', open: 'data-fishball-guide-open', event: 'fishball:guide',
+  dialog: Object.freeze({ row: 'ui-settings-models', package: 'dsh-client-ui-settings-models', field: 'credentialOnboarding' }),
+})
+
 /** The design's card copy keys (data-settings-card) of the cards these rows open. */
 export const CARD = Object.freeze({
   model: 'fb.card.model', /** removed (replaced by appearance) */ logo: 'fb.card.logo', appearance: 'fb.card.appearance', identity: 'fb.card.identity', /** removed */ exposure: 'fb.card.exposure', links: 'fb.card.links',
@@ -152,6 +158,8 @@ export const PATH = Object.freeze({
   name: Object.freeze(['identity', 'name']),
   id: Object.freeze(['identity', 'id']),
   quickAccessUrl: Object.freeze(['quickAccessUrl']),
+  /** Whether the owner finished or skipped the first-run guide. */
+  guideDone: Object.freeze(['guideDone']),
   clientMetadataUrl: Object.freeze(CONNECT.setting.split('.')),
   wakeWindow: Object.freeze(['wake', 'quietWindowSeconds']),
   /** The removed Exposed URL: a stale stored value nothing reads. */

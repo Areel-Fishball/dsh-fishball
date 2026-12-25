@@ -18,6 +18,8 @@ export const PLUGINS = Object.freeze({
   /** Main's tools. */
   tool: Object.freeze({ install: 'plugin_install', remove: 'plugin_remove' }),
   setupId: 'fishball-core-plugins',
+  /** The first-run guide's owner-only route (routes.js): it packs a folder the owner typed. */
+  route: Object.freeze({ folder: '/api/fishball/plugins/folder', field: 'folder', refused: 409, malformed: 400 }),
   /** What Fishball itself is made of: never replaced or removed from the chat. */
   own: Object.freeze(['fishball-core', 'fishball-heartbeat', 'fishball-taskboard', 'fishball-shared', 'dsh-fishball-bundle', 'dsh-instance', 'dsh-fishball-instance']),
   /** The one stored request (installs.js). */

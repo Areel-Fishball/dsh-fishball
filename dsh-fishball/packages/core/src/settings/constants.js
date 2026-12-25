@@ -18,6 +18,8 @@ import { CONNECT } from '../../contracts/constants.js'
  *   (R-ID-10 `identity.id`, R12 `connect.clientMetadataUrl`, one global URL, Q06).
  */
 export const QUICK_ACCESS_FIELD = 'quickAccessUrl'
+/** Whether the owner finished or skipped the first-run guide (ui/client.guide.js GUIDE.settings.done). */
+export const GUIDE_DONE_FIELD = 'guideDone'
 
 /**
  * The main session's appearance (docs/design/main-session-appearance): one nested field, both members written in

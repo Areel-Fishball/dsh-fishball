@@ -60,6 +60,8 @@ export const CORE_OWN = Object.freeze({
     'sandbox-policy', 'approval', 'permission', 'agent-preset-registry',
     'ui-subagent', 'ui-schedule', 'ui-permission', 'ui-agent-preset', 'entry-customization', 'ui-open-in-app', 'ui-sidebar-terminal', 'ui-sidebar-files', 'ui-model-selection',
     'ui-settings-general',
+    // The first-run guide has its own step for the provider: DSH's provider dialog stays away (settings area, GUIDE-PATCH-UC-01).
+    'ui-settings-models',
   ]),
 })
 
