@@ -281,7 +281,10 @@ window.__ModuleLoader__.load({
         }, [board.projects, page])
         const id = React.useId()
         // The one open watch form: WATCH_NEW, or the id of the task whose watch is edited.
-        const [watchForm, setWatchForm] = React.useState(undefined)
+        const [watchForm, showWatchForm] = React.useState(undefined)
+        // What was typed in it, or undefined; it goes with the form.
+        const watchDraft = React.useRef(undefined)
+        const setWatchForm = (form) => { watchDraft.current = undefined; showWatchForm(form) }
         const [sections, setSections] = React.useState(() => new Map())
         // Home's listed status (`{ status }`, pressed only through its numeral, see pressNumeral); none: the zones.
         const [homeFilter, setHomeFilter] = React.useState(undefined)
@@ -420,7 +423,7 @@ window.__ModuleLoader__.load({
           })
         }
         const view = {
-          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, quote, quoteSuggestion, refuseQuote, act, openReport, forest, filter: homeFilter, setFilter: setHomeFilter,
+          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, watchDraft, quote, quoteSuggestion, refuseQuote, act, openReport, forest, filter: homeFilter, setFilter: setHomeFilter,
           page, readOnly: hereArchived, rootRef: places.scrollport.rootRef,
           openProcedures: () => { setProcedureScope(here); go(BOARD.screen.procedures) },
           openFlow: (taskId) => { setFlowTaskId(taskId); go(BOARD.screen.flow) },

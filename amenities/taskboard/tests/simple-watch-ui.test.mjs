@@ -233,3 +233,23 @@ caseTest('SWU-READONLY-01', 'archived and closed', 'an archived Project shows it
 })
 
 after(stopBrowser)
+
+caseTest('SWU-EDIT-MOVE-01', 'edit over a status change', 'what is typed in the watch form of a work task stays when the task gets another status, which moves its card; a form closed and opened again starts from the stored watch', async (c) => {
+  const at = (status, version) => task(1, { status, version, watch: watch() })
+  const tab = await boardOf(c, [at('in_progress', 1)])
+  const form = () => formOf(tab, id(1))
+  const values = () => ['watchPrompt', 'watchMinutes'].map((name) => fieldIn(tab, form(), name).props.value)
+  const edit = () => tab.press(actionIn(rowOf(tab, 1), WU.action.edit)[0], 'Edit')
+  await edit()
+  await tab.type(fieldIn(tab, form(), 'watchPrompt'), 'fbtest half a prompt')
+  await tab.type(fieldIn(tab, form(), 'watchMinutes'), '7')
+  for (const [status, version] of [['blocked', 2], ['awaiting_review', 3]]) {
+    await tab.deliver({ ...tab.view, revision: version, tasks: [at(status, version)] })
+    assert.deepEqual(values(), ['fbtest half a prompt', '7'], status)
+  }
+  await tab.type(fieldIn(tab, form(), 'watchPrompt'), 'fbtest a whole prompt')
+  assert.deepEqual(values(), ['fbtest a whole prompt', '7'], 'typed on')
+  await tab.press(tab.action(WU.action.cancel, [form()])[0], 'Cancel')
+  await edit()
+  assert.deepEqual(values(), [PROMPT, '15'], 'opened again')
+})
