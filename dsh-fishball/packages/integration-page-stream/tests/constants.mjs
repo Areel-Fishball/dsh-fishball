@@ -29,6 +29,7 @@ export const COUNT = Object.freeze({ fishball: SEAM_PAGE_STREAM.perPage, origin:
 export const TOPIC = Object.freeze({
   asks: SEAM_PAGE_STREAM.topic.asks,
   strip: SEAM_PAGE_STREAM.topic.strip,
+  workSession: SEAM_PAGE_STREAM.topic.workSession,
   taskboard: NAMES.taskboardTopic,
   fake: (i) => 'fbtest-topic-' + i,
   wireKeys: Object.freeze([SEAM_PAGE_STREAM.field.frame, SEAM_PAGE_STREAM.field.topic].sort()),
@@ -42,7 +43,7 @@ export const TOPIC = Object.freeze({
   typeError: 'TypeError',
 })
 /** The topic sets a carrier sends at open: core's built-ins, with the bound taskboard, with one fake amenity topic. */
-const BASE_TOPICS = Object.freeze([TOPIC.asks, TOPIC.strip].sort())
+const BASE_TOPICS = Object.freeze([TOPIC.asks, TOPIC.strip, TOPIC.workSession].sort())
 const BUILT_IN_TOPICS = Object.freeze([...BASE_TOPICS, TOPIC.taskboard].sort())
 export const TOPICS = Object.freeze({ base: BASE_TOPICS, builtIn: BUILT_IN_TOPICS, open: Object.freeze([...BUILT_IN_TOPICS, TOPIC.fake(0)].sort()) })
 /** The carrier languages the rows open (the strip is drawn in each). */
