@@ -1,4 +1,4 @@
-/** The guide's pages, drawn: the model, connecting agents (and connecting an existing DSH), plugins, and the first message. A part of client.guide.js. */
+/** The guide's pages, drawn: the model, connecting agents (installing the desktop app's local DSH, connecting an existing one), plugins, and the first message. A part of client.guide.js. */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
-    function part({ React, h, WORDS, GUIDE_CSS: C, PIECE_PATH, PLUGIN_STATE: P, TARGET_STATE, isParent, middle }) {
+    function part({ React, h, WORDS, GUIDE_CSS: C, PIECE_PATH, PLUGIN_STATE: P, TARGET_STATE, isParent, createLocal, middle }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
       const Head = ({ title, lead }) => {
@@ -39,11 +39,28 @@ window.__ModuleLoader__.load({
           failed || (missing && !chosen) ? h('p', { className: C.bad, role: 'alert' }, failed ? t.failed : t.missing) : null)
       }
 
+      /** The desktop app's local DSH, which one press installs. What is written is what it does just now. */
+      function LocalRow({ t, status, connected, act }) {
+        const { state, step, problem, model, targetId } = status
+        const button = (name, label, tone) => h(Button, { key: name, tone, 'data-fishball-guide-local-act': name, onClick: () => void act(name) }, label)
+        const running = state === 'running'
+        const trouble = problem ? t.problem[problem] : running ? t.model[model] : undefined
+        const end = { absent: ['install', t.install], stopped: ['start', t.start], failed: ['start', t.retry], working: ['stop', t.cancel, C.quiet] }[state]
+        return h(Row, {
+          'data-fishball-guide-local': state, 'data-fishball-guide-target': targetId, 'data-fishball-guide-state': state, icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: t.name,
+          note: trouble ?? (state === 'working' ? t.step[step] : running && !connected ? t.lost : t.state[state]), bad: trouble !== undefined,
+          end: end ? button(...end) : null, acts: problem === 'port' ? button('move', t.move) : null,
+        })
+      }
+
       function AgentsPage({ guide, lang, openJoin }) {
         const t = WORDS[lang].agents
         const { targets } = useCell(guide.agents)
+        const local = (guide.local ??= createLocal())
+        const { status } = useCell(local)
         const body = React.useRef(null)
         React.useEffect(() => guide.agents.watch(), [guide])
+        React.useEffect(() => local.watch(), [local])
         // Every DSH that is connected becomes a friend once: one that is there already, and one that connects while the step is open.
         React.useEffect(() => {
           for (const target of targets ?? []) {
@@ -53,11 +70,14 @@ window.__ModuleLoader__.load({
             guide.met.add(target.targetId)
             guide.fish.befriend(DSH.picture, DSH.color, middle(row.firstElementChild))
           }
-        }, [targets])
-        const shown = targets ?? []
-        const some = shown.some(({ state }) => state === TARGET_STATE.connected)
+        }, [targets, status])
+        const all = targets ?? []
+        const mine = status && all.find(({ targetId }) => targetId === status.targetId)
+        const shown = all.filter((target) => target !== mine)
+        const some = all.some(({ state }) => state === TARGET_STATE.connected)
         return h('div', { ref: body }, h(Head, t),
           targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
+          status ? h(LocalRow, { t: t.local, status, connected: mine?.state === TARGET_STATE.connected, act: local.act }) : null,
           shown.map((target) => h(Row, {
             key: target.targetId, 'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
             name: target.name ?? (isParent(target) ? t.here : 'DSH'), note: t.state[target.state] ?? target.state, bad: target.state === TARGET_STATE.failed,

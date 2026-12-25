@@ -16,6 +16,8 @@ window.__ModuleLoader__.load({
       refused: 'token-refused', incompatible: 'TARGET_INCOMPATIBLE', endpoint: '/api/agent/mcp', scheme: 'http://',
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
     })
+    /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
+    const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const PLUGIN = Object.freeze({
@@ -177,6 +179,30 @@ window.__ModuleLoader__.load({
         })
       }
 
+      /** The local DSH: `{status}`, what its route answers; undefined while unknown, and where there is none. */
+      function createLocal() {
+        const store = cell({ status: undefined })
+        const load = async () => {
+          const answer = await read(LOCAL.route)
+          // An answer that fails once does not take the row away.
+          if (typeof answer?.state === 'string' && JSON.stringify(answer) !== JSON.stringify(store.get().status)) store.set({ status: Object.freeze(answer) })
+        }
+        return Object.freeze({
+          ...store,
+          act: (name) => press(`${LOCAL.route}/${name}`, {}).then(load),
+          watch() {
+            let open = true
+            const next = async () => {
+              await load()
+              if (open) id = setTimeout(next, LOCAL.busy.includes(store.get().status?.state) ? LOCAL.pollMs : JOIN.pollMs * 2)
+            }
+            let id
+            void next()
+            return () => { open = false; clearTimeout(id) }
+          },
+        })
+      }
+
       /** The plugins of the step: `{items: [{name, spec, state, why, builds}]}`; `items` is undefined while the list is read. */
       function createPlugins(ctx, { onInstalled }) {
         const manager = ctx.remote.pluginManager
@@ -236,7 +262,7 @@ window.__ModuleLoader__.load({
           },
         })
       }
-      return Object.freeze({ cell, createModels, createAgents, createPlugins, isParent, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createAgents, createLocal, createPlugins, isParent, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },

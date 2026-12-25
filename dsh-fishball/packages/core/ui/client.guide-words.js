@@ -17,6 +17,13 @@ window.__ModuleLoader__.load({
         agents: {
           title: '接入编程助手', lead: '鱼丸把写代码的活交给它们。', row: '已经装好 DSH 的话，把它接进来', join: '接入现有的', another: '再接入一个',
           state: { connected: '已接入', connecting: '正在连接', failed: '连不上', 'not-set': '还没有接入' }, here: '这台 DSH', loading: '正在查看', unread: '读不到连接状态', retry: '重试',
+          local: {
+            name: '本地 DSH', install: '安装', start: '打开', retry: '重试', cancel: '取消', move: '换一个地址', lost: '正在运行，等鱼丸连上',
+            state: { absent: '还没有 DSH？点一下就装好，用刚才选的模型，占约 350 MB 内存', running: '已接入', stopping: '正在停止', stopped: '已经装好，现在关着', failed: '没有运行' },
+            step: { prepare: '正在准备文件夹', start: '正在启动', pair: '正在和鱼丸配对', connect: '正在连接' },
+            model: { none: '已接入，但还没有选默认模型，它干不了活', login: '已接入，但默认模型是用账号登录的，它用不了。请选一个用 API Key 的模型' },
+            problem: { disk: '硬盘快满了，腾出一些空间再试', port: '它的地址被别的程序占用了', start: '没有启动起来', ended: '它自己退出了，会话都还在', connect: '它启动了，但鱼丸连不上', remove: '上次没有删干净' },
+          },
         },
         join: {
           title: '接入现有的 DSH', lead: '在那台 DSH 上装连接器，拿到 token，再贴到这里。', one: '退出那台 DSH，在它的电脑上运行', two: '重新打开它，进入「插件 → Fishball 连接器」，点「新建 token」，然后复制',
@@ -45,6 +52,13 @@ window.__ModuleLoader__.load({
         agents: {
           title: 'Connect coding agents', lead: 'Fishball hands coding work to them.', row: 'If you already have a DSH, connect it here', join: 'Connect Existing', another: 'Connect Another',
           state: { connected: 'Connected', connecting: 'Connecting', failed: 'Not reachable', 'not-set': 'Not connected yet' }, here: 'This DSH', loading: 'Checking', unread: 'The connection state could not be read', retry: 'Try Again',
+          local: {
+            name: 'Local DSH', install: 'Install', start: 'Turn On', retry: 'Try Again', cancel: 'Cancel', move: 'Use Another Address', lost: 'Running, waiting for Fishball to connect',
+            state: { absent: 'No DSH yet? One click sets one up. It uses the model you just chose and about 350 MB of memory.', running: 'Connected', stopping: 'Stopping', stopped: 'Installed, but turned off', failed: 'Not running' },
+            step: { prepare: 'Preparing its folder', start: 'Starting', pair: 'Pairing with Fishball', connect: 'Connecting' },
+            model: { none: 'Connected, but no default model is chosen, so it cannot work.', login: 'Connected, but the default model signs in with an account, which it cannot use. Choose a model with an API key.' },
+            problem: { disk: 'The disk is too full. Free some space, then try again.', port: 'Another program uses its address.', start: 'It did not start.', ended: 'It ended by itself. Its sessions are kept.', connect: 'It runs, but Fishball cannot connect to it.', remove: 'It was not removed completely.' },
+          },
         },
         join: {
           title: 'Connect an existing DSH', lead: 'Install the connector on that DSH, get a token, and paste it here.', one: 'Quit that DSH, then run this on its computer', two: 'Open it again, go to Plugins → Fishball connector, click New token, then copy it',
