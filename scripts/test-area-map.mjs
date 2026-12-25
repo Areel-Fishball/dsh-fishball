@@ -23,8 +23,8 @@ export const TEST_AREAS = Object.freeze({
       suggestions: 'suggestions-*',
       view: 'acceptance-board-* board-roots dialog-* focus-return-hosted host-binding ime-keys main-theme sidebar-* tab-* taskboard-* tbui-* u12-report-view u13-report-open-view view',
       wake: 'b05-* v4-wakes wake* w0*',
-      session: 'l03-* l06-* l07 l08-* l09-* l10-* l11/* l13-* main-session-change s0* t06-* task-session* u1* work-*',
-      owner: 'acceptance-block-* c0* own-* owner-* p01-* required-start-wording',
+      session: 'approve-archive-retry l03-* l06-* l07 l08-* l09-* l10-* l11/* l13-* main-session-change s0* t06-* task-session* u1* work-*',
+      owner: 'acceptance-block-* c0* dropped-dependency own-* owner-* p01-* required-start-wording',
       board: 'b04-* b06-* board board-index board-v2-migration caps close* fresh-install inert l00-closing-admission l02-* l04-* no-rewrite q04-* required-task-* role-* rules status-* task-note-* v4-* waiting',
     },
     sources: [
