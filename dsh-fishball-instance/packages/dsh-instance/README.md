@@ -330,9 +330,8 @@ Limits:
 
 The instance copies the main DSH's API-key providers and model lists into the child. Fishball
 always follows its hosting child DSH's current default model (set on startup/restart and on every
-change). On first open, if that default model has not been explicitly configured, onboarding lets
-you choose it and its reasoning effort and saves it through DSH's `agentDefaultModel`; afterward,
-change it in Fishball's settings (DSH default model), which updates Fishball too.
+change). Choose it and its reasoning effort in Fishball's own first-run guide, or later in
+Fishball's settings (DSH default model); the instance itself has no part in that choice.
 
 - **Once, automatically, at first install:** when a newly created child first becomes ready, the
   instance runs a Check, then Adds every missing provider (`src/host/initial-sync.js`). The marker
@@ -370,7 +369,6 @@ path to run one area: `node ../../scripts/test-package.mjs . tests/placement`.
 | `tests/manifest` | the package's manifest, shipped files and imports (no Fishball-side package) |
 | `tests/ready` | readiness of the child, the first model sync, the published surface |
 | `tests/pages` | the settings page, Restart, the Fishball tab and the per-bundle buttons, on a scripted DSH page |
-| `tests/onboarding` | first-open onboarding and the child model selection, including reasoning effort |
 | `tests/fishball-dir-perms` | directory permission checks and host and UI notices |
 | `tests/package-manager` | the main DSH's pnpm and environment handed to the child's plugin manager; the instance's own bundles protected in it |
 | `tests/hmr-barrier` | host reload and child shutdown ordering |

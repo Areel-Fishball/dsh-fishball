@@ -216,7 +216,7 @@ export const SLOT = Object.freeze({
 })
 
 /** Trusted portal selection and independent, opt-in quick access registrations. */
-export const PORTAL = Object.freeze({ serviceName: 'dshConnectorUiPortal', apiVersion: 1, panelId: 'fishball:hosted' })
+export const PORTAL = Object.freeze({ serviceName: 'dshConnectorUiPortal', panelId: 'fishball:hosted' })
 export const WINDOW = Object.freeze({
   idPrefix: 'connector-quick-access:',
   id: (key) => 'connector-quick-access:' + key,

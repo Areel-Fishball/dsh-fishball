@@ -20,9 +20,8 @@
  * caller was core's V2 settings page.
  */
 import Schema from '@deepseek-ai/schemastery'
-import { CHILD_MODEL, EXPOSURE, HOSTED, LOOPBACK, TICKET } from './src/native-runtime/constants.js'
+import { EXPOSURE, HOSTED, LOOPBACK, TICKET } from './src/native-runtime/constants.js'
 import { createCredentialReceiver } from './src/native-runtime/credential.js'
-import { createChildModelReceiver } from './src/native-runtime/child-model.js'
 import { mountProviderSyncTarget } from './src/child/provider-sync-target.js'
 import { mountExposureTarget } from './src/child/exposure-target.js'
 
@@ -126,10 +125,9 @@ export function admitAndPublish(ctx) {
   return () => { unpublish(); unregister() }
 }
 
-/** The row's six parts. Each is its own effect, and a part that fails is logged with its code only. */
+/** The row's five parts. Each is its own effect, and a part that fails is logged with its code only. */
 const PART = Object.freeze({
   credential: HOSTED.childRow + ': credential receiver',
-  childModel: HOSTED.childRow + ': child model receiver',
   admission: ADMIT.label,
   sync: HOSTED.childRow + ': provider sync',
   target: HOSTED.childRow + ': target announcement',
@@ -155,15 +153,6 @@ export function apply(ctx, config) {
   part(PART.credential, () => {
     const receiver = createCredentialReceiver({ credentials: ctx.credentials, targetUrl: () => ctx.settings.describe().find((row) => row.ns === HOSTED.childRow)?.value?.[HOSTED.targetField] ?? config?.[HOSTED.targetField] })
     const off = ctx.nativeRuntime.onCredentialTransport((transport) => receiver.attach(transport))
-    return () => { off(); receiver.close() }
-  })
-  part(PART.childModel, () => {
-    const receiver = createChildModelReceiver({
-      settings: ctx.settings,
-      getCatalog: () => ctx.get(CHILD_MODEL.catalogService)?.catalog?.(),
-      getDefaultModel: () => ctx.get(CHILD_MODEL.defaultModelService),
-    })
-    const off = ctx.nativeRuntime.onChildModelTransport((transport) => receiver.attach(transport))
     return () => { off(); receiver.close() }
   })
   part(PART.admission, () => admitAndPublish(ctx))

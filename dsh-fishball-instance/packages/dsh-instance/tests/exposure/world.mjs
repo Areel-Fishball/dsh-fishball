@@ -58,7 +58,7 @@ export async function childWorld(t, sdk, { core = {}, requestedPort = null, trus
     on(event, fn) { const set = listeners.get(event) ?? new Set(); set.add(fn); listeners.set(event, set); return () => set.delete(fn) },
     settings: { describe: () => [coreRow(settings.core)] },
     nativeRuntime: {
-      onCredentialTransport: noop, onChildModelTransport: noop, onProviderSyncTransport: noop, publishWeb: noop, redeemTicket: () => null,
+      onCredentialTransport: noop, onProviderSyncTransport: noop, publishWeb: noop, redeemTicket: () => null,
       onExposureTransport(fn) { exposureListeners.add(fn); return () => exposureListeners.delete(fn) },
     },
     webServer: { register: noop, getOrigin: () => origin },

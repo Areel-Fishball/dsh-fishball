@@ -100,7 +100,6 @@ window.__ModuleLoader__.load({
     const SOURCE_TAGGED = Object.freeze(['local', 'link', 'git', 'tarball', 'shipped', 'checkout'])
     /** A Fishball bundle placement copied into the child (`file:./vendor/…`) is a checkout copy, not an owner's local plugin. */
     const MANAGED_SOURCE = Object.freeze({ local: 'checkout' })
-    const LINK = Object.freeze({ target: '_blank', rel: 'noopener noreferrer' })
 
     const en = {
       tab: 'Fishball',
@@ -459,11 +458,11 @@ window.__ModuleLoader__.load({
     const codeText = (t, code) => (KNOWN_CODES.includes(code) ? t('code.' + code) : t('refused', { code }))
 
     /**
-     * The child's plugins (GET plugins) and the main DSH's bundles (DSH's own listBundles, resolved
-     * via `remote.getPluginManager()` or `remote.pluginManager`), read again after a change. One
-     * owner for both, shared by the tab, the menu item, the page buttons, and onboarding.
+     * The child's plugins (GET plugins) and the main DSH's bundles (DSH's own listBundles), read
+     * again after a change. One owner for both, shared by the tab, the menu item and the page buttons.
+     * @param getPluginManager - `() => remote.pluginManager | undefined`, asked per read.
      */
-    function createInventory(remote) {
+    function createInventory(getPluginManager) {
       // `protected`: the bundles the instance owns (the Host's CHILD_OWN_BUNDLES), which get no button.
       const child = createStore({ status: STATE_DOT.ongoing, bundles: [], managed: [], protected: [], code: null })
       // The Host's update status (GET plugins/updates), or null before the first answer; `refused` is the last click's refusal.
@@ -510,7 +509,7 @@ window.__ModuleLoader__.load({
       const startUpdates = async (path, payload) => takeUpdates(await inOrder(path, payload))
       const readMain = async () => {
         try {
-          const pm = typeof remote?.getPluginManager === 'function' ? remote.getPluginManager() : remote?.pluginManager
+          const pm = getPluginManager()
           if (typeof pm?.listBundles !== 'function') return
           const answer = await pm.listBundles({})
           if (answer?.ok) main.set(answer.value)
@@ -532,37 +531,10 @@ window.__ModuleLoader__.load({
      * Reads `remote.pluginManager` via unchecked `ctx.get('remote.pluginManager')` so Cordis's
      * strict context proxy does not throw `cannot get property "remote.pluginManager" without inject`.
      */
-    function resolvePluginManager(ctx, fallbackRemote) {
+    function resolvePluginManager(ctx) {
       const viaGet = typeof ctx?.get === 'function' ? ctx.get(FEATURE.remotePluginManager) : undefined
       if (viaGet !== undefined) return viaGet
-      try { return fallbackRemote?.pluginManager } catch { return undefined }
-    }
-
-    /**
-     * One shared child-plugin inventory per loaded page, so the Plugins → Fishball tab and the
-     * first-run onboarding wizard stay in sync when a plugin is installed through the shared dialog.
-     * The underlying `remote` / `pluginManager` resolvers update on reload/HMR, preferring the
-     * primary `fishballPlugin` resolver over the secondary onboarding caller's resolver so
-     * disposing onboarding never decouples `fishballPlugin`.
-     */
-    let sharedInventory
-    let currentRemote
-    let primaryGetPluginManager
-    let secondaryGetPluginManager
-    function getInventory(remote, getPluginManager, isPrimary = false) {
-      currentRemote = remote
-      if (typeof getPluginManager === 'function') {
-        if (isPrimary) primaryGetPluginManager = getPluginManager
-        else secondaryGetPluginManager = getPluginManager
-      }
-      sharedInventory ??= createInventory({
-        getPluginManager: () => {
-          const resolved = primaryGetPluginManager?.() ?? secondaryGetPluginManager?.()
-          if (resolved !== undefined) return resolved
-          try { return currentRemote?.pluginManager } catch { return undefined }
-        },
-      })
-      return sharedInventory
+      try { return ctx.remote?.pluginManager } catch { return undefined }
     }
 
     function makeComponents({ t, statusT, shared, CLS, inventory, listen }) {
@@ -1085,7 +1057,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => shared.mountStyle(FEATURE.name, ownCss(layout.style)), FEATURE.name + ': styles')
         const CLS = layout.classes
         const listen = (name, listener) => ctx.remote.$on(name, listener)
-        const inventory = getInventory(ctx.remote, () => resolvePluginManager(ctx, ctx.remote), true)
+        const inventory = createInventory(() => resolvePluginManager(ctx))
         // DSH's Plugins page reads its list again on these; so do the Fishball lists.
         ctx.effect(() => {
           const offs = [listen(HOST_EVENT.changed, () => void inventory.refresh()), ctx.on(HOST_EVENT.reset, () => void inventory.refresh())]
@@ -1099,14 +1071,6 @@ window.__ModuleLoader__.load({
         // The dialog lives in the shell overlay, so it outlives the menu and the page that opened it.
         ctx.effect(() => ctx.slots.inject(S.overlay, () => ctx.slots.register({ name: S.overlay, id: FEATURE.id.dialog, locale: FEATURE.ns }, parts.InstallDialog)), FEATURE.name + ': install dialog')
       },
-    })
-    /** Shared helpers for `client.onboarding.js`: avoids duplicating the inventory and install dialog. */
-    module.exports.fishballKit = Object.freeze({
-      openDialog,
-      getInventory,
-      resolvePluginManager,
-      useStore,
-      link: LINK,
     })
     return module.exports
   },

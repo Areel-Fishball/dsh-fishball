@@ -13,7 +13,7 @@ import { caseName } from 'dsh-connector-test-helpers/cases'
 import { assertNotReady, handOverButtons, mountHeader, mountMain, world } from './cases.mjs'
 import { windowView } from './frame-ready-cases.mjs'
 import { ATTR, CHILD, EXPECT, FRAME_READY, LOOPBACK, PAGE_HOST, POLISH, PORTAL, REMOTE, ROUTE, SLOT, TAG, TEXT, WAIT } from './constants.mjs'
-import { byTag, hostWorld, press, textIn, withAttr } from './world.mjs'
+import { byTag, hostWorld, openPage, press, textIn, withAttr } from './world.mjs'
 
 const [en, zh] = TEXT.langs
 const NON_LOOPBACK = Object.freeze([PAGE_HOST.tunnel, REMOTE.edgeHost])
@@ -202,5 +202,18 @@ export function registerHostedPageCases(sdk) {
     assert.ok(await page.waitFor(() => byTag(view.tree(), TAG.iframe).length === EXPECT.once), 'Open Fishball did not open the hidden entry\'s panel')
     w.publishHosted({ show: true, url: null })
     assert.ok(await page.waitFor(() => hostedRow(page).length === EXPECT.once), 'the Fishball row did not come back')
+  })
+  rowCase(sdk, REMOTE.id.show, 'ready → starting, no agent', 'without a connected agent or Quick access URL the Fishball row is the only entry; a child restart keeps that row and the same panel registration', async (t) => {
+    const w = await hostWorld(t, sdk, { windowAgent: false })
+    const page = await openPage(t, w)
+    await mountMain(page)
+    const [panel] = hostedPanel(page)
+    const onlyHostedRow = () => assert.deepEqual(page.entries(SLOT.fish).map((e) => e.options.id), [PORTAL.panelId])
+    onlyHostedRow()
+    w.child.set(CHILD.notReady.find(({ state }) => state === 'starting'))
+    await page.settle()
+    onlyHostedRow()
+    assert.equal(hostedPanel(page)[0], panel, 'the hosted panel was registered again')
+    assert.deepEqual(page.errors, [])
   })
 }

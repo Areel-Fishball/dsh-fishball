@@ -18,7 +18,7 @@ is the connector's UI backend (`dshConnectorUi`). It holds no state and stores n
   access URL override** in Connector settings; it is saved with the pairing. Clearing it resumes
   using the agent’s latest advertised URL, without reconnecting.
 - **Hosted Fishball.** The fixed **Fishball** sidebar entry and **Plugins → Fishball instance →
-  Open Fishball** open the same trusted portal (in-page onboarding and admission). The sidebar
+  Open Fishball** open the same trusted portal (the frame and its admission). The sidebar
   entry follows hosted instance availability, not agent connectivity or the Quick access URL.
   When the hosted entry has a URL (the connector's **Override URL** for that token entry, else the
   **Quick access URL** the hosted Fishball sends with `set_access_url`), the entry frames that URL

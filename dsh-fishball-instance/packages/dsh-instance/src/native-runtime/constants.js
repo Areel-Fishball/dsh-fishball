@@ -494,27 +494,6 @@ export const INITIAL_SYNC = Object.freeze({
 })
 
 /**
- * The `child-model` channel of the lifecycle wire: lets the main host's onboarding wizard read
- * the child's model catalog and the child DSH's current default model, and save a chosen default,
- * through generic DSH services in `child-row.js` (no Fishball code imported). Fishball follows its
- * hosting DSH's default model (`@deepseek-ai/dsh-agent-default-model`, row `agent-default-model`).
- */
-export const CHILD_MODEL = Object.freeze({
-  channel: 'child-model',
-  settingsNamespace: 'agent-default-model',
-  defaultModelService: 'agentDefaultModel',
-  catalogService: 'modelController',
-  op: Object.freeze({ read: 'read', set: 'set' }),
-  code: Object.freeze({
-    unavailable: 'CHILD_MODEL_CHANNEL_UNAVAILABLE',
-    notReady: REFUSAL.notReady,
-    namespaceMissing: 'namespace-missing',
-    invalidModel: 'invalid-model',
-    writeFailed: 'write-failed',
-  }),
-})
-
-/**
  * The hosted Fishball's port and public URL (settings redesign, IMPLEMENTATION.md "Instance";
  * Decision 2: its port may be published and bound; single sidebar URL: the URL is core's Quick access URL).
  * - The Fishball port is the instance's own setting (the owner, 2026-12-06: a DSH-level setting,
@@ -537,7 +516,7 @@ export const CHILD_MODEL = Object.freeze({
  * - `route`: the child's own authenticated routes (child-row.js), `launchVersion` their answer's.
  */
 export const EXPOSURE = Object.freeze({
-  // Core's own row settings still hold Fishball's Quick access URL; only the model moved to DSH's row.
+  // Core's own row settings hold Fishball's Quick access URL.
   settingsNamespace: 'fishball-core',
   urlPath: Object.freeze(['quickAccessUrl']),
   childPortField: 'childPort',
@@ -556,21 +535,6 @@ export const EXPOSURE = Object.freeze({
   events: Object.freeze(['loader/volatile-update', 'settings/document-updated']),
   route: Object.freeze({ launch: '/api/dsh-instance-child/launch', restart: '/api/dsh-instance-child/restart' }),
   launchVersion: 1,
-})
-
-/**
- * First-run onboarding completion marker under `<home>/fishball/runtime`, so `uninstall.js`
- * removes it along with the runtime tree and a reinstall starts onboarding fresh.
- */
-export const ONBOARDING = Object.freeze({
-  file: 'onboarding.json',
-  format: 1,
-  outcome: Object.freeze({ inProgress: 'in_progress', completed: 'completed', skipped: 'skipped', preconfigured: 'preconfigured' }),
-  markerState: Object.freeze({ absent: 'absent', inProgress: 'in_progress', done: 'done' }),
-  timestamp: Object.freeze({ started: 'startedAt', completed: 'completedAt' }),
-  /** Outcomes accepted by `complete()` and `POST /api/dsh-instance/onboarding/complete`. */
-  completeOutcomes: Object.freeze(['completed', 'skipped']),
-  writeFailedLog: 'onboarding marker write failed (%s)',
 })
 
 /**
