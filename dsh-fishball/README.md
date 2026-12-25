@@ -129,8 +129,8 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
 
 4. **Open Fishball** with the fish in the sidebar, or with **Open Fishball** on the instance's
    settings page (DSH → Plugins → **Fishball instance**, the `dsh-instance` plugin). Open DSH at `127.0.0.1` or `localhost`: the
-   window refuses other host names. On first install, the hosted wizard lets you choose the default
-   model Fishball's DSH follows.
+   window refuses other host names. The first-run guide opens there: it lets you choose the
+   default model Fishball's DSH follows, connect a DSH and add plugins. Every step can be skipped.
 
 ## Install (standalone: Fishball in its own DSH)
 
@@ -200,7 +200,7 @@ members' rows.
   never reach the page, the logs or the chat. Providers Fishball already has are kept.
 - **The choice:** sync only copies the list. Fishball has no model setting of its own: it always
   follows its hosting DSH's current default model (startup/restart and every change included).
-  `dsh-instance`'s first-run onboarding wizard or **fishball-core's settings** (DSH default model)
+  Fishball's first-run guide or **fishball-core's settings** (DSH default model)
   sets that DSH default model; task-board model choices stay independent.
 
 ## Use a connector from another DSH

@@ -42,7 +42,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 
 1. Quit DSH, then add the bundle: `dsh plugin --profile web add dsh-fishball-bundle` (or **Plugins → Add plugin** in DSH).
 2. Start DSH and click **Fishball** in the sidebar.
-3. Set the default model Fishball follows in the first-run wizard, then hand a session over from its menu (**Hand over to Fishball**).
+3. Choose the model in Fishball's first-run guide, then hand a session over from its menu (**Hand over to Fishball**).
 
 **Safety**
 
@@ -65,7 +65,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 ![Screenshot: Fishball's wrap-up of the sessions it looked after, and the two things that still need you](assets/screenshots/a2-fishball-chat.png)
 ![Screenshot: the Task Board home with its four counts and the shop-api release and docs Projects](assets/screenshots/a3-task-board.png)
 ![Screenshot: a session menu open on Hand over to Fishball or Claude Code, beside a session managed by Fishball with Take back](assets/screenshots/a4-hand-over.png)
-![Screenshot: the first-run wizard on the Fishball default model step](assets/screenshots/a5-first-run.png)
+![Screenshot: the first-run guide on its model step](assets/screenshots/a5-first-run.png)
 ![Screenshot: diagram of what dsh-fishball-bundle installs: dsh-agent-connector and dsh-instance, with fishball-core in the child DSH](assets/screenshots/a6-packages.png)
 ![Screenshot: the question deck in dark theme](assets/screenshots/a7-question-deck-dark.png)
 
@@ -145,9 +145,11 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 
 1. Start DSH and open it at `http://127.0.0.1:<port>` or `http://localhost:<port>` (non-loopback hostnames are restricted for local security).
 2. Click the **Fishball** icon in the sidebar (or **Plugins → Fishball → Open Fishball**).
-3. Follow the first-run wizard:
-   - **Fishball default model:** your API-key model providers are synced once and you pick the default model and reasoning effort for Fishball's DSH; Fishball always follows that DSH's current default model. OAuth/login providers and non-HTTPS endpoints (such as a local model server) are not copied automatically. Add them inside Fishball.
-   - **Recommended plugins:** optionally install recommended plugins into Fishball.
+3. Follow Fishball's first-run guide (you can skip it):
+   - **Model:** your API-key model providers are synced once and you pick the default model and reasoning effort for Fishball's DSH; Fishball always follows that DSH's current default model. OAuth/login providers and non-HTTPS endpoints (such as a local model server) are not copied automatically. Add them inside Fishball.
+   - **Coding agents:** optionally connect a DSH that is already running, with its connector's address and token.
+   - **Plugins:** optionally install recommended plugins into Fishball.
+   - **First message:** tell Fishball what to do.
 4. Manage everything later from **Plugins → Fishball**:
    - **Fishball** tab: runtime status, **Open Fishball**, **Reconnect**, model sync and auto-launch.
    - **Connector** tab: MCP tokens (`dsht_...`), approval page port (default `47615`), display name and safety limits.

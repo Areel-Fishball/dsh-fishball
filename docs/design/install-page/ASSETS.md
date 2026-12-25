@@ -19,7 +19,7 @@ are lab names (`laptop`, `build-server`); every URL in an image is loopback. No 
 | [`assets/screenshots/a2-fishball-chat.png`](../../../assets/screenshots/a2-fishball-chat.png) | A2: Fishball's wrap-up after hand-overs: what it handled (tests added, 4/4 passing) and the two things that still need you |
 | [`assets/screenshots/a3-task-board.png`](../../../assets/screenshots/a3-task-board.png) | A3: Task Board v4 home: four counts, Needs you, Running, Blocked, three Projects |
 | [`assets/screenshots/a4-hand-over.png`](../../../assets/screenshots/a4-hand-over.png) | A4: a session row menu with **Hand over to Fishball / Claude Code**, beside a session managed by Fishball with **Take back** |
-| [`assets/screenshots/a5-first-run.png`](../../../assets/screenshots/a5-first-run.png) | A5: the first-run wizard on the Fishball model step (slot wiped with `--no-onboarding`) |
+| [`assets/screenshots/a5-first-run.png`](../../../assets/screenshots/a5-first-run.png) | A5: the first-run guide on its model step |
 | [`assets/screenshots/a6-packages.png`](../../../assets/screenshots/a6-packages.png) | A6: the A/B/C package diagram of PLAN 5.0, "dsh-fishball-bundle installs all of this" |
 | [`assets/screenshots/a7-question-deck-dark.png`](../../../assets/screenshots/a7-question-deck-dark.png) | A7: the deck in dark theme (7th, so the dialog drops it; GitHub and the site keep it) |
 | [`assets/fishball-icon-256.png`](../../../assets/fishball-icon-256.png) | 256 x 256 catalog icon: the plain fish, no badge (the bundle is the whole set) |

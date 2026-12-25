@@ -154,7 +154,7 @@ Core's own page on DSH's Plugins page (`client.js` with `client.settings.js`, in
   own; the manager session and open Project sessions always follow, and open task sessions follow unless **Task session model** is set, this DSH's current default model
   (`agentDefaultModel`), synced on startup/restart and on every change (a busy session keeps its current turn and catches up after its turn ends; an unsupported effort falls back to the model's default). This card reads and edits
   DSH's own `agent-default-model` settings form, and Fishball follows the save through DSH's loader. The
-  hosted instance's first-run onboarding wizard writes the same child-DSH default. The instance's
+  first-run guide writes the same default. The instance's
   model sync copies providers and model lists only and never sets the default; task-board
   model choices are independent.
 - **Connected tools for watch checks** (`checkTools`): the connected MCP tools that the checks of all watches may use, by exact public

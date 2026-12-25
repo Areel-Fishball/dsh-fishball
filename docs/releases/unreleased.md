@@ -15,3 +15,6 @@ released, and update the links to this file.
 - **Archiving a Project in DSH's own sidebar tells the session above it too.** When you delete a Project that is already archived,
   no session is told, and its old tasks show on your page only.
 - **The tag under the FISHBALL mark says "DSH"**, on the page and in the settings preview.
+- **A new first-run guide.** In four steps it helps you choose a model, connect a DSH that is already running, add plugins and send the
+  first message. Every step can be skipped, and **Settings → General → First-run guide** opens it again. It replaces the first-run wizard
+  of the instance.
