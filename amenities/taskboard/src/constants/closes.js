@@ -15,6 +15,8 @@ export const TASK_ARCHIVE = Object.freeze({
   outcome: Object.freeze({ pending: 'pending', archived: 'archived', failed: 'failed' }),
   /** Fallback failure code when the archive capability is absent or throws without a typed code. */
   failure: 'archive-failed',
+  /** When a failed archive is tried again, in ms after each failure; the last one repeats. */
+  retryMs: Object.freeze([30_000, 60_000, 300_000, 900_000, 3_600_000]),
 })
 /**
  * L06: the trusted entry that decided a close, recorded from the code path (never from task text or tool arguments)

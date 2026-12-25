@@ -1,6 +1,8 @@
 /** Authored blocks are additive task data; old waiting/routine blocks have no explicit hook. */
 import { isWatching, STATUS, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
+import { PROJECT } from './constants/projects.js'
+import { isHidden } from './project-handoff.js'
 import { explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, taskText } from './input.js'
 import { revisedUnit, unitOf, unitsOf, withTask } from './tasks.js'
 import { PROMPT_WATCH } from './constants/prompt-watch.js'
@@ -19,6 +21,7 @@ export const BLOCK = Object.freeze({
   fields: Object.freeze(['reason', 'hook']),
   /** Where a task's own block (B03) names its hook in a refusal. */
   ownHookField: 'block.hook',
+  hint: Object.freeze({ dropped: 'That task was dropped, so it is never done. Wait for another task, or ask for it to be reopened first.' }),
   /** The fields of the hooks the board resolves by itself; a userFeedback hook's are its way's (projectedFeedback, linkedFeedback). */
   hookFields: Object.freeze({ [HOOK.time]: ['kind', 'at'], [HOOK.dependency]: ['kind', 'taskId'] }),
 })
@@ -145,6 +148,9 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
     const dependency = tasks.get(hook.taskId)
     // Already met: a done task, or a watching task whose watch fired and was not re-armed.
     if (!dependency || dependencyMet(dependency)) invalid(field + '.hook.taskId')
+    if (isHidden(doc, doc.projects.find((item) => item.id === dependency.project_id), task.project_id)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROJECT.archivedHint })
+    // Never met: a dropped task, whose block nobody would hear of again.
+    if (dependency.status === STATUS.dropped) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: BLOCK.hint.dropped })
     if (isScheduledWatch(dependency)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROMPT_WATCH.hint.inactive })
     if (retiredWatch(dependency)) throw refusal(CODE.scriptWatchRetired, field + '.hook.taskId', undefined, { hint: SCRIPT_WATCH.hint })
     // `task` is the blocked unit's task: a step waiting on its own task, or on a task that waits on it, never ends.
@@ -162,6 +168,15 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
     return { id, reason, hook: { kind: hook.kind, taskId: dependency.id } }
   }
   return { id, reason, createdAt: at, hook: feedback.hook(hook, field, id) }
+}
+
+/**
+ * The status of each task as a live snapshot of `own`'s session gives it for what waits on it: one in an archived Project says only
+ * that, so the reader knows why the wait does not end.
+ */
+export function awaitedStatuses(doc, own) {
+  const hidden = new Set(doc.projects.filter((project) => isHidden(doc, project, own)).map(({ id }) => id))
+  return new Map(doc.tasks.map((task) => [task.id, hidden.has(task.project_id) ? PROJECT.run.archived : dependencyStatus(task)]))
 }
 
 export const pendingHook = (task) => task.status === STATUS.blocked && task.block?.unlockedAt === undefined ? task.block?.hook : undefined

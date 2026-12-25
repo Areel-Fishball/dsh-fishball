@@ -6,7 +6,7 @@
  *   a detached member, or core's service seen from the harness context;
  * - l03SpyInstall/l03SpyCalls: an observing spy on the real workspaceRegistry.archiveSession (each call goes on to
  *   the real registry unchanged);
- * - l03RegistryMode: failure injection at the registry boundary only (real, throw, noop, missing);
+ * - l03RegistryMode: failure injection at the registry boundary only (real, throw, unknown, noop, missing);
  * - l03OwnCall/l03ScheduleSpy/l03ScheduleCalls: the task's own native schedule tool calls and an observing spy on
  *   DSH's schedule service mutating methods;
  * - l03ScheduleCatalog: DSH's native catalog. Harness only; nothing of core's archive behaviour is faked.
@@ -64,6 +64,7 @@ export function ops(input) {
       const restore = () => { reg.archiveSession = state.spied ?? state.realArchive }
       if (mode === 'real') restore()
       else if (mode === 'throw') reg.archiveSession = async () => { throw Object.assign(new Error('fbtest l03 archive failed'), { name: 'Error' }) }
+      else if (mode === 'unknown') reg.archiveSession = async () => { throw Object.assign(new Error('fbtest l03 no such session'), { name: 'WorkspaceUnknownSessionError' }) }
       else if (mode === 'noop') reg.archiveSession = async () => {}
       else if (mode === 'missing') reg.archiveSession = undefined
       else return { present: true, unknownMode: mode }

@@ -106,6 +106,8 @@ window.__ModuleLoader__.load({
         /** The Reopen line's bound, restated from the host (OWNER.instructionChars), in its unit: code points of the trimmed line. */
         instructionChars: 500,
         key: Object.freeze({ enter: 'Enter', escape: 'Escape' }),
+        /** The keyCode of a key an input method took. */
+        imeKeyCode: 229,
         pathSeparator: '/',
         classSeparator: ' ',
         textSeparator: ' · ',
@@ -366,7 +368,7 @@ window.__ModuleLoader__.load({
           reopen: Object.freeze({ name: 'reopen', route: 'reopen', done: 'reopened' }),
           deleteProject: Object.freeze({ name: 'deleteProject', route: 'projectDelete', done: 'projectDeleted', unstopped: 'projectDeletedUnstopped', stale: 'projectChanged' }),
           approveStep: Object.freeze({ name: 'approveStep', route: 'approve', done: 'approved', unstopped: 'approvedUnstopped' }),
-          saveProcedure: Object.freeze({ name: 'saveProcedure', route: 'procedure', done: 'procedureSaved' }),
+          saveProcedure: Object.freeze({ name: 'saveProcedure', route: 'procedure', done: 'procedureSaved', stale: 'procedureChanged' }),
           deleteProcedure: Object.freeze({ name: 'deleteProcedure', route: 'procedure', done: 'procedureDeleted' }),
           watchCreate: Object.freeze({ name: 'watchCreate', route: 'watchSave', done: 'watchCreatedDone' }),
           watchChange: Object.freeze({ name: 'watchChange', route: 'watchSave', done: 'watchChangedDone' }),
@@ -458,6 +460,7 @@ window.__ModuleLoader__.load({
         watchRetiredSub: 'Its automatic check has stopped; nothing shows the condition was met.',
         loading: 'Loading…', lost: 'The board cannot be reached right now; retrying.', closed: 'The board cannot be reached. Reopen this tab to try again.',
         changed: 'Not done: this task changed meanwhile. Check it and try again.',
+        procedureChanged: 'Not saved: this procedure was changed elsewhere meanwhile. Save again to replace that change with yours, or Cancel to keep it.',
         reviewStatusChanged: 'Not done: the task is now {status}.', reviewReplaced: 'Not done: a newer review was filed.',
         reviewSessionBusy: 'Not done: session {session} is {state}.',
         staleCleanup: 'The task’s sessions were already detached; some may still be running.',
@@ -547,6 +550,7 @@ window.__ModuleLoader__.load({
         watchRetiredSub: '已停止自动检查，没有证据表明条件已满足。',
         loading: '正在载入…', lost: '暂时无法连接任务板，正在重试。', closed: '无法连接任务板。请重新打开此标签页重试。',
         changed: '未完成：此任务已发生变化。请核对后重试。',
+        procedureChanged: '未保存：这个流程刚在别处改过。再点一次保存，会用你的内容替换那次修改；点取消则保留那次修改。',
         reviewStatusChanged: '未完成：任务现在是{status}。', reviewReplaced: '未完成：已有更新的复核请求。',
         reviewSessionBusy: '未完成：会话 {session} {state}。',
         staleCleanup: '任务的关联会话已解除关联；部分会话可能仍在运行。',

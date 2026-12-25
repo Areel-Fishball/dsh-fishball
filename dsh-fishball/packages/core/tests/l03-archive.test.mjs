@@ -169,6 +169,14 @@ test('L03-CORE-4 archive failures: an archiveSession that throws resolves archiv
   assert.ok((await archived()).includes(A), 'the restored registry archives the Session')
 })
 
+test('L03-CORE-4 a Session that DSH no longer knows (its workspace\'s own refusal by name) has nothing left to archive: the board is answered archived, so the close can end', async () => {
+  const { taskA, A } = await freshOne('core4-unknown')
+  try {
+    assert.equal((await call('l03RegistryMode', { mode: 'unknown' })).present, true)
+    assert.deepEqual((await archive({ taskId: taskA, sessionId: A })).value, { ok: true, taskId: taskA, sessionId: A, archived: true })
+  } finally { await call('l03RegistryMode', { mode: 'real' }) }
+})
+
 // ================================================================= L03-CORE-5: native schedule lifecycle on forced archive (L03-3)
 test('L03-CORE-5 L03-3 archiving a task Session with active, paused and ended schedules succeeds: DSH native lifecycle removes the active matching schedule, leaves the paused and ended schedules untouched, and the board makes no manual schedule create/edit/run/delete call', OPTIONS, async (t) => {
   const { taskA, A } = await freshOne('core5')

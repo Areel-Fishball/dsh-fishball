@@ -170,14 +170,16 @@ window.__ModuleLoader__.load({
         // The dialog names the saved procedure, not the draft's edited name.
         const saved = list(board.procedures).find((item) => item.id === draft.id)
         const savedName = saved?.name ?? draft.name
+        // Once told that the procedure changed elsewhere, the next Save replaces that change (its line says so).
+        const [replacing, setReplacing] = React.useState(false)
         const save = async () => {
           const fields = { name: draft.name, stages: stagesOut(draft.stages) }
           const payload = draft.id
-            ? { action: BOARD.procedure.action.update, id: draft.id, expectedVersion: draft.version, ...fields }
+            ? { action: BOARD.procedure.action.update, id: draft.id, expectedVersion: replacing && saved ? saved.version : draft.version, ...fields }
             : { action: BOARD.procedure.action.create, ...(draft.project_id === null ? {} : { project_id: draft.project_id }), ...fields }
           const result = await write.send(BOARD.route.procedure, payload, BOARD.owner.saveProcedure, { title: draft.name.trim() })
           if (result.done) finish()
-          else setInvalidField(result.field)
+          else { setInvalidField(result.field); if (result.stale) setReplacing(true) }
         }
         const remove = async () => {
           const result = await write.send(BOARD.route.procedure, { action: BOARD.procedure.action.delete, id: draft.id }, BOARD.owner.deleteProcedure, { title: savedName })

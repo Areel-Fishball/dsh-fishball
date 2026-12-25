@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
   id: 'fishball-taskboard',
   chunk: 'client.watch.js',
   factory() {
-    function part({ React, h, ui, BOARD, S, HOOK, classes, joinText, button, vocabText, plural, overChars, sendable }) {
+    function part({ React, h, ui, BOARD, S, HOOK, classes, joinText, button, vocabText, plural, overChars, sendable, pressed }) {
       const { IconEyeOutlineRegular } = ui
       const W = BOARD.watch
 
@@ -20,8 +20,16 @@ window.__ModuleLoader__.load({
       function WatchForm({ view, task, save, close }) {
         const { t } = view
         const id = React.useId()
-        const [prompt, setPrompt] = React.useState(task?.watch.prompt ?? '')
-        const [every, setEvery] = React.useState(String(task?.watch.everyMinutes ?? W.defaultMinutes))
+        // What is typed is kept beside the open form (client.board.js): a new status moves its card, which makes a new form.
+        const { watchDraft } = view
+        const typed = watchDraft.current
+        const [prompt, setPrompt] = React.useState(typed?.prompt ?? task?.watch.prompt ?? '')
+        const [every, setEvery] = React.useState(typed?.every ?? String(task?.watch.everyMinutes ?? W.defaultMinutes))
+        const type = (change) => {
+          watchDraft.current = { prompt, every, ...watchDraft.current, ...change }
+          if (change.prompt !== undefined) setPrompt(change.prompt)
+          if (change.every !== undefined) setEvery(change.every)
+        }
         const over = overChars(prompt, W.promptChars)
         const minutes = minutesOf(every)
         const ready = sendable(prompt, W.promptChars) && minutes !== undefined && !view.busy
@@ -31,19 +39,19 @@ window.__ModuleLoader__.load({
         }
         return h('form', {
           className: classes(S.watchForm, S.enter), [HOOK.watchForm]: task?.id ?? 'new', 'aria-labelledby': id, onSubmit: submit,
-          onKeyDown: (event) => { if (event.key === BOARD.key.escape) { event.preventDefault(); close() } },
+          onKeyDown: (event) => { if (pressed(event, BOARD.key.escape)) { event.preventDefault(); close() } },
         },
           h('h3', { id }, t(task ? 'watchChange' : 'watchNew')),
           h('label', { className: S.watchLabel }, t('watchPrompt'),
             h('textarea', {
               className: classes(S.input, S.area, over && S.invalid), rows: W.rows, value: prompt, 'aria-invalid': over || undefined, disabled: view.busy, autoFocus: true,
-              [HOOK.field]: 'watchPrompt', onChange: (event) => setPrompt(event.target.value),
+              [HOOK.field]: 'watchPrompt', onChange: (event) => type({ prompt: event.target.value }),
             })),
           h('div', { className: S.watchLine },
             h('label', { htmlFor: id + '-every', className: S.watchLabel }, t('watchEvery')),
             h('input', {
               id: id + '-every', type: 'number', min: W.minMinutes, step: 1, className: classes(S.input, S.watchMinutes, minutes === undefined && S.invalid), value: every,
-              'aria-invalid': minutes === undefined || undefined, disabled: view.busy, [HOOK.field]: 'watchMinutes', onChange: (event) => setEvery(event.target.value),
+              'aria-invalid': minutes === undefined || undefined, disabled: view.busy, [HOOK.field]: 'watchMinutes', onChange: (event) => type({ every: event.target.value }),
             }),
             h('span', null, t('watchMinutes'))),
           h('div', { className: S.watchLine },
