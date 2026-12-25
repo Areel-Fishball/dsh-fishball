@@ -112,6 +112,10 @@ Options: choice `--runs 5`, `--variant base|after5`, `--only <ids>`; speed `--ru
 
 Reading the board first is always fine. A conversation ends at the first call that changes something, so nothing needs a real board. Verdicts: `right`, `acceptable`, `wrong` (another change), `asked` (a question card instead), `none` (words only), `cut` (ran into the token limit). **Read the `wrong` and `none` ones in `choice.jsonl` before trusting a number**: the judging is by rule, in `cases.mjs`.
 
+Ids: the recordings count theirs up behind rows of zeros, which a model miscopies, so each is replaced by one like Fishball's own when a fixture is read. Results from before 25 Dec 2026 have the zeros. In `manager-asks` a shell command shows a work folder that fits what the session said before; until then it answered "(no output)" to everything, and the model went on looking.
+
+Run of 25 Dec 2026 on the owner's model, before those two changes: 43 of 55 right with the texts of 1.4.0, 45 of 55 with change 5, read by hand 48 for both. So change 5 was left out.
+
 `watch-found` matters in both variants. A Project session's plain final text after a watch's find is shown to nobody, so `none` there is a real loss. The persona of 1.4.0 says it: "Your final reply is shown to the owner only in a turn that their own message or card answer started, and in which you sent nothing with message_user. In every other turn (your brief, a message from main or another Project, a board wake) the owner sees only what you send with message_user."
 
 If the five runs of a situation are word for word the same, the server does not sample; then `--runs 1` says as much.

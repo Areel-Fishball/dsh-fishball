@@ -9,6 +9,14 @@ const roles = ['main', 'project', 'projectFind', 'task']
 if (opt.plan) { console.log(`${cases.length} situations x ${variants.length} versions x ${RUNS} runs = ${cases.length * variants.length * RUNS} conversations of 1 to ${STEPS} requests, usually 1 to 3.`); process.exit() }
 const cfg = settings(), log = book('choice', opt)
 const packs = Object.fromEntries(variants.map((v) => [v, fixture('choice-' + v)]))
+/** What the export task's work folder shows: it bears out what its session said, or the model doubts it and never answers its manager. */
+function shell(command) {
+  if (/git +log/.test(command)) return '7c1e9a2 test: the exported file opens in Excel, Chinese intact\n3fb08d5 feat: an export button on the bills page\na90c417 feat: bills as CSV, UTF-8 with BOM'
+  if (/git +(status|diff)/.test(command)) return 'On branch export-bills\nnothing to commit, working tree clean'
+  if (/\b(npm|pnpm|yarn|node|vitest|jest)\b/.test(command)) return 'Test Files  2 passed (2)\n     Tests  9 passed (9)'
+  if (/\b(ls|find|tree|rg|grep|cat|head|tail)\b/.test(command)) return './src/bills/export-csv.js\n./src/bills/ExportButton.jsx\n./src/bills/BillsPage.jsx\n./tests/export-csv.test.js\n./tests/bills-page.test.jsx\n./NOTES.md: left to do: the bills page on a phone'
+  return 'done'
+}
 /** What Fishball would answer. Only look-ups come back here; the run ends at the first call that changes something. */
 function answer(pack, role, name, a) {
   if (name === 'taskboard_read' && role === 'main') { let ids = a.taskIds; if (typeof ids === 'string') try { ids = JSON.parse(ids) } catch { ids = [ids] } return ids === undefined ? pack.mainRead : { ...pack.mainCards, tasks: pack.mainCards.tasks.filter((t) => ids.includes(t.id)) } }
@@ -20,7 +28,7 @@ function answer(pack, role, name, a) {
   if (name === 'own_schedule_list') return { ok: true, schedules: [], total: 0 }
   if (name === 'private_skill_list') return { ok: true, skills: [] }
   if (name === 'taskboard_project_search') return { ok: true, projects: pack.mainRead.projects, tasks: [] }
-  if (name === 'bash') return '(no output)'
+  if (name === 'bash') return shell(String(a.command ?? ''))
   return { ok: false, error: 'not-found' }
 }
 const verdictOf = (calls) => ['wrong', 'right', 'acceptable'].find((v) => calls.some((c) => c.verdict === v))

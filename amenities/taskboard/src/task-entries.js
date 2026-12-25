@@ -127,7 +127,7 @@ export const TASK_OPERATIONS = Object.freeze([
    */
   Object.freeze({
     name: TOOL.reportOwn,
-    description: 'Publish the latest report on your own task card. The report text replaces only your card\'s previous latest report; ordinary progress, notes, reviews or process details are never reports and never replace it. Only your own task can receive it; a refusal changes nothing.',
+    description: 'Publish the latest report on your own task card: your plan, how far the work is, a result, anything your manager or the owner should see. A final chat text does not reach your manager. The text replaces your card\'s previous latest report, so say where the task stands as a whole, not only what is new. Only your own task can receive it; a refusal changes nothing.',
     fields: Object.freeze({
       text: 'Required: the report text to show on your card (a nonblank string, exact text kept).',
       expectedVersion: OWN_FIELD.expectedVersion,
