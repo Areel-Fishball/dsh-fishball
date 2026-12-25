@@ -14,6 +14,8 @@
  *   UIPF-NAV-ST-02 pending → released: the status and Retry go;
  * - Use case UIPF-NAV-UC-01: each control does what it did (Settings opens DSH Settings, Retry retries).
  *
+ * - State transition GUIDE-NAV-ST-01 (the first-run guide, R3): the launcher hears the guide's window event while it is mounted.
+ *
  * Re-baselined (MULTI-3 requirement F, PLAN-MULTI §6.4): the tray and its Fishball / Plugins buttons
  * are removed (those rows are retired); the Settings launcher, the status and Retry are
  * looked up page-wide. New: MULTI-NAV-EP-01 (no tray), MULTI-NAV-EP-02 (status visible at 390 / 1280px),
@@ -23,7 +25,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
 import { NAV_PAGE, navPage } from '../support/nav-page.mjs'
-import { NAV } from './polish-constants.mjs'
+import { GUIDE, NAV } from './polish-constants.mjs'
 
 const show = (v) => JSON.stringify(v)
 const LANGS = NAV_PAGE.langs
@@ -154,6 +156,19 @@ export function registerNavCases() {
     const page = await navPage(c)
     await page.press(launcher(page))
     assert.equal(page.log.openSettings, 1)
+  })
+  t('GUIDE-NAV-ST-01', 'asked for', `the window event ${GUIDE.event} has DSH show the step ${GUIDE.step} (the launcher owner prop openOnboarding), once for each event, also with new owner props, and no more once the page is gone`, async (c) => {
+    const [first, second] = [[], []]
+    let sandbox
+    const page = await navPage(c, { launcher: { openOnboarding: (id) => first.push(id) }, prepare: (made) => { sandbox = made } })
+    assert.deepEqual(first, [], 'opened without being asked')
+    sandbox.dispatchWindow(GUIDE.event)
+    await page.setLauncher({ openOnboarding: (id) => second.push(id) })
+    sandbox.dispatchWindow(GUIDE.event)
+    assert.deepEqual([first, second, page.log.openSettings], [[GUIDE.step], [GUIDE.step], 0])
+    await page.unmount()
+    sandbox.dispatchWindow(GUIDE.event)
+    assert.deepEqual([first.length, second.length], [1, 1])
   })
 
   // ---- the status and Retry stay visible and actionable (a small status control)

@@ -79,3 +79,6 @@ export const FRAME_LAYOUT = Object.freeze({
   /** Geometry tolerance in CSS px (sub-pixel rounding). */
   epsilon: 1,
 })
+
+/** The first-run guide (R3): the window event that asks for it and its step in DSH's onboarding. */
+export const GUIDE = Object.freeze({ event: 'fishball:guide', step: 'fishball-guide' })

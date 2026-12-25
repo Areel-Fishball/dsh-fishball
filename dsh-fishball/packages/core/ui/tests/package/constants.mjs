@@ -46,7 +46,7 @@ export const FORBIDDEN = Object.freeze({
 export const UI_PACKAGES = Object.freeze({ 'fishball-page': 'fishball-page', 'fishball-recommend-plugins': 'fishball-recommend-plugins' })
 export const NESTED_CLIENT = './client'
 
-/** Interface item 8 (as amended by F-WIRE, R-FIX-FUI F1, LOGO-BUTTON, MULTI-3 D and the removal of the legacy model dialog): the browser entry and its four parts. */
+/** Interface item 8 (as amended by F-WIRE, R-FIX-FUI F1, LOGO-BUTTON, MULTI-3 D and the removal of the legacy model dialog; the first-run guide added): the browser entry and its parts. */
 export const CLIENT = Object.freeze({
   moduleId: 'fishball-ui',
   entry: 'client.js',
@@ -57,9 +57,10 @@ export const CLIENT = Object.freeze({
     strip: Object.freeze({ file: 'client.strip.js', export: 'stripPart', plugin: null }),
     workSession: Object.freeze({ file: 'client.work-session.js', export: 'workSessionPart', plugin: null }),
     brand: Object.freeze({ file: 'client.brand.js', export: 'brandPart', plugin: null }),
+    guide: Object.freeze({ file: 'client.guide.js', export: 'guidePart', plugin: null }),
   }),
   /** The order client.js loads its parts in. */
-  partOrder: Object.freeze(['client.entries.js', 'client.asks.js', 'client.strip.js', 'client.brand.js', 'client.work-session.js']),
+  partOrder: Object.freeze(['client.entries.js', 'client.asks.js', 'client.strip.js', 'client.brand.js', 'client.work-session.js', 'client.guide.js']),
   /** The legacy page picker was superseded by dsh-instance onboarding. */
   removedParts: Object.freeze(['client.model.js']),
   localPrefix: './',

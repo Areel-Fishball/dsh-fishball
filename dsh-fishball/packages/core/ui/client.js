@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({
         Object.freeze({ chunk: './client.strip.js', factory: 'stripPart' }),
         Object.freeze({ chunk: './client.brand.js', factory: 'brandPart' }),
         Object.freeze({ chunk: './client.work-session.js', factory: 'workSessionPart' }),
+        Object.freeze({ chunk: './client.guide.js', factory: 'guidePart' }),
       ]),
       unavailable: 'fishball-ui: part unavailable',
       base: 'fishball-ui-base-style',
@@ -584,4 +585,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): fabe4f5a4b8939d3 */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): ce6f680a06036024 */

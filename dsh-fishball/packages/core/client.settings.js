@@ -415,6 +415,8 @@ window.__ModuleLoader__.load({
       connectPrimary: Object.freeze([SHARED.connectState.needsAuthorization, SHARED.connectState.failed]),
       button: Object.freeze({ primary: 'primary', outline: 'outline', ghost: 'ghost', size: 'sm' }),
       icon: 14,
+      /** Asks fishball-page to open the first-run guide (its GUIDE.event). */
+      guide: 'fishball:guide',
       section: Object.freeze({ general: 'general', connections: 'connections', approvals: 'approvals', addons: 'addons', plugins: 'plugins' }),
       testTone: Object.freeze({ reachable: 'ok', unreachable: 'bad', 'not-fishball': 'warn', 'blocks-framing': 'warn' }),
       /** The design's add-target placeholder (mockup.js addTargetPanel). */
@@ -453,6 +455,7 @@ window.__ModuleLoader__.load({
       'restartRefused.busy': 'A Fishball plugin change is still running. Wait for it, then restart.',
       'restartRefused.recovery-required': 'A failed plugin update left Fishball\'s plugin files unverified. Use Check for updates on Plugins → Fishball first.',
       // The main session's appearance card (docs/design/main-session-appearance).
+      'guide.title': 'First-run guide', 'guide.text': 'Go through the model, coding agents, plugins and the first message again.', 'guide.open': 'Open the Guide Again',
       'appearance.title': 'Fishball appearance', 'appearance.iconLegend': 'Icon', 'appearance.colorLegend': 'Theme color', 'appearance.hex': 'Hex color',
       'appearance.hexInvalid': 'Invalid hex. Use #RGB or #RRGGBB.', 'appearance.preview': 'Sidebar preview',
       'appearance.projectSessions': 'Project sessions', 'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
@@ -491,6 +494,7 @@ window.__ModuleLoader__.load({
       'config.unknown': 'Connect 需要先完成配置（{code}）。',
       'restartRefused.busy': 'Fishball 插件更改仍在进行。请等它结束后再重启。',
       'restartRefused.recovery-required': '一次失败的插件更新使 Fishball 的插件文件处于未验证状态。请先在“插件 → Fishball”中使用“检查更新”。',
+      'guide.title': '首次引导', 'guide.text': '重新走一遍：模型、编程助手、插件和第一句话。', 'guide.open': '重新打开引导',
       'appearance.title': 'Fishball 外观', 'appearance.iconLegend': '图标', 'appearance.colorLegend': '主题色', 'appearance.hex': '十六进制颜色',
       'appearance.hexInvalid': '无效的颜色值。请使用 #RGB 或 #RRGGBB。', 'appearance.preview': '侧栏预览',
       'appearance.projectSessions': '项目会话', 'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
@@ -1092,6 +1096,12 @@ window.__ModuleLoader__.load({
       ] })
     }
 
+    /** The first-run guide once more: fishball-page's launcher hears the event and has DSH open the step (its GUIDE). */
+    const GuideCard = ({ card: { kit, t } }) => h(kit.Card, {
+      title: t('guide.title'), purpose: t('guide.text'), 'data-fishball-guide-card': true,
+      end: h(kit.Button, { type: 'button', size: PAGE.button.size, variant: PAGE.button.outline, onClick: () => window.dispatchEvent(new CustomEvent(PAGE.guide)), 'data-fishball-guide-open': true }, t('guide.open')),
+    })
+
     // ---- Connections
 
     /**
@@ -1523,7 +1533,7 @@ window.__ModuleLoader__.load({
         h(kit.FieldError, { text: refusal })) : null
       const S = PAGE.section
       const sections = [
-        { id: S.general, key: 'fb.general', render: () => [h(ModelCard, { key: 'model', card }), h(TaskModelCard, { key: 'taskModel', card }), h(AppearanceCard, { key: 'appearance', card }), h(IdentityCard, { key: 'identity', card })] },
+        { id: S.general, key: 'fb.general', render: () => [h(ModelCard, { key: 'model', card }), h(TaskModelCard, { key: 'taskModel', card }), h(AppearanceCard, { key: 'appearance', card }), h(IdentityCard, { key: 'identity', card }), h(GuideCard, { key: 'guide', card })] },
         { id: S.connections, key: 'fb.connections', render: () => [h(ConnectionsSection, { key: 'connections', card }), h(ToolTextCard, { key: 'toolText', card })] },
         { id: S.approvals, key: 'fb.approvals', render: () => [h(ApprovalsCard, { key: 'approvals', card }), h(CheckToolsCard, { key: 'checkTools', card }), h(WakeCard, { key: 'wake', card }), h(JournalCard, { key: 'journal', card })] },
         { id: S.addons, key: 'fb.addons', render: ({ registry }) => renderSlot?.(addonSlot, { registry, hosted, requestRestart: () => setRestart((current) => ({ ...current, asked: true })) }) ?? null },

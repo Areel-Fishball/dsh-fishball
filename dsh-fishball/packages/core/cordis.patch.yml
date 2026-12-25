@@ -90,8 +90,8 @@
 - { id: ui-sidebar-files, disabled: *ui-guard }
 # ui-model-selection: the composer's model seat and the /model popup (dsh-web-app, both SDKs).
 # Fishball follows the hosting DSH's default model (agentDefaultModel, row agent-default-model);
-# core's settings page edits that DSH default through DSH's settings form, and hosted onboarding
-# writes the child DSH default. No other row injects its `modelDirectories` service (checked in
+# core's settings page edits that DSH default through DSH's settings form, and so does the
+# first-run guide. No other row injects its `modelDirectories` service (checked in
 # 0.2.1-rc.5 and 0.2.2-rc.1).
 - { id: ui-model-selection, disabled: *ui-guard }
 
@@ -106,6 +106,10 @@
 - id: ui-settings-general
   config:
     welcomeNoticeVersion: !!js "((profile = ctx.get('profileContext')) => profile?.overlayPaths?.some((file) => /[/]fishball[/]runtime[/]launches[/][0-9a-f-]{36}[/]launch[.]patch[.]yml$/.test(file)) === true ? '2026-09-28.1' : undefined)()"
+
+# The first-run guide (ui/client.guide.js) has its own step for the provider, so DSH's provider dialog stays away.
+- id: ui-settings-models
+  config: { credentialOnboarding: false }
 
 - insert:
     # Core's own agent preset for the manager: `read` and `read_image` (tool-fs with no write or
