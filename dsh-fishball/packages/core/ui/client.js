@@ -585,4 +585,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): ce6f680a06036024 */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 00214eb87826e49f */

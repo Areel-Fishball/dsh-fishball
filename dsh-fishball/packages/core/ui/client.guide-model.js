@@ -135,16 +135,17 @@ window.__ModuleLoader__.load({
             return false
           }
           const { targetId } = added.body
+          const stopped = () => mine !== attempt
           const find = async () => (await list()).find((target) => target.targetId === targetId)
           let reason = 'failed'
           const target = await find()
-          if (target !== undefined && await remote(() => ctx.remote.credentials.set(tokenRef(target), token.trim())) !== undefined) {
+          if (target !== undefined && !stopped() && await remote(() => ctx.remote.credentials.set(tokenRef(target), token.trim())) !== undefined && !stopped()) {
             reason = 'unreachable'
             await press(TARGETS.route.retry, { targetId })
             const began = Date.now()
-            while (mine === attempt && Date.now() - began < JOIN.giveUpMs) {
+            while (!stopped() && Date.now() - began < JOIN.giveUpMs) {
               const now = await find()
-              if (now === undefined || mine !== attempt) break
+              if (now === undefined || stopped()) break
               if (now.state === TARGETS.state.connected) { store.set({ state: '', token: '' }); return true }
               if (now.state === TARGETS.state.failed && Date.now() - began > JOIN.staleMs) {
                 reason = now.link?.state === TARGETS.refused ? 'refused' : now.link?.code === TARGETS.incompatible ? 'incompatible' : reason
@@ -155,7 +156,7 @@ window.__ModuleLoader__.load({
           }
           await remove(targetId)
           await list()
-          if (mine === attempt) store.set({ state: reason })
+          if (!stopped()) store.set({ state: reason })
           return false
         }
         return Object.freeze({

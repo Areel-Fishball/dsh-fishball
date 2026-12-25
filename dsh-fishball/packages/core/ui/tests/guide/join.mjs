@@ -1,6 +1,6 @@
 /**
  * R6: connecting an existing DSH. Techniques: EP (what was typed, how an attempt ends), DT (the typed web address → the endpoint),
- * ST (the requests' order; an attempt stopped at each of its points; a second attempt).
+ * ST (the requests' order; an attempt stopped at each of its points, and what it still asks for once the held answer comes; a second attempt).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
@@ -138,6 +138,54 @@ export function registerJoinCases() {
       assert.equal(agents.get().state, '')
       assert.equal(w.targets.size, 0)
       assert.deepEqual(field(), before)
+    })
+  }
+  /** Stopped while the answer of `held` is out: the requests that may no longer follow it. The target exists already, so it is taken away. */
+  const LATE = [['the add', ROUTE.add, []], ['the token', 'credentials.set', ['credentials.set']]]
+  /** Holds the answer of `held`, which does its work at once, as a DSH whose answer is slow does. */
+  function holdAnswer(w, held) {
+    const gate = deferred()
+    if (held === ROUTE.add) {
+      const usual = w.routes[held]
+      w.routes[held] = async (body) => { const answer = usual(body); await gate.promise; return answer }
+    } else w.remote.credentials = { set: w.method(held, 2, async (ref, value) => { w.credentials.set(ref, value); await gate.promise; return { ok: true, value: undefined } }) }
+    return gate
+  }
+  for (const [part, held, tokens] of LATE) {
+    caseTest('GUIDE-JOIN-ST-10', part, `stopped while ${part} is unanswered, answered later → no ${held === ROUTE.add ? 'token is written, no ' : ''}connection asked for, the target is removed, and the page shows neither a failure nor a connection`, async (t) => {
+      const { w, agents, field, ends } = typed(t)
+      const before = field()
+      const gate = holdAnswer(w, held)
+      const joining = agents.join()
+      await w.pass(TIME.shortMs)
+      assert.equal(steps(w).at(-1), held)
+      agents.stop()
+      const shown = []
+      agents.subscribe(() => shown.push(agents.get().state))
+      gate.resolve()
+      assert.equal(await ends(joining), false)
+      assert.deepEqual(w.calls('credentials.set').map(() => 'credentials.set'), tokens)
+      assert.deepEqual(w.posts(ROUTE.retry), [])
+      assert.deepEqual(w.posts(ROUTE.remove).map(({ targetId }) => targetId), [TARGET.id(1)])
+      assert.equal(w.targets.size, 0)
+      assert.deepEqual([agents.get().state, shown.filter((state) => state !== '')], ['', []])
+      assert.deepEqual(field(), before)
+    })
+    caseTest('GUIDE-JOIN-ST-11', part, `stopped while ${part} is unanswered and Connect pressed again before the answer → the second attempt alone writes its token and connects; one target is left`, async (t) => {
+      const { w, agents, ends } = typed(t)
+      const gate = holdAnswer(w, held)
+      const first = agents.join()
+      await w.pass(TIME.shortMs)
+      agents.stop()
+      const second = agents.join()
+      await settle()
+      gate.resolve()
+      assert.equal(await ends(second), true, 'state ' + agents.get().state)
+      assert.equal(await first, false)
+      assert.deepEqual([...w.targets.keys()], [TARGET.id(2)])
+      assert.deepEqual(w.posts(ROUTE.retry), [{ targetId: TARGET.id(2) }])
+      assert.deepEqual(w.calls('credentials.set').map(([ref]) => ref), [...tokens.map(() => TARGET.tokenRef(1)), TARGET.tokenRef(2)])
+      assert.deepEqual([agents.get().state, agents.get().token], ['', ''])
     })
   }
   caseTest('GUIDE-JOIN-ST-08', 'a wrong token, then the right one', 'the second attempt adds, writes the new token and connects; one target is left', async (t) => {
