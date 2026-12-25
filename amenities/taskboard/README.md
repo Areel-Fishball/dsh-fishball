@@ -63,8 +63,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   before; each task that has something to do is told once to go on, and so is a Project session whose turn the archive cut (`cut`).
   A task that only waits for its own watch is told nothing, unless the archive cut its turn (`cutTasks`).
   A stop the owner or a manager had made stays. A Project session archived or restored in DSH itself does the same to its own Project
-  alone. Default refuses `default-project`. No sub-Project is created or started under a Project that is archived; one that never had a
-  session rests with its parent, one restored alone counts by itself.
+  alone, and its parent's session is told at once too, of that Project's own tasks. Default refuses `default-project`. No sub-Project is
+  created or started under a Project that is archived; one that never had a session rests with its parent, one restored alone counts by itself.
   **For the board tools an archived Project is not there** (the owner, 2026-12-25), nor is anything below it (`isHidden`): the reads,
   counts, near matches, searches and live snapshots leave it out, and as a target it is `project-not-found` (a task in it `not-found`,
   or not in the answer) with a hint. Only `taskboard_read {archived: true}` shows the archived ones, and those alone. A task that waits
@@ -98,8 +98,10 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   `icon`/rename/archive/unarchive/start/delete are owner routes; `GET project-session` is the verified
   lookup behind Open Project session. Project deletion archives the removed Projects' bound Project
   sessions **before** closing their tasks (publishing a fresh frame after that archive call), then
-  moves the closed tasks to Default. A task session's abnormal end or failed start is told to its
-  manager (DESIGN §42.11).
+  moves the closed tasks to Default and tells main. Of what was archived before, main is told nothing, and those tasks in
+  Default stay out of sight for the board tools like any archived one (`fromArchive`, the owner, 2026-12-25) until the owner
+  reopens one; the owner's page shows them. A task elsewhere that waited for one of them goes on. A task session's abnormal end
+  or failed start is told to its manager (DESIGN §42.11).
 - **Procedures**: a library (global or per Project, inherited by subprojects) of ordered stages of
   one or more parallel steps. A task copies one when it is added. Each step of the current stage is an
   internal task (no child task on the board) with its own status, session, hooks and wakes; a work

@@ -15,7 +15,7 @@ import { VISIBLE, looksLike, withoutUnseen } from './constants/unseen.js'
 import { activeBindings, sessionKey } from './tasks.js'
 import { actionArgs, invalid, isRecord, nonblank, refusal, taskText } from './input.js'
 import {
-  boundProjectSessionId, buildProjectBrief, isHidden, projectIconId, projectIconOf, projectSessionArchived,
+  boundProjectSessionId, buildProjectBrief, isHidden, isTaskHidden, projectIconId, projectIconOf, projectSessionArchived,
   projectSessionRunning, validProjectBrief, validProjectHandoff, validSessionStatus,
 } from './project-handoff.js'
 import { drawnFieldsOf, validDrawnFields, withoutDrawnIcon } from './project-icon.js'
@@ -26,7 +26,7 @@ const corrupt = () => { throw refusal(CODE.unavailable) }
 
 /**
  * The snapshot's forest (null = Home), built once; counts fold up in reversed preorder, so no recursion or depth limit.
- * `counted(projectId)`: whose tasks the counts hold; all unless given.
+ * `counted(task)`: which tasks the counts hold; all unless given.
  */
 export function projection(doc, counted = () => true) {
   const byId = new Map(doc.projects.map((project) => [project.id, project]))
@@ -38,7 +38,7 @@ export function projection(doc, counted = () => true) {
     siblings.push(project)
   }
   const direct = new Map(doc.projects.map((project) => [project.id, zero()]))
-  for (const task of doc.tasks) if (counted(task.project_id)) direct.get(task.project_id)[task.status] += 1
+  for (const task of doc.tasks) if (counted(task)) direct.get(task.project_id)[task.status] += 1
   const order = []
   const paths = new Map()
   for (const stack = [...children.get(null)].reverse(); stack.length > 0;) {
@@ -190,7 +190,7 @@ export function seenProject(doc, value, field, own, archived, inArchive = false)
 /** `task` as one a tool of `own`'s session sees: a task of an archived Project is not found either. */
 export function requireSeenTask(doc, taskId, field, own, archived) {
   const task = doc.tasks.find(({ id }) => id === taskId)
-  if (task !== undefined && isHidden(doc, doc.projects.find(({ id }) => id === task.project_id), own, archived)) throw refusal(CODE.notFound, field, undefined, { hint: PROJECT.archivedHint })
+  if (task !== undefined && isTaskHidden(doc, task, own, archived)) throw refusal(CODE.notFound, field, undefined, { hint: PROJECT.archivedHint })
 }
 
 /** The name is taken by a sibling that is not archived: an archived one keeps its name and gives way when it is restored (withFreeNames). */

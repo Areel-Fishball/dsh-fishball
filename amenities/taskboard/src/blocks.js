@@ -2,7 +2,7 @@
 import { isWatching, STATUS, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { PROJECT } from './constants/projects.js'
-import { isHidden } from './project-handoff.js'
+import { isHidden, isTaskHidden } from './project-handoff.js'
 import { explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, taskText } from './input.js'
 import { revisedUnit, unitOf, unitsOf, withTask } from './tasks.js'
 import { PROMPT_WATCH } from './constants/prompt-watch.js'
@@ -148,7 +148,7 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
     const dependency = tasks.get(hook.taskId)
     // Already met: a done task, or a watching task whose watch fired and was not re-armed.
     if (!dependency || dependencyMet(dependency)) invalid(field + '.hook.taskId')
-    if (isHidden(doc, doc.projects.find((item) => item.id === dependency.project_id), task.project_id)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROJECT.archivedHint })
+    if (isTaskHidden(doc, dependency, task.project_id)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROJECT.archivedHint })
     // Never met: a dropped task, whose block nobody would hear of again.
     if (dependency.status === STATUS.dropped) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: BLOCK.hint.dropped })
     if (isScheduledWatch(dependency)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROMPT_WATCH.hint.inactive })

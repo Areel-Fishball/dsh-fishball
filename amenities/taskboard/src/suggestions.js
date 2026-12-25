@@ -107,7 +107,7 @@ function sourcesOf(doc, scope) {
   const shown = whole ? visible : new Set(view.descendants(scope).filter((id) => visible.has(id)))
   const named = (kind, id, stamp, project, data) => ({ kind, id, stamp, project, data: { id, type: TYPE[kind], ...data } })
   return {
-    tasks: doc.tasks.filter((task) => task.status === STATUS.done && shown.has(task.project_id)).toSorted(newestFirst)
+    tasks: doc.tasks.filter((task) => task.status === STATUS.done && task.fromArchive !== true && shown.has(task.project_id)).toSorted(newestFirst)
       .map((task) => named(KIND.task, task.id, task.version, view.byId.get(task.project_id).name, { title: task.title, project: view.path(task.project_id), ...(whole ? {} : recordOf({ report: task.latestReport?.text })) })),
     memos: (whole ? doc.memos : []).toSorted(newestFirst).map((memo) => named(KIND.memo, memo.id, memo.updatedAt, undefined, { text: memo.text })),
     // Default Project is a place, not a purpose: it is never a source itself, only named as where a task is.
