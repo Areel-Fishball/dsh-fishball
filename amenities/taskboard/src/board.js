@@ -366,7 +366,7 @@ export function appendTask(doc, args, at, newId, { own = false, scope } = {}) {
   const finalTask = committed.tasks[index]
   if (!hasTaskSession(finalTask)) return { doc: committed, task: finalTask, addition }
   const noticeId = SCHEDULE.notice.addition + addition.id
-  const notice = { noticeId, taskIds: [finalTask.id], additionId: addition.id, text: addition.text, wake: true, recipient: FACT_RECIPIENT.task }
+  const notice = { noticeId, taskIds: [finalTask.id], additionId: addition.id, ...(own ? { own } : {}), text: addition.text, wake: true, recipient: FACT_RECIPIENT.task }
   return { doc: withNotice(committed, notice), task: finalTask, addition }
 }
 /**

@@ -160,9 +160,11 @@ export function withNotice(doc, notice) {
 }
 
 /** Action identity also seeds the eligibility edge so the same transition isn't nudged twice. */
-export function rememberNotice(doc, { noticeId, taskIds, stepId, instruction, text, repeatText, ownerWords, closed, watchId, additionId, exchangeId, entry, wake, recipient, projectId }) {
+export function rememberNotice(doc, { noticeId, taskIds, stepId, instruction, text, repeatText, ownerWords, closed, watchId, additionId, own, exchangeId, entry, wake, recipient, projectId }) {
   // Input delivered to the Task that will itself resume it: a requirement addition, or its manager's words (exchanges.js).
   const input = additionId !== undefined || (exchangeId !== undefined && recipient === FACT_RECIPIENT.task)
+  // `own`: the Task's Session added the requirement itself, so it is nobody's words to it.
+  const words = input && own !== true
   if (!wake || !(instruction || closed || watchId || input || entry)) return doc
   const wakes = { ...doc.wakes }
   for (const taskId of taskIds) {
@@ -179,14 +181,14 @@ export function rememberNotice(doc, { noticeId, taskIds, stepId, instruction, te
       // in_progress does not also derive a generic follow-up; its pendingKey keeps the original turn's end from
       // adding one before the addition is handed over.
       // The manager's words stand until the Session acts, as the owner's do, so its own watch does not silence them (prompt-watch.js needsOf).
-      ...(input ? { words: noticeId } : {}),
+      ...(words ? { words: noticeId } : {}),
       ...((watchId || input) && recipient !== undefined ? { recipient, ...(projectId === undefined ? {} : { projectId }) } : {}),
       // The instruction's recipient stands with it (L02): main's follow-ups leave a task's own instruction alone.
       ...(instruction ? { owner: { noticeId, text: repeatText ?? text, ...(ownerWords === undefined ? {} : { words: ownerWords }), ...(recipient === undefined ? {} : { recipient }), ...(projectId === undefined ? {} : { projectId }) } } : {}),
     }
     wakes[id] = { ...wakes[id], ...change }
     // Said to a whole task, they stand for each step it works on: the steps are what its Session is reminded of.
-    const task = input && stepId === undefined ? doc.tasks.find((item) => item.id === taskId) : undefined
+    const task = words && stepId === undefined ? doc.tasks.find((item) => item.id === taskId) : undefined
     for (const step of task === undefined ? [] : unitsOf(task).filter((unit) => unit !== task)) {
       wakes[step.id] = { edge: noticeId, recipient, ...wakes[step.id], words: noticeId }
     }

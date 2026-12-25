@@ -195,3 +195,31 @@ test('SW-MGR-07 what its manager does to the card besides (its note, the watch) 
   assert.equal(live(w, id).length, 0)
   assert.deepEqual(await told(w, id), QUIET)
 })
+
+// ------------------------------------------------------------------------------------------------------- its own words
+
+const ownAdded = async (w, id) => accepted(await w.own(id, 'taskboard_append_own', { taskId: id, text: WORDS }))
+for (const where of Object.keys(TASKS)) {
+  test('SW-MGR-08 ' + where + ' adds a requirement to its own card and goes on waiting for its watch: it reads it once, is not reminded, and its manager is not told', async (t) => {
+    const { w, id } = await arrange(t, MESSAGE, OWN, where)
+    await turn(w, id, async () => { await ownAdded(w, id); accepted(await w.own(id, TOOL.own, { taskId: id, watch: {} })) })
+    await reads(w, id)
+    assert.deepEqual(await told(w, id), QUIET)
+  })
+}
+test('SW-MGR-08 its own addition, taken by a turn the owner stopped before it was read, comes again and is still not its manager\'s', async (t) => {
+  const { w, id } = await arrange(t, MESSAGE, OWN)
+  await ownAdded(w, id)
+  await w.look()
+  assert.equal((await w.dismiss(id)).length, 1, 'taken')
+  await w.taskTurn(id, O.stopped)
+  await w.ownerSays(id)
+  await reads(w, id)
+  assert.deepEqual(await told(w, id), QUIET)
+})
+test('SW-MGR-08 its own addition after its manager\'s message does not end what that message asks: it is followed up', async (t) => {
+  const { w, id } = await said(t, MESSAGE, OWN)
+  await reads(w, id, () => ownAdded(w, id))
+  await reads(w, id)
+  assert.deepEqual(await told(w, id), FOLLOWED)
+})
