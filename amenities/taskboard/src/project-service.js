@@ -26,7 +26,7 @@ import { controlSession, sessionOut, stopTaskSession } from './close.js'
 import { OWNER_TEXT } from './wake.js'
 import { NO_OWNER_WORDS } from './owner-words.js'
 import {
-  createMainOnly, createProject, changeProjectIcon, withBuiltInIcon, claimOf, deletionScope, projectArgs, projectById, projection, projectName, renameProject,
+  createMainOnly, createProject, changeProjectIcon, withBuiltInIcon, claimOf, deletionScope, projectArgs, projectById, projection, projectName, renameProject, requireSeen, withFreeNames,
 } from './projects.js'
 import {
   boundProjectSessionId, buildProjectBrief, isLegacyProject, projectBriefBlocks, projectCore, projectHandoffStateOf,
@@ -328,6 +328,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
         }
       }
       const parent = doc.projects.find((project) => project.id === args.parent_project_id)
+      if (parent !== undefined) requireSeen(doc, parent, PROJECT.parentField, options.scope.projectId, archivedProject)
       if (parent !== undefined && atRest(doc, parent)) throw refusal(CODE.projectArchived, PROJECT.parentField)
       const result = createProject(doc, args, newId, {
         at,
@@ -335,6 +336,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
         attachments: options?.attachments,
         requestId,
         reserve: (request) => reserveProject(request),
+        archived: archivedProject,
       })
       return { doc: result.doc, id: result.id }
     })
@@ -655,14 +657,15 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     const restored = projects.filter(archivedProject)
     const wereArchived = restored.map((item) => item.projectSessionId)
     const instructed = instruction === undefined ? undefined : project.id
-    const answer = await changeArchive(target, projects, 'unarchive', () => changed((current) => unarchiving(current, wereArchived, instructed)))
+    const answer = await changeArchive(target, projects, 'unarchive', () => changed((current) => withFreeNames(unarchiving(current, wereArchived, instructed), restored, archivedProject)))
     await goOn(restored, (current) => tellUnarchived(current, wereArchived), instructed)
     return answer
   }
   /** What rested in the `restored` Projects goes on: the tasks and sessions told so, the starts that waited run. */
   async function goOn(restored, tell = (doc) => doc, instructed) {
     await board.write((current, at) => {
-      const next = withRestored(tell(current), restored, { at, newId, instructed })
+      // DSH's own sidebar restores without asking the board, so a name taken meanwhile gives way here too.
+      const next = withFreeNames(withRestored(tell(current), restored, { at, newId, instructed }), restored, archivedProject)
       return next === current ? {} : { doc: next }
     })
     void recoverStarts().catch(() => {})
@@ -721,12 +724,17 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     // Before the arguments are read, so a refused caller is told the rule and not how to fix its call.
     if (isRecord(args) && args.action === PROJECT.action.create) requireMain(options)
     projectArgs(args)
+    // From a tool, an archived Project is not there (the owner, 2026-12-25); the page still names it as archived.
+    if (options?.scope !== undefined && [PROJECT.action.start, PROJECT.action.archive].includes(args.action)) {
+      const doc = board.read()
+      requireSeen(doc, doc.projects.find((item) => item.id === args.id), 'id', options.scope.projectId, archivedProject)
+    }
     switch (args.action) {
       case PROJECT.action.create: return withNext(await createProjectWithBrief(args, options))
       case PROJECT.action.start: return withNext(await startProject(args, options))
       case PROJECT.action.rename: return projectWrite((doc) => {
         if (claimOf(doc)?.projects.has(args.id)) throw refusal(CODE.projectDeleting)
-        return renameProject(doc, args)
+        return renameProject(doc, args, 'id', archivedProject)
       })
       case PROJECT.action.list: {
         const doc = board.read()
