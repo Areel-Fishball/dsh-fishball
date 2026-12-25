@@ -18,7 +18,9 @@ const { registerWorkSessions } = await importBound(path.join(import.meta.dirname
 const TARGET = Object.freeze({ targetId: 't-1', endpointEpoch: 'e-1' })
 const SESSION = 's-1'
 const NAME = 'Office-DSH (2)'
-const KEY = SEAM_WORK_SESSION.keyOf(TARGET.endpointEpoch, SESSION)
+/** The topic's key of a session, as the seam's doc words it. */
+const keyOf = (sessionId) => TARGET.endpointEpoch + '/' + sessionId
+const KEY = keyOf(SESSION)
 const SECRET = 'fbtest-private-words'
 const PAGE = Object.freeze({ ok: true, title: SECRET, state: 'running', entries: [{ id: 'a', pos: 1, seq: 1, at: 1, turn: 1, type: 'message', role: 'user', text: SECRET }], next: 1, more: false })
 const QUIET_MS = 200
@@ -89,7 +91,6 @@ const READER = 'r-1'
 const READER_2 = 'r-2'
 const OTHER = 's-2'
 const query = (more = {}) => ({ ...TARGET, sessionId: SESSION, reader: READER, ...more })
-const keyOf = (sessionId) => SEAM_WORK_SESSION.keyOf(TARGET.endpointEpoch, sessionId)
 const followed = (w) => Object.keys(w.counts()).sort()
 const refusal = (code) => ({ ok: false, code })
 /** Waits for the key's count to pass `from`, sees it stay there, and answers it. */
@@ -161,7 +162,7 @@ caseTest('WSC-EP-01', 'parts', 'before, after and entry are passed on, nothing e
     const sessionId = 's-' + (i + 10)
     await w.get(query({ sessionId, ...part }))
     assert.equal(w.fake.reads.at(-1), recordUri(sessionId, search))
-    const key = SEAM_WORK_SESSION.keyOf(TARGET.endpointEpoch, sessionId)
+    const key = keyOf(sessionId)
     assert.equal(Object.hasOwn(w.counts(), key), follows, JSON.stringify(part) + ' follows')
     if (follows) assert.ok(await untilTrue(() => w.fake.openStreams(recordUri(sessionId)).length === 1), 'no stream')
     else { await sleep(QUIET_MS); assert.equal(w.fake.streamsEver(recordUri(sessionId)).length, 0) }
@@ -172,7 +173,7 @@ caseTest('WSC-ST-01', 'counts', 'each update of the session and each change of t
   const w = await world(t)
   await Promise.all([w.get(query()), w.get(query({ reader: READER_2 }))])
   await w.get(query({ sessionId: 's-2', reader: 'r-3' }))
-  const other = SEAM_WORK_SESSION.keyOf(TARGET.endpointEpoch, 's-2')
+  const other = keyOf('s-2')
   await untilTrue(() => w.fake.openStreams(recordUri('s-2')).length === 1 && w.fake.openStreams(recordUri(SESSION)).length === 1)
   await sleep(QUIET_MS)
   assert.equal(w.fake.streamsEver(recordUri(SESSION)).length, 1, 'streams of the session two pages read')

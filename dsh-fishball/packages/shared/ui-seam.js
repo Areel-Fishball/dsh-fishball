@@ -235,7 +235,7 @@ export const SEAM_PAGE_STREAM = Object.freeze({
  * - a `newest` or `after` read names its page as `reader` (any id of its own) and keeps the session followed
  *   for it, for `leaseMs`. A reader follows one session: reading the next one ends the last, and a POST with
  *   `reader` alone ends it when the page leaves. While a reader follows, the topic
- *   `SEAM_PAGE_STREAM.topic.workSession` then carries `{[key]: <count>}`, a new count each time
+ *   `SEAM_PAGE_STREAM.topic.workSession` then carries `{'<endpointEpoch>/<sessionId>': <count>}`, a new count each time
  *   something changed, and never a word of the session. The page renews within `renewMs`;
  * - `client`: the browser service, `{open({targetId, endpointEpoch, sessionId, title, task?})}`, with `task` =
  *   `{title, open()}` when the opener knows whose session it is.
@@ -244,7 +244,6 @@ export const SEAM_WORK_SESSION = Object.freeze({
   route: '/api/fishball/work-session',
   query: Object.freeze({ targetId: 'targetId', endpointEpoch: 'endpointEpoch', sessionId: 'sessionId', before: 'before', after: 'after', entry: 'entry', reader: 'reader' }),
   refusal: Object.freeze({ unknownTarget: 'unknown-target', unsupported: 'record-unsupported', failed: 'record-failed' }),
-  keyOf: (endpointEpoch, sessionId) => `${endpointEpoch}/${sessionId}`,
   leaseMs: 60_000,
   renewMs: 25_000,
   client: 'fishballWorkSession',
