@@ -781,7 +781,7 @@ window.__ModuleLoader__.load({
      */
     const LOOK = Object.freeze({
       stream: Object.freeze({ client: 'fishballPageStream', topic: 'strip', field: 'mainIcon' }),
-      brand: Object.freeze({ name: 'FISHBALL', tag: 'Deepseek Harness' }),
+      brand: Object.freeze({ name: 'FISHBALL', tag: 'DSH' }),
       narrowPx: 665,
       compactPx: 380,
       sample: Object.freeze([Object.freeze({ icon: 'folder', key: 'sampleDesign' }), Object.freeze({ icon: 'book', key: 'sampleNotes' }), Object.freeze({ icon: 'flag', key: 'sampleLaunch' })]),

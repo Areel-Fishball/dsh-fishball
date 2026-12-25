@@ -89,7 +89,7 @@ export const SHELL = Object.freeze({
 })
 
 /** The wordmark and its tag. */
-export const WORDMARK = Object.freeze({ text: 'FISHBALL', tag: 'Deepseek Harness' })
+export const WORDMARK = Object.freeze({ text: 'FISHBALL', tag: 'DSH' })
 
 /** Fixture data only. */
 export const BRAND_FIXTURE = Object.freeze({

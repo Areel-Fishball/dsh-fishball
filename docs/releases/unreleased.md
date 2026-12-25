@@ -14,3 +14,4 @@ released, and update the links to this file.
   works where Fishball runs on its own.
 - **Archiving a Project in DSH's own sidebar tells the session above it too.** When you delete a Project that is already archived,
   no session is told, and its old tasks show on your page only.
+- **The tag under the FISHBALL mark says "DSH"**, on the page and in the settings preview.

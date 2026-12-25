@@ -253,7 +253,7 @@ function registerShapeCases() {
     const brandControl = c.page.find((n) => n.props[MARK.primitive] === MARK.segmented && Array.isArray(n.props.options) && n.props.options.some((o) => o.label === WORD.brand.deepseek), c.page.all())
     assert.deepEqual(brandControl, [])
     assert.deepEqual(c.page.find((n) => n.props[MARK.primitive] === A.whale, c.page.all()), [])
-    // The preview's wordmark tag reads “Deepseek Harness” (the product name); no control names the DeepSeek theme.
+    // The preview's wordmark tag reads “DSH”; no control names the DeepSeek theme.
     const controls = findAll([card], (n) => n.tag === 'input' || n.tag === 'label' || n.tag === 'button')
     assert.ok(!controls.some((n) => textOf(n).toLowerCase().includes(WORD.brand.deepseek.toLowerCase())), 'a control names DeepSeek')
   })

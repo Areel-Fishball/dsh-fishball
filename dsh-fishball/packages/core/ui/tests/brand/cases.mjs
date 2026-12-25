@@ -523,7 +523,7 @@ export function registerBrandCases() {
     if (!hasChrome()) { c.skip('no Chromium binary (the contrast rows skip so too)'); return }
     await fn(c)
   })
-  browserRow('BRAND-EP-09', 'wordmark', 'the wordmark FISHBALL is drawn bold (>= 700) and larger than the Deepseek Harness tag beneath it, whatever is stored', async (c) => {
+  browserRow('BRAND-EP-09', 'wordmark', 'the wordmark FISHBALL is drawn bold (>= 700) and larger than the DSH tag beneath it, whatever is stored', async (c) => {
     for (const [, settings] of SETTINGS) {
       const p = await brandPage(c)
       await connected(p, { settings })

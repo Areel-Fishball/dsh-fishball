@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
       nameSlot: 'sidebar.brand.name',
       priority: -1,
       name: 'FISHBALL',
-      tag: 'Deepseek Harness',
+      tag: 'DSH',
       accessibleName: 'Fishball',
       settings: 'fishball-core',
       /** DSH's ConfigFormSnapshot `status` words the brand reads (as core's settings kit FORM). */
@@ -114,7 +114,7 @@ window.__ModuleLoader__.load({
         wagKeyframes: Object.freeze([[0, 'none'], [55, 'none'], [62, 'rotate(-14deg)'], [70, 'rotate(12deg)'], [78, 'rotate(-9deg)'], [86, 'rotate(5deg)'], [100, 'none']]),
       }),
       /**
-       * V1's word logo and "Deepseek Harness" tag, restored exactly (V1 client.js WORDMARK and
+       * V1's word logo and its tag (now "DSH", the user, 2026-12-25), restored exactly (V1 client.js WORDMARK and
        * BRAND_TAG, last at aa8e1d57; the user, 2026-11-20: "not identical to what it looks like in
        * V1"). The word keeps the shell's own name size (dsh-client-ui-sidebar .brandName, 18px) and
        * is lifted so the tag can cover its bottom edge without hiding the letters. The tag is a flat
