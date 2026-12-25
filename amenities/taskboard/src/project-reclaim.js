@@ -124,10 +124,9 @@ export const withDeclined = (doc, project, words) => withNotice(withoutRequests(
 /** `text`, cut with an ellipsis past `max` code points. */
 export const shortened = (text, max) => (codePoints(text) > max ? [...text].slice(0, max - 1).join('') + MESSAGE.ellipsis : text)
 
-/** What was done in `project` and in the Projects below it, and how much of it is unfinished. */
-function finalStatus(doc, project) {
-  const view = projection(doc)
-  const all = view.descendants(project.id).map((id) => view.byId.get(id))
+/** What was done in `project`, the first of `all`, and in the others, and how much of it is unfinished. */
+function finalStatus(doc, all) {
+  const [project] = all
   const having = (status) => doc.tasks.filter((task) => inside(all)(task) && task.status === status)
   const done = having(STATUS.done)
   return shortened([
@@ -138,8 +137,12 @@ function finalStatus(doc, project) {
   ].join('\n'), RECLAIM.statusChars)
 }
 
-/** `doc` with the parent's session told once of `project`'s final status. */
-export const withFinalStatus = (doc, project) => withNotice(doc, {
-  noticeId: RECLAIM.notice + randomUUID(), taskIds: [], wake: true, text: finalStatus(doc, project),
+const withBelow = (doc, project) => {
+  const view = projection(doc)
+  return view.descendants(project.id).map((id) => view.byId.get(id))
+}
+/** `doc` with the parent's session told once of `project`'s final status, by default with that of the Projects below it. */
+export const withFinalStatus = (doc, project, all = withBelow(doc, project)) => withNotice(doc, {
+  noticeId: RECLAIM.notice + randomUUID(), taskIds: [], wake: true, text: finalStatus(doc, all),
   recipient: FACT_RECIPIENT.project, projectId: parentIdOf(project),
 })

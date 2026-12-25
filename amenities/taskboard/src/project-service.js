@@ -674,12 +674,16 @@ export function createProjectService({ board, closes, scheduler, instance, notif
   /** The Project whose session DSH itself archives or restores (its sidebar), not a call of this service. */
   const nativelyChanged = (sessionId) => board.read().projects.find((project) => boundProjectSessionId(project) === sessionId
     && !archiveUnderway(project) && !claimOf(board.read())?.projects.has(project.id))
-  /** DSH archived one session: if it is a Project's, what works in that Project stops as well. */
+  /** DSH archived one session: if it is a Project's, what works in that Project stops as well, and its parent's session is told. The Projects below go on. */
   function sessionArchived(sessionId) {
     const project = nativelyChanged(sessionId)
     if (project === undefined) return
     const cut = busyTasks(board.read(), project, taskSessionRunning)
-    if (withTasksCut(board.read(), project.id, cut) !== board.read()) void changed((doc) => withTasksCut(doc, project.id, cut)).catch(() => {})
+    void changed((doc) => {
+      const marked = withoutRequests(withTasksCut(doc, project.id, cut), [project])
+      const current = marked.projects.find((item) => item.id === project.id)
+      return current === undefined ? marked : withFinalStatus(marked, current, [current])
+    }).catch(() => {})
     stopWork([project])
   }
   /** DSH only announces that a session is about to leave the archive: look again until it has, then that Project goes on. */

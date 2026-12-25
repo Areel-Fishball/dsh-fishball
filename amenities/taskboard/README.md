@@ -63,8 +63,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   before; each task that has something to do is told once to go on, and so is a Project session whose turn the archive cut (`cut`).
   A task that only waits for its own watch is told nothing, unless the archive cut its turn (`cutTasks`).
   A stop the owner or a manager had made stays. A Project session archived or restored in DSH itself does the same to its own Project
-  alone. Default refuses `default-project`. No sub-Project is created or started under a Project that is archived; one that never had a
-  session rests with its parent, one restored alone counts by itself.
+  alone, and its parent's session is told at once too, of that Project's own tasks. Default refuses `default-project`. No sub-Project is
+  created or started under a Project that is archived; one that never had a session rests with its parent, one restored alone counts by itself.
   **For the board tools an archived Project is not there** (the owner, 2026-12-25), nor is anything below it (`isHidden`): the reads,
   counts, near matches, searches and live snapshots leave it out, and as a target it is `project-not-found` (a task in it `not-found`,
   or not in the answer) with a hint. Only `taskboard_read {archived: true}` shows the archived ones, and those alone. A task that waits
