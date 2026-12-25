@@ -26,6 +26,9 @@ const statusOf = ({ ok, code }) => (ok === true ? WORK_SESSION_HTTP.ok
   : code === MCP.refusal.invalidArguments ? WORK_SESSION_HTTP.badRequest
     : code === REFUSAL.unknownTarget ? WORK_SESSION_HTTP.notFound : WORK_SESSION_HTTP.conflict)
 
+/** A session's name in the page stream's topic, as `SEAM_WORK_SESSION` words it. */
+const keyOf = (endpointEpoch, sessionId) => `${endpointEpoch}/${sessionId}`
+
 /** The record's resource uri; without `search` it is the one its updates name. */
 const uriOf = (sessionId, search = '') => MCP.record.uri.replace('{sessionId}', encodeURIComponent(sessionId)).replace('{+view}', MCP.record.view + (search && `?${search}`))
 
@@ -37,7 +40,7 @@ const uriOf = (sessionId, search = '') => MCP.record.uri.replace('{sessionId}', 
 export function registerWorkSessions(ctx, { targets, page, timers = globalThis }) {
   const logger = ctx.logger?.(WORK_SESSION.logger)
   const listeners = new Set()
-  /** `SEAM_WORK_SESSION.keyOf` → `{count, readers, watch, offStatus}`, while it has a reader */
+  /** `keyOf` → `{count, readers, watch, offStatus}`, while it has a reader */
   const followed = new Map()
   /** reader → `{key, timer}`: the one session it follows */
   const readers = new Map()
@@ -84,7 +87,7 @@ export function registerWorkSessions(ctx, { targets, page, timers = globalThis }
     if (link === undefined) return refused(REFUSAL.unknownTarget)
     const parts = new URLSearchParams(WORK_SESSION.parts.filter((name) => params.has(name)).map((name) => [name, params.get(name)]))
     // Followed before the read, so nothing that changes during it is missed.
-    if (follows) follow(reader, SEAM_WORK_SESSION.keyOf(endpointEpoch, sessionId), link, sessionId)
+    if (follows) follow(reader, keyOf(endpointEpoch, sessionId), link, sessionId)
     try {
       const page = await link.readResource(uriOf(sessionId, parts.toString()))
       return page?.ok === true ? { ...page, target: targets.service.list().targets.find((target) => target.targetId === targetId)?.name ?? '' } : page

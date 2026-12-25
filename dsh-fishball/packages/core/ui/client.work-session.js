@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
 
-    /** `route`, `query`, `keyOf`, `renewMs`, `client` and the refusals restate fishball-shared's `SEAM_WORK_SESSION`, the entry words the connector's `RECORD`: a chunk imports no module. */
+    /** `route`, `query`, the topic's key (`keyOf`), `renewMs`, `client` and the refusals restate fishball-shared's `SEAM_WORK_SESSION`, the entry words the connector's `RECORD`: a chunk imports no module. */
     const WORK = Object.freeze({
       name: 'fishball-ui: work session',
       slot: 'main',

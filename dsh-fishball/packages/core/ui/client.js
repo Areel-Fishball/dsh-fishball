@@ -448,7 +448,7 @@ window.__ModuleLoader__.load({
         health === HEALTH.closed ? h(Button, { type: 'button', size: 'sm', variant: 'outline', 'data-fishball-stream-retry': true, onClick: reopenAll }, text.retry) : null)
     }
 
-    /** The work session the reader shows (`SEAM_WORK_SESSION.keyOf`), or null: the reader sets it, and the sidebar marks that session's row by it. */
+    /** The work session the reader shows (its key in the page stream's topic), or null: the reader sets it, and the sidebar marks that session's row by it. */
     function openedSession() {
       let key = null
       const listeners = new Set()
@@ -584,4 +584,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): c8f34f3e0852e2df */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 940f21eb4e254488 */
