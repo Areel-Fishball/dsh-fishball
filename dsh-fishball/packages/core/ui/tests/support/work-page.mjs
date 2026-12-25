@@ -2,7 +2,8 @@
  * The work session reader's live page: fishball-ui's shipped client files, unread, on the React and the primitives the
  * DSH under test ships, in the helpers' headless Chromium. Clicks, keys, focus, layout and scrolling are the browser's own.
  * Stand-ins, none of them an oracle: DSH's shell (its single and keyed slots, `layout.panelInfo` / `selectPanel` as DSH's
- * layout has them, the locale), the page's EventSource, and core's GET route, answered by a model of the connector's
+ * layout has them, the locale), the page's EventSource, and core's route (its POST, by fetch or beacon, is recorded and
+ * answered 200), its GET answered by a model of the connector's
  * session record (dsh-connector mcp-schema index.d.ts `RecordPage`: newest page, `before`, `after`, `entry`).
  * Of the timers only a repeating one of 10 s or more is kept back, for the case to run (`work.beat()`).
  */
@@ -96,9 +97,10 @@ async function boot({ lang, sessions, strips, hook, route, parts }) {
   window.fetch = (input, init = {}) => {
     const url = new URL(String(input?.url ?? input), document.baseURI)
     const query = Object.fromEntries(url.searchParams)
-    const call = { method: init.method ?? 'GET', path: url.pathname, query, part: partOf(query) }
+    const call = { method: init.method ?? 'GET', path: url.pathname, query, part: partOf(query), keepalive: init.keepalive === true }
     calls.push(call)
     if (url.pathname !== route) return Promise.resolve(Response.json({}, { status: 404 }))
+    if (call.method === 'POST') return Promise.resolve(Response.json({ ok: true }))
     // What the target answers is what it had when it was asked; a held answer only arrives later.
     if (model.get(query.sessionId).refusal === 'network') return Promise.reject(new TypeError('Failed to fetch'))
     const body = structuredClone(answerOf(query))
@@ -107,14 +109,17 @@ async function boot({ lang, sessions, strips, hook, route, parts }) {
     return new Promise((resolve) => { call.release = () => { delete call.release; resolve(answer()) } })
   }
 
+  navigator.sendBeacon = (url) => { window.fetch(url, { method: 'POST', keepalive: true }); return true }
+
   // --- DSH's shell
   let language = lang
   const languages = hostStore(lang)
   const panel = hostStore({ activePanelId: null })
   const slots = hostStore([])
   const services = {}
+  const stops = []
   const ctx = {
-    get: (name) => services[name], provide(name, value) { services[name] = value; return () => { delete services[name] } }, effect(fn) { return fn() }, logger: { warn: (...args) => errors.push(args.map(String).join(' ')) },
+    get: (name) => services[name], provide(name, value) { services[name] = value; return () => { delete services[name] } }, effect(fn) { const stop = fn(); if (typeof stop === 'function') stops.push(stop); return stop }, logger: { warn: (...args) => errors.push(args.map(String).join(' ')) },
     plugin(part) { if (parts.includes(part.name)) part.apply(ctx) },
     locale: { register: () => () => {}, bind: () => (key) => key, getLocale: () => ({ active: language }), subscribe: languages.subscribe },
     layout: {
@@ -145,10 +150,14 @@ async function boot({ lang, sessions, strips, hook, route, parts }) {
   const centreOf = (el) => { el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height / 2, 12)] }
   const marked = new Map()
   window.work = {
-    errors: () => errors, calls: () => calls.map(({ method, path, query, part }) => ({ method, path, part, query })), mark: () => calls.length,
+    errors: () => errors, calls: () => calls.map(({ method, path, query, part, keepalive }) => ({ method, path, part, query, keepalive })), mark: () => calls.length,
     open(target) { services.fishballWorkSession.open(target); return true },
     openWithTask(target, title) { services.fishballWorkSession.open({ ...target, task: { title, open() { window.taskOpened = (window.taskOpened ?? 0) + 1 } } }); return true },
     taskOpened: () => window.taskOpened ?? 0,
+    /** The plugin stops: what it had running is disposed, the last first. */
+    stop() { for (const stop of stops.splice(0).reverse()) stop(); return true },
+    /** The page is hidden by a navigation or shown again, `persisted` in the back/forward cache. */
+    transition(type, persisted = true) { return dispatchEvent(new PageTransitionEvent(type, { persisted })) },
     select(id) { ctx.layout.selectPanel(id); return true }, panel: () => panel.getSnapshot().activePanelId,
     language(next) { language = next; deliver('strip', strips[next]); languages.set(next); return true },
     set(id, changes) { Object.assign(model.get(id), changes); return true },
@@ -237,7 +246,11 @@ export async function workPage(t, sessions, { lang = 'zh', still = true } = {}) 
     entry: (text) => read('entry', text), view: () => read('view'),
     target: (id) => ({ targetId: TARGET.targetId, endpointEpoch: TARGET.endpointEpoch, sessionId: id, title: sessions[id].title }),
     /** The reads of the record since `from` (`work.mark()`), as [part, value]. */
-    async reads(from = 0) { return (await read('calls')).slice(from).map(({ part, query }) => [part, query[part] ?? null]) },
+    async reads(from = 0) { return (await read('calls')).slice(from).filter((c) => c.method === 'GET').map(({ part, query }) => [part, query[part] ?? null]) },
+    /** The reads since `from` that follow a session, as [session, reader]. */
+    async follows(from = 0) { return (await read('calls')).slice(from).filter((c) => c.method === 'GET' && ['newest', 'after'].includes(c.part)).map(({ query }) => [query.sessionId, query.reader]) },
+    /** The POSTs since `from`, as their queries. */
+    async posts(from = 0) { return (await read('calls')).slice(from).filter((c) => c.method === 'POST').map(({ path, query }) => { if (path !== SEAM_WORK_SESSION.route) throw new Error('a POST to ' + path); return query }) },
     screenshot: () => tab.screenshot(),
   }
   // The owner opens the target's row, which lists its sessions.

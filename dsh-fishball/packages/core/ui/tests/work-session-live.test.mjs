@@ -1,6 +1,6 @@
 /**
  * The work session reader while its session goes on (session detail, 2026-12): what it reads and when, what stays where
- * the owner is reading, refusals, leaving and late answers; on the live page (./support/work-page.mjs).
+ * the owner is reading, refusals, leaving, the page's one reader id and late answers; on the live page (./support/work-page.mjs).
  * Techniques: ST (following, scrolling, leaving, order of answers), DT (refusal × something read or not), EP (ways out).
  */
 import assert from 'node:assert/strict'
@@ -283,4 +283,92 @@ browserCase('WSF-EP-01', 'opened for a task', 'opened with a task the reader sho
   assert.doesNotMatch(view.text, /[\u4e00-\u9fff]/, 'no Chinese word is left')
   await p.ask('open', p.target(ID))
   assert.deepEqual([(await p.view()).text.includes('fbtest the task'), (await buttons(p)).includes('Open task')], [false, false])
+})
+
+const two = () => ({ ...one([say(1, 'first-text')]), [OTHER]: { title: 'fbtest second', state: 'running', entries: [say(1, 'second-text')] } })
+/** The one reader id of the page's following reads, all of which carry it. */
+async function readerOf(p) {
+  const ids = [...new Set((await p.follows()).map(([, reader]) => reader))]
+  assert.equal(ids.length, 1, 'reader ids of one page: ' + JSON.stringify(ids))
+  assert.ok(typeof ids[0] === 'string' && ids[0] !== '', 'a reader id: ' + ids[0])
+  return ids[0]
+}
+
+browserCase('WSF-ST-08', 'one reader', 'every following read of a page (opened, renewed, a new count, another session, opened anew) carries its one id, another page has its own; another session opened sends no POST, and the last one is not read any more', async (t) => {
+  const p = await workPage(t, two())
+  await p.openFromSide(ID)
+  await p.ask('beat')
+  await p.ask('change', ID, [say(2, 'more-text')])
+  const from = await p.read('mark')
+  await p.openFromSide(OTHER)
+  await p.ask('count', ID)
+  await p.ask('beat')
+  await p.ask('open', p.target(ID))
+  await p.ask('openWithTask', p.target(OTHER), 'fbtest the task')
+  assert.deepEqual((await p.follows(from)).map(([id]) => id).filter((id, i, all) => id !== all[i - 1]), [OTHER, ID, OTHER])
+  assert.deepEqual(await p.posts(), [])
+  await p.button('返回')
+  await p.openFromSide(ID)
+  const reader = await readerOf(p)
+  assert.deepEqual(await p.posts(), [{ reader }])
+  const q = await workPage(t, two())
+  await q.openFromSide(ID)
+  assert.notEqual(await readerOf(q), reader)
+  assert.deepEqual([await p.read('errors'), await q.read('errors')], [[], []])
+})
+
+for (const [way, leave] of [
+  ['返回', (p) => p.button('返回')], ['the main conversation', (p) => p.ask('select', null)],
+  ['another panel', (p) => p.ask('select', 'fbtest-other')], ['the plugin stopping', (p) => p.ask('stop')],
+]) {
+  browserCase('WSF-DT-02', 'left by ' + way, 'the reader left by ' + way + ' sends one POST with its id alone; hidden or stopped after that, the page sends no other', async (t) => {
+    const p = await workPage(t, two())
+    await p.openFromSide(ID)
+    await p.openFromSide(OTHER)
+    const reader = await readerOf(p)
+    assert.deepEqual(await p.posts(), [])
+    await leave(p)
+    assert.deepEqual(await p.posts(), [{ reader }])
+    const from = await p.read('mark')
+    await p.ask('transition', 'pagehide')
+    await p.ask('transition', 'pageshow')
+    await p.ask('stop')
+    assert.deepEqual(await p.read('mark'), from, 'nothing is sent any more')
+  })
+}
+
+for (const persisted of [true, false]) {
+  browserCase('WSF-DT-02', 'pagehide, persisted ' + persisted, 'the page hidden with a session open sends one POST with its id alone, which outlives the page (keepalive or a beacon)', async (t) => {
+    const p = await workPage(t, two())
+    await p.openFromSide(ID)
+    const reader = await readerOf(p)
+    await p.ask('transition', 'pagehide', persisted)
+    assert.deepEqual(await p.posts(), [{ reader }])
+    assert.equal((await p.read('calls')).find((c) => c.method === 'POST').keepalive, true)
+  })
+}
+
+browserCase('WSF-DT-02', 'nothing open', 'no session was ever opened: another panel, the main conversation, the page hidden and shown again and the plugin stopping send nothing', async (t) => {
+  const p = await workPage(t, two())
+  for (const [name, ...args] of [['select', 'fbtest-other'], ['select', null], ['transition', 'pagehide'], ['transition', 'pageshow'], ['stop']]) {
+    await p.ask(name, ...args)
+    assert.deepEqual(await p.read('calls'), [], name + ' ' + args)
+  }
+})
+
+browserCase('WSF-ST-09', 'back from the cache', 'shown again from the back/forward cache, the page reads its session again at once under the same id, shows what came meanwhile and follows on; it can be hidden again', async (t) => {
+  const p = await workPage(t, two())
+  await p.openFromSide(ID)
+  for (let n = 2; n <= 3; n += 1) {
+    await p.ask('transition', 'pagehide')
+    await p.ask('change', ID, [say(n, 'meanwhile-' + n)], { quiet: true })
+    const from = await p.read('mark')
+    await p.ask('transition', 'pageshow')
+    const reader = await readerOf(p)
+    assert.deepEqual([await p.follows(from), (await p.posts()).length], [[[ID, reader]], n - 1])
+    assert.ok((await p.view()).text.includes('meanwhile-' + n))
+  }
+  await p.ask('change', ID, [say(4, 'after-it')])
+  assert.deepEqual((await p.view()).entries.map((e) => e.trim()), ['first-text', 'meanwhile-2', 'meanwhile-3', 'after-it'])
+  assert.deepEqual(await p.read('errors'), [])
 })
