@@ -64,6 +64,8 @@ export const TOOLS = Object.freeze({
   message: 'message_user',
   /** F06 (DESIGN §41.3): core's creator-only schedule tools, in the manager Agent's own scope only. */
   ownSchedules: Object.freeze(['own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']),
+  /** Installing plugins from the chat (DESIGN §43): core's two tools, main only. */
+  plugins: Object.freeze(['plugin_install', 'plugin_remove']),
   privateSkill: /^private_skill_/,
 })
 

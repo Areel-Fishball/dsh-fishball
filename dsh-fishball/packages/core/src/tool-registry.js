@@ -3,6 +3,7 @@ import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
 import { QUESTION_CARD } from './asks/constants.js'
 import { CHECK_SESSION } from './manager/check-constants.js'
+import { PLUGINS } from './plugins/constants.js'
 
 // Exact rc.2 entry names, not prefixes: private skills, guarded work tools and
 // unrelated plugin contributions must continue to resolve normally.
@@ -55,6 +56,12 @@ const ROLE_DENIED = Object.freeze({
  * named in the settings (CHECK_SESSION.setting) are added, by check-session.js for the check itself.
  */
 const CHECK_ALLOWED = new Set(['read', 'read_image', 'bash', 'pwsh', CHECK_SESSION.tool])
+
+/**
+ * Everything the search for a plugin may use (plugins/find-session.js), an allowlist too: it reads text strangers wrote on npm, so it
+ * gets no file, no command and nothing that installs, only its own four tools.
+ */
+const FINDER_ALLOWED = new Set(Object.values(PLUGINS.finder.tool))
 
 // These providers write their own instructions outside ToolDefinition.guidance.
 const SECTIONS = new Set(['tool:session-query', 'computer-use:dsh-cua', 'team:policy'])
@@ -120,7 +127,7 @@ class FishballToolRegistry extends NativeToolRegistry {
 export const name = 'fishball-tool-registry'
 export const inject = ['tools', 'systemPrompt']
 
-/** Mount a Fishball root denying what `denied` has (one of ROLE_DENIED, or all but CHECK_ALLOWED) in the mounting preset or Agent scope. */
+/** Mount a Fishball root denying what `denied` has (one of ROLE_DENIED, or all but CHECK_ALLOWED or FINDER_ALLOWED) in the mounting preset or Agent scope. */
 function mountRoot(ctx, denied) {
   if (scopeOf(ctx) === undefined) throw new Error(HOST.missingScope)
   // Registered before the root: a same-scope duplicate throws here, leaving no
@@ -176,6 +183,11 @@ export function applyTask(ctx) {
  */
 export function applyCheck(ctx, { named = () => [] } = {}) {
   mountRoot(ctx, { has: (name) => !CHECK_ALLOWED.has(name) && !(name.startsWith(CHECK_SESSION.connectedPrefix) && named().includes(name)) })
+}
+
+/** The root of a search for a plugin, published as its own entry (plugin-tool-registry.js). */
+export function applyPluginFinder(ctx) {
+  mountRoot(ctx, { has: (name) => !FINDER_ALLOWED.has(name) })
 }
 
 /** The Project root, published as its own entry (project-tool-registry.js). */

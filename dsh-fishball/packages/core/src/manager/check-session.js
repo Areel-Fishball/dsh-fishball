@@ -3,16 +3,15 @@
  * tool call. It is no board role: it holds no card, no work-session, question or message tools, and nobody hears from it but the
  * board, which decides when a check runs (fishball-taskboard prompt-watch.js, check-runner.js).
  *
- * How it is made and kept is CHECK_PROFILE and `create` below alone: an ordinary stored Session through the shared factory (task-session.js), marked
- * as a child so that DSH's sidebar leaves it out, gives it no title and never resumes it after a restart. DSH deletes no Session,
- * so each check stays in its log. What it may use is the preset `fishball-check` through the allowlist of its tool root
+ * How it is made and kept is CHECK_PROFILE below and one-shot-session.js alone: an ordinary stored Session, hidden and closed after its
+ * one answer. What it may use is the preset `fishball-check` through the allowlist of its tool root
  * (tool-registry.js applyCheck): file reading, commands, its result, and the connected tools the owner named. It may change no file, and whatever needs a permission is refused at once: nobody is there to ask.
  */
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { freezeMessage } from '@deepseek-ai/dsh-llm'
 import { applyCheck } from '../tool-registry.js'
 import { CHECK_SESSION } from './check-constants.js'
-import { TASK_SESSION_PROFILE, createOrdinarySessionFactory } from './task-session.js'
+import { createOneShotSessions } from './one-shot-session.js'
+import { TASK_SESSION_PROFILE } from './task-session.js'
 
 const { status: STATUS } = CHECK_SESSION
 const CHECK_TEXT = Object.freeze({
@@ -60,7 +59,6 @@ const resultTool = (answer) => defineTool({
   },
 })
 
-const codeOf = (error) => (typeof error?.code === 'string' && error.code !== '' ? error.code : CHECK_SESSION.code.failed)
 const failed = (code) => Object.freeze({ status: STATUS.failed, code })
 
 /**
@@ -73,51 +71,17 @@ const failed = (code) => Object.freeze({ status: STATUS.failed, code })
  *   `{status: 'failed', code}`. It settles once the Session is closed, so the caller's count of running checks is true.
  */
 export function createChecks(ctx, { model, follow, directory, named, limitMs = CHECK_SESSION.limitMs, closeMs = CHECK_SESSION.closeMs }) {
+  const run = createOneShotSessions(ctx, { model, follow, profile: CHECK_PROFILE, limitMs, closeMs, cancel: CHECK_SESSION.cancel, code: CHECK_SESSION.code })
   return async function runCheck({ taskId, text, signal } = {}) {
-    const answer = {}
-    const over = new AbortController()
-    const ended = Promise.withResolvers()
-    const stop = (code) => { over.abort(); ended.resolve(failed(code)) }
-    const cancelled = () => stop(CHECK_SESSION.code.cancelled)
-    const timer = setTimeout(() => stop(CHECK_SESSION.code.timeout), limitMs)
-    if (signal?.aborted) cancelled()
-    else signal?.addEventListener('abort', cancelled, { once: true })
-    let handle
-    try {
-      const { create } = createOrdinarySessionFactory(ctx, {
-        model,
-        async setup(agentCtx, live) {
-          // The nearest root counts: this one adds the owner's tools to what the preset's allows.
-          applyCheck(agentCtx, { named })
-          await follow(agentCtx, live)
-          agentCtx.tools.register(resultTool(answer))
-          agentCtx.on(CHECK_SESSION.host.event, (session, event) => {
-            if (session !== live.session || event.type !== CHECK_SESSION.host.turnEnd) return
-            const reason = event.data?.reason
-            ended.resolve(failed(reason?.kind === CHECK_SESSION.host.completed ? CHECK_SESSION.code.noResult : codeOf(reason?.error)))
-          })
-        },
-      }, CHECK_PROFILE)
-      ;({ handle } = await create({ taskId, cwd: directory(taskId), signal: over.signal }))
-      const { agent } = handle
-      if (!over.signal.aborted) agent.followup(freezeMessage({ id: agent.id + ':' + CHECK_SESSION.sourceKind, role: 'user', content: [{ type: 'text', text: text + '\n\n' + CHECK_TEXT.rules }], source: { kind: CHECK_SESSION.sourceKind, taskId } }))
-      const end = await ended.promise
-      // An answer that was given stands, whatever became of the turn after it; one of a check nobody wants any more does not.
-      return end.code === CHECK_SESSION.code.cancelled ? end : answer.given ?? end
-    } catch (error) {
-      return over.signal.aborted ? await ended.promise : failed(codeOf(error))
-    } finally {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', cancelled)
-      if (handle !== undefined) await close(handle, closeMs)
-    }
+    const { code, given } = await run({
+      id: taskId, cwd: () => directory(taskId), text: text + '\n\n' + CHECK_TEXT.rules, sourceKind: CHECK_SESSION.sourceKind, signal,
+      setup(agentCtx, answer) {
+        // This root adds the owner's tools to what the preset's allows.
+        applyCheck(agentCtx, { named })
+        agentCtx.tools.register(resultTool(answer))
+      },
+    })
+    // An answer that was given stands, whatever became of the turn after it; one of a check nobody wants any more does not.
+    return given === undefined || code === CHECK_SESSION.code.cancelled ? failed(code) : given
   }
-}
-/** Ends the Session; a tool that never returns must not hold the watch, so only `closeMs` is waited for. */
-async function close(handle, closeMs) {
-  handle.agent.cancel(CHECK_SESSION.cancel)
-  const late = Promise.withResolvers()
-  const timer = setTimeout(late.resolve, closeMs)
-  await Promise.race([Promise.resolve(handle.dispose()).catch(() => {}), late.promise])
-  clearTimeout(timer)
 }

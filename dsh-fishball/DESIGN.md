@@ -1429,3 +1429,47 @@ A permission DSH itself asks the owner for as a question, such as computer use o
 **Indirect paths.** The board cannot tell an engineering order from a business constraint in free text, so goals, criteria, `taskboard_append`, procedures and steps stay writable by the manager and the rule is carried by the tool descriptions, both guides (`manager-rules.js`) and the personas. A detached worker is nobody's to direct: main's `session_message` and `session_redirect` to a session that last worked for a non-Default task are refused; main may read, stop or release it. Known limit: a Project session is told once of a request from a worker of a task without a session; it has no turn-end reminder like main's.
 
 **Owner answers recorded with it:** existing Project sessions are not migrated; after main's Clear they stay under the old main; a Project session keeps the read-only `fishball-project` preset and its own tool root; Default is the board's display root only, never a data parent.
+
+## 43. Installing plugins from the chat (2026-12-25)
+
+**What the owner asked for.** A device can run Fishball and nothing else. There the owner has no other agent to install a plugin with, so Fishball does it: "installing is needed, writing plugins is not"; a plugin the owner made themselves must install from its folder; and "the owner must not have to install anything extra to use every function". DSH already installs, checks and applies plugins while it runs (`ctx.pluginManager`). Fishball adds what is missing around it: choosing, asking, and folders. Nothing in DSH is changed.
+
+**Two tools, main only** (`src/plugins/tools.js`). `plugin_install` takes exactly one of `package` (an npm name, with a version only if the owner named one), `folder` (an absolute path on Fishball's device) and `looking_for` (what the plugin should do). `plugin_remove` takes a package name. Both return at once. Neither installs anything: they put a card in Waiting for you, and only the owner's click installs, also with high-risk approval switched off. Project and task sessions do not have them.
+
+**Who decides what.**
+
+| step | who |
+| --- | --- |
+| Which package fits "a plugin that …" | a hidden Session of its own (`src/plugins/find-session.js`) |
+| Whether it is a DSH plugin, its exact version, whether DSH already has it | code, from DSH's own `inspect` |
+| Whether to install, whether its install scripts may run, whether to remove | the owner, on a card |
+| Installing and removing | code, through DSH's `installBundle` and `removeBundle`, with the name and version the card showed (`expected`, `saveExact`) |
+
+A model never runs an install, and what a README says can at worst make the search propose the wrong name, which the card then shows.
+
+**The search Session.** Preset `fishball-plugin-finder`, an allowlisted tool root (`FINDER_ALLOWED`: search npm, read one package, list what is installed, hand in one name), read-only sandbox, no permission requests, ten minutes at most, no sidebar entry, closed afterwards. It is made the same way as a watch's check (`src/manager/one-shot-session.js`, shared by both). It searches the registry DSH installs from, then DSH's fallback registries, and only packages with the keyword `dsh-plugin`. When the package's name is known there is no Session.
+
+**One request at a time**, kept in the `fishball_core_plugins` domain so a restart loses neither the card nor the outcome (`src/plugins/installs.js`):
+
+| state | event | next |
+| --- | --- | --- |
+| none | `looking_for` | `finding` |
+| none | `package`, `folder` or `plugin_remove`, checked | `asked` |
+| `finding` | the search names a package that passes the check | `asked` |
+| `finding` | nothing found, no result, refused, or a restart | none; main is told |
+| `asked` | a new request | `asked` with the new card; the old card is gone, and the tool's answer names it when it was for another plugin |
+| `asked` | yes | `working`; what the owner wrote beside it goes to main with the outcome |
+| `asked` | no | none; main is told with the owner's words |
+| `working` | done or failed | none; main is told, with the installer's own reason |
+| `working` | pnpm stopped at packages whose scripts were not allowed | `asked`, a second card that names those of this run (DSH's `pendingBuilds` also holds ones the owner declined for another plugin) |
+| `working` | a restart | none; DSH's own list says whether it is installed, and main is told that; nothing is run again |
+| `working`, an install | core restarts alone, DSH goes on installing | `working` until DSH says how it ended (`waitForInstall`), then as above |
+| `finding`, `working` | a new request | refused as busy |
+
+Text from outside in these messages (an installer's output, the search's reason) is quoted on one line and named as information. A core that is going away changes and tells nothing more: the next start does. Main hears each outcome once as an own message (`WAKE_ORIGIN.pluginInstall`), which wakes it, and tells the owner in one line.
+
+**A folder is packed, not linked.** DSH installs a folder as a link, and pnpm installs nothing for a link, so the plugin's dependencies would be the owner's to install. `src/plugins/pack.js` packs the folder with the same pnpm when main asks (its own scripts and pnpmfile do not run), and DSH installs the packed file with its dependencies. The owner agrees to that copy; later changes in the folder need a new request, which replaces the installed version, also under the same version number. The packed file stays in `<home>/fishball/plugins/` while it is installed, because pnpm reads it again at every later install; the rest are removed.
+
+**Never touched from here:** Fishball's own packages (`PLUGINS.own`) and whatever DSH says is not removable. DSH alone would let a standalone Fishball uninstall itself. Updating a plugin from npm, Git addresses and package files stay on DSH's Plugins page.
+
+**What the program that starts Fishball has to bring.** DSH and Fishball both use the launcher's `packageManager` when `profileContext` has one, and `pnpm` from PATH otherwise. With neither, main is told that this device has no pnpm, also when the launcher's wrapper answers with exit code 127. pnpm 11 is needed for the card about install scripts: pnpm 10 skips such scripts without saying so, and the plugin may then not run. Packages that must be compiled on the device are not supported.

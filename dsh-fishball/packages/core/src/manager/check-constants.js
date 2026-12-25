@@ -11,7 +11,6 @@ export const CHECK_SESSION = Object.freeze({
   /** Why a check failed, when DSH named no error code of its own. */
   code: Object.freeze({ timeout: 'check-timeout', noResult: 'check-no-result', cancelled: 'check-cancelled', failed: 'check-failed' }),
   cancel: Object.freeze({ kind: 'hook', reason: 'fishball-watch-check' }),
-  host: Object.freeze({ event: 'session/event', turnEnd: 'turn/end', completed: 'completed' }),
   tool: 'watch_result',
   /**
    * The owner's list of connected MCP tools a check may use, by exact public name (`mcp__<server>__<tool>`); none by default. Only

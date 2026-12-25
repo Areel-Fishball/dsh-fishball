@@ -58,6 +58,7 @@ function reportable(message, items) {
   return items.some((item) => {
     switch (item.origin) {
       case O.connector: return isWorkItem(item)
+      case O.pluginInstall: return true
       case O.schedule: return !item.legacy || isLegacyScheduleItem(item)
       case O.pendingRequest: return !item.legacy || isPendingRequestReplyNotice(message)
       case O.projectMessage: return false

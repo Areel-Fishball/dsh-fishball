@@ -59,6 +59,8 @@ const ORIGIN_RULES = Object.freeze({
     'card-answer': [undefined, 'context', 'always', 'on-deck-close', true, false],
     'deck-close': ['immediate', undefined, 'never', 'with-next', false, false],
     'project-message': ['immediate', undefined, 'never', 'with-next', true, false],
+    // DESIGN §43: the outcome of a plugin install or removal the owner asked main for.
+    'plugin-install': ['immediate', undefined, 'waking', 'with-next', true, false],
   }),
   producers: Object.freeze({
     'fishball-taskboard': 'board', 'fishball-heartbeat': 'heartbeat', 'fishball-core-pending-requests': 'pending-request',

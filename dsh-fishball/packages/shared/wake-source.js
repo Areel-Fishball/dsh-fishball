@@ -40,6 +40,7 @@ export const WAKE_ORIGIN = Object.freeze({
   cardAnswer: 'card-answer',
   deckClose: 'deck-close',
   projectMessage: 'project-message',
+  pluginInstall: 'plugin-install',
 })
 
 const O = WAKE_ORIGIN
@@ -77,6 +78,8 @@ export const WAKE_ORIGIN_RULE = Object.freeze({
   // work/reportable owner input: it must not authorize an owner-facing reply or be counted as
   // the owner's words. Only core's own Project-message port submits it (not extension-reachable).
   [O.projectMessage]: rule({ wake: K.immediate }),
+  // The outcome of a plugin install or removal the owner asked main for (core's src/plugins/): they are waiting to hear it.
+  [O.pluginInstall]: rule({ wake: K.immediate, work: WORK.waking }),
 })
 
 /**
