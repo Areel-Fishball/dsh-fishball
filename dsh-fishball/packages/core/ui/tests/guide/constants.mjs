@@ -8,6 +8,13 @@ export const STEP = Object.freeze({ slot: 'settings.onboarding', id: 'fishball-g
 export const SETTING = Object.freeze({ form: 'fishball-core', done: 'guideDone' })
 export const HOOK = Object.freeze({ phase: 'data-fishball-guide-phase', skip: 'data-fishball-guide-skip', next: 'data-fishball-guide-next', say: 'data-fishball-guide-say', prompt: 'data-fishball-guide-prompt', model: 'data-fishball-guide-model', join: 'data-fishball-guide-join', field: 'data-fishball-guide-field', says: 'data-fishball-guide-says',
   target: 'data-fishball-guide-target', state: 'data-fishball-guide-state' })
+/** The guide's state on `<html>`, for the desktop app. */
+export const STATE = Object.freeze({ mark: 'data-fishball-guide', cover: 'cover', open: 'open' })
+/** The desktop app's page over this one: how the address says so, and the event that says that it goes, with its fish's place or none. */
+export const COVER = Object.freeze({ hash: '#cover=1', event: 'fishball:uncover', place: Object.freeze({ x: 311, y: 222, size: 96 }) })
+export const WINDOW = Object.freeze({ width: 1200, height: 800 })
+/** Without the event: frames drawn for less than `leastMs` don't uncover the guide yet, for `mostMs` they do. `gapMs` between two frames is no drawing. */
+export const FRAME = Object.freeze({ everyMs: 16, leastMs: 3500, mostMs: 6000, gapMs: 5000, rates: Object.freeze([8, 33]) })
 /** The composer's dock, where the guide learns the composer's actions of each session. */
 export const DOCK = 'conversation.input.dock'
 export const LANGS = Object.freeze(['zh', 'en'])

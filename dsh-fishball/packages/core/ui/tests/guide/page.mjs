@@ -3,24 +3,32 @@
  * motion replaced (./still-fish.js). `guidePage(t, {saved})`: `saved` is core's settings as stored, undefined while they are not read.
  * `catalog` is what DSH's model catalog answers, or a function of each read (which may throw); `virtual` runs the page on node:test's mocked
  * timers, where `pass(ms)` lets time go by.
+ * `hash` is the fragment of the address the page is loaded with; `hash()` and `state()` are the address's fragment and the guide's state on `<html>` now.
+ * The window's events reach the page's listeners: `tells(event)` sends one from outside, and what a listener throws is in `failures`.
+ * The page draws a frame only when told to: `frames(ms, everyMs)` lets time go by with frames (a virtual page), `pass(ms)` without. `asked` counts the frames asked for.
+ * `appeared` holds the places where the fish was put at once.
  * `open(props)` renders the step with the props DSH gives it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
 import path from 'node:path'
 import { until } from 'fishball-test-helpers/wait'
 import { PAGE_STREAM } from '../support/page-stream.mjs'
 import { uiPage } from '../support/ui-page.mjs'
-import { DOCK, GROUPS, HOOK, MODEL, SETTING, STEP, TIME, catalogOf } from './constants.mjs'
+import { DOCK, FRAME, GROUPS, HOOK, MODEL, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
 
 const POLL_MS = 20
 export const MAIN = 'fbtest-main-session'
 const listed = (world, value) => { world.serve(SETTING.form, value) }
 
-export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', virtual = false } = {}) {
+export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', hash = '', virtual = false } = {}) {
   if (virtual) t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  const loadedAt = Date.now()
   const models = { catalog: async () => (typeof catalog === 'function' ? catalog() : catalog) }
   const sent = []
+  const failures = []
+  const appeared = []
+  const frames = { asked: 0, due: new Map() }
   const ui = await uiPage(t, {
-    lang, hostRefs: true, chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-fish.js') },
+    lang, hash, hostRefs: true, chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-fish.js') },
     services: { 'remote.models': models, 'remote.pluginManager': {} },
     prepareWorld(world) {
       const { remote } = world.services
@@ -30,14 +38,39 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
       world.serve(MODEL.form, model)
       if (saved !== undefined) listed(world, saved)
       world.onSandbox = (page) => {
-        page.CustomEvent = CustomEvent
-        page.dispatchEvent = (event) => { sent.push(event.type); return true }
+        Object.assign(page, { CustomEvent, Event, innerWidth: WINDOW.width, innerHeight: WINDOW.height, performance: { now: () => Date.now() - loadedAt }, fbtestAppeared: (at) => appeared.push(at) })
+        page.history = { state: null, replaceState(state, _title, url) { page.history.state = state; if (url !== undefined) page.location.href = new URL(String(url), page.location).href } }
+        page.requestAnimationFrame = (draw) => { frames.asked += 1; frames.due.set(frames.asked, draw); return frames.asked }
+        page.cancelAnimationFrame = (id) => { frames.due.delete(id) }
+        const { addEventListener: listen, removeEventListener: forget } = page
+        const once = new WeakSet()
+        page.addEventListener = (type, listener, options) => { if (options?.once) once.add(listener); listen(type, listener) }
+        page.dispatchEvent = (event) => {
+          sent.push(event.type)
+          for (const listener of [...(world.page.listeners.get(event.type) ?? [])]) {
+            if (once.has(listener)) forget(event.type, listener)
+            // As in a browser, what a listener throws does not reach the sender.
+            try { listener(event) } catch (error) { failures.push(error) }
+          }
+          return true
+        }
       }
     },
   })
   const one = (hook, value) => ui.byHook(hook, value)[0]
+  const drawFrame = () => {
+    for (const id of [...frames.due.keys()]) { const draw = frames.due.get(id); frames.due.delete(id); draw?.(ui.world.page.window.performance.now()) }
+  }
   const guide = Object.assign(ui, {
-    completed: 0, sent, one,
+    completed: 0, sent, failures, appeared, one,
+    asked: () => frames.asked,
+    hash: () => ui.world.location.hash,
+    state: () => ui.world.html.getAttribute(STATE.mark),
+    async tells(event) { ui.world.page.window.dispatchEvent(event); await ui.settle() },
+    async frames(ms, everyMs = FRAME.everyMs) {
+      await ui.settle()
+      for (let gone = 0; gone < ms; gone += everyMs) { t.mock.timers.tick(everyMs); drawFrame(); await ui.settle() }
+    },
     entries: () => ui.world.entries(STEP.slot).filter(({ options }) => options.id === STEP.id),
     async open(props = {}) {
       await ui.mount(STEP.slot, STEP.slot, { explicit: false, complete: () => { guide.completed += 1 }, renderFactorySlot: () => null, ...props }, () => guide.entries()[0])

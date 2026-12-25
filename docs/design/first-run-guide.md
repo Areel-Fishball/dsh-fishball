@@ -28,4 +28,5 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 
 The app's own page, which shows the first download, lies over the window until the guide is ready. It loads Fishball with `#cover=1` in the address.
 The guide then waits and says so with `data-fishball-guide="cover"` on `<html>`. The app tells it where its own fish stands with the window event
-`fishball:uncover` (`{x, y, size}`), and takes its page away once the guide has drawn the fish in the same place (`open`).
+`fishball:uncover` (`{x, y, size}`), and takes its page away once the guide has drawn the fish in the same place. The app sends the event also when no guide waits, so that one that is opened
+later does not. Should an app say nothing, the guide starts by itself after five seconds of drawn frames: a page that is covered draws none.

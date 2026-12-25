@@ -29,8 +29,12 @@ window.__ModuleLoader__.load({
       mark: 'data-fishball-guide',
       openMs: 900, takenMs: 250, chipStayMs: 620, fadeMs: 300, sessionMs: 3000, checkMs: 100,
     })
-    /** The desktop app's cover: a member of the address's fragment says that it is there, an event says that it goes. */
-    const COVER = Object.freeze({ member: 'cover=1', separator: '&', event: 'fishball:uncover' })
+    /**
+     * The desktop app's cover: a member of the address's fragment says that it is there, an event says that it goes and where its fish was.
+     * An app that says nothing: Chromium draws no frames of a covered page, so after `goneMs` of them the cover is taken as gone. That is
+     * longer than the app may take to answer with its fish's place (3 s), and a pause longer than `gapMs` was no drawing.
+     */
+    const COVER = Object.freeze({ member: 'cover=1', separator: '&', event: 'fishball:uncover', goneMs: 5000, gapMs: 100 })
     const PHASE = Object.freeze({ cover: 'cover', open: 'open', left: 'left' })
 
     /** Whether the desktop app's page lies over this one. Read once and taken out of the address, so a reload has no cover. */
@@ -41,6 +45,32 @@ window.__ModuleLoader__.load({
       url.hash = members.filter((member) => member !== COVER.member).join(COVER.separator)
       window.history.replaceState(window.history.state, '', url)
       return true
+    })()
+    /** Follows the cover from the start, whether or not a guide is open: `on()`, and `wait(then)` calls `then(place)` once it goes; `place` may be missing. */
+    const cover = (() => {
+      let on = covered
+      let waiting
+      const gone = (place) => {
+        if (!on) return
+        on = false
+        window.removeEventListener(COVER.event, told)
+        waiting?.(place)
+      }
+      const told = ({ detail }) => gone(detail ?? undefined)
+      if (on) {
+        window.addEventListener(COVER.event, told)
+        let drawn = 0
+        let last
+        const frame = (now) => {
+          if (!on) return
+          if (last !== undefined && now - last < COVER.gapMs) drawn += now - last
+          last = now
+          if (drawn > COVER.goneMs) gone()
+          else requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      }
+      return Object.freeze({ on: () => on, wait(then) { waiting = then; return () => { waiting = undefined } } })
     })()
 
     const loadKit = async (base) => (await Promise.all(GUIDE.parts.map((chunk) => require.async(chunk)))).reduce((kit, module) => Object.freeze({ ...kit, ...module.part(kit) }), base)
@@ -53,7 +83,6 @@ window.__ModuleLoader__.load({
       const asks = kit.topicStream({ topic: kit.topic.asks, valid: (frame) => frame !== null && typeof frame === 'object' })
       /** The composer's actions of each session on the page: the first message goes through DSH's own input. */
       const inputs = new Map()
-      let underCover = covered
 
       const models = kit.createModels(ctx)
 
@@ -122,15 +151,18 @@ window.__ModuleLoader__.load({
           const root = document.documentElement
           const open = () => { setPhase(PHASE.open); root.setAttribute(GUIDE.mark, PHASE.open); fish.toStep(now.current.step) }
           const start = (at, ms) => { fish.face('smile', GUIDE.openMs * 2); fish.appear(at); fish.wait(ms, open) }
-          // The app's page has already smiled for a while.
-          const uncover = (event) => { underCover = false; start(event.detail, GUIDE.takenMs) }
+          const begin = (place) => {
+            // The app's page has already smiled for a while.
+            if (place !== undefined) return start(place, GUIDE.takenMs)
+            start({ x: window.innerWidth / 2, y: window.innerHeight / 2, size: kit.FISH_PX }, GUIDE.openMs)
+            fish.pop()
+          }
           root.setAttribute(GUIDE.mark, PHASE.cover)
-          if (underCover) window.addEventListener(COVER.event, uncover, { once: true })
-          else { start({ x: window.innerWidth / 2, y: window.innerHeight / 2, size: kit.FISH_PX }, GUIDE.openMs); fish.pop() }
+          const leaveCover = cover.on() ? cover.wait(begin) : begin()
           const moved = () => { if (now.current.phase === PHASE.open && stay.current === undefined) fish.toStep(now.current.step) }
           window.addEventListener('resize', moved)
           return () => {
-            window.removeEventListener(COVER.event, uncover)
+            leaveCover?.()
             window.removeEventListener('resize', moved)
             root.removeAttribute(GUIDE.mark)
             guide.agents.stop()
