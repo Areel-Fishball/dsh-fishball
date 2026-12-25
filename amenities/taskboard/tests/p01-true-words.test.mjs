@@ -13,10 +13,10 @@ test('WORDS-EP-01 the report tool takes a plan and progress, says a final chat t
   for (const pattern of [/your plan, how far the work is/, /final chat text does not reach your manager/, /replaces your card's previous latest report/]) assert.match(description, pattern)
   assert.doesNotMatch(description, /progress[^.]*never reports/)
 })
-test('WORDS-EP-02 a Project session, which has no schedule tool, says that the main chat sets a reminder at a set time; main has the tool and is told no such thing', async (t) => {
+test('WORDS-EP-02 a Project session, which has no schedule tool, makes a reminder at a set time a blocked task with a time hook; main has the tool and is told no such thing', async (t) => {
   const w = await world(t)
   const project = await w.infoOf(P.own)
-  assert.match(guideText(project), /a reminder or a routine at a set time, say that the main chat sets it/)
+  assert.match(guideText(project), /a reminder or a routine at a set time, add a task with status blocked and a time hook/)
   assert.deepEqual([...project.tools.keys()].filter((name) => name.startsWith('own_schedule')), [])
-  assert.doesNotMatch(guideText(await w.infoOf(P.default)), /say that the main chat sets it/)
+  assert.doesNotMatch(guideText(await w.infoOf(P.default)), /a reminder or a routine at a set time, add a task/)
 })
