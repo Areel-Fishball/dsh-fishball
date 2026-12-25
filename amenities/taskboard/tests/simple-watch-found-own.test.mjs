@@ -283,11 +283,55 @@ for (const [what, row] of Object.entries(BACK)) {
       assert.deepEqual(await told(w, id), QUIET)
     })
   }
-  test('SW-FND-13 ' + what + ', and its session sets its watch before it read the words: they still reach it, once', async (t) => {
+  test('SW-FND-13 ' + what + ', and its session sets its watch before it read the words: that is no answer, it is told and reminded as if it had not', async (t) => {
     const { w, id } = await sentBack(t, row)
     await SET[OWN](w, id)
     await w.look()
     assertWaits(w, id, WORDS)
-    assert.deepEqual(await told(w, id), { atOnce: 1, reminders: 1, reported: 0 })
+    assert.deepEqual(await told(w, id), WOKEN)
+  })
+  test('SW-FND-13 ' + what + ' while its session is in a turn, and in that turn the session sets its watch: the words are told next, and followed up', async (t) => {
+    const { w, x, id } = await arrange(t, row, OWN)
+    for (let i = 0; i < 2; i += 1) await turn(w, id)
+    await turn(w, id, async () => { await row.back(w, x); await SET[OWN](w, id) })
+    await w.look()
+    assertWaits(w, id, WORDS)
+    assert.deepEqual(await told(w, id), WOKEN)
+  })
+  test('SW-FND-13 ' + what + ', and its session sets its watch before and again after it read the words: it only waits for its watch from then on', async (t) => {
+    const { w, id } = await sentBack(t, row)
+    await SET[OWN](w, id)
+    assert.equal((await turn(w, id, () => SET[OWN](w, id))).length, 1)
+    assert.deepEqual(await told(w, id), QUIET)
   })
 }
+
+// ------------------------------------------------------------------------------------------------------- a find in the session's own turn
+
+/** What the task's model reads of `tool`'s answer: the tool's own text for its value. */
+const answers = async (w, id, tool, args) => {
+  const value = accepted(await w.own(id, tool, { taskId: id, ...args }), tool)
+  return (await w.taskInfoOf(id)).tools.get(tool).output.render(args, value).map(({ text }) => text).join('\n')
+}
+const times = (text) => text.split(LAMP).length - 1
+const WRITES = Object.freeze({
+  'keeps its watch as it is': [TOOL.own, { watch: {} }], 'sets its watch anew': [TOOL.own, { watch: { prompt: 'fbtest look at the other shop', everyMinutes: 20 } }], 'ends its watch': [TOOL.own, { watch: null }],
+  'blocks the task': ['taskboard_block_own', { block: { reason: 'fbtest wait', hook: { kind: 'time', at: Date.parse('2027-06-01T00:00:00Z') } } }], 'hands in its review': ['taskboard_submit_own', { review: REVIEW }],
+  'asks its manager': ['taskboard_ask_project', { question: 'fbtest which one?' }], 'gives the task up': ['taskboard_give_up_own', { reason: 'fbtest cannot', progress: 'fbtest half' }],
+})
+for (const [how, [tool, args]] of Object.entries(WRITES)) {
+  test('SW-FND-14 its watch finds something while its session is in a turn, and in that turn the session ' + how + ': the answer it reads tells the find, once', async (t) => {
+    const { w, id } = await arrange(t, {}, OWN)
+    await turn(w, id)
+    let read
+    await turn(w, id, async () => { await finds(w, id); read = await answers(w, id, tool, args) })
+    assert.equal(times(read), 1, read)
+    assert.equal(toManager(w, id), 1)
+  })
+}
+test('SW-FND-15 an old find is not told with every write: not once the watch runs again', async (t) => {
+  const { w, id } = await arrange(t, {}, OWN)
+  await finds(w, id)
+  await turn(w, id, async () => { assert.equal(times(await answers(w, id, TOOL.own, { watch: {} })), 1, 'the watch that had found it is set again') })
+  for (const [tool, args] of [[TOOL.own, { watch: {} }], ['taskboard_report_own', { text: 'fbtest half way' }], ['taskboard_append_own', { text: 'fbtest also this' }], WRITES['blocks the task']]) assert.equal(times(await answers(w, id, tool, args)), 0, tool)
+})

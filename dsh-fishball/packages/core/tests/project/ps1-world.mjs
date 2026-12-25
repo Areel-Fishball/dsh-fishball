@@ -142,8 +142,9 @@ async function ps1WorldOf(raw, taskSessions) {
       return out.value.task
     },
     async fileReview(projectId, taskId, review = PS1.review) {
-      const task = await world.updateTask(projectId, taskId, { status: 'awaiting_review', review })
-      assert.equal(typeof task.review?.id, 'string', 'precondition: review id exists')
+      await world.updateTask(projectId, taskId, { status: 'awaiting_review', review })
+      const task = await taskOf(taskId)
+      assert.equal(typeof task?.review?.id, 'string', 'precondition: review id exists')
       return task.review.id
     },
     async addFeedbackTask(projectId, title) {

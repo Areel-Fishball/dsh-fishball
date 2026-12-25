@@ -9,6 +9,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { TOOL } from './constants/host.js'
 import { LIMITS } from './constants/persistence.js'
 import { PROJECT } from './constants/projects.js'
+import { WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { isRecord, refusal, refusalValue } from './input.js'
 import { PROJECT_MESSAGE_TOOL, RECLAIM_TEXT } from './project-tools.js'
@@ -38,7 +39,7 @@ const FIELD = (description) => ({ type: 'json', description })
 /** `{field: description}` → the parameters of a board tool, each field a free JSON node. */
 export const fieldsOf = (descriptions) => Object.fromEntries(Object.entries(descriptions).map(([name, description]) => [name, FIELD(description)]))
 const JSON_OUTPUT = Object.freeze({ type: 'json' })
-const render = (_args, value) => [{ type: 'text', text: JSON.stringify(value) }]
+const rendered = (value) => [{ type: 'text', text: JSON.stringify(value) }]
 
 /** Some models JSON-encode every value (2026-11-29): a string is decoded only into the kind its field takes. */
 const isBoolean = (value) => typeof value === 'boolean'
@@ -61,15 +62,62 @@ function decodedArgs(args) {
 }
 
 /**
+ * What the model reads of a write's answer: of the card only what the next call may need. Its texts stay out, since each
+ * answer stays in the conversation; a read by the task's id has them. What a stopped watch found stays in: a write such as a
+ * block or a review ends the reminder that would have told it. The tool's value itself stays whole.
+ */
+const written = (value) => {
+  if (!isRecord(value) || !isRecord(value.task)) return value
+  const { id, title, status, version, allowed, leadFailure, watch, procedure } = value.task
+  return {
+    ...value, ...(isRecord(value.addition) ? { addition: { id: value.addition.id } } : {}),
+    task: {
+      id, title, status, version, allowed, ...(leadFailure ? { leadFailure } : {}),
+      ...(watch ? { watch: { state: watch.state, everyMinutes: watch.everyMinutes, nextCheckAt: watch.nextCheckAt, hold: watch.hold, ...(watch.state === WATCH_STATE.fired && watch.found ? { found: watch.found } : {}) } } : {}),
+      ...(procedure ? {
+        procedure: {
+          stage: procedure.stage, complete: procedure.complete,
+          steps: (procedure.stages[procedure.stage]?.steps ?? []).map((step) => ({ id: step.id, name: step.name, status: step.status, ...(step.review === true ? { review: true } : {}) })),
+        },
+      } : {}),
+    },
+  }
+}
+
+/** The arguments a tool cannot do without in any use of it. */
+const REQUIRED = Object.freeze({
+  [TOOL.add]: ['tasks'], [TOOL.update]: ['id'], [TOOL.append]: ['id', 'text'], [TOOL.attach]: ['taskId', 'sessionId'], [TOOL.detach]: ['taskId', 'bindingId'],
+  [TOOL.task]: ['action', 'taskId'], [TOOL.watch]: ['action', 'id'], [TOOL.procedure]: ['action'], [TOOL.step]: ['taskId', 'action'],
+  [TOOL.project]: ['action'], [PROJECT_MESSAGE_TOOL.name]: ['project', 'text'], [TOOL.projectExchange]: ['action', 'text'],
+  [TOOL.blockOwn]: ['block'], [TOOL.submitOwn]: ['review'], [TOOL.appendOwn]: ['text'], [TOOL.reportOwn]: ['text'], [TOOL.askProject]: ['question'], [TOOL.giveUpOwn]: ['reason', 'progress'],
+})
+/** Fields that are no plain text; `undefined`: more than one kind (null included), so none is shown. */
+const LIST = (type) => Object.freeze({ type: 'array', items: Object.freeze({ type }) })
+const RECORD = Object.freeze({ type: 'object' })
+const SHOWN = Object.freeze({
+  tasks: LIST('object'), stages: LIST('object'), taskIds: LIST('string'), block: RECORD, review: RECORD, ownerQuestion: RECORD, hook: RECORD,
+  expectedVersion: Object.freeze({ type: 'integer' }), delete: Object.freeze({ type: 'boolean' }), watch: undefined, procedure: undefined, svg: undefined,
+})
+/** The parameters as the model reads them. The tool's own check stays as it was: the board answers what is missing and still reads a list sent as text. */
+const shown = (name, parameters) => ({
+  ...parameters,
+  properties: Object.fromEntries(Object.entries(parameters.properties).map(([field, schema]) => [field, { ...(Object.hasOwn(SHOWN, field) ? SHOWN[field] : { type: 'string' }), ...schema }])),
+  required: [...new Set([...(parameters.required ?? []), ...(REQUIRED[name] ?? [])])],
+})
+
+/**
  * One board tool: `execute` gets the decoded arguments, and any refusal it throws is answered as the returned value.
  * `presentationMeta(args, value)`: fields for the owner's page alone, kept beside the result.
  */
-export const boardTool = (name, description, parameters, execute, presentationMeta) => defineTool({
-  name, description, parameters, output: { schema: JSON_OUTPUT, render, ...(presentationMeta === undefined ? {} : { presentationMeta }) },
-  execute: async (args, exec) => {
-    try { return await execute(decodedArgs(args ?? {}), exec) } catch (error) { return refusalValue(error) }
-  },
-})
+export function boardTool(name, description, parameters, execute, presentationMeta) {
+  const tool = defineTool({
+    name, description, parameters, output: { schema: JSON_OUTPUT, render: (_args, value) => rendered(name === TOOL.readOwn ? value : written(value)), ...(presentationMeta === undefined ? {} : { presentationMeta }) },
+    execute: async (args, exec) => {
+      try { return await execute(decodedArgs(args ?? {}), exec) } catch (error) { return refusalValue(error) }
+    },
+  })
+  return { ...tool, parameters: shown(name, tool.parameters) }
+}
 
 /**
  * A read without taskIds as an index (the owner, 2026-12-25): DSH cuts the middle out of a long tool result, so whole cards

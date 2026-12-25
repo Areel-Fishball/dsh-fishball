@@ -209,7 +209,7 @@ export function withOwnWatchSet(doc, taskId, stateOf) {
   const sessions = workersOf(doc, task, stateOf)
   return { ...doc, wakes: taskUnits(task).reduce((wakes, unit) => {
     const wake = wakes[unit.id] ?? {}
-    return { ...wakes, [unit.id]: { ...wake, ownWatch: ownWatchSet(task, unit, unitSessions(task, unit, sessions), wake) } }
+    return { ...wakes, [unit.id]: { ...wake, ownWatch: ownWatchSet(task, unit, unitSessions(task, unit, sessions), wake, [wake.pendingKey, doc.wakes[task.id]?.pendingKey]) } }
   }, doc.wakes) }
 }
 /**
@@ -340,6 +340,7 @@ function derive(doc, { stateOf, held, newId, restart, taskRecovery, warn, now, l
         delete wake.latest
         delete wake.admission
         delete wake.owner
+        delete wake.words
         delete wake.streak
         delete wake.run
         delete wake.stall

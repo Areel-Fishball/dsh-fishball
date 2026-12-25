@@ -210,7 +210,7 @@ test('SW-OUT-08 a task whose own session set the watch is not reminded and never
   assert.deepEqual(seen, [[0, 0], [3, 1], [3, 1]])
   assert.deepEqual([await wakeState(w, T1.own, P.own), w.doc().wakes[T1.own]?.stall], ['waiting', undefined])
 })
-test('SW-OUT-09 a manager\'s change of the watch the session set keeps it the session\'s; the owner\'s words not read yet still reach that session', async (t) => {
+test('SW-OUT-09 a manager\'s change of the watch the session set keeps it the session\'s; the owner\'s words not read yet still reach that session, and are followed up', async (t) => {
   const w = await watchWorld(t)
   accepted(await w.change(T1.own, { status: S.done }))
   accepted(await w.ownerPost(ROUTE.reopen, { taskId: T1.own, expectedVersion: w.task(T1.own).version, instruction: 'fbtest go on like this' }))
@@ -218,7 +218,7 @@ test('SW-OUT-09 a manager\'s change of the watch the session set keeps it the se
   accepted(await w.change(T1.own, { watch: { everyMinutes: 99 } }))
   const got = await w.taskTurn(T1.own)
   assert.equal(got.filter((record) => record.wake && record.text.includes('fbtest go on like this')).length, 1, json(w.laneOf(T1.own).map(({ key }) => key)))
-  assert.equal(await reminders(w, T1.own, 4), 0)
+  assert.equal(await reminders(w, T1.own, 4), 2)
 })
 for (const [how, stop, quote] of [
   ['found something', (w, id) => w.round(id, found(LAMP)), LAMP], ['was paused', async (w, id) => accepted(await w.steer('pause', id))], ['was ended', async (w, id) => accepted(await w.own(id, TOOL.own, { taskId: id, watch: null }))],
