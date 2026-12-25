@@ -127,6 +127,8 @@ released, and update the links to this file.
 - **Fishball can install plugins for you from the chat.** Name an npm package, give the folder of a plugin you made, or say what
   you need and it looks for one. Nothing is installed before you agree on a card. It can uninstall them the same way. This also
   works where Fishball runs on its own.
+- **Fishball no longer checks installed plugins before it starts.** Plugins with many files, and plugin folders that lead
+  outside Fishball, start as in DSH.
 - **You can install, update and uninstall plugins on Fishball's own Plugins page.** In a Fishball that runs inside your DSH
   this failed in 1.3.1. It now uses your DSH's package manager and its registry and proxy settings, and a change applies at
   once. Installing from your DSH's Plugins page still works. Fishball itself is updated, uninstalled and switched off
