@@ -19,6 +19,7 @@ export const BLOCK = Object.freeze({
   fields: Object.freeze(['reason', 'hook']),
   /** Where a task's own block (B03) names its hook in a refusal. */
   ownHookField: 'block.hook',
+  hint: Object.freeze({ dropped: 'That task was dropped, so it is never done. Wait for another task, or ask for it to be reopened first.' }),
   /** The fields of the hooks the board resolves by itself; a userFeedback hook's are its way's (projectedFeedback, linkedFeedback). */
   hookFields: Object.freeze({ [HOOK.time]: ['kind', 'at'], [HOOK.dependency]: ['kind', 'taskId'] }),
 })
@@ -145,6 +146,8 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
     const dependency = tasks.get(hook.taskId)
     // Already met: a done task, or a watching task whose watch fired and was not re-armed.
     if (!dependency || dependencyMet(dependency)) invalid(field + '.hook.taskId')
+    // Never met: a dropped task, whose block nobody would hear of again.
+    if (dependency.status === STATUS.dropped) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: BLOCK.hint.dropped })
     if (isScheduledWatch(dependency)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROMPT_WATCH.hint.inactive })
     if (retiredWatch(dependency)) throw refusal(CODE.scriptWatchRetired, field + '.hook.taskId', undefined, { hint: SCRIPT_WATCH.hint })
     // `task` is the blocked unit's task: a step waiting on its own task, or on a task that waits on it, never ends.
