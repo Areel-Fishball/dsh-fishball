@@ -12,7 +12,7 @@
  */
 import path from 'node:path'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
-import { OAUTH, REDIRECT } from 'fishball-test-helpers/fake-connector'
+import { OAUTH, OTHER_ORIGIN, REDIRECT } from 'fishball-test-helpers/fake-connector'
 import { CONNECT, HOSTED_IMPORT, LINK, LINK_BACKOFF, MCP } from 'fishball-core/contracts'
 import { IDENTITY, RELAYED } from '../identity/constants.mjs'
 import { WAITS } from '../link/constants.mjs'
@@ -59,8 +59,8 @@ export const FIXTURE = Object.freeze({
     notHttps: 'http://agent.example/fishball-core.json',
     rootSlash: 'https://agent.example/',
   }),
-  /** The two loopback names one fake answers under: two different origins (R9). */
-  host: Object.freeze({ first: K1.HOSTS.loopbackNames[0], other: K1.HOSTS.loopbackNames[1] }),
+  /** The two origins one fake answers under (R9): its port, and a second port of its own. */
+  host: Object.freeze({ first: K1.HOSTS.loopbackNames[1], other: OTHER_ORIGIN }),
   /** A path the not-a-connector rows put in the metadata instead of the connector's own. */
   wrong: Object.freeze({ resourcePath: '/api/other/mcp', issuerPath: '/api/other/oauth', scope: 'read', otherOrigin: 'http://localhost:1' }),
   /** R14: a refresh far beyond any plausible chain cap (about ten years). */
@@ -113,7 +113,7 @@ export const ENDPOINT = Object.freeze({
     ['on another port of the same host', (origin) => { const u = new URL(origin); u.port = String(Number(u.port) + 1); return u.origin + MCP.paths.token }],
     ['on another path of the target origin', (origin) => origin + '/api/other/oauth/token'],
     ['on the https twin of the target origin', (origin) => origin.replace(/^http:/, 'https:') + MCP.paths.token],
-    ['on the other loopback name of the same listener', (origin) => origin.replace('//' + K1.HOSTS.loopbackNames[0], '//' + K1.HOSTS.loopbackNames[1]) + MCP.paths.token],
+    ['on the other loopback name of the same listener', (origin) => origin.replace('//' + K1.HOSTS.loopbackNames[1], '//' + K1.HOSTS.loopbackNames[0]) + MCP.paths.token],
     ['with a trailing slash', (origin) => origin + MCP.paths.token + '/'],
   ]),
 })

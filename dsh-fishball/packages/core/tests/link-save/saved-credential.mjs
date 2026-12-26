@@ -21,7 +21,7 @@ import { PARENT_SOURCE, linkSaveWorld, untilTrue } from './subject.mjs'
 /** The pending binding record's payload, or undefined (DSH's public record read). */
 const pendingBinding = async (w) => (await w.ctx.credentials.readRecord(w.names().pendingOrigin))?.payload
 /** client_credentials requests that presented `secret` to the listener under `host`. */
-const presentedTo = (w, host, secret) => w.f.presented().filter((p) => p.host === `${host}:${w.f.port}` && p.secret === secret)
+const presentedTo = (w, host, secret) => w.f.presented().filter((p) => p.host === new URL(w.f.url(host)).host && p.secret === secret)
 
 /**
  * F01: a world whose target is origin A (`FIXTURE.host.other` on another fake that is down, so A
@@ -87,7 +87,7 @@ export function registerSavedCredentialCases() {
     const x = w.f.unknownToken()
     const from = w.f.presented().length
     await w.importToken(x)
-    assert.ok(await untilTrue(() => timesPresented(w, x, from) > 0), 'the new reference value was never tried')
+    assert.ok(await untilTrue(() => timesPresented(w, x) > 0), 'the new reference value was never tried')
     assert.ok(await untilTrue(() => presentedSince(w, from).at(-1) === a.secret && w.status()?.state === S.connected), `core did not go back to the saved credential: ${JSON.stringify(w.status())}`)
     assert.equal(w.holdsValue(await w.hosted(), a.secret), true)
     assert.equal(w.holdsValue(await w.hosted(), x), false, 'the refused value was saved')
@@ -109,10 +109,10 @@ export function registerSavedCredentialCases() {
 
   caseTest('REM-UC-04', 'E8 (R9 origin)', 'the target origin changes: a new first connection; the value saved for the old origin is never sent to the new one', async (t) => {
     const { w, a } = await hostedSaved(t)
-    w.retarget(mcpUrl(FIXTURE.host.other, w.f.port))
+    w.retarget(w.f.url(FIXTURE.host.other))
     await untilTrue(() => w.status()?.state !== S.connected)
     await sleep(HARNESS.quietMs)
-    const otherHost = `${FIXTURE.host.other}:${w.f.port}`
+    const otherHost = new URL(w.f.url(FIXTURE.host.other)).host
     assert.deepEqual(w.f.presented().filter((p) => p.host === otherHost && p.secret === a.secret).length, 0, 'the old origin\'s value went to the new origin')
     assert.notEqual(w.status()?.state, S.connected)
     assert.ok(await untilTrue(() => w.connectStatus()?.state !== C.authorized), `Connect is still authorized for an origin with no saved credential: ${JSON.stringify(w.connectStatus())}`)

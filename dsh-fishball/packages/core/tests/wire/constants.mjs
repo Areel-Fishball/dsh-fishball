@@ -5,6 +5,7 @@
  * the frozen contracts (../support/targets-oracle.mjs), never from the implementation.
  */
 import path from 'node:path'
+import { OTHER_ORIGIN } from 'fishball-test-helpers/fake-connector'
 import { FAKE } from 'fishball-test-helpers/fake-llm'
 
 export const C = Object.freeze({
@@ -78,7 +79,7 @@ export const C = Object.freeze({
 })
 
 /** Loopback names of one fake target (fishball-test-helpers/fake-connector HARNESS): two names, two origins (R9). */
-export const FAKE_HOST = Object.freeze({ first: '127.0.0.1', other: 'localhost' })
+export const FAKE_HOST = Object.freeze({ first: '127.0.0.1', other: OTHER_ORIGIN })
 
 /** The MULTI-1 system world's ops and fixtures (world.mjs worker; cases in multi.mjs). */
 export const MULTI = Object.freeze({
@@ -151,7 +152,7 @@ export const LIFE = Object.freeze({
   /** The hosted world's boot default; every row passes its own parent URL. */
   placeholderUrl: 'https://parent.example/api/agent/mcp',
   /** Three loopback names of one fake: three origins, so three endpoints (R9). */
-  host: Object.freeze({ first: '127.0.0.1', other: 'localhost', v6: '[::1]' }),
+  host: Object.freeze({ first: '127.0.0.1', other: OTHER_ORIGIN, v6: '[::1]' }),
   /** DSH's storage folder under the home (dsh-storage-json), core's target store among its files. */
   storages: 'storages',
   mode: Object.freeze({ readOnly: 0o444, readOnlyDir: 0o555, file: 0o644, dir: 0o755 }),

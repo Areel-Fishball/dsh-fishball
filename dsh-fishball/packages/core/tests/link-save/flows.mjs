@@ -16,15 +16,17 @@ export const CODE_GRANTS = Object.freeze([K1.GRANT.authorizationCode, K1.GRANT.r
 
 /** The secrets core presented with client_credentials since index `from` (in order). */
 export const presentedSince = (w, from = 0) => w.f.presented().slice(from).map((p) => p.secret)
-/** How often `secret` was presented since index `from` (token requests, not attempts). */
-export const timesPresented = (w, secret, from = 0) => presentedSince(w, from).filter((s) => s === secret).length
+/** The credential proofs core asked for `secret` (an unknown secret is asked about, never sent). */
+const proofsOf = (w, secret) => w.f.proofRequests(secret)
+/** How often core tried `secret` (one proof is asked before each token request). */
+export const timesPresented = (w, secret) => proofsOf(w, secret).length
 /**
- * The start times of connection attempts that presented `secret`: one attempt may send several
- * token requests close together (observed: two, a few ms apart), so requests nearer than
+ * The start times of connection attempts that tried `secret`: one attempt may ask several
+ * proofs close together (observed: two, a few ms apart), so requests nearer than
  * HARNESS.attemptGapMs to the previous one belong to the same attempt.
  */
 export function attemptsOf(w, secret) {
-  const at = w.f.presented().filter((p) => p.secret === secret).map((p) => p.at)
+  const at = proofsOf(w, secret).map((p) => p.at)
   return at.filter((v, i) => i === 0 || v - at[i - 1] >= HARNESS.attemptGapMs)
 }
 

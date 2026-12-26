@@ -15,3 +15,8 @@ released, and update the links to this file.
 - **Archiving a Project in DSH's own sidebar tells the session above it too.** When you delete a Project that is already archived,
   no session is told, and its old tasks show on your page only.
 - **The tag under the FISHBALL mark says "DSH"**, on the page and in the settings preview.
+- **Fishball no longer sends its token to a program that only holds a DSH's port.** On `http://127.0.0.1` the DSH must first prove
+  that it knows the token; browser sign-ins are covered too. **Update the connector on every DSH that Fishball reaches over plain
+  http**, or Fishball stays disconnected and says so. https targets are not affected. A target saved as `http://localhost` is now
+  dialled as `http://127.0.0.1` and needs its token once more. If a DSH on a shared computer was off for long with an earlier
+  version, delete its token and create a new one.

@@ -416,6 +416,7 @@ window.__ModuleLoader__.load({
       button: Object.freeze({ primary: 'primary', outline: 'outline', ghost: 'ghost', size: 'sm' }),
       icon: 14,
       section: Object.freeze({ general: 'general', connections: 'connections', approvals: 'approvals', addons: 'addons', plugins: 'plugins' }),
+      unproven: 'TARGET_UNPROVEN',
       testTone: Object.freeze({ reachable: 'ok', unreachable: 'bad', 'not-fishball': 'warn', 'blocks-framing': 'warn' }),
       /** The design's add-target placeholder (mockup.js addTargetPanel). */
       addPlaceholder: 'https://host/api/agent/mcp',
@@ -428,7 +429,8 @@ window.__ModuleLoader__.load({
     /** Shipped words this page still uses (refusals, confirmations, Connect alerts, target states). New words are the kit's. */
     const en = {
       'name.unavailable': 'Name unavailable',
-      'state.connected': 'Connected', 'state.connecting': 'Connecting', 'state.failed': 'Failed', 'state.not-set': 'Not set',
+      'state.connected': 'Connected', 'state.connecting': 'Connecting', 'state.failed': 'Failed',
+      'state.unproven': 'Fishball could not confirm that this is your DSH, so it did not send the token. Update the connector there to 1.5.0 or later, and check that this DSH is running.', 'state.not-set': 'Not set',
       targetsUnavailable: 'The targets are not available right now.',
       'refusal.target-duplicate': 'That URL is already in the list.',
       'refusal.target-invalid': 'Not a valid MCP URL.',
@@ -468,7 +470,8 @@ window.__ModuleLoader__.load({
     }
     const zh = {
       'name.unavailable': '名称不可用',
-      'state.connected': '已连接', 'state.connecting': '连接中', 'state.failed': '失败', 'state.not-set': '未设置',
+      'state.connected': '已连接', 'state.connecting': '连接中', 'state.failed': '失败',
+      'state.unproven': 'Fishball 无法确认这是你的 DSH，所以没有发送令牌。请把那边的 connector 更新到 1.5.0 或更高版本，并确认这个 DSH 正在运行。', 'state.not-set': '未设置',
       targetsUnavailable: '目标现在不可用。',
       'refusal.target-duplicate': '这个地址已经在列表中。',
       'refusal.target-invalid': '不是有效的 MCP 地址。',
@@ -1222,7 +1225,7 @@ window.__ModuleLoader__.load({
       }, [key, view.notice, view.basis])
       const connectState = target.connect?.state
       const alert = view.alert ?? connectAlert(t, target.connect, view.notice)
-      const stateLine = h(kit.StateLine, { tone: PAGE.targetTone[target.state] ?? PAGE.targetTone.failed }, t('state.' + target.state))
+      const stateLine = h(kit.StateLine, { tone: PAGE.targetTone[target.state] ?? PAGE.targetTone.failed }, t(target.line?.code === PAGE.unproven ? 'state.unproven' : 'state.' + target.state))
       const button = (label, onClick, props = {}) => h(kit.Button, { type: 'button', size: PAGE.button.size, variant: PAGE.button.outline, onClick, ...props }, label)
       const actions = h(kit.Line, { style: { justifyContent: 'flex-end' } },
         parent ? null : h('span', { style: { marginRight: 'auto' } }, button(kit.copy.word('remove'), () => void confirmed(SHARED.targets.remove, {}, removeWords).then(showRefusal),

@@ -60,6 +60,7 @@ import { LINK_MCP, LINK_SAVE } from './constants.js'
 import { checkTarget } from './target.js'
 import { OffTargetRequest, STATUS, failureStatus } from './status.js'
 import { emitIsolated, subscribe } from './listeners.js'
+import { provenFetch } from './proof.js'
 
 /**
  * Imports core's packaged MCP client (design §9.1). A failed import is logged on `logger` (the
@@ -607,15 +608,15 @@ export class McpLink {
     })()
   }
 
-  /** Fetch for this attempt: target origin only, no redirects, and the MCP URL's last status recorded. */
+  /** Fetch for this attempt: target origin only, no redirects, no credential before the proof (proof.js), and the MCP URL's last status recorded. */
   #guardedFetch(target, seen) {
-    return async (input, init) => {
+    return provenFetch(async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input))
       if (url.origin !== target.origin) throw new OffTargetRequest(url.origin)
       const response = await this.#options.fetch(input, { ...init, redirect: LINK_MCP.redirect })
       if (url.pathname === target.url.pathname) seen.mcpStatus = response.status
       return response
-    }
+    })
   }
 
   async #listTools(client, generation) {

@@ -44,7 +44,7 @@ const stateOf = (word) => (STATES.includes(word) ? word : SEAM_TARGETS.state.fai
 function whyLine(target, text) {
   const line = target.line
   if (typeof line?.kind !== 'string') return null
-  const word = text.line[line.kind] ?? line.kind
+  const word = text.line[line.code] ?? text.line[line.kind] ?? line.kind
   return viewLine(TARGET_LINE.why, line.code == null ? word : text.code(word, line.code))
 }
 

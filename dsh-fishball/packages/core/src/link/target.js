@@ -38,7 +38,7 @@ export function isSecureOrLoopback(url) {
  * - not a URL, a scheme other than http/https, or a URL with a user name or password (a fetch
  *   refuses those, so it could never connect): `target-unset`, `LINK.code.invalid`;
  * - `http:` to a host that is not a loopback name: `target-unset`, `LINK.code.insecure`;
- * - otherwise usable, with the issuer core pins (`expectedIssuer`): the target origin's connector issuer,
+ * - otherwise usable (`http://localhost` as `http://127.0.0.1`), with the issuer core pins (`expectedIssuer`): the target origin's connector issuer,
  *   so the client secret can only ever go to an authorization server of the target's own origin.
  * @param {unknown} value
  * @returns {UsableTarget | RefusedTarget}
@@ -50,5 +50,7 @@ export function checkTarget(value) {
   if (url.username !== '' || url.password !== '') return refused(LINK.code.invalid)
   if (url.protocol !== LINK.hosts.loopbackScheme && url.protocol !== LINK.hosts.remoteScheme) return refused(LINK.code.invalid)
   if (!isSecureOrLoopback(url)) return refused(LINK.code.insecure)
+  // `localhost` can be two listeners, 127.0.0.1 and [::1]: dialled as the one the proof is for (proof.js).
+  if (url.protocol === LINK.hosts.loopbackScheme && url.hostname === LINK.hosts.loopbackNames[0]) url.hostname = LINK.hosts.loopbackNames[1]
   return Object.freeze({ ok: true, url, origin: url.origin, issuer: issuerOf(url.origin) })
 }

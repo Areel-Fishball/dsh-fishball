@@ -56,6 +56,7 @@ import { LINK_SAVE } from './constants.js'
 import { createConnect } from './connect.js'
 import { importMcpClient } from './link.js'
 import { emitIsolated, subscribe } from './listeners.js'
+import { provenFetch } from './proof.js'
 import { checkTarget } from './target.js'
 
 const PENDING = LINK_SAVE.pendingOrigin
@@ -233,7 +234,7 @@ function createSavedStore(credentials, { names, sdk, fetch, now, clientId, fence
     binding,
     async managerFor(origin) {
       const key = grantRecordKey(origin)
-      if (!managers.has(key)) managers.set(key, createTokenManager({ sdk: await sdk(), credentials, key, now, refreshLeadMs: LINK_SAVE.refreshLeadMs, fetchFn: fetch }))
+      if (!managers.has(key)) managers.set(key, createTokenManager({ sdk: await sdk(), credentials, key, now, refreshLeadMs: LINK_SAVE.refreshLeadMs, fetchFn: provenFetch(fetch) }))
       return managers.get(key)
     },
     /** Resolves once no refresh of this epoch's grants is in flight (review m7: before its grant is deleted). */
