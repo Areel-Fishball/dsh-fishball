@@ -222,11 +222,6 @@ export function createListenStreams({ factory, handlerOptions, now, timers = glo
     for (const pair of pairs.values()) pair.handler.notify.resourceUpdated(uri)
   }
 
-  /** `notifications/tools/list_changed` goes to every pair's streams that opted in (design §13.4). */
-  function toolsChanged() {
-    for (const pair of pairs.values()) pair.handler.notify.toolsChanged()
-  }
-
   /** Ends a pair's handler: each of its open streams completes gracefully (AUTH-DT-04 row 1). */
   function closePair(principalKey, pair) {
     pairs.delete(principalKey)
@@ -263,5 +258,5 @@ export function createListenStreams({ factory, handlerOptions, now, timers = glo
     for (const [principalKey, pair] of [...pairs]) closePair(principalKey, pair)
   }
 
-  return Object.freeze({ reserve, hints, presence, resourceChanged, toolsChanged, closeEntry, closeChains, close })
+  return Object.freeze({ reserve, hints, presence, resourceChanged, closeEntry, closeChains, close })
 }

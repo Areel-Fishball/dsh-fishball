@@ -26,7 +26,7 @@ export const QR = Object.freeze({
  * The paired phone (owner decision Q2: id + token, the existing machine-client way). The redemption
  * asks for this agent name; a clash gets a generated one by the pair store's rule.
  */
-export const PHONE_AGENT = Object.freeze({ name: 'Fishball Mobile' })
+export const PHONE_AGENT = Object.freeze({ name: 'Phone' })
 
 /** The fields the redemption adds to the standard token response (design §5.3). */
 export const REDEEM_FIELD = Object.freeze({ clientId: 'client_id', name: 'name', mcpUrl: 'mcp_url' })

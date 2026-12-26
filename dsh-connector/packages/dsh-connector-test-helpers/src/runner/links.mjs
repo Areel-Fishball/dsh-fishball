@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { REPO } from '../repo.mjs'
 
-/** Connector workspaces only, including its sibling amenities; /* expands the integration folders. */
+/** Every workspace folder of this repository; /* expands the integration folders. */
 export function workspaceDirs() {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'))
   const expand = (w) => (w.endsWith('/*')

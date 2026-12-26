@@ -1,5 +1,5 @@
 /**
- * A kit staged card driven as a user does (shared by the settings-page and amenities-settings areas): type into
+ * A kit staged card driven as a user does: type into
  * its fields, Save or Discard through the card's footer (data-settings-save / -discard), and read the phrases
  * shown under its fields and the ops each Save wrote to one namespace.
  */

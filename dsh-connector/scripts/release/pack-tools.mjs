@@ -1,4 +1,4 @@
-// Shared by the monorepo packers. Kept in Connector's release tree so its copied packer is self-contained.
+// Shared pack steps, used by scripts/pack.mjs. Every file it needs sits beside it, so a copied packer is self-contained.
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'

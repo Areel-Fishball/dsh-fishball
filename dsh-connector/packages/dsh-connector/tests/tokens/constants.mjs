@@ -5,8 +5,7 @@
  * AUTH-DT-13, AUTH-ST-01 (no Unconfigured state). See USE-CASES.md.
  *
  * Product values come from the K1d freeze `dsh-agent-connector/mcp-schema` (TOKEN_VALUE, ENTRY_STATUS,
- * SETTINGS_REFUSAL, REVOCATION_KIND), from the design (the storage domain name, §1.0c) and from K3
- * `host-services/tokens.d.ts` (the hosted label). The module's own layout (SUBJECT) is the surface
+ * SETTINGS_REFUSAL, REVOCATION_KIND), from the design (the storage domain name, §1.0c). The module's own layout (SUBJECT) is the surface
  * the dev session relayed, the public contract the cases bind to (subject.mjs). The rest is
  * fixture data and harness timing, which are not product values.
  */
@@ -29,8 +28,8 @@ export const SUBJECT = Object.freeze({
   generate: 'generateTokenValue',
   /** `apply`'s reason vocabulary (`{start, settings}`): an input word, read from the module. */
   syncReason: 'SYNC_REASON',
-  members: Object.freeze(['apply', 'create', 'createHosted', 'match', 'get', 'list', 'onRevoked', 'notice', 'close']),
-  /** `create` rejects a failed write with this `code` (TokenCreateError; K3 CreateHostedErrorCode). */
+  members: Object.freeze(['apply', 'create', 'renew', 'match', 'get', 'list', 'onRevoked', 'notice', 'close']),
+  /** `create` rejects a failed write with this `code` (TokenCreateError). */
   operationFailed: 'operation-failed',
 })
 
@@ -52,9 +51,6 @@ export const STORE = Object.freeze({
   /** The record field marking a record removed (relayed record shape). */
   removedField: 'removed',
 })
-
-/** K3 host-services/tokens.d.ts HostedTokenEntry.label: the hosted entry's label. */
-export const HOSTED_LABEL = 'Fishball (hosted)'
 
 /**
  * R-TOK-08 asks for "at least 256 bits"; K1 freezes the bytes (TOKEN_VALUE.generatedBytes), not the
@@ -110,7 +106,6 @@ export const FIXTURE = Object.freeze({
   /** AUTH-EP-04 row 8. */
   manyEntries: 10,
   manyLabelPrefix: 'Agent ',
-  /** The K3 caller's instance id is not this module's business; createHosted takes none (relayed). */
   failedSave: 'fbtest: the settings save failed',
 })
 

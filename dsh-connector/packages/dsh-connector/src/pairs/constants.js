@@ -49,12 +49,11 @@ export const GENERATED_NAME = Object.freeze({
 
 /** Programming-error messages (contract misuse, never shown to a client). */
 export const MISUSE = Object.freeze({
-  record: 'fishball pair registry: stored record does not match its shape',
-  write: 'fishball pair store: refused to write a registry record that would not reopen (a caller passed a bad value)',
-  invalidId: 'fishball pair store: the id is not a fishball id (the token endpoint admits only valid ids)',
-  unknownPrincipal: 'fishball pair store: no pair has this principal key',
-  selfSuccession: 'fishball pair store: an entry cannot succeed itself',
-  reconnectUnpaired: 'fishball pair store: a page reconnect needs a bound entry (an unpaired one is bound with bindFromPage)',
+  record: 'dsh-connector pair registry: stored record does not match its shape',
+  write: 'dsh-connector pair store: refused to write a registry record that would not reopen (a caller passed a bad value)',
+  invalidId: 'dsh-connector pair store: the id is not a valid id (the token endpoint admits only valid ids)',
+  unknownPrincipal: 'dsh-connector pair store: no pair has this principal key',
+  reconnectUnpaired: 'dsh-connector pair store: a page reconnect needs a bound entry (an unpaired one is bound with bindFromPage)',
 })
 
 /** Background log lines (no token value, id or name is ever logged). */

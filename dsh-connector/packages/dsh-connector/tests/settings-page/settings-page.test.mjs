@@ -7,9 +7,9 @@ import { assertCaseCount, caseCounter } from '../support/case-count.mjs'
 import { registerSettingsPageCases } from './cases.mjs'
 import { registerHostCases } from './hosts-cases.mjs'
 import { registerTokenCases } from './tokens-cases.mjs'
-import { registerSidebarCases } from './sidebar-cases.mjs'
 import { registerAdvancedCases } from './advanced-cases.mjs'
 import { registerAboutCases } from './about-cases.mjs'
+import { registerKitCases } from './kit-cases.mjs'
 import { registerPhonePageCases } from './phone-page-cases.mjs'
 import { registerPhoneRouteCases } from './phone-route-cases.mjs'
 import { registerRevealCases } from './reveal-cases.mjs'
@@ -30,9 +30,9 @@ forEachVersion((version) => {
   registerSettingsPageCases(version)
   registerHostCases(version)
   registerTokenCases(version)
-  registerSidebarCases(version)
   registerAdvancedCases(version)
   registerAboutCases(version)
+  registerKitCases(version)
   registerPhoneRouteCases(version)
   registerPhonePageCases(version, counter)
   registerRevealCases(version, counter)

@@ -97,9 +97,7 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
         }
       }),
       // Every management change ends the grants their principal no longer covers (X-08). The sweep
-      // runs on the managed chain after the change's own step (review F05): a succession, or its
-      // undo, has then moved both the managers and the grant owners, so it never sees one half
-      // moved and ends a grant the step is about to give back. Changes queued while a sweep waits
+      // runs on the managed chain after the change's own step (review F05). Changes queued while a sweep waits
       // share it.
       routing.managed.onChange(() => {
         if (sweepQueued || closing) return
@@ -107,8 +105,6 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
         // A sweep queued before close finds the grants table closed: skipped, not a logged failure.
         routing.afterChanges(() => { sweepQueued = false; return closing ? undefined : grants.endUnmanaged() }).catch(warn)
       }),
-      // Awaited by the succession, which undoes it when a later step fails (R-HOST-09).
-      routing.onSucceeded((from, to) => grants.moveOwner(from, to)),
     ]
     closers.push(() => { for (const dispose of disposers.splice(0)) dispose?.() })
     await grants.reconcile()

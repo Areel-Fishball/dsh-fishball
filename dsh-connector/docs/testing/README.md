@@ -9,8 +9,7 @@
 2. **Suites are independent across packages.** A package's tests never import another package's tests
    or source files by path. Shared test tooling lives in one place:
    [`packages/dsh-connector-test-helpers`](../../packages/dsh-connector-test-helpers/README.md).
-   A package may load another package only when the product itself does at run time (for example,
-   the connector loads its bundled `dsh-connector-shared`).
+   A package may load another package only when the product itself does at run time.
 3. **Behaviour across packages is tested in integration packages** under [`integration/`](../../integration/README.md).
    They run only before a release.
 4. **Day to day, the current DSH only.** Every suite registers its cases with
@@ -29,19 +28,13 @@
 
 ## Commands
 
-Run workspace tests from the monorepo root. See the [monorepo testing guide](../../../TESTING.md) for change-based testing and release commands.
+Run these from the repository root.
 
 | What | Command |
 | --- | --- |
-| Changed packages (day to day) | `npm run test:changed` |
 | One package (day to day) | `npm test --workspace <npm name>`, or `npm test` inside the package folder |
 | One package, some cases | `npm test --workspace <npm name> -- --test-name-pattern="MAILBOX"` |
-| The connector's UI component only | `node dsh-connector/scripts/test-package.mjs dsh-connector/packages/dsh-connector/ui` |
-| Before a release only (everything, release matrix, in parallel) | `npm run test:release -- --component=dsh-connector` |
-
-`packages/dsh-connector/ui` (`dsh-connector-ui`) is a component that ships inside the
-`dsh-agent-connector` tarball, not a workspace of its own. Its suites belong to the connector
-package and run with it.
+| Before a release only (everything, release matrix, in parallel) | `npm run test:release` |
 
 ## Environment
 
@@ -56,30 +49,19 @@ package and run with it.
 The runner gives every run a throwaway HOME, TMPDIR and XDG tree and removes it afterwards, so no
 case reads or writes your real DSH or npm state.
 
-The older host worker (`dsh-connector-test-helpers/legacy-host`) is deleted and the UI component's
-`shell` and `contract/embed` rows that needed it are withdrawn (the user's decision 2026-12-08,
-"withdraw and delete"): they linked `dsh-instance`, which lives in the dsh-fishball-instance
-repository, and their gate `FBTEST_V3_INTEGRATION` was set by no script. They stay listed as
-skipped with that reason (`WITHDRAWN_BY.legacyHost`), so the behaviour inventory still finds them.
-
-Workspace links in `node_modules` are made once per run by the root runner
-(`scripts/test-workspaces.mjs` `linkWorkspaces`, which tolerates a link another run made). No test or
-helper links into the checkout itself, so run tests through the runner: a bare `node --test` in an
-unlinked worktree resolves packages from the enclosing checkout's `node_modules`. The connector helpers have no runner of their own
-(2026-12-08, review dsh-connector-test-helpers findings 7 and 8). The scripted fake model is
-dsh-test-support's `./fake-llm`, shared with the Fishball helpers (finding 13).
+Workspace links in `node_modules` are made once per run by the runner. No test or helper links into the checkout itself, so
+run tests through the runner, not with a bare `node --test`.
 
 ## The behaviour inventory
 
 [`baseline-inventory.json`](baseline-inventory.json) records every behaviour the suites covered
 before this layout existed, including the staging cases brought in during the merge: package,
 case-id family, case name (without its SDK tag), statuses and SDKs.
-`node dsh-connector/scripts/inventory-check.mjs <package>[,<package>...] <names.jsonl>[,<names.jsonl>...]` checks
+`node scripts/inventory-check.mjs <package>[,<package>...] <names.jsonl>[,<names.jsonl>...]` checks
 a run against it. The check automatically uses [the staging case map](staging-case-map.json)
 for changed case titles and accepts an optional `--map <file>` for additional mappings.
 A baseline behaviour that is neither run nor mapped (renamed or withdrawn, with a reason)
 fails the check.
 
-Use inventory package names (for example `dsh-connector,dsh-connector-ui`). The baseline's
-`dsh-connector-watchdog` rows stay as history: that package and its integration package were removed
-(owner decision, PS1-ADVISOR), so nothing checks them any more.
+Use inventory package names (for example `dsh-connector`). Rows of packages that are gone (`dsh-connector-ui`,
+`dsh-connector-adapter`, `dsh-connector-shared`, `dsh-connector-watchdog`) stay as history; nothing checks them any more.

@@ -151,7 +151,7 @@ export function createSettings({ ctx, config, namespace, limits, volatileEvent, 
    *   save happened. A user save that landed after it (it waits on the same profile lock) fired its
    *   own loader event, queued behind this step, so it is applied next, as the user's: a problem it
    *   brings is refused and the list written back is the one with the connector's write in it (a
-   *   createHosted entry is never lost to a racing refused save). An accepted user save that drops
+   *   new entry is never lost to a racing refused save). An accepted user save that drops
    *   the item is the user's last word (one save after the other, as DSH's lock orders them).
    * - The registry never refuses an own sync (SYNC_REASON.own), so K1d's "the sync refuses it"
    *   case cannot arise from the plan itself: an own write adds no item without a record (C-TOKENS

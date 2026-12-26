@@ -14,8 +14,7 @@
  * - `dropping = {asks, throughSequence, until?}` exists only while a drop is in progress. It lets a drop cut short by a
  *   crash be finished with its asks still reported (`mailbox.js` `dropEvents`).
  * `events` (key: `eventId`) holds `{boxKey, state, event, dedupeKey?, activationTag?, finishedAt?}`.
- * `activationTag` (a contributor event's, K1 EventDraft) is kept beside the event, never in it,
- * so a poll never shows it.
+ * `dedupeKey` and `activationTag` are read, never written: an event another plugin raised before 1.5.0 has them.
  */
 import { z } from 'zod'
 import { EVENT_STATE, MAILBOX_STORE } from './constants.js'

@@ -156,7 +156,7 @@ export function registerDoorCases(sdk, counter) {
   })
 
   // ---------------------------------------------------------------- T5: paired to this id
-  row(ID.dt, 'T5 (unpaired → bound)', 'an exposed entry and the app\'s id → 200 {token fields, client_id, name: Fishball Mobile, mcp_url = https://<Host>/api/agent/mcp = the QR\'s mcp}; a machine pair; the access token verifies full scope for that id; client_credentials renews with resource = mcp_url', async (w) => {
+  row(ID.dt, 'T5 (unpaired → bound)', 'an exposed entry and the app\'s id → 200 {token fields, client_id, name: Phone, mcp_url = https://<Host>/api/agent/mcp = the QR\'s mcp}; a machine pair; the access token verifies full scope for that id; client_credentials renews with resource = mcp_url', async (w) => {
     const e = await phoneEntry(w)
     const body = assertRedeemed(await ticket(w, { clientId: APP_ID, secret: e.value }), APP_ID)
     const qr = await (await qrModule(sdk)).pairingPayload({ mcpUrl: oauthUrls('https://' + QR_V1.tunnelHost).resource, token: e.value, dshName: FIXTURE.dshName })
@@ -176,7 +176,7 @@ export function registerDoorCases(sdk, counter) {
     assert.notEqual(again.access_token, first.access_token)
     assert.equal(w.pairs.store.list().filter((p) => p.entryKey === e.entryKey).length, 1)
   })
-  row(ID.dt, 'T5 (name taken)', 'another pair already named "FISHBALL MOBILE": 200 with a generated name that is the pair\'s', async (w) => {
+  row(ID.dt, 'T5 (name taken)', 'another pair already named "PHONE": 200 with a generated name that is the pair\'s', async (w) => {
     const other = await w.registry.create('fbtest other')
     assert.equal((await w.pairs.store.pair(other.entryKey, FIXTURE.thirdAgentId, FIXTURE.nameClash, w.clock.now()))?.ok, true, 'harness: the clashing pair was not made')
     const e = await phoneEntry(w)

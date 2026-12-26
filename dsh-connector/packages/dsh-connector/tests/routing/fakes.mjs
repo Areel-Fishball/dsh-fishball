@@ -170,7 +170,6 @@ export function mailboxPort(real, announce = (fireAcked) => fireAcked()) {
       retires.push({ principalKey, eventId, reason, outcome })
       return outcome
     },
-    retireContributor: (...a) => real.retireContributor(...a),
     hold: (...a) => real.hold(...a),
     release: (...a) => real.release(...a),
     drop: (...a) => real.drop(...a),

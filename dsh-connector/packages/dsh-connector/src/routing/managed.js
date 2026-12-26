@@ -45,7 +45,7 @@ const assertPrincipal = (principalKey) => { if (!isNonEmptyString(principalKey))
  *   reject. `leaveOptions` is `endAllOf`'s, passed through unread (it is the offer ledger's to
  *   judge); what `leave` resolves to is handed back as `left`.
  * @param {(sessionId: string) => number|undefined} [deps.runningTurnOf] - the turn that runs in a live session now
- * @returns `{state, assign, end, endAllOf, moveAllNow, withState, drain}`: `state` is the K1c `ManagedState`;
+ * @returns `{state, assign, end, endAllOf, withState, drain}`: `state` is the K1c `ManagedState`;
  *   the rest is for the hand-over service, revocation and the offer path, never handed to C-TOOLS.
  */
 export function createManagedState({ table, logger, leave, authorityEpochOf, runningTurnOf = () => undefined }) {
@@ -88,13 +88,13 @@ export function createManagedState({ table, logger, leave, authorityEpochOf, run
     // Prepare proof before writing, then publish it together with the manager after the write.
     const assignment = authorityEpoch !== undefined && (startsWork || workRoots.has(sessionId))
       ? Object.freeze({ id: randomUUID(), purpose: TURN_PROVENANCE.workPurpose }) : undefined
-    // A session may be handed over, or its manager succeeded, while a turn runs.
+    // A session may be handed over while a turn runs.
     const turn = turns.get(sessionId) ?? runningTurnOf(sessionId)
     await table.put(managedKeyOf(sessionId), { sessionId, principalKey, ...(turn === undefined ? {} : { turn }) })
     managers.set(sessionId, principalKey)
     if (turn !== undefined) turns.set(sessionId, turn)
     if (startsWork) workRoots.add(sessionId)
-    // The previous id never comes back, even on same-principal handover or succession undo.
+    // The previous id never comes back, even on a same-principal handover.
     if (assignment === undefined) workAssignments.delete(sessionId)
     else workAssignments.set(sessionId, { assignment, authorityEpoch })
   }
@@ -188,39 +188,6 @@ export function createManagedState({ table, logger, leave, authorityEpochOf, run
     })
   }
 
-  /** Writes `sessions` as managed by `principalKey`, in order; one change event for the batch. */
-  async function putManagers(sessions, principalKey) {
-    try {
-      for (const sessionId of sessions) await putManager(sessionId, principalKey)
-    } finally {
-      if (sessions.length > 0) changes.fire()
-    }
-  }
-
-  /**
-   * C-SUCCEED (R-HOST-09 step 1, R-WATCH-04): every session `from` manages is managed by `to`
-   * from now on. It is not an end and a new start: no `leave`, no follow-up, no retirement, and
-   * no session is unmanaged at any moment, so `managed()` never drops one (handover/index.js).
-   * **Only from inside a `withState` step** (it does not queue itself: the succession's later
-   * steps must see it, and an undo must run before any other change).
-   * @returns `{sessions, undo}`: `undo()` gives them back to `from` (the succession failed later)
-   * @throws (rejects) the managed table's storage error; the rows already moved are moved back
-   *   first (a failure there is logged, and the original error is still the one thrown)
-   */
-  async function moveAllNow(from, to) {
-    assertPrincipal(from)
-    assertPrincipal(to)
-    const sessions = [...managers].filter(([, manager]) => manager === from).map(([sessionId]) => sessionId)
-    const undo = () => putManagers(sessions.filter((sessionId) => managers.get(sessionId) === to), from)
-    try {
-      await putManagers(sessions, to)
-    } catch (error) {
-      await undo().catch((undoError) => logger.warn(LOG.format, LOG.moveUndoFailed, diagnosticOf(undoError)))
-      throw error
-    }
-    return Object.freeze({ sessions: Object.freeze(sessions), undo })
-  }
-
   const state = Object.freeze({
     managerOf: (sessionId) => managers.get(sessionId),
     managed: () => Object.freeze([...managers].map(([sessionId, principalKey]) => Object.freeze({ sessionId, principalKey }))),
@@ -238,7 +205,6 @@ export function createManagedState({ table, logger, leave, authorityEpochOf, run
     workAssignmentOf,
     end,
     endAllOf,
-    moveAllNow,
     /** `{sessionId, turn}` of every turn that ran when this connector was last stopped. */
     inheritedTurns: () => inherited,
     turnOf: (sessionId) => turns.get(sessionId),

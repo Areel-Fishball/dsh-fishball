@@ -153,8 +153,8 @@ export const promptDecision = () => oneOfStrings(PROMPT_DECISIONS)
 export const mailboxSummary = () => object({ pending: integer(), headSequence: integer(), mailboxGeneration: string() })
 
 /**
- * One mailbox event (R-EVT-02, design §3.4). `type` is an EVENT_TYPE or
- * `contributed:<namespace>.<event>`; `payload` follows EVENT_PAYLOAD_SCHEMA for its type.
+ * One mailbox event (R-EVT-02, design §3.4). `type` is an EVENT_TYPE; a mailbox
+ * written before 1.5.0 can still hold a `contributed:<namespace>.<event>` one. `payload` follows EVENT_PAYLOAD_SCHEMA for its type.
  * `sequence` grows by one per commit within one `mailboxGeneration`. `offer` is present exactly on
  * the answerable types (ANSWERABLE_TYPES). A replay has the same `eventId` and `payloadDigest`.
  */
@@ -203,9 +203,3 @@ export const EVENT_PAYLOAD_SHAPES = Object.freeze({
   [EVENT_TYPE.takeback]: () => object({ sessionId: sessionId(), note: string() }),
   [EVENT_TYPE.notice]: () => object({ code: string(), text: string() }),
 })
-
-/** A contributor event's payload (design §13.5a): the public event name, its data and summary. */
-export const contributedPayload = () => object(
-  { namespace: string(), event: string(), data: anyValue() },
-  { summary: string() },
-)

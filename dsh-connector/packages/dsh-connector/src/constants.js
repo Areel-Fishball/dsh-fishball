@@ -8,7 +8,7 @@
 /** Package identity and log channel. The row id is the plugin's name (design §0.2, D22). */
 export const PLUGIN = Object.freeze({
   name: 'dsh-connector',
-  logger: 'fishball',
+  logger: 'dsh-connector',
 })
 
 /** A principal's explicit model choice on `session_start` (provider/model). */

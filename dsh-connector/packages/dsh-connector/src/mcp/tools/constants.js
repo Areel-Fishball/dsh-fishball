@@ -53,5 +53,4 @@ export const LOG = Object.freeze({
   manageFailed: 'core tools: making a started session managed failed; it starts unmanaged',
   // The diagnostic is the code itself: a domain constant, never client data.
   unknownCode: 'core tools: a domain refusal carried a code outside K1\'s vocabulary; answered operation-failed',
-  contributedFailed: 'core tools: the contributed-tool pipeline threw; answered operation-failed',
 })

@@ -1,10 +1,8 @@
 /**
  * The hand-over service's own words (task C-ROUTE; K3 `dshConnectorHandover`,
- * `host-services/handover.d.ts`, types only). The refusal codes are the shared K1/K2 words, so they
- * come from their owners; what K3 types without a runtime value is written once here.
+ * `host-services/handover.d.ts`, types only). The refusal codes are K1's words; what K3 types without a runtime value is written once here.
  */
 import { REFUSAL } from '../../mcp-schema/index.js'
-import { EMIT_REFUSAL } from '../../tools/index.js'
 
 /**
  * K3 `HandOverRefusalCode` / `TakeBackRefusalCode`, each from its one runtime owner. `handOver`
@@ -13,7 +11,7 @@ import { EMIT_REFUSAL } from '../../tools/index.js'
 export const HANDOVER_REFUSAL = Object.freeze({
   unknownSession: REFUSAL.unknownSession,
   conflict: REFUSAL.conflict,
-  noAgent: EMIT_REFUSAL.noAgent,
+  noAgent: REFUSAL.noAgent,
   notManaged: REFUSAL.notManaged,
 })
 
@@ -29,6 +27,6 @@ export const NO_NOTE = ''
 
 /** Programming-error messages (a caller bug, thrown; never shown to a client). */
 export const MISUSE = Object.freeze({
-  note: 'fishball hand-over: a note must be a string (K3 note?: string)',
-  provideTwice: 'fishball hand-over: provide() called twice; open one routing module per connector activation',
+  note: 'dsh-connector hand-over: a note must be a string (K3 note?: string)',
+  provideTwice: 'dsh-connector hand-over: provide() called twice; open one routing module per connector activation',
 })

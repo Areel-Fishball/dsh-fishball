@@ -1,9 +1,9 @@
 /**
- * The mailbox port routing takes (routing/index.js: "`mailbox`: K1 `Mailbox` plus C-MAILBOX's
- * `stage` and `onAcked(listener(principalKey, receipts)) → dispose`, fired after each successful
+ * The mailbox port routing takes (routing/index.js: "`mailbox`: K1 `Mailbox` plus
+ * `onAcked(listener(principalKey, receipts)) → dispose`, fired after each successful
  * `inbox_ack` with its receipts ... C-WIRE and C-TOOLS must route every `inbox_ack` through this
  * port"). C-MAILBOX's mailbox has no ack signal of its own, so the wiring adds it here, once:
- * every caller (C-TOOLS' `inbox_ack`, C-HTTP, routing, revocation, the hosted service, C-EXT) gets
+ * every caller (C-TOOLS' `inbox_ack`, C-HTTP, routing, revocation) gets
  * this one object, so no ack can bypass the signal.
  *
  * Everything but `ack` is the mailbox's own member, unchanged. `ack` resolves the mailbox's own

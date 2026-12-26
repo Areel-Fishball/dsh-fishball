@@ -1,7 +1,6 @@
 /**
  * The `invalid-arguments` refusal of one tool's arguments, with its message naming each field
- * (./arguments.js), shared by core tools (mcp/tools/dispatch.js) and contributed
- * tools (contrib/calls.js) so both answer it in the same words.
+ * (./arguments.js), for the tools (mcp/tools/dispatch.js).
  *
  * `argumentsRefusal(schema, args, options)` → `{code, message}` when the schema refuses the arguments
  * (every violation named), else the payload rule's refusal (`rule(args)`: `{code, problem?}` from
@@ -10,7 +9,7 @@
  * the problem list is ever cut to the bound. `emptyArrays` (optional): the required arrays that may
  * be `[]` (arguments.js).
  */
-import { TOOL_LIMITS } from '../../tools/index.js'
+import { REFUSAL_MESSAGE } from '../../mcp-schema/words.js'
 import { argumentProblems, argumentsMessage, bounded } from './arguments.js'
 
 const ADVICE = Object.freeze({ separator: ' ' })
@@ -19,7 +18,7 @@ const ADVICE = Object.freeze({ separator: ' ' })
 function messageOf(problems, advice) {
   if (advice === undefined) return problems
   if (problems === undefined) return advice
-  const room = TOOL_LIMITS.messageChars - [...ADVICE.separator + advice].length
+  const room = REFUSAL_MESSAGE.maxChars - [...ADVICE.separator + advice].length
   return bounded(problems, room) + ADVICE.separator + advice
 }
 

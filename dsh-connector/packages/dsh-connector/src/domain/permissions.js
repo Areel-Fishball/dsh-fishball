@@ -41,7 +41,7 @@
  */
 import { isDeepStrictEqual } from 'node:util'
 import { ANSWER_DECISIONS, APPROVAL_DECISION, ARGUMENTS_STATUS, APPROVAL_KIND, ASSESSMENT, EVENT_TYPE, OFFER_ID, REFUSAL, RISK, SETTLED_BY, SETTLEMENT_OUTCOME, formatOfferId } from '../../mcp-schema/index.js'
-import { redact } from 'dsh-connector-shared/redact'
+import { redact } from '../redact.js'
 import { diagnosticOf } from '../errors.js'
 import { rootSessionOf } from '../session-info.js'
 import { assessCall } from './assess.js'

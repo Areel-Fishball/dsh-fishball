@@ -158,7 +158,7 @@ export function registerSettingsPageCases(sdk) {
     const mod = await pageModule(sdk)
     // M3 added phonePair to the route table; token-first item 1 (R1.6) removed it again. The token-first tunnel added
     // phoneQr (ARCH §7.1, §7.2: POST phone/qr, owner-only; the lead, 2026-12-11), served only with its phone port.
-    assert.deepEqual(mod[SUBJECT.constants].route, { create: ROUTE.create, notice: ROUTE.notice, state: ROUTE.state, quickAccess: ROUTE.quickAccess, phoneQr: ROUTE.phoneQr })
+    assert.deepEqual(mod[SUBJECT.constants].route, { create: ROUTE.create, notice: ROUTE.notice, state: ROUTE.state, phoneQr: ROUTE.phoneQr })
     assert.equal(mod[SUBJECT.constants].maxBodyBytes, ROUTE.maxBodyBytes)
     assert.deepEqual(routeSet(routes), [...PATHS.two].sort())
   })
@@ -171,12 +171,6 @@ export function registerSettingsPageCases(sdk) {
     assertJsonNoStore(answer)
     assert.equal(answer.status, ROUTE.ok)
     assert.deepEqual(answer.json, { ok: true, ...FIXTURE.stateAnswer })
-  })
-  row(sdk, ID.plat03, '1 (routes, quick access)', 'a quick access port adds only the POST override route, independently of the state port', async (t) => {
-    const world = await worldFor(t, sdk)
-    const mod = await pageModule(sdk)
-    const routes = mod[SUBJECT.routes]({ tokens: world.registry, setQuickAccess: async () => true, logger: world.logger })
-    assert.deepEqual(routeSet(routes), [...PATHS.two, [ROUTE.quickAccess, [ROUTE.post]]].sort())
   })
   for (const withState of [false, true]) {
     row(sdk, ID.plat03, `1 (registration${withState ? ', state' : ''})`, 'registerSettingsPage registers exactly those routes with connection.fetch, each with requestBody: buffered, and nothing else', async (t) => {

@@ -7,7 +7,7 @@
 /**
  * The page's owner-only Fetch routes. DSH's `connection.fetch` registry is exact-path and
  * owner-only, and applies DSH's Host/Origin fence before a handler runs, so a handler checks only
- * its body (as dsh-connector-ui's host routes do). The browser half (client.js) calls them
+ * its body. The browser half (client.js) calls them
  * page-relative, so it keeps the same paths without the leading `/`.
  * - `create`: POST `{label}` → `{ok: true, entryKey, label, value}`, the one response that ever
  *   carries a token value (R-TOK-04, R-TOK-11);
@@ -20,16 +20,9 @@ export const SETTINGS_PAGE = Object.freeze({
     /**
      * GET → `{ok: true, entries, approval}`: the page's read-only rows (C-WIRE; R-ID-12,
      * AUTH-UC-09): per entry its pair state, id, name, `lastSeenAt` and connection, in settings
-     * order; the approval listener's status and port (R-OA-20). Each entry includes `hosted`,
-     * `sidebar` `{show, url, source, name}` (source override, agent, local or none; name the sidebar
-     * button's name, quick-access.js `sidebar`) and the entry's
-     * offered `agentUrl` (src/ui/quick-access.js `sidebar`), and,
-     * from the same rule, the saved quickAccessOverride, quickAccessPublishedUrl (the offered URL,
-     * even when overridden), effective quickAccessUrl and quickAccessSource (connector-override or
-     * fishball-published). Absent values are null.
+     * order; the approval listener's status and port (R-OA-20).
      */
     state: '/api/dsh-connector/settings/state',
-    quickAccess: '/api/dsh-connector/settings/quick-access',
     /**
      * POST exactly `{entryKey, value}` (docs/design/zero-config-pairing/ARCH.md §7.2): the reveal
      * panel's "隧道". Exposes the entry the owner was just shown and answers

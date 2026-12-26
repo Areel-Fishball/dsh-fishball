@@ -1,8 +1,7 @@
 /**
  * Background steps of the V3 connector modules that must not be skipped (C-REVOKE's drop after its
- * retirements, C-SUCCEED's delete of a succeeded entry): retry-until-done, and the
- * one-`system`-note-per-session write (K1d SessionNotes). Shared by `revocation/` and `hosted/`,
- * so it belongs to neither.
+ * retirements): retry-until-done, and the
+ * one-`system`-note-per-session write (K1d SessionNotes).
  */
 import { diagnosticOf } from './errors.js'
 
@@ -60,7 +59,7 @@ export function createRetrier({ timers, logger, format, retryMs }) {
 
 /**
  * One `system` note per session (K1d SessionNotes; R-ROUTE-06). A note that fails is reported to
- * `onFailed`, which decides whether to retry it (C-REVOKE does not, C-SUCCEED does).
+ * `onFailed`, which decides whether to retry it.
  * @returns once every note was written or failed (never rejects)
  */
 export const writeNotes = (notes, sessionIds, text, onFailed) => Promise.all(sessionIds

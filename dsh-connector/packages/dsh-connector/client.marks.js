@@ -1,9 +1,8 @@
 /**
- * dsh-agent-connector, the marks part (DESIGN.md §28, moved from dsh-connector-ui on 2026-11-20 so
- * every connector install has it; requirements 1.41 Q-G5 = A; R-UI-05, R-UI-10, R-NAME-05,
+ * dsh-agent-connector, the marks part (DESIGN.md §28; R-UI-05, R-UI-10, R-NAME-05,
  * R-NAME-08, R-ROUTE-05; design §3.6): the managed-session marks naming their managing agent, and
  * Hand over / Take back in a session's header and row menu, with the note dialog and the refusal
- * notice. It draws with or without dsh-connector-ui.
+ * notice.
  *
  * It only draws: the marks and the Hand over targets come from the connector UI backend's snapshot
  * stream (src/ui/*), and Hand over / Take back are the backend's routes, which call its hand-over
@@ -15,9 +14,7 @@
  *   connector's order; R-UI-10): none → no control; one → "Hand over to <agent>"; more → the
  *   "Handover to…" dropdown. Each carries its green / red light with its words.
  * - An agent is its name, or a bold `ID:` and its id when it has none (R-NAME-08).
- * The wording is the connector's, not Fishball's (§28), and every hook, class and id is
- * dsh-connector's. The managed row shows V1's fish (FISH_MARK; the user, 2026-11-21: after Hand
- * over the mark goes back to dsh-fishball v0.1.0's fish, not the connector's wrench icon).
+ * Every hook, class and id is dsh-connector's; the managed row shows the connector's plug (PLUG_MARK).
  *
  * A package-local chunk beside client.js (DSH serves only flat client.<name>.js chunks, the
  * CLIENT_CHUNK rule of dsh-client-modules on 0.2.1-rc.5 and 0.2.2; no build step). It exports one
@@ -93,20 +90,13 @@ globalThis.__ModuleLoader__?.load({
       flip: Object.freeze([[0, 0], [45, 180], [55, 180], [100, 360]]),
     })
     /**
-     * The managed row's fish: V1's FishMark (dsh-fishball tag v0.1.0, client.js FISH_MARK, and
-     * assets/icon.svg's shapes; FishMark from the owner's fishball app, Surfaces.kt), drawn inline
-     * because DSH serves a package's images only from a built `./lib/assets/*` export and this
-     * repository has no build step. As in V1's sidebar, the body takes the text colour (CLS.managedRow
-     * sets it), so it reads on light and dark themes, and the eye keeps the app's magenta. No tile
-     * and no wrench badge: the wrench is the connector's settings icon (assets/connector-icon.svg),
-     * not the mark of a managed session.
+     * The managed row's mark: the connector's plug (assets/connector-icon.svg without its tile), drawn inline
+     * because DSH serves a package's images only from a built `./lib/assets/*` export and this package has no
+     * build step. It takes the text colour (CLS.managedRow sets it), so it reads on light and dark themes.
      */
-    const FISH_MARK = Object.freeze({
-      viewBox: '0 0 24 24',
-      body: 'M7.4 16.6 L7.4 9.9 L11.3 5.6 L18.4 5.6 L18.4 12.7 L14.1 16.6 Z M7.4 16.6 L2.6 21.4 L7.4 21.4 Z',
-      eye: 'M14.6 7.4 h2 v2 h-2 Z',
-      bodyColor: 'currentColor',
-      eyeColor: '#EC0A6E',
+    const PLUG_MARK = Object.freeze({
+      viewBox: '3 3 18 18', color: 'currentColor', stroke: 2,
+      paths: Object.freeze(['M9.5 4v4.5M14.5 4v4.5', 'M6.5 8.5h11V11a5.5 5.5 0 0 1-11 0z', 'M12 16.5V20']),
     })
     /**
      * A session's root as DSH's own header breadcrumb follows it (dsh-client-ui-conversation
@@ -140,9 +130,8 @@ globalThis.__ModuleLoader__?.load({
     const NAME_MARK = '\u0000'
     /**
      * The words. "Handover to…", "online" / "offline" and "Hand over to <name>" are R-UI-10's;
-     * "Managed by" is R-NAME-05's; they name the agent, never Fishball (§28). The rest, and every
-     * Chinese text, is PROPOSED (the zh review stays deferred, #76). Moved unchanged from
-     * dsh-connector-ui (the lead, 2026-11-20).
+     * "Managed by" is R-NAME-05's; they name the agent (§28). The rest, and every
+     * Chinese text, is PROPOSED (the zh review stays deferred, #76).
      */
     const WORDING = Object.freeze({
       en: Object.freeze({
@@ -206,7 +195,7 @@ globalThis.__ModuleLoader__?.load({
       `.${CLS.field}{display:flex;flex-direction:column;gap:6px;margin-top:8px}`,
       // DSH's input colours (dsh-client-ui-primitives SettingsValueField): --dsw-alias-border-primary is not defined in dialogs.
       `.${CLS.note}{width:100%;box-sizing:border-box;padding:8px 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font:inherit;resize:vertical}`,
-      // V1's row mark colour: the fish's body is currentColor, DSH's primary label (FISH_MARK).
+      // The plug is drawn in currentColor: DSH's primary label.
       `.${CLS.managedRow}{position:relative;display:inline-flex;align-items:center;justify-content:center;width:${MANAGED_ROW.cellPx}px;height:${MANAGED_ROW.cellPx}px;color:var(--dsw-alias-label-primary)}`,
       // The running icon's flip (design ⑥): a half-turn to the mirror, a short hold, then back.
       `.${CLS.flip}{transform-origin:${MANAGED_ROW.flipOrigin};animation:${MANAGED_ROW.flipAnimation} ${MANAGED_ROW.flipSeconds}s ease-in-out infinite}`,
@@ -239,11 +228,11 @@ globalThis.__ModuleLoader__?.load({
       return () => style.remove()
     }
 
-    /** V1's fish (FISH_MARK); it flips while its row runs. Decorative: its cell carries the words. */
-    function FishMark({ size, moving }) {
-      return h('svg', { width: size, height: size, viewBox: FISH_MARK.viewBox, className: moving ? CLS.flip : undefined, 'aria-hidden': true },
-        h('path', { d: FISH_MARK.body, fill: FISH_MARK.bodyColor }),
-        h('path', { d: FISH_MARK.eye, fill: FISH_MARK.eyeColor }))
+    /** The plug; it flips while its row runs. Decorative: its cell carries the words. */
+    function PlugMark({ size, moving }) {
+      return h('svg', { width: size, height: size, viewBox: PLUG_MARK.viewBox, className: moving ? CLS.flip : undefined, 'aria-hidden': true,
+        fill: 'none', stroke: PLUG_MARK.color, strokeWidth: PLUG_MARK.stroke, strokeLinecap: 'round', strokeLinejoin: 'round' },
+        PLUG_MARK.paths.map((d) => h('path', { key: d, d })))
     }
 
     /**
@@ -488,7 +477,7 @@ globalThis.__ModuleLoader__?.load({
       }
 
       /**
-       * One managed row's mark: V1's fish and "Managed by <agent>" as its text
+       * One managed row's mark: the plug and "Managed by <agent>" as its text
        * alternative. It is still while idle and flips while DSH's row dot spins; the label carries the
        * state, so reduced motion loses no information.
        */
@@ -498,7 +487,7 @@ globalThis.__ModuleLoader__?.load({
           className: CLS.managedRow, role: 'img', 'aria-label': label, title: label,
           [DATA.managedRow]: mark.sessionId,
           [DATA.rowState]: running ? MANAGED_ROW.state.running : MANAGED_ROW.state.idle,
-        }, h(FishMark, { size: MANAGED_ROW.iconPx, moving: running }))
+        }, h(PlugMark, { size: MANAGED_ROW.iconPx, moving: running }))
       }
 
       /**
@@ -507,9 +496,9 @@ globalThis.__ModuleLoader__?.load({
        * idle (dsh-client-ui-workspace Rows.tsx `showStatus`); in every other state (running,
        * subagents running, a pending interaction, a finished turn not yet viewed) its own dot takes
        * the cell. The trailing seat draws the mark exactly while this seat is not mounted, so a
-       * managed row always shows one fish wherever DSH's dot sits (whether it flips is `spinsIn`'s; the user's bug
+       * managed row always shows one mark wherever DSH's dot sits (whether it flips is `spinsIn`'s; the user's bug
        * of 2026-11-21: a managed session whose own turn had ended while its subagents still ran
-       * showed DSH's subagent dot and no fish, because the trailing mark waited for `running`).
+       * showed DSH's subagent dot and no mark, because the trailing mark waited for `running`).
        */
       const leading = (() => {
         const counts = new Map()

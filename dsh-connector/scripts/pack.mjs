@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * REL-PACK: one command that turns a clean checkout into the V3 release (task REL-PACK items 2,
- * 3, 5, 6; the user's release brief of 2026-11-17).
+ * REL-PACK: one command that turns a clean checkout into the release.
  *
  *   node scripts/pack.mjs [--out <dir>]               pack the tarballs, the checksums, the
  *                                                     offline pnpm store and the two documents
@@ -13,8 +12,8 @@
  * is a source, not the store to install with: INSTALL.md's `offline-store.mjs` copies it into the
  * profile's own store first (scripts/release/offline-store.mjs says why).
  *
- * Only one step needs the registry: fetching the declared third-party dependencies (fishball-core's
- * bundled closure and the store). No lockfile is committed (the user's rule), so the closure takes
+ * Only one step needs the registry: fetching the declared third-party dependencies (a bundled
+ * package's closure and the store). No lockfile is committed (the user's rule), so the closure takes
  * the newest versions its pinned packages' own ranges allow at pack time: two packs on different
  * days can bundle different patch versions; SHA256SUMS records what one pack shipped. Nothing is
  * published; every npm and pnpm run is isolated from the user's own configuration
@@ -23,7 +22,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CLI, DIST_TAG, HOSTED_SET, ISOLATION, LAYOUT, MANIFEST, MONOREPO, PACKAGES, RELEASE_ROOT, SCRATCH, SET_CARRIER } from './release/constants.mjs'
+import { CLI, DIST_TAG, HOSTED_SET, ISOLATION, LAYOUT, MANIFEST, PACKAGES, RELEASE_ROOT, REPO, SCRATCH, SET_CARRIER } from './release/constants.mjs'
 import { isolate } from './release/tools.mjs'
 import { bundledNames } from './release/stage.mjs'
 import * as config from './release/constants.mjs'
@@ -35,7 +34,7 @@ const { verifyTarballs, verifyHosted, tarballsIn, replaceable, missingArtifacts 
 /** Every package with its checkout manifest, keyed as PACKAGES. */
 function catalogue() {
   return Object.fromEntries(PACKAGES.map((entry) => {
-    const root = path.join(MONOREPO, entry.folder)
+    const root = path.join(REPO, entry.folder)
     const file = path.join(root, SCRATCH.manifest)
     const manifest = readJson(file)
     // Versions become path components before npm validates them as semver.
@@ -73,10 +72,9 @@ function releaseManifest(entry, byName) {
 /**
  * Build the release into `out`:
  * 1. stage each package from npm's own file list, copying its bundled libraries in as real folders;
- * 2. give fishball-core its third-party closure (REL-PACK item 2), so an offline add needs no
+ * 2. give a package that bundles third-party dependencies their closure, so an offline add needs no
  *    registry for it;
- * 3. pack the hosted set first, then put those tarballs into dsh-instance's `bundled/` (item 5);
- * 4. pack the rest, write SHA256SUMS, warm the offline store with every declared dependency, and
+ * 3. pack them, write SHA256SUMS, warm the offline store with every declared dependency, and
  *    write the documents.
  */
 function build(out, packages) {
@@ -95,8 +93,7 @@ function build(out, packages) {
 
 /**
  * Re-verify a release offline: exactly the expected tarballs and no other, each with a matching
- * SHA256SUMS line; the documents, the offline helper and the store present; no link in any tarball; the hosted set in
- * dsh-instance's `bundled/` byte-identical to the top-level tarballs. The store's contents are not
+ * SHA256SUMS line; the documents, the offline helper and the store present; no link in any tarball. The store's contents are not
  * checked: the documented offline add writes into it (pnpm records each local tarball), and it is a
  * local aid that is never published.
  * @returns {string[]} the problems found; empty when the release is intact.

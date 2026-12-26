@@ -9,23 +9,23 @@
  * The rest is fixture data (principal keys, markers, the case's own burst size) and harness values,
  * which are not product values.
  */
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import {
-  ANSWERABLE_TYPES, CONTRIBUTED_TYPE_PREFIX, DECISION_KIND_OF, EVENT_PAYLOAD_SCHEMA, EVENT_TYPE, MAILBOX, MAILBOX_EVENT_SCHEMA,
+  ANSWERABLE_TYPES, DECISION_KIND_OF, EVENT_PAYLOAD_SCHEMA, EVENT_TYPE, MAILBOX, MAILBOX_EVENT_SCHEMA,
   MAILBOX_SUMMARY_SCHEMA, NOTICE, OFFER_ID, QUEUE, REFUSAL, RESOURCE, RESYNC_REASON, RETIREMENT_REASON, SETTLED_BY, SETTLEMENT_OUTCOME, WIRE,
   formatOfferId, payloadSchemaOf,
 } from '../../mcp-schema/index.js'
-import { NAMESPACE } from '../../tools/index.js'
 import { REPO } from 'dsh-connector-test-helpers/legacy'
 
 /**
  * NO-DIRECT-TO-USER amendment, part 2 (the user, 2026-11-30): the removed notice code, written here
- * because K1 no longer has it; a stored or contributed notice may still carry it.
+ * because K1 no longer has it; a stored notice may still carry it.
  */
 export const MAILBOX_ND = Object.freeze({ removedNoticeCode: 'permission-escalated' })
 
 export {
-  ANSWERABLE_TYPES, CONTRIBUTED_TYPE_PREFIX, DECISION_KIND_OF, EVENT_PAYLOAD_SCHEMA, EVENT_TYPE, MAILBOX, MAILBOX_EVENT_SCHEMA,
+  ANSWERABLE_TYPES, DECISION_KIND_OF, EVENT_PAYLOAD_SCHEMA, EVENT_TYPE, MAILBOX, MAILBOX_EVENT_SCHEMA,
   MAILBOX_SUMMARY_SCHEMA, NOTICE, OFFER_ID, QUEUE, REFUSAL, RESOURCE, RESYNC_REASON, RETIREMENT_REASON, SETTLED_BY, SETTLEMENT_OUTCOME, WIRE,
   formatOfferId, payloadSchemaOf,
 }
@@ -62,8 +62,6 @@ export const FIXTURE = Object.freeze({
   s1: 'fbtest-s1',
   s2: 'fbtest-s2',
   marker: 'FBTEST-MBX-',
-  namespace: 'fbtest',
-  contributedEvent: 'ping',
   note: 'fbtest hand-over note',
   /** The injected clock's reference instant (ms since the epoch). */
   epochMs: Date.UTC(2026, 10, 14),
@@ -75,23 +73,20 @@ export const FIXTURE = Object.freeze({
   storageDir: 'storage',
 })
 
-/**
- * The K1 amendments after W2 (amend-cases.mjs): mailboxGeneration (DECIDED #W2-1) and
- * `Mailbox.retireContributor` with `EventDraft.activationTag`. Fixture data only.
- */
+/** The K1 amendments after W2 (amend-cases.mjs): mailboxGeneration (DECIDED #W2-1). Fixture data only. */
 export const AMEND = Object.freeze({
-  /** `contributed:<namespace>.<event>`: K2's namespace separator. */
-  typeSeparator: NAMESPACE.separator,
-  /** A namespace that shares FIXTURE.namespace as a prefix, so `contributed:fbtest.*` must not reach it. */
-  otherNamespace: FIXTURE.namespace + 'x',
-  /** Two contributor activations' opaque tags. */
-  tag: Object.freeze({ a: 'fbtest-activation-a', b: 'fbtest-activation-b', unknown: 'fbtest-activation-none' }),
-  /** A contributor event's correlation id, kept by its retirement. */
-  correlationId: 'fbtest-correlation',
-  /** Tags that are no opaque non-empty string: a number and the empty string. */
-  badTags: Object.freeze([42, '']),
   /** "After MAILBOX.disabledRetentionMs": this much past the end of the hold. */
   justAfterMs: 1,
+})
+
+const OLD_PAYLOAD = Object.freeze({ data: Object.freeze({ marker: FIXTURE.marker + 'old' }), event: 'ping', namespace: 'fbtest', summary: FIXTURE.marker + 'old' })
+/** A plugin's event as a connector before 1.5.0 stored it: what differs in the event, and what stands beside it in its record. */
+export const OLD_EVENT = Object.freeze({
+  event: Object.freeze({
+    type: 'contributed:fbtest.ping', sourceSessionId: FIXTURE.s1, correlationId: 'fbtest-correlation', payload: OLD_PAYLOAD,
+    payloadDigest: createHash('sha256').update(JSON.stringify(OLD_PAYLOAD)).digest('hex'),
+  }),
+  beside: Object.freeze({ dedupeKey: 'fbtest-dedupe', activationTag: 'fbtest-activation-a' }),
 })
 
 /**

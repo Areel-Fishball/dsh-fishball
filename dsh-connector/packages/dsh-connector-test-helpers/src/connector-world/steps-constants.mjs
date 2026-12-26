@@ -9,7 +9,7 @@ export { BUDGET, DECISION, DELIVERY, FIXTURE, HTTP, K1, LIMITS, RISK, SURFACE }
 /** Test-owned IPC vocabulary agreed with the parent, who alone owns world.mjs / worker.mjs. */
 export const OP = Object.freeze({
   row: 'row', services: 'services', logs: 'logs', bundleEnabled: 'bundleEnabled',
-  settingsMutate: 'settingsMutate', settingsUpdate: 'settingsUpdate', raceHostedUserSave: 'raceHostedUserSave',
+  settingsMutate: 'settingsMutate', settingsUpdate: 'settingsUpdate', raceOpenUserSave: 'raceOpenUserSave',
   createSession: 'createSession', userDrive: 'userDrive', session: 'session', waitIdle: 'waitIdle', activity: 'activity',
   requestTools: 'requestTools',
 })
@@ -34,7 +34,7 @@ export const EXPECT = Object.freeze({
 export const DATA = Object.freeze({
   scenario: Object.freeze({ noCap: 'review-c-wire-2', b1: 'review-b1', b2: 'review-b2', access: 'review-access', noWeb: 'review-no-web', port: 'review-port-zero', race: 'review-own-write-race' }),
   id: 'wire-review-agent', folder: 'wire-review-session', promptId: 'wire-review-unmanaged-prompt',
-  label: 'Review principal', copyLabel: 'Review duplicate copy', hostedInstance: 'wire-review-hosted-instance',
+  label: 'Review principal', copyLabel: 'Review duplicate copy', ownerId: 'wire-review-plugin', ownedLabel: 'Review plugin',
   message: 'Review principal delivery remains visible', userText: 'Review user message establishes recent activity',
   // The connector's own default read caps: the read reaches the session's oldest (user) message as
   // long as what DSH injects after it fits the product default. A smaller fixture bound stopped
@@ -43,7 +43,7 @@ export const DATA = Object.freeze({
 })
 
 export const V3_SERVICES = Object.freeze([
-  SURFACE.service.handover, SURFACE.service.tools, SURFACE.service.tokens, SURFACE.service.ui,
+  SURFACE.service.handover, SURFACE.service.tokens,
 ])
 
 export const SCHEMA_TEXT = Object.freeze({

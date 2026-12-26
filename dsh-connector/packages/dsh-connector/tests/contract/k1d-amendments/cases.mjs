@@ -1,10 +1,10 @@
 /**
  * K1d black-box cases: the W4 contract gate (W4 briefs G3) that amends K1 (`dsh-agent-connector/mcp-schema`)
- * and K3's `host-services/tokens.d.ts` before C-REVOKE and C-SUCCEED start.
+ * before C-REVOKE starts.
  *
  * Spec: `design/v3` `9a531192` — design §1.0c, §5.1–§5.5a, §5.9; requirements 1.27–1.33, 1.41,
- * R-OA-22, R-OA-23, R-ID-01, R-HOST-09, R-HOST-10, R-ROUTE-04, R-ROUTE-06; the C-REVOKE and C-SUCCEED
- * briefs (the seams); open-questions decided items 1–13 and 45; and the review facts Fishball relayed
+ * R-OA-22, R-OA-23, R-ID-01, R-HOST-09, R-HOST-10, R-ROUTE-04, R-ROUTE-06; the C-REVOKE
+ * brief (the seams); open-questions decided items 1–13 and 45; and the review facts Fishball relayed
  * for 9c0e400a (K1d-4, K1d-5: reconnect of an unpaired entry, `chainStartedAt`, the derived id's
  * input, Retry creates no token).
  *
@@ -23,13 +23,12 @@ import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { caseTest } from '../k1-mcp-schema/cases.mjs'
 import { exportedStringsAndKeys, secondsAt } from '../k1-mcp-schema/schema-module.mjs'
-import { assertParams, member, serviceMembers, vocabulary } from '../k3-host-services/contracts.mjs'
 import { blankComments } from '../k3-host-services/declarations.mjs'
 import { FIXTURE as MBX, RETIREMENT_REASON, EVENT_TYPE } from '../../mailbox/constants.mjs'
 import { pendingEvent, row, snapshot } from '../../mailbox/cases.mjs'
 import { worldFor } from '../../mailbox/subject.mjs'
 import {
-  BASE32_VECTORS, CHAIN_MEANING, DERIVED_ID, FILES, HOSTED, ID, ID_ORACLE, MAILBOX, NEW_NAMES, OLD_IN_DATA,
+  BASE32_VECTORS, CHAIN_MEANING, DERIVED_ID, FILES, ID, ID_ORACLE, MAILBOX, NEW_NAMES, OLD_IN_DATA,
   OLD_NAMES, OLD_WORDS, PAGE, PORTS, RENAME_RECORD, RETIRE_MISUSE, TOKEN, TOKEN_ENTRY, VOCAB, WITHDRAWN_CODES,
   WITHDRAWN_MEMBER, WITHDRAWN_NAMES, WITHDRAWN_WORDS,
 } from './constants.mjs'
@@ -67,7 +66,6 @@ const commentBlocks = (text) => text.match(/\/\*\*[\s\S]*?\*\/|(?:^[ \t]*\/\/[^\
 
 const k1 = () => k1Declarations()
 const host = () => hostContracts()
-const tokensService = () => serviceMembers(host(), HOSTED.service)
 const schemaCode = () => texts(FILES.schemaDir, FILES.code)
 const contractTexts = () => new Map([...texts(FILES.schemaDir), ...texts(FILES.hostDir)])
 
@@ -126,17 +124,10 @@ function tokenCases(sdk) {
     for (const [name, type] of Object.entries(TOKEN_ENTRY.added)) assert.equal(members.get(name)?.type.trim(), type, `TokenEntry.${name}`)
     assert.deepEqual(TOKEN_ENTRY.removed.filter((n) => members.has(n)), [], 'TokenEntry still has a withdrawn member')
   })
-  // The owner's Display name bug report (2026-12-09): the item's displayName names the sidebar button, never the label.
-  const DN = TOKEN_ENTRY.displayName
-  caseTest(sdk, ID.token, '11b', `TokenEntry.${DN.name} is ${DN.type} (required; the trimmed settings value, null when absent or blank)`, () => {
-    const found = interfaceMembers(k1().m, TOKEN_ENTRY.type).get(DN.name)
-    assert.ok(found, `TokenEntry has no ${DN.name}`)
-    assert.deepEqual([found.optional, found.type.replace(/\s+/g, ' ').trim()], [false, DN.type])
-  })
-  caseTest(sdk, ID.token, '11c', `${DN.settingsItem}.${DN.name} is an optional ${DN.itemType}; ${DN.settingsItem}.label stays a required string`, () => {
-    const members = interfaceMembers(k1().m, DN.settingsItem)
-    assert.deepEqual([members.get(DN.name)?.optional, members.get(DN.name)?.type.trim()], [true, DN.itemType])
-    assert.deepEqual([members.get('label')?.optional, members.get('label')?.type.trim()], [false, 'string'])
+  caseTest(sdk, ID.token, '11b', `TokenEntry and TokenSettingsItem have no ${TOKEN_ENTRY.sidebarFields.join(' and no ')}; TokenSettingsItem.label stays a required string`, () => {
+    const item = interfaceMembers(k1().m, TOKEN_ENTRY.settingsItem)
+    for (const members of [interfaceMembers(k1().m, TOKEN_ENTRY.type), item]) assert.deepEqual(TOKEN_ENTRY.sidebarFields.filter((n) => members.has(n)), [])
+    assert.deepEqual([item.get('label')?.optional, item.get('label')?.type.trim()], [false, 'string'])
   })
   caseTest(sdk, ID.token, 12, `no exported string or key of the module is a withdrawn code (${WITHDRAWN_CODES.join(', ')})`, (mod) => {
     const strings = exportedStringsAndKeys(mod)
@@ -150,56 +141,6 @@ function tokenCases(sdk) {
     const offenders = markdownBlocks(readme(FILES.schemaDir)).filter((b) => WITHDRAWN_CODES.some((c) => b.includes(c)) && !WITHDRAWN_WORDS.test(b))
     assert.deepEqual(offenders, [], 'a README block still states a withdrawn code as current')
   })
-}
-
-// ================================================================================================
-// 2. K3 host-services/tokens.d.ts (design §5.4, §5.9 row "K3 host-services/tokens.d.ts"; G3 item 5)
-
-function hostedCases(sdk) {
-  caseTest(sdk, ID.hosted, 1, `${HOSTED.service} has ${HOSTED.members.join(', ')} and no create(label) (connector-internal, R2)`, () => {
-    const members = tokensService()
-    assert.deepEqual(missing(HOSTED.members, (n) => members.has(n)), [], 'missing members')
-    assert.deepEqual(HOSTED.notMembers.filter((n) => members.has(n)), [], 'a connector-internal member is on the K3 service')
-  })
-  caseTest(sdk, ID.hosted, 2, 'createHosted(instanceId) resolves exactly {entryKey, label, value} (no ref)', () => {
-    const found = member(tokensService(), 'createHosted')
-    assertParams(found, HOSTED.createHosted)
-    assert.match(found.returns, HOSTED.promise)
-    sameSet([...host().m.members(found.returns).keys()], HOSTED.createdFields, 'createHosted result fields')
-  })
-  caseTest(sdk, ID.hosted, 3, `CreateHostedErrorCode is exactly operation-failed (${HOSTED.movedCode} moved to the instance)`, () => {
-    const codes = vocabulary(host(), HOSTED.errorCodeType)
-    assert.equal(codes.open, false)
-    sameSet([...codes.literals], HOSTED.errorCodes, 'CreateHostedErrorCode')
-    // I-HOST: the code now belongs to the instance's own service (child.d.ts ReconnectRefusalCode,
-    // "the child could not store the value"), so the check is the connector's tokens.d.ts.
-    const tokensText = [...host().texts].filter(([file]) => path.basename(file) === HOSTED.tokensFile).map(([, text]) => text)
-    assert.equal(tokensText.length, 1, 'no ' + HOSTED.tokensFile)
-    assert.equal(codeLiterals(blankComments(tokensText.join('\n'))).has(HOSTED.movedCode), false, `${HOSTED.movedCode} is still a tokens.d.ts type literal`)
-  })
-  caseTest(sdk, ID.hosted, 4, 'HostedEntryState stays enabled | disabled | deleted, and disabled is documented as switched off only', () => {
-    sameSet([...vocabulary(host(), HOSTED.stateType).literals], HOSTED.states, 'HostedEntryState')
-    assert.match(docOf([...host().texts.values()].join('\n'), 'type', HOSTED.stateType), HOSTED.disabledMeaning)
-  })
-  caseTest(sdk, ID.hosted, 5, 'HostedEntryState documents that a deleted entry is never replaced on its own (R-HOST-10, R6 = B, R11)', () => {
-    assert.match(docOf([...host().texts.values()].join('\n'), 'type', HOSTED.stateType), HOSTED.deletedMeaning)
-  })
-  caseTest(sdk, ID.hosted, 6, 'entryState(entryKey) is synchronous and answers a HostedEntryState (unchanged)', () => {
-    const found = member(tokensService(), 'entryState')
-    assertParams(found, HOSTED.entryState)
-    assert.doesNotMatch(found.returns, HOSTED.promise)
-    assert.equal(found.returns.trim(), HOSTED.stateType)
-  })
-  caseTest(sdk, ID.hosted, 7, 'retire(old, successor) and RetireRefusalCode are unchanged (DECIDED #13)', () => {
-    const found = member(tokensService(), 'retire')
-    assertParams(found, HOSTED.retire)
-    assert.match(found.returns, HOSTED.promise)
-    assert.match(found.returns, /\bRetireResult\b/, 'retire does not resolve RetireResult')
-    const codes = vocabulary(host(), HOSTED.retireCodeType)
-    assert.equal(codes.open, false)
-    sameSet([...codes.literals], HOSTED.retireCodes, 'RetireRefusalCode')
-  })
-  // B1 (createHosted behaviour) and B2 (entryState of an unknown or not-hosted key) run in packages/dsh-connector/tests/hosted (C-SUCCEED).
 }
 
 // ================================================================================================
@@ -284,21 +225,6 @@ function pageCases(sdk) {
   // (AUTH-UC-10, AUTH-UC-15, AUTH-EP-15, AUTH-BVA-10); B3 reconnect / already-paired: the same file
   // (AUTH-UC-16, AUTH-UC-17, AUTH-DT-08) and dsh-connector/pairs/reconnect-cases.mjs; B4 no chain
   // cap: dsh-connector/oauth/chain-cases.mjs (AUTH-UC-19, AUTH-BVA-11) and oauth-web AUTH-ST-05.
-}
-
-// ================================================================================================
-// 4. Mailbox.transfer (W4 briefs G3 item 1; K1d-1)
-
-function transferCases(sdk) {
-  const transfer = () => method(interfaceMembers(k1().m, MAILBOX.type), MAILBOX.transfer)
-  caseTest(sdk, ID.transfer, 1, `Mailbox.transfer(${MAILBOX.transferParams.join(', ')}) takes two PrincipalKeys and resolves {moved: number}`, () => {
-    const found = assertSignature(transfer(), MAILBOX.transferParams)
-    for (const p of found.params) assert.equal(p.type.trim(), MAILBOX.keyType)
-    assert.match(found.returns, MAILBOX.promise)
-    assert.equal(k1().m.members(found.returns).get(MAILBOX.moved)?.type.trim(), MAILBOX.movedType)
-  })
-  docRows(sdk, ID.transfer, 2, 'Mailbox.transfer', MAILBOX.transferDoc, () => transfer().doc)
-  // B1–B4 (the Mailbox.transfer behaviour) run in packages/dsh-connector/tests/hosted (C-SUCCEED).
 }
 
 // ================================================================================================
@@ -399,9 +325,9 @@ function nameCases(sdk) {
     assert.ok(codeLiterals(k1().code).has(NEW_NAMES.noAgent), `${NEW_NAMES.noAgent} is not a type literal`)
     assert.doesNotMatch(k1().code, /\bagentToken\b|\bsetDesignated\b/, 'K1 code still names the designated agent')
   })
-  caseTest(sdk, ID.names, 5, `the host-only services are ${NEW_NAMES.services.join(', ')} and none is named fishball*`, () => {
+  caseTest(sdk, ID.names, 5, `the host-only services are exactly ${NEW_NAMES.services.join(', ')}; none is named fishball*`, () => {
     const context = host().m.members(NEW_NAMES.contextType)
-    assert.deepEqual(missing(NEW_NAMES.services, (n) => context.has(n)), [])
+    assert.deepEqual([...context.keys()].sort(), [...NEW_NAMES.services].sort())
     assert.deepEqual([...context.keys()].filter((n) => NEW_NAMES.oldServicePrefix.test(n)), [])
   })
 }
@@ -409,9 +335,7 @@ function nameCases(sdk) {
 /** Every K1d case on one SDK. */
 export function registerK1dCases(sdk) {
   tokenCases(sdk)
-  hostedCases(sdk)
   pageCases(sdk)
-  transferCases(sdk)
   retireCases(sdk)
   portCases(sdk)
   nameCases(sdk)

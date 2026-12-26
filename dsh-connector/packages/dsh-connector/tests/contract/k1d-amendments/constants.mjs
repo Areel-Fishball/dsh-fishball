@@ -1,13 +1,13 @@
 /**
  * Vocabulary for the K1d cases: the W4 contract gate that amends K1 (`dsh-agent-connector/mcp-schema`)
- * and K3's `host-services/tokens.d.ts` before C-REVOKE and C-SUCCEED (W4 briefs G3).
+ * before C-REVOKE (W4 briefs G3).
  *
  * Every expected value comes from the spec at `design/v3` `9a531192`: v3-design.md §1.0c, §5.1–
  * §5.5a, §5.9 (the "What this changes" table); v3-requirements.md 1.27–1.33, 1.41, R-OA-22,
- * R-OA-23, R-ID-01, R-HOST-09, R-ROUTE-04, R-ROUTE-06; the W4 briefs G3, C-REVOKE, C-SUCCEED; and
+ * R-OA-23, R-ID-01, R-HOST-09, R-ROUTE-04, R-ROUTE-06; the W4 briefs G3, C-REVOKE; and
  * the open-questions "Decided by Fishball's session" items 1–13 and 45. None comes from an
  * implementation. Names the spec itself writes (`TOKEN_VALUE.minChars`, `ENTRY_STATUS`,
- * `SETTINGS_REFUSAL`, `RevocationKind`, `TokenEntry`, `Mailbox.transfer`, `SettingsWriter`,
+ * `SETTINGS_REFUSAL`, `RevocationKind`, `TokenEntry`, `SettingsWriter`,
  * `SessionNotes`, `PairStore.reconnectFromPage`, …) are read by name; values the spec gives without
  * a name (the `agent_id` parameter, the derived-id parts) are found by meaning.
  */
@@ -17,9 +17,7 @@ import { REPO } from 'dsh-connector-test-helpers/legacy'
 /** Case ids: one per frozen item of the gate (the task's numbering, W4 briefs G3). */
 export const ID = Object.freeze({
   token: 'K1d-TOKEN',
-  hosted: 'K1d-HOSTED',
   page: 'K1d-PAGE',
-  transfer: 'K1d-TRANSFER',
   retire: 'K1d-RETIRE',
   ports: 'K1d-PORTS',
   names: 'K1d-NAMES',
@@ -81,41 +79,14 @@ export const CHAIN_MEANING = /chain/i
 export const TOKEN_ENTRY = Object.freeze({
   type: 'TokenEntry',
   added: Object.freeze({ hosted: 'boolean' }),
-  /** The owner's Display name bug report (2026-12-09): the item's displayName, trimmed; null when absent or blank. */
-  displayName: Object.freeze({ name: 'displayName', type: 'string | null', settingsItem: 'TokenSettingsItem', itemType: 'string' }),
+  /** What an item saved before 1.5.0 can hold for a sidebar: declared nowhere. */
+  sidebarFields: Object.freeze(['sidebar', 'displayName']),
+  settingsItem: 'TokenSettingsItem',
   removed: Object.freeze(['ref', 'generated']),
   status: 'status',
   revocation: 'RevocationKind',
   registry: 'TokenRegistry',
   onRevoked: 'onRevoked',
-})
-
-/** Design §5.4, §5.9 row "K3 host-services/tokens.d.ts"; G3 item 5. */
-export const HOSTED = Object.freeze({
-  service: 'dshConnectorTokens',
-  // K3 amendment I-SUCCEED, the user's Q1 = C, 2026-11-17: `onChange(fn) → dispose` added.
-  members: Object.freeze(['apiVersion', 'createHosted', 'entryState', 'retire', 'onChange']),
-  /** "`create(label)` is connector-internal (its own route), not a K3 member". */
-  notMembers: Object.freeze(['create']),
-  createHosted: Object.freeze({ params: 1 }),
-  entryState: Object.freeze({ params: 1 }),
-  retire: Object.freeze({ params: 2 }),
-  createdFields: Object.freeze(['entryKey', 'label', 'value']),
-  errorCodeType: 'CreateHostedErrorCode',
-  errorCodes: Object.freeze(['operation-failed']),
-  movedCode: 'credentials-unwritable',
-  /** The connector's own declaration file the moved code must have left (the instance's child.d.ts may name it, I-HOST). */
-  tokensFile: 'tokens.d.ts',
-  stateType: 'HostedEntryState',
-  states: Object.freeze(['enabled', 'disabled', 'deleted']),
-  /** §5.9: "`disabled` means switched off only". */
-  disabledMeaning: /switched (?:it )?off/i,
-  /** R-HOST-10 (1.29 R6 = B, 1.32 R11): a deleted hosted entry is never replaced on its own; Retry creates no token. */
-  deletedMeaning: /never replaced on its own|creates\s+\*{0,2}no\*{0,2}\s+token/i,
-  retireCodeType: 'RetireRefusalCode',
-  /** Unchanged (DECIDED #13, kept; C-SUCCEED brief). */
-  retireCodes: Object.freeze(['unknown-entry', 'not-hosted', 'successor-unpaired', 'operation-failed']),
-  promise: /^Promise\s*</,
 })
 
 /** R-OA-22, R-OA-23, design §5.5a, §5.9 rows Pairing and Chain cap; decided item 6. */
@@ -184,26 +155,10 @@ export const ID_ORACLE = Object.freeze({
   refused: Object.freeze(['a.b', '.']),
 })
 
-/** W4 briefs G3 items 1–2, decided item 45: the Mailbox members K1d freezes. */
+/** W4 briefs G3 item 2, decided item 45: the Mailbox members K1d freezes. */
 export const MAILBOX = Object.freeze({
   type: 'Mailbox',
-  transfer: 'transfer',
-  transferParams: Object.freeze(['fromPrincipal', 'toPrincipal']),
-  keyType: 'PrincipalKey',
-  moved: 'moved',
-  movedType: 'number',
   retire: 'retire',
-  promise: /^Promise\s*</,
-  /** What G3 item 1 says transfer does, each as words its declaration must carry. */
-  transferDoc: Object.freeze([
-    ['every pending event moves', /pending/i],
-    ['held events included', /held/i],
-    ['the same eventIds', /eventId/],
-    ['in order', /\border\b/i],
-    ['commits nothing', /commit/i],
-    ['misuse is a TypeError', /TypeError/],
-    ['thrown synchronously', /synchronous/i],
-  ]),
   retireDoc: Object.freeze([['misuse is a TypeError', /TypeError/], ['thrown synchronously', /synchronous/i]]),
 })
 
@@ -222,11 +177,7 @@ export const PORTS = Object.freeze({
   /** C-WIRE-2 (the user's q5, "Remove agentToken entirely"): setDesignated is withdrawn. */
   writerMembers: Object.freeze([['addToken', 1], ['removeToken', 1]]),
   withdrawnMember: 'setDesignated',
-  /**
-   * The settings redesign (2026-12-06) adds the optional `sidebar` (Show in sidebar; absent = shown); the owner's
-   * Display name bug report (2026-12-09) adds the optional `displayName` (the sidebar button's name, never the label).
-   */
-  item: Object.freeze(['label', 'enabled', 'key', 'sidebar', 'displayName']),
+  item: Object.freeze(['label', 'enabled', 'key']),
   /** §5.1: "never the value, a digest or a reference". */
   itemForbidden: /value|digest|ref|secret|token/i,
   writerDoc: Object.freeze([['resolves once the document is saved', /saved/i], ['and the registry has applied it', /registry/i]]),
@@ -264,7 +215,7 @@ export const NEW_NAMES = Object.freeze({
   resource: Object.freeze(['agent-events', 'dsh-agent://events']),
   pathPrefix: '/api/agent/',
   noAgent: 'no-agent',
-  services: Object.freeze(['dshConnectorHandover', 'dshConnectorTokens', 'dshInstanceChild']),
+  services: Object.freeze(['dshConnectorHandover', 'dshConnectorTokens']),
   oldServicePrefix: /^fishball/i,
   contextType: 'Context',
 })

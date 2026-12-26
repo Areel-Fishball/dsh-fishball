@@ -116,7 +116,7 @@ export function registerPolishWebCases(sdk) {
   })
 
   // ---------------------------------------------------------------- the markup (EP)
-  row(sdk, ID.markup, 'head', 'the head: viewport and color-scheme metas, one <style>; the body is <main class="card"> with the brand line "Fishball connector" above the <h1>, beside an aria-hidden mark', async (w) => {
+  row(sdk, ID.markup, 'head', 'the head: viewport and color-scheme metas, one <style>; the body is <main class="card"> with the brand line "Agent connector" above the <h1>, beside an aria-hidden mark', async (w) => {
     const { page } = await open(w)
     const head = page.body.slice(0, page.body.indexOf('</head>'))
     const metas = elements(head, 'meta')

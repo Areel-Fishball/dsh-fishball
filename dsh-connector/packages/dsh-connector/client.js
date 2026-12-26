@@ -1,26 +1,20 @@
 /**
  * dsh-connector's browser half (task C-TOKENS-REVEAL; design §5.9, §28; requirements 1.27, 1.28 R2;
- * R-ARCH-03, R-CON-10, R-TOK-03, R-TOK-11). It does four things, and works with dsh-connector-ui
- * uninstalled:
+ * R-ARCH-03, R-CON-10, R-TOK-03, R-TOK-11). It does three things:
  * 1. its own settings page (docs/design/settings-redesign, approved 2026-12-06), one page with the settings kit's
- *    tabs (Access tokens, Sidebar, Advanced, About; the Watchdog and Tool overrides tabs were removed by the owner,
+ *    tabs (Access tokens, Advanced, About; the Watchdog and Tool overrides tabs were removed by the owner,
  *    2026-12-22), in two hosts: the Plugins page's
- *    `plugins.bundle.config` entry keyed `dsh-agent-connector`, and its own "Fishball connector" section of DSH's
- *    Settings window (Decision 5; the generated section shell client.fishball-settings.js), while DSH serves the
+ *    `plugins.bundle.config` entry keyed `dsh-agent-connector`, and its own "Agent connector" section of DSH's
+ *    Settings window (Decision 5; client.settings-section.js), while DSH serves the
  *    row's settings;
  * 2. the marks part (client.marks.js): Hand over / Take back, "Managed by <agent>" and the managed
  *    row mark (DESIGN.md §28);
- * 3. the one home of the browser helpers over the connector UI backend (`UI_CLIENT`, exported as
- *    `ui`): the snapshot stream, the POST helper and the value store. The marks part and
- *    dsh-connector-ui's shell and attention part all draw from it, so a page opens one stream;
- * 4. the amenities part (client.amenities.js): the card and Configure page of its bundled member
- *    dsh-connector-adapter (packaging-bundle, 2026-12-05).
+ * 3. the browser helpers over the host half's Hand over routes (`UI_CLIENT`): the snapshot stream, the POST helper and
+ *    the value store, which the marks part draws from.
  *
- * Tokens: Access tokens manages tokens only (create, rename, revoke, delete, delete unused); the Sidebar tab holds each
- * paired agent's display name (the token entry's `displayName`, never its label), Override URL, order (the token order) and Show in sidebar (the
- * token's `sidebar` field, absent = shown). Every list change is one write of the row's `tokens` list through
+ * Tokens: create, rename, switch off, delete, delete unused. Every list change is one write of the row's `tokens` list through
  * DSH's config form, fenced by the revision it was read at, so a list changed meanwhile refuses the write instead
- * of being overwritten. Override URLs use the connector's quick-access route.
+ * of being overwritten.
  *
  * The reveal (R-TOK-11): Create POSTs `{label}` to the owner-only create route; its one answer carries the value.
  * The value lives only in the reveal panel's state (docs/design/phone-pairing-ui), shown once with Copy and, under
@@ -54,24 +48,22 @@ window.__ModuleLoader__.load({
       slot: 'plugins.bundle.config',
       locale: 'dsh-connector-tokens',
       kit: 'dsh-connector-settings-kit',
-      members: 'dsh-connector-members',
       tokensField: 'tokens',
       pageView: 'page',
       section: Object.freeze({
-        chunk: './client.fishball-settings.js',
+        chunk: './client.settings-section.js',
         options: Object.freeze({
           namespace: 'dsh-connector', id: 'dsh-connector', order: 26, editorSlot: 'dsh-connector.settings.editor', locale: 'dsh-connector-settings',
           // The package's shipped title (locale/*.json meta.title).
-          title: Object.freeze({ en: 'Fishball connector', zh: 'Fishball 连接器' }),
-          editors: Object.freeze(['dsh-connector']),
-          // Plugin details opens the root bundle's page when the connector came with it, else its own.
-          bundles: Object.freeze(['dsh-fishball-bundle', PACKAGE_NAME]), bundledDetails: 'dsh-fishball-bundle',
+          title: Object.freeze({ en: 'Agent connector', zh: 'Agent 连接器' }),
+          editor: 'dsh-connector',
+          bundles: Object.freeze([PACKAGE_NAME]),
         }),
       }),
       kitChunk: './client.settings-kit.js',
       /** ConfigFormSnapshot.status values. */
       status: Object.freeze({ unavailable: 'unavailable', loading: 'loading' }),
-      tabs: Object.freeze({ tokens: 'tokens', sidebar: 'sidebar', advanced: 'advanced', about: 'about' }),
+      tabs: Object.freeze({ tokens: 'tokens', advanced: 'advanced', about: 'about' }),
       effect: Object.freeze({ locale: 'dsh-connector: settings page words', page: 'dsh-connector: settings page' }),
     })
     /**
@@ -83,13 +75,11 @@ window.__ModuleLoader__.load({
       create: 'api/dsh-connector/tokens/create',
       notice: 'api/dsh-connector/tokens/notice',
       state: 'api/dsh-connector/settings/state',
-      quickAccess: 'api/dsh-connector/settings/quick-access',
       phoneQr: 'api/dsh-connector/phone/qr',
       post: Object.freeze({ method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: Object.freeze({ 'content-type': 'application/json' }) }),
       get: Object.freeze({ method: 'GET', cache: 'no-store', credentials: 'same-origin' }),
       /** The answer that could not be read: shown as this code. */
       unreadable: 'request-failed',
-      invalidArguments: 'invalid-arguments',
     })
     const OP = Object.freeze({ set: 'set', unset: 'unset' })
     /** The other settings, by their path in the row's config (src/settings/constants.js SETTING; keep in step). */
@@ -162,8 +152,6 @@ window.__ModuleLoader__.load({
       panelToggle: 'data-dsh-connector-panel-toggle',
       notice: 'data-dsh-connector-notice',
       reveal: 'data-dsh-connector-reveal',
-      agent: 'data-dsh-connector-sidebar-agent',
-      displayNameUnset: 'data-dsh-connector-display-name-unset',
       approval: 'data-dsh-connector-approval',
       limits: 'data-dsh-connector-limits',
       phone: 'data-dsh-connector-phone',
@@ -180,7 +168,7 @@ window.__ModuleLoader__.load({
      * How often the page re-reads the connector's read-only state (pair rows, the approval
      * listener) while it is mounted and the document is visible (review UI-04): pairing, a
      * connection, last-seen and a listener retry change it without any config change. Once a
-     * second, as embed-UI's window re-reads its child's status (dsh-connector-ui FRAME_UI.pollMs).
+     * second, soon enough for an owner who watches it.
      */
     const STATE_POLL_MS = 1000
     /** The read-only state's three conditions: not read yet, read, or its last read failed. */
@@ -201,21 +189,11 @@ window.__ModuleLoader__.load({
     const ALL = 'all'
     /** A long group shows this many rows, then "Show {n} more" (mockup.js UNUSED_SHOWN). */
     const GROUP_SHOWN = 4
-    /** The Sidebar row's source words (src/ui/constants.js SIDEBAR_SOURCE → the kit's words). */
-    const SOURCE_WORD = Object.freeze({ override: 'override', agent: 'fromAgent', local: 'localDefault', none: 'notSet' })
-    /** SIDEBAR_SOURCE.none: an entry the state route did not describe (yet). */
-    const NO_SOURCE = 'none'
-    /** The design's placeholder for a URL that is not set (mockup.js sidebarItem). */
-    const NO_URL = '—'
+    /** The design's placeholder for a value that is not known in the About tab. */
+    const NO_VALUE = '—'
     const SEPARATOR = ' · '
     /** The ⋯ menu's two items. */
     const MENU = Object.freeze({ toggle: 'toggle', remove: 'remove', glyph: '⋯' })
-    /**
-     * The order buttons: a step and the arrow each one draws. The design gives the buttons no words, so each
-     * button's accessible name is the copy's 'Order' label, the agent's name and its arrow (read out as "up
-     * arrow" / "down arrow"), which keeps every button's name distinct without new words.
-     */
-    const MOVE = Object.freeze({ up: Object.freeze({ step: -1, arrow: '↑' }), down: Object.freeze({ step: 1, arrow: '↓' }) })
     const ICON = 14
     /** The key that closes an inline editor without saving. */
     const KEY = Object.freeze({ escape: 'Escape' })
@@ -223,27 +201,18 @@ window.__ModuleLoader__.load({
     const OWN_LINE = Object.freeze({ flex: '1 1 100%' })
     /** The marks part's chunk (beside this file: DSH serves only client.<name>.js there), its effect label and its load-failure line. */
     const MARKS = Object.freeze({ chunk: './client.marks.js', effect: 'dsh-connector: marks part', unavailable: 'dsh-connector: part unavailable' })
-    /** The bundled members' cards and Configure pages (client.amenities.js), started with the kit. */
-    const AMENITIES = Object.freeze({ chunk: './client.amenities.js', effect: 'dsh-connector: settings parts', unavailable: MARKS.unavailable })
+    /** The settings page and its Settings window section, started once the kit has loaded. */
+    const SETTINGS_PART = Object.freeze({ effect: 'dsh-connector: settings parts', unavailable: MARKS.unavailable })
 
     /** The shipped words this page still uses (refusals, notices, the reveal); every other word is the kit's copy. */
     const en = {
       lang: 'en',
       summary: 'Tokens for agents that connect to this DSH.',
       labelEmpty: 'No label',
-      // The sidebar's hosted row without a name reads this (dsh-connector-ui client.shell.js hostedTitle).
-      hostedTitle: 'Fishball',
       rename: 'Rename',
       idPrefix: 'ID:',
-      // Marks the Sidebar row's token label as auxiliary: the row is named by its sidebar button (the owner, 2026-12-10).
-      tokenPrefix: 'Token:',
-      // Tags a Sidebar row whose title is the agent's own name because no Display name is saved.
-      displayNameUnset: 'No display name',
       saveFailed: 'The settings were not saved.',
       stateFailed: 'The connector\'s status could not be read ({code}).',
-      quickAccessClearFailed: 'Could not restore the Fishball URL.',
-      quickAccessFailed: 'Could not save the override.',
-      quickAccessInvalid: 'Enter an absolute HTTP(S) URL without credentials.',
       createFailed: 'No token was created ({code}).',
       notice: 'These tokens are duplicated or were added by hand, so they refuse service until this is fixed: {labels}. Delete them and create new ones.',
       noticeSeparator: '; ',
@@ -286,16 +255,10 @@ window.__ModuleLoader__.load({
       lang: 'zh',
       summary: '连接到此 DSH 的 agent 所用的 token。',
       labelEmpty: '无标签',
-      hostedTitle: 'Fishball',
       rename: '重命名',
       idPrefix: 'ID:',
-      tokenPrefix: 'Token:',
-      displayNameUnset: '未设置显示名称',
       saveFailed: '设置没有保存。',
       stateFailed: '无法读取连接器的状态（{code}）。',
-      quickAccessClearFailed: '未能恢复 Fishball URL。',
-      quickAccessFailed: '无法保存覆盖 URL。',
-      quickAccessInvalid: '请输入不含凭据的绝对 HTTP(S) URL。',
       createFailed: '没有创建 token（{code}）。',
       notice: '这些 token 重复或是手动添加的，在修复之前拒绝服务：{labels}。请删除它们并新建。',
       noticeSeparator: '；',
@@ -338,18 +301,14 @@ window.__ModuleLoader__.load({
     const routeUrl = (path) => new URL(path, document.baseURI).toString()
 
     /**
-     * The connector UI backend's routes, page-relative: src/ui/constants.js UI_ROUTE without the
-     * leading `/` (K3 host-services/ui.d.ts). A browser chunk cannot import that Node module, so they
-     * are written here once more: change both together. Embed UI reads the same paths from its host
-     * half's `services` answer; both resolve to one URL, so they share one store (uiSnapshots).
+     * The Hand over routes, page-relative: src/ui/constants.js UI_ROUTE without the leading `/`. A browser
+     * chunk cannot import that Node module, so they are written here once more: change both together.
      */
     const UI_ROUTE = Object.freeze({
       state: 'api/dsh-connector/ui/state',
       events: 'api/dsh-connector/ui/events',
       handOver: 'api/dsh-connector/ui/handover',
       takeBack: 'api/dsh-connector/ui/takeback',
-      dismiss: 'api/dsh-connector/ui/notice/dismiss',
-      opened: 'api/dsh-connector/ui/opened',
     })
     /**
      * The snapshot streams' reopen rule (eventStore): EventSource's `readyState` CLOSED, and the
@@ -360,14 +319,11 @@ window.__ModuleLoader__.load({
     const VISIBILITY_EVENT = 'visibilitychange'
     const JSON_HEADERS = Object.freeze({ 'content-type': 'application/json' })
     /**
-     * The connector UI backend's snapshot before its first frame (src/ui/state.js `snapshot()`):
-     * nothing managed, no target, the light off, no notice. Without the backend's routes (the
+     * The Hand over snapshot before its first frame (src/ui/index.js `snapshotOf`): nothing managed, no
+     * target. Without the backend's routes (the
      * connector row not loaded) it stays this, so nothing is drawn and nothing is logged.
      */
-    const EMPTY_UI = Object.freeze({
-      marks: Object.freeze([]), targets: Object.freeze([]),
-      attention: Object.freeze({ count: 0, important: false }), notice: null, light: Object.freeze({ on: false, important: false }),
-    })
+    const EMPTY_UI = Object.freeze({ marks: Object.freeze([]), targets: Object.freeze([]) })
 
     /** One value components share and follow (dialog requests, seats); set() notifies them. */
     function valueStore(initial) {
@@ -453,19 +409,12 @@ window.__ModuleLoader__.load({
     }
     /**
      * The hook a part draws the backend's snapshot with, followed live (R-UI-05, R-UI-10: no
-     * reload). @param routes - the backend's page-relative routes (UI_ROUTE, or Embed UI's `ui`).
+     * reload). @param routes - UI_ROUTE.
      */
     const snapshotHook = (routes) => function useSnapshot() {
       const store = uiSnapshots(routes.events)
       return React.useSyncExternalStore(store.subscribe, store.get)
     }
-    /**
-     * The same shared store outside React (`{subscribe, get}`), for a part that registers slot
-     * entries from the snapshot (dsh-connector-ui's one sidebar entry per agent window). While the
-     * stream is closed or dropped, `get` answers the empty state, which has no `windows`.
-     */
-    const snapshotStore = (routes) => uiSnapshots(routes.events)
-
     /** POST one command to the Host. @returns { ok, code, answer } (the Host's refusal code and the whole answer). */
     async function send(path, body, signal) {
       try {
@@ -478,13 +427,8 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /**
-     * The browser helpers over the connector UI backend, exported as `ui` on this entry. Their one
-     * home (DESIGN.md §28): this package's marks part and dsh-connector-ui's shell and attention
-     * part use them, so neither package keeps a copy. dsh-connector-ui reaches them through
-     * `require.async('dsh-agent-connector')` (its `dsh.client.external`).
-     */
-    const UI_CLIENT = Object.freeze({ routes: UI_ROUTE, apiUrl: routeUrl, snapshotHook, snapshotStore, send, valueStore, visibilityEvent: VISIBILITY_EVENT })
+    /** The browser helpers over the connector's marks backend (src/ui), handed to the marks part (client.marks.js). */
+    const UI_CLIENT = Object.freeze({ routes: UI_ROUTE, apiUrl: routeUrl, snapshotHook, send, valueStore, visibilityEvent: VISIBILITY_EVENT })
     /** One call to the host half: its JSON answer, or `{ok: false, code}` when it cannot be read. */
     async function call(path, init) {
       try {
@@ -494,12 +438,10 @@ window.__ModuleLoader__.load({
       return { ok: false, code: ROUTE.unreadable }
     }
 
-    /** The settings list as the page edits it: `{label, enabled, key}` items, a boolean `sidebar` and a string `displayName` kept as saved. */
+    /** The settings list as the page edits it: `{label, enabled, key}` items. */
     const listOf = (value) => (Array.isArray(value?.[PAGE.tokensField]) ? value[PAGE.tokensField] : [])
       .map((item) => ({
         label: typeof item?.label === 'string' ? item.label : '', enabled: item?.enabled === true, key: typeof item?.key === 'string' ? item.key : '',
-        ...(typeof item?.sidebar === 'boolean' ? { sidebar: item.sidebar } : {}),
-        ...(typeof item?.displayName === 'string' ? { displayName: item.displayName } : {}),
       }))
     const valueAt = (value, path) => path.reduce((node, key) => node?.[key], value)
     /** One op for a path: '' or undefined clears it (the row's default comes back). */
@@ -780,9 +722,8 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * One token row: label with its pencil (sub: the agent's name), Hosted or Phone, its state, the enabled switch
-     * and the ⋯ menu. The label is the token's own name; the sidebar's Display name never changes it, and renaming
-     * the token never changes the sidebar (the owner, 2026-12-09).
+     * One token row: label with its pencil (sub: the agent's name), Plugin (made by another local plugin) or Phone, its state, the enabled switch
+     * and the ⋯ menu.
      */
     function TokenRow({ page, immediate, item, index, fresh }) {
       const { kit, t } = page
@@ -900,107 +841,6 @@ window.__ModuleLoader__.load({
       ]
     }
 
-    // ---------------------------------------------------------------- Sidebar
-
-    /**
-     * One paired agent's sidebar row: order, the name its sidebar button shows now (the state route's
-     * sidebar `name`, kept live by its poll; the owner, 2026-12-10) as its title and accessible name, the token label
-     * only as an aid on the sub line (display name first; the owner, 2026-12-10), Hosted, the URL its entry opens and its source, Show in
-     * sidebar, and Edit, which folds open the drawer (display name, Override URL; for the hosted Fishball also the
-     * Quick access URL it sent and whether the override wins). Offline agents are dimmed but keep every control.
-     */
-    function AgentRow({ page, immediate, item, index, position, count, move }) {
-      const { kit, t } = page
-      const entry = page.entryOf(item.key)
-      const [open, setOpen] = React.useState(false)
-      const override = entry?.quickAccessOverride ?? ''
-      // The quick-access route admits an override only for an enabled, connected pair (wire/index.js setQuickAccess).
-      const urlWritable = item.enabled && entry?.connected === true
-      // Display name is the sidebar button's name only (the token entry's `displayName`): it never
-      // touches `label`, the pairing token's name (the owner, 2026-12-09). Blank clears it.
-      const displayName = item.displayName ?? ''
-      const staged = kit.useStaged({
-        id: 'cn.sidebar:' + item.key, values: { name: displayName, url: override }, rules: { url: kit.rules.webUrl },
-        save: async (draft) => {
-          if (draft.url !== override) {
-            const answer = await call(ROUTE.quickAccess, { ...ROUTE.post, body: JSON.stringify({ entryKey: item.key, url: draft.url || null }) })
-            if (!answer.ok) return { url: t(draft.url === '' ? 'quickAccessClearFailed' : answer.code === ROUTE.invalidArguments ? 'quickAccessInvalid' : 'quickAccessFailed') }
-            await page.runtime.read()
-          }
-          // Stored trimmed, so padding alone is no change and writes nothing.
-          const name = draft.name.trim()
-          if (name !== displayName && !await page.writeList((items) => {
-            const { displayName: _old, ...rest } = items[index]
-            items[index] = name === '' ? rest : { ...rest, displayName: name }
-            return items
-          })) return { name: t('saveFailed') }
-          // The row's name is the state route's: read it now rather than at the next poll.
-          if (name !== displayName) await page.runtime.read()
-          return true
-        },
-      })
-      const sidebar = entry?.sidebar ?? { show: item.sidebar !== false, url: null, source: NO_SOURCE }
-      const show = (on) => immediate.run(() => page.writeList((items) => {
-        const { sidebar: _hidden, ...rest } = items[index]
-        items[index] = on ? rest : { ...rest, sidebar: false }
-        return items
-      }))
-      const label = item.label || t('labelEmpty')
-      // The saved Display name comes first from the settings list itself, so the row names the agent by it
-      // even when the state route's sidebar `name` is absent (a connector server not yet restarted onto it)
-      // or one poll behind a save. Otherwise as the sidebar draws it: the agent's own name, a hosted row
-      // without one reads "Fishball", another agent its bound id.
-      const shownName = displayName || (sidebar.name ?? (entry?.hosted ? t('hostedTitle') : agentName(t, entry) ?? label))
-      const close = () => { staged.discard(); setOpen(false) }
-      const save = async () => { if (await staged.submit()) setOpen(false) }
-      const orderButton = ({ step, arrow }, Icon) => h(kit.Button, { type: 'button', size: 'sm', variant: 'ghost', 'aria-label': [kit.copy.label('cn.sidebar.order'), shownName, arrow].join(SEPARATOR),
-        disabled: page.disabled || position + step < 0 || position + step >= count, onClick: () => move(position, step), style: { height: '16px', padding: 0 } }, h(Icon, { size: 10 }))
-      return h('div', { 'data-flip': item.key, [DATA.agent]: item.key },
-        h(kit.Item, {
-          name: h('span', null, h('span', { style: { display: 'inline-flex', flexDirection: 'column', verticalAlign: 'middle', marginInlineEnd: '8px' } },
-            orderButton(MOVE.up, IconChevronUpOutlineRegular), orderButton(MOVE.down, IconChevronDownOutlineRegular)), shownName),
-          sub: t('tokenPrefix') + ' ' + label + SEPARATOR + (sidebar.url ?? NO_URL) + SEPARATOR + kit.copy.word(SOURCE_WORD[sidebar.source] ?? SOURCE_WORD.none),
-          dim: entry?.connected !== true,
-          // Without a saved Display name the title is not the owner's choice: say so rather than pass it off as one.
-          tags: h(React.Fragment, null, entry?.hosted ? h(kit.KitTag, { tone: 'accent' }, kit.copy.word('hosted')) : null,
-            displayName === '' ? h(kit.KitTag, { tone: 'plain', [DATA.displayNameUnset]: true }, t('displayNameUnset')) : null),
-          end: h(React.Fragment, null,
-            entry?.connected ? null : h(kit.StateLine, { tone: GROUP.offline.tone }, kit.copy.label(GROUP.offline.k)),
-            h('span', { className: kit.css.check }, h(kit.Switch, { checked: sidebar.show, label: kit.copy.label('cn.sidebar.show') + SEPARATOR + shownName, disabled: page.disabled, onChange: (on) => void show(on) }), h(kit.InfoTip, { k: 'cn.sidebar.show' })),
-            h(kit.Button, { type: 'button', size: 'sm', variant: 'outline', 'aria-expanded': open, disabled: page.disabled, onClick: () => (open ? close() : setOpen(true)) }, kit.copy.word('edit'))),
-        }),
-        h(kit.Collapse, { open },
-          h('div', { style: { display: 'grid', gap: '12px', padding: '12px 16px 14px', borderTop: '.5px solid var(--dsw-alias-settings-card-stroke)', background: 'color-mix(in srgb, var(--dsw-alias-bg-layer-1) 60%, transparent)' } },
-            h(kit.StagedRow, { k: 'cn.sidebar.displayName', staged, field: 'name', inputProps: { placeholder: agentName(t, entry) ?? '', disabled: page.disabled } }),
-            h(kit.StagedRow, { k: 'cn.sidebar.overrideUrl', staged, field: 'url', inputProps: { type: 'url', placeholder: entry?.agentUrl ?? NO_URL, disabled: page.disabled || !urlWritable } }),
-            entry?.hosted && entry.agentUrl ? h(kit.Row, { label: '' }, h(kit.Line, null,
-              h(kit.KitTag, { tone: 'plain' }, kit.copy.word('exposedFrom')), h('span', { className: kit.css.mono }, entry.agentUrl),
-              override ? h(kit.KitTag, { tone: 'accent' }, kit.copy.word('usesOverride')) : null)) : null,
-            h(kit.Line, { style: { justifyContent: 'flex-end' } },
-              h(kit.Button, { type: 'button', size: 'sm', variant: 'outline', onClick: close }, kit.copy.word('cancel')),
-              h(kit.Button, { type: 'button', size: 'sm', variant: 'primary', disabled: !staged.dirty || staged.saving, onClick: () => void save() }, staged.saving ? kit.copy.word('saving') : kit.copy.word('save'))))))
-    }
-
-    function SidebarTab({ page }) {
-      const { kit } = page
-      const container = React.useRef(null)
-      const capture = kit.useFlip(container)
-      const immediate = useImmediate(page)
-      const paired = page.list.map((item, index) => ({ item, index })).filter(({ item }) => page.entryOf(item.key)?.paired === true)
-      // Moving among the paired agents swaps their places in the whole token list (the sidebar's order).
-      const move = (position, step) => {
-        const from = paired[position].index
-        const to = paired[position + step].index
-        capture()
-        void immediate.run(() => page.writeList((items) => { [items[from], items[to]] = [items[to], items[from]]; return items }))
-      }
-      return h(kit.Card, { k: 'cn.card.agents', state: page.listState, saved: immediate.saved },
-        immediate.error,
-        paired.length === 0 ? h('span', { className: kit.css.muted }, kit.copy.word('none'))
-          : h('div', { ref: container, className: kit.css.list, style: { margin: '0 -16px -16px' } },
-            paired.map(({ item, index }, position) => h(AgentRow, { key: item.key, page, immediate, item, index, position, count: paired.length, move }))))
-    }
-
     // ---------------------------------------------------------------- Advanced
 
     /** The approval page (R-OA-20): its port and the DSH name it shows, staged; the listener's status under the port. */
@@ -1084,7 +924,7 @@ window.__ModuleLoader__.load({
       }
       return [
         h(kit.Card, { key: 'about', k: 'cn.about', purpose: null, state: bundle === undefined ? CARD_STATE.loading : undefined },
-          h(kit.Row, { k: 'cn.about.version' }, h('span', null, bundle?.version ?? NO_URL)),
+          h(kit.Row, { k: 'cn.about.version' }, h('span', null, bundle?.version ?? NO_VALUE)),
           h(kit.Row, { k: 'cn.about.package' }, h('span', { className: kit.css.mono }, PAGE.packageName))),
         // Without a listed bundle (the connector came with the root bundle) DSH has no README to give here.
         bundle ? h(kit.Card, { key: 'readme', k: 'cn.about.readme' },
@@ -1099,31 +939,29 @@ window.__ModuleLoader__.load({
 
     // ---------------------------------------------------------------- the page
 
-    function ConnectorSettings({ ctx, kit, t, members, configForm, hostForm }) {
+    function ConnectorSettings({ ctx, kit, t, configForm, hostForm }) {
       kit.useLanguage()
       const page = usePageContext(ctx, kit, t, configForm, hostForm)
       const T = PAGE.tabs
       const sections = [
         { id: T.tokens, key: 'cn.tokens', render: () => h(TokensTab, { page }) },
-        { id: T.sidebar, key: 'cn.sidebar', render: () => h(SidebarTab, { page }) },
-        { id: T.advanced, key: 'cn.advanced', render: () => [h(ApprovalCard, { key: 'approval', page }), h(PhoneCard, { key: 'phone', page }), h(LimitsCard, { key: 'limits', page }), h(members.Adapter, { key: 'adapter' })] },
+        { id: T.advanced, key: 'cn.advanced', render: () => [h(ApprovalCard, { key: 'approval', page }), h(PhoneCard, { key: 'phone', page }), h(LimitsCard, { key: 'limits', page })] },
         { id: T.about, key: 'cn.about', render: () => h(AboutTab, { page }) },
       ]
       return h(kit.SettingsPage, { sections, label: kit.copy.word('settings'), before: h(StateFailure, { page }), dataset: { 'data-dsh-connector-settings': true } })
     }
 
     /** The page in both hosts, registered while DSH serves the row's settings (a deployment without the row shows no trace). */
-    const pagePlugin = (kitModule, amenities) => Object.freeze({
+    const pagePlugin = (kitModule) => Object.freeze({
       name: PAGE.packageName + ': settings page',
       inject: ['slots', 'locale', 'configForms'],
       apply(ctx) {
         const t = ctx.locale.bind(PAGE.locale)
         ctx.effect(() => ctx.locale.register(PAGE.locale, { en, zh }), PAGE.effect.locale)
         const kit = kitModule.settingsKit(ctx, PAGE.kit)
-        const members = amenities.memberCards(ctx, kit, PAGE.members)
         ctx.effect(() => {
           const configForm = ctx.configForms.get(PAGE.id)
-          const page = (props) => h(ConnectorSettings, { ctx, kit, t, members, configForm, hostForm: props?.form })
+          const page = (props) => h(ConnectorSettings, { ctx, kit, t, configForm, hostForm: props?.form })
           return ctx.configForms.whileServed([PAGE.id], () => {
             const plugin = ctx.slots.inject(PAGE.slot, () => ctx.slots.register({ name: PAGE.slot, key: PAGE.packageName, locale: PAGE.locale },
               (props) => (props.view !== PAGE.pageView ? t('summary') : page(props))))
@@ -1152,17 +990,14 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       startPart(ctx, MARKS, [MARKS.chunk], (module) => ctx.plugin(module.marksPart(UI_CLIENT)))
-      startPart(ctx, AMENITIES, [PAGE.kitChunk, AMENITIES.chunk, PAGE.section.chunk], (kit, amenities, section) => {
-        ctx.plugin(amenities.amenitiesPart(PAGE.packageName, kit))
-        ctx.plugin(pagePlugin(kit, amenities))
+      startPart(ctx, SETTINGS_PART, [PAGE.kitChunk, PAGE.section.chunk], (kit, section) => {
+        ctx.plugin(pagePlugin(kit))
         // The Settings window section: its own plugin, so a host without that window keeps the page.
         ctx.plugin(section.sectionPlugin(PAGE.section.options))
       })
     }
 
-    // `ui` rides on the plugin object the Loader applies (it reads name, inject and apply only), so
-    // a consumer that loads this entry gets the same, already materialized helpers.
-    return { name: PAGE.id, inject: ['slots', 'locale', 'configForms'], apply, ui: UI_CLIENT }
+    return { name: PAGE.id, inject: ['slots', 'locale', 'configForms'], apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 178d535c7524bd8b */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): effec0de414b122e */

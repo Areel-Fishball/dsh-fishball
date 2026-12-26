@@ -256,7 +256,7 @@ export const PAGE_TEXT = Object.freeze({
   lang: 'en',
   // The line above the title beside the connector's mark (UI-POLISH-D): the connector's Plugins
   // card title (locale/en.json meta.title), so the page names what is asking.
-  brand: 'Fishball connector',
+  brand: 'Agent connector',
   title: 'Authorize {client} (unverified)',
   errorTitle: 'Authorization error',
   client: 'Client: {client} (unverified), client id host {host}.',
@@ -315,7 +315,7 @@ export const LOG = Object.freeze({
 
 /** Programming-error messages (wiring misuse, never shown to a client). */
 export const MISUSE = Object.freeze({
-  port: 'fishball approval listener: the port must be an integer from 0 to 65535',
+  port: 'dsh-connector approval listener: the port must be an integer from 0 to 65535',
 })
 
 /**

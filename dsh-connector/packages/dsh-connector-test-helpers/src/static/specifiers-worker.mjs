@@ -1,24 +1,15 @@
 /**
- * Worker for the static package checks: reads every module specifier a JS file names.
+ * Worker for the static package checks: reads every module specifier a JS file names. It runs with
+ * `--expose-internals` (WORKER.execArgv) for the acorn copy built into Node itself (acorn.mjs).
  *
- * Runs with `--expose-internals` so it can use the acorn copy built into Node itself (acorn.mjs).
- * It runs with `--experimental-import-meta-resolve` so a bare
- * specifier can be resolved from the importing file's own location (two-argument
- * `import.meta.resolve`), exactly as Node would resolve it at load time.
- *
- * Input (workerData): { files: string[] (absolute), resolveNames: string[] (bare package names to resolve) }.
- * Output (one message): { results: { [file]: { error?: string, refs: Ref[] } } } where
- * Ref = { kind, specifier, resolved?: string (absolute path), unresolved?: string (error code) }.
+ * Input (workerData): { files: string[] (absolute) }.
+ * Output (one message): { results: { [file]: { error?: string, refs: {kind, specifier}[] } } }.
  */
-import fs from 'node:fs'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { workerData } from 'node:worker_threads'
 import { parse, walk } from './acorn.mjs'
-import { bareName } from './package-name.mjs'
 import { analyzeFiles } from './worker.mjs'
 
 const KIND = Object.freeze({
-  static: 'static', dynamic: 'dynamic-import', require: 'require', requireResolve: 'require.resolve', metaResolve: 'import.meta.resolve',
+  static: 'static', dynamic: 'dynamic-import', require: 'require', chunk: 'require.async', requireResolve: 'require.resolve', metaResolve: 'import.meta.resolve',
 })
 
 /** A literal string argument (a plain string or a template with no expressions), else null. */
@@ -28,7 +19,7 @@ function literal(node) {
   return null
 }
 
-/** Every specifier one file names: import/export-from, import(), require(), require.resolve(), import.meta.resolve(). */
+/** Every specifier one file names: import/export-from, import(), require(), require.async(), require.resolve(), import.meta.resolve(). */
 function references(source) {
   const refs = []
   const add = (kind, node) => refs.push({ kind, specifier: literal(node) })
@@ -36,27 +27,18 @@ function references(source) {
     if ((node.type === 'ImportDeclaration' || node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration') && node.source) add(KIND.static, node.source)
     else if (node.type === 'ImportExpression') add(KIND.dynamic, node.source)
     else if (node.type === 'CallExpression') {
-      const callee = node.callee
+      const { callee } = node
       if (callee.type === 'Identifier' && callee.name === 'require') add(KIND.require, node.arguments[0])
-      else if (callee.type === 'MemberExpression' && callee.property?.name === 'resolve') {
-        if (callee.object.type === 'Identifier' && callee.object.name === 'require') add(KIND.requireResolve, node.arguments[0])
-        else if (callee.object.type === 'MetaProperty') add(KIND.metaResolve, node.arguments[0])
+      else if (callee.type === 'MemberExpression') {
+        const member = callee.property?.name
+        if (callee.object.type === 'Identifier' && callee.object.name === 'require') {
+          if (member === 'resolve') add(KIND.requireResolve, node.arguments[0])
+          else if (member === 'async') add(KIND.chunk, node.arguments[0])
+        } else if (callee.object.type === 'MetaProperty' && member === 'resolve') add(KIND.metaResolve, node.arguments[0])
       }
     }
   })
   return refs
 }
 
-analyzeFiles((source, file) => {
-  const refs = references(source)
-  for (const ref of refs) {
-    if (ref.specifier === null || !workerData.resolveNames.includes(bareName(ref.specifier).toLowerCase())) continue
-    try {
-      const url = import.meta.resolve(ref.specifier, pathToFileURL(file).href)
-      if (url.startsWith('file:')) ref.resolved = fs.realpathSync(fileURLToPath(url))
-    } catch (error) {
-      ref.unresolved = error.code ?? error.message
-    }
-  }
-  return { refs }
-}, () => ({ refs: [] }))
+analyzeFiles((source) => ({ refs: references(source) }), () => ({ refs: [] }))

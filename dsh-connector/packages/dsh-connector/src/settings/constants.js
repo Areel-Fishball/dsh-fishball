@@ -7,7 +7,8 @@
 
 /**
  * Where each V3 setting sits in the row's config (DSH's settings service addresses it by path).
- * - `tokens`: the token list, `{label, enabled, key, sidebar?, displayName?}` items (K1d TokenSettingsItem);
+ * - `tokens`: the token list, `{label, enabled, key}` items (K1d TokenSettingsItem). An item saved before
+ *   1.5.0 can also hold `sidebar` and `displayName`, for a sidebar this package no longer draws: unread;
  * - `approval.port`: the approval listener's port (R-OA-20, Q-OA-7 A);
  * - `approval.dshName`: the raw base of the MCP server name and the approval page's DSH name;
  *   unset or whitespace-only uses `node:os.hostname()` (MULTI-2);
@@ -53,10 +54,6 @@ export const SETTING_TEXT = Object.freeze({
   tokenLabel: 'A name for the entry; it is shown, not secret.',
   tokenEnabled: 'Off: the agent using this token is refused until it is switched on again.',
   tokenKey: 'The entry\'s key, written when it was created. Do not edit it.',
-  // The design's copy (settings redesign copy.js 'cn.sidebar.show').
-  tokenSidebar: 'All agents are shown by default. A link appears while the agent is connected and has a URL to open; offline agents stay listed, greyed out, and keep this choice.',
-  // The settings page's copy ('t.cn.sidebar.displayName').
-  tokenDisplayName: 'The name this sidebar shows for the agent. It does not rename the agent or its token.',
   approvalPort: 'The port of the approval page that browser agents sign in on. It binds the same host as DSH.',
   dshName: 'The DSH name shown on the approval page and advertised over MCP with -DSH appended. Empty: the OS device name.',
   cloudflared: 'The cloudflared program. Empty: cloudflared from PATH.',

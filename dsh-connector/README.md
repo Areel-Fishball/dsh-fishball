@@ -1,72 +1,44 @@
-# DSH Connector
+# DSH agent connector
 
-> **Looking to install Fishball or connect an agent via MCP?**
-> See the [Fishball bundle and MCP integration guide](https://github.com/Arrosam/dsh-fishball/tree/main).
+A plugin for DeepSeek Harness (DSH) that exposes it over [MCP](https://modelcontextprotocol.io), with OAuth and one token
+per agent, so that other agents and your phone can manage its sessions.
 
-Generic MCP connector plugins for DeepSeek Harness (DSH). The connector exposes a DSH's sessions
-over MCP with OAuth, so a managing agent (such as [Fishball](../dsh-fishball/docs/README.md))
-can start, read and message sessions and answer their permission requests and questions. The
-other packages are the amenities it bundles, a shared library, and the test tooling. The
-connector was split from `dsh-fishball@84078e5f`; it now lives in the [monorepo](../README.md).
-Fishball uses its public MCP surface, not its package internals.
+```bash
+dsh plugin --profile web add dsh-agent-connector
+```
 
-## Packages
+**[Read the guide](<packages/dsh-connector/README.md>)**: connect an agent, pair a phone, settings, security and
+troubleshooting.
 
-| Folder | npm name | Role | README |
-| --- | --- | --- | --- |
-| `packages/dsh-connector` | `dsh-agent-connector` | The connector plugin: MCP `/api/agent/mcp`, OAuth `/api/agent/oauth`, tokens, pairs, mailbox, routing, its settings page, Hand over / Take back. Ships the `dsh-connector-ui` component; depends on and bundles the adapter, inserts its row and carries its settings page. | [README](<packages/dsh-connector/README.md>) |
-| `packages/dsh-connector/ui` | `dsh-connector-ui` (component, not a workspace) | Inside the connector tarball: the Fishball sidebar entries, the agent window, the light and notify prompt, the `notify` and `attention.*` tools. | [README](<packages/dsh-connector/ui/README.md>) |
-| `packages/dsh-connector-adapter` | `dsh-connector-adapter` | Amenity: lets a DSH sign in to another DSH's connector through `dsh-mcp-client`. Its own package and bundle; installed and loaded with the connector. | [README](<packages/dsh-connector-adapter/README.md>) |
-| `packages/dsh-connector-shared` | `dsh-connector-shared` | Internal library bundled into the DSH-side tarballs (`redact`, `request-host`, `live-settings`). Not a plugin. | [README](<packages/dsh-connector-shared/README.md>) |
-| `packages/dsh-connector-test-helpers` | `dsh-connector-test-helpers` (private) | Shared test tooling: the runner, DSH version binding, case naming, scripted pages, the real-DSH worlds. Never packed. | [README](<packages/dsh-connector-test-helpers/README.md>) |
-| `integration/package-icons` | `dsh-connector-integration-package-icons` (private) | Release-only: every plugin package's icon checked together. | [README](<integration/package-icons/README.md>) |
+Any standard MCP client can use the connector. [Fishball](https://github.com/Arrosam/DSH-Fishball) is one of them; its
+bundle `dsh-fishball` already installs the connector, so do not add it twice.
+
+## In this repository
+
+| Folder | npm name | What it is |
+| --- | --- | --- |
+| [`packages/dsh-connector`](<packages/dsh-connector/README.md>) | `dsh-agent-connector` | The plugin. The only package that is published. |
+| [`packages/dsh-connector-test-helpers`](<packages/dsh-connector-test-helpers/README.md>) | `dsh-connector-test-helpers` | Shared test tools. Private. |
+| [`integration/`](<integration/README.md>) | private | Checks across packages, run before a release. |
+
+The contracts are in [`mcp-schema`](<packages/dsh-connector/mcp-schema/README.md>) (the MCP surface) and
+[`host-services`](<packages/dsh-connector/host-services/README.md>) (services for other plugins of the same DSH).
 
 ## Testing
 
-Each package has its own suites in its own `tests/` folder. Day to day, run the package you
-changed on the current DSH, from the monorepo root:
-
 ```bash
-npm run test:changed                # the packages your changes touch
-npm test --workspace <npm name>     # or one package (npm test, inside the package folder)
+npm test --workspace dsh-agent-connector
 ```
-
-The UI component's suites run with the connector (`npm test --workspace dsh-agent-connector`).
-Behaviour that needs more than one package is in the [integration packages](<integration/README.md>).
-
-Before a connector release only (never during development; see [Testing](../TESTING.md)), run the
-connector family’s packages and integration packages in parallel on the release matrix
-(DSH 0.3.0-rc.2). Logs go to the repository root’s `.runtime/test-release/<run>/`.
-From the monorepo root:
-
-```bash
-npm run test:release -- --component=dsh-connector
-```
-
-`npm run test:release` from `dsh-connector/` does the same.
 
 The rules, options and environment variables are in [the testing guide](<docs/testing/README.md>).
 
 ## Releasing
 
-Run these commands from `dsh-connector/`.
+- `npm run test:release` runs the packages and the integration checks on the supported DSH versions. Only before a
+  release.
+- `npm run pack` builds the release tarball, its checksums and the install documents into `.runtime/release/<version>/`.
+- `npm run pack:check` checks an existing release again, offline.
 
-- `npm run pack` builds the release tarballs, `SHA256SUMS`, `INSTALL.md`, `PUBLISH.md` and an
-  offline pnpm store into `.runtime/release/<version>/` (`scripts/pack.mjs`).
-- `npm run pack:check` re-verifies an existing release, offline.
+## Licence
 
-## Design documents
-
-- [`docs/watchdog-project-notes.md`](<docs/watchdog-project-notes.md>): history only: the
-  handoff notes of the DSH-side Watchdog plugin, removed by the owner (PS1-ADVISOR).
-- [`docs/test-design/instance-ext-w0-mcp-use-cases.md`](<docs/test-design/instance-ext-w0-mcp-use-cases.md>):
-  the W0 MCP use cases behind `packages/dsh-connector/tests/instance-ext/`.
-
-See [Fishball’s design record](../dsh-fishball/DESIGN.md), [V3 plans](../dsh-fishball/docs/planning/),
-and [historical V3 test designs](../dsh-fishball/docs/history/test-design/v3/) for shared design context.
-
-## Related projects
-
-- [`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main) — All-in-one Fishball embedded bundle & main user-facing project page.
-- [Fishball](../dsh-fishball/docs/README.md) — The Fishball agent plugins, including its optional amenities.
-- [Hosted instance](../dsh-fishball-instance/README.md) — The bridge plugin that runs a hosted Fishball child.
+[MIT](LICENSE)

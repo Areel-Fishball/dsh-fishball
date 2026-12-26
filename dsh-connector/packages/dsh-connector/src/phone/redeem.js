@@ -7,7 +7,7 @@
  * the phone's own agent id as the client id. Admitted only for a phone entry (`phone: true`: one the
  * owner exposed through a QR):
  * - unpaired: the id is bound as a machine pair (so `client_credentials` keeps working) asking for
- *   the name "Fishball Mobile" (a clash gets a generated name, the pair store's rule);
+ *   the name "Phone" (a clash gets a generated name, the pair store's rule);
  * - already paired to this id: the same success again (a retry after a lost answer);
  * - an id another pair holds: `invalid_grant` `id-taken`, not counted (ID_TAKEN). The pair store's
  *   bind is the one judge of it, so two redemptions racing for one id get one success and one

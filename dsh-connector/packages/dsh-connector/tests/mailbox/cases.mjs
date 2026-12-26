@@ -2,7 +2,7 @@
  * C-MAILBOX black-box cases (v3-tasks.md row C-MAILBOX, wave W2; docs/test-design/v3/
  * 04-events-interception.md): EVT-UC-01, EVT-EP-02, EVT-EP-04 rows 1, 2, 5, 6 (rows 3 and 4 are
  * C-HTTP's), EVT-BVA-01, EVT-BVA-02, EVT-ST-01. Requirements R-CON-03, R-CON-04, R-EVS-01,
- * R-EVT-02, R-EVT-04, R-ID-06, R-TOK-05, R-CON-09, R-EXT-18, R-EXT-19; design §3.3, §3.4; the K1
+ * R-EVT-02, R-EVT-04, R-ID-06, R-TOK-05, R-CON-09; design §3.3, §3.4; the K1
  * freeze (`Mailbox`, `HintSink`, MAILBOX, QUEUE, REFUSAL and its K decisions).
  *
  * Techniques, each case keeps its own: Use Case first (EVT-UC-01, one test per flow), then
@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { validatorFor } from '../contract/k1-mcp-schema/schema-module.mjs'
 import { caseName } from 'dsh-connector-test-helpers/cases'
-import { CONTRIBUTED_TYPE_PREFIX, DECISION_KIND_OF, EVENT_TYPE, FIXTURE, MAILBOX, MAILBOX_EVENT_SCHEMA, MAILBOX_ND, MAILBOX_SUMMARY_SCHEMA, NOTICE, OFFER_ID, QUEUE, REFUSAL, RESOURCE, RESYNC_REASON, RETIRE_OUTCOME, RETIREMENT_REASON, SETTLED_BY, SETTLEMENT_OUTCOME, WAIT, WIRE, formatOfferId, payloadSchemaOf } from './constants.mjs'
+import { DECISION_KIND_OF, EVENT_TYPE, FIXTURE, MAILBOX, MAILBOX_EVENT_SCHEMA, MAILBOX_ND, MAILBOX_SUMMARY_SCHEMA, NOTICE, OFFER_ID, QUEUE, REFUSAL, RESOURCE, RESYNC_REASON, RETIREMENT_REASON, SETTLED_BY, SETTLEMENT_OUTCOME, WAIT, WIRE, formatOfferId, payloadSchemaOf } from './constants.mjs'
 import { TURN_OUTCOME } from '../../mcp-schema/index.js'
 import { worldFor } from './subject.mjs'
 
@@ -31,7 +31,6 @@ const ID = Object.freeze({ uc01: 'EVT-UC-01', ep02: 'EVT-EP-02', ep04: 'EVT-EP-0
 const { p: P, q: Q } = FIXTURE
 const LIMIT = MAILBOX.pageMax
 const MAX = QUEUE.maxQueuedInputs
-const CONTRIBUTED = CONTRIBUTED_TYPE_PREFIX + FIXTURE.namespace + '.' + FIXTURE.contributedEvent
 
 /** One test per case row, named as every V3 suite names them; `todo` names the owning task. */
 export function row(sdk, id, part, title, fn, todo) {
@@ -56,7 +55,6 @@ const PAYLOAD = Object.freeze({
   // Re-baselined by CONN-REPORT B (user-approved 2026-11-21): the turn-finished payload is {sessionId, outcome, finalMessage?, stop?}.
   [EVENT_TYPE.turnFinished]: (_t, marker) => ({ sessionId: FIXTURE.s1, outcome: TURN_OUTCOME.completed, finalMessage: { text: marker, truncated: false } }),
   [EVENT_TYPE.settlement]: (_t, marker) => ({ approvalId: marker, outcome: SETTLEMENT_OUTCOME.allowed, by: SETTLED_BY.user }),
-  [CONTRIBUTED]: (_t, marker) => ({ namespace: FIXTURE.namespace, event: FIXTURE.contributedEvent, data: { marker }, summary: marker }),
 })
 /** A fresh draft of `type`; offers and `ask` carry an offer and its id as correlation id (R-EVT-02). */
 function draft(type, { sourceSessionId = FIXTURE.s1 } = {}) {
@@ -230,7 +228,7 @@ export function registerMailboxCases(sdk) {
 
   row(sdk, ID.uc01, 'post', 'P received all its events in order, each typed, unchanged (no interception for an external agent)', async (t) => {
     const w = await worldFor(t, sdk)
-    const types = [EVENT_TYPE.permission, EVENT_TYPE.message, EVENT_TYPE.handover, EVENT_TYPE.turnFinished, CONTRIBUTED, EVENT_TYPE.ask]
+    const types = [EVENT_TYPE.permission, EVENT_TYPE.message, EVENT_TYPE.handover, EVENT_TYPE.turnFinished, EVENT_TYPE.ask]
     const committed = []
     for (const type of types) committed.push(await commitOk(w.mailbox, P, type))
     const events = await pollAll(w.mailbox, P)
@@ -451,17 +449,6 @@ export function registerMailboxCases(sdk) {
     assert.equal((await w.mailbox.summary(P)).pending, 0)
   })
 
-  row(sdk, ID.st01, 4, 'Pending (contributed type) → contributor withdrawn → Retired: replaced by a retirement naming it', async (t) => {
-    const w = await worldFor(t, sdk)
-    const got = await pending(w, CONTRIBUTED)
-    await w.mailbox.retire(P, got.eventId, RETIREMENT_REASON.contributorWithdrawn)
-    const after = await pollAll(w.mailbox, P)
-    assert.ok(!ids(after).includes(got.eventId), 'the withdrawn contributor\'s event is still pending')
-    const retirements = await retirementOf(w, got.eventId)
-    assert.equal(retirements.length, 1)
-    assert.deepEqual(retirements[0].payload, { retiredEventId: got.eventId, reason: RETIREMENT_REASON.contributorWithdrawn })
-  })
-
   row(sdk, ID.st01, 5, 'Pending (offer type) → settled by the user → the offer event stays pending; the settlement follows it', async (t) => {
     const w = await worldFor(t, sdk)
     const offer = await pending(w, EVENT_TYPE.permission)
@@ -529,16 +516,5 @@ export function registerMailboxCases(sdk) {
     await w.mailbox.ack(P, [receiptOf(got)])
     assert.deepEqual(await w.mailbox.ack(P, [receiptOf(got)]), { ok: true, acked: 0 })
     assert.deepEqual(await pollAll(w.mailbox, P), [])
-  })
-
-  row(sdk, ID.st01, 9, 'Acked → contributor withdrawn → Acked: it stays with the client, no retirement follows', async (t) => {
-    const w = await worldFor(t, sdk)
-    const got = await pending(w, CONTRIBUTED)
-    await w.mailbox.ack(P, [receiptOf(got)])
-    // K1 amendment at the W3 merge (DECIDED #W3-1) froze the answer for an acked event:
-    // `{retired: false}`, nothing committed (R-EXT-19: acked events stay with the client).
-    assert.deepEqual(await w.mailbox.retire(P, got.eventId, RETIREMENT_REASON.contributorWithdrawn), RETIRE_OUTCOME.nothing)
-    assert.deepEqual(await pollAll(w.mailbox, P), [], 'a retirement replaced an acked event')
-    assert.deepEqual(await w.mailbox.ack(P, [receiptOf(got)]), { ok: true, acked: 0 }, 'the acked receipt is no longer known')
   })
 }

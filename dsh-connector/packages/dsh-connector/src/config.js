@@ -24,7 +24,7 @@ const MIN = Object.freeze({ count: 1 })
  * events replace). A stored value of one is ignored (Q-M1: no migration).
  */
 export const LIMITS = Object.freeze([
-  ['maxQueuedInputs', QUEUE.maxQueuedInputs, MIN.count, 'Events that have arrived for an agent but it has not taken yet (messages, finish notices, contributed events).'],
+  ['maxQueuedInputs', QUEUE.maxQueuedInputs, MIN.count, 'Events that have arrived for an agent but it has not taken yet (messages, finish notices).'],
   ['argumentExcerptBytes', 8192, MIN.count, 'How much of a requested tool call the managing agent sees, in bytes.'],
   ['maxMessageBytes', 65536, MIN.count, 'Size of one message to or from a managed session, in bytes.'],
   ['readSessionMessages', 12, MIN.count, 'Messages session_read returns.'],

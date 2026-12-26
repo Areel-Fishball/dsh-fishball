@@ -182,22 +182,22 @@ export function registerReviewCases(sdk) {
   // DESIGN §3.2: "Each tool ... keeps contract 1.2's semantics". K1 SETTINGS_REFUSAL: "A settings
   // save ... is refused, the previous list is written back"; SettingsWriter: "Every method resolves
   // only once the document is saved ... and the token registry's sync ... has resolved".
-  // User S5: "user duplicate save racing own createHosted write is REFUSED/not ingested";
+  // User S5: "user duplicate save racing own open write is REFUSED/not ingested";
   // prompt decision: "Agent不能回答不归自己管的会话，只能操作自己管的会话"; unmanaged → not-managed.
   describe(`C-WIRE review Decision Table [SDK ${sdk}]`, SERIAL, () => {
-    test('S5 DT R1: user duplicate racing own createHosted save is REFUSED, never ingested', T, async (t) => {
+    test('S5 DT R1: user duplicate racing own open save is REFUSED, never ingested', T, async (t) => {
       const w = await scenario(sdk, DATA.scenario.race)
       const original = await paired(t, w)
       const token = original.made
       const before = await tokensOf(w)
       const label = fresh(DATA.copyLabel)
-      const raced = await w.call(OP.raceHostedUserSave, { instanceId: DATA.hostedInstance, tokens: duplicateOf(before, token.entryKey, label) })
+      const raced = await w.call(OP.raceOpenUserSave, { ownerId: DATA.ownerId, request: { label: DATA.ownedLabel, create: true }, tokens: duplicateOf(before, token.entryKey, label) })
       // The native save really completed, but its acknowledgement stayed held during the user save.
       // Merely launching both calls in one tick would not prove the own-settings window was reached.
       assert.equal(raced.held, true, 'fixture did not hold an actual native own settings-save acknowledgement')
-      assert.ok(raced.hosted?.made, 'valid own creation must resolve with its hosted entry: ' + JSON.stringify(raced))
-      const made = raced.hosted.made
-      const expected = [...before, { label: SURFACE.k3.hostedLabel, enabled: true, key: made.entryKey }]
+      assert.ok(raced.opened?.made?.ok, 'valid own creation must resolve with its entry: ' + JSON.stringify(raced))
+      const made = raced.opened.made
+      const expected = [...before, { label: DATA.ownedLabel, enabled: true, key: made.entryKey }]
       await assertDuplicateRefused(w, expected, label)
       assert.equal((await noticeOf(w)).notice.code, K1.SETTINGS_REFUSAL.tokenDuplicate)
       const state = await stateOf(w)
@@ -206,9 +206,9 @@ export function registerReviewCases(sdk) {
       // A fresh exchange proves the original value still authenticates, not just its earlier bearer.
       const again = await connect(t, w, { id: original.id, value: token.value })
       assert.deepEqual((await okCall(again, K1.TOOL.inboxPoll)).events, [])
-      const hostedId = fresh()
-      const hostedClient = await connect(t, w, { id: hostedId, value: made.value })
-      assert.equal((await okCall(hostedClient, K1.TOOL.pair)).id, hostedId, 'the successful hosted token no longer authenticates or pairs after refusal')
+      const ownedId = fresh()
+      const ownedClient = await connect(t, w, { id: ownedId, value: made.value })
+      assert.equal((await okCall(ownedClient, K1.TOOL.pair)).id, ownedId, 'the successful token no longer authenticates or pairs after refusal')
       const disabled = expected.map((entry) => entry.key === token.entryKey ? { ...entry, enabled: false } : entry)
       assert.equal((await saveTokens(w, disabled)).ok, true)
       assert.ok(await eventually(async () => (await stateOf(w)).entries.find((entry) => entry.key === token.entryKey)?.enabled === false), 'own-write protection swallowed the next real user save')

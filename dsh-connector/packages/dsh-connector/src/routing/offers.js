@@ -33,13 +33,8 @@
  * always answer while the request is open"). Nothing is escalated to the user any more: C-WIRE-2's
  * `escalate` was removed by the NO-DIRECT-TO-USER amendment, part 2 (mcp-schema README).
  *
- * One record per **request** (C-SUCCEED; R-HOST-09, Q-S3-1: one settlement record per request,
- * offer id `<requestId>.r<revision>`). A succession re-issues a live offer as revision n+1 to the
- * successor (`reissued`), and the record follows it: every member below takes any revision of the
- * request's id and acts on the current one, so the user's answer to the request's card is never
- * refused because of a succession (HOST-UC-03 E1a). Refusing an agent's answer to an old revision
- * is C-TOOLS' rule (`expired`), over `current` / `liveOffers`. The record keeps the event's checked
- * draft, so the offer can be re-issued.
+ * One record per **request** (one settlement record per request, offer id `<requestId>.r<revision>`): every member below
+ * takes the offer id and finds it by its request.
  */
 import { EVENT_TYPE, parseOfferId } from '../../mcp-schema/index.js'
 
@@ -126,37 +121,6 @@ export function createOfferLedger({ mailbox, produce, onRetireFailed }) {
       if (record === undefined) return false
       await retireOne(record, reason)
       return true
-    },
-
-    /**
-     * C-SUCCEED (R-HOST-09): every live offer `from` holds is held by `to` from now on, with
-     * its event as it is (Mailbox.transfer moved it with its `eventId`).
-     * @returns `{requests, undo}`: the moved request ids to re-issue, and `undo()`, which gives every
-     *   moved record back to `from`
-     */
-    moveHolder(from, to) {
-      const records = [...live.values()].filter((record) => record.principalKey === from)
-      for (const record of records) record.principalKey = to
-      const requests = Object.freeze(records.map((record) => requestOf(record.offerId)))
-      return Object.freeze({ requests, undo: () => { for (const record of records) if (record.principalKey === to) record.principalKey = from } })
-    },
-
-    /**
-     * A copy of a live request's record as it is now (`offerId`, `type`, `sessionId`,
-     * `principalKey`, `eventId`, a detached `draft`), or undefined.
-     */
-    current(requestId) {
-      const record = live.get(requestId)
-      return record === undefined ? undefined : Object.freeze({ ...record, draft: structuredClone(record.draft) })
-    },
-
-    /**
-     * The request was committed again to its holder (C-SUCCEED): its current revision is `offerId`
-     * (its r<n+1>), committed as `eventId` with `draft`.
-     */
-    reissued(requestId, { offerId, eventId, draft }) {
-      const record = live.get(requestId)
-      if (record !== undefined) Object.assign(record, { offerId, eventId, draft, acked: false })
     },
 
     /**

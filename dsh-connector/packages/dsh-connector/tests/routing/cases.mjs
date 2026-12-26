@@ -15,8 +15,7 @@
  * no-recipient queue, principals(), onChange).
  *
  * Not here (the brief): WATCH-UC-01 E1 and WATCH-ST-01 rows 7–8 are C-TOOLS'; the `system` notes
- * of revocation are C-REVOKE's (the rows assert only that management ends); succession rows run
- * in packages/dsh-connector/tests/hosted (C-SUCCEED).
+ * of revocation are C-REVOKE's (the rows assert only that management ends).
  *
  * Level: C-ROUTE's module over real DSH storage and the real C-MAILBOX of the SDK under test, with
  * the other ports faked (subject.mjs); EVT-EP-04 adds the real C-HTTP route and SDK MCP clients.
@@ -34,7 +33,7 @@ import test from 'node:test'
 import { caseName } from 'dsh-connector-test-helpers/cases'
 import { listener } from '../mcp-http/cases.mjs'
 import { httpWorld } from '../mcp-http/subject.mjs'
-import { CONNECTED, CONTRIBUTED, DECISION_KIND_OF, EVENT_TYPE, FALLBACK, FIXTURE, HANDOVER, MAILBOX, MANAGED_REFUSAL, OFFER_ID, OFFER_TYPES, PATHS, QUEUE, REFUSAL, RELAYED, REQUEST_GATE, RETIREMENT_REASON, REVOCATION, SUBJECT, TOOL_NAMES, WAIT, formatOfferId, handoverCodes } from './constants.mjs'
+import { CONNECTED, DECISION_KIND_OF, EVENT_TYPE, FALLBACK, FIXTURE, HANDOVER, MAILBOX, MANAGED_REFUSAL, OFFER_ID, OFFER_TYPES, PATHS, QUEUE, REFUSAL, RELAYED, REQUEST_GATE, RETIREMENT_REASON, REVOCATION, SUBJECT, TOOL_NAMES, WAIT, formatOfferId, handoverCodes } from './constants.mjs'
 import { MUTATION, RETIRE_OUTCOME, SETTLED_BY, SETTLEMENT_OUTCOME, SETTLE_FIXTURE, TURN_FACTS } from './constants.mjs'
 import { gatedMailboxPort, lateAckPort } from './fakes.mjs'
 import { cordisContext, routeWorld } from './subject.mjs'
@@ -464,17 +463,6 @@ function equivalencePartitions(sdk) {
     w.principal(ID.d, { connected: true })
     assert.deepEqual(w.router.recipientFor({ type: ET.notice, sessionId: null }), { recipient: null, fallback: FALLBACK.dropped })
   })
-  // Re-baselined by C-WIRE-2 (q5): "contributor events with no session or an unmanaged session → no-agent".
-  worldRow(sdk, 'EVT-EP-01', '16', `contributed:<ns>.<e>: a managed session → M; an unmanaged session or none → ${FALLBACK.noAgent} (router)`, async (w) => {
-    const m = w.principal(ID.p)
-    w.principal(ID.d, { connected: true })
-    w.session(S.s1)
-    w.session(S.s2)
-    await manage(w, S.s1, m)
-    const route = (sessionId) => w.router.recipientFor({ type: CONTRIBUTED, sessionId, contributor: FIXTURE.namespace })
-    const none = { recipient: null, fallback: FALLBACK.noAgent }
-    assert.deepEqual([route(S.s1), route(S.s2), route(null)], [{ recipient: m }, none, none])
-  })
 
   // EVT-EP-04 — Per-principal isolation of streams and hints, end to end: C-ROUTE commits through
   // the real C-MAILBOX, whose hints go to the real C-HTTP route's listen streams.
@@ -553,7 +541,6 @@ function equivalencePartitions(sdk) {
     await turnTo(w, S.s1, p)
     assert.deepEqual(await pendingOf(w, d), [])
   })
-  // Row 6 (after Q24 succession P → P' only) runs in packages/dsh-connector/tests/hosted (C-SUCCEED).
 
   // HAND-EP-01 — Who can reach the hand-over service.
   worldRow(sdk, 'HAND-EP-01', '1', `a plugin in the same DSH injects ${HANDOVER.service} and can call handOver / takeBack / managed / principals`, async (w, t) => {
@@ -716,21 +703,17 @@ function boundaryValues(sdk) {
 // ================================================================================================
 
 /** The router's answer for each type, as one object, for one session id. */
-const answers = (w, types, sessionId, extra = {}) => Object.fromEntries(types.map((type) => [type, w.router.recipientFor({ type, sessionId, ...(type === CONTRIBUTED ? { contributor: FIXTURE.namespace } : {}), ...extra })]))
+const answers = (w, types, sessionId, extra = {}) => Object.fromEntries(types.map((type) => [type, w.router.recipientFor({ type, sessionId, ...extra })]))
 const all = (types, answer) => Object.fromEntries(types.map((type) => [type, answer]))
-/** The types with no recipient but the manager: message, ask, notice (dropped) and contributor events (no-agent). */
+/** The types with no recipient but the manager: message, ask, notice (dropped). */
 const DROPPED_TYPES = Object.freeze([ET.message, ET.ask, ET.notice])
-const TO_M_TYPES = Object.freeze([...DROPPED_TYPES, CONTRIBUTED])
 const WATCH_TYPES = Object.freeze([ET.turnFinished, ET.state])
-const SESSION_TYPES = Object.freeze([...OFFER_TYPES, ...WATCH_TYPES, ...TO_M_TYPES])
+const SESSION_TYPES = Object.freeze([...OFFER_TYPES, ...WATCH_TYPES, ...DROPPED_TYPES])
 /**
  * The answers for a session nobody manages, or none (C-WIRE-2, relayed 2026-11-17; the user's q5): offers
- * to-user; message, turn-finished, state, notice, ask dropped; contributor events no-agent.
+ * to-user; message, turn-finished, state, notice, ask dropped.
  */
-const UNMANAGED = Object.freeze({
-  ...Object.fromEntries([...WATCH_TYPES, ...DROPPED_TYPES].map((type) => [type, { recipient: null, fallback: FALLBACK.dropped }])),
-  [CONTRIBUTED]: { recipient: null, fallback: FALLBACK.noAgent },
-})
+const UNMANAGED = Object.freeze(all([...WATCH_TYPES, ...DROPPED_TYPES], { recipient: null, fallback: FALLBACK.dropped }))
 const pick = (types, table) => Object.fromEntries(types.map((type) => [type, table[type]]))
 
 function decisionTables(sdk) {
@@ -752,16 +735,16 @@ function decisionTables(sdk) {
     ['3a', 'names an unmanaged session, an unpaired entry exists', (w) => { w.principal(ID.d, { paired: false }) }],
     ['3b', 'names an unmanaged session, a paired but disabled entry exists', (w) => { w.principal(ID.d, { connected: true }); w.tokens.disable(ID.d) }],
   ]) {
-    worldRow(sdk, 'EVT-DT-01', part, `${title} → offers to-user; message, ask, notice, turn-finished / state dropped; contributor no-agent`, async (w) => {
+    worldRow(sdk, 'EVT-DT-01', part, `${title} → offers to-user; message, ask, notice, turn-finished / state dropped`, async (w) => {
       w.session(S.s1)
       setup(w)
-      assert.deepEqual(answers(w, SESSION_TYPES, S.s1), { ...all(OFFER_TYPES, { recipient: null, fallback: FALLBACK.toUser }), ...pick([...WATCH_TYPES, ...TO_M_TYPES], UNMANAGED) })
+      assert.deepEqual(answers(w, SESSION_TYPES, S.s1), { ...all(OFFER_TYPES, { recipient: null, fallback: FALLBACK.toUser }), ...pick([...WATCH_TYPES, ...DROPPED_TYPES], UNMANAGED) })
     })
   }
   for (const [part, connected] of [['4', true], ['5', false]]) {
-    worldRow(sdk, 'EVT-DT-01', part, `names no session, a principal ${connected ? 'connected' : 'absent'} → message, ask, notice dropped; contributor no-agent`, async (w) => {
+    worldRow(sdk, 'EVT-DT-01', part, `names no session, a principal ${connected ? 'connected' : 'absent'} → message, ask, notice dropped`, async (w) => {
       if (connected) w.principal(ID.d, { connected: true })
-      assert.deepEqual(answers(w, TO_M_TYPES, null), pick(TO_M_TYPES, UNMANAGED))
+      assert.deepEqual(answers(w, DROPPED_TYPES, null), pick(DROPPED_TYPES, UNMANAGED))
     })
   }
   worldRow(sdk, 'EVT-DT-01', '6', 'settlement / retirement → the pair that held the offer, whatever the session\'s manager or D', async (w) => {
@@ -1018,7 +1001,6 @@ function stateTransitions(sdk) {
     await until(() => w.managed.managerOf(S.s1) === undefined, 'S1 unmanaged')
   })
   // Row 6's system note and the offers to the user run in packages/dsh-connector/tests/revocation (C-REVOKE).
-  // Row 7 (Q24 succession P → P' → Managed(P')) runs in packages/dsh-connector/tests/hosted (C-SUCCEED).
   withdrawnRow(sdk, 'HAND-ST-01', '8', 'Managed(P) → the designated Fishball changes → Managed(P); nothing produced', RELAYED.noDesignated)
   worldRow(sdk, 'HAND-ST-01', '9', `Managed(P) → Q session_release → Managed(P); refused ${MANAGED_REFUSAL.otherManager}`, async (w) => {
     const { p } = await managedByP(w)
@@ -1064,7 +1046,6 @@ function stateTransitions(sdk) {
   worldRow(sdk, 'WATCH-ST-01', '4', 'Watched(P) → Take back → Unwatched; the same', (w) => watchEnds(w, ENDINGS.takeBack))
   worldRow(sdk, 'WATCH-ST-01', '5 disabled', 'Watched(P) → P\'s entry disabled → Unwatched; no later events', (w) => watchEnds(w, ENDINGS.disabled))
   worldRow(sdk, 'WATCH-ST-01', '5 deleted', 'Watched(P) → P\'s entry deleted → Unwatched; no later events', (w) => watchEnds(w, ENDINGS.deleted))
-  // Row 6 (succession P → P' → Watched(P')) runs in packages/dsh-connector/tests/hosted (C-SUCCEED).
 
   // ROUTE-ST-01 — K1c ManagedState of one session.
   worldRow(sdk, 'ROUTE-ST-01', '1', 'Unmanaged → manage(P) → Managed(P): ok, managerOf and managed() show it once resolved, no event', async (w) => {

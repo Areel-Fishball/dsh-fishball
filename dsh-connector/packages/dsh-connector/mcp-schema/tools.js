@@ -8,9 +8,7 @@
  * JSON Schema (the page's own example has an array root), DSH's subset forbids `type` beside
  * `oneOf`, and one loose object would no longer admit exactly a success or a refusal. Both hosts'
  * `assertSupportedJsonSchema` (the check `dsh-mcp-client` applies to output schemas) accept it.
- * It is deliberately not an `isObjectRootSchema` schema: that is K2's rule for contributed tools.
- * The order of TOOLS is the `tools/list` order of the core tools, ahead of every contributed
- * tool (R-EXT-12).
+ * The order of TOOLS is the `tools/list` order.
  */
 import { APPROVAL_FIELD_TEXT, APPROVAL_TOOL_TEXT, REFUSAL, RESYNC_REASON, TOOL } from './constants.js'
 import { array, boolean, constant, frozen, integer, nullable, object, oneOfStrings, string } from './schema.js'
@@ -26,7 +24,7 @@ const success = (required, optional) => object({ ok: constant(OK.success), ...re
 
 /**
  * `{ok: false, code, message?}`, plus the extra fields one refusal of that tool carries.
- * `message` is optional human text (K2's ContributedResult has the same shape); the code is the
+ * `message` is optional human text; the code is the
  * contract, never the text.
  */
 export const refusalSchema = (extra = {}) => object({ ok: constant(OK.refusal), code: string() }, { message: string(), ...extra })
@@ -128,9 +126,6 @@ const DEFINITIONS = [
   tool(TOOL.setName, 'Set your display name, or pass null for a generated one. Names are unique per connector, compared without letter case.',
     object({ name: nullable(string()) }),
     success({ name: nullable(string()) })),
-  tool(TOOL.setAccessUrl, 'Set your in-page quick access URL. Use an absolute HTTP(S) URL without credentials, or null to remove it.',
-    object({ url: nullable(string()) }),
-    success({})),
 ]
 
 /** The core tools in `tools/list` order. Frozen schema data. */

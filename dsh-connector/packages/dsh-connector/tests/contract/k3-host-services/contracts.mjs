@@ -1,13 +1,11 @@
 /**
  * The K3 contracts as the cases read them: one declaration model per owned folder, and the lookups
- * the cases share (a service's members, a member's parameters, a refusal-code vocabulary, a
- * service found by the shape of its members). Black box: declaration text only (declarations.mjs).
+ * the cases share (a service's members, a member's parameters, a refusal-code vocabulary). Black box: declaration text only (declarations.mjs).
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DATA_ONLY, FILES } from './constants.mjs'
-import { dataOnlyViolations } from './data-only.mjs'
+import { FILES } from './constants.mjs'
 import { blankComments, declarationTexts, folderFiles, model, unwrapPromise } from './declarations.mjs'
 
 const loaded = new Map()
@@ -31,18 +29,6 @@ export function needDeclarations(c) {
 export function behaviourScripts(c) {
   return c.files.filter((f) => FILES.script.test(f))
     .filter((f) => !FILES.emptyScript.test(blankComments(fs.readFileSync(path.join(c.dir, f), 'utf8')).trim()))
-}
-
-/**
- * Core contracts under the K3 amendment 2026-11-14: the script files with code other than the one
- * allowed `constants.js`, and that file's data-only violations (none when it is absent).
- */
-export function coreScriptFindings(c) {
-  const constants = path.join(c.dir, DATA_ONLY.file)
-  return {
-    others: behaviourScripts(c).filter((f) => f !== DATA_ONLY.file),
-    constants: fs.existsSync(constants) ? dataOnlyViolations(fs.readFileSync(constants, 'utf8')) : [],
-  }
 }
 
 /** The members of a named service (found by its Cordis name), asserting it is declared. */
@@ -108,20 +94,4 @@ export function elementType(type) {
   const generic = /^(?:Readonly)?Array\s*<([\s\S]*)>$/.exec(t)
   if (generic) return generic[1].trim()
   return t.endsWith('[]') ? t.slice(0, -2).trim().replace(/^\(([\s\S]*)\)$/, '$1') : null
-}
-
-/**
- * A service found by shape rather than name: the first non-method member (of any interface) whose
- * type has every member in `names`. Returns {service, members} or null.
- */
-export function serviceByShape(c, test) {
-  for (const list of c.m.decls.values()) for (const d of list) {
-    if (d.kind !== 'interface') continue
-    for (const candidate of d.members) {
-      if (candidate.method) continue
-      const members = c.m.members(candidate.type)
-      if (test(members)) return { service: candidate.name, members }
-    }
-  }
-  return null
 }

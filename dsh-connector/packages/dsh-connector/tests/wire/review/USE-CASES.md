@@ -40,12 +40,12 @@ this amendment specifically covers the runtime meaning of zero, not another sche
 
 ## Decision Table
 
-| Rule | Caller manages session? | User save duplicates key? | Own createHosted overlaps? | Action |
+| Rule | Caller manages session? | User save duplicates key? | Own open overlaps? | Action |
 | --- | --- | --- | --- | --- |
-| R1 / S5 | — | Yes | Yes | Refuse duplicate, show tokenDuplicate notice, do not ingest duplicate; retain valid hosted creation and every earlier item |
+| R1 / S5 | — | Yes | Yes | Refuse duplicate, show tokenDuplicate notice, do not ingest duplicate; retain the valid own creation and every earlier item |
 | R2 / PROMPT | No | — | — | `prompt_answer` → `not-managed`; acquire no management, change no session events |
 
-R1 starts createHosted and holds its first native settings-save acknowledgement **after the real
+R1 starts open and holds its first native settings-save acknowledgement **after the real
 durable edit**, then performs and awaits the user's real duplicate save before releasing that
 acknowledgement. The row asserts the fixture's `held: true` observation. This proves overlap at the
 actual own-settings boundary; starting two calls in one tick could otherwise hit an earlier record
@@ -54,7 +54,7 @@ skips DSH's real write. DSH may accept the settings document before asynchronous
 the oracle is the connector notice and restored list, not an invented requirement that DSH's save
 receipt itself must reject. Both the native settings list and the live public entries must retain
 `{key,label,enabled}`, not just the same keys. The previous entry is paired before the race; its pair
-must survive and its value must support a fresh OAuth exchange. The returned hosted token must also
+must survive and its value must support a fresh OAuth exchange. The returned token must also
 authenticate and pair after refusal. A later valid user disable must still work, proving the refusal
 did not leave own-write state stuck.
 
@@ -111,7 +111,6 @@ decision A rewrote.
 | ID | Technique | Expected |
 | --- | --- | --- |
 | B1 (added) | UC / ST Mounted → Disabled → Remounted | New token answers exactly `{ok, entryKey, label, value}`; no `already open` or `duplicate route` line is logged during or after the remount |
-| UIM-DT-01 (connector half) | DT: connector yes × UI yes × instance no | `dshConnectorUi` present at app ready at apiVersion 1 (sampled in the app-ready callback by ready-probe.mjs); embed-UI logs no `connector-missing` line; `GET /api/dsh-connector-ui/services` → `connector: true`; the other three V3 services are present at app ready at apiVersion 1 too |
 | HARNESS exit | ST: Started → Ready → file end; Started → Failed boot (services guard) → file end | `exit-fixture.mjs` under plain `node --test`, without `--test-force-exit`, exits 0 by itself in both cases |
 | C-WIRE-2 todos | — | `no maxPendingApprovals cap — C-WIRE-2`, `list_user_messages deleted — C-WIRE-2` |
 

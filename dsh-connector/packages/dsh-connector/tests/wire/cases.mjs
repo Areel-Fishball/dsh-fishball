@@ -17,11 +17,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { caseName } from 'dsh-connector-test-helpers/cases'
-import { BUDGET, FILES, FIXTURE, HTTP, K1, K2, LATER, MAX_ARGUMENT_ENTRIES, PACKAGES, SURFACE, UNKNOWN_TOOL_CODE } from 'dsh-connector-test-helpers/connector-world/constants'
+import { BUDGET, FILES, FIXTURE, HTTP, K1, LATER, MAX_ARGUMENT_ENTRIES, SURFACE, UNKNOWN_TOOL_CODE } from 'dsh-connector-test-helpers/connector-world/constants'
 import { pluginEntry, resolveConfig, revocationNoteText, settingsPageRoutes, uiRoutes } from './subject.mjs'
 import { freePort, holdPort, scenario, sdkClient } from 'dsh-connector-test-helpers/connector-world/world'
 import { until } from 'dsh-connector-test-helpers/wait'
-import { UI_AVAILABILITY } from './review/added-constants.mjs'
 import { PHONE_SETTINGS } from '../phone/constants.mjs'
 import { V3_SERVICES } from 'dsh-connector-test-helpers/connector-world/steps-constants'
 import { okCall as wireSuccess, refusedCall as wireRefusal } from 'dsh-connector-test-helpers/connector-world/steps'
@@ -29,9 +28,8 @@ import { okCall as wireSuccess, refusedCall as wireRefusal } from 'dsh-connector
 const T = { timeout: BUDGET.testMs }
 const { TOOL, REFUSAL, SCOPE, PATHS, RESOURCE, EVENT_TYPE, READ_ROLE, OAUTH_METADATA, GRANT, APPROVAL_LISTENER, CONNECTOR_STATUS, SETTINGS_REFUSAL, PAIR_ONLY, PROTOCOL, MAILBOX, OAUTH_ERROR } = K1
 const S = SURFACE.settings
-// The settings redesign adds hosted, sidebar and agentUrl; the single sidebar URL removed exposedUrl (their rules: ../sidebar).
-// M3 (task brief D) adds each entry's phone marker.
-const STATE_ENTRY_KEYS = Object.freeze([...SURFACE.stateEntryKeys, 'quickAccessPublishedUrl', 'quickAccessSource', 'quickAccessUrl', 'agentUrl', 'hosted', 'sidebar', PHONE_SETTINGS.entryKey].sort())
+// Beside the shared keys: whether another plugin made the entry, and M3's (task brief D) phone marker.
+const STATE_ENTRY_KEYS = Object.freeze([...SURFACE.stateEntryKeys, 'hosted', PHONE_SETTINGS.entryKey].sort())
 /** M3 (task brief D) added the state answer's phone block; token-first item 5 (R5.3) removed it; item 3 (R7) brings it back. */
 const STATE_KEYS = Object.freeze([...SURFACE.stateKeys, PHONE_SETTINGS.stateKey].sort())
 let counter = 0
@@ -102,6 +100,13 @@ async function call(client, name, args = {}) {
 const okCall = async (client, name, args) => { const s = await call(client, name, args); assert.equal(s.ok, true, `${name} refused: ${JSON.stringify(s)}`); return s }
 const refused = async (client, name, args, code) => { const s = await call(client, name, args); assert.deepEqual([s.ok, s.code], [false, code], `${name}: ${JSON.stringify(s)}`); return s }
 
+/** Another plugin of this DSH takes a new entry (`dshConnectorTokens.open` with `create`): the worker's answer, `made` the opened token. */
+async function openEntry(w, ownerId = FIXTURE.ownerId) {
+  const r = await w.call('openToken', { ownerId, request: { label: FIXTURE.ownedLabel, create: true } })
+  assert.equal(r.made?.ok, true, 'open: ' + JSON.stringify(r))
+  return r
+}
+
 /** A paired principal: New token, a stock client, `pair` (name optional). */
 async function pairedPrincipal(t, w, { label = FIXTURE.label.a, name } = {}) {
   const made = await createToken(w, label)
@@ -148,8 +153,6 @@ function noteOfBytes(bytes, unit = FIXTURE.pad) {
 // ---------------------------------------------------------------------------------------------
 
 const MAIN = 'main'
-const UI = 'ui'
-const CONTRIB = 'contrib'
 const mainFixtures = new Map()
 const approvalPortPatch = (port) => ({ [S.approval]: { [S.port]: port } })
 function mainFixture(sdk) {
@@ -164,8 +167,6 @@ function mainFixture(sdk) {
   return mainFixtures.get(sdk)
 }
 const main = async (sdk) => (await mainFixture(sdk)).w
-const withUi = (sdk) => scenario(sdk, UI, { env: { FBWIRE_LINK: JSON.stringify([{ name: PACKAGES.ui.name, dir: PACKAGES.ui.dir }]) } })
-const withContrib = (sdk) => scenario(sdk, CONTRIB, { env: { FBWIRE_CONTRIBUTORS: JSON.stringify([FIXTURE.contributorName]) } })
 
 export function registerWireCases(sdk) {
   staticRows(sdk)
@@ -180,10 +181,9 @@ export function registerWireCases(sdk) {
   placementRows(sdk)
   readRows(sdk)
   uiRows(sdk)
-  quickAccessRows(sdk)
   tokensServiceRows(sdk)
   revocationRows(sdk)
-  embedUiRows(sdk)
+  readyRows(sdk)
   cimdRow(sdk)
   laterRows(sdk)
 }
@@ -294,6 +294,13 @@ function staticRows(sdk) {
       else await assert.rejects(config, undefined, label)
     }
   })
+  row(sdk, 'C-WIRE-R2', 'tokens item with old fields', 'an item saved before 1.5.0 with sidebar and displayName, valid or malformed, resolves; its label, enabled and key are as saved', async () => {
+    const item = { label: FIXTURE.label.a, enabled: true, key: 'k1' }
+    for (const old of [{ sidebar: false, displayName: FIXTURE.name.a }, { sidebar: 'off', displayName: 1 }]) {
+      const [{ label, enabled, key }] = (await resolveConfig(sdk, { [S.tokens]: [{ ...item, ...old }] }))[S.tokens]
+      assert.deepEqual({ label, enabled, key }, item, JSON.stringify(old))
+    }
+  })
   row(sdk, 'C-WIRE-R12', 'routes (static)', 'UI_ROUTE lists the UI backend\'s routes under /api/dsh-connector/ui/', async () => {
     const routes = await uiRoutes()
     assert.ok(Object.values(routes).length > 0)
@@ -312,11 +319,10 @@ function loadRows(sdk) {
     const r = await w.call('row')
     assert.deepEqual([r.present, r.active], [true, true], JSON.stringify(r))
   })
-  row(sdk, 'C-WIRE-R1', 'services', 'the row provides dshConnectorHandover, dshConnectorTools, dshConnectorTokens and dshConnectorUi, each with apiVersion 1', async () => {
+  row(sdk, 'C-WIRE-R1', 'services', 'the row provides dshConnectorHandover (apiVersion 1) and dshConnectorTokens (apiVersion 2)', async () => {
     const w = await main(sdk)
-    const names = [SURFACE.service.handover, SURFACE.service.tools, SURFACE.service.tokens, SURFACE.service.ui]
-    const got = await w.call('services', { names })
-    for (const n of names) assert.deepEqual([got[n].present, got[n].apiVersion], [true, SURFACE.apiVersion], n + ': ' + JSON.stringify(got[n]))
+    const got = await w.call('services', { names: V3_SERVICES })
+    for (const n of V3_SERVICES) assert.deepEqual([got[n].present, got[n].apiVersion], [true, SURFACE.apiVersion[n]], n + ': ' + JSON.stringify(got[n]))
   })
   // Re-baselined by C-WIRE-2 (decision list item 9: the V2 broker is removed; 第三版其实就是第一版).
   row(sdk, 'C-WIRE-R21', 'V2 removed', 'the row provides neither the V2 dshConnector nor the fishballSessionState service', async () => {
@@ -397,24 +403,23 @@ function writerRows(sdk) {
     assert.deepEqual(after.at(-1), { label: FIXTURE.label.a, enabled: true, key: made.entryKey })
     assert.deepEqual(after.slice(0, -1), before, 'earlier items changed')
   })
-  row(sdk, 'C-WIRE-R3', 'addToken (createHosted)', 'createHosted appends the hosted item; on resolve the list and principals() already hold it (R4)', async () => {
+  row(sdk, 'C-WIRE-R3', 'addToken (open)', 'dshConnectorTokens.open with create appends the plugin\'s item; on resolve the list and principals() already hold it (R4)', async () => {
     const w = await main(sdk)
-    const r = await w.call('createHosted', { instanceId: FIXTURE.instanceId })
-    assert.ok(r.made, JSON.stringify(r))
-    assert.deepEqual(r.tokens.at(-1), { label: SURFACE.k3.hostedLabel, enabled: true, key: r.made.entryKey })
+    const r = await openEntry(w)
+    assert.deepEqual(r.tokens.at(-1), { label: FIXTURE.ownedLabel, enabled: true, key: r.made.entryKey })
     assert.ok(r.principals.some((p) => p.key === r.made.entryKey || (p.paired === false && p.enabled === true)), 'principals() lacks the new entry right after the save')
     assert.equal(r.principals.length, r.before + 1)
   })
-  row(sdk, 'C-WIRE-R3', 'call order', 'three createHosted calls started together resolve with three distinct entries, listed in call order', async () => {
+  row(sdk, 'C-WIRE-R3', 'call order', 'three creating open calls started together resolve with three distinct entries, listed in call order', async () => {
     const w = await main(sdk)
-    const r = await w.call('createHostedMany', { instanceId: FIXTURE.instanceId, n: 3 })
+    const r = await w.call('openTokens', { ownerId: FIXTURE.ownerId, label: FIXTURE.ownedLabel, n: 3 })
     assert.deepEqual(r.results.filter((x) => x.threw), [])
     const keys = r.results.map((x) => x.entryKey)
     assert.equal(new Set(keys).size, 3)
     assert.deepEqual(r.tokens.slice(-3).map((i) => i.key), keys)
   })
   row(sdk, 'C-WIRE-R3', 'setDesignated(undefined) (delete)', 'deleting the designated entry from the list unsets routing.agentToken', null, undefined, LATER.withdrawnDesignated)
-  // removeToken's only caller is C-SUCCEED's retire, which needs a paired hosted successor (I-SUCCEED drives it end to end).
+  // removeToken's only caller is src/owned, when an owner's record cannot be written (../owned OWNED-DT-04).
 }
 
 // ============================================================ R5: refused save and restore
@@ -599,20 +604,16 @@ function httpRows(sdk) {
 
 // ============================================================ R8, R17, R9, AUTH-UC-09, R13
 function machineRows(sdk) {
-  row(sdk, 'MCP-ARGS-BVA', 'core and contributed', 'argument entries: the inclusive boundary reaches schema validation; one more returns limit-exceeded', async (t) => {
-    const w = await withUi(sdk)
+  row(sdk, 'MCP-ARGS-BVA', 'core', 'argument entries: the inclusive boundary reaches schema validation; one more returns limit-exceeded', async (t) => {
+    const w = await main(sdk)
     const { client } = await pairedPrincipal(t, w)
-    const notify = K2.publicNameOf(K2.namespaceOf(PACKAGES.ui.name), FIXTURE.uiNotify)
     const listed = await toolNames(client)
-    assert.ok(listed.includes(notify), `linked UI must contribute ${notify}; listed: ${listed.join(', ')}`)
-    // Two root/nested keys (sample, values) plus the primitive items; neither schema admits sample.
+    // Two root/nested keys (sample, values) plus the primitive items; the schema admits no sample.
     const argsOf = (entries) => ({ sample: { values: Array(entries - 2).fill(0) } })
     const atLimit = argsOf(MAX_ARGUMENT_ENTRIES)
     const overLimit = argsOf(MAX_ARGUMENT_ENTRIES + 1)
-    for (const name of [TOOL.setName, notify]) {
-      await wireRefusal(client, name, atLimit, REFUSAL.invalidArguments)
-      await wireRefusal(client, name, overLimit, REFUSAL.limitExceeded)
-    }
+    await wireRefusal(client, TOOL.setName, atLimit, REFUSAL.invalidArguments)
+    await wireRefusal(client, TOOL.setName, overLimit, REFUSAL.limitExceeded)
     assert.ok(!listed.includes(FIXTURE.unknownTool), 'unknown-tool fixture must not be registered')
     await assert.rejects(client.callTool({ name: FIXTURE.unknownTool, arguments: overLimit }, undefined, { timeout: BUDGET.rpcMs }), { code: UNKNOWN_TOOL_CODE })
   })
@@ -661,7 +662,7 @@ function machineRows(sdk) {
     assert.deepEqual(await tokensOf(w), before)
   })
   // AUTH-UC-09 (integration part) / R13: the state route.
-  row(sdk, 'AUTH-UC-09', 'main (R13)', 'GET state: owner-only JSON no-store {ok, entries, approval, phone} (no designated since C-WIRE-2, q5; no overrides since 2026-12-22; the phone block back since token-first item 3); entries in settings order with {key, label, enabled, paired, id, name, lastSeenAt, connected, quickAccessOverride, quickAccessPublishedUrl, quickAccessSource, quickAccessUrl, hosted, sidebar {show, url, source, name}, agentUrl}; sidebar.name: unpaired → null, a named or name-generated non-hosted agent → its name', async (t) => {
+  row(sdk, 'AUTH-UC-09', 'main (R13)', 'GET state: owner-only JSON no-store {ok, entries, approval, phone} (no designated since C-WIRE-2, q5; no overrides since 2026-12-22; the phone block back since token-first item 3); entries in settings order with {key, label, enabled, paired, id, name, lastSeenAt, connected, hosted, phone}; hosted true only for another plugin\'s entry', async (t) => {
     const w = await main(sdk)
     const e1 = await createToken(w, FIXTURE.label.a)
     const e2 = await pairedPrincipal(t, w, { label: FIXTURE.label.b, name: fresh(FIXTURE.name.a) })
@@ -677,19 +678,9 @@ function machineRows(sdk) {
     assert.deepEqual(Object.keys(json).sort(), [...STATE_KEYS])
     assert.equal(json.ok, true)
     assert.deepEqual(json.entries.map((e) => e.key), (await tokensOf(w)).map((i) => i.key), 'entries are not in settings order')
-    for (const entry of json.entries) {
-      assert.deepEqual(Object.keys(entry).sort(), STATE_ENTRY_KEYS)
-      assert.deepEqual([entry.quickAccessOverride, entry.quickAccessUrl, entry.quickAccessSource, entry.quickAccessPublishedUrl], [null, null, null, null])
-      // Other cases of this shared DSH make hosted entries: nothing is offered or overridden, so a hosted entry
-      // opens the local default and any other none (their rules: ../sidebar).
-      // The owner, 2026-12-10: sidebar also names the entry's sidebar button (its rules: ../sidebar SIDEBAR-DT-02).
-      const { name, ...sidebar } = entry.sidebar
-      assert.deepEqual(Object.keys(entry.sidebar).sort(), ['name', 'show', 'source', 'url'])
-      assert.ok(name === null || typeof name === 'string', 'sidebar.name: ' + JSON.stringify(entry.sidebar))
-      assert.deepEqual([sidebar, entry.agentUrl], [{ show: true, url: null, source: entry.hosted ? 'local' : 'none' }, null])
-    }
-    // e1 unpaired: no name; e2 named; e3's generated name is shown, as it is not hosted.
-    assert.deepEqual([e1, e2, e3].map((e) => json.entries.find((x) => x.key === e.entryKey).sidebar.name), [null, e2.paired.name, e3.paired.name], 'sidebar.name')
+    for (const entry of json.entries) assert.deepEqual(Object.keys(entry).sort(), STATE_ENTRY_KEYS)
+    const { made: owned } = await openEntry(w)
+    assert.equal((await entryOf(w, owned.entryKey)).hosted, true, 'another plugin\'s entry is not marked')
     assert.deepEqual([e1, e2, e3].map((e) => json.entries.find((x) => x.key === e.entryKey).hosted), [false, false, false], 'a page-made token is hosted')
     assert.deepEqual([e1, e2, e3].map((e) => json.entries.find((x) => x.key === e.entryKey)[PHONE_SETTINGS.entryKey]), [false, false, false], 'a page-made token is a phone entry')
     const r1 = json.entries.find((e) => e.key === e1.entryKey)
@@ -1150,104 +1141,12 @@ function readRows(sdk) {
 }
 
 // ============================================================ R12, R10: the UI backend in the row
-const QUICK_ACCESS = Object.freeze({ route: '/api/dsh-connector/settings/quick-access',
-  published: 'https://published.example.invalid/task-board', newer: 'https://newer.example.invalid/task-board',
-  override: 'https://override.example.invalid/task-board', raw: '  HTTP://Override.Example.Invalid:80/board  ',
-  canonical: 'http://override.example.invalid/board', invalid: '/relative/task-board',
-  publishedSource: 'fishball-published', overrideSource: 'connector-override',
-  forbidden: 'forbidden', conflict: 409, invalidArguments: 'invalid-arguments', badBody: 'bad-body', maxBodyBytes: 4096,
-  badUrls: Object.freeze(['/relative/task-board', 'file:///tmp/board', 'https://user:pass@override.example.invalid/board', '', 1]) })
-
-function assertAccessResponse(response, status, json) {
-  assert.equal(response.status, status, response.text)
-  assert.match(response.headers.get(HTTP.contentType) ?? '', HTTP.json)
-  assert.match(response.headers.get(HTTP.cacheControl) ?? '', HTTP.noStore)
-  assert.deepEqual(response.json, json)
-}
-const postAccess = (w, entryKey, url) => uiPost(w, QUICK_ACCESS.route, { entryKey, url })
-
-function quickAccessRows(sdk) {
-  row(sdk, 'TBPICK-ACCESS-SETTINGS-ST', 'publish → override → restart → clear', 'owner override survives token rename and restart, and wins over a live publication until cleared', async (t) => {
-    const w = await scenario(sdk, 'restart')
-    const p = await pairedPrincipal(t, w)
-    await listen(p.client)
-    const publish = (client, url) => okCall(client, TOOL.setAccessUrl, { url })
-    const setOverride = async (url) => assertAccessResponse(await postAccess(w, p.entryKey, url), HTTP.ok, { ok: true })
-    const effective = async () => {
-      const response = await w.owner('GET', SURFACE.route.uiState)
-      assert.equal(response.status, HTTP.ok, response.text)
-      return response.json.state?.quickAccess?.find((entry) => entry.id === p.id)?.url ?? null
-    }
-    async function expect(url, source = null, override = null, published = url) {
-      assert.ok(await eventually(async () => (await effective()) === url
-        && (await entryOf(w, p.entryKey))?.quickAccessPublishedUrl === published), 'settings and sidebar URL did not settle: ' + url)
-      const entry = await entryOf(w, p.entryKey)
-      assert.deepEqual([entry.quickAccessUrl, entry.quickAccessSource, entry.quickAccessOverride], [url, source, override])
-    }
-    const expectOverride = (published) => expect(QUICK_ACCESS.override, QUICK_ACCESS.overrideSource, QUICK_ACCESS.override, published)
-    await expect(null)
-    await publish(p.client, QUICK_ACCESS.published)
-    await expect(QUICK_ACCESS.published, QUICK_ACCESS.publishedSource)
-    await setOverride(QUICK_ACCESS.override)
-    await expectOverride(QUICK_ACCESS.published)
-    await publish(p.client, QUICK_ACCESS.newer)
-    await expectOverride(QUICK_ACCESS.newer)
-    const prior = await entryOf(w, p.entryKey)
-    const renamedTokens = (await tokensOf(w)).map((item) => item.key === p.entryKey ? { ...item, label: FIXTURE.label.copy } : item)
-    assert.equal((await saveTokens(w, renamedTokens)).ok, true)
-    assert.ok(await eventually(async () => (await entryOf(w, p.entryKey))?.label === FIXTURE.label.copy))
-    const after = await entryOf(w, p.entryKey)
-    assert.deepEqual(after, { ...prior, label: FIXTURE.label.copy })
-    await p.client.close()
-    await w.restart((config) => config)
-    const again = await machineClient(t, w, { id: p.id, value: p.made.value })
-    await listen(again.client)
-    await publish(again.client, QUICK_ACCESS.newer)
-    await expectOverride(QUICK_ACCESS.newer)
-    assert.equal((await entryOf(w, p.entryKey)).label, FIXTURE.label.copy, 'the label did not survive the host restart')
-    await setOverride(null)
-    await expect(QUICK_ACCESS.newer, QUICK_ACCESS.publishedSource)
-    await refused(again.client, TOOL.setAccessUrl, { url: QUICK_ACCESS.invalid }, QUICK_ACCESS.invalidArguments)
-    await expect(QUICK_ACCESS.newer, QUICK_ACCESS.publishedSource)
-    await publish(again.client, null)
-    await expect(null)
-  })
-
-  row(sdk, 'TBPICK-ACCESS-SETTINGS-VALIDATION', 'URL EP / body BVA / eligibility DT', 'invalid requests preserve the last effective URL and use the existing JSON response contract', async (t) => {
-    const w = await main(sdk)
-    const p = await pairedPrincipal(t, w)
-    const { entryKey: unpaired } = await createToken(w, FIXTURE.label.b)
-    const refusedEntry = async (key) => assertAccessResponse(await postAccess(w, key, QUICK_ACCESS.override),
-      QUICK_ACCESS.conflict, { ok: false, code: QUICK_ACCESS.forbidden })
-    await refusedEntry(unpaired)
-    await refusedEntry(p.entryKey) // Paired, but not yet listening.
-    const sub = await listen(p.client)
-    t.after(() => sub.close().catch(() => {}))
-    assert.ok(await eventually(async () => (await entryOf(w, p.entryKey))?.connected))
-    const refusedBody = async (body, code) => assertAccessResponse(await uiPost(w, QUICK_ACCESS.route, body), HTTP.badRequest, { ok: false, code })
-    const valid = JSON.stringify({ entryKey: p.entryKey, url: QUICK_ACCESS.raw })
-    // JSON whitespace pads the body without changing the URL or encountering a URL-length limit first.
-    const boundary = valid + ' '.repeat(QUICK_ACCESS.maxBodyBytes - Buffer.byteLength(valid))
-    assert.equal(Buffer.byteLength(boundary), QUICK_ACCESS.maxBodyBytes)
-    assertAccessResponse(await uiPost(w, QUICK_ACCESS.route, boundary), HTTP.ok, { ok: true })
-    await refusedBody(boundary + ' ', QUICK_ACCESS.badBody)
-    for (const body of ['{', { url: QUICK_ACCESS.raw }]) await refusedBody(body, QUICK_ACCESS.badBody)
-    for (const url of QUICK_ACCESS.badUrls) await refusedBody({ entryKey: p.entryKey, url }, QUICK_ACCESS.invalidArguments)
-    const entry = await entryOf(w, p.entryKey)
-    assert.deepEqual([entry.quickAccessUrl, entry.quickAccessSource, entry.quickAccessOverride],
-      [QUICK_ACCESS.canonical, QUICK_ACCESS.overrideSource, QUICK_ACCESS.canonical], 'refused requests changed the override')
-    await saveTokens(w, (await tokensOf(w)).map((item) => item.key === p.entryKey ? { ...item, enabled: false } : item))
-    assert.ok(await eventually(async () => (await entryOf(w, p.entryKey))?.enabled === false))
-    await refusedEntry(p.entryKey)
-  })
-}
-
 function uiRows(sdk) {
-  row(sdk, 'C-WIRE-R12', 'state route', 'GET /api/dsh-connector/ui/state (owner) answers JSON with the snapshot keys', async () => {
+  row(sdk, 'C-WIRE-R12', 'state route', 'GET /api/dsh-connector/ui/state (owner) answers JSON {ok, state: {marks, targets}}', async () => {
     const w = await main(sdk)
     const r = await w.owner('GET', SURFACE.route.uiState)
     assert.equal(r.status, HTTP.ok, r.text)
-    assert.equal(typeof r.json, 'object')
+    assert.deepEqual([Object.keys(r.json).sort(), Object.keys(r.json.state).sort()], [['ok', 'state'], ['marks', 'targets']])
   })
   row(sdk, 'C-WIRE-R10', 'unknown session (DT)', `Hand over / Take back of a nonexistent session id → ${SURFACE.k3.unknownSession} (DSH's real sessions)`, async (t) => {
     const w = await main(sdk)
@@ -1278,10 +1177,10 @@ function uiRows(sdk) {
     const events = await pollUntil(p.client, (e) => e.some((x) => x.type === EVENT_TYPE.handover))
     assert.equal(events.filter((x) => x.type === EVENT_TYPE.handover).length, 1)
   })
-  row(sdk, 'C-WIRE-R12 / SND-08', 'note BVA (L+1)', `a note of L+1 bytes → 400 {ok: false, code: ${K2.CALL_CODE.limitExceeded}}; not managed; no event`, async (t) => {
+  row(sdk, 'C-WIRE-R12 / SND-08', 'note BVA (L+1)', `a note of L+1 bytes → 400 {ok: false, code: ${REFUSAL.limitExceeded}}; not managed; no event`, async (t) => {
     const w = await main(sdk)
     const { p, r, managed } = await noteCase(t, w, FIXTURE.smallLimit + 1)
-    assert.deepEqual([r.status, r.json?.ok, r.json?.code], [HTTP.badRequest, false, K2.CALL_CODE.limitExceeded], r.text)
+    assert.deepEqual([r.status, r.json?.ok, r.json?.code], [HTTP.badRequest, false, REFUSAL.limitExceeded], r.text)
     assert.equal(managed, false)
     await quiet()
     assert.deepEqual((await okCall(p.client, TOOL.inboxPoll, {})).events, [])
@@ -1298,7 +1197,7 @@ function uiRows(sdk) {
     const r = await uiPost(w, SURFACE.route.uiHandOver, { sessionId: s1, principalKey: p.principalKey, note: noteOfBytes(FIXTURE.smallLimit + 1) })
     assert.equal(r.status, HTTP.ok, r.text)
   })
-  row(sdk, 'C-WIRE-R12', 'takeback note', `Take back with a note over maxMessageBytes → 400 ${K2.CALL_CODE.limitExceeded}; still managed`, async (t) => {
+  row(sdk, 'C-WIRE-R12', 'takeback note', `Take back with a note over maxMessageBytes → 400 ${REFUSAL.limitExceeded}; still managed`, async (t) => {
     const w = await main(sdk)
     const was = (await settingsValue(w))[S.maxMessageBytes]
     t.after(() => setLimit(w, S.maxMessageBytes, was))
@@ -1306,7 +1205,7 @@ function uiRows(sdk) {
     const s = await startSession(w, p.client)
     assert.equal((await setLimit(w, S.maxMessageBytes, FIXTURE.smallLimit)).ok, true)
     const r = await uiPost(w, SURFACE.route.uiTakeBack, { sessionId: s.sessionId, note: noteOfBytes(FIXTURE.smallLimit + 1) })
-    assert.deepEqual([r.status, r.json?.code], [HTTP.badRequest, K2.CALL_CODE.limitExceeded], r.text)
+    assert.deepEqual([r.status, r.json?.code], [HTTP.badRequest, REFUSAL.limitExceeded], r.text)
     assert.ok((await w.service(SURFACE.service.handover, 'managed')).value.some((m) => m.sessionId === s.sessionId))
   })
   row(sdk, 'SND-09', 'owner-only', 'the Hand over route without the owner\'s login is not 200 and hands nothing over', async (t) => {
@@ -1317,32 +1216,53 @@ function uiRows(sdk) {
     assert.notEqual(r.status, HTTP.ok)
     assert.ok(!(await w.service(SURFACE.service.handover, 'managed')).value.some((m) => m.sessionId === sessionId))
   })
-  row(sdk, 'C-WIRE-R10', 'contributor emit (EP)', `a contributor's emit naming a nonexistent session → ${K2.EMIT_REFUSAL.eventInvalid}`, async () => {
-    const w = await withContrib(sdk)
-    const r = await w.call('emit', { contributor: FIXTURE.contributorName, event: { event: FIXTURE.contributorEvent, payload: {}, sessionId: FIXTURE.unknownSession } })
-    assert.ok(!r.absent, 'the contributor fixture did not reach dshConnectorTools')
-    assert.deepEqual(r.value, { ok: false, code: K2.EMIT_REFUSAL.eventInvalid })
-  })
 }
 
 const HTTP_UNAUTHORIZED = 401 // OAuth invalid_client for a failed HTTP Basic credential.
 
 // ============================================================ R14 dshConnectorTokens
 function tokensServiceRows(sdk) {
-  row(sdk, 'C-WIRE-R14', 'createHosted', 'createHosted(instanceId) → {entryKey, label "Fishball (hosted)", value} once; the value authenticates; entryState enabled', async () => {
+  row(sdk, 'C-WIRE-R14', 'open', 'open(ownerId, {label, create}) → {ok, entryKey, value} and no agentId yet; the value authenticates; state enabled, offline', async () => {
     const w = await main(sdk)
-    const r = await w.call('createHosted', { instanceId: FIXTURE.instanceId })
-    assert.deepEqual(Object.keys(r.made).sort(), [...SURFACE.k3.hostedFields])
-    assert.equal(r.made.label, SURFACE.k3.hostedLabel)
+    const r = await openEntry(w)
+    assert.deepEqual(Object.keys(r.made).sort(), [...SURFACE.k3.openedFields])
     assert.match(r.made.value, new RegExp('^' + K1.TOKEN_VALUE.generatedPrefix))
     assert.equal((await tokenRequest(w, { clientId: fresh(FIXTURE.id.c), secret: r.made.value })).status, HTTP.ok)
-    assert.equal((await w.service(SURFACE.service.tokens, 'entryState', r.made.entryKey)).value, SURFACE.k3.entryState.enabled)
+    assert.deepEqual((await w.service(SURFACE.service.tokens, 'state', FIXTURE.ownerId, r.made.entryKey)).value, { state: SURFACE.k3.entryState.enabled, online: false })
+  })
+  row(sdk, 'C-WIRE-R14', 'open again (UC)', 'the plugin pairs, listens and holds an event; it loses its value → open renews: the same agent id, name, principal and event with the new value, the old value refused; with the new value open changes nothing; the log holds neither value', async (t) => {
+    const w = await main(sdk)
+    const tokens = (method, ...args) => w.service(SURFACE.service.tokens, method, FIXTURE.ownerId, ...args)
+    const { made } = await openEntry(w)
+    const id = fresh(FIXTURE.id.a)
+    const first = await machineClient(t, w, { id, value: made.value })
+    const { name } = await okCall(first.client, TOOL.pair, {})
+    await listen(first.client)
+    assert.ok(await eventually(async () => (await tokens('state', made.entryKey)).value.online === true), 'a listening agent is not online')
+    const principal = (await principalsOf(w)).find((p) => p.id === id)
+    const { sessionId } = await w.call('createSession', { name: fresh(FIXTURE.folder) })
+    assert.equal((await uiPost(w, SURFACE.route.uiHandOver, { sessionId, principalKey: principal.key })).status, HTTP.ok)
+    await first.client.close()
+
+    const renewed = (await tokens('open', { label: FIXTURE.ownedLabel, entryKey: made.entryKey, values: [] })).value
+    assert.deepEqual([renewed.ok, renewed.entryKey, renewed.agentId], [true, made.entryKey, id])
+    assert.notEqual(renewed.value, made.value)
+    assert.equal((await tokenRequest(w, { clientId: id, secret: made.value })).status, HTTP_UNAUTHORIZED, 'the old value still authenticates')
+    const again = await machineClient(t, w, { id, value: renewed.value })
+    const events = await pollUntil(again.client)
+    assert.deepEqual(events.map((e) => [e.type, e.sourceSessionId]), [[EVENT_TYPE.handover, sessionId]])
+    const { key, name: kept } = (await principalsOf(w)).find((p) => p.id === id)
+    assert.deepEqual([key, kept], [principal.key, name])
+    assert.ok((await w.service(SURFACE.service.handover, 'managed')).value.some((m) => m.sessionId === sessionId && m.principal.key === key), 'the session left its agent')
+    assert.deepEqual((await tokens('open', { label: FIXTURE.ownedLabel, entryKey: made.entryKey, values: [made.value, renewed.value] })).value, renewed)
+    const logs = JSON.stringify(await w.call('logs'))
+    for (const value of [made.value, renewed.value]) assert.ok(!logs.includes(value), 'a value is in the log')
   })
   // Same caller-chosen ID in every partition: only the authenticated entry changes.
   const pairingView = async (w, id) => (await principalsOf(w)).filter((p) => p.id === id).map(({ key, paired }) => ({ key, paired }))
   const withPair = (check) => async (t) => {
     const w = await main(sdk)
-    const { made } = await w.call('createHosted', { instanceId: FIXTURE.instanceId })
+    const { made } = await openEntry(w)
     const id = fresh(FIXTURE.id.a)
     const { client } = await machineClient(t, w, { id, value: made.value })
     assert.equal((await okCall(client, TOOL.pair, {})).id, id)
@@ -1360,7 +1280,7 @@ function tokensServiceRows(sdk) {
     return pairingView(w, id)
   }))
   row(sdk, 'HOSTED-PAIR-DT', 'foreign entry', 'a valid foreign hosted credential for the same ID reaches pair but receives id-taken', withPair(async (t, w, { id }) => {
-    const { made } = await w.call('createHosted', { instanceId: fresh(FIXTURE.instanceId) })
+    const { made } = await openEntry(w, fresh(FIXTURE.ownerId))
     const { client } = await machineClient(t, w, { id, value: made.value })
     await refused(client, TOOL.pair, {}, REFUSAL.idTaken)
     assert.equal((await entryOf(w, made.entryKey))?.paired, false)
@@ -1373,15 +1293,16 @@ function tokensServiceRows(sdk) {
     assert.equal((await entryOf(w, made.entryKey))?.id, id)
     return pairingView(w, id)
   }))
-  row(sdk, 'C-WIRE-R14', 'entryState (ST)', 'enabled --disable--> disabled --delete--> deleted; an unknown key → deleted', async () => {
+  row(sdk, 'C-WIRE-R14', 'state (ST)', 'enabled --disable--> disabled --delete--> deleted; an unknown key → deleted', async () => {
     const w = await main(sdk)
-    const { made } = await w.call('createHosted', { instanceId: FIXTURE.instanceId })
-    const st = async () => (await w.service(SURFACE.service.tokens, 'entryState', made.entryKey)).value
+    const { made } = await openEntry(w)
+    const stateOfKey = async (key) => (await w.service(SURFACE.service.tokens, 'state', FIXTURE.ownerId, key)).value.state
+    const st = () => stateOfKey(made.entryKey)
     await saveTokens(w, (await tokensOf(w)).map((i) => (i.key === made.entryKey ? { ...i, enabled: false } : i)))
     assert.ok(await eventually(async () => (await st()) === SURFACE.k3.entryState.disabled))
     await saveTokens(w, (await tokensOf(w)).filter((i) => i.key !== made.entryKey))
     assert.ok(await eventually(async () => (await st()) === SURFACE.k3.entryState.deleted))
-    assert.equal((await w.service(SURFACE.service.tokens, 'entryState', 'fbtest-no-such-entry')).value, SURFACE.k3.entryState.deleted)
+    assert.equal(await stateOfKey('fbtest-no-such-entry'), SURFACE.k3.entryState.deleted)
   })
   row(sdk, 'C-WIRE-R14', 'start sync (ST)', 'an entry disabled while DSH is down keeps its events held after the start; one re-enabled while down gets them back at start', async (t) => {
     const w = await scenario(sdk, 'restart')
@@ -1392,7 +1313,7 @@ function tokensServiceRows(sdk) {
     await p.client.close().catch(() => {})
     const flip = (enabled) => (config) => ({ ...config, [S.tokens]: config[S.tokens].map((i) => (i.key === p.entryKey ? { ...i, enabled } : i)) })
     await w.restart(flip(false))
-    // A user-made entry: K3 entryState answers only for hosted ones, so the state route is read.
+    // A user-made entry: the token service answers only for its owner's entries, so the state route is read.
     assert.equal((await entryOf(w, p.entryKey))?.enabled, false)
     assert.equal((await tokenRequest(w, { clientId: p.id, secret: p.made.value })).status === HTTP.ok, false, 'a disabled entry authenticates')
     await w.restart(flip(true))
@@ -1426,25 +1347,15 @@ function revocationRows(sdk) {
   })
 }
 
-// ============================================================ R16: the connector half (the embed-UI half is U-WIRE's)
-function embedUiRows(sdk) {
-  row(sdk, 'C-WIRE-R16', 'timing (connector half)', 'at app ready the row already provides dshConnectorUi, dshConnectorHandover, dshConnectorTools and dshConnectorTokens, and its owner routes answer', async () => {
-    const ui = await withUi(sdk)
-    for (const w of [await main(sdk), ui]) {
-      const at = w.dsh.atReady
-      // C-WIRE-2 (decision list item 9): the V2 services the probe also samples are gone, so they must be absent.
-      const v2 = [SURFACE.service.v2, SURFACE.service.v2SessionState]
-      for (const [name, s] of Object.entries(at.services)) assert.equal(s.present, !v2.includes(name), name + (v2.includes(name) ? ' (V2) was present' : ' was missing') + ' at app ready')
-      for (const name of V3_SERVICES) assert.equal(at.services[name]?.apiVersion, SURFACE.apiVersion, name + ' at app ready')
-      assert.equal(at.createStatus, HTTP.ok, 'the notice route answered ' + at.createStatus + ' at app ready')
-    }
-    // Both observations belong to the same connector + embed-UI boot; neither mutates its composition.
-    assert.equal((await ui.call('services', { names: ['dshInstanceChild'] })).dshInstanceChild.present, false, 'an instance is installed')
-    const availability = await ui.owner(K1.HTTP_METHOD.get, UI_AVAILABILITY.route)
-    assert.equal(availability.status, HTTP.ok, availability.text)
-    assert.equal(availability.json?.[UI_AVAILABILITY.connectorField], true, availability.text)
-    const missing = (await ui.call('logs')).filter((line) => line.text.includes(UI_AVAILABILITY.missing))
-    assert.deepEqual(missing, [], 'embed-UI logged connector-missing with the V3 connector loaded')
+// ============================================================ R16: what is there at app ready
+function readyRows(sdk) {
+  row(sdk, 'C-WIRE-R16', 'timing (connector half)', 'at app ready the row already provides dshConnectorHandover and dshConnectorTokens, and its owner routes answer', async () => {
+    const at = (await main(sdk)).dsh.atReady
+    // C-WIRE-2 (decision list item 9): the V2 services the probe also samples are gone, so they must be absent.
+    const v2 = [SURFACE.service.v2, SURFACE.service.v2SessionState]
+    for (const [name, s] of Object.entries(at.services)) assert.equal(s.present, !v2.includes(name), name + (v2.includes(name) ? ' (V2) was present' : ' was missing') + ' at app ready')
+    for (const name of V3_SERVICES) assert.equal(at.services[name]?.apiVersion, SURFACE.apiVersion[name], name + ' at app ready')
+    assert.equal(at.createStatus, HTTP.ok, 'the notice route answered ' + at.createStatus + ' at app ready')
   })
 }
 

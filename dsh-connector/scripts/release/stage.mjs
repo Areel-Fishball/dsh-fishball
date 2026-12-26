@@ -1,8 +1,7 @@
 /**
  * Staging: a package's shipped files copied into a scratch folder, with real copies of its
  * bundled dependencies in the staged `node_modules/`. npm pack then runs on the stage, never on the
- * checkout, so nothing is written into `packages/*` (Fishball's decision for the user, 2026-11-17:
- * a copy there would shadow the source in dev and test runs) and no symlink can reach a tarball
+ * checkout, so nothing is written into `packages/*` (a copy there would shadow the source in dev and test runs) and no symlink can reach a tarball
  * (`npm pack` drops symlinks, so a tracked link would silently vanish from the package).
  */
 import fs from 'node:fs'
@@ -16,9 +15,8 @@ const isJunk = (relative) => {
 }
 
 /**
- * Copy every regular file of `from` into `to`, dereferencing symlinks (a link's target is copied as
- * a regular file, which is how dsh-instance's client.status.js would ship if it were ever a link
- * again) and leaving out JUNK. Directories are created as found.
+ * Copy every regular file of `from` into `to`, dereferencing symlinks (a link's target is copied as a regular
+ * file) and leaving out JUNK. Directories are created as found.
  */
 export function copyTree(from, to, relative = '') {
   const source = path.join(from, relative)

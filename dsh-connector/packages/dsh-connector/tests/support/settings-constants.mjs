@@ -1,5 +1,5 @@
 /**
- * Vocabulary of the connector's settings pages (support/settings-world.mjs and the areas that use it): DSH's
+ * Vocabulary of the connector's settings page (support/settings-world.mjs and the areas that use it): DSH's
  * client contracts the world models, the connector's public surfaces (routes, slots, settings names, data
  * attributes, the kit's data-settings-* hooks) and the design's English copy (settings-redesign copy.js and
  * mockup.js words). Fixture values are marked as such; none is a product value of its own.
@@ -14,20 +14,16 @@ export const WORLD = Object.freeze({
   moduleId: 'dsh-agent-connector',
   /** FBTEST_CONNECTOR_CLIENT: another client.js (a base-commit copy beside the same chunks), for a regression check. */
   client: process.env.FBTEST_CONNECTOR_CLIENT ?? path.join(CONNECTOR, 'client.js'),
-  /**
-   * `retiredWatchdog`: the row of the removed dsh-connector-watchdog (owner decision, PS1-ADVISOR), which an older
-   * profile may still serve; the pages must draw nothing for it.
-   */
-  ns: Object.freeze({ connector: 'dsh-connector', adapter: 'dsh-connector-adapter', retiredWatchdog: 'dsh-connector-watchdog' }),
+  ns: Object.freeze({ connector: 'dsh-connector' }),
+  /** Rows of packages that are no longer installed, which a profile may still serve: the page draws nothing for them. */
+  retiredRows: Object.freeze(['dsh-connector-adapter', 'dsh-connector-watchdog']),
   tokensField: 'tokens',
   op: Object.freeze({ set: 'set', unset: 'unset' }),
   status: Object.freeze({ ready: 'ready', unavailable: 'unavailable' }),
-  source: Object.freeze({ override: 'override', agent: 'agent', local: 'local', none: 'none' }),
   route: Object.freeze({
     state: '/api/dsh-connector/settings/state',
     notice: '/api/dsh-connector/tokens/notice',
     create: '/api/dsh-connector/tokens/create',
-    quickAccess: '/api/dsh-connector/settings/quick-access',
     /** The reveal panel's tunnel QR route (ARCH §7.2): POST exactly {entryKey, value}. */
     phoneQr: '/api/dsh-connector/phone/qr',
   }),
@@ -35,16 +31,11 @@ export const WORLD = Object.freeze({
   post: 'POST',
   json: 'application/json',
   http: Object.freeze({ ok: 200, conflict: 409, notFound: 404 }),
-  service: Object.freeze({ plugins: 'remote.pluginManager', models: 'remote.models' }),
+  service: Object.freeze({ plugins: 'remote.pluginManager', remote: 'remote', navigation: 'pluginNavigation' }),
   readmeFound: 'found',
   readmeMissing: 'missing',
   /** Fixture: the approval listener as the state route answers it. */
   approval: Object.freeze({ status: 'ok', port: 47615, defaultPort: 47615 }),
-  /** Fixture: DSH's model catalog (one provider, one plain model, one with efforts). */
-  catalog: Object.freeze({ groups: Object.freeze([Object.freeze({ id: 'fbtest-provider', name: 'Provider', models: Object.freeze([
-    Object.freeze({ id: 'plain', name: 'Plain' }),
-    Object.freeze({ id: 'thinker', name: 'Thinker', reasoning: Object.freeze({ efforts: Object.freeze([Object.freeze({ id: 'low', name: 'Low' }), Object.freeze({ id: 'high', name: 'High' })]), defaultEffort: 'low' }) }),
-  ]) })]) }),
   revision: 1,
   /** Fixture: what the scripted create route makes. */
   createdKey: (n) => 'fbtest-created-' + n,
@@ -55,9 +46,9 @@ export const WORLD = Object.freeze({
   /** The kit's public hooks. */
   mark: Object.freeze({ tab: 'data-settings-tab', section: 'data-settings-section', card: 'data-settings-card', save: 'data-settings-save', discard: 'data-settings-discard', discardConfirm: 'data-settings-discard-confirm', tip: 'data-settings-tip' }),
   savedMark: '✓',
-  dotClass: 'fbk-dot',
-  /** The kit's greyed-out list row (offline agents, design Decision 3). */
-  dimClass: 'fbk-dim',
+  dotClass: 'dsck-dot',
+  /** The kit's greyed-out list row. */
+  dimClass: 'dsck-dim',
   settleRounds: 40,
   waitMs: 3000,
   pollMs: 50,
@@ -79,7 +70,7 @@ export const WORLD = Object.freeze({
     offTunnel: Object.freeze({ state: 'off', reason: null, hostname: null, since: null, restarts: 0 }),
     svg: (hostname) => '<svg><title>fbtest-qr for ' + hostname + '</title></svg>',
     mcpUrl: (hostname) => 'https://' + hostname + '/api/agent/mcp',
-    dshName: 'Fishball lab',
+    dshName: 'Lab',
   }),
 })
 
@@ -91,32 +82,34 @@ export const PAGE = Object.freeze({
   rowKey: (row) => 'dsh-agent-connector#' + row,
   section: 'settings.section',
   sectionId: 'dsh-connector',
-  sectionTitle: 'Fishball connector',
+  sectionTitle: 'Agent connector',
+  sectionTitleZh: 'Agent 连接器',
   editorSlot: 'dsh-connector.settings.editor',
   editorId: 'dsh-connector',
+  /** The Settings section's own frame (client.settings-section.js) and the button to the package on the Plugins page. */
+  sectionAttr: 'data-dsh-connector-section',
+  details: 'Plugin details',
   view: Object.freeze({ page: 'page', summary: 'summary' }),
-  tabs: Object.freeze(['tokens', 'sidebar', 'advanced', 'about']),
-  tabLabels: Object.freeze(['Access tokens', 'Sidebar', 'Advanced', 'About']),
+  tabs: Object.freeze(['tokens', 'advanced', 'about']),
+  tabLabels: Object.freeze(['Access tokens', 'Advanced', 'About']),
   card: Object.freeze({
-    tokens: 'cn.card.tokens', agents: 'cn.card.agents',
-    approval: 'cn.card.approval', limits: 'cn.card.limits', adapter: 'cn.card.adapter', about: 'cn.about', readme: 'cn.about.readme',
+    tokens: 'cn.card.tokens',
+    approval: 'cn.card.approval', limits: 'cn.card.limits', about: 'cn.about', readme: 'cn.about.readme',
     phone: 'cn.card.phone',
   }),
   /** The cards each tab shows, in order. */
   tabCards: Object.freeze({
-    tokens: Object.freeze(['cn.card.tokens']), sidebar: Object.freeze(['cn.card.agents']),
-    advanced: Object.freeze(['cn.card.approval', 'cn.card.phone', 'cn.card.limits', 'cn.card.adapter']), about: Object.freeze(['cn.about']),
+    tokens: Object.freeze(['cn.card.tokens']),
+    advanced: Object.freeze(['cn.card.approval', 'cn.card.phone', 'cn.card.limits']), about: Object.freeze(['cn.about']),
   }),
   attr: Object.freeze({
     row: 'data-dsh-connector-token-row', group: 'data-dsh-connector-token-group', newToken: 'data-dsh-connector-new-token', reveal: 'data-dsh-connector-reveal',
-    agent: 'data-dsh-connector-sidebar-agent', limit: 'data-dsh-connector-limit',
-    adapterServer: 'data-dsh-connector-adapter-server', deleteUnused: 'data-dsh-connector-delete-unused',
+    limit: 'data-dsh-connector-limit',
+    deleteUnused: 'data-dsh-connector-delete-unused',
     /** M3: the Pair phone button and the dialog's QR (both removed by token-first item 1, R1.6: asserted absent), the Phone tag and the Phone card (= the tunnel state). */
     pairPhone: 'data-dsh-connector-pair-phone', phoneQr: 'data-dsh-connector-phone-qr', phone: 'data-dsh-connector-phone',
     /** The owner's pencil (2026-12-10): a token row's rename button (= its entry key) and the inline label editor it opens. */
     rename: 'data-dsh-connector-rename-token', labelEditor: 'data-dsh-connector-label-editor',
-    /** The owner (2026-12-10): a Sidebar row's plain tag while no Display name is saved. */
-    displayNameUnset: 'data-dsh-connector-display-name-unset',
     /**
      * The token-first reveal panel (docs/design/phone-pairing-ui; the lead's brief P1–P6, 2026-12-11): the toolbar's one
      * button (New token / Cancel / Done), the panel (= its entry key), the value, the phone zone, the Tunnel choice, and
@@ -141,26 +134,16 @@ export const WORD = Object.freeze({
   search: 'Search', all: 'All', connected: 'Connected', offline: 'Offline', unused: 'Never paired',
   newToken: 'New token', tokenName: 'Name', create: 'Create', copy: 'Copy', done: 'Done', cancel: 'Cancel', shownOnce: 'Shown once',
   enabled: 'Enabled', del: 'Delete', deleteUnused: 'Delete unused', more: (n) => 'Show ' + n + ' more', menu: 'Edit', noTokens: 'No tokens',
-  show: 'Show in sidebar', order: 'Order', edit: 'Edit', save: 'Save', discard: 'Discard', displayName: 'Display name', overrideUrl: 'Override URL',
-  /** A Sidebar row's title without a name (the owner, 2026-12-10; as the sidebar draws it): hosted, another agent. */
-  hostedTitle: 'Fishball', idTitle: (id) => 'ID: ' + id,
-  /** A Sidebar row's sub line opens with its token label (the owner, 2026-12-10; the same literal prefix in en and zh). */
-  token: (label) => 'Token: ' + label, noLabel: Object.freeze({ en: 'No label', zh: '无标签' }),
-  /** The tag of a Sidebar row with no Display name saved (the owner, 2026-12-10). */
-  displayNameUnset: Object.freeze({ en: 'No display name', zh: '未设置显示名称' }),
-  hosted: 'Hosted', hostedFrom: 'From Fishball', overrideWins: 'Override wins', noUrl: '—', separator: ' · ', up: '↑', down: '↓',
-  source: Object.freeze({ override: 'Override', agent: 'From agent', local: 'Local default', none: 'Not set' }),
-  /** The source word the single sidebar URL removed (the Exposed URL): never shown. */
-  removedSource: 'Exposed URL',
+  edit: 'Edit', save: 'Save', discard: 'Discard',
+  /** The tag on a token another local plugin made. */
+  madeByPlugin: 'Plugin', separator: ' · ',
   saveFailed: 'The settings were not saved.',
   createFailed: (code) => 'No token was created (' + code + ').',
   copied: 'Copied',
   version: 'Version', packageLabel: 'Package', readme: 'Show README', unavailable: 'Unavailable',
-  metadataUrl: 'Client metadata URL', port: 'Port', dshName: 'DSH name',
-  invalid: Object.freeze({ range: (min, max) => min + '–' + max, n1: '≥ 1', useHttps: 'Use https', notUrl: 'Not a URL', noUser: 'No user or password' }),
-  discardQ: 'Discard changes?', keep: 'Keep editing', readOnly: 'Read-only', add: 'Add', remove: 'Remove',
-  serverName: 'Server name', mcpUrl: 'MCP URL', notSetModel: '—', effortNotSet: 'Not set',
-  listInvalid: 'Not a valid value.', listUnique: 'Each entry needs its own name.',
+  port: 'Port', dshName: 'DSH name',
+  invalid: Object.freeze({ range: (min, max) => min + '–' + max, n1: '≥ 1' }),
+  discardQ: 'Discard changes?', keep: 'Keep editing', readOnly: 'Read-only',
   /** M3 phone words (the lead's relay of design §3.3 / §4.1, 2026-12-09): the Phone tag and the cloudflared field stay. */
   phoneTag: 'Phone', cloudflared: 'cloudflared',
   /**

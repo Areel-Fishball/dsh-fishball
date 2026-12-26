@@ -2,12 +2,10 @@
  * Pure rules the W2 modules share (task K1), so each has exactly one implementation: the id
  * grammar (C-OAUTH's token endpoint, C-OAUTH-WEB's page, C-PAIR, any agent such as
  * `fishball-core`), the name normalisation and fold (C-PAIR, the page), offer ids (C-ROUTE,
- * C-SUCCEED), event types (C-MAILBOX, C-EXT) and the nameless display (embed-UI).
+ * C-SUCCEED), event types (C-MAILBOX) and the nameless display.
  * Total functions: none throws, whatever the input.
  */
-import { CONTRIBUTED_TYPE_PREFIX, EVENT_TYPE, ID_GRAMMAR, NAME_RULES, OFFER_ID, REFUSAL } from './constants.js'
-import { NAMESPACE } from '../tools/constants.js'
-import { isReservedNamespace, publicNameFor } from '../tools/names.js'
+import { EVENT_TYPE, ID_GRAMMAR, NAME_RULES, OFFER_ID, REFUSAL } from './constants.js'
 
 const codePoints = (text) => [...text].length
 
@@ -66,19 +64,5 @@ export function parseOfferId(value) {
 
 const FIXED_TYPES = Object.freeze(Object.values(EVENT_TYPE))
 
-/**
- * Whether a value is an event `type` of R-EVS-02: one of EVENT_TYPE, or
- * `contributed:<namespace>.<event>` whose public name satisfies K2's grammar.
- */
-export function isEventType(value) {
-  if (typeof value !== 'string') return false
-  if (FIXED_TYPES.includes(value)) return true
-  if (!value.startsWith(CONTRIBUTED_TYPE_PREFIX)) return false
-  const publicName = value.slice(CONTRIBUTED_TYPE_PREFIX.length)
-  // A namespace is `[a-z0-9-]` with no `.`, so the first separator ends it (K2 NAMESPACE).
-  const separator = publicName.indexOf(NAMESPACE.separator)
-  if (separator <= 0) return false
-  const namespace = publicName.slice(0, separator)
-  if (NAMESPACE.outside.test(namespace) || !NAMESPACE.identifying.test(namespace) || isReservedNamespace(namespace)) return false
-  return publicNameFor(namespace, publicName.slice(separator + 1)) === publicName
-}
+/** Whether a value is an event `type` of R-EVS-02, one of EVENT_TYPE. */
+export const isEventType = (value) => FIXED_TYPES.includes(value)

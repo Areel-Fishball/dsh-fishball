@@ -13,11 +13,10 @@
  *    (SESSION_ACCESS);
  * 4. otherwise the caller manages R and the tool runs.
  * The answer tools (`approval_answer`, `question_answer`) apply row 1 only, then authorise by the
- * offer's holder (offers.js): the holder is the session's manager when the offer was made, and a
- * succession moves it (R-HOST-09).
+ * offer's holder (offers.js): the holder is the session's manager when the offer was made.
  *
  * **Current, not admitted (review F02; the user: "Agent不能回答不归自己管的会话，只能操作自己管的会话").**
- * Management can change while a tool awaits DSH (Take back, Hand over, a succession), and no
+ * Management can change while a tool awaits DSH (Take back, Hand over), and no
  * exception lets an admitted call finish under a former manager (R-TOK-05's admitted-request rule
  * is about token revocation only). So the table is applied again after every awaited lookup and
  * immediately before each side effect and before read data is returned (`recheck`), from the same

@@ -4,12 +4,35 @@
  * tasks build and test against with fakes (v3-tasks.md W2); they are connector-internal, never a
  * DSH service and never reachable over MCP or HTTP.
  */
-import type { JsonSchemaNode, JsonSchemaObject, JsonValue } from '../tools/index.js'
+
+/** A JSON value as it survives JSON text. */
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
+
+/** One node of the supported JSON Schema subset (DSH's enforced subset; see words.js SCHEMA_SUBSET). */
+export interface JsonSchemaNode {
+  type?: 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean' | 'null'
+  oneOf?: JsonSchemaNode[]
+  properties?: Record<string, JsonSchemaNode>
+  required?: string[]
+  additionalProperties?: boolean
+  items?: JsonSchemaNode
+  enum?: Array<string | number | boolean | null>
+  const?: string | number | boolean | null
+  description?: string
+  title?: string
+  default?: JsonValue
+  examples?: JsonValue
+}
+
+/** An object-rooted schema, as every `inputSchema` is. */
+export type JsonSchemaObject = JsonSchemaNode & { type: 'object' }
 
 export type Scope = 'agent' | 'agent:pair'
 export type EventType =
   | 'permission' | 'question' | 'plan-review' | 'settlement' | 'retirement' | 'turn-finished' | 'state'
-  | 'message' | 'ask' | 'handover' | 'takeback' | 'notice' | `contributed:${string}.${string}`
+  | 'message' | 'ask' | 'handover' | 'takeback' | 'notice'
+/** The type of an event another plugin raised before 1.5.0. Nothing commits one now; one still queued can be polled and acked. */
+export type StoredContributedType = `contributed:${string}.${string}`
 
 /** Milliseconds since the Unix epoch. */
 export type EpochMs = number
@@ -31,7 +54,7 @@ export interface MailboxEvent {
   eventId: string
   mailboxGeneration: string
   sequence: number
-  type: EventType
+  type: EventType | StoredContributedType
   at: EpochMs
   sourceSessionId: string | null
   correlationId: string | null
@@ -58,8 +81,8 @@ export type AckResult = { ok: true; acked: number } | { ok: false; code: 'unknow
  */
 export type EntryKey = string
 /**
- * A principal key: opaque and stable for one (entry, bound id). Handed to contributors as
- * `call.principal.key` (R-EXT-10) and to embed-UI as `principal.key` (design §3.6).
+ * A principal key: opaque and stable for one (entry, bound id). The hand-over service names a principal by it
+ * (host-services/handover.d.ts `PrincipalRef.key`).
  */
 export type PrincipalKey = string
 
@@ -80,6 +103,8 @@ export interface Caller {
   readonly chainId?: string
   /** When the access token expires (`issuedAt + LIFETIME.accessTokenMs`): a listen stream it opened ends then. */
   readonly expiresAt: EpochMs
+  /** Present when another plugin of this DSH made the entry for itself (TokenEntry.hosted). */
+  readonly hosted?: true
 }
 
 /**
@@ -118,8 +143,8 @@ export interface TokenEntry {
    */
   readonly generation: number
   /**
-   * Whether `dshConnectorTokens.createHosted` made the entry (K1d; replaces `ref` and `generated`).
-   * C-SUCCEED's `hosted/` storage keeps which instance it was made for.
+   * Whether another plugin of this DSH made the entry for itself, through `dshConnectorTokens.open` (K1d;
+   * replaces `ref` and `generated`). `src/owned` keeps which plugin it was made for.
    */
   readonly hosted: boolean
   /**
@@ -128,13 +153,6 @@ export interface TokenEntry {
    * tunnel runs for them.
    */
   readonly phone: boolean
-  /** The settings item's `sidebar` (absent = true): whether the entry gets a sidebar entry. Display only, never a revocation. */
-  readonly sidebar: boolean
-  /**
-   * The settings item's `displayName`, trimmed; null when absent or blank. The name the agent's sidebar
-   * button shows instead of the agent's own; display only, never the token's `label`.
-   */
-  readonly displayName: string | null
 }
 
 /** REVOCATION_KIND's values: `disabled` or `deleted` (K1d withdrew `value-changed`: a value never changes). */
@@ -152,28 +170,37 @@ export interface TokenRegistry {
   match(value: string): TokenEntry | undefined
   /** The stored digests of the usable entries: the credential proof's keys are made from them. */
   digests(): readonly string[]
+  /**
+   * A new enabled entry labelled `label` (trimmed). Its value is returned this once: only its digest is kept.
+   * Rejects TypeError for an empty label, else `operation-failed` with nothing created.
+   */
+  create(label: string, options?: { readonly hosted?: boolean }): Promise<{ readonly entryKey: EntryKey; readonly label: string; readonly value: string }>
+  /**
+   * A new value for a usable entry, returned this once; the old value stops matching. Not a revocation: the
+   * generation, the pair, its sessions and the access tokens already issued stay. Rejects for an entry that is not usable.
+   */
+  renew(entryKey: EntryKey): Promise<string>
   get(entryKey: EntryKey): TokenEntry | undefined
   list(): readonly TokenEntry[]
   /** Fires synchronously when an entry is disabled or deleted (R-TOK-05). */
   onRevoked(listener: (entryKey: EntryKey, kind: RevocationKind, generation: number) => void): () => void
 }
 
-/** One item of the connector's native tokens list (design §5.1; K1d). Never a value or a digest. */
+/**
+ * One item of the connector's native tokens list (design §5.1; K1d). Never a value or a digest. An item saved before
+ * 1.5.0 can also hold `sidebar` and `displayName`; both are ignored.
+ */
 export interface TokenSettingsItem {
   readonly label: string
   readonly enabled: boolean
   /** The entry's EntryKey. */
   readonly key: EntryKey
-  /** Show in sidebar (settings redesign); absent = shown. Affects the sidebar only, not Hand over menus. */
-  readonly sidebar?: boolean
-  /** Display name (settings redesign): the agent's sidebar button name; absent or blank = the agent's own. Not the label. */
-  readonly displayName?: string
 }
 
 /**
  * The one writer of the connector's settings document for the connector's own modules (K1d; C-WIRE
- * binds it, W4b). C-TOKENS-REVEAL's `create` and `createHosted` call `addToken`; C-SUCCEED calls
- * `removeToken` in a succession (R-HOST-09). Defined once so that these tasks share one port.
+ * binds it, W4b). `TokenRegistry.create` calls `addToken`; `src/owned` calls `removeToken` to undo a half-made
+ * entry. Defined once so that they share one port.
  * C-WIRE-2 withdrew `setDesignated` with the designated agent (the user's answer q5, 2026-11-17:
  * "Remove agentToken entirely"). Connector-internal: never a DSH service, never reachable over MCP or HTTP.
  *
@@ -191,8 +218,8 @@ export interface SettingsWriter {
 }
 
 /**
- * The one "system note into a session" port (K1d; C-WIRE binds it, W4b): the revocation note of
- * R-ROUTE-06 (C-REVOKE) and the succession note of R-HOST-09 step 7 (C-SUCCEED). Connector-internal.
+ * The "system note into a session" port (K1d; C-WIRE binds it, W4b): the revocation note of
+ * R-ROUTE-06 (C-REVOKE). Connector-internal.
  */
 export interface SessionNotes {
   /**
@@ -233,13 +260,6 @@ export type PairResult =
 export type SetNameResult = { ok: true; name: string | null } | { ok: false; code: 'name-taken' | 'name-invalid' }
 
 /**
- * `PairStore.succeed`'s answer (K1 amendment after W2, for C-SUCCEED). `successor-unpaired`
- * (REFUSAL.successorUnpaired) is K3's RetireRefusalCode (host-services/tokens.d.ts), which
- * C-SUCCEED returns as it is.
- */
-export type SucceedResult = { ok: true; pair: Pair } | { ok: false; code: 'successor-unpaired' }
-
-/**
  * C-PAIR's pair store: one serial registry over every pair and name (S3: DSH storage has no
  * secondary index, so `pair`, the page's bind and `set_name` are one transaction each over it).
  */
@@ -252,6 +272,8 @@ export interface PairStore {
    * `pair` (R-ID-03/04/13, R-NAME-06): already-paired before id-taken; a name never fails it. For a
    * machine client `id` is its OAuth client id (R-ID-01); the MCP tool's input is unchanged (K1d).
    * Without a usable name the pair gets a generated name (README "Generated names", 2026-11-21).
+   * `hosted`: the caller's entry is another plugin's own (Caller.hosted); such a caller that repeats the pair of its
+   * own entry and id gets the same success again instead of `already-paired`.
    */
   pair(entryKey: EntryKey, id: string, name: string | undefined, now: EpochMs, options?: { readonly hosted?: boolean }): Promise<PairResult>
   /**
@@ -270,7 +292,7 @@ export interface PairStore {
    * then mints a new code and chain. Any other id is `already-paired`, and nothing changes. It binds
    * nothing new and has no age condition (R-OA-23: no chain cap).
    * @throws TypeError when the entry is unpaired: a caller bug, since the page calls `bindFromPage`
-   *   for an unpaired entry (as `succeed`'s TypeError; K1d-5).
+   *   for an unpaired entry (K1d-5).
    */
   reconnectFromPage(entryKey: EntryKey, id: string, client: { clientIdUrl: string; redirectUri: string }):
     Promise<{ ok: true; pair: Pair } | { ok: false; code: 'already-paired' }>
@@ -284,22 +306,6 @@ export interface PairStore {
   seen(principalKey: PrincipalKey, now: EpochMs): void
   /** Deleting an entry frees its id and name (R-ID-13, R-NAME-02). */
   remove(entryKey: EntryKey): Promise<void>
-  /**
-   * Reinstall succession's pair step (R-HOST-09, R-NAME-07; K1 amendment after W2, for C-SUCCEED's
-   * `retire`). In one atomic registry write: the old entry's pair is removed (its id and name are
-   * freed, as `remove`) and the successor's pair takes the old one's name, replacing the successor's
-   * own; a nameless old pair (one bound on the page that never named itself) moves no name, and the
-   * successor keeps its own (2026-11-21: no pair is left nameless by the connector). So the name is
-   * never held twice and never refused.
-   * - The successor's entry is unpaired: `successor-unpaired`, nothing changes.
-   * - The old entry is unpaired: `{ok: true, pair}` with the successor's unchanged pair, and
-   *   nothing changes (it has no principal, so there is no name to move; Fishball 2026-11-14).
-   * - Otherwise `{ok: true, pair}` with the successor's pair after the step; its id, principal
-   *   key, `pairedAt` and page fields are its own, unchanged.
-   * Listeners run once after a change. A failed write changes nothing (the caller rolls back).
-   * @throws TypeError when both keys name the same entry (a caller bug).
-   */
-  succeed(oldEntryKey: EntryKey, successorEntryKey: EntryKey): Promise<SucceedResult>
   onChange(listener: () => void): () => void
 }
 
@@ -310,20 +316,12 @@ export interface EventDraft {
   correlationId: string | null
   offer?: Offer
   payload: JsonValue
-  /** Contributor events only: a pending duplicate from the same contributor is `duplicate`. */
-  dedupeKey?: string
-  /**
-   * Contributor events only (K1 amendment after W2): an opaque non-empty tag of the contributor
-   * activation that emitted it, so `Mailbox.retireContributor` can find it. Stored with the
-   * event; never part of the MailboxEvent a client polls.
-   */
-  activationTag?: string
 }
 
 /** `Mailbox.retire`'s answer: whether a pending event was replaced (K1 amendment at the W3 merge). */
 export type RetireOutcome = Readonly<{ retired: boolean }>
 
-export type CommitResult = { ok: true; eventId: string } | { ok: false; code: 'queue-full' | 'duplicate' }
+export type CommitResult = { ok: true; eventId: string } | { ok: false; code: 'queue-full' }
 
 /** C-MAILBOX: one durable ledger per pair (R-CON-03, R-ID-06). */
 export interface Mailbox {
@@ -333,7 +331,7 @@ export interface Mailbox {
   ack(principalKey: PrincipalKey, receipts: readonly Receipt[]): Promise<AckResult>
   summary(principalKey: PrincipalKey): Promise<{ pending: number; headSequence: number; mailboxGeneration: string }>
   /**
-   * Replaces a pending event by a `retirement` naming it (R-EXT-19, R-TOK-05, R-HOST-09). A pending
+   * Replaces a pending event by a `retirement` naming it (R-TOK-05). A pending
    * event of a held mailbox counts as pending.
    * Resolves `{retired: true}` when it did, `{retired: false}` when the event was not pending in
    * this pair's mailbox (acked, already retired, unknown or another pair's): then nothing is
@@ -345,15 +343,7 @@ export interface Mailbox {
    *   is committed or changed (K1d, decided item 45: a caller bug, as K3 #17). Any string `eventId`,
    *   the empty one included, is data: one that names no pending event resolves `{retired: false}`.
    */
-  retire(principalKey: PrincipalKey, eventId: string, reason: 'withdrawn' | 'revoked' | 'released' | 'reissued' | 'contributor-withdrawn'): Promise<RetireOutcome>
-  /**
-   * A contributor activation's withdrawal or quarantine (R-EXT-19; K1 amendment after W2, for
-   * C-EXT): every **pending** event of type `contributed:<namespace>.*` committed with this
-   * `activationTag`, in every pair's mailbox (held ones included), is retired as `retire` does,
-   * with reason `contributor-withdrawn`. Acked and already-retired events, other namespaces and
-   * other activations' events are left alone. Repeating it is a no-op for what it already retired.
-   */
-  retireContributor(namespace: string, activationTag: string): Promise<void>
+  retire(principalKey: PrincipalKey, eventId: string, reason: 'withdrawn' | 'revoked' | 'released'): Promise<RetireOutcome>
   /** Disable (R-TOK-05): the mailbox is held, not pollable, for MAILBOX.disabledRetentionMs from `now`. */
   hold(principalKey: PrincipalKey, now: EpochMs): Promise<void>
   /**
@@ -368,49 +358,6 @@ export interface Mailbox {
    * correlation ids, so the asking sessions are answered `unavailable` (R-TOK-05).
    */
   drop(principalKey: PrincipalKey): Promise<{ droppedAsks: readonly string[] }>
-  /**
-   * Reinstall succession's event move (R-HOST-09 step 5; K1d, for C-SUCCEED's `retire`). In one
-   * serial step, every **pending** event of `fromPrincipal`'s mailbox (a held mailbox's included)
-   * moves to `toPrincipal`'s, in their original order and after its own events:
-   * - each keeps its `eventId`, `type`, `at`, `sourceSessionId`, `correlationId`, `offer`, `payload`
-   *   and `payloadDigest`, and is delivered once, from the new mailbox only;
-   * - `sequence` and `mailboxGeneration` become the new mailbox's (its head grows by `moved`);
-   * - acked and retired events stay behind; nothing new is committed (no `retirement`), and the
-   *   destination's `maxQueuedInputs` never refuses a moved event (it was accepted already);
-   * - neither mailbox's hold changes: a moved event is pollable once `toPrincipal`'s mailbox is
-   *   not held;
-   * - when `moved > 0`, the hint goes to `toPrincipal`'s listen streams, as after a commit.
-   * Moving nothing (an empty or unknown source) resolves `{moved: 0}`; a repeat moves nothing more.
-   * A failed write moves nothing. C-SUCCEED re-issues the moved offers itself (`reissued`).
-   * @throws TypeError **synchronously** (as `retire`) when either key is not a non-empty string or
-   *   both are the same; nothing changes.
-   */
-  transfer(fromPrincipal: PrincipalKey, toPrincipal: PrincipalKey): Promise<{ readonly moved: number }>
-  /**
-   * `transfer` staged for a succession that may still fail (K1 amendment at W4b, C-WIRE; C-SUCCEED's
-   * routing `succeedPrincipal`). In one serial step it sets a barrier in `toPrincipal`'s mailbox at
-   * its next sequence, then moves `fromPrincipal`'s pending events in as `transfer` does. Until
-   * `confirm` or `undo`, `poll` stops at the barrier and `ack` treats what lies past it as unknown.
-   * The barrier is in memory only: a crash while staged leaves each event in one mailbox, visible.
-   * @throws TypeError synchronously as `transfer`; rejects TypeError when `toPrincipal` is staged already
-   */
-  stage(fromPrincipal: PrincipalKey, toPrincipal: PrincipalKey): Promise<StagedTransfer>
-}
-
-/** `Mailbox.stage`'s handle (K1 amendment at W4b). */
-export interface StagedTransfer {
-  /** The `eventId`s moved from the source, in order. */
-  readonly movedIds: readonly string[]
-  /** Commits `draft` into the destination past the barrier; `undo` removes it again. @returns its eventId */
-  commit(draft: EventDraft): Promise<string>
-  /** Lifts the barrier (synchronous, cannot fail) and hints the destination's listen streams. */
-  confirm(): void
-  /**
-   * Removes the staged commits, moves the transferred events still pending back to the source, and
-   * moves back every other event committed past the barrier whose `sourceSessionId` is in
-   * `sourceSessions`; then lifts the barrier.
-   */
-  undo(sourceSessions: readonly string[]): Promise<void>
 }
 
 /** C-HTTP's side of the hint (R-EVT-04): the mailbox calls it after each commit, for that pair only. */
@@ -533,18 +480,16 @@ export interface RouteSubject {
   sessionId: string | null
   /** For `settlement`, `retirement` and `takeback`: the pair that received the original. */
   followsPrincipal?: PrincipalKey
-  /** For `contributed:*`: the contributor's namespace (rate limits and dedupe are per contributor and recipient, R-EXT-18). */
-  contributor?: string
 }
 
 /**
- * The no-recipient outcome, by type (R-CON-09, R-EXT-17; C-WIRE-2): an offer is the user's
- * (`to-user`), a contributor event is `no-agent`, any other event is not produced (`dropped`).
+ * The no-recipient outcome, by type (R-CON-09; C-WIRE-2): an offer is the user's (`to-user`), any
+ * other event is not produced (`dropped`).
  * C-WIRE-2 withdrew `queue` (K1c-3's no-recipient queue) and `unavailable` (`ask_agent`'s) with
  * the designated agent (the user's answer q5, 2026-11-17: "Remove agentToken entirely"; "There is
  * no 'designated agent' default for unmanaged sessions").
  */
-export type NoRecipient = { recipient: null; fallback: 'to-user' | 'no-agent' | 'dropped' }
+export type NoRecipient = { recipient: null; fallback: 'to-user' | 'dropped' }
 
 /**
  * C-ROUTE's router: exactly one recipient per event, decided at creation (R-EVS-03, EVT-DT-01).
@@ -596,7 +541,7 @@ export type ReleaseResult =
  *   in V2). The caller resolves the root and checks that the session exists: an unknown session is
  *   the caller's `unknown-session` (C-TOOLS reads DSH), never this interface's.
  * - **One manager per session**, at most. Hand over and Take back stay K3's service; revocation
- *   and succession are added by C-REVOKE and C-SUCCEED, not here.
+ *   is added by C-REVOKE, not here.
  * - **Durable** (as V2's managed table, which V3 keeps, design §10 step 3): a change resolves only
  *   once it is stored, and survives a connector restart. **Serial** (as V2's ManagedRegistry, so two
  *   overlapping calls never both see the old state): of two overlapping calls the first wins and
@@ -623,7 +568,7 @@ export interface ManagedState {
   release(sessionId: string, principalKey: PrincipalKey): Promise<ReleaseResult>
   /**
    * Calls `listener` after every change of the managed set, by any path (`manage`, `release`, Hand
-   * over, Take back, revocation, succession). It gets no argument and reads `managed()` again. A
+   * over, Take back, revocation). It gets no argument and reads `managed()` again. A
    * throwing listener does not stop the others (K1c-1). Returns the disposer of this listener.
    */
   onChange(listener: () => void): () => void
@@ -828,7 +773,7 @@ export interface GrantRegistry {
   /**
    * Adds a handler before the endpoint serves. A `grantType` that is built in, already
    * registered or not in OAUTH_METADATA's `grant_types_supported` throws `TypeError` (a wiring
-   * bug, as K3's `intercept`, DECIDED #17; PROPOSED for this seam).
+   * bug; PROPOSED for this seam).
    */
   register(handler: GrantHandler & { readonly grantType: Exclude<GrantType, typeof GRANT_DISPATCH.builtIn[number]> }): void
 }
@@ -864,7 +809,6 @@ export declare const CIMD_LIMITS: { readonly maxBytes: 5120; readonly timeoutMs:
 export declare const CLIENT_AUTH: { readonly basic: "client_secret_basic"; readonly post: "client_secret_post"; readonly privateKeyJwt: "private_key_jwt"; readonly none: "none" }
 export declare const CONNECTED: { readonly listenResource: "dsh-agent://events" }
 export declare const CONNECTOR_STATUS: { readonly approvalPortInUse: "approval-port-in-use" }
-export declare const CONTRIBUTED_TYPE_PREFIX: "contributed:"
 export declare const DECISION_KIND: { readonly approval: "approval"; readonly question: "question" }
 export declare const DECISION_KIND_OF: { readonly permission: "approval"; readonly ask: "approval"; readonly question: "question"; readonly "plan-review": "question" }
 export declare const DELIVERY: { readonly delivered: "delivered"; readonly unconfirmed: "unconfirmed" }
@@ -888,7 +832,6 @@ export declare const ID_GRAMMAR: { readonly pattern: RegExp }
 export declare const ID_REFUSAL: { readonly idInvalid: "id-invalid" }
 export declare const IMAGE_MEDIA: { readonly prefix: "image/"; readonly png: "image/png"; readonly jpeg: "image/jpeg"; readonly webp: "image/webp"; readonly gif: "image/gif" }
 export declare const IMAGE_TYPES: readonly ["image/png", "image/jpeg", "image/webp", "image/gif"]
-export declare const LINK_REFUSAL: { readonly disconnected: "disconnected" }
 export declare const OAUTH_METADATA: {
   readonly protectedResource: { readonly bearer_methods_supported: readonly ["header"]; readonly scopes_supported: readonly ["agent"] }
   readonly authorizationServer: {
@@ -922,9 +865,9 @@ export declare const PKCE: { readonly method: "S256" }
 export declare const PLAN_REVIEW: "plan-review"
 export declare const PROMPT_DECISIONS: readonly ["allow", "reject"]
 export declare const PROTOCOL: { readonly version: "2026-07-28"; readonly unsupportedVersionCode: -32022; readonly headerMismatchCode: -32020; readonly ignoredHeaders: readonly ["mcp-session-id"]; readonly clientCredentialsExtension: "io.modelcontextprotocol/oauth-client-credentials" }
-export declare const QUEUE: { readonly maxQueuedInputs: 200; readonly refusedTypes: readonly ["message", "turn-finished", "state", "notice"]; readonly contributedRefused: true }
+export declare const QUEUE: { readonly maxQueuedInputs: 200; readonly refusedTypes: readonly ["message", "turn-finished", "state", "notice"] }
 export declare const RATE_LIMITS: { readonly windowMs: number; readonly tokenRequestsPerWindow: number; readonly tokenRequestsPerAddressPerWindow: number; readonly retryAfterHeader: "retry-after" }
-export declare const REFUSAL: { readonly limitExceeded: "limit-exceeded"; readonly invalidArguments: "invalid-arguments"; readonly queueFull: "queue-full"; readonly rateLimited: "rate-limited"; readonly operationFailed: "operation-failed"; readonly forbidden: "forbidden"; readonly unknownSession: "unknown-session"; readonly expired: "expired"; readonly conflict: "conflict"; readonly unavailable: "unavailable"; readonly unsupportedOperation: "unsupported-operation"; readonly notReferenced: "not-referenced"; readonly tooLarge: "too-large"; readonly imagesUnsupported: "images-unsupported"; readonly notManaged: "not-managed"; readonly featureOff: "feature-off"; readonly sessionNotLive: "session-not-live"; readonly invalidDecision: "invalid-decision"; readonly riskRequired: "risk-required"; readonly reasonRequired: "reason-required"; readonly grantNeedsLowRisk: "grant-needs-low-risk"; readonly argumentsIncomplete: "arguments-incomplete"; readonly questionRequired: "question-required"; readonly modeUser: "mode-user"; readonly badAnswer: "bad-answer"; readonly alreadySettled: "already-settled"; readonly grantInvalid: "grant-invalid"; readonly prefixNotShellTool: "prefix-not-shell-tool"; readonly prefixEmpty: "prefix-empty"; readonly prefixNotInCall: "prefix-not-in-call"; readonly expiresRequired: "expires-at-required"; readonly expiresInvalid: "expires-at-invalid"; readonly expiresPast: "expires-at-past"; readonly grantUnknown: "unknown"; readonly grantEnded: "ended"; readonly empty: "empty"; readonly alreadyPaired: "already-paired"; readonly idTaken: "id-taken"; readonly nameInvalid: "name-invalid"; readonly nameTaken: "name-taken"; readonly unknownEvent: "unknown-event"; readonly digestMismatch: "digest-mismatch"; readonly successorUnpaired: "successor-unpaired" }
+export declare const REFUSAL: { readonly limitExceeded: "limit-exceeded"; readonly invalidArguments: "invalid-arguments"; readonly queueFull: "queue-full"; readonly rateLimited: "rate-limited"; readonly operationFailed: "operation-failed"; readonly forbidden: "forbidden"; readonly unknownSession: "unknown-session"; readonly expired: "expired"; readonly conflict: "conflict"; readonly unavailable: "unavailable"; readonly unsupportedOperation: "unsupported-operation"; readonly notReferenced: "not-referenced"; readonly tooLarge: "too-large"; readonly imagesUnsupported: "images-unsupported"; readonly notManaged: "not-managed"; readonly featureOff: "feature-off"; readonly sessionNotLive: "session-not-live"; readonly invalidDecision: "invalid-decision"; readonly riskRequired: "risk-required"; readonly reasonRequired: "reason-required"; readonly grantNeedsLowRisk: "grant-needs-low-risk"; readonly argumentsIncomplete: "arguments-incomplete"; readonly questionRequired: "question-required"; readonly modeUser: "mode-user"; readonly badAnswer: "bad-answer"; readonly alreadySettled: "already-settled"; readonly grantInvalid: "grant-invalid"; readonly prefixNotShellTool: "prefix-not-shell-tool"; readonly prefixEmpty: "prefix-empty"; readonly prefixNotInCall: "prefix-not-in-call"; readonly expiresRequired: "expires-at-required"; readonly expiresInvalid: "expires-at-invalid"; readonly expiresPast: "expires-at-past"; readonly grantUnknown: "unknown"; readonly grantEnded: "ended"; readonly empty: "empty"; readonly alreadyPaired: "already-paired"; readonly idTaken: "id-taken"; readonly nameInvalid: "name-invalid"; readonly nameTaken: "name-taken"; readonly unknownEvent: "unknown-event"; readonly digestMismatch: "digest-mismatch"; readonly noAgent: "no-agent" }
 export declare const REQUEST_GATE: {
   readonly checkOrder: readonly [405, 403, 503]
   readonly admitOrder: readonly [413, 429]
@@ -1016,7 +959,7 @@ export interface ServerIdentity {
 }
 export declare const RESPONSE_TYPE: { readonly code: "code" }
 export declare const RESYNC_REASON: { readonly staleCursor: "stale-cursor" }
-export declare const RETIREMENT_REASON: { readonly withdrawn: "withdrawn"; readonly revoked: "revoked"; readonly released: "released"; readonly reissued: "reissued"; readonly contributorWithdrawn: "contributor-withdrawn" }
+export declare const RETIREMENT_REASON: { readonly withdrawn: "withdrawn"; readonly revoked: "revoked"; readonly released: "released" }
 export declare const REVOCATION_KIND: { readonly disabled: "disabled"; readonly deleted: "deleted" }
 export declare const RISK: { readonly low: "low"; readonly high: "high" }
 export declare const SCOPE: { readonly full: "agent"; readonly pair: "agent:pair" }
@@ -1027,14 +970,12 @@ export declare const SETTINGS_REFUSAL: { readonly tokenDuplicate: "token-duplica
 export declare const SETTLED_BY: { readonly user: "user"; readonly principal: "principal" }
 export declare const READ_ROLE: { readonly user: "user"; readonly assistant: "assistant"; readonly principal: "principal"; readonly agent: "agent"; readonly context: "context" }
 export declare const SETTLEMENT_OUTCOME: { readonly allowed: "allowed"; readonly rejected: "rejected"; readonly answered: "answered" }
-export declare const TARGET_CODE: { readonly unreachable: "TARGET_UNREACHABLE"; readonly refused: "TOKEN_REFUSED"; readonly incompatible: "TARGET_INCOMPATIBLE"; readonly unproven: "TARGET_UNPROVEN"; readonly revoked: "token-revoked"; readonly insecure: "target-insecure"; readonly invalid: "target-invalid" }
-export declare const TARGET_STATE: { readonly connected: "connected"; readonly unreachable: "target-unreachable"; readonly refused: "token-refused"; readonly unset: "target-unset" }
 export declare const TIME_UNIT: { readonly msPerSecond: 1000 }
 export declare const TOKEN_ENDPOINT_LIMITS: { readonly formBodyBytes: number }
 export declare const TOKEN_RESPONSE_HEADERS: { readonly "cache-control": "no-store"; readonly pragma: "no-cache" }
 export declare const TOKEN_TYPE: "Bearer"
 export declare const TOKEN_VALUE: { readonly generatedPrefix: "dsht_"; readonly generatedBytes: 32; readonly opaqueBytes: 32; readonly digestAlgorithm: "sha256" }
-export declare const TOOL: { readonly sessionsList: "sessions_list"; readonly workspacesList: "workspaces_list"; readonly workspaceCreate: "workspace_create"; readonly modelsList: "models_list"; readonly presetsList: "presets_list"; readonly sessionStart: "session_start"; readonly sessionMessage: "session_message"; readonly sessionRedirect: "session_redirect"; readonly sessionStop: "session_stop"; readonly sessionRead: "session_read"; readonly sessionRelease: "session_release"; readonly approvalsList: "approvals_list"; readonly approvalAnswer: "approval_answer"; readonly questionAnswer: "question_answer"; readonly promptsList: "prompts_list"; readonly promptAnswer: "prompt_answer"; readonly grantsList: "grants_list"; readonly grantRevoke: "grant_revoke"; readonly attachmentPut: "attachment_put"; readonly attachmentRead: "attachment_read"; readonly inboxPoll: "inbox_poll"; readonly inboxAck: "inbox_ack"; readonly pair: "pair"; readonly setName: "set_name"; readonly setAccessUrl: "set_access_url" }
+export declare const TOOL: { readonly sessionsList: "sessions_list"; readonly workspacesList: "workspaces_list"; readonly workspaceCreate: "workspace_create"; readonly modelsList: "models_list"; readonly presetsList: "presets_list"; readonly sessionStart: "session_start"; readonly sessionMessage: "session_message"; readonly sessionRedirect: "session_redirect"; readonly sessionStop: "session_stop"; readonly sessionRead: "session_read"; readonly sessionRelease: "session_release"; readonly approvalsList: "approvals_list"; readonly approvalAnswer: "approval_answer"; readonly questionAnswer: "question_answer"; readonly promptsList: "prompts_list"; readonly promptAnswer: "prompt_answer"; readonly grantsList: "grants_list"; readonly grantRevoke: "grant_revoke"; readonly attachmentPut: "attachment_put"; readonly attachmentRead: "attachment_read"; readonly inboxPoll: "inbox_poll"; readonly inboxAck: "inbox_ack"; readonly pair: "pair"; readonly setName: "set_name" }
 export declare const WIRE: { readonly digestHexChars: 64; readonly digestPattern: RegExp }
 
 /** A core tool's definition as `tools/list` lists it. */
@@ -1050,8 +991,7 @@ export declare const TOOL_NAMES: readonly string[]
 export declare function toolDefinition(name: string): CoreToolDefinition | undefined
 export declare function refusalSchema(extra?: Record<string, JsonSchemaNode>): JsonSchemaObject
 
-export declare const EVENT_PAYLOAD_SCHEMA: Readonly<Record<Exclude<EventType, `contributed:${string}`>, JsonSchemaObject>>
-export declare const CONTRIBUTED_PAYLOAD_SCHEMA: JsonSchemaObject
+export declare const EVENT_PAYLOAD_SCHEMA: Readonly<Record<EventType, JsonSchemaObject>>
 export declare const MAILBOX_EVENT_SCHEMA: JsonSchemaObject
 export declare const MAILBOX_SUMMARY_SCHEMA: JsonSchemaObject
 export declare function payloadSchemaOf(type: unknown): JsonSchemaObject | undefined

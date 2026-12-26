@@ -5,8 +5,8 @@
  *
  *   node scripts/inventory-check.mjs <inventory package>[,<package>...] <names.jsonl>[,<names.jsonl>...] [--map <map.json>]
  *
- * Several inventory packages, comma-separated, are checked together: the connector's UI component
- * (dsh-connector-ui) now runs with the connector package.
+ * Several inventory packages, comma-separated, are checked together: the inventory lists some of the connector
+ * package's behaviours under other package names.
  *
  * <names.jsonl> is what a run writes with DSH_TEST_NAMES=<file>; give several, comma-separated, when
  * some of the package's behaviours moved to an integration package (they count wherever they run). A behaviour is a case name with

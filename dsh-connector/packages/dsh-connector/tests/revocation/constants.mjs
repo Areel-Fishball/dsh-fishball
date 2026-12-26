@@ -45,7 +45,7 @@ export const REVOKE_SUBJECT = Object.freeze({
   note: 'REVOCATION_NOTE',
   methods: Object.freeze(['start', 'close']),
   /** K1 Mailbox members passed to the real mailbox unrecorded (the module's own calls are hold, release, drop, expireHolds). */
-  mailboxReads: Object.freeze(['commit', 'poll', 'ack', 'summary', 'retire', 'retireContributor', 'transfer']),
+  mailboxReads: Object.freeze(['commit', 'poll', 'ack', 'summary', 'retire']),
 })
 
 /** Labels of the port calls the revocation module makes, as fakes.mjs PortCalls journals them. */

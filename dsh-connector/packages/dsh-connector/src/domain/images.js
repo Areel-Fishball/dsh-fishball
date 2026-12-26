@@ -75,12 +75,12 @@ const QUERY_METHODS = Object.freeze(['readSession'])
 export function createImagePort(options) {
   const { attachments, sessionQuery, now = Date.now } = options ?? {}
   for (const method of STORE_METHODS) {
-    if (typeof attachments?.[method] !== 'function') throw new TypeError('fishball host images: the attachment store must implement ' + method)
+    if (typeof attachments?.[method] !== 'function') throw new TypeError('dsh-connector host images: the attachment store must implement ' + method)
   }
   for (const method of QUERY_METHODS) {
-    if (typeof sessionQuery?.[method] !== 'function') throw new TypeError('fishball host images: the session query must implement ' + method)
+    if (typeof sessionQuery?.[method] !== 'function') throw new TypeError('dsh-connector host images: the session query must implement ' + method)
   }
-  if (typeof now !== 'function') throw new TypeError('fishball host images: now must be a function')
+  if (typeof now !== 'function') throw new TypeError('dsh-connector host images: now must be a function')
   return createPort({ attachments, sessionQuery, now })
 }
 

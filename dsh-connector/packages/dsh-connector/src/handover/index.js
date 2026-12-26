@@ -78,8 +78,7 @@ export function createHandover({ managed, produce, pairs, tokens, presence, root
       return Object.freeze(managed.state.managed().flatMap(({ sessionId, principalKey }) => {
         const pair = pairs.byPrincipal(principalKey)
         // A manager whose pair is gone is ended by its revocation; until then it is not shown with a
-        // stale name. C-SUCCEED: a succession must move such sessions in the same step, or they
-        // vanish from the marks between `PairStore.succeed` and the move.
+        // stale name.
         return pair === undefined ? [] : [Object.freeze({ sessionId, principal: principalRef(pair) })]
       }))
     },

@@ -40,9 +40,8 @@ test('HLP-EP-02 a nested workspace package keeps its suites: the parent package 
   assert.deepEqual(rel(inner, suiteFiles(inner, [inner])), ['tests/nested.test.mjs'])
 })
 
-test('HLP-EP-09 the connector package runs the suites of its ui component; no other product package runs another package\'s suites', () => {
-  const connector = suiteFiles(path.join(REPO, 'packages', 'dsh-connector'))
-  assert.ok(connector.some((f) => f.includes(path.join('dsh-connector', 'ui', 'tests'))), 'the ui component suites are the connector package\'s')
+test('HLP-EP-09 the connector package has suites of its own, and no package runs another package\'s suites', () => {
+  assert.ok(suiteFiles(path.join(REPO, 'packages', 'dsh-connector')).length > 0, 'the connector package runs no suite')
   for (const dir of fs.readdirSync(path.join(REPO, 'packages')).map((n) => path.join(REPO, 'packages', n)).filter((d) => fs.existsSync(path.join(d, 'package.json')))) {
     for (const file of suiteFiles(dir)) assert.ok(file.startsWith(dir + path.sep), file + ' runs outside ' + dir)
   }

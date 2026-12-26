@@ -8,7 +8,8 @@
  *     settings       the K1d SettingsWriter (world.mjs's fake resolves after the registry's sync);
  *     restoreTokens  called after a refused save with the previous list (never awaits the echo).
  *   registry.apply(tokens, reason) → {ok: true} | {ok: false, code: 'token-duplicate', labels}
- *   registry.create(label) / createHosted() → {entryKey, label, value}, the value once
+ *   registry.create(label, {hosted}) → {entryKey, label, value}, the value once
+ *   registry.renew(entryKey) → a new value for the same entry, once
  *   registry.match / get / list / onRevoked   K1 TokenRegistry; entries are K1d TokenEntry
  *   registry.notice() → {code, labels} | undefined;  registry.close()
  *   findDuplicates(tokens) → string[][];  generateTokenValue() → a fresh value;  SYNC_REASON {start, settings}

@@ -24,7 +24,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { caseName } from 'dsh-connector-test-helpers/cases'
-import { ENTRY_STATUS, FIXTURE, HOSTED_LABEL, NO_SUCH_MEMBER, REQUIREMENT, REVOCATION_KIND, SECRET_FIELDS, SETTINGS_REFUSAL, STORE, SUBJECT, TOKEN_VALUE, VALUE_ANYWHERE, VALUE_PATTERN, WAIT } from './constants.mjs'
+import { ENTRY_STATUS, FIXTURE, NO_SUCH_MEMBER, REQUIREMENT, REVOCATION_KIND, SECRET_FIELDS, SETTINGS_REFUSAL, STORE, SUBJECT, TOKEN_VALUE, VALUE_ANYWHERE, VALUE_PATTERN, WAIT } from './constants.mjs'
 import { tokensModule } from './subject.mjs'
 import { answersOf, digestOf, eventually, leaksOf, staysFalse, worldFor } from './world.mjs'
 
@@ -240,16 +240,16 @@ export function registerTokenCases(sdk) {
     assertNoMatch(world, lost.value, 'the deleted entry\'s value authenticates')
     assertMatches(world, next)
   })
-  row(sdk, ID.uc01, 'hosted / AUTH-EP-04 #1 (hosted)', `createHosted() resolves {entryKey, label: ${HOSTED_LABEL}, value} once; the entry is hosted; only the digest is stored on the host`, async (t) => {
+  row(sdk, ID.uc01, 'hosted / AUTH-EP-04 #1 (hosted)', `create(label, {hosted: true}) resolves {entryKey, label, value} once; the entry is hosted; only the digest is stored on the host`, async (t) => {
     const world = await worldFor(t, sdk)
-    const made = await world.registry.createHosted()
+    const made = await world.registry.create(FIXTURE.labelB, { hosted: true })
     assertValueShape(made.value)
-    assert.equal(made.label, HOSTED_LABEL)
+    assert.equal(made.label, FIXTURE.labelB)
     const entry = world.registry.get(made.entryKey)
     assertEntryShape(entry, made.value)
     assert.equal(entry.hosted, true)
     assert.equal(entry.enabled, true)
-    assert.deepEqual(world.settingsCalls.filter((c) => c.op === 'addToken').map((c) => c.item), [{ label: HOSTED_LABEL, enabled: true, key: made.entryKey }])
+    assert.deepEqual(world.settingsCalls.filter((c) => c.op === 'addToken').map((c) => c.item), [{ label: FIXTURE.labelB, enabled: true, key: made.entryKey }])
     assertMatches(world, made)
     assert.equal(world.recordOfValue(made.value)?.[1]?.entryKey, made.entryKey, 'no digest record for the hosted entry')
     assertNoLeak(world, made.value)
@@ -305,7 +305,7 @@ export function registerTokenCases(sdk) {
 
   // ---- AUTH-DT-05: what delete and disable do to the stored digest (Decision Table; rows 1–2, 5) ----
 
-  for (const [kind, make] of [['page-made', (w) => created(w, FIXTURE.labelA)], ['hosted', (w) => w.registry.createHosted()]]) {
+  for (const [kind, make] of [['page-made', (w) => created(w, FIXTURE.labelA)], ['hosted', (w) => w.registry.create(FIXTURE.labelB, { hosted: true })]]) {
     row(sdk, ID.dt05, `1 (${kind})`, 'delete: the record is dropped, one deleted revocation, nothing unset anywhere on the host', async (t) => {
       const world = await worldFor(t, sdk)
       const m = await make(world)

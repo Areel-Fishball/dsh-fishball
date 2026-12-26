@@ -5,10 +5,10 @@ import { test } from 'node:test'
 const CARD = {
   packageName: 'dsh-agent-connector',
   localeExport: './locale/*.json',
-  titles: { en: 'Fishball connector', zh: 'Fishball 连接器' },
+  titles: { en: 'Agent connector', zh: 'Agent 连接器' },
 }
 
-// Restores the package-local contract from 44ceca7. DSH reads metadata without loading the plugin,
+// DSH reads metadata without loading the plugin,
 // so these cases need neither the SDK matrix nor a running profile.
 const readJson = (url) => JSON.parse(readFileSync(new URL(url), 'utf8'))
 const readTitle = (locale) => readJson(import.meta.resolve(`${CARD.packageName}/locale/${locale}.json`)).meta?.title

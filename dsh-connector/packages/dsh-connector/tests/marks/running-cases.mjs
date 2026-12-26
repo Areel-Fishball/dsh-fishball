@@ -1,7 +1,7 @@
 /**
- * MARKS-RUN: the managed row's fish follows DSH's own row dot (the lead's relay of the user's
- * request, 2026-11-29). In DSH's session sidebar the managed session's fish sits in the row's
- * trailing seat while DSH's own dot holds the leading cell. The fish flips (row state "running",
+ * MARKS-RUN: the managed row's mark follows DSH's own row dot (the lead's relay of the user's
+ * request, 2026-11-29). In DSH's session sidebar the managed session's mark sits in the row's
+ * trailing seat while DSH's own dot holds the leading cell. The mark flips (row state "running",
  * the svg carries dshc-flip) exactly while that dot is DSH's spinning 'ongoing' one, and holds still
  * (row state "idle", no dshc-flip) otherwise.
  *
@@ -18,21 +18,20 @@
  * Cases (technique → rows):
  * | Id | Technique | Rows |
  * |---|---|---|
- * | MARKS-RUN DT rules 1–27 | Decision table (own run × source × children × pending × unviewed) + EP + BVA | flipping or still, one fish in the trailing seat |
+ * | MARKS-RUN DT rules 1–27 | Decision table (own run × source × children × pending × unviewed) + EP + BVA | flipping or still, one mark in the trailing seat |
  * | MARKS-RUN ST #1 | State transition | root + child running (flip) → root ended, child running (flip: the reported bug) → child ended (still) |
  * | MARKS-RUN ST #2 | State transition | child running (flip) → approval pending (still) → approval answered (flip) |
  * | MARKS-RUN ST #3 | State transition | idle (still) → a subagent starts (flip) → a second starts, the first ends (flip) → both ended, turn unviewed (still) |
- * | MARKS-RUN EP seat | EP (regression) | leading seat mounted → the fish is there, none in the trailing seat; unmanaged session → no fish |
- * | MARKS-RUN EP motion | EP (reduced motion) | prefers-reduced-motion: reduce → the running fish keeps dshc-flip (stilling is CSS-only) |
+ * | MARKS-RUN EP seat | EP (regression) | leading seat mounted → the mark is there, none in the trailing seat; unmanaged session → no mark |
+ * | MARKS-RUN EP motion | EP (reduced motion) | prefers-reduced-motion: reduce → the running mark keeps dshc-flip (stilling is CSS-only) |
  *
- * Level: integration, the U-DRAW world (packages/dsh-connector/ui/tests/draw/world.mjs) with
+ * Level: integration (world.mjs) with
  * subscribable fakes of DSH's two slot hooks.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { caseName } from 'dsh-connector-test-helpers/cases'
-import { online, world } from '../../ui/tests/draw/cases.mjs'
-import { attrOf, byTag, sessionProps, subtreeOf } from '../../ui/tests/draw/world.mjs'
+import { attrOf, byTag, online, sessionProps, subtreeOf, world } from './world.mjs'
 import { ATTR, EXPECT, FIXTURE, MARKS, RUNNING as R, SLOT, TAG, WAIT } from './constants.mjs'
 
 const P = FIXTURE
@@ -84,20 +83,20 @@ function hooks(page, state) {
   }
 }
 
-// ------------------------------------------------------------------------------------ the fish
+// ------------------------------------------------------------------------------------ the mark
 const classesOf = (node) => String(node?.props?.className ?? '').split(/\s+/).filter(Boolean)
-/** The row's fish marks in the view. */
-const fishIn = (view) => subtreeOf({ props: {}, children: view.tree() }).filter((n) => typeof n !== 'string' && n.props?.[ATTR.managedRow] !== undefined && String(n.props[ATTR.managedRow]) === ROW)
-/** How one fish looks: its row state and whether its svg flips. */
+/** The row's marks in the view. */
+const marksIn = (view) => subtreeOf({ props: {}, children: view.tree() }).filter((n) => typeof n !== 'string' && n.props?.[ATTR.managedRow] !== undefined && String(n.props[ATTR.managedRow]) === ROW)
+/** How one mark looks: its row state and whether its svg flips. */
 const lookOf = (mark) => ({ state: attrOf(mark, ATTR.rowState), flips: byTag([mark], TAG.svg).some((svg) => classesOf(svg).includes(MARKS.flip)) })
 const looks = (flipping) => ({ state: flipping ? FLIP.running : FLIP.idle, flips: flipping })
-/** Waits until the view holds exactly one fish looking as `flipping` says, then asserts it (count, svg, state, class). */
-async function assertFish(page, view, flipping, what) {
+/** Waits until the view holds exactly one mark looking as `flipping` says, then asserts it (count, svg, state, class). */
+async function assertMark(page, view, flipping, what) {
   const want = looks(flipping)
-  await page.waitFor(() => { const m = fishIn(view); return m.length === EXPECT.once && JSON.stringify(lookOf(m[0])) === JSON.stringify(want) })
-  const marks = fishIn(view)
-  assert.equal(marks.length, EXPECT.once, what + ': fish in the trailing seat: ' + marks.length)
-  assert.equal(byTag([marks[0]], TAG.svg).length, EXPECT.once, what + ': the fish has no single svg')
+  await page.waitFor(() => { const m = marksIn(view); return m.length === EXPECT.once && JSON.stringify(lookOf(m[0])) === JSON.stringify(want) })
+  const marks = marksIn(view)
+  assert.equal(marks.length, EXPECT.once, what + ': mark in the trailing seat: ' + marks.length)
+  assert.equal(byTag([marks[0]], TAG.svg).length, EXPECT.once, what + ': the mark has no single svg')
   assert.deepEqual(lookOf(marks[0]), want, what)
 }
 
@@ -131,9 +130,9 @@ const RULES = Object.freeze([
 
 export function registerRunningMarksCases(sdk) {
   for (const [rule, label, state, flipping] of RULES) {
-    run(sdk, 'DT rule ' + rule, `${label} → one fish in the trailing seat, ${flipping ? 'flipping (running, dshc-flip)' : 'still (idle, no dshc-flip)'}`, async (t) => {
+    run(sdk, 'DT rule ' + rule, `${label} → one mark in the trailing seat, ${flipping ? 'flipping (running, dshc-flip)' : 'still (idle, no dshc-flip)'}`, async (t) => {
       const { page, view } = await trailingRow(t, sdk, state)
-      await assertFish(page, view, flipping, label)
+      await assertMark(page, view, flipping, label)
     })
   }
 
@@ -141,55 +140,55 @@ export function registerRunningMarksCases(sdk) {
   run(sdk, 'ST #1', 'root + child run (flip) → root\'s turn ends, child still runs (flip: the reported bug) → child ends (still)', async (t) => {
     const both = sidebar(kids([A], { [ROW]: { running: true }, [A]: { running: true } }))
     const { page, view, h } = await trailingRow(t, sdk, both)
-    await assertFish(page, view, true, 'root and child running')
+    await assertMark(page, view, true, 'root and child running')
     h.set(sidebar(kids([A], { [ROW]: { running: false }, [A]: { running: true } })))
-    await assertFish(page, view, true, 'root ended, child running')
+    await assertMark(page, view, true, 'root ended, child running')
     h.set(sidebar(kids([A], { [ROW]: { running: false }, [A]: { running: false } })))
-    await assertFish(page, view, false, 'child ended')
+    await assertMark(page, view, false, 'child ended')
   })
   run(sdk, 'ST #2', 'child runs (flip) → an approval is pending (still) → it is answered, the child still runs (flip)', async (t) => {
     const busy = (pending) => sidebar(kids([A], { [ROW]: { running: false, pending }, [A]: { running: true } }))
     const { page, view, h } = await trailingRow(t, sdk, busy())
-    await assertFish(page, view, true, 'child running')
+    await assertMark(page, view, true, 'child running')
     h.set(busy(K.approval))
-    await assertFish(page, view, false, 'approval pending while the child runs')
+    await assertMark(page, view, false, 'approval pending while the child runs')
     h.set(busy())
-    await assertFish(page, view, true, 'approval answered')
+    await assertMark(page, view, true, 'approval answered')
   })
   run(sdk, 'ST #3', 'idle (still) → a subagent starts (flip) → a second starts and the first ends (flip) → both end, turn unviewed (still)', async (t) => {
     const at = (a, b, unread = false) => sidebar(kids([A, B], { [ROW]: { running: false, unread }, [A]: { running: a }, [B]: { running: b } }))
     const { page, view, h } = await trailingRow(t, sdk, sidebar(own({ running: false })))
-    await assertFish(page, view, false, 'idle')
+    await assertMark(page, view, false, 'idle')
     h.set(at(true, false))
-    await assertFish(page, view, true, 'A running')
+    await assertMark(page, view, true, 'A running')
     h.set(at(false, true))
-    await assertFish(page, view, true, 'A ended, B running')
+    await assertMark(page, view, true, 'A ended, B running')
     h.set(at(false, false, true))
-    await assertFish(page, view, false, 'both ended, unviewed')
+    await assertMark(page, view, false, 'both ended, unviewed')
   })
 
   // ---------------------------------------------------------------------------------- EP: regressions
-  run(sdk, 'EP seat', 'with both hooks: the leading seat mounted (DSH\'s idle row) → one still fish there and none in the trailing seat; unmounted → one fish in the trailing seat', async (t) => {
+  run(sdk, 'EP seat', 'with both hooks: the leading seat mounted (DSH\'s idle row) → one still mark there and none in the trailing seat; unmounted → one mark in the trailing seat', async (t) => {
     const { page, view, h } = await trailingRow(t, sdk, sidebar(own({ running: false })))
     const lead = await page.mount(SLOT.rowLeading, { ...sessionProps(ROW), ...h.props })
-    assert.ok(await page.waitFor(() => fishIn(lead).length === EXPECT.once && fishIn(view).length === EXPECT.none), 'leading seat mounted: not one fish there and none trailing')
-    assert.deepEqual(lookOf(fishIn(lead)[0]), looks(false), 'the leading fish of an idle row')
+    assert.ok(await page.waitFor(() => marksIn(lead).length === EXPECT.once && marksIn(view).length === EXPECT.none), 'leading seat mounted: not one mark there and none trailing')
+    assert.deepEqual(lookOf(marksIn(lead)[0]), looks(false), 'the leading mark of an idle row')
     await lead.unmount()
-    await assertFish(page, view, false, 'leading seat unmounted')
+    await assertMark(page, view, false, 'leading seat unmounted')
   })
-  run(sdk, 'EP unmanaged', 'an unmanaged session whose child runs → no fish in its trailing seat', async (t) => {
+  run(sdk, 'EP unmanaged', 'an unmanaged session whose child runs → no mark in its trailing seat', async (t) => {
     const { page } = await world(t, sdk, { principals: [online(P.navigator)], managed: [] })
     const h = hooks(page, sidebar(kids([A], { [ROW]: { running: false }, [A]: { running: true } })))
     const view = await page.mount(SLOT.rowTrailing, { ...sessionProps(ROW), ...h.props })
-    await page.waitFor(() => fishIn(view).length > EXPECT.none, WAIT.quietMs)
-    assert.deepEqual(fishIn(view), [], 'an unmanaged row drew the fish')
+    await page.waitFor(() => marksIn(view).length > EXPECT.none, WAIT.quietMs)
+    assert.deepEqual(marksIn(view), [], 'an unmanaged row drew the mark')
   })
-  run(sdk, 'EP motion', 'the page prefers reduced motion → a running row\'s fish still carries dshc-flip (holding it still is CSS-only)', async (t) => {
+  run(sdk, 'EP motion', 'the page prefers reduced motion → a running row\'s mark still carries dshc-flip (holding it still is CSS-only)', async (t) => {
     const reduce = (sandbox) => {
       const matchMedia = (query) => ({ matches: String(query).includes(R.reducedMotion), media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
       for (const target of [sandbox.sandbox, sandbox.window]) target.matchMedia = matchMedia
     }
     const { page, view } = await trailingRow(t, sdk, sidebar(kids([A], { [ROW]: { running: false }, [A]: { running: true } })), { prepare: reduce })
-    await assertFish(page, view, true, 'reduced motion, child running')
+    await assertMark(page, view, true, 'reduced motion, child running')
   })
 }

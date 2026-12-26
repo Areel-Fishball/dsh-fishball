@@ -1,6 +1,5 @@
 /**
- * MARKS-MULTI: the marks part with several agents on one DSH (several Fishball instances, or other
- * paired principals). The request (the lead, 2026-11-21): every surface names each agent by its own
+ * MARKS-MULTI: the marks part with several agents on one DSH. The request (the lead, 2026-11-21): every surface names each agent by its own
  * name, keyed by its own principal key, never another agent's, and never the first one's for all.
  * Expected values come from R-UI-10 ("Hand over to <name>", the "Handover to…" dropdown listing each
  * target with its light, in the connector's order), R-UI-05 / R-NAME-05 ("Managed by <agent>"),
@@ -21,13 +20,12 @@
  * | MARKS-MULTI DT pick #1–#3 (row menu, header) | DT (surface × chosen index) | dialog title "Hand over to <chosen>"; confirm posts the chosen key; then "Managed by <chosen>" (header, data key, row mark) |
  * | MARKS-MULTI ST rename / swap / other offline / other removed / chosen removed | ST (dialog open → snapshot changes → confirm) | title follows the chosen key's row; the confirm posts the chosen key; chosen removed → last words, no-agent alert |
  *
- * Level: integration, the U-DRAW world (packages/dsh-connector/ui/tests/draw/world.mjs).
+ * Level: integration (world.mjs).
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { caseName } from 'dsh-connector-test-helpers/cases'
-import { alerts, bodiesOf, confirmNote, findRole, labelOf, labelText, manyButtons, mountHeader, mountOverlay, mountRowMark, mountRowMenu, one, openMenu, posted, world } from '../../ui/tests/draw/cases.mjs'
-import { lightOf, press, row, textIn, withAttr } from '../../ui/tests/draw/world.mjs'
+import { alerts, bodiesOf, confirmNote, findRole, labelOf, labelText, manyButtons, mountHeader, mountOverlay, mountRowMark, mountRowMenu, one, openMenu, posted, lightOf, press, row, textIn, withAttr, world } from './world.mjs'
 import { ATTR, FIXTURE, MULTI, TEXT, WAIT } from './constants.mjs'
 
 const P = FIXTURE

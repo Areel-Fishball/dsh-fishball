@@ -3,8 +3,7 @@
  * `dsh-agent-connector/mcp-schema` (Fishball's K1c spec, relayed 2026-11-14):
  * - a runtime constant MANAGED_REFUSAL, frozen, exactly {alreadyManaged: 'conflict',
  *   notManaged: 'not-managed', otherManager: 'forbidden'}, each value the same string as
- *   REFUSAL.conflict / REFUSAL.notManaged / REFUSAL.forbidden (one owner per value), and a member of
- *   K2's shared code list where K2 has it (`conflict`, `forbidden`);
+ *   REFUSAL.conflict / REFUSAL.notManaged / REFUSAL.forbidden (one owner per value);
  * - NOTICE.codes stays an empty frozen object (no notice code is frozen; C-ROUTE produces none);
  *   NOTICE.codeGrammar is unchanged. Superseded for NOTICE.codes by the managed-request lifecycle fix
  *   (requirement R9, relayed by the lead 2026-11-21) and automatic permission handoff: codes is
@@ -32,8 +31,6 @@ export const REFUSAL_KEY_OF = Object.freeze({
   notManaged: 'notManaged',
   otherManager: 'forbidden',
 })
-/** K2's shared code list (dsh-agent-connector/tools `SHARED_CODES`) and the MANAGED_REFUSAL keys whose value it has. */
-export const K2_SHARED = Object.freeze({ exportName: 'SHARED_CODES', keys: Object.freeze(['alreadyManaged', 'otherManager']) })
 
 /**
  * Spec item 2 as amended: NOTICE's fields and exact code vocabulary. NO-DIRECT-TO-USER amendment,

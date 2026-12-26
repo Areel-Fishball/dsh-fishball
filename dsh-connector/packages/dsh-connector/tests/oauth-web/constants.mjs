@@ -251,7 +251,7 @@ export const POLISH = Object.freeze({
   hashChars: 44,
   /** The headers UI-POLISH-D left as they were. */
   unchanged: Object.freeze({ 'cache-control': 'no-store', 'referrer-policy': 'same-origin' }),
-  brand: 'Fishball connector',
+  brand: 'Agent connector',
   viewport: 'width=device-width, initial-scale=1',
   colorScheme: 'light dark',
   /** The fact lines, in their order: the DSH line is third (it moved above the localhost warning). */

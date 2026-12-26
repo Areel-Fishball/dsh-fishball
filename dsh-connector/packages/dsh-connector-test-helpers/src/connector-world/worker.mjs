@@ -1,9 +1,7 @@
 /**
  * C-WIRE test worker: boots the real installed DSH Web runtime (DSH_TEST_RUNTIME) in-process on a
  * throwaway DSH_HOME, as an ordinary DSH profile with this checkout's `dsh-connector` installed as a
- * bundle (and its two libraries as plain dependencies). **`dsh-instance` is never linked**, so no
- * hosted child is ever launched (the brief: "Launch no hosted child"). Optionally `dsh-connector-ui`
- * and generated contributor bundles are linked (ENV.link, ENV.contributors). A scripted fake model
+ * bundle. Optionally other packages are linked (ENV.link). A scripted fake model
  * answers every session turn (../dsh/fake-llm.mjs, over dsh-test-support's ./fake-llm).
  *
  * The parent drives it over IPC (world.mjs `call`); stdin is held open by the parent because DSH's
@@ -63,30 +61,6 @@ function install(name, target, bundle) {
 }
 
 /**
- * A generated contributor bundle (R10): its row opens `dshConnectorTools` in an inject sub-scope, as
- * a real contributor does, and leaves the scoped service where the worker's `emit` op can call it, so
- * the connector identifies the caller as this bundle's loader entry.
- */
-function contributorBundle(name) {
-  const dir = path.join(home, 'fixtures', name)
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '0.0.1', type: 'module', exports: { '.': './index.js' }, dsh: { bundle: { patch: './cordis.patch.yml' } } }, null, 2))
-  fs.writeFileSync(path.join(dir, 'cordis.patch.yml'), JSON.stringify([{ insert: [{ id: name, name, config: {} }] }], null, 2))
-  fs.writeFileSync(path.join(dir, 'index.js'), [
-    `export const name = ${JSON.stringify(name)}`,
-    'export function apply(ctx) {',
-    `  ctx.inject([${JSON.stringify(SURFACE.service.tools)}], (scope) => {`,
-    '    const slot = (globalThis.__fbwireContributors ??= {})',
-    `    slot[${JSON.stringify(name)}] = scope[${JSON.stringify(SURFACE.service.tools)}]`,
-    `    scope.effect(() => () => { delete slot[${JSON.stringify(name)}] })`,
-    '  })',
-    '}',
-    '',
-  ].join('\n'))
-  return dir
-}
-
-/**
  * An opt-in extension (ENV.extension: a module path) for suites that reuse this worker:
  * - `bundles()` → [{name, dir}]: fixture bundles installed BEFORE the connector, so their rows mount
  *   first. A listener such a row prepends to a waterfall then runs after the connector's own
@@ -104,11 +78,9 @@ if (!fs.existsSync(profileDir)) {
     pkg.dsh.profile.bundles = pkg.dsh.profile.bundles.filter((name) => name !== DSH.webBundle)
     writeManifest(pkg)
   }
-  for (const library of PACKAGES.libraries) if (fs.existsSync(library.dir)) install(library.name, library.dir, false)
   for (const bundle of extension?.bundles?.() ?? []) install(bundle.name, bundle.dir, true)
-  if (process.env[ENV.noConnector] !== ENV.on) install(PACKAGES.connector.name, PACKAGES.connector.dir, true)
+  install(PACKAGES.connector.name, PACKAGES.connector.dir, true)
   for (const extra of json(ENV.link, [])) install(extra.name, extra.dir, extra.bundle !== false)
-  for (const name of json(ENV.contributors, [])) install(name, contributorBundle(name), true)
   /**
    * The connector row's starting config in the user's own profile patch layer (where DSH's settings
    * service writes the user's edits too): a later layer would replace the row's config wholesale and
@@ -206,11 +178,11 @@ const ops = {
     }
     return out
   },
-  /** `dshConnectorTokens.createHosted` and, in the same tick after it resolves, `principals()` and the settings list (R3, R4, R14). */
-  async createHosted({ instanceId }) {
+  /** `dshConnectorTokens.open` and, in the same tick after it resolves, `principals()` and the settings list (R3, R4, R14). */
+  async openToken({ ownerId, request }) {
     const before = ctx.get(SURFACE.service.handover)?.principals().length ?? null
     try {
-      const made = await ctx.get(SURFACE.service.tokens).createHosted(instanceId)
+      const made = await ctx.get(SURFACE.service.tokens).open(ownerId, request)
       const principals = plain(ctx.get(SURFACE.service.handover)?.principals() ?? null)
       return { made: plain(made), before, principals, tokens: plain(describeRow()?.value?.[SURFACE.settings.tokens] ?? null) }
     } catch (e) {
@@ -219,18 +191,18 @@ const ops = {
   },
   /**
    * Hold the first native settings acknowledgement after its real durable edit, then perform the
-   * user's real save before createHosted can finish. A same-tick launch alone could edit while
-   * createHosted was still making its credential record, missing the own-write race entirely.
+   * user's real save before `open` can finish. A same-tick launch alone could edit while
+   * `open` was still making its credential record, missing the own-write race entirely.
    * Only the host service boundary is delayed; no connector flag, registry or outcome is replaced.
    */
-  async raceHostedUserSave({ instanceId, tokens }) {
+  async raceOpenUserSave({ ownerId, request, tokens }) {
     const settings = ctx.settings
     const methods = DSH.settingsWriteMethods
     const originals = Object.fromEntries(methods.map((method) => [method, settings[method]]))
     const entered = Promise.withResolvers()
     const release = Promise.withResolvers()
     let held = false
-    let hosted
+    let opening
     try {
       for (const method of methods) settings[method] = async function (ns, ...args) {
         const hold = ns === SURFACE.rowId && !held
@@ -239,30 +211,24 @@ const ops = {
         if (hold) { entered.resolve(); await release.promise }
         return result
       }
-      hosted = ops.createHosted({ instanceId })
-      const first = await Promise.race([entered.promise.then(() => true), hosted.then(() => false)])
-      if (!first) throw new Error('createHosted completed without entering a native settings save')
+      opening = ops.openToken({ ownerId, request })
+      const first = await Promise.race([entered.promise.then(() => true), opening.then(() => false)])
+      if (!first) throw new Error('open completed without entering a native settings save')
       const during = await ops.settingsUpdate({ patch: { [SURFACE.settings.tokens]: tokens } })
       release.resolve()
-      return { held, hosted: await hosted, during }
+      return { held, opened: await opening, during }
     } finally {
       release.resolve()
       for (const method of methods) settings[method] = originals[method]
-      await hosted
+      await opening
     }
   },
-  /** `n` createHosted calls started in one tick (R3: calls run in call order); their entry keys in call order, and the list after all. */
-  async createHostedMany({ instanceId, n }) {
+  /** `n` creating `open` calls started in one tick (R3: calls run in call order); their entry keys in call order, and the list after all. */
+  async openTokens({ ownerId, label, n }) {
     const tokens = ctx.get(SURFACE.service.tokens)
-    const runs = Array.from({ length: n }, () => tokens.createHosted(instanceId).then((made) => ({ entryKey: made.entryKey }), (e) => ({ threw: errorInfo(e) })))
+    const runs = Array.from({ length: n }, () => tokens.open(ownerId, { label, create: true }).then((made) => ({ entryKey: made.entryKey }), (e) => ({ threw: errorInfo(e) })))
     const results = await Promise.all(runs)
     return { results, tokens: plain(describeRow()?.value?.[SURFACE.settings.tokens] ?? null) }
-  },
-  /** A contributor's emit (R10), through its own scoped `dshConnectorTools`. */
-  async emit({ contributor, event }) {
-    const tools = globalThis.__fbwireContributors?.[contributor]
-    if (!tools) return { absent: true }
-    try { return { value: plain(await tools.emit(event)) } } catch (e) { return { threw: errorInfo(e) } }
   },
   /** A folder for sessions (session_start takes an absolute folder). */
   folder: ({ name = FIXTURE.folder }) => { const dir = path.join(home, 'work', name); fs.mkdirSync(dir, { recursive: true }); return fs.realpathSync(dir) },

@@ -1,9 +1,7 @@
 /**
  * `dshConnectorHandover`: the connector's hand-over service, with no UI and no token (task K3;
- * design §3.6; R-CON-11, R-ROUTE-05, R-UI-05, R-UI-10; Q-HO-1 decided C). The connector's UI
- * backend (src/ui/) drives it in-process for the connector's own marks part (client.marks.js:
- * the marks, the Hand over control and Take back; moved from dsh-connector-ui by DESIGN.md §28).
- * Types only.
+ * R-CON-11, R-ROUTE-05, R-UI-05, R-UI-10; Q-HO-1 decided C). The connector's UI backend (src/ui/)
+ * drives it in-process for client.marks.js: the managed marks, Hand over and Take back. Types only.
  */
 import type { Dispose, Refusal } from './index.js'
 
@@ -16,7 +14,7 @@ import type { Dispose, Refusal } from './index.js'
  *   key changes once, when the entry pairs; from then on it does not change while the entry lives.
  * - `name` is the principal's chosen name, unique per connector (R-NAME), or `null` for a nameless
  *   principal (requirements 1.20). A nameless one is shown as `ID: <id>`, prefix bold (R-NAME-08).
- * - `id` is the non-secret fishball id the pair is bound to.
+ * - `id` is the agent's own non-secret id, which the pair is bound to.
  */
 export interface PrincipalRef {
   readonly key: string
@@ -72,8 +70,7 @@ export type HandOverRefusalCode = 'unknown-session' | 'conflict' | 'no-agent'
  * - `not-managed`: the session exists and nobody manages it (decided by the user for K3; V2's
  *   Take back succeeded silently here, and used `not-managed` only for `release`).
  *
- * V2's other Hand over / Take back codes are not carried (DECIDED #12, kept): `is-fishball` (in V3 the
- * Fishball manager session never lives in the main DSH, design §1.4) and `feature-off`.
+ * V2's other Hand over / Take back codes, `is-fishball` and `feature-off`, are not carried (DECIDED #12, kept).
  */
 export type TakeBackRefusalCode = 'unknown-session' | 'not-managed'
 

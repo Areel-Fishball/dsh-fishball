@@ -1,7 +1,7 @@
 /**
  * R-FIX-CONNECTOR black-box rows for the deep review's findings on the session domain
  * (.runtime/reports/review-x-dsh-connector.md): F01 grant revocation fails closed, F04 a failed
- * settlement leaves the offer answerable, F05 a failed succession keeps its grants, F08 a reject needs
+ * settlement leaves the offer answerable, F08 a reject needs
  * a reason and no risk, F09 the V2 session helpers are gone. Expected outcomes are the requirements
  * the parent relayed for the task (each row names its finding); no domain module body was read.
  *
@@ -15,7 +15,7 @@
  *
  * Techniques: State Transition (Active → revoke with a failed delete → Revoked-unstored → retry →
  * Gone; a sweep that failed its delete → handed over again), Decision Table (F08: decision × risk ×
- * reason; F05: where the succession fails), Boundary Value (a grant at its end time and one tick
+ * reason), Boundary Value (a grant at its end time and one tick
  * before), Equivalence Partitioning (each way a grant ends).
  */
 import assert from 'node:assert/strict'
@@ -67,7 +67,7 @@ const TABLE_WRITES = Object.freeze(['put', 'delete', 'update', 'deleteMany'])
  * them; the real table is not touched). `fail({domain, table, op, skip, times})` arms a fault: the
  * first `skip` matching writes pass, the next `times` reject. Returns `{stop, count()}`.
  */
-function storageSeam(ctx) {
+export function storageSeam(ctx) {
   const faults = new Set()
   const facility = ctx.storageDomain
   const open = facility.open.bind(facility)
@@ -109,8 +109,8 @@ function storageSeam(ctx) {
 }
 
 /**
- * The mailbox port routing gets: the routing fakes' port plus C-MAILBOX `stage`, with two switches
- * a row flips: `failSettlement` rejects every `settlement` commit, `failStage` rejects `stage`.
+ * The mailbox port routing gets: the routing fakes' port with a switch a row flips:
+ * `failSettlement` rejects every `settlement` commit.
  */
 function reviewPort(switches) {
   return (real) => {
@@ -118,7 +118,6 @@ function reviewPort(switches) {
     return {
       ...base,
       commit: (recipient, draft) => (switches.failSettlement && draft?.type === EVENT_TYPE.settlement ? Promise.reject(injected()) : base.commit(recipient, draft)),
-      stage: (...args) => (switches.failStage ? Promise.reject(injected()) : real.stage(...args)),
     }
   }
 }
@@ -150,7 +149,7 @@ function policyServices(ctx, policy) {
 export async function domainWorld(t, sdk, { removed = RX.requestSettings, before = async () => {} } = {}) {
   const mod = await moduleOf(sdk, RX.domainEntry, [RX.domainFactory])
   // `removed`: request switches the connector no longer has (H1 / H2), handed over anyway to show they change nothing.
-  const switches = { failSettlement: false, failStage: false, removed }
+  const switches = { failSettlement: false, removed }
   const policy = { ...RX.policy }
   let seam
   const w = await routeWorld(t, sdk, { port: reviewPort(switches), prepare: (ctx) => { seam = storageSeam(ctx); stubServices(ctx); policyServices(ctx, policy) } })
@@ -489,67 +488,6 @@ function f04(sdk) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// F05 — succession and A's grants
-
-/** Everything a failed succession must leave: S (and T) managed by A, A's grants listed and covering. */
-async function assertKept(x, sessions, grants) {
-  await x.w.routing.afterChanges?.(async () => {})
-  await quiet()
-  for (const s of sessions) assert.equal(x.w.managed.managerOf(s), x.A, `${s} is not managed by A after the failed succession`)
-  const ids = await listed(x)
-  for (const [i, g] of grants.entries()) {
-    assert.ok(ids.includes(g.grantId), `A's grant on ${sessions[i]} is gone after the failed succession`)
-    assert.ok(x.seam.records(RX.grantsDomain).some(([k, r]) => k === g.grantId && r.principalKey === x.A), 'the grant record is not stored as A\'s')
-    assert.equal(await fateOf(x, sessions[i], g.command), 'covered', `A's grant on ${sessions[i]} no longer covers A's call`)
-  }
-}
-const committed = async () => ({ ok: true })
-
-function f05(sdk) {
-  row(sdk, 'RX-F05', 'DT (stage fails)', 'A → B succession fails at the mailbox staging step → S managed by A again; A\'s grant still stored as A\'s, listed, covering', async (t) => {
-    const x = await domainWorld(t, sdk)
-    await manage(x, S.s, x.A)
-    const g = await grantFor(x, S.s, RX.lowCommand(1))
-    x.switches.failStage = true
-    assert.ok((await ended(x.w.routing.succeedPrincipal(x.A, x.B, committed))).error !== undefined, 'the succession did not fail')
-    x.switches.failStage = false
-    await assertKept(x, [S.s], [g])
-  })
-  row(sdk, 'RX-F05', 'DT (caller commit fails)', 'the caller\'s commit rejects → S managed by A again; the grant kept, covering A\'s call', async (t) => {
-    const x = await domainWorld(t, sdk)
-    await manage(x, S.s, x.A)
-    const g = await grantFor(x, S.s, RX.lowCommand(1))
-    assert.ok((await ended(x.w.routing.succeedPrincipal(x.A, x.B, async () => { throw injected() }))).error !== undefined, 'the succession did not fail')
-    await assertKept(x, [S.s], [g])
-  })
-  row(sdk, 'RX-F05', 'DT (managed put fails partway)', 'S and T managed by A, one grant each; the managed table\'s second write rejects during the move → both still A\'s; both grants kept', async (t) => {
-    const x = await domainWorld(t, sdk)
-    await manage(x, S.s, x.A)
-    await manage(x, S.t, x.A)
-    const gs = [await grantFor(x, S.s, RX.lowCommand(1)), await grantFor(x, S.t, RX.lowCommand(2))]
-    const failing = x.seam.fail({ ...RX.managedDomain, op: 'put', skip: 1, times: 1 })
-    const end = await ended(x.w.routing.succeedPrincipal(x.A, x.B, committed))
-    failing.stop()
-    assert.ok(failing.count() > 0, 'harness: the managed move never reached its second write')
-    assert.ok(end.error !== undefined || end.value?.ok === false, `the succession reported success: ${JSON.stringify(end.value)}`)
-    await assertKept(x, [S.s, S.t], gs)
-  })
-  row(sdk, 'RX-F05', 'UC (succession succeeds)', 'A → B succeeds → S managed by B; the grant is B\'s (stored as B\'s, listed) and covers the call under B\'s management; no grant ends', async (t) => {
-    const x = await domainWorld(t, sdk)
-    await manage(x, S.s, x.A)
-    const g = await grantFor(x, S.s, RX.lowCommand(1))
-    const result = await x.w.routing.succeedPrincipal(x.A, x.B, committed)
-    assert.equal(result?.ok, true, JSON.stringify(result))
-    await x.w.routing.afterChanges?.(async () => {})
-    await quiet()
-    assert.equal(x.w.managed.managerOf(S.s), x.B)
-    assert.ok((await listed(x)).includes(g.grantId), 'the grant ended in a succession')
-    assert.ok(x.seam.records(RX.grantsDomain).some(([k, r]) => k === g.grantId && r.principalKey === x.B), 'the grant is not stored as B\'s')
-    assert.equal(await fateOf(x, S.s, g.command), 'covered')
-  })
-}
-
-// ------------------------------------------------------------------------------------------------
 // F08 — the decision rules
 
 function f08(sdk) {
@@ -796,7 +734,6 @@ export function registerReviewXCases(sdk) {
   f01Domain(sdk)
   f01Unit(sdk)
   f04(sdk)
-  f05(sdk)
   f08(sdk)
   f09(sdk)
   f02Settle(sdk)

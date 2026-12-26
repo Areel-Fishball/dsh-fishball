@@ -1,7 +1,7 @@
 /**
- * The connector's settings pages in a scripted DSH page, shared by the settings-page and amenities-settings areas.
+ * The connector's settings page in a scripted DSH page.
  * No browser: the connector's real client.js runs unread in a node:vm page (dsh-test-support browser-sandbox), loads
- * its real chunks (the settings kit, the members' cards, the Settings section shell, the marks part) through DSH's
+ * its real chunks (the settings kit, the Settings section, the marks part) through DSH's
  * module table (dsh-test-support client-graph), and is applied by the SDK's own Cordis.
  *
  * Scripted, on DSH's public client contracts:
@@ -9,13 +9,14 @@
  * - `configForms`: per served namespace a form `{status, value, revision, writable}`; `mutate(ops, revision)` is
  *   refused (false) on a stale revision, while not writable, or when the case says so (`refuseNext`); otherwise it
  *   applies the set / unset ops, bumps the revision and notifies. `whileServed` and `describe()` follow the served set;
- * - `remote.pluginManager` (listBundles, readBundleDetail) and `remote.models` (catalog);
+ * - `remote.pluginManager` (listBundles, readBundleDetail), `remote` and `pluginNavigation` (`world.opened`: the
+ *   packages the page asked the Plugins page to open);
  * - the primitives: dsh-test-support's DSH stand-ins (Modal, Tag, StateDot, Tooltip, Checkbox, Button) plus Switch
  *   (a role=switch button), SegmentedControl (a radiogroup of role=radio buttons) and Menu (its anchor, and while
  *   open a role=menu of role=menuitem buttons carrying `data-fbtest-menu-item`);
  * - the connector's settings routes, answered from the world: GET state (`entries` built from the token list and
  *   `world.pairs`, `approval`; a `phone` block only when a case sets `world.phone`), POST create (appends the item as the
- *   host does), GET notice, POST quick-access, POST phone/qr (ARCH §7.2, §7.3: 409 not-exposable unless the entry is
+ *   host does), GET notice, POST phone/qr (ARCH §7.2, §7.3: 409 not-exposable unless the entry is
  *   a switched-on token; else ready with `WORLD.qr`'s svg for `world.phone.tunnel.hostname` while the tunnel is ready,
  *   not ready with the tunnel's {state, reason} otherwise; an exposed entry is tagged phone). `world.answers` override
  *   any answer (a promise: answered later; a Response: sent as it is, e.g. an unreadable body);
@@ -68,29 +69,11 @@ function applied(value, ops) {
   return next
 }
 
-/**
- * The state route's sidebar.name (the owner, 2026-12-10): the name the entry's sidebar button shows: the item's
- * displayName trimmed (blank = none) ▸ the pair's name ▸ null; null while unpaired and for a hosted pair whose name
- * the connector generated (`pair.nameGenerated`).
- */
-const sidebarName = (item, pair, paired, hosted) => {
-  if (!paired) return null
-  return item.displayName?.trim() || (hosted && pair.nameGenerated ? null : pair.name ?? null)
-}
-
-/**
- * One state-route entry for a token item: unpaired unless `world.pairs[key]` says otherwise. A pair carrying its own
- * `sidebarName` key answers that sidebar.name verbatim instead: undefined drops the field (an older connector server
- * not yet restarted), a string is a stale name (one poll behind a save).
- */
+/** One state-route entry for a token item: unpaired unless `world.pairs[key]` says otherwise. */
 export function stateEntry(item, pair = {}) {
-  const paired = pair.paired ?? pair.id !== undefined
-  const hosted = pair.hosted ?? false
   return {
-    key: item.key, label: item.label, enabled: item.enabled, paired, id: pair.id ?? null, name: pair.name ?? null, lastSeenAt: null,
-    connected: pair.connected ?? false, hosted, phone: pair.phone ?? false,
-    sidebar: { show: item.sidebar !== false, url: pair.url ?? null, source: pair.source ?? (hosted ? WORLD.source.local : WORLD.source.none), name: Object.hasOwn(pair, 'sidebarName') ? pair.sidebarName : sidebarName(item, pair, paired, hosted) },
-    agentUrl: pair.agentUrl ?? null, quickAccessOverride: pair.override ?? null,
+    key: item.key, label: item.label, enabled: item.enabled, paired: pair.paired ?? pair.id !== undefined, id: pair.id ?? null, name: pair.name ?? null, lastSeenAt: null,
+    connected: pair.connected ?? false, hosted: pair.hosted ?? false, phone: pair.phone ?? false,
   }
 }
 
@@ -112,19 +95,19 @@ function recordingStorage(area, log) {
  * @param options.sdk - the SDK whose Cordis applies the plugins.
  * @param options.lang - the page language.
  * @param options.connector - the connector row's settings value (`tokens`, `approval`, limits…); null: not served.
- * @param options.members - `{[rowId]: value}` of the served member rows (dsh-connector-adapter; the retired dsh-connector-watchdog for compat rows).
- * @param options.pairs - `{[entryKey]: {id, name, nameGenerated, connected, hosted, url, source, agentUrl, override, sidebarName}}`.
+ * @param options.members - `{[rowId]: value}` of other served rows.
+ * @param options.pairs - `{[entryKey]: {id, name, connected, hosted, phone}}`.
  * @param options.bundles - what remote.pluginManager.listBundles answers.
  * @param options.phone - a state route phone block (`{tunnel: {state, reason, hostname, since, restarts}, cloudflaredSet}`; none by default), `world.phone` afterwards.
  * @param options.clock - true: the page's timers run on a manual clock (`world.tick(ms)`).
  */
-export async function settingsWorld(t, { sdk, lang = WORLD.lang, connector = {}, members = {}, pairs = {}, bundles = [], readme = null, catalog = WORLD.catalog, phone, clock = false } = {}) {
+export async function settingsWorld(t, { sdk, lang = WORLD.lang, connector = {}, members = {}, pairs = {}, bundles = [], readme = null, phone, clock = false } = {}) {
   const shim = createReactShim({ stale() {} })
   const { React } = shim
   const world = {
     pairs: structuredClone(pairs), notice: null, answers: {},
     approval: { ...WORLD.approval }, phone: structuredClone(phone), fetches: [], mutations: [], errors: [], readmeCalls: 0,
-    console: [], storage: [], clipboardFails: false,
+    console: [], storage: [], opened: [], clipboardFails: false,
   }
 
   // ---------------------------------------------------------------- the forms
@@ -189,10 +172,6 @@ export async function settingsWorld(t, { sdk, lang = WORLD.lang, connector = {},
       notify()
       return { ok: true, entryKey: key, label: body.label, value: WORLD.createdValue(made) }
     },
-    [WORLD.route.quickAccess]: (body) => {
-      world.pairs[body.entryKey] = { ...world.pairs[body.entryKey], override: body.url }
-      return { ok: true }
-    },
     [WORLD.route.phoneQr]: (body) => {
       const item = tokens().find((i) => i.key === body?.entryKey)
       if (!item || item.enabled === false || typeof body.value !== 'string' || body.value === '') return { ok: false, code: WORLD.qr.notExposable }
@@ -234,11 +213,13 @@ export async function settingsWorld(t, { sdk, lang = WORLD.lang, connector = {},
   const { Context } = await import(pathToFileURL(path.join(runtimeOf(sdk), BOOT.cordisEntry)).href)
   const root = new Context()
   for (const [name, value] of Object.entries({ slots: services.slots, locale: services.locale, layout: services.layout, configForms })) root.provide(name, value)
-  root.provide(WORLD.service.plugins, {
+  const pluginManager = {
     listBundles: remoteMethod('listBundles', 1, () => ({ ok: true, value: bundles })),
     readBundleDetail: remoteMethod('readBundleDetail', 3, () => { world.readmeCalls += 1; return { ok: true, value: readme === null ? { status: WORLD.readmeMissing } : { status: WORLD.readmeFound, markdown: readme } } }),
-  })
-  root.provide(WORLD.service.models, { catalog: async () => ({ ok: true, value: catalog }) })
+  }
+  root.provide(WORLD.service.plugins, pluginManager)
+  root.provide(WORLD.service.remote, { pluginManager, $on: () => () => {} })
+  root.provide(WORLD.service.navigation, { openBundle: (name) => { world.opened.push(name) } })
   const plugins = applyPlugins(root, loaded.graph, loaded.table, world.errors)
   const settle = async () => { await loaded.settleChunks(settleRounds) }
   await settle()

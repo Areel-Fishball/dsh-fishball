@@ -1,13 +1,13 @@
 /**
  * Masks secrets in a session record's texts before they leave this device.
  *
- * `redact` (dsh-connector-shared) hides values assigned to a credential name, bearer credentials and
+ * `redact` (../redact.js) hides values assigned to a credential name, bearer credentials and
  * long opaque runs. It keeps '/' and '.' out of a run so paths stay readable, which leaves the
  * shapes below; they follow the formats DSH's own secret mask knows (dsh-client-ui-secret-mask
  * credential-formats.ts). A miss shows a key on the owner's page, a false hit hides an ordinary
  * word, so these lean to hiding.
  */
-import { redact } from 'dsh-connector-shared/redact'
+import { redact } from '../redact.js'
 
 const MASK = '[redacted]'
 /** Such a name and its separator, the name in quotes or not. */

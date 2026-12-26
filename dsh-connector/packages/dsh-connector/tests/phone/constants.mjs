@@ -63,7 +63,7 @@ export const PHONE_SETTINGS = Object.freeze({
 
 /** Pairing (design §4, §5.2; ARCH §4, §5). */
 export const PAIRING = Object.freeze({
-  label: 'Fishball Mobile',
+  label: 'Phone',
   /** qrcode's call the design names (§5.2: an SVG string, error correction M). */
   qrOptions: Object.freeze({ type: 'svg', errorCorrectionLevel: 'M' }),
   /** An SVG document: optional whitespace and XML prolog, then the svg element. */
@@ -162,7 +162,7 @@ export const FIXTURE = Object.freeze({
   thirdAgentId: 'fbm-third',
   badIds: Object.freeze([['dot', 'fbm.1'], ['space', 'fbm 1'], ['65 chars', 'a'.repeat(65)], ['slash', 'a/b'], ['non-ASCII', 'é']]),
   edgeIds: Object.freeze([['1 char', 'a'], ['64 chars', 'a'.repeat(64)]]),
-  nameClash: 'FISHBALL MOBILE',
+  nameClash: 'PHONE',
   trustedHost: 'fb.example',
   untrustedHost: 'evil.example',
   foreignOrigin: 'https://evil.example',

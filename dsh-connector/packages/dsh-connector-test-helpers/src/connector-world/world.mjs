@@ -114,8 +114,8 @@ async function bootWorker(home, sdk, env) {
       createStatus: url ? (await fetch(url.origin + SURFACE.route.notice, { headers: { cookie, origin: url.origin, ...HTTP.sameOrigin } })).status : null,
     }
     // Harness guard only (not an oracle): cases start once the row's services are there.
-    if (!noWeb && env[ENV.noConnector] !== ENV.on) {
-      const names = [SURFACE.service.handover, SURFACE.service.ui]
+    if (!noWeb) {
+      const names = [SURFACE.service.handover, SURFACE.service.tokens]
       const up = await until(async () => Object.values(await handle.call('services', { names })).every((s) => s.present), BUDGET.readyMs, BUDGET.pollMs)
       if (!up) throw new Error('the connector row provided no services after app ready:\n' + tail())
     }
@@ -162,7 +162,7 @@ after(async () => {
 })
 /**
  * One booted DSH per `(sdk, label)` in this process; `options.env` adds worker environment
- * (ENV.link, ENV.contributors), `options.rowConfig()` the connector row's starting config.
+ * (ENV.link), `options.rowConfig()` the connector row's starting config.
  * Default approval sockets bind port zero directly, avoiding a probe/release race.
  */
 export function scenario(sdk, label, options = {}) {

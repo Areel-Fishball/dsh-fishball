@@ -2,9 +2,9 @@
  * The dsh-connector row: this DSH as an MCP server for the agents that manage its sessions
  * (design §3, §5, §13; tasks C-WIRE, C-WIRE-2). One composition, src/wire/: the MCP endpoint at
  * /api/agent/mcp, the OAuth server and approval listener, tokens, pairs, mailbox, routing and
- * revocation, the hosted-token service, the session domain (src/domain/: permission requests,
+ * revocation, the token service for other local plugins, the session domain (src/domain/: permission requests,
  * questions and plan reviews, prompts already showing, standing grants and the managed sessions'
- * `message_agent`), the UI backend, the contribution service, and the connector's own settings
+ * `message_agent`), the marks backend, and the connector's own settings
  * page (client.js). Its settings are src/config.js's, edited only in DSH's form and that page.
  *
  * Routing is session → the agent that manages it → the user (the user, 2026-11-17). C-WIRE-2

@@ -2,12 +2,12 @@
  * The token registry (tasks C-TOKENS, C-TOKENS-REVEAL; K1 `TokenRegistry`; design §5.1–§5.3, §5.6,
  * §5.9; R-TOK-03…11; requirements 1.27–1.29).
  *
- * A token entry is one item `{label, enabled, key, sidebar?, displayName?}` of the connector's native settings list plus
- * one durable record (store.js) holding the SHA-256 digest of its value (and `hosted`, which entry
- * kind made it, and `phone`, set once the owner exposed it through a QR: `expose`). **Only the connector
- * generates a value** (`create`, `createHosted`), and each returns it **once**: nothing here keeps
+ * A token entry is one item `{label, enabled, key}` of the connector's native settings list plus
+ * one durable record (store.js) holding the SHA-256 digest of its value (and `hosted`, true for an
+ * entry another plugin made for itself, and `phone`, set once the owner exposed it through a QR: `expose`). **Only the connector
+ * generates a value** (`create`, `renew`), and each returns it **once**: nothing here keeps
  * it, and nothing can read it back (R-TOK-04, R-TOK-11). Nothing in this module touches
- * `ctx.credentials`: the host keeps no token value at all, hosted ones included (R1).
+ * `ctx.credentials`: the host keeps no token value at all (R1).
  *
  * One sync (`apply(tokens)`, for a settings change or the start) runs serialised with every other
  * sync. It checks the list for the problems of design §5.9 (R3, R5), each a group of items:
@@ -45,7 +45,7 @@ import { serialChain } from '../serial.js'
 // mcp/oauth/digest.js): a token value's stored digest is taken the same way as every OAuth token's.
 import { DIGEST_ENCODING } from '../mcp/oauth/constants.js'
 import { digestOf } from '../mcp/oauth/digest.js'
-import { CREATE_ERROR, ENTRY_KEY, EXPOSE, GENERATION, HOSTED_TOKEN, LOG, NO_TEXT, SYNC_REASON, VALUE_ENCODING } from './constants.js'
+import { CREATE_ERROR, ENTRY_KEY, EXPOSE, GENERATION, LOG, NO_TEXT, SYNC_REASON, VALUE_ENCODING } from './constants.js'
 import { openTokenStore } from './store.js'
 
 /** A generated token value (design §5.2): prefix + base64url of the K1 number of random bytes. */
@@ -58,7 +58,7 @@ function sameDigest(a, b) {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
-/** Why `create` / `createHosted` rejected after a valid label: nothing was created (K3 `operation-failed`). */
+/** Why `create` rejected after a valid label: nothing was created (K3 `operation-failed`). */
 export class TokenCreateError extends Error {
   constructor(cause) {
     super(CREATE_ERROR.operationFailed, { cause })
@@ -67,17 +67,11 @@ export class TokenCreateError extends Error {
   }
 }
 
-/**
- * One settings item as the registry reads it; anything else in it is ignored. A boolean `sidebar`
- * (absent = shown) and a string `displayName` (the sidebar's name for the agent) are kept as they
- * are, so a refused save's write-back does not drop them.
- */
+/** One settings item as the registry reads it; anything else in it is ignored. */
 const itemOf = (raw) => ({
   label: typeof raw?.label === 'string' ? raw.label : NO_TEXT,
   enabled: raw?.enabled === true,
   key: typeof raw?.key === 'string' ? raw.key : NO_TEXT,
-  ...(typeof raw?.sidebar === 'boolean' ? { sidebar: raw.sidebar } : {}),
-  ...(typeof raw?.displayName === 'string' ? { displayName: raw.displayName } : {}),
 })
 const itemsOf = (tokens) => (Array.isArray(tokens) ? tokens : []).map(itemOf)
 
@@ -308,11 +302,6 @@ export function createTokenRegistry({ ctx, logger, settings, restoreTokens }) {
         hosted: next?.hosted ?? false,
         // A phone entry: the redemption admits only these, and the tunnel runs for them.
         phone: next?.phone === true,
-        // Display only: never a revocation, so a change of it bumps nothing.
-        sidebar: item.sidebar !== false,
-        // Display only, like `sidebar`: the owner's name for the agent's sidebar button, never the
-        // token's `label` (the pairing credential's name; the owner, 2026-12-09). Blank = none.
-        displayName: item.displayName?.trim() || null,
       }),
       digest: problem ? null : next?.digest ?? null,
     }))
@@ -383,20 +372,29 @@ export function createTokenRegistry({ ctx, logger, settings, restoreTokens }) {
      * New token (design §5.9 step 3): a new enabled entry labelled `label` (trimmed). Resolves
      * `{entryKey, label, value}`, the only time this value is ever returned. Rejects `TypeError`
      * for a label that is not a non-empty string, and `TokenCreateError` (`operation-failed`) when
-     * the record or the item could not be written; either way nothing was created.
+     * the record or the item could not be written; either way nothing was created. `hosted` marks an entry another plugin made for itself (src/owned).
      */
-    create(label) {
+    create(label, { hosted = false } = {}) {
       const trimmed = typeof label === 'string' ? label.trim() : NO_TEXT
       if (trimmed === NO_TEXT) return Promise.reject(new TypeError(CREATE_ERROR.invalidLabel))
-      return createEntry(trimmed)
+      return createEntry(trimmed, { hosted })
     },
 
     /**
-     * The hosted create (design §5.4, R1): as `create`, labelled "Fishball (hosted)" and marked
-     * `hosted`. Its only caller is C-SUCCEED's K3 `createHosted(instanceId)`, which returns the value
-     * to the instance in process; it never reaches a UI.
+     * A new value for an entry its owner still wants on (src/owned): the digest changes in the store and in the live
+     * list in one step, so the new value works at once and the old one stops. Not a revocation: the generation stays,
+     * so sessions, their work and access tokens already issued go on. Resolves the value, the only time it is returned.
+     * Rejects for an entry that is not usable now, or with the store's error; the old value then still stands.
      */
-    createHosted: () => createEntry(HOSTED_TOKEN.label, { hosted: true }),
+    renew: (entryKey) => serial(async () => {
+      const state = live.find((candidate) => candidate.entry.entryKey === entryKey)
+      if (state === undefined || !usable(state)) throw new TypeError(CREATE_ERROR.notUsable)
+      const value = generateTokenValue()
+      const digest = digestOf(value)
+      await putRecord({ ...records.get(entryKey), digest })
+      live = live.map((candidate) => (candidate === state ? { ...state, digest } : candidate))
+      return value
+    }),
 
     /**
      * Exposes an entry through a QR (docs/design/zero-config-pairing/ARCH.md §6): marks it a phone

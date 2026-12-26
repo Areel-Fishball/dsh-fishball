@@ -5,7 +5,7 @@
  * - One box per principal key, and so per (token entry, bound id) pair. A box is never shared:
  *   every read and every write names its box, and a hint goes only to that box's own principal
  *   (EVT-EP-04, S1 F2, S7 §4.4).
- * - Every mutation runs on one serial chain. A commit's capacity check, its dedupe check and its
+ * - Every mutation runs on one serial chain. A commit's capacity check and its
  *   sequence number therefore come from one consistent state, and two commits can never take one
  *   sequence. The domain's own write chain orders single writes only, not this
  *   read-check-write.
@@ -22,29 +22,21 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  CONTRIBUTED_TYPE_PREFIX, EVENT_TYPE, MAILBOX, QUEUE, REFUSAL, RESOURCE, RESYNC_REASON, RETIREMENT_REASON,
+  EVENT_TYPE, MAILBOX, QUEUE, REFUSAL, RESOURCE, RESYNC_REASON, RETIREMENT_REASON,
 } from '../../mcp-schema/index.js'
-import { EMIT_REFUSAL } from '../../tools/index.js'
 import { canonical } from '../digest.js'
 import { serialChain } from '../serial.js'
 import { EVENT_STATE, HASH, LOG, MINIMUM, MISUSE, RETIRE_OUTCOME, SAFE_KEY, START_SEQUENCE } from './constants.js'
 import { decodeCursor, encodeCursor } from './cursor.js'
-import { assertDraft, contributorOf, isNonEmptyString } from './draft.js'
+import { assertDraft } from './draft.js'
 
 const hash = (text) => createHash(HASH.algorithm).update(text).digest(HASH.encoding)
 
 /** K1 QUEUE: past `maxQueuedInputs`, only these are refused `queue-full`; every other type always commits. */
-function refusedWhenFull({ type }) {
-  return QUEUE.refusedTypes.includes(type) || (QUEUE.contributedRefused && type.startsWith(CONTRIBUTED_TYPE_PREFIX))
-}
+const refusedWhenFull = ({ type }) => QUEUE.refusedTypes.includes(type)
 
 function assertPrincipal(principalKey) {
   if (typeof principalKey !== 'string' || principalKey.length === 0) throw new TypeError(MISUSE.principalKey)
-}
-
-/** K1d-1: a synchronous TypeError, before the call is queued, for a bad key or the same key twice. */
-function assertTransfer(from, to) {
-  if (!isNonEmptyString(from) || !isNonEmptyString(to) || from === to) throw new TypeError(MISUSE.transfer)
 }
 
 /**
@@ -87,8 +79,7 @@ const markExpired = (box) => ({ ...box, held: { ...box.held, expired: true } })
  *   no-recipient queue that read it live is gone, so the mailbox is now its only reader). Its
  *   default is K1's. A value that is not a whole number of at least 1 is a wiring bug (TypeError).
  * @param {{warn: Function}} [ports.logger] - the background log.
- * @returns the K1 `Mailbox` plus `expireHolds(now)` (Fishball 2026-11-14, item 7) and
- *   `stage(from, to)` (C-SUCCEED's staged transfer).
+ * @returns the K1 `Mailbox` plus `expireHolds(now)` (Fishball 2026-11-14, item 7).
  */
 export function createMailbox({ tables, hints, now = Date.now, newId = randomUUID, maxQueuedInputs = QUEUE.maxQueuedInputs, logger }) {
   const readBound = typeof maxQueuedInputs === 'function' ? maxQueuedInputs : () => maxQueuedInputs
@@ -201,8 +192,6 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
       boxKey,
       state: EVENT_STATE.pending,
       event,
-      ...(draft.dedupeKey === undefined ? {} : { dedupeKey: draft.dedupeKey }),
-      ...(draft.activationTag === undefined ? {} : { activationTag: draft.activationTag }),
     })
     entry.pending.add(eventId)
     entry.head = sequence
@@ -212,13 +201,6 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
     if (visibleNow(boxKey)) hint(principalKey)
     return eventId
   }
-
-  /**
-   * A pending event from the same contributor with the same dedupe key (R-EXT-18). It is checked within the
-   * recipient's box only: the event limits are "per contributor and recipient" (R-EXT-18; Fishball 2026-11-14, S7).
-   */
-  const duplicateOf = (boxKey, draft) => draft.dedupeKey !== undefined && recordsIn(entryOf(boxKey).pending)
-    .some((record) => record.dedupeKey === draft.dedupeKey && contributorOf(record.event.type) === contributorOf(draft.type))
 
   async function finish(boxKey, eventId, state, finishedAt) {
     await events.update(eventId, (current) => ({ ...current, state, finishedAt }))
@@ -342,79 +324,9 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
 
   /**
    * Whether a new event in the box is pollable now, so its streams get the hint: not while the box
-   * is held (its streams are closed, R-TOK-05) nor while a staged transfer hides it (`stage`).
+   * is held (its streams are closed, R-TOK-05).
    */
-  const visibleNow = (boxKey) => boxes.get(boxKey).held === undefined && index.get(boxKey)?.barrier === undefined
-
-  /** Whether `record` is at or past the staging barrier of its box (`stage`), so not visible yet. */
-  const behindBarrier = (boxKey, record) => {
-    const barrier = index.get(boxKey)?.barrier
-    return barrier !== undefined && record.event.sequence >= barrier
-  }
-
-  /**
-   * Moves pending events of `from`'s box (all, or only those in `only`) to `to`'s, in sequence
-   * order after `to`'s own (K1d-1): same `eventId`, `type`, `at`, ids, `offer`, payload and
-   * digest; the sequence and the generation become `to`'s. Each event is rewritten in place under
-   * its own record key, so a crash halfway leaves every event in exactly one box, and a repeat
-   * moves the rest. Acked and retired events stay behind as receipts; nothing is committed, the
-   * destination's `maxQueuedInputs` refuses nothing and neither box's hold changes. `to`'s streams
-   * get one hint when something moved and its box is not held. A failed write moves nothing (K1d):
-   * the events already moved are written back to `from`'s box as they were (`moveBack`), and the
-   * call rejects. Only a crash in between can leave the move half done; each event is then in one
-   * box, and a repeat moves the rest. `to`'s head keeps the sequences handed out, so none is reused.
-   * Runs inside a serial step.
-   * @returns the moved event ids, in order
-   */
-  async function moveEvents(from, to, only) {
-    const fromKey = boxKeyOf(from)
-    const moving = recordsIn(entryOf(fromKey).pending).filter((record) => only === undefined || only.has(record.event.eventId))
-    if (moving.length === 0) return []
-    const { boxKey: toKey } = await boxOf(to)
-    const source = entryOf(fromKey)
-    const target = entryOf(toKey)
-    const moved = []
-    try {
-      for (const record of moving) {
-        const sequence = target.head + 1
-        const event = { ...record.event, mailboxGeneration: boxes.get(toKey).generation, sequence }
-        await events.put(event.eventId, { ...record, boxKey: toKey, event })
-        source.pending.delete(event.eventId)
-        target.pending.add(event.eventId)
-        target.head = sequence
-        moved.push(record)
-      }
-    } catch (error) {
-      await moveBack(moved, source, target)
-      throw error
-    } finally {
-      // As in `append`: a failed head write is repaired at load from the surviving events.
-      if (moved.length > 0) await boxes.put(toKey, { ...boxes.get(toKey), head: target.head }).catch(warn(LOG.headWriteFailed))
-    }
-    if (visibleNow(toKey)) hint(to)
-    return moved.map((record) => record.event.eventId)
-  }
-
-  /**
-   * A failed transfer's compensation: each moved record is written back as it was before the move
-   * (its own box, sequence and generation). A write-back that fails too is logged and leaves that
-   * event in `to`'s box, pending and delivered once from there; the rest still go back.
-   */
-  async function moveBack(records, source, target) {
-    for (const record of records) {
-      try {
-        await events.put(record.event.eventId, record)
-        target.pending.delete(record.event.eventId)
-        source.pending.add(record.event.eventId)
-      } catch (error) {
-        warn(LOG.transferUndoFailed)(error)
-      }
-    }
-    // `pending` is iterated in sequence order (see the index above): re-sort what came back.
-    const restored = recordsIn(source.pending).sort((a, b) => a.event.sequence - b.event.sequence).map((record) => record.event.eventId)
-    source.pending.clear()
-    for (const eventId of restored) source.pending.add(eventId)
-  }
+  const visibleNow = (boxKey) => boxes.get(boxKey).held === undefined
 
   return Object.freeze({
     commit(recipient, producerDraft) {
@@ -426,8 +338,6 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
       assertDraft(draft)
       return serial(async () => {
         const { boxKey } = await boxOf(recipient)
-        // K2 EMIT_CHECK_ORDER: a duplicate is answered before queue-full.
-        if (duplicateOf(boxKey, draft)) return { ok: false, code: EMIT_REFUSAL.duplicate }
         if (refusedWhenFull(draft) && entryOf(boxKey).pending.size >= queueBound()) return { ok: false, code: REFUSAL.queueFull }
         return { ok: true, eventId: await append(recipient, boxKey, draft) }
       })
@@ -449,9 +359,6 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
         let hasMore = false
         for (const record of recordsIn(entryOf(boxKey).pending)) {
           if (record.event.sequence <= position.sequence) continue
-          // A staged succession (`stage`) is not visible yet: nothing at or past its barrier is
-          // handed out, so the cursor never passes an event that may still move back.
-          if (behindBarrier(boxKey, record)) break
           if (taken.length === page.size) {
             hasMore = true
             break
@@ -478,8 +385,7 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
           if (!receiptValid(receipt)) return { ok: false, code: REFUSAL.invalidArguments }
           const record = events.get(receipt.eventId)
           // Another pair's event reads exactly as an unknown one (R-TOK-00).
-          // An event behind a staging barrier was never handed out to this pair, so it reads as unknown.
-          if (record === undefined || record.boxKey !== boxKey || behindBarrier(boxKey, record)) return { ok: false, code: REFUSAL.unknownEvent }
+          if (record === undefined || record.boxKey !== boxKey) return { ok: false, code: REFUSAL.unknownEvent }
           if (record.event.payloadDigest !== receipt.payloadDigest) return { ok: false, code: REFUSAL.digestMismatch }
           // Acked or retired: a no-op that counts 0 (EVT-ST-01 row 8; Fishball 2026-11-14 (a)).
           if (record.state === EVENT_STATE.pending) toAck.add(receipt.eventId)
@@ -520,37 +426,6 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
       })
     },
 
-    /**
-     * Retires every pending event of `namespace` committed with `activationTag`, in every box, held
-     * ones included (K1 `retireContributor`, R-EXT-19). C-EXT calls it once per withdrawn or
-     * quarantined activation instead of keeping one retire per committed event. It scans the
-     * pending index only, so its cost is the pending events, which QUEUE.maxQueuedInputs bounds per box.
-     * One box's failure does not stop the others, as in `expireHolds`: it is logged, every other box
-     * is still retired, and the call then rejects, so the caller knows a retry is needed; a repeat
-     * retires only what is still pending.
-     */
-    retireContributor(namespace, activationTag) {
-      if (!isNonEmptyString(namespace) || !isNonEmptyString(activationTag)) throw new TypeError(MISUSE.contributor)
-      const draftFor = (record) => retirementDraft(record.event.eventId, RETIREMENT_REASON.contributorWithdrawn)
-      return serial(async () => {
-        let failure
-        for (const [boxKey, entry] of index) {
-          const matching = recordsIn(entry.pending)
-            .filter((record) => record.activationTag === activationTag && contributorOf(record.event.type) === namespace)
-          // A box with pending events has its record: `append` writes the event only into a box that exists.
-          if (matching.length === 0) continue
-          const { principalKey } = boxes.get(boxKey)
-          try {
-            for (const record of matching) await retireRecord(principalKey, boxKey, record, draftFor(record))
-          } catch (error) {
-            warn(LOG.retireContributorFailed)(error)
-            failure ??= error
-          }
-        }
-        if (failure !== undefined) throw failure
-      })
-    },
-
     /** Marks the box held. A repeat keeps the first `since`, so a second disable does not extend the 30 days (Fishball 2026-11-14 (b)). */
     hold(principalKey, at) {
       assertPrincipal(principalKey)
@@ -577,80 +452,6 @@ export function createMailbox({ tables, hints, now = Date.now, newId = randomUUI
       return serial(async () => {
         const { boxKey } = await boxOf(principalKey)
         return { droppedAsks: await dropEvents(boxKey, { through: entryOf(boxKey).head }) }
-      })
-    },
-
-    /**
-     * Reinstall succession's event move (K1d-1, R-HOST-09 step 5; task C-SUCCEED); see `moveEvents`.
-     */
-    transfer(from, to) {
-      assertTransfer(from, to)
-      return serial(async () => Object.freeze({ moved: (await moveEvents(from, to)).length }))
-    },
-
-    /**
-     * Not K1 (as `expireHolds`; C-SUCCEED): `transfer` staged for a succession that may still fail
-     * (routing `succeedPrincipal`). In one serial step it sets a **barrier** in `to`'s box at its
-     * next sequence, then moves `from`'s pending events in as `transfer` does. Until `confirm` or
-     * `undo`, `poll` stops at the barrier and `ack` treats what lies past it as unknown, so `to`
-     * can neither see nor ack a moved event, nor anything committed to it meanwhile.
-     * - `commit(draft)`: an event committed into `to`'s box past the barrier (the succession's
-     *   re-issued offers); `undo` removes it again, so it is never seen if the succession fails.
-     * - `confirm()`: lifts the barrier (synchronous, cannot fail) and sends `to` its hint.
-     * - `undo(sourceSessions)`: removes the staged commits, moves the transferred events that are
-     *   still pending back to `from`, and moves back every other event committed to `to` past the
-     *   barrier whose `sourceSessionId` is one of `sourceSessions` (routed to `to` because of the
-     *   succession's own state); then lifts the barrier. Every `to`'s own earlier event stays.
-     * The barrier is in memory: a crash while staged leaves each event in one box and visible, and
-     * the instance's next `retire` moves the rest (K1d "a repeat moves the rest").
-     * @returns `{movedIds, commit, confirm, undo}`
-     * @throws TypeError (synchronously) as `transfer`; (rejects) TypeError when `to` is staged already
-     */
-    stage(from, to) {
-      assertTransfer(from, to)
-      return serial(async () => {
-        const { boxKey: toKey } = await boxOf(to)
-        const target = entryOf(toKey)
-        if (target.barrier !== undefined) throw new TypeError(MISUSE.staged)
-        const barrier = target.head + 1
-        target.barrier = barrier
-        let movedIds
-        try {
-          movedIds = Object.freeze(await moveEvents(from, to))
-        } catch (error) {
-          target.barrier = undefined
-          throw error
-        }
-        const added = new Set()
-        const lift = () => { target.barrier = undefined }
-        return Object.freeze({
-          movedIds,
-          commit(producerDraft) {
-            const draft = snapshotOf(producerDraft)
-            assertDraft(draft)
-            return serial(async () => {
-              const eventId = await append(to, toKey, draft)
-              added.add(eventId)
-              return eventId
-            })
-          },
-          confirm() {
-            lift()
-            if (visibleNow(toKey)) hint(to)
-          },
-          undo: (sourceSessions) => serial(async () => {
-            try {
-              // The head is written before any delete, as `prune` does: the deleted event is its evidence.
-              await persistHead(toKey)
-              for (const eventId of added) await removeEvent(toKey, eventId)
-              const routedHere = recordsIn(target.pending)
-                .filter((record) => record.event.sequence >= barrier && sourceSessions.includes(record.event.sourceSessionId))
-              await moveEvents(to, from, new Set([...movedIds, ...routedHere.map((record) => record.event.eventId)]))
-            } finally {
-              lift()
-            }
-          }),
-        })
       })
     },
 

@@ -13,28 +13,24 @@
  * `legacy: 'reject'` (2026-07-28 only) it is the identity for an object `structuredContent`, which
  * every K1 envelope is. A legacy-era mode would have to call it again.
  *
- * `tools/list`: K1's core tools in TOOLS order, then the contributed tools (`contributions.list()`,
- * C-EXT; core tools first, R-EXT-12). A pair-only caller gets `pair` only (PAIR_ONLY, R-OA-04).
+ * `tools/list`: K1's tools in TOOLS order. A pair-only caller gets `pair` only (PAIR_ONLY, R-OA-04).
  *
  * `tools/call`, one refusal at the first failing step, each a K1 envelope:
- * 1. a name the caller's list does not hold (a removed watch tool, a quarantined contributed
- *    tool, any tool but `pair` for a pair-only caller) → JSON-RPC -32602, a protocol fault;
- * 2. a contributed name → C-EXT's own pipeline (`contributions.call`), unchanged; a throw from it
- *    (C-EXT is built never to) is `operation-failed`, so no thrown message reaches the client;
- * 3. the arguments against K1's closed `inputSchema` → `invalid-arguments` (an undeclared
+ * 1. a name the caller's list does not hold (a removed watch tool, any tool but `pair` for a pair-only caller) → JSON-RPC -32602, a protocol fault;
+ * 2. the arguments against K1's closed `inputSchema` → `invalid-arguments` (an undeclared
  *    `notifyWhenFinished` included, R-WATCH-03), its `message` naming every missing or invalid
  *    field and what it expects (schema-value/refusal.js, the user's 2026-11-30 request);
- * 4. the payload rules (payload-rules.js: contract 1.2 §8's lengths, counts, bytes and required
+ * 3. the payload rules (payload-rules.js: contract 1.2 §8's lengths, counts, bytes and required
  *    reasons) → their K1 code, an `invalid-arguments` one naming its field the same way;
  *    session_start's missing or empty `folder` adds the folder advice to either;
- * 5. the tool's body (handlers.js). A `{ok: false, code}` is that refusal; a code outside K1's
+ * 4. the tool's body (handlers.js). A `{ok: false, code}` is that refusal; a code outside K1's
  *    REFUSAL is a wiring fault, logged by that code and answered `operation-failed`. A throw is a
  *    refusal only for a domain `RefusalError` whose code is in K1's REFUSAL (an `ArgumentRefusal`,
  *    session_start's preset, keeps its words naming the field); anything else
  *    (`PairStore.pair`'s `TypeError` for an invalid id, W3 brief F6, included) is
  *    `operation-failed`, logged by its error code or class only, never its message, so no id,
  *    argument or token reaches the client or the log;
- * 6. the envelope's `structuredContent` (success or refusal with its extras) is checked against
+ * 5. the envelope's `structuredContent` (success or refusal with its extras) is checked against
  *    the tool's `outputSchema`; a mismatch is `operation-failed`, so an answer that breaks K1 never
  *    reaches a client.
  * Nothing here starts a timer (R-CON-05).
@@ -77,18 +73,16 @@ const refusalCode = (error) => (error instanceof RefusalError && REFUSAL_CODES.h
 /**
  * @param {object} deps
  * @param {Readonly<Record<string, Function>>} deps.handlers handlers.js
- * @param {{list(): readonly object[], call(name: string, args: unknown, context: object): Promise<object | undefined>}} [deps.contributions] C-EXT
- * @param {Pick<import('../../../mcp-schema/index.js').PairStore, 'byPrincipal'>} deps.pairs
  * @param {() => number} deps.now
  * @param {{warn(...args: unknown[]): void}} deps.logger
  */
-export function createDispatch({ handlers, contributions, pairs, now, logger }) {
+export function createDispatch({ handlers, now, logger }) {
   const failed = (line, diagnostic) => {
     logger.warn(LOG.format, line, diagnostic)
     return refusalResult(REFUSAL.operationFailed)
   }
 
-  /** Step 5's refusal and step 6's check: the envelope of a body's `{ok, …}` answer. */
+  /** Step 4's refusal and step 5's check: the envelope of a body's `{ok, …}` answer. */
   function envelope(core, answer) {
     let result
     if (answer?.ok === true) result = okResult(answer)
@@ -98,7 +92,7 @@ export function createDispatch({ handlers, contributions, pairs, now, logger }) 
     return checked.ok ? result : failed(LOG.outputInvalid, checked.path)
   }
 
-  /** Steps 3–6 for one core tool. */
+  /** Steps 2–5 for one core tool. */
   async function callCore(core, args, caller) {
     const { name, inputSchema } = core.definition
     try {
@@ -113,30 +107,15 @@ export function createDispatch({ handlers, contributions, pairs, now, logger }) 
     }
   }
 
-  /** Step 2: C-EXT's pipeline, with the caller as a contributor sees it (R-EXT-10); undefined = unknown. */
-  async function callContributed(name, args, caller, signal) {
-    if (contributions === undefined) return undefined
-    const principal = { key: caller.principalKey, name: pairs.byPrincipal(caller.principalKey)?.name ?? null }
-    try {
-      return await contributions.call(name, args, { principal, signal })
-    } catch (error) {
-      return failed(LOG.contributedFailed, diagnosticOf(error))
-    }
-  }
-
   /** Registers both handlers on `server` (an McpServer) for `caller`. */
   return function populate(server, caller) {
     server.server.setRequestHandler(TOOLS_METHOD.list, () => ({
-      tools: fullPower(caller) ? [...TOOLS, ...(contributions?.list() ?? [])] : PAIR_ONLY_TOOLS,
+      tools: fullPower(caller) ? TOOLS : PAIR_ONLY_TOOLS,
     }))
-    server.server.setRequestHandler(TOOLS_METHOD.call, async (request, ctx) => {
+    server.server.setRequestHandler(TOOLS_METHOD.call, async (request) => {
       const { name, arguments: args = {} } = request.params
       const core = CORE.get(name)
       if (core !== undefined && (fullPower(caller) || PAIR_ONLY.tools.includes(name))) return callCore(core, args, caller)
-      if (core === undefined && fullPower(caller)) {
-        const result = await callContributed(name, args, caller, ctx?.mcpReq?.signal)
-        if (result !== undefined) return result
-      }
       throw unknownTool()
     })
   }

@@ -124,10 +124,10 @@ export const BEARER_MISSING = 'missing'
 
 /** Programming-error messages (contract misuse, never shown to a client). */
 export const MISUSE = Object.freeze({
-  refreshRecord: 'fishball oauth store: refresh record does not match its shape',
-  grantType: 'fishball token endpoint: this grant_type cannot be registered (built in, already registered or not supported)',
-  handler: 'fishball token endpoint: a grant handler needs a grantType and a handle function',
-  grantResult: 'fishball token endpoint: a grant handler returned something that is not a GrantResult',
+  refreshRecord: 'dsh-connector oauth store: refresh record does not match its shape',
+  grantType: 'dsh-connector token endpoint: this grant_type cannot be registered (built in, already registered or not supported)',
+  handler: 'dsh-connector token endpoint: a grant handler needs a grantType and a handle function',
+  grantResult: 'dsh-connector token endpoint: a grant handler returned something that is not a GrantResult',
 })
 
 /**

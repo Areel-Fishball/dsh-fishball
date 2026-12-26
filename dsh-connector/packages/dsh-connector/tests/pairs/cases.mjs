@@ -618,7 +618,7 @@ function stateTransitions(sdk) {
     assert.equal(assertPairedGenerated(results.find((r) => r.ok), bound.id), bound.name)
   })
 
-  // NAME-ST-01 rows 1–7 (rows 8–9 are C-SUCCEED's).
+  // NAME-ST-01 rows 1–7.
   const nameSt = (n, title, fn) => row(sdk, CASE.nameSt01, n, title, fn)
   nameSt('1', '(unpaired) → pair without a usable name → Named(generated) (2026-11-21), not shown as ID: <id>', async (w) => {
     await holders(w, [NAME.ops])

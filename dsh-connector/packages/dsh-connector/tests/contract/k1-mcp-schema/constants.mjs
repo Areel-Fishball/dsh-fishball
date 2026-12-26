@@ -19,8 +19,6 @@ export const SCHEMA_MODULE = Object.freeze({
   /** Code files only (sources and declarations), where the W2 interfaces are typed. */
   codeFile: /\.(?:c|m)?(?:js|ts)$/,
 })
-/** K2's frozen module: K1 shares its protocol version and the contributed-event prefix (Fishball, 2026-11-12). */
-export const TOOLS_SPECIFIER = 'dsh-agent-connector/tools'
 /** The connector manifest that carries the pinned SDK versions (K1 row: a change of a pin is a K1 amendment). */
 export const CONNECTOR_MANIFEST = path.join('packages', 'dsh-connector', 'package.json')
 
@@ -46,7 +44,7 @@ export const WELL_KNOWN = Object.freeze({ resource: '/.well-known/oauth-protecte
 export const APPROVAL_PATHS = Object.freeze({ authorize: '/authorize', decision: '/authorize/decision' })
 /** R-EVS-01: the one event resource. */
 export const EVENTS_URI = 'dsh-agent://events'
-/** R-CON-01 / Q12: the only protocol revision served (K2 froze the same value as TOOLS_API.protocolVersion). */
+/** R-CON-01 / Q12: the only protocol revision served. */
 export const PROTOCOL_VERSION = '2026-07-28'
 /** R-OA-04: the two scope values; R-OA-09: the extension `server/discover` advertises. */
 const SCOPE_FULL = 'agent'
@@ -99,7 +97,9 @@ export const TOOL_CODES = Object.freeze([
   'already-paired', 'id-taken', 'name-taken', 'name-invalid',
 ])
 
-/** R-EVS-02: the fixed event `type` vocabulary (contributed types use K2's prefix). */
+/** The type an event of another plugin had before 1.5.0: no type a new event may have. */
+export const OLD_EVENT_TYPE = Object.freeze({ prefix: 'contributed:', sample: 'contributed:fbtest.ping' })
+/** R-EVS-02: the fixed event `type` vocabulary. */
 export const EVENT_TYPES = Object.freeze([
   'permission', 'question', 'plan-review', 'settlement', 'retirement', 'turn-finished', 'state',
   'message', 'ask', 'handover', 'takeback', 'notice',
@@ -109,16 +109,18 @@ export const EVENT_TYPES = Object.freeze([
  * R-CON-02 with the names of design §3.2 (PLAT-EP-02, K: names D§3.2), in tools/list order. The
  * DISCOVERY-TOOLS decision adds workspaces_list and models_list right after sessions_list (22 tools);
  * SESSION-PRESETS (the user, 2026-11-30) adds presets_list right after models_list (23 tools); the
- * single sidebar URL (PLAN.md "Removed", 2026-12-07) withdraws the settings redesign's set_page_url (24 tools);
- * DSH-WORKSPACE-CREATE (K1 amendment, owner spec 2026-12-10) adds workspace_create right after workspaces_list (25 tools).
+ * single sidebar URL (PLAN.md "Removed", 2026-12-07) withdraws the settings redesign's set_page_url;
+ * DSH-WORKSPACE-CREATE (K1 amendment, owner spec 2026-12-10) adds workspace_create right after workspaces_list; with
+ * set_access_url withdrawn too there are 24.
  */
 export const CORE_TOOLS = Object.freeze([
   'sessions_list', 'workspaces_list', 'workspace_create', 'models_list', 'presets_list', 'session_start', 'session_message', 'session_redirect', 'session_stop', 'session_read', 'session_release',
   'approvals_list', 'approval_answer', 'question_answer', 'prompts_list', 'prompt_answer', 'grants_list', 'grant_revoke',
-  'attachment_put', 'attachment_read', 'inbox_poll', 'inbox_ack', 'pair', 'set_name', 'set_access_url',
+  'attachment_put', 'attachment_read', 'inbox_poll', 'inbox_ack', 'pair', 'set_name',
 ])
-/** The single sidebar URL's withdrawn tool (PLAN.md "Removed"): its TOOL key and name are gone. */
+/** The withdrawn URL tools: their TOOL keys and names are gone. */
 export const REMOVED_PAGE_URL = Object.freeze({ key: 'setPageUrl', name: 'set_page_url' })
+export const REMOVED_ACCESS_URL = Object.freeze({ key: 'setAccessUrl', name: 'set_access_url' })
 /** R-WATCH-03 (WATCH-UC-03) and R-EXT-13 (PLAT-EP-02 row 4): never core tools. */
 export const ABSENT_TOOLS = Object.freeze(['session_watch', 'session_unwatch', 'watches_list', 'attention_signal'])
 export const ABSENT_TOOL_WORDS = /watch|attention/
@@ -237,7 +239,7 @@ export const FIELDS = Object.freeze({
 
 /**
  * Where a frozen value is found by meaning: the dotted path of an exported leaf must satisfy the
- * predicate. The export names are K1's choice; the cases fix only the values (as in K2).
+ * predicate. The export names are K1's choice; the cases fix only the values.
  */
 const has = (...patterns) => (p) => patterns.every((re) => re.test(p))
 const lifetime = /lifetime|expir|ttl|valid/i
@@ -310,8 +312,6 @@ export const RECORDED = Object.freeze([
   ['NAME-EP-01', '11–12', 'name characters are code points; a non-string name is name-invalid or invalid-arguments'],
   ['NAME-BVA-01', 'K', 'name length counts Unicode code points after NFC'],
   ['PLAT-UC-01', 'E5', 'an Mcp-Session-Id header is ignored and creates no session'],
-  ['PLAT-BVA-01', 'K', 'a board day is 86400 s and 30 d is the inclusive edge (or left to FEAT-PEERS)'],
-  ['PLAT-DT-02', 'K', 'plugin-set-incomplete, and rule 4 reports nothing missing (or left to F-STATUS)'],
 ])
 
 /**

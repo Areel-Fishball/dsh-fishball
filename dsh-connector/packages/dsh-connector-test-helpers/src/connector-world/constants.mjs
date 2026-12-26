@@ -5,7 +5,6 @@
  *
  * Product values come only from:
  * - K1 `dsh-agent-connector/mcp-schema` (paths, scopes, tools, the read roles, limits, codes);
- * - K2 `dsh-agent-connector/tools` (emit refusals);
  * - K3 `host-services/*.d.ts` (service names and refusal codes, restated below as the declarations
  *   spell them);
  * - the surface the dev session relayed (2026-11-16): the settings routes, the UI routes, the row id,
@@ -15,24 +14,17 @@
 import os from 'node:os'
 import path from 'node:path'
 import * as K1 from 'dsh-agent-connector/mcp-schema'
-import * as K2 from 'dsh-agent-connector/tools'
 import { TEST_HOMES } from '../homes.mjs'
 import { packageDir } from '../repo.mjs'
 
-export { K1, K2 }
+export { K1 }
 
 const CONNECTOR_DIR = packageDir('dsh-connector')
-const UI_DIR = packageDir('dsh-connector', 'ui')
 
-/** The packages a wire profile links (by folder; the instance is never linked, so no child starts). */
+/** The packages a wire profile links, by folder. */
 export const PACKAGES = Object.freeze({
   /** npm name dsh-agent-connector (the user, 2026-11-17); the folder and the row id stay dsh-connector. */
   connector: Object.freeze({ name: 'dsh-agent-connector', dir: CONNECTOR_DIR }),
-  ui: Object.freeze({ name: 'dsh-connector-ui', dir: UI_DIR }),
-  /** The DSH side's library, a plain dependency (never a bundle). */
-  libraries: Object.freeze([
-    Object.freeze({ name: 'dsh-connector-shared', dir: packageDir('dsh-connector-shared') }),
-  ]),
 })
 
 /** Static files a case reads (PLAT-EP-03 row 1, R1, R16). */
@@ -42,13 +34,10 @@ export const FILES = Object.freeze({
   settingsPageConstants: path.join(CONNECTOR_DIR, 'src', 'settings-page', 'constants.js'),
   uiConstants: path.join(CONNECTOR_DIR, 'src', 'ui', 'constants.js'),
   revocation: path.join(CONNECTOR_DIR, 'src', 'revocation', 'index.js'),
-  uiManifest: path.join(UI_DIR, 'package.json'),
-  uiClientDir: path.join(UI_DIR, 'src', 'client'),
-  uiHostDir: path.join(UI_DIR, 'src', 'host'),
 })
 
 /**
- * The relayed surface (dev session, 2026-11-16, through Fishball; see the file header). The paths
+ * The relayed surface (dev session, 2026-11-16; see the file header). The paths
  * are restated here, so a renamed route fails a row.
  */
 export const SURFACE = Object.freeze({
@@ -112,36 +101,32 @@ export const SURFACE = Object.freeze({
    * GET state (relayed 2026-11-17, C-WIRE-2: no `designated`, the user's q5): `{ok, entries, approval: {status, port, defaultPort}}`.
    */
   stateKeys: Object.freeze(['approval', 'entries', 'ok']),
-  stateEntryKeys: Object.freeze(['connected', 'enabled', 'id', 'key', 'label', 'lastSeenAt', 'name', 'paired', 'quickAccessOverride']),
+  stateEntryKeys: Object.freeze(['connected', 'enabled', 'id', 'key', 'label', 'lastSeenAt', 'name', 'paired']),
   approvalKeys: Object.freeze(['defaultPort', 'port', 'status']),
   /** design §1.0c host-only services. */
   service: Object.freeze({
     handover: 'dshConnectorHandover',
-    tools: 'dshConnectorTools',
     tokens: 'dshConnectorTokens',
-    ui: 'dshConnectorUi',
     /** The V2 services C-WIRE-2 removed (named only to assert they are gone). */
     v2: 'dshConnector',
     v2SessionState: 'fishballSessionState',
   }),
-  /** The plugin extension services the owner removed on 2026-12-22 (named only to assert they are gone; `service` is what DSH provides). */
-  removedExtensions: Object.freeze(['dshConnectorSessions', 'dshConnectorToolOverrides']),
-  apiVersion: 1,
+  /** The plugin extension services the connector no longer provides (named only to assert they are gone; `service` is what DSH provides). */
+  removedExtensions: Object.freeze(['dshConnectorSessions', 'dshConnectorToolOverrides', 'dshConnectorTools', 'dshConnectorUi']),
+  /** Each provided service's own version. */
+  apiVersion: Object.freeze({ dshConnectorHandover: 1, dshConnectorTokens: 2 }),
   /** K3 handover.d.ts / tokens.d.ts codes and states (types-only declarations, restated). */
   k3: Object.freeze({
     unknownSession: 'unknown-session',
-    hostedLabel: 'Fishball (hosted)',
+    /** tokens.d.ts: `state` answers one of these; `open` answers these fields (and `agentId` once paired) or a refusal. */
     entryState: Object.freeze({ enabled: 'enabled', disabled: 'disabled', deleted: 'deleted' }),
-    hostedFields: Object.freeze(['entryKey', 'label', 'value']),
+    openedFields: Object.freeze(['entryKey', 'ok', 'value']),
+    openRefusal: Object.freeze({ disabled: 'entry-disabled', deleted: 'entry-deleted', notOwned: 'not-owned', failed: 'operation-failed' }),
   }),
   approvalStatusOk: 'ok',
   /** Q4 (dev 2026-11-16): the revocation note reaches the session's next turn as a user/message of this source kind. */
   noteSourceKind: 'dsh-connector-note',
   noteExport: 'REVOCATION_NOTE',
-  /** embed-UI's availability route (U-SHELL); R16: no `legacy` field once the V3 connector is loaded. */
-  uiServicesRoute: '/api/dsh-connector-ui/services',
-  legacyField: 'legacy',
-  connectorMissing: 'connector-missing',
 })
 
 /** HTTP's own words (RFC 9110/9111) and DSH's browser fence markers. */
@@ -181,16 +166,11 @@ export const DSH = Object.freeze({
 export const ENV = Object.freeze({
   /**
    * JSON: extra packages to link at the first boot ([{name, dir, bundle?}]), as bundles unless
-   * `bundle: false`: a member a linked host bundles (the connector's adapter) is linked beside it as
-   * a plain dependency, so its folder resolves DSH's packages while only the host's patch inserts its rows.
+   * `bundle: false` (then a plain dependency).
    */
   link: 'FBWIRE_LINK',
   /** JSON: the connector row's base config for this boot (written into the home patch). */
   rowConfig: 'FBWIRE_ROW_CONFIG',
-  /** JSON: fixture contributor bundles ([{name, dir}]) linked at first boot. */
-  contributors: 'FBWIRE_CONTRIBUTORS',
-  /** `on`: the connector is not installed (R16: embed-UI with no local connector). */
-  noConnector: 'FBWIRE_NO_CONNECTOR',
   /** The base profile without dsh-web-app: no HTTP listener is expected. */
   noWebApp: 'FBWIRE_NO_WEB_APP',
   /** A module path: an extension of this worker (extra overlay rows and ops; worker.mjs). */
@@ -215,10 +195,12 @@ export const FIXTURE = Object.freeze({
   /** A v1 override id (`<namespace>:<tool>`) an alpha profile may have saved in disabledOverrides (ARCH §6.2). */
   v1OverrideId: 'dsh-connector-watchdog:session_start',
   unknownSession: 'session-fbtest-wire-no-such-session',
-  instanceId: 'fbtest-wire-instance',
+  /** Another plugin of this DSH, as it names itself to dshConnectorTokens, and the label it gives its entry. */
+  ownerId: 'fbtest-wire-plugin',
+  ownedLabel: 'fbtest plugin',
   remoteRedirect: 'https://remote.example/cb',
   remoteClientId: 'https://remote.example/cimd.json',
-  remoteClientName: 'Remote Fishball',
+  remoteClientName: 'Remote agent',
   folder: 'wire-work',
   title: 'fbtest wire title',
   reason: 'fbtest wire reason',
@@ -232,9 +214,6 @@ export const FIXTURE = Object.freeze({
   burst: 10,
   message: 'fbtest wire message from the principal',
   userText: 'fbtest wire user turn',
-  contributorName: 'fbtest-wire-contrib',
-  contributorEvent: 'pinged',
-  uiNotify: 'notify', // R-EXT-13: local tool contributed by the linked UI package.
   unknownTool: 'fbtest_unlisted_tool',
   /** A tunnel name for DSH's --trusted-host (R6: a request through another origin port). */
   tunnelHost: 'wire-tunnel.example',

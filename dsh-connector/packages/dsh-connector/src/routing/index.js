@@ -7,8 +7,7 @@
  *
  * `openRouting(ctx, {defineDomain, domainTable}, ports)` → `Routing`. Every port is injected, so the
  * module depends on the frozen K1/K3 interfaces, plus the C-MAILBOX extension `stage` named below:
- * - `mailbox`: K1 `Mailbox` plus C-MAILBOX's `stage` (C-SUCCEED's staged transfer) and
- *   `onAcked(listener(principalKey, receipts)) → dispose`, fired after
+ * - `mailbox`: K1 `Mailbox` plus `onAcked(listener(principalKey, receipts)) → dispose`, fired after
  *   each successful `inbox_ack` with its receipts (the signal that marks offers acked).
  *   **C-WIRE and C-TOOLS must route every `inbox_ack` through this port.**
  * - `pairs` K1 `PairStore`; `tokens` K1 `TokenRegistry` (read only: `get`; routing does not
@@ -30,11 +29,11 @@
  * Every ledger change (offer commits, `settle`, `withdraw`) and every management change share the
  * managed chain (`managed.withState`), so none of them lands halfway through another (K1c-2).
  */
-import { DECISION_KIND_OF, EVENT_TYPE, OFFER_TYPES, REFUSAL, RETIREMENT_REASON, SETTLED_BY, formatOfferId, parseOfferId } from '../../mcp-schema/index.js'
+import { DECISION_KIND_OF, EVENT_TYPE, OFFER_TYPES, REFUSAL, RETIREMENT_REASON, SETTLED_BY, parseOfferId } from '../../mcp-schema/index.js'
 import { diagnosticOf } from '../errors.js'
 import { createHandover } from '../handover/index.js'
 import { isNonEmptyString } from '../mailbox/draft.js'
-import { LOG, MISUSE, OFFER_REVISION } from './constants.js'
+import { LOG, MISUSE } from './constants.js'
 import { createManagedState } from './managed.js'
 import { createOfferLedger } from './offers.js'
 import { createRouter } from './router.js'
@@ -66,7 +65,7 @@ function detachedPayload(payload) {
 
 /**
  * @returns {Promise<Routing>} see the module comment; members `router`, `managed`, `handover`,
- *   `provide`, `messageAgent`, `offer`, `settle`, `withdraw`, `liveOffers`, `succeedPrincipal`,
+ *   `provide`, `messageAgent`, `offer`, `settle`, `withdraw`, `liveOffers`,
  *   `endPrincipal`, `close`.
  */
 export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, presence, settings, sessions, logger }) {
@@ -100,16 +99,6 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
    * three ways, so no way is left out; a throwing listener is logged.
    */
   const left = listenerSet(logger, LOG.format, LOG.listenerFailed)
-  /**
-   * Succession participants `(from, to) => Promise<{undo}>`: awaited inside the succession step as
-   * it moves `from`'s sessions to `to`, before the managed table changes (C-WIRE-2: the domain's
-   * grants follow their sessions; X-SEC X-08). Awaited, not fired (review F05): a participant's move
-   * is part of the all-or-nothing step. `undo()` gives back exactly what it moved (not everything
-   * `to` holds: `to` may have grants of its own), and runs in reverse order when a later step
-   * fails. A participant that rejects must undo its own partial move (at least queue that undo
-   * ahead of anything that could read it); routing undoes only the participants that resolved.
-   */
-  const succeeding = new Set()
   /** Whether the live request `offerId` names is held by `principalKey` (any holder when it is undefined). */
   const heldBy = (offerId, principalKey) => {
     const holder = ledger.holderOf(offerId)
@@ -200,34 +189,15 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
     const draft = answerable(type, sessionId, descriptor)
     return managed.withState(async () => {
       // Checked on the chain, so two concurrent offers with one id cannot both pass it. The ledger
-      // is keyed by request (offers.js), so any revision of a live request counts: a request is
-      // offered once, and only a succession commits its next revision.
+      // is keyed by request (offers.js): a request is offered once.
       if (ledger.has(descriptor.offerId)) throw new TypeError(MISUSE.offer)
       const { route, committed } = await produce({ type, sessionId }, draft)
       if (route.recipient !== null && committed.ok) {
-        // A detached copy of the committed draft: a succession re-issues the offer from it.
+        // A detached copy of the committed draft, which `liveOffers` shows.
         ledger.record(descriptor.offerId, { type, sessionId, principalKey: route.recipient, eventId: committed.eventId, draft: structuredClone(draft) })
       }
       return { route, committed }
     })
-  }
-
-  /**
-   * What a succession commits to the successor for one live offer it now holds (steps 3, 5): its
-   * revision n+1 (R-HOST-09, Q-S3-1), whose old event is retired `reissued` later.
-   * @returns `{requestId, type, offerId, draft, oldEventId}` (not frozen: the staged commit adds
-   *   its `eventId`)
-   */
-  function successorDraft(requestId) {
-    const record = ledger.current(requestId)
-    const revision = record.draft.offer.revision + OFFER_REVISION.step
-    const offerId = formatOfferId(requestId, revision)
-    if (offerId === undefined) throw new RangeError(MISUSE.revision)
-    const draft = checkedFields(record.type, {
-      ...record.draft, correlationId: offerId,
-      offer: { ...record.draft.offer, offerId, revision }, payload: { ...record.draft.payload, offerId },
-    })
-    return { requestId, type: record.type, offerId, draft, oldEventId: record.eventId }
   }
 
   const handover = createHandover({
@@ -253,16 +223,9 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
     },
     /** `onLeft(fn(offers))` → dispose: see `leave` above; `offers` is `[{offerId, sessionId, type}]`. */
     onLeft: left.add,
-    /** `onSucceeded(fn(from, to) → Promise<{undo}>)` → dispose: see `succeeding` above (R-HOST-09). */
-    onSucceeded(participant) {
-      succeeding.add(participant)
-      return () => { succeeding.delete(participant) }
-    },
-
     /**
-     * Runs `step` on the managed chain, after every change and succession queued so far, so it
-     * never sees a succession halfway (review F05: the domain's end-of-management grant sweep reads
-     * the managed state here). The same rule as `withState`: `step` must not await a managed-chain call.
+     * Runs `step` on the managed chain, after every change queued so far (the domain's end-of-management grant
+     * sweep reads the managed state here). The same rule as `withState`: `step` must not await a managed-chain call.
      */
     afterChanges: (step) => managed.withState(step),
     handover: handover.service,
@@ -317,7 +280,7 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
      * still hands it to the user. No other ledger change can land meanwhile (the managed chain).
      * @param settlement - the K1 settlement payload `{approvalId, outcome, by, answers?}`
      * @param options.principalKey - for a principal's answer: the offer must still be held by this
-     *   principal (review F02: a succession or Take back since the answer was checked moved it)
+     *   principal (review F02: a Take back since the answer was checked moved it)
      * @returns whether the offer was live (and held by `principalKey` when given)
      * @throws (rejects) TypeError for a settlement that cannot be copied or is not a valid K1
      *   settlement; the mailbox's storage error (the offer stays live)
@@ -327,7 +290,6 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
       return managed.withState(async () => {
         if (!heldBy(offerId, principalKey)) return false
         const holder = ledger.holderOf(offerId)
-        // The current revision's id: after a succession the user's card may still name an older one (E1a).
         const draft = checkedFields(EVENT_TYPE.settlement, { sourceSessionId: holder.sessionId, correlationId: holder.offerId, payload })
         // WAKE-REDUCE (the user, 2026-11-21): the principal's own answer is told by its tool result
         // (approval_answer / question_answer), so no settlement event repeats it to that principal.
@@ -342,8 +304,8 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
     /**
      * A `notice` about one live offer of `sessionId` to its holder (R-EVS-02; K1 NOTICE.codes), e.g.
      * a managed session's question whose call ended while the question stays open (domain/questions.js).
-     * On the managed chain, as `settle` is, so a succession never sends it to the old holder; its
-     * correlation id is the offer's current revision (after a succession `r<n+1>`).
+     * On the managed chain, as `settle` is, so it never reaches an earlier holder; its
+     * correlation id is the offer's id.
      * @param offerId - any revision of the offer the notice is about
      * @returns whether the holder's mailbox stored it (`false`: the offer is no longer live, or the
      *   mailbox refused it, e.g. `queue-full`)
@@ -362,7 +324,7 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
 
     /**
      * Whether the live request `offerId` names is held by `principalKey` now (read synchronously,
-     * so a caller that decides in the same step cannot be overtaken by a succession; review F02).
+     * so a caller that decides in the same step cannot be overtaken by a change of manager; review F02).
      */
     holds: (offerId, principalKey) => principalKey !== undefined && heldBy(offerId, principalKey),
 
@@ -376,77 +338,9 @@ export async function openRouting(ctx, storageDomain, { mailbox, pairs, tokens, 
 
     /**
      * C-TOOLS' `interactions.liveOffers(rootSessionId)` (mcp/tools/index.js): the session's live
-     * offers, `{principalKey, descriptor}` each, with the current `offerId` (after a succession
-     * `r<n+1>`, so an agent's answer to the old id is `expired`). C-WIRE binds the port to this.
+     * offers, `{principalKey, descriptor}` each, with the current `offerId`. C-WIRE binds the port to this.
      */
     liveOffers: (sessionId) => ledger.liveOffers(sessionId),
-
-    /**
-     * C-SUCCEED (R-HOST-09, R-NAME-07, R-WATCH-04): `to` succeeds `from`, as one step on the managed
-     * chain, so no reader of managed state sees a gap between the pair step and the move (the
-     * reason at handover/index.js `managed()`). The storage domains give no cross-domain
-     * transaction, so "all or nothing" is compensation: every step up to the commit point can be
-     * undone, and nothing it does is visible to `to` until then.
-     *   1. every session `from` manages is managed by `to` (no session is ever unmanaged);
-     *   2. K1d `Mailbox.transfer(from → to)`, staged (C-MAILBOX `stage`): `from`'s pending events
-     *      move to `to` with their `eventId`s, behind a barrier that `to` cannot poll or ack past;
-     *   3. every live offer of `from` is held by `to`, and is committed again behind the barrier as
-     *      `<requestId>.r<n+1>` (`successorDraft`);
-     *   4. `commit()`, the caller's steps (C-SUCCEED: `PairStore.succeed`,
-     *      the commit point for the name). It resolves `{ok: true}` or a refusal, or rejects.
-     * A refusal or a rejection in 1–4 undoes the earlier steps in reverse order (`commit` undoes its
-     * own): the staged commits go, the moved events and every event routed to `to` for the moved
-     * sessions meanwhile go back to `from`, the offers and sessions are `from`'s again. It is
-     * returned (refusal) or rethrown (rejection). Past the commit point:
-     *   5. the barrier lifts (`to` gets its hint), the ledger names each offer's r<n+1>, and each
-     *      old event is retired `reissued` in `to`'s box. A retire that fails is logged: the request
-     *      is current under r<n+1> (an answer to r<n> is `expired`), and its old event stays
-     *      pending in `to`'s box, where an answer to it is refused the same way.
-     * `commit` runs inside this managed-chain step, so it must never await a managed-chain call
-     * (`withState`'s rule); a settings save it makes must not either.
-     * @returns `{ok: true, sessions}` (the moved session ids) or `commit`'s refusal
-     * @throws TypeError (synchronously) for a bad key, the same key twice, or no `commit` (a caller bug)
-     * @throws (rejects) the first failing step's error, after the undo (a failed undo is logged)
-     */
-    succeedPrincipal(from, to, commit) {
-      if (!isNonEmptyString(from) || !isNonEmptyString(to) || from === to) throw new TypeError(MISUSE.succession)
-      if (typeof commit !== 'function') throw new TypeError(MISUSE.succession)
-      return managed.withState(async () => {
-        const undos = []
-        const undoAll = async () => {
-          for (const undo of undos.reverse()) await Promise.resolve().then(undo).catch(warn(LOG.succeedUndoFailed))
-        }
-        let moved
-        let staged
-        let reissued
-        try {
-          for (const participant of [...succeeding]) undos.push((await participant(from, to)).undo)
-          moved = await managed.moveAllNow(from, to)
-          undos.push(moved.undo)
-          staged = await mailbox.stage(from, to)
-          undos.push(() => staged.undo(moved.sessions))
-          const holders = ledger.moveHolder(from, to)
-          undos.push(holders.undo)
-          reissued = holders.requests.map(successorDraft)
-          for (const offer of reissued) offer.eventId = await staged.commit({ type: offer.type, ...offer.draft })
-          const result = await commit()
-          if (result?.ok !== true) {
-            await undoAll()
-            return result
-          }
-        } catch (error) {
-          await undoAll()
-          throw error
-        }
-        staged.confirm()
-        for (const { requestId, offerId, eventId, draft, oldEventId } of reissued) {
-          ledger.reissued(requestId, { offerId, eventId, draft })
-          await mailbox.retire(to, oldEventId, RETIREMENT_REASON.reissued).catch(warn(LOG.reissueFailed))
-        }
-        changed()
-        return Object.freeze({ ok: true, sessions: moved.sessions })
-      })
-    },
 
     /**
      * C-REVOKE step 1 (R-ROUTE-06, R-TOK-05, R-WATCH-01): the revoked entry's principal stops

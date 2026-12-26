@@ -24,9 +24,9 @@ export function assertMarked(world, made, phone) {
 }
 
 export function registerPhoneTokenCases(sdk) {
-  caseTest(sdk, ID.ep, 'other creators', 'create(label) and createHosted() entries are not phone entries', async (t) => {
+  caseTest(sdk, ID.ep, 'other creators', 'create(label) and create(label, {hosted: true}) entries are not phone entries', async (t) => {
     const world = await worldFor(t, sdk)
     assertMarked(world, await world.registry.create(FIXTURE.labelA), false)
-    assertMarked(world, await world.registry.createHosted(), false)
+    assertMarked(world, await world.registry.create(FIXTURE.labelB, { hosted: true }), false)
   })
 }

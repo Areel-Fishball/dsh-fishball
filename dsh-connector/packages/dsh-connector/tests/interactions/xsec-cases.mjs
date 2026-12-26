@@ -137,31 +137,33 @@ export function registerXsecInteractionCases(sdk) {
     assert.deepEqual(await grantsOf(b, sid), [])
     assert.equal((await call(b.client, TOOL.grantRevoke, { grantId: granted.grantId, reason: FIXTURE.reason })).ok, false)
   })
-  // A succession through the real K3 dshConnectorTokens (createHosted twice for one instance, then retire):
-  // the successor manages the session and holds the grant; it still covers.
-  row(sdk, XSEC.id.x08, 'succession', 'Eo (hosted) grants in its session; retire(Eo, En) → En lists the grant and it still covers', async (t) => {
+  // Through the real dshConnectorTokens: another plugin loses its value and opens its entry again.
+  row(sdk, XSEC.id.x08, 'token renewed', 'another plugin\'s agent grants in its session; open without its value renews the entry → the agent, back with the new value, still manages the session, lists the grant, and it still covers', async (t) => {
     const w = await world(sdk, XSEC.scenario.grants)
-    const hosted = async () => {
-      const made = await w.service(SURFACE.service.tokens, 'createHosted', XSEC.instanceId)
-      assert.ok(made.value?.entryKey, 'createHosted: ' + JSON.stringify(made))
-      const id = fresh(FIXTURE.idBase)
-      const client = await connect(t, w, { id, value: made.value.value })
-      assert.equal((await okCall(client, TOOL.pair)).id, id)
-      const row = (await w.service(SURFACE.service.handover, 'principals')).value.find((x) => x.id === id)
-      return { client, id, entryKey: made.value.entryKey, principalKey: row.key, value: made.value.value }
+    const label = FIXTURE.label.p
+    const open = async (request) => {
+      const { value } = await w.service(SURFACE.service.tokens, 'open', XSEC.instanceId, { label, ...request })
+      assert.equal(value?.ok, true, 'open: ' + JSON.stringify(value))
+      return value
     }
-    const eo = await hosted()
-    const sid = await managed(w, eo)
+    const id = fresh(FIXTURE.idBase)
+    const agentWith = async ({ entryKey, value }) => {
+      const client = await connect(t, w, { id, value })
+      assert.equal((await okCall(client, TOOL.pair)).id, id)
+      const { key } = (await w.service(SURFACE.service.handover, 'principals')).value.find((x) => x.id === id)
+      return { client, id, entryKey, principalKey: key, value }
+    }
+    const first = await agentWith(await open({ create: true }))
+    const sid = await managed(w, first)
     const base = lowCommand('x08s')
-    const r = await asked(w, eo, sid, { tool: SHELL, text: base + ' a' })
-    const granted = await answer(eo, r, A.grant(prefixGrant(base)))
+    const r = await asked(w, first, sid, { tool: SHELL, text: base + ' a' })
+    const granted = await answer(first, r, A.grant(prefixGrant(base)))
     assert.equal(granted.ok, true, JSON.stringify(granted))
     await decided(w, base + ' a', sid)
-    const en = await hosted()
-    const retired = await w.service(SURFACE.service.tokens, 'retire', eo.entryKey, en.entryKey)
-    assert.deepEqual(retired.value, { ok: true }, JSON.stringify(retired))
-    assert.equal((await grantsOf(en, sid)).some((g) => g.grantId === granted.grantId), true, 'the grant did not move to the successor')
-    await assertCovered(w, en, sid, SHELL, base + ' b')
+    const again = await agentWith(await open({ entryKey: first.entryKey }))
+    assert.deepEqual([again.entryKey, again.principalKey, again.value === first.value], [first.entryKey, first.principalKey, false])
+    assert.equal((await grantsOf(again, sid)).some((g) => g.grantId === granted.grantId), true, 'the grant did not stay with the agent')
+    await assertCovered(w, again, sid, SHELL, base + ' b')
   })
 
   // ---------------------------------------------------------------- X-09 (BVA: the hostRef cap)

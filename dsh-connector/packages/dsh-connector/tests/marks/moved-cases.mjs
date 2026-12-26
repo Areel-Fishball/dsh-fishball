@@ -1,10 +1,7 @@
 /**
- * The marks part's black-box rows that lived in the U-DRAW suite before DESIGN.md §28 (2026-11-20):
- * Hand over / Take back in the session header and the row menu, "Managed by <agent>", the managed
- * row mark, their labels and lights, refusals, and a subagent header acting on its root (R-FIX-CUI
- * UI-01). Moved here unchanged in intent; their ids and spec rows are kept so the history reads on.
- * Since §28 the part is dsh-agent-connector's browser half, so the page here loads the connector's
- * client entry (world.mjs default) and the hooks are data-dsh-connector-* (R4).
+ * The marks part's flows and labels: Hand over / Take back in the session header and the row menu, "Managed by
+ * <agent>", the managed row mark, their labels and lights, refusals, and a subagent header acting on its root
+ * (R-FIX-CUI UI-01).
  *
  * Cases (technique → rows):
  * | Id | Technique | What |
@@ -20,16 +17,16 @@
  * | RFC-UI01 (5 rows) | DT, ST | a subagent header shows and acts on its root |
  * | HAND-UC-02 main 3 (from U-WIRE) | ST | Managed –Take back (real route)→ Unmanaged: mark gone, Hand over back |
  *
- * Level: integration, the U-DRAW world (packages/dsh-connector/ui/tests/draw/world.mjs).
+ * Level: integration (world.mjs).
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { caseName } from 'dsh-connector-test-helpers/cases'
 import {
   alerts, assertBold, assertLight, assertSingle, bodiesOf, confirmNote, findRole, handOverButtons, labelOf, labelText, manyButtons, menuItems,
-  mountHeader, mountOverlay, mountRowMark, mountRowMenu, one, online, openMenu, posted, routePathOf, world,
-} from '../../ui/tests/draw/cases.mjs'
-import { hostWorld, lightOf, openPage, press, row, sessionProps, subtreeOf, textIn, withAttr } from '../../ui/tests/draw/world.mjs'
+  hostWorld, lightOf, mountHeader, mountOverlay, mountRowMark, mountRowMenu, one, online, openMenu, openPage, posted, press, routePathOf, row, sessionProps,
+  subtreeOf, textIn, withAttr, world,
+} from './world.mjs'
 import { ATTR, BACKEND, EXPECT, FIXTURE, MARKUP_TAGS, SLOT, TEXT, WAIT } from './constants.mjs'
 
 const S1 = FIXTURE.sessions.s1

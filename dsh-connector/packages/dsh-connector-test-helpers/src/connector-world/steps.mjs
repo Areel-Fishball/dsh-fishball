@@ -108,7 +108,7 @@ export async function remount(w) {
   const after = await w.call(OP.row)
   assert.notEqual(after.fiber, before.fiber, 'the test must exercise a real remount, not a no-op toggle')
   const services = await w.call(OP.services, { names: V3_SERVICES })
-  for (const name of V3_SERVICES) assert.equal(services[name].apiVersion, SURFACE.apiVersion, name)
+  for (const name of V3_SERVICES) assert.equal(services[name].apiVersion, SURFACE.apiVersion[name], name)
 }
 
 export async function assertMetadata(w) {

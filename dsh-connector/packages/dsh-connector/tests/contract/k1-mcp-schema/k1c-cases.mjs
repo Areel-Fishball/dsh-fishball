@@ -19,10 +19,9 @@ import { REPO } from 'dsh-connector-test-helpers/legacy'
 import { caseTest, declarationText } from './cases.mjs'
 import { SCHEMA_MODULE } from './constants.mjs'
 import {
-  CODE_TYPE, DECLARED_EXPORT, DTS_PARTS, K1C_TYPES, K2_SHARED, MANAGED_RECORD, MANAGED_REFUSAL_NAME, MANAGED_REFUSAL_VALUES, MANAGED_STATE,
+  CODE_TYPE, DECLARED_EXPORT, DTS_PARTS, K1C_TYPES, MANAGED_RECORD, MANAGED_REFUSAL_NAME, MANAGED_REFUSAL_VALUES, MANAGED_STATE,
   NOTICE_SHAPE, README, REFUSAL_KEY_OF, RESULT_FIELDS, RESULTS,
 } from './k1c-constants.mjs'
-import { toolsModule } from './schema-module.mjs'
 
 const isObject = (v) => v !== null && typeof v === 'object'
 const sorted = (list) => [...list].sort()
@@ -95,13 +94,6 @@ export function registerK1cCases(sdk) {
       const refusals = exported(mod, 'REFUSAL')
       assert.equal(typeof refusals[refusalKey], 'string', `REFUSAL.${refusalKey} is not exported`)
       assert.equal(exported(mod, MANAGED_REFUSAL_NAME)[key], refusals[refusalKey])
-    })
-  }
-  for (const key of K2_SHARED.keys) {
-    caseTest(sdk, 'K1c-DT-02', key, `${MANAGED_REFUSAL_NAME}.${key} (${MANAGED_REFUSAL_VALUES[key]}) is in K2's ${K2_SHARED.exportName}`, async (mod) => {
-      const shared = (await toolsModule(sdk))[K2_SHARED.exportName]
-      assert.ok(Array.isArray(shared), `K2 exports no ${K2_SHARED.exportName}`)
-      assert.ok(shared.includes(exported(mod, MANAGED_REFUSAL_NAME)[key]), `${shared} lacks ${MANAGED_REFUSAL_VALUES[key]}`)
     })
   }
 

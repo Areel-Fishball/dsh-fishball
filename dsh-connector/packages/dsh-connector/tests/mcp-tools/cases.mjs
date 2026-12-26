@@ -381,7 +381,6 @@ function boundaries(sdk) {
 function transitions(sdk) {
   // PLAT-ST-01 — One offer (approval / question / plan review). Needs a live offer (Fishball Q2).
   // Row 6 (P revoked → the card goes to the user) runs in packages/dsh-connector/tests/revocation.
-  // Row 7 (succession → Live(P'), revision + 1, the old id expired) runs in packages/dsh-connector/tests/hosted (C-SUCCEED).
 
   // WATCH-ST-01 rows 7 and 8 (moved from C-ROUTE, O8).
   world(sdk, CASE.watchSt01, 7, 'Watched(P) --another principal calls a watch tool--> Watched(P): unknown tool; P still manages S1', async (t) => {

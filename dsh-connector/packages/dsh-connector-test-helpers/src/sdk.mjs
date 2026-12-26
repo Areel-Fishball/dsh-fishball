@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url'
 import { SdkBinder } from 'dsh-test-support/sdk-binder'
 import { runVersions, sdkRoot, versionsDir } from './config.mjs'
 import { SDK_LAYOUT, VERSION_TAG } from './constants.mjs'
-import { MONOREPO, REPO } from './repo.mjs'
+import { CHECKOUT, PACKAGES_DIR } from './repo.mjs'
 
 /** Packages outside @deepseek-ai/ that DSH ships and a DSH profile resolves from DSH, not from the repo. */
 const RUNTIME_PACKAGES = Object.freeze(['zod', 'yaml'])
@@ -23,7 +23,7 @@ const RUNTIME_PACKAGES = Object.freeze(['zod', 'yaml'])
 class ConnectorBinder extends SdkBinder {
   fromSdk(specifier) { return super.fromSdk(specifier) || RUNTIME_PACKAGES.includes(specifier) }
 }
-const binder = new ConnectorBinder({ tag: VERSION_TAG, versionsDir, roots: [MONOREPO] })
+const binder = new ConnectorBinder({ tag: VERSION_TAG, versionsDir, roots: [CHECKOUT] })
 
 /** The version a repository module URL was bound to, or undefined. */
 export const versionOf = (url) => binder.versionOf(url)
@@ -55,8 +55,8 @@ export { sdkRoot, VERSION_TAG }
 // moved suites read the same. `importInstance(version, relative)` resolves `relative` against
 // INSTANCE.dir (a fixed folder inside the repository), so path.relative(INSTANCE.dir, file) works.
 
-/** The folder relative module paths are resolved from (the old dsh-instance anchor). */
-export const INSTANCE = Object.freeze({ dir: path.join(REPO, 'packages', 'dsh-instance') })
+/** The folder relative module paths are resolved from. */
+export const INSTANCE = Object.freeze({ dir: PACKAGES_DIR })
 /** Import a repository module (relative to INSTANCE.dir) bound to DSH `version`. */
 export const importInstance = (version, relative) => importBound(version, path.join(INSTANCE.dir, relative))
 /** The DSH versions folder layout, under its old name. */

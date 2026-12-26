@@ -8,9 +8,8 @@
  */
 import path from 'node:path'
 import { REPO } from 'dsh-connector-test-helpers/legacy'
-import { HOST_SLOTS } from '../../ui/tests/contract/embed/constants.mjs'
 
-export { HOSTED_LABEL, SETTINGS_REFUSAL, TOKEN_VALUE, VALUE_ANYWHERE, VALUE_PATTERN, WAIT } from '../tokens/constants.mjs'
+export { SETTINGS_REFUSAL, TOKEN_VALUE, VALUE_ANYWHERE, VALUE_PATTERN, WAIT } from '../tokens/constants.mjs'
 
 const CONNECTOR = path.join(REPO, 'packages', 'dsh-connector')
 
@@ -31,7 +30,6 @@ export const ROUTE = Object.freeze({
   create: '/api/dsh-connector/tokens/create',
   notice: '/api/dsh-connector/tokens/notice',
   state: '/api/dsh-connector/settings/state',
-  quickAccess: '/api/dsh-connector/settings/quick-access',
   /** M3's Pair phone route (docs/design/connector-mcp-qr §4.2), removed by token-first item 1 (R1.6): never served. */
   phonePair: '/api/dsh-connector/phone/pair',
   /** The token-first tunnel's QR route (ARCH §7.2): POST {entryKey, value} from the reveal panel. */
@@ -72,12 +70,15 @@ export const CLIENT = Object.freeze({
   slot: 'plugins.bundle.config',
   /** DSH's bundle-config key (slot-contract.d.ts): a bundle's own configuration, keyed by its package name (df9d83d). */
   slotKey: 'dsh-agent-connector',
-  fishballEditorSlot: 'fishball.settings.editor',
   servedNamespace: 'dsh-connector',
   localeNamespace: 'dsh-connector-tokens',
   locales: Object.freeze(['en', 'zh']),
-  /** Every other host-DSH slot the repo's contract suites know of: the page names none of them. */
-  otherSlots: Object.freeze(HOST_SLOTS.filter((s) => s !== 'plugins.bundle.config')),
+  /** Slots of DSH's that the page could fill and does not: it names none of them. */
+  otherSlots: Object.freeze([
+    'sidebar.panellist', 'sidebar.brand.mark', 'sidebar.brand.name', 'sidebar.workspaces.session.menu.item',
+    'sidebar.session.row.leading', 'sidebar.session.row.trailing', 'conversation.session.header.actions',
+    'conversation.session.header.utilities', 'conversation.chat.node', 'tool.call.toolview', 'plugins.row.config',
+  ]),
   view: Object.freeze({ page: 'page', summary: 'summary' }),
   tokensField: 'tokens',
   setOp: 'set',

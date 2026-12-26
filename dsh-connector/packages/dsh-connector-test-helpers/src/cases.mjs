@@ -19,8 +19,6 @@ export function caseTest(version, id, row, title, fn, todo) {
   else test(name, fn)
 }
 
-export { dshInspect } from './dsh/inspect.mjs'
-
 /** A row a later decision withdrew, kept visible as skipped with its reason. */
 export function withdrawnCase(version, id, row, title, reason) {
   test(caseName(version, id, row, title), { skip: reason }, () => {})

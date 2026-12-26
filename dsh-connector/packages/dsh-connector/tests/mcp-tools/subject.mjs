@@ -48,12 +48,12 @@ import { FIXTURE, MANAGED_REFUSAL, PROTOCOL, RESOURCE, SCOPE, SUBJECT, WAIT, oau
 
 /** C-MAILBOX's two composition entry points (its relayed surface, as packages/dsh-connector/tests/mailbox states it). */
 const MAILBOX_ENTRY = Object.freeze({
-  file: path.join(INSTANCE.dir, '..', 'dsh-connector', 'src', 'mailbox', 'index.js'),
+  file: path.join(INSTANCE.dir, 'dsh-connector', 'src', 'mailbox', 'index.js'),
   openTables: 'openMailboxTables',
   create: 'createMailbox',
 })
 /** C-PAIR's relayed surface (packages/dsh-connector/tests/pairs). */
-const PAIR_ENTRY = Object.freeze({ file: path.join(INSTANCE.dir, '..', 'dsh-connector', 'src', 'pairs', 'index.js'), open: 'openPairStore' })
+const PAIR_ENTRY = Object.freeze({ file: path.join(INSTANCE.dir, 'dsh-connector', 'src', 'pairs', 'index.js'), open: 'openPairStore' })
 const TEMP_PREFIX = 'fbtest-c-tools-'
 const PATH_MCP = new URL(oauthUrls(FIXTURE.urlBase).resource).pathname
 

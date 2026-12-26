@@ -37,12 +37,6 @@ export const GENERATION = Object.freeze({ first: 0, step: 1 })
 /** A settings field that is absent or not a string reads as this. */
 export const NO_TEXT = ''
 
-/**
- * The entry the hosted create makes (K3 `host-services/tokens.d.ts`: "Fishball (hosted)"). The
- * label is the K3 contract's, fixed here once; C-SUCCEED imports it.
- */
-export const HOSTED_TOKEN = Object.freeze({ label: 'Fishball (hosted)' })
-
 /** `expose`'s answers (docs/design/zero-config-pairing/ARCH.md §6). */
 export const EXPOSE = Object.freeze({ exposed: 'exposed', notExposable: 'not-exposable' })
 
@@ -56,14 +50,15 @@ export const EXPOSE = Object.freeze({ exposed: 'exposed', notExposable: 'not-exp
 export const SYNC_REASON = Object.freeze({ start: 'start', settings: 'settings', own: 'own' })
 
 /**
- * Why `create` / `createHosted` reject. `operationFailed` is the code when the record or the
- * settings item could not be written (K3 `CreateHostedErrorCode`); nothing was created and no
- * value was returned.
+ * Why `create` and `renew` reject. `operationFailed` is the code when the record or the
+ * settings item could not be written; nothing was created and no value was returned.
  */
 export const CREATE_ERROR = Object.freeze({
   operationFailed: REFUSAL.operationFailed,
   /** The TypeError's message for a label that is not a non-empty string (nothing is created). */
   invalidLabel: 'a token label must be a non-empty string',
+  /** `renew` of an entry that is off, unknown or not written yet. */
+  notUsable: 'the token entry is not usable now',
 })
 
 /** Log lines: labels and codes only, never a value, a digest or a key (R-TOK-04). */

@@ -1,6 +1,6 @@
 /**
  * Vocabulary of the rows added after Sol's review rows (added-cases.mjs): requirement facts the
- * parent relayed (C-WIRE brief items 1, 6, 7, 8) and fixture data. No product implementation is read.
+ * parent relayed (C-WIRE brief items 1, 6, 8) and fixture data. No product implementation is read.
  */
 import path from 'node:path'
 import { SURFACE } from 'dsh-connector-test-helpers/connector-world/constants'
@@ -10,9 +10,6 @@ export const CREATE_FIELDS = Object.freeze(['entryKey', 'label', 'ok', 'value'])
 
 /** Brief item 1: after a remount, no line saying a listener is "already open" or a route is a "duplicate route". */
 export const REMOUNT_ERRORS = Object.freeze([/already open/i, /duplicate route/i])
-
-/** Brief item 7 (UIM-DT-01, connector half): embed-UI's availability route and its diagnostic. */
-export const UI_AVAILABILITY = Object.freeze({ route: SURFACE.uiServicesRoute, connectorField: 'connector', missing: SURFACE.connectorMissing })
 
 /**
  * Brief item 6: the rows C-WIRE-2 owned. They are real since C-WIRE-2 (review/cases.mjs "C-WIRE future"

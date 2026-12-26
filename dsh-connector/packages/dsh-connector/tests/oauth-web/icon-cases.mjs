@@ -1,17 +1,13 @@
 /**
- * ICON-SET rows of the approval page (the user, 2026-11-18; criterion 5): the form page and the
- * error page draw the connector's icon inline in their decorative mark: the tile, the fish body and
- * eye, the ring, the chip and the wrench glyph, with presentation attributes only (no style
- * attribute), and the CSP still admits exactly the page's one `<style>` by its SHA-256.
+ * ICON-SET rows of the approval page: the form page and the error page draw the connector's icon (a paper plug on an
+ * ink tile) inline in their decorative mark, with presentation attributes only (no style attribute), and the CSP still
+ * admits exactly the page's one `<style>` by its SHA-256.
  *
  * Techniques:
  * - EP over the two pages (form page, error page): each draws the same icon;
- * - a consistency guard: the inline icon equals dsh-connector's assets/connector-icon.svg in its
- *   base, ring, chip, glyph transform and wrench glyph paths (both against the criteria's values);
+ * - a consistency guard: the inline icon equals the package's assets/connector-icon.svg;
  * - Decision table for the CSP hash: K1's APPROVAL_LISTENER CSP hash = base64(SHA-256) of the one
  *   served `<style>`, on both pages.
- * Rows that fail on the old design: its page mark drew the old wrench (other paths, no ring, chip
- * or 0.44 glyph group).
  *
  * Level: integration over the fakes of webWorld (subject.mjs), the page read as served HTML and
  * parsed as XML (the mark's `<svg>` is serialized as XML: every element closed).
@@ -21,10 +17,9 @@ import { createHash } from 'node:crypto'
 import { open, row } from './cases.mjs'
 import { attributes } from './browser.mjs'
 import { APPROVAL_LISTENER, FIXTURE, HTTP_STATUS, PARAM, POLISH } from './constants.mjs'
-import { ICON, PACKAGES, WRENCH, baseOf, glyphPaths, iconMismatch, parseXml, readIcon, walk } from 'dsh-connector-test-helpers/static/icon-set'
+import { CONNECTOR_ICON, ICON, PLUG, glyphPaths, iconMismatch, parseXml, readIcon, walk } from 'dsh-connector-test-helpers/static/icon-set'
 
 const ID = Object.freeze({ mark: 'ICON-WEB-EP-01', same: 'ICON-WEB-CONSIST', csp: 'ICON-WEB-DT-01' })
-const CONNECTOR = PACKAGES.find((p) => p.wrench)
 const STYLE_ATTR = 'style'
 const SVG_END = '</svg>'
 
@@ -45,25 +40,24 @@ const cspHashOf = (csp) => POLISH.cspShape.exec(csp)?.[1]
 
 export function registerIconWebCases(sdk) {
   for (const which of ['form', 'error']) {
-    row(sdk, ID.mark, which + ' page', `the ${which} page's mark draws the connector icon inline: viewBox 0 0 24 24; tile, body, eye, ring, chip, then the wrench glyph group; no style attribute in it`, async (w) => {
+    row(sdk, ID.mark, which + ' page', `the ${which} page's mark draws the connector icon inline: viewBox 0 0 24 24; the tile, then the plug's group; no style attribute in it`, async (w) => {
       const page = (await pages(w))[which]
       if (which === 'error') assert.ok(page.status >= HTTP_STATUS.badRequest, 'not an error page: ' + page.status)
       const svg = markOf(sdk, page.body)
       assert.equal(svg.attrs.viewBox, ICON.viewBox)
-      assert.deepEqual(iconMismatch(svg), [], 'base and badge')
-      assert.deepEqual(glyphPaths(svg), [...WRENCH.paths], 'the glyph is not the wrench')
+      assert.deepEqual(iconMismatch(svg), [], 'tile and plug')
+      assert.deepEqual(glyphPaths(svg), [...PLUG.paths], 'the glyph is not the plug')
       assert.deepEqual(walk(svg).filter((e) => STYLE_ATTR in e.attrs).map((e) => e.tag), [], 'an element of the mark has a style attribute')
-      assert.deepEqual(walk(svg).filter((e) => WRENCH.attr in e.attrs).map((e) => e.tag), [], 'the mark carries the old wrench hook')
     })
   }
-  row(sdk, ID.same, 'page = asset', 'consistency: the form page\'s inline mark has the same base, ring, chip, glyph transform and wrench paths as dsh-connector\'s assets/connector-icon.svg', async (w) => {
+  row(sdk, ID.same, 'page = asset', 'consistency: the form page\'s inline mark is the drawing of the package\'s assets/connector-icon.svg', async (w) => {
     const inline = markOf(sdk, (await pages(w)).form.body)
-    const asset = readIcon(sdk, CONNECTOR)
+    const asset = readIcon(sdk, CONNECTOR_ICON)
     // Width/height may differ (40 on the page, the asset's own size); the drawing is compared.
     assert.equal(inline.attrs.viewBox, asset.attrs.viewBox)
-    assert.deepEqual(baseOf(inline), baseOf(asset), 'the page mark and the asset differ')
-    assert.deepEqual(glyphPaths(inline), glyphPaths(asset))
-    assert.deepEqual(glyphPaths(inline), [...WRENCH.paths])
+    // A fill the asset's group takes from its root is written on the page's group.
+    const drawn = (svg) => svg.children.map((e) => ({ ...e, attrs: { fill: svg.attrs.fill, ...e.attrs } }))
+    assert.deepEqual(drawn(inline), drawn(asset), 'the page mark and the asset differ')
   })
   row(sdk, ID.csp, 'both pages', 'APPROVAL_LISTENER.headers CSP = the served CSP on both pages, and its hash is base64(SHA-256) of the one <style>, with the icon drawn', async (w) => {
     const csp = APPROVAL_LISTENER.headers[POLISH.cspHeader]

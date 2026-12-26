@@ -1,8 +1,8 @@
 /**
  * What a refused tool argument set is missing or got wrong, as words for the caller (the user,
  * 2026-11-30: "the refusal must name each missing or invalid field and say what's expected"). The
- * one shared step behind every `invalid-arguments` the connector answers for a schema check: core
- * tools (mcp/tools/dispatch.js) and contributed tools (contrib/calls.js), so no tool words its own.
+ * one shared step behind every `invalid-arguments` the connector answers for a schema check
+ * (mcp/tools/dispatch.js), so no tool words its own.
  *
  * - `argumentProblems(schema, value)` → one line per violation DSH's validator reports (the same
  *   check as `validateValue`, all violations instead of the first), in its walk order:
@@ -15,12 +15,12 @@
  *   names as allowed empty (the schema subset has no minItems: K1 `attachments` may be empty, but
  *   `attachment_put`'s `chunks` may not).
  * - `argumentsMessage(problems)` → the refusal's `message`: at most `ARGUMENT_TEXT.maxProblems`
- *   lines, then how many more, cut to K2's `TOOL_LIMITS.messageChars`; undefined for none.
+ *   lines, then how many more, cut to `REFUSAL_MESSAGE.maxChars`; undefined for none.
  * Only DSH's three violation forms matter here (missing, undeclared, any other at a path), the
  * ones `./index.js` PATH_FORMS parses; any other wording still yields `<path>: expected …`.
  */
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
-import { TOOL_LIMITS } from '../../tools/index.js'
+import { REFUSAL_MESSAGE } from '../../mcp-schema/words.js'
 import { PATH_FORMS, ROOT_PATH } from './index.js'
 
 export const ARGUMENT_TEXT = Object.freeze({
@@ -111,11 +111,9 @@ export function argumentProblems(schema, value, emptyArrays = NO_EMPTY_ARRAYS) {
 }
 
 /**
- * `text` cut to `maxChars` code points, by default K2's refusal message bound
- * (TOOL_LIMITS.messageChars, the bound a contributed tool's own refusal message is cut to), so no
- * refusal of either kind is longer; a cut one ends in the ellipsis.
+ * `text` cut to `maxChars` code points, by default the refusal message bound; a cut one ends in the ellipsis.
  */
-export function bounded(text, maxChars = TOOL_LIMITS.messageChars) {
+export function bounded(text, maxChars = REFUSAL_MESSAGE.maxChars) {
   const points = [...text]
   return points.length <= maxChars ? text
     : points.slice(0, Math.max(0, maxChars - [...ARGUMENT_TEXT.ellipsis].length)).join('') + ARGUMENT_TEXT.ellipsis

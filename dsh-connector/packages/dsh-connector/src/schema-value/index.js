@@ -1,7 +1,7 @@
 /**
  * Checks a value against a JSON Schema. The connector has exactly one implementation of this
- * check (Fishball 2026-11-14): C-MAILBOX validates event payloads with it, and C-EXT validates
- * contributed tools' arguments and results with it.
+ * check (Fishball 2026-11-14): C-MAILBOX validates event payloads with it, and the tools
+ * their arguments and results.
  *
  * The check itself is DSH's own `validateJsonSchemaValue` from `@deepseek-ai/dsh-tools`, a peer of
  * the connector with the same code on 0.2.1-rc.5 and 0.2.2-rc.1. It is the same validator DSH
@@ -9,8 +9,8 @@
  * This module only reshapes DSH's list of violation strings into one structured answer.
  *
  * Contract of `validateValue(schema, value)`:
- * - `schema` must be accepted by DSH's `assertSupportedJsonSchema`. K1's core-tool and event
- *   schemas and every registered contributed schema are (K2 `SCHEMA_SUBSET`). This module does
+ * - `schema` must be accepted by DSH's `assertSupportedJsonSchema`. The tool and event
+ *   schemas are (words.js `SCHEMA_SUBSET`). This module does
  *   not re-assert it per call: doing so is a schema check, not a value check, and the owners of
  *   those schemas run it once.
  * - It returns `{ok: true}`, or `{ok: false, path, reason}` for the first violation in DSH's walk

@@ -7,7 +7,7 @@
  * - ready world (phone.cloudflared = the fake): before any phone entry the state's phone block is off and nothing ran;
  *   POST phone/qr with a new token makes it a phone entry and starts the fake as a quick tunnel; the tunnel becomes
  *   ready with the fake's hostname and phone/qr answers the QR; the door (its port from the fake's --url) redeems the
- *   ticket with the tunnel Host and a cf-connecting-ip and pairs "Fishball Mobile"; DSH's own listener serves no
+ *   ticket with the tunnel Host and a cf-connecting-ip and pairs "Phone"; DSH's own listener serves no
  *   ticket; the door refuses other paths and other Hosts; wrong values are not-exposable; bad bodies bad-body; and
  *   last, switching the phone entry Off stops the fake and the state goes off.
  * - missing world (phone.cloudflared = a path that does not exist): failed / cloudflared-missing, retried.
@@ -158,7 +158,7 @@ export function registerTunnelWireCases(sdk, counter) {
     assert.deepEqual([a?.ok, a?.ready, a?.mcpUrl, a?.hostname, typeof a?.dshName], [true, true, 'https://' + FAKE.hostname + PATHS.mcp, FAKE.hostname, 'string'], second.text.slice(0, 300))
     assert.match(a.svg, SVG)
   })
-  row('ticket on the door', 'the door redeems the ticket (Host = tunnel host, cf-connecting-ip, fbm- id, the value) → 200 with mcp_url https://fbtest-x.trycloudflare.com/api/agent/mcp; the entry is paired as Fishball Mobile', async ({ w, port, token }) => {
+  row('ticket on the door', 'the door redeems the ticket (Host = tunnel host, cf-connecting-ip, fbm- id, the value) → 200 with mcp_url https://fbtest-x.trycloudflare.com/api/agent/mcp; the entry is paired as Phone', async ({ w, port, token }) => {
     const appId = 'fbm-' + randomBytes(8).toString('hex')
     const res = await door(port, { path: PATHS.ticket, headers: { [HTTP.contentType]: HTTP.form }, body: ticketForm(appId, token.value) })
     assert.equal(res.status, STATUS.ok, res.text)

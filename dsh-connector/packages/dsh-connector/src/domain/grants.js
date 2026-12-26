@@ -12,8 +12,7 @@
  * - Owned (X-SEC X-08): each grant records the principal whose answer made it, and covers, lists
  *   and revokes only while that principal manages its session. So a grant can never outlive its
  *   manager by a race between the end-of-management sweep and a quick Hand over to someone else:
- *   the sweep ends it, and until it runs the grant already covers nothing. A succession moves the
- *   managed sessions to the successor (R-HOST-09), so it moves their grants too (`moveOwner`).
+ *   the sweep ends it, and until it runs the grant already covers nothing.
  * - Never paused: a grant covers whether its managing agent is connected or not (the user's answer,
  *   2026-11-17: "Still covers"); `paused` is always false.
  * - Durable: active grants survive a restart until they end. An ended grant's record is deleted at
@@ -274,37 +273,6 @@ export function createGrants({ table, managerOf, now, timers = globalThis, logge
      * again does not revive them. Read in the write queue, after any grant still being written.
      */
     endUnmanaged: () => serial(async () => entries().filter(([, stored]) => !owned(stored)).map(([id]) => id)).then(endAll),
-
-    /**
-     * C-SUCCEED: every grant of `from` belongs to `to`, whose sessions they are now (R-HOST-09). A
-     * routing succession participant, awaited before the managed table moves; the end-of-management
-     * sweep runs only after the whole succession step (wire/domain.js), so it never sees one half.
-     * Pending grants move too: their answer may settle while the step is queued.
-     * @returns `{undo}`: gives exactly the moved grants back to `from` (review F05)
-     * @throws (rejects) the table's storage error; the grants already moved are queued to go back
-     *   first, ahead of any later grant write or sweep
-     */
-    moveOwner: (from, to) => serial(async () => {
-      const moved = []
-      const putOwner = (ids, principalKey) => serial(async () => {
-        for (const id of ids) {
-          const current = ended.has(id) ? undefined : table.get(id)
-          if (current !== undefined) await table.put(id, { ...current, principalKey })
-        }
-      })
-      try {
-        for (const [id, stored] of entries()) {
-          if (stored.principalKey !== from) continue
-          await table.put(id, { ...stored, principalKey: to })
-          moved.push(id)
-        }
-      } catch (error) {
-        // Queued behind this step, so it runs once the step has rejected.
-        void putOwner(moved, from).catch(warn(LOG.grantWriteFailed))
-        throw error
-      }
-      return Object.freeze({ undo: () => putOwner(moved, from) })
-    }),
 
     /** `grants_list`'s rows (K1 `grantSummary`), newest first; never paused (see the module comment). */
     list: () => active().filter(([, stored]) => stored.expiresAt > now() && owned(stored)).sort(([, a], [, b]) => b.createdAt - a.createdAt).map(([grantId, stored]) => Object.freeze({

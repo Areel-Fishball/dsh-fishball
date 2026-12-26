@@ -45,7 +45,7 @@ release matrix before a release (`npm test --workspace dsh-agent-connector`; `np
 ### AUTH-EP-04 — token value classes (rows 1 and 8 reworded; 2–7a withdrawn)
 | # | Class | Expected |
 | --- | --- | --- |
-| 1 | New token (page `create`), and the hosted create | `dsht_` + 43 base64url = 32 bytes (≥ 256 bits); only the hex SHA-256 digest is in the record; no host credential write |
+| 1 | New token (page `create`), and another plugin's own entry (`hosted`) | `dsht_` + 43 base64url = 32 bytes (≥ 256 bits); only the hex SHA-256 digest is in the record; no host credential write |
 | 8 | ten created values | all distinct; each matches its own entry; none in settings, logs, records, answers |
 | — | values that are not a live entry's (random `dsht_` value, the value ± one character, its body, empty, the digest itself, the entry key) | `match` → undefined |
 
@@ -57,7 +57,7 @@ release matrix before a release (`npm test --workspace dsh-agent-connector`; `np
 ### AUTH-DT-05 — what a delete or a switch does to the stored digest (rows 1–2 and 5; 3–4 withdrawn)
 | Rule | Entry | Action | Afterwards |
 | --- | --- | --- | --- |
-| 1 | page-made or hosted | delete | record dropped; one `deleted` revocation; nothing unset anywhere on the host (the hosted value stays dead in the child: I-HOST) |
+| 1 | page-made or hosted | delete | record dropped; one `deleted` revocation; nothing unset anywhere on the host |
 | 2 | page-made or hosted | disable | record kept; one `disabled` revocation; value refused |
 | 5 | disabled, then enabled | enable | the same entry and the same value authenticate again; no revocation; the generation does not go back |
 

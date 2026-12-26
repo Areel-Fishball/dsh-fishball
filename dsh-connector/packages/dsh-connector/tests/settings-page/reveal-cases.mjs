@@ -32,7 +32,7 @@ const ID = Object.freeze({
 })
 /** Fixture: the new token's name, a cloudflared path typed padded, a saved one, the paired phone agent, a refusal. */
 const F = Object.freeze({
-  label: 'Pocket phone', program: '  /opt/o w/cloudflared ', saved: '/opt/fbtest/cloudflared', agent: Object.freeze({ id: 'fbtest-mobile-1', name: 'Fishball Mobile' }),
+  label: 'Pocket phone', program: '  /opt/o w/cloudflared ', saved: '/opt/fbtest/cloudflared', agent: Object.freeze({ id: 'fbtest-mobile-1', name: 'Phone' }),
   serverError: 500, operationFailed: 'operation-failed', requestFailed: 'request-failed', unreadable: 'not json {', removedHint: 'Copy it now',
 })
 const KEY = WORLD.createdKey(1)

@@ -5,7 +5,7 @@
  *   grants are refused;
  * - A10 (DT: a standing grant × what the later call adds; EP: the session's mode and directory; the byte bound);
  * - A11 (DT: an earlier connector's grant record, kind × state × whether storage deletes it; ST: start, another
- *   start, Take back and Hand over again, a succession);
+ *   start, Take back and Hand over again);
  * and, from the third contract (SPEC-3), B1 (DT: a blocked request × each answer, both ways to answer), B2 (ST: the
  * session changes while an answer is being stored × whether storing succeeds) and B3 (an old grant before the sweep).
  */
@@ -229,14 +229,6 @@ function a11(sdk) {
     await manage(x, S, x.A)
     await quiet()
     await assertDead(x, 'after Take back and Hand over')
-  })
-  row(sdk, 'APPR-A11', 'ST (delete refused → succession A → B)', 'the old grant does not move to B: it covers and lists nothing', async (t) => {
-    const x = await legacyWorld(t, sdk, { arm: refuseDeletes })
-    assert.equal((await x.w.routing.succeedPrincipal(x.A, x.B, async () => ({ ok: true })))?.ok, true)
-    await x.w.routing.afterChanges?.(async () => {})
-    await quiet()
-    assert.equal(x.w.managed.managerOf(S), x.B)
-    await assertDead(x, 'under its successor')
   })
   row(sdk, 'APPR-A11', 'EP (a new grant beside an old one whose delete is refused)', 'the new grant covers, is the only one listed, survives a restart with its uses, and once revoked nothing covers', async (t) => {
     let stop

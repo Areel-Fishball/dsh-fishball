@@ -47,7 +47,7 @@ const LEGACY_STATE = Object.freeze({
   connection: 'internet', relay: true, tunnelHost: F.tunnelHost, pairings: [],
   link: { open: true, lan: { state: 'on', port: F.lanPort, addresses: [F.lanAddress] }, mdns: 'on', relay: 'on' },
 })
-const PHONE_ITEM = Object.freeze({ label: 'Fishball Mobile', enabled: true, key: F.phoneKey })
+const PHONE_ITEM = Object.freeze({ label: 'Phone', enabled: true, key: F.phoneKey })
 const OTHER_ITEM = Object.freeze({ label: 'Laptop', enabled: true, key: 'fbtest-laptop' })
 /** The kit copy: the connector package's own copy table, read as data; the removed keys and the tip (R5.5). */
 const KIT = Object.freeze({
@@ -85,15 +85,15 @@ export function registerPhonePageCases(sdk, counter) {
   }
 
   // ---- the Phone tag ----
-  caseTest(sdk, ID.tag, 'tags', 'a phone entry\'s row shows the Phone tag; a hosted row keeps Hosted without it; a plain row has neither', async (t) => {
-    const hostedItem = { label: 'Fishball', enabled: true, key: 'fbtest-hosted' }
-    const { v } = await open(t, sdk, { list: [OTHER_ITEM, PHONE_ITEM, hostedItem], pairs: { [F.phoneKey]: { phone: true }, [hostedItem.key]: { hosted: true, id: 'fishball-1', name: 'Fishball' } } })
+  caseTest(sdk, ID.tag, 'tags', 'a phone entry\'s row shows the Phone tag; a row made by another plugin shows Plugin without it; a plain row has neither', async (t) => {
+    const hostedItem = { label: 'Assistant', enabled: true, key: 'fbtest-hosted' }
+    const { v } = await open(t, sdk, { list: [OTHER_ITEM, PHONE_ITEM, hostedItem], pairs: { [F.phoneKey]: { phone: true }, [hostedItem.key]: { hosted: true, id: 'assistant-1', name: 'Assistant' } } })
     const row = (key) => v.one(v.byAttr(PAGE.attr.row, key), 'row ' + key)
     const tag = v.byAttr(PAGE.attr.phone, undefined, row(F.phoneKey))
     assert.equal(tag.length, 1, 'no Phone tag')
     assert.equal(v.text(tag[0]).trim(), WORD.phoneTag)
     assert.deepEqual(v.byAttr(PAGE.attr.phone, undefined, row(hostedItem.key)), [])
-    assert.ok(v.text(row(hostedItem.key)).includes(WORD.hosted))
+    assert.ok(v.text(row(hostedItem.key)).includes(WORD.madeByPlugin))
     assert.deepEqual(v.byAttr(PAGE.attr.phone, undefined, row(OTHER_ITEM.key)), [])
   })
 

@@ -55,24 +55,19 @@ export const MINIMUM = Object.freeze({ pageSize: 1, queuedInputs: 1 })
 
 /** Background-log lines. They never carry a payload or a principal key (only an error's name is logged with them). */
 export const LOG = Object.freeze({
-  hintFailed: 'fishball mailbox: the listen-stream hint failed; the event is committed and stays pollable',
-  headWriteFailed: 'fishball mailbox: writing a box head failed; the event is committed and the head is repaired at the next load',
-  expiryFailed: 'fishball mailbox: a hold-expiry drop failed for one box; it keeps its marker and the next expireHolds finishes it',
-  retireContributorFailed: 'fishball mailbox: retiring a contributor\'s events failed for one box; the other boxes were retired and a repeat finishes it',
-  transferUndoFailed: 'fishball mailbox: moving an event back after a failed transfer failed; it stays pending in the destination box',
-  headRepairFailed: 'fishball mailbox: repairing box heads at load failed; they are right in memory and retried before the next delete',
+  hintFailed: 'dsh-connector mailbox: the listen-stream hint failed; the event is committed and stays pollable',
+  headWriteFailed: 'dsh-connector mailbox: writing a box head failed; the event is committed and the head is repaired at the next load',
+  expiryFailed: 'dsh-connector mailbox: a hold-expiry drop failed for one box; it keeps its marker and the next expireHolds finishes it',
+  headRepairFailed: 'dsh-connector mailbox: repairing box heads at load failed; they are right in memory and retried before the next delete',
 })
 
 /** TypeError messages for a producer's programming error (K3 #17 style: a bug, not a CommitResult). */
 export const MISUSE = Object.freeze({
-  draft: 'fishball mailbox: invalid event draft',
-  maxQueuedInputs: 'fishball mailbox: maxQueuedInputs must be a positive whole number',
-  principalKey: 'fishball mailbox: a principal key must be a non-empty string',
-  id: 'fishball mailbox: newId() must return a path-safe id (it names events and generations)',
-  time: 'fishball mailbox: a time must be a whole number of milliseconds since the Unix epoch',
-  contributor: 'fishball mailbox: retireContributor needs a non-empty namespace and activation tag',
-  transfer: 'fishball mailbox: transfer needs two different non-empty principal keys',
-  staged: 'fishball mailbox: a box can be the destination of one staged transfer at a time',
+  draft: 'dsh-connector mailbox: invalid event draft',
+  maxQueuedInputs: 'dsh-connector mailbox: maxQueuedInputs must be a positive whole number',
+  principalKey: 'dsh-connector mailbox: a principal key must be a non-empty string',
+  id: 'dsh-connector mailbox: newId() must return a path-safe id (it names events and generations)',
+  time: 'dsh-connector mailbox: a time must be a whole number of milliseconds since the Unix epoch',
 })
 
 /** Path-safe record keys (dsh-storage-json per-record layout). */

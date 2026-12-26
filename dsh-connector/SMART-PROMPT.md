@@ -3,13 +3,12 @@
 > Current connector guidance is in the [connector README](README.md).
 
 ## Project vocabulary
-- `dsh-fishball/` is the Fishball component in this monorepo. It talks to the connector only over the public MCP surface; sharing a checkout did not introduce runtime imports.
-- Watchdog (`dsh-connector-watchdog`) was removed (owner decision, PS1-ADVISOR); supervision is done by Fishball's session hierarchy. Its [notes](docs/watchdog-project-notes.md) are kept as history.
-- The adapter remains a connector package. The connector UI ships inside `dsh-agent-connector`; it is not a separate workspace.
-- Shorthand: "connector amenities" = `dsh-connector-amenities` (likewise "connector adapter" / "connector ui" for the other packages).
+- The connector does one thing: it exposes this DSH over MCP (OAuth, one token per agent). The npm package is `dsh-agent-connector`; its folder is `packages/dsh-connector`, and the row id, settings namespace and routes keep the name `dsh-connector`.
+- Fishball (https://github.com/Arrosam/DSH-Fishball) is one client of it. It uses only the public MCP surface and the host service `dshConnectorTokens`, never package internals.
+- Removed, and not to be brought back here: the sidebar UI (`dsh-connector-ui`), `dsh-connector-adapter`, `dsh-connector-shared`, `dsh-connector-watchdog`, `dshConnectorTools` and `set_access_url`.
+- K1 is `packages/dsh-connector/mcp-schema` and K3 is `packages/dsh-connector/host-services`: change the README and the types together with the code.
 
 ## Conventions
-- Per-package tests: each package keeps its suites in its own `tests/<suite>/` folder (one `<suite>.test.mjs` entry each) and runs them alone with `npm test --workspace <npm name>`, from the monorepo root, on the current DSH. The UI component `packages/dsh-connector/ui` runs with `dsh-agent-connector`.
-- Shared test tooling lives only in `packages/dsh-connector-test-helpers` (runner, DSH version binding, case naming, scripted pages, the real-DSH worlds); a package's tests never import another package's tests or sources.
-- Behaviour across packages goes in an integration package under `integration/` (`package-icons`); these run only before a release.
-- `npm run test:release -- --component=dsh-connector` from the monorepo root (or `npm run test:release` from `dsh-connector/`) runs the connector family’s packages and integration packages in parallel on its release matrix; logs are under the repository root’s `.runtime/test-release/<run>/`. Release only, never during development (see [Testing](../TESTING.md)).
+- Each package keeps its suites in its own `tests/<suite>/` folder and runs them alone with `npm test --workspace <npm name>`, from the repository root, on the current DSH.
+- Shared test tooling lives only in `packages/dsh-connector-test-helpers`; a package's tests never import another package's tests or sources.
+- Behaviour across packages goes in an integration package under `integration/`; these run only before a release (`npm run test:release`).

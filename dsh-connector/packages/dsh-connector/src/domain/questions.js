@@ -354,7 +354,7 @@ export function createQuestions(ctx, { routing, managerOf, deliver, titleOf, now
     async answer({ questionId, answers, approve, feedback, principalKey }) {
       const entry = live.get(questionId)
       if (entry === undefined) return refused(REFUSAL.expired)
-      // The offer desk checked the holder before an await; a succession or Take back since then
+      // The offer desk checked the holder before an await; a change of manager since then
       // moved it (review F02). Read synchronously, in the same step as the in-memory settle below.
       if (!routing.holds(entry.offerId, principalKey)) return refused(REFUSAL.expired)
       const built = batchFor(entry, { answers, approve, feedback })

@@ -6,6 +6,7 @@ export function releaseDocuments({ COMMAND, LAYOUT, OFFLINE, PROFILE }) {
   const fence = (lines) => ['```bash', ...lines, '```'].join('\n')
   const dsh = (...args) => ['dsh plugin --profile', PROFILE, ...args].join(' ')
   const add = (specs, ...flags) => dsh('add', ...specs, ...flags)
+  const remove = (name) => dsh('remove', name)
   const here = (name) => '"$PWD/' + name + '"'
 
   function offlineAdd(tarballs) {
@@ -20,5 +21,5 @@ export function releaseDocuments({ COMMAND, LAYOUT, OFFLINE, PROFILE }) {
     fs.copyFileSync(fileURLToPath(new URL('./offline-store.mjs', import.meta.url)), path.join(out, LAYOUT.offlineStore))
   }
 
-  return { fence, add, offlineAdd, write }
+  return { fence, add, remove, offlineAdd, write }
 }

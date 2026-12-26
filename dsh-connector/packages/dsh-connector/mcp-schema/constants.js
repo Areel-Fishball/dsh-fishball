@@ -10,17 +10,12 @@
  * - [design]   the value is in the design, which a requirement defers to;
  * - PROPOSED   no requirement fixes it: frozen as written unless the user changes it at review;
  * - DECIDED    the user decided the value at review (relayed by Fishball); #n is its row in
- *              README.md "User decisions", the one record of the decisions of K1, K2 and K3.
+ *              README.md "User decisions", the one record of the decisions.
  *
  * Units are part of each name. Values with different meanings keep separate names even when they
  * coincide. Every RegExp is frozen and has no `g` flag, so importers share no `lastIndex` state.
  */
-import { CALL_CODE, CONTRIBUTED_EVENT, NAME_GRAMMAR, SHARED_CODES, TOOLS_API } from '../tools/constants.js'
-
-// K2's frozen SHARED_CODES, by its declared order (tools/README.md "Codes"), so each word keeps
-// K2 as its one owner. The order is part of K2's freeze: reordering it is a K2 amendment, and
-// that amendment must update this line.
-const [, forbidden, unknownSession, expired, conflict, unavailable, unsupportedOperation] = SHARED_CODES
+import { CODE_GRAMMAR, SHARED_WORD } from './words.js'
 
 const KIB = 1024
 const SECOND_MS = 1000
@@ -31,12 +26,9 @@ const DAY_MS = 24 * HOUR_MS
 /** Unit conversion for the wire's whole-second fields (`expires_in`, `Retry-After`). */
 export const TIME_UNIT = Object.freeze({ msPerSecond: SECOND_MS })
 
-/**
- * The one MCP revision served (Q12, R-CON-01). The value has one owner, K2's TOOLS_API, because
- * contributors receive the same string as `call.protocolVersion`.
- */
+/** The one MCP revision served (Q12, R-CON-01). */
 export const PROTOCOL = Object.freeze({
-  version: TOOLS_API.protocolVersion,
+  version: '2026-07-28',
   // The SDK's `createMcpHandler(..., {legacy: 'reject'})` answers these itself (S1 C17–C19).
   unsupportedVersionCode: -32022,
   headerMismatchCode: -32020,
@@ -328,7 +320,6 @@ export const TOOL = Object.freeze({
   inboxAck: 'inbox_ack',
   pair: 'pair',
   setName: 'set_name',
-  setAccessUrl: 'set_access_url',
 })
 
 /** A pair-only access token reaches exactly these (R-OA-04, R-EXT-05). */
@@ -543,7 +534,7 @@ export const PAYLOAD_LIMITS = Object.freeze({
 export const ENDPOINT_LIMITS = Object.freeze({
   bodyBytes: PAYLOAD_LIMITS.attachmentEnvelopeBytes,
   // Counts nested keys and array items, not string bytes. Allows a full 32 × 32 question answer
-  // with its envelope and headroom for contributed tools, without unbounded schema diagnostics.
+  // with its envelope and headroom, without unbounded schema diagnostics.
   maxToolInputElements: 4096,
   inFlightPerPrincipal: 32,
   listenStreamsPerPrincipal: 8,
@@ -568,8 +559,8 @@ export const HTTP_METHOD = Object.freeze({ get: 'GET', post: 'POST' })
 export const HTTP_REFUSAL = Object.freeze({
   // [design §3.1] a non-loopback listener over plain http: every route answers 503 with this.
   insecureListener: 'insecure-listener',
-  tooLarge: CALL_CODE.limitExceeded,
-  rateLimited: CALL_CODE.rateLimited,
+  tooLarge: SHARED_WORD.limitExceeded,
+  rateLimited: SHARED_WORD.rateLimited,
 })
 
 /**
@@ -799,9 +790,6 @@ export const TURN_OUTCOME = Object.freeze({ completed: 'completed', stopped: 'st
 export const TURN_FINISHED = Object.freeze({ finalMessageBytes: 4096, truncationMarker: '…[truncated]' })
 export const TURN_PROVENANCE = Object.freeze({ version: 1, workPurpose: 'work' })
 
-/** `contributed:<namespace>.<event>`; the prefix has one owner, K2. */
-export const CONTRIBUTED_TYPE_PREFIX = CONTRIBUTED_EVENT.typePrefix
-
 /**
  * The three offer types (R-EVS-02). Their events carry `offer`; a revocation withdraws them to the
  * user (R-TOK-05). An `ask` (ask_agent) is answered the same way, with `approval_answer` on its
@@ -829,12 +817,11 @@ export const DECISION_KIND_OF = Object.freeze({
  * keep: offers always reach their manager's mailbox (R-CON-09 "always"); a `settlement` or
  * `retirement` must follow the event it ends, or a client would hold a dead offer; `handover` /
  * `takeback` are the user's own actions, which V2 never refused for a full queue; an `ask` waits
- * for an answer like an offer. Contributor events count (R-EXT-18).
+ * for an answer like an offer.
  */
 export const QUEUE = Object.freeze({
   maxQueuedInputs: 200,
   refusedTypes: Object.freeze([EVENT_TYPE.message, EVENT_TYPE.turnFinished, EVENT_TYPE.state, EVENT_TYPE.notice]),
-  contributedRefused: true,
 })
 
 /**
@@ -880,7 +867,7 @@ export const SETTLED_BY = Object.freeze({ user: 'user', principal: 'principal' }
  */
 export const READ_ROLE = Object.freeze({ user: 'user', assistant: 'assistant', principal: 'principal', agent: 'agent', context: 'context' })
 
-/** Why a `retirement` withdrew an earlier event (R-TOK-05, R-ROUTE-06, R-HOST-09, R-EXT-19). */
+/** Why a `retirement` withdrew an earlier event (R-TOK-05, R-ROUTE-06). */
 export const RETIREMENT_REASON = Object.freeze({
   // The session's call ended, was cancelled or the session ended before an answer.
   withdrawn: 'withdrawn',
@@ -888,10 +875,6 @@ export const RETIREMENT_REASON = Object.freeze({
   revoked: 'revoked',
   // The session left the principal's management (release, Take back).
   released: 'released',
-  // A succession re-issued the offer to the new principal with revision n+1 (R-HOST-09).
-  reissued: 'reissued',
-  // The contributor was quarantined or withdrawn (R-EXT-19).
-  contributorWithdrawn: 'contributor-withdrawn',
 })
 
 /**
@@ -921,56 +904,14 @@ export const PAIR_STATE = Object.freeze({ paired: 'paired', unpaired: 'unpaired'
 export const CONNECTOR_STATUS = Object.freeze({ approvalPortInUse: 'approval-port-in-use' })
 
 /**
- * The words of a Fishball DSH's link to its target connector. K1 is their one runtime owner
- * (DECIDED D7): they cross the connector–core boundary, and core vendors K1. K3
- * `host-services/child.d.ts` types the same words as `TargetState` and `TargetCode`, and K3
- * `core/contracts/events.d.ts` types `disconnected` in `CommitSendResult`; a K3 amendment of one
- * of those types changes this object in the same change.
- * - TARGET_STATE: `targetStatus().state` (design §4.1).
- * - TARGET_CODE: `targetStatus().code` (design §6.1, §9.1; R-MIG-03; R-HOST-10 for `token-revoked`).
- *   `insecure` and `invalid` (DECIDED D5) are core's own refusals of a target URL before any
- *   request (R-FB-04; REM-EP-01 rows 6–8), reported with state `target-unset`: plain `http:` to a
- *   host that is not a loopback name, and a value that is not an `http:` / `https:` URL.
- * - LINK_REFUSAL: the answer code of a call made while the link is down (design §6.3, R-REM-04):
- *   the call never reached the connector.
- */
-export const TARGET_STATE = Object.freeze({
-  connected: 'connected',
-  unreachable: 'target-unreachable',
-  refused: 'token-refused',
-  unset: 'target-unset',
-})
-export const TARGET_CODE = Object.freeze({
-  unreachable: 'TARGET_UNREACHABLE',
-  refused: 'TOKEN_REFUSED',
-  incompatible: 'TARGET_INCOMPATIBLE',
-  unproven: 'TARGET_UNPROVEN',
-  revoked: 'token-revoked',
-  insecure: 'target-insecure',
-  invalid: 'target-invalid',
-})
-export const LINK_REFUSAL = Object.freeze({ disconnected: 'disconnected' })
-
-
-/**
  * Refusal codes of the core tools (R-CON-02): `structuredContent.code` of `{ok: false}`. The shared
- * words have one owner each: K2's SHARED_CODES / CALL_CODE, and V2's operation codes, which the
+ * words are words.js SHARED_WORD; the others are V2's operation codes, which the
  * wrapped V2 domain still answers (design §3.2). V2's wire-only codes (envelope, handshake,
  * capability, host, duplicate request, channel timeout) do not exist over MCP.
  */
 export const REFUSAL = Object.freeze({
-  // K2's shared vocabulary.
-  limitExceeded: CALL_CODE.limitExceeded,
-  invalidArguments: CALL_CODE.invalidArguments,
-  queueFull: CALL_CODE.queueFull,
-  rateLimited: CALL_CODE.rateLimited,
-  operationFailed: CALL_CODE.operationFailed,
-  forbidden,
-  unknownSession,
-  expired,
-  conflict,
-  unavailable,
-  unsupportedOperation,
+  // Shared with the HTTP endpoints and the owner's pages.
+  ...SHARED_WORD,
   // The V2 domain's operation codes (contract 1.2 §7), unchanged; moved here with the payload
   // vocabularies when C-WIRE-2 deleted `./contract`.
   notReferenced: 'not-referenced',
@@ -1010,9 +951,6 @@ export const REFUSAL = Object.freeze({
   // (DECIDED #61: kept): one bad receipt acks nothing.
   unknownEvent: 'unknown-event',
   digestMismatch: 'digest-mismatch',
-  // PairStore.succeed (K1 amendment after W2): the successor has not paired yet. The word of K3's
-  // RetireRefusalCode (host-services/tokens.d.ts), which C-SUCCEED returns unchanged.
-  successorUnpaired: 'successor-unpaired',
 })
 
 /**
@@ -1034,14 +972,14 @@ export const MANAGED_REFUSAL = Object.freeze({
 export const ID_REFUSAL = Object.freeze({ idInvalid: 'id-invalid' })
 
 /**
- * A `notice` event's `code` (R-EVS-02). The grammar is K2's refusal-code grammar; which notices
+ * A `notice` event's `code` (R-EVS-02). The grammar is the refusal codes'; which notices
  * exist is left to the task that produces each one, which adds its code here as a K1 amendment.
  * None is frozen yet. K1c (README "User decisions" K1c-4): C-ROUTE produces none (a revocation's
  * note is a `system` note in the session). A
  * notice C-WIRE produces is still its own K1 amendment.
  */
 export const NOTICE = Object.freeze({
-  codeGrammar: NAME_GRAMMAR.code,
+  codeGrammar: CODE_GRAMMAR,
   codes: Object.freeze({
     // A managed session's ask_user_question call ended before an answer while its turn went on (e.g.
     // its run_code program reached its deadline; a cancelled turn withdraws the question instead).

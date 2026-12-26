@@ -366,7 +366,6 @@ export function createMcpEndpoint({ gate, verifier, failures, pairs, secure, rea
     handler,
     hints: streams.hints,
     presence: streams.presence,
-    toolsChanged: streams.toolsChanged,
     // Identity is shared, unlike mailbox hints: the SDK applies each stream's exact URI filter.
     identityChanged: () => streams.resourceChanged(RESOURCE.identity.uri),
     closeEntry: streams.closeEntry,

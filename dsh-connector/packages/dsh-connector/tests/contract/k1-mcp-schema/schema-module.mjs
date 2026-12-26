@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { INSTANCE, REPO } from 'dsh-connector-test-helpers/legacy'
 import { importInstance } from 'dsh-connector-test-helpers/sdk'
 import { SKILL_SDK } from 'dsh-connector-test-helpers/sdk'
-import { MCP, SCHEMA_MODULE, TOOLS_SPECIFIER, UNITS, WALK_DEPTH } from './constants.mjs'
+import { MCP, SCHEMA_MODULE, UNITS, WALK_DEPTH } from './constants.mjs'
 
 const loaded = new Map()
 const onSdk = (sdk, specifier) => {
@@ -28,8 +28,6 @@ const onSdk = (sdk, specifier) => {
 }
 /** The frozen module, imported once per SDK. */
 export const schemaModule = (sdk) => onSdk(sdk, SCHEMA_MODULE.specifier)
-/** K2's frozen module, for the names K1 shares with it. */
-export const toolsModule = (sdk) => onSdk(sdk, TOOLS_SPECIFIER)
 
 const sdkFile = (sdk, ...parts) => path.join(SKILL_SDK.versionsDir, sdk, SKILL_SDK.nodeModules, ...parts)
 const sdkImport = (sdk, ...parts) => import(pathToFileURL(sdkFile(sdk, ...parts)).href)

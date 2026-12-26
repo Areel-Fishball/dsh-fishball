@@ -6,8 +6,7 @@
  * (the ROUTE-* ids, cases.mjs).
  *
  * Every product value comes from K1 (`dsh-agent-connector/mcp-schema`: event types, refusal codes,
- * MANAGED_REFUSAL, QUEUE, RETIREMENT_REASON, OFFER_ID, CONNECTED, TOOL_NAMES), K2
- * (`dsh-agent-connector/tools`: `no-agent`, the namespace separator) or K3
+ * MANAGED_REFUSAL, QUEUE, RETIREMENT_REASON, OFFER_ID, CONNECTED, TOOL_NAMES) or K3
  * (`host-services/handover.d.ts`, types only, so its codes are restated in HANDOVER below and
  * checked against the declaration text). Nothing comes from `packages/dsh-connector/src/routing/` or
  * `src/handover/`. The rest is fixture data and harness timing, which are not product values.
@@ -15,16 +14,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  CONNECTED, CONTRIBUTED_TYPE_PREFIX, DECISION_KIND_OF, ENTRY_STATUS, EVENT_TYPE, MAILBOX, MANAGED_REFUSAL, OFFER_ID, OFFER_TYPES, PATHS,
+  CONNECTED, DECISION_KIND_OF, ENTRY_STATUS, EVENT_TYPE, MAILBOX, MANAGED_REFUSAL, OFFER_ID, OFFER_TYPES, PATHS,
   QUEUE, REFUSAL, REQUEST_GATE, RETIREMENT_REASON, TOOL_NAMES, formatOfferId,
 } from '../../mcp-schema/index.js'
-import { EMIT_REFUSAL, NAMESPACE } from '../../tools/index.js'
 // K1 owns IMAGE_TYPES since C-WIRE-2 (the V2 ./contract export is gone).
 import { IMAGE_TYPES } from '../../mcp-schema/index.js'
 import { REPO } from 'dsh-connector-test-helpers/legacy'
 
 export {
-  CONNECTED, CONTRIBUTED_TYPE_PREFIX, DECISION_KIND_OF, ENTRY_STATUS, EVENT_TYPE, MAILBOX, MANAGED_REFUSAL, OFFER_ID, OFFER_TYPES, PATHS,
+  CONNECTED, DECISION_KIND_OF, ENTRY_STATUS, EVENT_TYPE, MAILBOX, MANAGED_REFUSAL, OFFER_ID, OFFER_TYPES, PATHS,
   QUEUE, REFUSAL, REQUEST_GATE, RETIREMENT_REASON, TOOL_NAMES, formatOfferId,
 }
 
@@ -76,7 +74,7 @@ export const HANDOVER = Object.freeze({
   /** C-WIRE-2 (the user's q5, "Remove agentToken entirely"): the rows carry no `designated`. */
   principalFields: Object.freeze(['key', 'name', 'id', 'online', 'enabled', 'paired']),
   refFields: Object.freeze(['key', 'name', 'id']),
-  codes: Object.freeze({ unknownSession: 'unknown-session', conflict: 'conflict', noAgent: EMIT_REFUSAL.noAgent, notManaged: MANAGED_REFUSAL.notManaged }),
+  codes: Object.freeze({ unknownSession: 'unknown-session', conflict: 'conflict', noAgent: REFUSAL.noAgent, notManaged: MANAGED_REFUSAL.notManaged }),
   /** The `note` an event carries when the call omits it (K3 README "note"). */
   omittedNote: '',
 })
@@ -88,14 +86,12 @@ export function handoverCodes(typeName) {
 }
 
 /**
- * K1 `NoRecipient.fallback` values (index.d.ts, types only). C-WIRE-2 narrows them to these three
- * (relayed by the dev session, 2026-11-17): offers → to-user; message, turn-finished, state, notice,
- * handover, ask → dropped; contributor events → no-agent. `queue` and `unavailable` are gone with the
+ * K1 `NoRecipient.fallback` values (index.d.ts, types only): offers → to-user; message, turn-finished,
+ * state, notice, handover, ask → dropped. `queue` and `unavailable` are gone with the
  * designated agent (the user's q5).
  */
 export const FALLBACK = Object.freeze({
   toUser: 'to-user',
-  noAgent: EMIT_REFUSAL.noAgent,
   dropped: 'dropped',
 })
 
@@ -139,8 +135,6 @@ export const FIXTURE = Object.freeze({
   note: 'fbtest hand-over note',
   text: (n) => `FBTEST-MSG-${n}`,
   question: 'FBTEST-ASK: may I go on?',
-  namespace: 'fbtest',
-  contributedEvent: 'ping',
   /** The injected clock's reference instant (README "clock"). */
   epochMs: Date.UTC(2026, 10, 14),
   /** PLAT-UC-03 postcondition / PLAT-UC-02 E1's span: 48 h on the fake clock. */
@@ -189,9 +183,6 @@ export const SETTLE_FIXTURE = Object.freeze({
   otherChoice: 'fbtest-option-b',
   badOutcome: 'fbtest-not-an-outcome',
 })
-
-/** A contributor event type of the fixture namespace (`contributed:<ns>.<event>`, K2 separator). */
-export const CONTRIBUTED = CONTRIBUTED_TYPE_PREFIX + FIXTURE.namespace + NAMESPACE.separator + FIXTURE.contributedEvent
 
 /**
  * The facts a session source hands routing for one turn end (CONN-REPORT B, user-approved
@@ -283,7 +274,7 @@ export const PRESETS_DOMAIN = Object.freeze({
 })
 
 /**
- * R-FIX-CONNECTOR review rows (review-x-cases.mjs, findings F01, F04, F05, F08, F09 of
+ * R-FIX-CONNECTOR review rows (review-x-cases.mjs, findings F01, F04, F08, F09 of
  * .runtime/reports/review-x-dsh-connector.md). Product words are K1's (imported where used) or DSH's
  * own, restated here as the installed SDKs spell them; the rest is fixture data.
  */
@@ -297,9 +288,8 @@ export const REVIEW_X = Object.freeze({
   /** F09: the V2 helpers that go, and the shared ones that stay. */
   removedExports: Object.freeze(['describeSession', 'lastSeqOf', 'readSessionMessages']),
   keptExports: Object.freeze(['rootSessionOf', 'isSessionGone', 'titleOf', 'senderOf', 'textOfEvent']),
-  /** The storage domains a fault is injected into (the grants' and routing's managed table). */
+  /** The storage domains a fault is injected into (the grants' table). */
   grantsDomain: Object.freeze({ domain: 'dsh_connector_grants', table: 'grants' }),
-  managedDomain: Object.freeze({ domain: 'dsh_connector_routing', table: 'managed' }),
   /** DSH's words: the approval waterfall, its outcomes, and the log facts a call's arguments come from. */
   dsh: Object.freeze({
     approvalWaterfall: 'approval/request',

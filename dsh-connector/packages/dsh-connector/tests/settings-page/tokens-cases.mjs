@@ -9,7 +9,9 @@
  * carry one (every group; en and zh names; read-only page), a decision table of Save (the typed label: changed,
  * padded, inner spaces, one character, unchanged, unchanged padded, empty, whitespace only × Save button or Enter),
  * state transitions of the inline editor (closed → editing → cancelled / escaped / saved; a refused write keeps it
- * open), and a decision table of what a rename keeps (displayName, sidebar, enabled, the pair: no revocation).
+ * open), and a decision table of what a rename keeps (enabled, the pair: no revocation).
+ * A list whose items still carry `sidebar` and `displayName`, which nothing reads: a decision table of the edits
+ * (rename, switch off, delete), each written once with every other token in place.
  * LIMIT: the world has no focus, so "the input is focused" is not checked.
  */
 import assert from 'node:assert/strict'
@@ -28,9 +30,10 @@ const changed = (key, change, list = TOKENS.list) => list.map((i) => (i.key === 
 
 /** Rename fixtures (not product values): a new label and the key DOM gives Escape. */
 const RENAME = Object.freeze({ to: 'Studio', inner: 'Studio  B', one: 'S', escape: 'Escape', zh: 'zh' })
-/** The token whose pencil the rename cases press: paired (offline), hidden from the sidebar and with a Display name. */
+/** The token whose pencil the rename cases press: paired (offline). */
 const RENAMED_KEY = 'fbtest-laptop'
-const RENAME_LIST = Object.freeze(changed(RENAMED_KEY, (i) => ({ ...i, sidebar: false, displayName: 'Desk' })))
+/** Fixture: the list as an older profile saved it, every item with the two unread fields. */
+const OLD_LIST = Object.freeze(TOKENS.list.map((i, n) => Object.freeze({ ...i, sidebar: n % 2 === 0, displayName: 'Shown ' + n })))
 const shownOnly = (v, nodes) => nodes.filter((n) => v.shown(n))
 const pencils = (v, key) => shownOnly(v, v.byAttr(PAGE.attr.rename, key))
 const pencil = (v, key) => v.one(pencils(v, key), 'pencil ' + key)
@@ -216,8 +219,7 @@ export function registerTokenCases(sdk) {
   })
 
   // Decision table of Save: what the field holds × Save button or Enter → one write of only the label (trimmed), or
-  // none (the editor closes when unchanged; Save is disabled when blank). The token also carries sidebar false and a
-  // displayName, so a write that dropped or reset either is seen.
+  // none (the editor closes when unchanged; Save is disabled when blank).
   const current = labelOf(RENAMED_KEY)
   for (const [rule, typed, written] of [
     [1, RENAME.to, RENAME.to],
@@ -232,7 +234,7 @@ export function registerTokenCases(sdk) {
     for (const via of ['Save', 'Enter']) {
       const what = written === null ? 'Save disabled, nothing written' : written === undefined ? 'nothing written, the editor closes' : 'one write of label ' + JSON.stringify(written) + ' only, the editor closes, ✓ Saved'
       caseTest(sdk, 'SET-TOK-DT-03', `rule ${rule} ${via}`, `${JSON.stringify(typed)} then ${via} → ${what}`, async (t) => {
-        const { w, v } = await open(t, sdk, { list: RENAME_LIST })
+        const { w, v } = await open(t, sdk)
         await openEditor(v, RENAMED_KEY)
         assert.equal(labelField(v).props.value, current, 'the editor does not start with the label')
         await v.type(labelField(v), typed)
@@ -245,7 +247,7 @@ export function registerTokenCases(sdk) {
           return
         }
         assert.ok(await closed(w, v), 'the editor stayed open')
-        assert.deepEqual(listWrites(w), written === undefined ? [] : [changed(RENAMED_KEY, (i) => ({ ...i, label: written }), RENAME_LIST)])
+        assert.deepEqual(listWrites(w), written === undefined ? [] : [changed(RENAMED_KEY, (i) => ({ ...i, label: written }))])
         assert.ok(v.text(row(v, RENAMED_KEY)).includes(written ?? current), 'the row: ' + v.text(row(v, RENAMED_KEY)))
         if (written !== undefined) assert.ok(v.saved(card(v)), 'no ✓ Saved')
       })
@@ -313,19 +315,35 @@ export function registerTokenCases(sdk) {
     assert.ok(v.text(row(v, key)).includes(RENAME.to))
   })
 
-  caseTest(sdk, 'SET-TOK-DT-04', 'rename keeps', 'renaming a connected agent\'s label keeps its displayName, sidebar and enabled, the other items, its place under Connected, and the Sidebar drawer\'s Display name; posts nothing (no create, no quick access)', async (t) => {
+  caseTest(sdk, 'SET-TOK-DT-04', 'rename keeps', 'renaming a connected agent\'s label keeps its enabled, the other items and its place under Connected; posts nothing (no create)', async (t) => {
     const key = 'fbtest-nav'
-    const list = changed(key, (i) => ({ ...i, displayName: 'Scout', sidebar: false }))
-    const { w, v } = await open(t, sdk, { list })
+    const { w, v } = await open(t, sdk)
     await openEditor(v, key)
     await v.type(labelField(v), RENAME.to)
     await pressSave(v)
-    assert.deepEqual(listWrites(w), [changed(key, (i) => ({ ...i, label: RENAME.to }), list)])
+    assert.deepEqual(listWrites(w), [changed(key, (i) => ({ ...i, label: RENAME.to }))])
     assert.deepEqual(w.fetches.filter((f) => f.method === WORLD.post), [], 'a rename posted to a route')
     assert.ok(await w.until(() => groupRows(v, G.connected).includes(key)), 'the renamed agent left Connected')
-    await v.selectTab(PAGE.tabs[1])
-    await v.press(v.button(WORD.edit, v.one(v.byAttr(PAGE.attr.agent, key), 'agent row')))
-    assert.equal(v.field(WORD.displayName, v.one(v.byAttr(PAGE.attr.agent, key), 'agent row')).props.value, 'Scout', 'the Display name changed with the label')
   })
 
+  // ---- a list saved with `sidebar` and `displayName` in its items ----
+  for (const [what, edit, expected] of [
+    ['rename', async (v) => { await openEditor(v, RENAMED_KEY); await v.type(labelField(v), RENAME.to); await pressSave(v) }, changed(RENAMED_KEY, (i) => ({ ...i, label: RENAME.to }))],
+    ['switch off', (v) => v.press(v.switchNamed(WORD.enabled + WORD.separator + labelOf(RENAMED_KEY), row(v, RENAMED_KEY))), changed(RENAMED_KEY, (i) => ({ ...i, enabled: false }))],
+    ['delete', async (v) => { await v.press(v.button(WORD.menu, row(v, RENAMED_KEY))); await v.press(v.one(v.byAttr(WORLD.menuItem, 'remove'), 'Delete')) }, TOKENS.list.filter((i) => i.key !== RENAMED_KEY)],
+  ]) {
+    caseTest(sdk, 'SET-TOK-DT-05', 'old list ' + what, `items carrying sidebar and displayName: every token is listed in its group under its label; ${what} → one accepted write, each token still there with its label, enabled and key; ✓ Saved, no failure line`, async (t) => {
+      const { w, v } = await open(t, sdk, { list: OLD_LIST })
+      for (const id of groupIds(v)) assert.deepEqual(groupRows(v, id), [...TOKENS.groups[id]], id)
+      for (const { key, label } of TOKENS.list) assert.ok(v.text(row(v, key)).includes(label), key)
+      assert.ok(!v.text().includes('Shown '), 'a saved displayName is drawn')
+      await edit(v)
+      const known = (list) => list.map(({ label, enabled, key }) => ({ label, enabled, key }))
+      assert.equal(listWrites(w).length, 1)
+      assert.deepEqual(known(listWrites(w)[0]), known(expected))
+      assert.deepEqual(known(w.tokens()), known(expected), 'the write was refused')
+      assert.ok(v.saved(card(v)), 'no ✓ Saved')
+      assert.deepEqual(v.alerts(card(v)), [])
+    })
+  }
 }

@@ -5,9 +5,8 @@
  *   listeners the case fires, and handOver / takeBack that record their arguments and answer a
  *   scripted result (default: success, applied to `managed()` and announced through onChange, as
  *   the real service does);
- * - FakeCtx: the Cordis-like connector row context `provide(ctx)` is given (relayed surface:
- *   `effect`, `provide`, `connection.fetch.register`);
- * - captureRegister: a `register` function for `service.contribute` that keeps each definition;
+ * - FakeCtx: the Cordis-like connector row context `provideUi(ctx, …)` is given (`effect`,
+ *   `provide`, `connection.fetch.register`);
  * - SSE reading of the events route.
  */
 import assert from 'node:assert/strict'
@@ -86,45 +85,11 @@ export class FakeHandover {
 }
 
 /**
- * K1 `PairStore` as the UI backend reads it (contract A, 2026-11-21: only `byPrincipal(principalKey)`
- * → `{entryKey, principalKey, id, name, ...} | undefined`). Drivers: `bind(p, entryKey?)` pairs a
- * fixture principal under its entry key (`FakePairStore.entryOf(p.key)` by default), `rename`,
- * `unbind`. Every read is recorded.
+ * The connector row's context, Cordis-like: effects run at once and their disposers on `dispose()`. `throwAt`: the
+ * (0-based) route registration that is refused, as DSH refuses a path another row holds.
  */
-export class FakePairStore {
-  static entryOf = (principalKey) => FIXTURE.entryOf(principalKey)
-  #pairs = new Map()
-  reads = []
-  bind(p, entryKey = FakePairStore.entryOf(p.key)) {
-    this.#pairs.set(p.key, Object.freeze({ entryKey, principalKey: p.key, id: p.id, name: p.name }))
-    return entryKey
-  }
-  rename(principalKey, name) { const pair = this.#pairs.get(principalKey); if (pair) this.#pairs.set(principalKey, Object.freeze({ ...pair, name })) }
-  unbind(principalKey) { this.#pairs.delete(principalKey) }
-  byPrincipal(principalKey) { this.reads.push(principalKey); return this.#pairs.get(principalKey) }
-}
-
-/**
- * A window source as `offerWindows` takes it (contract A): `{entries(), onChange(listener) → dispose}`.
- * Drivers: `set(entries)` replaces the claimed entry keys and fires every listener; `listening()`.
- * `iterable: 'set'` answers a Set instead of an array (entries() is any Iterable).
- */
-export function windowSource(entries = [], { iterable = 'array' } = {}) {
-  let list = [...entries]
-  const listeners = new Set()
-  const source = {
-    entries: () => (iterable === 'set' ? new Set(list) : [...list]),
-    onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener) } },
-  }
-  return {
-    source,
-    set(next) { list = [...next]; for (const fn of [...listeners]) fn() },
-    listening: () => listeners.size,
-  }
-}
-
-/** The connector row's context, Cordis-like: effects run at once and their disposers on `dispose()`. */
 export class FakeCtx {
+  constructor({ throwAt } = {}) { this.throwAt = throwAt }
   effects = []
   provided = []
   routes = []
@@ -151,6 +116,7 @@ export class FakeCtx {
   connection = {
     fetch: {
       register: (route) => {
+        if (this.routes.length === this.throwAt) throw new Error(FIXTURE.failure)
         this.routes.push({ route, inEffect: this.#inEffect > 0 })
         return () => { this.disposed.push('route:' + route.path) }
       },
@@ -164,20 +130,6 @@ export class FakeCtx {
     assert.ok(found, 'no route registered at ' + routePath)
     return found.route
   }
-}
-
-/** A `register` for `contribute` that keeps definitions and counts each disposer's calls. */
-export function captureRegister({ throwAt } = {}) {
-  const defs = []
-  const disposals = []
-  const register = (def) => {
-    if (throwAt !== undefined && defs.length === throwAt) throw new Error(FIXTURE.failure)
-    const index = defs.length
-    defs.push(def)
-    disposals[index] = 0
-    return () => { disposals[index]++ }
-  }
-  return { register, defs, disposals, byName: (name) => defs.find((d) => d.name === name) }
 }
 
 /** A recording `{info, warn}` logger. */

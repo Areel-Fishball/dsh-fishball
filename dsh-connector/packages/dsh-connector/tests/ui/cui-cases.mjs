@@ -1,6 +1,6 @@
 /**
  * R-FIX-CUI black-box rows of the connector's UI backend for two findings of the connector-UI
- * review (.runtime/reports/review-x-dsh-connector-ui.md):
+ * review:
  * - UI-01: the Hand over / Take back routes act on the ROOT of the session they are given (a
  *   subagent child belongs to its root); a session-store read failure is 500 operation-failed;
  * - UI-02: an event stream whose reader does not drain stays bounded: after N changes with no
@@ -8,7 +8,7 @@
  *   current snapshot (intermediate snapshots may be dropped); a draining reader still sees each
  *   change; cancel, abort and close still end the stream.
  * Expected outcomes are the requirements the parent relayed for the task (and the root-port answer
- * of 2026-11-18, routing/fakes.mjs FakeSessions); no file under src/ui/ was read.
+ * of 2026-11-18, routing/fakes.mjs FakeSessions).
  *
  * Levels: UI-01 over the real K3 hand-over service of a C-ROUTE world (world.mjs routedBackend);
  * UI-02 the unit world of cases.mjs (FakeHandover, real Request / Response, the SSE reader).
@@ -40,7 +40,7 @@ async function chainBackend(t, sdk, { managedBy } = {}) {
   r.w.sessions.child(S.grandchild, S.child)
   if (managedBy !== undefined) assert.deepEqual(await r.w.managed.manage(S.root, keys[managedBy]), { ok: true }, 'harness: manage refused')
   const send = (key, body) => r.ctx.route(key).fetch(requestOf(key, body))
-  const marks = () => r.backend.snapshot().marks.map((m) => [m.sessionId, m.principal.key])
+  const marks = async () => (await r.snapshot()).marks.map((m) => [m.sessionId, m.principal.key])
   return { ...r, keys, send, marks }
 }
 
@@ -50,19 +50,19 @@ function rootRoutes(sdk) {
     const x = await chainBackend(t, sdk)
     const answer = await jsonAnswer(await x.send('handOver', { sessionId: S.child, principalKey: x.keys.b, note: FIXTURE.note }), ST.ok)
     assert.deepEqual(answer.state.marks.map((m) => [m.sessionId, m.principal.key]), [[S.root, x.keys.b]])
-    assert.deepEqual(x.marks(), [[S.root, x.keys.b]])
+    assert.deepEqual(await x.marks(), [[S.root, x.keys.b]])
   })
   row(sdk, id, 'route handOver (grandchild, root managed by A)', 'R managed by A; POST handover {sessionId: G, principalKey: B} → 409 conflict; the marks stay [R: A]', async (t) => {
     const x = await chainBackend(t, sdk, { managedBy: 'a' })
     const answer = await jsonAnswer(await x.send('handOver', { sessionId: S.grandchild, principalKey: x.keys.b }), ST.refused)
     assert.equal(answer.code, CUI.code.conflict)
-    assert.deepEqual(x.marks(), [[S.root, x.keys.a]])
+    assert.deepEqual(await x.marks(), [[S.root, x.keys.a]])
   })
   row(sdk, id, 'route takeBack (child, root managed by A)', 'R managed by A; POST takeback {sessionId: C} → 200; no mark is left', async (t) => {
     const x = await chainBackend(t, sdk, { managedBy: 'a' })
     const answer = await jsonAnswer(await x.send('takeBack', { sessionId: S.child }), ST.ok)
     assert.deepEqual(answer.state.marks, [])
-    assert.deepEqual(x.marks(), [])
+    assert.deepEqual(await x.marks(), [])
   })
   row(sdk, id, 'route takeBack (child, root unmanaged)', 'nobody manages R; POST takeback {sessionId: C} → 409 not-managed', async (t) => {
     const x = await chainBackend(t, sdk)
@@ -75,16 +75,20 @@ function rootRoutes(sdk) {
     for (const [key, body] of [['handOver', { sessionId: S.child, principalKey: x.keys.b }], ['takeBack', { sessionId: S.child }]]) {
       const answer = await jsonAnswer(await x.send(key, body), ST.failed)
       assert.deepEqual([answer.ok, answer.code], [false, SURFACE.code.operationFailed], key + ': ' + JSON.stringify(answer))
-      assert.deepEqual(x.marks(), [[S.root, x.keys.a]])
+      assert.deepEqual(await x.marks(), [[S.root, x.keys.a]])
     }
   })
 }
 
 // ------------------------------------------------------------------------------------------------ UI-02
 
-/** `n` changes, each a notify (the notice count grows by one each time, so each is a new snapshot). */
-async function changes(w, n) {
-  for (let i = 0; i < n; i++) assert.equal((await w.notify({ message: FIXTURE.message })).ok, true, 'harness: a notify was refused')
+/** `n` changes, each one more managed session, so each is a new snapshot. */
+function changes(w, n) {
+  const managed = w.handover.managed()
+  for (let i = 0; i < n; i++) {
+    managed.push({ sessionId: FIXTURE.sessions.s1 + '-' + managed.length, principal: FIXTURE.p })
+    w.handover.set({ managed })
+  }
 }
 /**
  * Every frame a reader that starts only now gets, read until no frame arrives for one quiet window
@@ -124,43 +128,43 @@ function manualReader(response) {
     cancel: () => reader.cancel().catch(() => {}),
   }
 }
-/** A snapshot's notice count (0 with no notice): each notify raises it by one, so it orders the snapshots. */
-const countOf = (snapshot) => snapshot.notice?.count ?? 0
+/** A snapshot's number of marks: each change raises it by one, so it orders the snapshots. */
+const countOf = (snapshot) => snapshot.marks.length
 
 function stalledStreams(sdk) {
   const id = CUI.id.ui02
   for (const n of CUI.changeCounts) {
-    row(sdk, id, `BVA (N = ${n}, no reads)`, `a stream nobody reads; ${n} change(s) → a reader that starts then gets at most ${CUI.maxQueuedFrames} frames, the last being the current snapshot (notice count ${n})`, async (t) => {
+    row(sdk, id, `BVA (N = ${n}, no reads)`, `a stream nobody reads; ${n} change(s) → a reader that starts then gets at most ${CUI.maxQueuedFrames} frames, the last being the current snapshot (${n} marks)`, async (t) => {
       const w = await unit(t, sdk)
       const response = await w.route('events')
       t.after(() => response.body.cancel().catch(() => {}))
-      await changes(w, n)
+      changes(w, n)
       const { frames } = await drainNow(response)
       assert.ok(frames.length >= 1, 'no frame at all')
       assert.ok(frames.length <= CUI.maxQueuedFrames, `${frames.length} frames were queued for a reader that did not read (N = ${n})`)
-      assert.deepEqual(frames.at(-1), w.snapshot(), 'the last frame is not the current snapshot')
-      assert.equal(frames.at(-1).notice.count, n)
+      assert.deepEqual(frames.at(-1), await w.snapshot(), 'the last frame is not the current snapshot')
+      assert.equal(countOf(frames.at(-1)), n)
     })
   }
   row(sdk, id, 'ST (stalled → reading → live)', `${CUI.manyChanges} changes unread, then the reader drains; each later change, read as it comes, gives exactly one frame equal to the new snapshot`, async (t) => {
     const w = await unit(t, sdk)
     const response = await w.route('events')
-    await changes(w, CUI.manyChanges)
+    changes(w, CUI.manyChanges)
     const { sse } = await drainNow(response)
     t.after(() => sse.cancel())
     for (let i = 0; i < CUI.liveChanges; i++) {
-      await changes(w, 1)
-      assert.deepEqual(await sse.next(), w.snapshot(), `live change ${i + 1}`)
+      changes(w, 1)
+      assert.deepEqual(await sse.next(), await w.snapshot(), `live change ${i + 1}`)
       await sse.quiet()
     }
   })
-  row(sdk, id, 'ST (draining reader)', `a reader that keeps reading sees each of ${CUI.liveChanges} changes, in order (notice count 1…${CUI.liveChanges})`, async (t) => {
+  row(sdk, id, 'ST (draining reader)', `a reader that keeps reading sees each of ${CUI.liveChanges} changes, in order (1…${CUI.liveChanges} marks)`, async (t) => {
     const w = await unit(t, sdk)
     const { sse } = await w.stream()
     await sse.next()
     for (let i = 1; i <= CUI.liveChanges; i++) {
-      await changes(w, 1)
-      assert.equal((await sse.next()).notice.count, i)
+      changes(w, 1)
+      assert.equal(countOf(await sse.next()), i)
     }
   })
   row(sdk, id, 'ST (read → 1, 2 → read → 3 → drain)', 'read; changes 1 and 2 unread; read; change 3; drain → the last frame read is the latest snapshot (change 3), and no frame older than one already read follows it', async (t) => {
@@ -168,34 +172,34 @@ function stalledStreams(sdk) {
     const r = manualReader(await w.route('events'))
     t.after(() => r.cancel())
     const read = [await r.next()]
-    await changes(w, 2)
+    changes(w, 2)
     read.push(await r.next())
-    await changes(w, 1)
+    changes(w, 1)
     read.push(...(await r.drain()))
     assert.ok(read.every((f) => f !== undefined), 'a read got no frame: ' + JSON.stringify(read.map((f) => f && countOf(f))))
     const counts = read.map(countOf)
-    assert.deepEqual(read.at(-1), w.snapshot(), 'the last frame is not the latest snapshot')
+    assert.deepEqual(read.at(-1), await w.snapshot(), 'the last frame is not the latest snapshot')
     assert.equal(counts.at(-1), CUI.orderChanges)
     for (let i = 1; i < counts.length; i++) assert.ok(counts[i] >= counts[i - 1], 'a frame older than one already read followed it: ' + JSON.stringify(counts))
   })
   const enders = [
     ['cancel', 'the reader cancels', async (w, response) => { await response.body.cancel() }],
     ['abort', 'the request is aborted', async (w, response, abort) => { abort.abort() }],
-    ['close', 'close()', async (w) => { w.backend.close() }],
+    ['close', 'the row unloads', async (w) => { w.end() }],
   ]
   for (const [part, how, end] of enders) {
     row(sdk, id, `ST (stalled → ${part})`, `${CUI.manyChanges} changes unread, then ${how} → the stream ends (a reader gets at most ${CUI.maxQueuedFrames} frames, then done); later changes do not throw`, async (t) => {
       const w = await unit(t, sdk)
       const abort = new AbortController()
       const response = await w.route('events', undefined, abort.signal)
-      await changes(w, CUI.manyChanges)
+      changes(w, CUI.manyChanges)
       await end(w, response, abort)
       if (part !== 'cancel') {
         const { sse, frames } = await drainNow(response)
         assert.ok(frames.length <= CUI.maxQueuedFrames, `${frames.length} frames were left queued`)
         assert.ok(await sse.ended(), 'the stream did not end')
       }
-      if (part !== 'close') await changes(w, 1)
+      if (part !== 'close') changes(w, 1)
     })
   }
 }

@@ -21,12 +21,12 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
-import { ABSENT_TOOL_WORDS, ABSENT_TOOLS, ADVICE, APPROVAL_PATHS, AUTH_CODES, CC_EXTENSION, CHAIN_CAP, CIMD_MAX_BYTES, CONNECTOR_MANIFEST, CORE_TOOLS, DURATION_S, ERROR_STATUS, EVENT_TYPES, EVENTS_URI, FAILURE_LIMIT_MEANING, FAILURE_LIMITER, FIELDS, IDS, INSTANT, INTERFACES, MAX_QUEUED_DEFAULT, MEANING, METADATA, NAME_MAX_CHARS, NO_NOTIFY, OAUTH_ERRORS, OFFER_ID, PAIR_RESULT, PATHS, PORT_RANGE, PROTOCOL_VERSION, RECORDED, REFUSAL, SCHEMA_MODULE, SCOPE, SCOPE_HINT, SECONDS_EPSILON, STOCK_TOKEN_REQUESTS_PER_FAILED_CALL, TOKEN_STORE, TOOL_CODES, UNITS, WELL_KNOWN, ENTRY_OK, WITHDRAWN_TOKEN_CODES } from './constants.mjs'
+import { ABSENT_TOOL_WORDS, ABSENT_TOOLS, ADVICE, APPROVAL_PATHS, AUTH_CODES, CC_EXTENSION, CHAIN_CAP, CIMD_MAX_BYTES, CONNECTOR_MANIFEST, CORE_TOOLS, DURATION_S, ERROR_STATUS, EVENT_TYPES, OLD_EVENT_TYPE, EVENTS_URI, FAILURE_LIMIT_MEANING, FAILURE_LIMITER, FIELDS, IDS, INSTANT, INTERFACES, MAX_QUEUED_DEFAULT, MEANING, METADATA, NAME_MAX_CHARS, NO_NOTIFY, OAUTH_ERRORS, OFFER_ID, PAIR_RESULT, PATHS, PORT_RANGE, PROTOCOL_VERSION, RECORDED, REFUSAL, SCHEMA_MODULE, SCOPE, SCOPE_HINT, SECONDS_EPSILON, STOCK_TOKEN_REQUESTS_PER_FAILED_CALL, TOKEN_STORE, TOOL_CODES, UNITS, WELL_KNOWN, ENTRY_OK, WITHDRAWN_TOKEN_CODES } from './constants.mjs'
 import { MCP_PINS } from 'dsh-connector-test-helpers/static/mcp-pins'
 import { model } from '../k3-host-services/declarations.mjs'
 import {
   allPropertyNames, allText, exportedRegExps, exportedStrings, exportedStringsAndKeys, folderTexts, hasListEqualTo, leaves, mcpClient, mcpCore, numbersAt,
-  readManifest, rootPropertyNames, schemaModule, secondsAt, statusesFor, toolDefinitions, toolsModule, validatorFor, walk,
+  readManifest, rootPropertyNames, schemaModule, secondsAt, statusesFor, toolDefinitions, validatorFor, walk,
 } from './schema-module.mjs'
 
 /**
@@ -120,9 +120,8 @@ export function registerK1Cases(sdk) {
     const deps = readManifest(CONNECTOR_MANIFEST).dependencies ?? {}
     for (const { name, version } of [MCP_PINS.server, MCP_PINS.node]) assert.equal(deps[name], version, name)
   })
-  caseTest(sdk, 'PLAT-UC-01', 'K1', `the served protocol revision is ${PROTOCOL_VERSION}, the same value K2 froze`, async (mod) => {
+  caseTest(sdk, 'PLAT-UC-01', 'K1', `the served protocol revision is ${PROTOCOL_VERSION}`, (mod) => {
     assertExported(mod, [PROTOCOL_VERSION], 'protocol revision')
-    assert.ok(exportedStrings(await toolsModule(sdk)).has(PROTOCOL_VERSION), 'K2 no longer freezes ' + PROTOCOL_VERSION)
   })
   caseTest(sdk, 'PLAT-EP-02', 'K1', 'the internal W2 interfaces are typed in the module (bearer verifier, token registry, pair store, mailbox commit/poll/ack, router recipientFor)', () => {
     const text = allText(SCHEMA_MODULE.codeFile)
@@ -388,10 +387,10 @@ export function registerK1Cases(sdk) {
   // ======================================================================================
   // EVT: event types (R-EVS-02), mailbox shapes, page limit (EVT-BVA-01, K), capacity (EVT-BVA-02, K)
   // ======================================================================================
-  caseTest(sdk, 'EVT-EP-01', '1–15', 'the event type vocabulary of R-EVS-02 is frozen, plus K2\'s contributed: prefix', async (mod) => {
+  caseTest(sdk, 'EVT-EP-01', '1–15', 'the event type vocabulary of R-EVS-02 is frozen, and holds no contributed: type', (mod) => {
     assertExported(mod, EVENT_TYPES, 'event types')
-    const k2 = exportedStrings(await toolsModule(sdk))
-    assert.ok([...exportedStrings(mod)].some((s) => s.endsWith(':') && k2.has(s)), 'the contributed event prefix is not the one K2 froze')
+    assert.deepEqual([...exportedStrings(mod)].filter((s) => s.startsWith(OLD_EVENT_TYPE.prefix)), [])
+    assert.deepEqual([EVENT_TYPES.every(mod.isEventType), mod.isEventType(OLD_EVENT_TYPE.sample), mod.payloadSchemaOf(OLD_EVENT_TYPE.sample)], [true, false, undefined])
   })
   caseTest(sdk, 'EVT-UC-01', 'main', `the event resource URI ${EVENTS_URI} is frozen (R-EVS-01)`, (mod) => {
     assertExported(mod, [EVENTS_URI], 'event resource')
@@ -434,7 +433,6 @@ export function registerK1Cases(sdk) {
     const found = leaves(mod).filter((l) => l.value instanceof RegExp && MEANING.offerId(l.path)).map((l) => l.value)
     assert.ok(found.some(fits), 'no exported offer-id RegExp fits <request>.r<n>: ' + found)
   })
-  // HOST-UC-03 main and E1a (succession re-issues offers as r<n+1>) run in packages/dsh-connector/tests/hosted (C-SUCCEED).
 
   // ======================================================================================
   // PLAT: protocol, body limits, "connected", board and set completeness

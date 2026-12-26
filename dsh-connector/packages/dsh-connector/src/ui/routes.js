@@ -1,17 +1,9 @@
 /**
- * The UI backend's owner-only DSH Fetch routes and its live-change stream (task C-UI-BACKEND;
- * requirements 1.34; R-UI-05, R-UI-10, R-FN-01; design §3.6, §13.6). Embed-UI's browser half and
- * the connector's own marks part (client.marks.js, DESIGN.md §28) call them; neither calls a
- * host-only service itself or keeps state of its own.
+ * The Hand over controls' owner-only DSH Fetch routes and their live-change stream (R-UI-05, R-UI-10; design §3.6).
  *
- * DSH's `connection.fetch` is owner-only and applies its Host/Origin fence before a handler runs
- * (dsh-client-connection, both SDKs), so a handler validates only its body. Every answer is JSON
- * with `no-store`, except the stream. Nothing here carries a token: principals are K3 keys only.
- *
- * The stream follows V2's state stream (src/http.js `events`): one frame at once, then one per
- * change. `json`, `isRecord` and the stream repeat src/http.js on purpose: that file is bound to
- * V2's row state, is outside this task, and is deleted by REMOVE-V2, after which this copy is the
- * only one. Revisit if src/http.js outlives REMOVE-V2.
+ * DSH's `connection.fetch` is owner-only and applies its Host/Origin fence before a handler runs, so a handler
+ * validates only its body. Every answer is JSON with `no-store`, except the stream. Nothing here carries a token:
+ * principals are the hand-over service's keys only.
  */
 import { HTTP, HTTP_METHOD, REQUEST_BODY_BUFFERED, RESPONSE_HEADERS } from '../constants.js'
 import { diagnosticOf } from '../errors.js'
@@ -42,15 +34,14 @@ async function closedBody(request, shape) {
 /**
  * @param {object} deps
  * @param deps.handover - K3 `DshConnectorHandover`
- * @param deps.state - the UI state (`./state.js`)
+ * @param deps.snapshot - `() => Snapshot` (index.js)
  * @param deps.streams - the stream set (`createStreams`)
  * @param deps.maxNoteBytes - `() => number`: the live note bound in UTF-8 bytes (the connector's
  *   `maxMessageBytes`); a note over it is refused before the hand-over service is called
  * @param deps.logger - `{warn}`
  * @returns `[{path, methods, fetch}]`
  */
-export function uiRoutes({ handover, state, streams, maxNoteBytes, logger }) {
-  const snapshot = () => state.snapshot()
+export function uiRoutes({ handover, snapshot, streams, maxNoteBytes, logger }) {
   const answered = (fields) => json(HTTP.ok, { ok: true, ...fields, state: snapshot() })
 
   /**
@@ -69,8 +60,6 @@ export function uiRoutes({ handover, state, streams, maxNoteBytes, logger }) {
     if (result?.ok !== true) return json(HTTP.conflict, { ok: false, code: result?.code, state: snapshot() })
     return answered(fieldsOf(result))
   }
-  /** A UI-state change with no body: its answer is the new snapshot. */
-  const change = (apply) => async () => { apply(); return answered({}) }
   // An omitted note stays omitted, so K3's own default ('') applies.
   const noteArgs = (note) => (note === undefined ? [] : [note])
 
@@ -87,8 +76,6 @@ export function uiRoutes({ handover, state, streams, maxNoteBytes, logger }) {
       methods: [HTTP_METHOD.post],
       fetch: operation(UI_BODY.takeBack, ({ sessionId, note }) => handover.takeBack(sessionId, ...noteArgs(note)), () => ({})),
     },
-    { path: UI_ROUTE.dismiss, methods: [HTTP_METHOD.post], fetch: change(() => state.dismiss()) },
-    { path: UI_ROUTE.opened, methods: [HTTP_METHOD.post], fetch: change(() => state.opened()) },
   ]
 }
 
@@ -177,7 +164,7 @@ export function createStreams(snapshot, logger) {
 }
 
 /**
- * Registers one route, as V2's are (src/http.js), and returns its disposer. The caller holds it
+ * Registers one route and returns its disposer. The caller holds it
  * inside its own effect, so the routes leave with the service they belong to.
  * @param ctx - the connector row's context (`connection.fetch`)
  */

@@ -2,7 +2,7 @@
  * Observation layer of the package-icon rows: manifests, the npm pack listing, DSH's own
  * readPluginMeta of each SDK, the SVG as XML and as text, and the icon drawn by a real <img> in
  * Chromium. Black box: no package module is loaded; DSH reads the packages through throwaway
- * node_modules links, so nothing in the checkout is written. Same file in both repositories.
+ * node_modules links, so nothing in the checkout is written.
  */
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { CONTAINED, PACK, READER, RENDER, RULE, SIZE, SVG, TEMP } from './constants.mjs'
-import { NPM_PATH, PACKAGES, VERSIONS_DIR, walk } from './repo.mjs'
+import { NPM_PATH, PACKAGE, VERSIONS_DIR, walk } from './repo.mjs'
 
 const run = promisify(execFile)
 const posix = (p) => p.split(path.sep).join('/')
@@ -92,10 +92,10 @@ function linkedRoot(pkgs) {
 }
 
 const roots = new Map()
-/** readPluginMeta(name) of `sdk`'s DSH over a root linking every package of this repository's rows. */
+/** readPluginMeta(name) of `sdk`'s DSH over a root linking the package. */
 export async function metaOf(sdk, pkg) {
   const readPluginMeta = await readerOf(sdk)
-  if (!roots.has(sdk)) roots.set(sdk, linkedRoot(Object.values(PACKAGES).flat()))
+  if (!roots.has(sdk)) roots.set(sdk, linkedRoot([PACKAGE]))
   return readPluginMeta(pkg.name, roots.get(sdk))
 }
 
@@ -150,10 +150,6 @@ export function containmentProblems(svg, text) {
   }
   return out
 }
-
-/** The drawing: every element under the root, tag and attributes (comments and whitespace are not drawn). */
-const canonical = (el) => ({ tag: el.tag, attrs: Object.fromEntries(Object.entries(el.attrs).sort(([a], [b]) => (a < b ? -1 : 1))), children: el.children.map(canonical) })
-export const drawingOf = (svg) => JSON.stringify(svg.children.map(canonical))
 
 // ------------------------------------------------------------------------- the <img>
 

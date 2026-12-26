@@ -90,7 +90,8 @@ async function openStorage(sdk, root) {
 /**
  * One mailbox over real DSH storage in a fresh directory, closed and removed by `t`'s cleanup.
  * Returns `{ mailbox, hints, clock, reopen }`; `reopen()` restarts the mailbox over the same files
- * with the same hint sink and clock and returns the new mailbox (also set on the world).
+ * with the same hint sink and clock and returns the new mailbox (also set on the world);
+ * `reopen(prepare)` runs `prepare(tables)` on the open tables before the mailbox reads them.
  */
 export async function worldFor(t, sdk) {
   const { openTables, create } = await moduleFor(sdk)
@@ -100,10 +101,11 @@ export async function worldFor(t, sdk) {
   let ctx
   let store
   const world = { hints, clock, mailbox: undefined }
-  async function open() {
+  async function open(prepare) {
     const opened = await openStorage(sdk, root)
     ctx = opened.ctx
     store = await openTables(ctx, opened.domain)
+    await prepare?.(store.tables)
     world.mailbox = create({ tables: store.tables, hints, now: clock.now })
     for (const method of SUBJECT.methods) assert.equal(typeof world.mailbox?.[method], 'function', `the mailbox has no ${method}() (K1 Mailbox)`)
     return world.mailbox
@@ -114,7 +116,7 @@ export async function worldFor(t, sdk) {
     store = undefined
     world.mailbox = undefined
   }
-  world.reopen = async () => { await shut(); return open() }
+  world.reopen = async (prepare) => { await shut(); return open(prepare) }
   /**
    * The mailbox storage is lost or reset (K1 DECIDED #W2-1): the mailbox closes, its whole storage
    * directory is deleted, and it opens again over nothing. Returns the new mailbox.

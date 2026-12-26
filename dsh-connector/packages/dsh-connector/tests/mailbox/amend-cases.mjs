@@ -1,6 +1,6 @@
 /**
  * C-MAILBOX cases for the K1 amendments after W2 (mcp-schema README "DECIDED #W2-1", index.d.ts
- * `Mailbox.release` / `Mailbox.retireContributor` / `EventDraft.activationTag`). No design case
+ * `Mailbox.release`). No design case
  * exists for these rows, so they are named K1-AMEND-<n> (the EVT-UC-01 E2 row they unblock is in
  * cases.mjs).
  *
@@ -8,12 +8,6 @@
  *   its storage is first made; `drop`, `hold`, `release` and the end of a hold (`expireHolds(at)`)
  *   keep it, and a cursor taken before them pages normally; only lost or reset storage starts a new
  *   one, and then an older cursor is `{resync: {reason: stale-cursor, headSequence}}`.
- * - K1-AMEND-3 (Decision Table, one test per rule; Equivalence Partitioning for the draft
- *   validation): `retireContributor(namespace, activationTag)` retires, as `retire` does, every
- *   pending `contributed:<namespace>.*` event committed with that tag, in every pair's mailbox,
- *   held ones included; nothing else. A polled event never carries `activationTag`. A tag on a
- *   non-contributed draft, or a tag that is not a non-empty string, is a programming error: commit
- *   rejects with TypeError (the suite's convention for draft misuse).
  * - K1-AMEND-9 (Decision Table on the event's state × the answer, Equivalence Partitioning of the
  *   reason, State Transition; DECIDED #W3-1, the fix of W2 finding SF3): `retire` resolves
  *   `{retired: true}` when it replaced a pending event of that pair, `{retired: false}` when nothing
@@ -21,20 +15,25 @@
  *   committed, nothing changes and no hint is sent. Misuse still throws. Not covered: retire on a
  *   held mailbox (K1 does not say whether a held event counts as "pending" for retire).
  *
+ * - MBX-OLD-EVENT (Equivalence Partitioning: the state of a stored event of a type no draft may have any
+ *   more, State Transition across a restart): a mailbox written before 1.5.0 may hold an event another plugin raised,
+ *   type `contributed:<namespace>.<event>`, with `dedupeKey` and `activationTag` beside it. It opens, polls and acks
+ *   as it was stored; a new draft of that type is refused.
+ *
  * Level: the module over real DSH storage (subject.mjs), as cases.mjs. Every value is K1's or
  * fixture data (constants.mjs AMEND).
  */
 import assert from 'node:assert/strict'
 import { commitMany, commitOk, ids, page, pendingEvent, pollAll, receiptOf, row, snapshot } from './cases.mjs'
 import {
-  AMEND, CONTRIBUTED_TYPE_PREFIX, EVENT_TYPE, FIXTURE, MAILBOX, REFUSAL, RESYNC_REASON, RETIRE_FIXTURE, RETIRE_OUTCOME, RETIREMENT_REASON,
+  AMEND, EVENT_TYPE, FIXTURE, MAILBOX, MAILBOX_EVENT_SCHEMA, OLD_EVENT, REFUSAL, RESYNC_REASON, RETIRE_FIXTURE, RETIRE_OUTCOME, RETIREMENT_REASON,
 } from './constants.mjs'
 import { worldFor } from './subject.mjs'
+import { validatorFor } from '../contract/k1-mcp-schema/schema-module.mjs'
 
-const ID = Object.freeze({ generation: 'K1-AMEND-1', retireContributor: 'K1-AMEND-3', retireOutcome: 'K1-AMEND-9' })
+const ID = Object.freeze({ generation: 'K1-AMEND-1', retireOutcome: 'K1-AMEND-9', oldEvent: 'MBX-OLD-EVENT' })
 const { p: P, q: Q } = FIXTURE
 const LIMIT = MAILBOX.pageMax
-const TAG = AMEND.tag
 
 // ------------------------------------------------------------------------------------------------
 // K1-AMEND-1: mailboxGeneration
@@ -169,158 +168,11 @@ function generationCases(sdk) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// K1-AMEND-3: retireContributor and EventDraft.activationTag
+// Retirements, as the rows below read them
 
-let counter = 0
-/** A contributor draft of `namespace` (K1 CONTRIBUTED_PAYLOAD_SCHEMA shape), tagged unless `tag` is undefined. */
-function contributed(namespace, tag, { sourceSessionId = FIXTURE.s1, correlationId = AMEND.correlationId } = {}) {
-  const marker = FIXTURE.marker + 'amend-' + ++counter
-  const draft = {
-    type: CONTRIBUTED_TYPE_PREFIX + namespace + AMEND.typeSeparator + FIXTURE.contributedEvent,
-    sourceSessionId, correlationId,
-    payload: { namespace, event: FIXTURE.contributedEvent, data: { marker }, summary: marker },
-  }
-  if (tag !== undefined) draft.activationTag = tag
-  return { draft, marker }
-}
-/** Commits a contributor draft; returns it as polled (pending). */
-async function pendingContributed(mailbox, key, namespace, tag, options) {
-  const { draft } = contributed(namespace, tag, options)
-  const result = await mailbox.commit(key, draft)
-  assert.equal(result?.ok, true, `commit refused: ${JSON.stringify(result)}`)
-  const got = (await pollAll(mailbox, key)).find((e) => e.eventId === result.eventId)
-  assert.ok(got, 'the committed contributor event is not pending')
-  return got
-}
 /** Every retirement in `key`'s pending events naming `eventId`. */
 const retirementsOf = async (mailbox, key, eventId) =>
   (await pollAll(mailbox, key)).filter((e) => e.type === EVENT_TYPE.retirement && e.payload?.retiredEventId === eventId)
-/** As `retire` does (EVT-ST-01 row 4): no longer pending, one retirement naming it, keeping its session and correlation. */
-async function assertRetired(mailbox, key, event) {
-  assert.ok(!ids(await pollAll(mailbox, key)).includes(event.eventId), 'the event is still pending')
-  const retirements = await retirementsOf(mailbox, key, event.eventId)
-  assert.equal(retirements.length, 1, `retirements naming it: ${retirements.length}`)
-  assert.deepEqual(retirements[0].payload, { retiredEventId: event.eventId, reason: RETIREMENT_REASON.contributorWithdrawn })
-  assert.equal(retirements[0].sourceSessionId, event.sourceSessionId)
-  assert.equal(retirements[0].correlationId, event.correlationId)
-}
-async function assertUntouched(mailbox, key, event) {
-  assert.ok(ids(await pollAll(mailbox, key)).includes(event.eventId), 'an event that should stay pending was retired')
-  assert.deepEqual(await retirementsOf(mailbox, key, event.eventId), [], 'a retirement names it')
-}
-
-function retireContributorCases(sdk) {
-  const rule = (part, title, fn) => row(sdk, ID.retireContributor, part, title, async (t) => fn(await worldFor(t, sdk)))
-  const NS = FIXTURE.namespace
-
-  rule('1 (pending, namespace, tag)', 'a pending contributed:<ns>.* event with the tag → retired as retire does (contributor-withdrawn, session and correlation kept)', async (w) => {
-    const e = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await assertRetired(w.mailbox, P, e)
-  })
-  rule('1 (ack after)', 'the retired event acked later → a no-op success counting 0', async (w) => {
-    const e = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    assert.deepEqual(await w.mailbox.ack(P, [receiptOf(e)]), { ok: true, acked: 0 })
-  })
-  rule('2 (acked)', 'an acked event of that namespace and tag → left alone: no retirement names it', async (w) => {
-    const acked = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    assert.deepEqual(await w.mailbox.ack(P, [receiptOf(acked)]), { ok: true, acked: 1 })
-    await w.mailbox.retireContributor(NS, TAG.a)
-    assert.deepEqual(await retirementsOf(w.mailbox, P, acked.eventId), [])
-    assert.deepEqual(await w.mailbox.ack(P, [receiptOf(acked)]), { ok: true, acked: 0 }, 'the acked receipt is still known')
-  })
-  rule('3 (other namespace)', 'the same tag in another namespace (sharing the prefix) → left alone', async (w) => {
-    const other = await pendingContributed(w.mailbox, P, AMEND.otherNamespace, TAG.a)
-    const mine = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await assertUntouched(w.mailbox, P, other)
-    await assertRetired(w.mailbox, P, mine)
-  })
-  rule('4 (other tag)', 'the same namespace, another activation\'s tag → left alone (a reload retires only the old activation)', async (w) => {
-    const old = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    const current = await pendingContributed(w.mailbox, P, NS, TAG.b)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await assertRetired(w.mailbox, P, old)
-    await assertUntouched(w.mailbox, P, current)
-  })
-  rule('4 (untagged)', 'a contributor event committed with no tag → left alone', async (w) => {
-    const untagged = await pendingContributed(w.mailbox, P, NS, undefined)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await assertUntouched(w.mailbox, P, untagged)
-  })
-  rule('5 (non-contributed)', 'other event types of the pair → left alone', async (w) => {
-    const message = await commitOk(w.mailbox, P, EVENT_TYPE.message)
-    const offer = await commitOk(w.mailbox, P, EVENT_TYPE.permission)
-    await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    const pending = ids(await pollAll(w.mailbox, P))
-    assert.ok(pending.includes(message.eventId) && pending.includes(offer.eventId), 'a non-contributed event was retired')
-  })
-  rule('6 (every pair)', 'matching events in P\'s and Q\'s mailboxes → both retired, each retirement in its own pair\'s mailbox', async (w) => {
-    const p = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    const q = await pendingContributed(w.mailbox, Q, NS, TAG.a)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await assertRetired(w.mailbox, P, p)
-    await assertRetired(w.mailbox, Q, q)
-    assert.deepEqual(await retirementsOf(w.mailbox, P, q.eventId), [], 'Q\'s retirement is in P\'s mailbox')
-  })
-  rule('7 (held)', 'a matching event in a held mailbox → retired too: after release it is gone and its retirement is pending', async (w) => {
-    const e = await pendingContributed(w.mailbox, Q, NS, TAG.a)
-    await w.mailbox.hold(Q, w.clock.now())
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await w.mailbox.release(Q)
-    await assertRetired(w.mailbox, Q, e)
-  })
-  rule('8 (repeat)', 'retireContributor twice → the second retires nothing new (one retirement per event)', async (w) => {
-    const e = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    const after = await snapshot(w.mailbox)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    assert.deepEqual(await snapshot(w.mailbox), after, 'a repeat changed a mailbox')
-    await assertRetired(w.mailbox, P, e)
-  })
-  rule('8 (already retired)', 'an event already retired by retire → no second retirement', async (w) => {
-    const e = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await w.mailbox.retire(P, e.eventId, RETIREMENT_REASON.contributorWithdrawn)
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await assertRetired(w.mailbox, P, e)
-  })
-  rule('9 (no match)', 'a tag no event carries → nothing changes', async (w) => {
-    await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await pendingContributed(w.mailbox, Q, NS, TAG.b)
-    const before = await snapshot(w.mailbox)
-    await w.mailbox.retireContributor(NS, TAG.unknown)
-    assert.deepEqual(await snapshot(w.mailbox), before)
-  })
-  rule('10 (durable)', 'the tag is stored with the event: after a restart retireContributor still finds it', async (w) => {
-    const e = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    await w.reopen()
-    await w.mailbox.retireContributor(NS, TAG.a)
-    await assertRetired(w.mailbox, P, e)
-  })
-
-  // Equivalence Partitioning of EventDraft.activationTag.
-  rule('EP 1 (never polled)', 'a tagged contributor event as polled carries no activationTag', async (w) => {
-    const e = await pendingContributed(w.mailbox, P, NS, TAG.a)
-    assert.ok(!Object.hasOwn(e, 'activationTag'), `the polled event carries activationTag: ${JSON.stringify(e)}`)
-    assert.ok(!JSON.stringify(await w.mailbox.poll(P, undefined, LIMIT)).includes(TAG.a), 'the tag reached a page')
-  })
-  rule('EP 2 (non-contributed)', 'an activationTag on a non-contributed draft → commit throws TypeError; nothing committed', async (w) => {
-    const before = await snapshot(w.mailbox)
-    const draft = { type: EVENT_TYPE.message, sourceSessionId: FIXTURE.s1, correlationId: null, payload: { text: FIXTURE.marker, images: [] }, activationTag: TAG.a }
-    await assert.rejects(async () => w.mailbox.commit(P, draft), TypeError)
-    assert.deepEqual(await snapshot(w.mailbox), before)
-  })
-  for (const bad of AMEND.badTags) {
-    rule(`EP 3 (tag ${JSON.stringify(bad)})`, `a contributor draft whose activationTag is ${JSON.stringify(bad)} (not a non-empty string) → commit throws TypeError; nothing committed`, async (w) => {
-      const before = await snapshot(w.mailbox)
-      await assert.rejects(async () => w.mailbox.commit(P, contributed(NS, bad).draft), TypeError)
-      assert.deepEqual(await snapshot(w.mailbox), before)
-    })
-  }
-}
-
 // ------------------------------------------------------------------------------------------------
 // K1-AMEND-9: Mailbox.retire resolves {retired: boolean} (DECIDED #W3-1)
 
@@ -362,12 +214,6 @@ function retireOutcomeCases(sdk) {
     await assertNothingRetired(w, () => w.mailbox.retire(P, e.eventId, reason))
     assert.equal((await retirementsOf(w.mailbox, P, e.eventId)).length, 1)
   })
-  rule('3 (retired by retireContributor)', 'an event retireContributor already retired → retire answers {retired: false}', async (w) => {
-    const e = await pendingContributed(w.mailbox, P, FIXTURE.namespace, TAG.a)
-    await w.mailbox.retireContributor(FIXTURE.namespace, TAG.a)
-    await assertNothingRetired(w, () => w.mailbox.retire(P, e.eventId, RETIREMENT_REASON.contributorWithdrawn))
-    await assertRetired(w.mailbox, P, e)
-  })
   rule('4 (unknown)', 'an event id no commit returned → {retired: false}; nothing changed', async (w) => {
     await commitOk(w.mailbox, P, offer)
     await assertNothingRetired(w, () => w.mailbox.retire(P, RETIRE_FIXTURE.unknownEventId, reason))
@@ -407,9 +253,63 @@ function retireOutcomeCases(sdk) {
   })
 }
 
+// ------------------------------------------------------------------------------------------------
+// MBX-OLD-EVENT: an event another plugin raised before 1.5.0
+
+/** Rewrites the stored record of `eventId` as an old connector stored a plugin's event; returns the event as stored. */
+async function storeOldEvent(w, eventId) {
+  let stored
+  const rewrite = async ({ events }) => {
+    await events.update(eventId, (record) => {
+      stored = { ...record.event, ...OLD_EVENT.event }
+      return { ...record, ...OLD_EVENT.beside, event: stored }
+    })
+  }
+  await w.reopen(rewrite)
+  // The storage checks records only when it opens: this restart is the upgrade.
+  await w.reopen()
+  return stored
+}
+
+function oldEventCases(sdk) {
+  const rule = (part, title, fn) => row(sdk, ID.oldEvent, part, title, async (t) => fn(await worldFor(t, sdk)))
+
+  rule('EP (pending)', 'a stored contributed:<namespace>.<event> event, between two messages → polled in its place exactly as stored, counted, its dedupe key and tag never shown', async (w) => {
+    const [before, old, after] = await commitMany(w.mailbox, P, 3)
+    const stored = await storeOldEvent(w, old.eventId)
+    const events = await pollAll(w.mailbox, P)
+    assert.deepEqual(ids(events), ids([before, old, after]))
+    assert.deepEqual(events[1], stored)
+    assert.ok((await validatorFor(sdk))(MAILBOX_EVENT_SCHEMA)(events[1]), 'the polled event does not match the event schema')
+    assert.equal((await w.mailbox.summary(P)).pending, 3)
+    for (const text of Object.values(OLD_EVENT.beside)) assert.ok(!JSON.stringify(events).includes(text), `${text} reached a page`)
+  })
+  rule('ST (ack, restart)', 'the old event → ack with its stored digest → acked, gone after a restart too; a repeat counts 0', async (w) => {
+    const [old, after] = await commitMany(w.mailbox, P, 2)
+    const receipt = receiptOf(await storeOldEvent(w, old.eventId))
+    assert.deepEqual(await w.mailbox.ack(P, [receipt]), { ok: true, acked: 1 })
+    await w.reopen()
+    assert.deepEqual(ids(await pollAll(w.mailbox, P)), [after.eventId])
+    assert.deepEqual(await w.mailbox.ack(P, [receipt]), { ok: true, acked: 0 })
+  })
+  rule('ST (hold, release)', 'the old event → hold → release → pending with the same identity', async (w) => {
+    const [old] = await commitMany(w.mailbox, P, 1)
+    const stored = await storeOldEvent(w, old.eventId)
+    await w.mailbox.hold(P, w.clock.now())
+    await w.mailbox.release(P)
+    assert.deepEqual(await pollAll(w.mailbox, P), [stored])
+  })
+  rule('EP (new draft)', 'a new draft of that type → commit throws TypeError; nothing committed', async (w) => {
+    const before = await snapshot(w.mailbox)
+    const { type, sourceSessionId, correlationId, payload } = OLD_EVENT.event
+    await assert.rejects(async () => w.mailbox.commit(P, { type, sourceSessionId, correlationId, payload }), TypeError)
+    assert.deepEqual(await snapshot(w.mailbox), before)
+  })
+}
+
 /** The K1-amendment cases on one SDK. */
 export function registerMailboxAmendCases(sdk) {
   generationCases(sdk)
-  retireContributorCases(sdk)
   retireOutcomeCases(sdk)
+  oldEventCases(sdk)
 }

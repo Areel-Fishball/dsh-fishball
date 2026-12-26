@@ -7,18 +7,17 @@
  * `openV3(ctx, {config, storageDomain, limits, volatileEvent, namespace, logger})` → `{close, …}`
  * opens every V3 module once per row life
  * and composes them through the ports their own headers name. The order matters where noted:
- * 1. storage: tokens, pairs, mailbox, routing, OAuth, hosted (one domain each);
+ * 1. storage: tokens, pairs, mailbox, routing, OAuth, owned tokens (one domain each);
  * 2. the token registry with the settings module's writer and write-back; then revocation and the
  *    OAuth revocation follower, **before** the registry's start sync, so no revocation it
  *    announces is missed (revocation/index.js);
- * 3. the start sync; then `revocation.start()` and `hosted.resume()` (both "after the start
- *    sync"), and the settings follower, so later saves reach the registry;
+ * 3. the start sync; then `revocation.start()` ("after the start sync"), and the settings follower, so later saves reach the registry;
  * 4. the domain (its grants table, DSH's approval and question listeners, the managed sessions'
  *    tool); HTTP: the one request gate with DSH's listener facts, the token endpoint with
- *    C-OAUTH-WEB's two grants registered, the MCP endpoint with C-TOOLS' and C-EXT's tools, the
+ *    C-OAUTH-WEB's two grants registered, the MCP endpoint with C-TOOLS' tools, the
  *    approval listener on DSH's host and the `approval.port` setting;
- * 5. the host services: dshConnectorHandover, dshConnectorTools, dshConnectorTokens, dshConnectorUi,
- *    and the settings page's routes.
+ * 5. the host services: dshConnectorHandover and dshConnectorTokens, the hand-over controls'
+ *    routes and the settings page's.
  * Every module's close and every provided service's disposer is one entry of `closers`, run last
  * opened first, when the row unloads or a later step fails: the services and routes leave before
  * the modules behind them close, and the settings chain drains before the modules it feeds.
@@ -34,9 +33,7 @@ import https from 'node:https'
 import { hostname, tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { APPROVAL_LISTENER, HOSTS, PATHS } from '../../mcp-schema/index.js'
-import { createContributions } from '../contrib/index.js'
 import { diagnosticOf } from '../errors.js'
-import { HOSTED_SERVICE, createHostedTokens, openHostedStore } from '../hosted/index.js'
 import { createMailbox, openMailboxTables, readEventsResource } from '../mailbox/index.js'
 import { createMcpEndpoint, createRequestGate } from '../mcp/http/index.js'
 import { HOSTNAME_WATCH } from '../mcp/http/constants.js'
@@ -50,20 +47,19 @@ import { openPairStore } from '../pairs/index.js'
 import {
   createPhone, createPhoneRedemption, createRequestMarks, createTunnel, createTunnelDoor, doorRoutes, tunnelAwareGate, tunnelGateFor,
 } from '../phone/index.js'
+import { OWNED_SERVICE, createOwnedTokens, openOwnedStore } from '../owned/index.js'
 import { createRevocation } from '../revocation/index.js'
 import { createSessionRecords } from '../record/index.js'
 import { openRouting } from '../routing/index.js'
 import { registerSettingsPage } from '../settings-page/index.js'
 import { createSettings } from '../settings/index.js'
 import { createTokenRegistry } from '../tokens/index.js'
-import { createUiBackend } from '../ui/index.js'
-import { QUICK_ACCESS_SOURCE } from '../ui/constants.js'
-import { createQuickAccess } from '../ui/quick-access.js'
+import { provideUi } from '../ui/index.js'
 import { WEB_SERVICE } from '../constants.js'
 import { CONNECTOR_AUTH, DOMAIN, LABEL, LOG, MISUSE, OPTIONAL_WIRE_SERVICE, ROUTE_KIND, SESSION_EVENT, TLS_FILE } from './constants.js'
 import { createSessionDomain } from './domain.js'
 import { withAckSignal } from './mailbox.js'
-import { createSessionNotes, createSessionSource, sessionExistsIn } from './sessions.js'
+import { createSessionNotes, createSessionSource } from './sessions.js'
 
 /**
  * DSH's listener facts (K1 GateListenerFacts): its bind host, TLS and `--trusted-host`, read once,
@@ -197,9 +193,6 @@ export async function openV3(ctx, { config, storageDomain, limits, volatileEvent
         return () => { presenceListeners.delete(listener) }
       },
     })
-    // Before routing, whose own listener publishes the UI snapshot: the hosted entry it names must be known by then.
-    let hosted
-    presence.onChange((principalKey) => hosted?.presenceChanged(principalKey))
     const routing = await openRouting(ctx, storageDomain, { mailbox, pairs, tokens, presence, settings: { onChange: settings.onChange }, sessions, logger })
     closers.push(() => routing.close())
 
@@ -237,22 +230,20 @@ export async function openV3(ctx, { config, storageDomain, limits, volatileEvent
     })
     closers.push(() => revocation.close())
 
-    const hostedStore = await openHostedStore(ctx, storageDomain)
-    closers.push(hostedStore.close)
-    hosted = createHostedTokens({ table: hostedStore.table, tokens, pairs, routing, writer: settings.writer, notes, presence, waitForRevocation: revocation.waitForEntry, logger })
-    closers.push(() => hosted.close())
+    const ownedStore = await openOwnedStore(ctx, storageDomain)
+    closers.push(ownedStore.close)
+    const owned = createOwnedTokens({ table: ownedStore.table, tokens, pairs, presence, writer: settings.writer, waitForRevocation: revocation.waitForEntry, logger })
+    closers.push(() => owned.close())
 
     // Step 3: the start sync, then what runs after it.
     await settings.start()
     await revocation.start()
-    await hosted.resume()
     // Pushed before the follower, so on close the follower goes first and then the chain drains,
-    // before hosted, revocation and routing (pushed earlier) close: no queued sync reaches them.
+    // before the owned tokens, revocation and routing (pushed earlier) close: no queued sync reaches them.
     closers.push(() => settings.drain())
     closers.push(settings.follow())
 
     // Step 4: HTTP.
-    const contributions = createContributions({ mailbox, router: routing.router, sessionExists: sessionExistsIn(ctx), onToolsChanged: () => endpoint?.toolsChanged(), logger })
     const domain = await createSessionDomain(ctx, { storageDomain, readLimits: limits, routing, stoppedByManager: sessions.stoppedByManager, logger })
     closers.push(() => domain.close())
     const records = createSessionRecords(ctx, {
@@ -260,11 +251,9 @@ export async function openV3(ctx, { config, storageDomain, limits, volatileEvent
       events: { session: SESSION_EVENT.sessionEvent, status: SESSION_EVENT.agentStatus }, logger,
     })
     closers.push(() => records.close())
-    const quickAccess = createQuickAccess({ tokens, pairs, isHosted: hosted.isHosted, currentHosted: hosted.currentHosted })
-    closers.push(tokens.onRevoked(quickAccess.revoke))
     const populate = createCoreTools({
       pairs, mailbox, managed: routing.managed, manageWork: routing.manageWork, checkCurrentTurn: routing.checkCurrentTurn,
-      domain, contributions, quickAccess, now: Date.now, logger,
+      domain, now: Date.now, logger,
     })
     endpoint = createMcpEndpoint({
       gate, verifier, failures, pairs, secure: facts.secure,
@@ -330,22 +319,13 @@ export async function openV3(ctx, { config, storageDomain, limits, volatileEvent
     }
 
     // Step 5: the host services and the owner-only pages.
-    const ui = createUiBackend({ handover: routing.handover, pairs, quickAccess, maxNoteBytes: () => limits().maxMessageBytes, logger })
-    closers.push(() => ui.close())
     closers.push(routing.provide(ctx))
-    closers.push(contributions.provide(ctx))
-    closers.push(ui.provide(ctx))
-    closers.push(ctx.effect(() => ctx.provide(HOSTED_SERVICE.name, hosted.service), LABEL.services))
+    closers.push(provideUi(ctx, { handover: routing.handover, maxNoteBytes: () => limits().maxMessageBytes, logger }))
+    closers.push(ctx.effect(() => ctx.provide(OWNED_SERVICE.name, owned.service), LABEL.services))
     closers.push(...registerSettingsPage(ctx, {
       tokens,
-      state: () => settingsState({ tokens, pairs, presence, quickAccess, approval, phone }),
+      state: () => settingsState({ tokens, pairs, presence, approval, phone }),
       phoneQr: phone.qr,
-      setQuickAccess(entryKey, url) {
-        const pair = pairs.pairOf(entryKey)
-        if (pair === undefined) return false
-        const admit = () => tokens.get(entryKey)?.enabled === true && presence.isConnected(pair.principalKey)
-        return pairs.setQuickAccessOverride(pair.principalKey, url, admit)
-      },
       logger,
     }))
 
@@ -360,23 +340,17 @@ export async function openV3(ctx, { config, storageDomain, limits, volatileEvent
  * C-WIRE-2 dropped `designated` with the designated agent (the user's answer q5, 2026-11-17).
  * `phone` is the tunnel's block (src/phone `state`: `{tunnel: {state, reason, hostname, since, restarts},
  * cloudflaredSet}`; docs/design/zero-config-pairing/ARCH.md §7.2).
- * Each entry's `hosted`, `sidebar` (`{show, url, source, name}`) and `agentUrl` are
- * quick-access.js `sidebar` (IMPLEMENTATION.md "Connector").
+ * `hosted`: another plugin of this DSH made the entry for itself (src/owned).
  */
-function settingsState({ tokens, pairs, presence, quickAccess, approval, phone }) {
+function settingsState({ tokens, pairs, presence, approval, phone }) {
   return Object.freeze({
     entries: tokens.list().map((entry) => {
       const pair = pairs.pairOf(entry.entryKey)
-      const { hosted, show, url, source, agentUrl, name: sidebarName } = quickAccess.sidebar(entry.entryKey)
       return Object.freeze({
         key: entry.entryKey, label: entry.label, enabled: entry.enabled, paired: pair !== undefined,
         id: pair?.id ?? null, name: pair?.name ?? null, lastSeenAt: pair?.lastSeenAt ?? null,
         connected: pair !== undefined && presence.isConnected(pair.principalKey),
-        hosted, phone: entry.phone === true, sidebar: Object.freeze({ show, url, source, name: sidebarName }), agentUrl,
-        // The current settings page's fields, derived from the same sidebar rule.
-        quickAccessOverride: pair?.quickAccessOverride ?? null,
-        quickAccessPublishedUrl: agentUrl,
-        quickAccessUrl: url, quickAccessSource: QUICK_ACCESS_SOURCE[source] ?? null,
+        hosted: entry.hosted === true, phone: entry.phone === true,
       })
     }),
     approval: Object.freeze({ status: approval.status(), port: approval.port(), defaultPort: APPROVAL_LISTENER.defaultPort }),

@@ -93,7 +93,7 @@ export function registerRedeemCases(sdk) {
   })
 
   // ---- success ----
-  row(ID.dt, '5 (unpaired phone entry)', 'valid phone token + agent id → 200 {token fields, client_id, name: Fishball Mobile, mcp_url}; a machine pair; the access token is full scope; client_credentials keeps working with full scope', async (w) => {
+  row(ID.dt, '5 (unpaired phone entry)', 'valid phone token + agent id → 200 {token fields, client_id, name: Phone, mcp_url}; a machine pair; the access token is full scope; client_credentials keeps working with full scope', async (w) => {
     const e = phoneEntry(w)
     const body = assertRedeemed(w, await redeem(w, { clientId: FIXTURE.agentId, secret: e.value }), FIXTURE.agentId)
     const pair = assertMachinePair(w, e.entryKey, FIXTURE.agentId)

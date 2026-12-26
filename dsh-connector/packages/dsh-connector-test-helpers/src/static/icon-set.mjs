@@ -1,77 +1,35 @@
 /**
- * ICON-SET vocabulary and the SVG reader the ICON-SET rows share (the user, 2026-11-18: "把Fishball
- * 底下的小扳手去掉，那个小扳手是connector插件的图标，只有connector插件的设置页的图标带有这个小扳手，
- * 然后每个插件的右下角都要有个各自的图标，大一些，浮在鱼图标前面。"; the acceptance criteria relayed
- * that day, and the lead's correction of the same day: dsh-instance's badge is a server, two stacked
- * rounded units, not a box). Every value here comes from those criteria, never from an implementation.
+ * The connector's icon as the ICON-SET rows check it: a paper plug on an ink tile, drawn for this package. The values
+ * restate the approved drawing, never read from an implementation, and the SVG reader the rows share is here too.
  *
- * Users: package-boundaries/icon-cases.mjs (manifests, assets, DSH's manifest reader),
- * dsh-connector-ui/draw/icon-cases.mjs (the sidebar fish), dsh-connector/tests/marks (the managed-row marks) and
- * dsh-connector/oauth-web/icon-cases.mjs (the approval page's inline icon).
+ * Users: integration/package-icons (manifest, asset, DSH's manifest reader), the package's tests/marks (the managed-row
+ * mark) and tests/oauth-web (the approval page's inline icon).
  */
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { versionsDir } from '../config.mjs'
-import { MONOREPO } from '../repo.mjs'
 import { PRODUCT } from './constants.mjs'
 
-/** The FishMark both the sidebar fish and every package icon draw (criteria 1 and 3). */
-export const FISH = Object.freeze({
-  body: 'M7.4 16.6 L7.4 9.9 L11.3 5.6 L18.4 5.6 L18.4 12.7 L14.1 16.6 Z M7.4 16.6 L2.6 21.4 L7.4 21.4 Z',
-  eye: 'M14.6 7.4 h2 v2 h-2 Z',
+/** The plug's paths, in drawing order: its prongs, its body and its cord. */
+export const PLUG = Object.freeze({
+  paths: Object.freeze(['M9.5 4v4.5M14.5 4v4.5', 'M6.5 8.5h11V11a5.5 5.5 0 0 1-11 0z', 'M12 16.5V20']),
+  stroke: 2, cap: 'round', join: 'round',
 })
 
-/** The wrench: the old sidebar badge's hook, and the connector's new glyph (criteria 1 and 4). */
-export const WRENCH = Object.freeze({
-  /** The old design's wrench element carried this attribute; nothing may carry it now. */
-  attr: 'data-fishball-wrench',
-  /** dsh-connector's glyph paths, in order (criterion 4). */
-  paths: Object.freeze(['M14.24 6.24A3.5 3.5 0 1 1 9.76 1.76', 'M9.53 6.47L3 13']),
-  /** The old wrench (criterion 3): its paths spanned about 16.4–22.93 at stroke 1.6. */
-  old: Object.freeze({ from: 16.4, to: 22.93, stroke: 1.6 }),
-})
-
-/** The shared base and the badge of every package icon, in drawing order (criterion 3). */
+/** The icon: the tile, then the plug's group. */
 export const ICON = Object.freeze({
   viewBox: '0 0 24 24',
   tile: Object.freeze({ tag: 'rect', width: 24, height: 24, rx: 5, fill: '#101010' }),
-  body: Object.freeze({ tag: 'path', d: FISH.body, fill: '#F2F2EE' }),
-  eye: Object.freeze({ tag: 'path', d: FISH.eye, fill: '#EC0A6E' }),
-  ring: Object.freeze({ tag: 'circle', cx: 17.6, cy: 17.6, r: 6.2, fill: '#101010' }),
-  chip: Object.freeze({ tag: 'circle', cx: 17.6, cy: 17.6, r: 5, fill: '#F2F2EE' }),
-  glyph: Object.freeze({ tag: 'g', transform: 'translate(14.08 14.08) scale(0.44)', stroke: '#101010' }),
-  /** The glyph group's numbers (its transform) and the grid its paths are drawn on (DSH's 16-unit icons). */
-  glyphTranslate: 14.08,
-  glyphScale: 0.44,
-  glyphGrid: 16,
-  /** The tile's own extent: the badge must lie inside it. */
-  tileMin: 0,
-  tileMax: 24,
+  glyph: Object.freeze({ tag: 'g', stroke: '#F2F2EE', 'stroke-width': PLUG.stroke, 'stroke-linecap': PLUG.cap, 'stroke-linejoin': PLUG.join }),
 })
-/** The six top-level drawing elements in order: the fish first, then the badge in front of it. */
-export const ICON_ORDER = Object.freeze(['tile', 'body', 'eye', 'ring', 'chip', 'glyph'])
+/** The top-level drawing elements in order. */
+export const ICON_ORDER = Object.freeze(['tile', 'glyph'])
 /** The numeric attributes compared as numbers (so `5` and `5.0` are one value). */
-export const NUMERIC = Object.freeze(['width', 'height', 'rx', 'cx', 'cy', 'r'])
+export const NUMERIC = Object.freeze(['width', 'height', 'rx', 'stroke-width'])
 
-/** DSH's manifest-icon reading (criterion 2; dsh-app-boot `readPluginMeta`, both SDKs). */
-export const META = Object.freeze({
-  dataPrefix: 'data:image/svg+xml;base64,',
-  maxBytes: 256 * 1024,
-  appBoot: path.join('node_modules', '@deepseek-ai', 'dsh-app-boot', 'lib', 'index.js'),
-  /** The resolution base DSH would use: the checkout's root (its node_modules links every workspace). */
-  parentURL: new URL('file://' + path.join(MONOREPO, 'package.json')).href,
-})
-
-/** The product packages that draw a plugin icon and the icon each declares (criteria 2 and 4); `wrench` only for the connector. */
-const iconOf = (pkg, icon, glyph, wrench) => Object.freeze({ pkg, name: pkg.name, icon, file: path.join(pkg.dir, icon), glyph, wrench })
-export const PACKAGES = Object.freeze([
-  iconOf(PRODUCT.connector, './assets/connector-icon.svg', 'wrench', true),
-  iconOf(PRODUCT.ui, './assets/connector-ui-icon.svg', 'window', false),
-  iconOf(PRODUCT.adapter, './assets/adapter-icon.svg', 'plug', false),
-])
-/** A manifest icon path: relative, under assets/, an SVG, never leaving the folder. */
-export const ICON_PATH = Object.freeze({ shape: /^\.\/assets\/[^/]+\.svg$/, parent: '..', dotSlash: './' })
+/** The product package and the icon it declares. */
+export const CONNECTOR_ICON = Object.freeze({ name: PRODUCT.connector.name, icon: './assets/connector-icon.svg', file: path.join(PRODUCT.connector.dir, 'assets', 'connector-icon.svg') })
 
 // --------------------------------------------------------------------------------------------- the reader
 
@@ -120,16 +78,14 @@ export function shapeMismatch(el, want, what) {
   return out
 }
 
-/** The base-and-badge differences of one icon's top-level drawing (criterion 3): order, shapes, nothing else. */
+/** The differences between one icon's drawing and the approved one: order, shapes, the plug's paths, nothing else. */
 export function iconMismatch(svg) {
   const drawn = svg.children
   const out = drawn.length === ICON_ORDER.length ? [] : [`${drawn.length} top-level elements (${drawn.map((e) => e.tag).join(', ')}), want ${ICON_ORDER.length}`]
   ICON_ORDER.forEach((key, i) => out.push(...shapeMismatch(drawn[i], ICON[key], key)))
+  if (JSON.stringify(glyphPaths(svg)) !== JSON.stringify(PLUG.paths)) out.push('the glyph is not the plug: ' + JSON.stringify(glyphPaths(svg)))
   return out
 }
-
-/** An icon's base, element by element: tag and attributes, the glyph group by its frame (transform, stroke) only. */
-export const baseOf = (svg) => svg.children.map((e) => ({ tag: e.tag, attrs: e.tag === ICON.glyph.tag ? { transform: e.attrs.transform, stroke: e.attrs.stroke } : e.attrs }))
 
 /** The glyph group's path data, in order. */
 export const glyphPaths = (svg) => (svg.children.find((e) => e.tag === ICON.glyph.tag)?.children ?? []).filter((e) => e.tag === 'path').map((e) => e.attrs.d)
