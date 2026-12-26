@@ -52,13 +52,14 @@ const TEXT = Object.freeze({
     searchFailed: (code) => `the search ended without a result (${code}). Tell the owner; they can ask again or name a package.`,
     proposalRefused: (name, reason) => `the search proposed ${name}, but it cannot be installed. ${reason} Tell the owner.`,
     searchLost: 'Fishball restarted during the search, so it was dropped. Tell the owner that they can ask again.',
-    declined: (what, words) => `the owner decided against ${what}. Nothing was changed.${words === undefined ? '' : ` Their words: ${JSON.stringify(words)}`} Do not ask again unless they do.`,
+    declined: (what, words, kept) => `the owner decided against ${what}. ${kept === '' ? 'Nothing was changed.' : `The plugin was not installed. ${kept}`}${words === undefined ? '' : ` Their words: ${JSON.stringify(words)}`} Do not ask again unless they do.`,
     installed: (what) => `${what} is installed and runs. Tell the owner in one line.`,
     removed: (what) => `${what} is uninstalled; its own data stays. Tell the owner in one line.`,
     restart: (what, done) => `${what} is ${done}, which takes effect when Fishball restarts. Tell the owner.`,
     notRunning: (what, reason) => `${what} is installed but did not start: ${reason} Tell the owner what is wrong and offer to uninstall it.`,
-    installFailed: (what, reason) => `${what} was not installed; nothing was changed. ${reason} Tell the owner why in plain words. Do not retry on your own.`,
+    installFailed: (what, reason, kept) => `${what} was not installed; ${kept === '' ? 'nothing was changed.' : `nothing else was changed. ${kept}`} ${reason} Tell the owner why in plain words. Do not retry on your own.`,
     removeFailed: (what, reason) => `${what} was not uninstalled. ${reason} Tell the owner why in plain words. Do not retry on your own.`,
+    kept: (names) => `The owner's permission for ${names.join(', ')} to run install scripts was kept, so a later install runs them without asking.`,
     notes: (words) => ` With their yes the owner wrote: ${words.map((text) => JSON.stringify(text)).join(', ')}. Take it into account.`,
     cutOff: 'Fishball restarted in the middle.',
     interrupted: (what, doing) => `Fishball restarted while ${what} was being ${doing}, and it did not finish. Tell the owner that they can ask again.`,
@@ -74,6 +75,8 @@ const message = (error) => (typeof error?.message === 'string' ? error.message :
 const tail = (text) => [...String(text ?? '').trim()].slice(-LIMIT.diagnosticChars).join('')
 const titleOf = ({ name, version }) => `${name} ${version}`
 const notesOf = ({ notes }) => (notes === undefined ? '' : TEXT.outcome.notes(notes))
+/** DSH notes an allowed package before it installs and does not take that back, however the install ends. */
+const keptOf = ({ allowed }) => (allowed === undefined ? '' : TEXT.outcome.kept(allowed))
 const intentOf = (request) => `${request.kind === KIND.remove ? 'uninstalling' : 'installing'} ${titleOf(request)}`
 /**
  * The packages whose scripts stopped this very run. DSH's `pendingBuilds` holds every undecided one of the profile, also those the owner
@@ -255,7 +258,7 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
       if (application === HOST.restart) return finish(request, O.restart(what, removing ? 'uninstalled' : 'installed'))
       // DSH undoes a failed install; one that failed after it (`enable`) is there and does not run.
       if (!removing && result.bundle !== undefined) return finish(request, O.notRunning(what, reasonOf(result)))
-      return finish(request, (removing ? O.removeFailed : O.installFailed)(what, reasonOf(result)))
+      return finish(request, removing ? O.removeFailed(what, reasonOf(result)) : O.installFailed(what, reasonOf(result), keptOf(request)))
     })
   }
 
@@ -274,10 +277,11 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
     if (decision === undefined) throw Object.assign(new Error(CODE.input), { code: CODE.input, reason: chooseReason(language.read()) })
     const words = custom?.trim() || undefined
     if (decision === DECISION.no) {
-      await finish(request, TEXT.outcome.declined(intentOf(request), words), `${request.id}:${DECISION.no}`)
+      await finish(request, TEXT.outcome.declined(intentOf(request), words, keptOf(request)), `${request.id}:${DECISION.no}`)
       return
     }
-    void begin(await save({ ...request, state: STATE.working, ...(words === undefined ? {} : { notes: [...request.notes ?? [], words] }) }), work)
+    const allowed = [...request.allowed ?? [], ...request.builds ?? []]
+    void begin(await save({ ...request, state: STATE.working, ...(allowed.length === 0 ? {} : { allowed }), ...(words === undefined ? {} : { notes: [...request.notes ?? [], words] }) }), work)
   }
 
   /** After a restart of core alone DSH goes on installing and knows how it ends; after one of the whole process it answers null. */

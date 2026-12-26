@@ -16,6 +16,7 @@ const COPY = Object.freeze({
     remove: Object.freeze({ header: 'Uninstall a plugin', question: (name, version) => `Uninstall ${name} ${version}?`, yes: 'Uninstall', no: 'Keep it' }),
     from: '**From**', npm: 'npm', folder: (path) => `your folder ${path}`, why: '**Why this one**', listed: '**Fishball’s recommended list**', isListed: 'on it', notListed: 'not on it',
     replaces: '**Replaces**', scripts: '**Scripts of**',
+    stays: 'The permission stays for these packages, also when the install fails.',
     rights: 'A plugin has the same rights as Fishball: it can read and write the files on this device and the model keys.',
     choose: 'Pick one of the two options.',
   }),
@@ -25,6 +26,7 @@ const COPY = Object.freeze({
     remove: Object.freeze({ header: '卸载插件', question: (name, version) => `卸载 ${name} ${version}？`, yes: '卸载', no: '不卸' }),
     from: '**来源**', npm: 'npm', folder: (path) => `你的文件夹 ${path}`, why: '**选它的理由**', listed: '**Fishball 推荐列表**', isListed: '在', notListed: '不在',
     replaces: '**替换现在的**', scripts: '**要运行脚本的包**',
+    stays: '允许后对这些包一直有效，装不上也一样。',
     rights: '插件和 Fishball 同权限，能读写这台设备上的文件和模型密钥。',
     choose: '请在两个选项里选一个。',
   }),
@@ -40,7 +42,7 @@ const cardOf = (request) => (request.kind === KIND.remove ? 'remove' : request.b
 function detailOf(request, copy) {
   if (request.kind === KIND.remove) return undefined
   const line = (label, text) => `${label}: ${text}`
-  if (request.builds !== undefined) return [line(copy.scripts, request.builds.map(code).join(', ')), copy.rights].join('\n\n')
+  if (request.builds !== undefined) return [line(copy.scripts, request.builds.map(code).join(', ')), copy.stays, copy.rights].join('\n\n')
   return [
     line(copy.from, request.source === SOURCE.folder ? copy.folder(code(request.folder)) : copy.npm),
     ...(request.source === SOURCE.folder ? [] : [line(copy.listed, request.recommended ? copy.isListed : copy.notListed)]),

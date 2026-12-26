@@ -684,6 +684,50 @@ test('PLG-DT-18 the scripts card comes only when this run stopped at scripts tha
   }
 })
 
+test('PLG-DT-19 an install that fails after its scripts were allowed: the card said that the permission stays, and main hears that it was kept, for which packages', async (t) => {
+  const run = ['fbtest-builds@1.0.0', 'other@2.0.0']
+  const failed = pnpmFailed({ exitCode: 1, output: 'FBTEST the script broke', kind: 'unknown' })
+  /** [what comes after the owner allowed the scripts, what main hears besides that the permission was kept] */
+  for (const [what, next, says] of [
+    ['it fails', async (w) => { w.next.install = failed; await w.answer(EN.scripts) }, /not installed.*FBTEST the script broke/s],
+    ['more scripts, declined', async (w) => {
+      const { cardId } = w.card()
+      w.next.install = scriptsStopped(['late@3.0.0'])
+      await w.answer(EN.scripts)
+      await w.cardOther(cardId)
+      await w.answer(EN.scriptsNo)
+    }, /decided against/],
+  ]) {
+    await t.test('PLG-DT-19 ' + what, async (t) => {
+      const w = world(t)
+      await w.installs.install({ package: NPM.plain })
+      const { cardId } = w.card()
+      w.next.install = scriptsStopped(run)
+      await w.answer(EN.install)
+      assert.match(textOf(await w.cardOther(cardId)), /permission stays/i)
+      w.language = 'zh'
+      assert.match(textOf(w.card()), /一直有效/)
+      w.language = 'en'
+      await next(w)
+      const told = await w.hears()
+      assert.match(told, says)
+      assert.doesNotMatch(told, /nothing was changed/i)
+      assert.match(told, /permission/)
+      for (const name of run) assert.ok(namesOne(told, name), name + ' in ' + told)
+      assert.ok(!namesOne(told, 'late@3.0.0'), 'what was not allowed is not named as allowed: ' + told)
+    })
+  }
+  await t.test('PLG-DT-19 it fails before any scripts were allowed', async (t) => {
+    const w = world(t)
+    await w.installs.install({ package: NPM.plain })
+    w.next.install = failed
+    await w.answer(EN.install)
+    const told = await w.hears()
+    assert.match(told, /nothing was changed/)
+    assert.doesNotMatch(told, /permission/)
+  })
+})
+
 // ---- the search
 
 test('PLG-DT-13 the search ends in a card for a package that passes DSH’s check, or in one message to main', async (t) => {
