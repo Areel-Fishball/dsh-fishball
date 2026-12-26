@@ -19,6 +19,7 @@ const read = {
   seam: () => sourceOf(PKG + 'shared/ui-seam.js'),
   asks: () => sourceOf(PKG + 'core/src/asks/constants.js'),
   activity: () => sourceOf(PKG + 'core/src/session/activity.js'),
+  messageTool: () => sourceOf(PKG + 'core/src/manager/message-tools.js'),
   contracts: () => sourceOf(PKG + 'core/contracts/constants.js'),
   notice: () => sourceOf(PKG + 'core/src/manager/notice-source.js'),
   taskboard: () => sourceOf('amenities/taskboard/src/constants/host.js'),
@@ -202,5 +203,15 @@ test('HOST-PARITY-11 what the guide restates of the plugin routes and the recomm
     { label: 'folder', got: '/' + copy.folder, expected: stringKeyOf(read.plugins(), 'PLUGINS', 'folder') },
     { label: 'list', got: '/' + copy.list, expected: /'(\/api\/fishball\/recommended)'/.exec(read.recommend())?.[1] },
     { label: 'category', got: copy.category, expected: constantOf(read.recommended(), 'RECOMMENDED_CATEGORY').memory },
+  ])
+})
+
+test('HOST-PARITY-12 fishball-page MESSAGE quote keys and meta equal MESSAGE_TOOL', () => {
+  const copy = constantOf(read.page(), 'MESSAGE')
+  const owner = read.messageTool()
+  assertRows([
+    { label: 'quoteArgument', got: copy.quoteArgument, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteArgument') },
+    { label: 'quoteMessageIdArgument', got: copy.quoteMessageIdArgument, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteMessageIdArgument') },
+    { label: 'quoteMeta', got: copy.quoteMeta, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteMeta') },
   ])
 })
