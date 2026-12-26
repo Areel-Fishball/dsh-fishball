@@ -1,12 +1,10 @@
 /**
  * The main host's half of provider sync into the isolated Fishball (§10, D26).
  *
- * The "Model for Fishball" block on the instance's Plugins card (client.js) has one button, Check
- * for new models. `check()` previews once and lists only what the child lacks; the user ticks
- * whole providers and `add({checkId, ids})` confirms exactly those
- * (src/host/provider-sync-routes.js). The browser receives provider ids, names, model ids,
- * outcomes, reason codes and the opaque one-use check id — never an endpoint, a protocol, a key, a
- * mask or an environment variable's name.
+ * It runs once per install, for the first ready child (src/host/initial-sync.js, its one caller);
+ * after that the two DSHs' models are set separately. `check()` previews once and lists only what the
+ * child lacks; `add({checkId, ids})` confirms exactly those. Neither answer carries an endpoint, a
+ * protocol, a key, a mask or an environment variable's name.
  */
 import { randomUUID } from 'node:crypto'
 import { ProviderSyncError } from './lib/provider-sync.js'
@@ -15,11 +13,8 @@ import { ProviderSyncCoordinator } from './provider-sync-coordinator.js'
 // end never imports the child's module (R-BND-01).
 import { createProviderSyncCodec, providerSyncIdentity, PROVIDER_SYNC_TARGET } from './lib/provider-sync-codec.js'
 
-// The owner route's transport rules live with the routes (src/host/provider-sync-routes.js);
-// re-exported here for this module's existing readers.
-import { SYNC_PAGE } from './host/provider-sync-routes.js'
-export { SYNC_PAGE }
-const P = SYNC_PAGE
+/** DSH's service that names the main profile, and the refusal without one. */
+const PROFILE = Object.freeze({ service: 'profileContext', unavailable: 'profile-unavailable' })
 const defaultCreateHost = async (ctx, options) => {
   const { createProviderSyncHost } = await import('./lib/provider-sync-host.js')
   return createProviderSyncHost(ctx, options)
@@ -35,26 +30,23 @@ const defaultCreateHost = async (ctx, options) => {
  * selected record only inside the shared coordinator's confirmation, and the child's endpoint runs
  * the same ProviderSyncEngine over its own services.
  *
- * `nativeFishballRuntime.providerSync`:
- * - `status()` → `{state: 'inactive'|'ready', instanceId?}`
+ * The bridge's own calls:
  * - `check()` → `{ok:true, result:{checkId, missing:[{id, name, models}], notOffered:[{id, name,
  *   reason}], present}}` or `{ok:false, error:{code}}`. One preview: `missing` is the engine's
  *   `add` group, `notOffered` its conflict and unsupported groups, `present` the count of what the
- *   child already has. Concurrent calls share the check in flight (D26: "Concurrent presses share
- *   the check in flight").
+ *   child already has. Concurrent calls share the check in flight.
  * - `add({checkId, ids})` → `{ok:true, result:{items:[{id, outcome, reason?}]}}` or
  *   `{ok:false, error:{code}}`. Confirms exactly `ids` of that check; each is `added`, `skipped`
  *   or `failed`. Unchosen entries are neither written nor reported.
  *
  * Wiring: src/native-runtime/wire.js carries the `provider-sync` payload channel;
  * src/native-runtime/index.js and child.js publish each end through `onProviderSyncTransport`;
- * host.js attaches this bridge and exposes it as `service.providerSync`;
+ * host.js attaches this bridge;
  * src/native-runtime/overlay.js inserts the child-side row (child-row.js), which mounts
  * src/child/provider-sync-target.js, whose engine, codec and host adapter (src/lib/) travel with
  * it in the lifecycle snapshot (src/native-runtime/constants.js RUNTIME.snapshot).
  */
 export const CHILD_SYNC = Object.freeze({
-  state: Object.freeze({ inactive: 'inactive', ready: 'ready' }),
   code: Object.freeze({
     failed: 'child-sync-failed',
     timeout: 'child-sync-timeout',
@@ -67,7 +59,7 @@ export const CHILD_SYNC = Object.freeze({
     busy: 'sync-busy',
     selection: 'invalid-selection',
   }),
-  /** What the page shows per chosen provider (§10); the engine's finer config/key outcomes stay on the host. */
+  /** What is answered per chosen provider (§10); the engine's finer config/key outcomes stay on the host. */
   outcome: Object.freeze({ added: 'added', skipped: 'skipped', failed: 'failed' }),
   /** The engine's per-item statuses (src/lib/provider-sync.js confirm). */
   status: Object.freeze({ succeeded: 'succeeded', skipped: 'skipped', partial: 'partial', unknown: 'unknown' }),
@@ -162,14 +154,6 @@ class ChildProviderSync {
     this.#codec = createProviderSyncCodec()
   }
 
-  /** The page's availability probe; the lifecycle's own status stays service.status(). */
-  status() {
-    return Object.freeze({
-      state: this.#transport === undefined ? CHILD_SYNC.state.inactive : CHILD_SYNC.state.ready,
-      ...(this.#instanceId === undefined ? {} : { instanceId: this.#instanceId }),
-    })
-  }
-
   /**
    * Attach the provider-sync transport of one authenticated child connection. A replaced
    * transport rejects whatever was in flight: the child restarted, so an answer cannot belong
@@ -236,7 +220,7 @@ class ChildProviderSync {
   /**
    * Fetch once (§10 step 1): one preview against the child. The engine computes what the child
    * lacks at this moment; nothing about a past check is kept, so each press lists only what is
-   * missing now. Concurrent calls (a double click, two tabs) share the check in flight.
+   * missing now. Concurrent calls share the check in flight.
    */
   check() {
     this.#checking ??= this.#runCheck().finally(() => { this.#checking = undefined })
@@ -272,8 +256,8 @@ class ChildProviderSync {
   async #sourceIdentity() {
     this.#sourceIdentityPromise ??= (async () => {
       if (this.#suppliedIdentity !== undefined) return Object.freeze({ ...this.#suppliedIdentity })
-      const profile = this.#ctx?.get(P.profileContext)
-      if (!profile?.dir) throw new ProviderSyncError(P.code.profile)
+      const profile = this.#ctx?.get(PROFILE.service)
+      if (!profile?.dir) throw new ProviderSyncError(PROFILE.unavailable)
       return providerSyncIdentity(profile, randomUUID())
     })()
     return this.#sourceIdentityPromise

@@ -142,7 +142,6 @@ DSH → Plugins → `dsh-instance` (`client.js`, `client.status.js`, `client.mod
 - `enabled` (saving it off stops the child at once, on starts it; private data is kept) and
   **Fishball port** (`childPort`, 1–65535, empty = automatic; saved with the same Save, applied at
   the next start: below), with its hint under it;
-- **Model for Fishball**: model sync;
 - the Fishball port's state in the status line (below): the port in effect ("Automatic" or
   "Listening on <port>"), and **Restart needed** beside **Restart** while the saved port differs
   from the running start's. A saved port that was busy at launch fails the start with
@@ -217,19 +216,18 @@ uninstalling a plugin of that scope then deletes that plugin's folder there.
 
 ## Model sync
 
-The instance copies the main DSH's API-key providers and model lists into the child. Fishball
+The instance copies the main DSH's API-key providers and model lists into a new child. Fishball
 always follows its hosting child DSH's current default model (set on startup/restart and on every
 change). Choose it and its reasoning effort in Fishball's own first-run guide, or later in
 Fishball's settings (DSH default model); the instance itself has no part in that choice.
 
 - **Once, automatically, at first install:** when a newly created child first becomes ready, the
-  instance runs a Check, then Adds every missing provider (`src/host/initial-sync.js`). The marker
-  `initial-model-sync.json` sits in the runtime folder, so a reinstall syncs again. A refused check
-  or add writes no marker and is tried at the next start. It never affects the start.
-- **Manual after that:** **Check for new models** lists the providers the child lacks; **Add
-  selected** adds what you tick. Login providers, providers with custom headers and non-https
-  endpoints are not offered. Providers the child already has are kept; nothing is removed. Keys
-  never reach the page, the logs or the chat.
+  instance adds every provider Fishball lacks (`src/host/initial-sync.js`). The marker
+  `initial-model-sync.json` sits in the runtime folder, so a reinstall syncs again. A refused copy
+  writes no marker and is tried at the next start. It never affects the start.
+- **After that the two sides are set separately.** Add or change providers in Fishball's own
+  settings. Login providers, providers with custom headers and non-https endpoints are not copied.
+  Keys never reach the logs or the chat.
 
 ## Without the connector
 

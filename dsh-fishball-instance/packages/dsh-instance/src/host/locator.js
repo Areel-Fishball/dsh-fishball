@@ -1,8 +1,8 @@
 /**
  * The instance's child locator `dshInstanceChild` (K3 `host-services/child.d.ts`, as I-HOST
  * amended it; design §4.1; R-HOST-06). It is built from explicit parts, so every rule here runs
- * without a child: the host row passes its lifecycle, the runtime's origin and ticket mint, the
- * hosted-token rules (hosted.js) and model sync.
+ * without a child: the host row passes its lifecycle, the runtime's origin and ticket mint, and
+ * the hosted-token rules (hosted.js).
  */
 import { CHILD_STATE, LOCATOR, LOOPBACK, REFUSAL, TICKET, NativeRuntimeError } from '../native-runtime/constants.js'
 const reject = (code) => Promise.reject(new NativeRuntimeError(code))
@@ -15,10 +15,9 @@ const reject = (code) => Promise.reject(new NativeRuntimeError(code))
  * @param deps.generation - `() => string | undefined`, the attached child launch's id
  * @param deps.ticket - `({audience, view, lang}) => Promise<string>` for the current generation
  * @param deps.hosted - the hosted-token rules (hosted.js); `agentEntry()` is the entry the child holds
- * @param deps.providerSync - `{status, check, add}`
  * @returns {object} the K3 `DshInstanceChild`
  */
-export function createChildLocator({ lifecycle, origin, generation, ticket, hosted, providerSync }) {
+export function createChildLocator({ lifecycle, origin, generation, ticket, hosted }) {
   const ready = () => lifecycle.status().state === CHILD_STATE.ready
   /** The child's origin under a served hostname, or null. */
   function originUnder(hostname) {
@@ -60,6 +59,5 @@ export function createChildLocator({ lifecycle, origin, generation, ticket, host
     // dsh-connector-ui offers it to the connector, which then gives that agent its sidebar entry
     // while it is online (K3 child.d.ts `agentEntry`; the user, 2026-11-21: by capability).
     agentEntry: () => hosted.agentEntry(),
-    providerSync,
   })
 }

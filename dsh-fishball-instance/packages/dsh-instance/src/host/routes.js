@@ -1,7 +1,7 @@
 /**
  * The instance's own settings-page routes (I-HOST; requirements 1.33 Q-D1 = B, R-ARCH-05: "its only
  * browser code is its own plugin settings page (status, Retry, Reconnect, model sync, Open in
- * window)"; R-HOST-10). Owner-only DSH Fetch routes (`connection.fetch`: exact path, owner-only,
+ * window)", model sync since removed; R-HOST-10). Owner-only DSH Fetch routes (`connection.fetch`: exact path, owner-only,
  * Host/Origin fenced by DSH), JSON, no-store. None carries a token, a ticket or an origin, except
  * `open`'s one admission URL, which is never logged.
  * - GET status → `{state, code, detail, notice, launch}`; POST retry → the same after the retry.
@@ -15,7 +15,6 @@
  * - POST reconnect → `{ok: true, outcome, code?}` or `{ok: false, code}` (K3 `reconnect`);
  * - POST open `{lang}` → `{ok: true, url}`: one admission into the child's Fishball page (view
  *   `chat`), under the page's own loopback hostname (Q-G3; the user's answer Q7 = A: a new tab).
- * The model-sync routes are provider-sync-routes.js beside this file (same paths as before).
  */
 import { requestHostname } from '../lib/request-host.js'
 import { INSTANCE_CODES, INSTANCE_STATES, LOOPBACK, REFUSAL } from '../native-runtime/constants.js'

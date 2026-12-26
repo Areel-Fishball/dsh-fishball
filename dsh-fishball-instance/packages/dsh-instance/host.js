@@ -22,7 +22,6 @@ import { openHostedRecord } from './src/host/hosted-record.js'
 import { childTargetUrl, createHostedToken, usableTokens } from './src/host/hosted.js'
 import { createChildLocator } from './src/host/locator.js'
 import { registerInstanceRoutes } from './src/host/routes.js'
-import { registerProviderSyncRoutes } from './src/host/provider-sync-routes.js'
 import { createChildProviderSync, CHILD_SYNC } from './src/provider-sync-service.js'
 import { createInitialSync } from './src/host/initial-sync.js'
 import { launchDetail, launchStatus } from './src/host/launch-detail.js'
@@ -39,9 +38,6 @@ const PLUGIN = Object.freeze({
   // binding's `sessions`, `sessionController` and `agents` left with it (I-HOST); the model-sync
   // source never calls the catalog read `verify`, which only the child's target runs.
   dependencies: ['profileContext', 'workspaceRegistry', 'appReady', 'connection', 'webServer',
-    // Cordis checks connection.admit() against the calling plugin, including the authentication
-    // service it reads when rechecking owner requests for model sync.
-    'connection.authentication',
     // B9: the provider-sync source host is built on this row's ctx (createChildProviderSync) and
     // reads llm, settings, configEditor, credentials and authorization (src/lib/provider-sync-host.js).
     // dsh-base turns settings/configEditor off only without profileContext, which is required
@@ -89,8 +85,7 @@ export const inject = [...PLUGIN.dependencies]
  * inst-OQ-04): `enabled`, the one field needed before the child exists, and `childPort`, the
  * Fishball port (the owner, 2026-12-06: a DSH-level setting the instance owns; Fishball only shows
  * it). Both volatile so DSH's Plugins form can write them (§0.7); `childPort` applies at the next
- * start, as the instance page's port row says; model sync is the "Model for Fishball" button I6 adds, an action
- * rather than a field, and there is no `providerSync` switch (D26). There is no launch field: the
+ * start, as the instance page says. There is no launch field: the
  * child is started as the main DSH is (D28, src/native-runtime/constants.js HOST_LAUNCH), and an
  * old stored `nodeExecutable` or `executableSearchPath` is ignored. So is a stored
  * `remoteEmbedUrl`, whose relay left in 1.5.0.
@@ -161,7 +156,7 @@ export async function apply(ctx, config) {
   let disposal
   let cancelReady = () => {}
   let unsubscribeProviderSync = () => {}
-  /** T16's source side: syncs the main profile's API-key providers into the child's own target. */
+  /** T16's source side: copies the main profile's API-key providers into a new child (initialSync). */
   let providerSync
   /** The one automatic model-list sync of a new child (src/host/initial-sync.js). */
   let initialSync
@@ -483,15 +478,6 @@ export async function apply(ctx, config) {
   ctx.effect(() => shutdown, PLUGIN.cleanup)
   const service = Object.freeze({
     status, start, stop, restart, retry,
-    // The "Model for Fishball" API (§10, D26): status, Check and Add. Main-process only: its one
-    // caller is the main card's owner routes (registerProviderSyncRoutes below); nothing from the
-    // child reaches it. The bridge's attach/request stay private to this row, so no other row can
-    // talk to the child target.
-    providerSync: Object.freeze({
-      status: () => providerSync.status(),
-      check: () => providerSync.check(),
-      add: (payload) => providerSync.add(payload),
-    }),
     async health() {
       if (closed || !owner || state !== PLUGIN.state.ready) return status()
       try {
@@ -511,7 +497,6 @@ export async function apply(ctx, config) {
     generation: () => owner?.childGeneration(),
     ticket,
     hosted: hostedProxy,
-    providerSync: service.providerSync,
   })
   ctx.provide(LOCATOR.service, locator)
   registerInstanceRoutes(ctx, {
@@ -536,9 +521,6 @@ export async function apply(ctx, config) {
       } catch (error) { return { ok: false, code: error?.code ?? REFUSAL.failed } }
     },
   })
-  // The model-sync routes (models/check, models/add) sit beside the page's routes, on the same
-  // owner-only Fetch registry, with their own same-origin fence (§10).
-  registerProviderSyncRoutes(ctx, service)
   // R-HOST-02: the child starts after the main DSH's app ready signal.
   cancelReady = ctx.appReady.onReady(() => {
     appReady = true
