@@ -335,23 +335,19 @@ test('message_user: quote meta persists for valid quotes and oversized quotes ne
   const plain = 'Plain bubble without quote.'
   const quoted = '**Answer to the second point.**'
   const quote = 'What about the second point?'
-  const quoteId = 'owner-message-99'
   const exact200 = 'q'.repeat(200)
   const over201 = 'q'.repeat(201)
-  const over101Id = 'i'.repeat(101)
   const finish = step(D.duplicate)
   await send(world, [
     [{ tool: F.messageTool, args: { message: plain } }],
-    [{ tool: F.messageTool, args: { message: quoted, quote, quoteMessageId: quoteId } }],
+    [{ tool: F.messageTool, args: { message: quoted, quote } }],
     [{ tool: F.messageTool, args: { message: 'Exact limit bubble.', quote: exact200 } }],
     [{ tool: F.messageTool, args: { message: 'Must not deliver.', quote: over201 } }],
-    [{ tool: F.messageTool, args: { message: 'Must not deliver either.', quote: 'short', quoteMessageId: over101Id } }],
     finish,
   ])
 
   const schema = await h.call('toolSpec', { sessionId, name: F.messageTool })
   assert.equal(schema?.parameters?.properties?.quote?.type, 'string')
-  assert.equal(schema?.parameters?.properties?.quoteMessageId?.type, 'string')
   assert.deepEqual(schema.parameters.required, [D.arg])
 
   const journal = await journalOf(world)
@@ -359,13 +355,13 @@ test('message_user: quote meta persists for valid quotes and oversized quotes ne
   const metas = results.map(({ data }) => data.meta).filter((meta) => meta?.[D.meta] !== undefined)
   assert.deepEqual(metas.map((meta) => meta[D.meta]), [plain, quoted, 'Exact limit bubble.'])
   assert.deepEqual(metas[0], { [D.meta]: plain }, 'a send without quote keeps the legacy string-only meta')
-  assert.deepEqual(metas[1], { [D.meta]: quoted, fishballMessageQuote: { quote, quoteMessageId: quoteId } })
+  assert.deepEqual(metas[1], { [D.meta]: quoted, fishballMessageQuote: { quote } })
   assert.deepEqual(metas[2], { [D.meta]: 'Exact limit bubble.', fishballMessageQuote: { quote: exact200 } })
 
   const calls = eventsOf(journal, F.grouping.call).filter(({ data }) => data.name === F.messageTool)
   const byCallId = new Map(eventsOf(journal, F.grouping.result).map(({ data }) => [data.message.toolCallId, data]))
   const refused = calls.slice(3).map(({ data }) => byCallId.get(data.callId))
-  assert.equal(refused.length, 2)
+  assert.equal(refused.length, 1)
   for (const outcome of refused) {
     assert.equal(outcome.message.isError !== true, true)
     assert.equal(outcome.meta?.[D.meta], undefined, 'an over-limit send never writes message metadata')

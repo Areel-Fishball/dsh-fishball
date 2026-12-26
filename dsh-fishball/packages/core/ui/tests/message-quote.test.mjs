@@ -9,10 +9,8 @@ const Q = Object.freeze({
   quoteBar: 'data-fishball-quote',
   quoteExpanded: 'data-quote-expanded',
   quoteHighlight: 'fishball-quote-highlight',
-  highlightMs: 1600,
   text: '**Build is green.**',
   quote: 'Is the build green yet?',
-  quoteId: 'msg-owner-100',
   otherQuote: 'Second sentence from earlier.',
 })
 
@@ -64,10 +62,9 @@ const quoteBarsOf = (tree) => findAll(tree, (n) => n.props && Object.hasOwn(n.pr
 const bubblesOf = (tree) => findAll(tree, (n) => n.props && Object.hasOwn(n.props, Q.bubble))
 
 test('quote bubble projection and render: settled quote meta reaches node.data and draws above the body', async (t) => {
-  const { page, definition, renderOnce } = await pageHarness(t)
-  const full = settledNode(definition, { quoteMeta: { quote: Q.quote, quoteMessageId: Q.quoteId } })
+  const { definition, renderOnce } = await pageHarness(t)
+  const full = settledNode(definition, { quoteMeta: { quote: Q.quote } })
   assert.equal(full.data.quote, Q.quote)
-  assert.equal(full.data.quoteMessageId, Q.quoteId)
 
   const tree = renderOnce(full)
   const bubbles = bubblesOf(tree)
@@ -80,12 +77,6 @@ test('quote bubble projection and render: settled quote meta reaches node.data a
   assert.equal(bubbles[0].children[0], bars[0], 'the quote bar renders above the body')
   assert.equal(textOf(bubbles[0].children[1]), Q.text)
   assert.equal(textOf(bubbles[0]), Q.quote + Q.text)
-
-  const quoteOnly = settledNode(definition, { quoteMeta: { quote: Q.quote }, seq: 13 })
-  assert.equal(quoteOnly.data.quote, Q.quote)
-  assert.equal(quoteOnly.data.quoteMessageId, undefined)
-  const onlyTree = renderOnce(quoteOnly)
-  assert.equal(textOf(quoteBarsOf(onlyTree)[0]), Q.quote)
 })
 
 test('quote bubble compatibility: legacy arguments carry quote and missing/blank quote meta draw no bar', async (t) => {
@@ -102,79 +93,27 @@ test('quote bubble compatibility: legacy arguments carry quote and missing/blank
     assert.equal(quoteBarsOf(renderOnce(node)).length, 0, 'malformed or blank quote meta never draws an empty bar')
   }
 
-  const args = { message: Q.text, quote: Q.otherQuote, quoteMessageId: Q.quoteId }
+  const args = { message: Q.text, quote: Q.otherQuote }
   const callEvent = { type: 'tool/call', seq: 16, data: { turn: 1, name: 'message_user', callId: 'c1', arguments: JSON.stringify(args) } }
   const matched = definition.match['tool/call'](callEvent)
   const state = definition.start({}, { ...matched, event: callEvent, location: { turn: { turn: 1 } } })
   const legacyNode = definition.buildViewNode({ key: matched.id, id: matched.id, state, start: { event: callEvent, location: undefined }, current: new Map() })
   assert.equal(legacyNode.data.quote, Q.otherQuote)
-  assert.equal(legacyNode.data.quoteMessageId, Q.quoteId)
   assert.equal(textOf(quoteBarsOf(renderOnce(legacyNode))[0]), Q.otherQuote)
 })
 
-test('quote click: finds [data-message-id], smooth-scrolls and flashes a temporary highlight class', async (t) => {
+// The jump itself is seen on DSH's real page: integration-page-ui/tests/message-quote.test.mjs.
+test('quote click: a quote no owner message says unfolds, and folds again', async (t) => {
   const { page, document, definition, mountView } = await pageHarness(t)
-  const node = settledNode(definition, { quoteMeta: { quote: Q.quote, quoteMessageId: Q.quoteId } })
-  const tree = mountView(node)
-  const bar = quoteBarsOf(tree)[0]
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-
-  const classes = new Set()
-  const scrolled = []
-  const target = {
-    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name) },
-    scrollIntoView: (options) => scrolled.push(options),
+  mountView(settledNode(definition, { quoteMeta: { quote: Q.quote } }))
+  const bar = () => quoteBarsOf(page.shim.treeOf('quote-case'))[0]
+  document.querySelectorAll = () => []
+  for (const unfolded of [true, false]) {
+    bar().props.onClick({ currentTarget: null })
+    await page.settle()
+    assert.equal(Object.hasOwn(bar().props, Q.quoteExpanded), unfolded)
   }
-  const seenSelectors = []
-  document.querySelector = (selector) => { seenSelectors.push(selector); return selector === `[data-message-id="${Q.quoteId}"]` ? target : null }
-  document.getElementById = () => null
-
-  bar.props.onClick({ preventDefault() {}, stopPropagation() {} })
-  assert.deepEqual(seenSelectors[0], `[data-message-id="${Q.quoteId}"]`)
-  assert.equal(scrolled.length, 1)
-  assert.equal(scrolled[0].behavior, 'smooth')
-  assert.equal(scrolled[0].block, 'center')
-  assert.equal(classes.has(Q.quoteHighlight), true, 'highlight class is added on click')
-  t.mock.timers.tick(Q.highlightMs + 50)
-  assert.equal(classes.has(Q.quoteHighlight), false, 'highlight class is removed after its timeout')
-  assert.equal('data-quote-expanded' in bar.props, false)
-  assert.equal(page.log.errors.length, 0)
-})
-
-test('quote click: falls back to id lookup, expands full quote when target is missing or lookup throws, never throws', async (t) => {
-  const { page, document, definition, mountView } = await pageHarness(t)
-  const node = settledNode(definition, { quoteMeta: { quote: Q.quote, quoteMessageId: Q.quoteId } })
-  mountView(node)
-  const findBar = () => quoteBarsOf(page.shim.treeOf('quote-case'))[0]
-
-  const idClasses = new Set()
-  const idTarget = {
-    classList: { add: (name) => idClasses.add(name), remove: (name) => idClasses.delete(name) },
-    scrollIntoView: () => {},
-  }
-  document.querySelector = () => null
-  document.getElementById = (id) => id === Q.quoteId ? idTarget : null
-  findBar().props.onClick({ preventDefault() {}, stopPropagation() {} })
-  assert.equal(idClasses.has(Q.quoteHighlight), true, 'getElementById fallback still jumps and highlights')
-
-  document.getElementById = () => null
-  await page.settle()
-  findBar().props.onClick({ preventDefault() {}, stopPropagation() {} })
-  await page.settle()
-  assert.ok(Object.hasOwn(findBar().props, Q.quoteExpanded), 'missing target expands the quote strip')
-
-  findBar().props.onClick({ preventDefault() {}, stopPropagation() {} })
-  await page.settle()
-  assert.equal(Object.hasOwn(findBar().props, Q.quoteExpanded), false, 'clicking again collapses it back')
-
-  document.querySelector = () => { throw new Error('selector rejected') }
-  document.getElementById = () => { throw new Error('id lookup failed') }
-  findBar().props.onClick({ preventDefault() {}, stopPropagation() {} })
-  await page.settle()
-  assert.ok(Object.hasOwn(findBar().props, Q.quoteExpanded), 'even throwing DOM lookups safely unfold the quote')
   assert.deepEqual(page.log.errors, [])
-
   const styles = page.styles().join('\n')
-  assert.ok(styles.includes(Q.quoteBar), 'quote strip styles were injected in mountStyles')
-  assert.ok(styles.includes(Q.quoteHighlight), 'quote highlight styles were injected in mountStyles')
+  for (const name of [Q.quoteBar, Q.quoteExpanded, Q.quoteHighlight]) assert.ok(styles.includes(name), name)
 })

@@ -211,7 +211,6 @@ test('HOST-PARITY-12 fishball-page MESSAGE quote keys and meta equal MESSAGE_TOO
   const owner = read.messageTool()
   assertRows([
     { label: 'quoteArgument', got: copy.quoteArgument, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteArgument') },
-    { label: 'quoteMessageIdArgument', got: copy.quoteMessageIdArgument, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteMessageIdArgument') },
     { label: 'quoteMeta', got: copy.quoteMeta, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteMeta') },
   ])
 })
