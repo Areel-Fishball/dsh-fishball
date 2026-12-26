@@ -268,6 +268,8 @@ window.__ModuleLoader__.load({
         // One navigation at a time: a later choice (a report, the header's Open, Archive or Delete), a board move, leaving the session
         // or unmount (`dropLookups`) makes an earlier async lookup stale, so a slow answer can never switch the page away from the owner's newest choice.
         const reportAttempt = React.useRef(0)
+        const tasksNow = React.useRef(board.tasks)
+        tasksNow.current = board.tasks
         /** U13a: the viewed state the page keeps for the approved task target (open/closed, version, status). */
         const taskStateOf = (task) => ({ taskId: task.id, version: task.version, status: task.status, closed: !isOpen(task) })
         // U13a: keep the page's approved task target current (open/closed, version) when the live board moves it,
@@ -387,6 +389,8 @@ window.__ModuleLoader__.load({
           return framed(h(ProcedureEditorScreen, { key: screen, t, board, draft, setDraft, write, frame, visible, titleId: id + '-delete-procedure', done: () => visit({ name: BOARD.screen.procedures, back: true, keepOutcome: true }) }))
         }
         const openReport = (task) => {
+          // The work session reader keeps its card for as long as it is open, and the task may have closed since.
+          const now = () => taskStateOf(tasksNow.current.find(({ id: taskId }) => taskId === task.id) ?? task)
           dropLookups()
           const attempt = reportAttempt.current
           write.clear()
@@ -399,11 +403,11 @@ window.__ModuleLoader__.load({
             let opened = false
             if (valid) {
               try { opened = page.get(BOARD.pageView.client)?.openTask?.({ taskId: task.id, sessionId }) } catch { opened = false }
-              if (opened === true) page.get(BOARD.pageView.client)?.syncTasks?.([taskStateOf(task)])
+              if (opened === true) page.get(BOARD.pageView.client)?.syncTasks?.([now()])
             }
             void Promise.resolve(opened).then((done) => {
               if (done !== true) refuse()
-              else if (opened !== true) page.get(BOARD.pageView.client)?.syncTasks?.([taskStateOf(task)])
+              else if (opened !== true) page.get(BOARD.pageView.client)?.syncTasks?.([now()])
             }, refuse)
           })
         }
