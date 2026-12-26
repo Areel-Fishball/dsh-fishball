@@ -451,6 +451,9 @@ export function createTokenRegistry({ ctx, logger, settings, restoreTokens }) {
       return found
     },
 
+    /** The digests of the usable entries (the proof route's keys, mcp/oauth/credential-proof.js). */
+    digests: () => live.filter(usable).map((state) => state.digest),
+
     get: (entryKey) => live.find((state) => state.entry.entryKey === entryKey)?.entry,
 
     /** Every listed entry, in settings order (K3 README: `principals()` follows it). */

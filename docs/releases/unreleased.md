@@ -18,3 +18,8 @@ released, and update the links to this file.
 - **A new first-run guide.** In four steps it helps you choose a model, connect a DSH that is already running, add plugins and send the
   first message. Every step can be skipped, and **Settings → General → First-run guide** opens it again. It replaces the first-run wizard
   of the instance.
+- **Fishball no longer sends its token or a task to a program that only holds a DSH's port.** On `http://127.0.0.1` the DSH must prove
+  that it knows the token, or the browser sign-in, before each request. **Update the connector to 1.5.0 on every DSH that Fishball reaches over plain
+  http**, or Fishball stays disconnected and says so. https targets are not affected. A target saved as `http://localhost` is now
+  dialled as `http://127.0.0.1` and needs its token once more. If a DSH on a shared computer was off for long with an earlier
+  version, delete its token and create a new one.

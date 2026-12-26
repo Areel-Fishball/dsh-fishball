@@ -108,7 +108,7 @@ export function registerMultiCases() {
     ok(await w.act('remove', targetId, { confirmed: true }))
     assert.deepEqual((await w.list()).targets, [])
     refused(await w.act('retry', targetId), R.unknownTarget)
-    // EP-04: a loopback alias is another origin, so another endpoint.
+    // EP-04: another port is another origin, so another endpoint.
     const fake = await w.fake({ name: MULTI.name.office })
     const local = await w.act('add', fake.url(FAKE_HOST.first))
     const first = (await w.view(local.targetId)).endpointEpoch
@@ -449,7 +449,7 @@ export function registerMultiCases() {
       await w.until(b, (v) => v.connect?.state === CONNECT.state.authorized, 'B authorized')
     })
   }
-  row('MULTI-CONN-DT-01', 'url edit to another origin of the same listener', 'A\'s attempt pending on http://127.0.0.1:P; setUrl to http://localhost:P (another origin, so another endpoint) → a new epoch; the late completion of the old attempt saves no grant and does not authorize A', async () => {
+  row('MULTI-CONN-DT-01', 'url edit to another origin of the same DSH', 'A\'s attempt pending on http://127.0.0.1:P; setUrl to its second port (another origin, so another endpoint) → a new epoch; the late completion of the old attempt saves no grant and does not authorize A', async () => {
     const w = await connectWorld()
     const fa = await connectFake()
     await setMetadataUrl(w)

@@ -23,8 +23,8 @@ const NOT_A_CONNECTOR = CONNECT.configuration.notAConnector
 /** Where each advertised name must land: localhost on the IPv6 loopback, 127.0.0.1 on IPv4 (fixture data). */
 const ROUTE = Object.freeze({ ipv6: Object.freeze({ address: '::1', family: 6 }), ipv4: Object.freeze({ address: '127.0.0.1', family: 4 }) })
 const routes = [
-  { host: FIXTURE.host.first, ...ROUTE.ipv6 },
-  { host: FIXTURE.host.other, ...ROUTE.ipv4 },
+  { host: K1.HOSTS.loopbackNames[0], ...ROUTE.ipv6 },
+  { host: K1.HOSTS.loopbackNames[1], ...ROUTE.ipv4 },
 ]
 /** A world whose fake answers discovery as `script` says (`{metadata}`, `{authorizationServer}`, `{redirect}`). */
 async function scripted(t, script = {}, options) {

@@ -41,9 +41,9 @@ export function registerK1AmendCases(sdk) {
     assert.deepEqual(Object.values(mod.PATHS).filter((p) => p === PAIR_EXCHANGE.path), [])
     assert.equal(mod.PATHS.ticket, TICKET.path)
   })
-  caseTest(sdk, 'K1-AMEND-ZCP', 'token routes', 'REQUEST_GATE.routes.token has exactly the token path, the ticket path and the two metadata documents', (mod) => {
+  caseTest(sdk, 'K1-AMEND-ZCP', 'token routes', 'REQUEST_GATE.routes.token has exactly the token path, the ticket path, the proof path and the two metadata documents', (mod) => {
     const P = mod.PATHS
-    assert.deepEqual(Object.keys(mod.REQUEST_GATE.routes.token).sort(), [P.token, P.ticket, P.protectedResourcePrefix + P.mcp, P.authorizationServerPrefix + P.issuer].sort())
+    assert.deepEqual(Object.keys(mod.REQUEST_GATE.routes.token).sort(), [P.token, P.ticket, P.proof, P.protectedResourcePrefix + P.mcp, P.authorizationServerPrefix + P.issuer].sort())
   })
   caseTest(sdk, ID, 'listen-stream Retry-After (value)', 'REQUEST_GATE.inFlightRetryAfterMs is a positive number', (mod) => {
     assert.equal(typeof mod.REQUEST_GATE?.inFlightRetryAfterMs, 'number')

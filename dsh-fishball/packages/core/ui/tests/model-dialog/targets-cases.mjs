@@ -63,6 +63,10 @@ export function registerTargetsCases() {
       for (const style of Object.values(SEAM_BRAND.style)) assert.deepEqual(frame({ style }), without, fishball + ', ' + style)
     }
   })
+  t('TGT-VIEW-EP-04', 'unproven', 'a target that did not prove itself has a sentence of its own, en and zh, that says to update the connector', async () => {
+    const line = { kind: SEAM_STATUS.link.unreachable, code: SEAM_STATUS.unproven }
+    for (const [lang, words] of [[EN, /did not send the token\. Update the connector/], [ZH, /没有发送令牌。请把那边的 connector 更新/]]) assert.match(show(await oneFrame({ state: ST.failed, line }, lang)), words)
+  })
   t('TGT-VIEW-DT-01', 'off and absent', 'an off core cannot expose even a supplied target; an absent snapshot also projects off', async () => {
     const { targetsView } = await viewModule()
     const off = snapshotOf([targetView(0)], { fishball: SEAM_STATUS.fishball.off })

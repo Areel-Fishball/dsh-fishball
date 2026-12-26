@@ -84,6 +84,8 @@ export const SEAM_STATUS = Object.freeze({
   control: Object.freeze({ connect: 'connect', cancel: 'cancel' }),
   /** Core's `LINK.state` (K3a). */
   link: Object.freeze({ connected: 'connected', unreachable: 'target-unreachable', refused: 'token-refused', unset: 'target-unset' }),
+  /** The one link code with words of its own: the target did not prove itself (core's `src/link/proof.js`). */
+  unproven: 'TARGET_UNPROVEN',
   /** Core's `CONNECT.state` (K3a). */
   connect: Object.freeze({
     needsConfiguration: 'needs-configuration',

@@ -56,6 +56,7 @@ import { LINK_SAVE } from './constants.js'
 import { createConnect } from './connect.js'
 import { importMcpClient } from './link.js'
 import { emitIsolated, subscribe } from './listeners.js'
+import { provenFetch } from './proof.js'
 import { checkTarget } from './target.js'
 
 const PENDING = LINK_SAVE.pendingOrigin
@@ -233,7 +234,7 @@ function createSavedStore(credentials, { names, sdk, fetch, now, clientId, fence
     binding,
     async managerFor(origin) {
       const key = grantRecordKey(origin)
-      if (!managers.has(key)) managers.set(key, createTokenManager({ sdk: await sdk(), credentials, key, now, refreshLeadMs: LINK_SAVE.refreshLeadMs, fetchFn: fetch }))
+      if (!managers.has(key)) managers.set(key, createTokenManager({ sdk: await sdk(), credentials, key, now, refreshLeadMs: LINK_SAVE.refreshLeadMs, fetchFn: provenFetch(fetch) }))
       return managers.get(key)
     },
     /** Resolves once no refresh of this epoch's grants is in flight (review m7: before its grant is deleted). */
@@ -302,8 +303,10 @@ function grantAuthProvider(manager, initial) {
  * @property {string} [secret] the token (kind `token`)
  * @property {object} [authProvider] the SDK `AuthProvider` (kind `grant`)
  * @property {() => string | undefined} [scope] the grant's scope (kind `grant`)
- * @property {() => Promise<void>} [accepted] the target accepted the token: save it (never rejects)
- * @property {() => Promise<void>} refused the target refused this credential (never rejects)
+ * @property {() => Promise<string | undefined>} [proofOf] what a plain http target must know (kind `grant`; proof.js)
+ * @property {() => Promise<void>} [accepted] the target accepted the credential: save a token (never rejects)
+ * @property {(options?: {unproven?: boolean}) => Promise<void>} refused the target refused this credential
+ *   (never rejects); `unproven`: it only said that it does not know it, which any program can say
  */
 
 /**
@@ -442,8 +445,17 @@ export function createLinkCredentials(ctx, { target, clientId, clientMetadataUrl
     const ref = grantCredentialId(grant)
     return Object.freeze({
       kind: CREDENTIAL_KIND.grant, clientId: clientId(), ref, authProvider: auth.provider, scope: auth.scope,
-      async refused() {
+      // Read each time: another core process may have rotated it.
+      proofOf: async () => (await manager.read())?.tokens?.refresh_token,
+      async accepted() {
+        if (fenced() || refusedSaved !== ref) return
+        refusedSaved = undefined
+        connect.refresh()
+      },
+      async refused({ unproven = false } = {}) {
         if (fenced()) return
+        // Kept: the program that holds the port of a DSH that is off must not end the sign-in there.
+        if (unproven) { refusedSaved = ref; return connect.refresh() }
         // A token refused after its refresh: the grant is dropped (Connect again, once, no loop).
         refusedSaved = ref
         await manager.dropTokens({ failedAccessToken: auth.accessToken() }).catch(warn(LINK_SAVE.text.forget))

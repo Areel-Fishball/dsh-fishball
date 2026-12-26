@@ -13,7 +13,7 @@ export type LinkState = 'connected' | 'target-unreachable' | 'token-refused' | '
 
 /** `LINK.code`; `null` when there is nothing to report. */
 export type LinkCode =
-  | 'TARGET_UNREACHABLE' | 'TOKEN_REFUSED' | 'TARGET_INCOMPATIBLE' | 'token-revoked' | 'target-insecure' | 'target-invalid'
+  | 'TARGET_UNREACHABLE' | 'TOKEN_REFUSED' | 'TARGET_INCOMPATIBLE' | 'TARGET_UNPROVEN' | 'token-revoked' | 'target-insecure' | 'target-invalid'
 
 /** The link's status: the same words as the instance locator's `TargetStatus` (design §4.1), each side its own copy. */
 export interface LinkStatus {

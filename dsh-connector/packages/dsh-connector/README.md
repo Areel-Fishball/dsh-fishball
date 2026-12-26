@@ -115,6 +115,7 @@ All routes are on DSH's own web listener, except the approval page and the phone
 | --- | --- |
 | `/api/agent/mcp` | The MCP endpoint (Streamable HTTP, protocol revision `2026-07-28` only). |
 | `/api/agent/oauth` | The OAuth issuer. The token endpoint is `/api/agent/oauth/token`. |
+| `/api/agent/oauth/proof` | A client on plain http asks here for a proof that this DSH knows its token, before it sends the token or a request (Fishball 1.5.0 and later asks before each one). Not counted among its token requests. |
 | `/api/agent/oauth/ticket` | Phone pairing: a v1 QR's token is redeemed here. Never on DSH's own listener: only the connector's tunnel door serves it (see [Pair a phone](#pair-a-phone)). |
 | `/.well-known/oauth-protected-resource/api/agent/mcp` | Protected-resource metadata (RFC 9728). |
 | `/.well-known/oauth-authorization-server/api/agent/oauth` | Authorization-server metadata (RFC 8414). |

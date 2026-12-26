@@ -221,6 +221,13 @@ export function createOAuthTokenStore(tables) {
       return record === undefined || isRevoked(record) ? undefined : Object.freeze({ ...record })
     },
 
+    /**
+     * The storage keys of the refresh tokens still known, the newest spent one of a chain included, so
+     * its reuse is still seen at the token route. Each is the digest of a token's digest, which is
+     * the proof route's key of it (credential-proof.js).
+     */
+    refreshKeys: () => [...tables.refresh.entries()].filter(([, record]) => !isRevoked(record)).map(([stored]) => stored),
+
     async revokeChain(chainId) {
       revokedChains.add(chainId)
       dropAccess((token) => token.chainId === chainId)

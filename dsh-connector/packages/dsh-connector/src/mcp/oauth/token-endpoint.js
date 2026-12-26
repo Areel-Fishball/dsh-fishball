@@ -10,7 +10,8 @@
  * 3. The body: the form media type, at most TOKEN_ENDPOINT_LIMITS.formBodyBytes, no repeated
  *    parameter (RFC 6749 §3.2), else 400 `invalid_request`. An empty value counts as omitted (§3.1).
  * 4. Client authentication: two methods at once is 400 `invalid_request` (§2.3).
- * 5. RATE_LIMITS.tokenRequestsPerWindow per (address, client id), counting **granted** requests
+ * 5. (not for a proof, which grants nothing: ./credential-proof.js)
+ *    RATE_LIMITS.tokenRequestsPerWindow per (address, client id), counting **granted** requests
  *    only: a refused request never adds to it, so a stranger naming another client's id cannot
  *    fill it. It bounds how many tokens one client mints (the access-token map's memory).
  * 6. `grant_type`: missing is 400 `invalid_request`; with no handler 400 `unsupported_grant_type`.
@@ -45,6 +46,7 @@ import {
 import { diagnosticOf } from '../../errors.js'
 import { clientAuthOf } from './client-auth.js'
 import { createClientCredentialsGrant } from './client-credentials.js'
+import { createCredentialProof } from './credential-proof.js'
 import {
   EMPTY_VALUE, HEADER, HEADER_VALUE, LOG, MISUSE, ROUTE_KIND, SILENT_LOGGER, TEXT_ENCODING, TOKEN_FORM, UNKNOWN_ADDRESS,
   URL_BASE,
@@ -55,6 +57,8 @@ import { writeHostRefused, writeJson, writeOAuthError, writeRefusal, writeServer
 import { createWindowLog } from './window-log.js'
 
 const QUERY_SECRETS = Object.freeze([BEARER_CHALLENGE.queryClientSecret, BEARER_CHALLENGE.queryParameter])
+/** An IPv4 address as a dual-stack listener reports it. */
+const MAPPED_IPV4 = /^::ffff:(?=\d+\.)/i
 const TOO_LARGE = Symbol('too-large')
 /** The form's parse failures, all one answer: 400 `invalid_request`. */
 const BAD_FORM = Symbol('bad-form')
@@ -127,6 +131,12 @@ const urlOf = (req) => new URL(req.url, URL_BASE)
  */
 const gateRequestOf = (req) => Object.freeze({ method: req.method, path: urlOf(req).pathname, headers: req.headers })
 
+/** The literal address and port a request arrived at (`127.0.0.1:3080`, `[::1]:3080`), from its socket. */
+function arrivedAt({ socket }) {
+  const address = socket?.localAddress?.replace(MAPPED_IPV4, EMPTY_VALUE)
+  return address === undefined ? undefined : `${address.includes(':') ? `[${address}]` : address}:${socket.localPort}`
+}
+
 const retryAfterSeconds = (retryAfterMs) => String(Math.ceil(retryAfterMs / TIME_UNIT.msPerSecond))
 
 /**
@@ -169,7 +179,7 @@ function createKeyedQueue() {
  *   Used for the failure limiter's keys only, never for a trust decision
  * @returns `{register(handler), formRoute(path, handler), grantRoute(path, grantTypes), handleToken(req, res), handleProtectedResource(req, res),
  *   handleAuthorizationServer(req, res), routes}`: `register` is the K1b `GrantRegistry`; `routes`
- *   are the three DSH `WebRoute`s (exact) for `webServer.register`; `formRoute` builds one more
+ *   are the four DSH `WebRoute`s (the proof route included, ./credential-proof.js) (exact) for `webServer.register`; `formRoute` builds one more
  *   route on the same pipeline with a fixed handler (the phone redemption at PATHS.ticket).
  */
 export function createTokenEndpoint({ gate, failureLimiter, tokenStore, tokenRegistry, pairStore, secure, approvalOrigin, now, logger = SILENT_LOGGER, addressOf = () => undefined }) {
@@ -237,21 +247,23 @@ export function createTokenEndpoint({ gate, failureLimiter, tokenStore, tokenReg
   }
 
   /** Steps 5–7, one at a time per key (see the header). `handlerOf(form)` is step 6. */
-  async function grant(res, form, auth, failureKey, origin, handlerOf) {
+  async function grant(req, res, form, auth, failureKey, origin, handlerOf) {
     const at = now()
     const address = failureKey.remoteAddress
     const key = limitKeyOf(failureKey)
     // Only grants fill this log, so the client named here can be limited by its own successes
     // only. The 429 says no more than that this key was granted that often in the window.
-    const waitMs = granted.retryAfterMs(key, at, RATE_LIMITS.tokenRequestsPerWindow)
+    const { handler, error } = handlerOf(form)
+    // A proof (credential-proof.js) grants nothing and goes before each request of a link: outside this limit.
+    const isGrant = handler?.grantsNothing !== true
+    const waitMs = isGrant ? granted.retryAfterMs(key, at, RATE_LIMITS.tokenRequestsPerWindow) : 0
     if (waitMs > 0) return writeOAuthError(res, OAUTH_ERROR.temporarilyUnavailable, rateLimitedHeaders(waitMs))
 
-    const { handler, error } = handlerOf(form)
     if (handler === undefined) return refuseRead(res, address, at, error)
 
     let result
     try {
-      result = await handler.handle(form, Object.freeze({ origin, client: auth.client, failureKey, now: at }))
+      result = await handler.handle(form, Object.freeze({ origin, client: auth.client, failureKey, now: at, arrivedAt: arrivedAt(req) }))
     } catch (error) {
       logger.warn(LOG.format, LOG.grantFailed, diagnosticOf(error))
       return writeServerError(res)
@@ -261,7 +273,7 @@ export function createTokenEndpoint({ gate, failureLimiter, tokenStore, tokenReg
       return writeServerError(res)
     }
     if (result.ok) {
-      granted.add(key, at)
+      if (isGrant) granted.add(key, at)
       return writeToken(res, HTTP_STATUS.ok, result.body)
     }
     // RFC 6749 §5.2: a 401 `invalid_client` after Basic names the scheme the client used (K1 basicScheme).
@@ -295,7 +307,7 @@ export function createTokenEndpoint({ gate, failureLimiter, tokenStore, tokenReg
     if (auth.twoMethods) return refuseRead(res, address, now(), OAUTH_ERROR.invalidRequest)
 
     const failureKey = Object.freeze({ remoteAddress: address, ...(auth.client.clientId === undefined ? {} : { clientId: auth.client.clientId }) })
-    return perKey(limitKeyOf(failureKey), () => grant(res, form, auth, failureKey, origin, handlerOf))
+    return perKey(limitKeyOf(failureKey), () => grant(req, res, form, auth, failureKey, origin, handlerOf))
   }
 
   /** Wraps a route body: a throw past the gate is 500 `server_error`, never an unhandled rejection. */
@@ -351,6 +363,7 @@ export function createTokenEndpoint({ gate, failureLimiter, tokenStore, tokenReg
     handleAuthorizationServer,
     routes: Object.freeze([
       Object.freeze({ kind: ROUTE_KIND, path: PATHS.token, handler: handleToken }),
+      formRoute(PATHS.proof, createCredentialProof({ tokenRegistry, tokenStore })),
       Object.freeze({ kind: ROUTE_KIND, path: PATHS.protectedResourcePrefix + PATHS.mcp, handler: handleProtectedResource }),
       Object.freeze({ kind: ROUTE_KIND, path: PATHS.authorizationServerPrefix + PATHS.issuer, handler: handleAuthorizationServer }),
     ]),

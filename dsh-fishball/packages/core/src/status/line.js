@@ -5,6 +5,7 @@
  * | Rule | Seen | line | control |
  * | --- | --- | --- | --- |
  * | 1 | link `connected` | `connected` | — |
+ * | 1a | the target did not prove itself (`TARGET_UNPROVEN`): the owner must see this, not what Connect waits for | the link's word and code | — |
  * | 2 | the target URL is not usable (blank, invalid, insecure: F-LINK's `checkTarget`) | the link's word and code | — |
  * | 3 | no Connect (a hosted child with the same-DSH import), or Connect `authorized` | the link's word and code | — |
  * | 4 | Connect `authorizing` | `authorizing` ("finish on the approval page") | cancel |
@@ -33,7 +34,7 @@ const CONNECTABLE = Object.freeze([CONNECT.state.needsAuthorization, CONNECT.sta
  * @returns {{line: {kind: string, code: string | null}, control: string | null}}
  */
 export function stripLine(link, target, connect) {
-  if (link.state === LINK.state.connected || !checkTarget(target).ok) return result(linkLine(link))
+  if (link.state === LINK.state.connected || link.code === LINK.code.unproven || !checkTarget(target).ok) return result(linkLine(link))
   if (connect === null || connect.state === CONNECT.state.authorized) return result(linkLine(link))
   if (connect.state === CONNECT.state.authorizing) return result(line(connect.state), STATUS_MODEL.control.cancel)
   if (!CONNECTABLE.includes(connect.state)) return result(line(connect.state, connect.code))

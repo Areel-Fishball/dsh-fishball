@@ -60,7 +60,7 @@ export const REFRESH_RECORD_MEMBERS = Object.freeze(['audience', 'chainId', 'cli
 /** The fields of K1's `Caller` the cases compare. */
 export const CALLER_FIELDS = Object.freeze(['entryKey', 'clientId', 'principalKey', 'scope', 'audience', 'generation'])
 /** The fields of K1's `GrantContext` and `FailureKey`. */
-export const GRANT_CONTEXT = Object.freeze({ fields: Object.freeze(['origin', 'client', 'failureKey', 'now']), keyFields: Object.freeze(['remoteAddress', 'clientId']) })
+export const GRANT_CONTEXT = Object.freeze({ fields: Object.freeze(['origin', 'client', 'failureKey', 'now', 'arrivedAt']), keyFields: Object.freeze(['remoteAddress', 'clientId']) })
 /** `oauthErrorBody`'s members: an error body carries nothing else. */
 export const ERROR_BODY_FIELDS = Object.freeze(Object.keys(oauthErrorBody(OAUTH_ERROR.invalidRequest, OAUTH_ERROR.invalidRequest)))
 

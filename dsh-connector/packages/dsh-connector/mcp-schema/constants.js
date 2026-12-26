@@ -64,12 +64,33 @@ export const PATHS = Object.freeze({
   // Phone pairing's redemption (docs/design/connector-mcp-qr §5.3; amendment PHONE-QR, owner
   // decisions 2026-12-09): the token endpoint's pipeline, not an OAuth grant, not in the metadata.
   ticket: '/api/agent/oauth/ticket',
+  // The connector proves it knows a credential before a client on plain http sends it (CREDENTIAL_PROOF).
+  proof: '/api/agent/oauth/proof',
   // RFC 9728 §3.1 / RFC 8414 §3.1: the well-known segment is inserted before the path.
   protectedResourcePrefix: '/.well-known/oauth-protected-resource',
   authorizationServerPrefix: '/.well-known/oauth-authorization-server',
   // The approval listener serves exactly these two; every other path gets 404 (R-OA-20).
   authorize: '/authorize',
   decision: '/authorize/decision',
+})
+
+/**
+ * The proof a client asks for before it sends a credential over plain http (token-proof, 1.5.0): a
+ * form `{key_id, nonce, address}` posted to PATHS.proof, answered `{proof}`.
+ * - key K = SHA-256(SHA-256(credential)), each digest lowercase hex and hashed as that text;
+ *   `key_id` = SHA-256(K). The credential is a token value or a refresh token.
+ * - `nonce`: 32 random bytes of the client, base64url, new for every question.
+ * - `address`: the literal host and port the client dialled, `127.0.0.1:3080` or `[::1]:3080`, the
+ *   port always written. Refused unless the request arrived at that address.
+ * - `proof` = HMAC-SHA-256 with K's hex text as the key, over label, address and nonce joined by
+ *   `separator`, lowercase hex.
+ */
+export const CREDENTIAL_PROOF = Object.freeze({
+  algorithm: 'sha256',
+  label: 'dsh-agent-connector credential proof v1',
+  separator: '\n',
+  noncePattern: '^[A-Za-z0-9_-]{43}$',
+  fields: Object.freeze({ keyId: 'key_id', nonce: 'nonce', address: 'address', proof: 'proof' }),
 })
 
 /**
@@ -602,6 +623,7 @@ export const REQUEST_GATE = Object.freeze({
     [GATE_SURFACE.token]: Object.freeze({
       [PATHS.token]: Object.freeze([HTTP_METHOD.post]),
       [PATHS.ticket]: Object.freeze([HTTP_METHOD.post]),
+      [PATHS.proof]: Object.freeze([HTTP_METHOD.post]),
       [PATHS.protectedResourcePrefix + PATHS.mcp]: Object.freeze([HTTP_METHOD.get]),
       [PATHS.authorizationServerPrefix + PATHS.issuer]: Object.freeze([HTTP_METHOD.get]),
     }),
@@ -922,6 +944,7 @@ export const TARGET_CODE = Object.freeze({
   unreachable: 'TARGET_UNREACHABLE',
   refused: 'TOKEN_REFUSED',
   incompatible: 'TARGET_INCOMPATIBLE',
+  unproven: 'TARGET_UNPROVEN',
   revoked: 'token-revoked',
   insecure: 'target-insecure',
   invalid: 'target-invalid',

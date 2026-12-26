@@ -11,8 +11,9 @@
  * | 4 | the target refused the credential | `token-refused` | `TOKEN_REFUSED` |
  * | 4a | as 4, for a credential the link's pairing gate holds a paired record for (R-HOST-10, K3 `TargetCode`) | `token-refused` | `token-revoked` |
  * | 5 | connected (listen stream open) | `connected` | `null` |
- * | 6 | the MCP route answered 404 (a V2 connector), the target sends the link to another origin or
+ * | 6 | the MCP route answered 404 (a V2 connector; over plain http rule 6a says so first), the target sends the link to another origin or
  * |   | names another issuer, or its listen stream does not honour `dsh-agent://events` | `target-unreachable` | `TARGET_INCOMPATIBLE` |
+ * | 6a | a plain http target did not prove that it knows the credential, so nothing was sent (proof.js): an older connector, or another program on its port | `target-unreachable` | `TARGET_UNPROVEN` |
  *
  * Rule 6 uses K3's wording "the target … is not a V3 connector" for its state: a V3 connector
  * always names its own origin's K1 issuer and honours the events subscription (the user's
@@ -24,6 +25,7 @@
  */
 import { LINK } from '../../contracts/constants.js'
 import { REFUSED_OAUTH_ERRORS } from './constants.js'
+import { CredentialUnknown, TargetUnproven } from './proof.js'
 
 /** The link's fetch guard refused a URL outside the target origin; it never left the process. */
 export class OffTargetRequest extends Error {}
@@ -38,6 +40,7 @@ export const STATUS = Object.freeze({
   // Rule 4a: decided by the pairing gate (F-PAIR), which alone knows the paired records.
   revoked: status(LINK.state.refused, LINK.code.revoked),
   incompatible: status(LINK.state.unreachable, LINK.code.incompatible),
+  unproven: status(LINK.state.unreachable, LINK.code.unproven),
 })
 
 /** `target-unset` with core's own refusal code for the target URL (rule 1a). */
@@ -52,6 +55,9 @@ function* causes(error) {
   }
 }
 
+/** Whether a failure is a target's word alone that it does not know the credential (proof.js). */
+export const isUnknown = (error) => [...causes(error)].some((e) => e instanceof CredentialUnknown)
+
 const is = (Kind, error) => typeof Kind?.isInstance === 'function' && Kind.isInstance(error)
 
 /**
@@ -65,6 +71,8 @@ export function failureStatus(sdk, error, mcpStatus) {
   const chain = [...causes(error)]
   const any = (test) => chain.some(test)
   if (any((e) => e instanceof OffTargetRequest || is(sdk.AuthorizationServerMismatchError, e) || is(sdk.IssuerMismatchError, e))) return STATUS.incompatible
+  if (any((e) => e instanceof TargetUnproven)) return STATUS.unproven
+  if (isUnknown(error)) return STATUS.refused
   if (any((e) => is(sdk.OAuthError, e) && REFUSED_OAUTH_ERRORS.includes(e.code))) return STATUS.refused
   if (any((e) => is(sdk.InsufficientScopeError, e) || is(sdk.UnauthorizedError, e))) return STATUS.refused
   if (any((e) => is(sdk.SdkHttpError, e) && e.status === LINK.httpStatus.unauthorized)) return STATUS.refused

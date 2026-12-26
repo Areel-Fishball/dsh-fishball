@@ -25,7 +25,7 @@
  * `FakePairs` is an in-memory PairStore that follows K1's rules (R-ID-04 / R-ID-13 precedence,
  * `checkName` / `nameKey`); `RetirablePairs` adds retired entries.
  */
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import * as K1 from './connector-contract/mcp-schema/index.js'
 import { LOOPBACK, LoopbackListener } from './loopback.mjs'
 
@@ -82,7 +82,7 @@ export const REDIRECT = Object.freeze({
 export const HARNESS = Object.freeze({
   ipv4Loopback: LOOPBACK.ipv4, ipv6Loopback: LOOPBACK.ipv6,
   /** Two loopback names of one fake are two origins (K1 HOSTS). */
-  host: Object.freeze({ first: K1.HOSTS.loopbackNames[0], ipv4: LOOPBACK.ipv4, other: K1.HOSTS.loopbackNames[1] }),
+  host: Object.freeze({ first: LOOPBACK.ipv4, ipv4: LOOPBACK.ipv4 }),
   /** Attempts to hold one port on both loopback addresses. */
   portPairAttempts: 8,
   entryPrefix: 'fbtest-entry-', connectEntryPrefix: 'fbtest-link-save-entry-', principalPrefix: 'fbtest-principal-',
@@ -126,6 +126,9 @@ export function clientOf(headers, form) {
   return { clientId: form.get(OAUTH.clientId), secret: form.get(OAUTH.clientSecret) }
 }
 
+/** `url(OTHER_ORIGIN)`: the same fake at another origin, a second port of its own. */
+export const OTHER_ORIGIN = 'other-origin'
+
 /**
  * Both loopback addresses on one port, so `localhost` resolves to this fake whichever address it
  * picks. macOS can allocate the same port to IPv4 and dual-stack wildcard listeners, routing
@@ -134,17 +137,18 @@ export function clientOf(headers, form) {
 function serveLoopbacks(handler) {
   const ipv4 = new LoopbackListener(handler, LOOPBACK.ipv4)
   const ipv6 = new LoopbackListener(handler, LOOPBACK.ipv6)
-  const close = () => Promise.all([ipv4.close(), ipv6.close()])
+  const other = new LoopbackListener(handler, LOOPBACK.ipv4)
+  const close = () => Promise.all([ipv4.close(), ipv6.close(), other.close()])
   async function listen(requested = LOOPBACK.anyPort) {
     for (let attempt = 1; ; attempt++) {
       const port = await ipv4.listen(requested)
-      try { await ipv6.listen(port); return port } catch (error) {
+      try { await ipv6.listen(port); await other.listen(other.port); return port } catch (error) {
         await ipv4.close()
         if (requested !== LOOPBACK.anyPort || error.code !== 'EADDRINUSE' || attempt >= HARNESS.portPairAttempts) throw error
       }
     }
   }
-  return { listen, close, get port() { return ipv4.port } }
+  return { listen, close, get port() { return ipv4.port }, get otherPort() { return other.port } }
 }
 
 // ---- pair stores -------------------------------------------------------------------------------
@@ -353,6 +357,7 @@ export class FakeConnector {
     if (req.method === WEB.get && url.pathname.startsWith(K1.PATHS.protectedResourcePrefix)) return sendJson(res, K1.HTTP_STATUS.ok, this.protectedResource(origin, url.pathname.slice(K1.PATHS.protectedResourcePrefix.length)))
     if (req.method === WEB.get && url.pathname.startsWith(K1.PATHS.authorizationServerPrefix)) return sendJson(res, K1.HTTP_STATUS.ok, this.authorizationServer(origin, origin + url.pathname.slice(K1.PATHS.authorizationServerPrefix.length)))
     if (req.method === WEB.post && url.pathname === K1.PATHS.token) return this.token(req, res, body, origin)
+    if (req.method === WEB.post && url.pathname === K1.PATHS.proof) return this.proof(req, res, body)
     if (endpoint !== null) {
       if (req.method === WEB.post) return this.mcp(req, res, body, origin, endpoint)
       res.writeHead(K1.HTTP_STATUS.methodNotAllowed, { [WEB.allow]: WEB.post })
@@ -365,6 +370,29 @@ export class FakeConnector {
     return sendJson(res, K1.OAUTH_ERROR_STATUS[error], K1.oauthErrorBody(error), { ...K1.TOKEN_RESPONSE_HEADERS, ...(error === K1.OAUTH_ERROR.invalidClient ? { [WEB.wwwAuthenticate]: K1.BEARER_CHALLENGE.basicScheme } : {}) })
   }
   okToken(res, body) { return sendJson(res, K1.HTTP_STATUS.ok, { ...body, ...this.extraTokenFields }, K1.TOKEN_RESPONSE_HEADERS) }
+
+  /** The credentials this connector knows: its enabled tokens (CREDENTIAL_PROOF). */
+  provable() { return this.state.refuseTokens ? [] : [...this.registry.values()].filter((entry) => entry.enabled).map((entry) => entry.secret) }
+
+  /** The proof requests that asked about `secret`. */
+  proofRequests(secret) {
+    const digest = (value) => createHash(K1.CREDENTIAL_PROOF.algorithm).update(value).digest('hex')
+    const keyId = digest(digest(digest(secret)))
+    return this.requests.filter((r) => r.path === K1.PATHS.proof && new URLSearchParams(r.body).get(K1.CREDENTIAL_PROOF.fields.keyId) === keyId)
+  }
+
+  /** The credential proof (K1 `CREDENTIAL_PROOF`), as the real connector's route. */
+  proof(req, res, body) {
+    const { algorithm, label, separator, fields } = K1.CREDENTIAL_PROOF
+    const digest = (value) => createHash(algorithm).update(value).digest('hex')
+    const form = new URLSearchParams(body)
+    const { localAddress, localPort } = req.socket
+    const address = form.get(fields.address)
+    if (address !== `${localAddress.includes(':') ? `[${localAddress}]` : localAddress}:${localPort}`) return this.failToken(res, K1.OAUTH_ERROR.invalidRequest)
+    const key = this.provable().map((secret) => digest(digest(secret))).find((candidate) => digest(candidate) === form.get(fields.keyId))
+    if (key === undefined) return this.failToken(res, K1.OAUTH_ERROR.invalidClient)
+    return sendJson(res, K1.HTTP_STATUS.ok, { [fields.proof]: createHmac(algorithm, key).update([label, address, form.get(fields.nonce)].join(separator)).digest('hex') }, K1.TOKEN_RESPONSE_HEADERS)
+  }
 
   token(req, res, body, origin) {
     const form = new URLSearchParams(body)
@@ -449,7 +477,10 @@ export class FakeConnector {
 
   // -- reading what happened
   /** This fake's MCP URL under a loopback name (two names of one fake: two origins). */
-  url(host = this.defaultHost, pathname = K1.PATHS.mcp) { return `${loopbackOrigin(host)}:${this.port}${pathname}` }
+  url(host = this.defaultHost, pathname = K1.PATHS.mcp) {
+    if (host === OTHER_ORIGIN) return `${loopbackOrigin(LOOPBACK.ipv4)}:${this.web$.otherPort}${pathname}`
+    return `${loopbackOrigin(host)}:${this.port}${pathname}`
+  }
   callsOf(name) { return this.calls.filter((c) => c.name === name) }
   tokenRequests() { return this.requests.filter((r) => r.listener === HARNESS.listener.web && r.path === K1.PATHS.token) }
   clientCredentialRequests() { return this.tokenRequests().filter((r) => new URLSearchParams(r.body).get(OAUTH.grantType) === K1.GRANT.clientCredentials) }
@@ -657,6 +688,7 @@ class ConnectConnector extends FakeConnector {
     code.used = true
     return this.okToken(res, this.issueChain({ entryKey: code.entryKey, agentId: code.agentId, clientId: code.clientId, live: true }, K1.GRANT.authorizationCode, origin))
   }
+  provable() { return [...super.provable(), ...[...this.refresh].filter(([, { chain }]) => chain.live).map(([token]) => token)] }
   refreshGrant(res, form, origin) {
     if (this.script.refreshError !== undefined) return this.failToken(res, this.script.refreshError)
     const held = this.refresh.get(form.get(OAUTH.refreshToken))

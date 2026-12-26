@@ -19,7 +19,7 @@
 2. On each DSH you want managed, install `dsh-agent-connector` and create a token: **Plugins → Fishball connector → Access tokens → New token**. Copy the `dsht_...` value; it is shown once.
 3. Back on the Fishball DSH, open **Plugins → fishball-core → Connections**, click **Add DSH**, enter that DSH's MCP URL (for example `http://127.0.0.1:<port>/api/agent/mcp`), paste the token and click **Save**.
 
-Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS.
+Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS. Over plain HTTP Fishball sends each request only after that DSH proved that it knows the token or browser sign-in, so another program that took the port of a DSH that is off gets neither the credential nor any text of a task. The other DSH needs connector 1.5.0 or later for this; `localhost` is dialled as `127.0.0.1`, and an SSH tunnel must use the same port number on both ends.
 
 ## Which package do I need?
 

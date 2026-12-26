@@ -225,6 +225,7 @@ export const LINK = Object.freeze({
     unreachable: 'TARGET_UNREACHABLE',
     refused: 'TOKEN_REFUSED',
     incompatible: 'TARGET_INCOMPATIBLE',
+    unproven: 'TARGET_UNPROVEN',
     revoked: 'token-revoked',
     insecure: 'target-insecure',
     invalid: 'target-invalid',
@@ -288,9 +289,15 @@ export const MCP = Object.freeze({
     mcp: MCP_PATH,
     issuer: ISSUER_PATH,
     token: ISSUER_PATH + '/token',
+    proof: ISSUER_PATH + '/proof',
     protectedResourcePrefix: '/.well-known/oauth-protected-resource',
     authorizationServerPrefix: '/.well-known/oauth-authorization-server',
     authorize: '/authorize',
+  }),
+  // K1 `CREDENTIAL_PROOF`: what `src/link/proof.js` asks a plain http target before it sends a credential.
+  credentialProof: Object.freeze({
+    algorithm: 'sha256', label: 'dsh-agent-connector credential proof v1', separator: '\n',
+    fields: Object.freeze({ keyId: 'key_id', nonce: 'nonce', address: 'address', proof: 'proof' }),
   }),
   events: Object.freeze({ name: 'agent-events', uri: 'dsh-agent://events', mimeType: 'application/json' }),
   // MULTI-0: K1 `RESOURCE.identity` and `SERVER_IDENTITY` (the live-rename push, PLAN-MULTI §4.3).
