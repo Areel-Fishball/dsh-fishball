@@ -202,25 +202,27 @@ window.__ModuleLoader__.load({
         const closeJoin = () => { guide.agents.stop(); setPage({ step, join: false, back: true }) }
         const connect = async () => { if (await guide.agents.join() && now.current.join) setPage((page) => ({ ...page, join: false, back: true })) }
         /** Closes the guide: the fish swims to the main session's picture and says that it lives there. */
-        const leave = (message) => {
+        const leave = () => {
           if (now.current.phase === PHASE.left) return
           now.current.phase = PHASE.left
           setPhase(PHASE.left)
           fish.drop(stay.current)
           fish.goHome(() => homeRow()?.querySelector(GUIDE.homePicture), lang)
-          setTimeout(() => { message?.(); finish(); complete() }, GUIDE.fadeMs)
+          setTimeout(() => { finish(); complete() }, GUIDE.fadeMs)
         }
         const send = async () => {
           const words = text.trim()
-          if (words === '' || !chosen || sending.current) return
+          if (words === '' || !chosen || sending.current || now.current.phase === PHASE.left) return
           sending.current = true
           const input = await openMain()
           sending.current = false
           if (input === undefined) return setTrouble('notReady')
           // What the owner left there stays as it is: writing would replace it, and sending would take its files along.
           if (input.holds) return setTrouble('unsent')
+          // Written and sent in the same step: what arrives there while the guide fades out is not part of it.
           input.actions.setDraft(words)
-          leave(() => input.actions.submit())
+          input.actions.submit()
+          leave()
         }
 
         const Page = join ? kit.JoinPage : [kit.ModelPage, kit.AgentsPage, kit.PluginsPage, kit.SayPage][step]

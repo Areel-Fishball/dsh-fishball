@@ -3,7 +3,7 @@
  * is read late; the ways out: skipped, the first message sent; a model
  * catalog that could not be read: opened again, left open, closed), and the line over the main session's composer.
  * The first message and an unsent one in the main session's composer: DT (text × files × language; whose composer), BVA (a blank draft),
- * ST (what the composer holds changes before Send, between two of them, or is only known after it).
+ * ST (what the composer holds changes before Send, between two of them, after it while the guide closes, or is only known after it).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
@@ -52,6 +52,8 @@ const alerts = (guide) => guide.nodes().filter((node) => node.props.role === 'al
 const given = ({ typed, submitted, edits }) => ({ typed, submitted, edits })
 const UNTOUCHED = Object.freeze({ typed: [], submitted: 0, edits: [] })
 const FIRST_MESSAGE = Object.freeze({ typed: [WORDS], submitted: 1, edits: [] })
+/** What came into `composer` after Send was pressed is still in it. */
+const assertKept = (composer, holds) => assert.deepEqual([composer.state().draft, composer.state().attachmentIds], [holds.draft, holds.attachmentIds], 'what arrived after Send is gone from the composer')
 /** Send did nothing to `composer`, and the guide is still there, says why and offers its way out. */
 function assertRefused(guide, composer, holds, lang = 'en') {
   assert.deepEqual(given(composer), UNTOUCHED, 'the composer with an unsent message was used')
@@ -279,6 +281,41 @@ export function registerStepCases() {
       await guide.pass(TIME.laterMs)
       if (holds === EMPTIED) assertSent(guide, main)
       else assertRefused(guide, main, holds)
+    })
+  }
+  caseTest('GUIDE-SEND-ST-19', 'at once', 'Send with an empty composer → the words are submitted once before any time passes, while the guide is still closing', async (t) => {
+    const guide = await lastPage(t)
+    const main = await guide.composer(MAIN)
+    await guide.pressHook(HOOK.next)
+    assert.deepEqual([guide.drawn(), guide.completed], [true, 0], 'the guide is not closing any more')
+    assert.deepEqual(given(main), FIRST_MESSAGE, 'not submitted when Send was pressed')
+    await guide.pass(TIME.fadeMs)
+    assertSent(guide, main)
+  })
+  for (const [when, afterMs] of [['at the start', 0], ['in the middle', TIME.stepMs]]) for (const [part, holds] of Object.entries(HELD).slice(0, 3)) {
+    caseTest('GUIDE-SEND-ST-19', part + ' ' + when, `${part} arrives in the composer ${when} of the guide's way out → not submitted, still there when the guide has closed`, async (t) => {
+      const guide = await lastPage(t)
+      const main = await guide.composer(MAIN)
+      await guide.pressHook(HOOK.next)
+      await guide.pass(afterMs)
+      assert.deepEqual([guide.drawn(), guide.completed], [true, 0], 'the guide is not closing any more')
+      await main.holds(holds)
+      await guide.pass(TIME.fadeMs)
+      assertKept(main, holds)
+      assertSent(guide, main)
+    })
+  }
+  for (const [part, holds] of [['twice', undefined], ['twice, text between', HELD.text]]) {
+    caseTest('GUIDE-SEND-ST-19', part, `Send pressed ${part} before any time passes → one submission${holds ? ', the text is still there when the guide has closed' : ''}`, async (t) => {
+      const guide = await lastPage(t)
+      const main = await guide.composer(MAIN)
+      const button = guide.one(HOOK.next)
+      await guide.press(button)
+      if (holds) await main.holds(holds)
+      await guide.press(guide.one(HOOK.next) ?? button)
+      await guide.pass(TIME.fadeMs)
+      if (holds) assertKept(main, holds)
+      assertSent(guide, main)
     })
   }
 
