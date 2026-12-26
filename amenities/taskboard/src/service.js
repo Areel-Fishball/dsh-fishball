@@ -28,7 +28,7 @@ import { boardView, taskView } from './view.js'
 import { workersRefusal } from './reviews.js'
 import { claimOf, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
 import { availableTo } from './procedures.js'
-import { boundProjectSessionId, isHidden, projectSessionArchived } from './project-handoff.js'
+import { boundProjectSessionId, isHidden, isTaskHidden, projectSessionArchived } from './project-handoff.js'
 import { createOwnerService } from './owner.js'
 import { createTaskLead } from './task-lead.js'
 import { FAILURE } from './constants/failures.js'
@@ -121,23 +121,17 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
    * taskboard_read. Main reads the all-Project index (`scope` absent). A Project role reads only its own
    * direct tasks plus a read-only subtree summary and available procedures, with no memos, unassigned
    * sessions or other Projects' tasks; foreign/missing selectors refuse project-not-owned/task-not-in-project.
-   * Archived Projects, and what is below them, are left out for both; `archived: true` reads them alone (the owner, 2026-12-25).
+   * Archived Projects, and what is below them, are not there for either (the owner, 2026-12-26).
    */
   function read(args, scope) {
     readArgs(args)
-    const { taskIds, project, archived: inArchive = false } = args
+    const { taskIds, project } = args
     if (taskIds !== undefined && !(Array.isArray(taskIds) && taskIds.every((id) => typeof id === 'string'))) invalid('taskIds')
-    if (typeof inArchive !== 'boolean') invalid('archived')
     const doc = store.read()
     const hidden = new Set(doc.projects.filter((item) => isHidden(doc, item, scope?.projectId, projectArchived)).map((item) => item.id))
-    const shows = (projectId) => hidden.has(projectId) === inArchive
-    const isGone = (task) => task.fromArchive === true || hidden.has(task.project_id)
-    const showsTask = (task) => isGone(task) === inArchive
-    if (scope === undefined) {
-      const board = withGoals(doc, view({ taskIds, shows, showsTask, project: project === undefined ? undefined : seenProject(doc, project, 'project', undefined, projectArchived, inArchive) }))
-      const missed = !inArchive && doc.tasks.some((task) => taskIds?.includes(task.id) && isGone(task))
-      return missed ? { ...board, hint: PROJECT.archivedHint } : board
-    }
+    const shows = (projectId) => !hidden.has(projectId)
+    const showsTask = (task) => task.fromArchive !== true && shows(task.project_id)
+    if (scope === undefined) return withGoals(doc, view({ taskIds, shows, showsTask, project: project === undefined ? undefined : seenProject(doc, project, 'project', undefined, projectArchived) }))
     const projects = projection(doc, showsTask)
     const own = projectForScope(doc, project, 'project', projects, scope)
     if (taskIds !== undefined) {
@@ -663,8 +657,10 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
    */
   async function updateTaskTool(args, exec, ownScope) {
     const author = exec?.agent?.id
-    const target = isRecord(args) && typeof args.id === 'string' ? store.read().tasks.find((task) => task.id === args.id) : undefined
-    const scope = watchScope(ownScope, target !== undefined && isWatchWrite(target, args))
+    const read = store.read()
+    const target = isRecord(args) && typeof args.id === 'string' ? read.tasks.find((task) => task.id === args.id) : undefined
+    const seen = target !== undefined && !(ownScope !== undefined && isTaskHidden(read, target, ownScope.projectId, projectArchived))
+    const scope = watchScope(ownScope, seen && isWatchWrite(target, args))
     // Refuse a foreign/missing task before any arm check or close preparation; the scope is checked again in the write.
     if (scope !== undefined && isRecord(args) && typeof args.id === 'string') taskInScope(store.read(), args.id, 'id', scope)
     requireSeenTargets(store.read(), args, ownScope)

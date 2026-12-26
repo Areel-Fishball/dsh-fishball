@@ -1,14 +1,14 @@
 // The deletion of an archived Project (the owner, 2026-12-25: "deleting what is archived tells nobody"; requirement only): its old tasks in
 // Default Project are the page's alone, not the tools'. Level: the real board row over ./project-archive/world.mjs (ROOT > OWN > CHILD, SIB
-// beside OWN). Techniques: decision table (what was archived x what is deleted; each tool), state transition (deleted, reopened).
+// beside OWN). Techniques: decision table (what was archived x what is deleted; each tool, against a task that never was), state transition (deleted, reopened).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A, evaluateContexts } from './tb2a/world.mjs'
 import { P, T1, accepted, json, refused, withWords } from './ps1-worker/world.mjs'
 import { shown } from './ps1-worker/unstarted.mjs'
-import { archive, archiveWorld, removed } from './project-archive/world.mjs'
+import { archive, archiveWorld, bothAnswers, removed } from './project-archive/world.mjs'
 
-const { read: READ, projectSearch: SEARCH, update: UPDATE, append: APPEND } = TB2A.tool
+const { read: READ, projectSearch: SEARCH, update: UPDATE, append: APPEND, task: TASK, attach: ATTACH, detach: DETACH, step: STEP, watch: WATCH } = TB2A.tool
 const S = TB2A.status
 const route = '/api/fishball-taskboard/board'
 const page = async (w) => (await w.state.routes.get('GET ' + route)(new Request('http://localhost' + route))).json()
@@ -31,17 +31,26 @@ for (const [who, id] of [['the archived Project', P.own], ['a sub-Project archiv
     assert.deepEqual([listed((await read(later)).tasks), lanes(later).includes(id)], [[], false], 'after a restart')
   })
 }
-test('DELETE-ARCHIVED-DT-02 such a task by its id: not found for every tool, with the hint; `archived: true` shows it; no search or snapshot of main or a Project names it', async (t) => {
+/** Each tool that takes a task, by its id. */
+const BY_ID = Object.freeze({
+  note: (id) => [UPDATE, { id, note: 'fbtest' }], move: (id) => [UPDATE, { id, project_id: P.sib }], drop: (id) => [UPDATE, { id, status: 'dropped' }], append: (id) => [APPEND, { id, text: 'fbtest' }],
+  start: (taskId) => [TASK, { action: 'start', taskId }], attach: (taskId) => [ATTACH, { taskId, sessionId: 'session-fbtest' }], detach: (taskId) => [DETACH, { taskId, bindingId: 'b_fbtest' }],
+  step: (taskId) => [STEP, { taskId, stepId: 's_fbtest', action: 'done' }], watch: (id) => [WATCH, { action: 'pause', id }],
+  wait: (taskId) => [UPDATE, { id: T1.def, status: 'blocked', block: { reason: 'fbtest wait', hook: { kind: 'dependency', taskId } } }],
+})
+test('DELETE-ARCHIVED-DT-02 such a task by its id: every tool answers as for one that never was, the read silently leaves it out; no search or snapshot of main or a Project names it', async (t) => {
   const w = await archiveWorld(t, { member: (instance) => ({ ...instance, projectSessions: { ...instance.projectSessions, conversation: async () => [] } }) })
   await archive(w, P.own)
   await removed(w, P.own)
-  const out = await read(w, { taskIds: [T1.own] })
-  assert.deepEqual([out.tasks, /archived: true/.test(out.hint)], [[], true])
-  assert.deepEqual((await read(w, { taskIds: [T1.own], archived: true })).tasks.map((task) => [task.id, task.status]), [[T1.own, S.dropped]])
-  const block = { reason: 'fbtest wait', hook: { kind: 'dependency', taskId: T1.own } }
-  for (const [tool, args, code] of [[UPDATE, { id: T1.own, note: 'fbtest' }, 'not-found'], [APPEND, { id: T1.own, text: 'fbtest' }, 'not-found'], [UPDATE, { id: T1.def, status: 'blocked', block }, 'invalid-input']]) {
-    assert.match(String(refused(await w.manage(P.default, tool, args), code).hint), /archived: true/, tool)
+  const [out, never] = await bothAnswers(({ task }) => w.manage(P.default, READ, { taskIds: [task, T1.def] }))
+  assert.deepEqual([accepted(out).tasks.map(({ id }) => id), out], [[T1.def], never])
+  const before = w.frozen()
+  for (const [what, args] of Object.entries(BY_ID)) {
+    const [old, unknown] = await bothAnswers(({ task }) => w.manage(P.default, ...args(task)))
+    refused(unknown, unknown.code, undefined, what)
+    assert.deepEqual(old, unknown, what)
   }
+  assert.equal(w.frozen(), before, 'nothing written or sent')
   const titles = (await page(w)).tasks.filter((task) => [T1.own, T1.def].includes(task.id)).map((task) => [task.id, task.title])
   const hits = await Promise.all(titles.map(async ([id, q]) => [id, accepted(await w.manage(P.sib, SEARCH, { q, projectId: P.default })).total > 0]))
   assert.deepEqual(Object.fromEntries(hits), { [T1.own]: false, [T1.def]: true })

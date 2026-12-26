@@ -109,8 +109,6 @@ export const PROJECT = Object.freeze({
     blank: 'The name shows nothing.',
     unseen: 'The name has invisible or text-direction characters; give it without them.',
   }),
-  /** What a tool says beside its not-found when an archived Project is why. */
-  archivedHint: `It is archived, or its Project is, and archived Projects are left out. Only ${TOOL.read} {archived: true} shows them, and only the owner can restore one. Look at them only when the owner asks for them.`,
   /** The name a restored Project gets when another took its own meanwhile. */
   restoredName: (name, count) => `${name} (${count})`,
   /** How much of a Project's goal a board read shows (code points), so that its purpose can be told from the index. */
@@ -201,6 +199,5 @@ export const PROJECT = Object.freeze({
     /** A Project session start failure without a core typed code. */
     failedCode: 'handoff-failed',
     running: 'running',
-    archived: 'archived',
   }),
 })

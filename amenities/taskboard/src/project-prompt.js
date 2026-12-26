@@ -74,7 +74,7 @@ const taskSummary = (task, statusOf) => ({
 
 /**
  * Render the live snapshot from the scoped board read; never touches memos or other Projects' tasks. `statusOf(taskId)`: the
- * status of a task that one of its own waits on, in whichever Project (`archived` for one in an archived Project); null when it does not exist.
+ * status of a task that one of its own waits on, in whichever Project; null for one in an archived Project, as for one that does not exist.
  */
 export function renderProjectBoard(view, scope, statusOf) {
   if (view === undefined) return PROJECT_PROMPT.absent

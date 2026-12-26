@@ -29,12 +29,13 @@ test('LOOK-FIRST-EP-01 sight: main\'s board read names every Project with its pa
   assert.equal(json(own).includes(SIBLING), false, 'the sibling is not visible: ' + json(own))
 })
 
-test('LOOK-FIRST-EP-02 main: the guide has one rule and the create tool the same in short: look first, any parent; use what fits; archived ones do not count (2026-12-25); create another only when the owner clearly wants a separate one', async (t) => {
+test('LOOK-FIRST-EP-02 main: the guide has one rule and the create tool the same in short: look first, any parent; use what fits; archived ones are not there for its tools, a new one may take their name, and only the owner sees and restores them (2026-12-26); create another only when the owner clearly wants a separate one', async (t) => {
   const main = await (await world(t)).mainInfo()
   const both = [['reads the board first', new RegExp('before.*' + READ, 'i')], ['by purpose', /same or a clearly matching purpose/], ['any parent', /under (every|any) parent/],
     ['a separate one wins', /create another only when the owner clearly wants a separate one/]]
   const rule = bulletOf(guideText(main), 'Before you create a Project')
-  says(rule, [...both, ['archived ones do not count', /Archived Projects do not count[^.]*\. Look at them \(\{archived: true\}\) only when the owner asks/], ['use it', /If one fits, use it/], ['"create X" is not "separate"', /"create X" while X exists, use X/]])
+  says(rule, [...both, ['use it', /If one fits, use it/], ['"create X" is not "separate"', /"create X" while X exists, use X/]])
+  says(guideText(main), [['archived ones are not there for its tools', /Archived Projects (?:are not there|do not exist|do not count)[^.]*tools/], ['their names are free', /new one may (?:even )?take an archived one[’']s name/], ['the owner alone sees and restores them', /only the owner[^.]*\bsees?\b[^.]*\brestores?\b/i]])
   says(main.tools.get(CREATE).description, both)
   assert.ok(rule.length < 620, 'short: ' + rule.length)
 })

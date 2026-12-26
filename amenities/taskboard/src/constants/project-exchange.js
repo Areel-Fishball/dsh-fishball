@@ -20,8 +20,7 @@ export const EXCHANGE = Object.freeze({
 })
 
 export const SEARCH = Object.freeze({
-  args: Object.freeze(['q', 'projectId', 'scope']),
-  scope: Object.freeze({ active: 'active', archived: 'archived-descendants' }),
+  args: Object.freeze(['q', 'projectId']),
   relation: Object.freeze({ ancestor: 'ancestor', descendant: 'descendant' }),
   kind: Object.freeze({ project: 'project', task: 'task', conversation: 'conversation' }),
   briefFields: PROJECT.brief.fields,
@@ -49,17 +48,16 @@ export const SEARCH = Object.freeze({
 /** The two tools, the same for main and a Project session. */
 export const EXCHANGE_TOOLS = Object.freeze({
   exchange: Object.freeze({
-    description: `Ask another Project a question, or answer one you received. action "ask" {projectId, text}: any ancestor Project (up to main, ${PROJECT.defaultId}) or any active descendant Project of yours; ${TOOL.projectSearch} lists them. It returns at once; the answer wakes you later, so do not poll. action "answer" {exchangeId, text}: answer a question once. Refusals: project-not-related (yourself, a sibling, another branch), project-not-found (an archived one too), project-session-unavailable; not-found for a question that is not open to you.`,
+    description: `Ask another Project a question, or answer one you received. action "ask" {projectId, text}: any ancestor Project (up to main, ${PROJECT.defaultId}) or any descendant Project of yours; ${TOOL.projectSearch} lists them. It returns at once; the answer wakes you later, so do not poll. action "answer" {exchangeId, text}: answer a question once. Refusals: project-not-related (yourself, a sibling, another branch), project-not-found, project-session-unavailable; not-found for a question that is not open to you.`,
     fields: Object.freeze({
       action: Object.values(EXCHANGE.action).join(' | ') + '.', projectId: 'With ask: the Project ID (p_…).',
       exchangeId: 'With answer: the question’s id (px_…).', text: 'Your question or your answer, in full: the other session sees nothing else of yours.',
     }),
   }),
   search: Object.freeze({
-    description: `Search your ancestor Projects (up to main) and your descendant Projects: their board records and what the owner and that Project said to each other. Returns those Projects and, with q, the newest ${SEARCH.excerpts} short excerpts with their source, and how many matched in total. Never searched: thinking, tool output, attachments and texts that look like they hold a secret. Archived descendants appear only with scope "${SEARCH.scope.archived}"; searching wakes and restores nothing, and they cannot be asked.`,
+    description: `Search your ancestor Projects (up to main) and your descendant Projects: their board records and what the owner and that Project said to each other. Returns those Projects and, with q, the newest ${SEARCH.excerpts} short excerpts with their source, and how many matched in total. Never searched: thinking, tool output, attachments and texts that look like they hold a secret. Searching wakes nothing.`,
     fields: Object.freeze({
       q: 'Optional: the exact words to find, in any case. Omit it to list the Projects only.', projectId: 'Optional: only this Project (p_…).',
-      scope: Object.values(SEARCH.scope).join(' | ') + `; default ${SEARCH.scope.active}.`,
     }),
   }),
 })

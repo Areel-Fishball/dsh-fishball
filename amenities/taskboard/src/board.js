@@ -17,7 +17,7 @@ import { definedWatch, movedWatch, titleOf } from './prompt-watch.js'
 import { armWatch, checkWatchAuthor, firedWatch, isPromptWatch } from './watches.js'
 import { checkNoRetiredWaiters } from './watch/retirement.js'
 import { claimOf, projectById, projection, resolveProject } from './projects.js'
-import { boundProjectSessionId, projectSessionArchived } from './project-handoff.js'
+import { boundProjectSessionId, isTaskHidden, projectSessionArchived } from './project-handoff.js'
 import { rearmed, snapshotOf } from './procedures.js'
 import { DEFAULT_LIMITS } from './limits.js'
 import { NO_OWNER_WORDS } from './owner-words.js'
@@ -41,7 +41,7 @@ const FIELD = Object.freeze({
   reportOwnArgs: Object.freeze(['taskId', 'text', 'expectedVersion']),
   /** A move is its own shape: only these may travel with `project_id`. */
   moveArgs: Object.freeze(['id', 'project_id', 'expectedVersion']),
-  readArgs: Object.freeze(['taskIds', 'project', 'archived']),
+  readArgs: Object.freeze(['taskIds', 'project']),
   memoArgs: Object.freeze(['id', 'text', 'delete']),
 })
 
@@ -70,8 +70,7 @@ export function taskInScope(doc, taskId, field, scope) {
     return task
   }
   // A missing card and another Project's card are one refusal: a scoped caller learns nothing about foreign ids.
-  if (!task || task.project_id !== scope.projectId) throw refusal(CODE.taskNotInProject, field)
-  if (task.fromArchive === true) throw refusal(CODE.notFound, field, undefined, { hint: PROJECT.archivedHint })
+  if (!task || task.project_id !== scope.projectId || task.fromArchive === true) throw refusal(CODE.taskNotInProject, field)
   return task
 }
 
@@ -213,7 +212,8 @@ export function addTasks(doc, args, at, newId, maxOpen = DEFAULT_LIMITS.openTask
     working = { ...working, tasks: [...working.tasks, task] }
   })
   const { tasks } = working
-  checkOpenTasks(tasks, maxOpen)
+  // Those of an archived Project take no room: for this session they are not there.
+  checkOpenTasks(tasks.filter((task) => !isTaskHidden(doc, task, scope?.projectId, archivedOf)), maxOpen)
   return {
     doc: { ...doc, tasks }, project: view.ref(project.id),
     created: added.map(({ id, title, project_id }) => ({ id, title, project_id })),
