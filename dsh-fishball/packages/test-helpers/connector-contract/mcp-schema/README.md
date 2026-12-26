@@ -895,3 +895,18 @@ loopback. Every non-loopback host is HTTPS, directly or through the user's tunne
   managing principal's streams subscribed to that URI, at most one per `RECORD.hintIntervalMs`.
 - **Access**: as `session_read`: the session's current manager, checked again before the answer.
 - **Secrets**: every text is masked before it is cut and sent, on every kind of read.
+
+## Credential proof (CREDENTIAL-PROOF, 2026-12-26)
+
+Over plain http (loopback only) a client cannot see which program answers: while DSH is off, a program
+of another account can hold its port. So `POST PATHS.proof` lets the connector prove that it already
+knows a credential, before a client sends it.
+
+- **Request**: a form `{key_id, nonce, address}`. K = SHA-256(SHA-256(credential)), `key_id` = SHA-256(K),
+  each lowercase hex and hashed as text; `nonce` = 32 random bytes, base64url, new each time;
+  `address` = the literal host and port dialled, for example `127.0.0.1:3080`.
+- **Answer**: `{proof}` = HMAC-SHA-256(K, label + "\n" + address + "\n" + nonce), lowercase hex.
+- **Refusals**: `invalid_request` for a malformed form or an `address` the request did not arrive at;
+  `invalid_client` for a credential that is not usable. On the token endpoint's gate and limits.
+- **Optional**: the token endpoint takes a credential without it, as before. Fishball requires it on every
+  plain http target from 1.5.0. Not needed over https, and not served by the phone tunnel.

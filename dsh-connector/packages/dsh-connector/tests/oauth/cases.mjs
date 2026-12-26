@@ -322,7 +322,7 @@ function useCases(sdk) {
     for (const path of [PATHS.token, PRM_PATH, ASM_PATH]) assert.ok(w.gate.checksOf(path).length > 0 && w.gate.checksOf(path).every((c) => c.surface === GATE_SURFACE.token), `${path} not checked on ${GATE_SURFACE.token}`)
     assert.deepEqual(w.gate.admits, [], 'the token surface called admit')
   })
-  k1b('AUTH-EP-01 1–5 (dispatch)', 'each grant_type reaches its registered GrantHandler with the form and the context {origin, client, failureKey, now}; its token body is sent with TOKEN_RESPONSE_HEADERS', async (w) => {
+  k1b('AUTH-EP-01 1–5 (dispatch)', 'each grant_type reaches its registered GrantHandler with the form and the context {origin, client, failureKey, now, arrivedAt}; its token body is sent with TOKEN_RESPONSE_HEADERS', async (w) => {
     const code = okGrant(GRANT.authorizationCode)
     const refresh = okGrant(GRANT.refreshToken)
     w.register(code)

@@ -150,6 +150,8 @@ export interface TokenRegistry {
    * unique.
    */
   match(value: string): TokenEntry | undefined
+  /** The stored digests of the usable entries: the credential proof's keys are made from them. */
+  digests(): readonly string[]
   get(entryKey: EntryKey): TokenEntry | undefined
   list(): readonly TokenEntry[]
   /** Fires synchronously when an entry is disabled or deleted (R-TOK-05). */
@@ -471,6 +473,8 @@ export interface OAuthTokenStore {
    */
   putRefresh(digest: string, record: RefreshRecord): Promise<void>
   getRefresh(digest: string): RefreshRecord | undefined
+  /** The digest of the digest of every refresh token still known: the credential proof's keys of them. */
+  refreshKeys(): readonly string[]
   /** Revokes every access and refresh token of a chain (reuse, replayed code). */
   revokeChain(chainId: string): Promise<void>
   /** Revokes every token derived from an entry below `generation` (R-OA-06). */
@@ -779,6 +783,8 @@ export interface GrantContext {
   readonly client: ClientAuthentication
   /** The request's FailureLimiter key; C-OAUTH has already checked it is not limited. */
   readonly failureKey: FailureKey
+  /** The literal address and port the request arrived at, `127.0.0.1:3080`; undefined for a socket already gone. */
+  readonly arrivedAt: string | undefined
   readonly now: EpochMs
 }
 
@@ -910,7 +916,7 @@ export declare const PAIR_ADVICE: { readonly idMatches: "continue with this toke
 export declare const PAIR_ONLY: { readonly methods: readonly ["server/discover", "tools/list"]; readonly tools: readonly ["pair"] }
 export declare const PAIR_STATE: { readonly paired: "paired"; readonly unpaired: "unpaired" }
 export declare const PAIR_TIMING: { readonly lastSeenWriteIntervalMs: 60000 }
-export declare const PATHS: { readonly mcp: "/api/agent/mcp"; readonly issuer: "/api/agent/oauth"; readonly token: "/api/agent/oauth/token"; readonly ticket: "/api/agent/oauth/ticket"; readonly protectedResourcePrefix: "/.well-known/oauth-protected-resource"; readonly authorizationServerPrefix: "/.well-known/oauth-authorization-server"; readonly authorize: "/authorize"; readonly decision: "/authorize/decision" }
+export declare const PATHS: { readonly mcp: "/api/agent/mcp"; readonly issuer: "/api/agent/oauth"; readonly token: "/api/agent/oauth/token"; readonly ticket: "/api/agent/oauth/ticket"; readonly proof: "/api/agent/oauth/proof"; readonly protectedResourcePrefix: "/.well-known/oauth-protected-resource"; readonly authorizationServerPrefix: "/.well-known/oauth-authorization-server"; readonly authorize: "/authorize"; readonly decision: "/authorize/decision" }
 export declare const PAYLOAD_LIMITS: { readonly sessionsListed: 100; readonly attachmentEnvelopeBytes: number; readonly imageBytes: number; readonly imagePixels: 4194304; readonly imagesPerMessage: 20; readonly attachmentsPerMessage: 20; readonly chunkBytes: number; readonly hostRefTtlMs: number; readonly reasonChars: 500; readonly labelChars: 200; readonly titleChars: 200; readonly quoteBytes: 2048; readonly grantPrefixChars: 512; readonly questionsPerRequest: 32; readonly selectedLabelsPerAnswer: 32 }
 export declare const PKCE: { readonly method: "S256" }
 export declare const PLAN_REVIEW: "plan-review"
@@ -928,6 +934,7 @@ export declare const REQUEST_GATE: {
     readonly token: {
       readonly "/api/agent/oauth/token": readonly ["POST"]
       readonly "/api/agent/oauth/ticket": readonly ["POST"]
+      readonly "/api/agent/oauth/proof": readonly ["POST"]
       readonly "/.well-known/oauth-protected-resource/api/agent/mcp": readonly ["GET"]
       readonly "/.well-known/oauth-authorization-server/api/agent/oauth": readonly ["GET"]
     }
@@ -1013,12 +1020,14 @@ export declare const RETIREMENT_REASON: { readonly withdrawn: "withdrawn"; reado
 export declare const REVOCATION_KIND: { readonly disabled: "disabled"; readonly deleted: "deleted" }
 export declare const RISK: { readonly low: "low"; readonly high: "high" }
 export declare const SCOPE: { readonly full: "agent"; readonly pair: "agent:pair" }
+/** The credential proof (constants.js): what a client on plain http asks before it sends a credential. */
+export declare const CREDENTIAL_PROOF: { readonly algorithm: "sha256"; readonly label: string; readonly separator: "\n"; readonly noncePattern: string; readonly fields: { readonly keyId: "key_id"; readonly nonce: "nonce"; readonly address: "address"; readonly proof: "proof" } }
 export declare const SDK_PINS: { readonly "@modelcontextprotocol/server": "2.4.0"; readonly "@modelcontextprotocol/node": "2.1.2" }
 export declare const SETTINGS_REFUSAL: { readonly tokenDuplicate: "token-duplicate" }
 export declare const SETTLED_BY: { readonly user: "user"; readonly principal: "principal" }
 export declare const READ_ROLE: { readonly user: "user"; readonly assistant: "assistant"; readonly principal: "principal"; readonly agent: "agent"; readonly context: "context" }
 export declare const SETTLEMENT_OUTCOME: { readonly allowed: "allowed"; readonly rejected: "rejected"; readonly answered: "answered" }
-export declare const TARGET_CODE: { readonly unreachable: "TARGET_UNREACHABLE"; readonly refused: "TOKEN_REFUSED"; readonly incompatible: "TARGET_INCOMPATIBLE"; readonly revoked: "token-revoked"; readonly insecure: "target-insecure"; readonly invalid: "target-invalid" }
+export declare const TARGET_CODE: { readonly unreachable: "TARGET_UNREACHABLE"; readonly refused: "TOKEN_REFUSED"; readonly incompatible: "TARGET_INCOMPATIBLE"; readonly unproven: "TARGET_UNPROVEN"; readonly revoked: "token-revoked"; readonly insecure: "target-insecure"; readonly invalid: "target-invalid" }
 export declare const TARGET_STATE: { readonly connected: "connected"; readonly unreachable: "target-unreachable"; readonly refused: "token-refused"; readonly unset: "target-unset" }
 export declare const TIME_UNIT: { readonly msPerSecond: 1000 }
 export declare const TOKEN_ENDPOINT_LIMITS: { readonly formBodyBytes: number }
