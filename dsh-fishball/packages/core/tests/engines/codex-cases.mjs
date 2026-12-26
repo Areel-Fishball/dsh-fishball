@@ -402,7 +402,7 @@ export function registerCodexCases() {
         await x.idle()
         undo()
       }
-      assert.ok(!(x.w.output + x.w.dsh.output).includes('fbtestcanary'))
+      assert.ok(!(await x.log()).includes('fbtestcanary'))
       assert.ok(x.agent.lines('in', 'account/read').every(({ params }) => params.refreshToken !== true), 'core had the sign-in refreshed')
     }],
     ['ST 1', 'a message that comes just as the turn ends starts the next turn: it is not lost, and not sent twice', async (x) => {

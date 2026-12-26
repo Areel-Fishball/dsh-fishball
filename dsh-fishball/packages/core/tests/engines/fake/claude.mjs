@@ -55,6 +55,7 @@ export async function main(dir) {
   const at = servers[server]
   agent.journal('approver', { url: at?.url, header: Object.keys(at?.headers ?? {}), servers: Object.keys(servers), mode, configFile: flags['--mcp-config'], inArguments: Object.values(at?.headers ?? {}).some((value) => argv.join(' ').includes(String(value).replace(/^Bearer /, ''))) })
   if (agent.config().diesAtStart === true) process.exit(1)
+  if (agent.config().refusesToStart !== undefined) return quit(agent.config().refusesToStart, agent.config().refusesToStart)
   // It may say so before or after it has listed its tools.
   const lost = async () => resuming && (known()[session] === undefined || agent.config().forgets !== undefined) && quit('resume_target_not_found', 'No conversation found with session ID: ' + session)
   if (agent.config().forgets === 'at once' && await lost()) return

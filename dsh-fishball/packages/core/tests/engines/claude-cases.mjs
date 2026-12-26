@@ -264,12 +264,21 @@ export function registerClaudeCases() {
       ['the result of a call never told', { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_never', content: 'x' }] } }], ['errors that are no list', { type: 'result', subtype: 'error_during_execution', is_error: true, errors: 'fbtest: words' }], ['a result with nothing in it', { type: 'result' }],
     ].map(([what, raw], index) => [`EG ${index + 1}`, what, (x) => assertOutlives(x, { raw })]),
   ])
+  engineCase(ID + '-KEY', 'EG 2', 'a reason Claude Code gives for not starting, in words nobody expected → operation-failed, and the words are not in the log', async (t) => {
+    const said = 'could not reach https://me:fbtestcanaryStart@proxy.fbtest'
+    const x = await engineWorld(t, CLAUDE, 'saidstart', { config: { refusesToStart: said } })
+    const answer = await x.tryStart({ message: 'fbtest' })
+    assert.deepEqual([answer.ok, answer.code], [false, REFUSAL.operationFailed], JSON.stringify(answer))
+    const log = await x.log()
+    assert.ok(log.includes('startup-failure'), 'the log names no failure')
+    assert.ok(!(log + JSON.stringify(answer)).includes('fbtestcanaryStart'), 'its words are in the log or the answer')
+  })
   engineCase(ID + '-KEY', 'EG 1', 'the key is in no log, record, setting, argument or message, although Claude Code itself says it in an error', async (t) => {
     const x = await engineWorld(t, CLAUDE, 'saidkey')
     const sessionId = await x.start({ steps: [{ say: 'my key is ' + CLAUDE.key }, { run: { command: 'env', output: 'ANTHROPIC_API_KEY=' + CLAUDE.key } }, { fail: 'invalid x-api-key: ' + CLAUDE.key }] })
     const [report] = await x.reports(sessionId, 1)
     const needle = CLAUDE.key.slice(14, 40)
-    assert.ok(!JSON.stringify([report, await x.read(sessionId), x.w.output, x.w.dsh.output, await x.w.call('settings', { ns: LOCAL.row })]).includes(needle))
+    assert.ok(!JSON.stringify([report, await x.read(sessionId), await x.log(), await x.w.call('settings', { ns: LOCAL.row })]).includes(needle))
     for (const { argv } of x.agent.journal('start')) assert.ok(!argv.join(' ').includes(needle))
     await sleep(TIME.quietMs)
     assert.deepEqual(filesWith(x.w.home, needle), [])

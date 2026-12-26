@@ -178,6 +178,8 @@ async press(cardId, answer = allowed()) {
       await whileDown?.()
       await w.up()
     },
+    /** All that DSH logged since its last start, on its own log and its console. */
+    log: async () => w.output + w.dsh.output + JSON.stringify(await w.call('logs')),
     /** Whether DSH still serves; one that is on its way out no longer does, though its process may still be there. */
     async lives() {
       if (w.dsh.exited) return false
@@ -254,7 +256,7 @@ export function filesWith(dir, needle) {
 export async function assertNoSecrets(x, secrets, { except = [] } = {}) {
   const { w } = x
   const places = {
-    'the log': w.output + w.dsh.output, 'the settings': JSON.stringify(await w.call('settings', { ns: LOCAL.row })),
+    'the log': await x.log(), 'the settings': JSON.stringify(await w.call('settings', { ns: LOCAL.row })),
     'the manager\'s inbox': JSON.stringify(await x.events()), 'sessions_list': JSON.stringify(await okCall(x.client, TOOL.sessionsList, { limit: LISTED })),
   }
   for (const [name, secret] of Object.entries(secrets)) {

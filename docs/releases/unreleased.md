@@ -18,6 +18,11 @@ released, and update the links to this file.
 - **Replies can quote you.** When Fishball answers one particular sentence of yours, that sentence stands above its reply, always
   whole and in your own words. Click it to go back to your message. By
   [CrossTheOcean](https://github.com/CrossTheOcean), in pull request 4.
+- **Fishball can hand work to Codex and Claude Code.** It uses the ones already installed and signed in on the computer Fishball runs
+  on, with their own sign-in and quota; it does not install them or set them up. Each has a switch under **Settings → Fishball →
+  Connections → Coding agents on this computer**, off at first, and the first-run guide shows the ones it finds. Whatever they ask
+  permission for comes to you on a card, also when high-risk requests of your DSHs do not. For now Codex works only in version
+  0.180.0 on Linux: other versions and systems were not tested yet, and the page says so.
 - **A new first-run guide.** In four steps it helps you choose a model, connect a DSH that is already running, add plugins and send the
   first message. Every step can be skipped, and **Settings → General → First-run guide** opens it again. It replaces the first-run wizard
   of the instance.

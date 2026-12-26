@@ -67,6 +67,12 @@ export function registerTargetsCases() {
     const line = { kind: SEAM_STATUS.link.unreachable, code: SEAM_STATUS.unproven }
     for (const [lang, words] of [[EN, /did not send the token\. Update the connector/], [ZH, /没有发送令牌。请把那边的 connector 更新/]]) assert.match(show(await oneFrame({ state: ST.failed, line }, lang)), words)
   })
+  t('TGT-VIEW-EP-05', 'local', 'this computer\'s coding agents are named in the page\'s language, with one sentence on what they are and nothing about a DSH: no identity, no placeholder, no address', async () => {
+    for (const [lang, name] of [[EN, 'Coding agents'], [ZH, '本机编程助手']]) {
+      const [target] = (await oneFrame({ kind: SEAM_TARGETS.kind.local, name: 'fbtest', url: '', state: ST.connected, identity: SEAM_TARGETS.identity.pending }, lang)).targets
+      assert.deepEqual([target.kind, target.name, target.placeholder, target.url, target.lines.length], [SEAM_TARGETS.kind.local, name, null, '', 1], show(target))
+    }
+  })
   t('TGT-VIEW-DT-01', 'off and absent', 'an off core cannot expose even a supplied target; an absent snapshot also projects off', async () => {
     const { targetsView } = await viewModule()
     const off = snapshotOf([targetView(0)], { fishball: SEAM_STATUS.fishball.off })
