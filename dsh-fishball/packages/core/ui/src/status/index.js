@@ -70,21 +70,23 @@ function targetView(target, text, lang, timeZone) {
   const state = stateOf(target.state)
   const named = typeof target.name === 'string' && target.name !== ''
   const hasUrl = typeof target.url === 'string' && target.url !== ''
-  const lines = [whyLine(target, text)]
+  // This computer's coding agents have no name of their own, no address and nothing to connect.
+  const local = target.kind === SEAM_TARGETS.kind.local
+  const lines = [local ? viewLine(TARGET_LINE.why, text.local.line) : whyLine(target, text)]
   if (Number.isInteger(target.contributedTools)) lines.push(viewLine(TARGET_LINE.tools, text.tools(target.contributedTools)))
   const identity = text.identity[target.identity]
-  if (identity !== undefined) lines.push(viewLine(TARGET_LINE.identity, identity))
+  if (identity !== undefined && !local) lines.push(viewLine(TARGET_LINE.identity, identity))
   const control = Object.hasOwn(text.control, target.control) ? Object.freeze({ action: target.control, label: text.control[target.control] }) : null
   return Object.freeze({
     targetId: target.targetId,
     // Names the session a row opens in the work session reader, with its id.
     endpointEpoch: target.endpointEpoch,
     kind: target.kind,
-    name: named ? target.name : null,
+    name: local ? text.local.name : named ? target.name : null,
     // Q01 by the seam's rule: no address yet reads "Not set"; an address no discovery has named yet
     // reads "Name unavailable". The state does not choose it (a target needing authorization is
     // `not-set` but has an address).
-    placeholder: named ? null : text.placeholder[hasUrl ? SEAM_TARGETS.placeholder.unnamed : SEAM_TARGETS.placeholder.unset],
+    placeholder: named || local ? null : text.placeholder[hasUrl ? SEAM_TARGETS.placeholder.unnamed : SEAM_TARGETS.placeholder.unset],
     state,
     badge: text.state[state],
     url: target.url ?? '',

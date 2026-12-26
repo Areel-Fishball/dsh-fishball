@@ -309,6 +309,7 @@ window.__ModuleLoader__.load({
      *   `APPEARANCE` (the main-appearance region's MAIN_APPEARANCE `setting`);
      * - `toolText`: src/bridge/constants.js `TOOL_TEXT`;
      * - `noticeJournal`: src/manager/journal-limits.js `NOTICE_JOURNAL`;
+     * - `engines`: `fishball-shared/ui-seam` `SEAM_ENGINES`; its switches are src/engines/constants.js `ENGINE_SETTING`;
      * - `exposure`: the Quick access URL Test route (src/exposure/routes.js);
      * - `hosted`: the instance's child-side row namespace and its launch routes (IMPLEMENTATION.md, Instance).
      */
@@ -320,7 +321,7 @@ window.__ModuleLoader__.load({
         list: 'api/fishball/targets', connect: 'api/fishball/targets/connect', cancel: 'api/fishball/targets/cancel', retry: 'api/fishball/targets/retry',
         add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', url: 'api/fishball/targets/url',
         targetIdField: 'targetId', fields: Object.freeze({ url: 'url', confirmed: 'confirmed' }),
-        kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
+        kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
         state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
         refusal: Object.freeze({ unknownTarget: 'unknown-target', targetDuplicate: 'target-duplicate', targetReserved: 'target-reserved', confirmationRequired: 'confirmation-required' }),
         snapshotVersion: 1,
@@ -359,6 +360,7 @@ window.__ModuleLoader__.load({
         defaults: Object.freeze({ keys: 10000, slackPercent: 25, maxMiB: 128 }),
       }),
       /** src/manager/check-constants.js `CHECK_SESSION.route`: the connected tools' names, and what they all start with. */
+      engines: Object.freeze({ route: 'api/fishball/engines', setting: 'engines', enabled: 'enabled', missing: 'not-installed' }),
       checkTools: 'api/fishball/check-tools', connectedPrefix: 'mcp__',
       exposure: Object.freeze({ test: 'api/fishball/exposure/test' }),
       /** DSH's own default-model settings row (dsh-base row id `agent-default-model`); Fishball follows it. */
@@ -1115,7 +1117,8 @@ window.__ModuleLoader__.load({
       const { ctx, kit, t } = card
       const [token] = React.useState(() => tokenStore(ctx.remote.credentials))
       React.useEffect(() => ctx.remote.$on(PAGE.credentialChanged, (ref) => { if (token.knows(ref)) void token.read() }), [ctx, token])
-      const list = targets?.targets ?? []
+      // This computer's coding agents have a card of their own.
+      const list = (targets?.targets ?? []).filter(({ kind }) => kind !== SHARED.targets.kind.local)
       React.useEffect(() => { token.track(list.map(tokenRefOf)) }, [targets])
       React.useSyncExternalStore(token.subscribe, token.get)
       const [adding, setAdding] = React.useState(false)
@@ -1290,10 +1293,36 @@ window.__ModuleLoader__.load({
           : h(kit.KitTag, { tone: PAGE.testTone[test] ?? 'bad' }, kit.copy.test(test)))
     }
 
+    /**
+     * This computer's coding agents: one switch each, off until the owner switches it on, and what was found of it. Nothing is set up
+     * here; one that cannot be used now can still be switched off.
+     */
+    function EnginesCard({ card }) {
+      const { kit } = card
+      const immediate = useImmediate(card)
+      const [found, reread] = useRoute(SHARED.engines.route, (answer) => Array.isArray(answer?.engines))
+      const { setting, enabled, missing } = SHARED.engines
+      const writing = React.useRef(false)
+      const toggle = async (engine, on) => {
+        if (writing.current) return
+        writing.current = true
+        try { await immediate.save([op([setting, engine, enabled], on)]) } finally { writing.current = false }
+      }
+      return h(kit.Card, { k: 'fb.card.engines', state: found === null ? kit.state.unavailable : found === undefined ? kit.state.loading : card.state, onRetry: reread, saved: immediate.saved, 'data-fishball-engines': true },
+        (found?.engines ?? []).map(({ engine, name, ready, reason, version }) => {
+          const on = at(card.value, [setting, engine, enabled]) === true
+          return h(kit.Item, { key: engine, name, dim: reason === missing, sub: kit.copy.word('engine.' + (ready ? 'ready' : reason)), 'data-fishball-engine': engine, 'data-fishball-engine-state': ready ? 'ready' : reason,
+            tags: version === undefined ? null : h(kit.KitTag, { tone: 'plain' }, version),
+            end: h(kit.Switch, { checked: on, label: name, disabled: card.disabled || (!ready && !on), onChange: (next) => toggle(engine, next) }) })
+        }),
+        immediate.error)
+    }
+
     function ConnectionsSection({ card }) {
       const [targets, refresh, invalidate] = useRoute(SHARED.targets.list, isTargets)
       return h(React.Fragment, null,
         h(TargetsBlock, { card, targets, refresh, invalidate }),
+        h(EnginesCard, { card }),
         h(TextCard, { card, k: 'fb.card.links', id: 'fb.card.links', fields: [
           { name: 'url', k: 'fb.quickAccessUrl', path: SHARED.path.quickAccessUrl, rule: card.kit.rules.webUrl, placeholder: card.kit.copy.word('notSet'), Action: UrlTest }] }),
         h(TextCard, { card, k: 'fb.card.advanced', id: 'fb.card.advanced', fields: [
