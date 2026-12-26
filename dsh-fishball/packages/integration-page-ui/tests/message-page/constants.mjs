@@ -80,7 +80,7 @@ export const PAGING = Object.freeze({
 // A reply that quotes the owner (pull request 4). The history between pushes the quoted message off the screen.
 export const QUOTE = Object.freeze({
   bar: '[data-fishball-quote]', expanded: 'data-quote-expanded', highlight: 'fishball-quote-highlight', ownerBubble: '[data-message-bubble]',
-  sentence: 'Do not delete the old folder yet.',
+  sentence: '… Do not delete the old folder yet. …',
   cut: 'delete the old folder',
   invented: 'Yes, delete the old folder.',
   asked: Object.freeze({ first: 'fbtest-quote-1 The report looks good. Do not delete the old folder yet. Thanks!', between: 'fbtest-quote-between', last: 'fbtest-quote-last' }),
