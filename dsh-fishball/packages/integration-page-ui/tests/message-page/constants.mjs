@@ -77,6 +77,17 @@ export const PAGING = Object.freeze({
   anchorTolerancePx: 2,
 })
 
-export const BUDGET = Object.freeze({ heldMs: 30000, pollMs: 100, streamPollMs: 50, streamMs: 30000, caseMs: 900000 })
-export const HOME = Object.freeze({ page: 'fbpui-msg', paging: 'fbpui-paging' })
+// A reply that quotes the owner (pull request 4). The history between pushes the quoted message off the screen.
+export const QUOTE = Object.freeze({
+  bar: '[data-fishball-quote]', expanded: 'data-quote-expanded', highlight: 'fishball-quote-highlight', ownerBubble: '[data-message-bubble]',
+  sentence: 'Do not delete the old folder yet.',
+  cut: 'delete the old folder',
+  invented: 'Yes, delete the old folder.',
+  asked: Object.freeze({ first: 'fbtest-quote-1 The report looks good. Do not delete the old folder yet. Thanks!', between: 'fbtest-quote-between', last: 'fbtest-quote-last' }),
+  between: 8,
+  reply: 'fbtest-quote-reply', plain: 'fbtest-quote-plain',
+})
+
+export const BUDGET = Object.freeze({ heldMs: 30000, pollMs: 100, quoteMs: 5000, streamPollMs: 50, streamMs: 30000, caseMs: 900000 })
+export const HOME = Object.freeze({ page: 'fbpui-msg', paging: 'fbpui-paging', quote: 'fbpui-quote' })
 export const HOLD_AFTER_TOOL = 2

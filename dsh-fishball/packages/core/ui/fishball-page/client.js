@@ -398,7 +398,7 @@ window.__ModuleLoader__.load({
     const LANGUAGE_SWAPS = Object.freeze({ none: 0, step: 1 })
     /** DSH's turn group keeps Fishball's Markdown bubbles outside the process disclosure. */
     const MESSAGE = Object.freeze({
-      tool: 'message_user', argument: 'message', meta: 'fishballMessage',
+      tool: 'message_user', argument: 'message', meta: 'fishballMessage', quoteMeta: 'fishballMessageQuote',
       kind: 'fishball-message', target: 'chat', groupTree: 'turn',
       visibility: Object.freeze({ visible: 'visible', hidden: 'hidden' }),
       event: Object.freeze({ direct: 'tool/call', program: 'tool/ptc-dispatch-start', result: 'tool/result',
@@ -408,6 +408,8 @@ window.__ModuleLoader__.load({
       role: Object.freeze({ start: 'start', update: 'update' }),
       unknownTool: 'UNKNOWN_TOOL', slot: 'conversation.chat.node', locale: 'chat',
       bubble: 'data-fishball-message', sent: 'data-fishball-sent', textInteractionSource: 'data-text-interaction-source',
+      quoteBar: 'data-fishball-quote', quoteExpanded: 'data-quote-expanded', quoteHighlight: 'fishball-quote-highlight',
+      quoteHighlightMs: 1600, quoteScroll: Object.freeze({ behavior: 'smooth', block: 'center' }),
       // After the call's own tool row: on a reloaded page that row also anchors at the `tool/call` seq
       // (no streamed delta is left), and a tie leaves the order to the engine. DSH places its own
       // synthetic rows the same way (ui-chat CHAT_SYNTHETIC_SEQ_OFFSETS, at most ±0.9).
@@ -1291,6 +1293,10 @@ window.__ModuleLoader__.load({
         ...drawnTileRules({ tileClass: DRAWN.css.tile, toneClass: DRAWN.css.tone, surfaceVar: DRAWN.css.surface, inkVar: DRAWN.css.ink }),
         // The main session row's appearance tile, light or dark.
         ...appearanceTileRules({ tileClass: AVATAR.tile, vars: AVATAR.vars }),
+        // The owner's sentence above the Markdown inside the bubble: two lines, until a click that finds no message to go to unfolds it.
+        `${root} ${message} [${MESSAGE.quoteBar}]{display:block;width:100%;margin:0 0 6px;padding:4px 8px;border:0;border-left:2px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xs);background:var(--dsw-specific-bubble);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);text-align:left;cursor:pointer}`,
+        `${root} ${message} [${MESSAGE.quoteBar}]:not([${MESSAGE.quoteExpanded}])>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}`,
+        `${root} .${MESSAGE.quoteHighlight}{box-shadow:0 0 0 2px var(${AVATAR.themeVar},var(--dsw-alias-border-l2))!important;transition:box-shadow .2s ease}`,
         // Tables stay inside the bubble and scroll there (the user, 2026-11-28: wide tables were cut
         // off at the bubble's edge). DSH's wide-table wrapper (`.md-table-wide`) breaks out of the
         // column and, on hover-capable pointers, scrolls only while hovered (overflow-x hidden
@@ -1620,7 +1626,7 @@ window.__ModuleLoader__.load({
     const blockTexts = blocks => blocks.filter(block => block?.type === MESSAGE.textBlock && typeof block.text === 'string')
       .map(block => block.text)
 
-    function messageNode(context, { text, visibility, turn, phase, seq }) {
+    function messageNode(context, { text, visibility, turn, phase, seq, quote }) {
       if (text === null || context.start === undefined) return null
       const location = context.start.location
       const current = context.current.get(MESSAGE.target)
@@ -1629,7 +1635,7 @@ window.__ModuleLoader__.load({
         key: context.key, kind: MESSAGE.kind, id: context.id, target: MESSAGE.target,
         anchorSeq: phase === MESSAGE.phase.legacy ? seq + MESSAGE.anchorOffset : seq,
         location, visibility, groupTree: MESSAGE.groupTree,
-        data: Object.freeze({ text, turn, phase, seq }),
+        data: Object.freeze({ text, turn, phase, seq, ...(quote === undefined ? {} : { quote }) }),
       }
     }
 
@@ -1707,6 +1713,7 @@ window.__ModuleLoader__.load({
           const settled = event.type === MESSAGE.event.result || event.type === MESSAGE.event.programResult
           return { phase: settled ? MESSAGE.phase.sent : MESSAGE.phase.legacy, ready: true,
             text: settled ? sentText(event.data) : messageOf(event.data.arguments),
+            quote: settled ? event.data.meta[MESSAGE.quoteMeta] : undefined,
             seq: event.seq, turn: event.data.turn ?? location?.turn?.turn, visibility: MESSAGE.visibility.visible }
         },
         update: (context, { event }) => {
@@ -2084,6 +2091,19 @@ window.__ModuleLoader__.load({
       return Object.freeze({ observe, resetBaseline, detach, enter, reconcileOwners, dispose })
     }
 
+    /** The owner's words a reply answers; a click goes to that message, or unfolds them when it is not on the page. */
+    function QuoteBar({ quote, messageId }) {
+      const [open, setOpen] = React.useState(false)
+      const onClick = () => {
+        const target = document.querySelector(`[${OWNER.flowKey}="${CSS.escape(OWNER_KEY + messageId)}"] ${OWNER.bubble}`)
+        if (target === null) { setOpen(!open); return }
+        target.scrollIntoView(MESSAGE.quoteScroll)
+        target.classList.add(MESSAGE.quoteHighlight)
+        setTimeout(() => target.classList.remove(MESSAGE.quoteHighlight), MESSAGE.quoteHighlightMs)
+      }
+      return h('button', { type: 'button', [MESSAGE.quoteBar]: '', ...(open ? { [MESSAGE.quoteExpanded]: '' } : {}), title: quote, onClick }, h('span', null, quote))
+    }
+
     /** One message Node: Fishball's bubble around DSH's own Markdown, with the chat's labels. */
     function MessageNodeView({ node, t, fileMentions, sessionId, entrance }) {
       const bubbleRef = React.useRef(null)
@@ -2102,7 +2122,8 @@ window.__ModuleLoader__.load({
       // ChatView's MarkdownDelegateProvider resolves local image paths through DSH's file API.
       return h('div', { ref: bubbleRef, [MESSAGE.bubble]: '', [MESSAGE.textInteractionSource]: '',
         ...(node.data.phase === MESSAGE.phase.sent ? { [MESSAGE.sent]: '' } : {}),
-        ...(node.data.phase === MESSAGE.phase.direct ? { [MESSAGE.final]: '' } : {}) }, h(MarkdownText, { text: node.data.text, labels, fileMentions }))
+        ...(node.data.phase === MESSAGE.phase.direct ? { [MESSAGE.final]: '' } : {}) },
+      ...(node.data.quote === undefined ? [] : [h(QuoteBar, node.data.quote)]), h(MarkdownText, { text: node.data.text, labels, fileMentions }))
     }
 
     // DSH skips [hidden] rows when choosing scroll and paging anchors. Its own grouping

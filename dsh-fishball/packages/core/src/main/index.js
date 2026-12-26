@@ -1159,7 +1159,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => service.coreSetup.registerSetup(MAIN.setupId.bridge, mountingTools(targets.mount)))
   // A task Session's own work-session tools (DESIGN §41.1, W01/W02): every target's, each behind the bound-task guard.
   ctx.effect(() => service.coreSetup.registerTaskSetup(MAIN.setupId.work, mountingTools(mountWork)))
-  ctx.effect(() => service.coreSetup.registerSetup(MAIN.setupId.message, (agentCtx) => { registerMessageTools(agentCtx.tools) }))
+  ctx.effect(() => service.coreSetup.registerSetup(MAIN.setupId.message, (agentCtx, live) => { registerMessageTools(agentCtx.tools, live.session) }))
   // C05: main's next natural step carries the task answers copied into its log and not yet read (asks/answer-copies.js).
   ctx.effect(() => service.coreSetup.registerSetup(MAIN.setupId.answerCopies, (agentCtx, live) => answerCopies.install(agentCtx, live)))
   ctx.effect(() => service.coreSetup.registerSetup(MAIN.setupId.questions, (agentCtx, live) => {
@@ -1202,7 +1202,7 @@ export async function apply(ctx, config) {
     agentCtx.effect(() => driver.onTurnEnd(ownPermissions.turnEnded))
   }))
   ctx.effect(() => service.coreSetup.registerTaskSetup(OWN_PERMISSION.setupId, (agentCtx, _live, identity) => ownPermissions.hold(agentCtx, identity)))
-  ctx.effect(() => service.coreSetup.registerProjectSetup(MAIN.setupId.projectMessage, (agentCtx) => { registerMessageTools(agentCtx.tools) }))
+  ctx.effect(() => service.coreSetup.registerProjectSetup(MAIN.setupId.projectMessage, (agentCtx, live) => { registerMessageTools(agentCtx.tools, live.session) }))
   ctx.effect(() => service.coreSetup.registerProjectSetup(MAIN.setupId.projectQuestions, (agentCtx, live, identity) => {
     for (const definition of questions.projectToolDefinitions(identity)) agentCtx.tools.register(definition)
   }))

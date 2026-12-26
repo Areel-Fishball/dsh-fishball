@@ -327,3 +327,21 @@ test('direct reply: a heartbeat, taskboard wake and generic notice cannot publis
     assert.deepEqual(await wakeWithTool(world, pluginId), [], pluginId + ' must remain quiet')
   }
 })
+
+test('message_user: the owner\'s own sentence and its message id go into the log; an invented quote is sent without one', OPTIONS, async (t) => {
+  const world = await manager(t)
+  const { h, sessionId } = world
+  const D = F.delivery
+  const asked = 'Do not delete the old folder yet.'
+  const bubbles = [['Kept.', 'delete the old folder'], ['Deleted.', 'Yes, delete the old folder.'], ['Plain.']]
+  await send(world, [...bubbles.map(([message, quote]) => [{ tool: F.messageTool, args: { message, ...(quote === undefined ? {} : { quote }) } }]), step(D.duplicate)], asked)
+
+  const schema = await h.call('toolSpec', { sessionId, name: F.messageTool })
+  assert.equal(schema?.parameters?.properties?.quote?.type, 'string')
+  assert.deepEqual(schema.parameters.required, [D.arg])
+  const journal = await journalOf(world)
+  const owner = eventsOf(journal, CORE_WORLD.userMessage).find(({ data }) => data.source.kind === 'user')
+  const metas = eventsOf(journal, F.grouping.result).map(({ data }) => data.meta).filter((meta) => meta?.[D.meta] !== undefined)
+  assert.deepEqual(metas, [{ [D.meta]: 'Kept.', fishballMessageQuote: { quote: asked, messageId: owner.data.id } }, { [D.meta]: 'Deleted.' }, { [D.meta]: 'Plain.' }])
+  assert.deepEqual(selectedReplies(journal), [], 'successful sends still suppress the final reply bubble')
+})

@@ -19,6 +19,7 @@ const read = {
   seam: () => sourceOf(PKG + 'shared/ui-seam.js'),
   asks: () => sourceOf(PKG + 'core/src/asks/constants.js'),
   activity: () => sourceOf(PKG + 'core/src/session/activity.js'),
+  messageTool: () => sourceOf(PKG + 'core/src/manager/message-tools.js'),
   contracts: () => sourceOf(PKG + 'core/contracts/constants.js'),
   notice: () => sourceOf(PKG + 'core/src/manager/notice-source.js'),
   taskboard: () => sourceOf('amenities/taskboard/src/constants/host.js'),
@@ -203,4 +204,8 @@ test('HOST-PARITY-11 what the guide restates of the plugin routes and the recomm
     { label: 'list', got: '/' + copy.list, expected: /'(\/api\/fishball\/recommended)'/.exec(read.recommend())?.[1] },
     { label: 'category', got: copy.category, expected: constantOf(read.recommended(), 'RECOMMENDED_CATEGORY').memory },
   ])
+})
+
+test('HOST-PARITY-12 fishball-page finds the quoted sentence where core puts it (MESSAGE.quoteMeta)', () => {
+  assertRows([{ label: 'quoteMeta', got: constantOf(read.page(), 'MESSAGE').quoteMeta, expected: stringKeyOf(read.messageTool(), 'MESSAGE_TOOL', 'quoteMeta') }])
 })
