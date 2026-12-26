@@ -255,6 +255,8 @@ export async function apply(ctx, config) {
    * Kept beside the code, so it is cleared with it.
    */
   let plugin
+  /** Whether the last start left the user's plugins out (for that one launch, runtime `start`). */
+  let withoutPlugins = false
   /** The locator's K3 `ChildStatus`: the state and code, and the blocking bundle with `PROFILE_INCOMPATIBLE`. */
   const locatorStatus = () => (plugin === undefined ? { state, code } : { state, code, plugin })
   const set = (next, nextCode = null, nextDetail = null, nextPlugin = undefined) => { state = next; code = nextCode; detail = nextDetail; plugin = nextPlugin; changed(); return status() }
@@ -320,11 +322,11 @@ export async function apply(ctx, config) {
   /**
    * The code a failed start keeps: a non-canonical main home (D2), an incompatible enabled bundle
    * (R-BND-03) and a busy fixed Fishball port (security finding I-01) are the failures the user can
-   * act on, each with its own reason on the page (client.status.js `reason.<code>`); every other
+   * act on, each with its own reason on the page (client.card.js `reason.<code>`); every other
    * one is the generic code.
    */
   const startFailureCode = (error) => ([PLUGIN.code.invalidMainHome, PLUGIN.code.incompatible, PLUGIN.code.portBusy].includes(error?.code) ? error.code : PLUGIN.code.failed)
-  async function start() {
+  async function start(options = {}) {
     if (closed || !owner) return status()
     if (!enabled) return set(PLUGIN.state.disabled)
     // The child starts after main appReady (R-HOST-02), even without a parent connector:
@@ -336,14 +338,15 @@ export async function apply(ctx, config) {
       // Then this start waits for it to settle and starts afresh, rather than end with its outcome.
       if (startupStops === stops) return startup
       await startup.catch(() => {})
-      return start()
+      return start(options)
     }
     const current = (async () => {
+      withoutPlugins = options.withoutPlugins === true
       set(PLUGIN.state.starting)
       try {
         await awaitBarrier()
         if (closed) return status()
-        await bounded(owner.start(), owner.limits.startupTimeoutMs)
+        await bounded(owner.start({ withoutPlugins }), owner.limits.startupTimeoutMs)
         if (!closed && state === PLUGIN.state.starting) {
           set(PLUGIN.state.ready)
           // The child's provider-sync transport is attached by now (index.js attach). Not awaited:
@@ -382,9 +385,9 @@ export async function apply(ctx, config) {
     } catch { return set(PLUGIN.state.failed, PLUGIN.code.stop) }
   }
   // The lifecycle's own restart: a stop, then a start unless the stop failed.
-  async function restart() {
+  async function restart(options) {
     const result = await stop()
-    return result.state === PLUGIN.state.failed ? result : start()
+    return result.state === PLUGIN.state.failed ? result : start(options)
   }
   /**
    * Queue one start or stop behind the earlier ones; a closed row runs nothing more.
@@ -396,8 +399,8 @@ export async function apply(ctx, config) {
     return run
   }
   /**
-   * Retry, for the instance's settings page: a restart, only from `failed` (design §0.5: Retry only
-   * with `failed`; inst-OQ-09: failed until Retry). Queued like the switch, so it never races it; in
+   * Retry, for the locator (the connector's own frame): a restart, only from `failed` (design §0.5:
+   * Retry only with `failed`; inst-OQ-09: failed until Retry). Queued like the switch, so it never races it; in
    * any other state it changes nothing. The locator adds the hosted-entry notice rule (locator.js).
    * @returns {Promise<object>} the status once the retry has run.
    */
@@ -405,13 +408,14 @@ export async function apply(ctx, config) {
     return follow(() => (state === PLUGIN.state.failed ? restart() : status()))
   }
   /**
-   * Restart, for the settings page's Restart button and the child's own request: queued like the
-   * switch, so it never races a start or stop. A switched-off instance runs nothing to restart:
+   * Restart, for the settings card (its Retry too) and the child's own request: queued like the
+   * switch, so it never races a start or stop. `withoutPlugins` leaves the user's plugins out of this
+   * one start; every other start, a later restart included, loads them. A switched-off instance runs nothing to restart:
    * refused with REFUSAL.disabled.
    * @returns {Promise<object>} the status once the restart has run, with `refused` when refused.
    */
-  function requestRestart() {
-    return follow(() => (enabled ? restart() : { ...status(), refused: REFUSAL.disabled }))
+  function requestRestart({ withoutPlugins: without = false } = {}) {
+    return follow(() => (enabled ? restart({ withoutPlugins: without }) : { ...status(), refused: REFUSAL.disabled }))
   }
   /**
    * Restart asked by the child itself (`POST api/dsh-instance-child/restart`): the page's Restart,
@@ -504,7 +508,8 @@ export async function apply(ctx, config) {
     // Surface an unreadable hosted record whenever the instance itself is not already failed
     // (otherwise the instance reports "running" while never pairing or appearing in the sidebar).
     notice: () => hostedNow?.notice() ?? (hostedFailed && state !== PLUGIN.state.failed ? HOSTED.notice.recordUnreadable : null),
-    retry: () => locator.retry(),
+    withoutPlugins: () => withoutPlugins && (state === PLUGIN.state.ready || state === PLUGIN.state.starting),
+    linked: () => hostedNow?.linked(),
     restart: requestRestart,
     // The Fishball port row (Decision 1): the last launch's requested port and `busy` (always false now),
     // the port the ready child listens on (its origin), and the configured port the next start uses
@@ -515,9 +520,9 @@ export async function apply(ctx, config) {
       configuredPort: childPortOf(fieldValue(config[EXPOSURE.childPortField])),
     }),
     reconnect: () => locator.reconnect(),
-    open: async ({ hostname, lang }) => {
+    open: async ({ hostname, lang, view }) => {
       try {
-        return { ok: true, url: (await locator.admit({ view: LOOPBACK.openView, lang, hostname })).url }
+        return { ok: true, url: (await locator.admit({ view, lang, hostname })).url }
       } catch (error) { return { ok: false, code: error?.code ?? REFUSAL.failed } }
     },
   })

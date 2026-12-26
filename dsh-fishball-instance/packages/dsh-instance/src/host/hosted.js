@@ -344,6 +344,19 @@ export function createHostedToken({ tokens, record, credentials, credentialStore
      * child stored its value), or null before the first. Non-secret (K3 `agentEntry`).
      */
     agentEntry: () => currentKey() ?? null,
+    /**
+     * Whether the connector has the child's entry paired and online now; undefined when nothing can
+     * say (no usable connector, one without `hostedState`, or no entry yet).
+     */
+    linked() {
+      const key = currentKey()
+      const service = connector()
+      if (key === undefined || service === undefined || !ownedBinding(service)) return undefined
+      try {
+        const status = service.hostedState(instanceId(), key)
+        return status?.paired === true && status.online === true
+      } catch { return undefined }
+    },
     /** Retry's token rule: a deleted entry gets the notice and no token (R6 = B). */
     retryNotice() {
       if (entryState() !== ENTRY.deleted) return false

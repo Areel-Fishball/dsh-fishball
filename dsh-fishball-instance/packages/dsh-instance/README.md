@@ -61,8 +61,7 @@ for packing and **24.9+** for DSH. After starting DSH, open Fishball from the si
   starting with `!` excludes that path. The record
   `fishball-placement.json` keeps your switches: a plugin is on at its first placement, a later
   disable survives, and one deleted while off comes back off. An enabled plugin the child cannot
-  load fails the start with `PROFILE_INCOMPATIBLE`, naming it, unless it was installed from a folder
-  that no longer exists.
+  load is skipped; only a bundle of Fishball's own blocks the start (`PROFILE_INCOMPATIBLE`).
 - **Ready:** the child's base services are mounted, its `appReady` has fired and its web server
   listens with the admission route registered. States: `disabled`, `waiting`, `starting`, `ready`,
   `stopping`, `stopped`, `failed`.
@@ -126,45 +125,61 @@ old entry. Until that has happened it is retried at each start and whenever the 
 change. A deleted or user-made entry is
 never succeeded.
 
-## Settings page
+## Settings card
 
-DSH → Plugins → `dsh-instance` (`client.js`, `client.status.js`, `client.models.js`):
+One card (`client.card.js`), on DSH → Plugins → `dsh-instance` and in the Fishball section of DSH's
+Settings:
 
-- the child's status, its failed-start detail, **Retry** (when it failed) and its notice;
-- **Restart**: restarts Fishball after a confirmation ("Running work in Fishball stops and the
-  Fishball window reloads."). Shown while the instance is on and the child is ready, failed or
-  stopped; disabled while it starts or stops. Route
-  `POST /api/dsh-instance/restart` (queued behind other starts and stops; refused with
-  `instance-disabled` while the instance is off);
-- **Reconnect** and **Open Fishball**. Open Fishball uses the same trusted panel as the sidebar
-  when the connector UI provides it; otherwise it opens the child in a new tab. Use `127.0.0.1`,
-  `localhost` or the configured HTTPS URL below;
-- `enabled` (saving it off stops the child at once, on starts it; private data is kept) and
-  **Fishball port** (`childPort`, 1–65535, empty = automatic; saved with the same Save, applied at
-  the next start: below), with its hint under it;
-- the Fishball port's state in the status line (below): the port in effect ("Automatic" or
-  "Listening on <port>"), and **Restart needed** beside **Restart** while the saved port differs
-  from the running start's. A saved port that was busy at launch fails the start with
-  `CHILD_PORT_BUSY` and its reason (below). `GET /api/dsh-instance/status` carries it as
-  `launch: {requestedPort, port, busy, configuredPort}` (`busy` is always false: below).
+- **State:** a tag with the child's state, the code and reason of a failed start, its detail, and the
+  hosted token's notice.
+- **Open Fishball:** the connector UI's trusted panel when it provides one; otherwise the child's
+  Fishball page in a new tab. Use `127.0.0.1` or `localhost`; another hostname answers `hostname-refused`.
+- **Manage plugins:** Fishball's own Plugins page, always in a new tab.
+- **Restart:** after a confirmation, which also offers **Restart without my plugins**. Shown while the
+  child is ready or stopped; disabled while it starts or stops.
+- After a failed start, **Retry** and **Start without my plugins** take the place of the other buttons.
+- **Reconnect:** only while Fishball has run for 5 seconds without a confirmed connection to this DSH
+  (`linked` in the status is not `true`).
+- **Enabled** and **Fishball port** (`childPort`, 1–65535, empty = automatic), with one Save. Saving
+  Enabled off stops the child at once, on starts it; private data is kept. The port applies at the next
+  start (below); **Restart needed** shows while the saved port differs from the running start's.
+
+Routes, owner-only and page-relative: `GET api/dsh-instance/status` → `{state, code, detail, notice,
+withoutPlugins, linked, launch: {requestedPort, port, busy, configuredPort}}` (`busy` is always false:
+below); `POST restart` `{withoutPlugins?: true}` → the status after it, with `refused: 'instance-disabled'`
+while the instance is off; `POST reconnect`; `POST open` `{lang, view: 'chat' | 'plugins'}` → `{ok, url}`.
+
+### Without my plugins
+
+`withoutPlugins` leaves every plugin the user installed out of that one start, for when one keeps
+Fishball from starting or breaks its page. Their rows are switched off, and what they changed in
+Fishball's own rows is put back, in the launch overlay alone (`src/native-runtime/overlay.js` `rowsOff`).
+Nothing is written to the profile: the plugins stay installed and selected, Fishball's Plugins page can
+switch off or uninstall the bad one, and the next ordinary restart loads the rest. Changes made in the
+profile's or home's own `cordis.patch.yml` still apply. A row that a plugin inserts without an `id`
+cannot be named by a patch and stays.
+
+A plugin DSH itself cannot load (a damaged or incompatible package, a folder that was moved) is skipped,
+and Fishball starts without it. Only one of Fishball's own bundles blocks the start
+(`PROFILE_INCOMPATIBLE`).
 
 ## Fishball port and public URL
 
 Fishball's own port may be published and bound (settings redesign, Decision 2).
 
 - **Fishball port** is this DSH's setting (the owner, 2026-12-06): the instance row's config key
-  `childPort` (1–65535, absent = automatic), set in the instance's settings page beside
+  `childPort` (1–65535, absent = automatic), set in the instance's settings card beside
   **Enabled** (Plugins → Fishball instance, or Settings → Fishball). It applies at the next Fishball
   start: the instance reads it at each launch, checks that `127.0.0.1:<port>` is free and starts
   Fishball on it. If the port is busy, or is a low port this user may not bind, the start fails:
-  the status line shows `failed` with the code `CHILD_PORT_BUSY`, its reason and the port in the
+  the card shows `failed` with the code `CHILD_PORT_BUSY`, its reason and the port in the
   detail, and **Retry** starts again once the port is free or changed. Fishball never moves to
   another port then: a tunnel pointed at the fixed port would publish whatever process holds it, and
   the framed Quick access URL, which may carry `?token=`, would reach that process (Decision 1, revised
   by the owner on 2026-12-08 after security finding I-01; it used to fall back to an automatic port
   with a warning). Without a saved port Fishball starts on an automatic port, as before. While the
   saved port differs from the running start's, the
-  status line shows **Restart needed** beside **Restart**. Fishball's own settings do not show the
+  card shows **Restart needed**. Fishball's own settings do not show the
   port: Fishball is a complete DSH the instance manages.
 - **Public URL** is Fishball's **Quick access URL** (`quickAccessUrl` in core's row; the main DSH's
   Fishball entry frames it). The child-side row reads it through DSH's settings and reports it to this DSH over the authenticated lifecycle wire (channel
@@ -255,7 +270,7 @@ path to run one area: `node ../../scripts/test-package.mjs . tests/placement`.
 | `tests/placement` | `shippedFiles` (the `!` exclusions), placement through `composedProfile` into a scratch home, the launch overlay |
 | `tests/manifest` | the package's manifest, shipped files and imports (no Fishball-side package) |
 | `tests/ready` | readiness of the child, the first model sync, the published surface |
-| `tests/pages` | the settings page, Restart and the per-bundle buttons, on a scripted DSH page |
+| `tests/pages` | the settings card, on a scripted DSH page |
 | `tests/fishball-dir-perms` | directory permission checks and host and UI notices |
 | `tests/package-manager` | the main DSH's pnpm and environment handed to the child's plugin manager; the instance's own bundles protected in it |
 | `tests/hmr-barrier` | host reload and child shutdown ordering |
