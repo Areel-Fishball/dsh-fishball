@@ -3,6 +3,7 @@
  * line protocol, the programs and what a program may see of this process. Each driver keeps its protocol's words in its own
  * module.
  */
+import { SEAM_ENGINES } from 'fishball-shared/ui-seam'
 
 /** The engines, as session_start's `engine` and the settings name them. */
 export const ENGINE = Object.freeze({ codex: 'codex', claude: 'claude' })
@@ -11,14 +12,12 @@ export const ENGINE = Object.freeze({ codex: 'codex', claude: 'claude' })
 export const ENGINE_SETTING = Object.freeze({ name: 'engines', enabled: 'enabled', program: 'program' })
 
 /** Why an engine cannot start a session now (models_list `engines[].reason`). */
-export const NOT_READY = Object.freeze({
-  off: 'off', notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', notSignedIn: 'not-signed-in', failed: 'failed',
-})
+export const NOT_READY = Object.freeze({ off: 'off', ...SEAM_ENGINES.reason })
 
 /** The refusal's text for each (English: a model reads it). */
 export const NOT_READY_TEXT = Object.freeze({
   [NOT_READY.off]: (name) => `${name} is switched off. The owner switches it on in Fishball's settings.`,
-  [NOT_READY.notInstalled]: (name) => `${name} was not found on this machine. The owner installs it, or sets its path in Fishball's settings.`,
+  [NOT_READY.notInstalled]: (name) => `${name} was not found on this machine. The owner installs it.`,
   [NOT_READY.tooOld]: (name, minimum) => `${name} is older than ${minimum}. The owner updates it.`,
   [NOT_READY.untested]: (name, minimum, tested = []) => `This version of ${name} has not been tried with Fishball on this system, so it is not used. ${tested.length === 0 ? 'No version has been tried here yet.' : `Tried here: ${tested.join(', ')}.`}`,
   [NOT_READY.notSignedIn]: (name) => `${name} is not signed in on this machine. The owner signs in in ${name} itself; nothing here reads, stores or passes on a sign-in or an API key.`,

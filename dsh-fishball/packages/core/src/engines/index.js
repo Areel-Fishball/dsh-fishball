@@ -21,7 +21,7 @@ export { openEngineSessions } from './store.js'
  * @param deps.table - `openEngineSessions`' table
  * @param deps.settingsOf - `(engineId) => {enabled, program}`, live
  * @param deps.home - `() => string`: this DSH's home
- * @returns `{link, inUse(), onUse(fn), status(), resume(), close()}`
+ * @returns `{link, inUse(), onUse(fn), status(), look(), resume(), close()}`
  */
 export function createEngines(ctx, { table, settingsOf, readLimits = () => READ_LIMITS, home, logger, now = Date.now, drivers = [codex, claude] }) {
   const programs = createPrograms(ctx)
@@ -40,6 +40,8 @@ export function createEngines(ctx, { table, settingsOf, readLimits = () => READ_
     /** Calls `fn()` when `inUse` may have changed by what was done here; a switch is the settings' own event. Returns its disposer. */
     onUse: (fn) => subscribe(users, fn),
     status: engine.status,
+    /** What the owner's page shows: every engine, whether it can be used and whether it is on. */
+    look: engine.look,
     /** Closes what an earlier run left open. Once, before the link starts. */
     resume: engine.resume,
     close() {

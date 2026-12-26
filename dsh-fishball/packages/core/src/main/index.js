@@ -115,6 +115,7 @@ import { registerWorkSessions } from '../work-session/index.js'
 import { openTargets } from '../targets/store.js'
 import { createEngines, openEngineSessions } from '../engines/index.js'
 import { ENGINE_LOG } from '../engines/constants.js'
+import { registerEngineRoutes } from '../engines/routes.js'
 import { EXPOSURE } from '../exposure/constants.js'
 import { registerExposureRoutes } from '../exposure/routes.js'
 import { createTaskTools } from '../task-tools.js'
@@ -1460,6 +1461,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => registerWorkSessions(ctx, { targets, page }))
   ctx.effect(() => registerCheckToolRoutes(ctx))
   ctx.effect(() => registerPluginRoutes(ctx, pluginInstalls))
+  ctx.effect(() => registerEngineRoutes(ctx, engines.look))
   ctx.effect(() => registerExposureRoutes(ctx, { clientModules: () => ctx.get(EXPOSURE.probe.clientModules) }))
   const frame = () => {
     const rows = waiting.list()

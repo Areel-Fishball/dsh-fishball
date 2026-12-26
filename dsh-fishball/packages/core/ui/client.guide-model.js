@@ -11,13 +11,15 @@ window.__ModuleLoader__.load({
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
-      state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed' }), parent: 'parent',
+      state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed' }), parent: 'parent', local: 'local',
       token: Object.freeze({ prefix: 'FISHBALL_TARGET_TOKEN_', separator: '__' }),
       refused: 'token-refused', incompatible: 'TARGET_INCOMPATIBLE', unproven: 'TARGET_UNPROVEN', endpoint: '/api/agent/mcp', scheme: 'http://',
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
     })
     /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
     const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
+    /** This computer's coding agents: `fishball-shared/ui-seam` `SEAM_ENGINES`, their switches in core's settings, and why one is not shown. */
+    const ENGINES = Object.freeze({ route: 'api/fishball/engines', form: 'fishball-core', setting: 'engines', enabled: 'enabled', missing: 'not-installed' })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const PLUGIN = Object.freeze({
@@ -124,7 +126,8 @@ window.__ModuleLoader__.load({
         let running = Promise.resolve()
         const list = async () => {
           const answer = await read(TARGETS.route.list)
-          const targets = Array.isArray(answer?.targets) ? answer.targets : null
+          // This computer's own coding agents have rows of their own (createEngines).
+          const targets = Array.isArray(answer?.targets) ? answer.targets.filter(({ kind }) => kind !== TARGETS.local) : null
           if (JSON.stringify(targets) !== JSON.stringify(store.get().targets)) store.set({ targets })
           return targets ?? []
         }
@@ -178,6 +181,23 @@ window.__ModuleLoader__.load({
           stop() { attempt += 1; store.set({ state: '' }) },
           retry: (targetId) => press(TARGETS.route.retry, { targetId }).then(list),
           watch() { void list(); const id = setInterval(list, JOIN.pollMs * 2); return () => clearInterval(id) },
+        })
+      }
+
+      /** The coding agents found on this computer: `{found: [{engine, name, enabled, ready, reason, version}], failed}`; `found` is undefined while they are looked for. */
+      function createEngines(ctx) {
+        const store = cell({ found: undefined, failed: undefined })
+        const load = async () => {
+          const answer = await read(ENGINES.route)
+          store.set({ found: Object.freeze((Array.isArray(answer?.engines) ? answer.engines : []).filter(({ reason }) => reason !== ENGINES.missing)) })
+        }
+        return Object.freeze({
+          ...store, load,
+          async use(engine) {
+            let saved = false
+            try { saved = Boolean(await ctx.configForms.get(ENGINES.form).mutate([{ kind: 'set', op: 'set', path: [ENGINES.setting, engine, ENGINES.enabled], value: true }])) } catch { /* shown as not saved */ }
+            store.set({ failed: saved ? undefined : engine, ...(saved ? { found: Object.freeze(store.get().found.map((one) => (one.engine === engine ? Object.freeze({ ...one, enabled: true }) : one))) } : {}) })
+          },
         })
       }
 
@@ -274,7 +294,7 @@ window.__ModuleLoader__.load({
           },
         })
       }
-      return Object.freeze({ cell, createModels, createAgents, createLocal, createPlugins, isParent, isUnproven, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createAgents, createEngines, createLocal, createPlugins, isParent, isUnproven, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },

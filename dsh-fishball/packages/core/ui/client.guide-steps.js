@@ -6,6 +6,8 @@ window.__ModuleLoader__.load({
     const STEP = Object.freeze({ model: 0, agents: 1, plugins: 2, say: 3, count: 4 })
     /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
+    /** A coding agent of another maker: a prompt in a window, one colour each. */
+    const AGENT = Object.freeze({ picture: 'M4 5.5h16v13H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4', colors: Object.freeze({ codex: '#3974ED', claude: '#D78017' }), color: '#8756CB' })
     const PIECES = Object.freeze(['#DE5946', '#D78017', '#009579', '#8756CB', '#579538', '#3974ED'])
     const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
     const COPIED_MS = 1600
@@ -53,14 +55,25 @@ window.__ModuleLoader__.load({
         })
       }
 
+      /** A coding agent that is installed on this computer. One press lets Fishball use it as it is; what it lacks is said, never set up here. */
+      function EngineRow({ t, agent: { engine, name, enabled, ready, reason, version }, failed, use }) {
+        const note = failed ? t.unsaved : !ready ? t.reason[reason] : enabled ? t.on : t.found
+        return h(Row, {
+          'data-fishball-guide-engine': engine, 'data-fishball-guide-state': enabled && ready ? 'on' : ready ? 'ready' : reason, icon: h(Icon, { path: AGENT.picture, color: AGENT.colors[engine] ?? AGENT.color }),
+          name: version ? `${name} ${version}` : name, note, bad: failed, end: ready && !enabled ? h(Button, { 'aria-label': `${t.use} ${name}`, onClick: () => void use(engine) }, t.use) : null,
+        })
+      }
+
       function AgentsPage({ guide, lang, openJoin }) {
         const t = WORDS[lang].agents
         const { targets } = useCell(guide.agents)
         const local = (guide.local ??= createLocal())
         const { status } = useCell(local)
+        const { found, failed } = useCell(guide.engines)
         const body = React.useRef(null)
         React.useEffect(() => guide.agents.watch(), [guide])
         React.useEffect(() => local.watch(), [local])
+        React.useEffect(() => { void guide.engines.load() }, [guide])
         // Every DSH that is connected becomes a friend once: one that is there already, and one that connects while the step is open.
         React.useEffect(() => {
           for (const target of targets ?? []) {
@@ -70,7 +83,12 @@ window.__ModuleLoader__.load({
             guide.met.add(target.targetId)
             guide.fish.befriend(DSH.picture, DSH.color, middle(row.firstElementChild))
           }
-        }, [targets, status])
+          for (const { engine, enabled, ready } of found ?? []) {
+            if (!enabled || !ready || guide.met.has(engine)) continue
+            guide.met.add(engine)
+            guide.fish.befriend(AGENT.picture, AGENT.colors[engine] ?? AGENT.color, middle(body.current.querySelector(`[data-fishball-guide-engine="${engine}"]`).firstElementChild))
+          }
+        }, [targets, status, found])
         const all = targets ?? []
         const mine = status && all.find(({ targetId }) => targetId === status.targetId)
         const shown = all.filter((target) => target !== mine)
@@ -78,6 +96,7 @@ window.__ModuleLoader__.load({
         return h('div', { ref: body }, h(Head, t),
           targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
           status ? h(LocalRow, { t: t.local, status, connected: mine?.state === TARGET_STATE.connected, act: local.act }) : null,
+          (found ?? []).map((agent) => h(EngineRow, { key: agent.engine, t: t.engine, agent, failed: failed === agent.engine, use: guide.engines.use })),
           shown.map((target) => h(Row, {
             key: target.targetId, 'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
             name: target.name ?? (isParent(target) ? t.here : 'DSH'), note: isUnproven(target) ? WORDS[lang].join.unproven : t.state[target.state] ?? target.state, bad: target.state === TARGET_STATE.failed,

@@ -185,6 +185,15 @@ export const SEAM_TARGETS = Object.freeze({
 })
 
 /**
+ * This computer's coding agents as the page asks for them: `GET route` answers `{engines: [{engine, name, enabled, ready, version?,
+ * reason?}]}`, `reason` why one cannot be used now. The owner's switches are core's settings `engines.<engine>.enabled`.
+ */
+export const SEAM_ENGINES = Object.freeze({
+  route: '/api/fishball/engines',
+  reason: Object.freeze({ notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', notSignedIn: 'not-signed-in', failed: 'failed' }),
+})
+
+/**
  * The Fishball page's one live connection (the user, 2026-11-21: "合并数据流，全部都走一个链接").
  *
  * Why one: a browser opens at most 6 HTTP/1.1 connections per host (Chrome, Firefox by default),

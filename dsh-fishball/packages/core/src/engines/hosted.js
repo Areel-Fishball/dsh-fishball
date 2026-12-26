@@ -61,10 +61,13 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
   /** sessionId → its state while this engine lives: `{sessionId, record, turn?, program?, …}`. */
   const live = new Map()
   let closed = false
+  let looking
 
   /** The session's record; for one that is only starting, what will be its record. */
   const metaOf = (state) => store.get(state.sessionId) ?? state.starting
   const nameOf = (state) => engineOf.get(metaOf(state).engine).name
+  /** The session as a card names it: whose program asks, then the session's own title. */
+  const titleOf = (state) => `${nameOf(state)}: ${metaOf(state).title}`
 
   /** `stops` counts the manager's stops, so a message still on its way finds that it was stopped. `holding`: a held message is starting. */
   const newState = (sessionId, record, starting) => ({ sessionId, record, starting, chain: serialChain(), queue: [], growing: new Map(), stops: 0, holding: false })
@@ -127,7 +130,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
         const id = `${TYPE.approval}-${randomUUID()}`
         const shown = { id, turn: state.turn.number, type: TYPE.approval, requestId: id, summary: call.summary, ...(call.callId === undefined ? {} : { parent: call.callId }) }
         state.record.put({ ...shown, status: STATUS.running })
-        const told = await requests.approve({ sessionId, title: metaOf(state).title, signal, call })
+        const told = await requests.approve({ sessionId, title: titleOf(state), signal, call })
         // The turn may have ended in the very moment of the answer: nothing is allowed for a turn that is over.
         const answer = signal.aborted ? { ...told, outcome: SESSION.answer.cancelled } : told
         state.record.put({
@@ -142,7 +145,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
         const { signal } = state.turn.requests
         const shown = { id: `${TYPE.question}-${callId}`, turn: state.turn.number, type: TYPE.question, requestId: callId, questions }
         state.record.put({ ...shown, status: STATUS.running })
-        const told = await requests.ask({ sessionId, title: metaOf(state).title, callId, questions, signal })
+        const told = await requests.ask({ sessionId, title: titleOf(state), callId, questions, signal })
         const answers = signal.aborted ? undefined : told
         state.record.put({ ...shown, answers, status: answers === undefined ? STATUS.stopped : STATUS.done })
         return answers
@@ -523,6 +526,14 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
     },
   })
 
+  /** What an engine can do now: `{engine, name, ready, version?, reason?, models}`. */
+  async function statusOf(engine) {
+    const told = ({ reason, version, models = [] }) => ({ engine: engine.id, name: engine.name, ready: reason === undefined, ...(version === undefined ? {} : { version }), ...(reason === undefined ? {} : { reason }), models })
+    const { reason, program, version } = await programs.find(engine, settingsOf(engine.id).program)
+    if (reason !== undefined) return told({ reason, version })
+    try { return told({ version, ...await engine.offers({ programs, program, logger }) }) } catch { return told({ version, reason: NOT_READY.failed }) }
+  }
+
   /** This DSH stops: what runs is left with its mark, so the next start reports it interrupted; its program ends. */
   async function leave(state) {
     state.queue.length = 0
@@ -561,12 +572,15 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       }
     },
     /** models_list's `engines`: the ones the owner switched on. */
-    status: () => Promise.all(engines.filter(({ id }) => settingsOf(id).enabled === true).map(async (engine) => {
-      const told = ({ reason, version, models = [] }) => ({ engine: engine.id, name: engine.name, ready: reason === undefined, ...(version === undefined ? {} : { version }), ...(reason === undefined ? {} : { reason }), models })
-      const { reason, program, version } = await programs.find(engine, settingsOf(engine.id).program)
-      if (reason !== undefined) return told({ reason, version })
-      try { return told({ version, ...await engine.offers({ programs, program, logger }) }) } catch { return told({ version, reason: NOT_READY.failed }) }
-    })),
+    status: () => Promise.all(engines.filter(({ id }) => settingsOf(id).enabled === true).map(statusOf)),
+    /** Every engine, switched on or not, for the owner's page. Pages that ask at once share one look. */
+    look() {
+      looking ??= Promise.all(engines.map(async (engine) => {
+        const { models: _models, ...told } = await statusOf(engine)
+        return { ...told, enabled: settingsOf(engine.id).enabled === true }
+      })).finally(() => { looking = undefined })
+      return looking
+    },
     /** A session's record for its detail view (record.js `page`, `onChange`), or undefined for no session here. */
     recordOf: async (sessionId) => (store.get(sessionId) === undefined ? undefined : (await stateOf(sessionId)).record),
     async close() {
