@@ -3,7 +3,7 @@
 The hosted child, on the DSH side. It runs Fishball in its own private DSH profile, attached to the
 DSH it is installed in: started after that DSH is ready, stopped with it. It places the Fishball
 plugins in the child, gives the child a token from this DSH's connector once, syncs the model list,
-and has its own settings page. It imports no Fishball-side code and has no `dsh-connector` peer: it
+and has its own settings page. It imports no Fishball-side code and has no connector peer: it
 looks the connector's services up at runtime (`dshConnectorTokens`).
 
 Version `1.4.0`. Uninstall instructions and the instance index are in the
@@ -13,11 +13,11 @@ Version `1.4.0`. Uninstall instructions and the instance index are in the
 
 Use [`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main) for an all-in-one
 install; do not install it alongside `dsh-instance`. To install the components manually, quit DSH,
-then install the published `dsh-agent-connector@1.4.0` and `dsh-instance@1.4.0` in
+then install the published `dsh-agent-connector@1.5.0` and `dsh-instance@1.4.0` in
 the same profile through the Plugins page, or run (replace `web` with your profile name):
 
 ```bash
-dsh plugin --profile web add dsh-agent-connector@1.4.0 dsh-instance@1.4.0
+dsh plugin --profile web add dsh-agent-connector@1.5.0 dsh-instance@1.4.0
 ```
 
 The published `dsh-instance` places the published Fishball set of the same version, including the
@@ -25,7 +25,7 @@ Fishball-only task board.
 
 Missing peer warnings about DSH's own `@deepseek-ai/*` packages are expected; the host provides
 these at runtime. For a source or offline install, pack Fishball (`npm run pack:v3` at the monorepo root) and the connector
-(`npm run pack` from `dsh-connector/`) first. Then run `npm run pack` from `dsh-fishball-instance/`
+(`npm run pack` in [its own repository](https://github.com/Arrosam/dsh-agent-connector)) first. Then run `npm run pack` from `dsh-fishball-instance/`
 and follow the generated release’s `INSTALL.md`.
 
 The compatibility test SDK is **0.3.0-rc.2** (Web or DSH-X); older DSH is no longer supported. Use Node **22.14+**
@@ -134,7 +134,7 @@ Fishball tab is `client.fishball.js`, below):
   `POST /api/dsh-instance/restart` (queued behind other starts and stops; refused with
   `instance-disabled` while the instance is off and `busy` while a Fishball plugin change runs);
 - **Reconnect** and **Open Fishball**. Open Fishball uses the same trusted panel as the sidebar
-  when the connector UI provides it; otherwise it opens the child in a new tab. Use `127.0.0.1`,
+  while its row `dsh-instance-ui` is on; otherwise it opens the child in a new tab. Use `127.0.0.1`,
   `localhost` or the configured HTTPS URL below;
 - `enabled` (saving it off stops the child at once, on starts it; private data is kept) and
   **Fishball port** (`childPort`, 1–65535, empty = automatic; saved with the same Save, applied at

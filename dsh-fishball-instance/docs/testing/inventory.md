@@ -1,6 +1,8 @@
 # Behaviour inventory of the old suites
 
-> **Note (2026-11-30).** This record predates the monorepo merge. "Sibling repositories" and paths such as `/Volumes/SSD1/GitHub/dsh-fishball/packages/core` now mean the in-tree components (`dsh-connector/`, `dsh-fishball/packages/core`), and `scripts/test-package.mjs` now delegates to the root runner (`scripts/test-legacy.mjs`, `scripts/test-release.mjs`). `fishball-board` was removed from the repository on 2026-11-30 (the user); rows that name it are history.
+> **Note (2026-11-30).** This record predates the monorepo merge. "Sibling repositories" and paths such as `/Volumes/SSD1/GitHub/dsh-fishball/packages/core` meant the in-tree components (the connector, `dsh-fishball/packages/core`), and `scripts/test-package.mjs` now delegates to the root runner (`scripts/test-legacy.mjs`, `scripts/test-release.mjs`). `fishball-board` was removed from the repository on 2026-11-30 (the user); rows that name it are history.
+>
+> **Note (2026-12-26).** The connector is [its own repository](https://github.com/Arrosam/dsh-agent-connector) again. The instance no longer replaces its hosted token entry at a reinstall: it opens the same entry, so the 65 old cases on moving sessions to a new entry were removed from the list below (the totals still count them). [hosted-entry.test.mjs](<../../packages/dsh-instance/tests/hosted-entry/hosted-entry.test.mjs>) (`HENTRY-*`, `HOST-DT-02`, `RFI-F06`) and [reinstall.test.mjs](<../../integration/connector/tests/reinstall.test.mjs>) (`REINST-INT-01`) cover a reinstall now.
 
 Step 1 of the test restructure. Source: every case the old `test/v3/dsh-instance/*/sdk-*.test.mjs`
 entry files registered at `fab3837` (the last commit before the restructure), listed once (each was
@@ -9,7 +11,7 @@ registered twice, once per SDK: 0.2.1-rc.5 and 0.2.2-rc.1).
 How the status was measured (old code, old tests, this machine, 2026-11-22):
 
 - In the checkout itself the old suites mostly did not load: they import modules of packages that
-  moved to the sibling repositories `dsh-connector` and `dsh-fishball` (`packages/dsh-connector/mcp-schema`,
+  moved to the then sibling repositories `dsh-connector` and `dsh-fishball` (`packages/dsh-connector/mcp-schema`,
   `packages/core/contracts`, …): 360 pass, 10 file-level failures, 110 skipped, 6 todo.
 - So they were measured on a throwaway copy of `fab3837` with those folders linked to the sibling
   checkouts. **Status** is that run without the integration gate; **Integration** is a second run with
@@ -154,7 +156,7 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.17 | HOST-UC-04 main disabled then re-enabled → connected again, with the same entry (no replacement) | pass | pass | dsh-instance tests/host |
 | host.18 | HOST-UC-04 A1 deleted → no automatic createHosted; Retry creates none either (R6 = B) and records the notice hosted-entry-deleted | pass | pass | dsh-instance tests/host |
 | host.19 | HOST-UC-04 A1 after a delete, Reconnect (one click) creates exactly one new entry and imports it once; the notice clears | pass | pass | dsh-instance tests/host |
-| host.20 | HOST-UC-04 E1 a delete is never a reinstall: Retry and Reconnect call no retire (no succession) | pass | pass | dsh-instance tests/host |
+| host.20 | HOST-UC-04 E1 a delete is never a reinstall | pass | pass | dsh-instance tests/host |
 | host.21 | HOST-UC-05 post (MULTI-2) an extra remoteTarget field cannot suppress actual-parent first-start provisioning | pass | pass | dsh-instance tests/host |
 | host.22 | HOST-UC-05 E1 (MULTI-2) an extra remoteTarget field cannot replace the reserved actual-parent target status | pass | pass | dsh-instance tests/host |
 | host.23 | HOST-UC-05 main (MULTI-2) Reconnect always provisions actual parent; removed remote override cannot cause target-remote refusal | pass | pass | dsh-instance tests/host |
@@ -194,7 +196,7 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.57 | HOST-DT-01 row 8b blank, a connector with another apiVersion (unusable), no credential, start → nothing | pass | pass | dsh-instance tests/host |
 | host.58 | HOST-DT-01 row 9 MULTI-2 unrelated remote field, parent connector, no credential, start → one parent import | pass | pass | dsh-instance tests/host |
 | host.59 | HOST-DT-01 row 9b MULTI-2 unrelated remote field, reserved credential present, Retry → no replacement | pass | pass | dsh-instance tests/host |
-| host.60 | HOST-DT-01 row 6 child reinstalled with the old entry enabled → create, pair, then succession (I-SUCCEED, W5) | skip | skip | covered by succession (see note) |
+| host.60 | HOST-DT-01 row 6 child reinstalled with the old entry enabled | skip | skip | hosted-entry and integration/connector (see note) |
 | host.61 | HOST-DT-01 row 7 pair answers already-paired → create another new entry | skip | skip | integration/hosted-child |
 | host.62 | HOST-DT-01 probe a probe with no answer (the channel is unavailable) is not "absent": nothing is created | pass | pass | dsh-instance tests/host |
 | host.63 | HOST-DT-01 store the child cannot store the value → the entry key is not recorded | pass | pass | dsh-instance tests/host |
@@ -769,76 +771,6 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | stderr-log.73 | RFI-F04 over F04 a synchronous burst of 256 lines (limit 1024): logging does not throw; the log ends with the newest line, holds "[dropped]\n" before the first line after the gap, and keeps order | pass | pass | dsh-instance tests/stderr-log |
 | stderr-log.74 | RFI-F04 huge F04 a synchronous burst of 60000 lines (limit 1024): logging does not throw; the log ends with the newest line, holds "[dropped]\n" before the first line after the gap, and keeps order | pass | pass | dsh-instance tests/stderr-log |
 | stderr-log.75 | RFI-F04 heap F04 retained heap after a 60000-line burst is within 524288 bytes of a 64-line burst's | pass | pass | dsh-instance tests/stderr-log |
-
-## succession
-
-| # | Case | Status | Integration | New home |
-| --- | --- | --- | --- | --- |
-| succession.1 | MULTI-2 host ST succession with extra credentials reinstall provisions actual parent and retires its predecessor while extra target credentials remain isolated | pass | pass | dsh-instance tests/succession |
-| succession.2 | ISUCC-DT-02 K3 the retire answers this suite scripts are exactly K3 RetireRefusalCode | pass | pass | dsh-instance tests/succession |
-| succession.3 | ISUCC-DT-01 row 1 (BVA 0) first-ever install: record empty, no credential → one new entry; no succession, retire never called | pass | pass | dsh-instance tests/succession |
-| succession.4 | ISUCC-DT-01 row 2 (BVA 1) reinstall: record lists E1, no credential → E2 created; retire(E1, E2) | pass | pass | dsh-instance tests/succession |
-| succession.5 | ISUCC-DT-01 row 3 (BVA 2) reinstall: record lists E1, E2 → E3 created; old = the newest listed before (E2): retire(E2, E3) | pass | pass | dsh-instance tests/succession |
-| succession.6 | ISUCC-DT-01 row 2 (record) the reinstall records the pending succession in hosted.json: the old entry until retire answers | pass | pass | dsh-instance tests/succession |
-| succession.7 | ISUCC-DT-01 row 4 restart (child holds its credential), nothing pending → creates nothing, retire not called (HOST-DT-02 row 5) | pass | pass | dsh-instance tests/succession |
-| succession.8 | ISUCC-DT-01 row 5 restart (child holds its credential), succession pending → creates nothing; retire(old, newest) retried | pass | pass | dsh-instance tests/succession |
-| succession.9 | ISUCC-DT-01 row 6 (MULTI-2) extra remote field cannot suppress actual-parent pending succession retry | pass | pass | dsh-instance tests/succession |
-| succession.10 | ISUCC-DT-01 row 7 a hand-edited record whose newest entry is the pending old one → the pending succession is dropped; retire not called | pass | pass | dsh-instance tests/succession |
-| succession.11 | ISUCC-DT-02 row 1 ok → pending cleared; never retried (a connector change and a restart call nothing) | pass | pass | dsh-instance tests/succession |
-| succession.12 | ISUCC-DT-02 row 2 successor-unpaired → stays pending; retried when the connector's onChange fires | pass | pass | dsh-instance tests/succession |
-| succession.13 | ISUCC-DT-02 row 3 operation-failed → stays pending; a pair change does NOT retry it (S4: only the next start / Reconnect, row 3b) | pass | pass | dsh-instance tests/succession |
-| succession.14 | ISUCC-DT-02 row 4 retire rejects → stays pending, like operation-failed: no retry on a pair change | pass | pass | dsh-instance tests/succession |
-| succession.15 | ISUCC-DT-02 row 5 unknown-entry (the user deleted an entry) → pending dropped; never retried | pass | pass | dsh-instance tests/succession |
-| succession.16 | ISUCC-DT-02 row 6 not-hosted (a user-made entry) → pending dropped; never retried | pass | pass | dsh-instance tests/succession |
-| succession.17 | ISUCC-DT-02 row 1b ok, then the next start → no retire | pass | pass | dsh-instance tests/succession |
-| succession.18 | ISUCC-DT-02 row 2b successor-unpaired, then the next start → retried (R-HOST-09 "at its next start") | pass | pass | dsh-instance tests/succession |
-| succession.19 | ISUCC-DT-02 row 3b operation-failed, then the next start → retried | pass | pass | dsh-instance tests/succession |
-| succession.20 | ISUCC-DT-02 row 4b a rejection, then the next start → retried | pass | pass | dsh-instance tests/succession |
-| succession.21 | ISUCC-DT-02 row 5b unknown-entry, then the next start → no retire, nothing created | pass | pass | dsh-instance tests/succession |
-| succession.22 | ISUCC-DT-02 row 6b not-hosted, then the next start → no retire, nothing created | pass | pass | dsh-instance tests/succession |
-| succession.23 | ISUCC-DT-02 row 2c successor-unpaired twice, then ok on the second onChange → cleared; a third change calls nothing | pass | pass | dsh-instance tests/succession |
-| succession.24 | HOST-ST-02 row 1–2 Old(E1) → reinstall → Old + New provisional → succession ok → New only (pending none) | pass | pass | dsh-instance tests/succession |
-| succession.25 | HOST-ST-02 row 3–4 succession fails → still pending (hosted.json) → host-row restart (record reopened) → retried at the next start → ok | pass | pass | dsh-instance tests/succession |
-| succession.26 | ISUCC-ST-01 reconnect, none nothing pending → Reconnect creates and imports one entry, moves nothing: retire never called, even after a connector change | pass | pass | dsh-instance tests/succession |
-| succession.27 | ISUCC-ST-01 reconnect, pending pending(E1 → E2) → Reconnect creates E3 → the succession retargets to the newest: retire(E1, E3); no retire(E1, E2) after it (Q2) | pass | pass | dsh-instance tests/succession |
-| succession.28 | ISUCC-ST-01 second reinstall pending(E1 → E2) → a second reinstall creates E3 → retire(E1, E3): the original old kept, the intermediate E2 left alone | pass | pass | dsh-instance tests/succession |
-| succession.29 | HOST-DT-02 row 4 user delete + Retry: Retry creates no token and starts no succession (R-HOST-10) | pass | pass | dsh-instance tests/succession |
-| succession.30 | HOST-DT-02 row 4 (Reconnect) user delete + Retry + Reconnect: a new entry, nothing pending, no retire (replacing moves nothing, Q-B1 B) | pass | pass | dsh-instance tests/succession |
-| succession.31 | ISUCC-ST-01 close close() disposes the onChange subscription: a connector change afterwards calls no retire | pass | pass | dsh-instance tests/succession |
-| succession.32 | ISUCC-ST-01 one listener host-row restarts (close, reopen) leave at most one onChange subscription: one change → one retire | pass | pass | dsh-instance tests/succession |
-| succession.33 | ISUCC-EP-01 row 1 through reinstall, a refused and a retried retire, Reconnect and a host restart: no token value in hosted.json, the warnings or the retire arguments | pass | pass | dsh-instance tests/succession |
-| succession.34 | ISUCC-EP-01 row 2 each value is passed once, to the child's import only (one import frame per created entry) | pass | pass | dsh-instance tests/succession |
-| succession.35 | ISUCC-EP-02 none no connector: first start, restart and Reconnect do not throw; nothing is retired | pass | pass | dsh-instance tests/succession |
-| succession.36 | ISUCC-EP-02 no retire a connector without retire (or onChange): the reinstall creates and imports, and nothing throws | pass | pass | dsh-instance tests/succession |
-| succession.37 | ISUCC-EP-02 no onChange a connector with retire but without onChange: successor-unpaired → retried at each start (no prompt retry) | pass | pass | dsh-instance tests/succession |
-| succession.38 | ISUCC-INT-01 HOST-UC-03 reinstall → retire refused successor-unpaired → the successor pairs → onChange → the retried retire moves the session and the name; the old entry is gone | fail | fail | integration/connector |
-| succession.39 | ISUCC-INT-01 restart a restart with the successor already paired: no new entry; the pending retire runs at the start | fail | fail | integration/connector |
-| succession.40 | ISUCC-DT-03 row 1 earlier R1, now R2 (uninstall / runtime reset) → succession: retire(E1, E2) | pass | pass | dsh-instance tests/succession |
-| succession.41 | ISUCC-DT-03 row 2 earlier R1, now R1 (core dropped its copy: a Connect in the child) → no succession (R-HOST-10: never a replace) | pass | pass | dsh-instance tests/succession |
-| succession.42 | ISUCC-DT-03 row 3 earlier runtime not recorded (a pre-I-SUCCEED record), now R2 → succession | pass | pass | dsh-instance tests/succession |
-| succession.43 | ISUCC-DT-03 row 4 earlier R1, runtimeId() now undefined → no succession | pass | pass | dsh-instance tests/succession |
-| succession.44 | ISUCC-DT-03 row 4b earlier runtime not recorded, runtimeId() now undefined → no succession | pass | pass | dsh-instance tests/succession |
-| succession.45 | ISUCC-DT-03 row 5 (record) the new entry's runtime is always recorded: the first install, a same-runtime first start and a reinstall each leave the runtime now in hosted.json | pass | pass | dsh-instance tests/succession |
-| succession.46 | ISUCC-DT-03 row 6 (Reconnect) Reconnect under a new runtime id records it and starts no succession; a first start under that runtime then starts none either | pass | pass | dsh-instance tests/succession |
-| succession.47 | ISUCC-DT-03 row 7 (no runtime id at install) runtimeId() undefined throughout: first install and a later first start → two entries, no succession | pass | pass | dsh-instance tests/succession |
-| succession.48 | ISUCC-ST-02 row 1 write fails → no retire while the successor is unrecorded, not even on a pair change; hosted.json still lists E1 only | pass | pass | dsh-instance tests/succession |
-| succession.49 | ISUCC-ST-02 row 2 (next start) writes recover → the next start replays the add (E2, its pending succession) before retire(E1, E2); nothing new is created | pass | pass | dsh-instance tests/succession |
-| succession.50 | ISUCC-ST-02 row 2 (pair change) writes recover → a pair change replays the add (E2, its pending succession) before retire(E1, E2); nothing new is created | pass | pass | dsh-instance tests/succession |
-| succession.51 | ISUCC-ST-02 row 2 (replay first) the replayed add reaches hosted.json before retire is called (the successor is recorded when retire runs) | pass | pass | dsh-instance tests/succession |
-| succession.52 | ISUCC-ST-02 row 3 (Reconnect) writes recover → Reconnect replays E2 first, then records its own E3, in creation order; the succession keeps old E1 and targets the newest E3 | pass | pass | dsh-instance tests/succession |
-| succession.53 | ISUCC-ST-02 row 4 (queue) two unrecorded entries (the reinstall's E2, then a Reconnect's E3 while writes still fail) → once writes succeed both are written in creation order; pending old E1, successor E3 | pass | pass | dsh-instance tests/succession |
-| succession.54 | ISUCC-ST-02 row 5 the settle write fails after retire ok → nothing is created then, nor at the next start (the child holds its credential, R-HOST-05) | pass | pass | dsh-instance tests/succession |
-| succession.55 | ISUCC-ST-03 row 1 close() while retire is in flight → when it answers ok, nothing more is written to hosted.json and no retire follows | pass | pass | dsh-instance tests/succession |
-| succession.56 | ISUCC-ST-03 row 2 close() with a pair-change retry queued behind an in-flight retire → the queued step calls no retire and writes nothing | pass | pass | dsh-instance tests/succession |
-| succession.57 | ISUCC-DT-02 row 3c (Reconnect) operation-failed → no retry on a pair change; the next Reconnect retries it, retargeted to its new entry: retire(E1, E3) | pass | pass | dsh-instance tests/succession |
-| succession.58 | ISUCC-DT-02 row 3d (then unpaired) operation-failed, then at the next start successor-unpaired → a pair change retries again | pass | pass | dsh-instance tests/succession |
-| succession.59 | ISUCC-ST-01 subscribe first the onChange subscription exists when retire is first called | pass | pass | dsh-instance tests/succession |
-| succession.60 | ISUCC-ST-01 pair during the call a pair change that lands while retire is in flight (answered successor-unpaired) is not missed: retire is called again | pass | pass | dsh-instance tests/succession |
-| succession.61 | ISUCC-DT-01 row 8 (no entries) a record with a pending succession but no entries → the pending one is dropped; no retire(old, undefined) | pass | pass | dsh-instance tests/succession |
-| succession.62 | RFI-F06 unanswered F06 pending(E1 → E2), old credential present, Reconnect's import: the wire closes while the store write hangs (no answer) → credentials-unwritable; E3 not recorded; no retire aimed at E3; the pending old entry kept | pass | pass | dsh-instance tests/succession |
-| succession.63 | RFI-F06 refused F06 pending(E1 → E2), old credential present, Reconnect's import: the child answers its own refusal → credentials-unwritable; E3 not recorded; no retire aimed at E3; the pending old entry kept | pass | pass | dsh-instance tests/succession |
-| succession.64 | HOST-UC-03 main 1 a real reinstalled child DSH pairs nameless (name-taken), then takes the old name in the succession — TODO E2E: needs a real hosted child DSH launch (HOST-UC-03 main 1) | todo | pass | integration/hosted-child |
-| succession.65 | HOST-DT-01 row 7 pair answers already-paired → create another new entry — TODO E2E: needs a real hosted child DSH launch (HOST-DT-01 rule 7: the pair answer comes from core in a running child) | todo | pass | integration/hosted-child |
 
 ## uninstall
 

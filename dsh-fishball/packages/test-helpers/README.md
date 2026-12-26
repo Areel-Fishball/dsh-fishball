@@ -7,7 +7,7 @@ rules it serves.
 
 ## Modules
 
-Modules marked † live in [dsh-test-support](<../../../test-support/README.md>) (shared with the connector and
+Modules marked † live in [dsh-test-support](<../../../test-support/README.md>) (shared with the
 instance helpers) and are re-exported here; `./dsh-primitives` and `./dsh-patch` bind them to the current DSH, `./fake-llm` binds the scripted model to `./runtime`'s DSH,
 `./bind` uses its `SdkBinder`, `./dsh-host` its `cleanups` and `tempRoot`.
 

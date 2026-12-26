@@ -1,17 +1,17 @@
 # Testing Fishball
 
-Run commands from the monorepo root using Node 24 and the installed DSH SDKs. Use a separate worktree for test changes; never point tests at a live DSH home.
+Run commands from the monorepo root using Node 24 and the installed DSH SDKs. Install dependencies with `npm ci --ignore-scripts --legacy-peer-deps`; until `dsh-agent-connector` 1.5.0 is on npm this needs its tarball in `vendor/` ([how](docs/RELEASING.md#the-connector-comes-first)). Use a separate worktree for test changes; never point tests at a live DSH home.
 
 ## Develop with one package
 
 ```sh
 npm test -w fishball-core
-node scripts/test.mjs dsh-agent-connector
+node scripts/test.mjs dsh-instance
 npm test -- dsh-fishball-bundle
 node scripts/test.mjs fishball-core --file=contracts -- --test-name-pattern=K3a
 ```
 
-Name one package, by npm name or workspace directory. Bare root `npm test` does not run the repository. `--list` checks the package boundary and lists its files without starting Node test workers or loading DSH. Existing Fishball `--serial` and `--against=<ref>` controls remain available. The runner gives each package a throwaway home; set `FBTEST_DSH_VERSIONS=/tmp/dsh-030/versions` and `FBTEST_DSH_VERSION=0.3.0-rc.2` for Fishball, connector and instance alike. These take precedence over connector aliases DSH_TEST_VERSIONS_DIR and DSH_TEST_CURRENT; unset DSH_TEST_MATRIX for single-version runs. Keep TMPDIR outside the SDK installation (for example, `/tmp`): instance homes cannot overlap the immutable installation.
+Name one package, by npm name or workspace directory. Bare root `npm test` does not run the repository. `--list` checks the package boundary and lists its files without starting Node test workers or loading DSH. Existing Fishball `--serial` and `--against=<ref>` controls remain available. The runner gives each package a throwaway home; set `FBTEST_DSH_VERSIONS=/tmp/dsh-030/versions` and `FBTEST_DSH_VERSION=0.3.0-rc.2` for Fishball and instance alike. Keep TMPDIR outside the SDK installation (for example, `/tmp`): instance homes cannot overlap the immutable installation.
 
 ## Test areas: everyday work
 
@@ -54,13 +54,15 @@ npm run test:release -- --list
 npm run test:release
 ```
 
-The release command starts one worker per package, including integrations. It retains each component’s SDK coverage and writes logs, connector case records and the summary to `.runtime/test-release/`. Never run the release tests during regular development.
+The release command starts one worker per package, including integrations. It retains each component’s SDK coverage and writes logs and the summary to `.runtime/test-release/`. Never run the release tests during regular development.
+
+The connector has its own repository and tests. The instance's integration tests run against the installed `node_modules/dsh-agent-connector`; set `DSH_CONNECTOR_REPO` to a checkout of [its repository](https://github.com/Arrosam/dsh-agent-connector) to use that instead.
 
 See [the package inventory comparison](TESTING-INVENTORY.md) for the test-split verification and unchanged known failures.
 
 ## Independence
 
-Tests may import their own files or package, Node built-ins, and declared dependencies by package name through their public exports. Declare shared test helpers as dev dependencies in each consumer; [dsh-test-support](<test-support/README.md>) is the neutral one both the Fishball and the connector/instance sides may use. Do not import other workspaces’ source or tests by path, or inherit a nested package’s dependency declarations from its parent. Cross-package scenarios belong in release-only integration workspaces. The runner checks static imports, re-exports, literal `import()` and `require()` calls, common path-literal references, and the existing amenity boundaries before executing the package.
+Tests may import their own files or package, Node built-ins, and declared dependencies by package name through their public exports. Declare shared test helpers as dev dependencies in each consumer; [dsh-test-support](<test-support/README.md>) is the neutral one both the Fishball and the instance sides may use. Do not import other workspaces’ source or tests by path, or inherit a nested package’s dependency declarations from its parent. Cross-package scenarios belong in release-only integration workspaces. The runner checks static imports, re-exports, literal `import()` and `require()` calls, common path-literal references, and the existing amenity boundaries before executing the package.
 
 ## Client chunk stamps
 

@@ -1,23 +1,22 @@
 # dsh-test-support
 
 Neutral test support for every package in this monorepo — the Fishball side (`dsh-fishball/`,
-the Fishball amenities) and the connector / instance side (`dsh-connector/`, `dsh-fishball-instance/`,
-the connector amenities). **Private, test-only, never packed or published**; no product file imports it.
+the Fishball amenities) and the instance side (`dsh-fishball-instance/`). **Private, test-only, never packed or published**; no product file imports it.
 
 ## Why a separate package
 
-The independence rule forbids the connector side from importing a Fishball package, so the
-connector and instance test helpers kept their own copies of tools fishball-test-helpers already had
+The independence rule forbids the instance side from importing a Fishball package, so the
+connector (now in [its own repository](https://github.com/Arrosam/dsh-agent-connector), with a copy of this package) and instance test helpers kept their own copies of tools fishball-test-helpers already had
 (the client module loader, the React shim, its tree queries, the DSH primitives stand-ins, the
 SDK binding hook, temp folders, waits). This package is the one home both sides may use.
 
 ## Rules
 
-- **Neutral.** No dependency of any kind on a `fishball-*` or `dsh-connector-*` package (or any
+- **Neutral.** No dependency of any kind on a `fishball-*` or `dsh-instance` package (or any
   other workspace), and no knowledge of either side: the runner checks every import of this package
   against its manifest, which declares none.
 - **No DSH discovery.** Which DSH a run uses is each side's policy (fishball-test-helpers `./dsh`,
-  dsh-connector-test-helpers `./config`, @dsh-instance/test-helpers `./constants`). Anything that
+  @dsh-instance/test-helpers `./constants`). Anything that
   needs an installed DSH takes it from the caller: a versions folder (`SdkBinder`), a frontend
   assets folder (`primitivesFor`), or an overridden lookup (`DshPatchHelper`).
 - **Only what both sides use.** A module moves here when the same code exists (or is needed) on both
@@ -33,7 +32,7 @@ SDK binding hook, temp folders, waits). This package is the one home both sides 
 | `./browser-sandbox`, `./fake-dom` | a node:vm page for classic client scripts over a small DOM: `createBrowserSandbox({lang, baseURI, hash, fetch, console, EventSource, media, dom})`; `createDom`, `createEvent`, `matchesSelector` | three copies (connector and instance had a stub-DOM subset) |
 | `./react-shim` | `createReactShim(observe, {renderGuard})`, `jsxRuntime`, `reactDomModules`, `primitivesModule`, `fakePrimitives` (Button a `<button type="button">`), `markedPrimitives` (Button a `<button data-primitive>`), `snapshotStore`, `SHIM`; the tree queries re-exported | three copies |
 | `./tree-queries` | `textOf`, `walk`, `findAll`, `byAttr`, `subtree`, `contains`, `buttons`, `press`, `edit` | three copies |
-| `./page-services` | `PageServices(shim, state)` (override `registerLocale`, `localeInfo`, `setLang` with super; `lookup`, `translate`, `changeLang`) and `pageServices(shim, lang)`: a scripted page's `slots` and `locale` services and `setLang` (the connector adds `layout`) | connector and instance copies, Fishball's scripted page |
+| `./page-services` | `PageServices(shim, state)` (override `registerLocale`, `localeInfo`, `setLang` with super; `lookup`, `translate`, `changeLang`) and `pageServices(shim, lang)`: a scripted page's `slots` and `locale` services and `setLang` | connector and instance copies, Fishball's scripted page |
 | `./primitives` | DSH's primitives module for a scripted page: `realFormLogic(assets)` (DSH's own `SettingsFormModel`/`settingsTextField` cut from the frontend bundle in `assets`), `primitivesFor(React, {assets, modal, extra})`, `STAND_IN`, `DESIGN` | two copies |
 | `./sdk-binder` | `SdkBinder({tag, versionsDir, roots})`: `url(file, version)`, `import(file, version)`, `versionOf(url)`, `addRoot(dir)`; a module graph whose DSH imports (`fromSdk`, override with super to add more) resolve from one installed version | three copies |
 | `./dsh-patch` | `DshPatchHelper({label, shipped})`: `load`, `compose` (hooks `bundlePatchFiles(name)`, `skippedPatch(message)`), `walk`, `findRows`, `insertedRows`, `rowFile`, `resolve`, `contextFor`, `profileContextOf`; a side binds it to its DSH by overriding `dshModule(name)` and `dshPackageDir(name)` | Fishball only; the connector side re-implemented `insertedRows` because it could not import it |

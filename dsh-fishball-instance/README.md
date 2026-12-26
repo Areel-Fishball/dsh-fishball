@@ -13,12 +13,12 @@ describes its public contract.
 
 | Folder | Package | Shipped | What it is |
 | --- | --- | --- | --- |
-| [packages/dsh-instance](<packages/dsh-instance/README.md>) | `dsh-instance` | yes (npm, `alpha`) | The plugin: launches Fishball in a private child DSH profile under `<DSH_HOME>/fishball/runtime`, places `fishball-core` (with `fishball-ui` and its bundled amenities) in it and withdraws an older `fishball-amenities`, provisions a hosted token from `dsh-agent-connector`, syncs model providers, its settings page, Fishball's plugins on DSH's Plugins page, and the `uninstall.js` cleanup command. |
+| [packages/dsh-instance](<packages/dsh-instance/README.md>) | `dsh-instance` | yes (npm, `alpha`) | The plugin: launches Fishball in a private child DSH profile under `<DSH_HOME>/fishball/runtime`, places `fishball-core` (with `fishball-ui` and its bundled amenities) in it and withdraws an older `fishball-amenities`, provisions a hosted token from `dsh-agent-connector`, syncs model providers, draws Fishball's sidebar entry and window, its settings page, Fishball's plugins on DSH's Plugins page, and the `uninstall.js` cleanup command. |
 | [packages/test-helpers](<packages/test-helpers/README.md>) | `@dsh-instance/test-helpers` | no (private) | Shared test tools: per-SDK module binding, case naming, scratch folders, waits, a scripted DSH page, a real host DSH, and the test runner. |
 
 ## Integration packages
 
-**Release only** — never run them during development; see [Testing](../TESTING.md). These tests use the in-tree connector and Fishball sources read-only,
+**Release only** — never run them during development; see [Testing](../TESTING.md). These tests use the installed connector and the in-tree Fishball sources read-only,
 with isolated DSH homes.
 
 | Folder | What it tests |
@@ -38,8 +38,8 @@ with isolated DSH homes.
   `npm run test:release -- --component=dsh-fishball-instance` from the monorepo root (or
   `npm run test:release` from `dsh-fishball-instance/`) runs its packages and integration packages at
   once, one worker process each, and prints one line per package; logs go to the repository root’s
-  `.runtime/test-release/<run>/`. It uses the in-tree components by default (`DSH_CONNECTOR_REPO` and
-  `FISHBALL_REPO` are explicit source overrides; use the connector component root and either the
+  `.runtime/test-release/<run>/`. It uses the installed `node_modules/dsh-agent-connector` and the in-tree Fishball by default (`DSH_CONNECTOR_REPO` and
+  `FISHBALL_REPO` are explicit source overrides; use a checkout of the connector's repository and either the
   monorepo root or a legacy Fishball root, respectively), the Fishball release folder for
   integration/release, and the installed DSH SDK 0.2.2-rc.3.
 
@@ -59,7 +59,7 @@ is installed; the runner links the workspace packages into `node_modules/`.
 For the one-click setup use [`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main)
 instead; do not install the bundle alongside `dsh-instance`. For a manual install, see the
 [installation options](<packages/dsh-instance/README.md#installation-options>). The hosted token
-comes from `dsh-agent-connector`; without it the child still starts, with no parent target.
+comes from `dsh-agent-connector` (1.5.0 or later); without it the child still starts, with no parent target.
 
 DSH runs no plugin code on removal, so remove the instance's private data first. Quit DSH (that also
 stops the child), then:
@@ -69,7 +69,7 @@ node <profile>/node_modules/dsh-instance/uninstall.js [--home <DSH_HOME>]
 ```
 
 It removes `<DSH_HOME>/fishball/runtime` and nothing else (the connector's data, and `hosted.json`
-beside the runtime folder, stay). Exit 0 when removed or absent, 1 when refused, 2 for a bad argument
+beside the runtime folder, stay, so a reinstalled Fishball is the same agent with the same sessions). Exit 0 when removed or absent, 1 when refused, 2 for a bad argument
 list. It refuses, deleting nothing, with:
 
 | Code | Meaning |
@@ -97,5 +97,5 @@ For the opt-in `remoteEmbedUrl` override, see
 ## Related projects
 
 - [`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main): the all-in-one embedded bundle and user-facing setup guide.
-- [Connector](../dsh-connector/README.md): the generic DSH MCP connector.
+- [`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector): the connector, in its own repository.
 - [Fishball](../dsh-fishball/docs/README.md): Fishball packages and amenities.

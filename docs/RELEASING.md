@@ -5,16 +5,18 @@ npm **trusted publishing**: npm trusts that one workflow through GitHub's OIDC i
 login or token is used on your machine or stored in GitHub. Each publish also gets a signed
 provenance statement linking it to this public repository and its commit.
 
-Packages, in publish order: `dsh-connector-shared`, `fishball-shared`, `dsh-connector-adapter`,
-`dsh-agent-connector`, `fishball-heartbeat`, `fishball-taskboard`, `fishball-core`, `dsh-instance`,
-`dsh-fishball-bundle`. `fishball-consultant` and `dsh-connector-watchdog` were removed (the owner,
-2026-12-22, PS1-ADVISOR) and are no longer released; their published versions stay on npm.
+Packages, in publish order: `fishball-shared`, `fishball-heartbeat`, `fishball-taskboard`,
+`fishball-core`, `dsh-instance`, `dsh-fishball-bundle`. `fishball-core` depends on and bundles the
+heartbeat and task board, so installing it brings both
+([packaging-bundle](design/packaging-bundle/README.md)).
 
-`dsh-agent-connector` depends on and bundles the adapter, and `fishball-core` the
-heartbeat and task board, so installing either brings its side's plugins
-([packaging-bundle](design/packaging-bundle/README.md)). The former umbrellas
-`dsh-connector-amenities` and `fishball-amenities` are no longer released; their published versions
-stay on npm and are deprecated at the first release without them (step 6 below; the owner, 2026-12-06).
+`dsh-agent-connector`, which the bundle also depends on, is released from
+[its own repository](https://github.com/Arrosam/dsh-agent-connector) and must be on npm first ([below](#the-connector-comes-first)).
+
+No longer released, their published versions stay on npm: `fishball-consultant` and
+`dsh-connector-watchdog` (the owner, 2026-12-22, PS1-ADVISOR), `dsh-connector-adapter` and
+`dsh-connector-shared` (2026-12-26), and the umbrella `fishball-amenities` (deprecated in step 6 below;
+the owner, 2026-12-06).
 
 ## One-time setup
 
@@ -30,7 +32,7 @@ On GitHub: **Arrosam/dsh-fishball → Settings → Environments → New environm
 
 ### 2. A trusted publisher on every package
 
-A package must already exist on npm before it can get a trusted publisher. All 9 already
+A package must already exist on npm before it can get a trusted publisher. All 6 already
 do.
 
 A new trusted publisher must complete a successful publish **within 2 days**, or it expires and must
@@ -54,9 +56,8 @@ Instead of one form per package you can use the npm CLI (npm 11.15.0 or newer, a
 5 minutes and the rest go through:
 
 ```bash
-for p in dsh-connector-shared fishball-shared dsh-connector-adapter \
-  dsh-agent-connector fishball-heartbeat fishball-taskboard fishball-core \
-  dsh-instance dsh-fishball-bundle; do
+for p in fishball-shared fishball-heartbeat fishball-taskboard \
+  fishball-core dsh-instance dsh-fishball-bundle; do
   npm trust github "$p" --repo Arrosam/dsh-fishball --file publish.yml --env npm-publish --allow-publish --yes
   sleep 2
 done
@@ -69,6 +70,22 @@ For each package: **Settings → Publishing access → "Require two-factor authe
 tokens" → Update Package Settings**. Trusted publishing keeps working; tokens (and with them any
 leaked token) can no longer publish. Publishing from your terminal then needs your login and 2FA.
 
+## The connector comes first
+
+The bundle depends on `dsh-agent-connector` `^1.5.0`, and the publish job stops when npm has no version in that
+range. Until 1.5.0 is on npm, `package-lock.json` takes it from `file:vendor/dsh-agent-connector-1.5.0.tgz`. Git
+ignores `vendor/*.tgz`, so make the file once in each checkout:
+
+1. In the connector's repository, run `npm run pack`.
+2. Copy `.runtime/release/1.5.0/dsh-agent-connector-1.5.0.tgz` from there into `vendor/` here.
+3. Install with `npm ci --ignore-scripts --legacy-peer-deps`.
+
+After the connector is published, make the lock point at npm and commit it:
+
+```bash
+npm install dsh-agent-connector@^1.5.0 --package-lock-only --legacy-peer-deps
+```
+
 ## A release
 
 1. **Raise the version before every release.** The owner decides the number and the date. A version that is already out must
@@ -78,13 +95,11 @@ leaked token) can no longer publish. Publishing from your terminal then needs yo
    package of that number from npm, not the new build. (npm also refuses new content under a published version.)
 
    Raise all of these together, to the same version, and commit them onto the commit you release:
-   - `version` in the 9 published manifests: `package.json` (`dsh-fishball-bundle`),
+   - `version` in the 6 published manifests: `package.json` (`dsh-fishball-bundle`),
      `dsh-fishball-instance/packages/dsh-instance`, `dsh-fishball/packages/core`, `dsh-fishball/packages/shared`,
-     `amenities/heartbeat`, `amenities/taskboard`, and `dsh-connector`, `dsh-connector-adapter` and
-     `dsh-connector-shared` in `dsh-connector/packages/`;
+     `amenities/heartbeat` and `amenities/taskboard`;
    - `version` in the private manifests that carry the release version: `test-support`,
-     `dsh-connector/integration/package-icons`, `dsh-connector/packages/dsh-connector-test-helpers`,
-     `dsh-connector/packages/dsh-connector/ui`, `dsh-fishball/packages/core/ui` and its `fishball-page`
+     `dsh-fishball-instance/packages/dsh-instance/ui`, `dsh-fishball/packages/core/ui` and its `fishball-page`
      and `fishball-recommend-plugins`, and `integration-core-ui`, `integration-page-stream`,
      `integration-page-ui`, `integration-release` and `test-helpers` in `dsh-fishball/packages/`;
    - every exact pin of one of these packages in any manifest's dependency fields, also in
@@ -105,31 +120,27 @@ leaked token) can no longer publish. Publishing from your terminal then needs yo
    git push origin v<version>
    ```
 
-3. **Actions → Publish to npm**: the `pack` job packs the 9 tarballs with the repository's packers
+3. **Actions → Publish to npm**: the `pack` job packs the 6 tarballs with the repository's packers
    (each `--check`ed) and refuses to continue unless every tarball's version equals the tag (without
    the `v`) and names this repository.
 4. The `publish` job waits for you: **Review deployments → npm-publish → Approve and deploy**.
 5. It publishes in the order above under a dist-tag taken from the version: `X.Y.Z` → `latest`,
    `X.Y.Z-alpha.N` → `alpha`, any other prerelease (`beta`, `rc`, …) → `next`. A package waits,
    reading the registry directly, until the release packages it depends on are live.
-6. **First release without the umbrellas only** (the owner, 2026-12-06): once `dsh-agent-connector` and
-   `fishball-core` of this version are live, deprecate both umbrellas from your terminal (the workflow
+6. **First release without the umbrella only** (the owner, 2026-12-06): once `fishball-core` of this
+   version is live, deprecate `fishball-amenities` from your terminal (the workflow
    does not; a deprecation needs your npm login and 2FA, and keeps every published version installable).
    Give the range every published version, so whichever one a user holds shows the message:
 
    ```bash
-   npm deprecate dsh-connector-amenities@"*" "Included in dsh-agent-connector since <version>. Before upgrading: dsh plugin --profile <profile> remove dsh-connector-amenities, then dsh plugin --profile <profile> add dsh-agent-connector@<version>."
    npm deprecate fishball-amenities@"*" "Included in fishball-core since <version>. Before upgrading: dsh plugin --profile <profile> remove fishball-amenities, then dsh plugin --profile <profile> add fishball-core@<version>."
-   npm view dsh-connector-amenities deprecated   # check
+   npm view fishball-amenities deprecated   # check
    ```
 
    Replace `<version>` with the release version. Upgrade steps for users, as the README's upgrade note
    gives them:
    - **Embedded** (`dsh-fishball-bundle`): nothing to do. The parent never had an umbrella, and
      `dsh-instance` removes `fishball-amenities` from the Fishball child at its next start.
-   - **Standalone managed DSH**: quit DSH, run `dsh plugin --profile <profile> remove dsh-connector-amenities`,
-     then upgrade `dsh-agent-connector`. The adapter keeps its saved settings (same row id). A separately
-     added `dsh-connector-watchdog` (removed, PS1-ADVISOR) still loads but does nothing; remove it the same way.
    - **Standalone Fishball DSH**: quit DSH, run `dsh plugin --profile <profile> remove fishball-amenities`,
      then upgrade `fishball-core`. Heartbeat and task board keep their saved settings.
    - Skipping the removal leaves two bundles inserting the same rows, and DSH does not start; removing the

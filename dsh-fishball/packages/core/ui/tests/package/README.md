@@ -30,7 +30,7 @@ rows live in core's `cordis.patch.yml`); UI-POLISH-F SPEC §1; PLAN-MULTI §6.4.
 | --- | --- | --- |
 | UI-UC-06 main 1 / main 2 / main 3 | UC | Its own manifest named fishball-ui; `dsh.client.platform` web, no `dsh.bundle`; no runtime or bundled dependency |
 | UI-EP-02 exports | EP | The export map is exactly `.`, `./client`, `./core-missing`, `./package.json`, each shipped |
-| UI-EP-02 manifest (2) | EP | No DSH-side package (dsh-agent-connector, dsh-connector-ui, dsh-instance, dsh-connector-adapter, dsh-connector-shared) or fishball-core in any field; others are fishball-shared or `@deepseek-ai/*` |
+| UI-EP-02 manifest (2) | EP | No DSH-side package (dsh-agent-connector, dsh-instance, or the connector's former parts) or fishball-core in any field; others are fishball-shared or `@deepseek-ai/*` |
 | UI-EP-02 imports (2) | EP | No shipped file imports those or leaves the package; it imports fishball-shared |
 | UI-UC-06 rows (2) | UC | `fishball-page/` and `fishball-recommend-plugins/` are their own packages with `./client` and `dsh.client` |
 | UI-BVA-01 no UI patch | BVA | No `cordis.patch.yml` in fishball-ui |

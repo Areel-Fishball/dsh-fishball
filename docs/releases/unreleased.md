@@ -27,3 +27,16 @@ released, and update the links to this file.
   dialled as `http://127.0.0.1`. Its token still works, with nothing to paste; one that was connected in the browser needs **Connect** once
   more. If a DSH on a shared computer was off for long with an earlier
   version, delete its token and create a new one.
+- **The connector is a separate plugin now.** `dsh-agent-connector` has [its own repository](https://github.com/Arrosam/dsh-agent-connector) and versions of its own.
+  It does one thing: it lets other agents and your phone manage the sessions of a DSH. `dsh-fishball-bundle` still brings it, and needs
+  version 1.5.0 or later.
+- **The connector's settings are called "Agent connector"**, no longer "Fishball connector". Its **Sidebar** settings (display name, own
+  address, order, show) are gone, and so are the sidebar pages of other agents. Fishball's own sidebar entry and window stay; the instance
+  draws them.
+- **One DSH can no longer sign in to another DSH's connector.** `dsh-connector-adapter` and its tool `dsh_connector_sign_in` are gone. Published
+  versions stay on npm but are not maintained. Fishball still connects to other DSHs. Other plugins can no longer add tools to the
+  connector.
+- **Fishball and a separately installed connector work together.** With both in one DSH, no new token could be made and Fishball
+  sometimes stayed disconnected. If you installed `dsh-agent-connector` yourself, update it to 1.5.0 as well.
+- **Reinstalling Fishball keeps its agent and its sessions.** A Fishball token that you switched off in the connector stays off after a
+  reinstall and after **Reconnect**, until you switch it on again.

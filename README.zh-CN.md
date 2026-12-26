@@ -31,11 +31,11 @@
 
 **Fishball** 在 **DeepSeek Harness (DSH)** 中运行一个专属的个人助手会话：它可以统筹协调你的其他 DSH 会话、汇总进度、转发或处理权限请求 / 提问 / 计划审批，并代你派发任务，而不会直接修改你的本地文件。
 
-`dsh-fishball-bundle` 是面向普通用户的**一体化嵌入发行版**：一条安装命令即可装齐隔离运行的 Fishball 子实例、MCP/OAuth 连接器、内置前端窗口以及跨 DSH 适配器等附加组件。
+`dsh-fishball-bundle` 是面向普通用户的**一体化嵌入发行版**：一条安装命令即可装齐隔离运行的 Fishball 子实例、MCP/OAuth 连接器以及内置前端窗口。
 
 > **一条命令开箱即用** — 无需手动维护第二套 DSH profile。`dsh-instance` 会自动拉起并看护隔离的 Fishball 子实例、同步 API-key 模型供应商并完成托管 Token 配置。
 >
-> **跨 DSH 互联** — `dsh-connector-adapter` 可让本 DSH 登录到其他 DSH 的 Connector。Watchdog（`dsh-connector-watchdog`）已移除（所有者决定，PS1-ADVISOR）：改由会话层级负责监督——任务自己的会话监督其 worker，Project 通过任务的报告与运行事件监督任务，从不读取其对话记录。
+> **会话层级监督** — Watchdog（`dsh-connector-watchdog`）已移除（所有者决定，PS1-ADVISOR）：改由会话层级负责监督，任务自己的会话监督其 worker，Project 通过任务的报告与运行事件监督任务，从不读取其对话记录。
 >
 > **开放 MCP + OAuth 2.1** — 内置的 `dsh-agent-connector` 同样允许 Claude Code、自建脚本或任意外部 MCP 客户端安全地管理已移交的 DSH 会话。
 
@@ -46,10 +46,8 @@
 ```
 主 DSH（你的工作区与常规会话）
   │
-  ├── dsh-agent-connector        MCP (/api/agent/mcp) + OAuth 2.1 (/api/agent/oauth)
-  │     ├── dsh-connector-ui     侧边栏小鱼入口、内置窗口、移交 / 收回（Hand over / Take back）
-  │     └── dsh-connector-adapter   登录其他 DSH 的 Connector（OAuth PKCE + CIMD）
-  └── dsh-instance               拉起并桥接隔离的 Fishball 子实例
+  ├── dsh-agent-connector        MCP (/api/agent/mcp) + OAuth 2.1 (/api/agent/oauth)、移交 / 收回（Hand over / Take back）
+  └── dsh-instance               拉起并桥接隔离的 Fishball 子实例；侧边栏小鱼入口与内置窗口
         │
         └── Fishball 子实例（~/.dsh/fishball/runtime）
               └── fishball-core        助手运行时、人设与私有技能
@@ -57,13 +55,12 @@
                     └── fishball-taskboard    任务板（Taskboard）
 ```
 
-由 [`cordis.patch.yml`](cordis.patch.yml) 将四个核心包装配在一起：
+由 [`cordis.patch.yml`](cordis.patch.yml) 将以下两个包装配在一起：
 
 | 包含包 | 职责 |
 | --- | --- |
-| `dsh-instance` | 启动并管理隔离的 Fishball 子实例（`fishball-core`，连同它自带的心跳、任务板与顾问），自动同步 API-key 模型列表并配置托管 Token。 |
-| `dsh-agent-connector` | 通过 MCP（`/api/agent/mcp`）和 OAuth 2.1（`/api/agent/oauth`）暴露本 DSH 的会话能力，并提供内置 Fishball 窗口与会话**移交 / 收回**控件。 |
-| `dsh-connector-adapter` | 让本 DSH 可以作为客户端登录到其他 DSH 的 Connector。随 `dsh-agent-connector` 一同安装。 |
+| `dsh-instance` | 启动并管理隔离的 Fishball 子实例（`fishball-core`，连同它自带的心跳与任务板），自动同步 API-key 模型列表、配置托管 Token，并绘制侧边栏的 Fishball 入口与窗口。 |
+| `dsh-agent-connector` | 通过 MCP（`/api/agent/mcp`）和 OAuth 2.1（`/api/agent/oauth`）暴露本 DSH 的会话能力，并提供会话**移交 / 收回**控件。它有[自己的仓库](https://github.com/Arrosam/dsh-agent-connector)，单独发布；本 bundle 需要 1.5.0 或更高版本。 |
 
 > **请勿重复安装：** 使用 `dsh-fishball-bundle` 时，**不要**再单独安装 `dsh-agent-connector`、`dsh-connector-amenities` 或 `dsh-instance`，否则会产生重复的插件条目。
 
@@ -100,8 +97,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
    - **推荐插件**：按需一键向 Fishball 子实例安装推荐扩展。
 4. 之后可随时打开 **插件 → Fishball** 在同一页面管理全部配置：
    - **Fishball 实例** 标签页：查看子实例运行状态、打开 Fishball、重新连接（Reconnect）、检查/同步模型列表以及启停开关。
-   - **连接器与 Token** 标签页：创建/管理 MCP Token（`dsht_...`）、配置授权页面端口（默认 `47615`）、DSH 显示名称以及安全限制参数。
-   - **组件（Components）** 列表：点开 `dsh-connector-adapter` 即可配置跨 DSH 连接。
+   - **连接器与 Token** 标签页：创建/管理 MCP Token（`dsht_...`）、配对手机、配置授权页面端口（默认 `47615`）、本 DSH 的名称以及安全限制参数。同一页面也在 **设置 → Agent 连接器** 中。
 
 ### 3. 卸载
 
@@ -129,12 +125,12 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 先退出被管理的 DSH，然后执行：
 
 ```bash
-dsh plugin --profile web add dsh-agent-connector@1.4.0
+dsh plugin --profile web add dsh-agent-connector@1.5.0
 ```
 
-Connector 会一并安装并加载 `dsh-connector-adapter`，其设置位于 Connector 的插件页面。升级会移除旧的 Watchdog 行；此前单独安装的 `dsh-connector-watchdog` 会继续加载，直到你移除它（`dsh plugin --profile web remove dsh-connector-watchdog`）。
+Connector 是独立的插件，有[自己的仓库](https://github.com/Arrosam/dsh-agent-connector)。它只负责让其他 Agent 管理这台 DSH，不再附带 `dsh-connector-adapter`（该插件用于让一台 DSH 登录另一台 DSH 的 Connector）。此前单独安装的 `dsh-connector-adapter` 或 `dsh-connector-watchdog` 会继续加载，直到你移除它（`dsh plugin --profile web remove <名称>`）；两者都不再维护。
 
-启动被管理的 DSH，打开 **插件 → Fishball 连接器（Fishball connector）**，输入标签并点击 **新建 token**，立即复制保存 `dsht_...` 密钥（仅显示一次）。
+启动被管理的 DSH，打开 **设置 → Agent 连接器（Agent connector）**，在 **访问 token** 下点击 **新建 token**，输入名称并点击 **创建**，立即复制保存 `dsht_...` 密钥（仅显示一次）。
 
 ### 第二步：在 Fishball DSH 上安装 Fishball
 
@@ -148,7 +144,7 @@ dsh plugin --profile fishball add fishball-core@1.4.0
 
 > **顾问已移除：** `fishball-consultant` 不再属于 Fishball（所有者，2026-12-22）：工程决策归负责该工作的任务（Task），业务决策通过 Fishball 卡片交给你。如果你单独安装过 `fishball-consultant`，请将其移除（`dsh plugin --profile <profile> remove fishball-consultant`）；它残留的已保存设置会被忽略。
 
-> **升级提示：** 如果之前安装过 `dsh-connector-amenities` 或 `fishball-amenities`，请在升级**之前**先移除它们（`dsh plugin --profile <profile> remove dsh-connector-amenities` / `fishball-amenities`）。Connector 与 `fishball-core` 现在会插入相同的插件条目，两者并存时 DSH 将无法启动。已保存的设置会保留。
+> **升级提示：** 如果之前安装过 `dsh-connector-amenities` 或 `fishball-amenities`，请在升级**之前**先移除它们（`dsh plugin --profile <profile> remove dsh-connector-amenities` / `fishball-amenities`）。`fishball-core` 会插入与 `fishball-amenities` 相同的插件条目，两者并存时 DSH 将无法启动；已保存的设置会保留。`dsh-connector-amenities` 中的插件没有后继版本。
 
 
 ### 第三步：将 Fishball 连接到被管理的 DSH
@@ -166,7 +162,7 @@ dsh plugin --profile fishball add fishball-core@1.4.0
 
 ## 通过 MCP 接入外部 Agent
 
-任何兼容 MCP 的 Agent 或编排器（Claude Code、自建脚本或另一台 DSH）都可以管理运行了 `dsh-agent-connector` 的 DSH 会话。请先在 **插件 → Fishball → 连接器与 Token**（嵌入版）或 **插件 → Fishball 连接器**（独立版）中创建专属 `dsht_...` Token。
+任何兼容 MCP 的 Agent 或编排器（Claude Code、自建脚本或另一台 DSH 上的 Fishball）都可以管理运行了 `dsh-agent-connector` 的 DSH 会话。请先在 **插件 → Fishball → 连接器与 Token**（嵌入版）或 **设置 → Agent 连接器**（独立版）中创建专属 `dsht_...` Token。
 
 ### 端点列表
 
@@ -190,7 +186,7 @@ dsh plugin --profile fishball add fishball-core@1.4.0
 
 ### 方式 B：浏览器 / 公开 OAuth 客户端（PKCE `S256` + CIMD）
 
-适用于没有 `client_secret` 的交互式 MCP 客户端（包括另一个 DSH 中的 `dsh-connector-adapter`）：
+适用于没有 `client_secret` 的交互式 MCP 客户端：
 
 1. 在公网 `https://` 上托管一份 **Client ID Metadata Document (CIMD)**（禁止重定向、不超过 5 KiB、不可指向私网或回环地址）：
 
@@ -205,13 +201,12 @@ dsh plugin --profile fishball add fishball-core@1.4.0
 
    其中 `client_id` 必须与文档 URL 一致（`http://127.0.0.1:<端口>/callback` 允许任意回环端口）。
 2. 使用 `client_id` = CIMD URL 走标准 OAuth 2.1 Authorization Code + PKCE（`S256`）流程，并在授权页输入 `dsht_...` Token 批准。Refresh Token 在每次使用时轮换。
-3. 若在另一台 DSH 中通过 `dsh-connector-adapter` 连接，配置好 `clientMetadataUrl` 与 `servers`（`{ serverName, url }`）后，让 Agent 调用 `dsh_connector_sign_in` 即可发起登录。
 
 ### 会话与事件工作流
 
 - **权限隔离**：Agent 只能看到并操作自己发起的会话（`session_start`），或用户主动**移交（Hand over）**给它的会话（可在 DSH 会话顶部或菜单中操作）。
 - **事件邮箱**：订阅 `dsh-agent://events` 获取变更通知，使用 `inbox_poll` 拉取事件并使用 `inbox_ack` 确认消费。
-- **审批与控制**：支持 `session_message`、`session_read`、`session_stop`、`session_redirect`、`session_release`、`permission_decide`、`question_answer` 与 `plan_review_decide`；订阅 `dsh-agent://identity` 可实时获取 DSH 名称更新。
+- **审批与控制**：支持 `session_message`、`session_read`、`session_stop`、`session_redirect`、`session_release`、`approval_answer`、`question_answer` 与 `prompt_answer`；订阅 `dsh-agent://identity` 可实时获取 DSH 名称更新。
 - **远程暴露**：需将 DSH Web 端口与授权端口（`47615`）一并通过反向代理或内网穿透暴露为 `https://`，并在启动 DSH 时传入 `--trusted-host`。
 
 ---
@@ -223,9 +218,10 @@ dsh plugin --profile fishball add fishball-core@1.4.0
 | 目录 | 内容 |
 | --- | --- |
 | [`dsh-fishball/`](https://github.com/Arrosam/dsh-fishball/tree/main/dsh-fishball) | Fishball 核心、界面与共享库 |
-| [`dsh-connector/`](https://github.com/Arrosam/dsh-fishball/tree/main/dsh-connector) | DSH 侧连接器、适配器与共享包 |
 | [`dsh-fishball-instance/`](https://github.com/Arrosam/dsh-fishball/tree/main/dsh-fishball-instance) | 嵌入式 Fishball 子运行时 |
 | [`amenities/`](https://github.com/Arrosam/dsh-fishball/tree/main/amenities) | 主 profile 和子 profile 的附加组件 |
+
+连接器 `dsh-agent-connector` 位于[自己的仓库](https://github.com/Arrosam/dsh-agent-connector)，从 npm 安装。
 
 开发和打包方式见[工作区和发布指南](https://github.com/Arrosam/dsh-fishball/blob/main/docs/layout.md)。
 

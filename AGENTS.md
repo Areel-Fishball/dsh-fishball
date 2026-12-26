@@ -7,8 +7,8 @@
 - Never rewrite, reset or delete existing branch history or tags. The old preview is kept at tag `archive/df-preview-2026-10-23`.
 
 ## Workspace and boundaries
-- The root is both the npm workspace and the `dsh-fishball-bundle` package. Component packages are released separately. See the [root README](README.md) for the component map.
-- Fishball talks to the connector over its public MCP surface. Sharing a checkout adds no cross-side imports.
+- The root is both the npm workspace and the `dsh-fishball-bundle` package. Component packages are released separately. The connector (`dsh-agent-connector`) is not here: it has [its own repository](https://github.com/Arrosam/dsh-agent-connector) and comes from npm. See the [root README](README.md) for the component map.
+- Fishball talks to the connector over its public MCP surface and imports none of its code.
 - Use the [local test environments skill](.agents/skills/local-test-envs/SKILL.md) to open or refresh an isolated dev or staging Fishball instance. Never operate the real DSH for lab work.
 - Agents must use the `browser-skill` for browser/UI testing and evidence. Do not launch a separate browser profile through CDP, MCP, Playwright or `fb-env open`. Follow the local test environments skill for profile binding and sign-in.
 - While working in fishball-taskboard or fishball-core, run only the test areas the change touches: `npm run test:changed` runs them, and `npm run --silent test:changed -- --list` prints them with the command to run. Run each affected package in full once, before a merge: `npm test -w <npm-name>` (root package: `npm test -- dsh-fishball-bundle`). Packages without areas always run whole. Never run the whole repository for development or verification. Integration packages and `test:release` are release-only. Use isolated test homes, never a real DSH profile. See [Testing](TESTING.md).
