@@ -81,14 +81,16 @@ window.__ModuleLoader__.load({
       const form = ctx.configForms.get(GUIDE.settings.form)
       const finish = () => { void Promise.resolve(form.mutate([{ kind: 'set', op: 'set', path: [GUIDE.settings.done], value: true }])).catch((error) => ctx.logger?.warn?.(GUIDE.name, error)) }
       const asks = kit.topicStream({ topic: kit.topic.asks, valid: (frame) => frame !== null && typeof frame === 'object' })
-      /** The composer's actions of each session on the page: the first message goes through DSH's own input. */
+      /** The composer of each session on the page, `{actions, holds}`: the first message goes through DSH's own input, unless that holds something unsent. */
       const inputs = new Map()
 
       const models = kit.createModels(ctx)
 
-      /** In every composer's dock: keeps the composer's actions, and in the main session says that no model is chosen yet, for who skipped the guide. */
-      const Input = ({ sessionId, inputActions }) => {
-        React.useEffect(() => { inputs.set(sessionId, inputActions); return () => { if (inputs.get(sessionId) === inputActions) inputs.delete(sessionId) } }, [sessionId, inputActions])
+      const unsent = ({ draft, attachmentIds }) => draft.trim() !== '' || attachmentIds.length > 0
+      /** In every composer's dock: keeps the composer's actions and whether it holds something, and in the main session says that no model is chosen yet, for who skipped the guide. */
+      const Input = ({ sessionId, inputActions, useInput }) => {
+        const holds = useInput(unsent)
+        React.useLayoutEffect(() => { const input = { actions: inputActions, holds }; inputs.set(sessionId, input); return () => { if (inputs.get(sessionId) === input) inputs.delete(sessionId) } }, [sessionId, inputActions, holds])
         const main = React.useSyncExternalStore(asks.subscribe, () => asks.get().frame?.managerSessionId)
         const { ready, chosen } = kit.useCell(models)
         const t = WORDS[kit.useLang(ctx)].prompt
@@ -135,7 +137,7 @@ window.__ModuleLoader__.load({
         const [{ step, join, back }, setPage] = React.useState({ step: STEP.model, join: false, back: false })
         const [missing, setMissing] = React.useState(false)
         const [text, setText] = React.useState('')
-        const [trouble, setTrouble] = React.useState(false)
+        const [trouble, setTrouble] = React.useState('')
         const sending = React.useRef(false)
         const dots = React.useRef(null)
         const stay = React.useRef(undefined)
@@ -214,9 +216,11 @@ window.__ModuleLoader__.load({
           sending.current = true
           const input = await openMain()
           sending.current = false
-          if (input === undefined) return setTrouble(true)
-          input.setDraft(words)
-          leave(() => input.submit())
+          if (input === undefined) return setTrouble('notReady')
+          // What the owner left there stays as it is: writing would replace it, and sending would take its files along.
+          if (input.holds) return setTrouble('unsent')
+          input.actions.setDraft(words)
+          leave(() => input.actions.submit())
         }
 
         const Page = join ? kit.JoinPage : [kit.ModelPage, kit.AgentsPage, kit.PluginsPage, kit.SayPage][step]
@@ -235,7 +239,7 @@ window.__ModuleLoader__.load({
               h('span', { ref: dots, role: 'img', 'aria-label': t.stepOf(step + 1, STEP.count, t.steps[step]), style: { display: 'flex', gap: '6px' } }, t.steps.map((name, index) => h('i', { key: name, className: C.dot, 'data-on': index <= step ? '' : undefined }))),
               h(Button, { tone: C.quiet, 'data-fishball-guide-skip': '', onClick: () => leave() }, t.skipAll)),
             h('div', { className: C.body, key: join ? 'join' : step },
-              h('div', { className: C.page, 'data-back': back ? '' : undefined }, h(Page, { guide, lang, renderFactorySlot, missing, openJoin, text, setText, send: () => void send(), trouble }))),
+              h('div', { className: C.page, 'data-back': back ? '' : undefined }, h(Page, { guide, lang, renderFactorySlot, missing, openJoin, text, setText, send: () => void send(), trouble, leave }))),
             h('div', { className: C.foot }, foot)))
       }
 

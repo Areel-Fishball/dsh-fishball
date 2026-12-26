@@ -117,7 +117,7 @@ window.__ModuleLoader__.load({
             h(Button, { type: 'submit' }, t.install)))
       }
 
-      function SayPage({ guide, lang, text, setText, send, trouble }) {
+      function SayPage({ guide, lang, text, setText, send, trouble, leave }) {
         const t = WORDS[lang].say
         const box = React.useRef(null)
         const { chosen, ready } = useCell(guide.models)
@@ -125,7 +125,8 @@ window.__ModuleLoader__.load({
         return h(React.Fragment, null, h(Head, t),
           h('textarea', { ref: box, className: C.say, value: text, placeholder: t.placeholder, 'aria-label': t.title, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
           h('div', { className: C.tips }, t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip))),
-          ready && !chosen ? h('p', { className: C.bad, role: 'alert' }, t.noModel) : trouble ? h('p', { className: C.bad, role: 'alert' }, t.notReady) : null)
+          ready && !chosen ? h('p', { className: C.bad, role: 'alert' }, t.noModel) : trouble ? h('p', { className: C.bad, role: 'alert' }, t[trouble]) : null,
+          trouble === 'unsent' ? h('div', { className: C.tips }, h(Button, { 'data-fishball-guide-unsent': '', onClick: () => leave() }, t.show)) : null)
       }
       return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, PluginsPage, SayPage, pieceColor: (index) => PIECES[index % PIECES.length] })
     }

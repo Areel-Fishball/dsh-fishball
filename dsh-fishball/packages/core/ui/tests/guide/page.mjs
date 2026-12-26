@@ -10,10 +10,11 @@
  * `open(props)` renders the step with the props DSH gives it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
 import path from 'node:path'
+import { snapshotStore } from 'fishball-test-helpers/react-shim'
 import { until } from 'fishball-test-helpers/wait'
 import { PAGE_STREAM } from '../support/page-stream.mjs'
 import { uiPage } from '../support/ui-page.mjs'
-import { DOCK, FRAME, GROUPS, HOOK, MODEL, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
+import { DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
 
 const POLL_MS = 20
 export const MAIN = 'fbtest-main-session'
@@ -79,11 +80,22 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
     close: () => ui.unmount(STEP.slot),
     drawn: () => one(HOOK.phase) !== undefined,
     saves: (value) => listed(ui.world, value),
-    /** The composer of session `id`, in whose dock the guide has its own entry; `typed` and `submitted` are what it was given. */
-    async composer(id) {
-      const composer = { typed: [], submitted: 0 }
-      const inputActions = { setDraft: (text) => composer.typed.push(text), submit: () => { composer.submitted += 1 } }
-      await ui.mount(DOCK + id, DOCK, { sessionId: id, inputActions }, (entries) => entries.find(({ options }) => options.id.includes(STEP.id)))
+    /**
+     * The composer of session `id`, in whose dock the guide has its own entry; it holds `holds` ({draft, attachmentIds}), without it nothing.
+     * `typed`, `submitted` and `edits` (the other actions' names) are what it was given; as in DSH, setDraft replaces the text and submit
+     * empties it. `state()` is what it holds now, `holds(change)` changes that as the owner would.
+     */
+    async composer(id, holds = {}) {
+      const input = snapshotStore({ ...EMPTY_INPUT, ...holds })
+      const change = (next) => input.set({ ...input.getSnapshot(), ...next, draftRev: input.getSnapshot().draftRev + 1 })
+      const composer = { typed: [], submitted: 0, edits: [], state: () => input.getSnapshot(), async holds(next) { change(next); await ui.settle() } }
+      const inputActions = {
+        setDraft: (text) => { composer.typed.push(text); change({ draft: text }) },
+        submit: () => { composer.submitted += 1; change({ draft: '', attachmentIds: [] }) },
+        ...Object.fromEntries(INPUT_EDITS.map((name) => [name, () => { composer.edits.push(name) }])),
+      }
+      const useInput = (select) => ui.world.shim.React.useSyncExternalStore(input.subscribe, () => select(input.getSnapshot()))
+      await ui.mount(DOCK + id, DOCK, { sessionId: id, inputActions, useInput }, (entries) => entries.find(({ options }) => options.id.includes(STEP.id)))
       return composer
     },
     main: () => ui.deliver(PAGE_STREAM.topic.asks, { managerSessionId: MAIN }),

@@ -6,7 +6,7 @@ const route = (path) => path.slice(1)
 /** DSH's onboarding slot and the orders the guide stands between: DSH's welcome notice and its provider step. */
 export const STEP = Object.freeze({ slot: 'settings.onboarding', id: 'fishball-guide', after: -100, before: 0 })
 export const SETTING = Object.freeze({ form: 'fishball-core', done: 'guideDone' })
-export const HOOK = Object.freeze({ phase: 'data-fishball-guide-phase', skip: 'data-fishball-guide-skip', next: 'data-fishball-guide-next', say: 'data-fishball-guide-say', prompt: 'data-fishball-guide-prompt', model: 'data-fishball-guide-model', join: 'data-fishball-guide-join', field: 'data-fishball-guide-field', says: 'data-fishball-guide-says',
+export const HOOK = Object.freeze({ phase: 'data-fishball-guide-phase', skip: 'data-fishball-guide-skip', next: 'data-fishball-guide-next', say: 'data-fishball-guide-say', prompt: 'data-fishball-guide-prompt', model: 'data-fishball-guide-model', join: 'data-fishball-guide-join', field: 'data-fishball-guide-field', says: 'data-fishball-guide-says', unsent: 'data-fishball-guide-unsent',
   target: 'data-fishball-guide-target', state: 'data-fishball-guide-state' })
 /** The guide's state on `<html>`, for the desktop app. */
 export const STATE = Object.freeze({ mark: 'data-fishball-guide', cover: 'cover', open: 'open' })
@@ -17,6 +17,14 @@ export const WINDOW = Object.freeze({ width: 1200, height: 800 })
 export const FRAME = Object.freeze({ everyMs: 16, leastMs: 3500, mostMs: 6000, gapMs: 5000, rates: Object.freeze([8, 33]) })
 /** The composer's dock, where the guide learns the composer's actions of each session. */
 export const DOCK = 'conversation.input.dock'
+/** What a composer holds, as much of DSH's InputState as the guide may read (dsh-client-ui-conversation contract/input.d.ts, 0.3.0-rc.5). */
+export const EMPTY_INPUT = Object.freeze({ draft: '', attachmentIds: Object.freeze([]), draftRev: 0, phase: 'plain', occurrences: Object.freeze([]), queue: Object.freeze([]) })
+/** DSH's composer actions that change what it holds or send it (InputActions, without setDraft and submit). */
+export const INPUT_EDITS = Object.freeze(['insertQuote', 'insertText', 'addAttachments', 'removeAttachment', 'pruneAttachments'])
+/** An unsent message of the owner, and drafts of only blank characters. */
+export const UNSENT = Object.freeze({ draft: 'FBTEST half a thought', files: Object.freeze(['fbtest-file-1', 'fbtest-file-2']), blank: ' \n\t\u3000 ' })
+/** What the alert must say in each language: the main session, and that something is not sent. */
+export const UNSENT_SAYS = Object.freeze({ en: Object.freeze([/main session/i, /unsent|(?:not|n[’']t)(?: \w+)? sent/i]), zh: Object.freeze([/主会话/, /[没未][\u4e00-\u9fff]{0,2}发/]) })
 export const LANGS = Object.freeze(['zh', 'en'])
 
 export const MODEL = Object.freeze({ form: 'agent-default-model', provider: 'fbtest-provider', other: 'fbtest-other', id: 'fbtest-model', second: 'fbtest-second' })

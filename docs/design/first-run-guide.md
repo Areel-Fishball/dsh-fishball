@@ -13,6 +13,8 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 | First message | Sends the first message of the manager session | Flies to the Everything row; a note beside it says that Fishball is found there |
 
 - Between steps the fish swims to its new place with a red trail. What it has taken is gone; only the fish stays.
+- The first message never touches what is unsent in the main session. While its composer holds text or files, the guide sends nothing, keeps its own
+  words, says so and offers to show that message.
 - Every step can be passed over, and the guide can be left at any time. **Settings → General → First-run guide** opens it again, as does the line
   under the composer while no model is chosen.
 - With reduced motion nothing flies: the fish stands in its place and only its face changes.

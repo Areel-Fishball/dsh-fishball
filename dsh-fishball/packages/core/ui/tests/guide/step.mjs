@@ -2,10 +2,12 @@
  * R2: the guide as one step of DSH's onboarding. Techniques: DT (asked for × the stored setting → drawn, completed), ST (the setting
  * is read late; the ways out: skipped, the first message sent; a model
  * catalog that could not be read: opened again, left open, closed), and the line over the main session's composer.
+ * The first message and an unsent one in the main session's composer: DT (text × files × language; whose composer), BVA (a blank draft),
+ * ST (what the composer holds changes before Send, between two of them, or is only known after it).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { CATALOG, GROUPS, HOOK, LANGS, MODEL, SETTING, STEP, TARGET, TYPED, catalogOf } from './constants.mjs'
+import { CATALOG, GROUPS, HOOK, LANGS, MODEL, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
 import { MAIN, guidePage } from './page.mjs'
 
 const done = (value) => ({ [SETTING.done]: value })
@@ -28,6 +30,45 @@ async function catalogPage(t, how, saved = done(false)) {
   return { guide, catalog, offered }
 }
 const OFFERED = GROUPS.map((group) => group.name + ' / ' + group.models[0].name)
+/** What the main session's composer may hold unsent. */
+const HELD = Object.freeze({
+  'text': { draft: UNSENT.draft, attachmentIds: [] }, 'a file': { draft: '', attachmentIds: UNSENT.files.slice(0, 1) },
+  'text and files': { draft: UNSENT.draft, attachmentIds: UNSENT.files }, 'a file and blank text': { draft: UNSENT.blank, attachmentIds: UNSENT.files.slice(0, 1) },
+})
+const EMPTIED = Object.freeze({ draft: '', attachmentIds: [] })
+
+/** The guide on its last page with WORDS in its box, on a virtual clock. */
+async function lastPage(t, lang = 'en') {
+  const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang })
+  await guide.open()
+  await guide.main()
+  for (let page = 1; page < PAGES; page += 1) await guide.pressHook(HOOK.next)
+  await guide.page.edit(guide.one(HOOK.say), WORDS)
+  return guide
+}
+/** Presses Send and lets longer than the guide's way out go by. */
+async function send(guide) { await guide.pressHook(HOOK.next); await guide.pass(TIME.fadeMs) }
+const alerts = (guide) => guide.nodes().filter((node) => node.props.role === 'alert').map((node) => guide.text(node).trim()).filter((text) => text !== '')
+const given = ({ typed, submitted, edits }) => ({ typed, submitted, edits })
+const UNTOUCHED = Object.freeze({ typed: [], submitted: 0, edits: [] })
+const FIRST_MESSAGE = Object.freeze({ typed: [WORDS], submitted: 1, edits: [] })
+/** Send did nothing to `composer`, and the guide is still there, says why and offers its way out. */
+function assertRefused(guide, composer, holds, lang = 'en') {
+  assert.deepEqual(given(composer), UNTOUCHED, 'the composer with an unsent message was used')
+  assert.deepEqual([composer.state().draft, composer.state().attachmentIds], [holds.draft, holds.attachmentIds])
+  assert.deepEqual([guide.one(HOOK.phase)?.props[HOOK.phase], guide.completed, guide.written()], ['open', 0, []], 'the guide did not stay')
+  assert.equal(guide.one(HOOK.say)?.props.value, WORDS, 'the typed words are gone')
+  const said = alerts(guide)
+  assert.equal(said.length, 1, 'alerts: ' + JSON.stringify(said))
+  for (const part of UNSENT_SAYS[lang]) assert.match(said[0], part)
+  assert.equal(guide.byHook(HOOK.unsent).length, 1, 'no way to the main session')
+  assert.equal(guide.one(HOOK.unsent).tag, 'button')
+}
+/** The first message went once, through `composer`, and the step is over. */
+function assertSent(guide, composer) {
+  assert.deepEqual(given(composer), FIRST_MESSAGE)
+  assert.deepEqual([guide.written(), guide.completed], [SAVED, 1])
+}
 const names = (offered) => offered().map(([name]) => name)
 
 export function registerStepCases() {
@@ -166,6 +207,80 @@ export function registerStepCases() {
     }
     assert.equal(catalog.reads, 1)
   })
+
+  for (const lang of LANGS) for (const [part, holds] of Object.entries(HELD)) {
+    caseTest('GUIDE-SEND-DT-13', part + ', ' + lang, `the main session's composer holds ${part} → Send leaves it alone; the guide stays with the typed words, says why and offers a button`, async (t) => {
+      const guide = await lastPage(t, lang)
+      const main = await guide.composer(MAIN, holds)
+      assert.deepEqual([alerts(guide), guide.byHook(HOOK.unsent)], [[], []], 'said before Send')
+      await send(guide)
+      assertRefused(guide, main, holds, lang)
+    })
+  }
+  for (const part of ['text', 'a file']) {
+    caseTest('GUIDE-SEND-ST-14', part, `refused because of ${part}, then the button → the guide closes as with Skip and the composer still holds it`, async (t) => {
+      const guide = await lastPage(t)
+      const main = await guide.composer(MAIN, HELD[part])
+      await send(guide)
+      assertRefused(guide, main, HELD[part])
+      await guide.pressHook(HOOK.unsent)
+      await guide.pass(TIME.fadeMs)
+      assert.deepEqual([guide.written(), guide.completed], [SAVED, 1])
+      assert.deepEqual(given(main), UNTOUCHED)
+      assert.deepEqual([main.state().draft, main.state().attachmentIds], [HELD[part].draft, HELD[part].attachmentIds])
+    })
+  }
+  for (const [part, mainHolds, otherHolds] of [
+    ['one blank', { draft: ' ' }, {}], ['only blank characters', { draft: UNSENT.blank }, {}], ['nothing, another session\'s an unsent message', {}, HELD['text and files']],
+  ]) {
+    caseTest('GUIDE-SEND-BVA-15', part, `the main session's composer holds ${part} → the message is sent as before`, async (t) => {
+      const guide = await lastPage(t)
+      const [main, other] = [await guide.composer(MAIN, mainHolds), await guide.composer('fbtest-other-session', otherHolds)]
+      await send(guide)
+      assertSent(guide, main)
+      assert.deepEqual(given(other), UNTOUCHED)
+    })
+  }
+  caseTest('GUIDE-SEND-ST-16', 'emptied after a refusal', 'refused, its text removed but not its files → refused again; emptied → Send sends', async (t) => {
+    const guide = await lastPage(t)
+    const main = await guide.composer(MAIN, HELD['text and files'])
+    await send(guide)
+    assertRefused(guide, main, HELD['text and files'])
+    const files = { draft: '', attachmentIds: UNSENT.files }
+    await main.holds(files)
+    await send(guide)
+    assertRefused(guide, main, files)
+    await main.holds(EMPTIED)
+    await send(guide)
+    assertSent(guide, main)
+  })
+  for (const part of ['text', 'a file']) {
+    caseTest('GUIDE-SEND-ST-17', part + ' comes', `the composer is empty when the guide reaches its last page and holds ${part} when Send is pressed → refused`, async (t) => {
+      const guide = await lastPage(t)
+      const main = await guide.composer(MAIN)
+      await main.holds(HELD[part])
+      await send(guide)
+      assertRefused(guide, main, HELD[part])
+    })
+    caseTest('GUIDE-SEND-ST-17', part + ' goes', `the composer holds ${part} when the guide reaches its last page and nothing when Send is pressed → sent`, async (t) => {
+      const guide = await lastPage(t)
+      const main = await guide.composer(MAIN, HELD[part])
+      await main.holds(EMPTIED)
+      await send(guide)
+      assertSent(guide, main)
+    })
+  }
+  for (const [part, holds] of [...Object.entries(HELD).slice(0, 2), ['nothing', EMPTIED]]) {
+    caseTest('GUIDE-SEND-ST-18', part, `the main session's composer appears only after Send and holds ${part} → ${holds === EMPTIED ? 'sent' : 'refused'}`, async (t) => {
+      const guide = await lastPage(t)
+      await guide.pressHook(HOOK.next)
+      assert.equal(guide.completed, 0, 'closed without a composer')
+      const main = await guide.composer(MAIN, holds)
+      await guide.pass(TIME.laterMs)
+      if (holds === EMPTIED) assertSent(guide, main)
+      else assertRefused(guide, main, holds)
+    })
+  }
 
   for (const lang of LANGS) {
     caseTest('GUIDE-PROMPT-DT-07', 'no model, main, ' + lang, 'no model is chosen → the main session\'s composer says so, and its button asks for the guide', async (t) => {
