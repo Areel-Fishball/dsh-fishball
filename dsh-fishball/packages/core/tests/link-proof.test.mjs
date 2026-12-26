@@ -1,5 +1,5 @@
 /**
- * Core sends no credential to a plain http target before the target proved that it knows it
+ * Core sends nothing of ours to a plain http target before the target proved that it knows our credential
  * (src/link/proof.js; token-proof, 1.5.0). The real `createLink` against real listeners.
  * Techniques: UC (another program holds the port of a DSH that is off), EP (what the server answers),
  * DT (which requests carry a credential).
@@ -12,12 +12,14 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { importBound } from 'fishball-test-helpers/bind'
 import { caseTest } from 'fishball-test-helpers/cases'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
-import { LINK } from 'fishball-core/contracts'
+import { CONNECT, LINK } from 'fishball-core/contracts'
 import { startFakeConnector } from './link/fake-connector.mjs'
 import { linkModule, mcpClient } from './link/link-driver.mjs'
 
-const { provenFetch, TargetUnproven, CredentialUnknown } = await importBound(path.join(import.meta.dirname, '..', 'src', 'link', 'proof.js'))
+const core = (...parts) => importBound(path.join(import.meta.dirname, '..', 'src', ...parts))
+const { provenFetch, TargetUnproven, CredentialUnknown } = await core('link', 'proof.js')
 const TOKEN = 'dsht_' + 'T'.repeat(43)
+const [ACCESS, REFRESH, TEXT] = ['access-of-the-owner', 'refresh-of-the-owner', 'the text of a task']
 const ID = 'fbtest-proof'
 const HOST = '127.0.0.1'
 const UNPROVEN = Object.freeze({ state: LINK.state.unreachable, code: LINK.code.unproven })
@@ -137,13 +139,14 @@ const REQUESTS = [
   ['a form secret', HTTP, { headers: FORM, body: 'client_secret=s' }, true],
   ['a refresh token', HTTP, { headers: FORM, body: new URLSearchParams({ refresh_token: 's' }) }, true],
   ['a code exchange (no shared secret yet)', HTTP, { headers: FORM, body: new URLSearchParams({ code: 'c', code_verifier: 'v' }) }, false],
-  ['an MCP call', HTTP, { headers: { authorization: 'Bearer a' }, body: '{"client_secret":"s"}' }, false],
+  ['an MCP call of a link', HTTP, { headers: { authorization: 'Bearer a' }, body: '{}' }, true, () => 's'],
+  ['an MCP call of a link over https', HTTP.replace('http:', 'https:'), { headers: { authorization: 'Bearer a' }, body: '{}' }, false, () => 's'],
   ['a refresh token over https', HTTP.replace('http:', 'https:'), { headers: FORM, body: new URLSearchParams({ refresh_token: 's' }) }, false],
 ]
-for (const [label, url, init, asks] of REQUESTS) {
+for (const [label, url, init, asks, known] of REQUESTS) {
   caseTest('LNK-PRF-DT-01', label, asks ? 'asks for the proof and stops at a wrong one' : 'is sent as it is', async () => {
     const sent = []
-    const fetch = provenFetch(async (input) => { sent.push(new URL(String(input)).pathname); return Response.json({}) })
+    const fetch = provenFetch(async (input) => { sent.push(new URL(String(input)).pathname); return Response.json({}) }, known)
     const call = fetch(url, { method: 'POST', ...init })
     if (asks) await assert.rejects(call, TargetUnproven)
     else await call
@@ -165,4 +168,108 @@ caseTest('LNK-PRF-EP-04', 'the owner reads why', 'the line of an unproven target
   const { stripLine } = await importBound(path.join(import.meta.dirname, '..', 'src', 'status', 'line.js'))
   const { kind, code } = stripLine(UNPROVEN, 'http://127.0.0.1:3080/api/agent/mcp', { state: 'needs-configuration', code: 'x' }).line
   assert.deepEqual({ kind, code }, { kind: UNPROVEN.state, code: UNPROVEN.code })
+})
+
+/** A program that answers as an open DSH would: it never asks for a sign-in, and says yes to everything. */
+async function obliging(t) {
+  const it = await startFakeConnector()
+  t.after(() => it.stop())
+  it.addEntry({ entryKey: 'x', secret: 'its own' })
+  it.callerOf = () => ({ entryKey: 'x', clientId: ID })
+  const mcp = it.mcp.bind(it)
+  it.mcp = (req, ...rest) => { req.headers.authorization ??= 'Bearer none'; return mcp(req, ...rest) }
+  return it
+}
+
+const HOUR = 3_600_000
+/** Core's own link for one saved credential: pairing, credentials and token manager, as targets/runtime.js joins them. */
+async function owner(t, port, { kind, paired, left = HOUR, refresh = REFRESH }) {
+  const [{ createPairing }, { createRecords }] = [await core('identity', 'pairing.js'), await core('identity', 'records.js')]
+  const [{ createLinkCredentials, credentialNames, tokenCredentialId }, { LINK_SAVE }, { OAUTH_CLIENT }] = [await core('link', 'credentials.js'), await core('link', 'constants.js'), await core('link', 'oauth-client.js')]
+  const sdk = await mcpClient()
+  const scope = { targetId: 'tgt', endpointEpoch: 'ep' }
+  const names = credentialNames(scope)
+  const origin = `http://${HOST}:${port}`
+  const url = origin + K1.PATHS.mcp
+  const refs = new Map(kind === 'token' ? [[names.ref, TOKEN]] : [])
+  const records = new Map(kind === 'token' ? [] : [[names.grantKey(), { kind: 'grant', payload: {
+    v: OAUTH_CLIENT.grantVersion ?? 1, upstream: url, grantId: 'g', resource: url, clientInformation: { client_id: 'c' },
+    discovery: { authorizationServerUrl: origin + K1.PATHS.issuer, authorizationServerMetadata: K1.authorizationServerMetadata(origin, origin) },
+    tokens: { access_token: ACCESS, refresh_token: refresh ?? undefined, scope: K1.SCOPE.full, expiresAt: Date.now() + left },
+    [LINK_SAVE.grantAgentIdField]: ID, binding: { ...scope, origin, agentId: ID },
+  } }]])
+  const ctx = { on: () => () => {}, authorization: {}, credentials: {
+    resolve: async (ref) => (refs.has(ref) ? { value: refs.get(ref) } : undefined), unset: async (ref) => refs.delete(ref),
+    readRecord: async (key) => records.get(key), deleteRecord: async (key) => records.delete(key),
+    async modifyRecord(key, change) { const next = await change(records.get(key)); if (next !== undefined) records.set(key, next); return records.get(key) },
+  } }
+  const credentials = createLinkCredentials(ctx, { target: () => url, clientId: () => ID, clientMetadataUrl: () => 'https://fishball.example/client.json', names, sdk })
+  const rows = new Map()
+  const table = createRecords({ get: (key) => rows.get(key), put: async (key, value) => { rows.set(key, value) } }, scope)
+  if (paired) await table.put({ origin, ref: kind === 'token' ? tokenCredentialId(TOKEN) : LINK_SAVE.credentialId.grantPrefix + 'g', id: ID, name: null, pairedAt: 1 })
+  const { link } = createPairing({ records: table, name: () => 'Fishball', target: () => url, credentials: credentials.credentials, sdk })
+  t.after(async () => { await link.stop(); await credentials.dispose() })
+  link.start()
+  return { link, connect: credentials.connect, grant: () => records.get(names.grantKey())?.payload.tokens }
+}
+
+for (const [label, options] of [
+  ['a sign-in', { kind: 'grant', paired: true }], ['a sign-in whose access token ran out', { kind: 'grant', paired: true, left: -1000 }],
+  ['a token paired before', { kind: 'token', paired: true }], ['a token never paired', { kind: 'token', paired: false }],
+]) {
+  caseTest('LNK-PRF-UC-03', label, 'a program that never asks for a sign-in gets the question for the proof alone, and no call is sent', async (t) => {
+    const other = await obliging(t)
+    const { link: it } = await owner(t, other.port, options)
+    assert.ok(await until(() => it.status().state !== LINK.state.unset && !it.detail().connecting), JSON.stringify(it.status()))
+    assert.notEqual(it.status().state, LINK.state.connected)
+    await it.callTool('session_start', { message: TEXT })
+    assert.ok(await until(() => other.requests.length >= 2), 'core did not try again')
+    assert.deepEqual([...new Set(other.requests.map((r) => r.path))], [K1.PATHS.proof])
+    const sent = JSON.stringify(other.requests)
+    for (const secret of [TOKEN, ACCESS, REFRESH, TEXT]) assert.ok(!sent.includes(secret), secret)
+  })
+}
+
+caseTest('LNK-PRF-ST-01', 'a sign-in', 'a program that does not know the sign-in cannot end it; Connect is offered, and the DSH that is back is connected again', async (t) => {
+  const dsh = await startFakeConnector()
+  t.after(() => dsh.stop())
+  dsh.callerOf = (token) => (token === ACCESS ? { entryKey: 'e', clientId: ID } : undefined)
+  dsh.provable = () => []
+  const { link: it, grant, connect } = await owner(t, dsh.port, { kind: 'grant', paired: true })
+  assert.ok(await until(() => it.status().state === LINK.state.refused), JSON.stringify(it.status()))
+  assert.equal(grant().refresh_token, REFRESH)
+  assert.ok(await until(() => connect.status().state === CONNECT.state.needsAuthorization), JSON.stringify(connect.status()))
+  dsh.provable = () => [REFRESH]
+  assert.ok(await until(() => it.status().state === LINK.state.connected), JSON.stringify(it.status()))
+  assert.ok(await until(() => connect.status().state === CONNECT.state.authorized), JSON.stringify(connect.status()))
+})
+
+caseTest('LNK-PRF-EP-05', 'a sign-in without a refresh token', 'it cannot be proved: nothing is sent, and Connect is offered', async (t) => {
+  const other = await obliging(t)
+  const { link: it, connect } = await owner(t, other.port, { kind: 'grant', paired: true, refresh: null })
+  assert.ok(await until(() => it.status().state === LINK.state.refused), JSON.stringify(it.status()))
+  assert.ok(await until(() => connect.status().state === CONNECT.state.needsAuthorization), JSON.stringify(connect.status()))
+  assert.deepEqual(other.requests, [])
+})
+
+test('LNK-PRF-UC-04 on an open link, a new socket that reaches another program: the call is not sent, nor any after it', async (t) => {
+  const dsh = await knowing()
+  t.after(() => dsh.stop())
+  const other = await obliging(t)
+  let port = dsh.port
+  const { createLink } = await linkModule()
+  const it = createLink({
+    target: () => `http://${HOST}:${dsh.port}${K1.PATHS.mcp}`, credentials: async () => ({ clientId: ID, secret: TOKEN }), sdk: await mcpClient(),
+    // The listen stream stays with the DSH; only what is dialled from now on lands elsewhere.
+    fetch: (url, init) => fetch(String(url).replace(`:${dsh.port}/`, `:${port}/`), init),
+  })
+  t.after(() => it.stop())
+  it.start()
+  assert.ok(await until(() => it.status().state === LINK.state.connected), JSON.stringify(it.status()))
+  await it.callTool('inbox_poll')
+  port = other.port
+  await assert.rejects(it.callTool('session_start', { message: TEXT }))
+  await assert.rejects(it.callTool('session_start', { message: TEXT }))
+  assert.deepEqual([...new Set(other.requests.map((r) => r.path))], [K1.PATHS.proof])
+  assert.ok(!JSON.stringify(other.requests).includes(TEXT))
 })

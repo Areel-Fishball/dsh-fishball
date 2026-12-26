@@ -1,15 +1,20 @@
 /**
- * No credential goes to a plain http target before the target proved that it knows it (token-proof,
- * 1.5.0). https has its certificate; http is loopback only (target.js), and while the DSH there is
- * off, a program of another account can hold its port. Before 1.5.0 it was sent the token.
+ * Nothing of ours goes to a plain http target before the target proved that it knows our credential
+ * (token-proof, 1.5.0). https has its certificate; http is loopback only (target.js), and while the
+ * DSH there is off, a program of another account can hold its port. Before 1.5.0 it was sent the token.
  *
- * `provenFetch` wraps the fetch every OAuth request of an epoch goes through, so there is no way past
- * it: not a retry, not the SDK asking again after a 401 on an open link. A request whose form or
- * Basic header carries a token or a refresh token first asks MCP.paths.proof at the target's own
- * origin (the connector's CREDENTIAL_PROOF, an HMAC challenge and response over a fresh nonce and the
- * dialled address) and is sent only when the answer is right. The metadata cannot move this: where
- * the credential goes and who is asked are both the target's origin (the callers' own checks).
- * A code exchange carries no shared secret yet, so it passes.
+ * `provenFetch` wraps the fetch of a link and of an epoch's token refreshes, so there is no way past
+ * it: not a retry, not the SDK asking again after a 401. Before a request it asks MCP.paths.proof at
+ * the target's own origin (the connector's CREDENTIAL_PROOF, an HMAC challenge and response over a
+ * fresh nonce and the dialled address) and sends the request only when the answer is right. The
+ * metadata cannot move this: where the request goes and who is asked are both the target's origin
+ * (the callers' own checks).
+ * - A request that carries a token or a refresh token is proved with that one.
+ * - Every other request of a link (`known`) is proved with the link's own credential: an access token
+ *   and the text of a call need it as much, and a stranger may answer without ever asking for a
+ *   sign-in. Each request, not each connection: an open link opens new sockets, and by then another
+ *   program may hold the port. What is left is the moment between the proof and its request.
+ * - Without `known`, one that carries neither passes: a code exchange has no shared secret yet.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { LINK, MCP } from '../../contracts/constants.js'
@@ -58,13 +63,20 @@ async function prove(fetch, url, credential, signal) {
   if (!response.ok || given.length !== expected.length || !timingSafeEqual(given, expected)) throw new TargetUnproven()
 }
 
-/** `fetch`, asking a plain http target for its proof before each request that carries a credential. */
-export function provenFetch(fetch) {
+/**
+ * `fetch`, asking a plain http target for its proof before each request (the module header).
+ * @param {typeof fetch} fetch
+ * @param {() => string | undefined | Promise<string | undefined>} [known] the link's token or its
+ *   sign-in's refresh token; none (a sign-in without one) counts as refused: only a new one helps
+ */
+export function provenFetch(fetch, known) {
   return async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     if (url.protocol === LINK.hosts.loopbackScheme) {
       const credential = credentialOf(new Headers(init.headers), new URLSearchParams(typeof init.body === 'string' || init.body instanceof URLSearchParams ? init.body : ''))
+        ?? await known?.()
       if (credential !== undefined) await prove(fetch, url, credential, init.signal)
+      else if (known !== undefined) throw new CredentialUnknown()
     }
     return fetch(input, init)
   }

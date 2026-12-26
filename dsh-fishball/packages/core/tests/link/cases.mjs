@@ -129,9 +129,9 @@ export function registerFLinkCases() {
     { label: 'rule 2 (set, not reachable)', fake: undefined, state: STATE.unreachable, code: CODE.unreachable },
     { label: 'rule 3 (reachable, no token configured; K3 PROPOSED)', fake: {}, secret: HARNESS.noSecret, state: STATE.unset, noTokenRequest: true },
     { label: 'rule 4 (token not accepted)', fake: {}, secret: PRINCIPAL.wrongSecret, state: STATE.refused, code: CODE.refused },
-    { label: 'rule 6 (a V2 connector, 404 on the route)', fake: { mode: MODE.v2 }, state: STATE.unreachable, code: CODE.incompatible },
+    { label: 'rule 6a (a V2 connector over http, 404 on every route)', fake: { mode: MODE.v2 }, state: STATE.unreachable, code: CODE.unproven },
   ]
-  caseTest('REM-DT-01', 'rules 2, 3, 4, 6', `unreachable → ${CODE.unreachable}; no token → target-unset and no token request; token refused → ${CODE.refused}; a V2 connector → ${CODE.incompatible}`, (t) => sideBySide(DT_RULES, async (rule) => {
+  caseTest('REM-DT-01', 'rules 2, 3, 4, 6a', `unreachable → ${CODE.unreachable}; no token → target-unset and no token request; token refused → ${CODE.refused}; a V2 connector over http → ${CODE.unproven}`, (t) => sideBySide(DT_RULES, async (rule) => {
     const f = rule.fake === undefined ? undefined : await fake(t, rule.fake)
     const l = await link(t, mcpUrl(K1.HOSTS.loopbackScheme, TARGET.anyLoopback, f?.port ?? await freePort()), Object.hasOwn(rule, 'secret') ? rule.secret : PRINCIPAL.secret)
     const status = await untilState(l, rule.state)

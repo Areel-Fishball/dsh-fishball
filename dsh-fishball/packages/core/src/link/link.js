@@ -58,7 +58,7 @@ import { LINK, LINK_BACKOFF, MCP } from '../../contracts/constants.js'
 import { codeOf } from '../events/diagnostics.js'
 import { LINK_MCP, LINK_SAVE } from './constants.js'
 import { checkTarget } from './target.js'
-import { OffTargetRequest, STATUS, failureStatus } from './status.js'
+import { OffTargetRequest, STATUS, failureStatus, isUnknown } from './status.js'
 import { emitIsolated, subscribe } from './listeners.js'
 import { provenFetch } from './proof.js'
 
@@ -460,7 +460,7 @@ export class McpLink {
     const status = await this.#failed(error, attempt, seen)
     if (!this.#current(generation)) return
     // A held attempt was refused by the gate, not by the target; the hook never rejects.
-    if (!(error instanceof LinkHold) && (status === STATUS.refused || status === STATUS.revoked)) await credentials?.refused?.()?.catch(() => {})
+    if (!(error instanceof LinkHold) && (status === STATUS.refused || status === STATUS.revoked)) await credentials?.refused?.({ unproven: isUnknown(error) })?.catch(() => {})
     if (!this.#current(generation)) return
     this.#setStatus(status)
     if (!(error instanceof LinkHold)) this.#retryLater(generation)
@@ -507,7 +507,7 @@ export class McpLink {
     const grantedScope = () => (credentials.authProvider === undefined ? provider.tokens()?.scope : credentials.scope?.())
     const transport = new sdk.StreamableHTTPClientTransport(target.url, {
       authProvider: provider,
-      fetch: this.#guardedFetch(target, seen),
+      fetch: this.#guardedFetch(target, seen, credentials),
       onInsufficientScope: LINK_MCP.onInsufficientScope,
     })
     const client = new sdk.Client(LINK_MCP.clientInfo, { versionNegotiation: { mode: { pin: LINK_MCP.versionPin } } })
@@ -526,7 +526,7 @@ export class McpLink {
     // held by pairing still shows its name. Never `getServerVersion()`, which a rediscovery leaves stale.
     this.#takeName(client.getDiscoverResult?.())
     // The token endpoint issued an access token for this token: the target accepted it (K3a step 3, R9).
-    if (credentials.authProvider === undefined && provider.tokens() !== undefined) await credentials.accepted?.()
+    if (credentials.authProvider !== undefined || provider.tokens() !== undefined) await credentials.accepted?.()
     if (!this.#current(generation)) return client
     await this.#listTools(client, generation)
     // An attempt overtaken by stop() or reconnect() asks the gate nothing: `admit` may send `pair`.
@@ -608,15 +608,15 @@ export class McpLink {
     })()
   }
 
-  /** Fetch for this attempt: target origin only, no redirects, no credential before the proof (proof.js), and the MCP URL's last status recorded. */
-  #guardedFetch(target, seen) {
+  /** Fetch for this attempt: target origin only, no redirects, nothing before the proof (proof.js), and the MCP URL's last status recorded. */
+  #guardedFetch(target, seen, credentials) {
     return provenFetch(async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input))
       if (url.origin !== target.origin) throw new OffTargetRequest(url.origin)
       const response = await this.#options.fetch(input, { ...init, redirect: LINK_MCP.redirect })
       if (url.pathname === target.url.pathname) seen.mcpStatus = response.status
       return response
-    })
+    }, credentials.proofOf ?? (() => credentials.secret))
   }
 
   async #listTools(client, generation) {
