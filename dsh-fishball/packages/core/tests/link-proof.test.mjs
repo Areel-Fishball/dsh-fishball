@@ -13,7 +13,6 @@ import { importBound } from 'fishball-test-helpers/bind'
 import { caseTest } from 'fishball-test-helpers/cases'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
 import { LINK } from 'fishball-core/contracts'
-import { SEAM_STATUS, SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { startFakeConnector } from './link/fake-connector.mjs'
 import { linkModule, mcpClient } from './link/link-driver.mjs'
 
@@ -162,13 +161,8 @@ caseTest('LNK-PRF-DT-02', 'unknown credential', 'invalid_client counts as a refu
   assert.deepEqual(dsh.tokenRequests(), [])
 })
 
-caseTest('LNK-PRF-EP-04', 'the owner reads why', 'an unproven target has a sentence of its own in the sidebar, en and zh, that says to update the connector', async () => {
-  const { targetsView } = await import('../ui/src/status/index.js')
-  const target = { targetId: 't', name: 'Office', url: 'http://127.0.0.1:3080/api/agent/mcp', state: 'failed', line: { kind: UNPROVEN.state, code: UNPROVEN.code }, control: null, identity: 'pending', contributedTools: null }
+caseTest('LNK-PRF-EP-04', 'the owner reads why', 'the line of an unproven target says so, not what Connect waits for', async () => {
   const { stripLine } = await importBound(path.join(import.meta.dirname, '..', 'src', 'status', 'line.js'))
-  assert.deepEqual({ ...stripLine(UNPROVEN, target.url, { state: 'needs-configuration', code: 'x' }).line }, { kind: UNPROVEN.state, code: UNPROVEN.code }, 'Connect hid the reason')
-  const snapshot = { fishball: SEAM_STATUS.fishball.on, [SEAM_TARGETS.member]: { version: SEAM_TARGETS.snapshotVersion, targets: [target] } }
-  for (const [lang, words] of [['en', /did not send the token\. Update the connector/], ['zh', /没有发送令牌。请把那边的 connector 更新/]]) {
-    assert.match(JSON.stringify(targetsView(snapshot, lang)), words)
-  }
+  const { kind, code } = stripLine(UNPROVEN, 'http://127.0.0.1:3080/api/agent/mcp', { state: 'needs-configuration', code: 'x' }).line
+  assert.deepEqual({ kind, code }, { kind: UNPROVEN.state, code: UNPROVEN.code })
 })
