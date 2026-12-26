@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
       type: Object.freeze({ turn: 'turn', message: 'message', reasoning: 'reasoning', tool: 'tool', plan: 'plan', approval: 'approval', question: 'question', note: 'note' }),
       role: Object.freeze({ assistant: 'assistant', context: 'context' }),
       kind: Object.freeze({ command: 'command', read: 'read', agent: 'agent' }),
-      status: Object.freeze({ running: 'running', failed: 'failed' }),
+      status: Object.freeze({ running: 'running', done: 'done', failed: 'failed' }),
       ended: 'ended',
       completed: 'completed',
       compacted: 'compacted',
@@ -165,8 +165,8 @@ window.__ModuleLoader__.load({
       const { kind, output = '' } = entry
       if (kind === WORK.kind.command) {
         const running = live && entry.status === WORK.status.running
-        // A command that failed before it ran has no exit code; DSH's block then says so.
-        const ended = running ? {} : { output, exitCode: entry.exitCode ?? null, ...(entry.signal === undefined ? {} : { signal: entry.signal }) }
+        // A command that failed before it ran has no exit code; DSH's block then says so. One that is done without one is a terminal that still runs.
+        const ended = running ? {} : { output, exitCode: entry.exitCode ?? (entry.status === WORK.status.done ? undefined : null), ...(entry.signal === undefined ? {} : { signal: entry.signal }) }
         return h(TerminalBlock, { command: entry.title || entry.input, cwd: entry.cwd, running, labels, ...ended })
       }
       if (entry.diffs) return h(DiffBlock, { diffs: entry.diffs.map(({ path, old, new: text }) => ({ path, oldText: old, newText: text })), labels })

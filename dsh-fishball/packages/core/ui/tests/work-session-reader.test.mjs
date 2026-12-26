@@ -124,6 +124,14 @@ for (const [row, status, state, works] of [
   })
 }
 
+browserCase('WSR-DT-04', 'terminal', 'a call that is done without an exit code (a terminal that still runs) reads as done, not as failed; a failed one without it says so', async (t) => {
+  const p = await workPage(t, one([tool(1, 'command', 'call-open', { output: 'shown' }), tool(2, 'command', 'call-broken', { status: 'failed', output: 'shown' })]))
+  await p.openFromSide(ID)
+  await p.button(zh.openAll)
+  assert.ok(!(await p.entry('call-open')).text.includes('没有退出码'), (await p.entry('call-open')).text)
+  assert.ok((await p.entry('call-broken')).text.includes('没有退出码'), (await p.entry('call-broken')).text)
+})
+
 browserCase('WSR-EP-01', 'details', 'an edit\'s diff (a changed and a new file), a read with the file\'s own line numbers and a command\'s output with its exit code are drawn; an entry with a parent is indented', async (t) => {
   const p = await workPage(t, one([
     tool(1, 'edit', 'call-edit', { diffs: [{ path: 'src/a.js', change: 'edit', old: 'was-this', new: 'is-this' }, { path: 'src/new.js', change: 'add', old: null, new: 'all-new' }] }),

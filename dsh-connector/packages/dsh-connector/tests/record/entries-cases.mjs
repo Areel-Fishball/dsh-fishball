@@ -99,6 +99,23 @@ export function registerEntriesCases(sdk) {
     })
   }
 
+  // Decision table: how DSH's terminal tool says its program stands (dsh-tool-terminal presentationMeta).
+  for (const [what, meta, want] of [
+    ['exited 3', { sessionStatus: { kind: 'exited', exitCode: 3, signal: null } }, { status: 'failed', exitCode: 3, signal: undefined }],
+    ['exited 0', { sessionStatus: { kind: 'exited', exitCode: 0, signal: null } }, { status: 'done', exitCode: 0, signal: undefined }],
+    ['killed', { sessionStatus: { kind: 'exited', exitCode: null, signal: 'SIGKILL' } }, { status: 'failed', exitCode: undefined, signal: 'SIGKILL' }],
+    ['still runs', { sessionStatus: { kind: 'running' } }, { status: 'done', exitCode: undefined, signal: undefined }],
+    ['in the background', undefined, { status: 'done', exitCode: undefined, signal: undefined }],
+  ]) {
+    entry(`DT terminal ${what}`, `→ ${want.status}, titled by what was typed`, (of) => {
+      const log = new Log()
+      log.ran('terminal_send', { sessionId: 't-1', text: 'npm test' }, 'shown', { meta })
+      const [got] = of(log)
+      assert.deepEqual([got.kind, got.title, got.output], ['command', 'npm test', 'shown'])
+      assert.deepEqual({ status: got.status, exitCode: got.exitCode, signal: got.signal }, want)
+    })
+  }
+
   for (const [kind, names] of Object.entries({
     command: ['bash', 'pwsh'], read: ['read'], edit: ['edit', 'write', 'apply_patch'], search: ['grep', 'glob'], web: ['web_search', 'web_fetch'],
     agent: ['subagent', 'subagent_fork'], other: ['run_code', 'mcp__x__y', 'constructor', '__proto__'],

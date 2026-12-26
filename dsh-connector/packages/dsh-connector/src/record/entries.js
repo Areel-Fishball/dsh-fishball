@@ -10,7 +10,7 @@ import { RECORD } from '../../mcp-schema/index.js'
 import { SESSION_INFO } from '../constants.js'
 import { cutToBytes } from '../text.js'
 import {
-  BLOCK, COMPACTED_CODE, DSH_TOOLS, EXIT_MARK, KEY_CHARACTER, LOG_EVENT, MASK_LOOKAHEAD_BYTES, PLAN_TOOL, POS_STEP, QUESTION_TOOL, REMINDER, TURN_REASON,
+  BLOCK, COMPACTED_CODE, DSH_TOOLS, EXIT_MARK, KEY_CHARACTER, LOG_EVENT, MASK_LOOKAHEAD_BYTES, PLAN_TOOL, POS_STEP, QUESTION_TOOL, REMINDER, TERMINAL, TURN_REASON,
 } from './constants.js'
 import { maskSecrets } from './mask.js'
 
@@ -67,6 +67,12 @@ function exitOf(text) {
   return { output: text.slice(0, code.index), ...(code[1] === EXIT_MARK.none ? {} : { exitCode: Number(code[1]) }) }
 }
 
+/** How a terminal's program ended; nothing while it still runs, or when that is not told (a call in the background). */
+function terminalExit(status) {
+  if (status?.kind !== TERMINAL.exited) return {}
+  return { ...(Number.isInteger(status.exitCode) ? { exitCode: status.exitCode } : {}), ...(typeof status.signal === 'string' ? { signal: status.signal } : {}), status: status.exitCode === 0 ? STATUS.done : STATUS.failed }
+}
+
 /** What a result adds to its call's entry. */
 function resultOf(entry, { content, isError, meta, error }, shortPath) {
   const text = [textIn(content), isError && typeof error?.reason === 'string' ? error.reason : ''].filter(Boolean).join('\n')
@@ -74,6 +80,7 @@ function resultOf(entry, { content, isError, meta, error }, shortPath) {
   if (entry.type === TYPE.plan) return { status }
   if (entry.type === TYPE.question) return { status, answer: text }
   const cwd = typeof meta?.cwd === 'string' ? { cwd: meta.cwd } : {}
+  if (entry.name === TERMINAL.name) return { status, output: text, ...(isError ? {} : terminalExit(meta?.sessionStatus)) }
   if (entry.kind === KIND.command && !isError) {
     const exit = exitOf(text)
     return { ...exit, ...cwd, status: exit.exitCode === 0 ? STATUS.done : STATUS.failed }

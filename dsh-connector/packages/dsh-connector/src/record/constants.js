@@ -23,7 +23,7 @@ export const BLOCK = Object.freeze({ text: 'text', reasoning: 'reasoning', image
 export const DSH_TOOLS = Object.freeze({
   // A model may call a tool by any name, `constructor` included.
   __proto__: null,
-  bash: [kind.command, 'command'], pwsh: [kind.command, 'command'], terminal_send: [kind.command, 'input'],
+  bash: [kind.command, 'command'], pwsh: [kind.command, 'command'], terminal_send: [kind.command, 'text'],
   read: [kind.read, 'file_path'], read_image: [kind.read, 'file_path'],
   write: [kind.edit, 'file_path'], edit: [kind.edit, 'file_path'], apply_patch: [kind.edit], str_replace_editor: [kind.edit, 'path'],
   grep: [kind.search, 'pattern'], glob: [kind.search, 'pattern'], web_search: [kind.web, 'query'], web_fetch: [kind.web, 'url'],
@@ -32,6 +32,9 @@ export const DSH_TOOLS = Object.freeze({
 /** The two DSH tools that are entry types of their own, and the argument each is read from. */
 export const PLAN_TOOL = Object.freeze({ name: 'todo_write', argument: 'todos' })
 export const QUESTION_TOOL = Object.freeze({ name: 'ask_user_question', argument: 'questions' })
+
+/** DSH's tool for a terminal that stays open. Its result says in `meta.sessionStatus` whether the terminal's program ended, and how; its text has no exit marker. */
+export const TERMINAL = Object.freeze({ name: 'terminal_send', exited: 'exited' })
 
 /** How DSH's shell tools end a result's text (dsh-shell render.ts); no marker is exit code 0. */
 export const EXIT_MARK = Object.freeze({ none: 'null', code: /\n?\[exit code: (-?\d+|null)\]$/, signal: /\n?\[killed by signal: ([^\]\n]+)\]$/ })
