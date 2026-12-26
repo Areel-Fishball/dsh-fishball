@@ -1,0 +1,69 @@
+/**
+ * The first-run guide's words (docs/design/first-run-guide.md), in both languages, and the names it uses in the
+ * page. A part of client.guide.js.
+ */
+window.__ModuleLoader__.load({
+  id: 'fishball-ui',
+  chunk: 'client.guide-words.js',
+  factory() {
+    const WORDS = Object.freeze({
+      zh: Object.freeze({
+        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '以后再说', steps: ['模型', '编程助手', '插件', '第一句话'],
+        stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
+        model: {
+          title: '给鱼丸选一个模型', lead: '鱼丸用它思考和回复。先添加供应商，再选默认模型。', chosen: '默认模型', effort: '思考强度', none: '请选择模型', empty: '先添加一个供应商',
+          standard: '模型默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「以后再说」',
+        },
+        agents: {
+          title: '接入编程助手', lead: '鱼丸把写代码的活交给它们。', row: '已经装好 DSH 的话，把它接进来', join: '接入现有的', another: '再接入一个',
+          state: { connected: '已接入', connecting: '正在连接', failed: '连不上', 'not-set': '还没有接入' }, here: '这台 DSH', loading: '正在查看', unread: '读不到连接状态', retry: '重试',
+        },
+        join: {
+          title: '接入现有的 DSH', lead: '在那台 DSH 上装连接器，拿到 token，再贴到这里。', one: '退出那台 DSH，在它的电脑上运行', two: '重新打开它，进入「插件 → Fishball 连接器」，点「新建 token」，然后复制',
+          three: '把 token 和那台 DSH 的网页地址贴过来', url: '网页地址', token: 'token', copy: '复制', copied: '已复制', go: '连接', stop: '取消', back: '返回', waiting: '正在连接', empty: 'token 和地址都要填',
+          refused: 'token 不对，回到那台 DSH 新建一个再贴过来', unreachable: '连不上这个地址。确认那台 DSH 开着，连接器也装好了', incompatible: '那台 DSH 上的连接器版本太旧，更新后再连',
+          'target-duplicate': '这个地址已经接入了', 'target-invalid': '这不是能用的网页地址', 'target-insecure': '别的电脑上的 DSH 要用 https 开头的地址', failed: '没有保存，请再试一次',
+        },
+        plugins: {
+          title: '给鱼丸装几个插件', lead: '装不装都行，以后在「插件」里也能装。', install: '安装', doing: '正在安装', done: '已装好', retry: '重试',
+          about: { 'meow-memory': '跨会话的长期记忆，自动记住偏好和经验', '@a9i5k4/dsh-auto-memory': '每轮自动整理和找回记忆', '@zilliz/memsearch-dsh': '记忆存成看得懂的 Markdown 文件' },
+          placeholder: 'npm 包名，或文件夹的完整路径', restart: '已装好，重启 Fishball 后生效', unread: '读不到推荐列表', allow: '允许并继续', refuse: '不装了',
+          build: (names) => `要运行 ${names} 的安装脚本才能装完`, failed: (why) => `没装上：${why}`,
+          why: { network: '暂时无法连接 npm', 'not-found': 'npm 上没有这个包', 'not-bundle': '这不是 DSH 插件', incompatible: '和现在的 DSH 版本不合', folder: '这个文件夹里没有能装的 DSH 插件', busy: '正在装别的插件，等它装完再试', unknown: '安装出错了' },
+        },
+        say: { title: '跟鱼丸说第一句话', lead: '说你想做的事就行。', placeholder: '发消息或创建任务', send: '发送', tips: ['你能帮我做什么？', '看看我的项目，告诉我下一步做什么'], noModel: '还没有选模型，鱼丸现在回复不了。', choose: '去选模型', notReady: '主会话还没准备好，请稍等再发', unsent: '这句还没有发：主会话里有一条没发出的消息，先发出或清空它', show: '去看那条消息' },
+        prompt: { text: '还没有选模型，鱼丸现在回复不了。', open: '打开引导' },
+        note: '以后你可以在这里找到我！',
+      }),
+      en: Object.freeze({
+        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Later', steps: ['Model', 'Coding agents', 'Plugins', 'First message'],
+        stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
+        model: {
+          title: 'Choose a model for Fishball', lead: 'Fishball thinks and replies with it. Add a provider, then choose the default model.', chosen: 'Default model', effort: 'Reasoning effort', none: 'Choose a model', empty: 'Add a provider first',
+          standard: 'Model default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Later.',
+        },
+        agents: {
+          title: 'Connect coding agents', lead: 'Fishball hands coding work to them.', row: 'If you already have a DSH, connect it here', join: 'Connect Existing', another: 'Connect Another',
+          state: { connected: 'Connected', connecting: 'Connecting', failed: 'Not reachable', 'not-set': 'Not connected yet' }, here: 'This DSH', loading: 'Checking', unread: 'The connection state could not be read', retry: 'Try Again',
+        },
+        join: {
+          title: 'Connect an existing DSH', lead: 'Install the connector on that DSH, get a token, and paste it here.', one: 'Quit that DSH, then run this on its computer', two: 'Open it again, go to Plugins → Fishball connector, click New token, then copy it',
+          three: 'Paste the token and the web address of that DSH', url: 'Web address', token: 'Token', copy: 'Copy', copied: 'Copied', go: 'Connect', stop: 'Cancel', back: 'Back', waiting: 'Connecting', empty: 'Fill in both the token and the address.',
+          refused: 'The token is not valid. Create a new one on that DSH and paste it.', unreachable: 'This address cannot be reached. Check that the DSH is running and has the connector.', incompatible: 'The connector on that DSH is too old. Update it, then connect again.',
+          'target-duplicate': 'This address is already connected.', 'target-invalid': 'This is not a web address that can be used.', 'target-insecure': 'A DSH on another computer needs an address that starts with https.', failed: 'Not saved. Try again.',
+        },
+        plugins: {
+          title: 'Add a few plugins', lead: 'This is optional. You can add them later under Plugins.', install: 'Install', doing: 'Installing', done: 'Installed', retry: 'Try Again',
+          about: { 'meow-memory': 'Long-term memory across sessions', '@a9i5k4/dsh-auto-memory': 'Tidies and recalls memory every turn', '@zilliz/memsearch-dsh': 'Keeps memory in readable Markdown files' },
+          placeholder: 'npm package, or full path of a folder', restart: 'Installed. It starts working after Fishball restarts.', unread: 'The recommended list could not be read', allow: 'Allow and Continue', refuse: 'Do Not Install',
+          build: (names) => `It has to run the install scripts of ${names}`, failed: (why) => `Not installed: ${why}`,
+          why: { network: 'npm cannot be reached right now', 'not-found': 'npm has no such package', 'not-bundle': 'this is not a DSH plugin', incompatible: 'it does not fit this DSH version', folder: 'this folder has no DSH plugin that can be installed', busy: 'another plugin is being installed, try again after it', unknown: 'the installation failed' },
+        },
+        say: { title: 'Say something to Fishball', lead: 'Just say what you want to do.', placeholder: 'Send a message or create a task', send: 'Send', tips: ['What can you do for me?', 'Look at my project and tell me what to do next'], noModel: 'No model is chosen yet, so Fishball cannot reply.', choose: 'Choose a Model', notReady: 'The main session is not ready yet. Wait a moment, then send.', unsent: 'Not sent: the main session has an unsent message. Send or clear that one first.', show: 'Show That Message' },
+        prompt: { text: 'No model is chosen yet, so Fishball cannot reply.', open: 'Open the Guide' },
+        note: 'You can find me here from now on!',
+      }),
+    })
+    return { part: () => Object.freeze({ WORDS }) }
+  },
+})

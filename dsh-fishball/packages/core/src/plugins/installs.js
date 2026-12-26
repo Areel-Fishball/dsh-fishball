@@ -132,12 +132,14 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
     changed()
     await sweep()
   }
+  /** The packed copies the first-run guide was given (`pack`): it installs them itself, a moment later or once the owner has allowed their scripts. */
+  const lent = new Set()
   /** Drops packed folders nothing uses: DSH's list names those that are installed. */
   async function sweep() {
     try {
       const sources = (await manager().listBundles()).flatMap(({ source }) => (source?.startsWith(HOST.filePrefix) ? [source.slice(HOST.filePrefix.length)] : []))
       const { packed } = store.read() ?? {}
-      await packer.sweep(new Set(packed === undefined ? sources : [...sources, packed]))
+      await packer.sweep(new Set([...sources, packed, ...lent].filter((file) => file !== undefined)))
     } catch (error) { warn(error) }
   }
 
@@ -318,6 +320,15 @@ export function createPluginInstalls({ store, plugins, find, packer, enqueue, la
       const { name, version } = await ask(id, given(folder) ? await fromFolder(folder.trim(), id) : await fromNpm(spec))
       await sweep()
       return { status: STATE.asked, package: name, version, note: TEXT.asked + replacedNote(waiting, name) }
+    }),
+    /** The owner's folder as one file for the first-run guide, where the owner presses Install themself: what DSH's plugin manager is to install. */
+    pack: (folder) => exclusive(async () => {
+      const waiting = store.read()
+      if (waiting?.state === STATE.working) refuse(CODE.busy, TEXT.busy[waiting.state])
+      const { name, version, packed } = await fromFolder(folder.trim(), newId())
+      lent.add(packed)
+      await sweep()
+      return { name, version, spec: HOST.filePrefix + packed }
     }),
     /** Main's request to uninstall the plugin `name`. */
     remove: ({ package: name }) => exclusive(async () => {

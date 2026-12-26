@@ -109,6 +109,9 @@ window.__ModuleLoader__.load({
         click: 'click', compositionEnd: 'compositionend',
       }),
     })
+    /** The first-run guide (fishball-ui's client.guide.js GUIDE.id) and the event core's settings page asks for it with (client.settings.js PAGE.guide). */
+    const GUIDE = Object.freeze({ step: 'fishball-guide', event: 'fishball:guide' })
+
     /**
      * The non-secret continuation PG-ORIGIN carries across native admission in the fragment
      * (dsh-instance's admission route, child-row.js with its constants.js TICKET.fragment; keep them
@@ -4578,7 +4581,14 @@ window.__ModuleLoader__.load({
         // (client.entries.js) opens core's own settings page for it, and its "DSH settings" header
         // entry presses this button, so the launcher must stay on the page. `settingsShortcut` is the
         // native owner prop (settings-general, both SDKs) the native trigger shows in its tooltip.
-        function SettingsLauncher({ wide: ownerWide, openSettings, settingsOpen, settingsShortcut }) {
+        // The owner's `openOnboarding` is DSH's one way to show an onboarding step again, so the launcher
+        // also opens the first-run guide when core's settings page asks for it (GUIDE).
+        function SettingsLauncher({ wide: ownerWide, openSettings, openOnboarding, settingsOpen, settingsShortcut }) {
+          React.useEffect(() => {
+            const open = () => openOnboarding?.(GUIDE.step)
+            window.addEventListener(GUIDE.event, open)
+            return () => window.removeEventListener(GUIDE.event, open)
+          }, [openOnboarding])
           const bar = useCell(drawerBar)
           const wide = ownerWide && !bar
           const text = useText(locale)

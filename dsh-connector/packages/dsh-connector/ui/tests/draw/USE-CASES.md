@@ -222,7 +222,7 @@ the entry (`options.hosted`, `publishHosted`). Ids `HOSTED-PAGE-*`, `HOSTED-SHOW
 | HOSTED-PAGE-ST-02 | ST | window open on a loopback page (admission) and on a tunnel page (refusal): null → url → another url → null, followed without a reload |
 | HOSTED-PAGE-FR-01, -ST-01, -EP-04, -EP-05 | EP / BVA / ST | the remote frame's readiness (origins, version, deadline, Open again), Refresh, language, the child becoming ready, zh, the services read failing |
 | HOSTED-PAGE-EP-06 | EP | a hand-configured `remotePageUrl` on embed-UI's row is ignored (never framed or answered) |
-| HOSTED-SHOW-ST-01 | ST | show false removes the Fishball sidebar row only (panel, Open Fishball and Hand over stay); true brings it back |
+| HOSTED-SHOW-ST-01 | ST | show false removes the Fishball sidebar row only (panel, Open Fishball and Hand over stay); true brings it back; with no connected agent the row stays the only entry and the panel keeps its registration through a child restart |
 | OPEN-WINDOW (open-window-cases.mjs) | DT, EP | Open in new window: present on the hosted row framing a url (loopback en, tunnel zh: label and lang) and on quick access rows (also without credentialless); absent on the admission, the hostname refusal, a child not ready and the hint; a click calls window.open(src, _blank, noopener,noreferrer) once |
 
 ## A restart under an open window (restart-cases.mjs, restart-recovery-cases.mjs; restart-window.mjs)

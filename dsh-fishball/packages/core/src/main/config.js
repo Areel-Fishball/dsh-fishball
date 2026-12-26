@@ -1,7 +1,7 @@
 /**
  * The main row's settings (F-WIRE; F-SETTINGS `SETTINGS`, K3a `CONNECT.setting`).
  * Settings are volatile:
- * saves from core's settings page or instance onboarding take effect without a restart. DSH's
+ * saves from core's settings page or the first-run guide take effect without a restart. DSH's
  * loader commits a volatile-only change into the running fiber's references and emits
  * `loader/volatile-update` (cordis-plugin-loader, both SDKs), and the row reads each value live
  * through `valueAt`. The nested shape is the one every design text uses
@@ -47,7 +47,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { SEAM_BRAND } from 'fishball-shared/ui-seam'
 import { WAKE_QUEUE } from '../../contracts/constants.js'
-import { APPEARANCE, QUICK_ACCESS_FIELD, TASK_MODEL_SETTING } from '../settings/constants.js'
+import { APPEARANCE, GUIDE_DONE_FIELD, QUICK_ACCESS_FIELD, TASK_MODEL_SETTING } from '../settings/constants.js'
 import { HIGH_RISK } from '../asks/high-risk.js'
 import { TOOL_TEXT } from '../bridge/constants.js'
 import { CHECK_SESSION } from '../manager/check-constants.js'
@@ -63,6 +63,7 @@ export const Config = Schema.object({
   connect: Schema.object({ clientMetadataUrl: text() }),
   identity: Schema.object({ id: text(), name: text() }),
   [QUICK_ACCESS_FIELD]: text(),
+  [GUIDE_DONE_FIELD]: Schema.boolean().default(false).loose().volatile(),
   // An invalid stored value is presentation, not a reason to abort core's startup.
   [SEAM_BRAND.setting]: looseText(),
   // The object itself is the live field, not its two members: DSH refuses every save of this row while a stored

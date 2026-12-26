@@ -1,0 +1,34 @@
+# The first-run guide
+
+One guide for the desktop app and for an instance's page. The owner confirmed the design on 2026-12-26. Its code is
+[`client.guide*.js`](../../dsh-fishball/packages/core/ui); it replaces the instance's own first-run wizard.
+
+## The way through
+
+| Step | What it does | What the fish does |
+| --- | --- | --- |
+| Model | Chooses the default model of the DSH that hosts Fishball, and adds a provider with DSH's own form | A chip flies from the pointer into the fish, which is surprised and then smiles |
+| Coding assistant | Shows the DSHs that Fishball already reaches, and connects one with its connector's address and token | One friend for each DSH circles the fish once and leaves |
+| Plugins | Installs Fishball's own plugins, or one from npm or a folder. Scripts of a package run only after the owner allows them | A jigsaw piece for each plugin flies into the fish |
+| First message | Sends the first message of the manager session | Flies to the Everything row; a note beside it says that Fishball is found there |
+
+- Between steps the fish swims to its new place with a red trail. What it has taken is gone; only the fish stays.
+- The first message never touches what is unsent in the main session. While its composer holds text or files, the guide sends nothing, keeps its own
+  words, says so and offers to show that message.
+- Every step can be passed over, and the guide can be left at any time. **Settings → General → First-run guide** opens it again, as does the line
+  under the composer while no model is chosen.
+- With reduced motion nothing flies: the fish stands in its place and only its face changes.
+- The guide is shown once per Fishball. The main row's `guideDone` setting records that it was finished or left.
+
+## What it does not do
+
+- It installs no DSH and starts no Codex or Claude Code session: there is no code for either yet, so it offers neither.
+- It asks for no key of a coding assistant and explains no installation of one. Only what is already set up can be connected.
+- `billion-context` is not among the plugins it offers. Fishball's catalog leaves out plugins that edit other rows.
+
+## The desktop app
+
+The app's own page, which shows the first download, lies over the window until the guide is ready. It loads Fishball with `#cover=1` in the address.
+The guide then waits and says so with `data-fishball-guide="cover"` on `<html>`. The app tells it where its own fish stands with the window event
+`fishball:uncover` (`{x, y, size}`), and takes its page away once the guide has drawn the fish in the same place. The app sends the event also when no guide waits, so that one that is opened
+later does not. Should an app say nothing, the guide starts by itself after five seconds of drawn frames: a page that is covered draws none.

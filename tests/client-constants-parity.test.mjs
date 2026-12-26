@@ -22,6 +22,13 @@ const read = {
   contracts: () => sourceOf(PKG + 'core/contracts/constants.js'),
   notice: () => sourceOf(PKG + 'core/src/manager/notice-source.js'),
   taskboard: () => sourceOf('amenities/taskboard/src/constants/host.js'),
+  settings: () => sourceOf(PKG + 'core/client.settings.js'),
+  settingNames: () => sourceOf(PKG + 'core/src/settings/constants.js'),
+  plugins: () => sourceOf(PKG + 'core/src/plugins/constants.js'),
+  guide: () => sourceOf(PKG + 'core/ui/client.guide.js'),
+  guideModel: () => sourceOf(PKG + 'core/ui/client.guide-model.js'),
+  recommend: () => sourceOf(PKG + 'core/ui/fishball-recommend-plugins/index.js'),
+  recommended: () => sourceOf(PKG + 'shared/recommended.js'),
   wakeSource: () => sourceOf(PKG + 'shared/wake-source.js'),
   shell: () => sourceOf('dsh-connector/packages/dsh-connector/ui/src/client/client.shell.js'),
   connectorUi: () => sourceOf('dsh-connector/packages/dsh-connector/src/ui/constants.js'),
@@ -157,5 +164,43 @@ test('HOST-PARITY-10 the Task board\'s pageHook, pageTheme and pageTile equal fi
     { label: 'look', got: restated(/\bpageHook: Object\.freeze\(\{ [^}]*look: '([^']+)'/), expected: avatar.iconAttr },
     { label: 'theme', got: restated(/\bpageTheme: '([^']+)'/), expected: avatar.themeVar },
     ...['light', 'dark', 'darkMode'].map((key) => ({ label: 'tile ' + key, got: restated(new RegExp('\\bpageTile: Object\\.freeze\\(\\{[^}]*\\b' + key + ": '([^']+)'")), expected: key === 'darkMode' ? stringKeyOf(read.page(), 'DRAWN_ICON', 'dark') : avatar.avatarVar[key] })),
+  ])
+})
+
+test('HOST-PARITY-09 the first-run guide has one name and one event in its three files: the settings page sends it, fishball-page hears it and opens the step the guide registers', () => {
+  const guide = constantOf(read.guide(), 'GUIDE')
+  const launcher = constantOf(read.page(), 'GUIDE')
+  assertRows([
+    { label: 'fishball-page GUIDE.step', got: launcher.step, expected: guide.id },
+    { label: 'fishball-page GUIDE.event', got: launcher.event, expected: guide.open },
+    { label: 'client.settings.js PAGE.guide', got: stringKeyOf(read.settings(), 'PAGE', 'guide'), expected: guide.open },
+    { label: 'client.guide.js GUIDE.settings.done', got: guide.settings.done, expected: bare(read.settingNames(), 'GUIDE_DONE_FIELD') },
+    { label: 'client.guide.js GUIDE.settings.form', got: guide.settings.form, expected: JSON.parse(sourceOf(PKG + 'core/package.json')).name },
+  ])
+})
+
+test('HOST-PARITY-10 what the guide restates of core\'s targets equals ui-seam\'s SEAM_TARGETS and core\'s TARGETS.credentials and LINK', () => {
+  const copy = constantOf(read.guideModel(), 'TARGETS')
+  const seam = constantOf(read.seam(), 'SEAM_TARGETS')
+  const link = constantOf(read.contracts(), 'LINK')
+  const own = { route: (name) => seam.route[name].replace(/^\//, '') }
+  assertRows([
+    ...Object.keys(copy.route).map((name) => ({ label: 'route.' + name, got: copy.route[name], expected: own.route(name) })),
+    ...Object.keys(copy.state).map((name) => ({ label: 'state.' + name, got: copy.state[name], expected: seam.state[name] })),
+    { label: 'parent', got: copy.parent, expected: seam.kind.parent },
+    { label: 'token.prefix', got: copy.token.prefix, expected: stringKeyOf(read.contracts(), 'TARGETS', 'tokenRefPrefix') },
+    { label: 'token.separator', got: copy.token.separator, expected: stringKeyOf(read.contracts(), 'TARGETS', 'tokenRefSeparator') },
+    { label: 'refused', got: copy.refused, expected: link.state.refused },
+    { label: 'incompatible', got: copy.incompatible, expected: link.code.incompatible },
+    { label: 'refusals', got: [...copy.refusals].sort(), expected: [seam.refusal.targetDuplicate, link.code.insecure, link.code.invalid].sort() },
+  ])
+})
+
+test('HOST-PARITY-11 what the guide restates of the plugin routes and the recommended category equals their owners', () => {
+  const copy = constantOf(read.guideModel(), 'PLUGIN')
+  assertRows([
+    { label: 'folder', got: '/' + copy.folder, expected: stringKeyOf(read.plugins(), 'PLUGINS', 'folder') },
+    { label: 'list', got: '/' + copy.list, expected: /'(\/api\/fishball\/recommended)'/.exec(read.recommend())?.[1] },
+    { label: 'category', got: copy.category, expected: constantOf(read.recommended(), 'RECOMMENDED_CATEGORY').memory },
   ])
 })

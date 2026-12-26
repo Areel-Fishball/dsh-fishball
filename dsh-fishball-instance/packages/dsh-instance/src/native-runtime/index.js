@@ -53,7 +53,7 @@ class NativeRuntime {
     this.host = dependencies.host ?? process
     this.limits = runtimeLimits(options.limits)
     // The attached wire's payload channels (wire.js), offered to the host row's parts.
-    this.channels = Object.freeze({ providerSync: new ChannelPublisher(), credential: new ChannelPublisher(), childModel: new ChannelPublisher(), exposure: new ChannelPublisher() })
+    this.channels = Object.freeze({ providerSync: new ChannelPublisher(), credential: new ChannelPublisher(), exposure: new ChannelPublisher() })
     // The last launch's port (exposure.js launchPort): `{requestedPort, busy}`, automatic until one
     // launched. `busy` is always false now (a busy fixed port fails the start) and stays for older readers.
     this.ports = { requestedPort: null, busy: false }
@@ -70,8 +70,6 @@ class NativeRuntime {
   onProviderSyncTransport(listener) { return this.channels.providerSync.subscribe(listener) }
   /** The `mcp-credential` transport of the attached wire; same authentication as every channel. */
   onCredentialTransport(listener) { return this.channels.credential.subscribe(listener) }
-  /** The `child-model` transport of the attached wire; same authentication as every channel. */
-  onChildModelTransport(listener) { return this.channels.childModel.subscribe(listener) }
   /** The `child-exposure` transport of the attached wire, on which the child asks (exposure.js). */
   onExposureTransport(listener) { return this.channels.exposure.subscribe(listener) }
   /** The last launch's requested port and `busy` (always false, Decision 1 as revised), for the instance page. */
@@ -279,14 +277,12 @@ class NativeRuntime {
       const metadata = await wire.request(RUNTIME.operation.attach)
       const providerSync = wire.providerSyncTransport()
       const credential = wire.credentialTransport()
-      const childModel = wire.childModelTransport()
       const exposure = wire.exposureTransport()
       this.attached = { wire, metadata, origin: status.origin }
       wire.once('closed', () => { if (this.attached?.wire === wire) this.dropAttached() })
       const channelMetadata = { instanceId: metadata.instanceId }
       this.channels.providerSync.publish(wire, providerSync, channelMetadata)
       this.channels.credential.publish(wire, credential, channelMetadata)
-      this.channels.childModel.publish(wire, childModel, channelMetadata)
       this.channels.exposure.publish(wire, exposure, channelMetadata)
     } catch (error) { wire.close(); throw error }
   }

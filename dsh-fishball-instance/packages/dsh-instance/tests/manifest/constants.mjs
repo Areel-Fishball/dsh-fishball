@@ -50,7 +50,7 @@ export const CHILD_ROW = Object.freeze({
 })
 
 /** The settings page (QD1 = B) and its chunks, which a packed instance ships. */
-export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.status.js', 'client.models.js', 'client.fishball.js', 'client.onboarding.js']) })
+export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.status.js', 'client.models.js', 'client.fishball.js']) })
 /** REL-PACK output, never committed (Q-22): absent in a checkout, so it is not a missing source. */
 export const PACK_OUTPUT = 'bundled/'
 /** `npm pack --dry-run` lists what a packed instance would hold, without writing a tarball. */

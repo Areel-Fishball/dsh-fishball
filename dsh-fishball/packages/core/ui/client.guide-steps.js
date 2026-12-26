@@ -1,0 +1,135 @@
+/** The guide's pages, drawn: the model, connecting agents (and connecting an existing DSH), plugins, and the first message. A part of client.guide.js. */
+window.__ModuleLoader__.load({
+  id: 'fishball-ui',
+  chunk: 'client.guide-steps.js',
+  factory() {
+    const STEP = Object.freeze({ model: 0, agents: 1, plugins: 2, say: 3, count: 4 })
+    /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
+    const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
+    const PIECES = Object.freeze(['#DE5946', '#D78017', '#009579', '#8756CB', '#579538', '#3974ED'])
+    const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
+    const COPIED_MS = 1600
+    /** The one part of DSH the first step draws as it is: its Models page. */
+    const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
+
+    function part({ React, h, WORDS, GUIDE_CSS: C, PIECE_PATH, PLUGIN_STATE: P, TARGET_STATE, isParent, middle }) {
+      const cx = (...names) => names.filter(Boolean).join(' ')
+      const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
+      const Head = ({ title, lead }) => {
+        const heading = React.useRef(null)
+        React.useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
+        return h(React.Fragment, null, h('h2', { ref: heading, tabIndex: -1 }, title), h('p', { className: C.lead }, lead))
+      }
+      const Icon = ({ color, path, piece }) => h('span', { className: C.icon, style: piece ? undefined : { background: color }, 'data-piece': piece ? '' : undefined, 'aria-hidden': 'true' },
+        h('svg', { viewBox: '0 0 24 24', ...(piece ? { fill: color } : { fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }) }, h('path', { d: path })))
+      const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
+        h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
+      const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
+      const Select = ({ label, options, ...props }) => h('label', { className: C.field }, h('span', null, label), h('select', props, options.map(([value, text]) => h('option', { key: value, value }, text))))
+
+      function ModelPage({ guide, lang, renderFactorySlot, missing }) {
+        const t = WORDS[lang].model
+        const { models, chosen, effort, efforts, failed, ready } = useCell(guide.models)
+        return h(React.Fragment, null, h(Head, t),
+          h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
+          h('div', { className: C.pair },
+            h(Select, { label: t.chosen, disabled: models.length === 0, value: chosen?.key ?? '', 'data-fishball-guide-model': '', onChange: (event) => guide.models.choose(event.target.value),
+              options: [...(chosen ? [] : [['', !ready || models.length > 0 ? t.none : t.empty]]), ...models.map(({ key, name }) => [key, name])] }),
+            h(Select, { label: t.effort, disabled: efforts.length === 0, value: effort, onChange: (event) => guide.models.think(event.target.value), options: [['', t.standard], ...efforts.map(({ id, name }) => [id, name])] })),
+          failed || (missing && !chosen) ? h('p', { className: C.bad, role: 'alert' }, failed ? t.failed : t.missing) : null)
+      }
+
+      function AgentsPage({ guide, lang, openJoin }) {
+        const t = WORDS[lang].agents
+        const { targets } = useCell(guide.agents)
+        const body = React.useRef(null)
+        React.useEffect(() => guide.agents.watch(), [guide])
+        // Every DSH that is connected becomes a friend once: one that is there already, and one that connects while the step is open.
+        React.useEffect(() => {
+          for (const target of targets ?? []) {
+            if (target.state !== TARGET_STATE.connected || guide.met.has(target.targetId)) continue
+            const row = [...body.current.querySelectorAll('[data-fishball-guide-target]')].find((node) => node.dataset.fishballGuideTarget === target.targetId)
+            if (row === undefined) continue
+            guide.met.add(target.targetId)
+            guide.fish.befriend(DSH.picture, DSH.color, middle(row.firstElementChild))
+          }
+        }, [targets])
+        const shown = targets ?? []
+        const some = shown.some(({ state }) => state === TARGET_STATE.connected)
+        return h('div', { ref: body }, h(Head, t),
+          targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
+          shown.map((target) => h(Row, {
+            key: target.targetId, 'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
+            name: target.name ?? (isParent(target) ? t.here : 'DSH'), note: t.state[target.state] ?? target.state, bad: target.state === TARGET_STATE.failed,
+            end: target.state === TARGET_STATE.failed ? h(Button, { onClick: () => void guide.agents.retry(target.targetId) }, t.retry) : null,
+          })),
+          targets === null ? null : some ? h('div', { className: C.row }, h('span'), h(Button, { onClick: openJoin, 'data-fishball-guide-join': '', style: { justifySelf: 'start' } }, t.another))
+            : h(Row, { icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: 'DSH', note: t.row, acts: h(Button, { onClick: openJoin, 'data-fishball-guide-join': '' }, t.join) }))
+      }
+
+      function Command({ t }) {
+        const [copied, setCopied] = React.useState(false)
+        const code = React.useRef(null)
+        const copy = async () => {
+          try { await navigator.clipboard.writeText(JOIN_COMMAND) } catch {
+            // A page that is not on https or this computer has no clipboard: the text is selected, for the owner to copy.
+            window.getSelection().selectAllChildren(code.current)
+            return
+          }
+          setCopied(true)
+          setTimeout(() => setCopied(false), COPIED_MS)
+        }
+        return h('div', { className: C.code }, h('code', { ref: code }, JOIN_COMMAND), h(Button, { onClick: () => void copy() }, copied ? t.copied : t.copy))
+      }
+      function JoinPage({ guide, lang }) {
+        const t = WORDS[lang].join
+        const { url, token, state } = useCell(guide.agents)
+        const waiting = state === 'waiting'
+        const line = React.useRef(null)
+        React.useEffect(() => { if (state !== '') line.current?.scrollIntoView({ block: 'nearest' }) }, [state])
+        const field = (name, value, props) => h('label', { className: C.field }, h('span', null, t[name]),
+          h('input', { value, disabled: waiting, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-field': name, onChange: (event) => guide.agents.type({ [name]: event.target.value }), ...props }))
+        return h(React.Fragment, null, h(Head, t),
+          h('ol', { className: C.how }, h('li', null, t.one, h(Command, { t })), h('li', null, t.two),
+            h('li', null, t.three, field('token', token, { type: 'password', placeholder: 'dsht_…' }), field('url', url, { inputMode: 'url' }))),
+          h('p', { ref: line, className: cx(C.state, !waiting && C.bad), role: 'status', 'data-fishball-guide-says': state }, state === '' ? '' : t[state]))
+      }
+
+      function PluginsPage({ guide, lang }) {
+        const t = WORDS[lang].plugins
+        const { items, unread } = useCell(guide.plugins)
+        const [text, setText] = React.useState('')
+        React.useEffect(() => { void guide.plugins.load() }, [guide])
+        const color = (index) => PIECES[index % PIECES.length]
+        const add = (event) => { event.preventDefault(); guide.plugins.add(text); setText('') }
+        const noteOf = ({ name, state, why, builds }) => (state === P.bad ? t.failed(t.why[why]) : state === P.build ? t.build(builds.join(', ')) : state === P.restart ? t.restart : t.about[name])
+        return h(React.Fragment, null, h(Head, t),
+          unread ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
+          (items ?? []).map((item, index) => h(Row, {
+            key: item.name, 'data-fishball-guide-plugin': item.name, 'data-fishball-guide-state': item.state ?? '', icon: h(Icon, { path: PIECE_PATH, color: color(index), piece: true }), name: item.name, note: noteOf(item), bad: item.state === P.bad,
+            end: [P.done, P.restart].includes(item.state) ? h('span', { className: C.fine }, t.done)
+              : item.state === P.build ? null
+                : h(Button, { disabled: item.state === P.doing, 'aria-label': `${t.install} ${item.name}`, onClick: () => void guide.plugins.install(item.name) }, item.state === P.doing ? t.doing : item.state === P.bad ? t.retry : t.install),
+            acts: item.state === P.build ? h(React.Fragment, null, h(Button, { onClick: () => guide.plugins.allow(item.name) }, t.allow), h(Button, { tone: C.quiet, onClick: () => guide.plugins.refuse(item.name) }, t.refuse)) : null,
+          })),
+          h('form', { className: C.add, onSubmit: add },
+            h('input', { value: text, placeholder: t.placeholder, 'aria-label': t.placeholder, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-spec': '', onChange: (event) => setText(event.target.value) }),
+            h(Button, { type: 'submit' }, t.install)))
+      }
+
+      function SayPage({ guide, lang, text, setText, send, trouble, leave }) {
+        const t = WORDS[lang].say
+        const box = React.useRef(null)
+        const { chosen, ready } = useCell(guide.models)
+        const key = (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }
+        return h(React.Fragment, null, h(Head, t),
+          h('textarea', { ref: box, className: C.say, value: text, placeholder: t.placeholder, 'aria-label': t.title, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
+          h('div', { className: C.tips }, t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip))),
+          ready && !chosen ? h('p', { className: C.bad, role: 'alert' }, t.noModel) : trouble ? h('p', { className: C.bad, role: 'alert' }, t[trouble]) : null,
+          trouble === 'unsent' ? h('div', { className: C.tips }, h(Button, { 'data-fishball-guide-unsent': '', onClick: () => leave() }, t.show)) : null)
+      }
+      return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, PluginsPage, SayPage, pieceColor: (index) => PIECES[index % PIECES.length] })
+    }
+    return { part }
+  },
+})

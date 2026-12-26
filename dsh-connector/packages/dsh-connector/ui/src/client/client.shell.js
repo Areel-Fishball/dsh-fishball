@@ -7,7 +7,7 @@
  *    settings page, and Fishball's two settings entries are fishball-ui's, inside the framed page
  *    (1.34; the user, U-WIRE: the window adds none of its own).
  * 3. Both views use DSH's main area. Quick access embeds an agent-supplied URL in isolation;
- *    the trusted hosted Fishball portal still uses the instance's admission and onboarding gate.
+ *    the trusted hosted Fishball portal still uses the instance's admission.
  * 4. The kit the attention part is built from (`exports.kit`): the connector UI backend's
  *    snapshot hook and its POST helper, the style sheet and dictionary, and the seats (SEAT) where
  *    the attention part draws the fish's light and clears it when the window opens. The light with
@@ -202,21 +202,18 @@ window.__ModuleLoader__.load({
      * part that never loads leaves the shell's fallback. One value per seat; the latest wins.
      * - mark: the sidebar mark component `({size})` the first Fishball row draws (the light is one per
      *   connector, so one fish carries it; the other rows draw the plain fish);
-     * - pageOpened: a function the window calls once each time it mounts;
-     * - portalGate: an optional component `({title, renderFrame})` registered via `dshConnectorUiPortal`
-     *   by a child-instance plugin (such as `dsh-instance`) to wrap or precede the framed child view.
+     * - pageOpened: a function the window calls once each time it mounts.
      */
-    const SEAT = Object.freeze({ mark: 'mark', pageOpened: 'pageOpened', portalGate: 'portalGate' })
+    const SEAT = Object.freeze({ mark: 'mark', pageOpened: 'pageOpened' })
     /**
-     * Generic client-side portal gate service provided by the shell so a child-instance plugin can
-     * present first-run onboarding inside the Fishball portal without coupling `dsh-connector-ui`
-     * to onboarding logic or state. The trusted panel stays registered across child restarts.
+     * The hosted Fishball portal: its panel id, and the client service whose `open()` selects that
+     * panel for the instance's settings page (Open Fishball). The trusted panel stays registered
+     * across child restarts.
      */
     const PORTAL_SERVICE = Object.freeze({
       name: 'dshConnectorUiPortal',
       apiVersion: 1,
       panelId: 'fishball:hosted',
-      gateError: 'dshConnectorUiPortal: gate must be a function',
     })
     const SLOT = Object.freeze({
       overlay: 'shell.overlay',
@@ -1203,9 +1200,7 @@ window.__ModuleLoader__.load({
         const title = useTitle()
         const principal = usePrincipal()
         useWindowOpened()
-        const Gate = seats.use(SEAT.portalGate)
-        const renderFrame = () => h(FishballChildFrame, { title, principal })
-        return Gate === undefined ? renderFrame() : h(Gate, { title, renderFrame })
+        return h(FishballChildFrame, { title, principal })
       }
     }
 
@@ -1393,13 +1388,8 @@ window.__ModuleLoader__.load({
       const t = ctx.locale.bind(NS)
       ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'fishball: dictionaries')
       ctx.effect(mountStyles, 'fishball: styles')
-      // Host admission and its onboarding gate never receive an agent-supplied URL.
       ctx.provide(PORTAL_SERVICE.name, Object.freeze({
         apiVersion: PORTAL_SERVICE.apiVersion,
-        registerGate(Gate) {
-          if (typeof Gate !== 'function') throw new TypeError(PORTAL_SERVICE.gateError)
-          return seats.register(SEAT.portalGate, Gate)
-        },
         open() {
           const layout = ctx.get(SERVICE.layout)
           if (!available.page || !layout) return false

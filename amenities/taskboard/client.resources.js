@@ -284,7 +284,7 @@ window.__ModuleLoader__.load({
         log: Object.freeze({ entryOpen: 'fishball-taskboard: open on entry failed' }),
         /** Fishball's magenta (fishball-ui's brand). Fills and marks only: #EC0A6E is 4.36:1 on white, under the 4.5:1 text minimum. */
         accent: Object.freeze({ fishball: '#EC0A6E' }),
-        /** The onboarding welcome's smiling fish (dsh-instance client.onboarding.js `FISH_MARK`, hero view box, `smileEye`), restated: change both together. */
+        /** Fishball's smiling fish (the FishMark body, hero view box, smiling eye). */
         fish: Object.freeze({
           viewBox: '1.6 4.6 17.8 17.8',
           body: 'M7.4 16.6 L7.4 9.9 L11.3 5.6 L18.4 5.6 L18.4 12.7 L14.1 16.6 Z M7.4 16.6 L2.6 21.4 L7.4 21.4 Z',

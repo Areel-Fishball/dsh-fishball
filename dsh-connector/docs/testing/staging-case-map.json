@@ -1849,5 +1849,26 @@
   "K3-MULTI-EP-02 TargetView TargetView has exactly targetId, endpointEpoch, serverName, name, kind, url, order, duplicateSuffix, state, connecting, link, connect, control, line, pairing, identity, contributedTools, removable, urlEditable": "K3-MULTI-EP-02 member sets each target type has its exact declared members",
   "SSM-02 session_start model session_start with model → every model request of the session uses that model": "DISCOVERY-SYS models_list → session_start (EP) each listed fake model starts a session whose requests use it; any listed effort is accepted; an unlisted effort → invalid-decision, nothing created",
   "UIM-DT-01 DT (connector half, every V3 service): the same boot provided all four V3 services at app ready, each at apiVersion 1": "C-WIRE-R16 timing (connector half) at app ready the row already provides dshConnectorUi, dshConnectorHandover, dshConnectorTools and dshConnectorTokens, and its owner routes answer",
-  "UIM-DT-01 DT (connector half): real connector + real dsh-connector-ui, no instance → dshConnectorUi at app ready at apiVersion 1; no connector-missing line; availability answers connector: true": "C-WIRE-R16 timing (connector half) at app ready the row already provides dshConnectorUi, dshConnectorHandover, dshConnectorTools and dshConnectorTokens, and its owner routes answer"
+  "UIM-DT-01 DT (connector half): real connector + real dsh-connector-ui, no instance → dshConnectorUi at app ready at apiVersion 1; no connector-missing line; availability answers connector: true": "C-WIRE-R16 timing (connector half) at app ready the row already provides dshConnectorUi, dshConnectorHandover, dshConnectorTools and dshConnectorTokens, and its owner routes answer",
+  "EP: provides dshConnectorUiPortal service with apiVersion 1 and registerGate": {
+    "withdrawn": "FIRST-RUN-GUIDE (2026-12-25): the hosted first-run wizard is gone (Fishball's own guide replaces it), and with it registerGate and the portal gate"
+  },
+  "DT-1: without a registered gate, FishballChildView mounts the frame directly and fires pageOpened once": {
+    "withdrawn": "FIRST-RUN-GUIDE (2026-12-25): the hosted first-run wizard is gone (Fishball's own guide replaces it), and with it registerGate and the portal gate"
+  },
+  "ST-1: gate blocks frame & admit until renderFrame() is called; pageOpened fires once per mount": {
+    "withdrawn": "FIRST-RUN-GUIDE (2026-12-25): the hosted first-run wizard is gone (Fishball's own guide replaces it), and with it registerGate and the portal gate"
+  },
+  "ST-2: registering and disposing a gate while FishballChildView is already mounted updates reactively": {
+    "withdrawn": "FIRST-RUN-GUIDE (2026-12-25): the hosted first-run wizard is gone (Fishball's own guide replaces it), and with it registerGate and the portal gate"
+  },
+  "ST-3: disposing a gate before mount restores direct frame rendering": {
+    "withdrawn": "FIRST-RUN-GUIDE (2026-12-25): the hosted first-run wizard is gone (Fishball's own guide replaces it), and with it registerGate and the portal gate"
+  },
+  "ST-4 / BVA: replacing a gate and disposing the stale gate does NOT clear the newer gate": {
+    "withdrawn": "FIRST-RUN-GUIDE (2026-12-25): the hosted first-run wizard is gone (Fishball's own guide replaces it), and with it registerGate and the portal gate"
+  },
+  "EP / ST-5: immediate passthrough gate and toggle cycles keep pageOpened at 1 per mount": {
+    "withdrawn": "FIRST-RUN-GUIDE (2026-12-25): the hosted first-run wizard is gone (Fishball's own guide replaces it), and with it registerGate and the portal gate"
+  }
 }

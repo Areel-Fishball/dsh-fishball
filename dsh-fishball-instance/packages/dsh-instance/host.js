@@ -15,9 +15,8 @@ import path from 'node:path'
 import Schema from '@deepseek-ai/schemastery'
 import { createNativeRuntime, RUNTIME_LIMITS } from './src/native-runtime/index.js'
 import { INSTANCE_PACKAGE, LIFETIME, HOSTED, LOCATOR, LOOPBACK, CHILD_STATE, LIFECYCLE_CODE, PLACEMENT, REFUSAL, RUNTIME, EXPOSURE } from './src/native-runtime/constants.js'
-import { ensureFishballDirectory, existingLayout, pathsFor, privateDirectory } from './src/native-runtime/files.js'
+import { ensureFishballDirectory, pathsFor } from './src/native-runtime/files.js'
 import { createCredentialClient } from './src/native-runtime/credential.js'
-import { createChildModelClient } from './src/native-runtime/child-model.js'
 import { childPortOf, createExposureReceiver, originPort } from './src/native-runtime/exposure.js'
 import { openHostedRecord } from './src/host/hosted-record.js'
 import { childTargetUrl, createHostedToken, usableTokens } from './src/host/hosted.js'
@@ -30,8 +29,6 @@ import { CHILD_UPDATES } from './src/host/child-plugin-updates.js'
 import { registerChildPluginRoutes } from './src/host/child-plugin-routes.js'
 import { createChildProviderSync, CHILD_SYNC } from './src/provider-sync-service.js'
 import { createInitialSync } from './src/host/initial-sync.js'
-import { createOnboarding } from './src/host/onboarding.js'
-import { registerOnboardingRoutes } from './src/host/onboarding-routes.js'
 import { launchDetail, launchStatus } from './src/host/launch-detail.js'
 
 const PLUGIN = Object.freeze({
@@ -183,10 +180,6 @@ export async function apply(ctx, config) {
   /** The current wire's hosted-token channel (credential.js), or undefined. */
   let credentialClient
   let unsubscribeCredential = () => {}
-  /** The current wire's onboarding child-model channel (child-model.js), or undefined. */
-  let childModelClient
-  let unsubscribeChildModel = () => {}
-  let unsubscribeChildModelClose = () => {}
   /** The child's port and Quick access URL reports and restart requests (exposure.js), for every wire. */
   let exposureReceiver
   let unsubscribeExposure = () => {}
@@ -333,15 +326,6 @@ export async function apply(ctx, config) {
       changed()
       void hostedReady.then((hosted) => hosted?.firstStart()).catch((error) => logger?.warn(HOSTED.bindFailed, error?.code ?? error?.name ?? REFUSAL.failed))
     })
-    unsubscribeChildModel = owner.onChildModelTransport((transport) => {
-      if (closed) return
-      unsubscribeChildModelClose()
-      childModelClient?.close()
-      // Model catalog reads can touch provider verification; give them the full runtime request bound.
-      const next = createChildModelClient(transport, { timeoutMs: RUNTIME_LIMITS.requestTimeoutMs })
-      childModelClient = next
-      unsubscribeChildModelClose = transport.onClose(() => { if (childModelClient === next) childModelClient = undefined })
-    })
     // The child reports its Quick access URL (kept for the next launch, index.js) and asks for a restart
     // (core's Restart needed bar) on its own channel of each wire.
     exposureReceiver = createExposureReceiver({ save: (exposure) => owner.saveExposure(exposure), restart: () => restartFromChild() })
@@ -485,11 +469,6 @@ export async function apply(ctx, config) {
       cancelReady()
       unsubscribeCredential()
       credentialClient?.close()
-      unsubscribeChildModel()
-      unsubscribeChildModelClose()
-      unsubscribeChildModelClose = () => {}
-      childModelClient?.close()
-      childModelClient = undefined
       unsubscribeExposure()
       exposureReceiver?.close()
       // Its steps still running end here (the credential channel just closed, so none waits long);
@@ -614,23 +593,6 @@ export async function apply(ctx, config) {
   // The model-sync routes (models/check, models/add) sit beside the page's routes, on the same
   // owner-only Fetch registry, with their own same-origin fence (§10).
   registerProviderSyncRoutes(ctx, service)
-  // First-run onboarding routes (state, Fishball DSH default model selection, completion marker).
-  // The runtime root is resolved through the layout proofs (F08) so an aliased mainHome or symlink
-  // runtime folder is refused before onboarding.json is read or written.
-  const onboarding = createOnboarding({
-    childModel: () => (state === PLUGIN.state.ready ? childModelClient : undefined),
-    root: async (create = false) => {
-      const existing = await existingLayout(key)
-      if (existing) return existing.root
-      if (!create) return undefined
-      await ensureFishballDirectory(key)
-      const root = pathsFor(key).root
-      await privateDirectory(root)
-      return root
-    },
-    warn: (format, value) => logger?.warn(format, value),
-  })
-  registerOnboardingRoutes(ctx, onboarding)
   // R-HOST-02: the child starts after the main DSH's app ready signal.
   cancelReady = ctx.appReady.onReady(() => {
     appReady = true

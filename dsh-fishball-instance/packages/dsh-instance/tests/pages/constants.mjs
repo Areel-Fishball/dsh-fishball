@@ -9,7 +9,7 @@ export const PAGE_UI = Object.freeze({
   id: 'dsh-instance',
   settingsSectionId: 'fishball',
   entry: 'client.js',
-  chunks: Object.freeze(['client.status.js', 'client.models.js', 'client.fishball.js', 'client.onboarding.js', 'client.fishball-settings.js']),
+  chunks: Object.freeze(['client.status.js', 'client.models.js', 'client.fishball.js', 'client.fishball-settings.js']),
   base: 'http://127.0.0.1:47000/',
   langs: Object.freeze(['en', 'zh']),
 })

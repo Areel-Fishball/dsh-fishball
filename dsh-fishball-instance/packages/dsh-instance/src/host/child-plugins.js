@@ -63,6 +63,11 @@ export const CHILD_PLUGINS = Object.freeze({
   cancelled: 'cancelled',
   /** DSH's classification of a run pnpm stopped for script approval (packageResult.kind). */
   buildBlocked: 'build-blocked',
+  /** Where pnpm's output names the packages whose scripts it did not run, and the Git package it refused to prepare (DSH's build-approval.js). */
+  blocked: Object.freeze({
+    ignored: /\bIgnored build scripts: (.+)/,
+    git: /ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED[\s\S]*?^allowBuilds:\r?\n[ \t]+(.+?): true$/m,
+  }),
   /** BundleInfo.availability of a copy the installation ships. */
   shipped: 'installation',
   /** DSH's cancelInstall answer; an install still waiting for the manager is dropped before it reaches DSH. */
@@ -354,6 +359,15 @@ export function createChildPlugins({ ctx, restart, enabled, warn }) {
     installed: (result) => C.installed.includes(result?.application),
     code: (result) => (result?.packageResult?.kind === C.buildBlocked ? C.buildBlocked
       : result?.application === C.cancelled ? C.cancelled : result?.error?.code ?? C.code.operation),
+    /**
+     * The builds that stopped this very run, read from its output as DSH reads them. DSH's `pendingBuilds` holds
+     * every undecided one of the profile, so allowing them all would also allow those of another plugin.
+     */
+    blockedBuilds({ packageResult, pendingBuilds = [] }) {
+      const output = String(packageResult?.output ?? '')
+      const named = [...(C.blocked.ignored.exec(output)?.[1].split(',') ?? []), C.blocked.git.exec(output)?.[1] ?? ''].map((name) => name.trim())
+      return pendingBuilds.filter((name) => named.includes(name))
+    },
   })
 
   const updates = createChildPluginUpdates({
@@ -435,11 +449,11 @@ export function createChildPlugins({ ctx, restart, enabled, warn }) {
         const result = await live.within(unlinked, () => live.installBundle(spec, { enabled: false, requestId, ...(approvedBuilds === undefined ? {} : { approvedBuilds }) }))
         if (result.application === C.cancelled) return refusal(C.cancelled)
         if (!outcome.installed(result)) {
-          // Only a run pnpm stopped for scripts is build-blocked; DSH lists every undecided build in the profile.
+          // Only a run pnpm stopped for scripts is build-blocked.
           const code = outcome.code(result)
           warn(C.log.failed, C.module.manager, code)
           // Only a blocked install offers the scripts for approval (an update never does).
-          return code === C.buildBlocked ? refusal(code, { pendingBuilds: result.pendingBuilds ?? [] }) : refusal(code)
+          return code === C.buildBlocked ? refusal(code, { pendingBuilds: outcome.blockedBuilds(result) }) : refusal(code)
         }
         await addBundle(result.bundle)
         return { ok: true, name: result.bundle, version: result.version ?? null, applied: applyChange() }

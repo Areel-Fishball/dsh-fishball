@@ -1,6 +1,6 @@
 /**
  * Shared request/reply RPC framing over one authenticated lifecycle wire payload channel
- * (`mcp-credential`, `child-model` and `child-exposure`). Frames are JSON strings `{id, ...payload}`;
+ * (`mcp-credential` and `child-exposure`). Frames are JSON strings `{id, ...payload}`;
  * replies are `{id, ok, ...}` sent back on the transport that delivered the request. The host asks
  * on every channel but `child-exposure`, where the child asks (exposure.js).
  */
