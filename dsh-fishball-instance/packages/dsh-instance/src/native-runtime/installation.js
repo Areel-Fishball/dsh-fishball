@@ -156,7 +156,7 @@ async function nativeProfileBundles(boot, profileDir) {
 }
 
 /** The bundles Fishball itself needs; every other bundle of the child profile is the user's plugin. */
-const ownBundles = Object.freeze([...RUNTIME.profile.bundles, ...PLACEMENT.bundles.map(({ name }) => name)])
+const ownBundles = Object.freeze([...RUNTIME.profile.bundles, PLACEMENT.core.name])
 
 /**
  * @param [options.withoutPlugins] - leave the user's plugins out of this launch: their rows are
@@ -176,8 +176,7 @@ export async function initializeProfile(paths, installation, preflight, mainWork
   boot.initProfile(paths.profile, RUNTIME.profile.bundles)
   if (fresh) await privateTree(paths.profile)
   await nativeProfileBundles(boot, paths.profile)
-  // The plugin set, placed before the profile loads (design §8.1).
-  const liveLinks = await placeBundles(paths, boot, installation, signal, fishballLiveRepo)
+  const hmrRoots = await placeBundles(paths, boot, installation, signal, fishballLiveRepo)
   await validateStartupFiles(paths)
   const profile = boot.loadProfileDirectory('fishball', paths.profile, installation.installAnchor)
   // DSH skips a bundle it cannot load, and Fishball runs without that plugin. Only a bundle Fishball
@@ -190,12 +189,12 @@ export async function initializeProfile(paths, installation, preflight, mainWork
     throw Object.assign(new NativeRuntimeError(PLACEMENT.code.incompatible, PLACEMENT.incompatible(blocking)), { [PLACEMENT.pluginField]: blocking[0].packageName })
   }
   const resolution = await boot.createRuntimeResolution({ installAnchor: installation.installAnchor, profile, home: paths.home })
-  const result = await preflight({ ...args, resolution, liveLinks })
+  const result = await preflight({ ...args, resolution })
   const homePatches = boot.loadOptionalPatches('fishball', path.join(paths.home, boot.PROFILE_PATCH_FILENAME)) ?? []
   const compose = (layers) => boot.composeEntries([...layers.map(layer => layer.patches), profile.patches, homePatches])
   const entries = compose(profile.layers)
   const kept = withoutPlugins ? compose(profile.layers.filter(({ packageName }) => ownBundles.includes(packageName))) : entries
-  return { warnings: result.warnings ?? [], entries: kept, pluginsOff: withoutPlugins ? rowsOff(entries, kept) : [], hmrRoots: [...liveLinks.values()] }
+  return { warnings: result.warnings ?? [], entries: kept, pluginsOff: withoutPlugins ? rowsOff(entries, kept) : [], hmrRoots }
 }
 
 /**

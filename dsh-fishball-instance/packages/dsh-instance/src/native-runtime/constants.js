@@ -178,124 +178,49 @@ const FISHBALL_PACKAGES = `${FISHBALL_COMPONENT}/${CHECKOUT_PACKAGES}`
 const AMENITIES_COMPONENT = 'amenities'
 
 /**
- * Placement of the plugin set into the child profile (R-BND-01/02/03, R-HOST-01, design §8.1;
- * bundled-placement note `f71717e` P3 + 3a). The set's source is chosen at every child start:
- * - opt-in live development links the profile directly to the explicitly selected checkout;
- * - otherwise a packed instance (REL-PACK: `bundled/<name>-<version>.tgz` for every set member, at this
- *   instance's own version) installs the set with DSH's own plugin manager, by exact npm spec first
- *   and offline from those tarballs when the registry fails, and only when the profile lacks that
- *   exact version (the user's answers to REL-PACK Q2-Q4, 2026-11-17; placement.js installPackedSet);
- * - a checkout copies each member, at every start and before the profile loads, to
- *   `<profile>/vendor/<name>` and `<profile>/node_modules/<name>` with
- *   `dependencies[name] = file:./vendor/<name>`, so DSH resolves it as a profile package and a later
- *   pnpm operation in the child keeps it (I-PLACE probe, both SDKs).
- * The host never imports the set: its source packages are read as files (R-BND-01).
+ * How Fishball gets into the child profile (placement.js): `fishball-core`, which this package carries as
+ * a bundled dependency, is linked there, the last bundle, so its guard patch reaches every row the
+ * others insert (R-FB-12). It brings its own library and amenities. `directory` and `monorepoDirectory`
+ * are where a package sits in an old checkout and in the monorepo; 1.4.0 and earlier know a link by them.
  */
 export const PLACEMENT = Object.freeze({
-  /**
-   * The bundles, in the order they are appended to `dsh.profile.bundles` after every other bundle:
-   * fishball-core last, so its guard patch reaches every row the others insert (R-FB-12).
-   * `directory` names the legacy workspace folder; `monorepoDirectory` is relative to the monorepo
-   * root. A packed instance ships the member as `bundled/<tarball(name, version)>` instead
-   * (REL-PACK output, never committed; Q-22). The hosted set is `fishball-core` alone (which includes
-   * `fishball-ui`): it depends on and bundles `fishball-heartbeat` and `fishball-taskboard` and its
-   * patch inserts their rows (the owner, 2026-12-05, docs/design/packaging-bundle; before, the
-   * `fishball-amenities` umbrella carried them).
-   */
-  bundles: Object.freeze([
-    Object.freeze({ name: 'fishball-core', directory: 'core', monorepoDirectory: `${FISHBALL_PACKAGES}/core` }),
+  core: Object.freeze({ name: 'fishball-core', directory: 'core', monorepoDirectory: `${FISHBALL_PACKAGES}/core` }),
+  /** The core's own packages, which earlier checkout starts also declared in the profile. */
+  members: Object.freeze([
+    Object.freeze({ name: 'fishball-heartbeat', directory: 'fishball-heartbeat', monorepoDirectory: `${AMENITIES_COMPONENT}/heartbeat` }),
+    Object.freeze({ name: 'fishball-shared', directory: 'shared', monorepoDirectory: `${FISHBALL_PACKAGES}/shared` }),
+    Object.freeze({ name: 'fishball-taskboard', directory: 'fishball-taskboard', monorepoDirectory: `${AMENITIES_COMPONENT}/taskboard` }),
   ]),
-  /** The set's former UI bundle, still held by children an earlier instance set up (CHILD_OWN_BUNDLES). */
-  retiredBundle: 'fishball-ui',
   /**
-   * Former set bundles that placement withdraws from a child an earlier instance set up: their
-   * declaration (registry spec, vendored copy or live link) and their `dsh.profile.bundles` entry are
-   * removed before anything is installed, a managed live link is unlinked, and a copy or packed start
-   * deletes an owned copy (a live start leaves an inert one, as for a retired library).
-   * Unlike fishball-ui they cannot stay: fishball-amenities' patch inserts the rows fishball-core's
-   * patch now inserts (same ids, so their saved settings carry over), and DSH refuses to boot a
-   * profile in which two bundles insert one row id. The member rows then come from the newly installed
-   * fishball-core, so a packed release that withdraws the umbrella must carry a new version: an old
-   * core at the same version counts as installed and is kept (installPackedSet).
+   * Packages an earlier version placed that no longer exist. Their declaration, bundle entry and copies
+   * go at the next start: fishball-amenities inserts rows fishball-core now inserts, and DSH refuses a
+   * profile in which two bundles insert one row id.
    */
-  withdrawnBundles: Object.freeze([
+  withdrawn: Object.freeze([
     Object.freeze({ name: 'fishball-amenities', directory: 'fishball-amenities', monorepoDirectory: `${AMENITIES_COMPONENT}/fishball-amenities` }),
+    Object.freeze({ name: 'fishball-board', directory: 'fishball-board', monorepoDirectory: `${AMENITIES_COMPONENT}/board` }),
+    Object.freeze({ name: 'fishball-consultant', directory: 'fishball-consultant', monorepoDirectory: `${AMENITIES_COMPONENT}/consultant` }),
   ]),
+  /** The former UI bundle, still held by children an earlier instance set up (CHILD_OWN_BUNDLES). */
+  retiredBundle: 'fishball-ui',
+  /** The runtime's own copies of the carried core, one folder per content. */
+  copy: Object.freeze({ folder: 'core', digits: 12, temporaryInfix: '.placing-' }),
+  link: 'link:',
+  vendored: (name) => 'file:./vendor/' + name,
+  checkout: Object.freeze({ overrideEnv: 'FISHBALL_REPO', packages: CHECKOUT_PACKAGES }),
   /**
-   * The library placed beside the bundles, never listed as a bundle (R-ARCH-08, one per side,
-   * requirements 1.40): dsh-connector-shared, the instance's bundled dependency that its placed
-   * lifecycle code and child-side row import, resolved through the instance's own dependency graph.
-   * A placed bundle's own libraries (its `bundleDependencies`, as core's fishball-shared) are
-   * resolved from the bundle's folder instead (placement.js bundledLibraries). The connector's V2
-   * `./contract` export is no longer placed (I-READY: V2 was never deployed, and no instance code
-   * imports it, R-ARCH-10).
-   */
-  shared: 'dsh-connector-shared',
-  bundledField: 'bundleDependencies',
-  // Node's code for a package that a resolver cannot find (createRequire().resolve).
-  unresolved: 'MODULE_NOT_FOUND',
-  // A packed instance's folder of set tarballs; its presence selects the install path.
-  packed: 'bundled',
-  // npm pack's file name for an unscoped package, as REL-PACK writes the set into `bundled/`.
-  tarball: (name, version) => name + '-' + version + '.tgz',
-  /**
-   * The packed set's install (REL-PACK item 5). `order` is the add's package list: fishball-core alone,
-   * whose tarball bundles its members; the bundle order above is separate.
-   * DSH's own plugin-manager operation runs pnpm in the child profile under the profile lock, with
-   * the plugin manager's default limits (PluginManager.Config) and the installation's own pnpm
-   * (profileContext.packageManager, when DSH supplies one). `activateNewBundles: false` because DSH
-   * would append new bundles in dependency-name order, putting core before fishball-ui;
-   * placeBundles writes the order itself. `noRetries` turns pnpm's fetch retries off through the
-   * run's environment: pnpm retries an unreachable registry for about 70 s per request (measured,
-   * pnpm 10.33), and the plugin manager first runs one `pnpm view` per spec, which ignores a
-   * `--config.fetch-retries` flag; three specs then took 211 s, past the 60 s start bound, so the
-   * tarball fallback would never run. With it a dead registry fails in about a second. The
-   * environment reaches both the lookups and the add (operations.js runProfilePnpm `options.env`).
-   * `fetchTimeout` bounds one registry request by the plugin manager's own lookup bound
-   * (PluginManager.Config inspectTimeoutMs), so a network that drops packets fails like a refused
-   * one instead of waiting pnpm's 60 s default; the run also takes the start's abort signal, so a
-   * start that times out or is stopped cancels it and frees the profile lock. The registry run uses
-   * the main DSH's scrubbed environment and so the user's own registry, proxy and mirror settings,
-   * as any DSH plugin install does; the offline fallback needs none of them.
+   * DSH's plugin manager: its pnpm command and environment, which the child's own one gets
+   * (installation.js), and its operation for the one offline install of forgetFormerCore.
    */
   install: Object.freeze({
-    order: Object.freeze(['fishball-core']),
-    operations: '@deepseek-ai/dsh-plugin-manager/operations',
     manager: '@deepseek-ai/dsh-plugin-manager',
     subprocess: '@deepseek-ai/dsh-subprocess',
-    command: 'add',
+    operations: '@deepseek-ai/dsh-plugin-manager/operations',
+    command: Object.freeze(['install', '--offline']),
     execution: 'service',
-    spec: (name, version) => name + '@' + version,
-    noRetries: Object.freeze({ npm_config_fetch_retries: '0' }),
-    fetchTimeout: 'npm_config_fetch_timeout',
-    offline: '--offline',
-    succeeded: 0,
-  }),
-  parent: '..',
-  checkout: Object.freeze({
-    overrideEnv: 'FISHBALL_REPO',
-    packages: CHECKOUT_PACKAGES,
-    fishballComponent: FISHBALL_COMPONENT,
-    fishballPackages: FISHBALL_PACKAGES,
-    // The instance package sits at <root>/dsh-fishball-instance/packages/dsh-instance.
-    workspaceRoot: '../../..',
-    libraries: Object.freeze([
-      Object.freeze({ name: 'fishball-heartbeat', directory: 'fishball-heartbeat', monorepoDirectory: `${AMENITIES_COMPONENT}/heartbeat` }),
-      Object.freeze({ name: 'fishball-shared', directory: 'shared', monorepoDirectory: `${FISHBALL_PACKAGES}/shared` }),
-      Object.freeze({ name: 'fishball-taskboard', directory: 'fishball-taskboard', monorepoDirectory: `${AMENITIES_COMPONENT}/taskboard` }),
-    ]),
-    /**
-     * Former member libraries: fishball-board, deleted from the repository (the user, 2026-11-30), and
-     * fishball-consultant, removed with the Consultant (the owner, 2026-12-22, PS1-ADVISOR). A
-     * child an earlier instance set up may still declare one, as a live link into a checkout that no
-     * longer has it or as a vendored copy. Placement recognises such a declaration, unlinks its live
-     * slot and drops it (a placed library is otherwise never removed). A copy start also deletes its
-     * copies under `vendor/` and `node_modules/` (placement.js removeRetiredCopies). Nothing is placed for these names any more.
-     */
-    retiredLibraries: Object.freeze([
-      Object.freeze({ name: 'fishball-board', directory: 'fishball-board', monorepoDirectory: `${AMENITIES_COMPONENT}/board` }),
-      Object.freeze({ name: 'fishball-consultant', directory: 'fishball-consultant', monorepoDirectory: `${AMENITIES_COMPONENT}/consultant` }),
-    ]),
+    lockfile: 'pnpm-lock.yaml',
+    /** The specifier pnpm's lockfile holds for the profile's dependency `name`. */
+    recorded: (name) => new RegExp('^ +' + name + ':\\r?\\n +specifier: [\'"]?([^\'"\\r\\n]+)', 'm'),
   }),
   vendor: 'vendor',
   modules: 'node_modules',
@@ -303,9 +228,7 @@ export const PLACEMENT = Object.freeze({
   scope: '@',
   hidden: '.',
   manifest: 'package.json',
-  dependency: (name) => 'file:./vendor/' + name,
   live: Object.freeze({
-    protocol: 'link:',
     invalid: 'INVALID_FISHBALL_LIVE_REPO',
     pathRequired: 'fishballLiveRepo must be an absolute path to a Fishball checkout.',
     unavailable: (directory) => 'fishballLiveRepo does not provide the expected checkout directory: ' + directory,
@@ -314,16 +237,6 @@ export const PLACEMENT = Object.freeze({
   // It lives in the child profile, so a profile deleted by hand starts over with the set on.
   record: 'fishball-placement.json',
   recordFormat: 1,
-  temporaryInfix: '.placing-',
-  retiredInfix: '.previous-',
-  // A `files` entry may hold `*` within its last path segment only (as the libraries' `*.js`).
-  wildcard: '*',
-  // A `files` entry starting with `!` excludes that path (file or folder), as npm pack does
-  // (fishball-core's `!ui/tests/`, e07228ff); it is never a source the package must hold.
-  negation: '!',
-  wildcardPattern: '[^/]*',
-  regexSpecial: /[.+?^${}()|[\]\\]/g,
-  regexEscape: '\\$&',
   script: '.js',
   // Relative static imports (`import … from './x.js'`, `export … from`, bare `import './x.js'`) whose
   // targets are copied with a module: a placed or snapshot module must find every relative import.
@@ -332,11 +245,9 @@ export const PLACEMENT = Object.freeze({
   // load in the child, loudly. The one relative dynamic import a copied module has
   // (src/child/provider-sync-target.js → src/lib/provider-sync-host.js) is a snapshot entry itself.
   specifiers: /^\s*(?:(?:import|export)\s[^'";]*?\sfrom\s*|import\s*)['"](\.{1,2}\/[^'"]+)['"]/gm,
-  code: Object.freeze({ missing: 'PLACEMENT_SOURCE_UNAVAILABLE', unsafe: 'UNSAFE_PLACEMENT_SOURCE', unsafeDirectory: 'UNSAFE_DIRECTORY', record: 'INVALID_PLACEMENT_RECORD', incompatible: 'PROFILE_INCOMPATIBLE', installFailed: 'PLACEMENT_INSTALL_FAILED' }),
+  code: Object.freeze({ missing: 'PLACEMENT_SOURCE_UNAVAILABLE', unsafe: 'UNSAFE_PLACEMENT_SOURCE', unsafeDirectory: 'UNSAFE_DIRECTORY', record: 'INVALID_PLACEMENT_RECORD', incompatible: 'PROFILE_INCOMPATIBLE' }),
   /** The NativeRuntimeError field naming the first skipped bundle of an `incompatible` refusal (K3 `ChildStatus.plugin`). */
   pluginField: 'plugin',
-  // installPackedSet's refusal detail: the missing tarball, or the plugin manager's diagnostic log of the failed offline add.
-  installFailed: (detail) => 'The Fishball plugins could not be installed from the registry or from the bundled tarballs (' + detail + ')',
   // R-BND-03: an enabled bundle that DSH skips blocks the start; the status names it and DSH's
   // reason. One line, because the host's launch detail keeps only the first line (launch-detail.js).
   incompatible: (skipped) => 'Enabled bundles cannot load: ' + skipped.map(({ packageName, reason }) => packageName + ' (' + String(reason).replace(/\s+/g, ' ').trim() + ')').join('; '),
@@ -363,27 +274,17 @@ export const REFUSAL = Object.freeze({
 /**
  * The bundles of the child profile the instance itself owns, which the child's own Plugins page neither
  * updates, uninstalls nor switches off (child.js protectOwnBundles) (design §28): the child's base bundles
- * (RUNTIME.profile.bundles, restored by installation.js at every start), the placed Fishball set
- * (PLACEMENT.bundles, re-placed at every start by placement.js), the set's member libraries
- * (PLACEMENT.checkout.libraries) and dsh-instance itself. Removing a bundle from the child's bundle
- * list would be undone at the next start anyway.
- * The libraries are never in the bundle list, but placement declares them as profile packages (live
- * links or vendored copies), so the child's manager lists them as installed plugins. Uninstalling one
- * ran `pnpm remove`, which dropped its declaration but could leave its live link; the next start's
- * preflight then refused that undeclared external link at every start (the user's child, 2026-11-28; a
- * leftover link is removed since 2026-12-24). The user chose protection over a removable member. A
- * member's own row is still switched off through its row settings, not here.
- * `fishball-ui` is no longer placed (it became fishball-core's own UI row), but earlier instances
- * installed and selected it as a bundle, and existing children still hold it (the user's child,
- * 2026-11-20); it stays protected so that page offers no way to remove a part of Fishball. The withdrawn
- * bundles (PLACEMENT.withdrawnBundles) are protected for the same reason until the next start removes them.
+ * (RUNTIME.profile.bundles, restored by installation.js at every start), the linked fishball-core
+ * (placement.js links it again at every start), its member packages and dsh-instance itself. The members,
+ * `fishball-ui` and the withdrawn packages are still in children that an earlier version set up, and stay
+ * protected so that page offers no way to remove a part of Fishball.
  */
 export const CHILD_OWN_BUNDLES = Object.freeze([
   ...RUNTIME.profile.bundles,
-  ...PLACEMENT.bundles.map((bundle) => bundle.name),
-  ...PLACEMENT.checkout.libraries.map((library) => library.name),
+  PLACEMENT.core.name,
+  ...PLACEMENT.members.map(({ name }) => name),
   PLACEMENT.retiredBundle,
-  ...PLACEMENT.withdrawnBundles.map((bundle) => bundle.name),
+  ...PLACEMENT.withdrawn.map(({ name }) => name),
   INSTANCE_PACKAGE,
 ])
 
