@@ -21,7 +21,7 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 ## What it does not do
 
 - It starts no Codex or Claude Code session: there is no code for that yet, so it offers neither.
-- It has no DSH of its own to install. The desktop app has one, behind the route `api/fishball-local-dsh` (fishball-desktop, docs/LOCAL-DSH.md); where that route is missing, as in an instance, the row is missing too. The row says the step that is under way and why something failed, and is the same row as that DSH's own in Fishball's list.
+- It has no DSH of its own to install. The desktop app has one, behind the route `api/fishball-local-dsh` (fishball-desktop, docs/LOCAL-DSH.md); where that route is missing, as in an instance, the row is missing too. That DSH gets a copy of Fishball's models once and then has its own, so where it has none that it can use, the row opens its page. The row says the step that is under way and why something failed, and is the same row as that DSH's own in Fishball's list.
 - It asks for no key of a coding assistant and explains no installation of one. Only what is already set up can be connected.
 - `billion-context` is not among the plugins it offers. Fishball's catalog leaves out plugins that edit other rows.
 

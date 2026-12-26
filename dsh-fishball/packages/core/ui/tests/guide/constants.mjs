@@ -60,7 +60,7 @@ export const PLUGIN = Object.freeze({
 export const LOCAL = Object.freeze({
   route: 'api/fishball-local-dsh', row: 'data-fishball-guide-local', act: 'data-fishball-guide-local-act',
   states: Object.freeze(['absent', 'working', 'running', 'stopping', 'stopped', 'failed']), steps: Object.freeze(['prepare', 'start', 'pair', 'connect']),
-  problems: Object.freeze(['disk', 'port', 'start', 'ended', 'connect', 'remove']), models: Object.freeze(['ok', 'none', 'login']),
+  problems: Object.freeze(['disk', 'port', 'start', 'ended', 'connect', 'token', 'remove']), models: Object.freeze(['ok', 'none', 'login']),
   targetId: 'fbtest-local-target',
   /** The buttons' labels where the requirement gives them. */
   retry: Object.freeze({ zh: '重试', en: 'Try Again' }), cancel: Object.freeze({ zh: '取消', en: 'Cancel' }), join: Object.freeze({ none: 'Connect Existing', some: 'Connect Another' }),

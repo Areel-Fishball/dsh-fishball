@@ -33,7 +33,7 @@ async function localPage(t, { local, targets = [], opened = true, ...options } =
     saved: { [SETTING.done]: false }, model: { provider: MODEL.provider, model: MODEL.id }, virtual: true, elements: true, ...options,
     prepare(world) {
       world.route(ROUTE, (call) => { desk.reads.push(Date.now()); return desk.answer(call) }, { method: 'GET' })
-      for (const act of ['install', 'start', 'stop', 'move']) world.route(`${ROUTE}/${act}`, (call) => desk.act(call), { method: 'POST' })
+      for (const act of ['install', 'start', 'stop', 'move', 'open']) world.route(`${ROUTE}/${act}`, (call) => desk.act(call), { method: 'POST' })
       world.route(TARGET.route.list, () => json({ version: 1, targets: desk.targets }), { method: 'GET' })
     },
   })
@@ -137,6 +137,8 @@ export function registerLocalCases() {
     ...LOCAL.steps.map((step) => ['working, ' + step, { state: 'working', step }, ['stop']]),
     ['failed, no problem named', { state: 'failed' }, ['start']], ...LOCAL.problems.map((problem) => ['failed, ' + problem, { state: 'failed', problem }, problem === 'port' ? ['move', 'start'] : ['start']]),
     ['stopped, a port problem from before', { state: 'stopped', problem: 'port' }, ['start']],
+    ['running without a model', running({ model: 'none' }), ['open']], ['running, a sign-in needed', running({ model: 'login' }), ['open']],
+    ['failed, its token is off and its page is there', { state: 'failed', problem: 'token', isUp: true }, ['open', 'start']],
   ]) {
     caseTest('GUIDE-LOCAL-DT-05', part, `${part} → ${acts.length === 0 ? 'no button' : 'the buttons ' + acts.join(', ')}; each POSTs its own address once, and the state is read again at once`, async (t) => {
       const page = await localPage(t, { local, targets: CONNECTED })
@@ -161,6 +163,18 @@ export function registerLocalCases() {
       await page.press('install')
       assert.equal(page.reads.length, length + 1)
       assert.deepEqual(page.acts(), ['install'])
+    })
+  }
+  for (const [part, answer, opened] of [['an address', { ok: true, url: 'http://127.0.0.1:1/?token=fbtest' }, ['http://127.0.0.1:1/?token=fbtest']], ['none', { ok: false }, []]]) {
+    caseTest('GUIDE-LOCAL-EP-19', part, `the press for its page is answered with ${part} → ${opened.length} window of its own`, async (t) => {
+      const page = await localPage(t, { local: running({ model: 'none' }) })
+      page.act = () => json(answer)
+      const { window } = page.guide.world.page
+      const calls = []
+      window.open = (...args) => { calls.push(args) }
+      await page.press('open')
+      assert.deepEqual(calls.map(([url]) => url), opened)
+      for (const [, target, features] of calls) assert.deepEqual([target, features], ['_blank', 'noopener'])
     })
   }
   for (const lang of LANGS) {
@@ -191,7 +205,7 @@ export function registerLocalCases() {
   }
   for (const [part, local, bad] of [
     ...LOCAL.states.filter((state) => !(state in SAID)).map((state) => [state, { state }, false]), ...LOCAL.steps.map((step) => ['working, ' + step, { state: 'working', step }, false]),
-    ...LOCAL.problems.map((problem) => ['failed, ' + problem, { state: 'failed', problem }, true]), ['running, ok', running(), false], ['running, none', running({ model: 'none' }), true], ['running, login', running({ model: 'login' }), true],
+    ...LOCAL.problems.map((problem) => ['failed, ' + problem, { state: 'failed', problem }, true]), ['running, ok', running(), false], ['stopped, not saved', { state: 'stopped', problem: 'save' }, true], ['running, none', running({ model: 'none' }), true], ['running, login', running({ model: 'login' }), true],
   ]) {
     caseTest('GUIDE-LOCAL-DT-09', part, `${part} → the line is ${bad ? 'marked as bad, for a screen reader too' : 'nothing bad'}`, async (t) => {
       const { page, line } = await lineOf(t, 'en', local, CONNECTED)

@@ -191,7 +191,11 @@ window.__ModuleLoader__.load({
         let ask
         return Object.freeze({
           ...store,
-          act: (name) => press(`${LOCAL.route}/${name}`, {}).then(() => ask?.()),
+          /** `open` answers with the address that logs in to its page, for a window of its own. */
+          act: (name) => press(`${LOCAL.route}/${name}`, {}).then((answer) => {
+            if (name === 'open' && typeof answer?.body?.url === 'string') window.open(answer.body.url, '_blank', 'noopener')
+            return ask?.()
+          }),
           watch() {
             let open = true
             let id

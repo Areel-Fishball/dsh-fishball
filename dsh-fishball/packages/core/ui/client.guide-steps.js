@@ -41,15 +41,15 @@ window.__ModuleLoader__.load({
 
       /** The desktop app's local DSH, which one press installs. What is written is what it does just now. */
       function LocalRow({ t, status, connected, act }) {
-        const { state, step, problem, model, targetId } = status
+        const { state, step, problem, model, targetId, isUp } = status
         const button = (name, label, tone) => h(Button, { key: name, tone, 'data-fishball-guide-local-act': name, onClick: () => void act(name) }, label)
         const running = state === 'running'
-        const trouble = state === 'failed' && problem ? t.problem[problem] : running ? t.model[model] : undefined
+        const trouble = (state === 'failed' || state === 'stopped' && problem === 'save') && problem ? t.problem[problem] : running ? t.model[model] : undefined
         const end = { absent: ['install', t.install], stopped: ['start', t.start], failed: ['start', t.retry], working: ['stop', t.cancel, C.quiet] }[state]
         return h(Row, {
           'data-fishball-guide-local': state, 'data-fishball-guide-target': targetId, 'data-fishball-guide-state': state, icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: t.name,
           note: trouble ?? (state === 'working' ? t.step[step] ?? t.state.working : running && !connected ? t.lost : t.state[state]), bad: trouble !== undefined,
-          end: end ? button(...end) : null, acts: state === 'failed' && problem === 'port' ? button('move', t.move) : null,
+          end: end ? button(...end) : null, acts: state === 'failed' && problem === 'port' ? button('move', t.move) : running && trouble || isUp && problem === 'token' ? button('open', t.open) : null,
         })
       }
 
