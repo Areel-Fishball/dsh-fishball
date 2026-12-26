@@ -13,7 +13,7 @@
  *  L5 controls: the rail, the row without a status, the Project rows under it.
  *  L6 (the owner, 2026-12-25) the row is named "Everything" and stands above the "Project sessions" heading, taller than a
  *     Project's row with a larger icon, a line between it and the heading; it keeps its place while the Project rows scroll,
- *     in the column, the drawer and the rail, light and dark; the keyboard reaches it before the heading's archive button.
+ *     in the column, the drawer and the rail, light and dark; the keyboard reaches it before the Project rows, and the heading has no button.
  * Techniques: DT (status x language x width), BVA (DSH's narrowest and widest column), EP (long words, spaced and unbroken).
  */
 import assert from 'node:assert/strict'
@@ -234,7 +234,7 @@ const PLACE = String(function place(hooks) {
   const section = document.querySelector('section[' + hooks.list + ']')
   const row = section.querySelector('[' + hooks.kind + '=main]')
   const list = section.querySelector('ul')
-  const head = section.querySelector('button[aria-pressed]')?.parentElement ?? null
+  const head = [...section.querySelectorAll('*')].find((el) => !list.contains(el) && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() === section.getAttribute('aria-label'))) ?? null
   const holder = row.parentElement
   const y = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.top, r.bottom] }
   const tile = row.querySelector('svg').parentElement
@@ -243,7 +243,7 @@ const PLACE = String(function place(hooks) {
     name: row.querySelector('.' + hooks.name)?.textContent ?? null, label: row.getAttribute('aria-label'), row: y(row), head: y(head), first: y(list.firstElementChild), list: y(list), section: y(section),
     line: [holder.getBoundingClientRect().bottom, parseFloat(getComputedStyle(holder).borderBottomWidth)], tile: tile.getBoundingClientRect().width,
     scrolled: list.scrollTop, scrolls: list.scrollHeight > list.clientHeight, reached: row.contains(document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2)),
-    order: [...section.querySelectorAll('button')].slice(0, 2).map((b) => (b === row ? 'main' : b.getAttribute('aria-pressed') === null ? 'other' : 'archive')),
+    order: [...section.querySelectorAll('button, input, [tabindex="0"]')].slice(0, 2).map((el) => el.getAttribute(hooks.kind)),
   }
 })
 const SCROLL = String(function scroll(hooks) { const list = document.querySelector('section[' + hooks.list + '] ul'); list.scrollTop = list.scrollHeight; return true })
@@ -268,7 +268,7 @@ for (const [where, { options, wide }] of Object.entries(PLACES)) {
       if (wide) {
         assert.ok(before.head[1] <= before.first[0] + BOX.sub, 'the heading stays over the Project rows')
         assert.deepEqual([round(before.row[1] - before.row[0]), round(before.first[1] - before.first[0]), round(before.tile)], [BOX.mainRow, BOX.row, BOX.mainIcon])
-        assert.deepEqual(before.order, ['main', 'archive'], 'the keyboard order')
+        assert.deepEqual(before.order, ['main', 'project'], 'the keyboard order')
       }
       await onPage(p, SCROLL, TREE.hooks)
       await p.settle()

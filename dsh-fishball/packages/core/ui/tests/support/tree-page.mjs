@@ -47,7 +47,7 @@ export const TREE = Object.freeze({
   hooks: Object.freeze({
     list: 'data-fishball-sessions', kind: 'data-fishball-session-kind', project: 'data-fishball-project', session: 'data-fishball-session',
     state: 'data-fishball-session-state', level: 'data-fishball-session-level', signal: 'data-fishball-session-signal',
-    unread: 'data-fishball-session-unread', lane: 'data-fishball-session-lane', twistie: 'data-fishball-twistie',
+    unread: 'data-fishball-session-unread', archived: 'data-fishball-session-archived', lane: 'data-fishball-session-lane', twistie: 'data-fishball-twistie',
     time: 'data-fishball-session-time', waiting: 'data-fishball-session-waiting', held: 'data-fishball-session-held',
     heldLight: 'data-fishball-held-light', heldRunning: 'data-fishball-held-running', heldCount: 'data-fishball-held-count', currentInside: 'data-fishball-current-inside',
     lines: 'data-fishball-tree-lines', line: 'data-fishball-tree-line', hook: 'data-fishball-tree-hook', step: 'data-fishball-tree-step',
@@ -66,8 +66,8 @@ export const TREE = Object.freeze({
   waitingKey: Object.freeze({ approval: 'status.compact.approval', 'plan-review': 'status.compact.planReview', question: 'status.compact.answer' }),
   waitingNamespace: 'workspace', waitingPackage: 'dsh-client-ui-workspace',
   copy: Object.freeze({
-    en: Object.freeze({ list: 'Project sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed' }),
-    zh: Object.freeze({ list: '项目会话', main: 'Everything', starting: '启动中', failed: '启动失败' }),
+    en: Object.freeze({ list: 'Project sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', archived: 'Archived' }),
+    zh: Object.freeze({ list: '项目会话', main: 'Everything', starting: '启动中', failed: '启动失败', archived: '已归档' }),
   }),
   defaultProject: 'p_default', activityKey: 'fishballLastMessageAt', failedKey: 'fishballReplyFailed', defaultTheme: '#EC0A6E',
   main: 'session-fishball-case',
@@ -423,7 +423,7 @@ function prepareTree(args, spec, createReact) {
       level: attr(row, 'aria-level'), depth: attr(row, H.level), expanded: attr(row, 'aria-expanded'), current: attr(row, 'aria-current'),
       ariaDisabled: attr(row, 'aria-disabled'), disabled: row.disabled === true, tabindex: attr(row, 'tabindex'),
       session: attr(row, H.session), project: attr(row, H.project), state: attr(row, H.state), signal: attr(row, H.signal),
-      unread: row.hasAttribute(H.unread), currentInside: row.hasAttribute(H.currentInside), title: attr(row, 'title'), label: attr(row, 'aria-label'),
+      unread: row.hasAttribute(H.unread), archived: attr(row, H.archived), currentInside: row.hasAttribute(H.currentInside), title: attr(row, 'title'), label: attr(row, 'aria-label'),
       nav: attr(row, H.nav), inTree: Boolean(tree()?.contains(row)),
       name: name ? name.textContent : null, nameWeight: name ? Number(getComputedStyle(name).fontWeight) : null,
       nameCut: name ? { overflow: getComputedStyle(name).overflowX, textOverflow: getComputedStyle(name).textOverflow, whiteSpace: getComputedStyle(name).whiteSpace, scroll: name.scrollWidth, client: name.clientWidth } : null,
@@ -554,6 +554,14 @@ function prepareTree(args, spec, createReact) {
     background(key) { const row = rowOf(key); return row ? getComputedStyle(row).backgroundColor : null },
     /** The row's background and those of everything it lies on, from the row outwards (what its fill is painted over). */
     ground(key) { const out = []; for (let n = rowOf(key); n; n = n.parentElement) out.push(getComputedStyle(n).backgroundColor); return out },
+    /** How a row's name and icon are drawn: the name's colour, and the opacity the icon ends up with inside its row. */
+    dimming(key) {
+      const row = rowOf(key)
+      const icon = one(row, '[' + H.icon + ']')
+      let opacity = 1
+      for (let el = icon.querySelector('svg') ?? icon; el !== row; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity)
+      return { name: getComputedStyle(one(row, '.' + H.name)).color, icon: opacity }
+    },
     /** How many elements below the row, how many paint a background, and the row's ::before / ::after backgrounds. */
     layers(key) {
       const row = rowOf(key)

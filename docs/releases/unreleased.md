@@ -12,6 +12,9 @@ released, and update the links to this file.
 - **Fishball can install plugins for you from the chat.** Name an npm package, give the folder of a plugin you made, or say what
   you need and it looks for one. Nothing is installed before you agree on a card. It can uninstall them the same way. This also
   works where Fishball runs on its own.
+- **An archived Project stays in the sidebar's tree.** It keeps its place under its parent, folded and dimmed, and a click opens its
+  page, where you can restore it. The separate list of archived Projects is gone. Until you restore it, no session sees it at all:
+  Fishball can no longer look it up either, also not when you ask.
 - **Archiving a Project in DSH's own sidebar tells the session above it too.** When you delete a Project that is already archived,
   no session is told, and its old tasks show on your page only.
 - **The tag under the FISHBALL mark says "DSH"**, on the page and in the settings preview.

@@ -90,7 +90,7 @@ caseTest('TREE-STRUCT-EP-01', 'levels', 'rows nest by parent_project_id in place
 /** Asks of the board service to open these Projects' pages on main. */
 const pagesOf = (...names) => names.map((k) => ({ sessionId: TREE.main, projectId: pid(k) }))
 
-caseTest('TREE-ELIG-DT-01', 'decision table', 'every Project that is not archived has a row of kind project (changed by the owner, 2026-12-24): one below an archived parent hangs from its nearest non-archived ancestor, else the first level; one without its own session (null / blank id, any status but active / starting / start-failed), with children or none, is an ordinary row without data-fishball-session, state, light or time; starting / start-failed rows keep their state and word; none is aria-disabled; an archived one and p_default have no row', async (c) => {
+caseTest('TREE-ELIG-DT-01', 'decision table', 'every Project but p_default has a row of kind project (changed by the owner, 2026-12-26: an archived one too, after its live siblings and folded; ./sidebar-archived-row.test.mjs): a live one below an archived parent hangs from its nearest non-archived ancestor, else the first level; one without its own session (null / blank id, any status but active / starting / start-failed), with children or none, is an ordinary row without data-fishball-session, state, light or time; starting / start-failed rows keep their state and word; none is aria-disabled', async (c) => {
   const ps = [defaultProject(), ...forest([
     node('arch', { archived: true }, [node('archkid')]),
     node('live', {}, [node('livearch', { archived: true }, [node('deeparch', { archived: true }, [node('orphan')])]), node('livekid')]),
@@ -103,7 +103,7 @@ caseTest('TREE-ELIG-DT-01', 'decision table', 'every Project that is not archive
   const p = await page(c, ps, { activity: { [sid('livekid')]: ago(1), [sid('orphan')]: ago(2), [sid('nonekid')]: ago(3) } })
   if (!p) return
   const [, ...shown] = await p.rows()
-  const levels = [['live', 1], ['livekid', 2], ['orphan', 2], ['none', 1], ['nonekid', 2], ['archkid', 1], ['blank', 1], ['stopped', 1], ['start', 1], ['fail', 1]]
+  const levels = [['live', 1], ['livekid', 2], ['orphan', 2], ['livearch', 2], ['none', 1], ['nonekid', 2], ['archkid', 1], ['blank', 1], ['stopped', 1], ['start', 1], ['fail', 1], ['arch', 1]]
   assert.deepEqual(shown.map((r) => [r.key, r.level]), levels.map(([k, level]) => [pid(k), String(level)]))
   for (const r of shown) assert.deepEqual([r.kind, r.ariaDisabled], [K.project, null], r.key)
   const rows = byKey(shown)

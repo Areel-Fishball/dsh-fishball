@@ -1209,7 +1209,7 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   On Home a task is a two-line row, never a card: its title quotes it, and its Project path opens that
   Project. With no open task (and no status listed), Home shows **Next steps** first. Archived Projects (and
   their descendants) are excluded from Home's status counts, zones and numerals.
-- **The page of a Project without an open session** (archived, never started, starting or failed to start) opens from
+- **The page of a Project without an open session** (archived, which the tree keeps as a dimmed row, never started, starting or failed to start) opens from
   the sidebar: DSH has no session to show for it, so
   fishball-page calls this tab's client service `fishballTaskboardView.openProject({sessionId, projectId})`
   with main's session and returns to main, whose board opens at that Project's place.
