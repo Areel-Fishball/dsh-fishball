@@ -82,9 +82,6 @@ list. It refuses, deleting nothing, with:
 
 Then remove the package on DSH's Plugins page or with `dsh plugin remove dsh-instance`.
 
-For the opt-in `remoteEmbedUrl` override and companion sidebar patch, see
-[Remote embedding](<packages/dsh-instance/README.md#remote-embedding-opt-in>).
-
 ## Local development and packing
 
 - For copy and live checkout placement, see [The child](packages/dsh-instance/README.md#the-child)

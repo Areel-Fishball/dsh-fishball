@@ -195,24 +195,6 @@ restart never reads an older report) and asks this DSH to restart Fishball as th
 uses). In both answers `busy` is always false since a busy port fails the start; it is kept so older
 readers of version 1 keep working.
 
-## Remote embedding (opt-in)
-
-Set `remoteEmbedUrl` on the host's `dsh-instance` row using an instance patch (profile `cordis.patch.yml` or the invocation's `--patch`). Use the same public **main DSH** root the browser opens, including any mount prefix. This is not the Fishball URL or the MCP target. For example:
-
-```yaml
-- id: dsh-instance
-  config:
-    enabled: true
-    remoteEmbedUrl: https://dsh.example.com/ui/
-```
-
-Preserve other values in the row if editing an existing override, then restart the main DSH. Without the field (or with an empty string), only the original local access is available.
-
-- For sidebar access, install a connector built with the [companion change](../../patches/dsh-connector-remote-embed.patch). Older connectors refuse non-loopback sidebar admission; the instance settings page's **Open Fishball** does not depend on that change.
-- Continue to configure the main DSH's `--trusted-host` and TLS as usual. If an outer reverse proxy terminates TLS, it must preserve `Host`, strip only the main DSH prefix (`/ui` in the example), and forward WebSocket upgrades at `/ui/fishball/api/remote.mux` to the **main** DSH. This relay never needs the child's port; publishing Fishball's own port is the separate path above (Fishball port and public URL). Use the native Node Web host with mount-aware frontend assets and the Connection owner APIs (0.2.2-rc.3 Web SDK contract).
-- HTTP requests and WebSocket handshakes require the existing main DSH browser-owner session. The relay exchanges a one-use ticket with the ready child, and keeps the resulting child credential server-side. Connector tokens are not used for webpage authentication.
-- **Trust boundary:** the proxied page and its frontend plugins share the main DSH's browser origin. A path prefix is not a JavaScript or browser-storage sandbox; enable this only for Fishball plugins you also trust with the main DSH web session. Child login endpoints, the experimental inspector and requests to register a child Service Worker are not relayed.
-
 ## Plugins for Fishball
 
 Plugins are installed, updated and uninstalled from Fishball's own Plugins page or from this DSH
@@ -372,7 +354,6 @@ path to run one area: `node ../../scripts/test-package.mjs . tests/placement`.
 | `tests/fishball-dir-perms` | directory permission checks and host and UI notices |
 | `tests/package-manager` | the main DSH's pnpm and environment handed to the child's plugin manager; the instance's own bundles protected in it |
 | `tests/hmr-barrier` | host reload and child shutdown ordering |
-| `tests/remote-embed` | opt-in remote embedding and the host/child relay contract |
 | `tests/stderr-log` | the child's stderr log: line buffering through redaction, one rotation, the cut |
 | `tests/uninstall` | `uninstall.js` and `runtime.uninstall()`: removes only a tree proven dead and this home's |
 
