@@ -19,6 +19,7 @@ export const TARGET_LOG = Object.freeze({
   parentDuplicate: 'the instance points the parent at an endpoint an added target already has; both connect to it',
   sessions: 'listing a target\'s running managed sessions',
   refused: 'the connector refused core\'s %s offer (%s)',
+  shut: 'nothing is sent to this target now',
 })
 
 /**

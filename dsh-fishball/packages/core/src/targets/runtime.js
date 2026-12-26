@@ -15,6 +15,7 @@ import { codeOf } from '../events/diagnostics.js'
 import { createPairing, createRecords } from '../identity/index.js'
 import { LINK_SAVE, createLinkCredentials, emitIsolated, subscribe } from '../link/index.js'
 import { credentialNames } from '../link/credentials.js'
+import { STATUS } from '../link/status.js'
 import { TARGET_LOG } from './constants.js'
 import { toolNameOf } from './names.js'
 import { createOffer } from './offer.js'
@@ -57,8 +58,11 @@ export function createTargetRuntime(ctx, options) {
   const pairing = createPairing({
     records: createRecords(identityRecords, { targetId, endpointEpoch }),
     isRetired, name, target: url, credentials: credentials.credentials, logger: ctx.logger?.(LINK_SAVE.logger),
+    // Also for what an old connection still sends while it ends (targets/index.js, managed targets).
+    fetch: (...args) => (url() === '' ? Promise.reject(new TypeError(TARGET_LOG.shut)) : globalThis.fetch(...args)),
   })
   const { link } = pairing
+  const downs = new Set()
   const reconnect = () => { if (!isRetired()) link.reconnect() }
   disposers.push(credentials.onChange(reconnect))
 
@@ -92,6 +96,12 @@ export function createTargetRuntime(ctx, options) {
   // its session to the target and epoch that started it; set after the spread so no shared option replaces it.
   const bridge = createBridge({ link, naming, called: (toolName) => sessions.called(toolName), ...bridgeOptions, target: Object.freeze({ targetId, endpointEpoch }) })
   disposers.push(bridge.onChange(changed))
+
+  // `onDown`: an attempt that did not connect, or a connection that ended; the latter before anything more is sent.
+  const isDown = () => link.status() !== STATUS.connected && !link.detail().connecting
+  disposers.push(link.onStatus(() => { if (link.status() !== STATUS.connected) emitIsolated(downs, undefined) }))
+  // An attempt that fails like the one before it changes no status. The status follows the detail in the same step, hence the wait.
+  disposers.push(link.onDetail(() => { if (isDown()) queueMicrotask(() => { if (isDown()) emitIsolated(downs, undefined) }) }))
 
   let listed = false
   disposers.push(link.onTools(() => { listed = true }))
@@ -140,6 +150,8 @@ export function createTargetRuntime(ctx, options) {
     offers,
     /** Calls `fn()` after any change of what this epoch's view shows. Returns its disposer. */
     onChange: (fn) => subscribe(listeners, fn),
+    /** Calls `fn()` whenever an attempt has failed or a connection has ended. Returns its disposer. */
+    onDown: (fn) => subscribe(downs, fn),
     /** Stops everything of this epoch: no request, status or registration after it. */
     dispose() {
       if (disposed) return disposal
@@ -148,6 +160,7 @@ export function createTargetRuntime(ctx, options) {
       disposal = (async () => {
         for (const dispose of disposers.splice(0)) { try { dispose() } catch { /* one disposer's fault never stops the rest */ } }
         listeners.clear()
+        downs.clear()
         bridge.close()
         await Promise.all([link.stop(), credentials.dispose()])
       })()
