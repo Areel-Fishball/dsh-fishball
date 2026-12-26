@@ -108,7 +108,7 @@ export function registerMaskCases(sdk) {
   })
   for (const ordinary of [
     '/home/dev/shop/src/components/checkout-summary.test.mjs', 'src/mcp/http/endpoint.js:42:7', 'https://example.com/docs/guide?page=2#top',
-    'The total was off by a cent, so I round each price first.', '购物车总价在小数时会差一点点。', 'npm run build && node test.mjs --watch', 'tokenizer.js and monkey.png were not touched',
+    'The total was off by a cent, so I round each price first.', '购物车总价在小数时会差一点点。', 'npm run build && node test.mjs --watch', 'password="" and passwd = \'\' are empty', 'http://localhost:3000 isn\'t up, ask me@example.com', 'tokenizer.js and monkey.png were not touched',
     // A name of 32 or more key characters is masked by the shared rule, by its design; one below it stays.
     'tests/interactions/auto-reject-arguments-cases.mjs',
   ]) {

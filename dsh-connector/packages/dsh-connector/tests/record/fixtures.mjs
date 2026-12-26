@@ -86,6 +86,10 @@ export const SECRETS = Object.freeze({
   'ghp_ key': { full: join('gh', 'p_fakeQwz87NotReal'), parts: [join('gh', 'p_fakeQwz87NotReal')] },
   'xoxb- key': { full: join('xo', 'xb-fake-qwz88-notreal'), parts: [join('xo', 'xb-fake-qwz88-notreal')] },
   'URL password': { full: 'postgres://shop:fakeurl-qwz89@db.example:5432/shop', parts: ['fakeurl-qwz89'] },
+  'URL password with an apostrophe': { full: "postgres://shop:fake'url-qwz90@db.example:5432/shop", parts: ["fake'url-qwz90"] },
+  'one-word name, quoted value': { full: 'PGPASSWORD="fake phrase qwz91"', parts: ['fake phrase qwz91'] },
+  'one-word name in single quotes': { full: "export PGPASSWORD='fake phrase \"qwz92\"'", parts: ['fake phrase', 'qwz92'] },
+  'one-word JSON name': { full: '{"dbpassword": "fake phrase \\"qwz93\\" end","port":80}', parts: ['fake phrase', 'qwz93'] },
   'private key block': { full: `${pem('BEGIN')}\n${BODY}\n${pem('END')}`, parts: BODY.split('\n') },
   'private key without its end': { full: `${pem('BEGIN')}\n${BODY}`, parts: BODY.split('\n') },
 })
