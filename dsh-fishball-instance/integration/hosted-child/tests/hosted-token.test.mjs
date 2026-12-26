@@ -5,7 +5,7 @@
  * rows 2, 4, 5; HOST-ST-01 row 10; SYNC Q-G7), the ready suite's SYSTEM rows and the succession rows
  * (HOST-UC-03 main 1, HOST-DT-01 rule 7).
  *
- * Observed only through routes (the instance's status, reconnect and model sync; the connector's
+ * Observed only through routes (the instance's status and reconnect; the connector's
  * settings-page state), the files the instance writes under the throwaway home (hosted.json, the
  * launch overlay, lifecycle.log, the child's own credential store and profile) and processes by pid.
  * The lifecycle rows share one home per SDK and run in order. Each HOST-UC-02 case uses its own home.
@@ -245,24 +245,29 @@ eachSdk((sdk) => {
       await admitChild(w.host)
       assert.equal(fs.statSync(marker).mtimeMs, before, 'a restart wrote the marker again')
     })
-    row('SYNC', 'Q-G7', "a check and add from the instance's page add the provider to the child and leave the child's default-model setting unchanged; the key never reaches the page", async () => {
+    row('SYNC', 'Q-G7', "a provider the main DSH gets later reaches the child only with a reinstall's own first copy, not at a restart; the child's default-model setting stays unwritten and the key reaches no log", async () => {
       const child = await ready()
       const set = await w.host.call('settingsUpdate', { ns: FIXTURE.provider.ns, patch: { providers: { [FIXTURE.provider.id]: FIXTURE.provider.profile } } })
       assert.equal(set?.ok, true, 'precondition: the main provider could not be written: ' + show(set))
-      const patchFile = path.join(child.profile, CHILD.patch)
-      // The child's model choice is fishball-core's / DSH's default-model setting (README "Model sync": it syncs the list only).
-      const modelLines = (text) => (text ?? '').split('\n').filter((l) => /defaultModel|agent-default-model/.test(l))
-      const before = modelLines(readText(patchFile))
-      const check = await w.host.post(ROUTE.modelsCheck, {})
-      assert.equal(check.json?.ok, true, show(check.json))
-      const missing = (check.json.result?.missing ?? []).map((m) => m.id)
-      assert.ok(missing.includes(FIXTURE.provider.id), 'the provider is not offered: ' + show(check.json))
-      const add = await w.host.post(ROUTE.modelsAdd, { checkId: check.json.result.checkId, ids: [FIXTURE.provider.id] })
-      assert.equal(add.json?.ok, true, show(add.json))
-      for (const text of [check.text, add.text]) assert.equal(text.includes(FIXTURE.providerKey), false, 'the key reached the page')
-      const after = readText(patchFile)
-      assert.ok(after.includes(FIXTURE.provider.id), 'the provider was not added to the child: ' + after)
-      assert.deepEqual(modelLines(after), before, 'the child\'s default-model settings changed')
+      const patchOf = () => readText(path.join(child.profile, CHILD.patch)) ?? ''
+      // The child's model choice is fishball-core's / DSH's default-model setting (README "Model sync": it copies the list only).
+      const modelLines = () => patchOf().split('\n').filter((l) => /defaultModel|agent-default-model/.test(l))
+      const before = modelLines()
+
+      assert.equal((await w.restart())?.state, STATE.ready)
+      await admitChild(w.host)
+      assert.equal(patchOf().includes(FIXTURE.provider.id), false, 'a restart copied the provider')
+
+      const again = await w.restart((home) => {
+        const result = runUninstall(home)
+        assert.equal(result.status, 0, 'uninstall refused: ' + result.stdout + result.stderr)
+      })
+      assert.equal(again?.state, STATE.ready, show(again))
+      await untilValue(() => fs.existsSync(path.join(child.runtime, CHILD.initialSync)))
+      assert.ok(patchOf().includes(FIXTURE.provider.id), 'the provider was not added to the child: ' + patchOf())
+      assert.deepEqual(modelLines(), before, 'the child\'s default-model settings changed')
+      const logs = fs.readdirSync(child.runtime).filter((name) => name.endsWith('.log')).map((name) => readText(path.join(child.runtime, name)))
+      for (const text of [w.host.output, ...logs]) assert.equal(text.includes(FIXTURE.providerKey), false, 'the key reached a log')
     })
 
     // ============================================================== IREADY-SYSTEM
@@ -305,7 +310,7 @@ eachSdk((sdk) => {
         assert.equal((await w.restart())?.state, STATE.ready, 'the child did not start again with the service back')
       }
     })
-    row('IREADY-SYSTEM', 'operations', 'removed native-access/control operations return lifecycle error; attach publishes retained transports', () => {}, { todo: 'not observable from outside: the lifecycle wire is an authenticated socket whose secret is the instance\'s; a test that speaks it would imitate the implementation. Its outcome (provider-sync and mcp-credential work) is covered by SYNC Q-G7 and HOST-UC-01 wire' })
+    row('IREADY-SYSTEM', 'operations', 'removed native-access/control operations return lifecycle error; attach publishes retained transports', () => {}, { todo: 'not observable from outside: the lifecycle wire is an authenticated socket whose secret is the instance\'s; a test that speaks it would imitate the implementation. Its outcome (the model copy and mcp-credential work) is covered by SYNC Q-G7 and HOST-UC-01 wire' })
     row('IREADY-SYSTEM', 'publish-dispose', 'nativeRuntime.publishWeb dispose withdraws lifecycle health readiness', () => {}, { todo: 'not observable from outside: no public action disposes the child-side row\'s web publication without stopping the child' })
 
     // ============================================================== HOST-DT-01 rule 7, HOST-UC-03 main 1 (reinstall)

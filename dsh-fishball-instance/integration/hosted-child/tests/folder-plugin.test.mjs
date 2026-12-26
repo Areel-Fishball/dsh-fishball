@@ -1,7 +1,9 @@
 /**
- * A plugin installed from the owner's folder in a real hosted child, through the Fishball tab's routes
- * and the installed pnpm: installed, edited, restarted, its folder moved away and back, uninstalled,
- * installed again, and finally replaced by the published package of the same name. The plugin serves
+ * A plugin installed from the owner's folder in a real hosted child, on Fishball's own Plugins page
+ * (support/child-page.mjs) with the installed pnpm: installed, edited, restarted, its folder moved away and
+ * back, uninstalled, installed again, and finally replaced by the published package of the same name. A change
+ * there applies at once; the link an uninstall leaves goes at the next start, never what it points to
+ * (README "Plugins for Fishball"), so the published package is installed after a restart. The plugin serves
  * a route in the child that answers which code runs and what its own dependency exports. The
  * published package comes from a loopback registry only this throwaway host is told about.
  *
@@ -14,8 +16,9 @@ import path from 'node:path'
 import { eachSdk } from '@dsh-instance/test-helpers/cases'
 import { FOLDER_PLUGIN as PLUGIN, loopbackRegistry, packFolder, treeState, writeDependency, writeFolderPlugin, writePluginSource } from '@dsh-instance/test-helpers/folder-plugin'
 import { tempRoot } from '@dsh-instance/test-helpers/scratch'
+import { childPage } from '../support/child-page.mjs'
 import { testFetch } from '../support/deadline.mjs'
-import { CHILD, HTTP, ROUTE, STATE, admitChild, hostedWorld, perSdk, readJson, show } from '../support/hosted-child.mjs'
+import { CHILD, HTTP, STATE, admitChild, hostedWorld, perSdk, readJson, show } from '../support/hosted-child.mjs'
 
 const REVISION = Object.freeze({ edited: 'edited', published: 'published' })
 const answerOf = (revision, version = PLUGIN.version) => ({ revision, version, dependency: PLUGIN.dependency.word })
@@ -72,22 +75,24 @@ eachSdk((sdk) => {
         assert.equal(status?.state, STATE.ready, step + ': ' + show(status))
         assert.deepEqual(await used(), answer, step)
       }
-      /** One change through the tab's route; the child restarts itself and is ready with `answer`. */
-      const change = async (step, route, body, answer) => {
-        const before = w.child.launchDirs()
-        const response = await w.host.post(route, body)
-        assert.equal(response.json?.ok, true, step + ': ' + show(response.json))
-        await w.readyAgain(before, { failOnFailed: true })
+      /** One change on Fishball's own Plugins page; it applies at once, in the same launch, with `answer`. */
+      const change = async (step, method, args, answer) => {
+        const launches = w.child.launchDirs()
+        const result = await (await childPage(w.host)).call(method, args)
+        assert.equal(result.changed, true, step + ': ' + show(result))
+        assert.deepEqual(w.child.launchDirs(), launches, step + ': the child restarted')
         assert.deepEqual(await used(), answer, step)
         unchanged(step)
       }
-      const install = (step, spec, answer) => change(step, ROUTE.install, { spec, requestId: 'fbtest-' + step.replaceAll(' ', '-') }, answer)
+      const install = (step, spec, answer) => change(step, 'installBundle', { spec }, answer)
       const uninstall = async (step) => {
-        await change(step, ROUTE.uninstall, { name }, undefined)
-        assert.equal(link(), undefined, step + ': the link is gone')
+        await change(step, 'removeBundle', { name }, undefined)
+        await restart('restart after ' + step, undefined)
+        assert.equal(link(), undefined, step + ': the link is left after a restart')
+        unchanged('restart after ' + step)
       }
 
-      r('install', 'install from the folder → ready and used', () => install('install', folder, answerOf(PLUGIN.revision)))
+      r('install', 'install from the folder → used at once', () => install('install', folder, answerOf(PLUGIN.revision)))
       r('edit', 'source edited in the folder → the change is live after a restart, and after another', async () => {
         writePluginSource(folder, name, REVISION.edited)
         expected = treeState(folder)
@@ -102,16 +107,12 @@ eachSdk((sdk) => {
         await restart('folder back', answerOf(REVISION.edited), () => fs.renameSync(away, folder))
         unchanged('folder back')
       })
-      r('uninstall', 'uninstall → ready and the link is gone, also after a restart', async () => {
-        await uninstall('uninstall')
-        await restart('restart after uninstall', undefined)
-        unchanged('restart after uninstall')
-      })
-      r('reinstall', 'install from the folder again → used; uninstall → ready', async () => {
+      r('uninstall', 'uninstall → no longer used at once; after a restart the link is gone', () => uninstall('uninstall'))
+      r('reinstall', 'install from the folder again → used; uninstall → gone again', async () => {
         await install('reinstall', folder, answerOf(REVISION.edited))
         await uninstall('second uninstall')
       })
-      r('published', 'install the published package of the same name → ready, its version is used and the folder is untouched, also after a restart', async () => {
+      r('published', 'install the published package of the same name → its version is used and the folder is untouched, also after a restart', async () => {
         const published = answerOf(REVISION.published, PLUGIN.published)
         await install('install published', name + '@' + PLUGIN.published, published)
         assert.ok(link().isDirectory(), 'a real copy')

@@ -1,8 +1,8 @@
 /**
  * Plugins installed, updated and uninstalled from a real hosted child's OWN Plugins page (dsh-fishball
  * DESIGN §28, 2026-12-25): its plugin manager's remotes, called as the page calls them
- * (support/child-page.mjs), with the installed pnpm. The main DSH installs for Fishball before and after,
- * so both sides share one node_modules and one store. The registry is a loopback one that only the
+ * (support/child-page.mjs), with the installed pnpm. The main DSH's pnpm placed the Fishball set there, so
+ * both sides share one node_modules and one store. The registry is a loopback one that only the
  * owner's .npmrc, in the main DSH's HOME, names: nothing reaches the child from the environment.
  *
  * One host; the rows run in order and build on each other.
@@ -10,13 +10,12 @@
  * | Case | Technique | What |
  * |---|---|---|
  * | CI-UC-01 | UC | the child runs the main's pnpm: its launch file names the main's HOME; the child's own stays private |
- * | CI-ST-01 main first | ST | the main installs for Fishball → restart → used |
- * | CI-DT-01 tarball / registry / folder | EP over the source kind | the child installs it → runs at once in the same launch, declared and selected |
+ * | CI-DT-01 kept / tarball / registry / folder | EP over the source kind | the child installs it → runs at once in the same launch, declared and selected; the main DSH's profile is unchanged |
  * | CI-DT-01 update | ST | the registry package updated to its newer version → that version runs at once |
  * | CI-ST-01 restart | ST | everything the child installed runs after a child restart |
  * | CI-DT-02 tarball / registry / folder | EP | the child uninstalls it → stops at once, no dependency or bundle; an owner's folder is unchanged |
  * | CI-DT-03 tarball / registry | EP | its package is gone from node_modules, before any restart |
- * | CI-ST-01 main after | ST | the main uninstalls and installs again after the child's runs; the folder plugin's link is gone |
+ * | CI-ST-01 leftovers | ST | after a child restart what it uninstalled is gone, the folder plugin's link too; a new install runs |
  * | CI-ST-02 off and on | ST | the child switches its own ordinary plugin off → stopped, still installed → on → runs again |
  * | CI-EP-01 | EP | who is protected: the instance's own bundles on the child's page / an ordinary plugin there / the same names on the main DSH's page |
  * | CI-DT-04 update, uninstall, switch off | DT: operation on fishball-core | refused with DSH's own answer; the profile and the running Fishball stay as they were |
@@ -24,7 +23,7 @@
  * | CI-ST-03 | ST | fishball-core off (bundle list) → not uninstallable → switched on there → served → not switched off; on and protected after a restart |
  *
  * DSH's own uninstall leaves the symlink of a folder plugin (`pnpm remove` with DSH's `nodeLinker: hoisted`);
- * the child's next start removes it (CI-ST-01 main after).
+ * the child's next start removes it (CI-ST-01 leftovers).
  *
  * A checkout places the Fishball set as file: copies, which pnpm copies again at each run, so a change may
  * report `restart-required` / `unmanaged-plugin` for those although the plugin itself applied (a packed
@@ -39,9 +38,13 @@ import { eachSdk } from '@dsh-instance/test-helpers/cases'
 import { FOLDER_PLUGIN as PLUGIN, loopbackRegistry, packFolder, treeState, writeDependency } from '@dsh-instance/test-helpers/folder-plugin'
 import { modeOf, tempRoot } from '@dsh-instance/test-helpers/scratch'
 import { childPage, managerCall, writePlugin } from '../support/child-page.mjs'
-import { APPLIED, CHILD, PROTECTED, ROUTE, SET, STATE, graphIds, hostedWorld, perSdk, readJson, show } from '../support/hosted-child.mjs'
+import { CHILD, PROTECTED, ROUTE, SET, STATE, graphIds, hostedWorld, perSdk, readJson, readText, show } from '../support/hosted-child.mjs'
 
-const NAME = Object.freeze({ main: 'fbtest-from-main', tarball: 'fbtest-tarball', registry: '@fbtest/registry', folder: 'fbtest-folder' })
+// NAME.kept stays installed throughout. The folder plugin has its own copy of the dependency they all use, so
+// without another plugin keeping the published one, DSH must restart to move that name to the folder's copy, and
+// its uninstall of the last such plugin answers `bundle-in-use` with the plugin only switched off.
+const NAME = Object.freeze({ kept: 'fbtest-kept', tarball: 'fbtest-tarball', registry: '@fbtest/registry', folder: 'fbtest-folder' })
+const MAIN_MANIFEST = Object.freeze(['profiles', 'dshi', CHILD.manifest])
 const FILE = Object.freeze({ npmrc: '.npmrc', packageManager: 'package-manager.json', mode: 0o600 })
 const APPLICATION = Object.freeze({ applied: 'applied', restart: 'restart-required', copies: 'unmanaged-plugin' })
 /** DSH's own answers for a bundle its plugin management needs (dsh-plugin-manager, its types and texts). */
@@ -75,7 +78,7 @@ eachSdk((sdk) => {
     const source = (name, version = V1) => writePlugin(path.join(root, 'sources', name, version), name, { version, revision: version, installed: false })
     const dependency = path.join(root, 'sources', PLUGIN.dependency.name)
     writeDependency(dependency)
-    registry = await loopbackRegistry(await Promise.all([dependency, source(NAME.main), source(NAME.registry), source(NAME.registry, V2)].map(pack)))
+    registry = await loopbackRegistry(await Promise.all([dependency, source(NAME.kept), source(NAME.registry), source(NAME.registry, V2)].map(pack)))
     tarball = (await pack(source(NAME.tarball))).tarball
     folder = writePlugin(path.join(root, 'owner folder'), NAME.folder, { revision: V1 })
     ownerHome = path.join(root, 'owner home')
@@ -93,6 +96,7 @@ eachSdk((sdk) => {
       await fn(await childPage(w.host))
     })
     const child = () => w.child
+    const mainProfile = () => readText(path.join(w.home, ...MAIN_MANIFEST))
     const linkOf = (name) => fs.lstatSync(child().copy(name, CHILD.nodeModules), { throwIfNoEntry: false })
     const applied = (result, what) => {
       const copies = result.application === APPLICATION.restart && result.restartReason === APPLICATION.copies
@@ -117,22 +121,14 @@ eachSdk((sdk) => {
       const result = await page.call(method, args)
       assert.deepEqual([result.application, result.error?.code, result.changed], [REFUSED.failed, code, false], method + ': ' + show(result))
     }
-    /** One change on the child's page: no restart of the child, and an outcome its page would show as done. */
+    /** One change on the child's page: no restart of the child, the main DSH's profile untouched, and an outcome its page would show as done. */
     const change = async (page, what, method, args, read = (value) => value) => {
-      const launches = child().launchDirs()
+      const [launches, main] = [child().launchDirs(), mainProfile()]
       const result = read(await page.call(method, args))
       applied(result, what)
       assert.equal(result.changed, true, what + ': ' + show(result))
       assert.deepEqual(child().launchDirs(), launches, what + ': the child restarted')
-    }
-    /** One change by the main DSH, which restarts the child. */
-    const mainChange = async (route, body) => {
-      const launches = child().launchDirs()
-      const { json } = await w.host.post(route, body)
-      assert.equal(json?.ok, true, show(json))
-      assert.equal(json.applied, APPLIED.restarting, show(json))
-      await w.readyAgain(launches, { failOnFailed: true })
-      return childPage(w.host)
+      assert.equal(mainProfile(), main, what + ': the main DSH\'s profile changed')
     }
     const restartChild = async () => {
       const launches = child().launchDirs()
@@ -141,7 +137,6 @@ eachSdk((sdk) => {
       await w.readyAgain(launches, { failOnFailed: true })
       return childPage(w.host)
     }
-    const mainInstall = () => mainChange(ROUTE.install, { spec: NAME.main, requestId: 'fbtest-main-install' })
 
     r('CI-UC-01', 'handover', 'the launch folder holds the main DSH\'s pnpm invocation, private: the main\'s HOME, and nothing secret-named', async () => {
       const [launch] = child().launchDirs()
@@ -151,13 +146,9 @@ eachSdk((sdk) => {
       assert.equal(given.HOME, ownerHome)
       assert.deepEqual(Object.keys(given).filter((name) => given[name] !== null && /KEY|PASSWORD|SECRET|TOKEN|^DSH_/i.test(name)), [])
     })
-    r('CI-ST-01', 'main first', 'the main DSH installs for Fishball from the owner\'s registry → the child restarts and runs it', async () => {
-      const page = await mainInstall()
-      assert.deepEqual(await page.answer(NAME.main), answerOf())
-    })
-
-    // Every install below links into the node_modules the main DSH's pnpm has just written.
+    // Every install below links into the node_modules the main DSH's pnpm wrote when it placed the set.
     for (const [part, name, spec] of [
+      ['kept', NAME.kept, () => NAME.kept],
       ['tarball', NAME.tarball, () => tarball],
       ['registry', NAME.registry, () => NAME.registry + '@' + V1],
       ['folder', NAME.folder, () => folder],
@@ -194,7 +185,7 @@ eachSdk((sdk) => {
 
     r('CI-ST-01', 'restart', 'after a child restart every plugin still runs, at the version the child installed; core is last again', async () => {
       const page = await restartChild()
-      for (const [name, version] of [[NAME.main, V1], [NAME.tarball, V1], [NAME.registry, V2], [NAME.folder, V1]]) assert.deepEqual(await page.answer(name), answerOf(version), name)
+      for (const [name, version] of [[NAME.kept, V1], [NAME.tarball, V1], [NAME.registry, V2], [NAME.folder, V1]]) assert.deepEqual(await page.answer(name), answerOf(version), name)
       assert.equal(child().bundles().at(-1), SET.core, show(child().bundles()))
     })
 
@@ -212,19 +203,19 @@ eachSdk((sdk) => {
         assert.equal(linkOf(name), undefined)
       })
     }
-    r('CI-ST-01', 'main after', 'the main DSH uninstalls its plugin and installs it again after the child\'s runs; what the child uninstalled stays gone', async () => {
-      const without = await mainChange(ROUTE.uninstall, { name: NAME.main })
-      assert.equal(await without.answer(NAME.main), undefined)
-      const page = await mainInstall()
-      assert.deepEqual(await page.answer(NAME.main), answerOf())
+    r('CI-ST-01', 'leftovers', 'after a child restart nothing the child uninstalled is left, the folder plugin\'s link included; the plugin kept runs, and the registry package installed again too, also after a restart', async () => {
+      const page = await restartChild()
       for (const name of [NAME.tarball, NAME.registry, NAME.folder]) {
         assert.deepEqual(declared(name), GONE, name)
         assert.equal(await page.answer(name), undefined, name)
-        assert.equal(linkOf(name), undefined, name)
       }
+      assert.deepEqual(await page.answer(NAME.kept), answerOf())
+      await change(page, 'install again', 'installBundle', { spec: NAME.registry + '@' + V1 })
+      assert.deepEqual(await page.answer(NAME.registry), answerOf())
+      assert.deepEqual(await (await restartChild()).answer(NAME.registry), answerOf())
     })
 
-    // Fishball's own bundles, on its own page. NAME.main, an ordinary plugin, is installed here throughout.
+    // Fishball's own bundles, on its own page. NAME.kept, an ordinary plugin, is installed here throughout.
     r('CI-EP-01', 'own bundles', 'the child lists each of the instance\'s own bundles as management-required, not removable and without an update, and its versions are refused', async (page) => {
       const own = (await page.call('listBundles')).filter(({ name }) => PROTECTED.includes(name))
       assert.ok(own.some(({ name }) => name === SET.core), 'fishball-core is not listed')
@@ -236,7 +227,7 @@ eachSdk((sdk) => {
       assert.match(versions.reason, REFUSED.update)
     })
     r('CI-EP-01', 'ordinary plugin', 'an ordinary plugin beside them has no read-only reason and is removable', async (page) => {
-      assert.deepEqual(await protection(page, NAME.main), { readOnlyReason: undefined, removable: true })
+      assert.deepEqual(await protection(page, NAME.kept), { readOnlyReason: undefined, removable: true })
     })
     r('CI-EP-01', 'main DSH', 'the main DSH\'s own plugin manager does not protect dsh-instance, which is protected in the child', async () => {
       const { readOnlyReason } = await listed({ call: managerCall(w.host) }, SET.instance)

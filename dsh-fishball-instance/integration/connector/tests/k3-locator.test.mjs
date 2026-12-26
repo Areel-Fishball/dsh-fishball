@@ -48,28 +48,17 @@ eachSdk((sdk) => {
     }, { skip })
   }
 
-  caseTest(sdk, 'SYNC', 'Q-G7', 'K3 documents that model sync copies the provider and model lists only, never a default or session model', () => {
-    const text = child()
-    const at = text.indexOf('interface ProviderSyncStatus')
-    assert.ok(at > 0, 'child.d.ts declares no ProviderSyncStatus')
-    const doc = text.slice(text.lastIndexOf('/**', at), at)
-    for (const re of K3.syncWording) assert.match(doc, re, 'the ProviderSync doc does not say ' + re)
-  }, { skip })
-
-  caseTest(sdk, 'HOST-ST-01', 'K', 'the real locator object is the K3 service: apiVersion 1, every declared member, providerSync passed through', async () => {
+  caseTest(sdk, 'HOST-ST-01', 'K', 'the real locator object is the K3 service: apiVersion 1, every declared member, no providerSync', async () => {
     const { createChildLocator } = await importBound(sdk, INSTANCE.locator)
-    const providerSync = Object.freeze({ status: () => ({ state: 'inactive' }), check: async () => ({ ok: false, error: { code: 'x' } }), add: async () => ({ ok: false, error: { code: 'x' } }) })
     const locator = createChildLocator({
       lifecycle: { status: () => ({ state: 'stopped', code: null }), onChange: () => () => {}, retry: async () => {} },
       origin: () => undefined,
       generation: () => undefined,
       ticket: async () => '',
       hosted: { reconnect: async () => ({ ok: true }), retryNotice: () => {}, targetStatus: () => ({ state: 'target-unset', code: null }), agentEntry: () => null },
-      providerSync,
     })
     assert.equal(locator.apiVersion, K3.apiVersion)
-    const declared = skip ? K3.members : [...members().keys()]
-    for (const m of declared.filter((n) => !K3.data.includes(n))) assert.equal(typeof locator[m], 'function', m)
-    assert.equal(locator.providerSync, providerSync, 'providerSync is not passed through')
+    for (const m of [...members().keys()].filter((n) => n !== K3.withdrawn && !K3.data.includes(n))) assert.equal(typeof locator[m], 'function', m)
+    assert.equal(K3.withdrawn in locator, false)
   }, { skip })
 })

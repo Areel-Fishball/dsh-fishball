@@ -10,27 +10,25 @@ into a child it launches. **Release only** — never run it during development; 
 | File | Behaviour |
 | --- | --- |
 | `tests/placement.test.mjs` | Placement (README "Placement"): the set (fishball-core alone since 2026-12-05), its record, on/off rules PLAT-DT-01 1–9, the incompatible-member block, the amenity members placed as dependencies of core rather than as standalone bundles (fishball-board was removed on 2026-11-30), the launch overlay's shape and removal, what the child page serves (HOST-UC-08 A3: the Recommended tab, and nothing that hides DSH's installs), HOST-ST-01 rows 1–3, HOST-UC-01 E2. |
-| `tests/child-plugins.test.mjs` | The Fishball tab's routes (README "Plugins for Fishball", "Settings page" Restart): CP-R1…R10 — fences, list, install, use, protected bundles, uninstall, remove-failed, restart (ready, queued, failed), busy and cancel on a registry that never answers, switched off, not-ready. |
-| `tests/folder-plugin.test.mjs` | A plugin installed from the owner's folder (plain and scoped name): used, edited, folder moved and back, uninstalled, reinstalled, then replaced by the published package of the same name from a loopback registry; the folder stays unchanged. |
-| `tests/child-installs.test.mjs` | Installs on Fishball's own Plugins page (dsh-fishball DESIGN §28): a tarball, a registry package (update included) and a local folder installed and uninstalled through the child's own plugin manager, sharing one pnpm store with the main DSH's installs before and after; the registry is named only in the owner's `.npmrc`; no restart of the child, and kept across one; an ordinary plugin switched off and on. Fishball's own bundles are protected there: listed as management-required, fishball-core not updated, uninstalled or switched off (nothing changes, also after a restart), but switched on again when it is off; the main DSH's own plugin manager does not protect them. |
-| `tests/child-install-race.test.mjs` | Both sides at once (dsh-fishball DESIGN §28): the main DSH updates one registry plugin while the child's own plugin manager installs another, with either side's pnpm first and with the update succeeding or its tarball refused. The child's plugin stays installed, the updated one is at its new version or back at its old one, and both run after a child restart. |
+| `tests/lifecycle.test.mjs` | The settings card's routes (README "Settings card"): who may call them (CP-R9), Open on the chat and the Plugins page (OPEN-EP-01), Restart while ready, twice at once, after a failed start (CP-R8) and switched off (CP-R7). |
+| `tests/without-plugins.test.mjs` | Restart without my plugins (README "Without my plugins", WP-ST-01): a plugin that ends the process and switches off the child's web server is installed beside a good one; the start fails, the one without plugins is ready with the profile unchanged, and once the bad one is uninstalled there the good one runs again. |
+| `tests/folder-plugin.test.mjs` | A plugin installed from the owner's folder (plain and scoped name) on Fishball's own Plugins page: used, edited, folder moved and back, uninstalled (its leftover link goes at the next start), reinstalled, then replaced by the published package of the same name from a loopback registry; the folder stays unchanged. |
+| `tests/child-installs.test.mjs` | Installs on Fishball's own Plugins page (dsh-fishball DESIGN §28): a tarball, a registry package (update included) and a local folder installed and uninstalled through the child's own plugin manager, in the node_modules and store the main DSH's pnpm placed the set with; the main DSH's profile is untouched; the registry is named only in the owner's `.npmrc`; no restart of the child, and kept across one; an ordinary plugin switched off and on. Fishball's own bundles are protected there: listed as management-required, fishball-core not updated, uninstalled or switched off (nothing changes, also after a restart), but switched on again when it is off; the main DSH's own plugin manager does not protect them. |
 | `tests/private-sdk-copy.test.mjs` | A compatible private SDK copy remains in place across child restarts (R4-EP-01, R4-ST-01). |
-| `tests/hosted-token.test.mjs` | The hosted token and lifecycle (README "The hosted token", "Ready", "Model sync", "Uninstall"): the first start's one entry and the child's pairing, restart and Reconnect, where the value may appear, model sync and its one automatic run, ready/stop/fatal start, reinstall succession, the uninstall command, the child stopping with its host. |
+| `tests/hosted-token.test.mjs` | The hosted token and lifecycle (README "The hosted token", "Ready", "Model sync", "Uninstall"): the first start's one entry and the child's pairing, restart and Reconnect, where the value may appear, the one automatic model copy of a new child, ready/stop/fatal start, reinstall succession, the uninstall command, the child stopping with its host. |
 
 Every case is registered once per supported SDK (`eachSdk`). One host per SDK per file; the cases
 of a file run in order and later ones build on the earlier ones' state (restarts of the same home).
 
 ## What it needs
 
-- The installed DSH SDK `0.2.2-rc.3` (`FBTEST_DSH_VERSIONS` moves their folder).
+- The installed DSH SDK (0.3.0-rc.2; `FBTEST_DSH_VERSIONS` moves their folder).
 - In-tree sources, **read only**: the connector and its shared library are linked into the host
   profile; Fishball core and its shipped dependencies (the amenities among them) are copied into the child under
   the throwaway home. `DSH_CONNECTOR_REPO` and `FISHBALL_REPO` can override these sources. If either
   source is absent, cases are registered as skipped with the reason.
-- `npm` on the PATH, for `npm pack --offline` of the fixtures in `fixtures/` and the folder plugins (written
-  into the throwaway home or a temp folder), and `pnpm`. Nothing is downloaded: the registries the tests use are
-  loopback ones: one that never answers, one that serves the tests' own packages, and
-  `support/held-registry.mjs`, the same with a tarball held or refused on demand so that two pnpm runs overlap.
+- `npm` on the PATH, for `npm pack --offline` of the tests' own plugins (written into a temp folder), and `pnpm`.
+  Nothing is downloaded: the registry the tests use is a loopback one that serves those plugins.
 
 `support/child-page.mjs` calls the child's own plugin manager as its Plugins page does (DSH's remote envelope over
 HTTP with the admitted cookie).
@@ -47,8 +45,7 @@ npm run test:release -- --component=dsh-fishball-instance --only=@dsh-instance/i
 ```
 
 Each run gets its own HOME, TMPDIR and test-homes folder. Each case has 180 s, with a separate
-20 s cleanup budget for its SDK world. The held install spans two cases and has its own bound;
-the fixture closes its socket and cancels outstanding HTTP on cleanup. Deadline failures name the
+20 s cleanup budget for its SDK world. Deadline failures name the
 SDK, case and active stage without logging admissions or credentials. If a timed-out case needs
 its shared world torn down, the remaining cases in that world report the missing prerequisite.
 A full run takes minutes.
@@ -58,16 +55,9 @@ These deadlines are the one exception to the "no time limits" rule in
 credential writer lock (see below, now fixed), and each restart could spend 30 s on it; without a bound one stuck
 case stalled the whole release run (`support/deadline.mjs`, 9ab17207).
 
-## Fixtures
-
-`fixtures/fbtest-only-b`, `fbtest-only-c` (installed into the child as packed tarballs) and
-`fbtest-only` (linked into the main profile only, not selected: a name no installation ships) are
-minimal bundles that register nothing.
-
 ## Known gaps (registered `todo`)
 
-- `CP-R8 stopped`, `CP-R3 cancel, connection open`, `IREADY-SYSTEM operations`,
-  `IREADY-SYSTEM publish-dispose`, `HOST-DT-01 row 7`: not observable from outside (each case says why).
+- `CP-R8 stopped`, `IREADY-SYSTEM operations`, `IREADY-SYSTEM publish-dispose`, `HOST-DT-01 row 7`: not observable from outside (each case says why).
 - Hosted-entry restart and Reconnect regressions are tracked as BUG-2, BUG-3 and BUG-4
   ([docs/testing/bugs.md](<../../docs/testing/bugs.md>)); their dedicated cases are active.
 

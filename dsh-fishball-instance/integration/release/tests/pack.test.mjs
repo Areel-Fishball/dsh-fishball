@@ -129,8 +129,8 @@ eachSdk((sdk) => {
       assert.ok(memberOf(tarball(), PACK.bundled + pkg.tarball).equals(fs.readFileSync(path.join(fishballRelease(), pkg.tarball))))
     }, { skip })
   }
-  caseTest(sdk, 'REL-EP-07', 'status', `${INSTANCE.tarball} holds package/client.status.js as a regular file`, () => {
-    assert.ok(filesOf(tarball()).includes('client.status.js'))
+  caseTest(sdk, 'REL-EP-07', 'status', `${INSTANCE.tarball} holds package/client.card.js as a regular file`, () => {
+    assert.ok(filesOf(tarball()).includes('client.card.js'))
   }, { skip })
   // PLAT-EP-07 row 5 (P-1 mechanism B), on this release: the instance lists no library dependency
   // any more (it imports no dsh-connector-shared: 98f0b93 / src/native-runtime/placement.js
