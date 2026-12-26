@@ -108,6 +108,8 @@ export function entriesOf(events, writerOf, folder) {
   const entries = []
   /** Calls and approvals by id: what a later event completes. */
   const open = new Map()
+  /** callId → the entry of its latest call. A model server may use an id again, so an entry's own id is its place in the log. */
+  const entryIdOf = new Map()
   let turn = 0
   const add = (event, index, id, fields) => {
     const entry = { id, pos: event.seq * POS_STEP + index, seq: event.seq, at: event.time, turn, ...fields }
@@ -121,7 +123,9 @@ export function entriesOf(events, writerOf, folder) {
     Object.assign(entry, { seq: event.seq }, fields(entry))
   }
   const call = (event, id, name, input, parent) => {
-    open.set(id, add(event, 0, id, { ...callOf(name, input, shortPath), ...(parent === undefined ? {} : { parent }) }))
+    const entry = add(event, 0, String(event.seq), { ...callOf(name, input, shortPath), ...(parent === undefined ? {} : { parent }) })
+    open.set(id, entry)
+    entryIdOf.set(id, entry.id)
   }
   const read = {
     [LOG_EVENT.turnStart]: (event) => {
@@ -145,13 +149,13 @@ export function entriesOf(events, writerOf, folder) {
       })
     },
     [LOG_EVENT.call]: (event) => call(event, event.data.callId, event.data.name, event.data.arguments),
-    [LOG_EVENT.nestedCall]: (event) => call(event, event.data.subCallId, event.data.name, event.data.arguments, event.data.parentCallId),
+    [LOG_EVENT.nestedCall]: (event) => call(event, event.data.subCallId, event.data.name, event.data.arguments, entryIdOf.get(event.data.parentCallId)),
     [LOG_EVENT.result]: ({ data, ...event }) => settle(event, data.message.toolCallId, (entry) => resultOf(entry, { ...data.message, meta: data.meta, error: data.error }, shortPath)),
     [LOG_EVENT.nestedResult]: ({ data, ...event }) => settle(event, data.subCallId, (entry) => resultOf(entry, data, shortPath)),
     [LOG_EVENT.approvalAsked]: (event) => {
       const { id, toolName, callId, reason } = event.data
       open.set(id, add(event, 0, id, {
-        type: TYPE.approval, status: STATUS.running, requestId: id, summary: toolName, ...(typeof reason === 'string' ? { reason } : {}), ...(callId === undefined ? {} : { parent: callId }),
+        type: TYPE.approval, status: STATUS.running, requestId: id, summary: toolName, ...(typeof reason === 'string' ? { reason } : {}), ...(entryIdOf.has(callId) ? { parent: entryIdOf.get(callId) } : {}),
       }))
     },
     [LOG_EVENT.approvalDecided]: (event) => settle(event, event.data.id, () => ({ status: STATUS.done, decision: event.data.outcome })),

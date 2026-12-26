@@ -116,7 +116,7 @@ export function registerResourceCases(sdk) {
     assert.deepEqual([(await w.read(`?after=${next}`)).entries, (await w.read(`?after=${next}`)).more], [[], false])
     const result = log.result(call, 'ok')
     const page = await w.read(`?after=${next}`)
-    assert.deepEqual([page.entries.map((e) => [e.id, e.status]), page.next, page.more], [[[call.data.callId, 'done']], result.seq, false])
+    assert.deepEqual([page.entries.map((e) => [e.id, e.status]), page.next, page.more], [[[String(call.seq), 'done']], result.seq, false])
   })
   row('ST after, every start', 'from any earlier moment, following `next` gives the record as it is now', async (t) => {
     const full = busyLog(30)
