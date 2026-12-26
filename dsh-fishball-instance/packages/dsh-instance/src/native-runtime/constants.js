@@ -361,9 +361,8 @@ export const REFUSAL = Object.freeze({
 })
 
 /**
- * The bundles of the child profile the instance itself owns, which the Fishball tab neither lists
- * nor uninstalls, and the child's own Plugins page neither updates, uninstalls nor switches off
- * (child.js protectOwnBundles) (design §28; lead, 2026-11-20: one constant for them): the child's base bundles
+ * The bundles of the child profile the instance itself owns, which the child's own Plugins page neither
+ * updates, uninstalls nor switches off (child.js protectOwnBundles) (design §28): the child's base bundles
  * (RUNTIME.profile.bundles, restored by installation.js at every start), the placed Fishball set
  * (PLACEMENT.bundles, re-placed at every start by placement.js), the set's member libraries
  * (PLACEMENT.checkout.libraries) and dsh-instance itself. Removing a bundle from the child's bundle
@@ -376,10 +375,8 @@ export const REFUSAL = Object.freeze({
  * member's own row is still switched off through its row settings, not here.
  * `fishball-ui` is no longer placed (it became fishball-core's own UI row), but earlier instances
  * installed and selected it as a bundle, and existing children still hold it (the user's child,
- * 2026-11-20); it stays protected so the tab neither lists that leftover nor offers to remove a part
- * of Fishball. The withdrawn bundles (PLACEMENT.withdrawnBundles) are protected for the same reason
- * until the next start removes them. The Fishball tab reads the list from the Host
- * (GET /api/dsh-instance/plugins `protected`), so the browser keeps no copy.
+ * 2026-11-20); it stays protected so that page offers no way to remove a part of Fishball. The withdrawn
+ * bundles (PLACEMENT.withdrawnBundles) are protected for the same reason until the next start removes them.
  */
 export const CHILD_OWN_BUNDLES = Object.freeze([
   ...RUNTIME.profile.bundles,

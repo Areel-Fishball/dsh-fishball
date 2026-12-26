@@ -211,8 +211,7 @@ async function installedAt(profile, name, version) {
 }
 
 /**
- * A module of the running DSH installation, resolved from its own anchor as bootPath is. Also the
- * child plugin manager's way to DSH's plugin-manager modules (src/host/child-plugins.js).
+ * A module of the running DSH installation, resolved from its own anchor as bootPath is.
  * @param installation - anything with the installation's `installAnchor`.
  */
 export const hostModule = (installation, specifier) => import(pathToFileURL(createRequire(installation.installAnchor).resolve(specifier)).href)
@@ -459,22 +458,6 @@ async function retireLiveLinks(profile, previous, next) {
 export function folderGone(profile, name) {
   const slot = path.join(profile, PLACEMENT.modules, name)
   return Boolean(lstatSync(slot, { throwIfNoEntry: false })?.isSymbolicLink()) && !existsSync(slot)
-}
-
-/**
- * Run `remove`, the pnpm removal of package `name`, with the link of a plugin installed from a folder
- * taken away first: in that same run pnpm can put another package's dependency of that name there,
- * and would move the linked folder's node_modules away (seen with pnpm 10.33). A failed removal puts
- * the link back.
- */
-export async function removeUnlinked(profile, name, remove) {
-  const slot = path.join(profile, PLACEMENT.modules, name)
-  const target = (await exists(slot))?.isSymbolicLink() ? await readlink(slot) : undefined
-  if (target !== undefined) await rm(slot)
-  try { await remove() } catch (error) {
-    if (target !== undefined && !await exists(slot)) await symlink(target, slot)
-    throw error
-  }
 }
 
 /**

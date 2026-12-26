@@ -128,15 +128,14 @@ never succeeded.
 
 ## Settings page
 
-DSH → Plugins → `dsh-instance` (`client.js`, `client.status.js`, `client.models.js`; the
-Fishball tab is `client.fishball.js`, below):
+DSH → Plugins → `dsh-instance` (`client.js`, `client.status.js`, `client.models.js`):
 
 - the child's status, its failed-start detail, **Retry** (when it failed) and its notice;
 - **Restart**: restarts Fishball after a confirmation ("Running work in Fishball stops and the
   Fishball window reloads."). Shown while the instance is on and the child is ready, failed or
-  stopped; disabled while it starts or stops and while a Fishball plugin change runs. Route
+  stopped; disabled while it starts or stops. Route
   `POST /api/dsh-instance/restart` (queued behind other starts and stops; refused with
-  `instance-disabled` while the instance is off and `busy` while a Fishball plugin change runs);
+  `instance-disabled` while the instance is off);
 - **Reconnect** and **Open Fishball**. Open Fishball uses the same trusted panel as the sidebar
   when the connector UI provides it; otherwise it opens the child in a new tab. Use `127.0.0.1`,
   `localhost` or the configured HTTPS URL below;
@@ -197,116 +196,24 @@ readers of version 1 keep working.
 
 ## Plugins for Fishball
 
-Plugins are installed, updated and uninstalled from Fishball's own Plugins page or from this DSH
-(design §28). Both run the same pnpm with the same settings: at each start the instance hands the
-child this DSH's pnpm command and the environment its plugin manager gives it
-(`package-manager.json` in the launch directory, `mainPackageManager`), and the child uses them for
-package operations only. That page lists Fishball's own bundles read-only (`protectOwnBundles`):
-they are updated with the instance, and without them there is no Fishball to open. With its own private home, the child's pnpm refused the store the set
-install had linked (`ERR_PNPM_UNEXPECTED_STORE`). A change on Fishball's page applies at once.
-
-For this DSH's side the instance mounts DSH's own plugin manager for the child profile, on first use, in an isolated
-scope (`src/host/child-plugins.js`): DSH's inspect, install, cancel, registry fallbacks, progress
-and build-script approval run unchanged; it does not reload this DSH and is hidden from the
-browser gateway. After a change the child's bundle list is written (with a backup) and the child
-restarts; while the instance is switched off the list is still written and the answer (and the
-page) says it takes effect the next time Fishball starts. One change runs at a time, until the restart it queued has
-settled; the child's bundle list is written under DSH's profile lock.
-
-On DSH's Plugins page (`client.fishball.js`):
-
-- a **Fishball** tab: the child's own plugins (each plugin's own icon as DSH reads it for its
-  Installed tab, else DSH's default artwork; name, optional version, source tag, description) with
-  an on/off switch and **Uninstall** (confirmed first), plus **Restart** (the settings page's,
-  same rules and confirmation) and **Install for Fishball**. Switching off keeps the package
-  installed; the switch changes only the child's enabled bundle list. Fishball's own placed
-  bundle (fishball-core) follows as a read-only card;
-- version checks and updates on that tab (see below): **Check for updates** and **Update all**
-  beside the list heading, one status line under it, and **Update to x.y.z** on an eligible card;
-- **Install for Fishball** in DSH's Add plugin menu;
-- on each bundle's page: **Uninstall from Fishball** when Fishball has it; else **Use in
-  Fishball** for an official bundle DSH ships (added to the child's list, no pnpm run); else
-  **Install to Fishball** with the bundle's install source. Nothing for the bundles the
-  instance owns (the child's base bundles, the Fishball set and its member libraries,
-  dsh-instance), which the Host lists as `protected`;
-- the install dialog: package field, check, confirmation (name, version, description, source),
-  progress with pnpm's output and **Cancel**, then the result (Fishball restarts) or the reason with
-  **Retry** (or **Allow these scripts and retry**).
-
-The child's base bundles, the Fishball set, its member libraries (fishball-heartbeat,
-fishball-shared, fishball-taskboard) and dsh-instance are never listed or
-uninstalled, nor is a withdrawn `fishball-amenities` before the next start removes it. (fishball-board
-was removed from the repository on 2026-11-30, fishball-consultant on 2026-12-22.)
-Routes (owner-only, same-origin): `GET /api/dsh-instance/plugins`, `POST …/plugins/inspect`
-`{spec}`, `…/install` `{spec, requestId, approvedBuilds?}`, `…/cancel` `{requestId}`,
-`…/uninstall` `{name}`, `…/use` `{name}`, `…/toggle` `{name, enabled}`. Progress arrives as DSH's own
-`plugin-manager/install-state` and `install-log` events. Uninstall first runs `pnpm remove` for
-a package the child profile declares, then drops the plugin from the child's list, so a failed
-removal (`remove-failed`) changes nothing.
+Plugins are installed, updated, switched and uninstalled on Fishball's own Plugins page, which is DSH's page for
+the child profile. It runs the same pnpm with the same settings as this DSH: at each start the instance hands the
+child this DSH's pnpm command and the environment its plugin manager gives it (`package-manager.json` in the launch
+directory, `mainPackageManager`), and the child uses them for package operations only. With its own private home, the
+child's pnpm refused the store the set install had linked (`ERR_PNPM_UNEXPECTED_STORE`). That page lists Fishball's
+own bundles read-only (`protectOwnBundles`): they are updated with the instance, and without them there is no Fishball
+to open. A change there applies at once.
 
 A plugin installed from a local folder is a link to that folder: Fishball loads the code directly
 from there, and an edit applies at the next restart. If the folder is moved or deleted, Fishball
-starts without the plugin. Links of folder plugins that are no longer installed are removed at
-uninstall, before an install or update and at every start, never what they point to. At an install pnpm
+starts without the plugin. Links of folder plugins that are no longer installed are removed at every
+start, never what they point to. At an install pnpm
 makes a file the plugin names under `bin` executable, with Unix line endings in its first line. Before
-you install a tarball or Git copy of the same name, uninstall the folder plugin, or pnpm removes the
-`node_modules` in your folder; after an uninstall on Fishball's own page, also restart Fishball
-first, because DSH's own uninstall leaves the link until the next start. The start does
+you install a tarball or Git copy of the same name, uninstall the folder plugin and restart Fishball, or pnpm removes the
+`node_modules` in your folder, because DSH's own uninstall leaves the link until the next start. The start does
 not inspect installed plugins, their number or their size, as DSH doesn't. If you make
 `node_modules/@scope` itself a link to a folder of yours, pnpm works through it, in Fishball as in DSH:
 uninstalling a plugin of that scope then deletes that plugin's folder there.
-
-### Updates
-
-Only an owner-added registry plugin under its own name is checked or updated: DSH's own verdict
-(`listBundles` `update: 'registry'`, or 0.2.2-rc.1's `updatable`). Local copies, live links, Git,
-tarballs, installation copies and Fishball's own bundles never get an Update. The check is DSH's
-`listVersions` per package, serially, once on the tab's first open in a page session and on
-**Check for updates**; the offered version is the one DSH's own page offers first (highest returned
-version that is a bundle, compatible, not deprecated, not a prerelease). A refused lookup is never
-"up to date"; with omitted versions and no candidate the tab says no recommendation was found.
-
-**Update** and **Update all** run one host job: the names, versions and answering registries are
-frozen at the click, items run in order through DSH's `updateBundle` (no-HMR path), and each result
-is verified (the resolved manifest is the expected name and version; no other direct dependency or
-the selection changed). The first failure stops the job: later items are not attempted, earlier
-verified updates stay. A failed item's package.json, pnpm-lock.yaml and resolved dependencies are
-compared with its baseline and, if needed, put back and reinstalled from the frozen lockfile with
-DSH's runner; only an equal comparison after a write is reported as rolled back (a refusal before
-pnpm ran says "not updated"). Otherwise every package change is refused (`recovery-required`) until
-a **Check for updates** restores the files toward that baseline (the same restore and frozen-lockfile
-reinstall) and finds them equal again; the instance's Restart and Retry wait meanwhile. If Fishball's own page
-changed the files meanwhile, that check keeps the change and only repairs the installed files. Each item, from the
-record to the comparison and restore, runs under DSH's profile lock, so a change on that page comes before or after it
-and is kept; a plugin changed there while its update waited is not updated (`stale-check`). The baseline is held in
-memory only (not journalled): after a reload of the instance row an unverified tree is not known. An
-item without a lockfile is refused before anything is written; a run DSH stopped for build scripts
-fails as `build-blocked` (no script approval is offered for an update). Any successful install,
-use, switch or uninstall drops the held checks, so Update needs a fresh check.
-
-An update changes files only: it never restarts Fishball or this DSH. While verified updates wait
-and the instance is on, install, use, switch and uninstall are refused (`restart-pending`) because
-each would restart Fishball and apply the updates without the owner's confirmation; the owner uses
-the existing **Restart**. The next start that reads the profile after an update clears it from the
-staged list when it settles, ready or failed (so a plugin that broke the start can be switched off
-or removed). A start waits for a running update job to end before it reads the profile. While the instance is off,
-updates apply at its next start and other changes behave as before.
-
-The child manager's scope isolates the main DSH's `hmr` and `pluginPackages` services, so DSH's own
-`ownerContext.get('hmr')` finds none there: installs and updates take DSH's no-HMR path and never
-call the main DSH's hot reload (remove-then-reinstall, `reconcileProfile`) or republish its runtime
-resolution. Every check and update repeats that lookup first; if it ever found an HMR, updates
-would stay unavailable. Updates
-use the manager's `listVersions`/`updateBundle`, present in every supported DSH.
-Routes: `GET …/plugins/updates`, `POST …/plugins/check` `{}`, `POST …/plugins/update` `{names}`.
-
-Limits:
-- bundle detail images are not served for Fishball-only bundles: the child manager's
-  `connection` is isolated, because DSH's own manager already holds the exact detail-image route
-  `/api/plugin-manager/detail-file`;
-- the **Restart** and **Install for Fishball** buttons sit at the top of the Fishball tab, not in
-  DSH's page header (DSH hides its own header actions on a contributed tab and offers no header slot);
-- version exemptions are read from the child profile.
 
 ## Model sync
 
@@ -350,7 +257,7 @@ path to run one area: `node ../../scripts/test-package.mjs . tests/placement`.
 | `tests/placement` | `shippedFiles` (the `!` exclusions), placement through `composedProfile` into a scratch home, the launch overlay |
 | `tests/manifest` | the package's manifest, shipped files and imports (no Fishball-side package) |
 | `tests/ready` | readiness of the child, the first model sync, the published surface |
-| `tests/pages` | the settings page, Restart, the Fishball tab and the per-bundle buttons, on a scripted DSH page |
+| `tests/pages` | the settings page, Restart and the per-bundle buttons, on a scripted DSH page |
 | `tests/fishball-dir-perms` | directory permission checks and host and UI notices |
 | `tests/package-manager` | the main DSH's pnpm and environment handed to the child's plugin manager; the instance's own bundles protected in it |
 | `tests/hmr-barrier` | host reload and child shutdown ordering |

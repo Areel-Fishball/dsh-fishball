@@ -23,9 +23,6 @@ import { childTargetUrl, createHostedToken, usableTokens } from './src/host/host
 import { createChildLocator } from './src/host/locator.js'
 import { registerInstanceRoutes } from './src/host/routes.js'
 import { registerProviderSyncRoutes } from './src/host/provider-sync-routes.js'
-import { CHILD_PLUGINS, createChildPlugins } from './src/host/child-plugins.js'
-import { CHILD_UPDATES } from './src/host/child-plugin-updates.js'
-import { registerChildPluginRoutes } from './src/host/child-plugin-routes.js'
 import { createChildProviderSync, CHILD_SYNC } from './src/provider-sync-service.js'
 import { createInitialSync } from './src/host/initial-sync.js'
 import { launchDetail, launchStatus } from './src/host/launch-detail.js'
@@ -43,7 +40,7 @@ const PLUGIN = Object.freeze({
   // source never calls the catalog read `verify`, which only the child's target runs.
   dependencies: ['profileContext', 'workspaceRegistry', 'appReady', 'connection', 'webServer',
     // Cordis checks connection.admit() against the calling plugin, including the authentication
-    // service it reads when rechecking owner requests for plugins and model sync.
+    // service it reads when rechecking owner requests for model sync.
     'connection.authentication',
     // B9: the provider-sync source host is built on this row's ctx (createChildProviderSync) and
     // reads llm, settings, configEditor, credentials and authorization (src/lib/provider-sync-host.js).
@@ -347,14 +344,10 @@ export async function apply(ctx, config) {
       return start()
     }
     const current = (async () => {
-      /** childPlugins.beginStart()'s mark once this start reads the child's profile. */
-      let updateMark
       set(PLUGIN.state.starting)
       try {
         await awaitBarrier()
         if (closed) return status()
-        // Updates staged before this point are what this start reads (child-plugin-updates.js).
-        updateMark = await childPlugins.beginStart()
         await bounded(owner.start(), owner.limits.startupTimeoutMs)
         if (!closed && state === PLUGIN.state.starting) {
           set(PLUGIN.state.ready)
@@ -377,9 +370,6 @@ export async function apply(ctx, config) {
           failStart(error, PLUGIN.code.exited)
         }
       }
-      // Ready or failed, the start loaded the updates staged before it: they no longer hold other
-      // package changes back, so the owner can switch off or remove a plugin that broke the start.
-      if (updateMark !== undefined) childPlugins.started(updateMark)
       return status()
     })().finally(() => { if (startup === current) startup = undefined })
     startup = current
@@ -420,24 +410,13 @@ export async function apply(ctx, config) {
     return follow(() => (state === PLUGIN.state.failed ? restart() : status()))
   }
   /**
-   * Restart, for the settings page's Restart button and after a Fishball plugin change (design
-   * §28): queued like the switch, so it never races a start or stop. A switched-off instance runs
-   * nothing to restart: refused with REFUSAL.disabled, and a plugin change then applies at its next start.
+   * Restart, for the settings page's Restart button and the child's own request: queued like the
+   * switch, so it never races a start or stop. A switched-off instance runs nothing to restart:
+   * refused with REFUSAL.disabled.
    * @returns {Promise<object>} the status once the restart has run, with `refused` when refused.
    */
   function requestRestart() {
     return follow(() => (enabled ? restart() : { ...status(), refused: REFUSAL.disabled }))
-  }
-  /**
-   * Why the page's Restart is refused now, or undefined: while a Fishball plugin change (or the
-   * restart it queued) runs, and while a failed update left the child's plugin files unverified
-   * (design: freeze the restart affordance until reconciled). That change's own restart goes
-   * straight to requestRestart, so it is never refused this way.
-   */
-  function restartRefusal() {
-    if (childPlugins.busy()) return CHILD_PLUGINS.code.busy
-    if (childPlugins.recoveryRequired()) return CHILD_UPDATES.code.recovery
-    return undefined
   }
   /**
    * Restart asked by the child itself (`POST api/dsh-instance-child/restart`): the page's Restart,
@@ -445,8 +424,6 @@ export async function apply(ctx, config) {
    * the wire that carries it.
    */
   function restartFromChild() {
-    const refused = restartRefusal()
-    if (refused !== undefined) return { ok: false, code: refused }
     setImmediate(() => { void requestRestart() })
     return { ok: true }
   }
@@ -537,27 +514,13 @@ export async function apply(ctx, config) {
     providerSync: service.providerSync,
   })
   ctx.provide(LOCATOR.service, locator)
-  // The child's plugins, managed from here (design §28): DSH's plugin manager for the child
-  // profile, mounted on first use, and the Fishball tab's routes.
-  const childPlugins = createChildPlugins({ ctx, restart: requestRestart, enabled: () => enabled, warn: (format, ...values) => logger?.warn(format, ...values) })
-  registerChildPluginRoutes(ctx, childPlugins)
   registerInstanceRoutes(ctx, {
     status,
     // Surface an unreadable hosted record whenever the instance itself is not already failed
     // (otherwise the instance reports "running" while never pairing or appearing in the sidebar).
     notice: () => hostedNow?.notice() ?? (hostedFailed && state !== PLUGIN.state.failed ? HOSTED.notice.recordUnreadable : null),
-    busy: () => childPlugins.busy(),
-    // Retry and Restart wait while a failed update left the child's plugin files unverified (design:
-    // freeze the restart affordance until reconciled); the Fishball tab's Check repairs them.
-    retry: async () => {
-      if (childPlugins.recoveryRequired()) return { ...status(), refused: CHILD_UPDATES.code.recovery }
-      await locator.retry()
-      return status()
-    },
-    restart: () => {
-      const refused = restartRefusal()
-      return refused === undefined ? requestRestart() : { ...status(), refused }
-    },
+    retry: () => locator.retry(),
+    restart: requestRestart,
     // The Fishball port row (Decision 1): the last launch's requested port and `busy` (always false now),
     // the port the ready child listens on (its origin), and the configured port the next start uses
     // (the page shows Restart needed while it differs from the running launch's).

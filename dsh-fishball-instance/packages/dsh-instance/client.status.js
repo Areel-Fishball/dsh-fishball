@@ -34,8 +34,7 @@ window.__ModuleLoader__.load({
       restartPath: 'api/dsh-instance/restart',
       /**
        * The states Restart shows in (the user, 2026-11-20: whenever the instance is on and the child
-       * is ready, failed or stopped), and those it shows disabled in (starting, stopping). It is also
-       * disabled while the status says a Fishball package operation runs (`busy`).
+       * is ready, failed or stopped), and those it shows disabled in (starting, stopping).
        */
       restartable: Object.freeze(['ready', 'failed', 'stopped']),
       restartMoving: Object.freeze(['starting', 'stopping']),
@@ -120,8 +119,6 @@ window.__ModuleLoader__.load({
       restartCancel: 'Cancel',
       close: 'Close',
       'restartRefused.instance-disabled': 'The instance is switched off, so there is nothing to restart.',
-      'restartRefused.busy': 'A Fishball plugin change is still running. Wait for it, then restart.',
-      'restartRefused.recovery-required': 'A failed plugin update left Fishball\'s plugin files unverified. Use Check for updates on Plugins → Fishball first.',
       'notice.hosted-entry-deleted': 'The hosted token entry was deleted in the connector, so Retry created no token. To connect again, press Reconnect below, or generate a new token in the connector\'s settings and paste it into the token field in Fishball\'s settings, or use Connect there.',
       'notice.hosted-record-unreadable': 'Could not read or create the hosted token record (fishball/hosted.json), so Fishball cannot pair or appear in the sidebar. Check the permissions and contents of <DSH_HOME>/fishball/ and restart DSH.',
       // The settings redesign's words (copy.js `fb.port`, mockup.js T).
@@ -153,8 +150,6 @@ window.__ModuleLoader__.load({
       restartCancel: '取消',
       close: '关闭',
       'restartRefused.instance-disabled': '实例已关闭，没有可重启的内容。',
-      'restartRefused.busy': 'Fishball 插件更改仍在进行。请等它结束后再重启。',
-      'restartRefused.recovery-required': '一次失败的插件更新使 Fishball 的插件文件处于未验证状态。请先在“插件 → Fishball”中使用“检查更新”。',
       'notice.hosted-entry-deleted': '连接器中的托管 token 条目已被删除，所以重试没有创建 token。要重新连接，请点击下方的“重新连接”；或在连接器设置中生成新 token，粘贴到 Fishball 设置的 token 输入框；或在那里使用 Connect。',
       'notice.hosted-record-unreadable': '无法读取或创建托管 token 记录（fishball/hosted.json），因此 Fishball 无法自动配对或显示在侧边栏。请检查 <DSH_HOME>/fishball/ 目录权限及文件内容后重启 DSH。',
       port: 'Fishball 端口',
@@ -199,7 +194,7 @@ window.__ModuleLoader__.load({
     /**
      * Restart (the user, 2026-11-20): beside Retry, it restarts Fishball after a confirmation in
      * DSH's dialog. Shown while the instance is on and the child is ready, failed or stopped, and
-     * shown disabled while it starts or stops or a Fishball package operation runs.
+     * shown disabled while it starts or stops.
      */
     function RestartAction({ t, status, setStatus }) {
       const [confirming, setConfirming] = React.useState(false)
@@ -207,7 +202,7 @@ window.__ModuleLoader__.load({
       const [refused, setRefused] = React.useState(null)
       const state = status?.state
       if (!STATUS_UI.restartable.includes(state) && !STATUS_UI.restartMoving.includes(state)) return null
-      const disabled = restarting || STATUS_UI.restartMoving.includes(state) || status?.busy === true
+      const disabled = restarting || STATUS_UI.restartMoving.includes(state)
       const restart = async () => {
         setConfirming(false)
         setRestarting(true)
@@ -314,9 +309,7 @@ window.__ModuleLoader__.load({
 
     /**
      * What both pages use: the dictionaries under {@link LOCALE} (the caller registers them), the
-     * line's styles, the poll and the line itself (unchanged since V2). RestartAction is shared too:
-     * the Fishball tab on DSH's Plugins page draws the same Restart (the user, 2026-11-20: restart
-     * Fishball easily after installing something), so both places keep one rule for when it shows.
+     * line's styles, the poll and the line itself (unchanged since V2).
      */
     const shared = Object.freeze({
       locale: LOCALE,
@@ -325,7 +318,6 @@ window.__ModuleLoader__.load({
       mountStyle,
       useInstanceStatus,
       InstanceStatus,
-      RestartAction,
     })
     /**
      * What only the main card adds: the line's classes, rules, layout tokens and neutral tone, so
