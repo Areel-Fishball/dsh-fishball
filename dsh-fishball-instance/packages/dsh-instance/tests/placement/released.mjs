@@ -43,7 +43,8 @@ export async function releasedWorld(scope, sdk) {
       const packageManager = { command: pnpm === PNPM.mode.missing ? path.join(root, pnpm) : process.execPath, args: [path.join(import.meta.dirname, PNPM.file), report, pnpm] }
       return initializeProfile(paths, { ...await resolveInstallation(installAnchor(sdk)), packageManager }, preflight, [], signal, fishballLiveRepo)
     },
-    pnpmRuns: () => (fs.existsSync(report) ? fs.readFileSync(report, 'utf8').trim().split('\n').map(JSON.parse) : []),
+    /** The runs whose line is complete: the stand-in may be writing one. */
+    pnpmRuns: () => (fs.existsSync(report) ? fs.readFileSync(report, 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line)) : []),
     /** The runtime's copies of the core, by folder name, and the core inside one. */
     copies: () => (fs.existsSync(store) ? fs.readdirSync(store) : []),
     coreIn: (copy) => path.join(store, copy, ...RELEASED.inCopy),
