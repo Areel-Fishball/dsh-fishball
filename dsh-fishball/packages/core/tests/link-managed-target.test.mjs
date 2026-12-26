@@ -19,8 +19,17 @@ const STATE = SEAM_TARGETS.state
 const WATCH_MS = 8000
 const open = multiWorld()
 
+/**
+ * Waits until core has sent `fake` what it sends after a connection. A question for the proof, or the request that was proved with it, may
+ * otherwise still be on its way when another program gets the port: the known moment between the two (src/link/proof.js), not what is tested here.
+ */
+async function quiet(fake) {
+  for (let count = -1; count !== fake.requests.length;) { count = fake.requests.length; await sleep(1000) }
+}
+
 /** Takes the place of `fake` on its port and keeps what it is sent. */
 async function stranger(t, fake) {
+  await quiet(fake)
   await fake.drop()
   const seen = []
   const server = http.createServer((request, response) => { seen.push(`${request.method} ${request.url}`); response.writeHead(404).end() })

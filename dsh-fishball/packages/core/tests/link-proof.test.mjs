@@ -182,17 +182,20 @@ async function obliging(t) {
 }
 
 const HOUR = 3_600_000
-/** Core's own link for one saved credential: pairing, credentials and token manager, as targets/runtime.js joins them. */
-async function owner(t, port, { kind, paired, left = HOUR, refresh = REFRESH }) {
+/**
+ * Core's own link for one saved credential: pairing, credentials and token manager, as targets/runtime.js joins them.
+ * `name`: the host that the target was typed with, and that 1.4.0 saved everything for; `kind` `saved` is a token that was accepted there.
+ */
+async function owner(t, port, { kind, paired, left = HOUR, refresh = REFRESH, name = HOST }) {
   const [{ createPairing }, { createRecords }] = [await core('identity', 'pairing.js'), await core('identity', 'records.js')]
   const [{ createLinkCredentials, credentialNames, tokenCredentialId }, { LINK_SAVE }, { OAUTH_CLIENT }] = [await core('link', 'credentials.js'), await core('link', 'constants.js'), await core('link', 'oauth-client.js')]
   const sdk = await mcpClient()
   const scope = { targetId: 'tgt', endpointEpoch: 'ep' }
   const names = credentialNames(scope)
-  const origin = `http://${HOST}:${port}`
+  const origin = `http://${name}:${port}`
   const url = origin + K1.PATHS.mcp
   const refs = new Map(kind === 'token' ? [[names.ref, TOKEN]] : [])
-  const records = new Map(kind === 'token' ? [] : [[names.grantKey(), { kind: 'grant', payload: {
+  const records = new Map(kind === 'token' ? [] : kind === 'saved' ? [[names.tokenRecord, { kind: 'token', payload: { v: LINK_SAVE.hostedPayload.version, token: TOKEN, binding: { ...scope, origin, agentId: ID } } }]] : [[names.grantKey(), { kind: 'grant', payload: {
     v: OAUTH_CLIENT.grantVersion ?? 1, upstream: url, grantId: 'g', resource: url, clientInformation: { client_id: 'c' },
     discovery: { authorizationServerUrl: origin + K1.PATHS.issuer, authorizationServerMetadata: K1.authorizationServerMetadata(origin, origin) },
     tokens: { access_token: ACCESS, refresh_token: refresh ?? undefined, scope: K1.SCOPE.full, expiresAt: Date.now() + left },
@@ -206,11 +209,12 @@ async function owner(t, port, { kind, paired, left = HOUR, refresh = REFRESH }) 
   const credentials = createLinkCredentials(ctx, { target: () => url, clientId: () => ID, clientMetadataUrl: () => 'https://fishball.example/client.json', names, sdk })
   const rows = new Map()
   const table = createRecords({ get: (key) => rows.get(key), put: async (key, value) => { rows.set(key, value) } }, scope)
-  if (paired) await table.put({ origin, ref: kind === 'token' ? tokenCredentialId(TOKEN) : LINK_SAVE.credentialId.grantPrefix + 'g', id: ID, name: null, pairedAt: 1 })
-  const { link } = createPairing({ records: table, name: () => 'Fishball', target: () => url, credentials: credentials.credentials, sdk })
+  // Under the name it was typed with, as 1.4.0 wrote it.
+  if (paired) await table.put({ origin, ref: kind !== 'grant' ? tokenCredentialId(TOKEN) : LINK_SAVE.credentialId.grantPrefix + 'g', id: ID, name: null, pairedAt: 1 })
+  const { link, state } = createPairing({ records: table, name: () => 'Fishball', target: () => url, credentials: credentials.credentials, sdk })
   t.after(async () => { await link.stop(); await credentials.dispose() })
   link.start()
-  return { link, connect: credentials.connect, grant: () => records.get(names.grantKey())?.payload.tokens }
+  return { link, pairing: state, token: () => records.get(names.tokenRecord)?.payload.token, connect: credentials.connect, grant: () => records.get(names.grantKey())?.payload.tokens }
 }
 
 for (const [label, options] of [
@@ -272,4 +276,48 @@ test('LNK-PRF-UC-04 on an open link, a new socket that reaches another program: 
   await assert.rejects(it.callTool('session_start', { message: TEXT }))
   assert.deepEqual([...new Set(other.requests.map((r) => r.path))], [K1.PATHS.proof])
   assert.ok(!JSON.stringify(other.requests).includes(TEXT))
+})
+
+caseTest('LNK-PRF-UP-01', 'a token saved for http://localhost by 1.4.0', 'the target connects with it, and is not paired again: nothing to paste, no question', async (t) => {
+  const dsh = await knowing()
+  t.after(() => dsh.stop())
+  const { link: it, pairing } = await owner(t, dsh.port, { kind: 'saved', paired: true, name: 'localhost' })
+  assert.ok(await until(() => it.status().state === LINK.state.connected), JSON.stringify(it.status()))
+  assert.equal(pairing().warning, null)
+  assert.deepEqual(dsh.calls.filter((call) => call.name === K1.TOOL.pair), [])
+})
+
+caseTest('LNK-PRF-UP-02', 'a token saved for http://localhost, another program on 127.0.0.1', 'it gets the question for the proof alone, and the token stays saved', async (t) => {
+  const other = await obliging(t)
+  const { link: it, token } = await owner(t, other.port, { kind: 'saved', paired: true, name: 'localhost' })
+  assert.ok(await until(() => other.requests.length >= 2), 'core did not ask twice')
+  assert.notEqual(it.status().state, LINK.state.connected)
+  await it.callTool('session_start', { message: TEXT })
+  assert.deepEqual([...new Set(other.requests.map((r) => r.path))], [K1.PATHS.proof])
+  for (const secret of [TOKEN, TEXT]) assert.ok(!JSON.stringify(other.requests).includes(secret), secret)
+  assert.equal(token(), TOKEN)
+})
+
+caseTest('LNK-PRF-UP-03', 'a sign-in approved for http://localhost', 'its DSH bound it to that address: it is not sent, and Connect is offered', async (t) => {
+  const dsh = await startFakeConnector()
+  t.after(() => dsh.stop())
+  dsh.provable = () => [REFRESH]
+  const { link: it, connect } = await owner(t, dsh.port, { kind: 'grant', paired: true, name: 'localhost' })
+  assert.ok(await until(() => connect.status().state === CONNECT.state.needsAuthorization), JSON.stringify(connect.status()))
+  assert.equal(it.status().state, LINK.state.unset)
+  assert.deepEqual(dsh.requests, [])
+})
+
+for (const [saved, same] of [
+  ['http://127.0.0.1:3080', true], ['http://localhost:3080', true], ['http://localhost:3081', false], ['https://localhost:3080', false],
+  ['http://[::1]:3080', false], ['http://localhost', false], [undefined, false],
+]) {
+  caseTest('LNK-PRF-EP-06', 'saved for ' + saved, (same ? 'is' : 'is not') + ' for http://127.0.0.1:3080', async () => {
+    const { isOriginOf } = await core('link', 'target.js')
+    assert.equal(isOriginOf(saved, 'http://127.0.0.1:3080'), same)
+  })
+}
+test('LNK-PRF-EP-07 no other address takes over what was saved for localhost', async () => {
+  const { isOriginOf } = await core('link', 'target.js')
+  for (const origin of ['http://[::1]:3080', 'https://127.0.0.1:3080', 'https://dsh.example']) assert.equal(isOriginOf('http://localhost:3080', origin), false, origin)
 })
