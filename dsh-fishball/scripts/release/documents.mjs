@@ -1,4 +1,4 @@
-import { releaseDocuments } from '../../../dsh-connector/scripts/release/document-tools.mjs'
+import { releaseDocuments } from '../../../scripts/release/document-tools.mjs'
 import { COMMAND, DIST_TAG, INSTALL_SETS, LAYOUT, OFFLINE, PACKAGES, PROFILE, REGISTRY, SDKS, VERSION } from './constants.mjs'
 
 const { fence, add, offlineAdd, write } = releaseDocuments({ COMMAND, LAYOUT, OFFLINE, PROFILE })
@@ -40,7 +40,7 @@ ${name('taskboard')}:
 
 ${installBlocks('taskboard', name)}
 
-For the DSH-side connector plugins, see the \`dsh-connector\` repository. For running Fishball as a hosted child inside your main DSH, see the \`dsh-fishball-instance\` repository.
+For the DSH-side connector plugin, see the \`dsh-agent-connector\` repository. For running Fishball as a hosted child inside your main DSH, see the \`dsh-fishball-instance\` repository.
 `
 }
 
