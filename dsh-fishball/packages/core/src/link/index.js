@@ -12,7 +12,7 @@
  *   since K3a) and backoff, re-exported.
  */
 export { McpLink, createLink, backoffDelayMs } from './link.js'
-export { checkTarget } from './target.js'
+export { beforeRename, checkTarget } from './target.js'
 export { createLinkCredentials, CREDENTIAL_KIND, credentialNames, tokenCredentialId } from './credentials.js'
 export { subscribe, emitIsolated } from './listeners.js'
 export { STATUS, failureStatus, refusedTarget } from './status.js'

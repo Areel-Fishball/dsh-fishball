@@ -21,5 +21,6 @@ released, and update the links to this file.
 - **Fishball no longer sends its token or a task to a program that only holds a DSH's port.** On `http://127.0.0.1` the DSH must prove
   that it knows the token, or the browser sign-in, before each request. **Update the connector to 1.5.0 on every DSH that Fishball reaches over plain
   http**, or Fishball stays disconnected and says so. https targets are not affected. A target saved as `http://localhost` is now
-  dialled as `http://127.0.0.1` and needs its token once more. If a DSH on a shared computer was off for long with an earlier
+  dialled as `http://127.0.0.1`. Its token still works, with nothing to paste; one that was connected in the browser needs **Connect** once
+  more. If a DSH on a shared computer was off for long with an earlier
   version, delete its token and create a new one.

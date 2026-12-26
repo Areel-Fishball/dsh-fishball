@@ -57,7 +57,7 @@ import { createConnect } from './connect.js'
 import { importMcpClient } from './link.js'
 import { emitIsolated, subscribe } from './listeners.js'
 import { provenFetch } from './proof.js'
-import { checkTarget } from './target.js'
+import { checkTarget, isOriginOf } from './target.js'
 
 const PENDING = LINK_SAVE.pendingOrigin
 const CRED = TARGETS.credentials
@@ -67,11 +67,13 @@ const BINDING = CRED.bindingField
  * The binding of a credential payload to one target epoch (MULTI-0 `TargetCredentialBinding`,
  * security amendment): every core-private saved, pending and grant payload carries it under
  * `TARGETS.credentials.bindingField`, and it is used only while all four members are the current
- * ones. An origin match alone is never enough: the fixed parent names serve every parent epoch.
+ * ones (the origin also in its form before 1.5.0, `isOriginOf`). An origin match alone is never
+ * enough: the fixed parent names serve every parent epoch. A Connect grant stays with its own URL
+ * (`isGrantFor`): the connector bound it to the address it was approved for, so it is approved again.
  */
 const bindingOf = (names, origin, agentId) => Object.freeze({ targetId: names.targetId, endpointEpoch: names.endpointEpoch, origin, agentId })
 const isBinding = (binding, expected) => binding !== null && typeof binding === 'object'
-  && binding.targetId === expected.targetId && binding.endpointEpoch === expected.endpointEpoch && binding.origin === expected.origin && binding.agentId === expected.agentId
+  && binding.targetId === expected.targetId && binding.endpointEpoch === expected.endpointEpoch && isOriginOf(binding.origin, expected.origin) && binding.agentId === expected.agentId
 /** Whether a payload's binding names this target epoch (whatever its origin or agent): another epoch's is never touched. */
 const ofEpoch = (payload, names) => payload?.[BINDING]?.targetId === names.targetId && payload[BINDING].endpointEpoch === names.endpointEpoch
 
