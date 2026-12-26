@@ -5,42 +5,25 @@
  * error guessing (a key on every path, an unknown session, malformed cursors).
  */
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { importBound } from 'fishball-test-helpers/bind'
-import { TEST_HOMES } from 'fishball-test-helpers/dsh-world'
 import { SEAM_PAGE_STREAM, SEAM_WORK_SESSION } from 'fishball-shared/ui-seam'
 import { CANARY, heart } from './engines/constants.mjs'
+import { LOGGER, hosted } from './engines/hosted-world.mjs'
 
 const source = (...parts) => importBound(path.join(import.meta.dirname, '..', 'src', ...parts))
-const { createHostedEngine } = await source('engines', 'hosted.js')
 const { createRecordLink } = await source('engines', 'record-link.js')
 const { registerWorkSessions } = await source('work-session', 'index.js')
 
-const LOGGER = Object.freeze({ warn() {}, info() {}, error() {}, debug() {} })
 const HERE = Object.freeze({ targetId: 'local', endpointEpoch: 'here' })
 /** More than the link's 250 ms between two hints. */
 const HINT_MS = 400
-let folders = 0
 
 async function world(t) {
-  const folder = path.join(TEST_HOMES, `fbtest-engine-link-${process.pid}-${++folders}`)
-  const x = { approvals: [], asked: [] }
-  const stored = new Map()
-  const engine = createHostedEngine({
-    engines: [{
-      id: 'codex', name: 'Fbtest', command: 'fbtest', minimum: '1.0.0', environment: [], offers: async () => ({ models: [] }),
-      async open({ host }) { x.host = host; return { nativeId: 'n', async prompt() {}, async interrupt() { host.turnEnded({ outcome: 'stopped' }) }, async close() {} } },
-    }],
-    store: { all: () => [...stored.values()], get: (id) => stored.get(id), async put(record) { stored.set(record.sessionId, record) }, async close() {} },
-    folder, programs: { find: async () => ({ program: '/fbtest' }) }, settingsOf: () => ({ enabled: true, program: '' }),
-    placeOf: () => ({ cwd: '/fbtest/work', workspaceId: null }), readLimits: () => ({ maxMessageBytes: 65_536, readSessionMessages: 12, readSessionBytes: 12_288 }), logger: LOGGER,
-  })
-  engine.bind({
-    managerOf: () => 'manager', approve: () => new Promise((resolve) => { x.approvals.push(resolve) }), ask: () => new Promise((resolve) => { x.asked.push(resolve) }),
-  })
+  const x = hosted(t)
+  const { engine } = x
   const routes = new Map()
   let topic
   const link = createRecordLink(engine, { logger: LOGGER })
@@ -48,15 +31,15 @@ async function world(t) {
     page: { register(name, provider) { assert.equal(name, SEAM_PAGE_STREAM.topic.workSession); topic = provider; return () => {} } },
     targets: { linkOf: ({ targetId, endpointEpoch }) => (targetId === HERE.targetId && endpointEpoch === HERE.endpointEpoch ? link : undefined), service: { list: () => ({ targets: [{ ...HERE, name: 'This machine' }] }) } },
   })
-  t.after(async () => { await stop(); await engine.close(); fs.rmSync(folder, { recursive: true, force: true }) })
+  t.after(stop)
   const send = async (method, query) => {
     const url = new URL('http://localhost' + SEAM_WORK_SESSION.route)
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
     return (await routes.get(SEAM_WORK_SESSION.route).fetch(new Request(url, { method }))).json()
   }
-  const { sessionId } = await engine.port.start({ engine: 'codex', target: {}, title: 'fbtest title', message: 'go', attachments: [], onCreated: async () => {} })
+  const sessionId = await x.start('go')
   return Object.assign(x, {
-    engine, sessionId, get: (part = {}) => send('GET', { ...HERE, sessionId, reader: 'r', ...part }), leave: () => send('POST', { reader: 'r' }),
+    host: x.program.host, sessionId, get: (part = {}) => send('GET', { ...HERE, sessionId, reader: 'r', ...part }), leave: () => send('POST', { reader: 'r' }),
     count: () => topic.frame()[`${HERE.endpointEpoch}/${sessionId}`],
   })
 }
@@ -80,13 +63,14 @@ test('ENG-LINK-EP-01 a read is the page the reader draws: title, state, name, th
 })
 test('ENG-LINK-EP-02 what the record words differently: an allowed approval, a question and its answer, and file changes read as those of a DSH session', async (t) => {
   const x = await world(t)
-  const approving = x.host.approve({ callId: 'c', toolName: 'bash', args: {}, reason: '', mode: 'danger-full-access', summary: 'rm' })
+  const approving = x.host.approve({ callId: 'c', toolName: 'bash', args: { command: 'rm' }, reason: '', mode: 'danger-full-access', summary: 'rm' })
   assert.equal((await x.get()).state, 'waiting')
-  x.approvals[0]({ outcome: 'allowed', risk: 'high' })
+  await x.answer(x.offers()[0], 'allow')
   await approving
-  const asking = x.host.ask({ callId: 'q', questions: [{ id: 'a', question: 'Which?', header: 'h' }, { id: 'b', question: 'When?' }] })
+  const asking = x.host.ask({ callId: 'q', questions: [{ id: 'a', question: 'Which?', header: 'h', multiSelect: true, options: [{ label: 'one' }, { label: 'two' }] }, { id: 'b', question: 'When?', options: [{ label: 'now' }] }] })
   assert.deepEqual([(await x.get()).state, only(await x.get(), 'question')[0].questions], ['waiting', ['Which?', 'When?']])
-  x.asked[0]([{ id: 'a', selected: ['one', 'two'], custom: 'three' }, { id: 'b', selected: ['now'] }])
+  const [, { sourceSessionId, payload, offer }] = x.offers()
+  await x.requests.answerQuestion({ sessionId: sourceSessionId, questionId: payload.approvalId, offerId: offer.offerId, answers: [{ id: 'a', selected: ['one', 'two'], custom: 'three' }, { id: 'b', selected: ['now'] }] })
   await asking
   x.host.put({ id: 'files', type: 'tool', name: 'fileChange', kind: 'edit', title: 'f', status: 'done', diffs: [
     { path: 'new', change: 'add', old: '', new: 'n' }, { path: 'gone', change: 'delete', old: 'o', new: '' }, { path: 'there', change: 'move', to: 'here', old: 'o', new: 'n' },

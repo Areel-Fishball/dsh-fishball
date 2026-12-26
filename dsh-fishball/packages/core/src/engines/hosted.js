@@ -1,35 +1,41 @@
 /**
- * Work sessions whose work an outside program does (Codex, …): everything about such a session that is not its program's own
+ * Work sessions whose work a local program does (Codex, Claude Code): everything about such a session that is not its program's own
  * protocol. A driver knows the protocol and nothing else:
  *
- *   open({program, cwd, nativeId?, hasWorked, model?, effort?, instructions, environment, host})
+ *   open({programs, program, cwd, nativeId?, hasWorked, model?, effort?, instructions, host, logger})
  *     → {nativeId, prompt(text), steer?(text), interrupt(), close()}
  *   host: put(entry, options?) · approve(call) → {outcome, reason?} · ask(asked) → answers | undefined · turnEnded({outcome, message?})
  *     · broken(error?), the program said what the driver cannot read · exited()
  *
- * `hasWorked` says that the conversation holds work already, so an empty one must not take its place. `prompt` starts a turn and resolves once the program has taken it; `steer` adds to the running one, and rejects when that
- * turn is over. A program that cannot steer gets the message as its next turn. One program per open session, so one crash
- * ends one session; an idle one is closed after SESSION.idleCloseMs and resumed by its own id at the next message.
+ * `hasWorked` says that the conversation holds work already, so an empty one must not take its place. `prompt` starts a turn and
+ * resolves once the program has taken it; `steer` adds to the running one, and rejects when that turn is over. A program that cannot
+ * steer gets the message as its next turn. One program per open session, so one crash ends one session; an idle one is closed after
+ * SESSION.idleCloseMs and resumed by its own id at the next message.
  *
- * What the place that runs these sessions relies on, the same as for a DSH's sessions behind the connector:
+ * What the rest of Fishball relies on, the same as for a DSH's sessions behind the connector:
  * - a turn's end is reported once, with its last message and the proof the board needs (`turnFinal`, `assignment`), and not at
- *   all when the manager stopped it. A message held for the next turn does not take the report of this one away;
- * - a stop ends the program too, at any time: what it left running (background commands, subagents) ends with it;
- * - a turn that a stop of this DSH cut is found at the next start by its stored `running` mark (`cutTurnOf`);
- * - a session that nobody manages stands still: its waiting requests are refused and its program ends, because there is no
- *   card of its own where the user could answer.
+ *   all when the manager stopped it; the report is written together with the end itself (store.js), and at once, also when a message
+ *   already waits for the next turn;
+ * - no message reaches a program before the session's record says that a turn runs: a start of core that finds the mark reports the
+ *   turn as interrupted, and runs nothing again;
+ * - a stop ends the program too, at any time: what it left running (background commands, subagents) ends with it. A message that was
+ *   on its way when the stop came does not run (`stops`);
+ * - the record says that a program may still be there (`leftover`) until it is gone for certain, and no second one is opened on its
+ *   conversation before;
+ * - a released session stands still: its waiting requests are withdrawn and its program ends.
  */
 import { randomUUID } from 'node:crypto'
-import { LOG, MISUSE, NOT_READY, NOT_READY_TEXT, RECORD, REFUSED_TEXT, SESSION } from './constants.js'
+import { MCP } from '../../contracts/constants.js'
+import { LOG, NOT_READY, NOT_READY_TEXT, RECORD, REFUSED_TEXT, SESSION, STORE } from './constants.js'
 import { openRecord } from './record.js'
 import { maskSecrets } from './mask.js'
+import { eventOf } from './store.js'
 import { ArgumentRefusal, boundedFinalMessage, byteLength, cutToBytes, DELIVERY, diagnosticOf, REFUSAL, RefusalError, serialChain, SESSION_INFO, TURN_OUTCOME, TURN_PROVENANCE } from './support.js'
 
 const { type: TYPE, status: STATUS } = RECORD
-const ADMITTED = () => {}
 
 /** A session cannot start or go on now, for a reason the owner or the caller can act on. */
-const notReady = (engine, reason) => new ArgumentRefusal(REFUSAL.featureOff, NOT_READY_TEXT[reason](engine.name, engine.minimum))
+const notReady = (engine, reason) => new ArgumentRefusal(REFUSAL.featureOff, NOT_READY_TEXT[reason](engine.name, engine.minimum, engine.tested?.[process.platform]))
 
 /** Settles as `promise`, or with undefined after `ms`. */
 async function within(promise, ms) {
@@ -43,51 +49,40 @@ async function within(promise, ms) {
  * @param deps.engines - `[{id, name, command, minimum, environment, offers(...), open(...), leftoverMarks?(nativeId)}]` (codex.js, …): the
  *   program program.js finds, what it offers now (`{reason?, models}`), its driver, and, for a program that does not end with
  *   this DSH, the words of its command line that name this conversation alone
- * @param deps.store - `{get, put, all, close}`, the sessions' durable table; `deps.programs` - program.js; `deps.folder` - the records' folder
+ * @param deps.store - the sessions' records and what waits for core in them (store.js)
+ * @param deps.requests - the one approval path (requests.js): `approve`, `ask`
+ * @param deps.programs - program.js; `deps.folder` - the records' folder
  * @param deps.settingsOf - `(engineId) => {enabled, program}`, live
- * @param deps.placeOf - `(target) => {cwd, workspaceId}`: DSH's create target as a folder
  * @param deps.readLimits - the live limits of a message and a read
- * @returns the engine: `bind`, `sweep`, `status`, `recordOf` and `close`
  */
-export function createHostedEngine({ engines, store, programs, folder, settingsOf, placeOf, readLimits, now = Date.now, logger }) {
+export function createHostedEngine({ engines, store, requests, programs, folder, settingsOf, readLimits, now = Date.now, logger }) {
   const warn = (line) => (error) => logger.warn(LOG.format, line, diagnosticOf(error))
   const engineOf = new Map(engines.map((engine) => [engine.id, engine]))
-  /** sessionId → its state while this engine lives: `{meta, record, turn?, program?, …}`. */
+  /** sessionId → its state while this engine lives: `{sessionId, record, turn?, program?, …}`. */
   const live = new Map()
-  /** sessionId → the last reported turn end: `{sequence, assignmentId}`. */
-  const settled = new Map()
-  const turnListeners = new Set()
-  const finishedListeners = new Set()
-  let assignmentOf = () => undefined
-  /** `{approve, ask, managerOf}`: the one approval path. */
-  let bound
   let closed = false
 
-  const tell = (listeners, ...facts) => { for (const listener of [...listeners]) listener(...facts) }
+  /** The session's record; for one that is only starting, what will be its record. */
+  const metaOf = (state) => store.get(state.sessionId) ?? state.starting
+  const nameOf = (state) => engineOf.get(metaOf(state).engine).name
 
-  /** The session's state, its record read from the file the first time. */
+  /** `stops` counts the manager's stops, so a message still on its way finds that it was stopped. `holding`: a held message is starting. */
+  const newState = (sessionId, record, starting) => ({ sessionId, record, starting, chain: serialChain(), queue: [], growing: new Map(), stops: 0, holding: false })
+
+  /** The state of a session that is here, its record read from the file the first time. */
   async function stateOf(sessionId) {
     const known = live.get(sessionId)
     if (known !== undefined) return known
-    const meta = store.get(sessionId)
-    if (meta === undefined) throw new RefusalError(REFUSAL.unknownSession)
+    if (store.get(sessionId) === undefined) throw new RefusalError(REFUSAL.unknownSession)
     const record = await openRecord(folder, sessionId, { now, onFailed: warn(LOG.recordFailed) })
     // Another call may have opened it meanwhile.
-    return live.get(sessionId) ?? adopt(meta, record)
+    if (!live.has(sessionId)) live.set(sessionId, newState(sessionId, record))
+    return live.get(sessionId)
   }
-
-  /** `stops` counts the manager's stops, so a message still waiting for its program finds that it was stopped. */
-  const newState = (meta, record) => ({ meta, record, chain: serialChain(), queue: [], growing: new Map(), stops: 0 })
-
-  function adopt(meta, record) {
-    const state = newState(meta, record)
-    live.set(meta.sessionId, state)
-    return state
-  }
-
-  const save = (state, change) => {
-    state.meta = { ...state.meta, ...change }
-    return store.put(state.meta).catch(warn(LOG.storeFailed))
+  /** The state of a session that Fishball manages; a released one is none of its any more. */
+  async function managedState(sessionId) {
+    if (closed || store.get(sessionId)?.managed !== true) throw new RefusalError(REFUSAL.unknownSession)
+    return stateOf(sessionId)
   }
 
   // ---------------------------------------------------------------- the program
@@ -103,12 +98,12 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
 
   /** What the driver may tell and ask while `state`'s program runs. */
   function hostOf(state) {
-    const { sessionId, cwd } = state.meta
+    const { sessionId } = state
     // Once a turn is being ended nobody answers for it any more, though its program may still ask.
     const inTurn = () => state.turn !== undefined && !state.turn.over && !state.turn.requests.signal.aborted
     return Object.freeze({
       put(entry, { growing = false } = {}) {
-        const fields = { turn: state.meta.turn, ...entry }
+        const fields = { turn: state.turn?.number ?? metaOf(state).turn, ...entry }
         if (!growing) {
           clearTimeout(state.growing.get(entry.id)?.timer)
           state.growing.delete(entry.id)
@@ -127,11 +122,14 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
       },
       /** @returns `{outcome: allowed | rejected | cancelled, reason?}` */
       async approve(call) {
-        if (!inTurn() || bound === undefined) return { outcome: SESSION.answer.cancelled }
+        if (!inTurn()) return { outcome: SESSION.answer.cancelled }
+        const { signal } = state.turn.requests
         const id = `${TYPE.approval}-${randomUUID()}`
-        const shown = { id, turn: state.meta.turn, type: TYPE.approval, requestId: id, summary: call.summary, ...(call.callId === undefined ? {} : { parent: call.callId }) }
+        const shown = { id, turn: state.turn.number, type: TYPE.approval, requestId: id, summary: call.summary, ...(call.callId === undefined ? {} : { parent: call.callId }) }
         state.record.put({ ...shown, status: STATUS.running })
-        const answer = await bound.approve({ ...call, sessionId, root: cwd, signal: state.turn.requests.signal })
+        const told = await requests.approve({ sessionId, title: metaOf(state).title, signal, call })
+        // The turn may have ended in the very moment of the answer: nothing is allowed for a turn that is over.
+        const answer = signal.aborted ? { ...told, outcome: SESSION.answer.cancelled } : told
         state.record.put({
           ...shown, risk: answer.risk, decision: answer.outcome, reason: answer.reason,
           status: answer.outcome === SESSION.answer.cancelled ? STATUS.stopped : STATUS.done,
@@ -140,10 +138,12 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
       },
       /** @returns the answers, or undefined when nobody will answer */
       async ask({ callId, questions }) {
-        if (!inTurn() || bound === undefined) return undefined
-        const shown = { id: `${TYPE.question}-${callId}`, turn: state.meta.turn, type: TYPE.question, requestId: callId, questions }
+        if (!inTurn()) return undefined
+        const { signal } = state.turn.requests
+        const shown = { id: `${TYPE.question}-${callId}`, turn: state.turn.number, type: TYPE.question, requestId: callId, questions }
         state.record.put({ ...shown, status: STATUS.running })
-        const answers = await bound.ask({ sessionId, callId, questions, signal: state.turn.requests.signal })
+        const told = await requests.ask({ sessionId, title: metaOf(state).title, callId, questions, signal })
+        const answers = signal.aborted ? undefined : told
         state.record.put({ ...shown, answers, status: answers === undefined ? STATUS.stopped : STATUS.done })
         return answers
       },
@@ -151,14 +151,15 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
       /** What the program says cannot be trusted any more: it is ended, and its turn with it. Only this session's. */
       broken(error) {
         if (state.program === undefined) return
-        logger.warn(LOG.format, LOG.broken, error === undefined ? state.meta.engine : diagnosticOf(error))
-        void closeProgram(state).then(() => endTurn(state, { outcome: SESSION.outcome.failed, message: SESSION.text.broken(engineOf.get(state.meta.engine).name) })).catch(warn(LOG.closeFailed))
+        logger.warn(LOG.format, LOG.broken, error === undefined ? metaOf(state).engine : diagnosticOf(error))
+        void closeProgram(state).then(() => endTurn(state, { outcome: SESSION.outcome.failed, message: SESSION.text.broken(nameOf(state)) })).catch(warn(LOG.closeFailed))
       },
       exited() {
         if (state.program === undefined) return
         state.program = undefined
-        logger.warn(LOG.format, LOG.exited, state.meta.engine)
-        endTurn(state, { outcome: SESSION.outcome.failed, message: SESSION.text.exited(engineOf.get(state.meta.engine).name) })
+        logger.warn(LOG.format, LOG.exited, metaOf(state).engine)
+        endTurn(state, { outcome: SESSION.outcome.failed, message: SESSION.text.exited(nameOf(state)) })
+        void gone(state)
       },
     })
   }
@@ -168,11 +169,35 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
     if (state.turn !== undefined && entry.type === TYPE.message && entry.role === RECORD.role.assistant && entry.parent === undefined && entry.text?.trim()) state.turn.last = entry.id
   }
 
+  /** The session's program is gone for certain. */
+  const gone = (state) => (store.get(state.sessionId)?.leftover ? store.update(state.sessionId, { leftover: false }).catch(warn(LOG.storeFailed)) : undefined)
+
+  /** Ends what an earlier program of the session may have left, or refuses: two programs on one conversation would both write it. */
+  async function endLeftover(state) {
+    const { leftover, engine: engineId, nativeId } = metaOf(state)
+    if (leftover !== true) return
+    const marks = engineOf.get(engineId).leftoverMarks?.(nativeId)
+    let ended = false
+    try {
+      if (state.stuck !== undefined) {
+        await state.stuck.close()
+        state.stuck = undefined
+        ended = true
+      } else ended = marks === undefined || await programs.endLeftover(marks)
+    } catch (error) { warn(LOG.leftover)(error) }
+    if (!ended) throw new ArgumentRefusal(REFUSAL.operationFailed, SESSION.text.leftover(nameOf(state)))
+    await gone(state)
+  }
+
   async function openProgram(state, engine, program) {
-    const { cwd, nativeId, model, effort } = state.meta
+    const { cwd, nativeId, model, effort } = metaOf(state)
     const hasWorked = state.record.all().some(({ type, role }) => type === TYPE.tool || type === TYPE.reasoning || role === RECORD.role.assistant)
     const opened = await engine.open({ programs, program, cwd, nativeId, hasWorked, model, effort, instructions: SESSION.instructions, host: hostOf(state), logger })
     state.program = opened
+    if (closed) {
+      await closeProgram(state)
+      throw new RefusalError(REFUSAL.operationFailed)
+    }
     return opened
   }
 
@@ -181,19 +206,28 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
     await state.closing
     clearTimeout(state.idle)
     if (state.program !== undefined) return state.program
-    const engine = engineOf.get(state.meta.engine)
-    return openProgram(state, engine, await readyProgram(engine))
+    const engine = engineOf.get(metaOf(state).engine)
+    const program = await readyProgram(engine)
+    await endLeftover(state)
+    return openProgram(state, engine, program)
   }
 
   /** Ends the session's program, after `first(program)` if given. It is no longer the session's from the moment this is called. */
-  function closeProgram(state, first = ADMITTED) {
+  function closeProgram(state, first) {
     clearTimeout(state.idle)
     const { program } = state
     if (program === undefined) return state.closing
     state.program = undefined
     state.closing = (async () => {
-      await first(program)
-      try { await program.close() } catch (error) { warn(LOG.closeFailed)(error) }
+      await first?.(program)
+      try {
+        await program.close()
+        await gone(state)
+      } catch (error) {
+        // It may be there still, so the mark stays and the next message tries again.
+        state.stuck = program
+        warn(LOG.closeFailed)(error)
+      }
     })()
     return state.closing
   }
@@ -211,38 +245,57 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
 
   // ---------------------------------------------------------------- turns
 
-  const message = (state, text) => state.record.put({
-    id: `${TYPE.message}-${randomUUID()}`, turn: state.meta.turn, type: TYPE.message, role: RECORD.role.principal, text, status: STATUS.done,
+  const message = (state, text, turn) => state.record.put({
+    id: `${TYPE.message}-${randomUUID()}`, turn, type: TYPE.message, role: RECORD.role.principal, text, status: STATUS.done,
   })
 
-  /** Starts the next turn with `text`. Its end is the driver's to tell; a prompt the program refused ends it here. */
-  async function startTurn(state, program, text) {
-    const { sessionId } = state.meta
-    const number = state.meta.turn + 1
-    const finished = Promise.withResolvers()
-    state.turn = { number, assignment: assignmentOf(sessionId), byManager: false, over: false, requests: new AbortController(), finished }
-    settled.delete(sessionId)
-    // Stored before the program is told: a stop from here on finds the turn cut.
-    await save(state, { turn: number, running: true, cut: false })
+  /** A message on its way was stopped, or its session let go: it runs nowhere, and a program opened for it ends. */
+  async function refuseStopped(state) {
+    if (state.turn === undefined) await closeProgram(state)
+    throw new RefusalError(REFUSAL.expired)
+  }
+
+  /** Starts the next turn with `text`, unless a stop came since the message arrived (`stops`). Its end is the driver's to tell; a prompt the program refused ends it here. */
+  async function startTurn(state, program, text, stops) {
+    const { sessionId } = state
+    const number = metaOf(state).turn + 1
+    const turn = { number, byManager: false, over: false, requests: new AbortController(), finished: Promise.withResolvers() }
+    state.turn = turn
     state.record.put({ id: `${TYPE.turn}-${number}`, turn: number, type: TYPE.turn, state: RECORD.turnState.started, status: STATUS.running })
-    message(state, text)
-    tell(turnListeners, sessionId, number, false)
+    message(state, text, number)
+    // Stored before the program is told, or the program is told nothing: without the mark a restart would forget the turn.
+    try { await store.update(sessionId, { turn: number, running: true, leftover: true, settled: undefined }) } catch (error) {
+      warn(LOG.storeFailed)(error)
+      endTurn(state, { outcome: SESSION.outcome.failed }, { reported: false })
+      await closeProgram(state)
+      throw new RefusalError(REFUSAL.operationFailed)
+    }
+    if (state.stops !== stops) {
+      turn.byManager = true
+      await closeProgram(state)
+      endTurn(state, { outcome: SESSION.outcome.stopped })
+      throw new RefusalError(REFUSAL.expired)
+    }
+    // Its program ended meanwhile, which its report says.
+    if (turn.over) return
     try { await program.prompt(text) } catch (error) {
       warn(LOG.promptFailed)(error)
       // A driver's own refusal says what the owner can do; anything else is a program's word, which stays in the log.
       const refused = error instanceof ArgumentRefusal
+      // One that did not answer in time may still start to work on it.
+      turn.requests.abort()
+      await closeProgram(state)
       endTurn(state, { outcome: SESSION.outcome.failed, ...(refused ? { message: error.detail } : {}) })
       throw refused ? error : new RefusalError(REFUSAL.operationFailed)
     }
   }
 
   /** Ends the running turn once, whoever ends it: the program, a stop, or the program's own end. */
-  function endTurn(state, { outcome, message: told }) {
-    const { turn } = state
-    const why = told === undefined ? undefined : cutToBytes(maskSecrets(told), SESSION.reasonBytes, RECORD.ellipsis)
+  function endTurn(state, { outcome, message: told }, { reported = true } = {}) {
+    const { turn, sessionId } = state
     if (turn === undefined || turn.over) return
     turn.over = true
-    const { sessionId } = state.meta
+    const why = told === undefined ? undefined : cutToBytes(maskSecrets(told), SESSION.reasonBytes, RECORD.ellipsis)
     const { completed } = SESSION.outcome
     // Nothing may still wait on an answer, and nothing may still be shown as running.
     turn.requests.abort()
@@ -260,62 +313,53 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
       status: { [completed]: STATUS.done, [SESSION.outcome.failed]: STATUS.failed }[outcome] ?? STATUS.stopped,
     })
     state.turn = undefined
-    state.lastEnd = end.seq
-    void save(state, { running: false })
-    tell(turnListeners, sessionId, turn.number, true)
     turn.finished.resolve()
     closeWhenIdle(state)
 
-    if (turn.byManager) {
-      state.queue.length = 0
-      return
-    }
-    const report = () => reportEnd(state, turn, end, { outcome, last, why })
-    const next = state.queue.shift()
-    if (next === undefined) return report()
-    void state.chain(() => startHeld(state, next, report, (lost) => {
-      // What this turn achieved is told on its own; one that failed anyway takes the lost message's reason along.
-      if (outcome === completed) report()
-      reportEnd(state, turn, end, { outcome: SESSION.outcome.failed, why: why === undefined ? lost : `${why}. ${lost}` })
-    })).catch(warn(LOG.promptFailed))
-  }
-
-  /**
-   * A message held for the next turn. `report()` tells the end of the turn before it, just before the message starts its own. With
-   * no program to give it to, nothing more will end: `onLost(why)` reports that instead.
-   */
-  async function startHeld(state, text, report, onLost) {
-    const { stops } = state
-    let program
-    try { program = await programOf(state) } catch (error) {
-      warn(LOG.promptFailed)(error)
-      state.queue.length = 0
-      if (state.stops === stops) onLost(SESSION.text.heldLost(error?.detail ?? ''))
-      return
-    }
-    // Stopped, or let go, while the program opened.
-    if (state.stops !== stops) return
-    if (bound.managerOf(state.meta.sessionId) === undefined) return closeProgram(state)
-    report()
-    await startTurn(state, program, text)
-  }
-
-  /** Tells the manager how `turn` ended, with the proof the board needs. */
-  function reportEnd(state, turn, end, { outcome, last, why }) {
-    const { sessionId } = state.meta
-    const kept = turn.assignment !== undefined && assignmentOf(sessionId)?.id === turn.assignment.id ? turn.assignment : undefined
-    if (kept !== undefined) settled.set(sessionId, { sequence: end.seq, assignmentId: kept.id })
-    tell(finishedListeners, sessionId, {
+    const { assignment } = metaOf(state)
+    const tells = reported && !turn.byManager
+    const events = tells ? [reportOf(sessionId, STORE.turn(sessionId, turn.number), {
       ...factsOf(outcome, last?.text, why),
-      ...(outcome === SESSION.outcome.completed ? { turnFinal: {
+      ...(outcome === completed ? { turnFinal: {
         version: TURN_PROVENANCE.version, turnId: String(turn.number), sequence: end.seq, reason: SESSION.endKind.completed,
         ...(last === undefined ? {} : { messageSeq: last.seq, message: boundedFinalMessage(last.text) }),
       } } : {}),
-      ...(kept === undefined ? {} : { assignment: kept }),
-    })
+      assignment,
+    })] : []
+    // Its program is open and idle: nothing of it outlives this DSH. One that is ending clears the mark once it is gone.
+    const change = {
+      running: false, ...(state.program === undefined ? {} : { leftover: false }),
+      ...(tells && outcome === completed ? { settled: { sequence: end.seq, assignmentId: assignment.id } } : {}),
+    }
+    const next = turn.byManager ? undefined : state.queue.shift()
+    if (turn.byManager) state.queue.length = 0
+    state.holding = next !== undefined
+    // A write tried again late must not close a turn that has started since.
+    if (reported) void store.tell(sessionId, (row) => (row.turn === turn.number ? change : {}), events)
+    if (next !== undefined) void state.chain(() => startHeld(state, next, turn.number)).catch(warn(LOG.promptFailed))
   }
 
-  /** A turn end as routing reports it. */
+  /** A message held for the next turn. One that cannot start is reported by itself: nothing more will end. */
+  async function startHeld(state, { text, stops }, before) {
+    const { sessionId } = state
+    try {
+      if (state.stops !== stops) return
+      const program = await programOf(state)
+      if (state.stops !== stops) return await refuseStopped(state)
+      await startTurn(state, program, text, stops)
+    } catch (error) {
+      warn(LOG.promptFailed)(error)
+      state.queue.length = 0
+      // A turn of its own began and told its end, or the manager stopped it.
+      if (closed || state.stops !== stops || metaOf(state).turn !== before) return
+      const lost = factsOf(SESSION.outcome.failed, undefined, SESSION.text.heldLost(error?.detail ?? ''))
+      await store.tell(sessionId, {}, [reportOf(sessionId, STORE.turn(sessionId, before) + STORE.held, { ...lost, assignment: metaOf(state).assignment })])
+    } finally { state.holding = false }
+  }
+
+  const reportOf = (sessionId, eventId, facts) => eventOf({ eventId, type: MCP.eventTypes.turnFinished, sessionId, payload: { sessionId, ...facts } }, now)
+
+  /** A turn end as the event of it words it. */
   function factsOf(outcome, text, why) {
     if (outcome === SESSION.outcome.completed) return { outcome: TURN_OUTCOME.completed, ...(text === undefined ? {} : { finalMessage: boundedFinalMessage(text) }) }
     return { outcome: TURN_OUTCOME.stopped, stop: { kind: SESSION.endKind[outcome], message: why === undefined ? SESSION.text[outcome] : cutToBytes(why, SESSION.reasonBytes, RECORD.ellipsis) } }
@@ -325,17 +369,17 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
    * The manager's own stop: the turn ends without a report, and the program ends whether a turn runs or not, because what it left
    * running (a background command, a subagent) ends only with it. The turn gets a moment to end in the program's own way first.
    */
-  async function stopTurn(state, admit) {
-    admit()
+  async function stopTurn(state) {
+    state.queue.length = 0
     const { turn } = state
     if (turn === undefined) return closeProgram(state)
     turn.byManager = true
     turn.requests.abort()
-    await closeProgram(state, async (program) => {
+    await closeProgram(state, (program) => within((async () => {
       try { await program.interrupt() } catch (error) { warn(LOG.promptFailed)(error) }
-      await within(turn.finished.promise, SESSION.stopWaitMs)
-    })
-    if (!turn.over) endTurn(state, { outcome: SESSION.outcome.stopped })
+      await turn.finished.promise
+    })(), SESSION.stopWaitMs))
+    endTurn(state, { outcome: SESSION.outcome.stopped })
   }
 
   // ---------------------------------------------------------------- the session tools
@@ -346,35 +390,39 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
     if (byteLength(text) > readLimits().maxMessageBytes) throw new RefusalError(REFUSAL.limitExceeded)
   }
 
-  const delivered = (state) => ({ status: DELIVERY.delivered, running: state.turn !== undefined })
+  const isRunning = (state) => state !== undefined && (state.turn !== undefined || state.holding)
+  const delivered = (state) => ({ status: DELIVERY.delivered, running: isRunning(state) })
 
-  /** One message: into the running turn, held for the next one, or the start of one. */
-  async function deliver(state, text, admit) {
-    const { stops } = state
+  /** One message that arrived when `stops` stops had come: into the running turn, held for the next one, or the start of one. */
+  async function deliver(state, text, stops) {
     // A turn that is being stopped takes nothing more: the message starts the next one.
     if (state.turn?.byManager) await state.turn.finished.promise
-    const program = await programOf(state)
     if (state.stops !== stops) throw new RefusalError(REFUSAL.expired)
-    admit()
-    if (state.turn !== undefined) {
+    const program = await programOf(state)
+    if (state.stops !== stops) return refuseStopped(state)
+    const { turn } = state
+    if (turn !== undefined) {
       if (program.steer === undefined) {
-        state.queue.push(text)
-        return
+        state.queue.push({ text, stops })
+        return undefined
       }
       try {
         await program.steer(text)
-        message(state, text)
-        return
+        message(state, text, turn.number)
+        return undefined
       } catch (error) {
         // The turn ended while the message was on its way: it starts the next one.
-        await within(state.turn?.finished.promise ?? Promise.resolve(), SESSION.stopWaitMs)
+        await within(turn.finished.promise, SESSION.stopWaitMs)
+        if (state.stops !== stops) throw new RefusalError(REFUSAL.expired)
         if (state.turn !== undefined) {
           warn(LOG.promptFailed)(error)
           throw new RefusalError(REFUSAL.operationFailed)
         }
       }
     }
-    await startTurn(state, await programOf(state), text)
+    const next = await programOf(state)
+    if (state.stops !== stops) return refuseStopped(state)
+    return startTurn(state, next, text, stops)
   }
 
   const port = Object.freeze({
@@ -382,70 +430,73 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
      * The program is opened before the session exists, so a session that cannot run (not ready, not signed in, settings that
      * would let calls run unasked) is refused with its reason and leaves nothing behind.
      */
-    async start({ engine: engineId, target, title, model, reasoningEffort, preset, message: text, attachments, onCreated }) {
+    async start({ engine: engineId, cwd, title, model, reasoningEffort, message: text, attachments }) {
+      if (closed) throw new RefusalError(REFUSAL.operationFailed)
       const engine = engineOf.get(engineId)
-      if (bound === undefined) throw new Error(MISUSE.unbound)
-      if (preset !== undefined) throw new ArgumentRefusal(REFUSAL.invalidDecision, REFUSED_TEXT.preset)
       checkDelivery(text, attachments)
       const program = await readyProgram(engine)
-      const { cwd, workspaceId } = placeOf(target)
       const sessionId = SESSION.idPrefix + randomUUID()
       const record = await openRecord(folder, sessionId, { now, onFailed: warn(LOG.recordFailed) })
-      const state = newState({
-        sessionId, engine: engine.id, title, cwd, workspaceId, ...(model === undefined ? {} : { model }), ...(reasoningEffort === undefined ? {} : { effort: reasoningEffort }),
-        turn: 0, running: false, cut: false,
-      }, record)
+      const state = newState(sessionId, record, {
+        sessionId, engine: engine.id, title, cwd, ...(model === undefined ? {} : { model }), ...(reasoningEffort === undefined ? {} : { effort: reasoningEffort }),
+        turn: 0, running: false, leftover: false, managed: true, assignment: { id: randomUUID(), purpose: TURN_PROVENANCE.workPurpose }, startedAt: now(),
+      })
       try {
-        state.meta.nativeId = (await openProgram(state, engine, program)).nativeId
-        // Not anybody's yet: a sweep meanwhile passes it over.
-        state.starting = true
+        const { nativeId } = await openProgram(state, engine, program)
+        await store.create({ ...state.starting, nativeId })
         live.set(sessionId, state)
-        await store.put(state.meta)
-        await onCreated(sessionId)
-        state.starting = false
-        // Nobody manages it, so nobody could answer what it asks.
-        if (bound.managerOf(sessionId) === undefined) throw new RefusalError(REFUSAL.operationFailed)
+        // The program may have ended by itself meanwhile: `programOf` then opens it again.
+        await state.chain(async () => startTurn(state, await programOf(state), text, state.stops))
       } catch (error) {
+        // With a turn of its own the session exists, as DSH's does, and that turn's end is told; else nothing is left.
+        if ((store.get(sessionId)?.turn ?? 0) > 0) return { sessionId, running: isRunning(state) }
         live.delete(sessionId)
         await closeProgram(state)
+        await store.remove(sessionId).catch(warn(LOG.storeFailed))
         throw error
       }
-      // The program may have ended by itself meanwhile: `programOf` then opens it again.
-      try { await state.chain(async () => startTurn(state, await programOf(state), text)) } catch (error) { warn(LOG.promptFailed)(error) /* The session exists, as DSH's does. */ }
-      return { sessionId, running: state.turn !== undefined }
+      return { sessionId, running: isRunning(state) }
     },
-    async message({ sessionId, message: text, attachments, admit = ADMITTED }) {
+    async message({ sessionId, message: text, attachments }) {
       checkDelivery(text, attachments)
-      const state = await stateOf(sessionId)
-      await state.chain(() => deliver(state, text, admit))
+      const state = await managedState(sessionId)
+      const { stops } = state
+      await state.chain(() => deliver(state, text, stops))
       return delivered(state)
     },
-    async redirect({ sessionId, message: text, attachments, admit = ADMITTED }) {
+    async redirect({ sessionId, message: text, attachments }) {
       checkDelivery(text, attachments)
-      const state = await stateOf(sessionId)
+      const state = await managedState(sessionId)
+      const { stops } = state
       await state.chain(async () => {
-        await stopTurn(state, admit)
-        await deliver(state, text, admit)
+        if (state.stops !== stops) throw new RefusalError(REFUSAL.expired)
+        await stopTurn(state)
+        await deliver(state, text, stops)
       })
       return delivered(state)
     },
     /** Not on the chain: a stop must not wait for a message that waits for its program. */
-    async stop({ sessionId, admit = ADMITTED }) {
-      const state = await stateOf(sessionId)
-      admit()
+    async stop({ sessionId }) {
+      const state = await managedState(sessionId)
       state.stops++
-      state.queue.length = 0
-      await stopTurn(state, admit)
+      await stopTurn(state)
     },
-    async describe(sessionId) {
+    /** The session is nobody's any more, also after a restart: it stands still, and its record stays to be read. */
+    async release({ sessionId }) {
+      const state = await managedState(sessionId)
+      state.stops++
+      await store.update(sessionId, { managed: false })
+      await stopTurn(state)
+      await state.record.written()
+    },
+    describe(sessionId) {
       const meta = store.get(sessionId)
       if (meta === undefined) return undefined
-      return { sessionId, title: meta.title, engine: meta.engine, workspaceId: meta.workspaceId, running: live.get(sessionId)?.turn !== undefined, runningSubagents: 0, pendingInteraction: false }
+      return { sessionId, title: meta.title, engine: meta.engine, running: isRunning(live.get(sessionId)) }
     },
-    titleOf: async (sessionId) => store.get(sessionId)?.title ?? '',
     /** Its messages only, newest kept, within the caller's bounds and this place's own. */
     async read({ sessionId, maxMessages, maxBytes }) {
-      const { record } = await stateOf(sessionId)
+      const { record } = await managedState(sessionId)
       const limits = readLimits()
       const count = Math.min(maxMessages, limits.readSessionMessages)
       const bytes = Math.min(maxBytes, limits.readSessionBytes)
@@ -458,96 +509,69 @@ export function createHostedEngine({ engines, store, programs, folder, settingsO
         if (messages.length >= count || (room <= byteLength(RECORD.ellipsis) && byteLength(entry.text) > room)) { truncated = true; break }
         const text = cutToBytes(entry.text, room, RECORD.ellipsis)
         if (text !== entry.text) truncated = true
-        const role = entry.role === RECORD.role.principal ? SESSION_INFO.roles.fishball : SESSION_INFO.roles.assistant
+        const role = entry.role === RECORD.role.principal ? SESSION_INFO.roles.principal : SESSION_INFO.roles.assistant
         messages.unshift({ seq: entry.seq, role, author: role, text, images: [] })
         used += byteLength(text)
       }
       return { messages, truncated }
     },
-  })
-
-  const subscribe = (listeners) => (listener) => {
-    listeners.add(listener)
-    return () => { listeners.delete(listener) }
-  }
-  const source = Object.freeze({
-    exists: async (sessionId) => store.get(sessionId) !== undefined,
-    rootOf: async (sessionId) => (store.get(sessionId) === undefined ? undefined : sessionId),
-    onTurn: subscribe(turnListeners),
-    onTurnFinished: subscribe(finishedListeners),
-    setWorkAssignmentSource(given) {
-      assignmentOf = given
-      return () => { assignmentOf = () => undefined; settled.clear() }
-    },
-    runningTurnOf: (sessionId) => live.get(sessionId)?.turn?.number,
-    async cutTurnOf(sessionId, turn) {
-      if (live.get(sessionId)?.turn?.number === turn) return null
+    /** Whether that turn end is still the session's last word: nothing has started or waits since, and the assignment is the same. */
+    isCurrentTurn(sessionId, { assignmentId, turnSeq }) {
       const meta = store.get(sessionId)
-      return meta?.cut === true && meta.turn === turn ? factsOf(SESSION.endKind.interrupted) : undefined
-    },
-    isLatestSettled(sessionId, sequence, assignmentId) {
-      const proof = settled.get(sessionId)
-      const state = live.get(sessionId)
-      return proof?.sequence === sequence && proof.assignmentId === assignmentId && assignmentOf(sessionId)?.id === assignmentId &&
-        state?.turn === undefined && state?.lastEnd === sequence
-    },
-    stoppedByManager(sessionId) {
-      const turn = live.get(sessionId)?.turn
-      if (turn !== undefined) turn.byManager = true
+      return meta?.managed === true && meta.assignment.id === assignmentId && meta.settled?.sequence === turnSeq && meta.settled.assignmentId === assignmentId
+        && !isRunning(live.get(sessionId))
     },
   })
 
-  /** Refuses what waits, ends the program; a turn still running is left to be found cut (`leaveCut`), or ends stopped. */
-  async function endSession(state, { leaveCut }) {
+  /** This DSH stops: what runs is left with its mark, so the next start reports it interrupted; its program ends. */
+  async function leave(state) {
     state.queue.length = 0
-    const { turn } = state
-    turn?.requests.abort()
-    if (leaveCut && turn !== undefined) turn.over = true
-    else if (turn !== undefined) turn.byManager = true
+    if (state.turn !== undefined) {
+      state.turn.over = true
+      state.turn.requests.abort()
+      state.turn.finished.resolve()
+    }
     await closeProgram(state)
-    if (!leaveCut) endTurn(state, { outcome: SESSION.outcome.stopped })
     await state.record.written()
   }
 
   return Object.freeze({
-    port, source,
-    owns: (sessionId) => store.get(sessionId) !== undefined,
+    port,
     ids: Object.freeze([...engineOf.keys()]),
-    /** Closes in the stores what the last stop of this DSH cut. Before routing opens, which asks for it (`cutTurnOf`). */
+    /** The engines the owner has switched on. */
+    enabled: () => [...engineOf.keys()].filter((id) => settingsOf(id).enabled === true),
+    /**
+     * Before core hears of anything: closes what the last stop of this DSH cut, reports it once, and ends the programs that outlived
+     * it. Nothing runs again by itself.
+     */
     async resume() {
-      for (const meta of store.all()) {
-        if (!meta.running) continue
-        const state = await stateOf(meta.sessionId)
-        for (const entry of state.record.all()) {
-          if (entry.status !== STATUS.running) continue
-          state.record.put({ id: entry.id, status: STATUS.stopped, ...(entry.type === TYPE.turn ? { state: RECORD.turnState.ended, outcome: SESSION.outcome.stopped, reason: SESSION.text.interrupted } : {}) })
+      await store.withdrawLeft()
+      for (const { sessionId, running, leftover, managed, turn, assignment } of store.all()) {
+        if (!running && !leftover) continue
+        const state = await stateOf(sessionId)
+        if (running) {
+          for (const entry of state.record.all()) {
+            if (entry.status !== STATUS.running) continue
+            state.record.put({ id: entry.id, status: STATUS.stopped, ...(entry.type === TYPE.turn ? { state: RECORD.turnState.ended, outcome: SESSION.outcome.stopped, reason: SESSION.text.interrupted } : {}) })
+          }
+          await store.tell(sessionId, (row) => (row.turn === turn ? { running: false } : {}), managed ? [reportOf(sessionId, STORE.turn(sessionId, turn), { ...factsOf(SESSION.endKind.interrupted), assignment })] : [])
         }
-        // A program that outlived a killed DSH goes on alone: it is ended before anything resumes its conversation.
-        const marks = engineOf.get(meta.engine)?.leftoverMarks?.(meta.nativeId)
-        if (marks !== undefined) await programs.endLeftover(marks).catch(warn(LOG.closeFailed))
-        await save(state, { running: false, cut: true })
-      }
-    },
-    bind(asks) { bound = asks },
-    /** Ends every session that nobody manages any more. */
-    sweep() {
-      if (closed || bound === undefined) return
-      for (const [sessionId, state] of live) {
-        if (state.program !== undefined && state.starting !== true && bound.managerOf(sessionId) === undefined) void endSession(state, { leaveCut: false }).catch(warn(LOG.closeFailed))
+        // Tried again before the next message; until then the mark stays.
+        await endLeftover(state).catch(warn(LOG.leftover))
       }
     },
     /** models_list's `engines`: the ones the owner switched on. */
     status: () => Promise.all(engines.filter(({ id }) => settingsOf(id).enabled === true).map(async (engine) => {
-      const told = ({ reason, models = [] }) => ({ engine: engine.id, name: engine.name, ready: reason === undefined, ...(reason === undefined ? {} : { reason }), models })
-      const { reason, program } = await programs.find(engine, settingsOf(engine.id).program)
-      if (reason !== undefined) return told({ reason })
-      try { return told(await engine.offers({ programs, program, logger })) } catch { return told({ reason: NOT_READY.failed }) }
+      const told = ({ reason, version, models = [] }) => ({ engine: engine.id, name: engine.name, ready: reason === undefined, ...(version === undefined ? {} : { version }), ...(reason === undefined ? {} : { reason }), models })
+      const { reason, program, version } = await programs.find(engine, settingsOf(engine.id).program)
+      if (reason !== undefined) return told({ reason, version })
+      try { return told({ version, ...await engine.offers({ programs, program, logger }) }) } catch { return told({ version, reason: NOT_READY.failed }) }
     })),
     /** A session's record for its detail view (record.js `page`, `onChange`), or undefined for no session here. */
     recordOf: async (sessionId) => (store.get(sessionId) === undefined ? undefined : (await stateOf(sessionId)).record),
     async close() {
       closed = true
-      await Promise.all([...live.values()].map((state) => endSession(state, { leaveCut: true })))
+      await Promise.all([...live.values()].map(leave))
     },
   })
 }

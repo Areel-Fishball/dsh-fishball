@@ -29,7 +29,7 @@ function isAtLeast(version, minimum) {
 
 /**
  * @param ctx - the row's context (DSH's `subprocess` service)
- * @returns `{find, spawn, output, gitSettings, endLeftover}`
+ * @returns `{find, spawn, output, endLeftover}`
  */
 export function createPrograms(ctx) {
   /** path → `{stamp, version}`: a program is asked for its version again only when its file changed. */
@@ -82,56 +82,52 @@ export function createPrograms(ctx) {
   async function processesWith(marks) {
     const { list } = PROGRAM
     const listed = await output(list.command[process.platform] ?? list.command.other, { environment: environmentFor([]), waitMs: list.waitMs, maxBytes: list.maxBytes })
+    // This process itself is always among them: an empty answer is no answer.
+    if (listed.trim() === '') throw new Error(MISUSE.notListed)
     return listed.split('\n').filter((line) => marks.every((mark) => line.includes(mark))).map((line) => list.line.exec(line)).filter(Boolean)
       .map(([, pid, group]) => ({ pid: Number(pid), group: Number(group) }))
   }
 
   return Object.freeze({
     output,
-    /** `[{key, value}]` of what the folder's own git configuration sets, included files too, by listing it, which runs nothing; none without git. */
-    async gitSettings(cwd) {
-      const { git } = PROGRAM
-      let program
-      try { program = await resolve(git.command) } catch { return [] }
-      const listed = await output([program, '-C', cwd, ...git.arguments], { environment: environmentFor([]), waitMs: git.waitMs, maxBytes: git.maxBytes })
-      if (Buffer.byteLength(listed) >= git.maxBytes) throw new Error(MISUSE.gitTooLong)
-      const fields = listed.split('\0')
-      return fields.flatMap((scope, at) => {
-        if (at % 2 !== 0 || !git.scopes.includes(scope)) return []
-        const [key, ...value] = fields[at + 1].split('\n')
-        return [{ key, value: value.join('\n') }]
-      })
-    },
-    /** Ends the programs that an earlier DSH left behind, found by the words of their command line that are theirs alone. */
+    /** Ends the programs that an earlier DSH left behind, found by the words of their command line that are theirs alone. @returns whether none is left */
     async endLeftover(marks) {
       const left = await processesWith(marks)
+      if (left.length === 0) return true
       if (process.platform === 'win32') {
         for (const { pid } of left) await output(PROGRAM.list.end(pid), { environment: environmentFor([]), waitMs: PROGRAM.list.waitMs, maxBytes: PROGRAM.versionBytes })
-        return
+        return (await processesWith(marks)).length === 0
       }
       // DSH starts each program at the head of its own process group.
       const send = (signal) => {
         for (const { pid, group } of left) try { process.kill(pid === group ? -group : pid, signal) } catch { /* Gone. */ }
       }
-      if (left.length === 0) return
+      const gone = async () => {
+        for (const until = Date.now() + PROGRAM.graceMs; ;) {
+          if ((await processesWith(marks)).length === 0) return true
+          if (Date.now() >= until) return false
+          await delay(PROGRAM.list.everyMs)
+        }
+      }
       send('SIGTERM')
-      const until = Date.now() + PROGRAM.graceMs
-      while (Date.now() < until && (await processesWith(marks)).length > 0) await delay(PROGRAM.list.everyMs)
+      if (await gone()) return true
       send('SIGKILL')
+      return gone()
     },
     /**
-     * @param engine - `{command, minimum, environment}`: the program's bare name, its oldest version, the names it adds
+     * @param engine - `{command, minimum, tested?, environment}`: the program's bare name, its oldest version, the only versions let in by system, if it has such a list, the names it adds
      * @param own - the owner's own path, if set
-     * @returns `{program}`, or `{reason}` (NOT_READY) when it is not there or too old
+     * @returns `{program, version}`, or `{reason, version?}` (NOT_READY) when it is not there, too old or not among the tested ones
      */
-    async find({ command, minimum, environment }, own) {
+    async find({ command, minimum, tested, environment }, own) {
       let program
       let version
       try {
         program = await resolve(own === undefined || own.trim() === '' ? command : own.trim())
         version = await versionOf(program, environmentFor(environment))
       } catch { return { reason: NOT_READY.notInstalled } }
-      return version !== undefined && isAtLeast(version, minimum) ? { program } : { reason: NOT_READY.tooOld }
+      if (version === undefined || !isAtLeast(version, minimum)) return { reason: NOT_READY.tooOld, version }
+      return tested === undefined || tested[process.platform]?.includes(version) ? { program, version } : { reason: NOT_READY.untested, version }
     },
     /** @returns `{stdin, stdout, stderrTail(), done, end()}`; `end()` ends the whole tree and resolves once it is gone. */
     spawn(argv, { cwd, environment }) {

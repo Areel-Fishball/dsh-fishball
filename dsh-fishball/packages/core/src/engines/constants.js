@@ -7,9 +7,12 @@
 /** The engines, as session_start's `engine` and the settings name them. */
 export const ENGINE = Object.freeze({ codex: 'codex', claude: 'claude' })
 
+/** Their settings in core's row (main/config.js). */
+export const ENGINE_SETTING = Object.freeze({ name: 'engines', enabled: 'enabled', program: 'program' })
+
 /** Why an engine cannot start a session now (models_list `engines[].reason`). */
 export const NOT_READY = Object.freeze({
-  off: 'off', notInstalled: 'not-installed', tooOld: 'too-old', notSignedIn: 'not-signed-in', failed: 'failed',
+  off: 'off', notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', notSignedIn: 'not-signed-in', failed: 'failed',
 })
 
 /** The refusal's text for each (English: a model reads it). */
@@ -17,13 +20,58 @@ export const NOT_READY_TEXT = Object.freeze({
   [NOT_READY.off]: (name) => `${name} is switched off. The owner switches it on in Fishball's settings.`,
   [NOT_READY.notInstalled]: (name) => `${name} was not found on this machine. The owner installs it, or sets its path in Fishball's settings.`,
   [NOT_READY.tooOld]: (name, minimum) => `${name} is older than ${minimum}. The owner updates it.`,
+  [NOT_READY.untested]: (name, minimum, tested = []) => `This version of ${name} has not been tried with Fishball on this system, so it is not used. ${tested.length === 0 ? 'No version has been tried here yet.' : `Tried here: ${tested.join(', ')}.`}`,
   [NOT_READY.notSignedIn]: (name) => `${name} is not signed in on this machine. The owner signs in in ${name} itself; nothing here reads, stores or passes on a sign-in or an API key.`,
   [NOT_READY.failed]: (name) => `${name} did not answer.`,
 })
 
+/** This machine's coding agents as one target beside the DSHs (local-link.js, targets/index.js). */
+export const LOCAL = Object.freeze({
+  /** The name a connector would tell of itself; the page words the target by its kind. */
+  name: 'Coding agents',
+})
+
+/** Where a coding agent may not work (place.js): the places the agents keep their settings and sign-ins in, and by which name they are moved. */
+export const PLACE = Object.freeze({
+  settings: Object.freeze([Object.freeze({ variable: 'CODEX_HOME', folder: '.codex' }), Object.freeze({ variable: 'CLAUDE_CONFIG_DIR', folder: '.claude' })]),
+  text: Object.freeze({
+    absolute: 'folder must be the absolute path of an existing directory on this computer.',
+    missing: 'folder is not an existing directory on this computer.',
+    tooWide: 'A coding agent edits files in its folder without asking, so it may not work in the home folder, above it, or where Fishball and the coding agents keep their settings. Name a project\'s own folder.',
+  }),
+})
+
+/** The tools (tools.js): their words, which a model reads. */
+export const TOOLS = Object.freeze({
+  limits: Object.freeze({ sessions: 100, folders: 50, titleChars: 200 }),
+  text: Object.freeze({
+    tools: Object.freeze({
+      sessions_list: 'List the sessions you manage with coding agents on this computer (Codex, Claude Code).',
+      workspaces_list: 'List the folders coding agents have worked in on this computer, newest first. Any other project folder on this computer can be used too.',
+      models_list: 'List the coding agents that are switched on for this computer: whether each is ready (else why not), and the models it says it offers.',
+      session_start: 'Start a session with a coding agent on this computer, which is not a DSH session: it runs the owner\'s own Codex or Claude Code, already installed and signed in. It edits files in its folder without asking; whatever else it wants to run asks first, and you get that request. models_list says which are ready.',
+      session_message: 'Send a message to a session you manage. During a turn it joins that turn, or starts the next one.',
+      session_redirect: 'Stop the running turn of a session you manage, and send a new message instead.',
+      session_stop: 'Stop a session you manage: its running turn and everything it started. A later message goes on in the same conversation.',
+      session_read: 'Read the latest messages of a session you manage, within the given bounds.',
+      session_release: 'Let go of a session you manage: it stops, and nobody can send it anything any more.',
+      approvals_list: 'List the permission requests and questions that wait in a session you manage.',
+      approval_answer: 'Answer a permission request by its current offerId. Every request of a coding agent is high risk, so an allow always needs the owner\'s approval card, whatever the settings say. Requests cannot be granted ahead.',
+      question_answer: 'Answer a question by its current offerId; questionId is its approvalId.',
+    }),
+    sessionId: 'a session id of sessions_list',
+    folder: 'Absolute path of the project folder on this computer.', engine: 'codex or claude. Needed only while both are switched on.',
+    model: 'A model name as that coding agent writes it. Omit it for the owner\'s own default.', effort: 'A reasoning effort that the coding agent offers. Omit it for its default.',
+    attachments: 'Not supported here: leave it out or empty.', checkTurn: 'Core\'s own check of a finished turn; not for you.',
+    reason: 'Why, in one line; the coding agent may read it.', questionId: 'The question\'s approvalId.',
+    noneOn: 'No coding agent is switched on. The owner switches one on in Fishball\'s settings.',
+    whichEngine: (known) => `engine must be one of: ${known.join(', ')}.`,
+    missing: (name) => `${name} is required.`, unknown: (name) => `${name} is not an argument of this tool.`,
+    wrongType: (name, type) => `${name === '' ? 'The arguments' : name} must be of type ${type}.`, notListed: (name, known) => `${name} must be one of: ${known.join(', ')}.`,
+  }),
+})
+
 export const REFUSED_TEXT = Object.freeze({
-  unknownEngine: (known) => `engine must be one of: ${known.join(', ')}.`,
-  preset: 'preset belongs to DSH\'s own sessions: omit it for another engine.',
   attachments: 'Attachments are not supported for this engine yet: describe the content in the message, or put the file in the folder.',
 })
 
@@ -37,7 +85,7 @@ export const SESSION = Object.freeze({
   /** At most one replacement of a growing text in this time. */
   growEveryMs: 250,
   outcome: Object.freeze({ completed: 'completed', stopped: 'stopped', failed: 'failed' }),
-  /** How a request a program made was answered (hosted.js `bind`). */
+  /** How a request a program made was answered (requests.js). */
   answer: Object.freeze({ allowed: 'allowed', rejected: 'rejected', cancelled: 'cancelled' }),
   /** The longest reason a turn's end carries. */
   reasonBytes: 2048,
@@ -47,17 +95,54 @@ export const SESSION = Object.freeze({
     interrupted: 'the turn was interrupted: its DSH stopped or restarted, and it did not finish; any request it was waiting on is closed',
     stopped: 'the turn was stopped',
     failed: 'the turn failed',
+    leftover: (name) => `A ${name} of an earlier run still works on this conversation and could not be ended. End it on this machine, or start a new session.`,
     exited: (name) => `${name} ended before the turn was finished`,
     heldLost: (reason) => `The message that waited for the next turn was not delivered, because the program could not be opened again${reason === '' ? '.' : `: ${reason}`}`,
     broken: (name) => `${name} sent a message that Fishball cannot read, so its program was ended. The next message goes on with the same conversation.`,
   }),
-  /** What an outside agent is told of where it works. `message_agent` is DSH's own, so the last message is the report. */
+  /** What an outside agent is told of where it works. */
   instructions: [
     'You are a work session. An agent on the owner\'s behalf started you and reads your answers; the owner does not see this conversation directly.',
     'Work only in this folder and what the message names. Your last message of a turn is your report: say what you did, what you checked and what is left, complete in itself.',
     'If you need a decision, end your turn with the question. When a call is refused, read the reason and find another way inside the task, or say what is blocked.',
   ].join('\n'),
 })
+
+/** The sessions' durable table and the events that wait in it (store.js). */
+export const STORE = Object.freeze({
+  domain: 'fishball_core_engines', version: 1, table: 'sessions',
+  digest: 'sha256', generation: 'engines',
+  /** The event ids: a turn's end, the message that was held for the next turn and lost, and an offer's withdrawal. */
+  turn: (sessionId, turn) => `${sessionId}:t${turn}`, held: ':held', withdrawn: ':withdrawn', withdrawnReason: 'withdrawn',
+  /** What core has not acknowledged is told again after this. */
+  againMs: 30_000,
+})
+
+/** What a program asks while it waits (requests.js); the words of the connector's descriptor and assessment, restated. */
+export const REQUEST = Object.freeze({
+  idPrefix: 'er_', eventPrefix: 'offer:', firstOffer: '.r1', firstRevision: 1,
+  kind: Object.freeze({ approval: 'approval', question: 'question' }), choices: Object.freeze(['allow', 'reject']),
+  status: Object.freeze({ complete: 'complete', truncated: 'truncated' }), blocked: Object.freeze({ incomplete: 'incomplete', hidden: 'hidden' }),
+  label: 'full-access', mark: 'masked', masked: '[credential masked]',
+  /** The names a summary, a reason and a folder are masked under, beside the call's own fields. */
+  name: Object.freeze({ summary: 'summary', reason: 'reason', workdir: 'folder' }),
+  /** What a card can show of a call in all, of its reason and of its summary. */
+  callChars: 200_000, reasonChars: 500, summaryChars: 300,
+  question: 'The coding agent asks a question', askTool: 'ask_user',
+  rule: Object.freeze({
+    each: 'answers needs exactly one item for each question, by its id.', labels: 'selected may only hold labels of that question\'s options.',
+    custom: 'custom must not be blank.', single: 'That question takes one answer: one label, or custom text.',
+  }),
+  text: Object.freeze({
+    grant: 'A coding agent\'s request is always high risk: it can be allowed once or rejected, never granted ahead.',
+    reason: 'answer.reason is required: say why, the coding agent may read it.',
+    tooLong: 'This is too long to be shown to the owner whole, so it was refused. Do it in smaller steps, or put it into a script file in the folder first.',
+    blocked: 'This request holds something that looks like a credential, which is not shown, so nobody can allow it. Reject it, and have the session go another way.',
+  }),
+})
+
+/** The bounds of a message and of session_read: the connector's own defaults. */
+export const READ_LIMITS = Object.freeze({ maxMessageBytes: 65_536, readSessionMessages: 12, readSessionBytes: 12_288 })
 
 /** The session record (record.js). */
 export const RECORD = Object.freeze({
@@ -121,10 +206,6 @@ export const PROGRAM = Object.freeze({
     end: (pid) => ['taskkill', '/T', '/F', '/PID', String(pid)],
     line: /^\s*(\d+)\s+(\d+)\s/, waitMs: 10_000, maxBytes: 16 * 1024 * 1024, everyMs: 100,
   }),
-  /** `--show-scope` tells the folder's own settings from the owner's. */
-  git: Object.freeze({
-    command: 'git', arguments: Object.freeze(['config', '--null', '--show-scope', '--includes', '--list']), scopes: Object.freeze(['local', 'worktree']), waitMs: 10_000, maxBytes: 4 * 1024 * 1024,
-  }),
   /** How long opening a conversation may take. */
   openWaitMs: 60_000,
 })
@@ -147,6 +228,9 @@ export const APPROVER = Object.freeze({
   waitMs: 7 * 24 * 60 * 60_000,
 })
 
+/** The logger's name. */
+export const ENGINE_LOG = 'fishball-core-engines'
+
 /** Log lines: `logger.warn(LOG.format, line, code)`; codes only, never a program's own text. */
 export const LOG = Object.freeze({
   format: '%s (%s)',
@@ -157,11 +241,13 @@ export const LOG = Object.freeze({
   closeFailed: 'engines: a program did not close cleanly',
   answerFailed: 'engines: a program\'s request could not be answered',
   storeFailed: 'engines: a session could not be stored',
+  leftover: 'engines: a program of an earlier run could not be ended',
+  toolFailed: 'engines: a tool call failed',
   exited: 'engines: a program ended by itself',
   broken: 'engines: a program sent a message that could not be read',
 })
 
 export const MISUSE = Object.freeze({
-  unbound: 'engines: a session was started before its approvals were bound',
-  gitTooLong: 'engines: a git configuration is too long to be read whole',
+  record: 'fishball-core engines: malformed session record',
+  notListed: 'engines: this machine\'s processes could not be listed',
 })

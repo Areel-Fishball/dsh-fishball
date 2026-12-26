@@ -52,6 +52,8 @@ const CLAUDE = Object.freeze({
     file: 'managed-settings.json', parts: 'managed-settings.d', extension: '.json', encoding: 'utf8',
   }),
   success: 'success', newConversation: 'resume_target_not_found',
+  /** The reasons a start can fail for that the log may name. */
+  failures: Object.freeze(['resume_target_not_found', NOT_READY.failed]), otherFailure: 'startup-failure',
   bash: 'Bash',
   /** How a call reads to the manager; there is no sandbox, so a command is judged as one that may do anything. */
   tool: Object.freeze({ command: 'bash', other: (name) => `claude_${name}` }), outside: 'danger-full-access',
@@ -126,8 +128,9 @@ async function launch({ programs, program, cwd, conversation, model, effort, ins
     const title = titleOf(input)
     const about = String(input?.description ?? '')
     const answer = await host.approve(name === CLAUDE.bash && typeof input?.command === 'string'
-      ? { callId, toolName: CLAUDE.tool.command, args: { command: input.command, workdir: cwd, description: about }, reason: about, mode: CLAUDE.outside, summary: CLAUDE.text.command(input.command) }
-      : { callId, toolName: CLAUDE.tool.other(name), args: { input }, reason: about, mode: CLAUDE.outside, summary: CLAUDE.text.call(name, title) })
+      // The whole input is what an allow lets through, so all of it is shown. Bash keeps its folder from call to call, so where a command runs is not known here.
+      ? { callId, toolName: CLAUDE.tool.command, args: input, reason: about, mode: CLAUDE.outside, summary: CLAUDE.text.command(input.command) }
+      : { callId, toolName: CLAUDE.tool.other(name), args: input ?? {}, reason: about, mode: CLAUDE.outside, summary: CLAUDE.text.call(name, title) })
     if (answer.outcome === SESSION.answer.allowed) return { behavior: 'allow', updatedInput: input }
     return { behavior: 'deny', message: answer.outcome === SESSION.answer.cancelled ? CLAUDE.text.cancelled : answer.reason || CLAUDE.text.rejected }
   })
@@ -224,7 +227,8 @@ async function open({ programs, program, cwd, nativeId, hasWorked, model, effort
       failure = await running.startup
     }
     if (failure !== undefined) {
-      logger.warn(LOG.format, LOG.openFailed, failure)
+      // Its other reasons are its own words, which stay out of the log.
+      logger.warn(LOG.format, LOG.openFailed, CLAUDE.failures.includes(failure) ? failure : CLAUDE.otherFailure)
       refuse(REFUSAL.operationFailed, NOT_READY_TEXT[NOT_READY.failed](CLAUDE.name))
     }
     ready = true

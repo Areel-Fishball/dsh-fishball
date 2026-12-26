@@ -13,14 +13,17 @@
  *   otherwise (seen on 0.180.0);
  * - the owner's hooks, plugins, apps and MCP servers off, since they run outside the sandbox and some without asking;
  * - no subagents and no goals: with them Codex goes on after a turn has ended, or starts one by itself.
- * Codex itself runs `git status` in the folder, outside its sandbox, at each turn. It leaves out git's hooks and file monitor but not
- * filters, so no session starts and no turn runs while the folder's own git configuration names a filter program, or one of Git
- * LFS's extensions; and git may fetch nothing by itself, which would run what a remote names (seen on 0.180.0).
+ * Codex itself runs `git status` in the folder at each turn, outside its sandbox, and git runs what a folder's own configuration
+ * names (filters, a submodule's too). So Codex's own git is told of a repository that is none (`GIT_DIR`), and finds nothing to run;
+ * the variable is kept from the commands of the session, whose git works as ever inside the sandbox. That Codex hands its environment
+ * to its own git, and takes the variable from its commands, was seen on the versions of `tested` alone, so no other is let in.
  * What Codex answers is checked against that. Its command rules (`rules/*.rules`) cannot be switched off for an app-server, and
  * a rule can let a command run outside the sandbox unasked: while one that allows is there, no session starts.
+ *
+ * What Codex asks counts for the conversation and the turn that runs here, and for no other: anything else is cancelled, never shown.
  */
 import { readFile, readdir, realpath } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { devNull, homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ENGINE, LOG, NOT_READY, NOT_READY_TEXT, PROGRAM, RECORD, SESSION } from './constants.js'
 import { createLineRpc } from './line-rpc.js'
@@ -35,8 +38,10 @@ const CODEX = Object.freeze({
   name: 'Codex', command: 'codex', minimum: '0.180.0', arguments: Object.freeze(['app-server']),
   /** Where Codex keeps its settings and its sign-in, when the owner moved it. */
   environment: Object.freeze(['CODEX_HOME']),
-  /** In a partial clone git fetches what is missing by itself, through a program that the folder's configuration may name. */
-  fixed: Object.freeze({ GIT_NO_LAZY_FETCH: '1' }),
+  /** The versions this driver was run with for real, by system; the reasons are in the module comment. */
+  tested: Object.freeze({ linux: Object.freeze(['0.180.0']), darwin: Object.freeze([]), win32: Object.freeze([]) }),
+  /** For Codex itself and its own git; `shell_environment_policy` keeps it from the commands. */
+  fixed: Object.freeze({ GIT_DIR: devNull }),
   client: Object.freeze({ name: 'fishball', title: 'Fishball', version: '1' }),
   call: Object.freeze({
     initialize: 'initialize', initialized: 'initialized', account: 'account/read', config: 'config/read', models: 'model/list',
@@ -67,12 +72,6 @@ const CODEX = Object.freeze({
   /** How a request reads to the manager. A command runs outside the sandbox once it is accepted, so it is judged in that mode. */
   tool: Object.freeze({ command: 'bash', files: 'codex_file_change', other: 'codex_request' }),
   outside: 'danger-full-access',
-  filter: Object.freeze({
-    /** Git's filters, and the extensions that Git LFS runs from within its own. */
-    key: /^(?:filter\..*\.(?:clean|smudge|process)|lfs\.extension\..*\.(?:clean|smudge))$/is,
-    /** What Git LFS writes into a folder's configuration, whole: git gives the value to a shell. */
-    known: Object.freeze(['git-lfs clean -- %f', 'git-lfs smudge -- %f', 'git-lfs smudge --skip -- %f', 'git-lfs filter-process', 'git-lfs filter-process --skip']),
-  }),
   rules: Object.freeze({
     folder: 'rules', system: '/etc/codex/rules', extension: '.rules', encoding: 'utf8',
     /** A string or a comment: a rule's own words say nothing of what it decides. */
@@ -85,8 +84,6 @@ const CODEX = Object.freeze({
     files: (paths) => `Change files outside Codex's sandbox: ${paths}`,
     rejected: (reason) => `The managing agent refused that request${reason === undefined || reason === '' ? '.' : `: ${reason}`}`,
     rules: (file) => `Codex's own rules file ${file} lets commands run without asking, which no session here may do. The owner removes its allow rules, or uses another engine.`,
-    filter: (key) => `This folder's own git configuration names a program (${key}), which Codex would run outside its sandbox without asking. The owner removes that setting, or uses another folder or engine.`,
-    unreadable: 'This folder\'s git configuration could not be read, so it cannot be told whether it makes Codex run a program without asking.',
     policy: 'Codex did not accept this session\'s limits (ask before leaving the sandbox, no network, this folder only): its own or its administrator\'s settings decide otherwise. No session was started.',
     model: (known) => `This Codex offers these models: ${known.join(', ')}.`,
   }),
@@ -128,26 +125,19 @@ async function allowingRules(codexHome) {
   return undefined
 }
 
-/** Refuses while the folder's own git configuration names a filter program other than Git LFS's. */
-async function checkFilters(programs, cwd) {
-  let settings
-  try { settings = await programs.gitSettings(cwd) } catch { throw new ArgumentRefusal(REFUSAL.forbidden, CODEX.text.unreadable) }
-  const found = settings.find(({ key, value }) => CODEX.filter.key.test(key) && !CODEX.filter.known.includes(value))
-  if (found !== undefined) throw new ArgumentRefusal(REFUSAL.forbidden, CODEX.text.filter(found.key))
-}
-
 const withParents = (folder) => (dirname(folder) === folder ? [folder] : [folder, ...withParents(dirname(folder))])
 
 /** The conversation's own settings, over the owner's `config` (module comment). `places`: the session's folder by each of its paths. */
 const limitsFor = (places, config, servers = Object.keys(config.mcp_servers ?? {})) => ({
   projects: Object.fromEntries([...places.flatMap(withParents), ...Object.keys(config.projects ?? {})].map((folder) => [folder, { trust_level: CODEX.untrusted }])),
+  shell_environment_policy: { exclude: [...(config.shell_environment_policy?.exclude ?? []), ...Object.keys(CODEX.fixed)] },
   sandbox_workspace_write: { network_access: false, writable_roots: [] },
   features: Object.fromEntries(CODEX.featuresOff.map((name) => [name, false])),
   mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])),
 })
 
 const holds = ({ approvalPolicy, approvalsReviewer, sandbox }) => approvalPolicy === CODEX.policy.approvalPolicy && approvalsReviewer === CODEX.policy.approvalsReviewer
-  && sandbox?.type === CODEX.sandboxType && !sandbox.networkAccess && !sandbox.writableRoots?.length
+  && sandbox?.type === CODEX.sandboxType && sandbox.networkAccess === false && Array.isArray(sandbox.writableRoots) && sandbox.writableRoots.length === 0
 
 /** One file change as the record's diffs: old and new text, a changed file hunk by hunk. */
 function diffsOf({ path, kind, diff }) {
@@ -223,6 +213,12 @@ const modelsOf = async (call) => (await call(CODEX.call.models, {})).data.map((m
   defaultReasoningEffort: model.defaultReasoningEffort,
 }))
 
+/** What a request gets that is not of the running turn: the answer that lets nothing happen. */
+const NOT_CURRENT = Object.freeze({
+  [CODEX.asked.command]: Object.freeze({ decision: CODEX.decision.cancelled }), [CODEX.asked.files]: Object.freeze({ decision: CODEX.decision.cancelled }),
+  [CODEX.asked.permissions]: CODEX.noPermissions, [CODEX.asked.elicitation]: CODEX.declined, [CODEX.asked.question]: Object.freeze({ answers: Object.freeze({}) }),
+})
+
 const UNHEARD = Object.freeze({ request: async () => undefined, notification() {} })
 
 /** One conversation (hosted.js says what a driver answers). */
@@ -241,22 +237,26 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
     if (answer.outcome === SESSION.answer.rejected && turn !== undefined) void steer(CODEX.text.rejected(answer.reason)).catch(() => {})
     return { decision: CODEX.decision[answer.outcome] }
   }
+  const cancelled = async () => ({ decision: CODEX.decision.cancelled })
 
   const requests = {
     [CODEX.asked.command](asked) {
-      const { itemId: callId, command, reason, networkApprovalContext: network } = asked
-      const about = reason ?? ''
-      if (typeof command === 'string' && !network) {
-        return approve({ callId, toolName: CODEX.tool.command, args: { command, workdir: asked.cwd ?? cwd, description: about }, reason: about, mode: CODEX.outside, summary: CODEX.text.command(command) })
-      }
-      const summary = network ? CODEX.text.network(network.host) : about
-      return approve({ callId, toolName: CODEX.tool.other, args: { kind: asked.kind, ...(network ? { network } : {}), ...(command ? { command } : {}) }, reason: about, mode: CODEX.outside, summary })
+      const { itemId: callId, command, networkApprovalContext: network, additionalPermissions, environmentId: environment } = asked
+      const reason = asked.reason ?? ''
+      // The folder is shown as Codex names it; one it does not name is not known, the session's own included.
+      const about = { callId, reason, mode: CODEX.outside, ...(asked.cwd ? { workdir: asked.cwd } : {}) }
+      const more = { ...(additionalPermissions ? { additionalPermissions } : {}), ...(environment ? { environment } : {}) }
+      if (typeof command === 'string' && !network) return approve({ ...about, toolName: CODEX.tool.command, args: { command, ...more }, summary: CODEX.text.command(command) })
+      return approve({ ...about, toolName: CODEX.tool.other, args: { kind: asked.kind, ...(network ? { network } : {}), ...(command ? { command } : {}), ...more }, summary: network ? CODEX.text.network(network.host) : reason })
     },
     [CODEX.asked.files](asked) {
-      const files = (changes.get(asked.itemId) ?? []).map(({ path, kind, diff }) => ({ path, change: kind.type, diff }))
+      const changed = changes.get(asked.itemId)
+      // Where the files go is what the owner decides on: a change Codex did not tell before is not shown as an empty one.
+      if (!Array.isArray(changed) || changed.length === 0) return cancelled()
+      const files = changed.map(({ path, kind, diff }) => ({ path, change: kind.type, ...(kind.move_path ? { moveTo: kind.move_path } : {}), diff }))
       return approve({
         callId: asked.itemId, toolName: CODEX.tool.files, args: { files, ...(asked.grantRoot ? { grantRoot: asked.grantRoot } : {}) }, reason: asked.reason ?? '', mode: CODEX.outside,
-        summary: CODEX.text.files(files.map(({ path }) => path).join(', ')),
+        summary: CODEX.text.files(files.map(({ path, moveTo }) => (moveTo === undefined ? path : `${path} → ${moveTo}`)).join(', ')),
       })
     },
     [CODEX.asked.permissions]: async () => CODEX.noPermissions,
@@ -293,23 +293,31 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
       id: `${TYPE.note}-${turnId}`, type: TYPE.note, level: willRetry ? 'warning' : 'error', code: CODEX.told.error, text: error.message, status: STATUS.done,
     }),
     [CODEX.told.warning]: ({ message }) => host.put({ id: `${TYPE.note}-${CODEX.told.warning}`, type: TYPE.note, level: 'warning', code: CODEX.told.warning, text: message, status: STATUS.done }),
-    [CODEX.told.turnCompleted]({ turn: ended }) {
-      turn = undefined
-      changes.clear()
-      growing.clear()
-      host.turnEnded({ outcome: CODEX.turnStatus[ended.status] ?? SESSION.outcome.failed, ...(ended.error ? { message: ended.error.message } : {}) })
+    [CODEX.told.turnCompleted]({ turn: { id, status, error } }) {
+      // The end of an earlier turn is no end of this one, whose id comes with the answer to `turn/start`.
+      const running = turn
+      void running?.catch(() => {}).then((current) => {
+        if (id !== current || running !== turn) return
+        turn = undefined
+        changes.clear()
+        growing.clear()
+        host.turnEnded({ outcome: CODEX.turnStatus[status] ?? SESSION.outcome.failed, ...(error ? { message: error.message } : {}) })
+      })
     },
   }
 
-  await checkFilters(programs, cwd)
   const { rpc, call, codexHome, signedIn, end, gone } = await connect({
     programs, program, cwd, logger,
     handlers: {
-      // A subagent of this conversation has a thread of its own: what it asks is asked here, what it does is not shown.
-      request: async (method, params) => requests[method]?.(params),
+      async request(method, params) {
+        if (requests[method] === undefined) return undefined
+        const current = params.threadId === threadId && turn !== undefined && params.turnId === await turn.catch(() => {})
+        if (current) return requests[method](params)
+        return NOT_CURRENT[method]
+      },
       notification(method, params) {
-        if (params.threadId === undefined || params.threadId === null || params.threadId === threadId) told[method]?.(params)
-        else if (params.item?.type === 'fileChange') changes.set(params.item.id, params.item.changes)
+        if (params.threadId === undefined || params.threadId === null || params.threadId === threadId) return told[method]?.(params)
+        return undefined
       },
     },
     onBroken: (error) => host.broken(error),
@@ -349,8 +357,7 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
   return Object.freeze({
     nativeId: threadId,
     async prompt(message) {
-      await checkFilters(programs, cwd)
-      // Kept as the promise, so a stop that comes before the answer waits for the id it needs.
+          // Kept as the promise, so a stop that comes before the answer waits for the id it needs.
       turn = call(CODEX.call.turn, { threadId, input: text(message), ...CODEX.policy, ...(effort === undefined ? {} : { effort }) }).then((answer) => answer.turn.id)
       const started = turn
       try { await started } catch (error) {
@@ -375,5 +382,5 @@ async function offers({ programs, program, logger }) {
 }
 
 export const codex = Object.freeze({
-  id: ENGINE.codex, name: CODEX.name, command: CODEX.command, minimum: CODEX.minimum, environment: CODEX.environment, offers, open,
+  id: ENGINE.codex, name: CODEX.name, command: CODEX.command, minimum: CODEX.minimum, tested: CODEX.tested, environment: CODEX.environment, offers, open,
 })

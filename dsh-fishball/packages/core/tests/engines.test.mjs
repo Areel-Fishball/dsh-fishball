@@ -11,6 +11,7 @@ import test from 'node:test'
 import { importBound } from 'fishball-test-helpers/bind'
 import { TEST_HOMES } from 'fishball-test-helpers/dsh-world'
 import { CANARY, TIME, TURN_OUTCOME, heart } from './engines/constants.mjs'
+import { hosted, settle } from './engines/hosted-world.mjs'
 
 const SRC = path.join(import.meta.dirname, '..', 'src')
 const LOGGER = Object.freeze({ warn() {}, info() {}, error() {}, debug() {} })
@@ -109,152 +110,187 @@ row('ENV', 'EP 1', 'a program sees a short list of names and those its engine ad
 })
 
 // ---------------------------------------------------------------------------------------------- a hosted session with a driver of ours
-let folders = 0
-/** A hosted engine whose driver is `x.program` (the newest), its store a map; `x.approvals` are the asks that wait. */
-async function hosted(t, { steers = false, open: opening = async () => {} } = {}) {
-  const { createHostedEngine } = await module('engines', 'hosted.js')
-  const folder = path.join(TEST_HOMES, `fbtest-hosted-${process.pid}-${++folders}`)
-  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
-  const x = { programs: [], approvals: [], finished: [], managed: new Set(), stored: new Map(), folder, get program() { return x.programs.at(-1) } }
-  const engine = {
-    id: 'codex', name: 'Fbtest', command: 'fbtest', minimum: '1.0.0', environment: [], offers: async () => ({ models: [] }),
-    async open(given) {
-      await opening(given)
-      const program = { given, host: given.host, prompts: [], steered: [], interrupts: 0, closed: 0 }
-      x.programs.push(program)
-      return {
-        nativeId: given.nativeId ?? 'native-' + x.programs.length, async prompt(text) { program.prompts.push(text) }, ...(steers ? { async steer(text) { program.steered.push(text) } } : {}),
-        async interrupt() { program.interrupts++; if (program.deaf !== true) program.host.turnEnded({ outcome: 'stopped' }) }, async close() { program.closed++ },
-      }
-    },
-  }
-  const store = { all: () => [...x.stored.values()], get: (id) => x.stored.get(id), async put(record) { x.stored.set(record.sessionId, record) }, async close() {} }
-  const make = () => {
-    x.engine = createHostedEngine({
-      engines: [engine], store, folder, programs: { find: async () => ({ program: '/fbtest' }), spawn() { throw new Error('unused') } }, settingsOf: () => ({ enabled: true, program: '' }),
-      placeOf: () => ({ cwd: '/fbtest/work', workspaceId: null }), readLimits: () => ({ maxMessageBytes: 65_536, readSessionMessages: 12, readSessionBytes: 12_288 }), logger: LOGGER,
-    })
-    x.engine.bind({
-      managerOf: (sessionId) => (x.managed.has(sessionId) ? 'manager' : undefined),
-      approve: (call) => new Promise((resolve) => { const entry = { call, resolve }; x.approvals.push(entry); call.signal.addEventListener('abort', () => resolve({ outcome: 'cancelled', risk: 'high' }), { once: true }) }),
-      ask: (asked) => new Promise((resolve) => { asked.signal.addEventListener('abort', () => resolve(undefined), { once: true }) }),
-    })
-    x.engine.source.onTurnFinished((sessionId, facts) => x.finished.push({ sessionId, ...facts }))
-  }
-  make()
-  x.remake = make
-  x.start = async (message = 'fbtest: go') => (await x.engine.port.start({ engine: 'codex', target: {}, title: 't', message, attachments: [], onCreated: async (sessionId) => { x.managed.add(sessionId) } })).sessionId
-  x.say = (text, id = 'm-' + text) => x.program.host.put({ id, type: 'message', role: 'assistant', text, status: 'done' })
-  t.after(() => x.engine.close())
-  return x
-}
 row('HOSTED', 'BVA 1', 'an idle session\'s program is closed after ten minutes, not before; the next message resumes the same conversation; a session at work, or waiting for an answer, is never closed', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)) }
-  const x = await hosted(t)
+  const x = hosted(t)
   const sessionId = await x.start()
   const first = x.program
-  const waiting = first.host.approve({ callId: 'c', toolName: 'bash', args: { command: 'x' }, reason: '', mode: 'danger-full-access', summary: 'x' })
+  const waiting = x.ask()
   t.mock.timers.tick(10 * TIME.idleMs)
-  await flush()
+  await settle()
   assert.equal(first.closed, 0, 'closed while a call waits for its answer')
-  x.approvals[0].resolve({ outcome: 'allowed', risk: 'high' })
+  await x.answer(x.offers()[0], 'allow')
   assert.equal((await waiting).outcome, 'allowed')
   first.host.turnEnded({ outcome: 'completed' })
-  await flush()
+  await settle()
   t.mock.timers.tick(TIME.idleMs - 1)
-  await flush()
+  await settle()
   assert.equal(first.closed, 0, 'closed too early')
   t.mock.timers.tick(1)
-  await flush()
+  await settle()
   assert.equal(first.closed, 1)
-  assert.equal(x.finished.length, 1, 'the close was reported')
-  await x.engine.port.message({ sessionId, message: 'fbtest: more', attachments: [] })
+  assert.equal(x.told(sessionId).length, 1, 'the close was reported')
+  await x.message(sessionId, 'fbtest: more')
   assert.equal(x.programs.length, 2)
   assert.equal(x.program.given.nativeId, 'native-1')
   assert.deepEqual(x.program.prompts, ['fbtest: more'])
   // A message starts the ten minutes anew.
   x.program.host.turnEnded({ outcome: 'completed' })
-  await flush()
+  await settle()
   t.mock.timers.tick(TIME.idleMs - 1)
-  await x.engine.port.message({ sessionId, message: 'fbtest: again', attachments: [] })
+  await x.message(sessionId, 'fbtest: again')
   t.mock.timers.tick(TIME.idleMs)
-  await flush()
+  await settle()
   assert.equal(x.program.closed, 0, 'the old clock closed a session at work')
 })
 row('HOSTED', 'DT 1', 'once a turn is over (completed, stopped, exited, released, closed), what it still asks is cancelled, never allowed', async (t) => {
   const ends = {
     completed: (x) => x.program.host.turnEnded({ outcome: 'completed' }), stopped: (x, sessionId) => x.engine.port.stop({ sessionId }), exited: (x) => x.program.host.exited(),
-    released: (x, sessionId) => { x.managed.delete(sessionId); x.engine.sweep() }, closed: (x) => x.engine.close(),
+    released: (x, sessionId) => x.engine.port.release({ sessionId }), closed: (x) => x.engine.close(),
   }
   for (const [how, end] of Object.entries(ends)) {
-    const x = await hosted(t)
+    const x = hosted(t)
     const sessionId = await x.start()
-    const { host } = x.program
-    const ask = (callId) => host.approve({ callId, toolName: 'bash', args: { command: 'rm' }, reason: '', mode: 'danger-full-access', summary: 'rm' })
-    const waiting = ask('before')
+    const { program } = x
+    const waiting = x.ask('before')
+    await settle()
+    const [offer] = x.offers()
     await end(x, sessionId)
     assert.equal((await waiting).outcome, 'cancelled', how)
-    assert.equal((await ask('after')).outcome, 'cancelled', how + ', asked afterwards')
-    assert.equal(await host.ask({ callId: 'q', questions: [{ id: 'q', question: '?' }] }), undefined, how)
-    assert.equal(x.approvals.length, 1, how + ': a call of no turn was offered')
-    if (['released', 'closed'].includes(how)) { await tick(20); assert.equal(x.program.closed, 1, how) }
+    assert.equal((await x.ask('after')).outcome, 'cancelled', how + ', asked afterwards')
+    assert.equal(await program.host.ask({ callId: 'q', questions: [{ id: 'q', question: '?' }] }), undefined, how)
+    assert.equal(x.offers().length, 1, how + ': a call of no turn was offered')
+    await assert.rejects(x.answer(offer, 'allow'), undefined, how + ': a late allow was taken')
+    if (['released', 'closed', 'stopped'].includes(how)) { await settle(); assert.equal(program.closed, 1, how) }
   }
 })
 row('HOSTED', 'ST 1', 'a turn ends once: a second end, the exit of its program after it and a second exit are passed over; the next turn is a new one', async (t) => {
-  const x = await hosted(t)
+  const x = hosted(t)
   const sessionId = await x.start()
   x.say('one')
   x.program.host.turnEnded({ outcome: 'completed' })
   x.program.host.turnEnded({ outcome: 'failed', message: 'late' })
   x.program.host.exited()
   x.program.host.exited()
-  assert.equal(x.finished.length, 1)
-  assert.deepEqual([x.finished[0].outcome, x.finished[0].finalMessage.text], [TURN_OUTCOME.completed, 'one'])
-  await x.engine.port.message({ sessionId, message: 'two', attachments: [] })
+  await settle()
+  assert.deepEqual(x.told(sessionId).map(({ outcome, finalMessage }) => [outcome, finalMessage.text]), [[TURN_OUTCOME.completed, 'one']])
+  await x.message(sessionId, 'two')
   assert.equal(x.programs.length, 2)
   x.say('two!')
   x.program.host.turnEnded({ outcome: 'completed' })
-  assert.deepEqual([x.finished.length, x.finished.at(-1).finalMessage.text], [2, 'two!'])
+  await settle()
+  assert.deepEqual(x.told(sessionId).map(({ finalMessage }) => finalMessage.text), ['one', 'two!'])
 })
-row('HOSTED', 'EP 1', 'a session that cannot be opened, and one that nobody would manage, leave nothing: no session, no program, no turn', async (t) => {
-  const broken = await hosted(t, { open: async () => { throw Object.assign(new Error('fbtest'), { code: 'x' }) } })
+row('HOSTED', 'EP 1', 'a session that cannot be opened, and one that cannot be kept, leave nothing: no session, no program, no turn', async (t) => {
+  const broken = hosted(t, { open: async () => { throw new Error('fbtest') } })
   await assert.rejects(broken.start())
-  assert.equal(broken.stored.size, 0)
-  const x = await hosted(t)
-  await assert.rejects(x.engine.port.start({ engine: 'codex', target: {}, title: 't', message: 'm', attachments: [], onCreated: async () => {} }))
+  assert.equal(broken.rows.size, 0)
+  const x = hosted(t)
+  x.hold.update = () => { throw new Error('fbtest: the disk is full') }
+  await assert.rejects(x.start())
   assert.equal(x.program.closed, 1)
-  assert.deepEqual(x.program.prompts, [])
+  assert.deepEqual([x.program.prompts, x.rows.size], [[], 0])
 })
-row('HOSTED', 'ST 2', 'after a stop of DSH in a turn: the turn is found cut once, its record is closed as interrupted, and the next message goes on in the same conversation', async (t) => {
-  const x = await hosted(t)
+row('HOSTED', 'ST 2', 'after a stop of DSH in a turn: the turn is reported cut once, its record is closed as interrupted, and the next message goes on in the same conversation', async (t) => {
+  const x = hosted(t)
   const sessionId = await x.start()
   x.program.host.put({ id: 'call-1', type: 'tool', name: 'bash', kind: 'command', title: 'ls', status: 'running' })
   await x.engine.close()
-  assert.equal(x.finished.length, 0, 'the end of DSH was reported by the DSH that ended')
-  x.remake()
-  await x.engine.resume()
-  const cut = await x.engine.source.cutTurnOf(sessionId, 1)
-  assert.equal(cut.outcome, TURN_OUTCOME.stopped)
+  assert.equal(x.told(sessionId).length, 0, 'the end of DSH was reported by the DSH that ended')
+  for (let i = 0; i < 2; i++) { await x.engine.close(); x.store.stop(); x.remake(); await x.engine.resume() }
+  const [cut, ...more] = x.told(sessionId)
+  assert.deepEqual([cut.outcome, more], [TURN_OUTCOME.stopped, []])
   assert.match(cut.stop.message, /interrupted/)
   const entries = (await x.engine.recordOf(sessionId)).page().entries
   assert.ok(entries.every(({ status }) => status !== 'running'), 'the record still shows something running')
   assert.deepEqual(entries.filter(({ type }) => type === 'turn').map(({ state, outcome }) => [state, outcome]), [['ended', 'stopped']])
-  await x.engine.port.message({ sessionId, message: 'on', attachments: [] })
+  await x.message(sessionId, 'on')
   assert.equal(x.program.given.nativeId, 'native-1')
-  assert.notEqual((await x.engine.source.cutTurnOf(sessionId, 1))?.outcome, TURN_OUTCOME.completed)
 })
-row('HOSTED', 'EG 1', 'a message for the program while it is being stopped, and two at once on a closed session: one program, no turn lost or doubled', async (t) => {
-  const x = await hosted(t)
+row('HOSTED', 'EG 1', 'three messages at once on a closed session: one program, no turn lost or doubled', async (t) => {
+  const x = hosted(t)
   const sessionId = await x.start()
   x.program.host.turnEnded({ outcome: 'completed' })
   x.program.host.exited()
-  await Promise.allSettled(['a', 'b', 'c'].map((message) => x.engine.port.message({ sessionId, message, attachments: [] })))
+  await Promise.allSettled(['a', 'b', 'c'].map((message) => x.message(sessionId, message)))
   assert.equal(x.programs.length, 2, 'two programs on one conversation')
-  for (let i = 0; i < 6; i++) { x.program.host.turnEnded({ outcome: 'completed' }); await tick() }
+  for (let i = 0; i < 6; i++) { x.program.host.turnEnded({ outcome: 'completed' }); await settle() }
   assert.deepEqual(x.program.prompts, ['a', 'b', 'c'])
 })
+row('HOSTED', 'ST 3', 'a stop while a message is on its way, its program still opening or its turn still being written down: the message never runs, and the next one does', async (t) => {
+  for (const at of ['opening', 'writing']) {
+    const gate = Promise.withResolvers()
+    let held = false
+    const hold = async () => { if (held) { held = false; await gate.promise } }
+    const x = hosted(t, { open: () => (at === 'opening' ? hold() : undefined) })
+    const sessionId = await x.start()
+    x.program.host.turnEnded({ outcome: 'completed' })
+    x.program.host.exited()
+    await settle()
+    if (at === 'opening') held = true
+    const sending = x.message(sessionId, 'fbtest: on its way').then(() => 'delivered', (error) => error.code)
+    if (at === 'writing') { held = true; x.hold.update = hold }
+    await settle()
+    const stopping = x.engine.port.stop({ sessionId })
+    await settle()
+    gate.resolve()
+    await stopping
+    assert.notEqual(await sending, 'delivered', at)
+    await settle()
+    assert.ok(x.programs.every(({ prompts }) => !prompts.includes('fbtest: on its way')), at + ': the stopped message ran')
+    assert.equal(x.programs.at(-1).closed, 1, at + ': its program was left')
+    await x.message(sessionId, 'fbtest: next')
+    assert.deepEqual(x.program.prompts, ['fbtest: next'], at)
+  }
+})
+row('HOSTED', 'ST 4', 'the owner\'s allow and the end of the turn in the same moment: the call is not let through', async (t) => {
+  const x = hosted(t)
+  await x.start()
+  const waiting = x.ask()
+  await settle()
+  await Promise.all([x.answer(x.offers()[0], 'allow'), x.program.host.turnEnded({ outcome: 'stopped' })])
+  assert.equal((await waiting).outcome, 'cancelled')
+})
+row('HOSTED', 'EP 2', 'a prompt the program does not take, or answers too late: its program is ended, one stopped report, and what it asks afterwards is cancelled', async (t) => {
+  const x = hosted(t, { prompt: async (program, text) => { if (text.includes('refused')) throw new Error('fbtest: no answer in time') } })
+  const sessionId = await x.start()
+  x.program.host.turnEnded({ outcome: 'completed' })
+  await settle()
+  const { program } = x
+  await assert.rejects(x.message(sessionId, 'fbtest: refused'))
+  assert.equal(program.closed, 1, 'a program that may still work on it was left running')
+  assert.equal((await program.host.approve({ callId: 'l', toolName: 'bash', args: {}, reason: '', mode: '', summary: '' })).outcome, 'cancelled')
+  await settle()
+  assert.deepEqual(x.told(sessionId).map(({ outcome }) => outcome), ['completed', 'stopped'])
+})
+row('HOSTED', 'EG 2', 'the mark of a running turn cannot be written: the program is told nothing, and the message is refused', async (t) => {
+  const x = hosted(t)
+  const sessionId = await x.start()
+  x.program.host.turnEnded({ outcome: 'completed' })
+  await settle()
+  const { program } = x
+  x.hold.update = () => { throw new Error('fbtest: the disk is full') }
+  await assert.rejects(x.message(sessionId, 'fbtest: unmarked'))
+  assert.deepEqual(program.prompts, ['fbtest: go'])
+  x.hold.update = undefined
+  await x.message(sessionId, 'fbtest: marked')
+  assert.deepEqual(x.program.prompts.at(-1), 'fbtest: marked')
+})
+row('HOSTED', 'EG 3', 'a program that does not end keeps its mark: no second one is opened on its conversation until it is gone', async (t) => {
+  const x = hosted(t)
+  const sessionId = await x.start()
+  const { program } = x
+  program.stays = true
+  await x.engine.port.stop({ sessionId })
+  assert.equal(x.rows.get(sessionId).leftover, true)
+  await assert.rejects(x.message(sessionId, 'fbtest: too early'))
+  assert.equal(x.programs.length, 1, 'two programs on one conversation')
+  program.stays = false
+  await x.message(sessionId, 'fbtest: now')
+  assert.deepEqual([x.programs.length, x.program.prompts], [2, ['fbtest: now']])
+})
 
+let folders = 0
 // ---------------------------------------------------------------------------------------------- the record
 async function record(t, { now = Date.now } = {}) {
   const { openRecord } = await module('engines', 'record.js')

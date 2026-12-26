@@ -5,13 +5,13 @@
  */
 
 export const REFUSAL = Object.freeze({
-  expired: 'expired', featureOff: 'feature-off', forbidden: 'forbidden', invalidDecision: 'invalid-decision', limitExceeded: 'limit-exceeded',
-  operationFailed: 'operation-failed', unknownSession: 'unknown-session',
+  digestMismatch: 'digest-mismatch', expired: 'expired', featureOff: 'feature-off', forbidden: 'forbidden', invalidDecision: 'invalid-decision', limitExceeded: 'limit-exceeded',
+  invalidArguments: 'invalid-arguments', operationFailed: 'operation-failed', unknownSession: 'unknown-session', unsupportedOperation: 'unsupported-operation',
 })
 export const DELIVERY = Object.freeze({ delivered: 'delivered' })
 export const TURN_OUTCOME = Object.freeze({ completed: 'completed', stopped: 'stopped' })
-export const TURN_PROVENANCE = Object.freeze({ version: 1 })
-export const SESSION_INFO = Object.freeze({ roles: Object.freeze({ assistant: 'assistant', fishball: 'fishball' }) })
+export const TURN_PROVENANCE = Object.freeze({ version: 1, workPurpose: 'work' })
+export const SESSION_INFO = Object.freeze({ roles: Object.freeze({ assistant: 'assistant', principal: 'principal' }) })
 const TURN_FINISHED = Object.freeze({ finalMessageBytes: 4096, truncationMarker: '…[truncated]' })
 
 /** A refusal with a stable `code`. */

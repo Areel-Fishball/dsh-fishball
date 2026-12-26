@@ -1,0 +1,50 @@
+/**
+ * This machine's coding agents as Fishball runs them: the owner's own Codex and Claude Code, each switched on in Fishball's settings.
+ * One place puts the parts together; targets/index.js shows them as one target beside the DSHs.
+ */
+import { join } from 'node:path'
+import { emitIsolated, subscribe } from '../link/listeners.js'
+import { claude } from './claude.js'
+import { codex } from './codex.js'
+import { READ_LIMITS, RECORD } from './constants.js'
+import { createHostedEngine } from './hosted.js'
+import { createLocalLink } from './local-link.js'
+import { createPrograms } from './program.js'
+import { createRequests } from './requests.js'
+import { createSessionStore } from './store.js'
+import { createEngineTools } from './tools.js'
+
+export { openEngineSessions } from './store.js'
+
+/**
+ * @param ctx - core's main row context (DSH's `subprocess` service, read on use)
+ * @param deps.table - `openEngineSessions`' table
+ * @param deps.settingsOf - `(engineId) => {enabled, program}`, live
+ * @param deps.home - `() => string`: this DSH's home
+ * @returns `{link, inUse(), onUse(fn), status(), resume(), close()}`
+ */
+export function createEngines(ctx, { table, settingsOf, readLimits = () => READ_LIMITS, home, logger, now = Date.now, drivers = [codex, claude] }) {
+  const programs = createPrograms(ctx)
+  // The link hands over what the store tells; it exists by the time the store first tells anything (`start`).
+  const store = createSessionStore(table, { emit: (events) => link.page(events), now, logger })
+  const requests = createRequests({ store, now, logger })
+  const engine = createHostedEngine({ engines: drivers, store, requests, programs, folder: join(home(), RECORD.category, ...RECORD.folder), settingsOf, readLimits, now, logger })
+  const link = createLocalLink({ engine, store, call: createEngineTools({ engine, store, requests, dshHome: home, logger }), changed: () => { setImmediate(() => emitIsolated(users)) }, logger })
+  const users = new Set()
+  let closing
+
+  return Object.freeze({
+    link,
+    /** Whether Fishball has anything here: an engine is on, a session is still managed, or something waits to be told. */
+    inUse: () => engine.enabled().length > 0 || store.all().some(({ managed, outbox }) => managed || outbox.length > 0),
+    /** Calls `fn()` when `inUse` may have changed by what was done here; a switch is the settings' own event. Returns its disposer. */
+    onUse: (fn) => subscribe(users, fn),
+    status: engine.status,
+    /** Closes what an earlier run left open. Once, before the link starts. */
+    resume: engine.resume,
+    close() {
+      closing ??= engine.close().finally(() => store.stop())
+      return closing
+    },
+  })
+}
