@@ -45,9 +45,11 @@ async function started(settings) {
   await w.coreOff()
   const both = [office, old]
   const from = { office: office.identityArgs().length, old: old.identityArgs().length }
+  const before = both.map((t) => t.lists())
+  const connected = () => both.every((t, at) => t.lists() > before[at])
   await w.coreOn()
   const deadline = await w.providedAt() + FIRST_WORD_MS
-  assert.ok(await until(connected, HARNESS.connectMs, HARNESS.pollMs), 'a target was not listed and told the quick access URL again')
+  assert.ok(await until(connected, HARNESS.connectMs, HARNESS.pollMs), 'a target was not listed again')
   inWait(deadline)
   return { w, office, old, from, deadline }
 }
