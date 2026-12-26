@@ -1,10 +1,17 @@
+# The connector's row, as dsh-agent-connector's own patch inserts it (its cordis.patch.yml says why it empties the group first).
+- id: dsh-connector-group
+  config: []
 - insert:
     - id: dsh-fishball-bundle
       name: 'dsh-fishball-bundle'
       config: {}
-    - id: dsh-connector
-      name: 'dsh-agent-connector'
-      config: {}
+    - id: dsh-connector-group
+      name: cordis:group
+      group: true
+      config:
+        - id: dsh-connector
+          name: 'dsh-agent-connector'
+          config: {}
     - id: dsh-instance
       name: 'dsh-instance'
       config: {}
