@@ -20,6 +20,7 @@ The Fishball tab, its plugin routes, the manual model sync and the remote embed 
 | the card's routes on a real child: callers, Open on chat and Plugins, restart in each state | integration/hosted-child `lifecycle` | CP-R7, CP-R8, CP-R9, OPEN-EP-01 |
 | a start without the user's plugins, on a real child | integration/hosted-child `without-plugins` | WP-ST-01 |
 | installing, updating, switching and uninstalling on Fishball's own Plugins page; its own bundles protected there | integration/hosted-child `child-installs`, `folder-plugin` | CI-*, FP-ST-HOSTED |
+| fishball-core inside the packed instance and linked into the child (2026-12-26: replaces placement-install.1 to 15, shipped-files.49 and the `bundled/` rows REL-EP-07 and PLAT-EP-07; the rows below are the record of before) | integration/release `pack`, `pack-checksum`, `packed-start`; integration/hosted-child `placement` | REL-EP-07, REL-ST-01, PINST-*, RFI-F02, PLAT-DT-01, PLAT-ST-04 |
 | a new child's one model copy; none at a restart | integration/hosted-child `hosted-token` | INITSYNC-SYSTEM-01, SYNC Q-G7 |
 
 ## Result

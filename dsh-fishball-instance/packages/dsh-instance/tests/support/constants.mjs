@@ -12,6 +12,8 @@ export const MODULE = Object.freeze({
   constants: 'src/native-runtime/constants.js',
   credential: 'src/native-runtime/credential.js',
   files: 'src/native-runtime/files.js',
+  installation: 'src/native-runtime/installation.js',
+  preflight: 'src/native-preflight.js',
 })
 
 /** K3a HOSTED_IMPORT names: the reserved parent's credential in the child, and the channel's ops. */

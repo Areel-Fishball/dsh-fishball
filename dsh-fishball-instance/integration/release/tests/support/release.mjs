@@ -29,16 +29,14 @@ export const INSTANCE = Object.freeze({
 })
 const SHARED = 'fishball-shared'
 const AMENITY_PACKAGES = Object.freeze(['fishball-heartbeat', 'fishball-taskboard'])
-const setMember = (name, libraries) => Object.freeze({ name, tarball: name + '-' + VERSION + '.tgz', libraries: Object.freeze(libraries) })
-/** fishball-core bundles its amenities, its library and its MCP client (owner decision 2026-12-05). */
-export const CORE = setMember('fishball-core', [SHARED, '@modelcontextprotocol/client', ...AMENITY_PACKAGES])
-/** The hosted set a packed instance carries in bundled/, in profile bundle order (README "Placement"): core alone. */
-export const SET = Object.freeze([CORE])
+const packageOf = (name, libraries) => Object.freeze({ name, tarball: name + '-' + VERSION + '.tgz', libraries: Object.freeze(libraries) })
+/** fishball-core, the one package a packed instance bundles: it bundles its amenities, its library and its MCP client itself. */
+export const CORE = packageOf('fishball-core', [SHARED, '@modelcontextprotocol/client', ...AMENITY_PACKAGES])
 /** The umbrella that carried the amenities before 2026-12-05; placement withdraws it from existing children. */
 export const WITHDRAWN = 'fishball-amenities'
 /**
  * Never at the profile level of a placed child: the retired standalone UI bundle, the amenity packages
- * (they ship inside core's tarball) and the withdrawn umbrella.
+ * (they ship inside core) and the withdrawn umbrella.
  */
 export const NOT_STANDALONE = Object.freeze(['fishball-ui', ...AMENITY_PACKAGES, WITHDRAWN])
 
@@ -50,10 +48,12 @@ export const PACK = Object.freeze({
   helper: 'offline-store.mjs',
   dirs: Object.freeze(['pnpm-store', 'pnpm-cache']),
   sumLine: /^([0-9a-f]{64}) {2}(\S+)$/,
-  bundled: 'bundled/',
   prefix: 'package/',
-  /** Whatever the pack stages beside npm's own file list: the bundled set tarballs. */
-  staged: /^bundled\/[^/]+\.tgz$/,
+  /** Where the packed instance holds its bundled dependencies, and the core among them. */
+  modules: 'node_modules/',
+  core: 'node_modules/' + CORE.name + '/',
+  /** Where the tarballs of 1.4.0 and earlier held their Fishball. */
+  former: 'bundled/',
   /** Requirement 6 of REL-PACK: no test or runtime junk. */
   junkDirs: Object.freeze(['test', 'tests', '__tests__', 'spikes', '.runtime', 'coverage']),
   junkNames: Object.freeze([/\.test\./, /\.log$/, /^\.DS_Store$/, /^\.env$/, /\.sqlite/, /\.db$/, /^\.npmrc$/, /^pnpm-lock\.yaml$/, /^package-lock\.json$/]),
@@ -73,13 +73,13 @@ function fishballReleaseDir() {
 
 export function fishballRelease() {
   const dir = fishballReleaseDir()
-  return dir && SET.every((p) => fs.existsSync(path.join(dir, p.tarball))) ? dir : undefined
+  return dir && fs.existsSync(path.join(dir, CORE.tarball)) ? dir : undefined
 }
 /** A node:test skip reason when the Fishball release folder is missing, else false. */
 export function missingRelease() {
   const dir = fishballReleaseDir()
   if (!dir) return 'the dsh-fishball component is absent (set FISHBALL_REPO or FISHBALL_RELEASE_DIR)'
-  return fishballRelease() ? false : `the Fishball release folder ${dir} with ${SET.map((p) => p.tarball).join(', ')} is absent (pack dsh-fishball first)`
+  return fishballRelease() ? false : `the Fishball release folder ${dir} with ${CORE.tarball} is absent (pack dsh-fishball first)`
 }
 
 /** An environment from scratch under `scratch`: no user npm config, scratch HOME and cache, dead proxies. */
@@ -107,10 +107,10 @@ export const tail = (t) => String(t).slice(-3000)
 export const packScript = (scratch, args) => run(process.execPath, [PACK.script, ...args], { env: isolatedEnv(scratch), cwd: REPO })
 export const check = (scratch, out) => packScript(scratch, ['--check', '--out', out])
 
-/** Build the release into `<scratch>/release`; resolves {out, result}. */
-export async function build(scratch) {
+/** Build the release into `<scratch>/release` from the Fishball release folder `from`; resolves {out, result}. */
+export async function build(scratch, from = fishballRelease()) {
   const out = path.join(scratch, 'release')
-  const result = await packScript(scratch, ['--out', out, '--fishball-release', fishballRelease()])
+  const result = await packScript(scratch, ['--out', out, '--fishball-release', from])
   return { out, result }
 }
 
@@ -118,9 +118,8 @@ export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex'
 /** The entries of a tarball as `tar -tvzf` lists them: [{type, path}] (type is the mode's first character). */
 export function listing(file) {
   return execFileSync('tar', ['-tvzf', file], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).split('\n').filter(Boolean).map((line) => {
-    const parts = line.trim().split(/\s+/)
-    const at = parts.findIndex((p, i) => i >= 8 && p.startsWith(PACK.prefix))
-    return { type: line[0], path: parts.slice(at >= 0 ? at : 8).join(' ').replace(/ -> .*$/, '') }
+    // The columns before the path differ between GNU and BSD tar.
+    return { type: line[0], path: line.slice(line.indexOf(' ' + PACK.prefix) + 1).replace(/ (?:->|link to) .*$/, '') }
   })
 }
 /** The package-relative paths of a tarball's regular files. */
@@ -133,6 +132,15 @@ export function unpack(file, dir) {
   execFileSync('tar', ['-xzf', file, '-C', dir])
   return path.join(dir, 'package')
 }
+/** Every regular file below `dir` with its bytes' digest, and anything else by its kind: {POSIX path: digest}. */
+export function treeOf(dir) {
+  return Object.fromEntries(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => !e.isDirectory()).map((e) => {
+    const file = path.join(e.parentPath, e.name)
+    return [path.relative(dir, file).split(path.sep).join('/'), e.isFile() ? sha256(fs.readFileSync(file)) : 'not a regular file']
+  }).sort(([a], [b]) => (a < b ? -1 : 1)))
+}
+/** The files of the Fishball release's core tarball, as `treeOf` gives them, unpacked below `scratch`. */
+export const releasedCore = (scratch) => treeOf(unpack(path.join(fishballRelease(), CORE.tarball), path.join(scratch, 'released-core')))
 /** XOR one byte of `file` at `offset`, in place. */
 export function flipByte(file, offset) {
   const bytes = fs.readFileSync(file)

@@ -58,10 +58,11 @@ export const TEST_AREAS = Object.freeze({
       link: 'bridge* exposure identity link* wire work-session*',
       settings: 'icons native-fishball-* project-icon project-icon-look settings* start-* status',
       plugins: 'plugin-install*',
-      surface: 'child-* contracts members package ui-*',
+      surface: 'child-* contracts host-profile members package ui-*',
     },
     sources: [
       { files: 'src/exposure/probe.js', areas: 'link' },
+      { files: 'host/', areas: 'surface' },
       { files: 'src/work-session/ tests/work-session/', areas: 'link' },
       { files: 'src/exposure/ src/main-icon/ client*', areas: 'link settings surface' },
       { files: 'src/skills/ src/manager/skills* src/manager/standard-skills.js src/persona.js', areas: 'manager tasks project cards surface wake link' },

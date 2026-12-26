@@ -1,12 +1,12 @@
 /**
  * HOST-EP-03 row 7 (which rows a hosted child holds from core) and the placed set, with the REAL
  * fishball-core of the sibling dsh-fishball checkout: its bundle patch as each SDK's own
- * dsh-app-boot parses it, and what the instance's `composedProfile` places in the child profile.
+ * dsh-app-boot parses it, and what the instance's `composedProfile` links into the child profile.
  *
  * Re-baselined for the unified bundle (this repo 8fdd0ef "place unified fishball-core bundle",
  * PLACEMENT.retiredBundle fishball-ui; dsh-fishball 117cb2a2 "Combine fishball-core + fishball-ui
  * components"): the Fishball page and Recommended tab rows are core's own rows now,
- * each a path row into its own ui/ sub-package. The hosted set places amenities before core.
+ * each a path row into its own ui/ sub-package.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,7 +15,7 @@ import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { cleanups } from '@dsh-instance/test-helpers/scratch'
 import { cordisOf, importSdk } from '@dsh-instance/test-helpers/sdk'
 import { missingSibling } from '@dsh-instance/test-helpers/siblings'
-import { composeChild, coreDir, corePatch, findRows, insertedBy, nearestManifestDir, rowFile } from './support/compose.mjs'
+import { composeChild, CORE, coreDir, corePatch, findRows, insertedBy, nearestManifestDir, rowFile } from './support/compose.mjs'
 import { CORE_ROWS, MODE, SET } from './support/constants.mjs'
 
 const skip = missingSibling('fishball')
@@ -67,7 +67,7 @@ eachSdk((sdk) => {
     assert.deepEqual(rows.filter((r) => r.id === CORE_ROWS.main.id).map((r) => r.name), [CORE_ROWS.main.name])
   }, { skip })
 
-  caseTest(sdk, 'HOST-EP-03', 7, 'a hosted child places core as its only Fishball bundle (last), with an amenity member core bundles copied as a dependency, not selected or recorded, and no standalone fishball-ui', async (t) => {
+  caseTest(sdk, 'HOST-EP-03', 7, 'a hosted child links the real core as its only Fishball bundle (last), with an amenity member of core linked beside it, not selected or recorded, and no standalone fishball-ui', async (t) => {
     const c = await composeChild(sdk, cleanups(t))
     const manifest = readJson(path.join(c.profile, 'package.json'))
     const bundles = manifest.dsh.profile.bundles
@@ -75,11 +75,10 @@ eachSdk((sdk) => {
     assert.equal(bundles.at(-1), SET.placed.at(-1), 'core is not last: ' + JSON.stringify(bundles))
     const record = readJson(path.join(c.profile, 'fishball-placement.json'))
     assert.deepEqual(record.placed, [...SET.placed])
-    for (const dir of ['vendor', 'node_modules']) {
-      assert.equal(fs.existsSync(path.join(c.profile, dir, SET.retired)), false, SET.retired + ' in ' + dir)
-      assert.ok(fs.existsSync(path.join(c.profile, dir, SET.member, 'package.json')), SET.member + ' missing in ' + dir)
-    }
-    assert.equal(Object.hasOwn(manifest.dependencies ?? {}, SET.retired), false, SET.retired + ' is a dependency')
-    assert.ok(Object.hasOwn(manifest.dependencies ?? {}, SET.member), SET.member + ' is not a dependency')
+    const slot = (name) => path.join(c.profile, 'node_modules', name)
+    assert.equal(fs.realpathSync(slot(CORE.name)), fs.realpathSync(coreDir()))
+    for (const name of [CORE.name, SET.member]) assert.equal(manifest.dependencies[name], 'link:' + fs.realpathSync(slot(name)))
+    assert.equal(fs.existsSync(slot(SET.retired)), false, SET.retired + ' in node_modules')
+    assert.equal(Object.hasOwn(manifest.dependencies, SET.retired), false, SET.retired + ' is a dependency')
   }, { skip })
 })

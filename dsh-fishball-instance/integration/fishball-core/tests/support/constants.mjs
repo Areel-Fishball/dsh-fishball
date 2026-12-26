@@ -3,7 +3,7 @@
  * core's patch by guards.mjs, since bafdd900 removed them from contracts/guards.d.ts); launch overlay: the instance README ("How it
  * starts": DSH's own hmr row untouched, the two instance rows, the isolation; "No guard row and no token") and design
  * §6.2 (R-HOST-04); placement: README "Placement" (core alone, last; fishball-ui retired as a
- * standalone bundle, the amenity members supplied by core, which bundles them since 2026-12-05).
+ * standalone bundle, the amenity members core's own packages since 2026-12-05).
  */
 export const OVERLAY = Object.freeze({
   hmr: 'hmr',
@@ -54,15 +54,6 @@ export const MODE = Object.freeze({
 
 /**
  * The placed set (README "Placement"): fishball-core alone since the owner's decision of 2026-12-05;
- * an amenity member (heartbeat) is a dependency core bundles, not a selected bundle.
+ * an amenity member (heartbeat) is core's own package, linked beside it in a checkout, not a selected bundle.
  */
 export const SET = Object.freeze({ placed: Object.freeze(['fishball-core']), retired: 'fishball-ui', member: 'fishball-heartbeat' })
-
-/** SHIP-UC-01: npm pack's own file list of fishball-core (dry run, isolated), less what placement never ships. */
-export const PACK = Object.freeze({
-  args: Object.freeze(['pack', '--dry-run', '--json', '--ignore-scripts']),
-  /** npm always adds the README; placement copies the manifest's files only (Q-21; fab3837). */
-  npmOnly: Object.freeze(['README.md']),
-  excluded: 'ui/tests/',
-  mustShip: 'ui/client.js',
-})

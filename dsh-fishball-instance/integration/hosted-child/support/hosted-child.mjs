@@ -52,7 +52,8 @@ export const CHILD = Object.freeze({
   /** dsh-atomic-write's in-flight copy of a store: `<file>.<random hex>.tmp`, renamed onto the file. */
   atomicTempSuffix: '.tmp',
   nodeModules: 'node_modules',
-  copyDirs: Object.freeze(['vendor', 'node_modules']),
+  /** Where an instance of 1.4.0 and earlier kept the copies it installed from. */
+  vendor: 'vendor',
   /** fishball-placement.json in the child profile, mode 0600, {format: 1, placed: [names]}. */
   record: Object.freeze({ file: 'fishball-placement.json', format: 1, key: 'placed', mode: 0o600 }),
   /** <DSH_HOME>/fishball/hosted.json: the entry keys the instance created, outside the runtime tree. */
@@ -66,8 +67,8 @@ export const CHILD = Object.freeze({
 })
 
 /**
- * The placed bundles and their file-only dependencies (README "Placement"): fishball-core alone, which
- * depends on and bundles the amenity packages since the owner's decision of 2026-12-05. The withdrawn
+ * The placed bundles and the packages a checkout links beside them (README "Placement"): fishball-core alone, which
+ * bundles the others in a release and reaches them as workspace folders in a checkout. The withdrawn
  * umbrella stays protected (CHILD_OWN_BUNDLES) until a start removes it from an older child.
  */
 const CORE_BUNDLE = 'fishball-core'
@@ -77,6 +78,8 @@ export const SET = Object.freeze({
   placed: Object.freeze([CORE_BUNDLE]),
   amenityPackages: Object.freeze(['fishball-heartbeat', 'fishball-taskboard']),
   library: 'fishball-shared',
+  /** The links of a checkout's child, `node_modules/<name>`: core and its own packages. */
+  linked: Object.freeze([CORE_BUNDLE, 'fishball-heartbeat', 'fishball-shared', 'fishball-taskboard']),
   retired: 'fishball-ui',
   /** The child's base bundles (constants.js RUNTIME.profile.bundles). */
   base: Object.freeze(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']),
@@ -134,14 +137,14 @@ export function childFiles(home) {
     record: () => readJson(path.join(profile, CHILD.record.file)),
     recordFile: path.join(profile, CHILD.record.file),
     hosted: () => readJson(path.join(home, ...CHILD.hosted)),
-    copy: (name, dir) => path.join(profile, dir, name),
+    installed: (name) => path.join(profile, CHILD.nodeModules, name),
     launchDirs: () => { const d = path.join(home, ...CHILD.launches); return fs.existsSync(d) ? fs.readdirSync(d).sort() : [] },
     overlays: () => f.launchDirs().map((id) => path.join(home, ...CHILD.launches, id, CHILD.launchFile)).filter((x) => fs.existsSync(x)).map((x) => JSON.parse(fs.readFileSync(x, 'utf8'))),
     pids: () => f.launchDirs().map((id) => readJson(path.join(home, ...CHILD.launches, id, CHILD.pidFile))?.pid).filter((p) => Number.isInteger(p)),
     /** Write the child's bundle list while it is down, as DSH's plugin manager would (an owner switch). */
     setBundles(bundles) { const m = f.manifest(); m.dsh.profile.bundles = [...bundles]; fs.writeFileSync(manifestFile, JSON.stringify(m, null, 2)) },
     /**
-     * Remove a placed package while the child is down: its dependency and both copies, and (unless
+     * Remove a placed package while the child is down: its dependency and its link, and (unless
      * `keepSelected`) its bundle entry, as a native remove does.
      */
     removePlaced(name, { keepSelected = false } = {}) {
@@ -149,11 +152,8 @@ export function childFiles(home) {
       delete m.dependencies?.[name]
       if (!keepSelected) m.dsh.profile.bundles = m.dsh.profile.bundles.filter((b) => b !== name)
       fs.writeFileSync(manifestFile, JSON.stringify(m, null, 2))
-      for (const dir of CHILD.copyDirs) {
-        const target = f.copy(name, dir)
-        if (path.dirname(path.dirname(target)) !== profile || path.basename(target) !== name) throw new Error('unexpected placed copy ' + target)
-        fs.rmSync(target, { recursive: true, force: true })
-      }
+      // The link itself: what it points to is this checkout.
+      fs.unlinkSync(f.installed(name))
     },
   }
   return f
@@ -385,8 +385,7 @@ export async function connectorEntries(host) {
 
 /**
  * A scratch checkout for FISHBALL_REPO with only core made incompatible (an engines.dsh range
- * no SDK meets). Core's bundled workspace packages (the amenities) are linked as siblings, and
- * fishball-shared is linked in node_modules. Placement reads those links without modifying the real checkout.
+ * no SDK meets). Core's own packages are links to the real checkout in its node_modules, as npm links workspaces.
  * Answers `{repo, remove}`.
  */
 export function incompatibleCoreRepo() {
@@ -396,17 +395,13 @@ export function incompatibleCoreRepo() {
   const source = (folder) => siblingPackage('fishball', folder)
   const core = path.join(packages, 'core')
   fs.cpSync(source('core'), core, { recursive: true, filter: (src) => path.basename(src) !== CHILD.nodeModules })
-  const coreManifest = readJson(path.join(core, CHILD.manifest))
-  const bundledWorkspace = (coreManifest.bundleDependencies ?? []).filter((name) =>
-    name !== SET.library && coreManifest.dependencies?.[name] === coreManifest.version)
-  for (const name of bundledWorkspace) fs.symlinkSync(source(name), path.join(packages, name), 'dir')
   const manifestFile = path.join(core, CHILD.manifest)
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
   manifest.engines = { ...manifest.engines, dsh: INCOMPATIBLE.impossibleEngine }
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2))
   const modules = path.join(repo, CHILD.nodeModules)
   fs.mkdirSync(modules, { recursive: true })
-  fs.symlinkSync(source('shared'), path.join(modules, SET.library), 'dir')
+  for (const [name, folder] of [[SET.library, 'shared'], ...SET.amenityPackages.map((name) => [name, name])]) fs.symlinkSync(source(folder), path.join(modules, name), 'dir')
   fs.writeFileSync(path.join(repo, CHILD.manifest), JSON.stringify({ name: 'dshi-test-incompatible', private: true }))
   return {
     repo,

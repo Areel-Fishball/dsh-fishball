@@ -14,7 +14,7 @@ import { FOLDER_PLUGIN, packFolder, rowOf, treeState, writeFolderPlugin } from '
 import { importSdk } from '@dsh-instance/test-helpers/sdk'
 import { scopeOf } from '../host/worlds.mjs'
 import { CHILD, MANIFEST } from '../placement/constants.mjs'
-import { childProfile, composeWorld, installAnchor, placedCopy, profileBundles, profileManifest, setProfileBundles, writeFile } from '../placement/subject.mjs'
+import { childProfile, composeWorld, installAnchor, moduleSlot, profileBundles, profileManifest, setProfileBundles, writeFile } from '../placement/subject.mjs'
 
 export const FOLDER = Object.freeze({
   ...FOLDER_PLUGIN,
@@ -27,7 +27,6 @@ export const FOLDER = Object.freeze({
   manager: '@deepseek-ai/dsh-plugin-manager', operations: 'lib/types/operations.js',
   pnpm: 'pnpm', offline: Object.freeze({ npm_config_offline: 'true' }), execution: 'service',
 })
-const [, MODULES] = CHILD.copyDirs
 
 /** Links are looked at themselves, never followed. */
 export const linkAt = (file) => (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ? fs.readlinkSync(file) : undefined)
@@ -54,10 +53,10 @@ export async function folderWorld(t, sdk) {
     })
     assert.equal(result.exitCode, 0, result.output)
   }
-  const slot = (name) => placedCopy(mainHome, name, MODULES)
+  const slot = (name) => moduleSlot(mainHome, name)
   const w = {
-    ...world, slot, modules: path.join(dir, MODULES),
-    binLink: path.join(dir, MODULES, FOLDER.binFolder, FOLDER.command),
+    ...world, slot, modules: path.join(dir, CHILD.modules),
+    binLink: path.join(dir, CHILD.modules, FOLDER.binFolder, FOLDER.command),
     manifest: () => profileManifest(mainHome),
     /** An owner's plugin folder, outside the runtime unless `parent` says so. */
     folder: (name, { parent = path.join(root, FOLDER.owner), ...options } = {}) => writeFolderPlugin(path.join(parent, rowOf(name)), name, options),

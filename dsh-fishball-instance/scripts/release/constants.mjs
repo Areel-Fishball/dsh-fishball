@@ -13,9 +13,9 @@ export const PACKAGES = Object.freeze([
   Object.freeze({ key: 'instance', folder: 'packages/dsh-instance' }),
 ])
 
-// fishball-core alone: it bundles its amenities (docs/design/packaging-bundle).
-export const HOSTED_SET = Object.freeze(['fishball-core'])
-export const SET_CARRIER = Object.freeze({ key: 'instance', folder: 'bundled' })
+// The one bundled dependency: fishball-core as the Fishball release packed it, with its own bundled
+// amenities and libraries (docs/design/packaging-bundle).
+export const CORE = 'fishball-core'
 
 export const INSTALL_SETS = Object.freeze({
   instance: Object.freeze(['instance']),
@@ -84,6 +84,7 @@ export const SCRATCH = Object.freeze({
   prefix: 'rel-pack-',
   stage: 'stage',
   closure: 'closure',
+  core: 'core',
   storeProject: 'store',
   projectName: 'rel-pack-closure',
   modules: 'node_modules',
@@ -98,6 +99,7 @@ export const CLI = Object.freeze({
   check: 'check',
   out: 'out',
   fishballRelease: 'fishball-release',
+  missingCore: (file) => 'no Fishball core to put into the instance: ' + file + ' is missing (npm run pack:v3 at the monorepo root, or --fishball-release <dir>)',
   usage: 'Usage: node scripts/pack.mjs [--out <dir>] [--fishball-release <dir>]\n       node scripts/pack.mjs --check [--out <dir>]\n',
   refuseOut: (out) => 'refusing to replace ' + out + ': not empty and not a release folder (no SHA256SUMS)\n',
   exit: Object.freeze({ ok: 0, failed: 1, usage: 2 }),

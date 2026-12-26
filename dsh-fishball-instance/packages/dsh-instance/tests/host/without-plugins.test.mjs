@@ -17,8 +17,7 @@ import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { FOLDER_PLUGIN, rowOf, treeState, writeFolderPlugin } from '@dsh-instance/test-helpers/folder-plugin'
 import { importSdk } from '@dsh-instance/test-helpers/sdk'
 import { LAUNCH_ARGS, YAML } from '../exposure/constants.mjs'
-import { CHILD } from '../placement/constants.mjs'
-import { childProfile, effectiveRows, fakeFishball, findRows, placedCopy, profileBundles, setProfileBundles, useFishballRepo, writeFile } from '../placement/subject.mjs'
+import { childProfile, effectiveRows, fakeFishball, findRows, moduleSlot, profileBundles, setProfileBundles, useFishballRepo, writeFile } from '../placement/subject.mjs'
 import { nativeLaunchWorld } from './launch-world.mjs'
 import { homeOf, scopeOf } from './worlds.mjs'
 
@@ -47,7 +46,7 @@ eachSdk((sdk) => {
       return effectiveRows(sdk, home, overlay)
     }
     await rowsOf(launch.start)
-    const slot = placedCopy(home, PLUGIN, CHILD.copyDirs[1])
+    const slot = moduleSlot(home, PLUGIN)
     writeFolderPlugin(slot, PLUGIN)
     writeFile(path.join(slot, FOLDER_PLUGIN.patch), [
       { insert: [{ id: rowOf(PLUGIN), name: PLUGIN }] }, { id: OWNED.off, disabled: true }, { id: OWNED.config, config: OWNED.planted },

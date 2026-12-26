@@ -27,7 +27,6 @@
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
-  "//files": "bundled/ holds the plugin set's sources in a packed instance (design §8.1); it is REL-PACK output, never committed (Q-22): in a checkout, placement reads the sibling workspace folders (src/native-runtime/placement.js).",
   "files": [
     "host.js",
     "client.js",
@@ -37,7 +36,6 @@
     "native-child.js",
     "uninstall.js",
     "src/",
-    "bundled/",
     "assets/instance-icon.svg",
     "locale/*.json",
     "cordis.patch.yml",

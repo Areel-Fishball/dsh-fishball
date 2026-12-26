@@ -60,7 +60,7 @@ eachSdk((sdk) => {
         assert.equal(status?.state, STATE.ready, 'precondition: ' + show(status))
       }
       const r = (part, title, fn) => row('FP-ST-HOSTED', name + ' ' + part, title, async () => { await start(); await fn() })
-      const link = () => fs.lstatSync(w.child.copy(name, CHILD.nodeModules), { throwIfNoEntry: false })
+      const link = () => fs.lstatSync(w.child.installed(name), { throwIfNoEntry: false })
       const unchanged = (step) => assert.deepEqual(treeState(folder), expected, step + ': the owner\'s folder changed')
 
       /** What the plugin's route answers in the running child, or undefined when nothing serves it. */

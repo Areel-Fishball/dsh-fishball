@@ -1,7 +1,7 @@
 # @dsh-instance/integration-hosted-child
 
 Integration tests of `dsh-instance` with a **real host DSH and a real hosted child**: the instance
-linked into a throwaway DSH home's profile, beside the real connector, placing the real Fishball bundles
+linked into a throwaway DSH home's profile, beside the real connector, linking the real Fishball
 into a child it launches. **Release only** — never run it during development; see
 [Testing](../../../TESTING.md).
 
@@ -9,11 +9,11 @@ into a child it launches. **Release only** — never run it during development; 
 
 | File | Behaviour |
 | --- | --- |
-| `tests/placement.test.mjs` | Placement (README "Placement"): the set (fishball-core alone since 2026-12-05), its record, on/off rules PLAT-DT-01 1–9, the incompatible-member block, the amenity members placed as dependencies of core rather than as standalone bundles (fishball-board was removed on 2026-11-30), the launch overlay's shape and removal, what the child page serves (HOST-UC-08 A3: the Recommended tab, and nothing that hides DSH's installs), HOST-ST-01 rows 1–3, HOST-UC-01 E2. |
+| `tests/placement.test.mjs` | How Fishball gets into the child (README "Placement"): fishball-core and its own packages linked to this checkout, core alone a bundle and recorded; on/off rules PLAT-DT-01 1–9, copies an earlier start left turned into the links (PLAT-ST-04), the incompatible-member block, the launch overlay's shape and removal, what the child page serves (HOST-UC-08 A3: the Recommended tab, and nothing that hides DSH's installs), HOST-ST-01 rows 1–3, HOST-UC-01 E2. |
 | `tests/lifecycle.test.mjs` | The settings card's routes (README "Settings card"): who may call them (CP-R9), Open on the chat and the Plugins page (OPEN-EP-01), Restart while ready, twice at once, after a failed start (CP-R8) and switched off (CP-R7). |
 | `tests/without-plugins.test.mjs` | Restart without my plugins (README "Without my plugins", WP-ST-01): a plugin that ends the process and switches off the child's web server is installed beside a good one; the start fails, the one without plugins is ready with the profile unchanged, and once the bad one is uninstalled there the good one runs again. |
 | `tests/folder-plugin.test.mjs` | A plugin installed from the owner's folder (plain and scoped name) on Fishball's own Plugins page: used, edited, folder moved and back, uninstalled (its leftover link goes at the next start), reinstalled, then replaced by the published package of the same name from a loopback registry; the folder stays unchanged. |
-| `tests/child-installs.test.mjs` | Installs on Fishball's own Plugins page (dsh-fishball DESIGN §28): a tarball, a registry package (update included) and a local folder installed and uninstalled through the child's own plugin manager, in the node_modules and store the main DSH's pnpm placed the set with; the main DSH's profile is untouched; the registry is named only in the owner's `.npmrc`; no restart of the child, and kept across one; an ordinary plugin switched off and on. Fishball's own bundles are protected there: listed as management-required, fishball-core not updated, uninstalled or switched off (nothing changes, also after a restart), but switched on again when it is off; the main DSH's own plugin manager does not protect them. |
+| `tests/child-installs.test.mjs` | Installs on Fishball's own Plugins page (dsh-fishball DESIGN §28): a tarball, a registry package (update included) and a local folder installed and uninstalled through the child's own plugin manager, beside the linked core; the main DSH's profile is untouched; the registry is named only in the owner's `.npmrc`; no restart of the child, and kept across one; an ordinary plugin switched off and on. Fishball's own bundles are protected there: listed as management-required, fishball-core not updated, uninstalled or switched off (nothing changes, also after a restart), but switched on again when it is off; the main DSH's own plugin manager does not protect them. |
 | `tests/private-sdk-copy.test.mjs` | A compatible private SDK copy remains in place across child restarts (R4-EP-01, R4-ST-01). |
 | `tests/hosted-token.test.mjs` | The hosted token and lifecycle (README "The hosted token", "Ready", "Model sync", "Uninstall"): the first start's one entry and the child's pairing, restart and Reconnect, where the value may appear, the one automatic model copy of a new child, ready/stop/fatal start, reinstall succession, the uninstall command, the child stopping with its host. |
 
@@ -24,8 +24,8 @@ of a file run in order and later ones build on the earlier ones' state (restarts
 
 - The installed DSH SDK (0.3.0-rc.2; `FBTEST_DSH_VERSIONS` moves their folder).
 - In-tree sources, **read only**: the connector and its shared library are linked into the host
-  profile; Fishball core and its shipped dependencies (the amenities among them) are copied into the child under
-  the throwaway home. `DSH_CONNECTOR_REPO` and `FISHBALL_REPO` can override these sources. If either
+  profile; Fishball core and its own packages (the amenities among them) are linked into the child's profile
+  under the throwaway home. `DSH_CONNECTOR_REPO` and `FISHBALL_REPO` can override these sources. If either
   source is absent, cases are registered as skipped with the reason.
 - `npm` on the PATH, for `npm pack --offline` of the tests' own plugins (written into a temp folder), and `pnpm`.
   Nothing is downloaded: the registry the tests use is a loopback one that serves those plugins.

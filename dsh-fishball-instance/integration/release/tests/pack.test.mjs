@@ -6,7 +6,8 @@
  *
  * Only what applies to this repository is kept from the old test/v3/release/pack suite: since the
  * split (a9c8832) this repo packs one tarball, dsh-instance; the connector and Fishball tarballs
- * are their repositories' releases. The instance carries fishball-core (which bundles the amenities) alone in bundled/.
+ * are their repositories' releases. The instance carries fishball-core (which bundles the amenities) as a
+ * bundled dependency: real files under node_modules/fishball-core, the released core tarball's own.
  *
  * Techniques: EP per rule over the one tarball, BVA (sha line shape; engines.dsh just below its
  * bound), State Transition under --check (layout removed/added → restored). Tarball checksum state
@@ -17,16 +18,15 @@
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before } from 'node:test'
 import { createRequire } from 'node:module'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { SDK } from '@dsh-instance/test-helpers/constants'
-import { canonicalTmp, cleanups, tempRoot } from '@dsh-instance/test-helpers/scratch'
+import { cleanups, tempRoot } from '@dsh-instance/test-helpers/scratch'
 import { runtimeOf } from '@dsh-instance/test-helpers/sdk'
 import {
-  INSTANCE, INSTANCE_MANIFEST, NOT_STANDALONE, PACK, SET, VERSION, build, check, filesOf, fishballRelease, isJunk, isolatedEnv, listing, memberOf, missingRelease, run, sha256, tail,
+  CORE, INSTANCE, INSTANCE_MANIFEST, NOT_STANDALONE, PACK, VERSION, build, check, filesOf, isJunk, isolatedEnv, listing, memberOf, missingRelease, releasedCore, run, sha256, tail, treeOf, unpack,
 } from './support/release.mjs'
 
 const skip = missingRelease()
@@ -88,7 +88,7 @@ eachSdk((sdk) => {
   })
 
   // ---------------------------------------------------------------- REL-EP-04, REL-DT-01: the manifest
-  caseTest(sdk, 'REL-EP-04', INSTANCE.name, `${INSTANCE.tarball} package.json: name, version ${VERSION}, engines.node, license, description, repository, publishConfig, not private, host peers '*'`, () => {
+  caseTest(sdk, 'REL-EP-04', INSTANCE.name, `${INSTANCE.tarball} package.json: name, version ${VERSION}, engines.node, license, description, repository, publishConfig, not private, host peers '*', ${CORE.name} its one dependency, at its own exact version and bundled`, () => {
     const m = manifest()
     assert.equal(m.name, INSTANCE.name)
     assert.equal(m.version, VERSION)
@@ -102,14 +102,16 @@ eachSdk((sdk) => {
     })
     assert.equal(m.publishConfig?.tag, 'latest')
     assert.notEqual(m.private, true)
+    assert.deepEqual(m.dependencies, { [CORE.name]: VERSION })
+    assert.deepEqual(m.bundleDependencies, [CORE.name])
     for (const [name, range] of Object.entries(m.peerDependencies ?? {})) if (name.startsWith(SDK.scope)) assert.equal(range, '*', name)
   }, { skip })
-  caseTest(sdk, 'REL-DT-01', 'plugin ' + INSTANCE.name, `engines.dsh admits DSH ${SDK.versions.join(' and ')} and 0.2.2-rc.5; refuses 0.2.2-rc.2 and every 0.2.3 build (BVA)`, () => {
+  caseTest(sdk, 'REL-DT-01', 'plugin ' + INSTANCE.name, `engines.dsh admits DSH ${SDK.versions.join(' and ')} and 0.3.0; refuses 0.3.0-rc.1 and every 0.3.1 build (BVA)`, () => {
     const range = manifest().engines?.dsh
     const semver = semverOf(sdk)
     for (const v of SDK.versions) assert.ok(semver.satisfies(v, range, { includePrerelease: true }), v + ' outside ' + range)
-    assert.ok(semver.satisfies('0.2.2-rc.5', range, { includePrerelease: true }), '0.2.2-rc.5 outside ' + range)
-    for (const v of ['0.2.2-rc.2', '0.2.3-alpha.1', '0.2.3-alpha.3', '0.2.3']) assert.equal(semver.satisfies(v, range, { includePrerelease: true }), false, v + ' inside ' + range)
+    assert.ok(semver.satisfies('0.3.0', range, { includePrerelease: true }), '0.3.0 outside ' + range)
+    for (const v of ['0.3.0-rc.1', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1']) assert.equal(semver.satisfies(v, range, { includePrerelease: true }), false, v + ' inside ' + range)
   }, { skip })
 
   // ---------------------------------------------------------------- REL-EP-05..08: contents
@@ -119,51 +121,44 @@ eachSdk((sdk) => {
   caseTest(sdk, 'REL-EP-08', INSTANCE.name, `${INSTANCE.tarball} holds no test or runtime junk`, () => {
     assert.deepEqual(filesOf(tarball()).filter(isJunk), [])
   }, { skip })
-  caseTest(sdk, 'REL-EP-07', 'set', `${INSTANCE.tarball} ${PACK.bundled} holds exactly the hosted child's set as tarballs (${SET.map((p) => p.tarball).join(', ')}), with no standalone ${NOT_STANDALONE.join(' or ')}`, () => {
+  caseTest(sdk, 'REL-EP-07', 'set', `${INSTANCE.tarball} bundles ${CORE.name} alone, with no standalone ${NOT_STANDALONE.join(' or ')} beside it, and no ${PACK.former} folder`, () => {
     const files = filesOf(tarball())
-    assert.deepEqual(files.filter((f) => f.startsWith(PACK.bundled)).sort(), SET.map((p) => PACK.bundled + p.tarball).sort())
-    assert.deepEqual(files.filter((f) => NOT_STANDALONE.some((n) => f.includes(n))), [])
+    assert.deepEqual([...new Set(files.filter((f) => f.startsWith(PACK.modules)).map((f) => f.split('/')[1]))], [CORE.name])
+    assert.deepEqual(files.filter((f) => f.startsWith(PACK.former)), [])
   }, { skip })
-  for (const pkg of SET) {
-    caseTest(sdk, 'REL-EP-07', pkg.name, `${INSTANCE.tarball} ${PACK.bundled}${pkg.tarball} is a regular file byte-identical to the Fishball release's`, () => {
-      assert.ok(memberOf(tarball(), PACK.bundled + pkg.tarball).equals(fs.readFileSync(path.join(fishballRelease(), pkg.tarball))))
-    }, { skip })
-  }
+  caseTest(sdk, 'REL-EP-07', CORE.name, `${INSTANCE.tarball} ${PACK.core} holds exactly the files of the released ${CORE.tarball}, its bundled libraries included, bytes unchanged`, (t) => {
+    const s = tempRoot(cleanups(t))
+    assert.deepEqual(treeOf(path.join(unpack(tarball(), path.join(s, 'instance')), PACK.core)), releasedCore(s))
+  }, { skip })
+  caseTest(sdk, 'REL-EP-07', 'no core to pack', `a Fishball release folder without ${CORE.tarball} → the pack fails, names the missing file and leaves no ${INSTANCE.tarball}`, async (t) => {
+    const s = tempRoot(cleanups(t))
+    const empty = path.join(s, 'no-fishball-release')
+    fs.mkdirSync(empty)
+    const { out: made, result } = await build(s, empty)
+    assert.notEqual(result.code, PACK.okExit, 'the pack passed without a core')
+    assert.ok(result.output.includes(path.join(empty, CORE.tarball)), tail(result.output))
+    assert.equal(fs.existsSync(path.join(made, INSTANCE.tarball)), false)
+  })
   caseTest(sdk, 'REL-EP-07', 'status', `${INSTANCE.tarball} holds package/client.card.js as a regular file`, () => {
     assert.ok(filesOf(tarball()).includes('client.card.js'))
   }, { skip })
-  // PLAT-EP-07 row 5 (P-1 mechanism B), on this release: the instance lists no library dependency
-  // any more (it imports no dsh-connector-shared: 98f0b93 / src/native-runtime/placement.js
-  // librarySources is empty), so it bundles none; the hosted set members bundle their own libraries.
-  caseTest(sdk, 'PLAT-EP-07', 5, "every importer's tarball carries real copies of its bundled libraries (P-1 mechanism B), including the amenity packages inside fishball-core", (t) => {
-    const m = manifest()
+  // PLAT-EP-07 row 5 (P-1 mechanism B), on this release: the core brings its own libraries, nested in it.
+  caseTest(sdk, 'PLAT-EP-07', 5, "the bundled core carries real copies of its bundled libraries (P-1 mechanism B), the amenity packages included", () => {
+    const bundled = JSON.parse(memberOf(tarball(), PACK.core + 'package.json').toString('utf8')).bundleDependencies ?? []
     const files = filesOf(tarball())
-    for (const dep of Object.keys(m.dependencies ?? {})) {
-      assert.ok((m.bundleDependencies ?? m.bundledDependencies ?? []).includes(dep), dep + ' is not bundled')
-      assert.ok(files.includes('node_modules/' + dep + '/package.json'), 'no real copy of ' + dep)
-    }
-    const dir = tempRoot(cleanups(t))
-    for (const pkg of SET) {
-      const file = path.join(dir, pkg.tarball)
-      fs.writeFileSync(file, memberOf(tarball(), PACK.bundled + pkg.tarball))
-      const bundled = JSON.parse(memberOf(file, 'package.json').toString('utf8')).bundleDependencies ?? []
-      const entries = listing(file)
-      for (const dep of pkg.libraries) {
-        const prefix = PACK.prefix + 'node_modules/' + dep + '/'
-        const library = entries.filter((e) => e.path.startsWith(prefix))
-        assert.ok(bundled.includes(dep), pkg.name + ' does not bundle ' + dep)
-        assert.ok(library.some((e) => e.path === prefix + 'package.json' && e.type === '-'), 'no real copy of ' + dep + ' in ' + pkg.name)
-        assert.deepEqual(library.filter((e) => e.type !== '-' && e.type !== 'd').map((e) => e.path), [], dep + ' entries that are not regular files')
-      }
+    for (const dep of CORE.libraries) {
+      assert.ok(bundled.includes(dep), CORE.name + ' does not bundle ' + dep)
+      assert.ok(files.includes(PACK.core + PACK.modules + dep + '/package.json'), 'no real copy of ' + dep)
     }
   }, { skip })
 
   // ---------------------------------------------------------------- REL-EP-09: npm's own list
-  caseTest(sdk, 'REL-EP-09', INSTANCE.name, `npm pack --dry-run of ${INSTANCE.folder} lists ${INSTANCE.tarball}'s paths (less the staged bundled/*.tgz)`, async (t) => {
+  caseTest(sdk, 'REL-EP-09', INSTANCE.name, `npm pack --dry-run of ${INSTANCE.folder} lists ${INSTANCE.tarball}'s paths outside the bundled core`, async (t) => {
     const r = await run('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { env: isolatedEnv(tempRoot(cleanups(t))), cwd: INSTANCE.dir })
     assert.equal(r.code, 0, tail(r.output))
-    const listed = JSON.parse(r.stdout.slice(r.stdout.indexOf('['))) [0].files.map((f) => f.path).sort()
-    assert.deepEqual(filesOf(tarball()).filter((f) => !PACK.staged.test(f)).sort(), listed)
+    const listed = JSON.parse(r.stdout.slice(r.stdout.indexOf('['))) [0].files.map((f) => f.path)
+    const own = (paths) => paths.filter((f) => !f.startsWith(PACK.modules)).sort()
+    assert.deepEqual(own(filesOf(tarball())), own(listed))
   }, { skip })
 
   // ---------------------------------------------------------------- REL-ST-01: --check
@@ -200,7 +195,7 @@ eachSdk((sdk) => {
   }
 
   // ---------------------------------------------------------------- REL-SYS-03: an offline install with DSH's own CLI
-  caseTest(sdk, 'REL-SYS-03', INSTANCE.name, `${INSTANCE.tarball} alone into a fresh DSH home installs offline at ${VERSION}, with its bundled set in place`, async (t) => {
+  caseTest(sdk, 'REL-SYS-03', INSTANCE.name, `${INSTANCE.tarball} alone into a fresh DSH home installs offline at ${VERSION}, with ${CORE.name} inside it, the released core's files`, async (t) => {
     const s = tempRoot(cleanups(t))
     const home = path.join(s, 'dsh-home')
     const cli = path.join(runtimeOf(sdk), '.bin', 'dsh')
@@ -212,6 +207,6 @@ eachSdk((sdk) => {
     assert.ok(Object.hasOwn(p.dependencies ?? {}, INSTANCE.name), 'no dependency ' + show(p.dependencies))
     const installed = path.join(profile, 'node_modules', INSTANCE.name)
     assert.equal(JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8')).version, VERSION)
-    for (const pkg of SET) assert.ok(fs.readFileSync(path.join(installed, PACK.bundled, pkg.tarball)).equals(fs.readFileSync(path.join(fishballRelease(), pkg.tarball))), pkg.tarball + ' differs')
+    assert.deepEqual(treeOf(path.join(installed, PACK.core)), releasedCore(s))
   }, { skip })
 })

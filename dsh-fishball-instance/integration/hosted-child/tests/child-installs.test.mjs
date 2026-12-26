@@ -1,8 +1,7 @@
 /**
  * Plugins installed, updated and uninstalled from a real hosted child's OWN Plugins page (dsh-fishball
  * DESIGN §28, 2026-12-25): its plugin manager's remotes, called as the page calls them
- * (support/child-page.mjs), with the installed pnpm. The main DSH's pnpm placed the Fishball set there, so
- * both sides share one node_modules and one store. The registry is a loopback one that only the
+ * (support/child-page.mjs), with the installed pnpm, beside the linked fishball-core. The registry is a loopback one that only the
  * owner's .npmrc, in the main DSH's HOME, names: nothing reaches the child from the environment.
  *
  * One host; the rows run in order and build on each other.
@@ -25,11 +24,8 @@
  * DSH's own uninstall leaves the symlink of a folder plugin (`pnpm remove` with DSH's `nodeLinker: hoisted`);
  * the child's next start removes it (CI-ST-01 leftovers).
  *
- * A checkout places the Fishball set as file: copies, which pnpm copies again at each run, so a change may
- * report `restart-required` / `unmanaged-plugin` for those although the plugin itself applied (a packed
- * release reports `applied`). Both are accepted; that the plugin runs is asserted on its own. For the same
- * reason no registry update of fishball-core exists here, so CI-DT-04 update tells the protection's refusal
- * from that one by its text; dsh-instance's own-bundles cases refuse it for a registry copy.
+ * fishball-core is a link, which DSH does not update from a registry either, so CI-DT-04 update tells the
+ * protection's refusal from that one by its text.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -46,7 +42,7 @@ import { CHILD, PROTECTED, ROUTE, SET, STATE, graphIds, hostedWorld, perSdk, rea
 const NAME = Object.freeze({ kept: 'fbtest-kept', tarball: 'fbtest-tarball', registry: '@fbtest/registry', folder: 'fbtest-folder' })
 const MAIN_MANIFEST = Object.freeze(['profiles', 'dshi', CHILD.manifest])
 const FILE = Object.freeze({ npmrc: '.npmrc', packageManager: 'package-manager.json', mode: 0o600 })
-const APPLICATION = Object.freeze({ applied: 'applied', restart: 'restart-required', copies: 'unmanaged-plugin' })
+const APPLIED = 'applied'
 /** DSH's own answers for a bundle its plugin management needs (dsh-plugin-manager, its types and texts). */
 const REFUSED = Object.freeze({
   reason: 'management-required', notRemovable: 'not-removable', notUpdatable: 'not-updatable', refused: 'refused', failed: 'failed',
@@ -97,11 +93,7 @@ eachSdk((sdk) => {
     })
     const child = () => w.child
     const mainProfile = () => readText(path.join(w.home, ...MAIN_MANIFEST))
-    const linkOf = (name) => fs.lstatSync(child().copy(name, CHILD.nodeModules), { throwIfNoEntry: false })
-    const applied = (result, what) => {
-      const copies = result.application === APPLICATION.restart && result.restartReason === APPLICATION.copies
-      assert.ok(result.application === APPLICATION.applied || copies, what + ': ' + show(result))
-    }
+    const linkOf = (name) => fs.lstatSync(child().installed(name), { throwIfNoEntry: false })
     const declared = (name) => ({ dependency: Object.hasOwn(child().deps(), name), bundle: child().bundles().includes(name), present: linkOf(name) !== undefined })
     const PRESENT = Object.freeze({ dependency: true, bundle: true, present: true })
     const GONE = Object.freeze({ dependency: false, bundle: false, present: false })
@@ -113,7 +105,7 @@ eachSdk((sdk) => {
     const served = async ({ origin, cookie }) => (await graphIds(origin, cookie)).includes(SET.core)
     /** What a refused operation on fishball-core must leave alone: the profile's lists, the installed package, the launch and what is served. */
     const coreState = async (page) => ({
-      dependencies: child().deps(), bundles: child().bundles(), version: readJson(path.join(child().copy(SET.core, CHILD.nodeModules), CHILD.manifest))?.version,
+      dependencies: child().deps(), bundles: child().bundles(), version: readJson(path.join(child().installed(SET.core), CHILD.manifest))?.version,
       launches: child().launchDirs(), served: await served(page),
     })
     /** A change on the child's page that must be refused with `code`. */
@@ -125,7 +117,7 @@ eachSdk((sdk) => {
     const change = async (page, what, method, args, read = (value) => value) => {
       const [launches, main] = [child().launchDirs(), mainProfile()]
       const result = read(await page.call(method, args))
-      applied(result, what)
+      assert.equal(result.application, APPLIED, what + ': ' + show(result))
       assert.equal(result.changed, true, what + ': ' + show(result))
       assert.deepEqual(child().launchDirs(), launches, what + ': the child restarted')
       assert.equal(mainProfile(), main, what + ': the main DSH\'s profile changed')
@@ -146,7 +138,6 @@ eachSdk((sdk) => {
       assert.equal(given.HOME, ownerHome)
       assert.deepEqual(Object.keys(given).filter((name) => given[name] !== null && /KEY|PASSWORD|SECRET|TOKEN|^DSH_/i.test(name)), [])
     })
-    // Every install below links into the node_modules the main DSH's pnpm wrote when it placed the set.
     for (const [part, name, spec] of [
       ['kept', NAME.kept, () => NAME.kept],
       ['tarball', NAME.tarball, () => tarball],

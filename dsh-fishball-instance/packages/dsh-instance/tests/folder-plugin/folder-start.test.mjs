@@ -2,7 +2,7 @@
  * What a start does with the child profile's plugins (composedProfile, no pnpm and no child; README
  * "Plugins for Fishball", "Without my plugins"): which links it keeps or removes, and that a plugin DSH
  * cannot load is skipped while Fishball and the other plugins start. That one of Fishball's own bundles
- * blocks the start is placement/set.test.mjs PLAT-DT-01.
+ * blocks the start is placement/link.test.mjs PLAT-DT-01.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -42,7 +42,7 @@ function handMade(root) {
 /** Put a link to `target` in place of `<modules>/<entry>`. */
 function replaceManaged(modules, entry, target) {
   const link = path.join(modules, entry)
-  assert.ok(MANAGED.includes(entry) && path.basename(modules) === CHILD.copyDirs[1])
+  assert.ok(MANAGED.includes(entry) && path.basename(modules) === CHILD.modules)
   fs.rmSync(link, { recursive: true, force: true })
   plantLink(target, link)
   return { link, to: linkAt(link) }
@@ -149,14 +149,14 @@ eachSdk((sdk) => {
   for (const [part, parent] of [['outside'], ['inside the workspace', (w) => path.join(w.mainHome, ...FOLDER.workspace)]]) caseTest(sdk, 'FP-EP-02', part, 'an invalid package.json deep in the folder\'s node_modules does not matter: the plugin loads', async (t) => {
     const w = await folderWorld(t, sdk)
     const folder = w.folder(FOLDER.name, { parent: parent?.(w) })
-    writeFile(path.join(folder, CHILD.copyDirs[1], FOLDER.dependency.name, CHILD.copyDirs[1], FOLDER.other, MANIFEST), '{')
+    writeFile(path.join(folder, CHILD.modules, FOLDER.dependency.name, CHILD.modules, FOLDER.other, MANIFEST), '{')
     w.plant(folder, FOLDER.name, { field: 'dependencies', enabled: true })
     assert.ok((await w.start()).includes(rowOf(FOLDER.name)))
   })
   caseTest(sdk, 'FP-EP-02', 'private copies', 'an invalid package.json of a copy that is not enabled, or deep in an enabled one, does not matter: the enabled one loads', async (t) => {
     const w = await folderWorld(t, sdk)
     const copy = writeFolderPlugin(w.slot(FOLDER.copy), FOLDER.copy)
-    writeFile(path.join(copy, CHILD.copyDirs[1], FOLDER.dependency.name, CHILD.copyDirs[1], FOLDER.other, MANIFEST), '{')
+    writeFile(path.join(copy, CHILD.modules, FOLDER.dependency.name, CHILD.modules, FOLDER.other, MANIFEST), '{')
     writeFile(path.join(w.slot(FOLDER.other), MANIFEST), '{')
     w.enable(FOLDER.copy)
     assert.ok((await w.start()).includes(rowOf(FOLDER.copy)))

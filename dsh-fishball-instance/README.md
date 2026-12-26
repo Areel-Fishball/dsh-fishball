@@ -23,10 +23,10 @@ with isolated DSH homes.
 
 | Folder | What it tests |
 | --- | --- |
-| [integration/hosted-child](<integration/hosted-child/README.md>) | A real host DSH with the real connector and a real hosted child: placement and the bundle switches across restarts, the start lifecycle, the hosted token and pairing, Fishball's plugins managed from the main DSH, Restart. |
+| [integration/hosted-child](<integration/hosted-child/README.md>) | A real host DSH with the real connector and a real hosted child: Fishball linked into its profile and the bundle switches across restarts, the start lifecycle, the hosted token and pairing, Fishball's plugins managed from the main DSH, Restart. |
 | [integration/connector](<integration/connector/README.md>) | The instance against the real `dsh-agent-connector`: the K3 `dshInstanceChild` contract it publishes, and reinstall succession end to end. |
-| [integration/fishball-core](<integration/fishball-core/README.md>) | The child profile composed with the real `fishball-core` patch (guards, presets, sandbox), and the placed copy of core equal to npm pack's file list. |
-| [integration/release](<integration/release/README.md>) | `scripts/pack.mjs` and its `--check`, and a packed instance placing fishball-core from its bundled tarball offline. |
+| [integration/fishball-core](<integration/fishball-core/README.md>) | The child profile composed with the real `fishball-core` patch (guards, presets, sandbox), and its links in the child's profile. |
+| [integration/release](<integration/release/README.md>) | `scripts/pack.mjs` and its `--check`, the released fishball-core inside the tarball, and a packed instance linking it into its child offline, also into a profile 1.4.0 left. |
 
 ## Testing
 
