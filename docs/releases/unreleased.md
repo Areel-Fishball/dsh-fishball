@@ -15,6 +15,9 @@ released, and update the links to this file.
 - **Archiving a Project in DSH's own sidebar tells the session above it too.** When you delete a Project that is already archived,
   no session is told, and its old tasks show on your page only.
 - **The tag under the FISHBALL mark says "DSH"**, on the page and in the settings preview.
+- **Replies can quote you.** When Fishball answers one particular sentence of yours, that sentence stands above its reply. Click it to go
+  back to your message; if that message isn't on the page, the click shows the whole quote. By
+  [CrossTheOcean](https://github.com/CrossTheOcean), in pull request 4.
 - **A new first-run guide.** In four steps it helps you choose a model, connect a DSH that is already running, add plugins and send the
   first message. Every step can be skipped, and **Settings → General → First-run guide** opens it again. It replaces the first-run wizard
   of the instance.
