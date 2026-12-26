@@ -1,13 +1,10 @@
 /**
  * dsh-fishball-bundle, browser half.
  *
- * 1. Registers `plugins.bundle.config` keyed `'dsh-fishball-bundle'` so the Fishball plugin page
+ * Registers `plugins.bundle.config` keyed `'dsh-fishball-bundle'` so the Fishball plugin page
  *    presents both the Fishball instance settings (`dsh-instance`) and the Connector / Token
  *    settings (`dsh-agent-connector`) in an accessible tab switcher without requiring users to
  *    navigate into separate sub-bundles.
- * 2. Loads `./client.amenities.js` (a generated copy of dsh-agent-connector's, scripts/client-stamps.mjs)
- *    with the settings kit (`./client.settings-kit.js`, another generated copy) so `dsh-connector-adapter`
- *    in the Components section keeps its clickable Configure page (`plugins.row.config`).
  */
 window.__ModuleLoader__.load({
   id: 'dsh-fishball-bundle',
@@ -21,9 +18,6 @@ window.__ModuleLoader__.load({
       locale: 'dsh-fishball-bundle',
       pageView: 'page',
       summaryView: 'summary',
-      amenitiesChunk: './client.amenities.js',
-      // The settings kit (a generated copy, scripts/client-stamps.mjs): the members' cards are drawn with it.
-      kitChunk: './client.settings-kit.js',
       tabs: Object.freeze([
         Object.freeze({ id: 'instance', slotKey: 'dsh-instance' }),
         Object.freeze({ id: 'connector', slotKey: 'dsh-agent-connector' }),
@@ -31,8 +25,6 @@ window.__ModuleLoader__.load({
       effect: Object.freeze({
         locale: 'dsh-fishball-bundle: locale',
         page: 'dsh-fishball-bundle: settings page',
-        amenities: 'dsh-fishball-bundle: amenities part',
-        unavailable: 'dsh-fishball-bundle: part unavailable',
       }),
     })
 
@@ -80,7 +72,7 @@ window.__ModuleLoader__.load({
     })
 
     const en = {
-      summary: 'All-in-one Fishball embedded edition (instance, connector, adapter).',
+      summary: 'All-in-one Fishball embedded edition (instance and connector).',
       'tab.instance': 'Fishball',
       'tab.connector': 'Connector',
       tabsLabel: 'Fishball configuration sections',
@@ -88,7 +80,7 @@ window.__ModuleLoader__.load({
       'unavailable.connector': 'The Connector component (dsh-connector) is not currently running.',
     }
     const zh = {
-      summary: 'Fishball 一体化嵌入版（包含 Fishball 实例、Connector 与 Adapter）。',
+      summary: 'Fishball 一体化嵌入版（包含 Fishball 实例与 Connector）。',
       'tab.instance': 'Fishball 实例',
       'tab.connector': '连接器与 Token',
       tabsLabel: 'Fishball 配置分区',
@@ -151,14 +143,6 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
-      ctx.effect(() => {
-        let live = true
-        Promise.all([require.async(BUNDLE.kitChunk), require.async(BUNDLE.amenitiesChunk)])
-          .then(([kit, module]) => { if (live) ctx.plugin(module.amenitiesPart(BUNDLE.id, kit)) })
-          .catch((error) => { ctx.logger?.warn?.(BUNDLE.effect.unavailable, BUNDLE.amenitiesChunk, error) })
-        return () => { live = false }
-      }, BUNDLE.effect.amenities)
-
       const t = ctx.locale.bind(BUNDLE.locale)
       ctx.effect(() => ctx.locale.register(BUNDLE.locale, { en, zh }), BUNDLE.effect.locale)
       ctx.effect(() => ctx.slots.inject(BUNDLE.slot, () => ctx.slots.register({
@@ -171,4 +155,3 @@ window.__ModuleLoader__.load({
     return { name: BUNDLE.id, inject: ['slots', 'locale'], apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): aee289626afb1f7d */

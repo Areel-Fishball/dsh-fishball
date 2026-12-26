@@ -31,8 +31,8 @@ export const RELEASE = Object.freeze({
    * fishball-core depend on their amenities (docs/design/packaging-bundle), so those come first.
    */
   order: Object.freeze([
-    'dsh-connector-shared', 'fishball-shared',
-    'dsh-connector-adapter', 'dsh-agent-connector',
+    'fishball-shared',
+    'dsh-agent-connector',
     'fishball-heartbeat', 'fishball-taskboard', 'fishball-core',
     'dsh-instance', 'dsh-fishball-bundle',
   ]),
