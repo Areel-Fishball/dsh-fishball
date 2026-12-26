@@ -10,8 +10,6 @@ export const TOOL = Object.freeze({
   identity: 'embed-ui.identity.set',
   identityArgument: 'icon',
   notify: 'embed-ui.notify',
-  accessUrl: MCP.tools.setAccessUrl,
-  accessArgument: 'url',
 })
 
 /** The status snapshot's member and the world ops this area adds (ext.mjs). */
@@ -69,7 +67,6 @@ export const FIRST_WORD_MS = 5000
 /** Test data and harness waits only. */
 export const FIXTURE = Object.freeze({
   name: Object.freeze({ office: 'Office-DSH', lab: 'Lab-DSH' }),
-  quickAccessUrl: 'https://fb.example/?token=fbtest-icon-owner',
   bridgePlugin: 'fbtest-project-icon-bridge',
   refusal: 'stale',
   invalid: 'invalid-arguments',

@@ -39,10 +39,10 @@ const noop = () => () => {}
 /** A value at a settings path, as a nested object (none for undefined). */
 const at = (path, value) => (value === undefined ? {} : path.reduceRight((inner, key) => ({ [key]: inner }), value))
 /** Core's row as describe lists it: only the settings the case set (`staleUrl`: a stored exposure.url the row must not report). */
-const coreRow = ({ url, staleUrl } = {}) => ({ ns: CORE.ns, value: { ...at(CORE.urlPath, url), ...at(CORE.stalePath, staleUrl) } })
+const coreRow = ({ url, name, staleUrl } = {}) => ({ ns: CORE.ns, value: { ...at(CORE.urlPath, url), ...at(CORE.namePath, name), ...at(CORE.stalePath, staleUrl) } })
 
 /**
- * The child-side row on `sdk`. `core`: core's settings `{url?, staleUrl?}` (quickAccessUrl, exposure.url); `requestedPort` and
+ * The child-side row on `sdk`. `core`: core's settings `{url?, name?, staleUrl?}` (quickAccessUrl, identity.name, exposure.url); `requestedPort` and
  * `trustedHost`: the launch's (row config); `origin`: the child's own web origin.
  */
 export async function childWorld(t, sdk, { core = {}, requestedPort = null, trustedHost = null, origin = FIXTURE.childOrigin } = {}) {
@@ -51,6 +51,7 @@ export async function childWorld(t, sdk, { core = {}, requestedPort = null, trus
   const listeners = new Map()
   const exposureListeners = new Set()
   const effects = []
+  const services = new Map()
   const settings = { core }
   const ctx = {
     logger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
@@ -66,11 +67,16 @@ export async function childWorld(t, sdk, { core = {}, requestedPort = null, trus
     fiber: { await: () => Promise.resolve() },
     credentials: fakeChildCredentials(),
     get: () => undefined,
+    provide(name, value) { services.set(name, value); return () => services.delete(name) },
   }
   row.apply(ctx, { [CHILD_ROW.targetUrl]: '', [CHILD_ROW.entryKey]: '', [CHILD_ROW.requestedPort]: requestedPort, [CHILD_ROW.trustedHost]: trustedHost })
-  scopeOf(t).defer(async () => { for (const dispose of effects.splice(0).reverse()) await dispose() })
+  scopeOf(t).defer(() => world.stop())
   const world = {
     routes: registry.routes,
+    /** A service the row provides to the child's other rows. */
+    serviceOf: (name) => services.get(name),
+    /** Stops the row. */
+    async stop() { for (const dispose of effects.splice(0).reverse()) await dispose() },
     /** One request to the row's routes, as core's page sends it (same-origin, at the child's origin). */
     call: (method, routePath) => callRoute(registry.routes, method, routePath, { origin, ...(method === CHILD_ROUTE.post ? { body: {} } : {}) }),
     /** The owner changes core's settings; DSH then emits `event` (none: no event yet). */

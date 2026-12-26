@@ -1,5 +1,5 @@
 /**
- * One volatile offer core makes to a target's connector (`set_access_url`, embed-UI's `identity.set`):
+ * One volatile offer core makes to a DSH (embed-UI's `identity.set`):
  * the arguments core reads now, sent when the link connects, when it lists its tools and when a value
  * changes, at most once per accepted arguments and connection (refused or unanswered ones are sent again on
  * the next occasion).

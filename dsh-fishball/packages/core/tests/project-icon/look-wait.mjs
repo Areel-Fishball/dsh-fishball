@@ -27,7 +27,7 @@ const DRAWING = stored('drawing', 'leaf')
 let opened
 /** The shared world: `office` shows the look, `old` is from before it; both connected once. */
 async function open() {
-  const w = await iconWorld({ quickAccessUrl: FIXTURE.quickAccessUrl })
+  const w = await iconWorld()
   const office = await lookTarget()
   const old = await target(FIXTURE.name.lab)
   for (const t of [office, old]) await w.connect(t)
@@ -44,14 +44,11 @@ async function started(settings) {
   await w.saveOnly(settings)
   await w.coreOff()
   const both = [office, old]
-  const before = both.map((t) => ({ lists: t.lists(), access: t.accessArgs().length }))
   const from = { office: office.identityArgs().length, old: old.identityArgs().length }
   await w.coreOn()
   const deadline = await w.providedAt() + FIRST_WORD_MS
-  const connected = () => both.every((t, at) => t.lists() > before[at].lists && t.accessArgs().length > before[at].access)
   assert.ok(await until(connected, HARNESS.connectMs, HARNESS.pollMs), 'a target was not listed and told the quick access URL again')
   inWait(deadline)
-  assert.deepEqual(office.accessArgs().at(-1), { [TOOL.accessArgument]: FIXTURE.quickAccessUrl }, 'set_access_url argument')
   return { w, office, old, from, deadline }
 }
 /** The case can only judge the wait while it lasts: a machine too slow for that fails here, not as a wrong call. */

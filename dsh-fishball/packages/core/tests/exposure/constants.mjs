@@ -1,7 +1,7 @@
 /**
  * Vocabulary of the exposure area (README.md here), restated from the single-sidebar-url PLAN.md, never read from
- * src/: Fishball has one address setting, the Quick access URL (core's quickAccessUrl), offered with
- * set_access_url to every target; the Exposed URL (exposure.url), GET api/fishball/exposure and set_page_url are
+ * src/: Fishball has one address setting, the Quick access URL (core's quickAccessUrl), which stays in
+ * Fishball; the Exposed URL (exposure.url), GET api/fishball/exposure and set_page_url are
  * gone. The Test route POST api/fishball/exposure/test stays, its results and the headers it judges.
  */
 import { MCP } from '../../contracts/constants.js'
@@ -14,7 +14,7 @@ export const SETTING = Object.freeze({
   staleExposedUrl: Object.freeze(['exposure', 'url']),
 })
 
-/** set_access_url carries the Quick access URL; set_page_url is the removed tool core must never call. */
+/** What older connectors list for a page URL; core must call neither. */
 export const TOOL = Object.freeze({ accessUrl: MCP.tools.setAccessUrl, removedPageUrl: 'set_page_url' })
 
 /** The removed read route and the kept Test route (owner-only). */

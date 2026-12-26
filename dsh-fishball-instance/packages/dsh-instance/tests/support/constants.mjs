@@ -28,21 +28,24 @@ export const PROTECTED = Object.freeze([...EARLIER_PROTECTED, ...MEMBERS])
 export const HOSTED_IMPORT = Object.freeze({
   credentialRef: 'DSH_AGENT_TOKEN',
   savedRecord: 'fishball-core/hosted-agent',
-  ops: Object.freeze({ probe: 'probe', import: 'import' }),
+  /** The child's one record of the entry, value and agent id in force (`{url, entryKey, value, agentId?}`). */
+  bindingRecord: 'dsh-instance/hosted-parent',
+  /** Where versions before 1.5.0 kept a copy of the value in the main DSH: this, then the entry key's SHA-256. */
+  hostCopyPrefix: 'dsh-instance/hosted-',
+  ops: Object.freeze({ recover: 'recover-hosted', bind: 'bind-hosted' }),
 })
 
 /** <DSH_HOME>/fishball/hosted.json (README "The hosted token"). */
 export const HOSTED_RECORD = Object.freeze({ dir: 'fishball', file: 'hosted.json' })
 
-/** K3 dshConnectorTokens (tokens.d.ts): its apiVersion, entry states and the retire answers the fakes give. */
+/** K3 dshConnectorTokens (tokens.d.ts): its apiVersion, entry states and `OpenRefusalCode`; how the fake's next open fails. */
 export const TOKENS = Object.freeze({
   service: 'dshConnectorTokens',
-  apiVersion: 1,
+  apiVersion: 2,
+  olderApiVersion: 1,
   entry: Object.freeze({ enabled: 'enabled', disabled: 'disabled', deleted: 'deleted' }),
-  operationFailed: 'operation-failed',
-  ok: Object.freeze({ ok: true }),
-  /** A scripted retire answer that makes the call reject (treated like operation-failed). */
-  reject: 'reject',
+  open: Object.freeze({ disabled: 'entry-disabled', deleted: 'entry-deleted', notOwned: 'not-owned', failed: 'operation-failed' }),
+  fail: Object.freeze({ reject: 'reject', throws: 'throws', refuse: 'refuse' }),
 })
 
 /** The kind of every credential record the fakes store (dsh-credentials). */
@@ -56,10 +59,10 @@ export const EXTRA_CREDENTIALS = Object.freeze([
 
 /** What the fakes plant or throw: recognisable test texts, never real secrets. */
 export const FAKE = Object.freeze({
-  /** The reserved credential a child store starts with (`fakeChildCredentials({ref: true})`). */
-  preexisting: 'dsht_FBTEST-HOST-PLANTED-preexisting',
-  createFailed: 'dshi-test createHosted failed',
-  retireRejected: 'dshi-test retire rejected',
+  openFailed: 'dshi-test open failed',
+  /** An older version's copy of a value in the main DSH, before its entry key. */
+  hostCopy: 'dsht_FBTEST-HOST-COPY-',
+  readOnlyCode: 'DSHI_TEST_READ_ONLY',
   readOnly: 'dshi-test credential store is read-only',
   wireClosed: 'dshi-test wire closed',
   /** A launch's id, before the launch's number (fakeLifecycle). */
@@ -89,6 +92,8 @@ export const ROW = Object.freeze({
   installAnchor: '',
   logLevels: Object.freeze(['debug', 'info', 'warn', 'error']),
   service: 'nativeFishballRuntime',
+  /** The launch's child-side row field with the parent's URL. */
+  targetField: 'targetUrl',
   interrupted: 'START_INTERRUPTED',
   state: Object.freeze({ ready: 'ready', stopped: 'stopped' }),
 })

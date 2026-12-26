@@ -133,7 +133,7 @@ eachSdk((sdk) => {
     assert.ok(filesOf(tarball()).includes('client.status.js'))
   }, { skip })
   // PLAT-EP-07 row 5 (P-1 mechanism B), on this release: the instance lists no library dependency
-  // any more (it imports no dsh-connector-shared: 98f0b93 / src/native-runtime/placement.js
+  // any more (src/native-runtime/placement.js
   // librarySources is empty), so it bundles none; the hosted set members bundle their own libraries.
   caseTest(sdk, 'PLAT-EP-07', 5, "every importer's tarball carries real copies of its bundled libraries (P-1 mechanism B), including the amenity packages inside fishball-core", (t) => {
     const m = manifest()

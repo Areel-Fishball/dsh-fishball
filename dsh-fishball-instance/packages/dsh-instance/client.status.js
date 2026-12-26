@@ -2,10 +2,8 @@
  * The instance's status line (task I1, inst-OQ-01; I-HOST): the state tag, the safe code, its
  * reason, the failed start's detail and Retry while the instance is `failed`, and the notice
  * Retry leaves when the hosted entry was deleted (R-HOST-10; R6 = B), polled from the instance's
- * status route, and the read-only Fishball port row (settings redesign, Decision 1). A chunk of the instance's own settings page (client.js): DSH's client modules serve
- * a package's `client.<name>.js` siblings of its `client.js` (CLIENT_CHUNK, both SDKs). It moved
- * here from `src/child-settings/` with I-HOST, when the page moved from dsh-connector-ui to the
- * instance (requirements 1.33 Q-D1 = B, R-ARCH-05), so no symlink is needed any more.
+ * status route, and the read-only Fishball port row (settings redesign, Decision 1).
+ * A chunk of the instance's own settings page (client.js): DSH's client modules serve a package's `client.<name>.js` siblings of its `client.js` (CLIENT_CHUNK, both SDKs).
  */
 window.__ModuleLoader__.load({
   id: 'dsh-instance',

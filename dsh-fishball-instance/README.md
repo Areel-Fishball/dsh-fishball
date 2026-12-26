@@ -24,7 +24,7 @@ with isolated DSH homes.
 | Folder | What it tests |
 | --- | --- |
 | [integration/hosted-child](<integration/hosted-child/README.md>) | A real host DSH with the real connector and a real hosted child: placement and the bundle switches across restarts, the start lifecycle, the hosted token and pairing, Fishball's plugins managed from the main DSH, Restart. |
-| [integration/connector](<integration/connector/README.md>) | The instance against the real `dsh-agent-connector`: the K3 `dshInstanceChild` contract it publishes, and reinstall succession end to end. |
+| [integration/connector](<integration/connector/README.md>) | The instance against the real `dsh-agent-connector`: a reinstalled, a switched-off and an upgraded hosted entry end to end. |
 | [integration/fishball-core](<integration/fishball-core/README.md>) | The child profile composed with the real `fishball-core` patch (guards, presets, sandbox), and the placed copy of core equal to npm pack's file list. |
 | [integration/release](<integration/release/README.md>) | `scripts/pack.mjs` and its `--check`, and a packed instance placing fishball-core from its bundled tarball offline. |
 
@@ -82,7 +82,7 @@ list. It refuses, deleting nothing, with:
 
 Then remove the package on DSH's Plugins page or with `dsh plugin remove dsh-instance`.
 
-For the opt-in `remoteEmbedUrl` override and companion sidebar patch, see
+For the opt-in `remoteEmbedUrl` override, see
 [Remote embedding](<packages/dsh-instance/README.md#remote-embedding-opt-in>).
 
 ## Local development and packing

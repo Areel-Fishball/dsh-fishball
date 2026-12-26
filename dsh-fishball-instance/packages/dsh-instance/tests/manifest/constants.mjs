@@ -10,7 +10,7 @@ export const MANIFEST = 'package.json'
 /** The Fishball-side packages no instance file may import or depend on (R-ARCH-10). */
 export const FISHBALL_SIDE = Object.freeze(['fishball-core', 'fishball-ui', 'fishball-shared'])
 /** The connector's packages: no peer, no import (I-READY, design §1.0b; G5). */
-export const CONNECTOR_SIDE = Object.freeze(['dsh-agent-connector', 'dsh-connector', 'dsh-connector-ui', 'dsh-connector-shared'])
+export const CONNECTOR_SIDE = Object.freeze(['dsh-agent-connector', 'dsh-connector'])
 /** Every dependency field a manifest can name a package in. */
 export const DEPENDENCY_FIELDS = Object.freeze(['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies', 'bundleDependencies', 'bundledDependencies'])
 
@@ -56,6 +56,8 @@ export const PACK_OUTPUT = 'bundled/'
 /** `npm pack --dry-run` lists what a packed instance would hold, without writing a tarball. */
 export const NPM_PACK = Object.freeze({ command: 'npm', args: Object.freeze(['pack', '--dry-run', '--json', '--ignore-scripts']), modules: 'node_modules/' })
 
+/** The component that draws Fishball in the main DSH's sidebar, and the row the patch inserts for it. */
+export const UI = Object.freeze({ name: 'dsh-instance-ui', dir: 'ui', manifest: path.join('ui', 'package.json') })
 /** The row the instance's own patch inserts (design §0.2, D22): its package name. */
 export const INSTANCE = Object.freeze({ name: 'dsh-instance', patch: 'cordis.patch.yml', locales: Object.freeze(['en', 'zh']), engine: '>=0.3.0-rc.2 <0.3.1-0' })
 

@@ -1,12 +1,11 @@
 /**
- * Secret masking for diagnostics (dsh-connector-shared, R-ARCH-08). Its users mask the same shapes:
- * dsh-instance's child stderr log (src/native-runtime/stderr-log.js), its provider-sync host adapter
- * (src/lib/provider-sync-host.js, main host and child-side row), and the connector's
- * contributed-tool refusals (dsh-connector src/contrib/calls.js).
+ * Secret masking for diagnostics (R-ARCH-08). Its users mask the same shapes:
+ * dsh-instance's child stderr log (src/native-runtime/stderr-log.js) and its provider-sync host adapter
+ * (src/lib/provider-sync-host.js, main host and child-side row). The connector has its own copy for its tools.
  */
 
 /**
- * Secret shapes masked before a line reaches disk or a contributed-tool reply. The child never
+ * Secret shapes masked before a line reaches disk. The child never
  * prints its bearer or the control secret on purpose; these are defence in depth for a library or
  * crash that prints one (R-FIX-REDACT):
  * - a value assigned (`:` or `=`, or `=>` after a quoted name) to a credential name, whether the name is bare, quoted or an

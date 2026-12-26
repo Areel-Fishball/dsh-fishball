@@ -19,8 +19,7 @@ export const RUNTIME = Object.freeze({
   // the relative-import closure of its module. The plugin set is placed bundles (PLACEMENT), never
   // snapshot code. `src/lib/provider-sync-host.js` is an entry of its own because the child-side
   // row imports it lazily (src/child/provider-sync-target.js), and the closure reads static imports
-  // only (PLACEMENT.specifiers); it moved here from dsh-connector-shared (R-ARCH-08 strict: the
-  // instance is its only user), where it was placed as a library.
+  // only (PLACEMENT.specifiers).
   snapshot: Object.freeze({ lifecycle: 'native-child.js', childRow: 'child-row.js', entries: Object.freeze(['src/native-runtime/parent-watch.js', 'src/lib/provider-sync-host.js']) }),
   host: '127.0.0.1',
   // The child web's automatic port (`--port 0`, the OS picks a free one): the launch's port when
@@ -222,15 +221,9 @@ export const PLACEMENT = Object.freeze({
     Object.freeze({ name: 'fishball-amenities', directory: 'fishball-amenities', monorepoDirectory: `${AMENITIES_COMPONENT}/fishball-amenities` }),
   ]),
   /**
-   * The library placed beside the bundles, never listed as a bundle (R-ARCH-08, one per side,
-   * requirements 1.40): dsh-connector-shared, the instance's bundled dependency that its placed
-   * lifecycle code and child-side row import, resolved through the instance's own dependency graph.
-   * A placed bundle's own libraries (its `bundleDependencies`, as core's fishball-shared) are
-   * resolved from the bundle's folder instead (placement.js bundledLibraries). The connector's V2
-   * `./contract` export is no longer placed (I-READY: V2 was never deployed, and no instance code
-   * imports it, R-ARCH-10).
+   * A placed bundle's own libraries (its `bundleDependencies`, as core's fishball-shared), resolved from the bundle's
+   * folder and never listed as bundles (placement.js bundledLibraries).
    */
-  shared: 'dsh-connector-shared',
   bundledField: 'bundleDependencies',
   // Node's code for a package that a resolver cannot find (createRequire().resolve).
   unresolved: 'MODULE_NOT_FOUND',
@@ -358,6 +351,9 @@ export const REFUSAL = Object.freeze({
   invalid: 'invalid-request',
   // Restart (the settings page's Restart button) while the instance is switched off: nothing runs to restart.
   disabled: 'instance-disabled',
+  // Fishball's sidebar calls (src/child/ui-tools.js): no row here draws it, or no wire to the main DSH now.
+  unsupported: 'unsupported-operation',
+  disconnected: 'disconnected',
 })
 
 /**
@@ -390,29 +386,17 @@ export const CHILD_OWN_BUNDLES = Object.freeze([
   INSTANCE_PACKAGE,
 ])
 
-/** HOSTED.retire's own word for a record with no successor (named once, used twice there). */
-const NO_SUCCESSOR = 'no-successor'
-
 /**
- * The hosted token's set-up (I-HOST; design §5.4; requirements 1.28 R1, 1.39, 1.41 Q-G6; K3a
- * `HOSTED_IMPORT` names, of which this is the instance's own copy: the two sides share no code,
- * and `test/v3/contract/k3a-core-seams` checks both copies are equal).
- * - `credentialRef`: the child credential reference the import writes (`DSH_AGENT_TOKEN`, the
- *   user's `dsh-agent-token` in DSH's reference grammar);
- * - `savedRecord`: the record core saves an accepted hosted token into; with the reference it
- *   answers "the child holds a credential", by DSH's own `credentials` service alone;
- * - `childRow`: the child-side row's id, which is also the settings namespace of `targetUrl`;
- * - `channel`: the lifecycle wire's payload channel for the probe and the one import;
- * - `op`: its two requests; `code`: the client's rejection and the record's refusal;
- * - `credentialLockWaitMs`: the import's extra bound: the child's `credentials.set` writes under
- *   DSH's credential document lock, so the import waits that long plus the lifecycle request
- *   bound (host.js); the probe keeps the lifecycle request bound;
- * - `record`: the host's non-secret list of the hosted entry keys it created, newest last, with
- *   the instance's stable id and the old entry of an unfinished succession (host/hosted-record.js);
- * - `retire`: the reinstall succession's K3 answers and log lines (I-SUCCEED);
- * - `notice`: the instance's status-page notices — `entryDeleted` after Retry found the hosted entry
- *   deleted (R6 = B), and `recordUnreadable` when `hosted.json` could not be opened or created;
- * - `reconnect`: its refusals (K3 `ReconnectRefusalCode`).
+ * The hosted token's names and words (src/host/hosted.js, credential.js). Core holds its own copy of the credential
+ * names (contracts/constants.js `HOSTED_IMPORT`): the two sides share no code.
+ * - `bindingRecord`: the child's one record of the entry, value and agent id in force, which core reads;
+ * - `credentialRef`, `savedRecord`: where the child may hold a value from an earlier version or a paste;
+ * - `childRow`: the child-side row's id, also the settings namespace of `targetUrl`;
+ * - `credentialLockWaitMs`: the binding's extra bound: the child writes under DSH's credential document lock;
+ * - `record`: the host's non-secret record (host/hosted-record.js);
+ * - `hostTokenRecordPrefix`: where versions before 1.5.0 kept a copy of the value in the main DSH; only deleted now;
+ * - `notice`: `entryDeleted` when the entry was deleted, `recordUnreadable` when `hosted.json` could not be opened;
+ * - `reconnect`: its outcomes and refusals.
  */
 export const HOSTED = Object.freeze({
   credentialRef: 'DSH_AGENT_TOKEN',
@@ -430,7 +414,7 @@ export const HOSTED = Object.freeze({
     settleMs: 5000, pollMs: 100,
   }),
   channel: 'mcp-credential',
-  op: Object.freeze({ probe: 'probe', import: 'import', bind: 'bind-hosted', recover: 'recover-hosted' }),
+  op: Object.freeze({ bind: 'bind-hosted', recover: 'recover-hosted' }),
   code: Object.freeze({
     unavailable: 'CREDENTIAL_CHANNEL_UNAVAILABLE',
     record: 'INVALID_HOSTED_RECORD',
@@ -442,31 +426,19 @@ export const HOSTED = Object.freeze({
     entryDeleted: 'hosted-entry-deleted',
     recordUnreadable: 'hosted-record-unreadable',
   }),
-  /** Logged (code only, never a value) when the record could not keep a key the child stored. */
+  /** Logged with a code only, never a value. */
   bindFailed: 'hosted binding not applied (%s)',
-  recordWriteFailed: 'hosted record not written (%s); the child holds the token',
+  recordWriteFailed: 'hosted record not written (%s); it is written again at the next start',
+  oldCopyFailed: 'an old copy of the hosted token was not deleted (%s)',
   /** The host's own connector endpoint the child links to (K1 `PATHS.mcp`, restated: the instance does not import the connector). */
   mcpPath: '/api/agent/mcp',
   tokensService: 'dshConnectorTokens',
-  apiVersion: 1,
+  apiVersion: 2,
+  /** The entry's name on the connector's Tokens tab. */
+  entryLabel: 'Fishball (hosted)',
+  /** The connector's refusal words (its host-services/tokens.d.ts `OpenRefusalCode`), restated: the instance does not import the connector. */
+  open: Object.freeze({ disabled: 'entry-disabled', deleted: 'entry-deleted', notOwned: 'not-owned', failed: 'operation-failed' }),
   entryState: Object.freeze({ enabled: 'enabled', disabled: 'disabled', deleted: 'deleted' }),
-  /**
-   * Reinstall succession (I-SUCCEED; hosted.js `attempt`): K3 `RetireRefusalCode` words, restated
-   * because the instance imports no connector module (as `entryState`), and one word of its own.
-   * - `unpaired` (`successor-unpaired`): waits for the connector's next pair change, and each start;
-   * - `final`: `unknown-entry` (an entry was deleted: never a reinstall, R-HOST-10) and `not-hosted`
-   *   (not this instance's, or already succeeded) end it; `operation-failed` is not final: K3
-   *   "the instance retries at its next start";
-   * - `noSuccessor`: the instance's own word, logged when the newest entry is the old one itself;
-   * - the logs carry a code only, never an entry key or a value.
-   */
-  retire: Object.freeze({
-    unpaired: 'successor-unpaired',
-    noSuccessor: NO_SUCCESSOR,
-    final: Object.freeze(['unknown-entry', 'not-hosted', NO_SUCCESSOR]),
-    droppedLog: 'hosted succession dropped (%s)',
-    pendingLog: 'hosted succession not finished (%s); it is retried at the next start',
-  }),
   /**
    * K3 `TargetStatus` answers (K1 `TARGET_STATE` / `TARGET_CODE` words, restated because the
    * instance imports no connector module; the K3 suite checks them): see hosted.js targetStatus.
@@ -500,10 +472,11 @@ export const INITIAL_SYNC = Object.freeze({
  *   not Fishball's): the row config field `childPortField` (host.js Config), read at each launch.
  * - The URL is core's: core owns the published setting name (`fishball-core` row,
  *   `quickAccessUrl`); this is the instance's own copy, as HOSTED is of core's HOSTED_IMPORT. The
- *   child-side row reads it through DSH's `settings` and reports `{exposedUrl}` to the host on the
+ *   child-side row reads it, and core's Name, through DSH's `settings` and reports `{exposedUrl, name}` to the host on the
  *   `child-exposure` channel, on which the child asks and the host answers (the reverse of the other
  *   channels); the host keeps it in `file` under the runtime root for the next launch
- *   (src/native-runtime/exposure.js).
+ *   (src/native-runtime/exposure.js). The same channel carries Fishball's sidebar tool calls (`op.ui`,
+ *   src/child/ui-tools.js), which the main DSH's Fishball sidebar entry answers (ui/).
  * - `port`: the fixed port's bounds (the owner, 2026-12-06: 1–65535), the one source for the schema and
  *   the launch read; a busy port fails the start with LIFECYCLE_CODE.portBusy (Decision 1, revised by
  *   the owner on 2026-12-08 after security finding I-01). A low port this user may not bind is not
@@ -519,9 +492,11 @@ export const EXPOSURE = Object.freeze({
   // Core's own row settings hold Fishball's Quick access URL.
   settingsNamespace: 'fishball-core',
   urlPath: Object.freeze(['quickAccessUrl']),
+  // Fishball's own Name setting, which its sidebar entry in the main DSH shows.
+  namePath: Object.freeze(['identity', 'name']),
   childPortField: 'childPort',
   channel: 'child-exposure',
-  op: Object.freeze({ report: 'report', restart: 'restart' }),
+  op: Object.freeze({ report: 'report', restart: 'restart', ui: 'ui' }),
   code: Object.freeze({ unavailable: 'EXPOSURE_CHANNEL_UNAVAILABLE' }),
   file: 'exposure.json',
   format: 1,

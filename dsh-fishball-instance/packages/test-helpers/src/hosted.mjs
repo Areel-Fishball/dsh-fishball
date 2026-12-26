@@ -1,7 +1,6 @@
 /**
  * The standard hosted setup an integration test boots: a host DSH (host-dsh.mjs) whose profile links
- * this checkout's dsh-instance and the sibling dsh-connector checkout's connector and its library,
- * with the instance placing fishball-core from the sibling dsh-fishball checkout (FISHBALL_REPO).
+ * this checkout's dsh-instance and the sibling dsh-connector checkout's connector, with the instance placing fishball-core from the sibling dsh-fishball checkout (FISHBALL_REPO).
  * The siblings are only read: placement copies fishball-core into the child profile under the
  * throwaway home.
  */
@@ -13,7 +12,6 @@ import { fishballSourceEnv, siblingPackage } from './siblings.mjs'
 export const HOSTED = Object.freeze({
   instance: Object.freeze({ name: 'dsh-instance', dir: path.join(REPO, 'packages', 'dsh-instance') }),
   connector: Object.freeze({ name: 'dsh-agent-connector', folder: 'dsh-connector' }),
-  connectorShared: Object.freeze({ name: 'dsh-connector-shared', folder: 'dsh-connector-shared' }),
   status: '/api/dsh-instance/status',
   /** The child states a start settles in (README "Ready"). */
   settled: Object.freeze(['ready', 'failed', 'disabled', 'stopped']),
@@ -25,12 +23,7 @@ export const HOSTED = Object.freeze({
 /** The profile links of the standard setup; `connector: false` leaves the connector out. */
 export function hostedLinks({ connector = true } = {}) {
   const links = [{ name: HOSTED.instance.name, dir: HOSTED.instance.dir }]
-  if (connector) {
-    links.unshift(
-      { name: HOSTED.connector.name, dir: siblingPackage('connector', HOSTED.connector.folder) },
-      { name: HOSTED.connectorShared.name, dir: siblingPackage('connector', HOSTED.connectorShared.folder), bundle: false },
-    )
-  }
+  if (connector) links.unshift({ name: HOSTED.connector.name, dir: siblingPackage('connector', HOSTED.connector.folder) })
   return links
 }
 

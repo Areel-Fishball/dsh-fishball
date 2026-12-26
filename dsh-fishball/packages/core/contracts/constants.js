@@ -723,6 +723,12 @@ export const HOSTED_IMPORT = Object.freeze({
   savedRecord: Object.freeze({ key: CORE_RECORD_SCOPE + '/hosted-agent', kind: 'grant' }),
 })
 
+/**
+ * The main DSH's sidebar tools, which dsh-instance's child-side row provides in the hosted Fishball
+ * (src/targets/host-tools.js): `{apiVersion, tools: <tools/list entries>, call(name, args) → Promise<{ok, code?, data?}>}`.
+ */
+export const SEAM_HOST_TOOLS = Object.freeze({ service: 'dshInstanceUiTools', apiVersion: 1, unavailable: 'disconnected' })
+
 // ------------------------------------------------------------------------- Connect (link.d.ts)
 
 /**

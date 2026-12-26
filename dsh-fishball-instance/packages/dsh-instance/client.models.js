@@ -1,9 +1,8 @@
 /**
  * The instance's own plugin settings page (I-HOST; requirements 1.33 Q-D1 = B: "Reconnect is on the
  * instance plugin's own settings page"; R-ARCH-05: "its only browser code is its own plugin
- * settings page (status, Retry, Reconnect, model sync, Open in window)"; 1.41 Q-G3, Q-G7). It moved
- * here from dsh-connector-ui's `client.instance.js`: dsh-connector-ui draws no instance card any
- * more. A chunk of the instance's `client.js`, which loads it with the status line chunk.
+ * settings page (status, Retry, Reconnect, model sync, Open in window)"; 1.41 Q-G3, Q-G7).
+ * A chunk of the instance's `client.js`, which loads it with the status line chunk.
  *
  * The main DSH holds `enabled`, needed before the child exists, and the Fishball port (`childPort`,
  * the owner, 2026-12-06: a DSH-level setting; Fishball only shows it). The actual parent is fixed;
@@ -57,7 +56,7 @@ window.__ModuleLoader__.load({
     const ACTION = Object.freeze({
       reconnectPath: 'api/dsh-instance/reconnect',
       openPath: 'api/dsh-instance/open',
-      portalService: 'dshConnectorUiPortal',
+      portalService: 'dshInstanceUiPortal',
       request: Object.freeze({ method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: Object.freeze({ 'content-type': 'application/json' }) }),
       unreadable: 'request-failed',
       langs: Object.freeze(['zh', 'en']),
@@ -159,7 +158,7 @@ window.__ModuleLoader__.load({
       'reconnectRefused.hosted-entry-disabled': 'The hosted entry is disabled. Enable it in the connector and try again.',
       'reconnectRefused.hosted-binding-unavailable': 'The existing hosted binding could not be verified. No replacement was created.',
       'reconnectRefused.not-ready': 'Fishball is not running.',
-      'reconnectRefused.connector-missing': 'There is no connector in this DSH.',
+      'reconnectRefused.connector-missing': 'This DSH has no connector, or one older than 1.5.0. Update it on the Plugins page, then restart DSH.',
       'reconnectRefused.operation-failed': 'The connector could not create a token.',
       'reconnectRefused.credentials-unwritable': 'Fishball could not store the token. Delete the new hosted entry in the connector\'s settings.',
       open: 'Open Fishball',
@@ -231,7 +230,7 @@ window.__ModuleLoader__.load({
       'reconnectRefused.hosted-entry-disabled': '托管条目已停用。请在连接器中启用后重试。',
       'reconnectRefused.hosted-binding-unavailable': '无法验证现有的托管绑定，未创建替代条目。',
       'reconnectRefused.not-ready': 'Fishball 未在运行。',
-      'reconnectRefused.connector-missing': '本 DSH 中没有连接器。',
+      'reconnectRefused.connector-missing': '本 DSH 中没有连接器，或版本低于 1.5.0。请在插件页更新后重启 DSH。',
       'reconnectRefused.operation-failed': '连接器无法创建 token。',
       'reconnectRefused.credentials-unwritable': 'Fishball 无法保存该 token。请在连接器设置中删除新的托管条目。',
       open: '打开 Fishball',

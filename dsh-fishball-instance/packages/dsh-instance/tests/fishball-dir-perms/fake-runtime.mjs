@@ -49,7 +49,7 @@ class FakeRuntime extends RuntimeSurface {
   #publish() {
     this.#drop()
     const wire = memoryWire()
-    this.#receiver = this.#ctl.createCredentialReceiver({ credentials: this.#ctl.credentials })
+    this.#receiver = this.#ctl.createCredentialReceiver({ credentials: this.#ctl.credentials, targetUrl: () => this.options.child?.().targetUrl })
     this.#receiver.attach(wire.child)
     this.#wire = wire
     for (const listener of [...this.#credentialListeners]) {

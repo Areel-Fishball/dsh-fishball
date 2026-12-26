@@ -3,7 +3,7 @@
  * src/native-runtime/constants.js). In the hosted child only:
  * - it reads core's published setting `quickAccessUrl` through DSH's `settings.describe()` (as core
  *   reads `dsh-instance-child.targetUrl`), follows the events core follows, and reports
- *   `{exposedUrl}` to the host on the `child-exposure` channel at each wire and change; the host
+ *   `{exposedUrl, name}` to the host on the `child-exposure` channel at each wire and change; the host
  *   keeps it for the next launch. The Fishball port is the instance's own setting (host.js
  *   `childPort`), so nothing about it is reported from here;
  * - it serves two authenticated routes on DSH's Connection fetch registry (owner-only, Host/Origin
@@ -11,10 +11,13 @@
  *   `GET api/dsh-instance-child/launch` → `{version, requestedPort, port, busy, trustedHost}`, and
  *   `POST api/dsh-instance-child/restart` → `{ok: true}` or `{ok: false, code}`: the host keeps the
  *   current URL, then restarts Fishball as the instance page's Restart does (host.js).
+ * - it provides core the tools that show Fishball in the main DSH's sidebar (ui-tools.js), carried to the host on the
+ *   same channel.
  * It imports no Fishball-side code.
  */
 import { EXPOSURE, REFUSAL, RUNTIME_LIMITS } from '../native-runtime/constants.js'
 import { childLaunch, createExposureClient, exposureOf } from '../native-runtime/exposure.js'
+import { UI_TOOLS } from './ui-tools.js'
 import { JSON_ROUTE, jsonResponse, registerGetRoute, registerPostRoute } from '../host/fetch-routes.js'
 
 /**
@@ -57,7 +60,17 @@ export function mountExposureTarget(ctx, config) {
     registerGetRoute(ctx, { path: EXPOSURE.route.launch, fetch: () => json(childLaunch(requestedPort, trustedHost, ctx.webServer.getOrigin())) }),
     registerPostRoute(ctx, { path: EXPOSURE.route.restart, fetch: async () => json(await restart()) }),
   ]
+  const offTools = ctx.provide(UI_TOOLS.service, Object.freeze({
+    apiVersion: UI_TOOLS.apiVersion,
+    tools: UI_TOOLS.tools,
+    /** One call; `disconnected` without a wire, and a call the wire lost is a failure, never thrown. */
+    async call(name, args = {}) {
+      if (client === undefined) return { ok: false, code: REFUSAL.disconnected }
+      try { return await client.ui(name, args) } catch { return { ok: false, code: REFUSAL.failed } }
+    },
+  }))
   return () => {
+    offTools()
     offTransport()
     for (const off of [...offEvents, ...offRoutes]) off()
     client?.close()

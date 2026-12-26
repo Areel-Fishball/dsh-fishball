@@ -103,28 +103,24 @@ The actual parent DSH is the hosted child's reserved first target (`id: parent`,
 Its URL comes only from `dsh-instance-child.targetUrl`; Fishball keeps it read-only and non-removable.
 The instance has no remote-target override. Add other targets inside Fishball instead.
 
-The instance keeps the hosted entry key in `<DSH_HOME>/fishball/hosted.json` and the secret in
-DSH’s credential store, not in the launch overlay, command line, or settings page. On every start
-it sends the current URL, entry key, and held secret over the authenticated child lifecycle wire.
-Fishball only uses that handoff for the reserved parent and for the URL it names. A port change
-starts a new routing epoch but reuses the same connector entry, agent ID, and managed sessions.
+The instance keeps its own id and the entry's key in `<DSH_HOME>/fishball/hosted.json`, and no token value:
+the child holds the value in its own DSH's credential store. On every start the instance asks the child, over
+the authenticated child lifecycle wire, which values it holds, asks the connector (`dshConnectorTokens.open`)
+for the entry's working value, and hands the child the current URL, the entry key, the value and the agent id.
+When the child's value still works nothing changes; when it was lost the same entry gets a new value. So a
+port change, a restart or a reinstall keeps the same connector entry, agent id, name and managed sessions.
 Manually added targets still lose their old credentials when retargeted to another port.
 
-**Reconnect** hands off the same credential again while the owned entry exists and the secret is
-available. A disabled entry must be re-enabled. If the entry was deleted, or neither the host nor
-child still has its credential, Reconnect can create a replacement after the connector has released
-the old pairing. It does not move the old pairing or managed sessions. The page distinguishes
-“re-bound,” “new token stored and paired,” and “token stored, pairing not confirmed.” Storing a
-token is not proof that Fishball paired or came online. Retry never creates a token; after you
-delete the hosted entry it leaves the notice `hosted-entry-deleted`.
+- **A switched-off entry stays off**, after a reinstall too. Switch it on in the connector, then press
+  **Reconnect** or restart Fishball.
+- **A deleted entry** is not made again by a start or by Retry; the page shows the notice
+  `hosted-entry-deleted`. **Reconnect** makes a new one, which does not get the old pairing or its sessions.
+  A child that holds nothing at all (a new installation) gets an entry without asking.
+- **Reconnect** does the same handover and waits a few seconds for Fishball to come online. The page
+  distinguishes "re-bound," "new token stored and paired," and "token stored, pairing not confirmed."
 
-**Reinstall.** When the child has lost its credential (its home was removed, or the instance was
-reinstalled) and `hosted.json` already lists an entry the instance made, the new entry becomes that
-entry's successor: once the new Fishball has paired, the instance asks the connector (`retire`) to
-move the old entry's managed sessions, name, live offers and pending events to it and to delete the
-old entry. Until that has happened it is retried at each start and whenever the connector's pairs
-change. A deleted or user-made entry is
-never succeeded.
+Needs `dsh-agent-connector` 1.5.0 or later in the main DSH; with an older one Fishball starts, but without its
+own DSH as a target.
 
 ## Settings page
 
@@ -208,7 +204,7 @@ Set `remoteEmbedUrl` on the host's `dsh-instance` row using an instance patch (p
 
 Preserve other values in the row if editing an existing override, then restart the main DSH. Without the field (or with an empty string), only the original local access is available.
 
-- For sidebar access, install a connector built with the [companion change](../../patches/dsh-connector-remote-embed.patch). Older connectors refuse non-loopback sidebar admission; the instance settings page's **Open Fishball** does not depend on that change.
+- The relay serves the instance settings page's **Open Fishball**. The sidebar entry does not use it: on a page that is not opened at a loopback name it needs Fishball's own **Quick access URL**.
 - Continue to configure the main DSH's `--trusted-host` and TLS as usual. If an outer reverse proxy terminates TLS, it must preserve `Host`, strip only the main DSH prefix (`/ui` in the example), and forward WebSocket upgrades at `/ui/fishball/api/remote.mux` to the **main** DSH. This relay never needs the child's port; publishing Fishball's own port is the separate path above (Fishball port and public URL). Use the native Node Web host with mount-aware frontend assets and the Connection owner APIs (0.2.2-rc.3 Web SDK contract).
 - HTTP requests and WebSocket handshakes require the existing main DSH browser-owner session. The relay exchanges a one-use ticket with the ready child, and keeps the resulting child credential server-side. Connector tokens are not used for webpage authentication.
 - **Trust boundary:** the proxied page and its frontend plugins share the main DSH's browser origin. A path prefix is not a JavaScript or browser-storage sandbox; enable this only for Fishball plugins you also trust with the main DSH web session. Child login endpoints, the experimental inspector and requests to register a child Service Worker are not relayed.
@@ -364,7 +360,7 @@ path to run one area: `node ../../scripts/test-package.mjs . tests/placement`.
 | Area | What it covers |
 | --- | --- |
 | `tests/host` | the hosted token (first start, restarts, Retry, Reconnect, disable and delete), the locator, the admission ticket and route, the credential wire, the status and Open routes, the hosted record, the host row itself |
-| `tests/succession` | reinstall succession: pending in `hosted.json`, retire retried at starts and on connector changes, Reconnect retargets |
+| `tests/hosted-entry` | the hosted entry across starts, reinstalls and upgrades, on the real record file and credential channel |
 | `tests/placement` | `shippedFiles` (the `!` exclusions), placement through `composedProfile` into a scratch home, the launch overlay |
 | `tests/manifest` | the package's manifest, shipped files and imports (no Fishball-side package) |
 | `tests/ready` | readiness of the child, the first model sync, the published surface |

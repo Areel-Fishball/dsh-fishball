@@ -15,11 +15,12 @@ const reject = (code) => Promise.reject(new NativeRuntimeError(code))
  * @param deps.generation - `() => string | undefined`, the attached child launch's id
  * @param deps.ticket - `({audience, view, lang}) => Promise<string>` for the current generation
  * @param deps.hosted - the hosted-token rules (hosted.js); `agentEntry()` is the entry the child holds
+ * @param deps.ui - Fishball's sidebar calls and reports (ui-port.js)
  * @param deps.providerSync - `{status, check, add}`
  * @param deps.admitRemote - optional `(request, {view, lang})` returning the opt-in relay URL or undefined
  * @returns {object} the K3 `DshInstanceChild`
  */
-export function createChildLocator({ lifecycle, origin, generation, ticket, hosted, providerSync, admitRemote }) {
+export function createChildLocator({ lifecycle, origin, generation, ticket, hosted, ui, providerSync, admitRemote }) {
   const ready = () => lifecycle.status().state === CHILD_STATE.ready
   /** The child's origin under a served hostname, or null. */
   function originUnder(hostname) {
@@ -65,10 +66,12 @@ export function createChildLocator({ lifecycle, origin, generation, ticket, host
       return hosted.reconnect()
     },
     targetStatus: () => hosted.targetStatus(),
-    // The connector token entry of the agent whose page this locator admits: the hosted child's.
-    // dsh-connector-ui offers it to the connector, which then gives that agent its sidebar entry
-    // while it is online (K3 child.d.ts `agentEntry`; the user, 2026-11-21: by capability).
+    // The connector token entry the embedded Fishball holds (its key, never its value), or null.
     agentEntry: () => hosted.agentEntry(),
+    // Answers Fishball's sidebar calls (src/child/ui-tools.js) until the returned disposer runs.
+    serveUi: (handler) => ui.serve(handler),
+    // `{exposedUrl, name}`: the page Fishball published for itself and its Name setting, as last reported.
+    exposure: () => ui.exposure(),
     providerSync,
   })
 }
