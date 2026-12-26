@@ -3,10 +3,10 @@
  *
  * This module is duplicated byte-for-byte in
  *   amenities/taskboard/tests/project-icon-contract/samples.mjs                   (consumed by the taskboard's parseProjectSvg tests)
- *   dsh-connector/packages/dsh-connector/tests/ui/project-icon-contract/samples.mjs (consumed by the connector's validIcon tests)
+ *   dsh-fishball-instance/packages/dsh-instance/ui/tests/host/project-icon-contract/samples.mjs (consumed by dsh-instance's validIcon tests)
  * and the root tests/project-icon-contract.test.mjs keeps the two copies equal. Neither package may import the other, so
  * each sample carries both the raw SVG the taskboard parses and the canonical drawing that parse must produce (the
- * connector cannot call the taskboard). Pure data and generator functions: no imports.
+ * instance cannot call the taskboard). Pure data and generator functions: no imports.
  *
  * Contract restated from the requirements (lead, 2026-12-20), never read from production code:
  * - raw SVG <= 16384 UTF-8 bytes, else too_large; every canonical attribute value <= 16384 characters, else too_large;

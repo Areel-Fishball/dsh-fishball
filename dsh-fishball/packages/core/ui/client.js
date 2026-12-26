@@ -17,9 +17,8 @@
  * - client.brand.js: Fishball's logo, wordmark and state in DSH's sidebar brand row (LOGO-BUTTON).
  *
  * A chunk that fails to load loses only its part, logged once; a chunk that arrives after this row
- * stopped is not started (the same rule as core's client.js and dsh-connector-ui's parts, whose
- * `start` this restates: a browser package could share it only through a client library chunk both
- * load, and none exists; dsh-connector-ui is on the other side besides, R-ARCH-10).
+ * stopped is not started (the same rule as core's client.js, whose `start` this restates: a browser
+ * package could share it only through a client library chunk both load, and none exists).
  */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',

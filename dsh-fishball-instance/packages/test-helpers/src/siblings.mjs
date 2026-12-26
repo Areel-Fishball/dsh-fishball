@@ -1,7 +1,7 @@
 /**
- * Integration package sources: prefer the components in this worktree rather than silently
- * testing the main checkout. Standalone component checkouts retain their sibling fallback and
- * DSH_CONNECTOR_REPO / FISHBALL_REPO overrides. These sources are read only.
+ * Integration package sources, read only: Fishball from this worktree rather than silently from the main checkout
+ * (FISHBALL_REPO overrides it), and the connector as this repository installs it from npm. DSH_CONNECTOR_REPO names a
+ * checkout of the connector's own repository to test against instead.
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -9,7 +9,7 @@ import path from 'node:path'
 import { REPO } from './constants.mjs'
 
 export const SIBLING = Object.freeze({
-  connector: Object.freeze({ env: 'DSH_CONNECTOR_REPO', folder: 'dsh-connector', anchor: 'dsh-connector' }),
+  connector: Object.freeze({ env: 'DSH_CONNECTOR_REPO', folder: 'dsh-agent-connector' }),
   fishball: Object.freeze({ env: 'FISHBALL_REPO', folder: 'dsh-fishball', anchor: 'core' }),
 })
 const ROOT = path.dirname(REPO)
@@ -36,8 +36,16 @@ export function checkoutsDir() {
   return path.dirname(path.dirname(fs.realpathSync(common)))
 }
 
-/** The selected checkout root, or undefined when the component is absent. */
+/** The connector's package folder: the installed one, or the one in DSH_CONNECTOR_REPO; undefined when absent. */
+function connectorDir() {
+  const { env, folder } = SIBLING.connector
+  const dir = process.env[env] ? path.resolve(process.env[env], PACKAGES, 'dsh-connector') : path.join(ROOT, 'node_modules', folder)
+  return hasManifest(dir) ? fs.realpathSync(dir) : undefined
+}
+
+/** The selected checkout root (the connector's package folder), or undefined when the component is absent. */
 export function siblingRepo(which) {
+  if (which === 'connector') return connectorDir()
   const spec = SIBLING[which]
   const override = process.env[spec.env]
   const fishball = which === 'fishball'
@@ -63,7 +71,7 @@ export function fishballSourceEnv() {
   return root && (process.env[env] || root !== ROOT) ? { [env]: root } : {}
 }
 
-/** A component package by its original folder (for moved amenities, their package name). */
+/** A Fishball package by its original folder (for moved amenities, their package name). */
 export function siblingPackage(which, folder) {
   const repo = siblingRepo(which)
   if (!repo) return undefined
@@ -74,4 +82,4 @@ export function siblingPackage(which, folder) {
 }
 
 /** A node:test skip reason when a sibling checkout is missing, else false. */
-export const missingSibling = (which) => (siblingRepo(which) ? false : `the ${SIBLING[which].folder} checkout is absent (set ${SIBLING[which].env})`)
+export const missingSibling = (which) => (siblingRepo(which) ? false : `${SIBLING[which].folder} is absent (set ${SIBLING[which].env})`)

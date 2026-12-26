@@ -44,6 +44,7 @@
     "test": "node ../../scripts/test.mjs fishball-test-helpers"
   },
   "devDependencies": {
+    "@deepseek-ai/schemastery": "*",
     "dsh-test-support": "1.4.0"
   },
   "engines": {

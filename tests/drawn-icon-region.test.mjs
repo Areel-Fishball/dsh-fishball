@@ -1,6 +1,6 @@
 /**
  * DRAWN-ICON-REGION: fishball-ui's sidebar brand (client.brand.js), fishball-page (fishball-page/client.js) and, since a
- * connected DSH shows main's look (2026-12-23), the connector's browser shell (client.shell.js) are classic browser modules
+ * connected DSH shows main's look (2026-12-23), dsh-instance's browser shell (client.shell.js) are classic browser modules
  * that can import no package module, and fishball-core (src/main-icon/appearance.js) may import nothing of fishball-ui
  * (HOST-EP-03), so `node scripts/client-stamps.mjs` copies the `drawn-icon` region of
  * dsh-fishball/packages/core/ui/src/drawn-icon.js into each, re-indented (task t_c2c8b057). This root row (the root
@@ -23,7 +23,7 @@ const REGION = Object.freeze({
   name: 'drawn-icon',
   source: join(UI, 'src', 'drawn-icon.js'),
   copies: Object.freeze([join(UI, 'client.brand.js'), join(UI, 'fishball-page', 'client.js'),
-    join(ROOT, 'dsh-connector', 'packages', 'dsh-connector', 'ui', 'src', 'client', 'client.shell.js'),
+    join(ROOT, 'dsh-fishball-instance', 'packages', 'dsh-instance', 'ui', 'src', 'client', 'client.shell.js'),
     join(CORE, 'src', 'main-icon', 'appearance.js')]),
   /**
    * Text that only the whitelist / palette holds: each copy must carry it once, inside the region. The palette marker

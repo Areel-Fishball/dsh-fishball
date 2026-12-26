@@ -5,16 +5,15 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { checkAmenity } from './amenity-boundaries.mjs';
 
-// The amenity umbrellas are deleted (owner decision 2026-12-05): the hosts (core, connector) depend
-// on and bundle their members instead, and the umbrella folders are no longer part of the policy.
+// The amenity umbrellas are deleted (owner decision 2026-12-05): the host (core) depends
+// on and bundles its members instead, and the umbrella folders are no longer part of the policy.
 const LAYOUT = {
   heartbeat: ['amenities/heartbeat', 'fishball-heartbeat'],
   taskboard: ['amenities/taskboard', 'fishball-taskboard'],
-  adapter: ['dsh-connector/packages/dsh-connector-adapter', 'dsh-connector-adapter'],
   core: ['dsh-fishball/packages/core', 'fishball-core'],
   fishballShared: ['dsh-fishball/packages/shared', 'fishball-shared'],
-  connector: ['dsh-connector/packages/dsh-connector', 'dsh-agent-connector'],
-  connectorShared: ['dsh-connector/packages/dsh-connector-shared', 'dsh-connector-shared'],
+  connector: ['node_modules/dsh-agent-connector', 'dsh-agent-connector'],
+  instance: ['dsh-fishball-instance/packages/dsh-instance', 'dsh-instance'],
 };
 const FIXTURE = {
   version: '1.0.0',
@@ -69,7 +68,6 @@ async function assertForbiddenEdge(root, directory, addEdge, removeEdge) {
 
 const ENVIRONMENTS = [
   [['heartbeat', 'taskboard'], 'core', 'fishballShared'],
-  [['adapter'], 'connector', 'connectorShared'],
 ];
 
 for (const [owners, environment, shared] of ENVIRONMENTS) {
@@ -103,9 +101,8 @@ const MANIFEST_CASES = [
   ['taskboard', 'dependencies', 'heartbeat'],
   ['heartbeat', 'dependencies', 'taskboard'],
   ['taskboard', 'devDependencies', 'heartbeat'],
-  // The connector side has one amenity since Watchdog was removed (PS1-ADVISOR): its edges cross the sides.
-  ['heartbeat', 'peerDependencies', 'adapter'],
-  ['adapter', 'optionalDependencies', 'heartbeat'],
+  ['heartbeat', 'peerDependencies', 'connector'],
+  ['taskboard', 'optionalDependencies', 'instance'],
   ['taskboard', 'bundledDependencies', 'heartbeat'],
   ['taskboard', 'bundleDependencies', 'heartbeat'],
   ['heartbeat', 'dependencies', 'taskboard', 'scoped'],
@@ -155,17 +152,15 @@ const SOURCE_CASES = [
   ['taskboard', 'sibling subpath re-export', (p) => `export * from '${p.heartbeat.name}/feature';\n`],
   ['heartbeat', 'scoped sibling import', (p) => staticImport(p.taskboard.name), { scoped: true }],
   ['heartbeat', 'scoped sibling subpath import', (p) => staticImport(`${p.taskboard.name}/feature`), { scoped: true }],
-  ['taskboard', 'dynamic import of adapter', (p) => `void import('${p.adapter.name}');\n`, { file: 'src/lazy.mjs' }],
-  ['adapter', 'require of heartbeat', (p) => `require('${p.heartbeat.name}');\n`, { file: 'src/load.cjs' }],
+  ['taskboard', 'dynamic import of the connector', (p) => `void import('${p.connector.name}');\n`, { file: 'src/lazy.mjs' }],
+  ['heartbeat', 'require of the instance', (p) => `require('${p.instance.name}');\n`, { file: 'src/load.cjs' }],
   ['taskboard', 'relative sibling entry import', () => staticImport('../../heartbeat/src/index.js')],
   ['taskboard', 'normalized relative import of a sibling’s private shared code',
     () => staticImport('./private/../../../heartbeat/src/private/shared.js')],
   ['taskboard', 'relative source import of its environment',
     () => staticImport('../../../dsh-fishball/packages/core/src/index.js')],
-  ['taskboard', 'relative adapter import across layout roots',
-    () => staticImport('../../../dsh-connector/packages/dsh-connector-adapter/src/index.js')],
-  ['adapter', 'relative heartbeat import across layout roots',
-    () => staticImport('../../../../amenities/heartbeat/src/index.js')],
+  ['taskboard', 'relative instance import across layout roots',
+    () => staticImport('../../../dsh-fishball-instance/packages/dsh-instance/src/index.js')],
 ];
 
 for (const [owner, scenario, source, { file = FIXTURE.entry, scoped = false } = {}] of SOURCE_CASES) {

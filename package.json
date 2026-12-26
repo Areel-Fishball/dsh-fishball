@@ -35,7 +35,7 @@
     "dsh": ">=0.3.0-rc.2 <0.3.1-0"
   },
   "dependencies": {
-    "dsh-agent-connector": "1.4.0",
+    "dsh-agent-connector": "^1.5.0",
     "dsh-instance": "1.4.0"
   },
   "peerDependencies": {
@@ -87,9 +87,6 @@
     "dsh-fishball/packages/core/ui",
     "dsh-fishball/packages/core/ui/fishball-page",
     "dsh-fishball/packages/core/ui/fishball-recommend-plugins",
-    "dsh-connector/packages/dsh-connector",
-    "dsh-connector/packages/dsh-connector-test-helpers",
-    "dsh-connector/integration/*",
     "dsh-fishball-instance/packages/*",
     "dsh-fishball-instance/integration/*"
   ],

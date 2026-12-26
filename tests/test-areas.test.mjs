@@ -19,7 +19,6 @@ const SUITE = '.test.mjs';
 const TIMEOUT_MS = 30_000;
 // What the runner imports from outside scripts/ when it really runs tests (--list needs none of it).
 const RUNTIME = [
-  ...['config', 'constants'].map((name) => `dsh-connector/packages/dsh-connector-test-helpers/src/${name}.mjs`),
   'dsh-fishball-instance/packages/test-helpers/src/constants.mjs',
 ];
 const GHOST = 'ghost';

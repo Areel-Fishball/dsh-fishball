@@ -44,7 +44,7 @@ const REGIONS = Object.freeze([
   Object.freeze({ name: 'main-appearance', source: 'dsh-fishball/packages/core/ui/src/main-appearance.js', own: 'magenta' }),
 ]);
 const CARRIERS = Object.freeze({
-  'the connector shell': 'dsh-connector/packages/dsh-connector/ui/src/client/client.shell.js',
+  'the instance shell': 'dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js',
   'fishball-core': 'dsh-fishball/packages/core/src/main-icon/appearance.js',
 });
 const RUNNER = Object.freeze({

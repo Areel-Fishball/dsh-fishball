@@ -1,7 +1,0 @@
-# The connector's row.
-# dsh-connector-watchdog and its preset-watchdog row were removed (the owner, PS1-ADVISOR, 2026-12-22):
-# a profile whose own patch still edits those rows gets only cordis's "patch: entry not found" warning.
-- insert:
-    - id: dsh-connector
-      name: 'dsh-agent-connector'
-      config: {}
