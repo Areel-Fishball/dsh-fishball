@@ -72,6 +72,7 @@ export function registerJoinCases() {
     ['a wrong token', { token: TYPED.wrong, failure: TARGET.refused }, 'refused'],
     ['nobody at the address', { accepts: undefined, failure: TARGET.unreachable }, 'unreachable'],
     ['a connector that is too old', { accepts: undefined, failure: TARGET.incompatible }, 'incompatible'],
+    ['a DSH that does not prove itself (an older connector)', { accepts: undefined, failure: TARGET.unproven }, 'unproven'],
     ['no answer at all', { link: () => ({ state: TARGET.state.connecting }) }, 'unreachable'],
   ]) {
     caseTest('GUIDE-JOIN-DT-04', part, part + ' → false, state ' + state + ', the added target is removed, what was typed stays', async (t) => {

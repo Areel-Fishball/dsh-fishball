@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
         join: {
           title: '接入现有的 DSH', lead: '在那台 DSH 上装连接器，拿到 token，再贴到这里。', one: '退出那台 DSH，在它的电脑上运行', two: '重新打开它，进入「插件 → Fishball 连接器」，点「新建 token」，然后复制',
           three: '把 token 和那台 DSH 的网页地址贴过来', url: '网页地址', token: 'token', copy: '复制', copied: '已复制', go: '连接', stop: '取消', back: '返回', waiting: '正在连接', empty: 'token 和地址都要填',
-          refused: 'token 不对，回到那台 DSH 新建一个再贴过来', unreachable: '连不上这个地址。确认那台 DSH 开着，连接器也装好了', incompatible: '那台 DSH 上的连接器版本太旧，更新后再连',
+          refused: 'token 不对，回到那台 DSH 新建一个再贴过来', unreachable: '连不上这个地址。确认那台 DSH 开着，连接器也装好了', incompatible: '那台 DSH 上的连接器版本太旧，更新后再连', unproven: '没法确认这是你的 DSH，令牌没有发出去。把那台 DSH 的连接器更新到 1.5.0 以上，再连一次',
           'target-duplicate': '这个地址已经接入了', 'target-invalid': '这不是能用的网页地址', 'target-insecure': '别的电脑上的 DSH 要用 https 开头的地址', failed: '没有保存，请再试一次',
         },
         plugins: {
@@ -63,7 +63,7 @@ window.__ModuleLoader__.load({
         join: {
           title: 'Connect an existing DSH', lead: 'Install the connector on that DSH, get a token, and paste it here.', one: 'Quit that DSH, then run this on its computer', two: 'Open it again, go to Plugins → Fishball connector, click New token, then copy it',
           three: 'Paste the token and the web address of that DSH', url: 'Web address', token: 'Token', copy: 'Copy', copied: 'Copied', go: 'Connect', stop: 'Cancel', back: 'Back', waiting: 'Connecting', empty: 'Fill in both the token and the address.',
-          refused: 'The token is not valid. Create a new one on that DSH and paste it.', unreachable: 'This address cannot be reached. Check that the DSH is running and has the connector.', incompatible: 'The connector on that DSH is too old. Update it, then connect again.',
+          refused: 'The token is not valid. Create a new one on that DSH and paste it.', unreachable: 'This address cannot be reached. Check that the DSH is running and has the connector.', incompatible: 'The connector on that DSH is too old. Update it, then connect again.', unproven: 'This may not be your DSH, so the token was not sent. Update the connector there to 1.5.0 or later, then connect again.',
           'target-duplicate': 'This address is already connected.', 'target-invalid': 'This is not a web address that can be used.', 'target-insecure': 'A DSH on another computer needs an address that starts with https.', failed: 'Not saved. Try again.',
         },
         plugins: {

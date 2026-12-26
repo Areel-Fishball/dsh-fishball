@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
       state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed' }), parent: 'parent',
       token: Object.freeze({ prefix: 'FISHBALL_TARGET_TOKEN_', separator: '__' }),
-      refused: 'token-refused', incompatible: 'TARGET_INCOMPATIBLE', endpoint: '/api/agent/mcp', scheme: 'http://',
+      refused: 'token-refused', incompatible: 'TARGET_INCOMPATIBLE', unproven: 'TARGET_UNPROVEN', endpoint: '/api/agent/mcp', scheme: 'http://',
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
     })
     /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
@@ -158,7 +158,7 @@ window.__ModuleLoader__.load({
               if (now === undefined || stopped()) break
               if (now.state === TARGETS.state.connected) { store.set({ state: '', token: '' }); return true }
               if (now.state === TARGETS.state.failed && Date.now() - began > JOIN.staleMs) {
-                reason = now.link?.state === TARGETS.refused ? 'refused' : now.link?.code === TARGETS.incompatible ? 'incompatible' : reason
+                reason = now.link?.state === TARGETS.refused ? 'refused' : now.link?.code === TARGETS.incompatible ? 'incompatible' : now.link?.code === TARGETS.unproven ? 'unproven' : reason
                 break
               }
               await later(JOIN.pollMs)

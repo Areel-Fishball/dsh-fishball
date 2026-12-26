@@ -44,7 +44,7 @@ export const TARGET = Object.freeze({
   tokenRef: (n) => `FISHBALL_TARGET_TOKEN_fbtest_target_${n}__fbtest_epoch_1`,
   endpoint: '/api/agent/mcp',
   refused: Object.freeze({ state: 'token-refused', code: 'TOKEN_REFUSED' }), unreachable: Object.freeze({ state: 'target-unreachable', code: 'TARGET_UNREACHABLE' }),
-  incompatible: Object.freeze({ state: 'target-unreachable', code: 'TARGET_INCOMPATIBLE' }),
+  incompatible: Object.freeze({ state: 'target-unreachable', code: 'TARGET_INCOMPATIBLE' }), unproven: Object.freeze({ state: 'target-unreachable', code: 'TARGET_UNPROVEN' }),
   refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
 })
 export const TYPED = Object.freeze({ url: 'http://127.0.0.1:5173', token: 'dsht_fbtest_right', wrong: 'dsht_fbtest_wrong' })
