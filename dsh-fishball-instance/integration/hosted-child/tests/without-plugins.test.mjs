@@ -4,7 +4,10 @@
  * switches off the child's web server, one of Fishball's own rows, so a start is ready only when both its row
  * is off and that change is put back.
  *
- * One host; the rows run in order, one walk through the states (WP-ST-01).
+ * A second bad one has a row without an id, which no launch overlay can leave out: the start without my
+ * plugins switches it off in the profile instead, so ordinary restarts then work (WP-ST-07).
+ *
+ * One host; the rows run in order, one walk through the states (WP-ST-01, then WP-ST-07 on what it leaves).
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -17,12 +20,14 @@ import { ROUTE, STATE, hostedWorld, perSdk, readText, show } from '../support/ho
 
 const GOOD = 'fbtest-good'
 const BAD = 'fbtest-bad'
+/** A bad plugin whose row has no id. */
+const NAMELESS = 'fbtest-nameless'
 const ANSWER = Object.freeze({ revision: PLUGIN.revision, version: PLUGIN.version, dependency: PLUGIN.dependency.word })
 
-function writeBadPlugin(folder) {
-  writePlugin(folder, BAD)
-  fs.writeFileSync(path.join(folder, PLUGIN.source), 'export const name = ' + JSON.stringify(rowOf(BAD)) + '\nexport function apply() { process.exit(7) }\n')
-  fs.writeFileSync(path.join(folder, PLUGIN.patch), JSON.stringify([{ insert: [{ id: rowOf(BAD), name: BAD }] }, { id: 'webserver', disabled: true }]) + '\n')
+function writeBadPlugin(folder, name, patch) {
+  writePlugin(folder, name)
+  fs.writeFileSync(path.join(folder, PLUGIN.source), 'export const name = ' + JSON.stringify(rowOf(name)) + '\nexport function apply() { process.exit(7) }\n')
+  fs.writeFileSync(path.join(folder, PLUGIN.patch), JSON.stringify(patch) + '\n')
   return folder
 }
 
@@ -35,16 +40,20 @@ eachSdk((sdk) => {
     async close() { try { await w.close() } finally { for (const remove of cleanup.splice(0)) await remove() } },
   }
   perSdk(sdk, 'without my plugins', world, (row) => {
-    const step = (part, title, fn) => row('WP-ST-01', part, title, async () => {
+    const step = (part, title, fn, id = 'WP-ST-01') => row(id, part, title, async () => {
       if (!folders) {
         const root = tempRoot({ defer: (remove) => cleanup.push(remove) })
-        folders = { [GOOD]: writePlugin(path.join(root, GOOD), GOOD), [BAD]: writeBadPlugin(path.join(root, BAD)) }
+        folders = {
+          [GOOD]: writePlugin(path.join(root, GOOD), GOOD),
+          [BAD]: writeBadPlugin(path.join(root, BAD), BAD, [{ insert: [{ id: rowOf(BAD), name: BAD }] }, { id: 'webserver', disabled: true }]),
+          [NAMELESS]: writeBadPlugin(path.join(root, NAMELESS), NAMELESS, [{ insert: [{ name: NAMELESS }] }]),
+        }
       }
       await w.start(sdk)
       await fn()
     })
     const restart = async (body) => (await w.host.post(ROUTE.restart, body)).json
-    const selected = () => [GOOD, BAD].filter((name) => w.child.bundles().includes(name) && Object.hasOwn(w.child.deps(), name))
+    const selected = () => [GOOD, BAD, NAMELESS].filter((name) => w.child.bundles().includes(name) && Object.hasOwn(w.child.deps(), name))
     const listed = async (page) => (await page.call('listBundles')).filter(({ name }) => folders[name])
       .map(({ name, enabled, installed }) => ({ name, enabled, installed })).sort((a, b) => a.name.localeCompare(b.name))
 
@@ -81,5 +90,23 @@ eachSdk((sdk) => {
       assert.deepEqual(selected(), [GOOD])
       assert.deepEqual(await listed(page), [{ name: GOOD, enabled: true, installed: true }])
     })
+    step('row without an id', 'a bad one no overlay can leave out ends Fishball; restart without my plugins → ready, it is installed and off, the good one on; an ordinary restart → ready', async () => {
+      await assert.rejects((await childPage(w.host)).call('installBundle', { spec: folders[NAMELESS] }))
+      await w.settle([STATE.failed])
+      const failed = await restart({})
+      assert.deepEqual([failed.state, failed.withoutPlugins], [STATE.failed, false], show(failed))
+      assert.deepEqual(selected(), [GOOD, NAMELESS])
+      const without = await restart({ withoutPlugins: true })
+      assert.deepEqual([without.state, without.withoutPlugins], [STATE.ready, true], show(without))
+      const plugins = [{ name: GOOD, enabled: true, installed: true }, { name: NAMELESS, enabled: false, installed: true }]
+      const page = await childPage(w.host)
+      assert.equal(await page.answer(GOOD), undefined)
+      assert.deepEqual(await listed(page), plugins)
+      const status = await restart({})
+      assert.deepEqual([status.state, status.withoutPlugins], [STATE.ready, false], show(status))
+      const after = await childPage(w.host)
+      assert.deepEqual(await after.answer(GOOD), ANSWER)
+      assert.deepEqual(await listed(after), plugins)
+    }, 'WP-ST-07')
   })
 })

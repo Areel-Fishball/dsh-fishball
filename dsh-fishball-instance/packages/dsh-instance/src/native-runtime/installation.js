@@ -158,10 +158,33 @@ async function nativeProfileBundles(boot, profileDir) {
 /** The bundles Fishball itself needs; every other bundle of the child profile is the user's plugin. */
 const ownBundles = Object.freeze([...RUNTIME.profile.bundles, PLACEMENT.core.name])
 
+/** How many of `rows` run without an id, those inside running groups included. No patch can name such a row. */
+const unnamed = (rows) => rows.filter(({ disabled }) => disabled !== true)
+  .reduce((count, row) => count + (row.id ? 0 : 1) + (row.group && Array.isArray(row.config) ? unnamed(row.config) : 0), 0)
+
+/**
+ * Switch off, in the profile, each of the user's plugins that still runs a row after `rowsOff`: one it
+ * inserts without an id. It stays installed; the user switches it on again on the Plugins page.
+ * @param compose - bundle layers to the child's rows
+ * @returns the layers this launch still loads
+ */
+async function switchOffUnnamed(boot, profileDir, layers, compose, own) {
+  const kept = compose(layers.filter(own))
+  const stays = (plugin) => {
+    const all = compose(layers.filter((layer) => own(layer) || layer === plugin))
+    return unnamed(boot.composeEntries([[{ insert: all }], rowsOff(all, kept)])) > unnamed(kept)
+  }
+  const off = layers.filter((layer) => !own(layer) && stays(layer))
+  if (off.length === 0) return layers
+  const manifest = boot.readProfileManifest(RUNTIME.profileName, profileDir)
+  await writeProfileBundles(boot, profileDir, manifest, manifest.dsh.profile.bundles.filter((name) => !off.some(({ packageName }) => packageName === name)))
+  return layers.filter((layer) => !off.includes(layer))
+}
+
 /**
  * @param [options.withoutPlugins] - leave the user's plugins out of this launch: their rows are
  *   switched off and what they changed in Fishball's own rows is put back, in the launch overlay
- *   alone. The profile is not touched, so they stay installed and selected.
+ *   alone. They stay installed and selected, but for one no overlay can leave out (switchOffUnnamed).
  * @returns `{warnings, entries, pluginsOff, hmrRoots}`: the composed rows of this launch and the
  *   overlay operations that leave the plugins out (none otherwise).
  */
@@ -192,8 +215,10 @@ export async function initializeProfile(paths, installation, preflight, mainWork
   const result = await preflight({ ...args, resolution })
   const homePatches = boot.loadOptionalPatches('fishball', path.join(paths.home, boot.PROFILE_PATCH_FILENAME)) ?? []
   const compose = (layers) => boot.composeEntries([...layers.map(layer => layer.patches), profile.patches, homePatches])
-  const entries = compose(profile.layers)
-  const kept = withoutPlugins ? compose(profile.layers.filter(({ packageName }) => ownBundles.includes(packageName))) : entries
+  const own = ({ packageName }) => ownBundles.includes(packageName)
+  const layers = withoutPlugins ? await switchOffUnnamed(boot, paths.profile, profile.layers, compose, own) : profile.layers
+  const entries = compose(layers)
+  const kept = withoutPlugins ? compose(layers.filter(own)) : entries
   return { warnings: result.warnings ?? [], entries: kept, pluginsOff: withoutPlugins ? rowsOff(entries, kept) : [], hmrRoots }
 }
 

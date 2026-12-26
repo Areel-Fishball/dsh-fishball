@@ -33,7 +33,7 @@ const ABSENT = Object.freeze({ config: Object.freeze({}), disabled: false })
  * plugins): a row only `all` has is switched off, and an option of a kept row that differs gets its
  * kept value. A group's own rows are compared one by one, not as its config, unless the plugins
  * replaced that config and a kept row went with it: then the group gets it back whole. A row without an id
- * cannot be named by any patch and stays.
+ * cannot be named by any patch; installation.js switchOffUnnamed keeps such a plugin out.
  * @returns {object[]} loader patches; one whose row is gone meanwhile only warns.
  */
 export function rowsOff(all, kept) {

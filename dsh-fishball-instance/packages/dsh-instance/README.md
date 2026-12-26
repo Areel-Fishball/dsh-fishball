@@ -151,10 +151,11 @@ while the instance is off; `POST reconnect`; `POST open` `{lang, view: 'chat' | 
 `withoutPlugins` leaves every plugin the user installed out of that one start, for when one keeps
 Fishball from starting or breaks its page. Their rows are switched off, and what they changed in
 Fishball's own rows is put back, in the launch overlay alone (`src/native-runtime/overlay.js` `rowsOff`).
-Nothing is written to the profile: the plugins stay installed and selected, Fishball's Plugins page can
+The plugins stay installed and selected, Fishball's Plugins page can
 switch off or uninstall the bad one, and the next ordinary restart loads the rest. Changes made in the
-profile's or home's own `cordis.patch.yml` still apply. A row that a plugin inserts without an `id`
-cannot be named by a patch and stays.
+profile's or home's own `cordis.patch.yml` still apply. A plugin that inserts a
+row without an `id` cannot be left out this way, since no patch can name the row: it is switched off in the
+profile instead. It stays installed; switch it on again on the Plugins page.
 
 A plugin DSH itself cannot load (a damaged or incompatible package, a folder that was moved) is skipped,
 and Fishball starts without it. Only one of Fishball's own bundles blocks the start
