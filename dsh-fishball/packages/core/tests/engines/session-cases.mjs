@@ -580,7 +580,7 @@ function restartCases(engine) {
       x.assertProtocol()
     })
   }
-  engineCase(`ENG-${engine.id}-ONCE`, 'ST 1', 'DSH is killed at a different moment around the end of a turn, twelve times, then restarted once more: each turn is one report, core holds it once, its task is never handed it twice, and nothing is left to tell', async (t) => {
+  engineCase(`ENG-${engine.id}-ONCE`, 'ST 1', 'DSH is killed at a different moment around the end of a turn, twelve times, then restarted once more: each turn is one report, core holds it once and hands it over once, and nothing is left to tell', async (t) => {
     const x = await engineWorld(t, engine, 'once')
     const sessionId = await x.idle()
     for (const [index, waitMs] of [0, 10, 25, 50, 75, 100, 150, 200, 300, 400, 500, 700].entries()) {
@@ -600,12 +600,10 @@ function restartCases(engine) {
     }
     await x.restart('kill')
     await sleep(TIME.quietMs)
-    // Core counts a wake as handed over a moment before DSH has written its log of the session, for a DSH's reports as for these, so a
-    // kill in that moment loses the wake but not the report, which core holds. Never may one be handed over twice.
-    assert.deepEqual(Object.values(await x.admitted(sessionId)).filter((times) => times > 1), [], 'a report reached the task twice')
     await x.send(sessionId, x.agent.does([{ say: 'fbtest: calm' }]))
     await x.reports(sessionId, 14)
-    await until(async () => Object.values(await x.admitted(sessionId)).at(-1) === 1, 'the report of a quiet turn is not handed over')
+    await until(async () => Object.values(await x.admitted(sessionId)).every((times) => times > 0), async () => 'a report was never handed over: ' + JSON.stringify(await x.admitted(sessionId)))
+    assert.deepEqual(Object.values(await x.admitted(sessionId)).filter((times) => times !== 1), [], 'a report was handed over twice')
     await until(async () => x.record(sessionId).outbox.length === 0, 'something is still waiting to be told')
     assert.ok(x.ledger(sessionId).every(({ acked }) => acked), JSON.stringify(x.ledger(sessionId)))
     x.assertProtocol()

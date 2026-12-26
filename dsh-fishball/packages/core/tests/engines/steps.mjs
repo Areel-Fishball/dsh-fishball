@@ -56,15 +56,15 @@ export async function engineWorld(t, engine, label, { env = {}, config = {}, ena
   home?.(userHome)
   const boot = (at) => bootPs1w(at, {
     engines: { [engine.id]: { ...(enabled === UNSET ? {} : { enabled }), program: program ?? agent.program } }, ...(highRisk === undefined ? {} : { approvals: { highRiskNeedsUser: highRisk } }),
-  }, { HOME: userHome, FBTEST_PRIVATE: CANARY.environment, ...engine.env, ...(typeof env === 'function' ? env(agent) : env) }, hosted ? [childRow({ [CHILD.childField]: '' })] : [])
+  }, { HOME: userHome, FBTEST_PRIVATE: CANARY.environment, ...engine.env, ...(typeof env === 'function' ? env(agent) : env), ...(w.board === undefined ? {} : { FBTEST_PS1W_BOARD: JSON.stringify(w.board) }) }, hosted ? [childRow({ [CHILD.childField]: '' })] : [])
   const w = { dsh: undefined, output: '', home: undefined, lead: undefined, board: undefined }
   w.up = async () => {
     w.dsh = await boot(w.home)
     w.home ??= w.dsh.home
     await w.dsh.call('ensure')
     if (w.board === undefined) await w.dsh.call('ps1wTask', { taskId: LOCAL.taskId, open: true, closing: false })
-    else await w.dsh.call('ps1wLoad', w.board)
-    assert.deepEqual(await w.dsh.call('ps1wPortRegister', {}), { ok: true }, 'harness: the board stand-in')
+    // After a restart the board loads itself, as the real one does: core has a report to hand over before anybody could call it.
+    if (w.board === undefined) assert.deepEqual(await w.dsh.call('ps1wPortRegister', {}), { ok: true }, 'harness: the board stand-in')
     w.lead ??= await createTaskSession(w.dsh, LOCAL.taskId)
   }
   w.call = (op, args) => w.dsh.call(op, args)
@@ -118,9 +118,10 @@ function stepsOn({ w, engine, agent, userHome }) {
     },
     /** What the engines' own table holds of a session. */
     record: (sessionId) => storeOf(w.home, LOCAL.sessions).records.find((row) => row.sessionId === sessionId),
-    /** How often its task's own log has each of the session's events: `{eventId: times}`. */
+    /** How often DSH's logs have each of the session's events, handed to its task's session or to main: `{eventId: times}`. */
     async admitted(sessionId) {
-      const { deliveries } = await w.call('w03Deliveries', { sessionId: w.lead })
+      const { id: main } = await w.call('ensure')
+      const deliveries = (await Promise.all([w.lead, main].map((id) => w.call('w03Deliveries', { sessionId: id })))).flatMap((told) => told.deliveries)
       const of = new Map((await x.events()).filter(({ sourceSessionId }) => sourceSessionId === sessionId).map(({ eventId }) => [eventId, 0]))
       for (const { ref } of deliveries.flatMap(({ items }) => items)) for (const eventId of of.keys()) if (JSON.stringify(ref).includes(JSON.stringify(eventId))) of.set(eventId, of.get(eventId) + 1)
       return Object.fromEntries(of)

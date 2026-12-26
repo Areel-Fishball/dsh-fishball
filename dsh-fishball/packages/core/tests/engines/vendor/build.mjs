@@ -66,7 +66,7 @@ const CODEX = Object.freeze({
   },
   told: {
     'thread/started': 'v2.ThreadStartedNotification', 'turn/started': 'v2.TurnStartedNotification', 'turn/completed': 'v2.TurnCompletedNotification',
-    'item/started': 'v2.ItemStartedNotification', 'item/completed': 'v2.ItemCompletedNotification', 'item/agentMessage/delta': 'v2.AgentMessageDeltaNotification',
+    'item/started': 'v2.ItemStartedNotification', 'item/completed': 'v2.ItemCompletedNotification', 'item/fileChange/patchUpdated': 'v2.FileChangePatchUpdatedNotification', 'item/agentMessage/delta': 'v2.AgentMessageDeltaNotification',
     'turn/plan/updated': 'v2.TurnPlanUpdatedNotification', error: 'v2.ErrorNotification', warning: 'v2.WarningNotification',
     configWarning: 'v2.ConfigWarningNotification', 'serverRequest/resolved': 'v2.ServerRequestResolvedNotification',
   },

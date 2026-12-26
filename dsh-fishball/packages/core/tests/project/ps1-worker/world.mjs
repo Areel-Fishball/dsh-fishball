@@ -159,7 +159,7 @@ export function ops(input) {
   let boardRow
   const board = async () => (boardRow ??= loadCaller(await rootContext(ctx), W.board))
 
-  return {
+  const own = {
     ...w03Ops(input),
     /** Registers the stand-in (`omit`: methods an older board lacks; `throws`: reads that fail), replacing any earlier one. */
     ps1wPortRegister({ omit = [], throws = [] } = {}) {
@@ -325,4 +325,13 @@ export function ops(input) {
       return { started: events.filter((e) => e.type === 'turn/start').length, ended: events.filter((e) => e.type === W.turnEnd).length }
     },
   }
+  // A board of an earlier run (`FBTEST_PS1W_BOARD`, what `ps1wDump` gave) is there as early as the real one: before core tells anybody anything.
+  const kept = process.env.FBTEST_PS1W_BOARD
+  if (kept !== undefined) {
+    own.ps1wLoad(JSON.parse(kept))
+    const early = setInterval(() => {
+      if (state.withdraw !== null || (instance() !== undefined && own.ps1wPortRegister().ok)) clearInterval(early)
+    }, 1)
+  }
+  return own
 }

@@ -47,7 +47,7 @@ const CODEX = Object.freeze({
     start: 'thread/start', resume: 'thread/resume', turn: 'turn/start', steer: 'turn/steer', interrupt: 'turn/interrupt',
   }),
   told: Object.freeze({
-    started: 'item/started', completed: 'item/completed', text: 'item/agentMessage/delta', plan: 'turn/plan/updated', turnCompleted: 'turn/completed',
+    started: 'item/started', completed: 'item/completed', files: 'item/fileChange/patchUpdated', text: 'item/agentMessage/delta', plan: 'turn/plan/updated', turnCompleted: 'turn/completed',
     error: 'error', warning: 'warning', configWarning: 'configWarning',
   }),
   asked: Object.freeze({
@@ -88,6 +88,8 @@ const CODEX = Object.freeze({
   }),
 })
 
+/** An item's name is its own in its turn only. */
+const itemKey = ({ threadId, turnId, itemId }) => JSON.stringify([threadId, turnId, itemId])
 const text = (value) => Object.freeze([{ type: 'text', text: value, text_elements: [] }])
 
 /** The text from its first `(` through the `)` that closes it, or all of it when none does. */
@@ -225,13 +227,15 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
   let threadId = nativeId
   /** The running turn's id at Codex, told by the answer to `turn/start`. */
   let turn
-  /** Changed files by item, for the approval that names only the item. */
+  /** Changed files by conversation, turn and item, for the approval that names only the item. */
   const changes = new Map()
+  /** What withdraws the card of a file change, by the same key, while one is shown. */
+  const shown = new Map()
   const growing = new Map()
   let over = false
 
-  async function approve(call) {
-    const answer = await host.approve(call)
+  async function approve(call, options) {
+    const answer = await host.approve(call, options)
     // Codex's answer carries no reason: it is told in the turn, so the model does not try the same again.
     if (answer.outcome === SESSION.answer.rejected && turn !== undefined) void steer(CODEX.text.rejected(answer.reason)).catch(() => {})
     return { decision: CODEX.decision[answer.outcome] }
@@ -248,15 +252,25 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
       if (typeof command === 'string' && !network) return approve({ ...about, toolName: CODEX.tool.command, args: { command, ...more }, summary: CODEX.text.command(command) })
       return approve({ ...about, toolName: CODEX.tool.other, args: { kind: asked.kind, ...(network ? { network } : {}), ...(command ? { command } : {}), ...more }, summary: network ? CODEX.text.network(network.host) : reason })
     },
-    [CODEX.asked.files](asked) {
-      const changed = changes.get(asked.itemId)
-      // Where the files go is what the owner decides on: a change Codex did not tell before is not shown as an empty one.
-      if (!Array.isArray(changed) || changed.length === 0) return cancelled()
-      const files = changed.map(({ path, kind, diff }) => ({ path, change: kind.type, ...(kind.move_path ? { moveTo: kind.move_path } : {}), diff }))
-      return approve({
-        callId: asked.itemId, toolName: CODEX.tool.files, args: { files, ...(asked.grantRoot ? { grantRoot: asked.grantRoot } : {}) }, reason: asked.reason ?? '', mode: CODEX.outside,
-        summary: CODEX.text.files(files.map(({ path, moveTo }) => (moveTo === undefined ? path : `${path} → ${moveTo}`)).join(', ')),
-      })
+    async [CODEX.asked.files](asked) {
+      const key = itemKey(asked)
+      // Codex may tell another list while the owner reads the card: that card then counts for nothing, and the newer list is asked for.
+      for (;;) {
+        const changed = changes.get(key)
+        // Where the files go is what the owner decides on: a change Codex did not tell before is not shown as an empty one.
+        if (!Array.isArray(changed) || changed.length === 0) return cancelled()
+        const files = changed.map(({ path, kind, diff }) => ({ path, change: kind.type, ...(kind.move_path ? { moveTo: kind.move_path } : {}), diff }))
+        const outdated = new AbortController()
+        shown.set(key, outdated)
+        const answer = await approve({
+          callId: asked.itemId, toolName: CODEX.tool.files, args: { files, ...(asked.grantRoot ? { grantRoot: asked.grantRoot } : {}) }, reason: asked.reason ?? '', mode: CODEX.outside,
+          summary: CODEX.text.files(files.map(({ path, moveTo }) => (moveTo === undefined ? path : `${path} → ${moveTo}`)).join(', ')),
+        }, { signal: outdated.signal })
+        if (!outdated.signal.aborted) {
+          shown.delete(key)
+          return answer
+        }
+      }
     },
     [CODEX.asked.permissions]: async () => CODEX.noPermissions,
     [CODEX.asked.elicitation]: async () => CODEX.declined,
@@ -270,16 +284,28 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
     },
   }
 
-  function onItem(item, done) {
-    if (item.type === 'fileChange') changes.set(item.id, item.changes)
+  /** The files of a change as Codex last told them. A card that shows others is withdrawn. */
+  function changed(key, files) {
+    const same = JSON.stringify(changes.get(key)) === JSON.stringify(files)
+    changes.set(key, files)
+    if (!same) shown.get(key)?.abort()
+  }
+
+  function onItem(told, done) {
+    const { item } = told
+    if (item.type === 'fileChange') changed(itemKey({ ...told, itemId: item.id }), item.changes)
     if (done) growing.delete(item.id)
     const entry = entryOf(item, done)
     if (entry !== undefined) host.put(entry)
   }
 
   const told = {
-    [CODEX.told.started]: ({ item }) => onItem(item, false),
-    [CODEX.told.completed]: ({ item }) => onItem(item, true),
+    [CODEX.told.started]: (item) => onItem(item, false),
+    [CODEX.told.completed]: (item) => onItem(item, true),
+    [CODEX.told.files]({ changes: files, ...told }) {
+      changed(itemKey(told), files)
+      host.put(entryOf({ type: 'fileChange', id: told.itemId, status: 'inProgress', changes: files }, false))
+    },
     [CODEX.told.text]({ itemId, delta }) {
       const written = (growing.get(itemId) ?? '') + delta
       growing.set(itemId, written)
@@ -299,6 +325,7 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
         if (id !== current || running !== turn) return
         turn = undefined
         changes.clear()
+        shown.clear()
         growing.clear()
         host.turnEnded({ outcome: CODEX.turnStatus[status] ?? SESSION.outcome.failed, ...(error ? { message: error.message } : {}) })
       })

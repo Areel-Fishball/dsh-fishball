@@ -123,15 +123,19 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
         window.timer.unref?.()
         state.growing.set(entry.id, window)
       },
-      /** @returns `{outcome: allowed | rejected | cancelled, reason?}` */
-      async approve(call) {
+      /**
+       * @param options.signal - ends this one request before its turn does, when what it shows no longer holds
+       * @returns `{outcome: allowed | rejected | cancelled, reason?}`
+       */
+      async approve(call, { signal: own } = {}) {
         if (!inTurn()) return { outcome: SESSION.answer.cancelled }
-        const { signal } = state.turn.requests
+        const { signal: turns } = state.turn.requests
+        const signal = own === undefined ? turns : AbortSignal.any([turns, own])
         const id = `${TYPE.approval}-${randomUUID()}`
         const shown = { id, turn: state.turn.number, type: TYPE.approval, requestId: id, summary: call.summary, ...(call.callId === undefined ? {} : { parent: call.callId }) }
         state.record.put({ ...shown, status: STATUS.running })
         const told = await requests.approve({ sessionId, title: titleOf(state), signal, call })
-        // The turn may have ended in the very moment of the answer: nothing is allowed for a turn that is over.
+        // The turn may have ended, or the request been withdrawn, in the very moment of the answer: nothing is allowed then.
         const answer = signal.aborted ? { ...told, outcome: SESSION.answer.cancelled } : told
         state.record.put({
           ...shown, risk: answer.risk, decision: answer.outcome, reason: answer.reason,

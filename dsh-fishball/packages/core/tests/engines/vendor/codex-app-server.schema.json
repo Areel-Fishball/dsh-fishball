@@ -81,6 +81,7 @@
    "turn/completed": "v2.TurnCompletedNotification",
    "item/started": "v2.ItemStartedNotification",
    "item/completed": "v2.ItemCompletedNotification",
+   "item/fileChange/patchUpdated": "v2.FileChangePatchUpdatedNotification",
    "item/agentMessage/delta": "v2.AgentMessageDeltaNotification",
    "turn/plan/updated": "v2.TurnPlanUpdatedNotification",
    "error": "v2.ErrorNotification",
@@ -4272,6 +4273,32 @@
     "threadId",
     "turnId",
     "willRetry"
+   ],
+   "type": "object"
+  },
+  "v2.FileChangePatchUpdatedNotification": {
+   "properties": {
+    "changes": {
+     "items": {
+      "$ref": "#/definitions/v2.FileUpdateChange"
+     },
+     "type": "array"
+    },
+    "itemId": {
+     "type": "string"
+    },
+    "threadId": {
+     "type": "string"
+    },
+    "turnId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "changes",
+    "itemId",
+    "threadId",
+    "turnId"
    ],
    "type": "object"
   },

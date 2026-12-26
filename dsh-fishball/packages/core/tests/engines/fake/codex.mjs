@@ -82,6 +82,11 @@ export async function main(dir) {
     async files(of, step) {
       const item = { type: 'fileChange', id: `call_${step.id}`, changes: step.changes, status: 'inProgress' }
       if (step.noItem !== true) itemStarted(of, item)
+      // It may tell another list after it named the item: before it asks (`updated`), or while it waits (`later`, once its gate opens).
+      const updated = (changes, itemId = item.id, more = {}) => { wire.tell('item/fileChange/patchUpdated', { ...at(of), itemId, changes, ...more }); if (itemId === item.id && more.turnId === undefined) item.changes = changes }
+      if (step.updated !== undefined) updated(step.updated)
+      if (step.elsewhere !== undefined) updated(step.elsewhere, item.id, { turnId: 'fbtest-other-turn' })
+      if (step.later !== undefined) void (async () => { for (const { gate, changes } of step.later) { await agent.gate(gate, () => of.over); if (!of.over) updated(changes) } })()
       const answer = await asks(of, 'item/fileChange/requestApproval', { ...at(of), itemId: item.id, startedAtMs: Date.now(), reason: step.reason ?? null, grantRoot: step.grantRoot ?? null })
       return [answer?.result?.decision, (allowed) => itemCompleted(of, { ...item, status: allowed ? 'completed' : 'declined' })]
     },

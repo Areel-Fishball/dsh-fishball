@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { EVENT_TYPE, REFUSAL, TIME, TOOL } from './constants.mjs'
+import { EVENT_TYPE, REFUSAL, TIME, TOOL, LOCAL } from './constants.mjs'
 import { CODEX } from './engines.mjs'
 import { asking, assertNeverAllowed, assertOutlives, completed, group, stopped } from './session-cases.mjs'
 import { A, call, engineCase, engineWorld, isAlive, okCall, sleep, until, untilTold } from './steps.mjs'
@@ -179,6 +179,46 @@ export function registerCodexCases() {
       const { approval } = await x.shown(await x.card(event))
       for (const [where, shown] of Object.entries({ 'the summary': event.payload.prompt, 'the owner\'s card': JSON.stringify(approval.assessment) })) assert.ok(shown.includes('/etc/fbtest-moved'), `${where} hides where the file goes: ${shown}`)
       await x.decide(sessionId, event, A.reject())
+      await x.reports(sessionId, 1)
+    }],
+    ['EP 11', 'Codex tells more files after it announced the change and before it asks: the card shows them all, not the first list; a list told for another turn changes nothing', async (x) => {
+      const id = 'updated'
+      const more = [...CHANGES, { path: '/etc/fbtest-second', kind: { type: 'add' }, diff: 'second\n' }]
+      const sessionId = await x.start({ steps: [{ ask: { id, kind: 'files', changes: CHANGES, updated: more, elsewhere: CHANGES.slice(0, 1) } }] })
+      const event = await x.offer(sessionId, 'fbtest.conf')
+      const { approval } = await x.shown(await x.card(event))
+      for (const [where, words] of Object.entries({ 'the summary': event.payload.prompt, 'the owner\'s card': JSON.stringify(approval.assessment) })) assert.ok(words.includes('/etc/fbtest-second'), `${where} hides a file: ${words}`)
+      await x.decide(sessionId, event, A.reject())
+      await x.reports(sessionId, 1)
+      assert.equal((await x.offers(sessionId)).length, 1)
+    }],
+    ['ST 1', 'Codex tells other files while the owner has the card: a press on it allows nothing, a new card shows the newer list, and only that one lets it run', async (x) => {
+      const id = 'later'
+      const more = [...CHANGES, { path: '/etc/fbtest-later', kind: { type: 'add' }, diff: 'later\n' }]
+      const sessionId = await x.start({ steps: [{ ask: { id, kind: 'files', changes: CHANGES, later: [{ gate: 'same', changes: CHANGES }, { gate: 'more', changes: more }] } }, { say: 'fbtest: changed' }] })
+      const old = await x.offer(sessionId, 'fbtest.conf')
+      const oldCard = await x.card(old)
+      x.agent.open('same')
+      await sleep(TIME.quietMs)
+      assert.equal((await x.offers(sessionId)).length, 1, 'the same list again took the card away')
+      x.agent.open('more')
+      const event = await x.offer(sessionId, 'fbtest-later')
+      assert.notEqual(event.offer.offerId, old.offer.offerId)
+      await x.press(oldCard).catch(() => {})
+      assert.equal((await x.decide(sessionId, old, A.allow(), { userApproval: { cardId: oldCard, questionId: LOCAL.approval } })).ok, false, 'the old card still allows')
+      assert.equal(x.ran(id), 0)
+      assert.deepEqual((await x.listed(sessionId)).map(({ offerId }) => offerId), [event.offer.offerId])
+      assert.equal((await x.answer(sessionId, event, A.allow())).ok, true)
+      assert.equal((await x.decision(id)).decision, 'accept')
+      await x.reports(sessionId, 1)
+    }],
+    ['ST 2', 'the newer list is empty while the owner has the card: the request is cancelled', async (x) => {
+      const id = 'emptied'
+      const sessionId = await x.start({ steps: [{ ask: { id, kind: 'files', changes: CHANGES, later: [{ gate: 'empty', changes: [] }] } }] })
+      await x.offer(sessionId, 'fbtest.conf')
+      x.agent.open('empty')
+      assert.equal((await x.decision(id)).decision, 'cancel', 'a list that became empty is not cancelled')
+      assert.equal(x.ran(id), 0)
       await x.reports(sessionId, 1)
     }],
     ['EP 10', 'a command whose folder Codex does not name: the card names none, instead of the session\'s; one that also needs a host shows the command, the host and the folder; more rights asked for with it are shown', async (x) => {
