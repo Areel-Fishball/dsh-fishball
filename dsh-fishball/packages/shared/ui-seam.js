@@ -151,7 +151,7 @@ export const SEAM_TARGETS = Object.freeze({
   snapshotVersion: 1,
   member: 'targets',
   state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
-  kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
+  kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
   identity: Object.freeze({ pending: 'pending', live: 'live', unsupported: 'unsupported', stale: 'stale' }),
   placeholder: Object.freeze({ unnamed: 'name-unavailable', unset: 'not-set' }),
   /**
