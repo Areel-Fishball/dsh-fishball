@@ -35,6 +35,8 @@ const keyIdOf = (key) => digestOf(key)
  */
 export function createCredentialProof({ tokenRegistry, tokenStore }) {
   return Object.freeze({
+    /** Not counted among an address's token requests: a link asks before each of its requests. */
+    grantsNothing: true,
     async handle(form, { arrivedAt }) {
       const [keyId, nonce, address] = [form[FIELD.keyId], form[FIELD.nonce], form[FIELD.address]]
       if (keyId === undefined || nonce === undefined || !NONCE.test(nonce) || address === undefined || address !== arrivedAt) return refused(OAUTH_ERROR.invalidRequest)

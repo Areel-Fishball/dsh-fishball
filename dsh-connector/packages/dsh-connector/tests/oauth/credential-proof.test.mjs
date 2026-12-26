@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import http from 'node:http'
 import test from 'node:test'
-import { CREDENTIAL_PROOF, FAILURE_LIMIT, GATE_SURFACE, HTTP_METHOD, PATHS, REQUEST_GATE } from '../../mcp-schema/index.js'
+import { CREDENTIAL_PROOF, FAILURE_LIMIT, GATE_SURFACE, HTTP_METHOD, PATHS, RATE_LIMITS, REQUEST_GATE } from '../../mcp-schema/index.js'
 import { createFailureLimiter, createOAuthTokenStore, createTokenEndpoint } from '../../src/mcp/oauth/index.js'
 
 const { fields: F, algorithm, label, separator } = CREDENTIAL_PROOF
@@ -111,6 +111,11 @@ test('PRF-ST-01 a refresh token is proved while its sign-in lives, the one last 
 test('PRF-EP-04 a dual-stack listener reports an IPv4 client as ::ffff:127.0.0.1; the address is still 127.0.0.1', async (t) => {
   const w = await world(t, { host: '::', usable: ['dsht_known'] })
   assert.equal((await w.ask('dsht_known')).status, 200)
+})
+
+test('PRF-BVA-01 a client asks before each of its requests: more proofs than an address may have tokens in a minute', async (t) => {
+  const w = await world(t, { usable: ['dsht_known'] })
+  for (let i = 0; i <= RATE_LIMITS.tokenRequestsPerWindow; i += 1) assert.equal((await w.ask('dsht_known')).status, 200, String(i))
 })
 
 test('PRF-EP-05 the route is on the token surface, POST only', () => {

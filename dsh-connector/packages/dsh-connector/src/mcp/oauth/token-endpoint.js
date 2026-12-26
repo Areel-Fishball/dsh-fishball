@@ -10,7 +10,8 @@
  * 3. The body: the form media type, at most TOKEN_ENDPOINT_LIMITS.formBodyBytes, no repeated
  *    parameter (RFC 6749 §3.2), else 400 `invalid_request`. An empty value counts as omitted (§3.1).
  * 4. Client authentication: two methods at once is 400 `invalid_request` (§2.3).
- * 5. RATE_LIMITS.tokenRequestsPerWindow per (address, client id), counting **granted** requests
+ * 5. (not for a proof, which grants nothing: ./credential-proof.js)
+ *    RATE_LIMITS.tokenRequestsPerWindow per (address, client id), counting **granted** requests
  *    only: a refused request never adds to it, so a stranger naming another client's id cannot
  *    fill it. It bounds how many tokens one client mints (the access-token map's memory).
  * 6. `grant_type`: missing is 400 `invalid_request`; with no handler 400 `unsupported_grant_type`.
@@ -252,10 +253,12 @@ export function createTokenEndpoint({ gate, failureLimiter, tokenStore, tokenReg
     const key = limitKeyOf(failureKey)
     // Only grants fill this log, so the client named here can be limited by its own successes
     // only. The 429 says no more than that this key was granted that often in the window.
-    const waitMs = granted.retryAfterMs(key, at, RATE_LIMITS.tokenRequestsPerWindow)
+    const { handler, error } = handlerOf(form)
+    // A proof (credential-proof.js) grants nothing and goes before each request of a link: outside this limit.
+    const isGrant = handler?.grantsNothing !== true
+    const waitMs = isGrant ? granted.retryAfterMs(key, at, RATE_LIMITS.tokenRequestsPerWindow) : 0
     if (waitMs > 0) return writeOAuthError(res, OAUTH_ERROR.temporarilyUnavailable, rateLimitedHeaders(waitMs))
 
-    const { handler, error } = handlerOf(form)
     if (handler === undefined) return refuseRead(res, address, at, error)
 
     let result
@@ -270,7 +273,7 @@ export function createTokenEndpoint({ gate, failureLimiter, tokenStore, tokenReg
       return writeServerError(res)
     }
     if (result.ok) {
-      granted.add(key, at)
+      if (isGrant) granted.add(key, at)
       return writeToken(res, HTTP_STATUS.ok, result.body)
     }
     // RFC 6749 §5.2: a 401 `invalid_client` after Basic names the scheme the client used (K1 basicScheme).
