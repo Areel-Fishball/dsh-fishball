@@ -11,7 +11,7 @@ const Q = Object.freeze({
   quoteHighlight: 'fishball-quote-highlight',
   text: '**Build is green.**',
   quote: 'Is the build green yet?',
-  otherQuote: 'Second sentence from earlier.',
+  meta: Object.freeze({ quote: 'Is the build green yet?', messageId: 'fbtest-owner-1' }),
 })
 
 async function pageHarness(t) {
@@ -63,8 +63,8 @@ const bubblesOf = (tree) => findAll(tree, (n) => n.props && Object.hasOwn(n.prop
 
 test('quote bubble projection and render: settled quote meta reaches node.data and draws above the body', async (t) => {
   const { definition, renderOnce } = await pageHarness(t)
-  const full = settledNode(definition, { quoteMeta: { quote: Q.quote } })
-  assert.equal(full.data.quote, Q.quote)
+  const full = settledNode(definition, { quoteMeta: Q.meta })
+  assert.deepEqual(full.data.quote, Q.meta)
 
   const tree = renderOnce(full)
   const bubbles = bubblesOf(tree)
@@ -79,37 +79,25 @@ test('quote bubble projection and render: settled quote meta reaches node.data a
   assert.equal(textOf(bubbles[0]), Q.quote + Q.text)
 })
 
-test('quote bubble compatibility: legacy arguments carry quote and missing/blank quote meta draw no bar', async (t) => {
+test('a bubble without an owner\'s sentence has no bar, also when an old call names a quote that core never checked', async (t) => {
   const { definition, renderOnce } = await pageHarness(t)
-  const plain = settledNode(definition, { seq: 14 })
-  assert.equal(plain.data.quote, undefined)
-  const plainTree = renderOnce(plain)
-  assert.equal(quoteBarsOf(plainTree).length, 0)
-  assert.equal(textOf(bubblesOf(plainTree)[0]), Q.text)
+  assert.equal(quoteBarsOf(renderOnce(settledNode(definition, { seq: 14 }))).length, 0)
 
-  for (const bad of [null, 'text', {}, { quote: '   ' }, { quote: 7 }]) {
-    const node = settledNode(definition, { quoteMeta: bad, seq: 15 })
-    assert.equal(node.data.quote, undefined)
-    assert.equal(quoteBarsOf(renderOnce(node)).length, 0, 'malformed or blank quote meta never draws an empty bar')
-  }
-
-  const args = { message: Q.text, quote: Q.otherQuote }
-  const callEvent = { type: 'tool/call', seq: 16, data: { turn: 1, name: 'message_user', callId: 'c1', arguments: JSON.stringify(args) } }
+  const callEvent = { type: 'tool/call', seq: 16, data: { turn: 1, name: 'message_user', callId: 'c1', arguments: JSON.stringify({ message: Q.text, quote: Q.quote }) } }
   const matched = definition.match['tool/call'](callEvent)
   const state = definition.start({}, { ...matched, event: callEvent, location: { turn: { turn: 1 } } })
-  const legacyNode = definition.buildViewNode({ key: matched.id, id: matched.id, state, start: { event: callEvent, location: undefined }, current: new Map() })
-  assert.equal(legacyNode.data.quote, Q.otherQuote)
-  assert.equal(textOf(quoteBarsOf(renderOnce(legacyNode))[0]), Q.otherQuote)
+  const node = definition.buildViewNode({ key: matched.id, id: matched.id, state, start: { event: callEvent, location: undefined }, current: new Map() })
+  assert.equal(quoteBarsOf(renderOnce(node)).length, 0)
 })
 
 // The jump itself is seen on DSH's real page: integration-page-ui/tests/message-quote.test.mjs.
-test('quote click: a quote no owner message says unfolds, and folds again', async (t) => {
+test('quote click: a message that is not on the page: the sentence unfolds, and folds again', async (t) => {
   const { page, document, definition, mountView } = await pageHarness(t)
-  mountView(settledNode(definition, { quoteMeta: { quote: Q.quote } }))
+  mountView(settledNode(definition, { quoteMeta: Q.meta }))
   const bar = () => quoteBarsOf(page.shim.treeOf('quote-case'))[0]
-  document.querySelectorAll = () => []
+  document.querySelector = () => null
   for (const unfolded of [true, false]) {
-    bar().props.onClick({ currentTarget: null })
+    bar().props.onClick()
     await page.settle()
     assert.equal(Object.hasOwn(bar().props, Q.quoteExpanded), unfolded)
   }

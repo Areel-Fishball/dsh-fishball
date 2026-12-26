@@ -10,6 +10,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { ASK_TOOL } from '../asks/constants.js'
 import { renderJson } from '../tool-output.js'
 import { MESSAGE_TOOL } from './message-tools.js'
+import { ownerQuote } from './owner-quote.js'
 
 /**
  * The tool's argument, its model-facing words and its result values. The model reads the result,
@@ -23,30 +24,21 @@ const MESSAGE = Object.freeze({
     + 'Keep one thing per bubble: send several short conclusion-first bubbles instead of one long mixed one. When answering a specific sentence of the owner or replying after a delay, pass quote with their sentence. '
     + 'For a local image, use ![alt](<absolute path>). In a program, await this tool after checking the results you are reporting; printing them does not send a message.',
   argumentDescription: 'The whole message for the user, as Markdown. It must not be blank.',
-  quoteArgumentDescription: `Optional verbatim sentence of the owner's that this bubble answers, shown as a quote bar above the bubble; a click on it goes to the message that says it, so copy their words exactly (at most ${MESSAGE_TOOL.quoteMaxLength} characters).`,
+  quoteArgumentDescription: 'Optional: the words of the owner that this bubble answers, copied exactly. The owner\'s whole sentence is shown above the bubble, and a click on it goes to that message; words the owner did not write in this conversation are left out.',
   emptyCode: 'message-empty',
-  quoteTooLongCode: 'quote-too-long',
 })
 
 const RESULT = Object.freeze({
   shown: Object.freeze({ shown: true }),
   empty: Object.freeze({ shown: false, code: MESSAGE.emptyCode }),
-  quoteTooLong: Object.freeze({ shown: false, code: MESSAGE.quoteTooLongCode }),
 })
 
-/** The tool's DSH definition (dsh-tools `defineTool`). */
-function messageToolDefinition() {
-  const { send, argument, quoteArgument, quoteMaxLength, meta, quoteMeta } = MESSAGE_TOOL
-  const shownMeta = (args) => {
-    const metadata = { [meta]: args[argument] }
-    const quote = args[quoteArgument]
-    // DSH's parameter schema subset rejects `maxLength`; lengths are enforced here and in execute,
-    // and the limits are stated in the parameter descriptions the model reads.
-    if (typeof quote === 'string' && quote.trim() !== '' && quote.length <= quoteMaxLength) {
-      metadata[quoteMeta] = { quote }
-    }
-    return metadata
-  }
+/**
+ * The tool's DSH definition (dsh-tools `defineTool`, as the reminder tools are defined). Its value carries the owner's
+ * sentence (owner-quote.js) from the call to the message's metadata; the model reads only whether the message is shown.
+ */
+function messageToolDefinition(session) {
+  const { send, argument, quoteArgument, meta, quoteMeta } = MESSAGE_TOOL
   return defineTool({
     name: send,
     description: MESSAGE.description,
@@ -55,14 +47,13 @@ function messageToolDefinition() {
       [quoteArgument]: { type: 'string', description: MESSAGE.quoteArgumentDescription },
     },
     output: {
-      schema: { type: 'json' }, render: renderJson,
-      presentationMeta: (args, value) => value.shown ? shownMeta(args) : {},
+      schema: { type: 'json' }, render: (args, { [quoteMeta]: _quote, ...value }) => renderJson(args, value),
+      presentationMeta: (args, { shown, [quoteMeta]: quote }) => (shown ? { [meta]: args[argument], ...(quote === undefined ? {} : { [quoteMeta]: quote }) } : {}),
     },
     async execute(args) {
       if (args[argument].trim() === '') return RESULT.empty
-      const quote = args[quoteArgument]
-      if (typeof quote === 'string' && quote.length > quoteMaxLength) return RESULT.quoteTooLong
-      return RESULT.shown
+      const quote = ownerQuote(session.snapshotEvents(), args[quoteArgument])
+      return quote === undefined ? RESULT.shown : { ...RESULT.shown, [quoteMeta]: quote }
     },
   })
 }
@@ -70,8 +61,9 @@ function messageToolDefinition() {
 /**
  * Register the tool into one scope's DSH `tools` service (the manager's agent scope).
  * @param {{register(definition: object): () => void}} tools - the scope's tools service.
+ * @param {{snapshotEvents(): readonly object[]}} session - the Session the messages are sent in.
  * @returns {() => void} removes the tool; the X2 fiber also removes it when it is disposed.
  */
-export function registerMessageTools(tools) {
-  return tools.register(messageToolDefinition())
+export function registerMessageTools(tools, session) {
+  return tools.register(messageToolDefinition(session))
 }

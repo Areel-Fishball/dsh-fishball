@@ -398,8 +398,7 @@ window.__ModuleLoader__.load({
     const LANGUAGE_SWAPS = Object.freeze({ none: 0, step: 1 })
     /** DSH's turn group keeps Fishball's Markdown bubbles outside the process disclosure. */
     const MESSAGE = Object.freeze({
-      tool: 'message_user', argument: 'message', meta: 'fishballMessage',
-      quoteArgument: 'quote', quoteMeta: 'fishballMessageQuote',
+      tool: 'message_user', argument: 'message', meta: 'fishballMessage', quoteMeta: 'fishballMessageQuote',
       kind: 'fishball-message', target: 'chat', groupTree: 'turn',
       visibility: Object.freeze({ visible: 'visible', hidden: 'hidden' }),
       event: Object.freeze({ direct: 'tool/call', program: 'tool/ptc-dispatch-start', result: 'tool/result',
@@ -1294,8 +1293,7 @@ window.__ModuleLoader__.load({
         ...drawnTileRules({ tileClass: DRAWN.css.tile, toneClass: DRAWN.css.tone, surfaceVar: DRAWN.css.surface, inkVar: DRAWN.css.ink }),
         // The main session row's appearance tile, light or dark.
         ...appearanceTileRules({ tileClass: AVATAR.tile, vars: AVATAR.vars }),
-        // The quote strip sits above the Markdown inside the bubble, clamped to two lines until a
-        // click cannot jump (no target found) and unfolds the full quote text.
+        // The owner's sentence above the Markdown inside the bubble: two lines, until a click that finds no message to go to unfolds it.
         `${root} ${message} [${MESSAGE.quoteBar}]{display:block;width:100%;margin:0 0 6px;padding:4px 8px;border:0;border-left:2px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xs);background:var(--dsw-specific-bubble);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);text-align:left;cursor:pointer}`,
         `${root} ${message} [${MESSAGE.quoteBar}]:not([${MESSAGE.quoteExpanded}])>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}`,
         `${root} .${MESSAGE.quoteHighlight}{box-shadow:0 0 0 2px var(${AVATAR.themeVar},var(--dsw-alias-border-l2))!important;transition:box-shadow .2s ease}`,
@@ -1612,13 +1610,11 @@ window.__ModuleLoader__.load({
     }
 
     /** Direct calls record JSON text; a PTC dispatch records already normalized arguments. */
-    function parsedArguments(args) {
-      if (typeof args !== 'string') return args
-      try { return JSON.parse(args) } catch { return null }
-    }
-
     function messageOf(args) {
-      const text = parsedArguments(args)?.[MESSAGE.argument]
+      if (typeof args === 'string') {
+        try { args = JSON.parse(args) } catch { return null }
+      }
+      const text = args?.[MESSAGE.argument]
       return typeof text === 'string' && text.trim() !== '' ? text : null
     }
 
@@ -1630,14 +1626,11 @@ window.__ModuleLoader__.load({
     const blockTexts = blocks => blocks.filter(block => block?.type === MESSAGE.textBlock && typeof block.text === 'string')
       .map(block => block.text)
 
-    const quoteOf = quote => (typeof quote === 'string' && quote.trim() !== '' ? quote : undefined)
-
     function messageNode(context, { text, visibility, turn, phase, seq, quote }) {
       if (text === null || context.start === undefined) return null
       const location = context.start.location
       const current = context.current.get(MESSAGE.target)
-      if (current?.data.text === text && current.data.quote === quote
-        && current.location === location && current.visibility === visibility) return current
+      if (current?.data.text === text && current.location === location && current.visibility === visibility) return current
       return {
         key: context.key, kind: MESSAGE.kind, id: context.id, target: MESSAGE.target,
         anchorSeq: phase === MESSAGE.phase.legacy ? seq + MESSAGE.anchorOffset : seq,
@@ -1720,7 +1713,7 @@ window.__ModuleLoader__.load({
           const settled = event.type === MESSAGE.event.result || event.type === MESSAGE.event.programResult
           return { phase: settled ? MESSAGE.phase.sent : MESSAGE.phase.legacy, ready: true,
             text: settled ? sentText(event.data) : messageOf(event.data.arguments),
-            quote: quoteOf(settled ? event.data.meta?.[MESSAGE.quoteMeta]?.quote : parsedArguments(event.data.arguments)?.[MESSAGE.quoteArgument]),
+            quote: settled ? event.data.meta[MESSAGE.quoteMeta] : undefined,
             seq: event.seq, turn: event.data.turn ?? location?.turn?.turn, visibility: MESSAGE.visibility.visible }
         },
         update: (context, { event }) => {
@@ -2098,23 +2091,12 @@ window.__ModuleLoader__.load({
       return Object.freeze({ observe, resetBaseline, detach, enter, reconcileOwners, dispose })
     }
 
-    /**
-     * The owner's bubble that says `quote`: the last one before `bar`, whatever its line breaks. The model never
-     * learns a message's id, so the words themselves are looked for; undefined when none on the page says them.
-     */
-    function quotedBubble(quote, bar) {
-      const bare = text => text.replace(/\s+/g, '')
-      const words = bare(quote)
-      return Array.from(document.querySelectorAll(OWNER.bubble))
-        .findLast(one => bare(one.textContent).includes(words) && (one.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
-    }
-
-    /** The owner's words a reply answers; a click goes to the message that says them, or unfolds them. */
-    function QuoteBar({ quote }) {
+    /** The owner's words a reply answers; a click goes to that message, or unfolds them when it is not on the page. */
+    function QuoteBar({ quote, messageId }) {
       const [open, setOpen] = React.useState(false)
-      const onClick = (event) => {
-        const target = quotedBubble(quote, event.currentTarget)
-        if (target === undefined) { setOpen(!open); return }
+      const onClick = () => {
+        const target = document.querySelector(`[${OWNER.flowKey}="${CSS.escape(OWNER_KEY + messageId)}"] ${OWNER.bubble}`)
+        if (target === null) { setOpen(!open); return }
         target.scrollIntoView(MESSAGE.quoteScroll)
         target.classList.add(MESSAGE.quoteHighlight)
         setTimeout(() => target.classList.remove(MESSAGE.quoteHighlight), MESSAGE.quoteHighlightMs)
@@ -2141,7 +2123,7 @@ window.__ModuleLoader__.load({
       return h('div', { ref: bubbleRef, [MESSAGE.bubble]: '', [MESSAGE.textInteractionSource]: '',
         ...(node.data.phase === MESSAGE.phase.sent ? { [MESSAGE.sent]: '' } : {}),
         ...(node.data.phase === MESSAGE.phase.direct ? { [MESSAGE.final]: '' } : {}) },
-      ...(node.data.quote === undefined ? [] : [h(QuoteBar, { quote: node.data.quote })]), h(MarkdownText, { text: node.data.text, labels, fileMentions }))
+      ...(node.data.quote === undefined ? [] : [h(QuoteBar, node.data.quote)]), h(MarkdownText, { text: node.data.text, labels, fileMentions }))
     }
 
     // DSH skips [hidden] rows when choosing scroll and paging anchors. Its own grouping

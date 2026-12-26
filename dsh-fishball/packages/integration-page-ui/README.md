@@ -30,7 +30,7 @@ Rows that need Chromium skip, saying so, when no Chromium is installed (`FBTEST_
 |---|---|---|
 | `message-page.test.mjs` | MSG-PAGE-ST-01…04 ([message-page/README.md](<tests/message-page/README.md>)): drafts and streaming prose never painted in an open turn, one Markdown final; Stop; reload into a new document; a delivered `message_user` send is the turn's one reply | system, real DSH page |
 | `message-paging.test.mjs` | MSG-PAGING-ST-01: 40 turns, older pages prepended in order, the anchor kept within 2 px | system, real DSH page |
-| `message-quote.test.mjs` | MSG-QUOTE-ST-01…02: a click on a reply's quote jumps to the owner's message that says it, or unfolds the quote | system, real DSH page |
+| `message-quote.test.mjs` | MSG-QUOTE-ST-01…02: the bar above a reply shows only the owner's own whole sentence, and a click goes to that message | system, real DSH page |
 | `message-user-fold.test.mjs`, `message-user-ptc.test.mjs` | MSG-FOLD, MSG-PTC: legacy-transcript fold and direct / nested projection on fishball-page's client over inert host ports ([support/legacy-host.mjs](<tests/support/legacy-host.mjs>)) | integration, no browser |
 | `selection-quote.test.mjs` | SELECTION-QUOTE: selection-to-quote in a booted DSH Web's Fishball conversation | system, real DSH page |
 | `transcript-tab.test.mjs`, `quote-host.test.mjs` | the drivers' own guards: replay only from a new document; bounded fixture IPC | unit, no browser |

@@ -88,6 +88,10 @@ export const VISIBLE_SPEAKER = Object.freeze({ owner: 'owner', project: 'project
 
 const textOf = (content) => (Array.isArray(content) ? content : []).filter((block) => block.type === DIRECT.text).map((block) => block.text).join(DIRECT.paragraph)
 
+const isOwnerMessage = (event) => event.type === HOST.userMessage && isAppendSurfaceEvent(event) && isOwnerSource(event.data)
+/** What the owner wrote in a Fishball session's log, oldest first. */
+export const ownerMessages = (events) => events.filter(isOwnerMessage).map(({ data }) => ({ id: data.id, text: textOf(data.content) }))
+
 /**
  * The conversation the owner sees in a Fishball session's log (contracts `VisibleMessage`): the owner's own messages and
  * the bubbles, which are sent messages and marked final replies. Thinking, tool output, attachments, wakes and card
@@ -99,7 +103,7 @@ export function visibleMessages(events) {
   const add = ({ seq, time }, speaker, text) => { if (text.trim() !== '') messages.push(Object.freeze({ seq, at: time, speaker, text })) }
   for (const event of events) {
     const { type, data } = event
-    if (type === HOST.userMessage && isAppendSurfaceEvent(event) && isOwnerSource(data)) add(event, VISIBLE_SPEAKER.owner, textOf(data.content))
+    if (isOwnerMessage(event)) add(event, VISIBLE_SPEAKER.owner, textOf(data.content))
     else if (deliveredMessage(event, data?.turn)) add(event, VISIBLE_SPEAKER.project, data.meta[MESSAGE_TOOL.meta])
     else if (type === DIRECT.assistant) drafts.set(event.seq, event)
     else if (type === DIRECT.reply) {

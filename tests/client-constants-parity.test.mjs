@@ -206,11 +206,6 @@ test('HOST-PARITY-11 what the guide restates of the plugin routes and the recomm
   ])
 })
 
-test('HOST-PARITY-12 fishball-page MESSAGE quote keys and meta equal MESSAGE_TOOL', () => {
-  const copy = constantOf(read.page(), 'MESSAGE')
-  const owner = read.messageTool()
-  assertRows([
-    { label: 'quoteArgument', got: copy.quoteArgument, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteArgument') },
-    { label: 'quoteMeta', got: copy.quoteMeta, expected: stringKeyOf(owner, 'MESSAGE_TOOL', 'quoteMeta') },
-  ])
+test('HOST-PARITY-12 fishball-page finds the quoted sentence where core puts it (MESSAGE.quoteMeta)', () => {
+  assertRows([{ label: 'quoteMeta', got: constantOf(read.page(), 'MESSAGE').quoteMeta, expected: stringKeyOf(read.messageTool(), 'MESSAGE_TOOL', 'quoteMeta') }])
 })

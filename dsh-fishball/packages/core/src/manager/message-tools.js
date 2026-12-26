@@ -10,7 +10,6 @@ export const MESSAGE_TOOL = Object.freeze({
   send: 'message_user',
   argument: 'message',
   quoteArgument: 'quote',
-  quoteMaxLength: 200,
   meta: 'fishballMessage',
   quoteMeta: 'fishballMessageQuote',
   event: Object.freeze({ native: 'tool/result', program: 'tool/ptc-dispatch' }),
