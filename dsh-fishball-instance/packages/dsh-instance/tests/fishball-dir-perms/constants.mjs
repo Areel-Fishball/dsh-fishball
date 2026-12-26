@@ -11,7 +11,6 @@ export const MODULES = Object.freeze({
   constants: path.join('src', 'native-runtime', 'constants.js'),
   hostedRecord: path.join('src', 'host', 'hosted-record.js'),
   routes: path.join('src', 'host', 'routes.js'),
-  syncRoutes: path.join('src', 'host', 'provider-sync-routes.js'),
   clientEntry: 'client.js',
 })
 
@@ -20,7 +19,6 @@ export const EXPORTS = Object.freeze({
   constants: Object.freeze(['HOSTED', 'RUNTIME_LIMITS']),
   hostedRecord: Object.freeze(['openHostedRecord']),
   routes: Object.freeze(['registerInstanceRoutes']),
-  syncRoutes: Object.freeze(['registerProviderSyncRoutes']),
 })
 
 export const CODES = Object.freeze({
@@ -94,7 +92,7 @@ export const NON_ABSOLUTE_HOMES = Object.freeze([
 
 export const ROUTES = Object.freeze({
   status: '/api/dsh-instance/status',
-  retry: '/api/dsh-instance/retry',
+  restart: '/api/dsh-instance/restart',
 })
 
 export const STATES = Object.freeze({

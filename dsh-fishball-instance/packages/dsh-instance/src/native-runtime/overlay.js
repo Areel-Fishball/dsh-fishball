@@ -31,19 +31,25 @@ const ABSENT = Object.freeze({ config: Object.freeze({}), disabled: false })
 /**
  * The overlay operations that turn the composition `all` back into `kept` (a start without the user's
  * plugins): a row only `all` has is switched off, and an option of a kept row that differs gets its
- * kept value. A group's own rows are compared one by one, not as its config. A row without an id
+ * kept value. A group's own rows are compared one by one, not as its config, unless the plugins
+ * replaced that config and a kept row went with it: then the group gets it back whole. A row without an id
  * cannot be named by any patch and stays.
  * @returns {object[]} loader patches; one whose row is gone meanwhile only warns.
  */
 export function rowsOff(all, kept) {
   const keptRows = rowsById(kept)
+  const allRows = rowsById(all)
+  const lost = (row) => row.group && Array.isArray(row.config) && row.config.some((inner) => !allRows.has(inner.id) || lost(inner))
+  /** The rows of a group that is given back whole: gone, or back as they were. */
+  const restored = new Set()
   const operations = []
-  for (const [id, row] of rowsById(all)) {
-    if (id === undefined) continue
+  for (const [id, row] of allRows) {
+    if (id === undefined || restored.has(id)) continue
     const own = keptRows.get(id)
+    if (own && row.group && own.group && Array.isArray(row.config) && lost(own)) for (const inner of rowsById(row.config).keys()) restored.add(inner)
     if (own === undefined) { operations.push({ id, disabled: true }); continue }
     const changed = Object.keys({ ...row, ...own })
-      .filter((key) => key !== 'name' && !(key === 'config' && row.group && own.group) && !isDeepStrictEqual(row[key], own[key]))
+      .filter((key) => key !== 'name' && !(key === 'config' && row.group && own.group && !lost(own)) && !isDeepStrictEqual(row[key], own[key]))
       .map((key) => [key, own[key] ?? ABSENT[key] ?? null])
     if (changed.length > 0) operations.push({ id, ...Object.fromEntries(changed) })
   }

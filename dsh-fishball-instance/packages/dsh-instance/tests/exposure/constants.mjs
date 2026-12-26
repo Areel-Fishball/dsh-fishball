@@ -96,7 +96,7 @@ export const FIXTURE = Object.freeze({
   launchToken: 'FBTEST-EXPOSURE-LAUNCH',
   invalidJson: '{',
   tempPrefix: 'dshi-test-exposure-',
-  /** The instance page's status route (README "Settings page"). */
+  /** The instance page's status route (README "Settings card"). */
   statusRoute: '/api/dsh-instance/status',
   /** The instance's state while switched off (README "Ready"). */
   disabled: 'disabled',

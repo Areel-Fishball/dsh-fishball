@@ -2,12 +2,12 @@
  * A busy fixed Fishball port fails the start (owner's revised Decision 1, 2026-12-08; README "Fishball
  * port and Exposed URL"), through the real host row and native runtime up to the OS spawn boundary
  * (host/launch-world.mjs: a start that reaches the spawn is counted, no process starts).
- * - no fixed port: the launch's --port is the automatic 0; the status shows "Automatic";
- * - a fixed port that is free: --port and the overlay's webserver row name it; the status shows
- *   "Listening on {port}" for a ready child; `launch.busy` is false (kept for older readers);
+ * - no fixed port: the launch's --port is the automatic 0;
+ * - a fixed port that is free: --port and the overlay's webserver row name it;
+ *   `launch.busy` is false (kept for older readers);
  * - a fixed port another process holds on 127.0.0.1, or the OS refuses (EACCES): the start is `failed` with
  *   code CHILD_PORT_BUSY whose detail names the port; no spawn, so no child and no other port; `launch.busy`
- *   stays false and `launch.port` is null; the old "{p} in use · on {q}" warning never shows;
+ *   stays false and `launch.port` is null;
  * - the settings page shows a reason for the code in English and Chinese, with the detail and Retry;
  * - Retry once the port is free (or the saved port changed, or cleared) starts on it; no launch files of
  *   the refused start block it, and a refused start leaves none of its own behind;
@@ -23,7 +23,6 @@
  * | PB-ST-04b | ST | busy start, Retry still busy, then freed, Retry | failed twice with the same code, then starts; no spawn before |
  * | PB-ST-06 | ST | start on a free p, then another process takes p, Retry (a restart from failed) | failed CHILD_PORT_BUSY; no second spawn |
  * | PB-EP-07 ×2 | EP over the language | the settings page over failed / CHILD_PORT_BUSY, en / zh | a reason naming the port in words, the detail, Retry |
- * | PB-EP-08 | EP | the page's status with busy true from an older runtime, ready | no "in use" warning |
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -34,7 +33,7 @@ import { importSdk } from '@dsh-instance/test-helpers/sdk'
 import { nativeLaunchWorld } from '../host/launch-world.mjs'
 import { fakeFishball, insertedOf, useFishballRepo } from '../placement/subject.mjs'
 import { ROW_CONFIG } from '../support/constants.mjs'
-import { PORT_ROW, STATE } from '../pages/constants.mjs'
+import { STATE } from '../pages/constants.mjs'
 import { scriptedInstance, statusOf } from '../pages/fakes.mjs'
 import { openSettings } from '../pages/open.mjs'
 import { LAUNCH_ARGS, NO_PORT, OVERLAY_ROW, PORT, YAML } from './constants.mjs'
@@ -70,7 +69,6 @@ function assertRefused(world, status, port) {
   assert.equal(status.code, CODE)
   assert.match(String(status.detail), new RegExp(`\\b${port}\\b`), 'the detail names the port: ' + status.detail)
   assert.deepEqual(status.launch, { requestedPort: port, port: NO_PORT.port, busy: false, configuredPort: port })
-  assert.equal(status.busy, false)
   assert.deepEqual(world.launches, [], 'a child was spawned although the port was busy')
   assert.deepEqual(world.spawns, [], 'a process was spawned although the port was busy')
 }
@@ -170,15 +168,7 @@ eachSdk((sdk) => {
       const withoutDetail = words.split(detail).join(' ')
       assert.match(withoutDetail, REASON[lang], 'a reason in ' + lang + ' beside the detail: ' + withoutDetail)
       assert.ok(words.includes(RETRY[lang]), 'Retry: ' + words)
-      assert.ok(!words.includes(PORT_ROW.busy(PORT.fixed, PORT_ROW.actual)), 'the old warning')
       assert.deepEqual(page.errors, [])
     })
   }
-
-  caseTest(sdk, 'PB-EP-08', 'legacy busy flag', 'an older runtime still answering busy true never brings back the "in use" warning', async (t) => {
-    const status = statusOf(STATE.ready, { busy: false, launch: { requestedPort: PORT.fixed, port: PORT_ROW.actual, busy: true, configuredPort: PORT.fixed } })
-    const { page, tree } = await openSettings(t, sdk, { world: scriptedInstance({ status }) })
-    await page.until(() => wordsOf(tree()).includes(PORT_ROW.label))
-    assert.ok(!/in use/i.test(wordsOf(tree())), wordsOf(tree()))
-  })
 })

@@ -19,8 +19,7 @@ export const PRESENT = Object.freeze([
   path.join('src', 'child', 'provider-sync-target.js'),
   'child-row.js',
   'client.js',
-  'client.status.js',
-  'client.models.js',
+  'client.card.js',
 ])
 /** What left the instance (MOVED absent): the V2 session route (fishball-core serves it) and the V2 child settings. */
 export const ABSENT = Object.freeze([path.join('src', 'native-runtime', 'session-route.js'), path.join('src', 'child-settings')])
@@ -49,8 +48,8 @@ export const CHILD_ROW = Object.freeze({
   fields: Object.freeze(['targetUrl', 'hostedEntryKey', 'requestedPort', 'trustedHost']),
 })
 
-/** The settings page (QD1 = B) and its chunks, which a packed instance ships. */
-export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.status.js', 'client.models.js', 'client.fishball.js']) })
+/** The settings card (QD1 = B) and its chunks, which a packed instance ships. */
+export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.card.js', 'client.fishball-settings.js']) })
 /** REL-PACK output, never committed (Q-22): absent in a checkout, so it is not a missing source. */
 export const PACK_OUTPUT = 'bundled/'
 /** `npm pack --dry-run` lists what a packed instance would hold, without writing a tarball. */

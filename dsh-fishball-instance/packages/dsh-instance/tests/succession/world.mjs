@@ -74,7 +74,7 @@ export async function successionWorld(t, sdk, options = {}) {
       changed: () => {},
       warn: (...args) => { warnings.push(args) },
     })
-    locator = createChildLocator({ lifecycle, origin: lifecycle.origin, ticket: async () => '', hosted, providerSync: {} })
+    locator = createChildLocator({ lifecycle, origin: lifecycle.origin, ticket: async () => '', hosted })
   }
   await open()
   // Close the logic (and wait for its steps) before the scratch home is removed.

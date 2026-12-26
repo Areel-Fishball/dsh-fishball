@@ -7,6 +7,7 @@
  *   steps after close do nothing;
  * - F06: only the child's answer to this import counts; an unanswered import is
  *   credentials-unwritable at once (no retry), whatever the probe says.
+ * And `linked()`, what the status's `linked` answers from.
  * Real createHostedToken over a fake connector, a scripted client and an in-memory record.
  */
 import assert from 'node:assert/strict'
@@ -74,6 +75,31 @@ eachSdk((sdk) => {
     assert.deepEqual(bindings.map(({ url, entryKey }) => ({ url, entryKey })), [{ url: targetUrl, entryKey: oldKey }])
     assert.ok(bindings[0].value === w.tokens.values()[0], 'Reconnect used a credential not verified for the original entry')
     assert.deepEqual(result, { ok: true, outcome: REBIND.outcome })
+  })
+
+  // linked() (hosted.js JSDoc): paired and online now; undefined when nothing can say.
+  const hostedState = (paired, online) => () => ({ state: K3.entry.enabled, paired, online })
+  for (const [part, connector, expected] of [
+    ['paired, online', { hostedState: hostedState(true, true) }, true],
+    ['paired, offline', { hostedState: hostedState(true, false) }, false],
+    ['not paired, online', { hostedState: hostedState(false, true) }, false],
+    ['no answer', { hostedState: () => undefined }, false],
+    ['throws', { hostedState: () => { throw new Error('fbtest') } }, undefined],
+    ['older connector', {}, undefined],
+    ['another apiVersion', { hostedState: hostedState(true, true), apiVersion: K3.tokensApiVersion + 1 }, undefined],
+  ]) {
+    caseTest(sdk, 'HOST-DT-linked', part, `the child's entry, connector: ${part} → linked() ${expected}`, async (t) => {
+      const record = memoryRecord()
+      await record.add(entry(1), { runtime: FIXTURE.runtimeId })
+      const w = await tokenWorld(t, sdk, { record })
+      Object.assign(w.tokens, connector)
+      assert.equal(w.hosted.linked(), expected)
+    })
+  }
+  caseTest(sdk, 'HOST-DT-linked', 'no entry', 'no entry recorded yet → linked() undefined, the connector is not asked', async (t) => {
+    const w = await tokenWorld(t, sdk)
+    w.tokens.hostedState = () => assert.fail('asked without an entry')
+    assert.equal(w.hosted.linked(), undefined)
   })
 
   for (const step of ['reconnect', 'firstStart']) {

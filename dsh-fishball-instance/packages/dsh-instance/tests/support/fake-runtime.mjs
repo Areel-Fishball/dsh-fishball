@@ -8,7 +8,7 @@
  * `saved`; each launch notes the newest one kept by then); the other members are runtime-surface.mjs's. No child process is launched.
  *
  * A start calls `options.child()` once as it prepares the launch (the overlay's `{targetUrl}`, kept
- * in `launches`), even while queued behind an earlier step; it may wait on the world's `startGate`
+ * in `launches`, with the start's `withoutPlugins`), even while queued behind an earlier step; it may wait on the world's `startGate`
  * (`holdStarts`), and a stop or shutdown aborts a start in progress, which ends `START_INTERRUPTED`
  * once the world opens `cleanupGate`; `failNext` makes the next start reject with that error. A
  * ready start offers the world's provider-sync transport (when it has one) and, when the world has
@@ -72,12 +72,12 @@ class FakeRuntime extends RuntimeSurface {
     this.#pending = next.catch(() => {})
     return next
   }
-  start() {
+  start({ withoutPlugins = false } = {}) {
     const ctl = this.#ctl
     ctl.calls.start += 1
     // The launch is prepared at once (the overlay's child-side setting, and the exposure kept by
     // then, which a real launch reads), even while queued.
-    ctl.launches.push({ child: this.options.child?.(), exposure: ctl.saved?.at(-1) })
+    ctl.launches.push({ child: this.options.child?.(), exposure: ctl.saved?.at(-1), withoutPlugins })
     const generation = `${ctl.generation}-${ctl.launches.length}`
     let aborted
     const abort = new Promise((resolve) => { aborted = resolve })

@@ -71,10 +71,10 @@ export function fakeTokens({ fixture, apiVersion = TOKENS.apiVersion, retire = t
 
 /**
  * The settings-page service members routes.js reads (its JSDoc) that a case does not script: no
- * notice, no Fishball plugin change running, and `launch()` with no requested Fishball port and no
+ * notice, the user's plugins loaded, no word on the connection, and `launch()` with no requested Fishball port and no
  * ready child. A stand-in spreads these first and adds its own members.
  */
-export const instanceServiceDefaults = () => ({ notice: () => null, busy: () => false, launch: () => ({ ...NO_PORT }) })
+export const instanceServiceDefaults = () => ({ notice: () => null, withoutPlugins: () => false, linked: () => undefined, launch: () => ({ ...NO_PORT }) })
 
 const grant = (payload) => ({ kind: GRANT, payload })
 

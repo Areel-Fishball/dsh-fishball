@@ -195,7 +195,7 @@ The hosted Fishball gets exactly these permissions beyond before (the minimal se
 
 Unchanged: the child binds `127.0.0.1` only (the tunnel connects to it); DSH's token sign-in is
 required on every page (no unauthenticated page is added); debugger flags are still dropped (the
-inspector stays off); it has no TLS of its own; plugin operations still run from the main DSH.
+inspector stays off); it has no TLS of its own.
 
 In the child, two authenticated routes (page-relative, on DSH's Connection fetch registry) serve
 Fishball's settings: `GET api/dsh-instance-child/launch` → `{version: 1, requestedPort, port, busy,
@@ -224,7 +224,8 @@ starts without the plugin. Links of folder plugins that are no longer installed 
 start, never what they point to. At an install pnpm
 makes a file the plugin names under `bin` executable, with Unix line endings in its first line. Before
 you install a tarball or Git copy of the same name, uninstall the folder plugin and restart Fishball, or pnpm removes the
-`node_modules` in your folder, because DSH's own uninstall leaves the link until the next start. The start does
+`node_modules` in your folder, because DSH's own uninstall leaves the link until the next start. Uninstalling a folder plugin removes the
+`node_modules` in your folder too when another installed package depends on a published copy of the same name. The start does
 not inspect installed plugins, their number or their size, as DSH doesn't. If you make
 `node_modules/@scope` itself a link to a folder of yours, pnpm works through it, in Fishball as in DSH:
 uninstalling a plugin of that scope then deletes that plugin's folder there.
