@@ -36,10 +36,15 @@ function resolveFishballRelease(flagValue) {
   return FISHBALL_RELEASE_DIR
 }
 
-/** Unpack the released core into the stage's node_modules, where npm pack takes a bundled dependency from. */
-function bundleCore(stage, fishballRelease, scratch) {
+/** The released core's tarball. Asked for first, so a pack that cannot succeed leaves the last release in place. */
+function coreTarball(fishballRelease) {
   const tarball = path.join(fishballRelease, LAYOUT.tarball(CORE, VERSION))
   if (!fs.existsSync(tarball)) throw new Error(CLI.missingCore(tarball))
+  return tarball
+}
+
+/** Unpack the released core into the stage's node_modules, where npm pack takes a bundled dependency from. */
+function bundleCore(stage, tarball, scratch) {
   const unpacked = path.join(scratch, SCRATCH.core)
   fs.mkdirSync(unpacked)
   tar(['-xzf', tarball, '-C', unpacked])
@@ -48,6 +53,7 @@ function bundleCore(stage, fishballRelease, scratch) {
 }
 
 function build(out, fishballRelease) {
+  const core = coreTarball(fishballRelease)
   const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), SCRATCH.prefix))
   try {
     const env = isolate(scratch)
@@ -60,7 +66,7 @@ function build(out, fishballRelease) {
     const manifest = releaseManifest(entry)
     const stage = path.join(scratch, SCRATCH.stage, entry.key)
     stagePackage(entry.root, stage, manifest, env)
-    bundleCore(stage, fishballRelease, scratch)
+    bundleCore(stage, core, scratch)
     const tarball = pack(stage, out, env)
     writeSums(out)
     writeDocuments(out, packages)

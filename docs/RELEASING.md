@@ -72,10 +72,8 @@ leaked token) can no longer publish. Publishing from your terminal then needs yo
 ## A release
 
 1. **Raise the version before every release.** The owner decides the number and the date. A version that is already out must
-   not be used again: `dsh-instance` updates the Fishball in its child DSH only when the `fishball-core` there has
-   another version than its own (`src/native-runtime/placement.js`, `installPackedSet`). With an unchanged version, users
-   who have 1.3.1 keep the old Fishball after upgrading, and nothing tells them. A new child would get the published
-   package of that number from npm, not the new build. (npm also refuses new content under a published version.)
+   not be used again: the version is how
+   users and the Plugins page tell releases apart, and npm refuses new content under a published version.
 
    Raise all of these together, to the same version, and commit them onto the commit you release:
    - `version` in the 9 published manifests: `package.json` (`dsh-fishball-bundle`),

@@ -19,11 +19,11 @@ export const COMPOSE_RECORD = Object.freeze({
  * and launch overlay a start runs (index.js launch), for readers that check what a start would
  * compose. It writes what a start writes before its launch (the runtime layout, the placed
  * bundles, the placement record and the profile manifest) and nothing after it: no launch
- * directory, no snapshot, no overlay file, no child process. In a packed instance that includes
- * the set's install, which runs pnpm and may use the registry (placement.js installPackedSet).
+ * directory, no snapshot, no overlay file, no child process. After an update it can
+ * run one offline pnpm install (placement.js forgetFormerCore).
  * @param {{mainHome: string, installAnchor: string, fishballLiveRepo?: string}} options - a canonical main DSH home, and the
  *   installed DSH package.json whose installation the child would run. Set fishballLiveRepo to an
- *   absolute Fishball checkout path to compose live links in place of release/copy placement.
+ *   absolute Fishball checkout path to compose that checkout's Fishball in place of the carried one.
  * @returns {Promise<{paths: object, entries: object[], overlay: object[], record: object}>} the
  *   runtime layout, the composed profile rows (bundle layers, the profile patch, the home patch),
  *   the launch overlay's operations for `record`, and that record.

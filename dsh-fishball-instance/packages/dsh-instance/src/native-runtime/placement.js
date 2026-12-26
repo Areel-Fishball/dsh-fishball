@@ -145,8 +145,9 @@ function withoutFormerPackages(manifest) {
 }
 
 /**
- * Delete the copies earlier versions wrote of the `former` packages, and of the core in `vendor/`. Only an owned real folder that holds that
- * package's manifest is removed; a link, a missing or a foreign folder is left.
+ * Delete the copies earlier versions wrote of the `former` packages, and of the core in `vendor/` (a folder, or
+ * the tarball a packed instance installed from). Only an owned real folder that holds that package's
+ * manifest is removed; a link, a missing or a foreign folder is left.
  */
 async function removeFormerCopies(profile, former) {
   const owned = (info) => info?.isDirectory() && info.uid === process.getuid()
@@ -156,6 +157,9 @@ async function removeFormerCopies(profile, former) {
     for (const name of packages) {
       const slot = path.join(directory, name)
       if (owned(await exists(slot)) && await namedManifest(slot, name)) await rm(slot, { recursive: true })
+    }
+    if (folder === PLACEMENT.vendor) for (const entry of await readdir(directory)) {
+      if (PLACEMENT.vendoredTarball.test(entry) && (await exists(path.join(directory, entry)))?.isFile()) await rm(path.join(directory, entry))
     }
   }
 }
@@ -225,7 +229,9 @@ async function checkoutMembers(root) {
   const require = createRequire(path.join(root, PLACEMENT.manifest))
   const members = new Map()
   for (const { name } of PLACEMENT.members) {
-    const folder = await realpath(path.dirname(require.resolve(name + '/' + PLACEMENT.manifest)))
+    let found
+    try { found = require.resolve(name + '/' + PLACEMENT.manifest) } catch { fail(PLACEMENT.live.invalid, PLACEMENT.live.notInstalled(name)) }
+    const folder = await realpath(path.dirname(found))
     if (!inside(root, folder)) members.set(name, folder)
   }
   return members
@@ -240,7 +246,7 @@ async function checkoutMembers(root) {
 async function forgetFormerCore(paths, installation, root, signal) {
   const { install, core } = PLACEMENT
   const lockfile = path.join(paths.profile, install.lockfile)
-  const recorded = (await exists(lockfile))?.isFile() ? install.recorded(core.name).exec(await readFile(lockfile, 'utf8'))?.[1] : undefined
+  const recorded = (await exists(lockfile))?.isFile() ? install.recorded(core.name, await readFile(lockfile, 'utf8')) : undefined
   if (recorded === undefined || recorded === PLACEMENT.link + root) return
   try {
     const [{ runPluginCommand }, { PluginManager }] = await Promise.all([hostModule(installation, install.operations), hostModule(installation, install.manager)])

@@ -207,6 +207,7 @@ export const PLACEMENT = Object.freeze({
   copy: Object.freeze({ folder: 'core', digits: 12, temporaryInfix: '.placing-' }),
   link: 'link:',
   vendored: (name) => 'file:./vendor/' + name,
+  vendoredTarball: /^fishball-core-[\w.+-]+\.tgz$/,
   checkout: Object.freeze({ overrideEnv: 'FISHBALL_REPO', packages: CHECKOUT_PACKAGES }),
   /**
    * DSH's plugin manager: its pnpm command and environment, which the child's own one gets
@@ -219,8 +220,12 @@ export const PLACEMENT = Object.freeze({
     command: Object.freeze(['install', '--offline']),
     execution: 'service',
     lockfile: 'pnpm-lock.yaml',
-    /** The specifier pnpm's lockfile holds for the profile's dependency `name`. */
-    recorded: (name) => new RegExp('^ +' + name + ':\\r?\\n +specifier: [\'"]?([^\'"\\r\\n]+)', 'm'),
+    /** The specifier pnpm's lockfile holds for the profile's dependency `name`; YAML may quote it. */
+    recorded: (name, lockfile) => {
+      const value = new RegExp('^ +' + name + ':\\r?\\n +specifier: (.+?)\\r?$', 'm').exec(lockfile)?.[1]
+      if (value?.startsWith("'")) return value.slice(1, -1).replaceAll("''", "'")
+      return value?.startsWith('"') ? JSON.parse(value) : value
+    },
   }),
   vendor: 'vendor',
   modules: 'node_modules',
@@ -231,6 +236,7 @@ export const PLACEMENT = Object.freeze({
   live: Object.freeze({
     invalid: 'INVALID_FISHBALL_LIVE_REPO',
     pathRequired: 'fishballLiveRepo must be an absolute path to a Fishball checkout.',
+    notInstalled: (name) => 'The Fishball checkout cannot resolve ' + name + '. Run npm ci at its root.',
     unavailable: (directory) => 'fishballLiveRepo does not provide the expected checkout directory: ' + directory,
   }),
   // The record of the names placed so far (3a): a name is switched on only at its first placement.

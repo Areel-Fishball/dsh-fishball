@@ -9,7 +9,7 @@
  * (the child-side row's `targetUrl`), and serves its own settings page's routes (src/host/routes.js).
  * It keeps the child's reported Fishball port and Quick access URL for the next launch, and restarts
  * Fishball when the child asks (src/native-runtime/exposure.js).
- * It imports no Fishball-side code (R-ARCH-10).
+ * The one Fishball module this package imports is the link rule of placement.js (R-ARCH-10).
  */
 import path from 'node:path'
 import Schema from '@deepseek-ai/schemastery'
@@ -279,7 +279,7 @@ export async function apply(ctx, config) {
     })
     owner = createNativeRuntime({
       mainHome: key, installAnchor: ctx.profileContext.installAnchor, fishballLiveRepo: config.fishballLiveRepo,
-      // A packaged DSH supplies its own pnpm; the packed set's install runs it (placement.js installPackedSet).
+      // A packaged DSH supplies its own pnpm; the child's plugin installs run it (mainPackageManager).
       packageManager: ctx.profileContext.packageManager,
       get mainWorkspaces() { return ctx.workspaceRegistry.list().map(workspace => workspace.path) },
       limits: LIFECYCLE_LIMITS,

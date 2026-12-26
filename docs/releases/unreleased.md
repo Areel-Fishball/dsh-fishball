@@ -27,3 +27,15 @@ released, and update the links to this file.
   dialled as `http://127.0.0.1`. Its token still works, with nothing to paste; one that was connected in the browser needs **Connect** once
   more. If a DSH on a shared computer was off for long with an earlier
   version, delete its token and create a new one.
+- **Fishball's settings in the main DSH are one card**: its state, **Open Fishball**, **Manage plugins**, **Restart**, **Reconnect** when the
+  connection is missing, on/off and the port. The Fishball tab there is gone: plugins are installed, updated and removed on
+  Fishball's own Plugins page, which **Manage plugins** opens.
+- **Start without my plugins.** When a plugin you installed keeps Fishball from starting, the card offers this start. Nothing is
+  uninstalled; remove the plugin on the Plugins page and restart. A plugin that DSH cannot load at all is now skipped and no
+  longer blocks the start.
+- **Models are copied once, at Fishball's first start.** The check and copy buttons for later changes are gone: add or change a provider in
+  Fishball's own settings.
+- **Fishball ships inside `dsh-instance`.** The first start and an update need no download and no registry. Data, plugins and switches
+  stay, and going back to 1.4.0 works.
+- **Removed:** the `remoteEmbedUrl` setting of `dsh-instance`, which relayed the embedded Fishball through the main DSH's public address. To
+  reach Fishball from another machine, set its own port and public address in Fishball's settings.

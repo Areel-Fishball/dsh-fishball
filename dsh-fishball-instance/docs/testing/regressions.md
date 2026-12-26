@@ -7,6 +7,9 @@ for each fix, which cases those are and how the before/after run was shown.
 
 ## fab3837: `!` entries of a manifest's `files` list are exclusions
 
+History: since 1.5.0 a start links `fishball-core` and copies no file list, so this code and its cases (`shipped-files.test.mjs`,
+`before-fix.mjs`) are gone.
+
 **Fix.** `shippedFiles` (packages/dsh-instance/src/native-runtime/placement.js) read fishball-core's
 `"!ui/tests/"` as a file name, found no such path, and refused the source with
 `PLACEMENT_SOURCE_UNAVAILABLE`, so the Fishball child could not start from a dsh-fishball checkout.

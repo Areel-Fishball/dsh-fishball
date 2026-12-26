@@ -22,7 +22,8 @@ dsh-agent-connector (managed DSH)       -> dsh-connector-adapter, dsh-connector-
                                            (dsh-connector-watchdog until its removal, the owner, 2026-12-22, PS1-ADVISOR)
                                            (+ @modelcontextprotocol/client for the adapter: declared, not bundled,
                                             so no zod copy shadows the profile's; owner, 2026-12-06)
-dsh-instance (parent)                   -> places fishball-core in the child (bundled/ tarball)
+dsh-instance (parent)                   -> fishball-core, linked into the child (a bundled/ tarball
+                                           until 1.5.0, a bundled dependency since)
 fishball-core (Fishball DSH / child)    -> fishball-heartbeat, fishball-taskboard, fishball-shared
                                            (fishball-consultant until its removal, the owner, 2026-12-22)
 ```

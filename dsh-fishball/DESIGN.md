@@ -391,6 +391,8 @@ or authentication. It changes no SDK, route, frozen connector value or child lif
 
 ## 28. Plugins for an embedded Fishball: from Fishball's own Plugins page and from the main DSH (2026-11-20, 2026-12-25)
 
+> **Superseded in part (1.5.0, 2026-12-26).** The Fishball tab in the main DSH and its plugin actions, the manual model sync and the remote embed relay were removed: Fishball's own Plugins page is the one place for its plugins, and the main DSH keeps one card (state, open, plugins page, restart with or without the user's plugins, reconnect, port, on/off). Fishball is no longer copied or installed into the child: `dsh-instance` carries `fishball-core` as a bundled dependency and links it (`fishball-core/host/profile`, shared with the desktop app). Narrowed with it: R-ARCH-10, which now allows that one import and that one dependency. See the dsh-instance README, "The child" and "Settings card".
+
 **Installs inside Fishball work (the owner, 2026-12-25).** 「鱼丸里提供安装，不提供安装是instance版的缺陷导致的，只是一个walk around。」, then 「修根因」. An instance-run Fishball installs, updates and uninstalls on its own Plugins page as any DSH does. Hiding those controls (2026-11-20, below) was a workaround, and is gone with its notice.
 
 - **The cause** (seen again on DSH 0.3.0-rc.2, pnpm 10.28). The child ran pnpm in its private home, while the main DSH's runs on the same child profile use the user's. pnpm links one `node_modules` from one store, found through the home, and refuses a second (`ERR_PNPM_UNEXPECTED_STORE`). Whichever side ran first locked the other out. The private environment also dropped the user's registry and proxy settings, and a packaged DSH's own pnpm.

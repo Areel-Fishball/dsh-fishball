@@ -1,7 +1,7 @@
 {
   "name": "dsh-instance",
   "version": "1.4.0",
-  "description": "The built-in Fishball instance: runs Fishball in its own private DSH profile attached to the main DSH. It places and launches the Fishball plugins in the child, sets up the hosted token once, and has its own plugin settings page; it imports no Fishball-side code.",
+  "description": "The built-in Fishball instance: runs Fishball in its own private DSH profile attached to the main DSH. It carries Fishball, links it into the child, sets up the hosted token once, and has one settings card.",
   "icon": "./assets/instance-icon.svg",
   "license": "MIT",
   "repository": {

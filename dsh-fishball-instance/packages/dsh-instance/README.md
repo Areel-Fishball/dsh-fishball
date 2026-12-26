@@ -1,10 +1,11 @@
 # dsh-instance
 
 The hosted child, on the DSH side. It runs Fishball in its own private DSH profile, attached to the
-DSH it is installed in: started after that DSH is ready, stopped with it. It places the Fishball
-plugins in the child, gives the child a token from this DSH's connector once, syncs the model list,
-and has its own settings page. It imports no Fishball-side code and has no `dsh-connector` peer: it
-looks the connector's services up at runtime (`dshConnectorTokens`).
+DSH it is installed in: started after that DSH is ready, stopped with it. It carries Fishball (`fishball-core`, a bundled dependency) and links it into the
+child, gives the child a token from this DSH's connector once, copies your models there at the first
+start, and has one settings card. The one Fishball module it imports is the link rule,
+`fishball-core/host/profile`. It has no `dsh-connector` peer: it looks the connector's services up at
+runtime (`dshConnectorTokens`).
 
 Version `1.4.0`. Uninstall instructions and the instance index are in the
 [instance README](<../../README.md>).
@@ -20,8 +21,8 @@ the same profile through the Plugins page, or run (replace `web` with your profi
 dsh plugin --profile web add dsh-agent-connector@1.4.0 dsh-instance@1.4.0
 ```
 
-The published `dsh-instance` places the published Fishball set of the same version, including the
-Fishball-only task board.
+The published `dsh-instance` contains the Fishball of the same version, including the Fishball-only
+task board. Nothing else is downloaded at the first start.
 
 Missing peer warnings about DSH's own `@deepseek-ai/*` packages are expected; the host provides
 these at runtime. For a source or offline install, pack Fishball (`npm run pack:v3` at the monorepo root) and the connector
@@ -42,26 +43,22 @@ for packing and **24.9+** for DSH. After starting DSH, open Fishball from the si
   development. The launch overlay carries that, the two instance rows (the lifecycle row and the child-side row `dsh-instance-child`, whose config holds
   the target URL) and the isolation of the child's instructions and skills from yours. No guard row
   and no token: the guards are fishball-core's own patch.
-- **Placement:** at every start, before the profile loads, `fishball-core` (which carries the
-  Fishball UI) is copied into the child's profile and added to its bundles, alone. Core depends on and
-  bundles heartbeat and taskboard, and its patch inserts their rows; they are placed beside
-  it as its member libraries. A standalone `fishball-ui` from an earlier instance is still treated as
-  the child's own. A `fishball-amenities` an earlier instance placed is withdrawn first, before
-  anything is installed: its declaration and `dsh.profile.bundles` entry are removed, a live link is
-  unlinked and a copy deleted (its patch would insert core's rows again and stop the child's boot).
-  Its rows and saved settings continue under core's patch, so nothing is asked of the user.
-  A `fishball-consultant` an earlier instance placed (the Consultant was removed, the owner, 2026-12-22)
-  is a retired library like fishball-board: its declaration is dropped, a managed live link unlinked
-  and an owned copy deleted. One installed by itself also loses its `dsh.profile.bundles` entry. Sources: the bundled
-  tarballs in a packed instance. From a checkout, `FISHBALL_REPO` can explicitly select the monorepo
-  root or a legacy Fishball checkout root; it overrides automatic source lookup. In the monorepo,
-  core and shared live in `dsh-fishball/packages/`, and the Fishball amenity packages (heartbeat,
-  taskboard) live in `amenities/`.
-  Only the files each manifest's `files` list ships are copied, read as npm pack reads them: an entry
-  starting with `!` excludes that path. The record
-  `fishball-placement.json` keeps your switches: a plugin is on at its first placement, a later
-  disable survives, and one deleted while off comes back off. An enabled plugin the child cannot
-  load is skipped; only a bundle of Fishball's own blocks the start (`PROFILE_INCOMPATIBLE`).
+- **Placement:** at every start, before the profile loads, the child's profile is linked to `fishball-core`
+  (`link:` in its dependencies, a link in its `node_modules`), last in its bundles. No package manager or
+  registry is needed for it. The rule is core's own [host/profile.js](<../../../dsh-fishball/packages/core/host/profile.js>),
+  which the desktop app can use too.
+  - A released instance copies the core it carries to `<runtime>/core/<version>-<digest>/` and links that
+    copy, so updating or removing this package never changes a running Fishball. One copy is kept.
+  - In a checkout, the workspace's core is linked itself, with heartbeat, shared and taskboard beside it.
+    `FISHBALL_REPO` selects another checkout: the monorepo root, or a legacy Fishball checkout root.
+  - After an update, pnpm's lockfile in the profile still names the former core. One offline
+    `pnpm install` corrects that; if it fails, Fishball starts all the same and the next start tries again.
+  - What earlier versions placed goes: copies and tarballs of Fishball in `vendor/`, and `fishball-amenities`,
+    `fishball-board` and `fishball-consultant` with their declarations and bundle entries. Their saved
+    settings continue under core's rows. Going back to 1.4.0 or 1.3.1 works: it installs its own core again.
+  - The record `fishball-placement.json` keeps your switch: core is on the first time a profile gets it, and
+    a later disable survives. An enabled plugin the child cannot load is skipped; only a bundle of
+    Fishball's own blocks the start (`PROFILE_INCOMPATIBLE`).
 - **Ready:** the child's base services are mounted, its `appReady` has fired and its web server
   listens with the admission route registered. States: `disabled`, `waiting`, `starting`, `ready`,
   `stopping`, `stopped`, `failed`.
@@ -79,10 +76,10 @@ Set `fishballLiveRepo` on the `dsh-instance` row in the **parent** DSH's profile
 
 Use the absolute path to a trusted monorepo root (not its `dsh-fishball/` component directory),
 or to a trusted legacy Fishball checkout root. Start Fishball after the parent loads this setting; an already-running
-child needs one restart to change placement. Its five Fishball packages (core, shared and the three amenities) are then absolute `link:`
-dependencies, not vendor copies. Old vendor tarballs are not used in this mode. Bundle selections
-and data are kept. Remove the setting and start again to restore copy/packed placement.
-`FISHBALL_REPO` still selects only a source for copy placement.
+child needs one restart to change placement. Its Fishball packages (core,
+shared, heartbeat and taskboard) are then links to that checkout. Bundle selections and data are kept.
+Remove the setting and start again to return to the carried Fishball. `FISHBALL_REPO` links a checkout
+too, without watching its files.
 
 Set up the checkout's own `node_modules`: Fishball workspace dependencies (including
 `fishball-shared`) must resolve to that checkout's package directories, and the MCP client pinned
@@ -214,7 +211,7 @@ Plugins are installed, updated, switched and uninstalled on Fishball's own Plugi
 the child profile. It runs the same pnpm with the same settings as this DSH: at each start the instance hands the
 child this DSH's pnpm command and the environment its plugin manager gives it (`package-manager.json` in the launch
 directory, `mainPackageManager`), and the child uses them for package operations only. With its own private home, the
-child's pnpm refused the store the set install had linked (`ERR_PNPM_UNEXPECTED_STORE`). That page lists Fishball's
+child's pnpm refused the store of earlier installs (`ERR_PNPM_UNEXPECTED_STORE`). That page lists Fishball's
 own bundles read-only (`protectOwnBundles`): they are updated with the instance, and without them there is no Fishball
 to open. A change there applies at once.
 

@@ -87,7 +87,7 @@ Then remove the package on DSH's Plugins page or with `dsh plugin remove dsh-ins
 - For copy and live checkout placement, see [The child](packages/dsh-instance/README.md#the-child)
   and [Live Fishball development](packages/dsh-instance/README.md#live-fishball-development-opt-in).
 - From `dsh-fishball-instance/`, `npm run pack` builds into `dsh-fishball-instance/.runtime/release/<version>/`.
-  It embeds the `fishball-core` tarball (which bundles the amenities) from `--fishball-release <dir>`, `FISHBALL_RELEASE_DIR`,
+  It puts the released `fishball-core` (which bundles the amenities) into `node_modules/` of the package, from `--fishball-release <dir>`, `FISHBALL_RELEASE_DIR`,
   or, by default, `dsh-fishball/.runtime/release/<version>/` (build with `npm run pack:v3` from the
   monorepo root first). `npm run pack:check` checks an existing release offline.
 

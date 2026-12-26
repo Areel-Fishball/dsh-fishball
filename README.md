@@ -151,7 +151,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
    - **Plugins:** optionally install recommended plugins into Fishball.
    - **First message:** tell Fishball what to do.
 4. Manage everything later from **Plugins → Fishball**:
-   - **Fishball** tab: runtime status, **Open Fishball**, **Reconnect**, model sync and auto-launch.
+   - **Fishball** tab: runtime status, **Open Fishball**, **Restart** (also without your plugins), **Reconnect**, the port and auto-launch.
    - **Connector** tab: MCP tokens (`dsht_...`), approval page port (default `47615`), display name and safety limits.
    - **Components:** settings for `dsh-connector-adapter` (cross-DSH servers).
 
