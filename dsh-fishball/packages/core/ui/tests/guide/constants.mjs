@@ -63,3 +63,15 @@ export const PLUGIN = Object.freeze({
   /** What core's folder route can refuse with (core src/plugins/constants.js `PLUGINS.code`). */
   folderCodes: Object.freeze(['invalid-input', 'busy', 'plugins-unavailable', 'part-of-fishball', 'already-installed', 'folder-unusable', 'not-a-plugin', 'not-found', 'pnpm-missing', 'failed']),
 })
+
+/** The desktop app's local DSH on the second page: its route, its row's marks, everything its answer can say, and how often it is read. */
+export const LOCAL = Object.freeze({
+  route: 'api/fishball-local-dsh', row: 'data-fishball-guide-local', act: 'data-fishball-guide-local-act',
+  states: Object.freeze(['absent', 'working', 'running', 'stopping', 'stopped', 'failed']), steps: Object.freeze(['prepare', 'start', 'pair', 'connect']),
+  problems: Object.freeze(['disk', 'port', 'start', 'ended', 'connect', 'token', 'remove']), models: Object.freeze(['ok', 'none', 'login']),
+  targetId: 'fbtest-local-target',
+  /** The buttons' labels where the requirement gives them. */
+  retry: Object.freeze({ zh: '重试', en: 'Try Again' }), cancel: Object.freeze({ zh: '取消', en: 'Cancel' }), join: Object.freeze({ none: 'Connect Existing', some: 'Connect Another' }),
+  /** "About every 0.4 s" and "about every second": the shortest and the longest time between two reads. */
+  gap: Object.freeze({ busy: Object.freeze([300, 500]), idle: Object.freeze([800, 1200]) }), watchMs: 6000, quietMs: 10_000,
+})

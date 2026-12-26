@@ -26,6 +26,11 @@
  * - names (D07, Q03): a target whose discovered server name changed claims it, or the lowest free
  *   ` (n)`, among the other targets' current resolved names (`names.js`); its record is updated,
  *   its façade renamed; no other target is touched;
+ * - a managed target (`add` / `setUrl` with `managed: true`) belongs to a plugin that runs its DSH itself, on an
+ *   address of this computer that any program could take while that DSH is off. Core sends nothing to it, no token
+ *   above all, until that plugin calls `open(targetId, endpointEpoch)`, which allows one attempt and the connection
+ *   it makes; the end of either, `close(targetId)` and a new start of core shut it again. A URL change without
+ *   `managed` makes it an ordinary target of the user's;
  * - `live(source)`: whether `source`'s `(targetId, endpointEpoch)` is a current epoch. Routing of
  *   acks, answers and calls goes through it, so a retired epoch's record is never answered again.
  */
@@ -118,6 +123,11 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   /** The name allocation of a rename (not a lifecycle change): adopted at once, persisted behind it. */
   const saveName = (record) => { void save(record).catch(warn(TARGET_LOG.save)) }
   const urlOf = (record) => record.url
+  /** Managed targets that may be reached now: id → epoch. Never stored, so every start begins with none (the module header). */
+  const opened = new Map()
+  const isShut = (record) => record.managed === true && opened.get(record.id) !== record.endpointEpoch
+  /** Where a target's requests go; a shut one has no address, so the link reads no credential and asks nothing. */
+  const dialUrlOf = (record) => (isShut(record) ? '' : urlOf(record))
   const namesOf = (record) => Object.freeze({ serverName: record.serverName, name: resolvedName(record.serverName, record.duplicateSuffix) })
   const ordered = () => [...records.values()].filter((record) => runtimes.has(record.id)).sort((a, b) => a.order - b.order)
 
@@ -181,13 +191,14 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     const runtime = createTargetRuntime(ctx, {
       record, logger, events, bindings, recovered, bridgeOptions, identityRecords, watch,
       names: () => namesOf(records.get(record.id) ?? record),
-      url: () => urlOf(record),
+      url: () => dialUrlOf(record),
       isClosing: () => closed,
       clientId: settings.clientId, clientMetadataUrl: settings.clientMetadataUrl, name: settings.name, offers: offersOf(),
       onServerName: (serverName) => named(record.id, serverName),
     })
     runtimes.set(record.id, runtime)
     runtime.onChange(refresh)
+    if (record.managed === true) runtime.onDown(() => { if (opened.get(record.id) === record.endpointEpoch) opened.delete(record.id) })
     for (const tools of mounts) tools.disposers.set(runtime, tools.offer(runtime.bridge, tools.tools))
     runtime.start()
     return runtime
@@ -252,11 +263,11 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   }
 
   /** Only a durable replacement retires an epoch. Restore its runtime if the write fails. */
-  async function renew(current, url, options) {
+  async function renew({ managed, ...current }, url, options = {}) {
     await stopRuntime(current.id)
     let next
-    try { next = await save({ ...current, url, endpointEpoch: generateToken(TARGETS.epoch), serverName: null, duplicateSuffix: null }) } catch (error) {
-      await startCurrent(current, options)
+    try { next = await save({ ...current, url, endpointEpoch: generateToken(TARGETS.epoch), serverName: null, duplicateSuffix: null, ...options.managed === true && { managed: true } }) } catch (error) {
+      await startCurrent(records.get(current.id), options)
       refresh()
       throw error
     }
@@ -313,7 +324,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   const service = Object.freeze({
     list: () => snapshot,
     onChange: (fn) => subscribe(listeners, fn),
-    async add(url) {
+    async add(url, options) {
       const endpoint = canonical(url)
       if (!endpoint.ok) return endpoint
       if (taken(endpoint.href)) return refusal(REFUSAL.targetDuplicate)
@@ -322,7 +333,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
       // answer comes only once its record is durable.
       return serial(ADD_LANE, async () => {
         try {
-          const record = await save(newRecord(KIND.remote, endpoint.href, generateToken(TARGETS.id)))
+          const record = await save({ ...newRecord(KIND.remote, endpoint.href, generateToken(TARGETS.id)), ...options?.managed === true && { managed: true } })
           startRuntime(record)
           refresh()
           return Object.freeze({ ok: true, targetId: record.id })
@@ -345,7 +356,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
         return OK
       })
     },
-    setUrl(targetId, url, { confirmed = false } = {}) {
+    setUrl(targetId, url, { confirmed = false, managed = false } = {}) {
       const record = known(targetId)
       if (record === undefined) return Promise.resolve(UNKNOWN)
       if (record.kind === KIND.parent) return Promise.resolve(refusal(REFUSAL.targetReserved))
@@ -360,7 +371,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
         const current = records.get(targetId)
         if (current === undefined) return UNKNOWN
         let next
-        try { next = await renew(current, endpoint.href) } catch (error) { warn(TARGET_LOG.save)(error); return UNAVAILABLE }
+        try { next = await renew(current, endpoint.href, { managed }) } catch (error) { warn(TARGET_LOG.save)(error); return UNAVAILABLE }
         startRuntime(next)
         refresh()
         return OK
@@ -378,6 +389,20 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
       if (!runtime) return UNKNOWN
       runtime.reconnect()
       return OK
+    },
+    async open(targetId, endpointEpoch) {
+      const record = known(targetId)
+      const runtime = record && runtimes.get(targetId)
+      // The epoch is the caller's own: a row that the user has pointed elsewhere since is not opened for it.
+      if (!runtime || record.managed !== true || runtime.endpointEpoch !== endpointEpoch) return UNKNOWN
+      if (!isShut(record)) return OK
+      opened.set(targetId, endpointEpoch)
+      runtime.reconnect()
+      return OK
+    },
+    close(targetId) {
+      // At once, not in the target's lane: its DSH may be gone already.
+      if (opened.delete(targetId)) runtimes.get(targetId)?.reconnect()
     },
     async choose(targetId, choice, options) {
       const runtime = known(targetId) && runtimes.get(targetId)

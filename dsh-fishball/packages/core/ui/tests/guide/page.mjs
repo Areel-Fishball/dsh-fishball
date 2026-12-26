@@ -7,6 +7,7 @@
  * The window's events reach the page's listeners: `tells(event)` sends one from outside, and what a listener throws is in `failures`.
  * The page draws a frame only when told to: `frames(ms, everyMs)` lets time go by with frames (a virtual page), `pass(ms)` without. `asked` counts the frames asked for.
  * `appeared` holds the places where the fish was put at once.
+ * `base` is the page's address; `elements` gives the drawn nodes elements the page can look for (./elements.mjs); `prepare(world)` runs before any script. `friends()` counts the friends the fish was given.
  * `open(props)` renders the step with the props DSH gives it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
 import path from 'node:path'
@@ -14,13 +15,15 @@ import { snapshotStore } from 'fishball-test-helpers/react-shim'
 import { until } from 'fishball-test-helpers/wait'
 import { PAGE_STREAM } from '../support/page-stream.mjs'
 import { uiPage } from '../support/ui-page.mjs'
+import { elementMirror } from './elements.mjs'
 import { DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
 
 const POLL_MS = 20
 export const MAIN = 'fbtest-main-session'
 const listed = (world, value) => { world.serve(SETTING.form, value) }
 
-export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', hash = '', virtual = false } = {}) {
+export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', hash = '', virtual = false, base, elements = false, prepare } = {}) {
+  const mirror = elements ? elementMirror() : undefined
   if (virtual) t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
   const loadedAt = Date.now()
   const models = { catalog: async () => (typeof catalog === 'function' ? catalog() : catalog) }
@@ -28,10 +31,13 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
   const failures = []
   const appeared = []
   const frames = { asked: 0, due: new Map() }
+  let friends = 0
   const ui = await uiPage(t, {
-    lang, hash, hostRefs: true, chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-fish.js') },
+    lang, hash, hostRefs: true, ...(base === undefined ? {} : { base }), ...(mirror === undefined ? {} : { shimOptions: { commit: mirror.commit } }), chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-fish.js') },
     services: { 'remote.models': models, 'remote.pluginManager': {} },
     prepareWorld(world) {
+      mirror?.of(world.dom)
+      prepare?.(world)
       const { remote } = world.services
       world.services.remote = new Proxy(remote, { get: (target, name) => (name === 'models' ? models : target[name]) })
       // The page's elements have no layout, so there is nothing to scroll.
@@ -55,6 +61,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
           }
           return true
         }
+        page.fbtestBefriend = () => { friends += 1 }
       }
     },
   })
@@ -65,6 +72,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
   const guide = Object.assign(ui, {
     completed: 0, sent, failures, appeared, one,
     asked: () => frames.asked,
+    friends: () => friends,
     hash: () => ui.world.location.hash,
     state: () => ui.world.html.getAttribute(STATE.mark),
     async tells(event) { ui.world.page.window.dispatchEvent(event); await ui.settle() },
@@ -99,7 +107,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
       return composer
     },
     main: () => ui.deliver(PAGE_STREAM.topic.asks, { managerSessionId: MAIN }),
-    async pressHook(hook) { await ui.press(one(hook)); await ui.settle() },
+    async pressHook(hook, value) { await ui.press(one(hook, value)); await ui.settle() },
     async pass(ms) {
       await ui.settle()
       for (let gone = 0; gone < ms; gone += TIME.stepMs) { t.mock.timers.tick(TIME.stepMs); await ui.settle() }

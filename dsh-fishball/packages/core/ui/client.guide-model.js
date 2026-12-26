@@ -16,6 +16,8 @@ window.__ModuleLoader__.load({
       refused: 'token-refused', incompatible: 'TARGET_INCOMPATIBLE', endpoint: '/api/agent/mcp', scheme: 'http://',
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
     })
+    /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
+    const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const PLUGIN = Object.freeze({
@@ -177,6 +179,40 @@ window.__ModuleLoader__.load({
         })
       }
 
+      /** The local DSH: `{status}`, what its route answers; undefined while unknown, and where there is none. */
+      function createLocal() {
+        const store = cell({ status: undefined })
+        const load = async () => {
+          const answer = await read(LOCAL.route)
+          // An answer that fails once does not take the row away.
+          if (typeof answer?.state === 'string' && JSON.stringify(answer) !== JSON.stringify(store.get().status)) store.set({ status: Object.freeze(answer) })
+        }
+        /** The next read of the open step. A press asks for one at once. */
+        let ask
+        return Object.freeze({
+          ...store,
+          /** `open` answers with the address that logs in to its page, for a window of its own. */
+          act: (name) => press(`${LOCAL.route}/${name}`, {}).then((answer) => {
+            if (name === 'open' && typeof answer?.body?.url === 'string') window.open(answer.body.url, '_blank', 'noopener')
+            return ask?.()
+          }),
+          watch() {
+            let open = true
+            let id
+            let turn = 0
+            const mine = async () => {
+              clearTimeout(id)
+              const now = ++turn
+              await load()
+              if (open && now === turn) id = setTimeout(mine, LOCAL.busy.includes(store.get().status?.state) ? LOCAL.pollMs : JOIN.pollMs * 2)
+            }
+            ask = mine
+            void mine()
+            return () => { open = false; clearTimeout(id); if (ask === mine) ask = undefined }
+          },
+        })
+      }
+
       /** The plugins of the step: `{items: [{name, spec, state, why, builds}]}`; `items` is undefined while the list is read. */
       function createPlugins(ctx, { onInstalled }) {
         const manager = ctx.remote.pluginManager
@@ -236,7 +272,7 @@ window.__ModuleLoader__.load({
           },
         })
       }
-      return Object.freeze({ cell, createModels, createAgents, createPlugins, isParent, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createAgents, createLocal, createPlugins, isParent, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },

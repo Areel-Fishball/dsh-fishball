@@ -8,7 +8,7 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 | Step | What it does | What the fish does |
 | --- | --- | --- |
 | Model | Chooses the default model of the DSH that hosts Fishball, and adds a provider with DSH's own form | A chip flies from the pointer into the fish, which is surprised and then smiles |
-| Coding assistant | Shows the DSHs that Fishball already reaches, and connects one with its connector's address and token | One friend for each DSH circles the fish once and leaves |
+| Coding assistant | In the desktop app, installs its local DSH with one click. Shows the DSHs that Fishball already reaches, and connects one with its connector's address and token | One friend for each DSH circles the fish once and leaves |
 | Plugins | Installs Fishball's own plugins, or one from npm or a folder. Scripts of a package run only after the owner allows them | A jigsaw piece for each plugin flies into the fish |
 | First message | Sends the first message of the manager session | Flies to the Everything row; a note beside it says that Fishball is found there |
 
@@ -22,7 +22,8 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 
 ## What it does not do
 
-- It installs no DSH and starts no Codex or Claude Code session: there is no code for either yet, so it offers neither.
+- It starts no Codex or Claude Code session: there is no code for that yet, so it offers neither.
+- It has no DSH of its own to install. The desktop app has one, behind the route `api/fishball-local-dsh` (fishball-desktop, docs/LOCAL-DSH.md); where that route is missing, as in an instance, the row is missing too. That DSH gets a copy of Fishball's models once and then has its own, so where it has none that it can use, the row opens its page. The row says the step that is under way and why something failed, and is the same row as that DSH's own in Fishball's list.
 - It asks for no key of a coding assistant and explains no installation of one. Only what is already set up can be connected.
 - `billion-context` is not among the plugins it offers. Fishball's catalog leaves out plugins that edit other rows.
 
