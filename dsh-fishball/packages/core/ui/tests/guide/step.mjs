@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { CATALOG, GROUPS, HOOK, LANGS, MODEL, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
 import { MAIN, guidePage } from './page.mjs'
+import { guideWords } from './world.mjs'
 
 const done = (value) => ({ [SETTING.done]: value })
 const CHOSEN = Object.freeze({ provider: MODEL.provider, model: MODEL.id })
@@ -156,6 +157,18 @@ export function registerStepCases() {
     assert.deepEqual(guide.world.credentialSets, [{ ref: TARGET.tokenRef(1), value: TYPED.token }])
     assert.equal(guide.one(HOOK.target, TARGET.id(1))?.props[HOOK.state], state.connected)
   })
+  for (const lang of LANGS) for (const [part, link, says] of [['did not prove itself', TARGET.unproven, (t) => t.join.unproven], ['is not there', TARGET.unreachable, (t) => t.agents.state.failed]]) {
+    caseTest('GUIDE-STEP-DT-14', `${part}, ${lang}`, `a saved DSH that ${part} → its row on the second page says so`, async (t) => {
+      const { route, http, state } = TARGET
+      const guide = await guidePage(t, { saved: done(false), model: CHOSEN, lang })
+      guide.world.route(route.list, () => ({ status: http.ok, json: { version: 1, targets: [{ targetId: TARGET.id(1), endpointEpoch: TARGET.epoch, kind: 'remote', name: 'Office', url: TYPED.url + TARGET.endpoint, state: state.failed, link }] } }), { method: 'GET' })
+      await guide.open()
+      await guide.pressHook(HOOK.next)
+      assert.ok(await guide.reaches(() => guide.one(HOOK.target, TARGET.id(1)) !== undefined), 'the DSH is not listed')
+      const alert = guide.within(guide.one(HOOK.target, TARGET.id(1))).find((node) => node.props.role === 'alert')
+      assert.equal(guide.text(alert), says(guideWords()[lang]))
+    })
+  }
 
   for (const how of Object.keys(UNREAD)) {
     caseTest('GUIDE-STEP-ST-09', how, `the catalog's reads were ${how}, then the guide is opened again → it reads the catalog again and a model can be chosen`, async (t) => {

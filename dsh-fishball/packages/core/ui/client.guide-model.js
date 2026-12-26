@@ -104,6 +104,8 @@ window.__ModuleLoader__.load({
       }
 
       const isParent = (target) => target.kind === TARGETS.parent
+      /** It did not prove that it is the owner's DSH; most often its connector is too old for that. */
+      const isUnproven = (target) => target.state === TARGETS.state.failed && target.link?.code === TARGETS.unproven
       const tokenRef = ({ targetId, endpointEpoch }) => (TARGETS.token.prefix + targetId + TARGETS.token.separator + endpointEpoch).replaceAll('-', '_')
       /** The connector's address from a DSH's web address: its page's address, an optional sign-in part left out. */
       function endpointOf(text) {
@@ -158,7 +160,7 @@ window.__ModuleLoader__.load({
               if (now === undefined || stopped()) break
               if (now.state === TARGETS.state.connected) { store.set({ state: '', token: '' }); return true }
               if (now.state === TARGETS.state.failed && Date.now() - began > JOIN.staleMs) {
-                reason = now.link?.state === TARGETS.refused ? 'refused' : now.link?.code === TARGETS.incompatible ? 'incompatible' : now.link?.code === TARGETS.unproven ? 'unproven' : reason
+                reason = now.link?.state === TARGETS.refused ? 'refused' : now.link?.code === TARGETS.incompatible ? 'incompatible' : isUnproven(now) ? 'unproven' : reason
                 break
               }
               await later(JOIN.pollMs)
@@ -272,7 +274,7 @@ window.__ModuleLoader__.load({
           },
         })
       }
-      return Object.freeze({ cell, createModels, createAgents, createLocal, createPlugins, isParent, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createAgents, createLocal, createPlugins, isParent, isUnproven, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },
