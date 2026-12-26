@@ -1,4 +1,3 @@
-import { existsSync, lstatSync } from 'node:fs'
 import { mkdir, lstat, readdir, readFile, realpath, readlink, rename, rm, symlink } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
@@ -452,12 +451,6 @@ async function retireLiveLinks(profile, previous, next) {
     const info = await exists(slot)
     if (info?.isSymbolicLink() && info.uid === process.getuid() && path.resolve(modules, await readlink(slot)) === target) await rm(slot)
   }
-}
-
-/** Whether package `name` is a link to a folder that no longer exists (moved or deleted). */
-export function folderGone(profile, name) {
-  const slot = path.join(profile, PLACEMENT.modules, name)
-  return Boolean(lstatSync(slot, { throwIfNoEntry: false })?.isSymbolicLink()) && !existsSync(slot)
 }
 
 /**

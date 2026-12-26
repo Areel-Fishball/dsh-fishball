@@ -107,7 +107,8 @@ class NativeRuntime {
     this.pending = next.catch(() => {})
     return next
   }
-  start() { return this.serial(this.beginStartup(signal => this.startInternal(signal))) }
+  /** @param {{withoutPlugins?: boolean}} [options] - `withoutPlugins`: leave the user's plugins out of this one launch. */
+  start(options) { return this.serial(this.beginStartup(signal => this.startInternal(signal, options))) }
   /** One start's abort signal; a later start, stop or parentExit aborts it. */
   beginStartup(action) {
     const startup = new AbortController()
@@ -294,16 +295,16 @@ class NativeRuntime {
    * so it is thrown before the logged region; the row still reports it (host.js). The message
    * is not logged: the row publishes it only through its own sanitizer.
    */
-  async startInternal(signal) {
+  async startInternal(signal, options) {
     if (signal?.aborted) fail('START_INTERRUPTED')
     await this.prepare()
-    try { return await this.launch(signal) } catch (error) {
+    try { return await this.launch(signal, options) } catch (error) {
       const failure = error instanceof NativeRuntimeError ? error : new NativeRuntimeError(error?.code ?? RUNTIME.startFailedCode, String(error?.message ?? ''))
       await this.log('FAILED', failure.code).catch(() => {})
       throw failure
     }
   }
-  async launch(signal) {
+  async launch(signal, { withoutPlugins = false } = {}) {
     this.installation = { ...await resolveInstallation(this.options.installAnchor), packageManager: this.options.packageManager }
     let record = await this.active()
     if (record) {
@@ -338,7 +339,7 @@ class NativeRuntime {
     try {
       await privateDirectory(directory)
       await writePrivate(path.join(directory, RUNTIME.marker), record, true)
-      const profile = await initializeProfile(this.paths, this.installation, this.options.preflight ?? defaultPreflight, this.options.mainWorkspaces ?? [], signal, this.options.fishballLiveRepo)
+      const profile = await initializeProfile(this.paths, this.installation, this.options.preflight ?? defaultPreflight, this.options.mainWorkspaces ?? [], signal, this.options.fishballLiveRepo, { withoutPlugins })
       this.warnings = profile.warnings
       const childModule = await copyChildCode(this.paths, record)
       // The instance's configured Fishball port, read live at each launch as `enabled` is
@@ -357,7 +358,7 @@ class NativeRuntime {
       // fishball-core tells an instance-run child from a standalone one by this file's path (its
       // cordis.patch.yml, the `overlayPaths` test): change the path there and here together.
       const overlay = path.join(directory, 'launch.patch.yml')
-      await writePrivate(overlay, launchOverlay(this.paths, record, childModule, this.limits, this.options.control ?? {}, profile.entries, this.options.child?.() ?? undefined, profile.hmrRoots, { ...ports, trustedHost: trusted ?? null }), true)
+      await writePrivate(overlay, [...profile.pluginsOff, ...launchOverlay(this.paths, record, childModule, this.limits, this.options.control ?? {}, profile.entries, this.options.child?.() ?? undefined, profile.hmrRoots, { ...ports, trustedHost: trusted ?? null })], true)
       await writePrivate(path.join(directory, RUNTIME.packageManager), await mainPackageManager(this.installation, env), true)
       const preload = pathToFileURL(path.join(path.dirname(childModule), 'src/native-runtime/parent-watch.js')).href
       const args = [...childExecArgv(this.host.execArgv), '--import', preload, this.installation.bin, '--profile', RUNTIME.profileName, '--patch', overlay, '--host', RUNTIME.host, '--port', String(ports.port), '--no-open', ...(trusted === undefined ? [] : ['--trusted-host', trusted])]

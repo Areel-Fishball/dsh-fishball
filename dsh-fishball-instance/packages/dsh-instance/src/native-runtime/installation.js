@@ -5,7 +5,8 @@ import path from 'node:path'
 import { RUNTIME, PLACEMENT, HOST_LAUNCH, fail, NativeRuntimeError } from './constants.js'
 import { privateDirectory, writePrivate, exists, snapshotPath, writeProfileBundles, sameBundles } from './files.js'
 import { inside } from '../lib/files.js'
-import { folderGone, hostModule, placeBundles, snapshotLifecycle } from './placement.js'
+import { hostModule, placeBundles, snapshotLifecycle } from './placement.js'
+import { rowsOff } from './overlay.js'
 
 export async function resolveInstallation(installAnchor) {
   if (typeof installAnchor !== 'string' || !path.isAbsolute(installAnchor)) fail('INVALID_INSTALLATION')
@@ -154,7 +155,17 @@ async function nativeProfileBundles(boot, profileDir) {
   await writeProfileBundles(boot, profileDir, manifest, bundles)
 }
 
-export async function initializeProfile(paths, installation, preflight, mainWorkspaces, signal, fishballLiveRepo) {
+/** The bundles Fishball itself needs; every other bundle of the child profile is the user's plugin. */
+const ownBundles = Object.freeze([...RUNTIME.profile.bundles, ...PLACEMENT.bundles.map(({ name }) => name)])
+
+/**
+ * @param [options.withoutPlugins] - leave the user's plugins out of this launch: their rows are
+ *   switched off and what they changed in Fishball's own rows is put back, in the launch overlay
+ *   alone. The profile is not touched, so they stay installed and selected.
+ * @returns `{warnings, entries, pluginsOff, hmrRoots}`: the composed rows of this launch and the
+ *   overlay operations that leave the plugins out (none otherwise).
+ */
+export async function initializeProfile(paths, installation, preflight, mainWorkspaces, signal, fishballLiveRepo, { withoutPlugins = false } = {}) {
   const args = { mainHome: paths.mainHome, runtimeRoot: paths.root, workspace: paths.workspace, mainWorkspaces, installRoot: installation.installRoot, profileDir: paths.profile }
   // The layout is already privately owned. Reject ambient ancestry before importing DSH.
   await validateStartupFiles(paths)
@@ -169,10 +180,10 @@ export async function initializeProfile(paths, installation, preflight, mainWork
   const liveLinks = await placeBundles(paths, boot, installation, signal, fishballLiveRepo)
   await validateStartupFiles(paths)
   const profile = boot.loadProfileDirectory('fishball', paths.profile, installation.installAnchor)
-  // Every enabled bundle DSH skipped blocks the start, named with DSH's reason (R-BND-03); the
-  // host's launch detail bounds and redacts that message before any page shows it. Only a plugin
-  // whose own folder was moved or deleted does not: Fishball runs without it (the owner, 2026-12-24).
-  const blocking = profile.skippedBundles.filter(({ packageName }) => !folderGone(paths.profile, packageName))
+  // DSH skips a bundle it cannot load, and Fishball runs without that plugin. Only a bundle Fishball
+  // itself needs blocks the start, named with DSH's reason (R-BND-03); the host's launch detail
+  // bounds and redacts that message before any page shows it.
+  const blocking = profile.skippedBundles.filter(({ packageName }) => ownBundles.includes(packageName))
   if (blocking.length) {
     // The first blocking bundle's name travels as a field (K3 `ChildStatus.plugin`, HOST-ST-01 #3);
     // the message names them all, with DSH's reasons.
@@ -181,8 +192,10 @@ export async function initializeProfile(paths, installation, preflight, mainWork
   const resolution = await boot.createRuntimeResolution({ installAnchor: installation.installAnchor, profile, home: paths.home })
   const result = await preflight({ ...args, resolution, liveLinks })
   const homePatches = boot.loadOptionalPatches('fishball', path.join(paths.home, boot.PROFILE_PATCH_FILENAME)) ?? []
-  const entries = boot.composeEntries([...profile.layers.map(layer => layer.patches), profile.patches, homePatches])
-  return { warnings: result.warnings ?? [], entries, hmrRoots: [...liveLinks.values()] }
+  const compose = (layers) => boot.composeEntries([...layers.map(layer => layer.patches), profile.patches, homePatches])
+  const entries = compose(profile.layers)
+  const kept = withoutPlugins ? compose(profile.layers.filter(({ packageName }) => ownBundles.includes(packageName))) : entries
+  return { warnings: result.warnings ?? [], entries: kept, pluginsOff: withoutPlugins ? rowsOff(entries, kept) : [], hmrRoots: [...liveLinks.values()] }
 }
 
 /**

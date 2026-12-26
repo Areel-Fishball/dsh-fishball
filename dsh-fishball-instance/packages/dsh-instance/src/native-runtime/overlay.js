@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { fail, RUNTIME, HOSTED, EXPOSURE } from './constants.js'
 
 /** Row identities the attached profile composes; each id is also the patch target below. */
@@ -15,6 +16,40 @@ const ROW = Object.freeze({
 // No TLS of its own (Decision 2's minimal set): a tunnel or proxy terminates it. The port is the
 // start's (launchOverlay `ports`), the one its `--port` names too (index.js launch).
 const WEB_CONFIG = Object.freeze({ host: RUNTIME.host, tls: undefined })
+/** Every row of a composed profile by id, those inside groups included. */
+function rowsById(entries, rows = new Map()) {
+  for (const row of entries) {
+    rows.set(row.id, row)
+    if (row.group && Array.isArray(row.config)) rowsById(row.config, rows)
+  }
+  return rows
+}
+
+/** What a patch writes for a row option the kept row does not have. */
+const ABSENT = Object.freeze({ config: Object.freeze({}), disabled: false })
+
+/**
+ * The overlay operations that turn the composition `all` back into `kept` (a start without the user's
+ * plugins): a row only `all` has is switched off, and an option of a kept row that differs gets its
+ * kept value. A group's own rows are compared one by one, not as its config. A row without an id
+ * cannot be named by any patch and stays.
+ * @returns {object[]} loader patches; one whose row is gone meanwhile only warns.
+ */
+export function rowsOff(all, kept) {
+  const keptRows = rowsById(kept)
+  const operations = []
+  for (const [id, row] of rowsById(all)) {
+    if (id === undefined) continue
+    const own = keptRows.get(id)
+    if (own === undefined) { operations.push({ id, disabled: true }); continue }
+    const changed = Object.keys({ ...row, ...own })
+      .filter((key) => key !== 'name' && !(key === 'config' && row.group && own.group) && !isDeepStrictEqual(row[key], own[key]))
+      .map((key) => [key, own[key] ?? ABSENT[key] ?? null])
+    if (changed.length > 0) operations.push({ id, ...Object.fromEntries(changed) })
+  }
+  return operations
+}
+
 /** An automatic launch: what a caller that names no port gets. */
 const AUTOMATIC = Object.freeze({ requestedPort: null, port: RUNTIME.automaticPort, trustedHost: null })
 const WEB_RUNTIME_CONFIG = Object.freeze({ openBrowser: false, printUrl: false, publicUrl: undefined })
@@ -41,14 +76,7 @@ const WEB_RUNTIME_CONFIG = Object.freeze({ openBrowser: false, printUrl: false, 
  *   row listens on `port`; the child-side row gets `requestedPort` and `trustedHost` to report them.
  */
 export function launchOverlay(paths, record, childModule, limits, control, entries, child = { [HOSTED.targetField]: '' }, hmrRoots = [], ports = AUTOMATIC) {
-  const rows = new Map()
-  function collect(entries) {
-    for (const row of entries) {
-      rows.set(row.id, row)
-      if (row.group && Array.isArray(row.config)) collect(row.config)
-    }
-  }
-  collect(entries)
+  const rows = rowsById(entries)
   const instructionConfig = config => ({ ...config, projectRootMarkers: [] })
   // `<child home>/skills` is Fishball's private library (SK). It is deliberately NOT a root of the
   // standard provider: that stock reader follows symbolic links, so only the manager-scoped
