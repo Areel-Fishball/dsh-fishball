@@ -10,6 +10,7 @@
  */
 import assert from 'node:assert/strict'
 import fs, { copyFileSync } from 'node:fs'
+import { userInfo } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { caseName } from 'fishball-test-helpers/cases'
@@ -759,6 +760,19 @@ function secretCases(engine) {
   ])
 }
 
+/** Fishball as most owners have it: run by the instance, with a private home that holds no sign-in of theirs. */
+function hostedCases(engine) {
+  engineCase(`ENG-${engine.id}-HOSTED-BY-INSTANCE`, 'EG 1', 'the program gets the owner\'s own home, where its sign-in is, and nothing of the private one; the owner\'s home is no folder to work in', async (t) => {
+    const owner = userInfo()
+    const x = await engineWorld(t, engine, 'inst', { hosted: true, env: (agent) => ({ XDG_CONFIG_HOME: path.join(agent.dir, 'home', 'config') }) })
+    await x.idle({ steps: [{ say: 'fbtest: at home' }] })
+    const starts = x.agent.journal('start')
+    assert.ok(starts.length > 1)
+    for (const { home, env, argv } of starts) assert.deepEqual([home, env.includes('XDG_CONFIG_HOME')], [owner.homedir, false], argv.join(' '))
+    for (const folder of [owner.homedir, path.dirname(owner.homedir)]) assert.equal((await x.tryStart({ folder })).ok, false, folder)
+  })
+}
+
 export function registerSessionCases(engine) {
   turnCases(engine)
   stopCases(engine)
@@ -766,5 +780,6 @@ export function registerSessionCases(engine) {
   restartCases(engine)
   readyCases(engine)
   secretCases(engine)
+  hostedCases(engine)
 }
 export { asking, completed, group, stopped }

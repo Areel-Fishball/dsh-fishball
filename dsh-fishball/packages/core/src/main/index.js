@@ -109,7 +109,7 @@ import { createPageStream } from '../page/stream.js'
 import { createMainIcon, MAIN_ICON } from '../main-icon/index.js'
 import { STATUS_MODEL, createStatus } from '../status/index.js'
 import { TARGET_SESSIONS, OFFER, TARGET_LOG } from '../targets/constants.js'
-import { createTargets } from '../targets/index.js'
+import { createTargets, instanceOf } from '../targets/index.js'
 import { registerTargetRoutes } from '../targets/routes.js'
 import { registerWorkSessions } from '../work-session/index.js'
 import { openTargets } from '../targets/store.js'
@@ -1136,7 +1136,7 @@ export async function apply(ctx, config) {
   // This computer's own coding agents, one more target beside the DSHs (src/engines/).
   engines = createEngines(ctx, {
     table: engineSessions, settingsOf: (id) => Object.fromEntries(Object.entries(MAIN.setting.engines[id]).map(([field, path]) => [field, valueAt(config, path)])),
-    home: () => ctx.get(QUESTION_IMAGE.profileService).home, logger: ctx.logger(ENGINE_LOG),
+    isHosted: () => instanceOf(ctx).hosted, home: () => ctx.get(QUESTION_IMAGE.profileService).home, logger: ctx.logger(ENGINE_LOG),
   })
   targets = createTargets(ctx, {
     tables: targetTables, identityRecords: records, events, recovered: recovery.promise, bridgeOptions, watch: page, mainIcon, local: engines,

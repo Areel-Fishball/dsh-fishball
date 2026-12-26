@@ -23,11 +23,10 @@
  * What Codex asks counts for the conversation and the turn that runs here, and for no other: anything else is cancelled, never shown.
  */
 import { readFile, readdir, realpath } from 'node:fs/promises'
-import { devNull, homedir } from 'node:os'
+import { devNull } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ENGINE, LOG, NOT_READY, NOT_READY_TEXT, PROGRAM, RECORD, SESSION } from './constants.js'
 import { createLineRpc } from './line-rpc.js'
-import { environmentFor } from './program.js'
 import { maskSecrets } from './mask.js'
 import { ArgumentRefusal, diagnosticOf, REFUSAL, RefusalError } from './support.js'
 
@@ -180,7 +179,7 @@ function entryOf(item, done) {
 
 /** A connected app-server and what it told of itself, its process ended when anything on the way fails. */
 async function connect({ programs, program, cwd, handlers, onBroken, onExit, logger }) {
-  const run = programs.spawn([program, ...CODEX.arguments], { cwd, environment: { ...environmentFor(CODEX.environment), ...CODEX.fixed } })
+  const run = programs.spawn([program, ...CODEX.arguments], { cwd, environment: { ...programs.environment(CODEX.environment), ...CODEX.fixed } })
   const end = async () => {
     rpc.close()
     await run.end()
@@ -375,7 +374,7 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
 
 /** What this Codex offers now, without a conversation: whether it has a sign-in, and its models. */
 async function offers({ programs, program, logger }) {
-  const { call, signedIn, end } = await connect({ programs, program, cwd: homedir(), handlers: UNHEARD, onBroken() {}, onExit() {}, logger })
+  const { call, signedIn, end } = await connect({ programs, program, cwd: programs.home(), handlers: UNHEARD, onBroken() {}, onExit() {}, logger })
   try {
     return signedIn ? { models: await modelsOf(call) } : { reason: NOT_READY.notSignedIn, models: [] }
   } finally { await end().catch(() => {}) }

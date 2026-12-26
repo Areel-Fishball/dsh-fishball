@@ -5,9 +5,12 @@
  *
  * An app opened from the Finder or a desktop has a bare PATH, without the folders the owner's shell adds. So a program that is
  * not on this DSH's PATH is looked for on the login shell's, asked for once; the programs then run with that PATH too.
+ *
+ * A Fishball run by an instance has a home of its own (its HOME is a private folder). The programs are the owner's and keep their
+ * sign-in in the owner's home, so there they get the account's own home, name and shell instead.
  */
 import { stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { MISUSE, NOT_READY, PROGRAM, RECORD } from './constants.js'
@@ -17,6 +20,17 @@ import { cutToBytes } from './support.js'
 export function environmentFor(names, env = process.env) {
   const allowed = new Set([...PROGRAM.environment, ...names])
   return Object.fromEntries(Object.entries(env).map(([name, value]) => [name, allowed.has(name) ? value : undefined]))
+}
+
+/** `env` with the account's own home, name and shell in place of a private home's; as it is where the system does not tell them. */
+export function ownersEnvironment(env = process.env) {
+  let account
+  try { account = userInfo() } catch { return env }
+  const { homedir: home, username, shell } = account
+  const { owner } = PROGRAM
+  const own = { ...env, ...Object.fromEntries(owner.home.map((name) => [name, home])), ...Object.fromEntries(owner.name.map((name) => [name, username])), ...(shell ? { SHELL: shell } : {}) }
+  for (const name of owner.dropped) delete own[name]
+  return process.platform === 'win32' ? { ...own, ...Object.fromEntries(Object.entries(owner.windows).map(([name, folder]) => [name, join(home, folder)])) } : own
 }
 
 const numbers = (version) => PROGRAM.versionPattern.exec(version)?.slice(1).map(Number)
@@ -29,9 +43,19 @@ function isAtLeast(version, minimum) {
 
 /**
  * @param ctx - the row's context (DSH's `subprocess` service)
- * @returns `{find, spawn, output, endLeftover}`
+ * @param options.isHosted - `() => boolean`: whether an instance runs this Fishball, with a home of its own
+ * @returns `{environment, home, find, spawn, output, endLeftover}`
  */
-export function createPrograms(ctx) {
+export function createPrograms(ctx, { isHosted = () => false } = {}) {
+  /** The environment the programs are the owner's in. */
+  const base = () => (isHosted() ? ownersEnvironment() : process.env)
+  const environment = (names) => {
+    const own = base()
+    // A name of this process that is not the owner's has to be named to be taken away.
+    return { ...environmentFor([], Object.fromEntries(Object.keys(process.env).filter((name) => !Object.hasOwn(own, name)).map((name) => [name, undefined]))), ...environmentFor(names, own) }
+  }
+  const home = () => (isHosted() ? base().HOME ?? homedir() : homedir())
+
   /** path → `{stamp, version}`: a program is asked for its version again only when its file changed. */
   const versions = new Map()
   const service = () => ctx.get(PROGRAM.service)
@@ -39,12 +63,12 @@ export function createPrograms(ctx) {
   let path
   let asking
 
-  const withPath = (environment) => (path === undefined ? environment : { ...environment, PATH: path })
+  const withPath = (seen) => (path === undefined ? seen : { ...seen, PATH: path })
 
   /** What a short-lived program writes, whatever its exit code. */
-  async function output(argv, { environment, waitMs, maxBytes }) {
+  async function output(argv, { environment: seen, waitMs, maxBytes }) {
     const run = service().spawn({
-      argv, cwd: homedir(), env: withPath(environment), graceMs: PROGRAM.graceMs, signal: AbortSignal.timeout(waitMs),
+      argv, cwd: home(), env: withPath(seen), graceMs: PROGRAM.graceMs, signal: AbortSignal.timeout(waitMs),
       stdio: { stdin: 'ignore', stdout: { maxBytes }, stderr: { maxBytes: PROGRAM.stderrBytes } },
     })
     await run.done
@@ -53,9 +77,9 @@ export function createPrograms(ctx) {
 
   async function widerPath() {
     const { shell } = PROGRAM
-    const name = process.env.SHELL || (process.platform === 'darwin' ? shell.mac : shell.other)
-    const told = await output([name, ...shell.arguments, shell.command], { environment: environmentFor([]), waitMs: shell.waitMs, maxBytes: shell.maxBytes }).catch(() => '')
-    const parts = [process.env.PATH, shell.answer.exec(told)?.[1], ...shell.folders.home.map((folder) => join(homedir(), folder)), ...shell.folders.system]
+    const name = base().SHELL || (process.platform === 'darwin' ? shell.mac : shell.other)
+    const told = await output([name, ...shell.arguments, shell.command], { environment: environment([]), waitMs: shell.waitMs, maxBytes: shell.maxBytes }).catch(() => '')
+    const parts = [process.env.PATH, shell.answer.exec(told)?.[1], ...shell.folders.home.map((folder) => join(home(), folder)), ...shell.folders.system]
     path = [...new Set(parts.filter(Boolean).flatMap((part) => part.split(delimiter)))].join(delimiter)
   }
 
@@ -68,12 +92,12 @@ export function createPrograms(ctx) {
     }
   }
 
-  async function versionOf(program, environment) {
+  async function versionOf(program, seen) {
     const file = await stat(program)
     const stamp = `${file.mtimeMs}:${file.size}`
     const known = versions.get(program)
     if (known?.stamp === stamp) return known.version
-    const version = numbers(await output([program, PROGRAM.versionArgument], { environment, waitMs: PROGRAM.versionWaitMs, maxBytes: PROGRAM.versionBytes }))?.join('.')
+    const version = numbers(await output([program, PROGRAM.versionArgument], { environment: seen, waitMs: PROGRAM.versionWaitMs, maxBytes: PROGRAM.versionBytes }))?.join('.')
     if (version !== undefined) versions.set(program, { stamp, version })
     return version
   }
@@ -81,7 +105,7 @@ export function createPrograms(ctx) {
   /** `[{pid, group}]` of the processes whose command line holds every one of `marks`. */
   async function processesWith(marks) {
     const { list } = PROGRAM
-    const listed = await output(list.command[process.platform] ?? list.command.other, { environment: environmentFor([]), waitMs: list.waitMs, maxBytes: list.maxBytes })
+    const listed = await output(list.command[process.platform] ?? list.command.other, { environment: environment([]), waitMs: list.waitMs, maxBytes: list.maxBytes })
     // This process itself is always among them: an empty answer is no answer.
     if (listed.trim() === '') throw new Error(MISUSE.notListed)
     return listed.split('\n').filter((line) => marks.every((mark) => line.includes(mark))).map((line) => list.line.exec(line)).filter(Boolean)
@@ -89,13 +113,17 @@ export function createPrograms(ctx) {
   }
 
   return Object.freeze({
+    /** What a program sees: PROGRAM.environment and `names`, of the owner's. */
+    environment,
+    /** The owner's home. */
+    home,
     output,
     /** Ends the programs that an earlier DSH left behind, found by the words of their command line that are theirs alone. @returns whether none is left */
     async endLeftover(marks) {
       const left = await processesWith(marks)
       if (left.length === 0) return true
       if (process.platform === 'win32') {
-        for (const { pid } of left) await output(PROGRAM.list.end(pid), { environment: environmentFor([]), waitMs: PROGRAM.list.waitMs, maxBytes: PROGRAM.versionBytes })
+        for (const { pid } of left) await output(PROGRAM.list.end(pid), { environment: environment([]), waitMs: PROGRAM.list.waitMs, maxBytes: PROGRAM.versionBytes })
         return (await processesWith(marks)).length === 0
       }
       // DSH starts each program at the head of its own process group.
@@ -119,19 +147,19 @@ export function createPrograms(ctx) {
      * @param own - the owner's own path, if set
      * @returns `{program, version}`, or `{reason, version?}` (NOT_READY) when it is not there, too old or not among the tested ones
      */
-    async find({ command, minimum, tested, environment }, own) {
+    async find({ command, minimum, tested, environment: names }, own) {
       let program
       let version
       try {
         program = await resolve(own === undefined || own.trim() === '' ? command : own.trim())
-        version = await versionOf(program, environmentFor(environment))
+        version = await versionOf(program, environment(names))
       } catch { return { reason: NOT_READY.notInstalled } }
       if (version === undefined || !isAtLeast(version, minimum)) return { reason: NOT_READY.tooOld, version }
       return tested === undefined || tested[process.platform]?.includes(version) ? { program, version } : { reason: NOT_READY.untested, version }
     },
     /** @returns `{stdin, stdout, stderrTail(), done, end()}`; `end()` ends the whole tree and resolves once it is gone. */
-    spawn(argv, { cwd, environment }) {
-      const run = service().spawn({ argv, cwd, env: withPath(environment), graceMs: PROGRAM.graceMs, stdio: { stdin: 'pipe', stdout: 'pipe', stderr: { maxBytes: PROGRAM.stderrBytes } } })
+    spawn(argv, { cwd, environment: seen }) {
+      const run = service().spawn({ argv, cwd, env: withPath(seen), graceMs: PROGRAM.graceMs, stdio: { stdin: 'pipe', stdout: 'pipe', stderr: { maxBytes: PROGRAM.stderrBytes } } })
       return Object.freeze({
         stdin: run.stdin, stdout: run.stdout, done: run.done,
         stderrTail: () => cutToBytes(run.collected.stderr?.readFrom(0).text ?? '', PROGRAM.stderrBytes, RECORD.ellipsis),

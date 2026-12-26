@@ -20,16 +20,17 @@ export { openEngineSessions } from './store.js'
  * @param ctx - core's main row context (DSH's `subprocess` service, read on use)
  * @param deps.table - `openEngineSessions`' table
  * @param deps.settingsOf - `(engineId) => {enabled, program}`, live
+ * @param deps.isHosted - `() => boolean`: whether an instance runs this Fishball, with a home of its own
  * @param deps.home - `() => string`: this DSH's home
  * @returns `{link, inUse(), onUse(fn), status(), look(), resume(), close()}`
  */
-export function createEngines(ctx, { table, settingsOf, readLimits = () => READ_LIMITS, home, logger, now = Date.now, drivers = [codex, claude] }) {
-  const programs = createPrograms(ctx)
+export function createEngines(ctx, { table, settingsOf, isHosted, readLimits = () => READ_LIMITS, home, logger, now = Date.now, drivers = [codex, claude] }) {
+  const programs = createPrograms(ctx, { isHosted })
   // The link hands over what the store tells; it exists by the time the store first tells anything (`start`).
   const store = createSessionStore(table, { emit: (events) => link.page(events), now, logger })
   const requests = createRequests({ store, now, logger })
   const engine = createHostedEngine({ engines: drivers, store, requests, programs, folder: join(home(), RECORD.category, ...RECORD.folder), settingsOf, readLimits, now, logger })
-  const link = createLocalLink({ engine, store, call: createEngineTools({ engine, store, requests, dshHome: home, logger }), changed: () => { setImmediate(() => emitIsolated(users)) }, logger })
+  const link = createLocalLink({ engine, store, call: createEngineTools({ engine, store, requests, programs, dshHome: home, logger }), changed: () => { setImmediate(() => emitIsolated(users)) }, logger })
   const users = new Set()
   let closing
 

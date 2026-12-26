@@ -84,7 +84,7 @@ function canonical(url) {
  * The instance's child settings, read once: `{hosted, url}`. Hosted exactly when the profile serves
  * that namespace (`link.d.ts`), whatever its value; `url` is its target value.
  */
-function instanceOf(ctx) {
+export function instanceOf(ctx) {
   const entry = ctx.settings.describe().find((candidate) => candidate.ns === HOSTED_IMPORT.targetSetting.row)
   return Object.freeze({ hosted: entry !== undefined, url: entry?.value?.[HOSTED_IMPORT.targetSetting.field], owned: Boolean(entry?.value?.[HOSTED_IMPORT.targetSetting.hostedEntry]) })
 }

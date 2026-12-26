@@ -185,6 +185,12 @@ export const PROGRAM = Object.freeze({
     'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
     'SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'USERPROFILE', 'USERNAME', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)',
   ]),
+  /** What the owner's account sets anew where this DSH's home is a private one (ownersEnvironment), and what of that home is dropped. */
+  owner: Object.freeze({
+    home: Object.freeze(['HOME', 'USERPROFILE']), name: Object.freeze(['USER', 'LOGNAME', 'USERNAME']),
+    dropped: Object.freeze(['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA']),
+    windows: Object.freeze({ APPDATA: 'AppData/Roaming', LOCALAPPDATA: 'AppData/Local' }),
+  }),
   versionArgument: '--version', versionPattern: /(\d+)\.(\d+)\.(\d+)/, versionWaitMs: 10_000, versionBytes: 4096,
   /** How long a program may take to end after it is asked to. */
   graceMs: 3000,

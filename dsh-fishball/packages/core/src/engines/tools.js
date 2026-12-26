@@ -4,7 +4,7 @@
  * no presets, no standing grants, no attachments, no prompts shown elsewhere.
  */
 import { APPROVAL, MCP } from '../../contracts/constants.js'
-import { LOG, TOOLS } from './constants.js'
+import { LOG, PLACE, TOOLS } from './constants.js'
 import { placeOf } from './place.js'
 import { ArgumentRefusal, diagnosticOf, REFUSAL, RefusalError } from './support.js'
 
@@ -70,10 +70,11 @@ function problemIn(schema, value, at) {
 
 /**
  * @param engine - hosted.js; `store` - store.js; `requests` - requests.js
+ * @param programs - program.js: the owner's home and environment
  * @param dshHome - `() => string | undefined`
  * @returns `call(name, args)`: the tool's answer, `{ok: true, …}` or `{ok: false, code, message?}`; it never rejects
  */
-export function createEngineTools({ engine, store, requests, dshHome, logger }) {
+export function createEngineTools({ engine, store, requests, programs, dshHome, logger }) {
   const { port } = engine
   const managed = () => store.all().filter((row) => row.managed).sort((a, b) => b.startedAt - a.startedAt)
 
@@ -100,7 +101,7 @@ export function createEngineTools({ engine, store, requests, dshHome, logger }) 
     async [T.sessionStart]({ engine: given, folder, title, message, model, reasoningEffort, attachments: files }) {
       if (title.trim() === '') throw new ArgumentRefusal(REFUSAL.invalidArguments, TEXT.missing('title'))
       const engineId = await engineFor(given)
-      const cwd = await placeOf(folder, { dshHome: dshHome() })
+      const cwd = await placeOf(folder, { dshHome: dshHome(), home: programs.home(), env: programs.environment(PLACE.settings.map(({ variable }) => variable)) })
       return { managed: true, engine: engineId, ...await port.start({ engine: engineId, cwd, title: [...title].slice(0, LIMITS.titleChars).join(''), message, model, reasoningEffort, attachments: files }) }
     },
     [T.sessionMessage]: (args) => sent(port.message, args),

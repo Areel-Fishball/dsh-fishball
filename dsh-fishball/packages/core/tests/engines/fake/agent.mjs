@@ -36,7 +36,7 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 export function openAgent(dir) {
   const journal = (kind, facts = {}) => appendFileSync(path.join(dir, 'journal.jsonl'), JSON.stringify({ kind, pid: process.pid, at: Date.now(), ...facts }) + '\n')
   const config = () => JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8'))
-  journal('start', { argv: process.argv.slice(2), cwd: process.cwd(), env: Object.keys(process.env).sort() })
+  journal('start', { argv: process.argv.slice(2), cwd: process.cwd(), home: process.env.HOME, env: Object.keys(process.env).sort() })
   process.on('exit', (code) => journal('exit', { code }))
   // Asked to end: a real agent ends too; its journal says so.
   for (const signal of ['SIGTERM', 'SIGHUP']) process.on(signal, () => { journal('signal', { signal }); if (config().ignoresTerm !== true) process.exit(0) })

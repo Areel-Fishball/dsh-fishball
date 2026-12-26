@@ -24,7 +24,6 @@ import { join } from 'node:path'
 import { openApprover } from './approver.js'
 import { APPROVER, ENGINE, LOG, NOT_READY, NOT_READY_TEXT, PROGRAM, RECORD, SESSION } from './constants.js'
 import { readLines } from './line-rpc.js'
-import { environmentFor } from './program.js'
 import { ArgumentRefusal, diagnosticOf, REFUSAL, RefusalError } from './support.js'
 
 const { type: TYPE, status: STATUS, tool: KIND } = RECORD
@@ -68,13 +67,13 @@ const CLAUDE = Object.freeze({
   }),
 })
 
-const environmentOf = () => ({ ...environmentFor(CLAUDE.environment), ...CLAUDE.fixed })
+const environmentOf = (programs) => ({ ...programs.environment(CLAUDE.environment), ...CLAUDE.fixed })
 
 /** Why no session can start for want of a sign-in, or undefined. Of the answer only `loggedIn` is looked at. */
 async function signInMissing(programs, program) {
   const { account } = CLAUDE
   try {
-    const { loggedIn } = JSON.parse(await programs.output([program, ...account.arguments], { environment: environmentOf(), waitMs: account.waitMs, maxBytes: account.maxBytes }))
+    const { loggedIn } = JSON.parse(await programs.output([program, ...account.arguments], { environment: environmentOf(programs), waitMs: account.waitMs, maxBytes: account.maxBytes }))
     return loggedIn === true ? undefined : NOT_READY.notSignedIn
   } catch { return NOT_READY.failed }
 }
@@ -141,7 +140,7 @@ async function launch({ programs, program, cwd, conversation, model, effort, ins
     run = programs.spawn([
       program, ...CLAUDE.arguments, ...conversation, flag.approver, approver.tool, flag.servers, approver.config, flag.instructions, instructions,
       ...given(flag.model, model), ...given(flag.effort, effort),
-    ], { cwd, environment: environmentOf() })
+    ], { cwd, environment: environmentOf(programs) })
   } catch (error) {
     await approver.close()
     throw error

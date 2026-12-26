@@ -11,6 +11,8 @@ import { caseName } from 'fishball-test-helpers/cases'
 import { allowed } from '../asks/approval-port.mjs'
 import { answerRoute, frame, waitAdmitted, waitIdle } from '../c06/fixture.mjs'
 import { bootPs1w, createTaskSession, nameOf } from '../project/ps1-worker/fixture.mjs'
+import { C as CHILD } from '../wire/constants.mjs'
+import { childRow } from '../wire/world.mjs'
 import { CANARY, EVENT_TYPE, LISTED, LOCAL, TIME, TOOL, heart } from './constants.mjs'
 import { installAgent, isAlive } from './fake/install.mjs'
 
@@ -44,16 +46,17 @@ export const untilTold = (check, what, ms) => until(check, what, ms, 25)
  * One DSH with `engine` switched on and its fake installed; answers the steps on it.
  * @param engine - engines.mjs: `{id, name, fake, …}`
  * @param options.env - more of DSH's own environment, or `(agent) => env`; `options.config` - the fake's; `options.enabled`, `options.program` - the settings
+ * @param options.hosted - run as an instance runs Fishball: with the instance's child row and a private home
  * @param options.highRisk - the owner's switch for a DSH's high-risk requests
  */
-export async function engineWorld(t, engine, label, { env = {}, config = {}, enabled = true, program, home, highRisk } = {}) {
+export async function engineWorld(t, engine, label, { env = {}, config = {}, enabled = true, program, home, highRisk, hosted = false } = {}) {
   const agent = installAgent({ ...engine.fake, config: { ...engine.fake.config, ...config } })
   const userHome = path.join(agent.dir, 'home')
   fs.mkdirSync(userHome, { recursive: true })
   home?.(userHome)
   const boot = (at) => bootPs1w(at, {
     engines: { [engine.id]: { ...(enabled === UNSET ? {} : { enabled }), program: program ?? agent.program } }, ...(highRisk === undefined ? {} : { approvals: { highRiskNeedsUser: highRisk } }),
-  }, { HOME: userHome, FBTEST_PRIVATE: CANARY.environment, ...engine.env, ...(typeof env === 'function' ? env(agent) : env) })
+  }, { HOME: userHome, FBTEST_PRIVATE: CANARY.environment, ...engine.env, ...(typeof env === 'function' ? env(agent) : env) }, hosted ? [childRow({ [CHILD.childField]: '' })] : [])
   const w = { dsh: undefined, output: '', home: undefined, lead: undefined, board: undefined }
   w.up = async () => {
     w.dsh = await boot(w.home)
