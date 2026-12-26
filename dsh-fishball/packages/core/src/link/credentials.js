@@ -416,7 +416,7 @@ export function createLinkCredentials(ctx, { target, clientId, clientMetadataUrl
   const tokenCredentials = (origin, value, source) => {
     const ref = tokenCredentialId(value)
     // The binding this attempt captured: a save after the epoch or the id changed is not this attempt's.
-    const bound = store.binding(origin)
+    const bound = source.agentId === undefined ? store.binding(origin) : Object.freeze({ ...store.binding(origin), agentId: source.agentId })
     return Object.freeze({
       kind: CREDENTIAL_KIND.token, clientId: bound.agentId, ref, secret: value, hosted: source.hosted === true,
       async accepted() {
@@ -476,7 +476,11 @@ export function createLinkCredentials(ctx, { target, clientId, clientMetadataUrl
     if (names.targetId === TARGETS.parentId) {
       const { payload } = await ctx.credentials.readRecord(HOSTED_IMPORT.bindingRecord) ?? {}
       if (payload?.url === serverUrl && typeof payload.entryKey === 'string' && payload.entryKey
-        && typeof payload.value === 'string' && payload.value) return tokenCredentials(origin, payload.value, { hosted: true, saved, serverUrl })
+        && typeof payload.value === 'string' && payload.value) {
+        // The entry's own agent id, kept across a reinstall of this Fishball: the connector admits its token under no other.
+        const agentId = typeof payload.agentId === 'string' && payload.agentId ? payload.agentId : undefined
+        return tokenCredentials(origin, payload.value, { hosted: true, agentId, saved, serverUrl })
+      }
     }
     const value = reference?.value
     if (value && !(store.hasSaved(saved, serverUrl) && tokenCredentialId(value) === refusedReference)

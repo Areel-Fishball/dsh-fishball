@@ -17,15 +17,17 @@ import { ROUTE_ORIGIN, scopeOf } from './worlds.mjs'
 /**
  * One host-row world on `sdk`. Options: `home` (the main home), `enabled`, `extraTarget` (a leftover
  * targetUrl field), `holdStarts` (how many starts wait on `startGate`), `credentials`
- * (fakeChildCredentials options; one store shared by every child start).
+ * (fakeChildCredentials options; one store shared by every child start), `hostCredentials` (the main
+ * DSH's own `ctx.credentials`), `apiVersion` (the connector's; false = no connector).
  */
-export async function rowWorld(t, sdk, { home, enabled = true, extraTarget = FIXTURE.blank, holdStarts = 0, credentials } = {}) {
-  const tokens = fakeTokens({ fixture: FIXTURE, apiVersion: K3.tokensApiVersion, onChange: false })
+export async function rowWorld(t, sdk, { home, enabled = true, extraTarget = FIXTURE.blank, holdStarts = 0, credentials, hostCredentials, apiVersion = K3.tokensApiVersion } = {}) {
+  const tokens = apiVersion === false ? undefined : fakeTokens({ fixture: FIXTURE, apiVersion })
   const row = await hostRowWorld(scopeOf(t), sdk, {
     home, holdStarts, tokens,
     fields: { [ROW.enabled]: enabled, [ROW.extraTarget]: extraTarget },
     volatileUpdate: ROW.volatileUpdate,
     credentials: fakeChildCredentials(credentials),
+    members: () => ({ credentials: hostCredentials }),
     hostId: FIXTURE.runtimeId, childOrigin: FIXTURE.hostOrigin, webOrigin: FIXTURE.hostOrigin,
     launchToken: FIXTURE.launchToken, generation: FIXTURE.generation,
   })

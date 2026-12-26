@@ -3,12 +3,11 @@
  * after main appReady; failure never aborts main boot.
  *
  * I-HOST (requirements 1.28 R1, 1.33 Q-D1, 1.39, 1.41 Q-G3/Q-G6/Q-G7): it also provides the K3
- * child locator `dshInstanceChild` (src/host/locator.js), sets up the hosted token once at the
- * child's first start and on Reconnect, and finishes a reinstall's succession (src/host/hosted.js,
- * I-SUCCEED), supplies the child its target URL
+ * child locator `dshInstanceChild` (src/host/locator.js), keeps the child's hosted token working at
+ * each start and on Reconnect (src/host/hosted.js), supplies the child its target URL
  * (the child-side row's `targetUrl`), and serves its own settings page's routes (src/host/routes.js).
- * It keeps the child's reported Fishball port and Quick access URL for the next launch, and restarts
- * Fishball when the child asks (src/native-runtime/exposure.js).
+ * It keeps the child's reported Quick access URL for the next launch, restarts Fishball when the child asks
+ * (src/native-runtime/exposure.js), and passes Fishball's sidebar calls to the row that draws it (ui/).
  * It imports no Fishball-side code (R-ARCH-10).
  */
 import path from 'node:path'
@@ -21,6 +20,7 @@ import { childPortOf, createExposureReceiver, originPort } from './src/native-ru
 import { openHostedRecord } from './src/host/hosted-record.js'
 import { childTargetUrl, createHostedToken, usableTokens } from './src/host/hosted.js'
 import { createChildLocator } from './src/host/locator.js'
+import { createUiPort } from './src/host/ui-port.js'
 import { parseRemoteEmbedUrl, registerRemoteEmbed, remoteEmbedAdmission } from './src/host/remote-embed.js'
 import { registerInstanceRoutes } from './src/host/routes.js'
 import { registerProviderSyncRoutes } from './src/host/provider-sync-routes.js'
@@ -186,7 +186,9 @@ export async function apply(ctx, config) {
   /** Listeners of the locator's onChange (K3: status, origin or target status changed). */
   const changeListeners = new Set()
   const changed = () => { for (const listener of [...changeListeners]) { try { listener() } catch { /* one listener never stops the others */ } } }
-  /** The connector's hosted-token service, looked up per call (K3: never through inject). */
+  /** Fishball's sidebar calls and what it reports about itself, for the row that draws it (locator `serveUi`, `exposure`). */
+  const uiPort = createUiPort(changed)
+  /** The connector's token service, looked up per call (K3: never through inject). */
   const connectorTokens = () => ctx.get(HOSTED.tokensService)
   /**
    * This DSH's own web origin as the child on this machine reaches it: the loopback host with the
@@ -241,14 +243,11 @@ export async function apply(ctx, config) {
       credentials: () => credentialClient,
       credentialStore: ctx.credentials,
       targetUrl: parentTargetUrl,
-      instanceId: () => record.instanceId,
-      // The child runtime folder's id (its owner marker, read at each start): new after a reinstall.
-      runtimeId: () => owner?.hostId,
       changed: () => changed(),
       warn: (format, value) => logger?.warn(format, value),
     })
     // The locator's `agentEntry` reads the record from now on: announce it (K3 `onChange`), so
-    // dsh-connector-ui re-reads which agent has a window here.
+    // the connector re-reads which agent is the one running here.
     changed()
     return hostedNow
   }, (error) => {
@@ -315,20 +314,23 @@ export async function apply(ctx, config) {
       if (closed) return
       try { providerSync.attach(transport, metadata) } catch { /* the next wire replaces it */ }
     })
-    // The hosted token's channel comes up with each authenticated wire; the first-start rule runs
-    // once per wire (a restart is a new wire, and then the child holds its credential already).
+    // The hosted token's channel comes up with each authenticated wire; the token rule runs once per wire.
     // A connector that arrives after the child started is used at the next start or on Reconnect:
     // the child's `targetUrl` was written at launch (R-HOST-05: "applies at the next start").
     unsubscribeCredential = owner.onCredentialTransport((transport) => {
       if (closed) return
       credentialClient?.close()
-      credentialClient = createCredentialClient(transport, { timeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs, importTimeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs + HOSTED.credentialLockWaitMs })
+      credentialClient = createCredentialClient(transport, { timeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs, bindTimeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs + HOSTED.credentialLockWaitMs })
       changed()
       void hostedReady.then((hosted) => hosted?.firstStart()).catch((error) => logger?.warn(HOSTED.bindFailed, error?.code ?? error?.name ?? REFUSAL.failed))
     })
-    // The child reports its Quick access URL (kept for the next launch, index.js) and asks for a restart
-    // (core's Restart needed bar) on its own channel of each wire.
-    exposureReceiver = createExposureReceiver({ save: (exposure) => owner.saveExposure(exposure), restart: () => restartFromChild() })
+    // The child reports its Quick access URL (kept for the next launch, index.js) and its name, asks for a restart
+    // (core's Restart needed bar) and makes its sidebar calls on its own channel of each wire.
+    exposureReceiver = createExposureReceiver({
+      save: (exposure) => { uiPort.report(exposure); return owner.saveExposure(exposure) },
+      restart: () => restartFromChild(),
+      ui: uiPort.call,
+    })
     unsubscribeExposure = owner.onExposureTransport((transport) => { if (!closed) exposureReceiver.attach(transport) })
   } catch (error) { failStart(error, PLUGIN.code.failed) }
 
@@ -494,8 +496,8 @@ export async function apply(ctx, config) {
         process.off('exit', onProcessExit)
         // Whatever the child's stop did: the record's open (a new record writes at once) and the
         // hosted steps still running finish before a successor opens its copy (F05). Neither rejects.
-        // Not bounded: a step may be inside the connector's own createHosted or retire, in-process
-        // calls with no wait of their own, and giving up on one would reopen F05's lost write.
+        // Not bounded: a step may be inside the connector's own `open`, an in-process
+        // call with no wait of its own, and giving up on one would reopen F05's lost write.
         await hostedReady
         await hostedDrained
         if (!stopped && disposal === current) disposal = undefined
@@ -549,6 +551,7 @@ export async function apply(ctx, config) {
     ticket,
     admitRemote,
     hosted: hostedProxy,
+    ui: uiPort,
     providerSync: service.providerSync,
   })
   ctx.provide(LOCATOR.service, locator)
