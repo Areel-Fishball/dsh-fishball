@@ -19,6 +19,10 @@
 - { id: terminal-controller, disabled: true }
 # No nested hosted Fishball (UIM-DT-01 row 10b).
 - { id: dsh-instance, disabled: true }
+# No model call for a session title (the owner, 2026-12-27). DSH's row asks a DeepSeek model of any provider set up, not the session's
+# own. The title service (`session-title`) stays: DSH's session list reads it, and it takes the first words of a message by itself.
+# Fishball's pages show the names of its Projects and tasks, not titles.
+- { id: session-title-llm, disabled: true }
 # No computer use (DSH 0.3.0-rc.4 compatibility): Fishball's roots already deny `cua` and `cua_run_code`
 # (src/tool-registry.js), but rc.4 turns ui-cua's `enabled` on by default (rc.2: off), which mounts the
 # native helper and the `computer-use` skill in this read-only profile. `enabled` is ui-cua's own switch

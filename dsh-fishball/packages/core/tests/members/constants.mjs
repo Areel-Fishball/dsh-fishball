@@ -53,6 +53,8 @@ export const CORE_OWN = Object.freeze({
   entries: Object.freeze([
     // F05 inherits the shipped scheduler; the global schedule UI stays guarded below.
     'open-in-app', 'terminal-controller', 'dsh-instance',
+    // No model call for a session title (the owner, 2026-12-27).
+    'session-title-llm',
     // RC4-CUA: computer use off through the Web ui-cua row's config (ui-cua-guard area).
     'ui-cua',
     // DSH 0.3 ships a fifth preset, chat (dsh-web-app/presets/chat.patch.yml); core switches it off like the others.
