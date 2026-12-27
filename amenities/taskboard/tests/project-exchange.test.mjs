@@ -1,6 +1,6 @@
 // Questions and searches between Projects of one line (owner, 2026-12-24), written by the test subagent from the requirements
-// only. Main path: ask up and down and answer back; the refusals as one table; the search with its sources, the archived scope
-// and texts that look like they hold a secret.
+// only. Main path: ask up and down and answer back; the refusals as one table; the search with its sources, an archived
+// descendant and texts that look like they hold a secret.
 // Level: the real board row over ps1-worker/world.mjs (ROOT > OWN > CHILD, SIB beside OWN), with core's conversation() faked.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -11,7 +11,6 @@ import { project } from './ps1-worker/unstarted.mjs'
 const { projectExchange: EXCHANGE, projectSearch: SEARCH, append: APPEND } = TB2A.tool
 const CODE = Object.freeze({ notRelated: 'project-not-related', archived: 'project-not-found' })
 const ROUTE = '/api/fishball-taskboard/project-exchange'
-const ARCHIVED = 'archived-descendants'
 const MAX = Object.freeze({ excerpts: 5, codePoints: 240 })
 const WORD = 'fbtestneedle'
 const NOT_OWNERS = /\b(?:not|never)\b[^.]*\bowner/i
@@ -135,16 +134,15 @@ test('SEARCH-BOUND-BVA of seven long matches the newest five are returned, each 
   for (const { excerpt } of out.excerpts) assert.ok([...excerpt].length <= MAX.codePoints, [...excerpt].length + ' code points')
 })
 
-test('SEARCH-ARCHIVED-ST an archived descendant leaves the default search and is found only with its scope, without being restored or woken', async (t) => {
+test('SEARCH-ARCHIVED-ST an archived descendant is neither listed nor searched, and the search changes and wakes nothing; restored, it is found again', async (t) => {
   const w = await exchangeWorld(t, { talks: { [P.child]: [said(1, WORD + ' archived')] } })
+  const found = async () => { const out = accepted(await search(w, P.own, { q: WORD })); return [out.projects.some((p) => p.id === P.child), out.total, out.excerpts.map((x) => x.project.id)] }
   archive(w, P.child)
   const before = untouched(w)
-  const active = accepted(await search(w, P.own, { q: WORD }))
-  assert.deepEqual([active.projects.some((p) => p.id === P.child), active.excerpts], [false, []])
-  const archived = accepted(await search(w, P.own, { q: WORD, scope: ARCHIVED }))
-  assert.ok(archived.projects.some((p) => p.id === P.child), json(archived))
-  assert.deepEqual(archived.excerpts.map((x) => [x.project.id, x.source.kind]), [[P.child, 'conversation']])
+  assert.deepEqual(await found(), [false, 0, []])
   assert.equal(untouched(w), before)
+  w.state.archivedProjects.clear()
+  assert.deepEqual(await found(), [true, 1, [P.child]])
 })
 
 test('SEARCH-SECRET-EP a text that looks like it holds a secret is never in an excerpt', async (t) => {

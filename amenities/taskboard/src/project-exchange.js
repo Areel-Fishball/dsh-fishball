@@ -78,11 +78,14 @@ function boardRecords(doc, { id, brief }) {
 export function createProjectExchange({ board, instance, archived }) {
   const endOf = ({ id, name }) => ({ id, name })
 
-  /** The related Project `id` as one that can be asked or searched as active. */
-  const activeProject = (doc, own, id) => requireSeen(doc, relatedProject(doc, own, id), 'projectId', own, archived)
+  /** The related Project `id` as one that can be asked or searched: an archived one is not found, whatever it was to `own`. */
+  const seenRelative = (doc, own, id) => {
+    requireSeen(doc, projectById(doc, id, 'projectId'), 'projectId', own, archived)
+    return relatedProject(doc, own, id)
+  }
 
   const ask = ({ projectId, text }, own) => board.write((doc, at) => {
-    const to = activeProject(doc, own, projectId)
+    const to = seenRelative(doc, own, projectId)
     if (notStarted(to)) throw refusal(CODE.projectSessionUnavailable, 'projectId')
     const exchange = { id: newId(ID.projectExchange), from: endOf(projectById(doc, own)), to: endOf(to), question: text, askedAt: at }
     const { id, from } = exchange
@@ -125,18 +128,13 @@ export function createProjectExchange({ board, instance, archived }) {
     /** taskboard_project_search. */
     async projectSearch(args, scope) {
       checkFields(args, SEARCH.args)
-      const { q, projectId, scope: wanted = SEARCH.scope.active } = args
-      if (!Object.values(SEARCH.scope).includes(wanted)) invalid('scope')
+      const { q, projectId } = args
       if (q !== undefined && !nonblank(q)) invalid('q')
       const doc = board.read()
       const own = scope.projectId
-      const active = wanted === SEARCH.scope.active
-      if (projectId !== undefined) (active ? activeProject : relatedProject)(doc, own, projectId)
-      const found = doc.projects.filter((project) => {
-        const relation = relationOf(doc, own, project.id)
-        return (projectId === undefined || project.id === projectId)
-          && (active ? relation !== undefined && !isHidden(doc, project, own, archived) : relation === SEARCH.relation.descendant && isHidden(doc, project, own, archived))
-      })
+      if (projectId !== undefined) seenRelative(doc, own, projectId)
+      const found = doc.projects.filter((project) => (projectId === undefined || project.id === projectId)
+        && relationOf(doc, own, project.id) !== undefined && !isHidden(doc, project, own, archived))
       const projects = found.map((project) => ({ ...endOf(project), relation: relationOf(doc, own, project.id) }))
       if (q === undefined) return { ok: true, projects }
       const records = await Promise.all(found.map(async (project) => [...boardRecords(doc, project), ...await conversation(project)]

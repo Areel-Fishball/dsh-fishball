@@ -202,10 +202,10 @@ export class Taskboard {
   }
   /** Whole cards: a read without ids is only an index of the board, so its ids are read in turn. */
   async read(taskIds) { return this.ok(TOOL.read, { taskIds: taskIds ?? (await this.ok(TOOL.read, {})).tasks.map(({ id }) => id) }) }
-  /** The card wherever it is: a deletion archives its Projects first, and only `archived: true` reads a card there. */
+  /** The card wherever it is: a deletion archives its Projects first, and only the owner's page shows a card there. */
   async task(id) {
     const [seen] = (await this.read([id])).tasks
-    return seen ?? (await this.ok(TOOL.read, { taskIds: [id], archived: true })).tasks[0]
+    return seen ?? (await this.board()).tasks.find((task) => task.id === id)
   }
   async attach(taskId, sessionId, target) { return this.ok(TOOL.attach, { taskId, sessionId, ...opt('target', target) }) }
   project(args) { return this.tool(TOOL.project, args) }

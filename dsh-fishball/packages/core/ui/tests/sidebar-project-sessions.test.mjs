@@ -26,8 +26,8 @@
  * Status lights (owner requirements, 2026-12-23; sidebar-status-lights.test.mjs): a row's full path moved from title to
  * aria-label, which also carries the state word or the time shown (SPS-TIME-*; SPS-ATTR-EP-01, SPS-NAME-BVA-01, SPS-ELIG-DT-02, SPS-OPEN-DT-01).
  *
- * Every Project that is not archived is listed and opens (the owner, 2026-12-24): its active session, else its page on
- * main's board (SPS-ELIG-DT-01/02, SPS-PAGE-DT-01, SPS-PAGE-ST-01, SPS-RAIL-EP-01).
+ * Every Project is listed and opens (the owner, 2026-12-24; the archived ones since 2026-12-26, in the same tree): its active
+ * session, else its page on main's board (SPS-ELIG-DT-01/02, SPS-PAGE-DT-01, SPS-PAGE-ST-01, SPS-RAIL-EP-01, SPS-ARCHIVE-*).
  *
  * Techniques:
  * - EP: slot registrations (footer entry id, no -1.5 occupant, no SessionList service member); CSS support of :has()
@@ -64,7 +64,7 @@ const H = Object.freeze({
   list: 'data-fishball-sessions', empty: 'data-fishball-sessions-empty', kind: 'data-fishball-session-kind',
   session: 'data-fishball-session', project: 'data-fishball-project', state: 'data-fishball-session-state',
   time: 'data-fishball-session-time', signal: 'data-fishball-session-signal', nav: 'data-fishball-nav', status: 'data-fishball-nav-status',
-  current: 'aria-current', label: 'aria-label', title: 'title', pressed: 'aria-pressed',
+  archived: 'data-fishball-session-archived', current: 'aria-current', label: 'aria-label', title: 'title',
   targets: 'data-fishball-targets', target: 'data-fishball-target',
 })
 const VIEW = Object.freeze({ list: 'list', rail: 'rail' })
@@ -86,8 +86,8 @@ const PROJECT_STATUS = Object.freeze({ active: 'active', starting: 'starting', f
 const ACTIVITY_KEY = 'fishballLastMessageAt'
 const DEFAULT_PROJECT = 'p_default'
 const COPY = Object.freeze({
-  en: Object.freeze({ list: 'Project sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', unavailable: 'Unavailable', empty: 'No Project sessions yet', yesterday: 'Yesterday', archived: 'Archived Projects', search: 'Search archived Projects', noArchived: 'No archived Projects found' }),
-  zh: Object.freeze({ list: '项目会话', main: 'Everything', starting: '启动中', failed: '启动失败', unavailable: '不可用', empty: '暂无项目会话', yesterday: '昨天', archived: '已归档的项目', search: '搜索已归档的项目', noArchived: '没有找到已归档的项目' }),
+  en: Object.freeze({ list: 'Project sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', unavailable: 'Unavailable', empty: 'No Project sessions yet', yesterday: 'Yesterday' }),
+  zh: Object.freeze({ list: '项目会话', main: 'Everything', starting: '启动中', failed: '启动失败', unavailable: '不可用', empty: '暂无项目会话', yesterday: '昨天' }),
 })
 const LANGS = Object.freeze(['en', 'zh'])
 
@@ -242,10 +242,6 @@ async function sessionsPage(c, { lang = 'en', wide = true, listed = [MAIN], acti
     currentKeys: () => tp.rows().filter((r) => String(r.props[H.current]) === 'true').map(tp.keyOf),
     statusNodes: (all = page.nodes()) => all.filter((n) => n.props?.[H.status] !== undefined),
     retry: (all = page.nodes()) => all.find((n) => n.tag === 'button' && n.props?.[H.nav] === NAV_WORD.retry),
-    /** The archive toggle beside the heading, and the archived list's text box (undefined when not drawn). */
-    archiveToggle: () => below(tp.root()).find((n) => n.tag === 'button' && n.props?.[H.pressed] !== undefined),
-    search: () => below(tp.root()).find((n) => n.tag === 'input'),
-    async type(value) { tp.search().props.onChange({ target: { value } }); await page.settle() },
     empty: () => page.nodes().filter((n) => n.props?.[H.empty] !== undefined),
     async deliver(frame) {
       const subs = liveSubs()
@@ -446,7 +442,7 @@ caseTest('SPS-MAIN-ST-02', 'starting -> known', 'while the first lookup is pendi
 })
 
 // ------------------------------------------------------------------------------------------------ B: which Projects
-caseTest('SPS-ELIG-DT-01', 'decision table', 'rows: Default never, archived never, every other Project (changed by the owner, 2026-12-24): active (running or idle) with its session; session id null / empty / blank or another status as an ordinary row without a session, state word, time or light; starting and start-failed too; a child nests under its parent (the tree requirement, 2026-12-21: its recent message keeps the branch open and lifts it); rows without times keep the frame order', async (c) => {
+caseTest('SPS-ELIG-DT-01', 'decision table', 'rows: Default never, every other Project (changed by the owner, 2026-12-24 and, for the archived ones, 2026-12-26: last, without a state word, time or light): active (running or idle) with its session; session id null / empty / blank or another status as an ordinary row without a session, state word, time or light; starting and start-failed too; a child nests under its parent (the tree requirement, 2026-12-21: its recent message keeps the branch open and lifts it); rows without times keep the frame order', async (c) => {
   const parent = project('idle', 'Idle')
   const projects = [
     project('default', 'Default', { id: DEFAULT_PROJECT }),
@@ -467,7 +463,11 @@ caseTest('SPS-ELIG-DT-01', 'decision table', 'rows: Default never, archived neve
   ]
   const tp = await readyPage(c, projects, { activity: { [sid('child')]: NOW - 10 * MINUTE } })
   const without = ['nullsid', 'emptysid', 'blanksid', 'nullstatus', 'stopped', 'upper', 'nostatus']
-  assert.deepEqual(tp.order(), [KIND.main, ...['idle', 'child', 'nullsid', 'emptysid', 'blanksid', 'running', 'starting', 'failed', 'nullstatus', 'stopped', 'upper', 'nostatus'].map((key) => 'p_sps_' + key)])
+  assert.deepEqual(tp.order(), [KIND.main, ...['idle', 'child', 'nullsid', 'emptysid', 'blanksid', 'running', 'starting', 'failed', 'nullstatus', 'stopped', 'upper', 'nostatus', 'archived', 'archstart'].map((key) => 'p_sps_' + key)])
+  for (const key of ['archived', 'archstart']) {
+    const row = tp.row('p_sps_' + key)
+    assert.deepEqual([row.props[H.archived], row.props[H.state], row.props[H.signal], tp.timeOf(row), isDisabled(row)], ['', undefined, undefined, undefined, false], key)
+  }
   for (const key of without) {
     const row = tp.row('p_sps_' + key)
     assert.deepEqual([row.props[H.kind], row.props[H.session], row.props[H.state], row.props[H.signal], tp.timeOf(row)], [KIND.project, undefined, undefined, undefined, undefined], key)
@@ -542,7 +542,6 @@ caseTest('SPS-PAGE-ST-01', 'a DSH panel over another Project', 'with a DSH globa
     layout.selectPanel(SIDEBAR.pluginsPanel)
     await tp.settle()
     assert.deepEqual([tp.current(), layout.panelInfo.getSnapshot().activePanelId], [shown.projectSessionId, SIDEBAR.pluginsPanel], what + ': precondition: the panel over Alpha')
-    if (p.archived) await tp.press(tp.archiveToggle())
     await tp.press(tp.projectRow(p))
     assert.deepEqual(tp.state.boardOpens, [{ sessionId: MAIN, projectId: p.id }], what)
     assert.deepEqual(panelsAtAsk, [null], what + ': the panel open when the board was asked')
@@ -746,7 +745,7 @@ for (const lang of LANGS) {
   }
 }
 
-// ------------------------------------------------------------------------------------------------ archived Projects (owner, 2026-12-24)
+// ------------------------------------------------------------------------------------------------ archived Projects (owner, 2026-12-26; the row itself: sidebar-archived-row.test.mjs)
 /** Board order: an archived Project beside active ones, one under an active parent, one under an archived parent. */
 const ARCHIVE = Object.freeze([
   project('a', 'Alpha'),
@@ -755,29 +754,13 @@ const ARCHIVE = Object.freeze([
   project('b1', 'Old notes', { parent_project_id: 'p_sps_b', project_path: 'Gamma/Old notes', archived: true }),
   project('c', 'Delta'),
 ])
-const ACTIVE_ROWS = Object.freeze([KIND.main, 'p_sps_a', 'p_sps_c'])
-const ARCHIVED_ROWS = Object.freeze([KIND.main, 'p_sps_a1', 'p_sps_b', 'p_sps_b1'])
 for (const lang of LANGS) {
-  caseTest('SPS-ARCHIVE-ST-01', lang, '(' + lang + ') the archive toggle ' + show(COPY[lang].archived) + ' is off with the active tree; pressed, it is on and the archived Projects of every level take the tree\'s place in board order after main; ' + show(COPY[lang].search) + ' filters them by name in any case, with ' + show(COPY[lang].noArchived) + ' for no match; pressed again, the active tree is back', async (c) => {
-    // The last archived Project is the newest: the archived list keeps board order all the same.
+  caseTest('SPS-ARCHIVE-EP-01', lang, '(' + lang + ') the archived Projects are in the tree and nowhere else: no toggle beside the heading, no search box, no list or word of their own (the owner, 2026-12-26)', async (c) => {
     const tp = await readyPage(c, ARCHIVE, { lang, activity: { [sid('b1')]: NOW - MINUTE } })
-    const toggle = () => [tp.archiveToggle()?.props[H.label], String(tp.archiveToggle()?.props[H.pressed])]
-    assert.deepEqual(toggle(), [COPY[lang].archived, 'false'])
-    assert.deepEqual(tp.order(), ACTIVE_ROWS)
-    assert.equal(tp.search(), undefined, 'no search over the active tree')
-    await tp.press(tp.archiveToggle())
-    assert.deepEqual(toggle(), [COPY[lang].archived, 'true'])
-    assert.deepEqual(tp.order(), ARCHIVED_ROWS)
-    assert.equal(tp.search()?.props[H.label], COPY[lang].search)
-    await tp.type('NOTES')
-    assert.deepEqual(tp.order(), [KIND.main, 'p_sps_a1', 'p_sps_b1'], 'filtered by name')
-    await tp.type('Alpha')
-    assert.deepEqual(tp.order(), [KIND.main], 'neither an active Project nor a path matches')
-    assert.deepEqual(tp.empty().map((n) => textOf(n).trim()), [COPY[lang].noArchived])
-    await tp.press(tp.archiveToggle())
-    assert.deepEqual(toggle(), [COPY[lang].archived, 'false'])
-    assert.deepEqual(tp.order(), ACTIVE_ROWS)
-    assert.equal(tp.search(), undefined, 'the search goes with the archived list')
+    assert.deepEqual(tp.order(), [KIND.main, 'p_sps_a', 'p_sps_c', 'p_sps_b'], 'the first level, live ones first; the others folded')
+    const parts = below(tp.root())
+    assert.deepEqual(parts.filter((n) => n.tag === 'input' || (n.tag === 'button' && n.props[H.kind] !== KIND.main)).map((n) => n.props[H.label] ?? n.tag), [], 'a control beside the rows')
+    assert.deepEqual(parts.filter((n) => n.tag === TREE_DOM.ul && n.props.role !== TREE_DOM.tree).map((n) => n.props[H.label]), [], 'a second list')
     assert.deepEqual(tp.page.log.errors, [])
   })
 }
@@ -785,10 +768,9 @@ for (const [from, opened] of [['main', []], ['a Project session', [MAIN]]]) {
   caseTest('SPS-ARCHIVE-UC-01', 'from ' + from, 'with ' + from + ' shown, pressing an archived Project asks the board service to open it on main ({sessionId: <main id>, projectId}) once and shows main; its own session is never opened', async (c) => {
     const tp = await readyPage(c, ARCHIVE)
     if (opened.length > 0) await tp.press(tp.row('p_sps_a'))
-    await tp.press(tp.archiveToggle())
     const before = tp.state.opens.length
-    await tp.press(tp.row('p_sps_b1'))
-    assert.deepEqual(tp.state.boardOpens, [{ sessionId: MAIN, projectId: 'p_sps_b1' }])
+    await tp.press(tp.row('p_sps_b'))
+    assert.deepEqual(tp.state.boardOpens, [{ sessionId: MAIN, projectId: 'p_sps_b' }])
     assert.equal(tp.current(), MAIN, 'main shown')
     assert.deepEqual(tp.currentKeys(), [KIND.main])
     assert.deepEqual(tp.state.opens.slice(before), opened, 'sessions opened by the press')
@@ -798,7 +780,7 @@ for (const [from, opened] of [['main', []], ['a Project session', [MAIN]]]) {
 
 // ------------------------------------------------------------------------------------------------ B: loading, empty, stale
 for (const lang of LANGS) {
-  caseTest('SPS-LOAD-ST-01', lang, '(' + lang + ') before any frame: main only, no empty hint (also when the stream goes stale); a frame with no eligible Project: the empty hint ' + show(COPY[lang].empty) + '; then rows replace it', async (c) => {
+  caseTest('SPS-LOAD-ST-01', lang, '(' + lang + ') before any frame: main only, no empty hint (also when the stream goes stale); a frame with Default alone: the empty hint ' + show(COPY[lang].empty) + '; then rows replace it, an archived Project alone too (changed by the owner, 2026-12-26)', async (c) => {
     const tp = await sessionsPage(c, { lang, listed: [MAIN, sid('a')] })
     await settled(tp)
     assert.deepEqual(tp.order(), [KIND.main], 'main only before a frame')
@@ -806,14 +788,16 @@ for (const lang of LANGS) {
     await tp.health(HEALTH.stale)
     assert.deepEqual(tp.empty(), [], 'no empty hint while loading and stale')
     await tp.health(HEALTH.live)
-    await tp.deliver(frameOf([project('default', 'Default', { id: DEFAULT_PROJECT }), project('x', 'Gone', { archived: true })]))
+    await tp.deliver(frameOf([project('default', 'Default', { id: DEFAULT_PROJECT })]))
     const hints = tp.empty()
     assert.equal(hints.length, 1, 'one empty hint')
     assert.ok(textOf(hints[0]).includes(COPY[lang].empty), 'empty text: ' + show(texts(hints[0])))
     assert.deepEqual(tp.order(), [KIND.main], 'still main only')
-    await tp.deliver(frameOf([project('a', 'Alpha')]))
-    assert.deepEqual(tp.order(), [KIND.main, 'p_sps_a'])
-    assert.deepEqual(tp.empty(), [], 'hint gone with a row')
+    for (const [key, archived] of [['x', true], ['a', false]]) {
+      await tp.deliver(frameOf([project(key, 'Alpha', { archived })]))
+      assert.deepEqual(tp.order(), [KIND.main, 'p_sps_' + key])
+      assert.deepEqual(tp.empty(), [], 'hint gone with a row')
+    }
   })
 }
 
@@ -907,7 +891,7 @@ caseTest('SPS-KEY-EP-01', 'roving tabindex', 'main is a native <button>; the Pro
 })
 
 // ------------------------------------------------------------------------------------------------ B: syncProjects from frames
-caseTest('SPS-SYNC-UC-01', 'frames reach syncProjects', 'with the approved Project shown, a frame renaming it updates the approved target name (the board need not be open); a frame archiving it clears that target and drops its row', async (c) => {
+caseTest('SPS-SYNC-UC-01', 'frames reach syncProjects', 'with the approved Project shown, a frame renaming it updates the approved target name (the board need not be open); a frame archiving it clears that target, returns to main and turns its row into an archived one (changed by the owner, 2026-12-26)', async (c) => {
   const a = project('a', 'Alpha', { icon: 'rocket' })
   const tp = await readyPage(c, [a])
   await tp.press(tp.projectRow(a))
@@ -917,7 +901,7 @@ caseTest('SPS-SYNC-UC-01', 'frames reach syncProjects', 'with the approved Proje
   assert.ok(textOf(tp.projectRow(a)).includes('Alpha renamed'), 'the row shows the new name')
   await tp.deliver(frameOf([{ ...a, name: 'Alpha renamed', archived: true }]))
   assert.notEqual(viewTarget(tp)?.sessionId, a.projectSessionId, 'an archived Project is no longer the approved target')
-  assert.equal(tp.projectRow(a), undefined, 'archived row dropped')
+  assert.deepEqual([tp.current(), tp.projectRow(a)?.props[H.archived]], [MAIN, ''], 'main shown, the row archived')
 })
 
 // ------------------------------------------------------------------------------------------------ C: fishball-ui strip

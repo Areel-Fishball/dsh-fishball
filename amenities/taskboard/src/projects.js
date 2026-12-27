@@ -169,28 +169,24 @@ export function resolveProject(doc, value, field, view = projection(doc)) {
   return view.byId.get(parent)
 }
 
-/** `project` as one a tool of `own`'s session sees (isHidden); an archived one is not found, with a hint that says why. */
+/** `project` as one a tool of `own`'s session sees (isHidden): an archived one is not found, like one that never was (the owner, 2026-12-26). */
 export function requireSeen(doc, project, field, own, archived) {
-  if (isHidden(doc, project, own, archived)) throw notFound(field, { hint: PROJECT.archivedHint })
+  if (isHidden(doc, project, own, archived)) throw notFound(field)
   return project
 }
-/** The Project such a tool names by ID or exact path; an archived one of the same path never stands in the way. `inArchive`: only an archived one is meant. */
-export function seenProject(doc, value, field, own, archived, inArchive = false) {
+/** The Project such a tool names by ID or exact path; an archived one of the same path never stands in the way. */
+export function seenProject(doc, value, field, own, archived) {
   const view = projection(doc)
-  const meant = (project) => isHidden(doc, project, own, archived) === inArchive
+  const seen = view.order.filter((project) => !isHidden(doc, project, own, archived))
   const named = typeof value === 'string' ? value.normalize(PROJECT.normalForm) : undefined
-  const found = view.order.find((project) => project.id === value && meant(project)) ?? view.order.find((project) => view.path(project.id) === named && meant(project))
-  if (found !== undefined) return found
-  const children = (id) => view.children(id).filter(meant)
-  const project = view.order.find((item) => item.id === value || view.path(item.id) === named)
-  if (project !== undefined && !inArchive) requireSeen(doc, project, field, own, archived)
-  if (project !== undefined) throw notFound(field)
-  return resolveProject(doc, value, field, { ...view, children })
+  // The whole path first: an own Project below an archived one is not found level by level.
+  return seen.find((project) => view.path(project.id) === named)
+    ?? resolveProject(doc, value, field, { ...view, byId: new Map(seen.map((project) => [project.id, project])), children: (id) => view.children(id).filter((project) => seen.includes(project)) })
 }
 /** `task` as one a tool of `own`'s session sees: a task of an archived Project is not found either. */
 export function requireSeenTask(doc, taskId, field, own, archived) {
   const task = doc.tasks.find(({ id }) => id === taskId)
-  if (task !== undefined && isTaskHidden(doc, task, own, archived)) throw refusal(CODE.notFound, field, undefined, { hint: PROJECT.archivedHint })
+  if (task !== undefined && isTaskHidden(doc, task, own, archived)) throw refusal(CODE.notFound, field)
 }
 
 /** The name is taken by a sibling that is not archived: an archived one keeps its name and gives way when it is restored (withFreeNames). */

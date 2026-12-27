@@ -1,7 +1,6 @@
 /** Authored blocks are additive task data; old waiting/routine blocks have no explicit hook. */
 import { isWatching, STATUS, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
-import { PROJECT } from './constants/projects.js'
 import { isHidden, isTaskHidden } from './project-handoff.js'
 import { explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, taskText } from './input.js'
 import { revisedUnit, unitOf, unitsOf, withTask } from './tasks.js'
@@ -147,8 +146,7 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
     const tasks = new Map(doc.tasks.map((item) => [item.id, item]))
     const dependency = tasks.get(hook.taskId)
     // Already met: a done task, or a watching task whose watch fired and was not re-armed.
-    if (!dependency || dependencyMet(dependency)) invalid(field + '.hook.taskId')
-    if (isTaskHidden(doc, dependency, task.project_id)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROJECT.archivedHint })
+    if (!dependency || isTaskHidden(doc, dependency, task.project_id) || dependencyMet(dependency)) invalid(field + '.hook.taskId')
     // Never met: a dropped task, whose block nobody would hear of again.
     if (dependency.status === STATUS.dropped) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: BLOCK.hint.dropped })
     if (isScheduledWatch(dependency)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROMPT_WATCH.hint.inactive })
@@ -171,12 +169,12 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
 }
 
 /**
- * The status of each task as a live snapshot of `own`'s session gives it for what waits on it: one in an archived Project says only
- * that, so the reader knows why the wait does not end.
+ * The status of each task as a live snapshot of `own`'s session gives it for what waits on it. One in an archived Project has none, as
+ * if it did not exist (the owner, 2026-12-26); the wait stays, and ends as usual once the Project is restored.
  */
 export function awaitedStatuses(doc, own) {
   const hidden = new Set(doc.projects.filter((project) => isHidden(doc, project, own)).map(({ id }) => id))
-  return new Map(doc.tasks.map((task) => [task.id, hidden.has(task.project_id) ? PROJECT.run.archived : dependencyStatus(task)]))
+  return new Map(doc.tasks.filter((task) => !hidden.has(task.project_id) && task.fromArchive !== true).map((task) => [task.id, dependencyStatus(task)]))
 }
 
 export const pendingHook = (task) => task.status === STATUS.blocked && task.block?.unlockedAt === undefined ? task.block?.hook : undefined

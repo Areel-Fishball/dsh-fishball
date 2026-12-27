@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { Button, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconTriangleRightFillRegular, IconArchiveOutlineRegular, IconSearchOutlineRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconTriangleRightFillRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
     const PAGE = Object.freeze({
       name: 'fishball-page', route: 'api/fishball/session', read: 'GET', ensure: 'POST',
       requestFailed: 'FISHBALL_SESSION_REQUEST_FAILED', invalidSession: 'FISHBALL_SESSION_INVALID',
@@ -261,6 +261,8 @@ window.__ModuleLoader__.load({
       /** Row kinds and states (`data-fishball-session-kind`, `data-fishball-session-state`). */
       kind: Object.freeze({ main: 'main', project: 'project' }),
       unavailable: 'unavailable',
+      /** The word (text.state) that an archived Project's name ends with. */
+      archived: 'archived',
       /** A row's accessible name and tooltip (labelOf): its full path, then its state word and lights. */
       nameJoin: ' · ',
       /** The separator of a Project's path (taskboard PROJECT.separator), never part of a name. */
@@ -282,7 +284,7 @@ window.__ModuleLoader__.load({
       css: Object.freeze({
         root: 'fishball-sessions', head: 'fishball-sessions-head', main: 'fishball-sessions-main', list: 'fishball-sessions-list',
         row: 'fishball-session', icon: 'fishball-session-icon', name: 'fishball-session-name', meta: 'fishball-session-meta',
-        empty: 'fishball-sessions-empty', search: 'fishball-sessions-search',
+        empty: 'fishball-sessions-empty',
         // The tree (TREE).
         treeRow: 'fishball-tree-row', lines: 'fishball-tree-lines', line: 'fishball-tree-line', hook: 'fishball-tree-hook',
         lane: 'fishball-tree-lane', twistie: 'fishball-tree-twistie', seat: 'fishball-tree-seat', face: 'fishball-tree-face',
@@ -293,7 +295,7 @@ window.__ModuleLoader__.load({
         root: 'data-fishball-sessions', kind: 'data-fishball-session-kind', session: 'data-fishball-session', project: 'data-fishball-project',
         state: 'data-fishball-session-state', time: 'data-fishball-session-time', empty: 'data-fishball-sessions-empty',
         // The tree (TREE).
-        step: 'data-fishball-tree-step', level: 'data-fishball-session-level', signal: 'data-fishball-session-signal',
+        step: 'data-fishball-tree-step', level: 'data-fishball-session-level', archived: 'data-fishball-session-archived', signal: 'data-fishball-session-signal',
         lane: 'data-fishball-session-lane', unread: 'data-fishball-session-unread', twistie: 'data-fishball-twistie',
         held: 'data-fishball-session-held', heldLight: 'data-fishball-held-light', heldRunning: 'data-fishball-held-running',
         heldCount: 'data-fishball-held-count', currentInside: 'data-fishball-current-inside', lines: 'data-fishball-tree-lines',
@@ -340,6 +342,8 @@ window.__ModuleLoader__.load({
       main: Object.freeze({ rowPx: 44, seatPx: 26, seatShiftPx: 5, seatGapPx: 7, namePx: 15, edgePx: 6, belowPx: 4 }),
       /** The spinner a folded row shows for a hidden running session. */
       heldSpinPx: 12,
+      /** The opacity of an archived Project's icon. */
+      archivedFade: 0.5,
       /** A session counts as active for this long after its last message (owner, 2026-12-21). */
       activeWindowMs: 24 * 60 * 60 * 1000,
       /** A changed icon fades in (the design's redraw). */
@@ -1055,7 +1059,6 @@ window.__ModuleLoader__.load({
         // The Project sessions list (SIDEBAR); `intl` dates its rows in the copy's own language.
         asked: (from, to) => `${from} asked ${to}`,
         sessions: 'Project sessions', mainRow: 'Everything', noSessions: 'No Project sessions yet', yesterday: 'Yesterday', intl: 'en',
-        archived: 'Archived Projects', searchArchived: 'Search archived Projects', noArchived: 'No archived Projects found',
         // What a screen reader hears for a folded row's marks (TREE): its hidden sessions that ask for the owner, or run.
         inside: n => `${n} to check in folded Projects`, insideRunning: 'A session is running in folded Projects',
         // The lights' names (TREE.light), in a row's tooltip and accessible name.
@@ -1063,17 +1066,16 @@ window.__ModuleLoader__.load({
         // A light of hidden child Projects: the first names, how many more, and the light's name.
         children: (names, more, light) => `${names.length + more > 1 ? 'Child Projects' : 'Child Project'} ${names.map(name => `“${name}”`).join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${light}`,
         // A row's state word; the main row's long status stays its live region's text (navStatus).
-        state: { starting: 'Starting', 'start-failed': 'Start failed', unavailable: 'Unavailable', failed: 'Unavailable', pending: 'Preparing' },
+        state: { starting: 'Starting', 'start-failed': 'Start failed', unavailable: 'Unavailable', failed: 'Unavailable', pending: 'Preparing', archived: 'Archived' },
         starting: 'Starting Fishball…', unavailable: 'Fishball session unavailable', shortcuts: 'Fishball shortcut protection unavailable', pending: 'Preparing Fishball shortcut protection', retry: 'Retry', reopenFailed: 'Could not reopen this task. The message was not sent.', reopenStillRunning: 'Not reopened, and the message was not sent: what this session was doing before the task was closed has not ended yet. Try again in a while. If it never ends, restart DSH.', reopenAttachments: 'Remove attachments before sending the first message to a closed task.' },
       zh: {
         settings: '设置',
         asked: (from, to) => `${from}询问了${to}`,
         sessions: '项目会话', mainRow: 'Everything', noSessions: '暂无项目会话', yesterday: '昨天', intl: 'zh-CN',
-        archived: '已归档的项目', searchArchived: '搜索已归档的项目', noArchived: '没有找到已归档的项目',
         inside: n => `折叠的子项目中 ${n} 个待查看`, insideRunning: '折叠的子项目中有进行中的会话',
         lights: { running: '回复中', failed: '回复失败', waiting: '待答复', unread: '未读' },
         children: (names, more, light) => `子项目${names.map(name => `「${name}」`).join('、')}${more > 0 ? `等 ${names.length + more} 个` : ''}：${light}`,
-        state: { starting: '启动中', 'start-failed': '启动失败', unavailable: '不可用', failed: '不可用', pending: '准备中' },
+        state: { starting: '启动中', 'start-failed': '启动失败', unavailable: '不可用', failed: '不可用', pending: '准备中', archived: '已归档' },
         starting: '正在启动 Fishball…', unavailable: 'Fishball 会话不可用', shortcuts: 'Fishball 快捷键保护不可用', pending: '正在准备 Fishball 快捷键保护', retry: '重试', reopenFailed: '无法重开该任务，消息未发送。', reopenStillRunning: '没有重开，消息也未发送：这个会话在任务关闭前正在做的事还没有结束。请过一会儿再试；如果一直不结束，请重启 DSH。', reopenAttachments: '向已关闭任务发送首条消息前，请先移除附件。' },
     })
 
@@ -1241,7 +1243,7 @@ window.__ModuleLoader__.load({
         // own rail rows. Restated, not shared, with fishball-ui's `fb-ui-icon-button` (client.js):
         // this page is its own package and loads no chunk of fishball-ui's client.
         `.${PAGE.css.iconButton}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
-        `.${PAGE.css.iconButton}:is([aria-expanded="true"],[aria-pressed="true"]){background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary)}`,
+        `.${PAGE.css.iconButton}[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary)}`,
         // Every icon-only page control in the rail and the bar (Retry, the Settings launcher in
         // DSH's own settings seat) is 36px square, as DSH's own rail rows are.
         `.${PAGE.css.rail}{width:36px;height:36px;border-radius:var(--dsw-radius-md)}`,
@@ -3468,6 +3470,8 @@ window.__ModuleLoader__.load({
       return null
     }
 
+    /** Whether a Project rests in the archive: its row is history and counts for nothing until it is restored. */
+    const isArchived = record => record?.archived === true
     /** A non-blank string. */
     const filled = value => typeof value === 'string' && value.trim() !== ''
     /**
@@ -3476,17 +3480,17 @@ window.__ModuleLoader__.load({
      */
     const sessionStateOf = project => (filled(project.projectSessionId) && Object.values(SIDEBAR.status).includes(project.projectSessionStatus) ? project.projectSessionStatus : null)
     /**
-     * The Project forest of the board's records (README "结构"): every Project that is not archived; first level =
-     * Home's and Default's children (Default itself is the main session's row). Unarchive restores one Project alone, so
-     * one below an archived parent hangs from its nearest shown ancestor. `children(key)` lists the children in board
-     * order; `record(id)`, `parentOf(id)`.
+     * The Project forest of the board's records (README "结构"): every Project; first level = Home's and Default's
+     * children (Default itself is the main session's row). An archived one stays under its own parent as history (the
+     * owner, 2026-12-26); a live one below it hangs from its nearest live ancestor instead, so that no archived row folds
+     * it away. `children(key)` lists the children in board order; `record(id)`, `parentOf(id)`.
      */
     function projectForest(projects) {
       const records = new Map((projects ?? []).filter(project => project !== null && typeof project === 'object' && filled(project.id)).map(project => [project.id, project]))
-      const shown = id => id !== PROJECT.defaultId && records.has(id) && records.get(id).archived !== true
+      const shown = id => id !== PROJECT.defaultId && records.has(id)
       const parentOf = id => {
         let parent = records.get(id)?.parent_project_id
-        while (records.get(parent)?.archived === true) parent = records.get(parent).parent_project_id
+        if (!isArchived(records.get(id))) while (isArchived(records.get(parent))) parent = records.get(parent).parent_project_id
         return shown(parent) ? parent : TREE.home
       }
       const kids = new Map()
@@ -3544,15 +3548,16 @@ window.__ModuleLoader__.load({
     /**
      * The forest with each Project's facts: `facts(id)` its own session's, `below(id)` its descendants'
      * branch, `branch(id)` both (the time its siblings are sorted by, README "时间与排序"), and `sorted(key)`
-     * the shown children newest branch first, no time last, equal times in board order.
+     * the shown children: the live ones newest branch first, no time last, equal times in board order, then the
+     * archived ones, which have no facts, in board order.
      */
     function projectTree(forest, read) {
       const memo = fn => { const seen = new Map(); return id => { if (!seen.has(id)) seen.set(id, fn(id)); return seen.get(id) } }
-      const facts = memo(id => { const record = forest.record(id); return sessionFacts(sessionStateOf(record) === null ? null : record.projectSessionId, read) })
+      const facts = memo(id => { const record = forest.record(id); return sessionFacts(isArchived(record) || sessionStateOf(record) === null ? null : record.projectSessionId, read) })
       const below = memo(id => forest.children(id).map(child => branch(child)).reduce(mergeBranches, EMPTY_BRANCH))
       const branch = memo(id => mergeBranches(branchOfFacts(facts(id)), below(id)))
-      const sorted = memo(key => forest.children(key).map((id, index) => ({ id, index, at: branch(id).latest }))
-        .sort((a, b) => Number(a.at === null) - Number(b.at === null) || (b.at ?? 0) - (a.at ?? 0) || a.index - b.index).map(entry => entry.id))
+      const sorted = memo(key => forest.children(key).map((id, index) => ({ id, index, archived: isArchived(forest.record(id)), at: branch(id).latest }))
+        .sort((a, b) => Number(a.archived) - Number(b.archived) || Number(a.at === null) - Number(b.at === null) || (b.at ?? 0) - (a.at ?? 0) || a.index - b.index).map(entry => entry.id))
       const ancestors = id => { const chain = []; for (let up = forest.parentOf(id); up !== TREE.home; up = forest.parentOf(up)) chain.unshift(up); return chain }
       return Object.freeze({ ...forest, facts, below, branch, sorted, ancestors })
     }
@@ -3785,7 +3790,7 @@ window.__ModuleLoader__.load({
         `.${C.root}{${inks(L.ink)};${V.tint}:var(${AVATAR.hoverVar.light})}`,
         `${DRAWN_ICON.dark} .${C.root}{${inks(L.inkDark)};${V.tint}:var(${AVATAR.hoverVar.dark})}`,
         `${rail}{align-items:center;margin:0;padding-top:4px}`,
-        `.${C.head}{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 2px 8px;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-tertiary)}`,
+        `.${C.head}{padding:12px 8px 6px;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-tertiary)}`,
         // The main session stays in place at the top, above the heading, with a line under it; only the Project rows scroll.
         `.${C.main}{display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:none;min-width:0}`,
         `.${C.main}:not(:last-child){padding-bottom:${M.edgePx}px;margin-bottom:${M.belowPx}px;border-bottom:.5px solid var(--dsw-alias-border-l3)}`,
@@ -3814,11 +3819,9 @@ window.__ModuleLoader__.load({
         `.${C.meta}{flex:none;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
         `.${C.row}[${H.state}="${SIDEBAR.unavailable}"] .${C.meta}{color:var(--dsw-alias-state-error-primary)}`,
         `.${C.empty}{margin:0;padding:6px 8px 6px 32px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-secondary)}`,
-        // The archived list's search box, as DSH's own workspace search draws its open one.
-        `.${C.search}{flex:none;display:flex;align-items:center;gap:6px;height:32px;margin:4px 4px 2px;padding:0 8px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);color:var(--dsw-alias-label-tertiary);cursor:text}`,
-        `.${C.search} svg{flex:none}`,
-        `.${C.search} input{flex:1;min-width:0;padding:0;border:none;outline:none;background:transparent;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary)}`,
-        `.${C.search} input::placeholder{color:var(--dsw-alias-label-tertiary)}`,
+        // An archived Project's row is history: its name and icon are dimmed.
+        `.${C.treeRow}[${H.archived}] .${C.name}{color:var(--dsw-alias-label-tertiary)}`,
+        `.${C.treeRow}[${H.archived}] .${C.seat}{opacity:${TREE.archivedFade}}`,
         // Tree rows: [state lane][indent][triangle][gap][seat][name][time]; the start padding (set inline) is
         // the lane plus the level's indent.
         `.${C.list}[role="${TREE.role.tree}"]{container-type:inline-size}`,
@@ -4269,7 +4272,8 @@ window.__ModuleLoader__.load({
           React.useEffect(() => { was.current = row.rank })
           const { hook, css } = SIDEBAR
           const record = tree.record(row.id)
-          const sessionState = sessionStateOf(record)
+          const archived = isArchived(record)
+          const sessionState = archived ? null : sessionStateOf(record)
           const { unstarted, state } = rowStateOf(sessionState, unavailable)
           const facts = tree.facts(row.id)
           const folded = row.has && !row.open
@@ -4279,14 +4283,14 @@ window.__ModuleLoader__.load({
           const time = at === null ? undefined : activityLabel(at, now, text)
           const toggle = () => onToggle(row.id, row.open)
           const light = lightOf(facts)
-          const label = labelOf(text, pathOf(record), unstarted ? { state, below } : { state, time, facts, below, hidden })
+          const label = labelOf(text, pathOf(record), archived ? { state: SIDEBAR.archived } : unstarted ? { state, below } : { state, time, facts, below, hidden })
           return h(Tooltip, { ...PAGE.tooltip.rail, ...PAGE.tooltip.row, label }, h('li', {
             ref, role: TREE.role.item, className: css.row + ' ' + css.treeRow, tabIndex: tabbable ? TREE.tabbable : TREE.untabbable,
             'aria-label': label,
             'aria-level': row.level + 1, 'aria-expanded': row.has ? String(row.open) : undefined,
             'aria-current': facts.current ? 'true' : undefined,
             [hook.kind]: SIDEBAR.kind.project, [hook.project]: row.id,
-            [hook.session]: sessionState === null ? undefined : record.projectSessionId, [hook.state]: state, [hook.level]: row.level,
+            [hook.session]: sessionState === null ? undefined : record.projectSessionId, [hook.state]: state, [hook.level]: row.level, [hook.archived]: archived ? '' : undefined,
             [hook.signal]: unstarted ? undefined : light, [hook.unread]: !unstarted && facts.unread ? '' : undefined,
             [hook.currentInside]: folded && hidden.current ? '' : undefined,
             style: { [TREE.var.start]: startOf(row.level, step) + 'px' },
@@ -4317,7 +4321,7 @@ window.__ModuleLoader__.load({
          * success clears it.
          */
         function openProject(record) {
-          if (sessionStateOf(record) !== SIDEBAR.status.active) return openPage(record)
+          if (isArchived(record) || sessionStateOf(record) !== SIDEBAR.status.active) return openPage(record)
           const sessionId = record.projectSessionId
           const settle = (opened) => {
             const next = new Set(unopened.get())
@@ -4388,15 +4392,17 @@ window.__ModuleLoader__.load({
          * then dropped for good.
          */
         const openOf = (tree, manual) => (id) => {
-          const basis = tree.below(id).active
+          const basis = foldBasis(tree, id)
           const override = manual.get(id)
-          return override !== undefined && override.basis === basis ? override.expanded : basis
+          return override !== undefined && override.basis === basis ? override.expanded : basis === true
         }
+        /** What a manual fold rests on: whether anything below is active, or null for an archived Project, so that archiving it folds it. */
+        const foldBasis = (tree, id) => (isArchived(tree.record(id)) ? null : tree.below(id).active)
         /** Set manual folds (`changes`: [id, expanded] pairs) against each branch's current activity. */
         function setFolds(tree, changes, held) {
           const next = new Map(folds.get())
           for (const [id, expanded] of changes) {
-            next.set(id, { expanded, basis: tree.below(id).active })
+            next.set(id, { expanded, basis: foldBasis(tree, id) })
             // A user's own fold shows at once, also while the list is held.
             held?.open.set(id, expanded)
           }
@@ -4409,7 +4415,7 @@ window.__ModuleLoader__.load({
          */
         function lapseFolds(tree) {
           const manual = folds.get()
-          const stale = [...manual].filter(([id, override]) => !tree.has(id) || override.basis !== tree.below(id).active)
+          const stale = [...manual].filter(([id, override]) => !tree.has(id) || override.basis !== foldBasis(tree, id))
           if (stale.length === 0) return
           const next = new Map(manual)
           for (const [id] of stale) next.delete(id)
@@ -4481,12 +4487,12 @@ window.__ModuleLoader__.load({
           })))
         }
         /**
-         * The rail (README "窄屏和图标栏"): main and the first-level Projects, each icon with its own session's
+         * The rail (README "窄屏和图标栏"): main and the first-level live Projects (`top`), each icon with its own session's
          * light on its corner, or without one the first of the sessions below it, which the rail never shows
          * as rows.
          */
-        function RailList({ tree, text, failed }) {
-          return h('ul', { className: SIDEBAR.css.list }, tree.sorted(TREE.home).map(id => {
+        function RailList({ tree, top, text, failed }) {
+          return h('ul', { className: SIDEBAR.css.list }, top.map(id => {
             const record = tree.record(id)
             const sessionState = sessionStateOf(record)
             const { unstarted, state } = rowStateOf(sessionState, failed.has(record.projectSessionId))
@@ -4501,25 +4507,9 @@ window.__ModuleLoader__.load({
             }))
           }))
         }
-        /** Every archived Project, at any level, in board order, under a box that filters them by name. */
-        function ArchivedList({ projects, text }) {
-          const { css, hook, kind } = SIDEBAR
-          const [query, setQuery] = React.useState('')
-          const wanted = query.trim().toLowerCase()
-          const shown = projects.filter(record => record.archived === true && nameOf(record).toLowerCase().includes(wanted))
-          return h(React.Fragment, null,
-            h('label', { className: css.search }, h(IconSearchOutlineRegular, { size: PAGE.icon.wide }),
-              h('input', { type: 'text', value: query, placeholder: text.searchArchived, 'aria-label': text.searchArchived, onChange: event => setQuery(event.target.value) })),
-            shown.length === 0 ? h('p', { className: css.empty, [hook.empty]: '' }, text.noArchived)
-              : h('ul', { className: css.list, 'aria-label': text.archived }, shown.map(record => h('li', { key: record.id }, h(SessionRow, {
-                wide: true, kind: kind.project, projectId: record.id, name: nameOf(record), label: pathOf(record),
-                icon: h(Face, { look: iconLookOf(record, TREE.seatPx, TREE.glyphPx) }), onClick: () => openPage(record),
-              })))))
-        }
         /**
          * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: main first, then the heading and
-         * the Project tree (TREE), or in the rail main and the first level. The heading's archive button shows the
-         * archived Projects (ArchivedList) in the tree's place.
+         * the Project tree (TREE), or in the rail main and the first level.
          */
         function SessionList({ wide }) {
           const text = useText(locale)
@@ -4540,7 +4530,6 @@ window.__ModuleLoader__.load({
           // 24-hour activity, until the next one.
           const now = Date.now()
           const root = React.useRef(null)
-          const [archived, setArchived] = React.useState(false)
           useLanguageSwap(root)
           const sessionOf = kind => kind === PAGE.view.main ? managerId : kind === PAGE.view.project ? projectTarget?.sessionId ?? null : null
           const shown = sessionOf(view)
@@ -4550,11 +4539,11 @@ window.__ModuleLoader__.load({
           // DSH restart), its lights are still true, so the one core named last (asksReader) stands in.
           const cardsMain = asks?.managerSessionId ?? managerId
           const mainId = filled(managerId) ? managerId : cardsMain
-          const withSession = recordsOf(forest).filter(record => sessionStateOf(record) !== null)
+          const withSession = recordsOf(forest).filter(record => !isArchived(record) && sessionStateOf(record) !== null)
           const openable = withSession.filter(record => sessionStateOf(record) === SIDEBAR.status.active)
           const read = { list, statuses, asked: askedSessions(asks?.cards ?? [], cardsMain, projects === null ? null : openable), now, shown, kept }
           const tree = projectTree(forest, read)
-          const top = tree.children(TREE.home)
+          const top = tree.sorted(TREE.home).filter(id => !isArchived(tree.record(id)))
           const dated = [mainId, ...withSession.map(record => record.projectSessionId)].filter(filled)
           // A session's time and reply outcome come with DSH's live projection frames once it is in memory;
           // a cold one is read once (DSH keeps the read and its live frames from then on), also one that cannot
@@ -4586,14 +4575,11 @@ window.__ModuleLoader__.load({
             ref: root, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
           },
           h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now }),
-          wide ? h('div', { className: SIDEBAR.css.head }, text.sessions,
-            h(Tooltip, { ...PAGE.tooltip.rail, label: text.archived }, h(Button, { ...PAGE.button, type: 'button', className: PAGE.css.iconButton, 'aria-label': text.archived, 'aria-pressed': archived, onClick: () => setArchived(!archived) },
-              h(IconArchiveOutlineRegular, { size: PAGE.icon.wide })))) : null,
-          !wide ? (top.length === 0 ? null : h(RailList, { tree, text, failed }))
+          wide ? h('div', { className: SIDEBAR.css.head }, text.sessions) : null,
+          !wide ? (top.length === 0 ? null : h(RailList, { tree, top, text, failed }))
             : projects === null ? null
-              : archived ? h(ArchivedList, { projects, text })
-                : top.length === 0 ? h('p', { className: SIDEBAR.css.empty, [SIDEBAR.hook.empty]: '' }, text.noSessions)
-                  : h(TreeList, { tree, text, live, now, failed }))
+              : tree.children(TREE.home).length === 0 ? h('p', { className: SIDEBAR.css.empty, [SIDEBAR.hook.empty]: '' }, text.noSessions)
+                : h(TreeList, { tree, text, live, now, failed }))
         }
         // Consume the native launcher owner callback instead of inventing a global settings API: the
         // launcher draws in DSH's own settings seat in the sidebar's foot (wide row, rail, rc.1

@@ -6,12 +6,24 @@
  */
 import assert from 'node:assert/strict'
 import { P, T1, accepted, fixture, json, world } from '../ps1-worker/world.mjs'
+import { pid, tid } from '../tb2a/world.mjs'
 import { project, shown } from '../ps1-worker/unstarted.mjs'
 import { storedBoard } from '../script-watch/world.mjs'
 import { PROJECT } from '../system/constants/projects.mjs'
 
 export const ROUTE = Object.freeze({ archive: PROJECT.routes.archive, unarchive: PROJECT.routes.unarchive, remove: PROJECT.route, sendBack: '/api/fishball-taskboard/send-back' })
 export const LED = Object.freeze([T1.own, T1.own2, T1.sib, T1.child, T1.def])
+/** OWN, CHILD below it and a task of OWN, by every name a tool takes; and names of the same shape that no board ever had. */
+export const HIDDEN = Object.freeze({ id: P.own, path: 'fbtest ps1w Root/fbtest ps1w Own', childId: P.child, childPath: 'fbtest ps1w Root/fbtest ps1w Own/fbtest ps1w Child', task: T1.own })
+export const NEVER = Object.freeze({ id: pid(998), path: 'fbtest ps1w Root/fbtest ps1w Never', childId: pid(999), childPath: 'fbtest ps1w Root/fbtest ps1w Never/fbtest ps1w Child', task: tid(999) })
+/** What `call(names)` answers for `hidden` and then for NEVER, each side's own names alike and the clock left out. */
+export async function bothAnswers(call, hidden = HIDDEN) {
+  const of = async (names) => {
+    const { now: _now, __error: _stack, ...out } = await call(names)
+    return JSON.parse(Object.keys(NEVER).sort((a, b) => NEVER[b].length - NEVER[a].length).reduce((text, key) => text.replaceAll(names[key], '<' + key + '>'), json(out)))
+  }
+  return [await of(hidden), await of(NEVER)]
+}
 
 /** options: `disk` (an earlier board's), `led` (the tasks with a session), and those of ../ps1-worker/world.mjs. */
 export async function archiveWorld(t, { led = LED, doc = fixture({ led }), disk = storedBoard(t, doc), archived = [], ...options } = {}) {

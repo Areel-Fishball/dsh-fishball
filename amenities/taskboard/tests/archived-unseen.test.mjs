@@ -1,21 +1,21 @@
-// For every board tool an archived Project, and all below it, is not there, unless the read asks for archived ones (the owner, 2026-12-25;
-// requirement only). The board stays whole for the owner's page and for the restore. A name is free again once its Project is archived, and
-// the restored one gives way. Level: the real board row over ./project-archive/world.mjs (ROOT > OWN > CHILD, SIB beside OWN).
-// Techniques: decision table (each tool x target), state transition (archived -> restored, by the page and by DSH itself), EP (who asks).
+// For every board tool an archived Project, and all below it, does not exist until the owner restores it: its answers are those for an id or
+// path that never was (the owner, 2026-12-25 and 2026-12-26: no tool looks at archived ones any more; requirement only). The board stays whole
+// for the owner's page and for the restore. A name is free again once its Project is archived, and the restored one gives way. Level: the real
+// board row over ./project-archive/world.mjs (ROOT > OWN > CHILD, SIB beside OWN). Techniques: decision table (each tool x target, against the
+// same call with a name that never was), state transition (archived -> restored, by the page and by DSH itself), EP (who asks), BVA (the cap).
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { TB2A, evaluateContexts, projectRecord, taskRecord, tid } from './tb2a/world.mjs'
-import { P, T1, accepted, fixture, json, refused, work } from './ps1-worker/world.mjs'
+import { TB2A, evaluateContexts, guideText, projectRecord, taskRecord, tid } from './tb2a/world.mjs'
+import { P, T1, W1, accepted, fixture, json, refused, withWords, work } from './ps1-worker/world.mjs'
 import { project } from './ps1-worker/unstarted.mjs'
-import { LED, archive, archiveWorld, natively } from './project-archive/world.mjs'
+import { HIDDEN, LED, NEVER, archive, archiveWorld, bothAnswers, natively } from './project-archive/world.mjs'
 
 const { read: READ, add: ADD, update: UPDATE, projectMessage: MESSAGE, project: PROJECT, projectExchange: ASK, projectSearch: SEARCH } = TB2A.tool
 const WATCH = 'taskboard_watch'
 const NOT_FOUND = 'project-not-found'
-const HINT = /archived[^.]*left out[^]*archived: true/
 const BRIEF = Object.freeze({ goal: 'fbtest goal', criteria: 'fbtest criteria', background: 'fbtest background' })
 const PROMPT = Object.freeze({ prompt: 'fbtest look', everyMinutes: 60 })
-const OWN_PATH = 'fbtest ps1w Root/fbtest ps1w Own'
+const OWN_PATH = HIDDEN.path
 const main = (w, tool, args) => w.manage(P.default, tool, args)
 const ids = (rows) => rows.map(({ id }) => id).sort()
 const read = async (w, args = {}, from = P.default) => accepted(await w.manage(from, READ, args), 'read ' + json(args))
@@ -29,90 +29,129 @@ async function gone(t, before = async () => {}, options) {
   assert.deepEqual([P.own, P.child].map(w.archived), [true, true], 'precondition')
   return w
 }
-/** The call answers `code` with the hint, and neither the board nor a session hears of it. */
-async function unseen(w, call, code, label) {
+/** `call(names)` is refused with `code` for the archived one, word for word as for one that never was; neither the board nor a session hears of it. */
+async function unseen(w, call, code, label, hidden) {
   const before = w.frozen()
-  const out = refused(await call(), code, undefined, label)
-  assert.match(String(out.hint), HINT, label)
+  const [gone, never] = await bothAnswers(call, hidden)
+  refused(never, code, undefined, label + ', never there')
+  assert.deepEqual(gone, never, label)
   assert.equal(w.frozen(), before, label + ': nothing written or sent')
 }
 
-test('ARCHIVED-UNSEEN-EP-01 the reads: main\'s index, its counts and the parent\'s own read leave out an archived Project with its sub-Project and their tasks; `archived: true` shows exactly those; after the restore all is back', async (t) => {
+test('ARCHIVED-UNSEEN-EP-01 the reads: main\'s index, its counts and the parent\'s own read leave out an archived Project with its sub-Project and their tasks; after the restore all is back', async (t) => {
   const w = await gone(t)
   const board = await read(w)
   assert.deepEqual([ids(board.projects), ids(board.tasks)], [[P.default, P.root, P.sib].sort(), [T1.def, T1.sib].sort()])
   assert.deepEqual([board.unfinished, board.home.in_progress, board.projects.find(({ id }) => id === P.root).subtree.in_progress], [2, 2, 1], 'counts')
-  const old = await read(w, { archived: true })
-  assert.deepEqual([ids(old.projects), ids(old.tasks)], [[P.child, P.own].sort(), [T1.child, T1.done, T1.dropped, T1.own, T1.own2].sort()])
-  assert.equal(old.projects.find(({ id }) => id === P.own).project_path, OWN_PATH, 'its whole path')
-  assert.deepEqual(ids((await read(w, { archived: true, project: OWN_PATH })).tasks), [T1.done, T1.dropped, T1.own, T1.own2].sort())
   const parent = await read(w, {}, P.root)
   assert.deepEqual([ids(parent.projects), parent.scope.subtree.in_progress], [[P.root, P.sib].sort(), 1])
-  assert.deepEqual(ids((await read(w, { archived: true }, P.root)).projects), [P.child, P.own].sort())
   accepted(await w.restore(P.own))
-  assert.deepEqual([(await read(w)).projects.length, (await read(w, { archived: true })).projects], [5, []])
+  assert.deepEqual([(await read(w)).projects.length, ids((await read(w, { project: OWN_PATH })).tasks)], [5, [T1.done, T1.dropped, T1.own, T1.own2].sort()])
 })
-test('ARCHIVED-UNSEEN-EP-02 a card asked for by an id main still holds: no card, and the hint; with `archived: true` the card', async (t) => {
+test('ARCHIVED-UNSEEN-EP-02 a card asked for by an id main still holds is silently left out, as one that never was, beside a card that is there', async (t) => {
   const w = await gone(t)
-  const out = await read(w, { taskIds: [T1.own, T1.def] })
-  assert.deepEqual(ids(out.tasks), [T1.def])
-  assert.match(out.hint, HINT)
-  const full = await read(w, { taskIds: [T1.own], archived: true })
-  assert.deepEqual([full.tasks.map(({ id, goal }) => [id, goal]), full.hint], [[[T1.own, w.task(T1.own).goal]], undefined])
-  assert.equal((await read(w, { taskIds: [T1.def] })).hint, undefined)
-  refused(await main(w, READ, { archived: 'yes' }), 'invalid-input', 'archived')
+  const [out, never] = await bothAnswers(({ task }) => main(w, READ, { taskIds: [task, T1.def] }))
+  assert.deepEqual([ids(accepted(out).tasks), out], [[T1.def], never])
 })
-
-const add = (tasks, args = {}) => [ADD, { ...args, tasks }]
-const TARGETS = Object.freeze({
-  'reads it by id': [P.default, [READ, { project: P.own }]],
-  'reads it by path': [P.default, [READ, { project: OWN_PATH }]],
-  'reads what is below it': [P.default, [READ, { project: P.child }]],
-  'messages it': [P.default, [MESSAGE, { project: P.own, text: 'fbtest go on' }]],
-  'messages it by path': [P.default, [MESSAGE, { project: OWN_PATH, text: 'fbtest go on' }]],
-  'creates under it': [P.default, [PROJECT, { action: 'create', name: 'fbtest late', parent_project_id: P.own, ...BRIEF }]],
-  'creates under what is below it': [P.default, [PROJECT, { action: 'create', name: 'fbtest late', parent_project_id: P.child, ...BRIEF }]],
-  'starts it': [P.default, [PROJECT, { action: 'start', id: P.own }]],
-  'adds a watch to it': [P.default, add([{ kind: 'watching', watch: PROMPT }], { project: P.own })],
-  'asks it': [P.default, [ASK, { action: 'ask', projectId: P.own, text: 'fbtest?' }]],
-  'searches it': [P.default, [SEARCH, { q: 'fbtest', projectId: P.child }]],
-  'moves a task to it': [P.default, [UPDATE, { id: T1.def, project_id: P.own }]],
-  'the parent archives it again': [P.root, [PROJECT, { action: 'archive', id: P.own }]],
-  'a sibling moves a task below it': [P.sib, [UPDATE, { id: T1.sib, project_id: P.child }]],
-})
-for (const [label, [from, [tool, args]]] of Object.entries(TARGETS)) {
-  test('ARCHIVED-UNSEEN-DT-01 a session that still holds its id or path ' + label + ': not found, with the hint, and nothing happens', async (t) => {
+for (const [who, from] of [['main', P.default], ['a Project session', P.root]]) {
+  test('ARCHIVED-FIELD-EP-01 ' + who + ' has no way to look at archived ones: `archived` of the read and `scope` of the search are unknown fields, whatever they say, and neither tool declares them', async (t) => {
     const w = await gone(t)
-    await unseen(w, () => w.manage(from, tool, args), NOT_FOUND, label)
+    const { tools } = await w.infoOf(from)
+    for (const [tool, field, values] of [[READ, 'archived', [true, false]], [SEARCH, 'scope', ['active', 'archived-descendants']]]) {
+      const unknown = refused(await w.manage(from, tool, { fbtest: true }), 'invalid-input', 'fbtest')
+      for (const value of values) assert.deepEqual(await w.manage(from, tool, { [field]: value }), { ...unknown, field }, tool + ' ' + json(value))
+      assert.equal(Object.hasOwn(tools.get(tool).parameters.properties, field), false, tool + ' declares ' + field)
+    }
+  })
+  test('ARCHIVED-FIELD-EP-02 ' + who + ': no guide, tool or field text tells how to look at archived Projects', async (t) => {
+    const info = await (await archiveWorld(t)).infoOf(from)
+    const told = [['the guide', guideText(info)], ...[...info.tools].map(([name, tool]) => [name, tool.description + json(tool.parameters)])]
+    assert.deepEqual(told.filter(([, text]) => /archived\W{1,4}true|archived-descendants/i.test(text)).map(([where]) => where), [])
   })
 }
-test('ARCHIVED-UNSEEN-DT-02 a watch in an archived Project: main neither pauses, changes nor drops it (not-found)', async (t) => {
+
+const add = (tasks, args = {}) => [ADD, { ...args, tasks }]
+const dependency = (taskId) => ({ reason: 'fbtest wait', hook: { kind: 'dependency', taskId } })
+const TARGETS = Object.freeze({
+  'reads it by id': [P.default, ({ id }) => [READ, { project: id }]],
+  'reads it by path': [P.default, ({ path }) => [READ, { project: path }]],
+  'reads what is below it': [P.default, ({ childId }) => [READ, { project: childId }]],
+  'reads what is below it by path': [P.default, ({ childPath }) => [READ, { project: childPath }]],
+  'its parent reads it': [P.root, ({ id }) => [READ, { project: id }], 'project-not-owned'],
+  'its parent reads it by path': [P.root, ({ path }) => [READ, { project: path }], 'project-not-owned'],
+  'messages it': [P.default, ({ id }) => [MESSAGE, { project: id, text: 'fbtest go on' }]],
+  'messages it by path': [P.default, ({ path }) => [MESSAGE, { project: path, text: 'fbtest go on' }]],
+  'creates under it': [P.default, ({ id }) => [PROJECT, { action: 'create', name: 'fbtest late', parent_project_id: id, ...BRIEF }]],
+  'creates under what is below it': [P.default, ({ childId }) => [PROJECT, { action: 'create', name: 'fbtest late', parent_project_id: childId, ...BRIEF }]],
+  'starts it': [P.default, ({ id }) => [PROJECT, { action: 'start', id }]],
+  'main archives it again': [P.default, ({ id }) => [PROJECT, { action: 'archive', id }]],
+  'the parent archives it again': [P.root, ({ id }) => [PROJECT, { action: 'archive', id }]],
+  'adds a watch to it': [P.default, ({ id }) => add([{ kind: 'watching', watch: PROMPT }], { project: id })],
+  'adds a watch to it by path': [P.default, ({ path }) => add([{ kind: 'watching', watch: PROMPT }], { project: path })],
+  'asks it': [P.default, ({ id }) => [ASK, { action: 'ask', projectId: id, text: 'fbtest?' }]],
+  'its parent asks it': [P.root, ({ id }) => [ASK, { action: 'ask', projectId: id, text: 'fbtest?' }]],
+  'searches it': [P.default, ({ id }) => [SEARCH, { q: 'fbtest', projectId: id }]],
+  'searches what is below it': [P.root, ({ childId }) => [SEARCH, { q: 'fbtest', projectId: childId }]],
+  'moves a task to it': [P.default, ({ id }) => [UPDATE, { id: T1.def, project_id: id }]],
+  'a sibling moves a task below it': [P.sib, ({ childId }) => [UPDATE, { id: T1.sib, project_id: childId }]],
+  'changes a task of it': [P.default, ({ task }) => [UPDATE, { id: task, note: 'fbtest' }], 'task-not-in-project'],
+  'its parent changes a task of it': [P.root, ({ task }) => [UPDATE, { id: task, note: 'fbtest' }], 'task-not-in-project'],
+  'waits for a task of it': [P.default, ({ task }) => [UPDATE, { id: T1.def, status: 'blocked', block: dependency(task) }], 'invalid-input'],
+})
+for (const [label, [from, args, code = NOT_FOUND]] of Object.entries(TARGETS)) {
+  test('ARCHIVED-UNSEEN-DT-01 a session that still holds its id or path ' + label + ': the very answer for one that never was, near matches and all, and nothing happens', async (t) => {
+    const w = await gone(t)
+    await unseen(w, (names) => w.manage(from, ...args(names)), code, label)
+  })
+}
+test('ARCHIVED-UNSEEN-DT-02 a watch in an archived Project: main neither pauses, resumes, changes nor drops it, as one that never was; after the restore it does', async (t) => {
   let id
   const w = await gone(t, async (each) => { id = accepted(await each.manage(P.own, ADD, { tasks: [{ kind: 'watching', watch: PROMPT }] })).created[0].id })
-  for (const [tool, args] of [[WATCH, { action: 'pause', id }], [UPDATE, { id, watch: { everyMinutes: 5 } }], [UPDATE, { id, status: 'dropped' }]]) await unseen(w, () => main(w, tool, args), 'not-found', json(args))
+  for (const [tool, args] of [[WATCH, { action: 'pause' }], [WATCH, { action: 'resume' }], [UPDATE, { watch: { everyMinutes: 5 } }], [UPDATE, { status: 'dropped' }]]) {
+    await unseen(w, ({ task }) => main(w, tool, { id: task, ...args }), (await main(w, tool, { id: NEVER.task, ...args })).code, json(args), { ...HIDDEN, task: id })
+  }
   accepted(await w.restore(P.own))
   accepted(await main(w, WATCH, { action: 'pause', id }), 'after the restore')
 })
-test('ARCHIVED-UNSEEN-DT-03 no block waits for a task of an archived Project: refused with the hint, for a manager and for the task itself', async (t) => {
+test('ARCHIVED-UNSEEN-DT-03 a task itself cannot wait for a task of an archived Project: refused as for one that never was', async (t) => {
   const w = await gone(t)
-  const block = { reason: 'fbtest wait', hook: { kind: 'dependency', taskId: T1.own } }
-  await unseen(w, () => main(w, UPDATE, { id: T1.def, status: 'blocked', block }), 'invalid-input', 'manager')
-  await unseen(w, () => w.own(T1.sib, 'taskboard_block_own', { taskId: T1.sib, block }), 'invalid-input', 'task')
+  await unseen(w, ({ task }) => w.own(T1.sib, 'taskboard_block_own', { taskId: T1.sib, block: dependency(task) }), 'invalid-input', 'task')
 })
-test('ARCHIVED-UNSEEN-EP-03 the live snapshots: neither main\'s nor the parent\'s names an archived Project or its tasks; a task that waits for one there reads `archived`', async (t) => {
-  const wait = (taskId) => ({ status: 'blocked', block: { reason: 'fbtest wait', hook: { kind: 'dependency', taskId } } })
+const wait = (taskId) => ({ status: 'blocked', block: dependency(taskId) })
+/** What the snapshot of `from`'s session says of the task that each of its tasks waits for: {taskId: status}. */
+const awaited = (text) => Object.fromEntries([...text.matchAll(/"dependsOn":"([^"]+)","status":("[^"]*"|null)/g)].map(([, id, status]) => [id, JSON.parse(status)]))
+test('ARCHIVED-UNSEEN-EP-03 the live snapshots: neither main\'s nor the parent\'s names an archived Project or its tasks; of one that a task still waits for they say what they say of a task that never was', async (t) => {
   const w = await gone(t, async (each) => {
     accepted(await each.manage(P.own, ADD, { tasks: [{ kind: 'watching', title: 'fbtest hidden watch', watch: PROMPT }] }))
     accepted(await each.manage(P.own, UPDATE, { id: T1.own2, ...wait(T1.own) }))
     accepted(await each.manage(P.default, UPDATE, { id: T1.def, ...wait(T1.own) }))
     accepted(await each.manage(P.sib, UPDATE, { id: T1.sib, ...wait(T1.child) }))
   })
-  const [forMain, forParent, forSibling] = [await contexts(w, P.default), await contexts(w, P.root), await contexts(w, P.sib)]
+  const texts = async () => Promise.all([P.default, P.root, P.sib].map((from) => contexts(w, from)))
+  const [forMain, forParent, forSibling] = await texts()
   for (const text of [forMain, forParent]) for (const word of ['fbtest hidden watch', T1.own2, P.own, P.child]) assert.equal(text.includes(word), false, word + ': ' + text)
-  assert.match(forMain, new RegExp('"dependsOn":"' + T1.own + '","status":"archived"'))
-  assert.match(forSibling, new RegExp('"dependsOn":"' + T1.child + '","status":"archived"'))
+  // The same two waits, for a task no board ever had.
+  const doc = w.doc()
+  w.seed((next) => { for (const task of next.tasks) if ([T1.def, T1.sib].includes(task.id)) task.block.hook.taskId = NEVER.task })
+  const [mainNever, , siblingNever] = (await texts()).map((text) => awaited(text)[NEVER.task])
+  assert.notEqual(mainNever, undefined, 'precondition: main\'s snapshot names what never was')
+  w.seed((next) => { next.tasks = doc.tasks })
+  assert.deepEqual([awaited(forMain)[T1.own], awaited(forSibling)[T1.child], siblingNever], [mainNever, null, null])
+})
+test('ARCHIVED-UNSEEN-ST-01 a wait for a task of a Project archived meanwhile stays, with nobody unblocked or woken; after the restore the snapshot says the real status again, and the end of that task ends the wait as usual', async (t) => {
+  const WOKEN = 'Dependency status changed'
+  const w = await archiveWorld(t)
+  accepted(await w.manage(P.default, UPDATE, { id: T1.def, ...wait(T1.own) }))
+  const standing = () => json([w.task(T1.def), w.laneOf(T1.def).filter((r) => r.wake).map((r) => r.key)])
+  const before = standing()
+  await archive(w, P.own)
+  assert.equal(standing(), before, 'archived')
+  assert.equal(withWords(await w.taskTurn(T1.def), WOKEN).length, 0)
   accepted(await w.restore(P.own))
-  assert.match(await contexts(w, P.default), new RegExp('"dependsOn":"' + T1.own + '","status":"in_progress"'))
+  assert.equal(awaited(await contexts(w, P.default))[T1.own], 'in_progress')
+  assert.equal(w.task(T1.def).block.unlockedAt, undefined)
+  accepted(await w.manage(P.own, UPDATE, { id: T1.own, status: 'dropped' }))
+  assert.equal(withWords(await w.taskTurn(T1.def), WOKEN).length, 1, 'the wait ends')
 })
 test('ARCHIVED-UNSEEN-EP-04 a sub-Project restored alone goes on by itself: its session reads and changes its own tasks, while main and the parent above still see neither', async (t) => {
   const w = await gone(t)
@@ -122,7 +161,7 @@ test('ARCHIVED-UNSEEN-EP-04 a sub-Project restored alone goes on by itself: its 
   accepted(await w.manage(P.child, UPDATE, { id: T1.child, note: 'fbtest on' }))
   accepted(await w.manage(P.child, ADD, { tasks: [work()] }))
   assert.equal((await read(w)).projects.some(({ id }) => [P.own, P.child].includes(id)), false)
-  await unseen(w, () => w.manage(P.child, ASK, { action: 'ask', projectId: P.own, text: 'fbtest?' }), NOT_FOUND, 'the archived one above')
+  await unseen(w, ({ id }) => w.manage(P.child, ASK, { action: 'ask', projectId: id, text: 'fbtest?' }), NOT_FOUND, 'the archived one above')
   accepted(await w.manage(P.child, ASK, { action: 'ask', projectId: P.default, text: 'fbtest?' }), 'main above that')
 })
 test('ARCHIVED-UNSEEN-EP-05 a near match never names an archived Project', async (t) => {
@@ -135,6 +174,20 @@ test('ARCHIVED-UNSEEN-EP-06 the owner\'s page keeps it: the board frame holds th
   const route = '/api/fishball-taskboard/board'
   const page = await (await w.state.routes.get('GET ' + route)(new Request('http://localhost' + route))).json()
   assert.deepEqual([page.projects.find(({ id }) => id === P.own).archived, page.projects.length, page.tasks.some(({ id }) => id === T1.own)], [true, 5, true])
+})
+
+test('ARCHIVED-CAP-BVA-01 the open-task cap leaves out the tasks of archived Projects: with as many of them as the cap allows, live Projects still take tasks up to the cap and not one more; a restore over the cap goes through and counts them again', async (t) => {
+  // Open: three in OWN and CHILD, one in SIB, one in Default.
+  const w = await archiveWorld(t, { config: { taskSessions: true, maxOpenTasks: 3 } })
+  const adds = () => w.manage(P.sib, ADD, { tasks: [work()] })
+  refused(await adds(), W1.code.limit, undefined, 'precondition: all count while none is archived')
+  await archive(w, P.own)
+  accepted(await adds(), 'the third open one')
+  refused(await adds(), W1.code.limit, undefined, 'the fourth')
+  accepted(await w.restore(P.own), 'restore over the cap')
+  assert.deepEqual([w.archived(P.own), w.archived(P.child)], [false, false])
+  accepted(await w.manage(P.sib, UPDATE, { id: T1.sib, status: 'dropped' }))
+  refused(await adds(), W1.code.limit, undefined, 'they count again')
 })
 
 const NAME = 'fbtest ps1w Own'
@@ -181,7 +234,7 @@ test('ARCHIVED-START-EP-01 main is not told that a sub-Project below an archived
   const w = await gone(t, undefined, { doc: { ...doc, projects: [...doc.projects, { ...failed, projectHandoff: { ...failed.projectHandoff, state: 'failed', lastError: 'fbtest-lost' } }] } })
   const lists = async () => (await contexts(w, P.default)).includes(LOST)
   assert.equal(await lists(), false)
-  await unseen(w, () => main(w, PROJECT, { action: 'start', id: LOST }), NOT_FOUND, 'start')
+  await unseen(w, ({ id }) => main(w, PROJECT, { action: 'start', id }), NOT_FOUND, 'start', { ...HIDDEN, id: LOST })
   accepted(await w.restore(P.own))
   assert.equal(await lists(), true)
 })

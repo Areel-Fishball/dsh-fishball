@@ -31,7 +31,6 @@ export const PROJECT_MESSAGE_TOOL = Object.freeze({
 
 /** Descriptions of the own-Project manager tools (same names in a Project session and main's Default surface). */
 export const OWN_PROJECT_TEXT = Object.freeze({
-  archived: 'Optional: true lists your archived sub-Projects instead, without tasks. They are left out otherwise; ask for them only when the owner does.',
   read: `Read the index of your Project board: every task as id, title, status and project_id (with leadFailure when its own session stopped or did not start). For a task’s details, pass its id in taskIds: brief, note, version, attached sessions, wake state, allowed status changes, latest report and recent activity. A Project session sees only its own Project: its direct tasks, a read-only subtree summary, the procedures available to it and connected targets; it never sees another Project's tasks, main-only memos or unassigned sessions. taskIds takes only your own direct tasks; pass project with your own Project ID or exact path (any other Project is refused project-not-owned). A closed task record keeps its brief, note, latest report, activity and approved review, never the task session transcript.`,
   taskIds: 'Optional: a JSON array of task ids (t_…) to read in full, direct tasks of your own Project (any other is refused task-not-in-project); omit for the index.',
   project: 'Optional: your own Project ID (p_…) or exact path; any other Project is refused project-not-owned.',
