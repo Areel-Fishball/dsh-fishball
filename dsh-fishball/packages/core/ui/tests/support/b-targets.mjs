@@ -57,7 +57,7 @@ export const FRAME = Object.freeze({
   emptyStart: Object.freeze({ en: 'No DSH target yet' }),
   /** The control labels: the strip's Connect / Cancel copy, unchanged (UI-POLISH-F SPEC §2). */
   control: Object.freeze({ connect: Object.freeze({ en: 'Connect', zh: '连接' }), cancel: Object.freeze({ en: 'Cancel', zh: '取消' }) }),
-  retryWord: 'Retry',
+  retryWord: 'Reconnect',
   langs: Object.freeze(['en', 'zh']),
 })
 
