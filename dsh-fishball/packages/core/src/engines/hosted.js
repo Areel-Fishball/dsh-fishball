@@ -11,7 +11,7 @@
  * resolves once the program has taken it; `steer` adds to the running one, and rejects when that turn is over. A program that cannot
  * steer gets the message as its next turn; until then it is kept in the session's record (`held`), so one that is lost is reported.
  * `fullAccess` is the owner's word that nothing asks: the program's own mode for that, for sessions started while it is on, and no longer
- * once it is off again. One program per open session, so one crash ends one session; an idle one is closed after
+ * once it is off again: a turn that runs then ends as it began, takes no more messages, and the next one asks. One program per open session, so one crash ends one session; an idle one is closed after
  * SESSION.idleCloseMs and resumed by its own id at the next message.
  *
  * What the rest of Fishball relies on, the same as for a DSH's sessions behind the connector:
@@ -95,6 +95,9 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
   const isOn = (engineId) => settingsOf(engineId).enabled === true
   /** Whether the session's program may run without asking: it was started so, and the owner still wants it. */
   const hasFullAccess = (state) => metaOf(state).fullAccess === true && settingsOf(metaOf(state).engine).fullAccess === true
+
+  /** Whether its open program runs without asking though the owner no longer wants it. */
+  const lostFullAccess = (state) => state.fullAccess && !hasFullAccess(state)
 
   /** The engine's program ready to start a session, or the refusal that says why not. */
   async function readyProgram(engine) {
@@ -226,7 +229,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       closeWhenIdle(state)
       throw notReady(engine, NOT_READY.off)
     }
-    if (state.turn === undefined && state.program !== undefined && state.fullAccess && !hasFullAccess(state)) await closeProgram(state)
+    if (state.turn === undefined && state.program !== undefined && lostFullAccess(state)) await closeProgram(state)
     if (state.program !== undefined) return state.program
     const program = await readyProgram(engine)
     await endLeftover(state)
@@ -437,7 +440,8 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
     if (state.stops !== stops) return refuseStopped(state)
     const { turn } = state
     if (turn !== undefined) {
-      if (program.steer === undefined) {
+      // A message that waits already goes first, also when the switch is on again.
+      if (program.steer === undefined || lostFullAccess(state) || state.queue.length > 0) {
         state.queue.push({ text, stops })
         // Kept before it is called delivered: a restart would lose it unseen.
         try { await store.update(state.sessionId, { held: heldOf(state) }) } catch (error) {
