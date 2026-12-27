@@ -106,12 +106,12 @@ eachSdk((sdk) => {
     assert.deepEqual(m.bundleDependencies, [CORE.name])
     for (const [name, range] of Object.entries(m.peerDependencies ?? {})) if (name.startsWith(SDK.scope)) assert.equal(range, '*', name)
   }, { skip })
-  caseTest(sdk, 'REL-DT-01', 'plugin ' + INSTANCE.name, `engines.dsh admits DSH ${SDK.versions.join(' and ')} and 0.3.0; refuses 0.3.0-rc.1 and every 0.3.1 build (BVA)`, () => {
+  caseTest(sdk, 'REL-DT-01', 'plugin ' + INSTANCE.name, `engines.dsh admits DSH ${SDK.versions.join(' and ')} and 0.4.0; refuses DSH 0.3, the 0.4.0 alphas and every 0.4.1 build (BVA)`, () => {
     const range = manifest().engines?.dsh
     const semver = semverOf(sdk)
     for (const v of SDK.versions) assert.ok(semver.satisfies(v, range, { includePrerelease: true }), v + ' outside ' + range)
-    assert.ok(semver.satisfies('0.3.0', range, { includePrerelease: true }), '0.3.0 outside ' + range)
-    for (const v of ['0.3.0-rc.1', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1']) assert.equal(semver.satisfies(v, range, { includePrerelease: true }), false, v + ' inside ' + range)
+    assert.ok(semver.satisfies('0.4.0', range, { includePrerelease: true }), '0.4.0 outside ' + range)
+    for (const v of ['0.3.0', '0.4.0-alpha.3', '0.4.1-alpha.1', '0.4.1-rc.1', '0.4.1']) assert.equal(semver.satisfies(v, range, { includePrerelease: true }), false, v + ' inside ' + range)
   }, { skip })
 
   // ---------------------------------------------------------------- REL-EP-05..08: contents

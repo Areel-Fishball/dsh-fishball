@@ -190,17 +190,16 @@ export const RELEASE = Object.freeze({
 
 /** Requirement 1: every top-level manifest in a tarball. */
 export const MANIFEST = Object.freeze({
-  enginesNode: '>=22.14', enginesDsh: '>=0.3.0-rc.2 <0.3.1-0', dshEngine: 'dsh', license: 'MIT',
+  enginesNode: '>=22.14', enginesDsh: '>=0.4.0-rc.1 <0.4.1-0', dshEngine: 'dsh', license: 'MIT',
   repositoryUrlPart: 'github.com/Arrosam/dsh-fishball', publishTag: 'latest',
   zod: 'zod', zodRange: '*', zodForbiddenFields: Object.freeze(['dependencies', 'optionalDependencies', 'devDependencies']),
   peerField: 'peerDependencies', hostScope: '@deepseek-ai/', hostPeerRange: '*',
   exactInternalFields: Object.freeze(['dependencies', 'optionalDependencies']),
   dshSemverOptions: Object.freeze({ includePrerelease: true }),
   /** Previous supported builds and the prerelease immediately below the new floor are refused. */
-  dshBelowBound: '0.3.0-rc.1',
-  dshInside: Object.freeze(['0.3.0-rc.2', '0.3.0']),
-  dshOutside: Object.freeze(['0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.5', '0.2.3-alpha.1', '0.2.3-alpha.2',
-    '0.2.3-alpha.3', '0.2.3', '0.3.1-0', '0.3.1-alpha.1', '0.3.1']),
+  dshBelowBound: '0.4.0-alpha.3',
+  dshInside: Object.freeze(['0.4.0-rc.1', '0.4.0']),
+  dshOutside: Object.freeze(['0.2.3', '0.3.0-rc.2', '0.3.0-rc.5', '0.3.0', '0.3.1-alpha.1', '0.4.1-0', '0.4.1-alpha.1', '0.4.1']),
   /** Fishball's release pin of its own MCP client (old mcp-pins.mjs; core's manifest note: pinned at 2.4.0). */
   mcpPins: Object.freeze({ [FISHBALL.core]: Object.freeze([Object.freeze({ name: '@modelcontextprotocol/client', version: '2.4.0' })]) }),
   semver: 'semver',

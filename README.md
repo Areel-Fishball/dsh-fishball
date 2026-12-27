@@ -125,7 +125,7 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 
 | Requirement | Detail |
 | --- | --- |
-| **DSH** | `0.3.0-rc.2` up to the end of the 0.3.0 line (`engines.dsh >=0.3.0-rc.2 <0.3.1-0`), DSH Web or DSH-X. Older DSH and 0.3.1 builds are not supported. |
+| **DSH** | `0.4.0-rc.1` up to the end of the 0.4.0 line (`engines.dsh >=0.4.0-rc.1 <0.4.1-0`), DSH Web or DSH-X. Older DSH and 0.4.1 builds are not supported. |
 | **Node.js** | `24.9+` for running DSH (`22.14+` for package tooling). |
 | **`$DSH_HOME`** | Default `~/.dsh` must be a **real, non-symlink** directory (otherwise `dsh-instance` refuses with `INVALID_MAIN_HOME`). |
 
