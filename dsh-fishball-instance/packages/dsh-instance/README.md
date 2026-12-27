@@ -109,7 +109,7 @@ Manually added targets still lose their old credentials when retargeted to anoth
 
 - **A switched-off entry stays off**, after a reinstall too. Switch it on in the connector, then press
   **Reconnect** or restart Fishball.
-- **A deleted entry** is not made again by a start or by Retry; the page shows the notice
+- **A deleted entry** is not made again by a start or by **Start again**; the page shows the notice
   `hosted-entry-deleted`. **Reconnect** makes a new one, which does not get the old pairing or its sessions.
   A child that holds nothing at all (a new installation) gets an entry without asking.
 - **Reconnect** does the same handover and waits a few seconds for Fishball to come online. The page

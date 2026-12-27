@@ -135,7 +135,7 @@ Core's own page on DSH's Plugins page (`client.js` with `client.settings.js`, in
   `http://127.0.0.1:<port>/api/agent/mcp`. There is no count limit, and an endpoint already in the list
   is refused. Each target shows its name (the DSH's advertised `<name>-DSH`, with ` (2)`, ` (3)` … for
   a later equal name) and its state (connected, connecting, failed, not set). A name follows a rename at
-  once. Per target: its URL, its own write-only token field, **Connect** / Cancel / Retry and
+  once. Per target: its URL, its own write-only token field, **Connect** / Cancel / Reconnect and
   **Remove**. Removing a target, or pointing it at another endpoint, asks first; its waiting cards are
   voided, its saved token is deleted and its history stays read-only. Nothing is sent to the DSH. In a
   hosted child the DSH it runs in comes first, with the URL the instance supplies; it cannot be removed
