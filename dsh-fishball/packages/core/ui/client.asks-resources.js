@@ -92,6 +92,8 @@ window.__ModuleLoader__.load({
           masked: 'masked', danger: 'danger', low: 'low', high: 'high',
           preview: Object.freeze({ lines: 3, headLines: 2, chars: 180, headChars: 120, tailChars: 60, unit: Object.freeze({ lines: 'lines', chars: 'chars' }) }),
           undelivered: 'rejection-undelivered',
+          // Fishball answered it itself while the card was open: the card then shows the call and who answered.
+          answeredHere: Object.freeze(['request-allowed-by-fishball', 'request-rejected-by-fishball']),
           // The id of the target that is this computer's own coding agents (contracts TARGETS.localId).
           local: 'local',
           // How long a card is in front before Allow can be chosen, in ms.
@@ -307,10 +309,11 @@ window.__ModuleLoader__.load({
       const READ = Object.freeze({ en: 'Read files', zh: '读取文件' })
       const TOOL_TITLES = Object.freeze({ __proto__: null, bash: RUN, pwsh: RUN, terminal_send: RUN, write: CHANGE, edit: CHANGE, apply_patch: CHANGE, read: READ, read_image: READ, glob: READ })
       /** An approval's words, with those for a refused send (core's `reason`): the card's own words wherever it says the same. */
-      const approvalWords = ({ unreadable, unsupported, ...words }) => {
+      const approvalWords = ({ unreadable, unsupported, allowedHere, rejectedHere, ...words }) => {
         const { ended, incomplete, hidden, undelivered } = words.held
         return Object.freeze({ ...words, refused: { [ASKS_UI.approval.undelivered]: undelivered, 'request-ended': ended, 'request-changed': ended, 'request-moved': ended,
-          'request-incomplete': incomplete, 'request-hidden': hidden, 'request-unreadable': unreadable, 'request-unsupported': unsupported } })
+          'request-incomplete': incomplete, 'request-hidden': hidden, 'request-unreadable': unreadable, 'request-unsupported': unsupported,
+          'request-allowed-by-fishball': allowedHere, 'request-rejected-by-fishball': rejectedHere } })
       }
       const en = {
         waiting: 'Waiting for you',
@@ -331,7 +334,7 @@ window.__ModuleLoader__.load({
           held: { ended: 'Expired · New request needed', incomplete: 'Incomplete arguments · Ask session to resubmit', hidden: 'The masked part may be what runs · Ask session to pass the credential another way',
             undelivered: 'Rejection not delivered · The request may still be waiting' },
           labels: { 'full-access': 'Full access', 'recursive-delete': 'Recursive deletion', delete: 'Deletion', overwrite: 'Overwrite', publish: 'Publish', upload: 'Upload', system: 'System change', credential: 'Credential use', unknown: 'Risk unknown' },
-          unreadable: 'Request unreadable now · Try again later', unsupported: 'That DSH needs an update',
+          unreadable: 'Request unreadable now · Try again later', unsupported: 'That DSH needs an update', allowedHere: 'Allowed by Fishball for you', rejectedHere: 'Rejected by Fishball for you',
         }),
         queued: (count) => count + (count === 1 ? ' reply queued' : ' replies queued'),
         retry: 'Retry', closing: 'Finishing round…',
@@ -365,7 +368,7 @@ window.__ModuleLoader__.load({
           held: { ended: '已失效 · 需要重新申请', incomplete: '参数不完整 · 请会话重新申请', hidden: '遮盖处可能是要执行的内容 · 请会话换方式传凭据',
             undelivered: '拒绝未送达 · 请求可能仍在等待' },
           labels: { 'full-access': '完全访问权限', 'recursive-delete': '递归删除', delete: '删除', overwrite: '覆盖', publish: '发布', upload: '上传', system: '改系统', credential: '使用凭据', unknown: '风险未明' },
-          unreadable: '暂时读不到请求 · 稍后再试', unsupported: '该 DSH 需要更新',
+          unreadable: '暂时读不到请求 · 稍后再试', unsupported: '该 DSH 需要更新', allowedHere: '鱼丸已代你批准', rejectedHere: '鱼丸已代你拒绝',
         }),
         queued: (count) => count + ' 条回复待发送',
         retry: '重试', closing: '正在结束本轮…',

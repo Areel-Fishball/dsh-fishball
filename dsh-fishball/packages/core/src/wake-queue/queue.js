@@ -265,9 +265,9 @@ export function createWakeQueue({ store, now, delaySeconds, retention = () => un
   }
   /** Whether a record's source view (if any) still holds it current; a throwing view fails closed. A retired origin never is. */
   function current(record) {
-    // A missing view normally permits delivery. Keep retired Fishball schedules inert on
+    // A missing view normally permits delivery. Keep retired Fishball schedules and 1.4.0's permission wakes inert on
     // both timer and direct-input takes; native DSH schedules never enter this queue.
-    if (record.origin === WAKE_ORIGIN.schedule) return false
+    if (record.origin === WAKE_ORIGIN.schedule || record.origin === WAKE_ORIGIN.taskPermission) return false
     const view = views.get(record.origin)
     try { return view === undefined || view.isCurrent(record) === true } catch (error) { warn(error); return false }
   }

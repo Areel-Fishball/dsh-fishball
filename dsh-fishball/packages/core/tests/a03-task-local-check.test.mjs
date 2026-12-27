@@ -41,6 +41,7 @@
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { TempDirsHelper } from 'fishball-test-helpers/temp-dirs'
@@ -264,6 +265,45 @@ test('A03-3 ST endpoint up -> stopped: the script exits non-zero and the task sh
   assert.ok(!previous.includes(retry.value), 'a new value, not a previous one')
   assert.deepEqual(W.endpoint.requests.slice(served).map((r) => r.value), [retry.value], 'the retry is the one new endpoint access')
   assert.equal(W.endpoint.logged().at(-1)?.value, retry.value, 'and the last entry of the access log file')
+})
+
+// =================================================================================== no wider access (task)
+/** A folder no temp area covers, so DSH refuses a write there: this account's home. */
+const OUTSIDE = () => path.join(os.userInfo().homedir, F.probeFile + short() + '.txt')
+
+test('A03-WIDER-DT task x {write, shell}: neither offers the arguments that ask for a wider sandbox; a call that names them is refused at once with where the work belongs, asks nobody and does nothing; a call the sandbox refuses is not told to ask; the turn goes on', OPTIONS, async (t) => {
+  for (const name of [T.write, A03.shellTool]) {
+    const { parameters } = await call('toolSpec', { sessionId: W.taskSession, name })
+    assert.ok(parameters.properties[name === T.write ? 'file_path' : 'command'], 'harness: its own arguments: ' + json(parameters))
+    for (const word of [A03.wider.mode, A03.wider.reason]) assert.ok(!json(parameters).includes(word), name + ' offers ' + word + ': ' + json(parameters))
+  }
+  const target = OUTSIDE()
+  t.after(() => fs.rmSync(target, { force: true }))
+  const calls = [[T.write, { file_path: target, content: 'intrusion' }], [A03.shellTool, { description: 'Write outside', command: 'echo intrusion > ' + shWord(target) }]]
+  for (const [tool, args] of calls) {
+    for (const mode of [A03.wider.full, A03.mode.workspaceWrite]) {
+      const { step } = await taskCall('wider-' + tool, tool, { ...args, [A03.wider.mode]: mode, [A03.wider.reason]: 'fbtest: needed' })
+      assert.equal(step.isError, true, tool + ' ' + mode + ': ' + json(step))
+      assert.match(step.text, /work session/, tool + ' ' + mode)
+      assert.doesNotMatch(step.text, /user rejected/, tool + ' ' + mode)
+    }
+    const { step } = await taskCall('plain-' + tool, tool, args)
+    assertShellStarted({ step }, tool)
+    assert.ok(shellRefused(step), 'harness: the sandbox refuses it: ' + json(step))
+    assert.doesNotMatch(step.text, new RegExp(A03.wider.mode), tool + ': it is told to ask: ' + step.text)
+    assert.match(step.text, /work session/, tool)
+    assert.equal(fs.existsSync(target), false, tool + ' wrote it')
+  }
+  assert.deepEqual(await call('a03Asked', { sessionId: W.taskSession }), { asked: [], decided: [], ended: true })
+})
+
+test('A03-WIDER-EP whatever another tool asks DSH for in a task is rejected at once, with no card and no wake of main', OPTIONS, async () => {
+  await call('a03AskingTool')
+  const before = (await call('s04Requests', { sessionId: W.mainId, from: 0 })).length
+  const out = await taskCall('asks', A03.asking, {})
+  assert.match(out.step.text, /rejected/)
+  assert.deepEqual(await call('a03Asked', { sessionId: W.taskSession }), { asked: [A03.asking], decided: ['rejected'], ended: true })
+  assert.equal((await call('s04Requests', { sessionId: W.mainId, from: 0 })).length, before, 'main was woken')
 })
 
 // =================================================================================== write boundary (task)

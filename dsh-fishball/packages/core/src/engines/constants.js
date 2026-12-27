@@ -19,7 +19,8 @@ export const NOT_READY_TEXT = Object.freeze({
   [NOT_READY.off]: (name) => `${name} is switched off. The owner switches it on in Fishball's settings.`,
   [NOT_READY.notInstalled]: (name) => `${name} was not found on this machine. The owner installs it.`,
   [NOT_READY.tooOld]: (name, minimum) => `${name} is older than ${minimum}. The owner updates it.`,
-  [NOT_READY.untested]: (name, minimum, tested = []) => `This version of ${name} has not been tried with Fishball on this system, so it is not used. ${tested.length === 0 ? 'No version has been tried here yet.' : `Tried here: ${tested.join(', ')}.`}`,
+  [NOT_READY.untested]: (name) => `No version of ${name} has been tried with Fishball on this system yet, so it is not used here.`,
+  [NOT_READY.newer]: (name, _minimum, tested) => `This version of ${name} is not among those tried with Fishball on this system (${tested.join(', ')}), so it is used only for sessions with full access, which this is not. It goes on after a Fishball update that has tried it; or the owner switches full access for ${name} on in Fishball's settings, which counts for sessions started from then on.`,
   [NOT_READY.notSignedIn]: (name) => `${name} is not signed in on this machine. The owner signs in in ${name} itself; nothing here reads, stores or passes on a sign-in or an API key.`,
   [NOT_READY.failed]: (name) => `${name} did not answer.`,
 })
@@ -55,7 +56,7 @@ export const TOOLS = Object.freeze({
       session_read: 'Read the latest messages of a session you manage, within the given bounds.',
       session_release: 'Let go of a session you manage: it stops, and nobody can send it anything any more.',
       approvals_list: 'List the permission requests and questions that wait in a session you manage.',
-      approval_answer: 'Answer a permission request by its current offerId. Its risk is judged by the same rules as a DSH\'s request, and the owner\'s setting for high-risk requests holds for it too. Requests cannot be granted ahead.',
+      approval_answer: 'Answer a permission request by its current offerId. Its risk is judged by the same rules as a DSH\'s request; low are only reads, tests, builds and local commits inside its folder, though nothing sandboxes them either. The owner\'s setting for high-risk requests holds for it too. Requests cannot be granted ahead.',
       question_answer: 'Answer a question by its current offerId; questionId is its approvalId.',
     }),
     sessionId: 'a session id of sessions_list',
@@ -122,7 +123,9 @@ export const STORE = Object.freeze({
 
 /** What a program asks while it waits (requests.js); the words of the connector's descriptor and assessment, restated. */
 export const REQUEST = Object.freeze({
-  idPrefix: 'er_', eventPrefix: 'offer:', firstOffer: '.r1', firstRevision: 1, shell: 'bash',
+  idPrefix: 'er_', eventPrefix: 'offer:', firstOffer: '.r1', firstRevision: 1,
+  /** DSH's own tools for a command and for a file that is read: a request these fit is judged as one of theirs. */
+  shell: 'bash', read: 'read',
   kind: Object.freeze({ approval: 'approval', question: 'question' }), choices: Object.freeze(['allow', 'reject']),
   status: Object.freeze({ complete: 'complete', truncated: 'truncated' }),
   masked: '[credential masked]',

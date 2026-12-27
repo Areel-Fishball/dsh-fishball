@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
 import { JsonSseProbe } from 'fishball-test-helpers/sse-wire'
+import { until } from 'fishball-test-helpers/wait'
 import { EVENTS, frame, inputText, readCardRecords, waitAdmitted, waitIdle } from './c06/fixture.mjs'
 import { CARD, OPTIONS, allowed, picked, rejected } from './asks/approval-port.mjs'
 import { HARNESS, json, nameOf, offerEvent, requestId, retirementEvent, settlementEvent, waitTools } from './project/ps1-worker/fixture.mjs'
@@ -149,7 +150,7 @@ test('AC-SYS-GONE-ST an open card\'s frame turns unavailable when its request is
       ['settled', CARD.gone.ended, (r) => w.fake.enqueue(settlementEvent(w.fake, { worker: r.sessionId, approvalId: r.requestId }))],
       ['withdrawn', CARD.gone.ended, (r) => w.fake.enqueue(retirementEvent(w.fake, { worker: r.sessionId, retiredEventId: r.event.eventId }))],
       ['offered anew', CARD.gone.changed, (r) => raise(w, r.sessionId, w.on.main, { approvalId: r.requestId, revision: 2 })],
-      ['rejected by its session', CARD.gone.ended, (r) => decide(w, main, r, argsOf(r, D.reject))], ['allowed by its session', CARD.gone.ended, (r) => decide(w, main, r, argsOf(r, D.allow))],
+      ['rejected by its session', 'request-rejected-by-fishball', (r) => decide(w, main, r, argsOf(r, D.reject))], ['allowed by its session', 'request-allowed-by-fishball', (r) => decide(w, main, r, argsOf(r, D.allow))],
     ]) {
       const request = await raisedFor(main, { assessment: ASSESSED.low })
       const cardId = await file(w, main, request)
@@ -329,6 +330,33 @@ for (const [who, asker] of Object.entries(ASKERS)) {
     })
   })
 }
+// ================================================================================== the switch goes off while a card is open (the owner, 2026-12-27)
+for (const [who, asker] of Object.entries(ASKERS)) test('AC-SYS-OFF-ST ' + who + ': cards ask, then the switch goes off → their session is told once, with each request that can be answered and none that hides something or that the owner rejected; its allow passes, its reject too, and each card says what Fishball did', TIMED, async () => {
+  const me = asker()
+  const [allowedHere, rejectedHere, hidden, refused] = [await raisedFor(me), await raisedFor(me), await raisedFor(me, { assessment: ASSESSED.hidden }), await raisedFor(me)]
+  const cards = []
+  for (const request of [allowedHere, rejectedHere, hidden, refused]) cards.push(await file(w, me, request))
+  await reject(w, me, cards[3], WHY)
+  const told = async () => (await w.h.call('w03Deliveries', { sessionId: me.sessionId })).deliveries.flatMap(({ all, text }) => all.filter(({ key }) => String(key).includes('high-risk-off')).map((item) => item.text || text))
+  const before = (await told()).length
+  await switchedOff(w, async () => {
+    assert.ok(await until(async () => (await told()).length > before, HARNESS.budget.routeMs, HARNESS.budget.pollMs), 'the session is told')
+    const text = (await told()).at(-1)
+    assert.deepEqual([allowedHere, rejectedHere, hidden, refused].map(({ offerId }) => text.includes(offerId)), [true, true, false, false], text)
+    await passes(w, me, allowedHere, argsOf(allowedHere, D.allow, LOW), argsOf(allowedHere, D.allow, HIGH), 'the open one')
+    await unavailable(w, cards[0], 'request-allowed-by-fishball', 'allowed')
+    await passes(w, me, rejectedHere, argsOf(rejectedHere, D.reject), argsOf(rejectedHere, D.reject), 'rejected by its session')
+    await unavailable(w, cards[1], 'request-rejected-by-fishball', 'rejected')
+    for (const request of [hidden, refused]) await refuses(w, me, request, argsOf(request, D.allow, LOW), undefined, 'still nobody\'s')
+    assert.equal((await listed(w, cards[2])).approval.unavailable, undefined, 'the one that hides something still asks')
+    // What the closed card showed stays, and its button does nothing.
+    assert.deepEqual((await listed(w, cards[0])).approval.assessment, ASSESSED.high)
+    assert.equal((await send(w, me, cards[0], allowed()))?.ok, false)
+  })
+  await waitIdle(w.h, me.sessionId, 'the wake')
+  assert.equal((await told()).length, before + 1, 'told once, and not again when the switch goes back on')
+})
+
 test('AC-SYS-GATE-DT prompts, main: high needs the card, low passes as low, one not listed or not assessed never passes, on or off', TIMED, async () => {
   const { sessionId } = await w.worker(null)
   const gone = prompt(w, sessionId)

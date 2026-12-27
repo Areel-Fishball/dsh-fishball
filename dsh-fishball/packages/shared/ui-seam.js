@@ -186,11 +186,11 @@ export const SEAM_TARGETS = Object.freeze({
 
 /**
  * This computer's coding agents as the page asks for them: `GET route` answers `{engines: [{engine, name, enabled, ready, version?,
- * reason?}]}`, `reason` why one cannot be used now. The owner's switches are core's settings `engines.<engine>.enabled`.
+ * reason?, newer?}]}`, `reason` why one cannot be used now, `newer` that it can only because its full access is on. The owner's switches are core's settings `engines.<engine>.enabled`.
  */
 export const SEAM_ENGINES = Object.freeze({
   route: '/api/fishball/engines',
-  reason: Object.freeze({ notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', notSignedIn: 'not-signed-in', failed: 'failed' }),
+  reason: Object.freeze({ notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', newer: 'newer', notSignedIn: 'not-signed-in', failed: 'failed' }),
 })
 
 /**

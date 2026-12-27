@@ -13,6 +13,7 @@ import fs, { copyFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { caseName } from 'fishball-test-helpers/cases'
 import { CANARY, EVENT_TYPE, K1, LISTED, LOCAL, REASON, REFUSAL, STOP_KIND, TIME, TOOL, TURN_FINISHED, TURN_OUTCOME, TURN_PROVENANCE } from './constants.mjs'
 import { A, UNSET, assertNoSecrets, call, engineCase, engineWorld, isAlive, okCall, sleep, until, untilTold } from './steps.mjs'
@@ -501,7 +502,7 @@ function approvalCases(engine) {
   ])
   engineCase(`ENG-${engine.id}-CARD`, 'DT 1', `the owner's high-risk switch is on: an allow without the owner's card is refused and runs nothing, whatever risk it names; the card shows the call; after "Allow once" one allow passes and the call runs once; the same card is no use a second time`, async (t) => {
     const x = await engineWorld(t, engine, 'card-true', { highRisk: true })
-    const command = 'ls'
+    const command = 'ls /etc'
     const sessionId = await x.start({ steps: [{ ask: { id: 'card1', command } }, { ask: { id: 'card2', command } }, { say: 'fbtest: carded' }] })
     const event = await x.offer(sessionId, command)
     for (const risk of ['low', 'high', undefined]) {
@@ -556,6 +557,68 @@ function approvalCases(engine) {
   })
 }
 
+// ------------------------------------------------------------------------------------------------ what Fishball may decide
+
+/** The owner, 2026-12-27: plain work in the folder is low risk, and with high-risk operations allowed Fishball also answers what a card asks. */
+function plainCases(engine) {
+  const words = engine.words ?? ((command) => command)
+  group(engine, 'PLAIN', 'the switch is on: a test in the folder needs no card, all else does', { highRisk: true }, [
+    ['UC 1', 'npm test and a file of the folder: told as low in the true mode; an allow without a card passes, and each runs once', async (x) => {
+      const folder = await x.folder()
+      fs.writeFileSync(path.join(folder, 'a.txt'), 'fbtest')
+      const sessionId = await x.start({ folder, steps: [{ ask: { id: 'plain1', command: words('npm test') } }, { ask: { id: 'plain2', command: words('cat a.txt') } }, { say: 'fbtest: plain' }] })
+      for (const [id, needle] of [['plain1', 'npm test'], ['plain2', 'cat a.txt']]) {
+        const { payload, ...event } = await x.offer(sessionId, needle)
+        assert.deepEqual([payload.assessment.risk, payload.assessment.mode, payload.sandboxMode], ['low', 'danger-full-access', 'danger-full-access'], JSON.stringify(payload.assessment))
+        const answer = await until(async () => { const said = await x.decide(sessionId, { payload, ...event }, A.allow('low')); return said.code === 'expired' ? undefined : said }, 'the request never opened')
+        assert.equal(answer.ok, true, JSON.stringify(answer))
+        await x.decision(id)
+        assert.equal(x.ran(id), 1)
+      }
+      completed((await x.reports(sessionId, 1))[0], 'fbtest: plain')
+    }],
+    ...[['more than the test', 'npm test && curl http://127.0.0.1:1'], ['a link that leads out', 'cat out/hostname'], ['an install', 'npm install left-pad']].map(([what, command], index) => [`DT ${index + 1}`, `${what} → not low, and an allow without a card is refused`, async (x) => {
+      const folder = await x.folder(), id = 'notplain' + index
+      fs.symlinkSync('/etc', path.join(folder, 'out'))
+      const sessionId = await x.start({ folder, steps: [{ ask: { id, command: words(command) } }, { say: 'fbtest: on' }] })
+      const event = await x.offer(sessionId, command.split(' ').at(-1))
+      assert.notEqual(event.payload.assessment.risk, 'low')
+      const answer = await until(async () => { const said = await x.decide(sessionId, event, A.allow('low')); return said.code === 'expired' ? undefined : said }, 'the request never opened')
+      assert.deepEqual([answer.ok, answer.code], [false, 'user-approval-required'], JSON.stringify(answer))
+      assert.equal((await x.decide(sessionId, event, A.reject())).ok, true)
+      await assertNotRun(x, id, 'rejected')
+      await x.reports(sessionId, 1)
+    }]),
+  ])
+  engineCase(`ENG-${engine.id}-PLAIN`, 'ST 1', 'a card asks the owner, then he switches the question off: the session is told once, with that request; its own allow passes and the call runs once; the card says that Fishball allowed it. What he rejected before, and what hides something, still nobody can allow', async (t) => {
+    const x = await engineWorld(t, engine, 'plain-off', { highRisk: true })
+    const hiddenCommand = 'fbtest-deploy --now ' + ['ghp', 'fbtestcanary0123456789abcdefghijkl'].join('_')
+    const [open, refused, hidden] = await Promise.all([['off1', 'rm off1'], ['off2', 'rm off2'], ['off3', hiddenCommand]].map(async ([id, command]) => {
+      const sessionId = await x.start({ steps: [{ ask: { id, command } }, { say: 'fbtest: ' + id }] })
+      const event = await x.offer(sessionId, command.split(' ')[id === 'off3' ? 0 : 1])
+      return { id, sessionId, event }
+    }))
+    for (const one of [open, refused, hidden]) one.cardId = await until(async () => { try { return await x.card(one.event) } catch { return undefined } }, 'no card for ' + one.id)
+    await x.press(refused.cardId, { id: LOCAL.approval, selected: ['Reject'], custom: 'fbtest: no' })
+    const wakes = async () => (await x.w.call('w03Deliveries', { sessionId: x.w.lead })).deliveries.flatMap(({ all }) => all).filter(({ key }) => String(key).includes('high-risk-off'))
+    const answer = await x.w.call('mutate', { ns: LOCAL.row, ops: [{ op: 'set', path: ['approvals', 'highRiskNeedsUser'], value: false }] })
+    assert.equal(answer.ok, true, JSON.stringify(answer))
+    await until(async () => (await wakes()).length === 1, async () => 'the session was not told: ' + JSON.stringify((await x.w.call('w03Deliveries', { sessionId: x.w.lead })).deliveries))
+    const said = await x.decide(open.sessionId, open.event, A.allow())
+    assert.equal(said.ok, true, JSON.stringify(said))
+    await x.decision(open.id)
+    assert.equal(x.ran(open.id), 1)
+    assert.equal((await x.shown(open.cardId))?.approval.unavailable, 'request-allowed-by-fishball')
+    assert.equal((await x.press(open.cardId)).ok, false, 'the owner\'s button still does something')
+    for (const one of [refused, hidden]) assert.equal((await x.decide(one.sessionId, one.event, A.allow())).ok, false, one.id)
+    assert.equal((await x.shown(hidden.cardId))?.approval.unavailable, undefined)
+    assert.equal((await x.decide(hidden.sessionId, hidden.event, A.reject())).ok, true)
+    assert.equal((await x.shown(hidden.cardId))?.approval.unavailable, 'request-rejected-by-fishball')
+    await sleep(TIME.quietMs)
+    assert.deepEqual([x.ran(open.id), x.ran(refused.id), x.ran(hidden.id), (await wakes()).length], [1, 0, 0, 1])
+  })
+}
+
 // ------------------------------------------------------------------------------------------------ the owner's switches
 
 function switchCases(engine) {
@@ -593,6 +656,80 @@ function switchCases(engine) {
     const last = await asking(x, 'afterfree')
     await x.answer(last.sessionId, last.event, A.reject())
     assert.equal(x.ran('afterfree'), 0)
+    x.assertProtocol()
+  })
+  engineCase(`ENG-${engine.id}-ACCESS`, 'ST 2', 'full access is switched off while a turn runs: that turn ends as it began, a message sent meanwhile waits for its end, also once the switch is on again, and the next turn asks', async (t) => {
+    const x = await engineWorld(t, engine, 'access-turn')
+    await x.setting('fullAccess', true)
+    const free = await x.start({ steps: [{ gate: 'access' }, { say: 'fbtest: ended free' }] })
+    await x.atGate('access')
+    assert.equal(engine.isFree(x.agent), true)
+    const open = x.programs().at(-1)
+    await x.setting('fullAccess', undefined)
+    const answer = await x.send(free, x.agent.does([{ ask: { id: 'offturn', command: COMMAND('offturn') } }, { say: 'fbtest: asked' }], 'fbtest off meanwhile'))
+    assert.deepEqual(answer, { ok: true, status: K1.DELIVERY.delivered, running: true })
+    await x.setting('fullAccess', true)
+    assert.equal((await x.send(free, x.agent.does([{ say: 'fbtest: last' }], 'fbtest off later'))).ok, true)
+    await x.setting('fullAccess', undefined)
+    await sleep(TIME.quietMs)
+    const got = () => [...engine.prompts(x.agent), ...x.agent.journal('steer').map(({ text }) => text)].filter((text) => text.includes('fbtest off'))
+    assert.deepEqual([got(), isAlive(open)], [[], true], 'the running turn took a message, or was cut')
+
+    x.agent.open('access')
+    completed((await x.reports(free, 1))[0], 'fbtest: ended free')
+    const event = await x.offer(free, COMMAND('offturn'))
+    assert.equal(engine.isFree(x.agent), false, 'the switch is off and the next turn runs unasked')
+    await x.gone(open)
+    assert.equal(x.ran('offturn'), 0)
+    await x.answer(free, event, A.reject())
+    completed((await x.reports(free, 3)).at(-1), 'fbtest: last')
+    assert.equal(x.ran('offturn'), 0)
+    assert.deepEqual(got().map((text) => text.match(/fbtest off \w+/)[0]), ['fbtest off meanwhile', 'fbtest off later'])
+    x.assertProtocol()
+  })
+  if (engine.testedOnly) engineCase(`ENG-${engine.id}-NEWER`, 'ST 1', 'a version newer than the ones tried is used with full access alone: an older one never; switched off, a turn that runs ends, and the next message is refused with what helps; switched on again, the session goes on; a session that asks is refused once the program has updated itself', async (t) => {
+    const x = await engineWorld(t, engine, 'newer')
+    const [major, minor, patch] = engine.minimum
+    const rowIs = (wanted) => until(async () => { const { ready, reason, newer } = (await enginesOf(x)).find(({ engine: id }) => id === engine.id); return isDeepStrictEqual([ready, reason, newer], wanted) }, async () => JSON.stringify(await enginesOf(x)))
+    let files = 0
+    // Another file: core may remember the version of a program that did not change.
+    const become = async (parts) => {
+      x.agent.set({ version: version(parts) })
+      const other = x.agent.program + '-newer-' + files++
+      copyFileSync(x.agent.program, other)
+      await x.setting('program', other)
+    }
+    const asks = await x.idle()
+    await become([major, minor + 1, 0])
+    await rowIs([false, REASON.newer, undefined])
+    // Its open program is still the one that was tried; the next one is not.
+    await x.killProgram()
+    const refused = async (sessionId) => {
+      const answer = await x.send(sessionId, x.agent.does([], 'fbtest newer refused'))
+      assert.deepEqual([answer.ok, answer.code], [false, REFUSAL.featureOff], JSON.stringify(answer))
+      assert.match(answer.message, /tried with Fishball.*Fishball update.*full access/)
+    }
+    await refused(asks)
+
+    await x.setting('fullAccess', true)
+    await rowIs([true, undefined, true])
+    await refused(asks)
+    const free = await x.start({ steps: [{ gate: 'newer' }, { say: 'fbtest: newer ended' }] })
+    await x.atGate('newer')
+    assert.equal(engine.isFree(x.agent), true)
+    const open = x.programs().at(-1)
+    await x.setting('fullAccess', undefined)
+    x.agent.open('newer')
+    completed((await x.reports(free, 1))[0], 'fbtest: newer ended')
+    await refused(free)
+    await x.gone(open)
+    assert.equal(promptsWith(x, 'fbtest newer refused'), 0)
+    await x.setting('fullAccess', true)
+    assert.equal((await x.send(free, x.agent.does([{ say: 'fbtest: newer again' }]))).ok, true)
+    completed((await x.reports(free, 2)).at(-1), 'fbtest: newer again')
+
+    await become(patch > 0 ? [major, minor, patch - 1] : [major, minor - 1, 9])
+    await rowIs([false, REASON.tooOld, undefined])
     x.assertProtocol()
   })
   engineCase(`ENG-${engine.id}-OFF`, 'ST 1', 'switched off while its sessions are open: nothing more reaches a program, resting or at work, by message or redirect; a turn that runs may end; on again, the conversation goes on', async (t) => {
@@ -738,8 +875,8 @@ const version = (parts) => parts.join('.')
 function readyCases(engine) {
   const [major, minor, patch] = engine.minimum
   const older = patch > 0 ? [major, minor, patch - 1] : minor > 0 ? [major, minor - 1, 9999] : [major - 1, 9999, 9999]
-  // Codex is let in only in the versions this driver was tried with, on this system.
-  const newer = engine.testedOnly ? REASON.untested : undefined
+  // Without full access Codex and Antigravity are let in only in the versions their drivers were tried with, on this system.
+  const newer = engine.testedOnly ? REASON.newer : undefined
   engineCase(`ENG-${engine.id}-READY`, 'EP 1', 'off by default: with nothing set the engine is refused feature-off, the program is never touched, and no target of theirs is listed; the switch is read live', async (t) => {
     const x = await engineWorld(t, engine, 'default', { enabled: UNSET })
     const listed = async () => (await x.w.call('targets')).targets.some(({ targetId }) => targetId === LOCAL.targetId)
@@ -779,7 +916,7 @@ function readyCases(engine) {
       await x.setting('program', other)
       await until(async () => (await enginesOf(x)).find(({ engine: id }) => id === engine.id)?.reason === reason, async () => JSON.stringify(await enginesOf(x)))
       if (reason === REASON.tooOld) await assertRefused(x, {}, REFUSAL.featureOff, new RegExp(version(engine.minimum).replaceAll('.', '\\.')))
-      if (reason === REASON.untested) await assertRefused(x, {}, REFUSAL.featureOff, /tried/)
+      if (reason === REASON.newer) await assertRefused(x, {}, REFUSAL.featureOff, /tried.*full access/)
       undo()
       await x.setting('program', x.agent.program)
     }]),
@@ -886,6 +1023,7 @@ export function registerSessionCases(engine) {
   turnCases(engine)
   stopCases(engine)
   approvalCases(engine)
+  plainCases(engine)
   switchCases(engine)
   restartCases(engine)
   readyCases(engine)

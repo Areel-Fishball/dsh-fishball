@@ -15,15 +15,18 @@
  * one that only reads, before a workflow script, and for its subagents under this conversation's own id; hooks, plugins and servers
  * that a turn writes take effect only from the next turn on, for its subagents too, so a look before each turn is enough; its own git
  * runs nothing that a folder's configuration names; rules count from all three places; its commands end with it.
- * With the owner's full access it runs with its own flag for that, and its rules decide nothing.
+ * With the owner's full access it runs with its own flag for that, and its rules decide nothing; the places above are still
+ * looked at, as the versions tried have them.
  */
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createAcpEngine } from './acp.js'
-import { ENGINE } from './constants.js'
+import { ENGINE, REQUEST } from './constants.js'
 import { ArgumentRefusal, REFUSAL } from './support.js'
 
 const ANTIGRAVITY = Object.freeze({
+  /** The arguments that say what a command or a read does, and those beside them that change nothing of it (its own tool descriptions, 1.6.4). */
+  plain: Object.freeze({ command: 'CommandLine', file: 'Path', notes: Object.freeze(['toolSummary', 'WaitMsBeforeAsync', 'NotificationTimeoutSeconds']) }),
   encoding: 'utf8', missing: 'ENOENT', mark: /^\uFEFF/,
   /** The CLI's own settings, those it shares with the app, and the folder of its projects' settings, in the owner's home. */
   settings: Object.freeze(['.gemini', 'antigravity-cli', 'settings.json']), shared: Object.freeze(['.gemini', 'config', 'config.json']),
@@ -113,10 +116,20 @@ function commandOf(input) {
   return typeof cwd === 'string' ? { command, cwd } : { command }
 }
 
+/**
+ * The call as DSH's own tool would take it, when it holds nothing more (requests.js `plain`): a command with how long to wait for it, or one
+ * file to read. Each command starts anew in the session's folder, as the program's own words on that tool say.
+ */
+function plainOf(input) {
+  const { command, file, notes } = ANTIGRAVITY.plain
+  const holdsOnly = (name) => typeof input?.[name] === 'string' && Object.keys(input).every((key) => key === name || notes.includes(key))
+  return holdsOnly(command) ? { toolName: REQUEST.shell, args: { command: input[command] } } : holdsOnly(file) ? { toolName: REQUEST.read, args: { file_path: input[file] } } : undefined
+}
+
 export const antigravity = createAcpEngine(Object.freeze({
-  id: ENGINE.antigravity, name: 'Antigravity', command: 'agy', arguments: Object.freeze(['acp']), fullAccess: Object.freeze(['--dangerously-skip-permissions']), minimum: '1.6.4',
-  /** The versions this driver's module comment was seen on, by system. */
+  id: ENGINE.antigravity, name: 'Antigravity', command: 'agy', arguments: Object.freeze(['acp']), fullAccess: Object.freeze(['--dangerously-skip-permissions']),
+  /** The versions this driver's module comment was seen on, by system: where it is to ask, no other is used. */
   tested: Object.freeze({ linux: Object.freeze(['1.6.4']), darwin: Object.freeze([]), win32: Object.freeze([]) }),
   environment: Object.freeze([]),
-  modes: Object.freeze(['accept-edits', 'default']), isSignedIn, commandOf, guard,
+  modes: Object.freeze(['accept-edits', 'default']), isSignedIn, commandOf, plainOf, guard,
 }))

@@ -9,7 +9,7 @@ export { K1 }
 export const { TOOL, REFUSAL, EVENT_TYPE, TURN_OUTCOME, TURN_PROVENANCE, TURN_FINISHED, APPROVAL_DECISION, RISK, READ_ROLE, RETIREMENT_REASON } = K1
 
 /** Design §4: `models_list` says why an engine is not ready. */
-export const REASON = Object.freeze({ off: 'off', notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', notSignedIn: 'not-signed-in', noApiKey: 'no-api-key' })
+export const REASON = Object.freeze({ off: 'off', notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', newer: 'newer', notSignedIn: 'not-signed-in', noApiKey: 'no-api-key' })
 
 /** The most sessions one sessions_list answers. */
 export const LISTED = K1.PAYLOAD_LIMITS.sessionsListed

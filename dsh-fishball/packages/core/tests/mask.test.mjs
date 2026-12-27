@@ -1,4 +1,4 @@
-// A task session's own permission request (src/asks/mask.js): the values no manager, card or stored wake may hold. The rows
+// A coding agent's permission request (src/asks/mask.js): the values no manager, card or stored wake may hold. The rows
 // are those an independent review found readable (2026-12-25), and calls that hold no credential and must stay readable.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

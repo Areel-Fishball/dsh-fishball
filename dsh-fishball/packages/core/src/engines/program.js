@@ -41,6 +41,8 @@ function isAtLeast(version, minimum) {
   const at = need.findIndex((part, index) => part !== have[index])
   return at < 0 || have[at] > need[at]
 }
+/** The oldest version of `engine` that is used on this system: where versions are tried, the lowest one tried here, or undefined when none was. */
+export const minimumOf = ({ minimum, tested }) => (tested === undefined ? minimum : tested[process.platform]?.toSorted((a, b) => (isAtLeast(a, b) ? 1 : -1))[0])
 
 /**
  * @param ctx - the row's context (DSH's `subprocess` service)
@@ -144,19 +146,24 @@ export function createPrograms(ctx, { isHosted = () => false } = {}) {
       return gone()
     },
     /**
-     * @param engine - `{command, minimum, tested?, environment}`: the program's bare name, its oldest version, the only versions let in by system, if it has such a list, the names it adds
+     * @param engine - `{command, minimum | tested, environment}`: the program's bare name, its oldest version, or the versions tried by system, the names it adds
      * @param own - the owner's own path, if set
-     * @returns `{program, version}`, or `{reason, version?}` (NOT_READY) when it is not there, too old or not among the tested ones
+     * @param fullAccess - whether it is to run without asking: then nothing it does rests on how a version asks, and a newer one than those tried may be used
+     * @returns `{program, version, newer?}`, or `{reason, version?}` (NOT_READY) when it is not there, too old, never tried on this system, or newer and to be asked
      */
-    async find({ command, minimum, tested, environment: names }, own) {
+    async find(engine, own, fullAccess) {
+      const { command, tested, environment: names } = engine
+      const minimum = minimumOf(engine)
       let program
       let version
       try {
         program = await resolve(own === undefined || own.trim() === '' ? command : own.trim())
         version = await versionOf(program, environment(names))
       } catch { return { reason: NOT_READY.notInstalled } }
+      if (minimum === undefined) return { reason: NOT_READY.untested, version }
       if (version === undefined || !isAtLeast(version, minimum)) return { reason: NOT_READY.tooOld, version }
-      return tested === undefined || tested[process.platform]?.includes(version) ? { program, version } : { reason: NOT_READY.untested, version }
+      if (tested === undefined || tested[process.platform].includes(version)) return { program, version }
+      return fullAccess ? { program, version, newer: true } : { reason: NOT_READY.newer, version }
     },
     /** @returns `{stdin, stdout, stderrTail(), done, end()}`; `end()` ends the whole tree and resolves once it is gone. */
     spawn(argv, { cwd, environment: seen }) {

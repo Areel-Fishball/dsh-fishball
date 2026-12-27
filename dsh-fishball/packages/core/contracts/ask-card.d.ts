@@ -44,6 +44,8 @@ export interface ApprovalCallField {
 export type ApprovalUnavailable = 'request-ended' | 'request-changed' | 'request-moved' | 'request-unreadable'
   /** A card of its own, read-only: the owner's rejection did not reach the request's DSH, which may still be waiting. It shows the rejected call. */
   | 'rejection-undelivered'
+  /** Fishball answered the request itself while the card was open; the card shows the call and who answered it. */
+  | 'request-allowed-by-fishball' | 'request-rejected-by-fishball'
 
 /**
  * The permission request an approval card is about (src/asks/approval-requests.js), all of it read from the connector that

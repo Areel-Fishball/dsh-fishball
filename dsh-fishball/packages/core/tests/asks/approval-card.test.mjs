@@ -17,7 +17,7 @@ import { SOURCE } from '../support/targets-oracle.mjs'
 import { ASSESSED } from '../support/live-requests.mjs'
 import { cardOf, projectedCard, wire } from './composer.mjs'
 import { json, row } from './world.mjs'
-import { CARD, GOOD_REASON, OPTIONS, REF, allowed, approvalPort, approvalWorld, besidesUpgrade, form, picked, rejected, requestOf, upgradeNotices } from './approval-port.mjs'
+import { CARD, GOOD_REASON, OPTIONS, REF, allowed, approvalPort, approvalWorld, besidesUpgrade, calling, form, mainCaller, picked, rejected, requestOf, upgradeNotices } from './approval-port.mjs'
 
 const NOTE = 'FBTEST only this once'
 const WHY = 'FBTEST use the staging host instead'
@@ -708,4 +708,30 @@ row('AC-UPG-NOTICE', 'a fresh install', 'C4: a new store, empty, then with this 
   await w.ask(PLAIN)
   await w.approve(REF.other)
   await none('open cards')
+})
+
+// ============================================================================ Fishball answers while the card is open (the owner, 2026-12-27)
+const TASK = Object.freeze({ taskId: 'fbtest-task-off', sessionId: 'fbtest-task-off-session' })
+for (const [decision, reason] of [['allow', 'request-allowed-by-fishball'], ['reject', 'request-rejected-by-fishball']]) row('AC-HERE-ST', 'a task\'s card, ' + decision, 'its session answers the request itself → the card says ' + reason + ' and keeps the call, no answer to it is taken any more, a block on it is told once and never as the owner\'s choice; the card of another request is untouched; the same after a restart', async (t) => {
+  const told = []
+  const w = await approvalWorld(t, { cards: { taskOf: (id) => (id === TASK.sessionId ? TASK.taskId : null), feedbackAnswered: async (answered) => { told.push(answered) } } })
+  const [tool] = w.questions.taskToolDefinitions()
+  const filed = async (ref) => (await tool.execute({ ...form(ref), taskId: TASK.taskId }, { agent: { id: TASK.sessionId } })).cardId
+  const [cardId, other] = [await filed(REF.offer), await filed(REF.other)]
+  const request = w.port.requests.get(REF.offer)
+  const before = w.card(cardId).approval
+  const open = (id) => w.questions.taskQuestionOpen({ ...TASK, cardId: id, questionId: CARD.questionId })
+  assert.deepEqual([open(cardId), open(other)], [true, true])
+  for (let i = 0; i < 2; i++) await w.questions.answeredHere(calling(request), mainCaller(request), decision)
+  const check = () => {
+    assert.deepEqual(w.card(cardId).approval, { ...before, unavailable: reason })
+    assert.equal(w.card(other).approval.unavailable, undefined)
+    assert.deepEqual([open(cardId), open(other)], [false, true], 'a new block may wait for it')
+  }
+  check()
+  assert.deepEqual(told.map(({ answer, ...where }) => [where, answer.selected]), [[{ ...TASK, cardId, questionId: CARD.questionId }, []]])
+  assert.match(told[0].answer.custom, /Not the owner's answer/)
+  for (const answer of [allowed(), rejected(WHY)]) assert.equal((await w.submit([cardOf(cardId, answer)])).ok, false)
+  await w.restart()
+  check()
 })

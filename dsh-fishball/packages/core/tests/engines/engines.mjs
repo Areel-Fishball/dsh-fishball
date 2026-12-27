@@ -9,6 +9,8 @@ export const CODEX = Object.freeze({
     config: Object.freeze({ version: '0.180.0', account: { type: 'apiKey' }, models: [{ model: 'gpt-fbtest-a', efforts: ['low', 'high'] }, { model: 'gpt-fbtest-b', efforts: ['medium'] }] }),
   }),
   versionLine: (version) => 'codex-cli ' + version,
+  /** How the real program words a command it asks for (seen on Linux and macOS, 0.180.0). */
+  words: (command) => `/bin/bash -lc ${/[^\w./:@%+=,-]/.test(command) ? (command.includes("'") ? JSON.stringify(command) : `'${command}'`) : command}`,
   /** Whether its newest program runs without asking, by the program's own words for it: the conversation's, and each turn's. */
   isFree(agent) {
     const { params } = agent.journal('in').map(({ message }) => message).filter(({ method }) => ['thread/start', 'thread/resume'].includes(method)).at(-1)

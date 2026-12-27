@@ -16,8 +16,12 @@ export const A03 = Object.freeze({
   /** Main root's existing denials a task scope keeps (S01/F04a), besides ask_user_question and run_code. */
   rootDenied: Object.freeze(['subagent', 'subagent_fork', 'list_agents', 'send_message', 'wait_agent', 'skill', 'cua']),
   mode: Object.freeze({ readOnly: 'read-only', workspaceWrite: 'workspace-write' }),
-  event: Object.freeze({ sandboxMode: 'sandbox/mode', assistant: 'assistant/message', toolResult: 'tool/result', toolCall: 'tool-call' }),
+  event: Object.freeze({ sandboxMode: 'sandbox/mode', assistant: 'assistant/message', toolResult: 'tool/result', toolCall: 'tool-call', asked: 'approval/asked', decided: 'approval/decided', ended: 'turn/end' }),
   services: Object.freeze({ policy: 'sandboxPolicy', shell: 'shell', fs: 'fs' }),
+  /** The arguments with which DSH's command and file tools ask for a wider sandbox. */
+  wider: Object.freeze({ mode: 'sandbox_permissions', reason: 'justification', full: 'danger-full-access' }),
+  /** A tool of another plugin that asks DSH's approval service for each call (./world.mjs). */
+  asking: 'fbtest_a03_asks',
   toolRole: 'tool',
   /** dsh-sandbox's workspace-write temp grants: '/tmp' and (null) the DSH process's os.tmpdir(). */
   tempAreas: Object.freeze(['/tmp', null]),
