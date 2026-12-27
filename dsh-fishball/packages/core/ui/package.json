@@ -21,6 +21,7 @@
     "client.strip.js",
     "client.work-session.js",
     "fishball-page/",
+    "!fishball-page/tests/",
     "fishball-recommend-plugins/",
     "src/",
     "assets/fishball-ui-icon.svg",

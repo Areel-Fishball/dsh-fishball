@@ -47,7 +47,8 @@
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "ui/",
-    "!ui/tests/"
+    "!ui/tests/",
+    "!ui/fishball-page/tests/"
   ],
   "devDependencies": {
     "dsh-test-support": "1.5.0",
