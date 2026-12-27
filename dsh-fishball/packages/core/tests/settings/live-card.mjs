@@ -26,9 +26,9 @@ const LIVE = Object.freeze({
 
 // ---- page functions (self-contained)
 /** The centre of the first element `find` answers, scrolled into view, once it is the one a click there would hit; else null. */
-const AIM = String(function aim({ selector, text, label }) {
+const AIM = String(function aim({ selector, text, name, label }) {
   const named = label === undefined ? null : [...document.querySelectorAll('label')].find((l) => l.textContent.trim() === label)
-  const found = label === undefined ? [...document.querySelectorAll(selector)].find((el) => text === undefined || el.textContent.trim() === text) : named && document.getElementById(named.htmlFor)
+  const found = label === undefined ? [...document.querySelectorAll(selector)].find((el) => name === undefined ? text === undefined || el.textContent.trim() === text : (el.getAttribute('aria-label') ?? el.textContent.trim()) === name) : named && document.getElementById(named.htmlFor)
   // A radio is drawn by the element after it.
   const el = found?.type === 'radio' ? found.nextElementSibling : found
   if (!el) return null
@@ -115,7 +115,7 @@ async function open() {
   }
   // The page opens the main session once core has it, which closes a Settings window opened before.
   await wait(() => tab.call(String(function current(selector) { return document.querySelector(selector) !== null }), LIVE.mainOpen), Boolean, 'the main session did not open')
-  await live.click({ selector: 'button[aria-label="Settings"]' })
+  await live.click({ selector: 'button', name: 'Settings' })
   await live.click({ selector: '[role="dialog"] button', text: DSH.settingsLabel })
   return live
 }
