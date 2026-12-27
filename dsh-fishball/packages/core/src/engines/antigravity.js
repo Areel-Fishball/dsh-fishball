@@ -15,7 +15,8 @@
  * one that only reads, before a workflow script, and for its subagents under this conversation's own id; hooks, plugins and servers
  * that a turn writes take effect only from the next turn on, for its subagents too, so a look before each turn is enough; its own git
  * runs nothing that a folder's configuration names; rules count from all three places; its commands end with it.
- * With the owner's full access it runs with its own flag for that, and its rules decide nothing.
+ * With the owner's full access it runs with its own flag for that, and its rules decide nothing; the places above are still
+ * looked at, as the versions tried have them.
  */
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -126,8 +127,8 @@ function plainOf(input) {
 }
 
 export const antigravity = createAcpEngine(Object.freeze({
-  id: ENGINE.antigravity, name: 'Antigravity', command: 'agy', arguments: Object.freeze(['acp']), fullAccess: Object.freeze(['--dangerously-skip-permissions']), minimum: '1.6.4',
-  /** The versions this driver's module comment was seen on, by system. */
+  id: ENGINE.antigravity, name: 'Antigravity', command: 'agy', arguments: Object.freeze(['acp']), fullAccess: Object.freeze(['--dangerously-skip-permissions']),
+  /** The versions this driver's module comment was seen on, by system: where it is to ask, no other is used. */
   tested: Object.freeze({ linux: Object.freeze(['1.6.4']), darwin: Object.freeze([]), win32: Object.freeze([]) }),
   environment: Object.freeze([]),
   modes: Object.freeze(['accept-edits', 'default']), isSignedIn, commandOf, plainOf, guard,

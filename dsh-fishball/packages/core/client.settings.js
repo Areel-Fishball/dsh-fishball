@@ -360,7 +360,7 @@ window.__ModuleLoader__.load({
         defaults: Object.freeze({ keys: 10000, slackPercent: 25, maxMiB: 128 }),
       }),
       /** src/manager/check-constants.js `CHECK_SESSION.route`: the connected tools' names, and what they all start with. */
-      engines: Object.freeze({ route: 'api/fishball/engines', setting: 'engines', enabled: 'enabled', fullAccess: 'fullAccess', missing: 'not-installed' }),
+      engines: Object.freeze({ route: 'api/fishball/engines', setting: 'engines', enabled: 'enabled', fullAccess: 'fullAccess', missing: 'not-installed', newer: 'newer' }),
       checkTools: 'api/fishball/check-tools', connectedPrefix: 'mcp__',
       exposure: Object.freeze({ test: 'api/fishball/exposure/test' }),
       /** DSH's own default-model settings row (dsh-base row id `agent-default-model`); Fishball follows it. */
@@ -1301,22 +1301,26 @@ window.__ModuleLoader__.load({
       const { kit } = card
       const immediate = useImmediate(card)
       const [found, reread] = useRoute(SHARED.engines.route, (answer) => Array.isArray(answer?.engines))
-      const { setting, enabled, fullAccess, missing } = SHARED.engines
+      const { setting, enabled, fullAccess, missing, newer } = SHARED.engines
       const writing = React.useRef(false)
       const toggle = async (engine, field, on) => {
         if (writing.current) return
         writing.current = true
-        try { await immediate.save([op([setting, engine, field], on)]) } finally { writing.current = false }
+        try {
+          await immediate.save([op([setting, engine, field], on)])
+          // It decides which versions can be used.
+          if (field === fullAccess) await reread()
+        } finally { writing.current = false }
       }
       return h(kit.Card, { k: 'fb.card.engines', state: found === null ? kit.state.unavailable : found === undefined ? kit.state.loading : card.state, onRetry: reread, saved: immediate.saved, 'data-fishball-engines': true },
-        (found?.engines ?? []).flatMap(({ engine, name, ready, reason, version }) => {
+        (found?.engines ?? []).flatMap(({ engine, name, ready, reason, version, newer: beyond }) => {
           const on = at(card.value, [setting, engine, enabled]) === true
           const free = at(card.value, [setting, engine, fullAccess]) === true
-          return [h(kit.Item, { key: engine, name, dim: reason === missing, sub: kit.copy.word('engine.' + (ready ? 'ready' : reason)), 'data-fishball-engine': engine, 'data-fishball-engine-state': ready ? 'ready' : reason,
+          return [h(kit.Item, { key: engine, name, dim: reason === missing, sub: h('span', { style: { whiteSpace: 'normal' } }, kit.copy.word('engine.' + (!ready ? reason : beyond ? 'ready.newer' : 'ready'))), 'data-fishball-engine': engine, 'data-fishball-engine-state': ready ? 'ready' : reason,
             tags: version === undefined ? null : h(kit.KitTag, { tone: 'plain' }, version),
             end: h(kit.Switch, { checked: on, label: name, disabled: card.disabled || (!ready && !on), onChange: (next) => toggle(engine, enabled, next) }) }),
-          // Shown as long as it is on, whatever the first switch says: nothing that is on stays unseen. Its words are a warning, so they are never cut.
-          on || free ? h(kit.Item, { key: engine + '-access', name: kit.copy.word('engine.fullAccess'), sub: h('span', { style: { whiteSpace: 'normal' } }, kit.copy.word('engine.fullAccess.says')), 'data-fishball-engine-access': engine,
+          // Shown as long as it is on, whatever the first switch says: nothing that is on stays unseen; and where only it lets this version be used. Its words are a warning, so they are never cut.
+          on || free || reason === newer ? h(kit.Item, { key: engine + '-access', name: kit.copy.word('engine.fullAccess'), sub: h('span', { style: { whiteSpace: 'normal' } }, kit.copy.word('engine.fullAccess.says')), 'data-fishball-engine-access': engine,
             end: h(kit.Switch, { checked: free, label: `${name}: ${kit.copy.word('engine.fullAccess')}`, disabled: card.disabled, onChange: (next) => toggle(engine, fullAccess, next) }) }) : null]
         }),
         immediate.error)

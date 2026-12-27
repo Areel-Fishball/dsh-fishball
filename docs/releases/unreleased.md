@@ -46,8 +46,9 @@ To go back, quit DSH, put the copy in place of the home and install the DSH vers
   ask permission for is judged like a request of a DSH: a high-risk one comes to you on a card, unless you switched **Ask before
   high-risk** off. Reading files, tests, builds and local commits in the task's own folder are low risk, so Fishball decides on them,
   though no sandbox holds them. Each also has a **Full access** switch, off at first: sessions started while it is on run any command, change files
-  anywhere and use the network without asking. Switched off again, a turn that runs ends as it began, and from the next one on it asks. For now Codex works only in version 0.180.0, and
-  Antigravity only in version 1.6.4 on Linux: others were not tested yet, and the page says so. On Windows, Codex needs its own
+  anywhere and use the network without asking. Switched off again, a turn that runs ends as it began, and from the next one on it asks. Codex
+  was tested in version 0.180.0, and Antigravity in version 1.6.4 on Linux. A newer version works only for sessions with full access until Fishball
+  has been tested with it; the page says so. Antigravity on macOS and Windows does not work yet. On Windows, Codex needs its own
   sandbox set up for administrators (`sandbox = "elevated"` under `[windows]` in Codex's `config.toml`), or full access.
 - **With high-risk operations allowed, Fishball also answers the cards already open.** Switch **Ask before high-risk** off while
   approval cards wait, and the sessions that filed them hear of it and may answer in your place. The card then says that Fishball

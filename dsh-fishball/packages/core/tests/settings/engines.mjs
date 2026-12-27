@@ -36,6 +36,8 @@ export function registerEngineCases() {
   for (const [lang, words] of [['en', [/any command/, /files anywhere/, /network/, /without a card/, /from now on/]], ['zh', [/任何命令/, /任何地方的文件/, /网络/, /不再弹卡/, /之后新开/]]]) {
     caseTest('SET-ENGINES-DT-02', 'full access, ' + lang, 'its switch stands only under an agent that is on, or as long as it is on itself; it says what the agent then does; it is off at first and writes that agent\'s setting alone', async (t) => {
       const page = await open(t, { engines: [agent('codex', 'Codex'), agent('claude', 'Claude Code'), agent('antigravity', 'Antigravity')], stored: { codex: { enabled: true }, antigravity: { enabled: false, fullAccess: true } }, lang })
+      const only = await open(t, { engines: [agent('codex', 'Codex', { ready: false, reason: 'newer' }), agent('claude', 'Claude Code', { ready: false, reason: 'untested' })], lang })
+      assert.deepEqual(['codex', 'claude'].map((engine) => accessOf(only, engine) !== undefined), [true, false], 'an agent that only full access lets in has no such switch')
       assert.deepEqual(['codex', 'claude', 'antigravity'].map((engine) => accessOf(page, engine) !== undefined), [true, false, true])
       for (const word of words) assert.match(textOf(accessOf(page, 'codex')), word)
       assert.deepEqual(['codex', 'antigravity'].map((engine) => accessSwitch(page, engine).props.checked), [false, true])
@@ -49,6 +51,7 @@ export function registerEngineCases() {
       const said = new Set()
       for (const [more, on, disabled] of [
         [{}, false, false], [{}, true, false], [{ ready: false, reason: 'not-installed', version: undefined }, false, true], [{ ready: false, reason: 'too-old' }, false, true], [{ ready: false, reason: 'untested' }, true, false],
+        [{ ready: false, reason: 'newer' }, false, true], [{ newer: true }, true, false],
         [{ ready: false, reason: 'not-signed-in' }, false, true], [{ ready: false, reason: 'failed' }, false, true],
       ]) {
         const page = await open(t, { engines: [agent('codex', 'Codex', { ...more, enabled: on })], stored: { codex: { enabled: on } }, lang })
@@ -61,7 +64,7 @@ export function registerEngineCases() {
         assert.deepEqual([checked, Boolean(held)], [on, disabled], JSON.stringify(more))
         assert.deepEqual(page.writes(), [])
       }
-      assert.equal(said.size, 6, 'two states read the same: ' + [...said].join(' | '))
+      assert.equal(said.size, 8, 'two states read the same: ' + [...said].join(' | '))
     })
   }
   caseTest('SET-ENGINES-ST-01', 'on and off', 'a switch writes that agent\'s setting alone, at once; the other stays as it is', async (t) => {

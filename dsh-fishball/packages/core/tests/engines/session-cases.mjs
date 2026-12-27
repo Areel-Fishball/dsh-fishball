@@ -13,6 +13,7 @@ import fs, { copyFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { caseName } from 'fishball-test-helpers/cases'
 import { CANARY, EVENT_TYPE, K1, LISTED, LOCAL, REASON, REFUSAL, STOP_KIND, TIME, TOOL, TURN_FINISHED, TURN_OUTCOME, TURN_PROVENANCE } from './constants.mjs'
 import { A, UNSET, assertNoSecrets, call, engineCase, engineWorld, isAlive, okCall, sleep, until, untilTold } from './steps.mjs'
@@ -686,6 +687,51 @@ function switchCases(engine) {
     assert.deepEqual(got().map((text) => text.match(/fbtest off \w+/)[0]), ['fbtest off meanwhile', 'fbtest off later'])
     x.assertProtocol()
   })
+  if (engine.testedOnly) engineCase(`ENG-${engine.id}-NEWER`, 'ST 1', 'a version newer than the ones tried is used with full access alone: an older one never; switched off, a turn that runs ends, and the next message is refused with what helps; switched on again, the session goes on; a session that asks is refused once the program has updated itself', async (t) => {
+    const x = await engineWorld(t, engine, 'newer')
+    const [major, minor, patch] = engine.minimum
+    const rowIs = (wanted) => until(async () => { const { ready, reason, newer } = (await enginesOf(x)).find(({ engine: id }) => id === engine.id); return isDeepStrictEqual([ready, reason, newer], wanted) }, async () => JSON.stringify(await enginesOf(x)))
+    let files = 0
+    // Another file: core may remember the version of a program that did not change.
+    const become = async (parts) => {
+      x.agent.set({ version: version(parts) })
+      const other = x.agent.program + '-newer-' + files++
+      copyFileSync(x.agent.program, other)
+      await x.setting('program', other)
+    }
+    const asks = await x.idle()
+    await become([major, minor + 1, 0])
+    await rowIs([false, REASON.newer, undefined])
+    // Its open program is still the one that was tried; the next one is not.
+    await x.killProgram()
+    const refused = async (sessionId) => {
+      const answer = await x.send(sessionId, x.agent.does([], 'fbtest newer refused'))
+      assert.deepEqual([answer.ok, answer.code], [false, REFUSAL.featureOff], JSON.stringify(answer))
+      assert.match(answer.message, /tried with Fishball.*Fishball update.*full access/)
+    }
+    await refused(asks)
+
+    await x.setting('fullAccess', true)
+    await rowIs([true, undefined, true])
+    await refused(asks)
+    const free = await x.start({ steps: [{ gate: 'newer' }, { say: 'fbtest: newer ended' }] })
+    await x.atGate('newer')
+    assert.equal(engine.isFree(x.agent), true)
+    const open = x.programs().at(-1)
+    await x.setting('fullAccess', undefined)
+    x.agent.open('newer')
+    completed((await x.reports(free, 1))[0], 'fbtest: newer ended')
+    await refused(free)
+    await x.gone(open)
+    assert.equal(promptsWith(x, 'fbtest newer refused'), 0)
+    await x.setting('fullAccess', true)
+    assert.equal((await x.send(free, x.agent.does([{ say: 'fbtest: newer again' }]))).ok, true)
+    completed((await x.reports(free, 2)).at(-1), 'fbtest: newer again')
+
+    await become(patch > 0 ? [major, minor, patch - 1] : [major, minor - 1, 9])
+    await rowIs([false, REASON.tooOld, undefined])
+    x.assertProtocol()
+  })
   engineCase(`ENG-${engine.id}-OFF`, 'ST 1', 'switched off while its sessions are open: nothing more reaches a program, resting or at work, by message or redirect; a turn that runs may end; on again, the conversation goes on', async (t) => {
     const x = await engineWorld(t, engine, 'off')
     const resting = await x.idle()
@@ -829,8 +875,8 @@ const version = (parts) => parts.join('.')
 function readyCases(engine) {
   const [major, minor, patch] = engine.minimum
   const older = patch > 0 ? [major, minor, patch - 1] : minor > 0 ? [major, minor - 1, 9999] : [major - 1, 9999, 9999]
-  // Codex is let in only in the versions this driver was tried with, on this system.
-  const newer = engine.testedOnly ? REASON.untested : undefined
+  // Without full access Codex and Antigravity are let in only in the versions their drivers were tried with, on this system.
+  const newer = engine.testedOnly ? REASON.newer : undefined
   engineCase(`ENG-${engine.id}-READY`, 'EP 1', 'off by default: with nothing set the engine is refused feature-off, the program is never touched, and no target of theirs is listed; the switch is read live', async (t) => {
     const x = await engineWorld(t, engine, 'default', { enabled: UNSET })
     const listed = async () => (await x.w.call('targets')).targets.some(({ targetId }) => targetId === LOCAL.targetId)
@@ -870,7 +916,7 @@ function readyCases(engine) {
       await x.setting('program', other)
       await until(async () => (await enginesOf(x)).find(({ engine: id }) => id === engine.id)?.reason === reason, async () => JSON.stringify(await enginesOf(x)))
       if (reason === REASON.tooOld) await assertRefused(x, {}, REFUSAL.featureOff, new RegExp(version(engine.minimum).replaceAll('.', '\\.')))
-      if (reason === REASON.untested) await assertRefused(x, {}, REFUSAL.featureOff, /tried/)
+      if (reason === REASON.newer) await assertRefused(x, {}, REFUSAL.featureOff, /tried.*full access/)
       undo()
       await x.setting('program', x.agent.program)
     }]),

@@ -247,13 +247,13 @@ async function open(profile, { programs, program, cwd, nativeId, model, effort, 
 }
 
 /**
- * @param profile - `{id, name, command, minimum, tested, environment, arguments, fullAccess, modes, isSignedIn({programs, program}),
+ * @param profile - `{id, name, command, tested, environment, arguments, fullAccess, modes, isSignedIn({programs, program}),
  *   commandOf(rawInput), plainOf(rawInput), guard({cwd, home, fullAccess})}`: the arguments with which the agent asks nothing; the modes in which it asks
  *   before it runs a command, best first; whether it has a sign-in; its own way to write a command; and a check of its settings, which
  *   refuses when they would let calls run unasked; asked again before each turn, since a turn may have written them
  * @returns an engine for hosted.js. An agent tells its models only inside a conversation, so none are offered before one.
  */
 export const createAcpEngine = (profile) => Object.freeze({
-  id: profile.id, name: profile.name, command: profile.command, minimum: profile.minimum, tested: profile.tested, environment: profile.environment,
+  id: profile.id, name: profile.name, command: profile.command, tested: profile.tested, environment: profile.environment,
   offers: async (found) => ({ ...(await profile.isSignedIn(found) ? {} : { reason: NOT_READY.notSignedIn }), models: [] }), open: (input) => open(profile, input),
 })

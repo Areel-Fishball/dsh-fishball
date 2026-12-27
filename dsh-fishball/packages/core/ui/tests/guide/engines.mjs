@@ -40,7 +40,7 @@ export function registerEngineCases() {
     caseTest('GUIDE-ENGINE-DT-01', lang, 'one row for each agent that is installed, with its version and what holds of it; only one that can be used and is off has a button; one that is not installed is not mentioned', async (t) => {
       const table = [
         [agent('codex', 'Codex', {}), words.found, true], [agent('codex', 'Codex', { enabled: true }), words.on, false], [undefined, undefined, false],
-        ...['too-old', 'untested', 'not-signed-in', 'failed'].map((reason) => [agent('codex', 'Codex', { ready: false, reason }), words.reason[reason], false]),
+        ...['too-old', 'untested', 'newer', 'not-signed-in', 'failed'].map((reason) => [agent('codex', 'Codex', { ready: false, reason }), words.reason[reason], false]),
       ]
       for (const [one, says, button] of table) {
         await t.test(one?.reason ?? String(one?.enabled), async (part) => {

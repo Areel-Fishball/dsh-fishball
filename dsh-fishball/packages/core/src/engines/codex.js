@@ -16,13 +16,14 @@
  * Codex itself runs `git status` in the folder at each turn, outside its sandbox, and git runs what a folder's own configuration
  * names (filters, a submodule's too). So Codex's own git is told of a repository that is none (`GIT_DIR`), and finds nothing to run;
  * the variable is kept from the commands of the session, whose git works as ever inside the sandbox. That Codex hands its environment
- * to its own git, and takes the variable from its commands, was seen on the versions of `tested` alone, so no other is let in.
+ * to its own git, and takes the variable from its commands, was seen on the versions of `tested` alone, so where Codex
+ * is to ask no other is let in.
  * What Codex answers is checked against that. Its command rules (`rules/*.rules`) cannot be switched off for an app-server, and
  * a rule can let a command run outside the sandbox unasked: while one that allows is there, no session starts.
  * On Windows only Codex's sandbox for administrators held all of that (its other one leaves the network of this computer open), and the
  * owner sets it up in Codex: without it no session starts.
  * With the owner's full access there is no sandbox and nothing asks, by Codex's own words for it, so its rules decide nothing; the rest of
- * the owner's and the repository's settings stays unread as before.
+ * the owner's and the repository's settings stays unread as before, as far as a newer version than those tried still takes the same words for it.
  *
  * What Codex asks counts for the conversation and the turn that runs here, and for no other: anything else is cancelled, never shown.
  */
@@ -38,10 +39,10 @@ const { type: TYPE, status: STATUS, tool: KIND } = RECORD
 
 /** Codex's own words (app-server schema of 0.180.0). */
 const CODEX = Object.freeze({
-  name: 'Codex', command: 'codex', minimum: '0.180.0', arguments: Object.freeze(['app-server']),
+  name: 'Codex', command: 'codex', arguments: Object.freeze(['app-server']),
   /** Where Codex keeps its settings and its sign-in, when the owner moved it. */
   environment: Object.freeze(['CODEX_HOME']),
-  /** The versions this driver was run with for real, by system; the reasons are in the module comment. */
+  /** The versions this driver was run with for real, by system: with approvals no other is used, for the reasons in the module comment. */
   tested: Object.freeze({ linux: Object.freeze(['0.180.0']), darwin: Object.freeze(['0.180.0']), win32: Object.freeze(['0.180.0']) }),
   /** For Codex itself and its own git; `shell_environment_policy` keeps it from the commands. */
   fixed: Object.freeze({ GIT_DIR: devNull }),
@@ -442,5 +443,5 @@ async function offers({ programs, program, logger }) {
 }
 
 export const codex = Object.freeze({
-  id: ENGINE.codex, name: CODEX.name, command: CODEX.command, minimum: CODEX.minimum, tested: CODEX.tested, environment: CODEX.environment, offers, open,
+  id: ENGINE.codex, name: CODEX.name, command: CODEX.command, tested: CODEX.tested, environment: CODEX.environment, offers, open,
 })

@@ -19,7 +19,8 @@ export const NOT_READY_TEXT = Object.freeze({
   [NOT_READY.off]: (name) => `${name} is switched off. The owner switches it on in Fishball's settings.`,
   [NOT_READY.notInstalled]: (name) => `${name} was not found on this machine. The owner installs it.`,
   [NOT_READY.tooOld]: (name, minimum) => `${name} is older than ${minimum}. The owner updates it.`,
-  [NOT_READY.untested]: (name, minimum, tested = []) => `This version of ${name} has not been tried with Fishball on this system, so it is not used. ${tested.length === 0 ? 'No version has been tried here yet.' : `Tried here: ${tested.join(', ')}.`}`,
+  [NOT_READY.untested]: (name) => `No version of ${name} has been tried with Fishball on this system yet, so it is not used here.`,
+  [NOT_READY.newer]: (name, _minimum, tested) => `This version of ${name} is not among those tried with Fishball on this system (${tested.join(', ')}), so it is used only for sessions with full access, which this is not. It goes on after a Fishball update that has tried it; or the owner switches full access for ${name} on in Fishball's settings, which counts for sessions started from then on.`,
   [NOT_READY.notSignedIn]: (name) => `${name} is not signed in on this machine. The owner signs in in ${name} itself; nothing here reads, stores or passes on a sign-in or an API key.`,
   [NOT_READY.failed]: (name) => `${name} did not answer.`,
 })

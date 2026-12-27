@@ -31,13 +31,14 @@ import { MCP } from '../../contracts/constants.js'
 import { LOG, NOT_READY, NOT_READY_TEXT, RECORD, REFUSED_TEXT, SESSION, STORE } from './constants.js'
 import { openRecord } from './record.js'
 import { maskSecrets } from './mask.js'
+import { minimumOf } from './program.js'
 import { eventOf } from './store.js'
 import { ArgumentRefusal, boundedFinalMessage, byteLength, cutToBytes, DELIVERY, diagnosticOf, REFUSAL, RefusalError, serialChain, SESSION_INFO, TURN_OUTCOME, TURN_PROVENANCE } from './support.js'
 
 const { type: TYPE, status: STATUS } = RECORD
 
 /** A session cannot start or go on now, for a reason the owner or the caller can act on. */
-const notReady = (engine, reason) => new ArgumentRefusal(REFUSAL.featureOff, NOT_READY_TEXT[reason](engine.name, engine.minimum, engine.tested?.[process.platform]))
+const notReady = (engine, reason) => new ArgumentRefusal(REFUSAL.featureOff, NOT_READY_TEXT[reason](engine.name, minimumOf(engine), engine.tested?.[process.platform]))
 
 /** Settles as `promise`, or with undefined after `ms`. */
 async function within(promise, ms) {
@@ -48,7 +49,7 @@ async function within(promise, ms) {
 }
 
 /**
- * @param deps.engines - `[{id, name, command, minimum, environment, offers(...), open(...), leftoverMarks?(nativeId)}]` (codex.js, …): the
+ * @param deps.engines - `[{id, name, command, minimum | tested, environment, offers(...), open(...), leftoverMarks?(nativeId)}]` (codex.js, …): the
  *   program program.js finds, what it offers now (`{reason?, models}`), its driver, and, for a program that does not end with
  *   this DSH, the words of its command line that name this conversation alone
  * @param deps.store - the sessions' records and what waits for core in them (store.js)
@@ -99,11 +100,11 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
   /** Whether its open program runs without asking though the owner no longer wants it. */
   const lostFullAccess = (state) => state.fullAccess && !hasFullAccess(state)
 
-  /** The engine's program ready to start a session, or the refusal that says why not. */
-  async function readyProgram(engine) {
+  /** The engine's program ready to start a session, with or without the owner's full access, or the refusal that says why not. */
+  async function readyProgram(engine, fullAccess) {
     const setting = settingsOf(engine.id)
     if (!isOn(engine.id)) throw notReady(engine, NOT_READY.off)
-    const { reason, program } = await programs.find(engine, setting.program)
+    const { reason, program } = await programs.find(engine, setting.program, fullAccess)
     if (reason !== undefined) throw notReady(engine, reason)
     return program
   }
@@ -205,10 +206,10 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
     await gone(state)
   }
 
-  async function openProgram(state, engine, program) {
+  /** `fullAccess`: as `program` was found for it. */
+  async function openProgram(state, engine, program, fullAccess) {
     const { cwd, nativeId, model, effort } = metaOf(state)
     const hasWorked = state.record.all().some(({ type, role }) => type === TYPE.tool || type === TYPE.reasoning || role === RECORD.role.assistant)
-    const fullAccess = hasFullAccess(state)
     const opened = await engine.open({ programs, program, cwd, nativeId, hasWorked, model, effort, fullAccess, instructions: SESSION.instructions, host: hostOf(state), logger })
     state.program = opened
     state.fullAccess = fullAccess
@@ -231,9 +232,12 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
     }
     if (state.turn === undefined && state.program !== undefined && lostFullAccess(state)) await closeProgram(state)
     if (state.program !== undefined) return state.program
-    const program = await readyProgram(engine)
+    const fullAccess = hasFullAccess(state)
+    const program = await readyProgram(engine, fullAccess)
     await endLeftover(state)
-    return openProgram(state, engine, program)
+    const opened = await openProgram(state, engine, program, fullAccess)
+    // Full access may have been switched off meanwhile.
+    return state.program !== undefined && lostFullAccess(state) ? programOf(state) : opened
   }
 
   /** Ends the session's program, after `first(program)` if given. It is no longer the session's from the moment this is called. */
@@ -482,15 +486,16 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       if (closed) throw new RefusalError(REFUSAL.operationFailed)
       const engine = engineOf.get(engineId)
       checkDelivery(text, attachments)
-      const program = await readyProgram(engine)
+      const fullAccess = settingsOf(engine.id).fullAccess === true
+      const program = await readyProgram(engine, fullAccess)
       const sessionId = SESSION.idPrefix + randomUUID()
       const record = await openRecord(folder, sessionId, { now, onFailed: warn(LOG.recordFailed) })
       const state = newState(sessionId, record, {
         sessionId, engine: engine.id, title, cwd, ...(model === undefined ? {} : { model }), ...(reasoningEffort === undefined ? {} : { effort: reasoningEffort }),
-        fullAccess: settingsOf(engine.id).fullAccess === true, turn: 0, running: false, leftover: false, managed: true, assignment: { id: randomUUID(), purpose: TURN_PROVENANCE.workPurpose }, startedAt: now(),
+        fullAccess, turn: 0, running: false, leftover: false, managed: true, assignment: { id: randomUUID(), purpose: TURN_PROVENANCE.workPurpose }, startedAt: now(),
       })
       try {
-        const { nativeId } = await openProgram(state, engine, program)
+        const { nativeId } = await openProgram(state, engine, program, fullAccess)
         await store.create({ ...state.starting, nativeId })
         live.set(sessionId, state)
         // The program may have ended by itself meanwhile: `programOf` then opens it again.
@@ -575,10 +580,11 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
 
   /** What an engine can do now: `{engine, name, ready, version?, reason?, models}`. */
   async function statusOf(engine) {
-    const told = ({ reason, version, models = [] }) => ({ engine: engine.id, name: engine.name, ready: reason === undefined, ...(version === undefined ? {} : { version }), ...(reason === undefined ? {} : { reason }), models })
-    const { reason, program, version } = await programs.find(engine, settingsOf(engine.id).program)
+    const told = ({ reason, version, newer, models = [] }) => ({ engine: engine.id, name: engine.name, ready: reason === undefined, ...(version === undefined ? {} : { version }), ...(newer ? { newer } : {}), ...(reason === undefined ? {} : { reason }), models })
+    const setting = settingsOf(engine.id)
+    const { reason, program, version, newer } = await programs.find(engine, setting.program, setting.fullAccess === true)
     if (reason !== undefined) return told({ reason, version })
-    try { return told({ version, ...await engine.offers({ programs, program, logger }) }) } catch { return told({ version, reason: NOT_READY.failed }) }
+    try { return told({ version, newer, ...await engine.offers({ programs, program, logger }) }) } catch { return told({ version, reason: NOT_READY.failed }) }
   }
 
   /** This DSH stops: what runs is left with its mark, so the next start reports it interrupted; its program ends. */
