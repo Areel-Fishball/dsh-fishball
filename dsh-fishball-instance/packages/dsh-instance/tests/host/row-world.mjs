@@ -17,12 +17,14 @@ import { ROUTE_ORIGIN, scopeOf } from './worlds.mjs'
 /**
  * One host-row world on `sdk`. Options: `home` (the main home), `enabled`, `extraTarget` (a leftover
  * targetUrl field), `holdStarts` (how many starts wait on `startGate`), `credentials`
- * (fakeChildCredentials options; one store shared by every child start).
+ * (fakeChildCredentials options; one store shared by every child start), `workspaceRegistry` (the
+ * main DSH's workspaces; default none).
  */
-export async function rowWorld(t, sdk, { home, enabled = true, extraTarget = FIXTURE.blank, holdStarts = 0, credentials } = {}) {
+export async function rowWorld(t, sdk, { home, enabled = true, extraTarget = FIXTURE.blank, holdStarts = 0, credentials, workspaceRegistry } = {}) {
   const tokens = fakeTokens({ fixture: FIXTURE, apiVersion: K3.tokensApiVersion, onChange: false })
   const row = await hostRowWorld(scopeOf(t), sdk, {
     home, holdStarts, tokens,
+    ...(workspaceRegistry && { members: () => ({ workspaceRegistry }) }),
     fields: { [ROW.enabled]: enabled, [ROW.extraTarget]: extraTarget },
     volatileUpdate: ROW.volatileUpdate,
     credentials: fakeChildCredentials(credentials),
