@@ -29,7 +29,7 @@ Fishball-to-connector boundary on public MCP.
 added tools to the connector are withdrawn. dsh-instance draws Fishball's sidebar entry and window. Sections below that
 say otherwise are history.
 
-**Current release.** 1.4.0. fishball-heartbeat and fishball-taskboard (§33) ship
+**Current release.** 1.5.0. fishball-heartbeat and fishball-taskboard (§33) ship
 inside fishball-core, which depends on and bundles them (§36); core's code and fishball-ui name none of them, and the
 hosted child places only fishball-core.
 

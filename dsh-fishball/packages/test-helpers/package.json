@@ -1,6 +1,6 @@
 {
   "name": "fishball-test-helpers",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "Shared test tools for the Fishball packages: the current DSH and the release matrix, the SDK-bound importer, case names, waits, the package catalogue, DSH worlds, fake peers, scripted pages and a headless browser. Never shipped; no package under test imports it.",
@@ -45,7 +45,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/schemastery": "*",
-    "dsh-test-support": "1.4.0"
+    "dsh-test-support": "1.5.0"
   },
   "engines": {
     "node": ">=22.14"

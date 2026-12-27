@@ -7,18 +7,18 @@ start, and has one settings card. The one Fishball module it imports is the link
 `fishball-core/host/profile`. It has no connector peer: it looks the connector's services up at
 runtime (`dshConnectorTokens`).
 
-Version `1.4.0`. Uninstall instructions and the instance index are in the
+Version `1.5.0`. Uninstall instructions and the instance index are in the
 [instance README](<../../README.md>).
 
 ## Installation options
 
 Use [`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main) for an all-in-one
 install; do not install it alongside `dsh-instance`. To install the components manually, quit DSH,
-then install the published `dsh-agent-connector@1.5.0` and `dsh-instance@1.4.0` in
+then install the published `dsh-agent-connector@1.5.0` and `dsh-instance@1.5.0` in
 the same profile through the Plugins page, or run (replace `web` with your profile name):
 
 ```bash
-dsh plugin --profile web add dsh-agent-connector@1.5.0 dsh-instance@1.4.0
+dsh plugin --profile web add dsh-agent-connector@1.5.0 dsh-instance@1.5.0
 ```
 
 The published `dsh-instance` contains the Fishball of the same version, including the Fishball-only

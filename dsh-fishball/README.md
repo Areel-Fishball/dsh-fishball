@@ -22,13 +22,13 @@ force ([DESIGN.md](DESIGN.md)) and [testing](<docs/testing/README.md>). The orig
 
 ## Status
 
-Release **1.4.0** (V3). The Fishball tarballs carry this version. This is a fresh install: it
+Release **1.5.0** (V3). The Fishball tarballs carry this version. This is a fresh install: it
 reads, migrates and accepts nothing from an earlier Fishball release. The older "dsh-fishball (df)"
 preview is archived at tag `archive/df-preview-2026-10-23`.
 
 `npm run pack:v3` from the monorepo root builds the four release tarballs (`fishball-shared`,
 `fishball-heartbeat`, `fishball-taskboard`, `fishball-core`)
-into `dsh-fishball/.runtime/release/1.4.0/`, with `SHA256SUMS`, an offline pnpm store, `INSTALL.md`
+into `dsh-fishball/.runtime/release/1.5.0/`, with `SHA256SUMS`, an offline pnpm store, `INSTALL.md`
 (install and uninstall, from npm or offline) and `PUBLISH.md` (the publish commands). When published,
 packages go to npm under the `latest` tag by the maintainer only. The connector,
 **`dsh-agent-connector`**, is released from [its own repository](https://github.com/Arrosam/dsh-agent-connector); its plugin row id
@@ -96,7 +96,7 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
    - **Option B — From GitHub source (pack & install offline when needed):**
 
      Use a checkout of this monorepo and run the following from its root (pack Fishball before
-     `dsh-fishball-instance` so `dsh-instance` automatically embeds `fishball-core-1.4.0.tgz`
+     `dsh-fishball-instance` so `dsh-instance` automatically embeds `fishball-core-1.5.0.tgz`
      into `bundled/`):
 
      ```bash
@@ -110,9 +110,9 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
      offline store helper. Use these installs instead of the bundle, never beside it:
 
      ```bash
-     (cd dsh-fishball-instance/.runtime/release/1.4.0 &&
+     (cd dsh-fishball-instance/.runtime/release/1.5.0 &&
        FISHBALL_INSTANCE_STORE="$(node "$PWD/offline-store.mjs" "$PWD/pnpm-store" "$(dsh plugin --profile web root --silent)" "$(dsh plugin --profile web store path --silent)")" &&
-       dsh plugin --profile web add "$PWD/dsh-instance-1.4.0.tgz" --offline --store-dir="$FISHBALL_INSTANCE_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
+       dsh plugin --profile web add "$PWD/dsh-instance-1.5.0.tgz" --offline --store-dir="$FISHBALL_INSTANCE_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
      ```
 
 3. **Start DSH.** The instance starts Fishball once DSH is ready. On its first start it creates the
@@ -139,15 +139,15 @@ to manage:
    - **From source release folder** (`npm run pack:v3` at the monorepo root):
 
      ```bash
-     (cd dsh-fishball/.runtime/release/1.4.0 &&
+     (cd dsh-fishball/.runtime/release/1.5.0 &&
        FISHBALL_STORE="$(node "$PWD/offline-store.mjs" "$PWD/pnpm-store" "$(dsh plugin --profile web root --silent)" "$(dsh plugin --profile web store path --silent)")" &&
-       dsh plugin --profile web add "$PWD/fishball-core-1.4.0.tgz" --offline --store-dir="$FISHBALL_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
+       dsh plugin --profile web add "$PWD/fishball-core-1.5.0.tgz" --offline --store-dir="$FISHBALL_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
      ```
 
    - **From npm (published under `alpha`):**
 
      ```bash
-     dsh plugin --profile web add fishball-core@1.4.0
+     dsh plugin --profile web add fishball-core@1.5.0
      ```
 
    As in the hosted install, remove any earlier Fishball packages first, and expect pnpm's missing-peer warning.
@@ -176,7 +176,7 @@ inserts their rows. The connector has no amenities.
 - **Standalone Fishball DSH (`fishball-core`):** core
   brings its amenities. Do not also install a member directly beside core: both would insert the
   same rows. A member can still be installed alone, without core. See
-  `dsh-fishball/.runtime/release/1.4.0/INSTALL.md` after packing for exact offline/online commands.
+  `dsh-fishball/.runtime/release/1.5.0/INSTALL.md` after packing for exact offline/online commands.
 - **Upgrading a standalone install:** remove an older `fishball-amenities`
   **before** upgrading (`dsh plugin --profile <profile> remove fishball-amenities`);
   otherwise both patches insert the same rows and DSH does not start. The row
