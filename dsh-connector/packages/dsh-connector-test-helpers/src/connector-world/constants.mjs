@@ -53,7 +53,7 @@ export const FILES = Object.freeze({
  */
 export const SURFACE = Object.freeze({
   rowId: 'dsh-connector',
-  engines: '>=0.3.0-rc.2 <0.3.1-0',
+  engines: '>=0.3.0-rc.2 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0',
   clientPlatform: 'web',
   clientEntry: 'client.js',
   /** design §5.9 + df9d83d: the settings page's only slot, keyed by its bundle's package name. */
