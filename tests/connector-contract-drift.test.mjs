@@ -7,9 +7,13 @@
  * (removed, changed, same).
  */
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import test from 'node:test'
+import { pathToFileURL } from 'node:url'
 import * as installed from 'dsh-agent-connector/mcp-schema'
-import * as fixture from '../dsh-fishball/packages/test-helpers/connector-contract/mcp-schema/index.js'
+
+/** Read by its path: the bundle does not depend on the test helpers. */
+const fixture = await import(pathToFileURL(path.join(import.meta.dirname, '..', 'dsh-fishball', 'packages', 'test-helpers', 'connector-contract', 'mcp-schema', 'index.js')))
 
 /** What 1.5.0 withdrew: the tools and events other plugins could add, and the names only the DSH side's own client used. */
 const REMOVED = Object.freeze(['CONTRIBUTED_PAYLOAD_SCHEMA', 'CONTRIBUTED_TYPE_PREFIX', 'LINK_REFUSAL', 'TARGET_CODE', 'TARGET_STATE'])
