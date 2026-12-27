@@ -4,6 +4,7 @@
  * source of the DSH workspace folder) and reads DSH's workspace registry as the oracle. No product
  * module is imported; nothing of the connector is touched.
  */
+import { workspaceRow } from 'dsh-connector-test-helpers/connector-world/workspace-row'
 import { WSCREATE } from './workspace-create-constants.mjs'
 
 export function ops({ ctx }) {
@@ -16,6 +17,6 @@ export function ops({ ctx }) {
       return { present: true, documentsDirectory: controller.config.documentsDirectory ?? null }
     },
     /** DSH's workspace registry rows, in registry order. */
-    async wsCreateRegistry() { return (await ctx.workspaceRegistry.list()).map(({ id, title, path }) => ({ id, title, path })) },
+    async wsCreateRegistry() { return ctx.workspaceRegistry.list().map((workspace) => workspaceRow(ctx.workspaceRegistry, workspace)) },
   }
 }
