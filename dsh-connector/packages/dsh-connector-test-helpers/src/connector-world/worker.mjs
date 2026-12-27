@@ -18,6 +18,7 @@ import { pathToFileURL } from 'node:url'
 import { errorInfo, plain, serveWorker } from '../worker-ipc.mjs'
 import { FAKE, RUNTIME_ENV } from '../dsh/fake-llm-constants.mjs'
 import { until } from '../wait.mjs'
+import { workspaceRow } from './workspace-row.mjs'
 import { BUDGET, DSH, ENV, FIXTURE, PACKAGES, SURFACE } from './constants.mjs'
 
 const RUNTIME = process.env[RUNTIME_ENV]
@@ -268,8 +269,7 @@ const ops = {
   folder: ({ name = FIXTURE.folder }) => { const dir = path.join(home, 'work', name); fs.mkdirSync(dir, { recursive: true }); return fs.realpathSync(dir) },
   /** Owner setup and observations through the same public DSH registry used by the workspace UI. */
   async registerWorkspace({ name, title }) {
-    const { id, path, title: actualTitle } = await ctx.workspaceRegistry.create(ops.folder({ name }), title)
-    return { id, path, title: actualTitle }
+    return workspaceRow(ctx.workspaceRegistry, await ctx.workspaceRegistry.create(ops.folder({ name }), title))
   },
   async placementState() {
     const sessions = await ctx.sessionPersistence.list()

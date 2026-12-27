@@ -82,6 +82,8 @@ export const SETTINGS = Object.freeze({
   longLabel: 'Claude Code (MacBook Pro)',
   // The theme does not select a layout mode. Cover every specified width in light,
   // and both named layout modes in dark without repeating the intermediate widths.
+  /** The settings page, and the width up to which its rows stack (docs/design/settings-redesign README §2). */
+  page: '.fbk-page', stackBelowPx: 560,
   widthsByTheme: Object.freeze({ light: WIDTH.all, dark: Object.freeze([WIDTH.narrow, WIDTH.wide]) }),
   themes: Object.freeze(['light', 'dark']),
 })

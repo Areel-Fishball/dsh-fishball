@@ -162,7 +162,7 @@ function registerF18() {
     // Harness: the same global entries reach a plain agent of the same DSH, so their absence above is the shadow.
     const cwd = path.join(w.root, 'plain')
     fs.mkdirSync(cwd, { recursive: true })
-    const plain = await w.ctx.agentLoop.createAgent(w.ctx, { sessionId: 'fbtest-rfix-plain', agentOptions: { provider: INPROC.provider, model: M.dshDefault }, meta: { cwd } })
+    const plain = await w.ctx.agents.create({ sessionId: 'fbtest-rfix-plain', agentOptions: { provider: INPROC.provider, model: M.dshDefault }, meta: { cwd } })
     w.defer(() => plain.dispose())
     const plainFrom = w.state.requests.length
     plain.agent.followup(w.p[INPROC.llm].freezeMessage({ id: 'fbtest-rfix-plain-u', role: 'user', content: [{ type: 'text', text: INPROC.userText }], source: { kind: 'user' } }))

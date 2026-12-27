@@ -56,8 +56,8 @@ const RUNNER = Object.freeze({
   marker: 'ran.txt',
 });
 const DSH = Object.freeze({
-  // Supported DSH (>=0.3.0-rc.2 <0.3.1-0, the bundle's engines.dsh).
-  versions: Object.freeze(['0.3.0-rc.2']),
+  // Supported DSH (>=0.4.0-rc.1 <0.4.1-0, the bundle's engines.dsh).
+  versions: Object.freeze(['0.4.0-rc.1']),
   // Prefer the runner's SDK selection; use the installed compatibility matrix for ordinary runs.
   versionEnv: 'FBTEST_DSH_VERSION',
   versionsEnv: 'FBTEST_DSH_VERSIONS',

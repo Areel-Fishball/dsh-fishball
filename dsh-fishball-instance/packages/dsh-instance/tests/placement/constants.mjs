@@ -38,7 +38,7 @@ export const FAKE_REPO = Object.freeze({
   modules: 'node_modules',
   patch: 'cordis.patch.yml',
   source: 'src/index.js',
-  engines: Object.freeze({ dsh: '>=0.3.0-rc.2 <0.3.1-0' }),
+  engines: Object.freeze({ dsh: '>=0.4.0-rc.1 <0.4.1-0' }),
   /** An engines.dsh range no SDK of the matrix meets (makes core incompatible). */
   impossibleEngine: '>=99.0.0',
 })

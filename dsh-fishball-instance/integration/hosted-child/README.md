@@ -23,7 +23,7 @@ of a file run in order and later ones build on the earlier ones' state (restarts
 
 ## What it needs
 
-- The installed DSH SDK (0.3.0-rc.2; `FBTEST_DSH_VERSIONS` moves their folder).
+- The installed DSH SDK (0.4.0-rc.1; `FBTEST_DSH_VERSIONS` moves their folder).
 - In-tree sources, **read only**: the connector and its shared library are linked into the host
   profile; Fishball core and its own packages (the amenities among them) are linked into the child's profile
   under the throwaway home. `DSH_CONNECTOR_REPO` and `FISHBALL_REPO` can override these sources. If either

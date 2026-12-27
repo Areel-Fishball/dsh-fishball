@@ -282,7 +282,11 @@ export async function apply(ctx, config) {
       mainHome: key, installAnchor: ctx.profileContext.installAnchor, fishballLiveRepo: config.fishballLiveRepo,
       // A packaged DSH supplies its own pnpm; the child's plugin installs run it (mainPackageManager).
       packageManager: ctx.profileContext.packageManager,
-      get mainWorkspaces() { return ctx.workspaceRegistry.list().map(workspace => workspace.path) },
+      // Every folder of the main DSH's workspaces: a workspace owns an environment that lists them.
+      get mainWorkspaces() {
+        const { environments } = ctx.workspaceRegistry
+        return ctx.workspaceRegistry.list().flatMap(({ defaultEnvironmentId }) => environments.require(defaultEnvironmentId).resources.map(({ path }) => path))
+      },
       limits: LIFECYCLE_LIMITS,
       // MULTI-2: only the actual parent is handed off here. Core reserves it first/read-only;
       // additional targets are configured inside Fishball and never affect parent credentials.

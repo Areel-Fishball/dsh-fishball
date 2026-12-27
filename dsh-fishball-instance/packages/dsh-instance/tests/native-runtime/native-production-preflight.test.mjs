@@ -105,6 +105,11 @@ describe('native preflight paths and ancestry', () => {
     })
   }
 
+  it('passes over a main workspace whose folder is gone, which DSH keeps in its list', async t => {
+    const layout = await layoutFor(t)
+    await assertVisibility(layout, [join(layout.scratch, FIXTURE.missing), layout.mainHome], [layout.mainHome])
+  })
+
   it('warns for ancestors, the runtime itself, private descendants and their canonical aliases', async t => {
     const layout = await layoutFor(t)
     const alias = join(layout.scratch, FIXTURE.alias)

@@ -99,7 +99,7 @@ export class AgentFacadeWorld extends FacadeWorld {
     await ctx.plugin(p[DSH.agentLoop].default, { agents: [], maxParallelToolCalls: 1 }).await()
     const cwd = path.join(this.root, FIXTURE.cwdName)
     fs.mkdirSync(cwd)
-    const handle = await ctx.agentLoop.createAgent(ctx, { sessionId: FIXTURE.session, agentOptions: { provider: FIXTURE.provider, model: FIXTURE.model }, meta: { cwd } })
+    const handle = await ctx.agents.create({ sessionId: FIXTURE.session, agentOptions: { provider: FIXTURE.provider, model: FIXTURE.model }, meta: { cwd } })
     this.onClose(() => handle.dispose())
     this.agent = handle.agent
   }

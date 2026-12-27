@@ -45,6 +45,14 @@ eachSdk((sdk) => {
     await w.until(() => w.status().state === K3.state.failed)
     assert.deepEqual(w.status(), { state: K3.state.failed, code: K3.code.incompatible, plugin: FIXTURE.bundle })
   })
+  caseTest(sdk, 'HOST-DSH4-01', 'folders', "the start checks every folder of the main DSH's workspaces, which a workspace names through its environment (DSH 0.4)", async (t) => {
+    const environments = { e1: { resources: [{ path: '/w/a' }, { path: '/w/b' }] }, e2: { resources: [{ path: '/w/c' }] } }
+    const { w } = await readyRow(t, { workspaceRegistry: {
+      list: () => [{ id: 'one', defaultEnvironmentId: 'e1' }, { id: 'two', defaultEnvironmentId: 'e2' }],
+      environments: { require: (id) => environments[id] },
+    } })
+    assert.deepEqual(w.ctl.instances[0].options.mainWorkspaces, ['/w/a', '/w/b', '/w/c'])
+  })
   caseTest(sdk, 'HOST-ST-01', 8, 'the instance never reports fishball-off (Q4): not in its code vocabulary, not through the locator', async (t) => {
     const { INSTANCE_CODES } = await load(sdk, 'constants')
     assert.equal(INSTANCE_CODES.includes(K3.withdrawnCode), false)

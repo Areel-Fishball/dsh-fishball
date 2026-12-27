@@ -219,7 +219,7 @@ function registerSession() {
     const held = track(w.activate())
     const cwd = path.join(w.root, MCP.plainDir)
     fs.mkdirSync(cwd, { recursive: true })
-    const creation = w.ctx.agentLoop.createAgent(w.ctx, { sessionId: MCP.plainSession, agentOptions: { provider: INPROC.provider, model: INPROC.models.dshDefault }, meta: { cwd } })
+    const creation = w.ctx.agents.create({ sessionId: MCP.plainSession, agentOptions: { provider: INPROC.provider, model: INPROC.models.dshDefault }, meta: { cwd } })
     const created = track(creation)
     assert.ok(await eventually(() => created.state() !== PENDING), 'a plain agent\'s creation was held by the MCP gate')
     assert.equal(created.state(), RESOLVED)
