@@ -1,6 +1,6 @@
 /**
  * Vocabulary of the pages area. Product values come from the requirements: the instance README
- * ("Settings card", "Without my plugins", the states under "Ready") and DSH's plugin-manager README
+ * ("Settings card", "Disable third-party plugins", the states under "Ready") and DSH's plugin-manager README
  * (slot names and keys). Data hooks (`data-fishball-*`, `data-dsh-instance-*`) are the card's own
  * published handles; `data-fbtest-*` / `data-primitive` are the helpers' stand-in handles.
  */
@@ -45,15 +45,15 @@ export const ACTIONS = Object.freeze(['open', 'plugins', 'restart', 'retry', 'sa
 
 /** The English labels as the README names them; `cancel` and `restarting` are the dialog's and the pending button's. */
 export const LABEL = Object.freeze({
-  open: 'Open Fishball', plugins: 'Manage plugins', restart: 'Restart', retry: 'Retry', safeStart: 'Start without my plugins',
-  reconnect: 'Reconnect', restartSafe: 'Restart without my plugins', enabled: 'Enabled', port: 'Fishball port', save: 'Save',
+  open: 'Open Fishball', plugins: 'Open Plugins page', restart: 'Restart', retry: 'Start again', safeStart: 'Disable third-party plugins',
+  reconnect: 'Reconnect', restartSafe: 'Disable third-party plugins', enabled: 'Enabled', port: 'Fishball port', save: 'Save',
   cancel: 'Cancel', restarting: 'Restarting…', restartNeeded: 'Restart needed',
 })
 
 /** The restart route's bodies and refusals (routes.js JSDoc). */
 export const RESTART = Object.freeze({ plain: Object.freeze({}), safe: Object.freeze({ withoutPlugins: true }), refusal: 'instance-disabled', otherRefusal: 'fbtest-other-refusal' })
 
-/** Open: the connector UI's trusted panel, the views and the new tab (README "Open Fishball", "Manage plugins"). */
+/** Open: the connector UI's trusted panel, the views and the new tab (README "Open Fishball", "Open Plugins page"). */
 export const OPEN = Object.freeze({
   portal: 'dshConnectorUiPortal', chat: 'chat', plugins: 'plugins',
   url: 'http://127.0.0.1:47001/fbtest-admission', target: '_blank', features: Object.freeze(['noopener', 'noreferrer']), refusal: 'hostname-refused',

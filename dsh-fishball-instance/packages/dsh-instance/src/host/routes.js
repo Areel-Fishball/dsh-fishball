@@ -12,7 +12,7 @@
  *   instance's configured `childPort` the next start uses;
  * - POST restart `{withoutPlugins?: true}` → the status after the restart, with `refused: <code>` beside it when
  *   the restart was refused (`instance-disabled` while the instance is off) — the settings card's
- *   Restart, Retry and Start without my plugins;
+ *   Restart, Start again and Disable third-party plugins;
  * - POST reconnect → `{ok: true, outcome, code?}` or `{ok: false, code}` (K3 `reconnect`);
  * - POST open `{lang, view}` → `{ok: true, url}`: one admission into the child's Fishball page or
  *   its Plugins page (LOOPBACK.openViews), under the page's own loopback hostname (Q-G3; the user's answer Q7 = A: a new tab).

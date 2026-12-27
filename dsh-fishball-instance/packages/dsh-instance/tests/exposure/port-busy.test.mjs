@@ -44,7 +44,7 @@ const CODE = 'CHILD_PORT_BUSY'
 const flagValue = (args, flag) => { const at = args.indexOf(flag); return at < 0 ? undefined : args[at + 1] }
 /** Words the reason must carry per language (the detail's own text excluded): a port, and what to do. */
 const REASON = Object.freeze({ en: /port/i, zh: /端口/ })
-const RETRY = Object.freeze({ en: 'Retry', zh: '重试' })
+const RETRY = Object.freeze({ en: 'Start again', zh: '重新启动' })
 
 /** The launch world on a canonical home, with `childPort` the row's live config field (a later set changes the next launch). */
 async function busyWorld(t, sdk, childPort) {

@@ -1,10 +1,10 @@
 /**
- * Restart without my plugins (README "Without my plugins") in a real hosted child: a good and a bad plugin
+ * Disable third-party plugins (README "Disable third-party plugins") in a real hosted child: a good and a bad plugin
  * installed from folders on Fishball's own Plugins page. The bad one ends the process when it is applied and
  * switches off the child's web server, one of Fishball's own rows, so a start is ready only when both its row
  * is off and that change is put back.
  *
- * A second bad one has a row without an id, which no launch overlay can leave out: the start without my
+ * A second bad one has a row without an id, which no launch overlay can leave out: the start without third-party
  * plugins switches it off in the profile instead, so ordinary restarts then work (WP-ST-07).
  *
  * One host; the rows run in order, one walk through the states (WP-ST-01, then WP-ST-07 on what it leaves).
@@ -39,7 +39,7 @@ eachSdk((sdk) => {
     evidence: w.evidence,
     async close() { try { await w.close() } finally { for (const remove of cleanup.splice(0)) await remove() } },
   }
-  perSdk(sdk, 'without my plugins', world, (row) => {
+  perSdk(sdk, 'third-party plugins disabled', world, (row) => {
     const step = (part, title, fn, id = 'WP-ST-01') => row(id, part, title, async () => {
       if (!folders) {
         const root = tempRoot({ defer: (remove) => cleanup.push(remove) })
@@ -71,7 +71,7 @@ eachSdk((sdk) => {
       assert.deepEqual([status.state, status.withoutPlugins], [STATE.failed, false], show(status))
       assert.deepEqual(selected(), [GOOD, BAD])
     })
-    step('without', 'restart without my plugins → ready, neither runs; the profile\'s package.json is unchanged and its page lists both as on', async () => {
+    step('without', 'restart with third-party plugins disabled → ready, neither runs; the profile\'s package.json is unchanged and its page lists both as on', async () => {
       const before = readText(w.child.manifestFile)
       const status = await restart({ withoutPlugins: true })
       assert.deepEqual([status.state, status.withoutPlugins], [STATE.ready, true], show(status))
@@ -90,7 +90,7 @@ eachSdk((sdk) => {
       assert.deepEqual(selected(), [GOOD])
       assert.deepEqual(await listed(page), [{ name: GOOD, enabled: true, installed: true }])
     })
-    step('row without an id', 'a bad one no overlay can leave out ends Fishball; restart without my plugins → ready, it is installed and off, the good one on; an ordinary restart → ready', async () => {
+    step('row without an id', 'a bad one no overlay can leave out ends Fishball; restart with third-party plugins disabled → ready, it is installed and off, the good one on; an ordinary restart → ready', async () => {
       await assert.rejects((await childPage(w.host)).call('installBundle', { spec: folders[NAMELESS] }))
       await w.settle([STATE.failed])
       const failed = await restart({})

@@ -131,10 +131,10 @@ Settings:
   hosted token's notice.
 - **Open Fishball:** the connector UI's trusted panel when it provides one; otherwise the child's
   Fishball page in a new tab. Use `127.0.0.1` or `localhost`; another hostname answers `hostname-refused`.
-- **Manage plugins:** Fishball's own Plugins page, always in a new tab.
-- **Restart:** after a confirmation, which also offers **Restart without my plugins**. Shown while the
+- **Open Plugins page:** Fishball's own Plugins page, always in a new tab.
+- **Restart:** after a confirmation, which also offers **Disable third-party plugins**. Shown while the
   child is ready or stopped; disabled while it starts or stops.
-- After a failed start, **Retry** and **Start without my plugins** take the place of the other buttons.
+- After a failed start, **Start again** and **Disable third-party plugins** take the place of the other buttons.
 - **Reconnect:** only while Fishball has run for 5 seconds without a confirmed connection to this DSH
   (`linked` in the status is not `true`).
 - **Enabled** and **Fishball port** (`childPort`, 1–65535, empty = automatic), with one Save. Saving
@@ -146,16 +146,16 @@ withoutPlugins, linked, launch: {requestedPort, port, busy, configuredPort}}` (`
 below); `POST restart` `{withoutPlugins?: true}` → the status after it, with `refused: 'instance-disabled'`
 while the instance is off; `POST reconnect`; `POST open` `{lang, view: 'chat' | 'plugins'}` → `{ok, url}`.
 
-### Without my plugins
+### Disable third-party plugins
 
-`withoutPlugins` leaves every plugin the user installed out of that one start, for when one keeps
-Fishball from starting or breaks its page. Their rows are switched off, and what they changed in
-Fishball's own rows is put back, in the launch overlay alone (`src/native-runtime/overlay.js` `rowsOff`).
-The plugins stay installed and selected, Fishball's Plugins page can
-switch off or uninstall the bad one, and the next ordinary restart loads the rest. Changes made in the
-profile's or home's own `cordis.patch.yml` still apply. A plugin that inserts a
-row without an `id` cannot be left out this way, since no patch can name the row: it is switched off in the
-profile instead. It stays installed; switch it on again on the Plugins page.
+`withoutPlugins` leaves every plugin the user installed or turned on, DSH's own optional ones included, out
+of that one start, for when one keeps Fishball from starting or breaks its page. Their rows are switched
+off, and what they changed in Fishball's own rows is put back, in the launch overlay alone
+(`src/native-runtime/overlay.js` `rowsOff`). The plugins stay installed and selected, Fishball's Plugins
+page can switch off or uninstall the bad one, and the next ordinary restart loads the rest. Changes made in
+the profile's or home's own `cordis.patch.yml` still apply. A plugin that inserts a row without an `id`
+cannot be left out this way, since no patch can name the row: it is switched off in the profile instead. It
+stays installed; switch it on again on the Plugins page.
 
 A plugin DSH itself cannot load (a damaged or incompatible package, a folder that was moved) is skipped,
 and Fishball starts without it. Only one of Fishball's own bundles blocks the start
@@ -171,7 +171,7 @@ Fishball's own port may be published and bound (settings redesign, Decision 2).
   start: the instance reads it at each launch, checks that `127.0.0.1:<port>` is free and starts
   Fishball on it. If the port is busy, or is a low port this user may not bind, the start fails:
   the card shows `failed` with the code `CHILD_PORT_BUSY`, its reason and the port in the
-  detail, and **Retry** starts again once the port is free or changed. Fishball never moves to
+  detail, and **Start again** works once the port is free or changed. Fishball never moves to
   another port then: a tunnel pointed at the fixed port would publish whatever process holds it, and
   the framed Quick access URL, which may carry `?token=`, would reach that process (Decision 1, revised
   by the owner on 2026-12-08 after security finding I-01; it used to fall back to an automatic port

@@ -1,6 +1,6 @@
 /**
  * What a start does with the child profile's plugins (composedProfile, no pnpm and no child; README
- * "Plugins for Fishball", "Without my plugins"): which links it keeps or removes, and that a plugin DSH
+ * "Plugins for Fishball", "Disable third-party plugins"): which links it keeps or removes, and that a plugin DSH
  * cannot load is skipped while Fishball and the other plugins start. That one of Fishball's own bundles
  * blocks the start is placement/link.test.mjs PLAT-DT-01.
  */

@@ -1,5 +1,5 @@
 /**
- * One start without the user's plugins (README "Without my plugins"), through the real host row, native
+ * One start without the user's plugins (README "Disable third-party plugins"), through the real host row, native
  * runtime, placement and DSH profile load up to the OS spawn boundary (launch-world.mjs: no process
  * starts), and the child's rows as DSH composes them from the profile and the launch overlay.
  * What the row does over restarts is host-row.test.mjs; each kind of plugin change placement/rows-off.test.mjs.
