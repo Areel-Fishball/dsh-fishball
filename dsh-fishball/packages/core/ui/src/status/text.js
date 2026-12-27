@@ -45,7 +45,7 @@ export const STATUS_TEXT = Object.freeze({
     separator: ', ',
     local: Object.freeze({ name: 'Coding agents', line: 'Fishball can hand work to the agents that are switched on in its settings.' }),
     control: Object.freeze({ [SEAM_STATUS.control.connect]: 'Connect', [SEAM_STATUS.control.cancel]: 'Cancel' }),
-    retry: 'Retry',
+    retry: 'Reconnect',
     state: Object.freeze({ [TS.connected]: 'Connected', [TS.connecting]: 'Connecting', [TS.failed]: 'Failed', [TS.notSet]: 'Not set' }),
     placeholder: Object.freeze({ [PH.unset]: 'Not set', [PH.unnamed]: 'Name unavailable' }),
     identity: Object.freeze({
@@ -87,7 +87,7 @@ export const STATUS_TEXT = Object.freeze({
     separator: '、',
     local: Object.freeze({ name: '本机编程助手', line: 'Fishball 可以把活交给在设置里开启的助手。' }),
     control: Object.freeze({ [SEAM_STATUS.control.connect]: '连接', [SEAM_STATUS.control.cancel]: '取消' }),
-    retry: '重试',
+    retry: '重新连接',
     state: Object.freeze({ [TS.connected]: '已连接', [TS.connecting]: '连接中', [TS.failed]: '失败', [TS.notSet]: '未设置' }),
     placeholder: Object.freeze({ [PH.unset]: '未设置', [PH.unnamed]: '名字未知' }),
     identity: Object.freeze({

@@ -158,8 +158,8 @@ export const MARKUP_TAGS = Object.freeze(['b', 'script', 'i', 'img'])
 export const TEXT = Object.freeze({
   hint: "No Fishball child instance is running here. Open your Fishball instance's own page.",
   refused: REFUSAL_TEXT,
-  retry: 'Retry',
-  dictionary: Object.freeze(['Retry', "No Fishball child instance is running here. Open your Fishball instance's own page."]),
+  settings: 'View Settings',
+  dictionary: Object.freeze(['View Settings', "No Fishball child instance is running here. Open your Fishball instance's own page."]),
   namespace: 'fishball',
   langs: Object.freeze(['en', 'zh']),
 })
@@ -276,7 +276,7 @@ export const CUI = Object.freeze({
 export const FRAME_READY = Object.freeze({
   message: Object.freeze({ type: 'fishball:frame-ready', version: 1 }),
   deadlineMs: 15_000,
-  again: 'Open Fishball again',
+  again: 'Reload Page',
   timeout: "Fishball didn't load",
   /** The smallest step past a boundary (one millisecond past the deadline, one version past the contract's). */
   step: 1,
