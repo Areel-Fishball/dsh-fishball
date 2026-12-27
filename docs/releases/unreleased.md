@@ -23,8 +23,9 @@ released, and update the links to this file.
   Fishball → Connections → Coding agents on this computer**, off at first, and the first-run guide shows the ones it finds. What they
   ask permission for is judged like a request of a DSH: a high-risk one comes to you on a card, unless you switched **Ask before
   high-risk** off. Each also has a **Full access** switch, off at first: sessions started while it is on run any command, change files
-  anywhere and use the network without asking. For now Codex works only in version 0.180.0 and Antigravity only in version 1.6.4,
-  both on Linux: other versions and systems were not tested yet, and the page says so.
+  anywhere and use the network without asking. For now Codex works only in version 0.180.0, and
+  Antigravity only in version 1.6.4 on Linux: others were not tested yet, and the page says so. On Windows, Codex needs its own
+  sandbox set up for administrators (`sandbox = "elevated"` under `[windows]` in Codex's `config.toml`), or full access.
 - **A new first-run guide.** In four steps it helps you choose a model, connect a DSH that is already running, add plugins and send the
   first message. Every step can be skipped, and **Settings → General → First-run guide** opens it again. It replaces the first-run wizard
   of the instance.
