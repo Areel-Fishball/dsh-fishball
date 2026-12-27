@@ -9,6 +9,12 @@ along.
 
 ## Changes
 
+- **Fishball now runs on DSH 0.4.0-rc.1** and later 0.4.0 builds. DSH 0.3 is no longer enough for it: update DSH first, then Fishball. In
+  between, DSH starts without Fishball and nothing is lost. The connector alone (`dsh-agent-connector`) still runs on DSH 0.3.0 too, so
+  Fishball keeps managing a DSH that you have not updated.
+- **Copy your DSH home before the first start of DSH 0.4 if you may want to go back.** DSH 0.4 rewrites its list of workspaces, and DSH
+  0.3 then no longer opens your sessions or Fishball.
+- **A workspace whose folder was deleted or moved no longer keeps Fishball from starting.**
 - **Open a work session on Fishball's page.** Press a session on a task card, or a running one under its target in the
   sidebar, to read all of it while it runs: messages, thinking, commands with their output, file changes, plans,
   questions and approvals. It is read-only. Keys and passwords are masked on the device before anything is sent. Both
@@ -43,6 +49,6 @@ along.
 - **Models are copied once, at Fishball's first start.** The check and copy buttons for later changes are gone: add or change a provider in
   Fishball's own settings.
 - **Fishball ships inside `dsh-instance`.** The first start and an update need no download and no registry. Data, plugins and switches
-  stay, and going back to 1.4.0 works.
+  stay. Going back to 1.4.0 also needs DSH 0.3.
 - **Removed:** the `remoteEmbedUrl` setting of `dsh-instance`, which relayed the embedded Fishball through the main DSH's public address. To
   reach Fishball from another machine, set its own port and public address in Fishball's settings.
