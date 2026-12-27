@@ -1,7 +1,7 @@
 /**
  * The host row (host.js apply) over a fake row context and a fake runtime (row-world.mjs): the real
  * hosted record on disk, the real hosted-token rules, locator, routes and credential client.
- * Requirements: README ("The child", "The hosted token", "Settings page"); R-FIX-INSTANCE F01
+ * Requirements: README ("The child", "The hosted token", "Settings card", "Disable third-party plugins"); R-FIX-INSTANCE F01
  * (MULTI-2 supersedes its remote matrix: the launched handoff is always the actual parent), F05
  * (a reload never loses the successor's entry), F07 (off/on during the start), F08 (no hosted
  * record through an aliased main home); K3 ChildStatus (PROFILE_INCOMPATIBLE names the bundle; no
@@ -12,10 +12,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { drain } from '@dsh-instance/test-helpers/wait'
+import { CHANNEL } from '../exposure/constants.mjs'
+import { ask } from '../exposure/world.mjs'
 import { CONNECTOR_MCP, FIXTURE, K3, RECORD, ROUTE, ROW, TARGET } from './constants.mjs'
 import { homeOf, load } from './worlds.mjs'
 import { rowWorld } from './row-world.mjs'
 
+/** A config field's value: a volatile one resolves to a live reference. */
+const valueOf = (field) => (typeof field?.get === 'function' ? field.get() : field)
 const entry = (n) => FIXTURE.entryPrefix + n
 const PARENT = FIXTURE.hostOrigin + CONNECTOR_MCP
 const recordOnDisk = (home) => JSON.parse(fs.readFileSync(path.join(home, RECORD.dir, RECORD.file), 'utf8'))
@@ -47,13 +51,80 @@ eachSdk((sdk) => {
     const { w } = await readyRow(t)
     assert.notEqual(w.status().code, K3.withdrawnCode)
   })
-  caseTest(sdk, 'ROUTES', 'status row', "the row's own GET status answers {state, code, detail, notice, busy, launch} (busy false with no Fishball plugin change)", async (t) => {
+  caseTest(sdk, 'ROUTES', 'status row', "the row's own GET status answers {state, code, detail, notice, withoutPlugins, linked, launch}, and so does POST restart", async (t) => {
     const { w } = await readyRow(t)
     const out = await w.call('GET', ROUTE.status)
     assert.deepEqual(Object.keys(out.json).sort(), [...ROUTE.statusKeys].sort())
-    assert.deepEqual([out.json.state, out.json.busy], [K3.state.ready, false])
-    const retry = await w.call('POST', ROUTE.retry, { body: {} })
-    assert.deepEqual(Object.keys(retry.json).sort(), [...ROUTE.statusKeys].sort())
+    // The fake connector is an older one that cannot say whether the entry is paired: linked null.
+    assert.deepEqual([out.json.state, out.json.withoutPlugins, out.json.linked], [K3.state.ready, false, null])
+    const restarted = await w.call('POST', ROUTE.restart, { body: {} })
+    assert.deepEqual(Object.keys(restarted.json).sort(), [...ROUTE.statusKeys].sort())
+  })
+  caseTest(sdk, 'ROUTES', 'status linked', "GET status says linked once the connector reports the child's entry paired and online", async (t) => {
+    const { w } = await readyRow(t)
+    let online = false
+    w.tokens.hostedState = (instanceId, key) => ({ state: K3.entry.enabled, paired: key === entry(1), online })
+    const linked = async () => (await w.call('GET', ROUTE.status)).json.linked
+    assert.equal(await linked(), false)
+    online = true
+    assert.equal(await linked(), true)
+  })
+
+  // ============================================================ README "Disable third-party plugins": for one start only
+  const restart = (w, body = {}) => w.call('POST', ROUTE.restart, { body })
+  const saysWithout = async (w) => (await w.call('GET', ROUTE.status)).json.withoutPlugins
+  const launchedWithout = (w) => w.ctl.launches.map((launch) => launch.withoutPlugins)
+  for (const [part, next] of [
+    ['restart', (w) => restart(w)],
+    ["the child's own restart", (w) => ask(w.ctl.exposureWires.at(-1).child, { op: CHANNEL.op.restart, exposedUrl: '' })],
+    ['off and on', async (w) => {
+      w.setField(ROW.enabled, false)
+      await w.until(() => w.status().state === K3.state.disabled)
+      assert.equal(await saysWithout(w), false, 'an instance that is off')
+      w.setField(ROW.enabled, true)
+    }],
+  ]) {
+    caseTest(sdk, 'SAFE-ST-01', part, `ST ready → restart without the plugins → ${part}: only that one start leaves them out, and the status says so while it runs`, async (t) => {
+      const { w } = await readyRow(t)
+      assert.equal((await restart(w, { withoutPlugins: true })).json.withoutPlugins, true)
+      assert.equal(await saysWithout(w), true)
+      await next(w)
+      await w.until(() => w.status().state === K3.state.ready && w.ctl.launches.length === 3)
+      assert.deepEqual(launchedWithout(w), [false, true, false])
+      assert.equal(await saysWithout(w), false)
+    })
+  }
+  caseTest(sdk, 'SAFE-ST-02', 'starting, failed, Retry', 'ST a start without the plugins says so while starting, not once it failed; the locator\'s Retry then loads them again', async (t) => {
+    const { w } = await readyRow(t)
+    w.ctl.holdStarts = 1
+    const answer = restart(w, { withoutPlugins: true })
+    await w.until(() => w.ctl.launches.length === 2)
+    assert.deepEqual([w.status().state, await saysWithout(w)], [K3.state.starting, true])
+    w.ctl.startGate.open()
+    assert.equal((await answer).json.withoutPlugins, true)
+
+    w.ctl.failNext = Object.assign(new Error('fbtest'), { code: 'FBTEST' })
+    const failed = (await restart(w, { withoutPlugins: true })).json
+    assert.deepEqual([failed.state, failed.withoutPlugins], [K3.state.failed, false])
+    await w.locator().retry()
+    assert.equal(w.status().state, K3.state.ready)
+    assert.deepEqual(launchedWithout(w), [false, true, true, false])
+  })
+  caseTest(sdk, 'SAFE-DT-01', 'switched off', 'a restart without the plugins of an instance that is off is refused and starts nothing', async (t) => {
+    const { w } = await readyRow(t)
+    w.setField(ROW.enabled, false)
+    await w.until(() => w.status().state === K3.state.disabled)
+    assert.equal((await restart(w, { withoutPlugins: true })).json.refused, ROUTE.disabled)
+    assert.equal(w.ctl.launches.length, 1)
+  })
+
+  // ============================================================ the row's config schema
+  caseTest(sdk, 'CONFIG-EP-01', 'stored relay URL', 'a remoteEmbedUrl an earlier version stored, valid or not, is ignored: the row\'s config resolves as without it', async () => {
+    const { Config } = await load(sdk, 'host')
+    const resolved = (stored) => { const { enabled, childPort } = Config(stored); return [valueOf(enabled), valueOf(childPort)] }
+    const stored = { enabled: false, childPort: FIXTURE.busyLaunch.requestedPort }
+    assert.deepEqual(resolved(stored), Object.values(stored))
+    for (const remoteEmbedUrl of ['https://fb.example.com/', '', 42]) assert.deepEqual(resolved({ ...stored, remoteEmbedUrl }), Object.values(stored))
   })
 
   // ============================================================ F01 under MULTI-2: the parent handoff, whatever a leftover field says

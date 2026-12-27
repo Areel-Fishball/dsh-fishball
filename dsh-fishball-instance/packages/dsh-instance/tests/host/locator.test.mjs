@@ -23,11 +23,11 @@ const admit = (w, over = {}) => settle(() => w.locator.admit({ view: K3.views[0]
 
 eachSdk((sdk) => {
   // ============================================================ the K3 service object
-  caseTest(sdk, 'HOST-ST-01', 'K', 'the real locator is the K3 service: apiVersion 1, every member a function, providerSync passed through', async (t) => {
+  caseTest(sdk, 'HOST-ST-01', 'K', 'the real locator is the K3 service: apiVersion 1, exactly its members, each a function', async (t) => {
     const w = await hostedWorld(t, sdk)
     assert.equal(w.locator.apiVersion, K3.apiVersion)
+    assert.deepEqual(Object.keys(w.locator).sort(), ['apiVersion', ...K3.members].sort())
     for (const m of K3.members) assert.equal(typeof w.locator[m], 'function', m)
-    assert.equal(w.locator.providerSync, w.providerSync)
   })
 
   // ============================================================ lifecycle transitions through the locator

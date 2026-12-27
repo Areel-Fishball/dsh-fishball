@@ -9,23 +9,17 @@
  *   credentialPair  the real client and receiver on one in-memory wire.
  *   routesWorld   registerInstanceRoutes (routes.js) over a fake Fetch registry.
  *   admissionWorld  the child-side row's registerAdmission (child-row.js) with the real redeemer.
- *   pluginWorld   createChildPlugins (child-plugins.js) on the SDK's real plugin manager over a
- *                 scratch child profile, with a recording pnpm stand-in; no child is booted.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { SDK } from '@dsh-instance/test-helpers/constants'
 import { callRoute, nodeResponse } from '@dsh-instance/test-helpers/routes'
 import { cleanups, tempRoot } from '@dsh-instance/test-helpers/scratch'
-import { cordisOf } from '@dsh-instance/test-helpers/sdk'
-import { MANIFEST } from '../placement/constants.mjs'
-import { childProfile, installAnchor, writeFile } from '../placement/subject.mjs'
 import { credentialLink } from '../support/credential-link.mjs'
 import { fakeChildCredentials, fakeLifecycle, fakeTokens } from '../support/fakes.mjs'
 import { importInstance } from '../support/instance.mjs'
-import { FIXTURE, HOSTNAME, K3, MODULE, PACKAGE_STATE, RECORD, TICKET, TOGGLE } from './constants.mjs'
-import { fakePnpm, fakeProviderSync, memoryRecord } from './fakes.mjs'
+import { FIXTURE, HOSTNAME, K3, MODULE, RECORD, TICKET } from './constants.mjs'
+import { memoryRecord } from './fakes.mjs'
 
 /** The origin the settings page sends its requests from. */
 export const ROUTE_ORIGIN = `http://${HOSTNAME.ipv4}:${FIXTURE.port}`
@@ -105,7 +99,6 @@ export async function hostedWorld(t, sdk, options = {}) {
     settle: (old) => record.settle(old),
   }
   const lifecycle = fakeLifecycle({ initial: options.lifecycle, port: FIXTURE.port })
-  const providerSync = fakeProviderSync()
   // A new authenticated wire (a start, a restart or a reconnect of the link); the previous ends close.
   const link = await credentialLink(sdk, credentials, { receiver: options.receiver !== false, timeoutMs: FIXTURE.timeoutMs })
   const { wires, connect, imports } = link
@@ -126,9 +119,9 @@ export async function hostedWorld(t, sdk, options = {}) {
   const issued = []
   const key = admissionKey(FIXTURE.secret)
   const ticket = options.ticket ?? (async (claims) => { issued.push(claims); return mintTicket(key, { generation: FIXTURE.generation, ...claims }) })
-  const locator = createChildLocator({ lifecycle, origin: lifecycle.origin, generation: lifecycle.generation, ticket, hosted, providerSync })
+  const locator = createChildLocator({ lifecycle, origin: lifecycle.origin, generation: lifecycle.generation, ticket, hosted })
   return {
-    tokens, credentials, record, lifecycle, providerSync, hosted, locator, order, issued, mainHome, wires, connect, imports,
+    tokens, credentials, record, lifecycle, hosted, locator, order, issued, mainHome, wires, connect, imports,
     get wire() { return wires.at(-1) },
     get changes() { return changes },
     /** Every frame on every wire so far, both directions. */
@@ -202,63 +195,4 @@ export async function admissionWorld(sdk, { now = () => FIXTURE.t0, cookie = FIX
     return res.result()
   }
   return { get, routes }
-}
-
-const PATCH = 'cordis.patch.yml'
-/** The world's default child: the toggle fixture alone, declared and switched on. */
-const TOGGLE_ONLY = Object.freeze({ [TOGGLE.name]: PACKAGE_STATE.declaredOn })
-
-/** Lay out a child profile holding `packages` (name → PACKAGE_STATE), each a bundle at TOGGLE.version. */
-function writeChildProfile(profile, packages) {
-  const names = Object.keys(packages)
-  const having = (key) => names.filter((name) => packages[name][key])
-  writeFile(path.join(profile, MANIFEST), {
-    name: 'fishball-profile',
-    dependencies: Object.fromEntries(having('declared').map((name) => [name, TOGGLE.version])),
-    dsh: { profile: { bundles: having('enabled') } },
-  })
-  for (const name of having('copy')) {
-    const dir = path.join(profile, SDK.nodeModules, name)
-    writeFile(path.join(dir, MANIFEST), { name, version: TOGGLE.version, dsh: { bundle: { patch: './' + PATCH } } })
-    writeFile(path.join(dir, PATCH), '[]\n')
-  }
-}
-
-/**
- * createChildPlugins on `sdk` for a scratch main home whose child profile holds `packages`. DSH's
- * own manager (the `pluginManager` service the child manager takes its pnpm command from) names the
- * recording pnpm stand-in, so no real pnpm ever runs. `enabled`: the instance is switched on;
- * `restart`: what the child's restart returns (a promise holds it).
- */
-export async function pluginWorld(t, sdk, { enabled = false, restart, packages = TOGGLE_ONLY } = {}) {
-  const home = scratch(t)
-  const profile = childProfile(home)
-  const manifest = path.join(profile, MANIFEST)
-  writeChildProfile(profile, packages)
-  const pnpm = fakePnpm(home)
-  const world = await childPluginsOf(t, sdk, home, { enabled, restart, pluginManager: { pnpmCommand: pnpm.command } })
-  const text = () => fs.readFileSync(manifest, 'utf8')
-  return { ...world, home, text, modules: path.join(profile, SDK.nodeModules), pnpm: pnpm.calls, bundles: () => JSON.parse(text()).dsh.profile.bundles }
-}
-
-/**
- * createChildPlugins on `sdk` for the child profile already under `home`. `pluginManager` is the
- * main manager's service, `packageManager` the launcher's pnpm facts ({command, args, env}), if any.
- */
-export async function childPluginsOf(t, sdk, home, { enabled = false, restart, pluginManager = {}, packageManager } = {}) {
-  const Context = await cordisOf(sdk)
-  const { createChildPlugins } = await load(sdk, 'childPlugins')
-  const ctx = new Context()
-  scopeOf(t).defer(() => ctx.fiber.dispose())
-  ctx.provide('loader', { config: [], entries: () => [], list: () => [] })
-  ctx.provide('pluginManager', pluginManager)
-  ctx.provide('profileContext', {
-    name: 'main', home, cwd: home, dir: home, patchPath: path.join(home, PATCH),
-    installAnchor: installAnchor(sdk), startedBundles: [], overlayPaths: [], telemetryDisabledEnv: '1',
-    ...(packageManager ? { packageManager } : {}),
-  })
-  const warnings = []
-  let restarts = 0
-  const plugins = createChildPlugins({ ctx, enabled: () => enabled, restart: () => { restarts++; return restart?.() }, warn: (...args) => warnings.push(args) })
-  return { plugins, warnings, restarts: () => restarts }
 }

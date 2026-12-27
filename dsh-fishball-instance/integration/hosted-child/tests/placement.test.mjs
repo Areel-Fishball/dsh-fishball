@@ -3,14 +3,15 @@
  * rows PLAT-DT-01, PLAT-DT-04, HOST-ST-01 rows 1 and 3, HOST-UC-06 post, HOST-UC-08 main 1 and A3,
  * HOST-EP-03 row 7, LITE-UC-03 hosted; HOST-UC-01 E2).
  *
- * Core is the one selected Fishball bundle, last so its guards can reach earlier rows (owner decision
- * 2026-12-05). The amenity packages it bundles are copied dependencies, not separately selected bundles.
+ * The child's profile links fishball-core, its one Fishball bundle, last so its guards can reach earlier rows
+ * (owner decision 2026-12-05). These tests run from a checkout, where it links the workspace's own folder and
+ * those of core's packages (fishball-heartbeat, -shared, -taskboard) beside it, never as bundles; a packed
+ * instance's own copy is integration/release's.
  *
  * One hosted setup per SDK; the cases run in order and later ones restart the same home. Changes to
  * the child profile are made while the host (and so the child) is down, as an owner's switch would be.
  * An incompatible member is a scratch copy of the sibling's core with an impossible engines.dsh,
- * reached through FISHBALL_REPO for one boot: placement copies the source again at every start, so
- * editing the placed copy itself would be undone before the profile loads.
+ * reached through FISHBALL_REPO for one boot, because the linked core is this checkout itself.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -23,27 +24,43 @@ import {
   CHILD, HTTP, INCOMPATIBLE, OVERLAY, SET, STATE, admitChild, blockedBy, disabledIds, graphIds, hostedWorld, incompatibleCoreRepo, insertedIds, perSdk, readJson, show,
 } from '../support/hosted-child.mjs'
 
-/** The amenity packages core bundles are file dependencies only; standalone UI is absent. */
-function assertAmenityPlacement(child) {
-  const bundles = child.bundles()
-  const record = child.record()[CHILD.record.key]
+/** The checkout folder of each package the child links. */
+const sourceOf = (name) => fs.realpathSync(siblingPackage('fishball', { [SET.core]: 'core', [SET.library]: 'shared' }[name] ?? name))
+/** The child links core and its own packages to this checkout, and only core is a bundle or recorded. */
+function assertLinks(child) {
   const deps = child.deps()
-  for (const name of SET.amenityPackages) {
-    for (const dir of CHILD.copyDirs) assert.equal(readJson(path.join(child.copy(name, dir), CHILD.manifest))?.name, name, name + ' is missing in ' + dir)
-    assert.equal(deps[name], 'file:./vendor/' + name, name + ' is not installed from the placed copy')
+  for (const name of SET.linked) {
+    const link = child.installed(name)
+    assert.ok(fs.lstatSync(link).isSymbolicLink(), name + ' is not a link')
+    assert.equal(fs.realpathSync(link), sourceOf(name))
+    assert.equal(deps[name], 'link:' + sourceOf(name))
   }
-  for (const name of [...SET.amenityPackages, SET.retired]) {
-    assert.equal(bundles.includes(name), false, name + ' is selected')
-    assert.equal(record.includes(name), false, name + ' is recorded as a placed bundle')
-  }
-  for (const dir of CHILD.copyDirs) assert.equal(fs.existsSync(child.copy(SET.retired, dir)), false, SET.retired + ' in ' + dir)
-  assert.equal(Object.hasOwn(deps, SET.retired), false, SET.retired + ' is a dependency')
-  assert.equal(Object.values(deps).some((spec) => String(spec).includes(SET.retired)), false, SET.retired + ' in a dependency spec')
+  assert.deepEqual(Object.keys(deps).filter((name) => name.startsWith('fishball-')).sort(), [...SET.linked].sort())
+  assert.deepEqual(child.record()[CHILD.record.key], [...SET.placed])
+  for (const name of [...SET.linked.filter((n) => n !== SET.core), SET.retired, SET.withdrawn]) assert.equal(child.bundles().includes(name), false, name + ' is selected')
+  for (const name of [SET.retired, SET.withdrawn, 'dsh-agent-connector']) assert.equal(fs.lstatSync(child.installed(name), { throwIfNoEntry: false }), undefined, name + ' is in the child')
 }
 
-/** The top-level entries a copy of a package must hold: its manifest and the first segment of each `files` entry ('!' entries exclude). */
-function shippedTop(manifest) {
-  return new Set([CHILD.manifest, ...(manifest.files ?? []).filter((f) => !f.startsWith('!')).map((f) => f.replace(/\/$/, '').split('/')[0])])
+/**
+ * Leave the child as a checkout start of 1.4.0 did: real copies of each package in `vendor/` and
+ * node_modules, declared from there, and the umbrella selected before core. Answers the copies' folders.
+ */
+function seedCopies(child) {
+  const manifest = child.manifest()
+  for (const name of [...SET.linked, SET.withdrawn]) {
+    manifest.dependencies[name] = 'file:./vendor/' + name
+    fs.rmSync(child.installed(name), { force: true })
+    for (const dir of [CHILD.vendor, CHILD.nodeModules]) {
+      const copy = path.join(child.profile, dir, name)
+      if (name !== SET.withdrawn) fs.cpSync(sourceOf(name), copy, { recursive: true, filter: (file) => path.basename(file) !== CHILD.nodeModules })
+      else {
+        fs.mkdirSync(copy, { recursive: true })
+        fs.writeFileSync(path.join(copy, CHILD.manifest), JSON.stringify({ name, version: '1.4.0' }))
+      }
+    }
+  }
+  manifest.dsh.profile.bundles = [...manifest.dsh.profile.bundles.filter((b) => b !== SET.core), SET.withdrawn, SET.core]
+  fs.writeFileSync(child.manifestFile, JSON.stringify(manifest, null, 2))
 }
 
 eachSdk((sdk) => {
@@ -83,16 +100,12 @@ eachSdk((sdk) => {
     })
 
     // ============================================================== PLAT-DT-01 rule 1
-    row('PLAT-DT-01', 1, 'first placement: every member placed, on, recorded, core last', async () => {
+    row('PLAT-DT-01', 1, 'first placement: core and its own packages linked to the checkout; core alone on and recorded, last; no vendor/ folder', async () => {
       const child = await ready()
-      const record = child.record()
-      assert.equal(record?.format, CHILD.record.format, show(record))
-      assert.deepEqual([...record[CHILD.record.key]].sort(), [...SET.placed].sort())
-      for (const name of SET.placed) {
-        assert.ok(on(name), name + ' is not on')
-        for (const dir of CHILD.copyDirs) assert.ok(fs.existsSync(path.join(child.copy(name, dir), CHILD.manifest)), name + ' not in ' + dir + '/')
-      }
+      assert.equal(child.record()?.format, CHILD.record.format, show(child.record()))
+      assertLinks(child)
       assert.equal(child.bundles().at(-1), SET.core)
+      assert.equal(fs.existsSync(path.join(child.profile, CHILD.vendor)), false)
     })
     row('PLAT-DT-01', 1, "the placement record is the owner's only (mode 0600)", async () => {
       const child = await ready()
@@ -120,34 +133,6 @@ eachSdk((sdk) => {
       assert.deepEqual(fishball(child.record()[CHILD.record.key]).sort(), [...SET.placed].sort())
       assert.deepEqual(fishball(child.bundles()), [...SET.placed])
     })
-    row('HOST-EP-03', 7, "core's own library fishball-shared sits beside core in the child, never as a profile bundle; the connector is not placed (I-READY)", async () => {
-      const child = await ready()
-      for (const dir of CHILD.copyDirs) assert.ok(fs.existsSync(path.join(child.copy(SET.library, dir), CHILD.manifest)), SET.library + ' not in ' + dir + '/')
-      assert.equal(child.bundles().includes(SET.library), false, SET.library + ' is a profile bundle')
-      for (const dir of CHILD.copyDirs) assert.equal(fs.existsSync(child.copy('dsh-agent-connector', dir)), false, 'the connector is placed in ' + dir + '/')
-      for (const name of fs.readdirSync(path.join(child.profile, CHILD.copyDirs[0]))) {
-        if (!SET.placed.includes(name)) assert.equal(child.bundles().includes(name), false, 'the placed library ' + name + ' is a bundle')
-      }
-    })
-    row('HOST-EP-03', 7, "the child's copy of core carries contracts/constants.js without a generated schema (F-OWN-SCHEMA), and exactly core's files plus package.json", async () => {
-      const child = await ready()
-      const source = siblingPackage('fishball', 'core')
-      const manifest = readJson(path.join(source, CHILD.manifest))
-      for (const dir of CHILD.copyDirs) {
-        const copy = child.copy(SET.core, dir)
-        assert.ok(fs.existsSync(path.join(copy, 'contracts', 'constants.js')), dir + ': the copy lacks contracts/constants.js')
-        assert.equal(fs.existsSync(path.join(copy, 'mcp-schema')), false, dir + ': the copy carries a generated schema')
-        const expected = shippedTop(manifest)
-        const top = fs.readdirSync(copy).filter((f) => f !== CHILD.nodeModules)
-        assert.deepEqual(top.filter((f) => !expected.has(f)), [], dir + ": files beyond core's files list")
-        // fab3837: a '!' files entry excludes, as npm pack does.
-        for (const excluded of (manifest.files ?? []).filter((f) => f.startsWith('!'))) assert.equal(fs.existsSync(path.join(copy, excluded.slice(1))), false, dir + ': ' + excluded + ' was copied')
-      }
-    })
-    row('HOST-EP-03', 'amenities first', 'after first placement: amenity packages are file dependencies, never separate bundles, and standalone fishball-ui is absent', async () => {
-      assertAmenityPlacement(await ready())
-    })
-
     // ============================================================== PLAT-DT-01 rule 9, PLAT-DT-04 rule 1, LITE-UC-03
     row('PLAT-DT-01', 9, "a running hosted setup: the host's plugin list holds no set member", async () => {
       await ready()
@@ -191,19 +176,18 @@ eachSdk((sdk) => {
     for (const [rule, title, action, expectOn] of [
       [2, 'recorded, present, on → stays on', () => {}, true],
       [3, 'recorded, present, off → stays off (a disable survives the restart)', switchCoreOff, false],
-      [4, 'recorded, deleted while off → placed again, off', (child) => child.removePlaced(SET.core), false],
-      // "Deleted while on": the copies and the dependency are gone while the owner's switch (the bundle
+      [4, 'recorded, deleted while off → linked again, off', (child) => child.removePlaced(SET.core), false],
+      // "Deleted while on": the link and the dependency are gone while the owner's switch (the bundle
       // list, which holds on/off; the record holds names only, README "Placement") still says on.
-      [5, 'recorded, deleted while on → placed again, on', (child) => { switchCoreOn(child); child.removePlaced(SET.core, { keepSelected: true }) }, true],
+      [5, 'recorded, deleted while on → linked again, on', (child) => { switchCoreOn(child); child.removePlaced(SET.core, { keepSelected: true }) }, true],
     ]) {
       row('PLAT-DT-01', rule, title + ' (core)', async () => {
         await ready()
         const status = await w.restart(() => action(w.child))
         assert.equal(status?.state, STATE.ready, show(status))
         const child = w.child
-        for (const dir of CHILD.copyDirs) assert.ok(fs.existsSync(path.join(child.copy(SET.core, dir), CHILD.manifest)), SET.core + ' not in ' + dir + '/')
+        assertLinks(child)
         assert.equal(on(SET.core), expectOn, `on/off after rule ${rule}: ${show(child.bundles())}`)
-        assert.ok(child.record()[CHILD.record.key].includes(SET.core), 'still recorded')
         if (expectOn) assert.deepEqual(child.bundles().slice(-SET.placed.length), SET.placed, 'core last')
       })
       if (rule === 3) {
@@ -215,10 +199,14 @@ eachSdk((sdk) => {
         })
       }
     }
-    row('HOST-EP-03', 'amenities restart', 'after restart: amenity packages remain file dependencies, never separate bundles, and standalone fishball-ui is still absent', async () => {
+    row('PLAT-ST-04', 'earlier copies', `a child an earlier checkout start left (copies in vendor/ and node_modules, ${SET.withdrawn} selected before core) → ready, the links in place of the copies, core last; this checkout unchanged`, async () => {
       await ready()
-      assert.equal((await w.restart())?.state, STATE.ready, 'the child did not start again')
-      assertAmenityPlacement(w.child)
+      const sources = () => SET.linked.map((name) => fs.readFileSync(path.join(sourceOf(name), CHILD.manifest), 'utf8'))
+      const was = sources()
+      assert.equal((await w.restart(() => seedCopies(w.child)))?.state, STATE.ready, 'the child did not start again')
+      assertLinks(w.child)
+      assert.equal(w.child.bundles().at(-1), SET.core, show(w.child.bundles()))
+      assert.deepEqual(sources(), was)
     })
 
     // ============================================================== PLAT-DT-01 rules 6-7, HOST-ST-01 row 3 (an incompatible member)
@@ -231,11 +219,11 @@ eachSdk((sdk) => {
       try {
         status = await w.restart(() => prep(w.child), { env: { FISHBALL_REPO: scratch.repo } })
         bundlesThen = w.child.bundles()
-        engineThen = readJson(path.join(w.child.copy(SET.core, CHILD.nodeModules), CHILD.manifest))?.engines?.dsh
+        engineThen = readJson(path.join(w.child.installed(SET.core), CHILD.manifest))?.engines?.dsh
       } finally { scratch.remove() }
       const back = await w.restart(() => switchCoreOn(w.child))
       assert.equal(back?.state, STATE.ready, 'the child did not start again from the real source: ' + show(back))
-      assert.equal(engineThen, INCOMPATIBLE.impossibleEngine, 'fixture core was not placed: ' + show(status))
+      assert.equal(engineThen, INCOMPATIBLE.impossibleEngine, 'fixture core was not linked: ' + show(status))
       for (const base of SET.base) assert.ok(bundlesThen.includes(base), 'the incompatible-core boot switched ' + base + ' off: ' + show(bundlesThen))
       return { status, bundlesThen }
     }

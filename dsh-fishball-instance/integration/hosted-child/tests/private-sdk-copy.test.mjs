@@ -41,7 +41,7 @@ eachSdk((sdk) => {
       const manifest = readJson(path.join(source, CHILD.manifest))
       assert.equal(manifest?.name, COPY.name, 'fixture must come from the selected SDK')
       const modules = path.join(w.child.profile, CHILD.nodeModules)
-      const slot = w.child.copy(COPY.name, CHILD.nodeModules)
+      const slot = w.child.installed(COPY.name)
       const scope = path.dirname(slot)
       const marker = path.join(slot, COPY.markerFile)
 

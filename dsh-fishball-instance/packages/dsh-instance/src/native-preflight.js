@@ -54,7 +54,7 @@ async function inspectAncestors(start, privateRoot, installRoot) {
 }
 
 /** Pure filesystem/package metadata inspection; never imports profile plugins or follows their code. */
-export async function preflight({ mainHome, runtimeRoot, workspace, mainWorkspaces = [], installRoot, profileDir, resolution, liveLinks = new Map() }) {
+export async function preflight({ mainHome, runtimeRoot, workspace, mainWorkspaces = [], installRoot, profileDir, resolution }) {
   const main = await canonical(mainHome)
   const root = await canonical(runtimeRoot)
   const install = await canonical(installRoot)
@@ -93,9 +93,6 @@ export async function preflight({ mainHome, runtimeRoot, workspace, mainWorkspac
     const target = await canonical(entry.packageDir)
     if (entry.scope === 'installation') {
       if (!within(install, target)) fail('PREFLIGHT_RESOLUTION', 'Installation entry escapes its selected installation: ' + entry.name)
-    } else if (liveLinks.has(entry.name) && liveLinks.get(entry.name) !== target && [...liveLinks.values()].includes(path.dirname(entry.declarer))) {
-      // The selected Fishball checkout must use its own packages; a folder plugin may bring its own copy.
-      fail('PREFLIGHT_RESOLUTION', 'Fishball checkout package is shadowed by another copy: ' + entry.name)
     }
   }
   return { warnings }

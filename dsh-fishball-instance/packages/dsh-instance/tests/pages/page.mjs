@@ -1,11 +1,11 @@
 /**
  * The instance's browser half on a scripted DSH page, for the pages area: client.js runs unread with
- * its three chunks (client.status.js, client.models.js, client.fishball.js) on the helpers' page
+ * its chunks (client.card.js, client.install.js, client.fishball-settings.js) on the helpers' page
  * parts (browser sandbox, DSH's module table, the SDK's own Cordis, the hook shim, primitivesFor
  * with the faithful Modal stand-in).
  *
- * Why not '@dsh-instance/test-helpers/page' openPage as it is: the status line re-reads the status
- * once a second only while the page is visible (client.status.js STATUS_UI.pollMs, conn-OQ-25), so
+ * Why not '@dsh-instance/test-helpers/page' openPage as it is: the card re-reads the status
+ * once a second only while the page is visible (conn-OQ-25), so
  * the cadence is itself behaviour and needs an injected clock, and visibility needs `document.hidden`;
  * openPage exposes neither, and its `until` has a deadline. This opener adds exactly those three
  * (a page clock, `setHidden`, an `until` with no deadline) and is otherwise openPage.
@@ -13,7 +13,8 @@
  * Root services the page declares (package.json dsh.client.inject and the plugins' inject):
  * `slots`, `locale` (helpers pageServices), `configForms` (one ConfigForm and DSH's `whileServed`,
  * dsh-client-ui-settings README "Following served namespaces"), `remote` (`$on`) and, when
- * supplied, the separate Cordis service `remote.pluginManager` (`listBundles`).
+ * supplied, the separate Cordis service `remote.pluginManager` (`listBundles`) and the connector
+ * UI's `dshConnectorUiPortal`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -21,13 +22,13 @@ import { pathToFileURL } from 'node:url'
 import { createBrowserSandbox } from '@dsh-instance/test-helpers/browser-sandbox'
 import { applyPlugins, moduleTable } from '@dsh-instance/test-helpers/client-graph'
 import { PAGE } from '@dsh-instance/test-helpers/constants'
-import { configForm, pageServices, remoteMethod, settle } from '@dsh-instance/test-helpers/page'
+import { configForm, pageServices, remoteMethod, settle, trackLocale } from '@dsh-instance/test-helpers/page'
 import { primitivesFor } from '@dsh-instance/test-helpers/primitives'
 import { createReactShim, findAll } from '@dsh-instance/test-helpers/react-shim'
 import { importSdk } from '@dsh-instance/test-helpers/sdk'
 import { turn } from '@dsh-instance/test-helpers/wait'
 import { PACKAGE_DIR } from '../support/instance.mjs'
-import { PAGE_UI } from './constants.mjs'
+import { OPEN, PAGE_UI } from './constants.mjs'
 
 /**
  * A page clock: the page's setTimeout/setInterval run only when `tick` moves it. After each timer
@@ -71,11 +72,12 @@ export function pageClock(settleAll) {
  * @param options.lang - the page language.
  * @param options.respond - `(request) => Response | Promise<Response>` for the page's fetch.
  * @param options.mainBundles - BundleInfo[] that DSH's own listBundles answers; omit for no service.
+ * @param options.portal - the connector UI's trusted panel `{open() → boolean}`; omit for no connector UI.
  * @param options.pluginNavigation - optional recording navigation service.
  * @param options.served - whether the Host serves the instance's settings namespace (default true).
  * @param options.config - the row's stored config beside `enabled: true` (the form's live value).
  */
-export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundles, pluginNavigation, served = true, config = {} }) {
+export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundles, portal, pluginNavigation, served = true, config = {} }) {
   const requests = []
   const errors = []
   const loads = new Set()
@@ -91,8 +93,8 @@ export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundl
   }
   const pageConsole = { ...console, error: (...a) => errors.push(a.map(String).join(' ')), warn() {}, log() {}, info() {}, debug() {} }
   const page = createBrowserSandbox({ lang, baseURI: PAGE_UI.base, fetch: pageFetch, console: pageConsole })
-  // The injected clock replaces the page's timers; crypto is a browser global the install dialog uses.
-  Object.assign(page.sandbox, { setTimeout: clock.setTimeout, setInterval: clock.setInterval, clearTimeout: clock.clear, clearInterval: clock.clear, crypto: globalThis.crypto })
+  // The injected clock replaces the page's timers.
+  Object.assign(page.sandbox, { setTimeout: clock.setTimeout, setInterval: clock.setInterval, clearTimeout: clock.clear, clearInterval: clock.clear })
   shim = createReactShim({ stale() {} })
   const { React } = shim
   const reactDomClient = { createRoot: () => ({ render() {}, unmount() {} }) }
@@ -107,6 +109,8 @@ export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundl
   const graph = [{ id: PAGE_UI.id, rev: 'test' }]
   const table = moduleTable({ page, platform, graph, loadChunk: (_owner, file) => { const load = Promise.resolve().then(() => run(file)); loads.add(load); load.finally(() => loads.delete(load)).catch(() => {}); return load } })
   const services = pageServices(shim, lang)
+  const { registeredDicts, missingKeys, decorateLocale } = trackLocale()
+  services.locale = decorateLocale(services.locale)
   // DSH notifies subscribers when a Configure entry arrives or is withdrawn.
   const { slots } = services
   const { register } = slots
@@ -154,6 +158,7 @@ export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundl
     },
   }
   const root = new Context()
+  if (portal) root.provide(OPEN.portal, portal)
   if (pluginNavigation) root.provide('pluginNavigation', pluginNavigation)
   root.provide('slots', services.slots)
   root.provide('locale', services.locale)
@@ -171,6 +176,10 @@ export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundl
   })
   const api = {
     shim, React, requests, errors, services, clock, document: page.document, writes,
+    /** Every dictionary set a plugin registered, by namespace, and each key asked for that the page's language lacks. */
+    dictionaries: registeredDicts, missingKeys,
+    /** Every window.open the page made: its arguments. */
+    opened: page.opened,
     settle: settleAll,
     async emitRemote(name) {
       for (const listener of [...(remoteListeners.get(name) ?? [])]) listener()
@@ -196,13 +205,6 @@ export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundl
       if (!node) throw new Error('nothing to press')
       if (node.props.disabled) return
       node.props.onClick?.({ preventDefault() {}, stopPropagation() {}, currentTarget: node, target: node })
-      await settleAll()
-    },
-    /** Tick or untick a checkbox input as a user does (its change event carries the new value). */
-    async toggle(input) {
-      if (!input) throw new Error('no checkbox')
-      if (input.props.disabled) return
-      input.props.onChange?.({ target: { checked: !input.props.checked }, currentTarget: input })
       await settleAll()
     },
     /** Settle until `predicate` holds; no deadline, so a condition that never comes shows as a hang. */

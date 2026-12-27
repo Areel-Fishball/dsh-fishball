@@ -13,7 +13,7 @@ import { PACKAGE_DIR, packageFile } from '../support/instance.mjs'
 import { READY, REMOVED } from './constants.mjs'
 import { constantsOf, wirePair } from './subject.mjs'
 
-/** The package's own modules: generated, bundled and test folders are not production code. */
+/** The package's own modules: installed and test folders are not production code. */
 function sourceFiles(dir = PACKAGE_DIR) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (REMOVED.skipDirs.includes(entry.name)) return []

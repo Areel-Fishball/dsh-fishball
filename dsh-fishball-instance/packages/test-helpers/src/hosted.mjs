@@ -1,9 +1,8 @@
 /**
  * The standard hosted setup an integration test boots: a host DSH (host-dsh.mjs) whose profile links
  * this checkout's dsh-instance and the sibling dsh-connector checkout's connector and its library,
- * with the instance placing fishball-core from the sibling dsh-fishball checkout (FISHBALL_REPO).
- * The siblings are only read: placement copies fishball-core into the child profile under the
- * throwaway home.
+ * with the instance linking fishball-core from the sibling dsh-fishball checkout (FISHBALL_REPO).
+ * The siblings are only read.
  */
 import path from 'node:path'
 import { REPO } from './constants.mjs'

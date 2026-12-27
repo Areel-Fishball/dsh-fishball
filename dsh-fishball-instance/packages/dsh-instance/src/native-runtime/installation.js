@@ -5,7 +5,8 @@ import path from 'node:path'
 import { RUNTIME, PLACEMENT, HOST_LAUNCH, fail, NativeRuntimeError } from './constants.js'
 import { privateDirectory, writePrivate, exists, snapshotPath, writeProfileBundles, sameBundles } from './files.js'
 import { inside } from '../lib/files.js'
-import { folderGone, hostModule, placeBundles, snapshotLifecycle } from './placement.js'
+import { hostModule, placeBundles, snapshotLifecycle } from './placement.js'
+import { rowsOff } from './overlay.js'
 
 export async function resolveInstallation(installAnchor) {
   if (typeof installAnchor !== 'string' || !path.isAbsolute(installAnchor)) fail('INVALID_INSTALLATION')
@@ -154,7 +155,40 @@ async function nativeProfileBundles(boot, profileDir) {
   await writeProfileBundles(boot, profileDir, manifest, bundles)
 }
 
-export async function initializeProfile(paths, installation, preflight, mainWorkspaces, signal, fishballLiveRepo) {
+/** The bundles Fishball itself needs; every other bundle of the child profile is the user's plugin. */
+const ownBundles = Object.freeze([...RUNTIME.profile.bundles, PLACEMENT.core.name])
+
+/** How many of `rows` run without an id, those inside running groups included. No patch can name such a row. */
+const unnamed = (rows) => rows.filter(({ disabled }) => disabled !== true)
+  .reduce((count, row) => count + (row.id ? 0 : 1) + (row.group && Array.isArray(row.config) ? unnamed(row.config) : 0), 0)
+
+/**
+ * Switch off, in the profile, each of the user's plugins that still runs a row after `rowsOff`: one it
+ * inserts without an id. It stays installed; the user switches it on again on the Plugins page.
+ * @param compose - bundle layers to the child's rows
+ * @returns the layers this launch still loads
+ */
+async function switchOffUnnamed(boot, profileDir, layers, compose, own) {
+  const kept = compose(layers.filter(own))
+  const stays = (plugin) => {
+    const all = compose(layers.filter((layer) => own(layer) || layer === plugin))
+    return unnamed(boot.composeEntries([[{ insert: all }], rowsOff(all, kept)])) > unnamed(kept)
+  }
+  const off = layers.filter((layer) => !own(layer) && stays(layer))
+  if (off.length === 0) return layers
+  const manifest = boot.readProfileManifest(RUNTIME.profileName, profileDir)
+  await writeProfileBundles(boot, profileDir, manifest, manifest.dsh.profile.bundles.filter((name) => !off.some(({ packageName }) => packageName === name)))
+  return layers.filter((layer) => !off.includes(layer))
+}
+
+/**
+ * @param [options.withoutPlugins] - leave the user's plugins out of this launch: their rows are
+ *   switched off and what they changed in Fishball's own rows is put back, in the launch overlay
+ *   alone. They stay installed and selected, but for one no overlay can leave out (switchOffUnnamed).
+ * @returns `{warnings, entries, pluginsOff, hmrRoots}`: the composed rows of this launch and the
+ *   overlay operations that leave the plugins out (none otherwise).
+ */
+export async function initializeProfile(paths, installation, preflight, mainWorkspaces, signal, fishballLiveRepo, { withoutPlugins = false } = {}) {
   const args = { mainHome: paths.mainHome, runtimeRoot: paths.root, workspace: paths.workspace, mainWorkspaces, installRoot: installation.installRoot, profileDir: paths.profile }
   // The layout is already privately owned. Reject ambient ancestry before importing DSH.
   await validateStartupFiles(paths)
@@ -165,24 +199,27 @@ export async function initializeProfile(paths, installation, preflight, mainWork
   boot.initProfile(paths.profile, RUNTIME.profile.bundles)
   if (fresh) await privateTree(paths.profile)
   await nativeProfileBundles(boot, paths.profile)
-  // The plugin set, placed before the profile loads (design §8.1).
-  const liveLinks = await placeBundles(paths, boot, installation, signal, fishballLiveRepo)
+  const hmrRoots = await placeBundles(paths, boot, installation, signal, fishballLiveRepo)
   await validateStartupFiles(paths)
   const profile = boot.loadProfileDirectory('fishball', paths.profile, installation.installAnchor)
-  // Every enabled bundle DSH skipped blocks the start, named with DSH's reason (R-BND-03); the
-  // host's launch detail bounds and redacts that message before any page shows it. Only a plugin
-  // whose own folder was moved or deleted does not: Fishball runs without it (the owner, 2026-12-24).
-  const blocking = profile.skippedBundles.filter(({ packageName }) => !folderGone(paths.profile, packageName))
+  // DSH skips a bundle it cannot load, and Fishball runs without that plugin. Only a bundle Fishball
+  // itself needs blocks the start, named with DSH's reason (R-BND-03); the host's launch detail
+  // bounds and redacts that message before any page shows it.
+  const blocking = profile.skippedBundles.filter(({ packageName }) => ownBundles.includes(packageName))
   if (blocking.length) {
     // The first blocking bundle's name travels as a field (K3 `ChildStatus.plugin`, HOST-ST-01 #3);
     // the message names them all, with DSH's reasons.
     throw Object.assign(new NativeRuntimeError(PLACEMENT.code.incompatible, PLACEMENT.incompatible(blocking)), { [PLACEMENT.pluginField]: blocking[0].packageName })
   }
   const resolution = await boot.createRuntimeResolution({ installAnchor: installation.installAnchor, profile, home: paths.home })
-  const result = await preflight({ ...args, resolution, liveLinks })
+  const result = await preflight({ ...args, resolution })
   const homePatches = boot.loadOptionalPatches('fishball', path.join(paths.home, boot.PROFILE_PATCH_FILENAME)) ?? []
-  const entries = boot.composeEntries([...profile.layers.map(layer => layer.patches), profile.patches, homePatches])
-  return { warnings: result.warnings ?? [], entries, hmrRoots: [...liveLinks.values()] }
+  const compose = (layers) => boot.composeEntries([...layers.map(layer => layer.patches), profile.patches, homePatches])
+  const own = ({ packageName }) => ownBundles.includes(packageName)
+  const layers = withoutPlugins ? await switchOffUnnamed(boot, paths.profile, profile.layers, compose, own) : profile.layers
+  const entries = compose(layers)
+  const kept = withoutPlugins ? compose(layers.filter(own)) : entries
+  return { warnings: result.warnings ?? [], entries: kept, pluginsOff: withoutPlugins ? rowsOff(entries, kept) : [], hmrRoots }
 }
 
 /**

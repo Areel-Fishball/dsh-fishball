@@ -27,7 +27,6 @@ neutral package the Fishball and connector helpers share; `sdk` binds through it
 | `routes` | DSH's route registries without a server: `fetchRegistry()` (`connection.fetch.register`), `callRoute(routes, method, path, {origin, body, host})` → `{status, json, headers, text}`, `nodeResponse()` (a Node ServerResponse stand-in for a `webServer` route). |
 | `folder-plugin` | A plugin in an owner's folder with its own dependency, command and answering route (`writeFolderPlugin`, `writePluginSource`), `treeState(folder)` (every path, mode and content hash), `packFolder` and `loopbackRegistry` (its published form). |
 | `swap` | `swapWorlds(tag, {root, replace})` → `{open(state), close(id), importIn(id, file, params)}`: load a module graph under a world tag with some modules (files or builtins) answered by fakes; `worldOf(tag, import.meta.url)` in a fake finds its world's state. Runs before the SDK binding hook. |
-| `runner` | `runPackage(dir, args)`, `testFiles(dir)`, `linkWorkspaces()`. The component scripts now delegate to the root runner (`scripts/test-legacy.mjs`, `scripts/test-release.mjs`); this part is still used by `dsh-instance`'s `tests/placement/before-fix.mjs`. |
 
 ## Running
 

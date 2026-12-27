@@ -1,6 +1,6 @@
 /**
  * The host area's vocabulary. Every value comes from a requirement: the package README ("The hosted
- * token", "Settings page"), the JSDoc contracts of the exports under test (src/host/*.js,
+ * token", "Settings card"), the JSDoc contracts of the exports under test (src/host/*.js,
  * src/native-runtime/ticket.js, credential.js, constants.js comments) and the K3 / K3a contracts they
  * restate (dshInstanceChild, dshConnectorTokens, HOSTED_IMPORT). Fixture values are recognisable
  * plants, never real secrets. What other areas share is in ../support/constants.mjs.
@@ -17,9 +17,7 @@ export const MODULE = Object.freeze({
   hosted: 'src/host/hosted.js',
   record: 'src/host/hosted-record.js',
   routes: 'src/host/routes.js',
-  childPluginRoutes: 'src/host/child-plugin-routes.js',
-  childPlugins: 'src/host/child-plugins.js',
-  syncRoutes: 'src/host/provider-sync-routes.js',
+  installs: 'src/host/fishball-installs.js',
   syncHost: 'src/lib/provider-sync-host.js',
   syncTarget: 'src/child/provider-sync-target.js',
   ticket: 'src/native-runtime/ticket.js',
@@ -81,62 +79,35 @@ export const TICKET = Object.freeze({ ttlMs: 30000, param: 'ticket', path: '/api
 /** The admission route's answers (child-row.js registerAdmission JSDoc). */
 export const ADMIT = Object.freeze({ seeOther: 303, forbidden: 403, notAllowed: 405, kind: 'exact', noStore: 'no-store', noReferrer: 'no-referrer', landing: (view, lang) => `/#view=${view}&lang=${lang}` })
 
-/** The settings page routes (routes.js JSDoc; README "Settings page"). */
+/** The settings card's routes (routes.js JSDoc; README "Settings card"). */
 export const ROUTE = Object.freeze({
   status: '/api/dsh-instance/status',
-  retry: '/api/dsh-instance/retry',
   restart: '/api/dsh-instance/restart',
   reconnect: '/api/dsh-instance/reconnect',
   open: '/api/dsh-instance/open',
-  models: Object.freeze({ check: '/api/dsh-instance/models/check', add: '/api/dsh-instance/models/add' }),
-  // fafbb5f: the status answer gained busy (the page disables Restart while a Fishball plugin change runs);
-  // the settings redesign added launch, the Fishball port row's {requestedPort, port, busy}.
-  statusKeys: Object.freeze(['state', 'code', 'detail', 'notice', 'busy', 'launch']),
-  openView: 'chat',
+  statusKeys: Object.freeze(['state', 'code', 'detail', 'notice', 'withoutPlugins', 'linked', 'launch']),
   noStore: 'no-store',
   json: /^application\/json/,
   ok: 200,
+  badRequest: 400,
   disabled: 'instance-disabled',
 })
 
-/** Toggle answers (README "Plugins for Fishball"; child-plugins / child-plugin-routes contracts). */
-export const TOGGLE = Object.freeze({
-  route: '/api/dsh-instance/plugins/toggle',
-  maxBytes: 16384, badRequest: 400, forbidden: 403,
-  name: 'fbtest-toggle', unknownName: 'fbtest-toggle-not-installed', version: '1.0.0',
-  crossOrigin: 'https://other.example',
-  refusedSites: Object.freeze(['same-site', 'cross-site']),
-  restarting: 'restarting', nextStart: 'next-start',
-  protected: 'protected', unknown: 'unknown-bundle', busy: 'busy',
-})
-
 /**
- * The member-protection cases (README "Plugins for Fishball": the set's member libraries are never
- * listed or uninstalled; PROTECTED / MEMBERS in ../support/constants.mjs). Near misses differ from
- * a member by one character or a scope and are ordinary names. A third-party bundle is still
- * listed, switched and uninstalled as before.
+ * Install to Fishball (fishball-installs.js header; README "Plugins for Fishball"): its routes with the fields each
+ * takes, and what it says beside DSH's own codes.
  */
-export const MEMBER_CASE = Object.freeze({
-  thirdParty: 'fbtest-third-party',
-  nearMisses: Object.freeze(['fishball-heartbeats', 'fishball-heartbea', '@fbtest/fishball-heartbeat', 'fishball-']),
-  /** child-plugins.js use(): a name that is not an official bundle the installation ships. */
-  notOfficial: 'not-official',
-  /** The pnpm command an uninstall of a declared package runs first (README). */
-  remove: 'remove',
-  /** The set's bundle packages in this checkout (test-helpers siblingPackage folders): fishball-core alone since 2026-12-05. */
-  setSources: Object.freeze(['core']),
+export const INSTALLS = Object.freeze({
+  look: '/api/dsh-instance/plugins/look', check: '/api/dsh-instance/plugins/check',
+  install: '/api/dsh-instance/plugins/install', cancel: '/api/dsh-instance/plugins/cancel',
+  fields: Object.freeze({ look: Object.freeze(['name']), check: Object.freeze(['name']), install: Object.freeze(['name', 'requestId']), cancel: Object.freeze(['requestId']) }),
+  code: Object.freeze({ notInstallable: 'not-installable', alreadyInstalled: 'already-installed', noAnswer: 'no-answer', cancelled: 'cancelled' }),
+  service: 'pluginManager',
+  /** Never offered: a part of Fishball, the instance itself, and the all-in-one bundle that holds both. */
+  own: Object.freeze(['fishball-core', 'dsh-instance', 'dsh-fishball-bundle']),
+  /** How much of DSH's or pnpm's words an answer carries: the end of them. */
+  reasonChars: 1500,
 })
-
-/** A child package's fixture state: in the profile's dependencies, copied into node_modules, in dsh.profile.bundles. */
-export const PACKAGE_STATE = Object.freeze({
-  declaredOn: Object.freeze({ declared: true, copy: true, enabled: true }),
-  declaredOff: Object.freeze({ declared: true, copy: true, enabled: false }),
-  enabledMissing: Object.freeze({ declared: false, copy: false, enabled: true }),
-  placedOn: Object.freeze({ declared: false, copy: true, enabled: true }),
-})
-
-/** The pnpm stand-in's files (fakes.mjs fakePnpm). */
-export const PNPM = Object.freeze({ command: 'fbtest-pnpm', log: 'fbtest-pnpm-calls.log' })
 
 /** The connector's MCP route the child links to (README; HOSTED.mcpPath). */
 export const CONNECTOR_MCP = '/api/agent/mcp'

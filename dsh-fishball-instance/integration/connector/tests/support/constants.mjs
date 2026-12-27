@@ -10,9 +10,11 @@ import { REPO } from '@dsh-instance/test-helpers/constants'
 export const K3 = Object.freeze({
   service: 'DshInstanceChild',
   apiVersion: 1,
-  members: Object.freeze(['apiVersion', 'status', 'onChange', 'origin', 'admit', 'retry', 'reconnect', 'targetStatus', 'agentEntry', 'generation', 'providerSync']),
-  /** Every member that is called (all but the two data members). */
-  data: Object.freeze(['apiVersion', 'providerSync']),
+  members: Object.freeze(['apiVersion', 'status', 'onChange', 'origin', 'admit', 'retry', 'reconnect', 'targetStatus', 'agentEntry', 'generation']),
+  /** The members that are data, not called. */
+  data: Object.freeze(['apiVersion']),
+  /** Gone from the instance's locator with the manual model sync (2026-12-26); the declaration may still name it. */
+  withdrawn: 'providerSync',
   reconnectType: 'ReconnectRefusalCode',
   reconnectCodes: Object.freeze([
     'not-ready', 'connector-missing', 'operation-failed', 'credentials-unwritable',
@@ -24,8 +26,6 @@ export const K3 = Object.freeze({
     "{ readonly ok: true; readonly outcome: 'stored'; readonly code: 'pairing-not-confirmed' }",
     '{ readonly ok: false; readonly code: ReconnectRefusalCode }',
   ]),
-  /** R-HOST-07 / Q-G7 as the contract words it: sync copies the providers and their model lists, nothing else. */
-  syncWording: Object.freeze([/model lists?/i, /nothing else/i]),
 })
 
 /** The instance as this repository's checkout ships it (its manifest names its files). */

@@ -12,17 +12,9 @@ export const MODULE = Object.freeze({
   constants: 'src/native-runtime/constants.js',
   credential: 'src/native-runtime/credential.js',
   files: 'src/native-runtime/files.js',
+  installation: 'src/native-runtime/installation.js',
+  preflight: 'src/native-preflight.js',
 })
-
-/**
- * The Fishball set's member libraries, which the instance places with the set at every start
- * (README "Plugins for Fishball": never listed or uninstalled).
- */
-export const MEMBERS = Object.freeze(['fishball-heartbeat', 'fishball-shared', 'fishball-taskboard'])
-/** Protected before the members were: the child's base bundles, the set, the retired fishball-ui and dsh-instance. */
-export const EARLIER_PROTECTED = Object.freeze(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'fishball-amenities', 'fishball-core', 'fishball-ui', 'dsh-instance'])
-/** Fishball plugin management (README "Plugins for Fishball"): packages the child owns. */
-export const PROTECTED = Object.freeze([...EARLIER_PROTECTED, ...MEMBERS])
 
 /** K3a HOSTED_IMPORT names: the reserved parent's credential in the child, and the channel's ops. */
 export const HOSTED_IMPORT = Object.freeze({

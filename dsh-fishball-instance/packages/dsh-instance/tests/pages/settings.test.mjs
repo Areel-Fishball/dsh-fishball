@@ -1,20 +1,24 @@
 /**
- * The instance's own settings page and the page's footprint on DSH (README "Settings page"; package
- * manifest; DSH plugin-manager README "Configuration pages": `plugins.bundle.config`, keyed by the
- * bundle's package name, for a bundle's own configuration; dsh-client-ui-settings README
- * "Following served namespaces").
+ * The settings card's places and its links out (README "Settings card"; package manifest; DSH
+ * plugin-manager README "Configuration pages": `plugins.bundle.config`, keyed by the bundle's package
+ * name, for a bundle's own configuration; dsh-client-ui-settings README "Following served
+ * namespaces"). Restart, Retry and the states are restart.test.mjs, the form port-row.test.mjs.
  *
  * | Case | Technique | Input | Expected |
  * |---|---|---|---|
  * | HOST-EP-01 row 4 shipped | EP | the manifest | dsh.client web, ./client → client.js, client.js and its chunks exist and ship in files |
- * | HOST-EP-01 row 4 slots | EP | the page applied | registers Plugins Configure, the native Fishball section and Instance editor, and only the existing Fishball Plugins extension slots (tab, Add menu, detail action, shell overlay) |
+ * | HOST-EP-01 row 4 slots | EP | the page applied | registers the Plugins Configure page, the Fishball section and its editor, Install to Fishball, and nothing else |
  * | HOST-SET-EP-02 editors | EP | the Fishball section mounted in the main DSH | it renders the fishball.settings.editor slot for dsh-instance only (the connector's editors moved to its own section) |
  * | HOST-EP-01 row 4 not served | EP | the Host serves no dsh-instance namespace | no settings entry |
  * | HOST-EP-01 row 4 summary | EP over the view | view summary | the one-liner, no form |
  * | HOST-EP-01 row 4 no token | EP | every action pressed | no password field; no request or text names a token or the credential reference |
- * | UIPD-INST-SECTIONS ×2 | EP over the language | en / zh | headings Fishball / Model for Fishball / Launch; no remote target editor; the one text field (the Fishball port) under Launch; Open then Reconnect under Fishball; Open has an icon |
- * | UIPD-INST-RETRY ×7 | EP over the state | the seven states | Retry only for failed, primary, one POST retry; the status tag holds a StateDot |
- * | UIPD-INST-SYNC ×4 | state transition + decision | Check, then tick/untick | listed ticked Checkboxes named in <strong>; Add posts exactly the ticked ids; none ticked → Add disabled |
+ * | CARD-EP-01 ×4 | EP over place × language | Plugins page / Fishball section, en / zh | the same buttons and fields, worded in the language |
+ * | CARD-OPEN-DT ×3 | DT over the panel | opens / declines / no connector UI | the panel alone / a new tab ×2 |
+ * | CARD-TEXT-EP ×2 | EP over the language | every text; a start without the plugins, a failed one | no Manage plugins button named; Fishball's Plugins page is |
+ * | CARD-OPEN-EP ×3 | EP over a failed answer | hostname-refused en / zh, no answer | an alert, no tab |
+ * | CARD-LINK-BVA ×2 | BVA on 5 s | ready, linked false / null | Reconnect hidden at 4999 ms, shown at 5000, hidden once linked |
+ * | CARD-LINK-ST ×3 | ST | linked throughout / linked at 3 s, lost at 10 s / a restart at 3 s | never / 5 s after the loss / 5 s after ready again |
+ * | HOST-UC-02 ×3 | EP over the answer | stored en / zh; rebound, paired, stored, refused | distinct words; stored promises no pairing; a refusal is an alert |
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -23,28 +27,23 @@ import { show } from '@dsh-instance/test-helpers/json'
 import { wordsOf } from '@dsh-instance/test-helpers/page'
 import { findAll, textOf } from '@dsh-instance/test-helpers/react-shim'
 import { packageFile } from '../support/instance.mjs'
-import { CHECK, CREDENTIAL_REF, HEADINGS, HOOK, PAGE_UI, RECONNECT_COPY, ROUTE, SLOT, STAND, STATE, WORDS } from './constants.mjs'
-import { requestsTo, scriptedInstance, statusOf } from './fakes.mjs'
-import { openSettings } from './open.mjs'
+import { CJK, CREDENTIAL_REF, LABEL, OPEN, PAGE_UI, PAIRING_MS, POLL, RECONNECT, ROUTE, SLOT, STAND, STATE, STORED_COPY } from './constants.mjs'
+import { actionsView, alerts, button, posted, requestsTo, scriptedInstance, statusOf } from './fakes.mjs'
+import { PLACES, mountCard, openSettings } from './open.mjs'
 import { openInstancePage } from './page.mjs'
 
-const byHook = (tree, name, value) => findAll(tree(), (n) => n.props[name] !== undefined && n.props[name] !== false && (value === undefined || String(n.props[name]) === String(value)))
 const primitive = (n) => String(n.props[STAND.primitive] ?? '')
 const DETAILS = Object.freeze({ bundle: 'dsh-fishball-bundle', label: 'Plugin details', changed: 'plugin-manager/changed', available: 'profile' })
 const bundleInfo = (name) => ({ name, installed: true, enabled: true, availability: DETAILS.available })
 /** Everything a request carried: path, query, body and headers. */
 const carried = (page) => page.requests.map((r) => [r.path, r.search, r.body ?? '', JSON.stringify(r.headers)].join(' ')).join('\n')
 
-/** The settings page listed after Check (UIPD-INST-SYNC). */
-async function listed(t, sdk) {
-  const { page, tree } = await openSettings(t, sdk)
-  await page.until(() => byHook(tree, HOOK.check).some((n) => !n.props.disabled))
-  await page.press(byHook(tree, HOOK.check)[0])
-  await page.until(() => byHook(tree, HOOK.entry).length === CHECK.missing.length)
-  const boxOf = (id) => findAll(byHook(tree, HOOK.entry, id), (n) => n.tag === 'input' && n.props.type === 'checkbox')[0]
-  const adds = () => requestsTo(page, 'POST', ROUTE.add).map((r) => JSON.parse(r.body))
-  return { page, tree, boxOf, adds }
+/** The panel the connector UI provides: whether it opens, and how often it was asked. */
+function fakePortal(opens) {
+  const portal = { asked: 0, open() { portal.asked += 1; return opens } }
+  return portal
 }
+const NEW_TAB = [[OPEN.url, OPEN.target, OPEN.features.join()]]
 
 eachSdk((sdk) => {
   // ------------------------------------------------------------------ the page's footprint
@@ -58,15 +57,13 @@ eachSdk((sdk) => {
     }
   })
 
-  caseTest(sdk, 'HOST-EP-01', '4 slots', 'registers the legacy settings page, native Fishball section and Instance editor without adding unrelated slots', async (t) => {
+  caseTest(sdk, 'HOST-EP-01', '4 slots', 'registers the Plugins page, the Fishball section and its instance editor, the Install to Fishball action, and nothing else', async (t) => {
     const page = await openInstancePage(t, { sdk, respond: scriptedInstance().respond })
     assert.deepEqual(page.errors, [])
-    assert.deepEqual(page.slotNames(), [SLOT.addActions, SLOT.detailActions, SLOT.bundleConfig, SLOT.tab, SLOT.overlay, SLOT.settingsSection, SLOT.fishballEditor].sort())
+    assert.deepEqual(page.slotNames(), [SLOT.bundleConfig, SLOT.settingsSection, SLOT.fishballEditor, SLOT.detailActions].sort())
     assert.deepEqual(page.entriesOf(SLOT.bundleConfig).map((e) => e.options.key), [PAGE_UI.id])
     assert.deepEqual(page.entriesOf(SLOT.settingsSection).map((e) => e.options.id), [PAGE_UI.settingsSectionId])
     assert.deepEqual(page.entriesOf(SLOT.fishballEditor).map((e) => e.options.id), [PAGE_UI.id])
-    assert.deepEqual(page.entriesOf(SLOT.rowConfig), [], 'a row configuration page')
-    for (const name of [SLOT.tab, SLOT.addActions, SLOT.detailActions, SLOT.overlay]) assert.equal(page.entriesOf(name).length, 1, name)
   })
 
   caseTest(sdk, 'HOST-SET-EP-02', 'editors', "the main DSH's Fishball section lists only the instance's editor", async (t) => {
@@ -132,120 +129,135 @@ eachSdk((sdk) => {
     assert.deepEqual(findAll(tree(), (n) => n.tag === 'button' || n.tag === 'input'), [])
   })
 
-  caseTest(sdk, 'HOST-EP-01', '4 no token', 'the settings page shows no token field: no password input, and no request or text names a token or the credential reference', async (t) => {
+  caseTest(sdk, 'HOST-EP-01', '4 no token', 'the card shows no token field: no password input, and no request or text names a token or the credential reference', async (t) => {
     const world = scriptedInstance({ status: statusOf(STATE.failed) })
     const { page, tree } = await openSettings(t, sdk, { world })
-    await page.until(() => byHook(tree, HOOK.retry).length > 0)
     assert.deepEqual(findAll(tree(), (n) => n.tag === 'input' && n.props.type === 'password'), [], 'a password input')
     assert.deepEqual(findAll(tree(), (n) => primitive(n) === 'SettingsSecretField'), [], 'a secret field')
-    // Press every action the page offers: Retry while failed, then (ready) Reconnect, Open, Check, Add.
-    await page.press(byHook(tree, HOOK.retry)[0])
-    world.status = statusOf(STATE.ready, { busy: false })
-    await page.tick(1000)
-    await page.until(() => byHook(tree, HOOK.state, STATE.ready).length > 0)
-    for (const hook of [HOOK.reconnect, HOOK.open, HOOK.check]) await page.press(byHook(tree, hook)[0])
-    await page.until(() => byHook(tree, HOOK.add).length > 0)
-    await page.press(byHook(tree, HOOK.add)[0])
-    await page.until(() => requestsTo(page, 'POST', ROUTE.add).length > 0)
-    for (const path of [ROUTE.retry, ROUTE.reconnect, ROUTE.open, ROUTE.check, ROUTE.add]) assert.equal(requestsTo(page, 'POST', path).length, 1, path)
+    // Press every action the card offers: Retry while failed, then (ready, not connected) the others.
+    world.status = statusOf(STATE.ready, { linked: false })
+    await page.press(button(tree(), 'retry'))
+    await page.tick(PAIRING_MS)
+    for (const name of ['reconnect', 'open']) await page.press(button(tree(), name))
+    assert.deepEqual([ROUTE.restart, ROUTE.reconnect, ROUTE.open].map((path) => requestsTo(page, 'POST', path).length), [1, 1, 1])
     assert.ok(!carried(page).includes(CREDENTIAL_REF), 'a request names ' + CREDENTIAL_REF)
     assert.ok(!/token/i.test(page.requests.map((r) => r.body ?? '').join('\n')), 'a request body carries a token')
     assert.ok(!wordsOf(tree()).includes(CREDENTIAL_REF), 'the page names ' + CREDENTIAL_REF)
   })
 
-  // ------------------------------------------------------------------ sections (EP over the language)
-  for (const lang of PAGE_UI.langs) {
-    caseTest(sdk, 'UIPD-INST-SECTIONS', lang, `headings ${HEADINGS[lang].join(' / ')}; no remote target editor; Open Fishball then Reconnect under Fishball; Open Fishball has an icon`, async (t) => {
-      const { tree } = await openSettings(t, sdk, { lang })
-      assert.deepEqual(findAll(tree(), (n) => n.tag === 'h3').map(wordsOf), [...HEADINGS[lang]])
-      assert.deepEqual(byHook(tree, HOOK.target), [], 'a remote target editor')
-      assert.deepEqual(findAll(tree(), (n) => n.props['aria-label'] === WORDS.targetLabel[lang] || n.props.label === WORDS.targetLabel[lang]), [], 'a remote target field under another hook')
-      const order = findAll(tree(), () => true)
-      const texts = findAll(tree(), (n) => n.tag === 'input' && n.props.type === 'text')
-      assert.equal(texts.length, 1, 'text fields other than the Fishball port')
-      assert.ok(order.indexOf(findAll(tree(), (n) => n.tag === 'h3').at(-1)) < order.indexOf(texts[0]), 'the Fishball port is not under Launch')
-      const [heading] = findAll(tree(), (n) => n.tag === 'h3')
-      const [open] = byHook(tree, HOOK.open)
-      const [reconnect] = byHook(tree, HOOK.reconnect)
-      assert.ok(open && reconnect, 'Open Fishball or Reconnect missing')
-      assert.ok(order.indexOf(heading) < order.indexOf(open) && order.indexOf(open) < order.indexOf(reconnect), 'Open / Reconnect are not under the Fishball heading in that order')
-      assert.ok(wordsOf(open).includes(WORDS.open[lang]), 'Open says ' + show(wordsOf(open)))
-      assert.ok(findAll([open], (n) => n !== open && primitive(n).startsWith('Icon')).length > 0, 'Open Fishball has no icon')
+  // ------------------------------------------------------------------ one card, both places and languages
+  for (const place of PLACES) for (const lang of PAGE_UI.langs) {
+    caseTest(sdk, 'CARD-EP-01', `${place[0]} ${lang}`, 'ready: Open Fishball (with an icon), Restart, Enabled, the Fishball port and Save, in the language', async (t) => {
+      const page = await openInstancePage(t, { sdk, lang, respond: scriptedInstance().respond })
+      const tree = await mountCard(page, place)
+      const shown = { open: 'enabled', restart: 'enabled' }
+      assert.deepEqual(actionsView(tree()), shown)
+      assert.ok(findAll([button(tree(), 'open')], (n) => primitive(n).startsWith('Icon')).length > 0, 'Open Fishball has no icon')
+      assert.equal(findAll(tree(), (n) => primitive(n) === 'Switch').length, 1, 'the Enabled switch')
+      assert.equal(findAll(tree(), (n) => n.tag === 'input' && n.props.type === 'text').length, 1, 'the Fishball port')
+      const words = wordsOf(tree())
+      if (lang === 'en') for (const label of ['open', 'restart', 'enabled', 'port', 'save']) assert.ok(words.includes(LABEL[label]), LABEL[label] + ' in: ' + words)
+      else for (const name of Object.keys(shown)) assert.match(wordsOf(button(tree(), name)), CJK)
+      assert.deepEqual(page.errors, [])
     })
   }
 
+  // ------------------------------------------------------------------ Open Fishball
+  for (const [part, portal, asked, tab] of [
+    ['panel opens', fakePortal(true), 1, false], ['panel declines', fakePortal(false), 1, true], ['no connector UI', undefined, undefined, true],
+  ]) {
+    caseTest(sdk, 'CARD-OPEN-DT', part, `Open Fishball, ${part} → ${tab ? 'one admission, opened in a new tab without opener or referrer' : 'the panel alone, no request and no tab'}`, async (t) => {
+      const { page, tree } = await openSettings(t, sdk, { portal })
+      await page.press(button(tree(), 'open'))
+      assert.equal(portal?.asked, asked)
+      assert.deepEqual(posted(page, ROUTE.open), tab ? [{ lang: 'en' }] : [])
+      assert.deepEqual(page.opened, tab ? NEW_TAB : [])
+    })
+  }
+  // ------------------------------------------------------------------ the plugins' own page
+  for (const [lang, manage, own] of [['en', /manage plugins/i, /Open Fishball.*on its Plugins page/i], ['zh', /管理插件/, /打开 Fishball.*插件页/]]) {
+    caseTest(sdk, 'CARD-TEXT-EP', lang, `${lang}: no text of the page names a Manage plugins button; a start without the plugins and an unexpected stop send people to Fishball's own Plugins page`, async (t) => {
+      const { page, tree } = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.ready, { withoutPlugins: true }) }) })
+      const texts = [...page.dictionaries.values()].flatMap((dicts) => Object.values(dicts[lang]))
+      assert.ok(texts.length > 0, 'no dictionary')
+      assert.deepEqual(texts.filter((text) => manage.test(text)), [])
+      assert.match(wordsOf(tree()), own)
+      const failed = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.failed) }) })
+      assert.match(wordsOf(failed.tree()), own)
+    })
+  }
+  for (const [part, lang, answer, words] of [
+    ['refused en', 'en', () => ({ ok: false, code: OPEN.refusal }), /127\.0\.0\.1.*localhost/],
+    ['refused zh', 'zh', () => ({ ok: false, code: OPEN.refusal }), /127\.0\.0\.1.*localhost.*[\u4e00-\u9fff]/],
+    ['no answer', 'en', () => { throw new Error('fbtest unreachable') }, /./],
+  ]) {
+    caseTest(sdk, 'CARD-OPEN-EP', part, 'an admission that is refused or never comes → an alert says why, no tab opens, and the button works again', async (t) => {
+      const { page, tree } = await openSettings(t, sdk, { lang, world: scriptedInstance({ handlers: { ['POST ' + ROUTE.open]: answer } }) })
+      await page.press(button(tree(), 'open'))
+      assert.equal(alerts(tree()).length, 1)
+      assert.match(wordsOf(alerts(tree())[0]), words)
+      assert.deepEqual(page.opened, [])
+      assert.equal(actionsView(tree()).open, 'enabled')
+    })
+  }
+
+  // ------------------------------------------------------------------ Reconnect: only after 5 s without a confirmed connection
+  const offered = (tree) => button(tree(), 'reconnect') !== undefined
+  for (const linked of [false, null]) {
+    caseTest(sdk, 'CARD-LINK-BVA', `linked ${linked}`, `ready with linked ${linked}: no Reconnect for ${PAIRING_MS - 1} ms, then Reconnect, until the status says linked`, async (t) => {
+      const { page, world, tree } = await openSettings(t, sdk, { world: scriptedInstance({ status: statusOf(STATE.ready, { linked }) }) })
+      await page.tick(PAIRING_MS - 1)
+      assert.equal(offered(tree), false)
+      await page.tick(1)
+      assert.equal(offered(tree), true)
+      assert.equal(wordsOf(button(tree(), 'reconnect')), LABEL.reconnect)
+      world.status = statusOf(STATE.ready)
+      await page.tick(POLL.everyMs)
+      assert.equal(offered(tree), false)
+    })
+  }
+  /** Statuses by the second they start at, then whether Reconnect is offered at each second named. */
+  for (const [part, statuses, expected] of [
+    ['linked throughout', { 0: statusOf(STATE.ready) }, { 5: false, 10: false }],
+    ['linked in time, lost later', { 0: statusOf(STATE.ready, { linked: false }), 3: statusOf(STATE.ready), 10: statusOf(STATE.ready, { linked: false }) }, { 6: false, 14: false, 16: true }],
+    ['restarted in between', { 0: statusOf(STATE.ready, { linked: false }), 3: statusOf(STATE.starting, { linked: false }), 5: statusOf(STATE.ready, { linked: false }) }, { 6: false, 9: false, 11: true }],
+  ]) {
+    caseTest(sdk, 'CARD-LINK-ST', part, `ST ${part}: Reconnect offered at ${Object.entries(expected).map(([at, on]) => `${at} s: ${on ? 'yes' : 'no'}`).join(', ')}`, async (t) => {
+      const { page, world, tree } = await openSettings(t, sdk, { world: scriptedInstance({ status: statuses[0] }) })
+      for (let second = 1; second <= Math.max(...Object.keys(expected)); second++) {
+        world.status = statuses[second] ?? world.status
+        await page.tick(POLL.everyMs)
+        if (second in expected) assert.equal(offered(tree), expected[second], 'at ' + second + ' s')
+      }
+    })
+  }
+
+  /** Press Reconnect of an unconnected card over `answer`; answers what the card said to it. */
+  async function reconnected(t, answer, lang) {
+    const world = scriptedInstance({ status: statusOf(STATE.ready, { linked: false }), handlers: { ['POST ' + ROUTE.reconnect]: () => answer } })
+    const { page, tree } = await openSettings(t, sdk, { lang, world })
+    await page.tick(PAIRING_MS)
+    const messages = (role) => findAll(tree(), (node) => node.props.role === role).map(wordsOf)
+    const before = messages('status')
+    await page.press(button(tree(), 'reconnect'))
+    assert.equal(requestsTo(page, 'POST', ROUTE.reconnect).length, 1)
+    assert.equal(actionsView(tree()).reconnect, 'enabled')
+    return { said: messages('status').filter((message) => !before.includes(message)), alerted: messages('alert') }
+  }
   for (const lang of PAGE_UI.langs) {
     caseTest(sdk, 'HOST-UC-02', 'reconnect copy ' + lang, 'Reconnect ok acknowledges storage, not pairing', async (t) => {
-      const world = scriptedInstance({ handlers: { ['POST ' + ROUTE.reconnect]: () => RECONNECT_COPY.storedAnswer } })
-      const { page, tree } = await openSettings(t, sdk, { lang, world })
-      const button = () => byHook(tree, HOOK.reconnect)[0]
-      await page.until(() => button() && !button().props.disabled)
-      const messages = () => findAll(tree(), (node) => node.props.role === 'status').map(wordsOf)
-      const before = messages()
-      await page.press(button())
-      await page.until(() => requestsTo(page, 'POST', ROUTE.reconnect).length === 1 && !button().props.disabled)
-      const acknowledgement = messages().filter((message) => !before.includes(message)).join(' ')
-      const copy = RECONNECT_COPY[lang]
-      assert.match(acknowledgement, copy.stored)
-      assert.match(acknowledgement, copy.pairingBoundary)
+      const { said: [acknowledgement], alerted } = await reconnected(t, RECONNECT.stored, lang)
+      assert.match(acknowledgement, STORED_COPY[lang].stored)
+      assert.match(acknowledgement, STORED_COPY[lang].pairingBoundary)
+      assert.deepEqual(alerted, [])
     })
   }
-
-  // ------------------------------------------------------------------ Retry only for failed (EP over the state)
-  for (const state of [STATE.disabled, STATE.waiting, STATE.starting, STATE.ready, STATE.stopping, STATE.stopped, STATE.failed]) {
-    const failed = state === STATE.failed
-    caseTest(sdk, 'UIPD-INST-RETRY', state, `status ${state} → ${failed ? 'Retry shown, variant primary; pressing it POSTs retry once' : 'no Retry'}; the status tag holds a StateDot`, async (t) => {
-      const world = scriptedInstance({ status: statusOf(state) })
-      const { page, tree } = await openSettings(t, sdk, { world })
-      await page.until(() => byHook(tree, HOOK.state, state).length > 0)
-      const [line] = byHook(tree, HOOK.state, state)
-      assert.ok(findAll([line], (n) => primitive(n) === 'StateDot').length > 0, 'no StateDot in the status line')
-      const retry = byHook(tree, HOOK.retry)
-      assert.equal(retry.length, failed ? 1 : 0, 'Retry buttons')
-      if (!failed) return
-      assert.equal(retry[0].props[STAND.variant], 'primary')
-      assert.equal(wordsOf(retry[0]), WORDS.retry.en)
-      await page.press(retry[0])
-      await page.until(() => requestsTo(page, 'POST', ROUTE.retry).length > 0)
-      assert.equal(requestsTo(page, 'POST', ROUTE.retry).length, 1)
-    })
-  }
-
-  // ------------------------------------------------------------------ model sync: Checkbox and Add
-  caseTest(sdk, 'UIPD-INST-SYNC', 'listed', 'Check → each missing provider is a DSH Checkbox, ticked, labelled with its name in <strong>', async (t) => {
-    const { tree, boxOf } = await listed(t, sdk)
-    for (const entry of CHECK.missing) {
-      const [box] = findAll(byHook(tree, HOOK.entry, entry.id), (n) => primitive(n) === 'Checkbox')
-      assert.ok(box, 'no Checkbox for ' + entry.id)
-      assert.deepEqual(findAll([box], (n) => n.tag === 'strong').map(wordsOf), [entry.name])
-      assert.equal(boxOf(entry.id).props.checked, true, entry.id + ' is not ticked')
-    }
-  })
-  caseTest(sdk, 'UIPD-INST-SYNC', 'untick one', 'untick the second provider → Add posts {checkId, ids} with exactly the first and third', async (t) => {
-    const { page, tree, boxOf, adds } = await listed(t, sdk)
-    const [first, second, third] = CHECK.missing.map((e) => e.id)
-    await page.toggle(boxOf(second))
-    assert.equal(boxOf(second).props.checked, false)
-    await page.press(byHook(tree, HOOK.add)[0])
-    await page.until(() => adds().length > 0)
-    assert.deepEqual(adds(), [{ checkId: CHECK.checkId, ids: [first, third] }])
-  })
-  caseTest(sdk, 'UIPD-INST-SYNC', 'untick, tick', 'untick then tick a provider again → Add posts all three ids', async (t) => {
-    const { page, tree, boxOf, adds } = await listed(t, sdk)
-    const [first] = CHECK.missing.map((e) => e.id)
-    await page.toggle(boxOf(first))
-    await page.toggle(boxOf(first))
-    await page.press(byHook(tree, HOOK.add)[0])
-    await page.until(() => adds().length > 0)
-    assert.deepEqual(adds().length, 1)
-    assert.deepEqual([...adds()[0].ids].sort(), CHECK.missing.map((e) => e.id).sort())
-  })
-  caseTest(sdk, 'UIPD-INST-SYNC', 'none ticked', 'untick every provider → Add is disabled and nothing is posted', async (t) => {
-    const { page, tree, boxOf, adds } = await listed(t, sdk)
-    for (const entry of CHECK.missing) await page.toggle(boxOf(entry.id))
-    const [add] = byHook(tree, HOOK.add)
-    assert.equal(Boolean(add.props.disabled), true, 'Add is enabled with nothing ticked')
-    await page.press(add)
-    assert.deepEqual(adds(), [])
+  caseTest(sdk, 'HOST-UC-02', 'reconnect answers', 're-bound, paired and stored-only are told apart; a refusal is an alert', async (t) => {
+    const answers = [await reconnected(t, RECONNECT.rebound), await reconnected(t, RECONNECT.paired), await reconnected(t, RECONNECT.stored)]
+    assert.deepEqual(answers.map(({ said, alerted }) => [said.length, alerted.length]), [[1, 0], [1, 0], [1, 0]])
+    assert.equal(new Set(answers.map(({ said }) => said[0])).size, answers.length)
+    const refused = await reconnected(t, RECONNECT.refused)
+    assert.equal(refused.alerted.length, 1)
+    assert.match(refused.alerted[0], /connector/i)
   })
 })

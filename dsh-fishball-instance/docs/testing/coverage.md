@@ -8,6 +8,21 @@ its own (`node scripts/test-package.mjs <folder>`), and each inventory case's `<
 matched with the new case names of those runs. Cases keep their old ID and part where the behaviour
 is the same; where a behaviour was renamed, split or merged, the row says so.
 
+## Since the slimming (2026-12-26)
+
+The Fishball tab, its plugin routes, the manual model sync and the remote embed relay left dsh-instance
+(`81f104ca`..`c5cce652`). The rows of their 112 cases are dropped from the table below and from
+[inventory.md](<inventory.md>); the counts under "Result" are from before. What replaces them:
+
+| Behaviour | Where | Cases |
+| --- | --- | --- |
+| the settings card, its restart and its start without the user's plugins | packages/dsh-instance `tests/pages`, `tests/host`, `tests/placement` | see the [package README](<../../packages/dsh-instance/README.md#testing>) |
+| the card's routes on a real child: callers, Open on chat and Plugins, restart in each state | integration/hosted-child `lifecycle` | CP-R7, CP-R8, CP-R9, OPEN-EP-01 |
+| a start without the user's plugins, on a real child | integration/hosted-child `without-plugins` | WP-ST-01 |
+| installing, updating, switching and uninstalling on Fishball's own Plugins page; its own bundles protected there | integration/hosted-child `child-installs`, `folder-plugin` | CI-*, FP-ST-HOSTED |
+| fishball-core inside the packed instance and linked into the child (2026-12-26: replaces placement-install.1 to 15, shipped-files.49 and the `bundled/` rows REL-EP-07 and PLAT-EP-07; the rows below are the record of before) | integration/release `pack`, `pack-checksum`, `packed-start`; integration/hosted-child `placement` | REL-EP-07, REL-ST-01, PINST-*, RFI-F02, PLAT-DT-01, PLAT-ST-04 |
+| a new child's one model copy; none at a restart | integration/hosted-child `hosted-token` | INITSYNC-SYSTEM-01, SYNC Q-G7 |
+
 ## Result
 
 The table below records the original rewrite at `fab3837` before the staging merge. The inventory
@@ -39,7 +54,7 @@ None fails. Skipped and todo cases, per package:
   instance's version) — skipped; `REL-ST-01 tamper` — todo, real bug BUG-1.
 - integration/hosted-child: three real bugs (BUG-2, BUG-3, BUG-4, todo) and five cases not observable
   from outside a running DSH, kept as todo with the reason in the case: `CP-R8 stopped`,
-  `CP-R3 cancel, connection open`, `IREADY-SYSTEM operations`, `IREADY-SYSTEM publish-dispose`,
+  `CP-R3 cancel, connection open` (gone since), `IREADY-SYSTEM operations`, `IREADY-SYSTEM publish-dispose`,
   `HOST-DT-01 row 7`. Three of them were todo in the old suite too. For current status (including
   the fixed checksum case), see [bugs.md](<bugs.md>).
 
@@ -56,8 +71,8 @@ A case is rewritten only when a later, recorded decision changed the requirement
 
 | Old case | Decision | Now |
 | --- | --- | --- |
-| host.37 HOST-EP-01 row 4, host.226–238 UIPD-INST-* | 8fdd0ef moved the settings page from `plugins.row.config` to `plugins.bundle.config` keyed by the package name (DSH's plugin-manager README, "Configuration pages") | the page registers at `plugins.bundle.config` key `dsh-instance`; the UIPD cases only needed the harness to look there |
-| host.169, 170, 183 ROUTES status / retry / secret | fafbb5f added `busy()` and `restart()` to the route service contract and `busy` to the status answer | status is `{state, code, detail, notice, busy}`; the token sweep covers restart too |
+| host.37 HOST-EP-01 row 4 | 8fdd0ef moved the settings page from `plugins.row.config` to `plugins.bundle.config` keyed by the package name (DSH's plugin-manager README, "Configuration pages") | the page registers at `plugins.bundle.config` key `dsh-instance` |
+| host.169, 183 ROUTES status / secret | fafbb5f added `busy()` and `restart()` to the route service contract and `busy` to the status answer | status is as the package README's "Settings card" says; the token sweep covers restart too |
 | host.185, 186, 188 PLACE Q1/Q2, placement.40 SHELVE compose, placement-install.1, 2, 4, 6, 12 | 8fdd0ef: fishball-ui merged into fishball-core and retired (`PLACEMENT.retiredBundle`) | the Fishball bundles are fishball-core alone, last; fishball-ui is never placed |
 | placement.36, 37 HOST-EP-03 row 7 | the same merge (dsh-fishball 117cb2a2) | core's patch inserts the page, Recommended and child-plugins rows itself |
 | succession.9 ISUCC-DT-01 row 6 | README: the instance has no remote-target override | extra target credentials in the child do not stop the parent's pending succession |
@@ -74,105 +89,11 @@ from `test/v3` into the package suite.
 
 | Old case | Behaviour (old name) | New package | New case (ID part) | Note |
 | --- | --- | --- | --- | --- |
-| child-plugins.1 | CPB-RESTART ready status {"state":"ready","code":null} → Restart enabled | packages/dsh-instance | CPB-RESTART ready |  |
-| child-plugins.2 | CPB-RESTART failed status {"state":"failed","code":"NATIVE_CHILD_EXITED"} → Restart enabled | packages/dsh-instance | CPB-RESTART failed |  |
-| child-plugins.3 | CPB-RESTART stopped status {"state":"stopped","code":null} → Restart enabled | packages/dsh-instance | CPB-RESTART stopped |  |
-| child-plugins.4 | CPB-RESTART starting status {"state":"starting","code":null} → Restart disabled | packages/dsh-instance | CPB-RESTART starting |  |
-| child-plugins.5 | CPB-RESTART stopping status {"state":"stopping","code":null} → Restart disabled | packages/dsh-instance | CPB-RESTART stopping |  |
-| child-plugins.6 | CPB-RESTART disabled status {"state":"disabled","code":null} → Restart hidden | packages/dsh-instance | CPB-RESTART disabled |  |
-| child-plugins.7 | CPB-RESTART ready, plugin change running status {"state":"ready","code":null,"busy":true} → Restart disabled | packages/dsh-instance | CPB-RESTART ready, plugin change running |  |
-| child-plugins.8 | CPB-CONFIRM en en: Restart asks first ("Restart Fishball? Running work in Fishball stops and the Fishball window reloads."), posts nothing until confirmed, then posts restart once | packages/dsh-instance | CPB-CONFIRM en |  |
-| child-plugins.9 | CPB-CONFIRM zh zh: Restart asks first (translated), posts nothing until confirmed, then posts restart once | packages/dsh-instance | CPB-CONFIRM zh |  |
-| child-plugins.10 | CPB-DETAIL row 1 in Fishball, has source fbtest-dt-one: in Fishball true, official shipped false, source true → Uninstall from Fishball | packages/dsh-instance | CPB-DETAIL row 1 in Fishball, has source |  |
-| child-plugins.11 | CPB-DETAIL row 2 in Fishball, official shipped @deepseek-ai/dsh-experimental-session-search: in Fishball true, official shipped true, source false → Uninstall from Fishball | packages/dsh-instance | CPB-DETAIL row 2 in Fishball, official shipped |  |
-| child-plugins.12 | CPB-DETAIL row 3 official shipped @deepseek-ai/dsh-experimental-session-search: in Fishball false, official shipped true, source false → Use in Fishball | packages/dsh-instance | CPB-DETAIL row 3 official shipped |  |
-| child-plugins.13 | CPB-DETAIL row 4 has install source fbtest-dt-four: in Fishball false, official shipped false, source true → Install to Fishball | packages/dsh-instance | CPB-DETAIL row 4 has install source |  |
-| child-plugins.14 | CPB-DETAIL row 5 official shipped and has source @deepseek-ai/dsh-experimental-tool-worktree: in Fishball false, official shipped true, source true → Use in Fishball | packages/dsh-instance | CPB-DETAIL row 5 official shipped and has source |  |
-| child-plugins.15 | CPB-DETAIL row 6 none fbtest-dt-six: in Fishball false, official shipped false, source false → nothing | packages/dsh-instance | CPB-DETAIL row 6 none |  |
-| child-plugins.16 | CPB-DETAIL row 7 dsh-instance dsh-instance: in Fishball false, official shipped false, source true → nothing | packages/dsh-instance | CPB-DETAIL row 7 dsh-instance |  |
-| child-plugins.17 | CPB-DETAIL row 8 fishball-core in Fishball fishball-core: in Fishball true, official shipped false, source true → nothing | packages/dsh-instance | CPB-DETAIL row 8 fishball-core in Fishball |  |
-| child-plugins.18 | CPB-DETAIL row 9 fishball-ui fishball-ui: in Fishball false, official shipped false, source true → nothing | packages/dsh-instance | CPB-DETAIL row 9 fishball-ui |  |
-| child-plugins.19 | CPB-DETAIL row 10 item subject an official-plugin (item) page → nothing | packages/dsh-instance | CPB-DETAIL row 10 item subject |  |
-| child-plugins.20 | TR-PLACE top row ready: one Restart in the tab top row beside Install for Fishball | packages/dsh-instance | TR-PLACE top row |  |
-| child-plugins.21 | TR-STATE ready state ready, not busy → Restart enabled | packages/dsh-instance | TR-STATE ready |  |
-| child-plugins.22 | TR-STATE failed state failed, not busy → Restart enabled | packages/dsh-instance | TR-STATE failed |  |
-| child-plugins.23 | TR-STATE stopped state stopped, not busy → Restart enabled | packages/dsh-instance | TR-STATE stopped |  |
-| child-plugins.24 | TR-STATE starting state starting, not busy → Restart disabled | packages/dsh-instance | TR-STATE starting |  |
-| child-plugins.25 | TR-STATE stopping state stopping, not busy → Restart disabled | packages/dsh-instance | TR-STATE stopping |  |
-| child-plugins.26 | TR-STATE disabled state disabled, not busy → Restart hidden | packages/dsh-instance | TR-STATE disabled |  |
-| child-plugins.27 | TR-STATE waiting state waiting, not busy → Restart hidden | packages/dsh-instance | TR-STATE waiting |  |
-| child-plugins.28 | TR-STATE unavailable state unavailable, not busy → Restart hidden | packages/dsh-instance | TR-STATE unavailable |  |
-| child-plugins.29 | TR-STATE fbtest-unknown-state state fbtest-unknown-state, not busy → Restart hidden | packages/dsh-instance | TR-STATE fbtest-unknown-state |  |
-| child-plugins.30 | TR-NOANSWER held before any status answer (status request never answered) → no Restart | packages/dsh-instance | TR-NOANSWER held |  |
-| child-plugins.31 | TR-DT ready busy false state ready × busy false → Restart enabled | packages/dsh-instance | TR-DT ready busy false |  |
-| child-plugins.32 | TR-DT ready busy true state ready × busy true → Restart disabled | packages/dsh-instance | TR-DT ready busy true |  |
-| child-plugins.33 | TR-DT failed busy false state failed × busy false → Restart enabled | packages/dsh-instance | TR-DT failed busy false |  |
-| child-plugins.34 | TR-DT failed busy true state failed × busy true → Restart disabled | packages/dsh-instance | TR-DT failed busy true |  |
-| child-plugins.35 | TR-DT stopped busy false state stopped × busy false → Restart enabled | packages/dsh-instance | TR-DT stopped busy false |  |
-| child-plugins.36 | TR-DT stopped busy true state stopped × busy true → Restart disabled | packages/dsh-instance | TR-DT stopped busy true |  |
-| child-plugins.37 | TR-DT starting busy false state starting × busy false → Restart disabled | packages/dsh-instance | TR-DT starting busy false |  |
-| child-plugins.38 | TR-DT starting busy true state starting × busy true → Restart disabled | packages/dsh-instance | TR-DT starting busy true |  |
-| child-plugins.39 | TR-DT stopping busy false state stopping × busy false → Restart disabled | packages/dsh-instance | TR-DT stopping busy false |  |
-| child-plugins.40 | TR-DT stopping busy true state stopping × busy true → Restart disabled | packages/dsh-instance | TR-DT stopping busy true |  |
-| child-plugins.41 | TR-DT disabled busy false state disabled × busy false → Restart hidden | packages/dsh-instance | TR-DT disabled busy false |  |
-| child-plugins.42 | TR-DT disabled busy true state disabled × busy true → Restart hidden | packages/dsh-instance | TR-DT disabled busy true |  |
-| child-plugins.43 | TR-BUSY absent ready, busy absent → Restart enabled (only busy === true disables) | packages/dsh-instance | TR-BUSY absent |  |
-| child-plugins.44 | TR-BUSY false ready, busy false → Restart enabled (only busy === true disables) | packages/dsh-instance | TR-BUSY false |  |
-| child-plugins.45 | TR-BUSY true ready, busy true → Restart disabled (only busy === true disables) | packages/dsh-instance | TR-BUSY true |  |
-| child-plugins.46 | TR-BUSY string true ready, busy string true → Restart enabled (only busy === true disables) | packages/dsh-instance | TR-BUSY string true |  |
-| child-plugins.47 | TR-BUSY number 1 ready, busy number 1 → Restart enabled (only busy === true disables) | packages/dsh-instance | TR-BUSY number 1 |  |
-| child-plugins.48 | TR-LIVE polled states the status answer alone moves Restart: ready → starting → disabled → failed → ready+busy → ready | packages/dsh-instance | TR-LIVE polled states |  |
-| child-plugins.49 | TR-POLL visibility status polled while mounted and visible (≥ 2 GETs in 2500 ms); none while hidden or unmounted | packages/dsh-instance | TR-POLL visibility |  |
-| child-plugins.50 | TR-FLOW en en: click → confirm dialog (nothing posted) → Cancel (nothing) → click → confirm → "Restarting…" disabled until answered → Restart | packages/dsh-instance | TR-FLOW en |  |
-| child-plugins.51 | TR-FLOW zh zh: click → confirm dialog (nothing posted) → Cancel (nothing) → click → confirm → "Restarting…" disabled until answered → Restart | packages/dsh-instance | TR-FLOW zh |  |
-| child-plugins.52 | TR-REFUSE instance-disabled restart answers refused instance-disabled → its refusal text in role=alert | packages/dsh-instance | TR-REFUSE instance-disabled |  |
-| child-plugins.53 | TR-REFUSE busy restart answers refused busy → its refusal text in role=alert | packages/dsh-instance | TR-REFUSE busy |  |
-| child-plugins.54 | TR-REFUSE other code restart answers refused fbtest-other-refusal → no refusal text | packages/dsh-instance | TR-REFUSE other code |  |
-| child-plugins.55 | TR-REFUSE none restart answers without refused → no refusal text | packages/dsh-instance | TR-REFUSE none |  |
-| child-plugins.56 | TR-SAME rest of tab the tab without Restart renders the same whether Restart is hidden (disabled) or shown (ready) | packages/dsh-instance | TR-SAME rest of tab |  |
-| child-plugins.57 | CP-R10 baseline before any child operation: DSH's own pluginManager lists the MAIN profile; the main detail-file route answers [integration] | integration/hosted-child | CP-R10 baseline |  |
-| child-plugins.58 | CP-R9 malformed not JSON POST use with body {nope → HTTP 400 [integration] | integration/hosted-child | CP-R9 malformed not JSON |  |
-| child-plugins.59 | CP-R9 malformed JSON array POST use with body [] → HTTP 400 [integration] | integration/hosted-child | CP-R9 malformed JSON array |  |
-| child-plugins.60 | CP-R9 malformed JSON string POST use with body "x" → HTTP 400 [integration] | integration/hosted-child | CP-R9 malformed JSON string |  |
-| child-plugins.61 | CP-R9 malformed field missing POST use with body {} → HTTP 400 [integration] | integration/hosted-child | CP-R9 malformed field missing |  |
-| child-plugins.62 | CP-R9 malformed wrong type POST use with body {"name":7} → HTTP 400 [integration] | integration/hosted-child | CP-R9 malformed wrong type |  |
-| child-plugins.63 | CP-R9 malformed empty name POST use with body {"name":""} → HTTP 400 [integration] | integration/hosted-child | CP-R9 malformed empty name |  |
-| child-plugins.64 | CP-R9 cross-origin install POST install from https://evil.example → 403; nothing written [integration] | integration/hosted-child | CP-R9 cross-origin install |  |
-| child-plugins.65 | CP-R9 cross-origin use POST use from https://evil.example → 403; nothing written [integration] | integration/hosted-child | CP-R9 cross-origin use |  |
-| child-plugins.66 | CP-R9 no owner GET list without the owner cookie → not answered 200 [integration] | integration/hosted-child | CP-R9 no owner |  |
-| child-plugins.67 | CP-R9 size big POST use with a 1048576-byte body → refused (4xx) [integration] | integration/hosted-child | CP-R9 size big |  |
-| child-plugins.68 | CP-R9 size small POST use with a valid body padded to 512 bytes → not refused for size (200) [integration] | integration/hosted-child | CP-R9 size small |  |
-| child-plugins.69 | CP-R2 list GET list → ok; none of the protected bundles is listed [integration] | integration/hosted-child | CP-R2 list |  |
-| child-plugins.70 | CP-R1 install install a local tarball → child deps + bundles have it; MAIN profile untouched; applied restarting; the child restarts [integration] | integration/hosted-child | CP-R1 install |  |
-| child-plugins.71 | CP-R5 use shipped use @deepseek-ai/dsh-experimental-session-search → ok; added to the child bundles; no pnpm run (deps and lockfile unchanged) [integration] | integration/hosted-child | CP-R5 use shipped |  |
-| child-plugins.72 | CP-R5 use not shipped fbtest-not-shipped-anywhere use fbtest-not-shipped-anywhere (not shipped by the installation) → refused; child bundles unchanged [integration] | integration/hosted-child | CP-R5 use not shipped fbtest-not-shipped-anywhere |  |
-| child-plugins.73 | CP-R5 use not shipped fbtest-only use fbtest-only (not shipped by the installation) → refused; child bundles unchanged [integration] | integration/hosted-child | CP-R5 use not shipped fbtest-only |  |
-| child-plugins.74 | CP-R2 protected uninstall @deepseek-ai/dsh-base uninstall {name: @deepseek-ai/dsh-base} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected uninstall @deepseek-ai/dsh-base |  |
-| child-plugins.75 | CP-R2 protected use @deepseek-ai/dsh-base use {name: @deepseek-ai/dsh-base} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected use @deepseek-ai/dsh-base |  |
-| child-plugins.76 | CP-R2 protected uninstall @deepseek-ai/dsh-web-app uninstall {name: @deepseek-ai/dsh-web-app} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected uninstall @deepseek-ai/dsh-web-app |  |
-| child-plugins.77 | CP-R2 protected use @deepseek-ai/dsh-web-app use {name: @deepseek-ai/dsh-web-app} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected use @deepseek-ai/dsh-web-app |  |
-| child-plugins.78 | CP-R2 protected uninstall fishball-core uninstall {name: fishball-core} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected uninstall fishball-core |  |
-| child-plugins.79 | CP-R2 protected use fishball-core use {name: fishball-core} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected use fishball-core |  |
-| child-plugins.80 | CP-R2 protected uninstall fishball-ui uninstall {name: fishball-ui} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected uninstall fishball-ui |  |
-| child-plugins.81 | CP-R2 protected use fishball-ui use {name: fishball-ui} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected use fishball-ui |  |
-| child-plugins.82 | CP-R2 protected uninstall dsh-instance uninstall {name: dsh-instance} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected uninstall dsh-instance |  |
-| child-plugins.83 | CP-R2 protected use dsh-instance use {name: dsh-instance} → protected; child manifest unchanged [integration] | integration/hosted-child | CP-R2 protected use dsh-instance |  |
-| child-plugins.84 | CP-R6 uninstall uninstall the installed fixture → its dependency and its bundle are both gone [integration] | integration/hosted-child | CP-R6 uninstall |  |
-| child-plugins.85 | CP-R6 remove fails pnpm remove fails (child manifest made unresolvable) → remove-failed; bundle list unchanged [integration] | integration/hosted-child | CP-R6 remove fails |  |
 | child-plugins.86 | CP-R8 ready restart while ready → the status shape; the child is ready again on a new launch [integration] | integration/hosted-child | CP-R8 ready |  |
 | child-plugins.87 | CP-R8 queued two restarts at once → both answer the status shape; ends ready with one live launch [integration] | integration/hosted-child | CP-R8 queued |  |
 | child-plugins.88 | CP-R8 failed a failed child: restart is allowed (status shape, not instance-disabled); with the cause removed it comes back ready [integration] | integration/hosted-child | CP-R8 failed |  |
 | child-plugins.89 | CP-R8 stopped restart while stopped (instance on) is allowed [integration] — TODO no public way to bring an enabled child to "stopped" without implementation details | integration/hosted-child | CP-R8 stopped |  |
-| child-plugins.90 | CP-R3 busy an install held on a registry that never answers; then install/use/uninstall → each busy [integration] | integration/hosted-child | CP-R3 busy |  |
-| child-plugins.91 | CP-R3 cancel cancel {requestId}, registry drops its connection after 5000 ms → answers within 150000 ms (measured ~70 s after the drop) with one of DSH's cancel outcomes; the held install ends refused; the next operation is not busy [integration] | integration/hosted-child | CP-R3 cancel |  |
-| child-plugins.92 | CP-R3 cancel, connection open cancel answers while the registry keeps its connection open [integration] — TODO DSH's cancelInstall waits for the stuck pnpm run (measured: answer ~70 s after the registry closes) | integration/hosted-child | CP-R3 cancel, connection open |  |
 | child-plugins.93 | CP-R7 off restart instance switched off: restart → instance-disabled [integration] | integration/hosted-child | CP-R7 off restart |  |
-| child-plugins.94 | CP-R7 off use instance switched off: use {shipped official} → ok, applied next-start; written to the child bundles [integration] | integration/hosted-child | CP-R7 off use |  |
-| child-plugins.95 | CP-R7 off uninstall instance switched off: uninstall {that bundle} → ok, applied next-start; dropped from the list [integration] | integration/hosted-child | CP-R7 off uninstall |  |
-| child-plugins.96 | CP-R10 after after child operations: DSH's own listBundles is still the MAIN profile's; detail-file answers as before [integration] | integration/hosted-child | CP-R10 after |  |
-| child-plugins.97 | CP-R4 not-ready install no child profile yet (runtime removed while DSH was down, instance off): install → not-ready; nothing created [integration] | integration/hosted-child | CP-R4 not-ready install |  |
-| child-plugins.98 | CP-R4 not-ready use no child profile yet (runtime removed while DSH was down, instance off): use → not-ready; nothing created [integration] | integration/hosted-child | CP-R4 not-ready use |  |
-| child-plugins.99 | CP-R4 not-ready uninstall no child profile yet (runtime removed while DSH was down, instance off): uninstall → not-ready; nothing created [integration] | integration/hosted-child | CP-R4 not-ready uninstall |  |
 | host.1 | HOST-UC-01 main 2–3 no credential in the child (blank target, connector usable) → exactly one createHosted(instanceId), its value imported once on the wire | packages/dsh-instance | HOST-UC-01 main 2–3 |  |
 | host.2 | HOST-UC-01 main 3 the child-side receiver writes exactly ctx.credentials.set('DSH_AGENT_TOKEN', value) and nothing else | packages/dsh-instance | HOST-UC-01 main 3 |  |
 | host.3 | HOST-UC-01 main 2 the presence question is DSH's own: describe(DSH_AGENT_TOKEN) and/or describeRecord(fishball-core/hosted-agent); no value is resolved | packages/dsh-instance | HOST-UC-01 main 2 |  |
@@ -342,7 +263,6 @@ from `test/v3` into the package suite.
 | host.167 | RECORD damaged a damaged record (another format) rejects INVALID_HOSTED_RECORD | packages/dsh-instance | RECORD damaged |  |
 | host.168 | RECORD damaged a damaged record (entries not an array) rejects INVALID_HOSTED_RECORD | packages/dsh-instance | RECORD damaged |  |
 | host.169 | ROUTES status GET /api/dsh-instance/status → 200 JSON no-store {state, code, detail, notice} | packages/dsh-instance | ROUTES status | outdated: fafbb5f added busy() and restart to the route contract |
-| host.170 | ROUTES retry POST /api/dsh-instance/retry runs one retry and answers the status shape after it | packages/dsh-instance | ROUTES retry | outdated: fafbb5f added busy() and restart to the route contract |
 | host.171 | ROUTES reconnect POST /api/dsh-instance/reconnect answers reconnect()'s result as it is | packages/dsh-instance | ROUTES reconnect |  |
 | host.172 | ROUTES open POST open {lang: zh} under Host 127.0.0.1:49321 → {ok: true, url}; open was asked for hostname 127.0.0.1 and lang zh | packages/dsh-instance | ROUTES open |  |
 | host.173 | ROUTES open POST open {lang: zh} under Host localhost:49321 → {ok: true, url}; open was asked for hostname localhost and lang zh | packages/dsh-instance | ROUTES open |  |
@@ -354,7 +274,6 @@ from `test/v3` into the package suite.
 | host.179 | ROUTES open POST open with body {"lang":"zh","view":"settings"} → refused, no admission asked | packages/dsh-instance | ROUTES open |  |
 | host.180 | ROUTES open POST open with body "not json" → refused, no admission asked | packages/dsh-instance | ROUTES open |  |
 | host.181 | ROUTES open the locator behind Open uses view chat (Q7: Fishball's page) through one admission | packages/dsh-instance | ROUTES open |  |
-| host.182 | ROUTES models the models/check and models/add routes keep their V2 paths under /api/dsh-instance/ | packages/dsh-instance | ROUTES models |  |
 | host.183 | ROUTES secret no route answer carries a token: status, retry, reconnect, open | packages/dsh-instance | ROUTES secret | outdated: fafbb5f added busy() and restart to the route contract |
 | host.184 | ROUTES connector-ui dsh-connector-ui no longer registers child/models/* routes nor draws the instance card (no client.instance.js) |  | — | retired here: another repository's file layout |
 | host.185 | PLACE Q2 PLACEMENT.bundles is fishball-ui, fishball-core (core last), with no fishball-board entry; fishball-ui's directory is fishball-ui | packages/dsh-instance | PLACE Q2 | outdated: 8fdd0ef, the set is fishball-core alone |
@@ -364,8 +283,6 @@ from `test/v3` into the package suite.
 | host.189 | MOVED present dsh-instance/src/child/provider-sync-target.js exists | packages/dsh-instance | MOVED present |  |
 | host.190 | MOVED present dsh-instance/child-row.js exists | packages/dsh-instance | MOVED present |  |
 | host.191 | MOVED present dsh-instance/client.js exists | packages/dsh-instance | MOVED present |  |
-| host.192 | MOVED present dsh-instance/client.status.js exists | packages/dsh-instance | MOVED present |  |
-| host.193 | MOVED present dsh-instance/client.models.js exists | packages/dsh-instance | MOVED present |  |
 | host.194 | MOVED present fishball-core/src/session/route.js exists |  | — | retired here: another repository's file layout |
 | host.195 | MOVED present dsh-agent-connector/host-services/ui.d.ts exists |  | — | retired here: another repository's file layout |
 | host.196 | MOVED absent fishball-core/src/slim/child/admin.js is gone |  | — | retired here: another repository's file layout |
@@ -390,27 +307,13 @@ from `test/v3` into the package suite.
 | host.215 | BOUNDARY R-ARCH-10 fishball-shared no longer holds admin-protocol, provider-sync, provider-sync-codec, provider-sync-host or redact (no export, no file) |  | — | retired here: another repository's file layout |
 | host.216 | BOUNDARY packed the packed instance ships child-row.js and the settings page, and no Fishball-side package copy | packages/dsh-instance | BOUNDARY packed | failed on the old harness (git ls-files in a copy); now scans the package itself and passes |
 | host.217 | SYNC names provider-sync-host uses the neutral names dsh-sync-default, dsh-sync-default-model and logger dsh-provider-sync | packages/dsh-instance | SYNC names |  |
-| host.218 | SYNC Q-G7 the provider-sync target writes no default model and switches no session model (it names neither agent-default-model nor applyModel) | packages/dsh-instance, integration/hosted-child, integration/connector | SYNC Q-G7 |  |
-| host.219 | SYNC Q-G7 K3 documents that model sync copies the provider and model lists only, never a default or session model | packages/dsh-instance, integration/hosted-child, integration/connector | SYNC Q-G7 |  |
-| host.220 | SYNC Q-G7 a check and add from the instance's page leave the child's default model and the running session's model unchanged | packages/dsh-instance, integration/hosted-child, integration/connector | SYNC Q-G7 |  |
+| host.218 | SYNC Q-G7 the provider-sync target writes no default model and switches no session model (it names neither agent-default-model nor applyModel) | packages/dsh-instance | SYNC Q-G7 |  |
+| host.220 | SYNC Q-G7 a check and add from the instance's page leave the child's default model and the running session's model unchanged | integration/hosted-child | SYNC Q-G7 | rewritten: the page's sync is gone; a reinstall's first copy writes no default model |
 | host.221 | K3-UI freeze host-services/ui.d.ts declares dshConnectorUi with apiVersion 1, its six routes and the snapshot {marks, targets, attention, notice, light} |  | — | retired here: the connector's own contract (dsh-connector repo) |
 | host.222 | K3-UI freeze README and index.d.ts list dshConnectorUi |  | — | retired here: the connector's own contract (dsh-connector repo) |
 | host.223 | K3-UI freeze child.d.ts retry() text says Retry never creates a token (R6 = B) |  | — | retired here: the connector's own contract (dsh-connector repo) |
 | host.224 | HOST-UC-01 wire the host asks over mcp-credential after each start's authenticated wire (host.js apply in a host DSH) | integration/hosted-child | HOST-UC-01 wire |  |
 | host.225 | HOST-UC-01 overlay a real start writes dsh-instance-child {targetUrl: <host origin>/api/agent/mcp} with a same-DSH connector | integration/hosted-child | HOST-UC-01 overlay |  |
-| host.226 | UIPD-INST-SECTIONS en headings Fishball / Model for Fishball / Launch remain; MULTI-2 removes remote target editor entirely; Open Fishball has an icon | packages/dsh-instance | UIPD-INST-SECTIONS en | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.227 | UIPD-INST-SECTIONS zh headings Fishball / Fishball 的模型 / 启动 remain; MULTI-2 removes remote target editor entirely; Open Fishball has an icon | packages/dsh-instance | UIPD-INST-SECTIONS zh | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.228 | UIPD-INST-RETRY disabled status disabled → no Retry; the status tag holds a StateDot | packages/dsh-instance | UIPD-INST-RETRY disabled | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.229 | UIPD-INST-RETRY waiting status waiting → no Retry; the status tag holds a StateDot | packages/dsh-instance | UIPD-INST-RETRY waiting | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.230 | UIPD-INST-RETRY starting status starting → no Retry; the status tag holds a StateDot | packages/dsh-instance | UIPD-INST-RETRY starting | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.231 | UIPD-INST-RETRY ready status ready → no Retry; the status tag holds a StateDot | packages/dsh-instance | UIPD-INST-RETRY ready | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.232 | UIPD-INST-RETRY stopping status stopping → no Retry; the status tag holds a StateDot | packages/dsh-instance | UIPD-INST-RETRY stopping | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.233 | UIPD-INST-RETRY stopped status stopped → no Retry; the status tag holds a StateDot | packages/dsh-instance | UIPD-INST-RETRY stopped | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.234 | UIPD-INST-RETRY failed status failed → Retry shown, variant primary; pressing it POSTs retry once; the status tag holds a StateDot | packages/dsh-instance | UIPD-INST-RETRY failed | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.235 | UIPD-INST-SYNC listed Check → each missing provider is a DSH Checkbox, ticked, labelled with its name in <strong> | packages/dsh-instance | UIPD-INST-SYNC listed | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.236 | UIPD-INST-SYNC untick one untick the second provider → Add posts {checkId, ids} with exactly the first and third | packages/dsh-instance | UIPD-INST-SYNC untick one | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.237 | UIPD-INST-SYNC untick, tick untick then tick a provider again → Add posts all three ids | packages/dsh-instance | UIPD-INST-SYNC untick, tick | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
-| host.238 | UIPD-INST-SYNC none ticked untick every provider → Add is disabled and nothing is posted | packages/dsh-instance | UIPD-INST-SYNC none ticked | outdated harness: the old page harness looked up plugins.row.config, moved by 8fdd0ef; the behaviour is unchanged and passes |
 | host.239 | RFI-F01 remote, cleared (MULTI-2) extra remote field at launch/cleared live → actual-parent launch, first import and reconnect preserved | packages/dsh-instance | RFI-F01 remote, cleared (MULTI-2) |  |
 | host.240 | RFI-F01 local, set remote F01 launched local, live setting set to remote → Reconnect still imports a local token ({ok:true}); targetStatus follows the local entry | packages/dsh-instance | RFI-F01 local, set remote |  |
 | host.241 | RFI-F01 next start (MULTI-2) off/on after extra remote field still launches/reconnects actual parent | packages/dsh-instance | RFI-F01 next start (MULTI-2) |  |

@@ -1,14 +1,16 @@
 /**
  * Vocabulary of the manifest cases: the instance's own manifest, files and exports, and its
- * boundary (README intro: "It imports no Fishball-side code and has no dsh-connector peer";
- * R-ARCH-10; requirements 1.40; design §1.0b). Values come from those requirements and the moves
+ * boundary (one Fishball-side dependency and one import of it, no dsh-connector peer;
+ * R-ARCH-10 as the shipped core narrowed it; requirements 1.40; design §1.0b). Values come from those requirements and the moves
  * I-HOST and I-READY recorded, never from the code.
  */
 import path from 'node:path'
 
 export const MANIFEST = 'package.json'
-/** The Fishball-side packages no instance file may import or depend on (R-ARCH-10). */
-export const FISHBALL_SIDE = Object.freeze(['fishball-core', 'fishball-ui', 'fishball-shared'])
+/** The Fishball-side packages: only CARRIED may be depended on and imported (R-ARCH-10). */
+export const FISHBALL_SIDE = Object.freeze(['fishball-core', 'fishball-ui', 'fishball-shared', 'fishball-heartbeat', 'fishball-taskboard'])
+/** The one the instance carries: a bundled dependency of its own version, and the one import of it. */
+export const CARRIED = Object.freeze({ name: 'fishball-core', specifier: 'fishball-core/host/profile', importedBy: 'src/native-runtime/placement.js' })
 /** The connector's packages: no peer, no import (I-READY, design §1.0b; G5). */
 export const CONNECTOR_SIDE = Object.freeze(['dsh-agent-connector', 'dsh-connector', 'dsh-connector-ui', 'dsh-connector-shared'])
 /** Every dependency field a manifest can name a package in. */
@@ -19,8 +21,7 @@ export const PRESENT = Object.freeze([
   path.join('src', 'child', 'provider-sync-target.js'),
   'child-row.js',
   'client.js',
-  'client.status.js',
-  'client.models.js',
+  'client.card.js',
 ])
 /** What left the instance (MOVED absent): the V2 session route (fishball-core serves it) and the V2 child settings. */
 export const ABSENT = Object.freeze([path.join('src', 'native-runtime', 'session-route.js'), path.join('src', 'child-settings')])
@@ -49,12 +50,10 @@ export const CHILD_ROW = Object.freeze({
   fields: Object.freeze(['targetUrl', 'hostedEntryKey', 'requestedPort', 'trustedHost']),
 })
 
-/** The settings page (QD1 = B) and its chunks, which a packed instance ships. */
-export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.status.js', 'client.models.js', 'client.fishball.js']) })
-/** REL-PACK output, never committed (Q-22): absent in a checkout, so it is not a missing source. */
-export const PACK_OUTPUT = 'bundled/'
+/** The browser half: the settings card (QD1 = B), Install to Fishball and the other chunks, which a packed instance ships. */
+export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.card.js', 'client.install.js', 'client.fishball-settings.js']) })
 /** `npm pack --dry-run` lists what a packed instance would hold, without writing a tarball. */
-export const NPM_PACK = Object.freeze({ command: 'npm', args: Object.freeze(['pack', '--dry-run', '--json', '--ignore-scripts']), modules: 'node_modules/' })
+export const NPM_PACK = Object.freeze({ command: 'npm', args: Object.freeze(['pack', '--dry-run', '--json', '--ignore-scripts']) })
 
 /** The row the instance's own patch inserts (design §0.2, D22): its package name. */
 export const INSTANCE = Object.freeze({ name: 'dsh-instance', patch: 'cordis.patch.yml', locales: Object.freeze(['en', 'zh']), engine: '>=0.3.0-rc.2 <0.3.1-0' })

@@ -1,16 +1,16 @@
 /**
- * What a start does with links in the child profile (composedProfile, no pnpm and no child): which it
- * keeps or removes, and which enabled bundles still block it.
+ * What a start does with the child profile's plugins (composedProfile, no pnpm and no child; README
+ * "Plugins for Fishball", "Disable third-party plugins"): which links it keeps or removes, and that a plugin DSH
+ * cannot load is skipped while Fishball and the other plugins start. That one of Fishball's own bundles
+ * blocks the start is placement/link.test.mjs PLAT-DT-01.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { rowOf, writeFolderPlugin } from '@dsh-instance/test-helpers/folder-plugin'
-import { TOGGLE } from '../host/constants.mjs'
-import { pluginWorld, scratch } from '../host/worlds.mjs'
-import { CHILD, CODE, FAKE_REPO, MANIFEST } from '../placement/constants.mjs'
-import { writeFile } from '../placement/subject.mjs'
+import { CHILD, CODE, FAKE_REPO, MANIFEST, SET } from '../placement/constants.mjs'
+import { profileBundles, writeFile } from '../placement/subject.mjs'
 import { FOLDER, absent, folderWorld, guard, linkAt, moveAway, plantLink } from './world.mjs'
 
 const FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies']
@@ -31,10 +31,6 @@ const DAMAGE = [
   ['no patch file', (folder) => fs.rmSync(path.join(folder, FOLDER.patch))],
   ['wrong DSH version', (folder) => editManifest(folder, (manifest) => { manifest.engines = { dsh: FAKE_REPO.impossibleEngine } })],
 ]
-const blocked = (name) => (error) => {
-  assert.deepEqual([error.code, error.plugin], [CODE.incompatible, name], error.message)
-  return true
-}
 
 /** A folder an owner linked by hand, holding a link of its own that a clean-up through the first would reach. */
 function handMade(root) {
@@ -46,7 +42,7 @@ function handMade(root) {
 /** Put a link to `target` in place of `<modules>/<entry>`. */
 function replaceManaged(modules, entry, target) {
   const link = path.join(modules, entry)
-  assert.ok(MANAGED.includes(entry) && path.basename(modules) === CHILD.copyDirs[1])
+  assert.ok(MANAGED.includes(entry) && path.basename(modules) === CHILD.modules)
   fs.rmSync(link, { recursive: true, force: true })
   plantLink(target, link)
   return { link, to: linkAt(link) }
@@ -71,35 +67,53 @@ eachSdk((sdk) => {
     })
   }
 
-  for (const [part, damage] of DAMAGE) {
-    caseTest(sdk, 'FP-DT-04', 'folder, ' + part, 'EP an enabled folder plugin whose folder exists but cannot load blocks the start, named', async (t) => {
-      const w = await folderWorld(t, sdk)
-      const folder = w.folder(FOLDER.name)
-      w.plant(folder, FOLDER.name, { field: 'dependencies', enabled: true })
-      damage(folder)
-      await assert.rejects(w.start(), blocked(FOLDER.name))
-    })
+  /** The start succeeds without `name`, which stays selected, and loads the healthy plugin beside it. */
+  async function assertSkipped(w, name) {
+    writeFolderPlugin(w.slot(FOLDER.other), FOLDER.other)
+    w.enable(FOLDER.other)
+    const rows = await w.start()
+    assert.deepEqual([rows.includes(rowOf(name)), rows.includes(rowOf(FOLDER.other))], [false, true])
+    assert.ok(profileBundles(w.mainHome).includes(name), 'still selected')
   }
   for (const [part, damage] of DAMAGE) {
-    caseTest(sdk, 'FP-DT-04', 'private copy, ' + part, 'EP an enabled private copy that cannot load blocks the start, named', async (t) => {
+    caseTest(sdk, 'FP-DT-04', 'folder, ' + part, 'EP an enabled folder plugin that cannot load is skipped: Fishball starts, with the other plugins', async (t) => {
+      const w = await folderWorld(t, sdk)
+      const folder = w.folder(FOLDER.name)
+      const link = w.plant(folder, FOLDER.name, { field: 'dependencies', enabled: true })
+      damage(folder)
+      const unchanged = guard(folder)
+      await assertSkipped(w, FOLDER.name)
+      assert.equal(linkAt(w.slot(FOLDER.name)), link, 'the link stays')
+      unchanged('start')
+    })
+    caseTest(sdk, 'FP-DT-04', 'private copy, ' + part, 'EP an enabled private copy that cannot load is skipped: Fishball starts, with the other plugins', async (t) => {
       const w = await folderWorld(t, sdk)
       damage(writeFolderPlugin(w.slot(FOLDER.copy), FOLDER.copy))
       w.enable(FOLDER.copy)
-      await assert.rejects(w.start(), blocked(FOLDER.copy))
+      await assertSkipped(w, FOLDER.copy)
     })
   }
-  caseTest(sdk, 'FP-DT-04', 'missing without a link', 'an enabled bundle with nothing in node_modules blocks the start, named', async (t) => {
+  caseTest(sdk, 'FP-DT-04', 'missing without a link', 'an enabled plugin with nothing in node_modules is skipped: Fishball starts, with the other plugins', async (t) => {
     const w = await folderWorld(t, sdk)
     w.enable(FOLDER.copy)
-    await assert.rejects(w.start(), blocked(FOLDER.copy))
+    await assertSkipped(w, FOLDER.copy)
   })
-  caseTest(sdk, 'FP-DT-04', 'dangling beside damaged', 'a dangling folder plugin does not hide a damaged one: the start is blocked, naming the damaged one only', async (t) => {
+  caseTest(sdk, 'FP-DT-04', 'folder moved', 'an enabled folder plugin whose folder moved is skipped: Fishball starts, with the other plugins', async (t) => {
     const w = await folderWorld(t, sdk)
     const folder = w.folder(FOLDER.name)
     w.plant(folder, FOLDER.name, { field: 'dependencies', enabled: true })
     moveAway(folder)
+    await assertSkipped(w, FOLDER.name)
+  })
+
+  caseTest(sdk, 'FP-DT-04', 'beside a broken core', 'a skipped plugin beside a fishball-core that cannot load: the start is blocked, naming fishball-core only', async (t) => {
+    const w = await folderWorld(t, sdk)
     w.enable(FOLDER.copy)
-    await assert.rejects(w.start(), (error) => blocked(FOLDER.copy)(error) && !error.message.includes(FOLDER.name))
+    editManifest(w.core, (manifest) => { manifest.engines = { dsh: FAKE_REPO.impossibleEngine } })
+    await assert.rejects(w.start(), (error) => {
+      assert.deepEqual([error.code, error.plugin, error.message.includes(FOLDER.copy)], [CODE.incompatible, SET.core, false], error.message)
+      return true
+    })
   })
 
   for (const entry of MANAGED) for (const dangling of [false, true]) {
@@ -132,34 +146,17 @@ eachSdk((sdk) => {
     }
   })
 
-  for (const [part, run] of [
-    ['install', (plugins, root) => plugins.install({ spec: writeFolderPlugin(path.join(root, FOLDER.packed), FOLDER.name), requestId: FOLDER.name })],
-    ['uninstall', (plugins) => plugins.uninstall(TOGGLE.name)],
-  ]) for (const entry of MANAGED) {
-    caseTest(sdk, 'FP-DT-06', part + ', ' + entry, 'the clean-up of an ' + part + ' neither follows nor deletes a hand-made link in place of node_modules/' + entry, async (t) => {
-      // The recording pnpm stand-in writes nothing, so any change is the instance's own.
-      const w = await pluginWorld(t, sdk)
-      const root = scratch(t)
-      const outside = handMade(root)
-      const unchanged = guard(outside)
-      const { link, to } = replaceManaged(w.modules, entry, outside)
-      await run(w.plugins, root)
-      assert.equal(linkAt(link), to)
-      unchanged(part)
-    })
-  }
-
   for (const [part, parent] of [['outside'], ['inside the workspace', (w) => path.join(w.mainHome, ...FOLDER.workspace)]]) caseTest(sdk, 'FP-EP-02', part, 'an invalid package.json deep in the folder\'s node_modules does not matter: the plugin loads', async (t) => {
     const w = await folderWorld(t, sdk)
     const folder = w.folder(FOLDER.name, { parent: parent?.(w) })
-    writeFile(path.join(folder, CHILD.copyDirs[1], FOLDER.dependency.name, CHILD.copyDirs[1], FOLDER.other, MANIFEST), '{')
+    writeFile(path.join(folder, CHILD.modules, FOLDER.dependency.name, CHILD.modules, FOLDER.other, MANIFEST), '{')
     w.plant(folder, FOLDER.name, { field: 'dependencies', enabled: true })
     assert.ok((await w.start()).includes(rowOf(FOLDER.name)))
   })
   caseTest(sdk, 'FP-EP-02', 'private copies', 'an invalid package.json of a copy that is not enabled, or deep in an enabled one, does not matter: the enabled one loads', async (t) => {
     const w = await folderWorld(t, sdk)
     const copy = writeFolderPlugin(w.slot(FOLDER.copy), FOLDER.copy)
-    writeFile(path.join(copy, CHILD.copyDirs[1], FOLDER.dependency.name, CHILD.copyDirs[1], FOLDER.other, MANIFEST), '{')
+    writeFile(path.join(copy, CHILD.modules, FOLDER.dependency.name, CHILD.modules, FOLDER.other, MANIFEST), '{')
     writeFile(path.join(w.slot(FOLDER.other), MANIFEST), '{')
     w.enable(FOLDER.copy)
     assert.ok((await w.start()).includes(rowOf(FOLDER.copy)))

@@ -55,8 +55,8 @@ async function usePackageManager(ctx, directory) {
 }
 
 /**
- * Protect the bundles the instance owns (CHILD_OWN_BUNDLES) in this child's own plugin manager, as the
- * main DSH's Fishball tab does (DESIGN §28). DSH's PluginManager asks its `protectsManager` whether a
+ * Protect the bundles the instance owns (CHILD_OWN_BUNDLES) in this child's own plugin manager
+ * (DESIGN §28). DSH's PluginManager asks its `protectsManager` whether a
  * bundle carries plugin management; it then lists that bundle read-only and refuses to update, uninstall
  * or switch it off (`management-required`). DSH offers no setting for it, so its class is extended here,
  * in the child process only. `protectsManager` is private to DSH: tests/package-manager checks it at each
