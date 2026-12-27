@@ -19,8 +19,8 @@ export * from '../../w03/fixture.mjs'
 export { PS1W_WORLD }
 export const EXTENSION = path.join(import.meta.dirname, 'world.mjs')
 
-/** One booted core DSH on `home` (fresh when omitted) with the PS1-WORKER world; `profileConfig` adds main-row settings. */
-export const bootPs1w = (home, profileConfig = {}) => bootCore(home, { extension: EXTENSION, overlay: HARNESS.overlay, profileConfig: { ...HARNESS.profileConfig, ...profileConfig } })
+/** One booted core DSH on `home` (fresh when omitted) with the PS1-WORKER world; `profileConfig` adds main-row settings, `env` more of the process's environment. */
+export const bootPs1w = (home, profileConfig = {}, env = undefined, overlay = []) => bootCore(home, { env, extension: EXTENSION, overlay: [...HARNESS.overlay, ...overlay], profileConfig: { ...HARNESS.profileConfig, ...profileConfig } })
 
 /** A non-Default Project's Session created as the board creates it; answers its session id. */
 export async function createProject(h, projectId, more = {}) {

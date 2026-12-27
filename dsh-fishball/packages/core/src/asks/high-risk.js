@@ -106,7 +106,8 @@ const notAccepted = (result) => result?.ok !== true && result?.message !== FACAD
 
 /**
  * @param {object} options
- * @param {() => boolean} options.enabled the setting, read at each call
+ * @param {() => boolean} options.enabled whether a high-risk allow needs the card, read at each call: the owner's setting, for a DSH's
+ *   requests and for those of this computer's coding agents alike
  * @param {(ref: {cardId: string, questionId: string}, request: {sessionId: string, requestId: string}, give?: boolean, caller?: object) => Promise<{ok: boolean, code?: string}>} options.useApproval
  *   the question cards' one-shot approval (questions.js); `caller` is the context the bridge attached to
  *   this call, so a task card is accepted only by the bound task Session that issued it

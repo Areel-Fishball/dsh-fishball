@@ -144,7 +144,7 @@ window.__ModuleLoader__.load({
             h('b', null, words.highRisk), h('span', null, h(Plain, { text: labels.map((label) => wordOf(words.labels, label)).join(' · ') }))),
           h('div', { className: C.facts, [HOOK.approval]: true },
             // The session by its title, never its id (the owner, 2026-12-24); one without a title is not named at all.
-            h('div', { className: C.ids }, h(Known, { name: words.dsh, value: approval.target ?? approval.targetId }),
+            h('div', { className: C.ids }, approval.targetId === AP.local ? h(Known, { name: words.place, value: words.local }) : h(Known, { name: words.dsh, value: approval.target ?? approval.targetId }),
               approval.title ? h(Known, { name: words.session, value: approval.title, prose: true }) : null),
             !shown ? null : h(React.Fragment, null,
               h(Fact, { name: words.access }, h(Plain, { text: approval.toolName + ' · ' + (mode ?? words.unknown) + (requestedMode === undefined || requestedMode === mode ? '' : ' → ' + requestedMode) })),

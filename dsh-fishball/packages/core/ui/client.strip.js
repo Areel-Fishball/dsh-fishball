@@ -55,6 +55,8 @@ window.__ModuleLoader__.load({
     const SUCCESS_INK = 'color-mix(in srgb,var(--dsw-alias-state-success-primary) 50%,var(--dsw-alias-label-primary))'
     const TARGETS_UI = Object.freeze({
       name: 'fishball-ui: targets',
+      /** `SEAM_TARGETS.kind.local`: this computer's coding agents, which have no address. */
+      local: 'local',
       slot: 'sidebar.workspaces',
       /**
        * Stronger (lower) than DSH's workspace browser (0) and fishball-page's Empty shadow (-1, its
@@ -282,8 +284,8 @@ window.__ModuleLoader__.load({
       const lines = live ? target.lines : []
       return h('div', { className: C.details, id, 'data-fishball-target-details': target.targetId },
         lines.map((line) => h('p', { key: line.kind, className: C.line, 'data-fishball-target-line': line.kind }, line.text)),
-        h('p', { className: C.label }, words.address),
-        h('p', { className: C.url, title: target.url, 'data-fishball-target-url': true }, target.url),
+        target.kind === TARGETS_UI.local ? null : h(React.Fragment, null, h('p', { className: C.label }, words.address),
+          h('p', { className: C.url, title: target.url, 'data-fishball-target-url': true }, target.url)),
         target.pairing.lines.length > 0 ? h(Pairing, { key: target.pairing.key, kit, lang, presses, targetId: target.targetId, view: target.pairing, locked: !live }) : null,
         h('div', { className: C.actions },
           control === null ? null : h(Button, {

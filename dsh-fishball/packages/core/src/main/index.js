@@ -109,10 +109,13 @@ import { createPageStream } from '../page/stream.js'
 import { createMainIcon, MAIN_ICON } from '../main-icon/index.js'
 import { STATUS_MODEL, createStatus } from '../status/index.js'
 import { TARGET_SESSIONS, OFFER, TARGET_LOG } from '../targets/constants.js'
-import { createTargets } from '../targets/index.js'
+import { createTargets, instanceOf } from '../targets/index.js'
 import { registerTargetRoutes } from '../targets/routes.js'
 import { registerWorkSessions } from '../work-session/index.js'
 import { openTargets } from '../targets/store.js'
+import { createEngines, openEngineSessions } from '../engines/index.js'
+import { ENGINE_LOG } from '../engines/constants.js'
+import { registerEngineRoutes } from '../engines/routes.js'
 import { EXPOSURE } from '../exposure/constants.js'
 import { registerExposureRoutes } from '../exposure/routes.js'
 import { createTaskTools } from '../task-tools.js'
@@ -120,7 +123,7 @@ import { OWN_SCHEDULE } from '../schedule/constants.js'
 import { openScheduleOwners } from '../schedule/store.js'
 import { createOwnSchedules } from '../schedule/tools.js'
 import { APPEARANCE } from '../settings/constants.js'
-import { MCP, PROJECT_SESSION, PROJECT_SESSIONS, REASON, TASK_TOOL } from '../../contracts/constants.js'
+import { MCP, PROJECT_SESSION, PROJECT_SESSIONS, REASON, TARGETS, TASK_TOOL } from '../../contracts/constants.js'
 import { connectorSourceView, createWakeDriver, restoredMessages, WAKE_DRIVER } from '../wake-queue/driver.js'
 import { BOARD_QUEUE, createBoardQueue, createProjectTurns, createTaskTurns } from '../wake-queue/board.js'
 import { createDirectChannels, DIRECT_CHANNELS } from '../wake-queue/channels.js'
@@ -222,11 +225,11 @@ export async function apply(ctx, config) {
   const settings = (key) => Object.fromEntries(Object.entries(MAIN.setting[key]).map(([field, path]) => [field, valueAt(config, path)]))
 
   // 1. tables, and the generated id (identity.js)
-  let targets, questions
-  const own = ownedHandles(ctx, () => Promise.all([targets?.close(), questions?.close()]))
-  const [{ table: records }, { table: ledger }, { table: questionTable }, targetTables, generated, scheduleOwners, startStore, pluginRequest] = await Promise.all([
+  let targets, questions, engines
+  const own = ownedHandles(ctx, () => Promise.all([targets?.close(), questions?.close(), engines?.close()]))
+  const [{ table: records }, { table: ledger }, { table: questionTable }, targetTables, generated, scheduleOwners, startStore, pluginRequest, { table: engineSessions }] = await Promise.all([
     own(openRecords), own(openLedger), own(openQuestionCards), own(openTargets), own(openGeneratedId), own(openScheduleOwners), own((opened, storage) => openStarts(opened, storage, (id) => logger.warn(MAIN.text.failed, MAIN.text.startRecord, id))),
-    own(openPluginRequest),
+    own(openPluginRequest), own(openEngineSessions),
   ])
   const clientId = idInForce(() => setting('id'), generated.id, logger)
 
@@ -1130,8 +1133,13 @@ export async function apply(ctx, config) {
   // look: its saved appearance, or the retired logo setting's colour while none is saved (main-icon/look.js).
   const mainIcon = createMainIcon()
   const savedLook = () => ({ [APPEARANCE.setting]: setting('appearance'), [SEAM_BRAND.setting]: setting('brandStyle') })
+  // This computer's own coding agents, one more target beside the DSHs (src/engines/).
+  engines = createEngines(ctx, {
+    table: engineSessions, settingsOf: (id) => Object.fromEntries(Object.entries(MAIN.setting.engines[id]).map(([field, path]) => [field, valueAt(config, path)])),
+    isHosted: () => instanceOf(ctx).hosted, home: () => ctx.get(QUESTION_IMAGE.profileService).home, logger: ctx.logger(ENGINE_LOG),
+  })
   targets = createTargets(ctx, {
-    tables: targetTables, identityRecords: records, events, recovered: recovery.promise, bridgeOptions, watch: page, mainIcon,
+    tables: targetTables, identityRecords: records, events, recovered: recovery.promise, bridgeOptions, watch: page, mainIcon, local: engines,
     settings: { clientId, clientMetadataUrl: () => setting('metadataUrl'), name: () => setting('name'), quickAccessUrl: () => setting('quickAccessUrl'), look: savedLook },
     logger: ctx.logger(TARGET_LOG.name),
   })
@@ -1453,6 +1461,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => registerWorkSessions(ctx, { targets, page }))
   ctx.effect(() => registerCheckToolRoutes(ctx))
   ctx.effect(() => registerPluginRoutes(ctx, pluginInstalls))
+  ctx.effect(() => registerEngineRoutes(ctx, engines.look))
   ctx.effect(() => registerExposureRoutes(ctx, { clientModules: () => ctx.get(EXPOSURE.probe.clientModules) }))
   const frame = () => {
     const rows = waiting.list()

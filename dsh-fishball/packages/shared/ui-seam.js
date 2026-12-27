@@ -151,7 +151,7 @@ export const SEAM_TARGETS = Object.freeze({
   snapshotVersion: 1,
   member: 'targets',
   state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
-  kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
+  kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
   identity: Object.freeze({ pending: 'pending', live: 'live', unsupported: 'unsupported', stale: 'stale' }),
   placeholder: Object.freeze({ unnamed: 'name-unavailable', unset: 'not-set' }),
   /**
@@ -182,6 +182,15 @@ export const SEAM_TARGETS = Object.freeze({
     targetReserved: 'target-reserved',
     confirmationRequired: 'confirmation-required',
   }),
+})
+
+/**
+ * This computer's coding agents as the page asks for them: `GET route` answers `{engines: [{engine, name, enabled, ready, version?,
+ * reason?}]}`, `reason` why one cannot be used now. The owner's switches are core's settings `engines.<engine>.enabled`.
+ */
+export const SEAM_ENGINES = Object.freeze({
+  route: '/api/fishball/engines',
+  reason: Object.freeze({ notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', notSignedIn: 'not-signed-in', failed: 'failed' }),
 })
 
 /**

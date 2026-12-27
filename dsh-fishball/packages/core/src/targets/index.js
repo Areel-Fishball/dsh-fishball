@@ -31,6 +31,9 @@
  *   above all, until that plugin calls `open(targetId, endpointEpoch)`, which allows one attempt and the connection
  *   it makes; the end of either, `close(targetId)` and a new start of core shut it again. A URL change without
  *   `managed` makes it an ordinary target of the user's;
+ * - the coding agents of this computer (`deps.local`, engines/index.js) are one more target of the reserved id
+ *   `TARGETS.localId`, listed while one is switched on or a session of theirs is not wrapped up. It has no address and
+ *   no pairing, cannot be removed or re-pointed, and its epoch never changes, so its events stay answerable;
  * - `live(source)`: whether `source`'s `(targetId, endpointEpoch)` is a current epoch. Routing of
  *   acks, answers and calls goes through it, so a retired epoch's record is never answered again.
  */
@@ -53,6 +56,8 @@ const STATE = SEAM_TARGETS.state
 const KIND = SEAM_TARGETS.kind
 const REFUSAL = SEAM_TARGETS.refusal
 const OK = Object.freeze({ ok: true })
+/** A target no action of the list adds, removes or re-points. */
+const isReserved = ({ kind }) => kind === KIND.parent || kind === KIND.local
 const refusal = (code) => Object.freeze({ ok: false, code })
 const UNKNOWN = refusal(REFUSAL.unknownTarget)
 // A durable write failed: nothing changed, the caller may try again (the routes' 503, SEAM_TARGETS.unavailableCode).
@@ -79,7 +84,7 @@ function canonical(url) {
  * The instance's child settings, read once: `{hosted, url}`. Hosted exactly when the profile serves
  * that namespace (`link.d.ts`), whatever its value; `url` is its target value.
  */
-function instanceOf(ctx) {
+export function instanceOf(ctx) {
   const entry = ctx.settings.describe().find((candidate) => candidate.ns === HOSTED_IMPORT.targetSetting.row)
   return Object.freeze({ hosted: entry !== undefined, url: entry?.value?.[HOSTED_IMPORT.targetSetting.field], owned: Boolean(entry?.value?.[HOSTED_IMPORT.targetSetting.hostedEntry]) })
 }
@@ -97,9 +102,10 @@ function instanceOf(ctx) {
  * @param {object} deps.bridgeOptions the façade options every target shares
  * @param {{watching(): boolean, onWatch(fn: (watching: boolean) => void): () => void}} [deps.watch] whether a
  *   Fishball page watches (core's page stream): each target's running sessions poll only then
+ * @param {{link: object, inUse(): boolean, resume(): Promise<void>, onUse(fn: () => void): () => void}} [deps.local] this computer's coding agents
  * @param {{warn: Function}} [deps.logger]
  */
-export function createTargets(ctx, { tables, identityRecords, events, recovered, settings, mainIcon, bridgeOptions, watch, logger }) {
+export function createTargets(ctx, { tables, identityRecords, events, recovered, settings, mainIcon, bridgeOptions, watch, local, logger }) {
   const listeners = new Set()
   const runtimes = new Map()
   const mounts = new Set()
@@ -137,7 +143,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     const connect = runtime.connect.status()
     const detail = runtime.link.detail()
     const strip = stripLine(link, urlOf(record), connect)
-    const editable = record.kind !== KIND.parent
+    const editable = !isReserved(record)
     return Object.freeze({
       targetId: record.id, endpointEpoch: record.endpointEpoch, ...namesOf(record),
       kind: record.kind, url: typeof urlOf(record) === 'string' ? urlOf(record) : '', order: record.order, duplicateSuffix: record.duplicateSuffix,
@@ -193,7 +199,8 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
       names: () => namesOf(records.get(record.id) ?? record),
       url: () => dialUrlOf(record),
       isClosing: () => closed,
-      clientId: settings.clientId, clientMetadataUrl: settings.clientMetadataUrl, name: settings.name, offers: offersOf(),
+      clientId: settings.clientId, clientMetadataUrl: settings.clientMetadataUrl, name: settings.name,
+      ...(record.kind === KIND.local ? { local } : { offers: offersOf() }),
       onServerName: (serverName) => named(record.id, serverName),
     })
     runtimes.set(record.id, runtime)
@@ -315,6 +322,27 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     return parentSync
   }
 
+  /**
+   * The coding agents of this computer follow their switches: listed while something of theirs is in use, their record kept
+   * otherwise. What an earlier run of core left open is closed before core hears of anything.
+   */
+  let resumed
+  function syncLocal() {
+    if (local === undefined) return Promise.resolve()
+    return serial(TARGETS.localId, async () => {
+      if (closed) return
+      await (resumed ??= local.resume())
+      const listed = runtimes.has(TARGETS.localId)
+      if (listed === local.inUse()) return
+      if (listed) await stopRuntime(TARGETS.localId)
+      else {
+        const record = records.get(TARGETS.localId) ?? await save(newRecord(KIND.local, '', TARGETS.localId))
+        startRuntime(record)
+      }
+      refresh()
+    }).catch(warn(TARGET_LOG.save))
+  }
+
   /** A canonical endpoint some other current target already has (the parent's live URL included). */
   const taken = (href, except) => claimedUrls.has(href) || ordered().some((record) => record.id !== except && canonical(urlOf(record)).href === href)
 
@@ -343,7 +371,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     remove(targetId, { confirmed = false } = {}) {
       const record = known(targetId)
       if (record === undefined) return Promise.resolve(UNKNOWN)
-      if (record.kind === KIND.parent) return Promise.resolve(refusal(REFUSAL.targetReserved))
+      if (isReserved(record)) return Promise.resolve(refusal(REFUSAL.targetReserved))
       if (confirmed !== true) return Promise.resolve(refusal(REFUSAL.confirmationRequired))
       return serial(targetId, async () => {
         const current = records.get(targetId)
@@ -359,7 +387,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     setUrl(targetId, url, { confirmed = false, managed = false } = {}) {
       const record = known(targetId)
       if (record === undefined) return Promise.resolve(UNKNOWN)
-      if (record.kind === KIND.parent) return Promise.resolve(refusal(REFUSAL.targetReserved))
+      if (isReserved(record)) return Promise.resolve(refusal(REFUSAL.targetReserved))
       const endpoint = canonical(url)
       if (!endpoint.ok) return Promise.resolve(endpoint)
       // The same endpoint, however spelled: no new epoch, nothing retired (PLAN-MULTI §3.1).
@@ -513,6 +541,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
    */
   function settingsChanged({ link, name, quickAccess, look }) {
     void syncParent()
+    void syncLocal()
     for (const runtime of runtimes.values()) {
       if (link) runtime.reconnect()
       if (name) void runtime.pairing.nameChanged()
@@ -526,7 +555,8 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   // instance's value before any of its credentials is read).
   for (const record of [...records.values()].sort((a, b) => a.order - b.order)) if (record.kind === KIND.remote) startRuntime(record)
   refresh()
-  const startup = syncParent()
+  const startup = Promise.all([syncParent(), syncLocal()])
+  const offUse = local?.onUse(() => { void syncLocal() })
 
   return Object.freeze({
     service,
@@ -551,10 +581,11 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     toolName,
     isCurrentWorkTurn,
     ack: (receipts, source) => callTool(source, MCP.tools.inboxAck, { receipts }),
-    /** Resolves once the parent follows the instance's current setting (a start or change in flight). */
-    settled: () => parentSync,
+    /** Resolves once the parent follows the instance's current setting (a start or change in flight), and this computer's coding agents are listed. */
+    settled: () => Promise.all([parentSync, startup]),
     async close() {
       closed = true
+      offUse?.()
       listeners.clear()
       // Stop links before draining writes: a held choice must not leave a retry timer running.
       // A queued retirement can still await disposal of the same runtime before clearing credentials.
