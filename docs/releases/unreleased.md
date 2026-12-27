@@ -3,6 +3,10 @@
 Changes on the development branch after [1.4.0](<1.4.0.md>). Move them into `<version>.md` when a version is
 released, and update the links to this file.
 
+**Coming from 1.3.1 or older?** Before you update, read [What stops working](<1.4.0.md#what-stops-working>), and do the steps under
+[Upgrade notes](<1.4.0.md#upgrade-notes>). Reminders, script watches, automatic approvals and Fishball's own model choice do not come
+along.
+
 ## Changes
 
 - **Open a work session on Fishball's page.** Press a session on a task card, or a running one under its target in the
