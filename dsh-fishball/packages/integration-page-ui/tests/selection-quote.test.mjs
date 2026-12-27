@@ -28,7 +28,8 @@ const UI = Object.freeze({
 const TEXT = Object.freeze({
   draft: 'Draft stays intact', assistant: '雪', first: 'keep Ωmega', second: 'second line',
 })
-const excerpt = TEXT.first + '\n' + TEXT.second
+// DSH 0.4 keeps the empty line between two paragraphs.
+const excerpt = TEXT.first + '\n\n' + TEXT.second
 const unavailable = !chromeBinary() && BROWSER.skipNoChrome
 
 /** The first visible match of `selector`. */
@@ -159,6 +160,6 @@ caseTest(id, '', 'selection-to-quote in the Fishball conversation', { skip: unav
   await t.test('legacy message: partial multiline excerpt becomes a native quote and reaches the manager on Send', async () => {
     await attach(tab, UI.message, TEXT.first, TEXT.second, excerpt)
     await tab.click(UI.send)
-    assert.equal(await tab.requestWith(TEXT.draft), TEXT.draft + '\n\n> ' + TEXT.first + '\n> ' + TEXT.second)
+    assert.equal(await tab.requestWith(TEXT.draft), TEXT.draft + '\n\n> ' + TEXT.first + '\n> \n> ' + TEXT.second)
   })
 })
