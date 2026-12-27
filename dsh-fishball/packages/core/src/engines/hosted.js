@@ -1,15 +1,17 @@
 /**
- * Work sessions whose work a local program does (Codex, Claude Code): everything about such a session that is not its program's own
+ * Work sessions whose work a local program does (Codex, Claude Code, Antigravity): everything about such a session that is not its program's own
  * protocol. A driver knows the protocol and nothing else:
  *
- *   open({programs, program, cwd, nativeId?, hasWorked, model?, effort?, instructions, host, logger})
+ *   open({programs, program, cwd, nativeId?, hasWorked, model?, effort?, fullAccess, instructions, host, logger})
  *     → {nativeId, prompt(text), steer?(text), interrupt(), close()}
  *   host: put(entry, options?) · approve(call) → {outcome, reason?} · ask(asked) → answers | undefined · turnEnded({outcome, message?})
  *     · broken(error?), the program said what the driver cannot read · exited()
  *
  * `hasWorked` says that the conversation holds work already, so an empty one must not take its place. `prompt` starts a turn and
  * resolves once the program has taken it; `steer` adds to the running one, and rejects when that turn is over. A program that cannot
- * steer gets the message as its next turn. One program per open session, so one crash ends one session; an idle one is closed after
+ * steer gets the message as its next turn; until then it is kept in the session's record (`held`), so one that is lost is reported.
+ * `fullAccess` is the owner's word that nothing asks: the program's own mode for that, for sessions started while it is on, and no longer
+ * once it is off again. One program per open session, so one crash ends one session; an idle one is closed after
  * SESSION.idleCloseMs and resumed by its own id at the next message.
  *
  * What the rest of Fishball relies on, the same as for a DSH's sessions behind the connector:
@@ -90,10 +92,14 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
 
   // ---------------------------------------------------------------- the program
 
+  const isOn = (engineId) => settingsOf(engineId).enabled === true
+  /** Whether the session's program may run without asking: it was started so, and the owner still wants it. */
+  const hasFullAccess = (state) => metaOf(state).fullAccess === true && settingsOf(metaOf(state).engine).fullAccess === true
+
   /** The engine's program ready to start a session, or the refusal that says why not. */
   async function readyProgram(engine) {
     const setting = settingsOf(engine.id)
-    if (setting.enabled !== true) throw notReady(engine, NOT_READY.off)
+    if (!isOn(engine.id)) throw notReady(engine, NOT_READY.off)
     const { reason, program } = await programs.find(engine, setting.program)
     if (reason !== undefined) throw notReady(engine, reason)
     return program
@@ -199,8 +205,10 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
   async function openProgram(state, engine, program) {
     const { cwd, nativeId, model, effort } = metaOf(state)
     const hasWorked = state.record.all().some(({ type, role }) => type === TYPE.tool || type === TYPE.reasoning || role === RECORD.role.assistant)
-    const opened = await engine.open({ programs, program, cwd, nativeId, hasWorked, model, effort, instructions: SESSION.instructions, host: hostOf(state), logger })
+    const fullAccess = hasFullAccess(state)
+    const opened = await engine.open({ programs, program, cwd, nativeId, hasWorked, model, effort, fullAccess, instructions: SESSION.instructions, host: hostOf(state), logger })
     state.program = opened
+    state.fullAccess = fullAccess
     if (closed) {
       await closeProgram(state)
       throw new RefusalError(REFUSAL.operationFailed)
@@ -212,8 +220,14 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
   async function programOf(state) {
     await state.closing
     clearTimeout(state.idle)
-    if (state.program !== undefined) return state.program
     const engine = engineOf.get(metaOf(state).engine)
+    // Switched off: a program that is still open takes nothing more either. A turn that runs may end.
+    if (!isOn(engine.id)) {
+      closeWhenIdle(state)
+      throw notReady(engine, NOT_READY.off)
+    }
+    if (state.turn === undefined && state.program !== undefined && state.fullAccess && !hasFullAccess(state)) await closeProgram(state)
+    if (state.program !== undefined) return state.program
     const program = await readyProgram(engine)
     await endLeftover(state)
     return openProgram(state, engine, program)
@@ -243,7 +257,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
   function closeWhenIdle(state) {
     clearTimeout(state.idle)
     if (state.program === undefined) return
-    state.idle = setTimeout(() => { 
+    state.idle = setTimeout(() => {
       // On the chain, so a message never opens a second program on a conversation the first still holds.
       void state.chain(() => (state.turn === undefined ? closeProgram(state) : undefined))
     }, SESSION.idleCloseMs)
@@ -254,6 +268,18 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
 
   const message = (state, text, turn) => state.record.put({
     id: `${TYPE.message}-${randomUUID()}`, turn, type: TYPE.message, role: RECORD.role.principal, text, status: STATUS.done,
+  })
+
+  const heldOf = (state) => state.queue.map(({ text }) => text)
+  /** No message waits any more, also not after a restart. */
+  function dropHeld(state) {
+    if (state.queue.length === 0 && !store.get(state.sessionId)?.held?.length) return
+    state.queue.length = 0
+    void store.tell(state.sessionId, { held: [] }, [])
+  }
+  /** The messages that waited for the next turn and did not run: one report of its own, since no turn of theirs will end. */
+  const lostOf = ({ sessionId, turn, assignment }, texts, reason) => reportOf(sessionId, STORE.turn(sessionId, turn) + STORE.held, {
+    ...factsOf(SESSION.outcome.failed, undefined, maskSecrets(SESSION.text.heldLost(texts.map((text) => cutToBytes(text, SESSION.heldChars, RECORD.ellipsis)), reason))), assignment,
   })
 
   /** A message on its way was stopped, or its session let go: it runs nowhere, and a program opened for it ends. */
@@ -271,7 +297,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
     state.record.put({ id: `${TYPE.turn}-${number}`, turn: number, type: TYPE.turn, state: RECORD.turnState.started, status: STATUS.running })
     message(state, text, number)
     // Stored before the program is told, or the program is told nothing: without the mark a restart would forget the turn.
-    try { await store.update(sessionId, { turn: number, running: true, leftover: true, settled: undefined }) } catch (error) {
+    try { await store.update(sessionId, { turn: number, running: true, leftover: true, settled: undefined, held: heldOf(state) }) } catch (error) {
       warn(LOG.storeFailed)(error)
       endTurn(state, { outcome: SESSION.outcome.failed }, { reported: false })
       await closeProgram(state)
@@ -339,7 +365,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       ...(tells && outcome === completed ? { settled: { sequence: end.seq, assignmentId: assignment.id } } : {}),
     }
     const next = turn.byManager ? undefined : state.queue.shift()
-    if (turn.byManager) state.queue.length = 0
+    if (turn.byManager) dropHeld(state)
     state.holding = next !== undefined
     // A write tried again late must not close a turn that has started since.
     if (reported) void store.tell(sessionId, (row) => (row.turn === turn.number ? change : {}), events)
@@ -356,11 +382,13 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       await startTurn(state, program, text, stops)
     } catch (error) {
       warn(LOG.promptFailed)(error)
+      // This DSH stops: the next start reports what waits (`resume`). Or the manager stopped it, and nothing waits any more.
+      if (closed || state.stops !== stops) return
+      // A turn of its own began and told its end, and the next message has its turn then.
+      if (metaOf(state).turn !== before) return
+      const texts = [text, ...heldOf(state)]
       state.queue.length = 0
-      // A turn of its own began and told its end, or the manager stopped it.
-      if (closed || state.stops !== stops || metaOf(state).turn !== before) return
-      const lost = factsOf(SESSION.outcome.failed, undefined, SESSION.text.heldLost(error?.detail ?? ''))
-      await store.tell(sessionId, {}, [reportOf(sessionId, STORE.turn(sessionId, before) + STORE.held, { ...lost, assignment: metaOf(state).assignment })])
+      await store.tell(sessionId, { held: [] }, [lostOf(metaOf(state), texts, error?.detail ?? SESSION.text.notOpened)])
     } finally { state.holding = false }
   }
 
@@ -377,7 +405,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
    * running (a background command, a subagent) ends only with it. The turn gets a moment to end in the program's own way first.
    */
   async function stopTurn(state) {
-    state.queue.length = 0
+    dropHeld(state)
     const { turn } = state
     if (turn === undefined) return closeProgram(state)
     turn.byManager = true
@@ -411,6 +439,15 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
     if (turn !== undefined) {
       if (program.steer === undefined) {
         state.queue.push({ text, stops })
+        // Kept before it is called delivered: a restart would lose it unseen.
+        try { await store.update(state.sessionId, { held: heldOf(state) }) } catch (error) {
+          warn(LOG.storeFailed)(error)
+          const at = state.queue.findIndex((waiting) => waiting.text === text && waiting.stops === stops)
+          // Its turn came meanwhile: it is not waiting any more.
+          if (at < 0) return undefined
+          state.queue.splice(at, 1)
+          throw new RefusalError(REFUSAL.operationFailed)
+        }
         return undefined
       }
       try {
@@ -446,7 +483,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       const record = await openRecord(folder, sessionId, { now, onFailed: warn(LOG.recordFailed) })
       const state = newState(sessionId, record, {
         sessionId, engine: engine.id, title, cwd, ...(model === undefined ? {} : { model }), ...(reasoningEffort === undefined ? {} : { effort: reasoningEffort }),
-        turn: 0, running: false, leftover: false, managed: true, assignment: { id: randomUUID(), purpose: TURN_PROVENANCE.workPurpose }, startedAt: now(),
+        fullAccess: settingsOf(engine.id).fullAccess === true, turn: 0, running: false, leftover: false, managed: true, assignment: { id: randomUUID(), purpose: TURN_PROVENANCE.workPurpose }, startedAt: now(),
       })
       try {
         const { nativeId } = await openProgram(state, engine, program)
@@ -475,6 +512,8 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       checkDelivery(text, attachments)
       const state = await managedState(sessionId)
       const { stops } = state
+      // Refused before the running turn is stopped for it.
+      if (!isOn(metaOf(state).engine)) throw notReady(engineOf.get(metaOf(state).engine), NOT_READY.off)
       await state.chain(async () => {
         if (state.stops !== stops) throw new RefusalError(REFUSAL.expired)
         await stopTurn(state)
@@ -554,15 +593,16 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
     port,
     ids: Object.freeze([...engineOf.keys()]),
     /** The engines the owner has switched on. */
-    enabled: () => [...engineOf.keys()].filter((id) => settingsOf(id).enabled === true),
+    enabled: () => [...engineOf.keys()].filter(isOn),
     /**
      * Before core hears of anything: closes what the last stop of this DSH cut, reports it once, and ends the programs that outlived
      * it. Nothing runs again by itself.
      */
     async resume() {
       await store.withdrawLeft()
-      for (const { sessionId, running, leftover, managed, turn, assignment } of store.all()) {
-        if (!running && !leftover) continue
+      for (const row of store.all()) {
+        const { sessionId, running, leftover, managed, turn, assignment, held = [] } = row
+        if (!running && !leftover && held.length === 0) continue
         const state = await stateOf(sessionId)
         if (running) {
           for (const entry of state.record.all()) {
@@ -571,17 +611,18 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
           }
           await store.tell(sessionId, (row) => (row.turn === turn ? { running: false } : {}), managed ? [reportOf(sessionId, STORE.turn(sessionId, turn), { ...factsOf(SESSION.endKind.interrupted), assignment })] : [])
         }
+        if (held.length > 0) await store.tell(sessionId, { held: [] }, managed ? [lostOf(row, held, SESSION.text.restarted)] : [])
         // Tried again before the next message; until then the mark stays.
         await endLeftover(state).catch(warn(LOG.leftover))
       }
     },
     /** models_list's `engines`: the ones the owner switched on. */
-    status: () => Promise.all(engines.filter(({ id }) => settingsOf(id).enabled === true).map(statusOf)),
+    status: () => Promise.all(engines.filter(({ id }) => isOn(id)).map(statusOf)),
     /** Every engine, switched on or not, for the owner's page. Pages that ask at once share one look. */
     look() {
       looking ??= Promise.all(engines.map(async (engine) => {
         const { models: _models, ...told } = await statusOf(engine)
-        return { ...told, enabled: settingsOf(engine.id).enabled === true }
+        return { ...told, enabled: isOn(engine.id) }
       })).finally(() => { looking = undefined })
       return looking
     },

@@ -28,7 +28,22 @@ const items = (page) => page.within(card(page), (n) => n.props?.[ITEM] !== undef
 const itemOf = (page, engine) => items(page).find((n) => n.props[ITEM] === engine)
 const switchOf = (page, engine) => page.within(itemOf(page, engine), (n) => n.props[MARK.primitive] === MARK.switch)[0]
 
+const ACCESS = 'data-fishball-engine-access'
+const accessOf = (page, engine) => page.within(itemOf(page, engine), (n) => n.props?.[ACCESS] === engine)[0]
+const accessSwitch = (page, engine) => page.within(accessOf(page, engine), (n) => n.props[MARK.primitive] === MARK.switch)[0]
+
 export function registerEngineCases() {
+  for (const [lang, words] of [['en', [/any command/, /files anywhere/, /network/, /without a card/, /from now on/]], ['zh', [/任何命令/, /任何地方的文件/, /网络/, /不再弹卡/, /之后新开/]]]) {
+    caseTest('SET-ENGINES-DT-02', 'full access, ' + lang, 'its switch stands only under an agent that is on, or as long as it is on itself; it says what the agent then does; it is off at first and writes that agent\'s setting alone', async (t) => {
+      const page = await open(t, { engines: [agent('codex', 'Codex'), agent('claude', 'Claude Code'), agent('antigravity', 'Antigravity')], stored: { codex: { enabled: true }, antigravity: { enabled: false, fullAccess: true } }, lang })
+      assert.deepEqual(['codex', 'claude', 'antigravity'].map((engine) => accessOf(page, engine) !== undefined), [true, false, true])
+      for (const word of words) assert.match(textOf(accessOf(page, 'codex')), word)
+      assert.deepEqual(['codex', 'antigravity'].map((engine) => accessSwitch(page, engine).props.checked), [false, true])
+      accessSwitch(page, 'codex').props.onChange(true)
+      assert.ok(await page.until(() => page.coreValue().engines?.codex?.fullAccess === true))
+      assert.deepEqual(page.writes(), [{ ns: CORE.namespace, ops: [set(['engines', 'codex', 'fullAccess'], true)] }])
+    })
+  }
   for (const lang of ['en', 'zh']) {
     caseTest('SET-ENGINES-DT-01', 'found x switched, ' + lang, 'each agent has one line with its version and a sentence of its own for each state; a switch can be put on only for one that can be used, and off always', async (t) => {
       const said = new Set()
@@ -41,7 +56,9 @@ export function registerEngineCases() {
         const text = textOf(itemOf(page, 'codex'))
         assert.ok(!text.includes('engine.'), 'a state without words: ' + text)
         assert.equal(text.includes('1.2.3'), !('version' in more))
-        said.add(text.replace('1.2.3', ''))
+        // One that is on also has its second switch below.
+        const access = accessOf(page, 'codex')
+        said.add(text.replace('1.2.3', '').replace(access === undefined ? '' : textOf(access), ''))
         const { checked, disabled: held } = switchOf(page, 'codex').props
         assert.deepEqual([checked, Boolean(held)], [on, disabled], JSON.stringify(more))
         assert.deepEqual(page.writes(), [])

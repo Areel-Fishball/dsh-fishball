@@ -40,8 +40,9 @@
  * CHECK-TOOLS (the owner, 2026-12-24): `checkTools`, the connected MCP tools a watch's check may use, by exact public name, for all
  * watches. Empty by default. Read live, so a tool taken off is gone at once.
  *
- * ENGINES: `engines.codex` and `engines.claude`, this computer's own coding agents: `enabled`, off by default, and `program`, the
- * path of the program when it is not found by its name (engines/index.js). Read live; a malformed switch reads as off.
+ * ENGINES: `engines.codex`, `engines.claude` and `engines.antigravity`, this computer's own coding agents: `enabled` and
+ * `fullAccess` (its sessions started from then on run without a request), both off by default, and `program`, the path of the program
+ * when it is not found by its name (engines/index.js). Read live; a malformed switch reads as off.
  *
  * Single sidebar URL: `exposure.url` is gone; a stored value is an unknown key, kept and never read. The
  * Fishball port is not core's: it is the instance's own setting (dsh-instance `childPort`, owner
@@ -94,7 +95,8 @@ export const Config = Schema.object({
   [CHECK_SESSION.setting]: Schema.array(Schema.string().loose()).default([]).loose().volatile(),
   // ENGINES: each switch is a field of its own, so one save changes one.
   [ENGINE_SETTING.name]: Schema.object(Object.fromEntries(Object.values(ENGINE).map((id) => [id, Schema.object({
-    [ENGINE_SETTING.enabled]: Schema.boolean().default(false).loose().volatile(), [ENGINE_SETTING.program]: looseText(),
+    [ENGINE_SETTING.enabled]: Schema.boolean().default(false).loose().volatile(), [ENGINE_SETTING.fullAccess]: Schema.boolean().default(false).loose().volatile(),
+    [ENGINE_SETTING.program]: looseText(),
   })]))),
   // SEC-M1: the bounds on a target's own tool text (bridge/constants.js TOOL_TEXT). A malformed stored value reads
   // as the default (`loose`), so a bad value neither stops startup nor lifts the bound.

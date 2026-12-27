@@ -9,6 +9,13 @@ export const CODEX = Object.freeze({
     config: Object.freeze({ version: '0.180.0', account: { type: 'apiKey' }, models: [{ model: 'gpt-fbtest-a', efforts: ['low', 'high'] }, { model: 'gpt-fbtest-b', efforts: ['medium'] }] }),
   }),
   versionLine: (version) => 'codex-cli ' + version,
+  /** Whether its newest program runs without asking, by the program's own words for it: the conversation's, and each turn's. */
+  isFree(agent) {
+    const { params } = agent.journal('in').map(({ message }) => message).filter(({ method }) => ['thread/start', 'thread/resume'].includes(method)).at(-1)
+    const turn = agent.lines('in', 'turn/start').at(-1)?.params
+    if (turn !== undefined && turn.approvalPolicy !== params.approvalPolicy) throw new Error('a turn and its conversation differ')
+    return params.sandbox === 'danger-full-access' && params.approvalPolicy === 'never'
+  },
   /** §4: a message during a turn joins it (`turn/steer`). */
   steers: true,
   /** The texts of the messages the program got as turns, oldest first. */
@@ -24,6 +31,28 @@ export const CODEX = Object.freeze({
   notSignedIn: 'not-signed-in',
 })
 
+export const ANTIGRAVITY = Object.freeze({
+  id: 'antigravity', name: 'Antigravity', settingsFolder: '.gemini', testedOnly: true, minimum: [1, 6, 4],
+  fake: Object.freeze({
+    kind: 'acp', command: 'agy', schema: 'acp.schema.json',
+    config: Object.freeze({
+      version: '1.6.4', capabilities: { loadSession: true, sessionCapabilities: { resume: {}, systemPrompt: {} } }, modes: { current: 'auto', available: ['default', 'accept-edits', 'auto', 'plan'] },
+    }),
+  }),
+  versionLine: (version) => version,
+  /** Whether its newest program runs without asking, by the program's own words for it. */
+  isFree: (agent) => agent.journal('start').filter(({ argv }) => argv.includes('acp')).at(-1).argv.includes('--dangerously-skip-permissions'),
+  /** §4: the stable protocol has no way to add to a running turn. */
+  steers: false,
+  prompts: (agent) => agent.journal('turn').map(({ text }) => text),
+  instructions: (agent) => agent.lines('in', 'session/new').map(({ params }) => params.systemPrompt?.content.map(({ text }) => text).join('\n')),
+  resumed: (agent) => [...agent.lines('in', 'session/resume'), ...agent.lines('in', 'session/load')].map(({ params }) => params.sessionId),
+  /** The protocol's answer has no room for a reason. */
+  tellsReason: false,
+  signedOut: { config: { signedIn: false }, listed: true },
+  notSignedIn: 'not-signed-in',
+})
+
 /** Put together here: these files are part of the package, and a test looks for the whole value in every file of DSH's home. */
 const KEY = ['sk-ant-api03-fbtestcanary', 'Key0123456789abcdefghijklmnopqrstuvwxyz'].join('')
 export const CLAUDE = Object.freeze({
@@ -32,6 +61,11 @@ export const CLAUDE = Object.freeze({
   /** §9: a key in DSH's own environment is nobody's business here: it must never reach the program. */
   env: Object.freeze({ ANTHROPIC_API_KEY: KEY }), key: KEY,
   versionLine: (version) => version + ' (Claude Code)',
+  isFree(agent) {
+    const { flags } = agent.journal('flags').at(-1)
+    if (!['acceptEdits', 'bypassPermissions'].includes(flags['--permission-mode'])) throw new Error('a mode nobody expected')
+    return flags['--permission-mode'] === 'bypassPermissions'
+  },
   steers: false,
   prompts: (agent) => agent.journal('turn').map(({ text }) => text),
   instructions: (agent) => agent.journal('flags').map(({ flags }) => flags['--append-system-prompt']),

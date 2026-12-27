@@ -499,37 +499,148 @@ function approvalCases(engine) {
       await assertNotRun(x, 'ep5a', 'the other session\'s call')
     }],
   ])
-  for (const highRisk of [true, false]) {
-    engineCase(`ENG-${engine.id}-CARD`, `DT ${highRisk ? 1 : 2}`, `the owner's high-risk switch is ${highRisk ? 'on' : 'off'}: an allow without the owner's card is refused and runs nothing, whatever risk it names; the card shows the call; after "Allow once" one allow passes and the call runs once; the same card is no use a second time`, async (t) => {
-      const x = await engineWorld(t, engine, 'card-' + highRisk, { highRisk })
-      const command = 'ls'
-      const sessionId = await x.start({ steps: [{ ask: { id: 'card1', command } }, { ask: { id: 'card2', command } }, { say: 'fbtest: carded' }] })
-      const event = await x.offer(sessionId, command)
-      for (const risk of ['low', 'high', undefined]) {
-        const answer = await x.decide(sessionId, event, { decision: 'allow', reason: 'fbtest: go on', ...(risk === undefined ? {} : { risk }) })
-        assert.deepEqual([answer.ok, answer.code], [false, 'user-approval-required'], `named ${risk}: ${JSON.stringify(answer)}`)
-      }
-      await sleep(TIME.seenMs)
-      assert.equal(x.ran('card1'), 0, 'the call ran without the owner')
-      const cardId = await x.card(event)
-      const { approval } = await x.shown(cardId)
-      assert.equal(approval.sessionId, sessionId)
-      assert.equal(approval.assessment.risk, 'high')
-      assert.ok(JSON.stringify(approval).includes(command), 'the owner cannot see the command: ' + JSON.stringify(approval))
-      const proof = { userApproval: { cardId, questionId: 'approval' } }
-      assert.equal((await x.decide(sessionId, event, A.allow(), proof)).ok, false, 'a card nobody pressed let the call pass')
-      assert.equal((await x.press(cardId)).ok, true)
-      assert.equal((await x.decide(sessionId, event, A.allow(), proof)).ok, true)
-      await x.decision('card1')
-      const next = await until(async () => (await x.offers(sessionId)).find(({ eventId }) => eventId !== event.eventId), 'the second call was not offered')
-      const again = await x.decide(sessionId, next, A.allow(), proof)
-      assert.equal(again.ok, false, 'one press allowed two calls')
-      assert.equal(x.ran('card2'), 0)
-      const rejected = await x.decide(sessionId, next, A.reject())
-      assert.equal(rejected.ok, true, JSON.stringify(rejected))
-      await assertNotRun(x, 'card2', 'the second call')
-      completed((await x.reports(sessionId, 1))[0], 'fbtest: carded')
-      assert.equal(x.ran('card1'), 1)
+  engineCase(`ENG-${engine.id}-CARD`, 'DT 1', `the owner's high-risk switch is on: an allow without the owner's card is refused and runs nothing, whatever risk it names; the card shows the call; after "Allow once" one allow passes and the call runs once; the same card is no use a second time`, async (t) => {
+    const x = await engineWorld(t, engine, 'card-true', { highRisk: true })
+    const command = 'ls'
+    const sessionId = await x.start({ steps: [{ ask: { id: 'card1', command } }, { ask: { id: 'card2', command } }, { say: 'fbtest: carded' }] })
+    const event = await x.offer(sessionId, command)
+    for (const risk of ['low', 'high', undefined]) {
+      const answer = await x.decide(sessionId, event, { decision: 'allow', reason: 'fbtest: go on', ...(risk === undefined ? {} : { risk }) })
+      assert.deepEqual([answer.ok, answer.code], [false, 'user-approval-required'], `named ${risk}: ${JSON.stringify(answer)}`)
+    }
+    await sleep(TIME.seenMs)
+    assert.equal(x.ran('card1'), 0, 'the call ran without the owner')
+    const cardId = await x.card(event)
+    const { approval } = await x.shown(cardId)
+    assert.equal(approval.sessionId, sessionId)
+    assert.equal(approval.assessment.risk, 'high')
+    assert.ok(JSON.stringify(approval).includes(command), 'the owner cannot see the command: ' + JSON.stringify(approval))
+    const proof = { userApproval: { cardId, questionId: 'approval' } }
+    assert.equal((await x.decide(sessionId, event, A.allow(), proof)).ok, false, 'a card nobody pressed let the call pass')
+    assert.equal((await x.press(cardId)).ok, true)
+    assert.equal((await x.decide(sessionId, event, A.allow(), proof)).ok, true)
+    await x.decision('card1')
+    const next = await until(async () => (await x.offers(sessionId)).find(({ eventId }) => eventId !== event.eventId), 'the second call was not offered')
+    const again = await x.decide(sessionId, next, A.allow(), proof)
+    assert.equal(again.ok, false, 'one press allowed two calls')
+    assert.equal(x.ran('card2'), 0)
+    const rejected = await x.decide(sessionId, next, A.reject())
+    assert.equal(rejected.ok, true, JSON.stringify(rejected))
+    await assertNotRun(x, 'card2', 'the second call')
+    completed((await x.reports(sessionId, 1))[0], 'fbtest: carded')
+    assert.equal(x.ran('card1'), 1)
+    x.assertProtocol()
+  })
+  engineCase(`ENG-${engine.id}-CARD`, 'DT 2', 'the owner\'s high-risk switch is off: Fishball answers without a card, as for a DSH; the request is still told as high risk; each answer is for one call; no allowing ahead, and what may hide something is allowed by nobody', async (t) => {
+    const x = await engineWorld(t, engine, 'card-false', { highRisk: false })
+    const hidden = 'fbtest-deploy --now ' + ['ghp', 'fbtestcanary0123456789abcdefghijkl'].join('_')
+    const sessionId = await x.start({ steps: [{ ask: { id: 'free1', command: 'rm free' } }, { ask: { id: 'free2', command: 'rm free' } }, { ask: { id: 'free3', command: hidden } }, { say: 'fbtest: carded' }] })
+    const event = await x.offer(sessionId, 'rm free')
+    assert.equal(event.payload.assessment.risk, 'high')
+    assert.equal((await x.decide(sessionId, event, { decision: 'allow_for_session', scope: 'command', risk: 'low', reason: 'fbtest' })).ok, false, 'allowed ahead')
+    assert.equal(x.ran('free1'), 0)
+    assert.equal((await x.decide(sessionId, event, A.allow())).ok, true)
+    await x.decision('free1')
+    const next = await until(async () => (await x.offers(sessionId)).find(({ eventId }) => eventId !== event.eventId), 'the same command was not asked for again')
+    assert.equal(x.ran('free2'), 0)
+    assert.equal((await x.decide(sessionId, event, A.allow())).ok, false, 'one answer allowed two calls')
+    assert.equal((await x.decide(sessionId, next, A.reject())).ok, true)
+    await assertNotRun(x, 'free2', 'the second call')
+    const masked = await x.offer(sessionId, 'fbtest-deploy')
+    assert.equal((await x.decide(sessionId, masked, A.allow())).ok, false, 'a call that is not shown whole was allowed')
+    assert.equal(x.ran('free3'), 0)
+    assert.equal((await x.decide(sessionId, masked, A.reject())).ok, true)
+    completed((await x.reports(sessionId, 1))[0], 'fbtest: carded')
+    assert.equal(x.ran('free1'), 1)
+    x.assertProtocol()
+  })
+}
+
+// ------------------------------------------------------------------------------------------------ the owner's switches
+
+function switchCases(engine) {
+  engineCase(`ENG-${engine.id}-ACCESS`, 'ST 1', 'full access is the owner\'s setting alone, off by default: it counts for sessions started while it is on, no longer once it is off, and no session or tool can ask for it', async (t) => {
+    const x = await engineWorld(t, engine, 'access')
+    const says = async (sessionId, words, count) => {
+      assert.equal((await x.send(sessionId, x.agent.does([{ say: words }]))).ok, true)
+      completed((await x.reports(sessionId, count)).at(-1), words)
+    }
+    const before = await x.idle()
+    assert.equal(engine.isFree(x.agent), false, 'on by default')
+    const asked = await x.tryStart({ fullAccess: true })
+    if (asked.ok) { await x.reports(asked.sessionId, 1); assert.equal(engine.isFree(x.agent), false, 'a session asked for it and got it') }
+
+    await x.setting('fullAccess', true)
+    await x.killProgram()
+    const free = await x.idle()
+    assert.equal(engine.isFree(x.agent), true)
+    // Started before the switch: asks as before, also in a new program.
+    for (const pid of x.programs()) if (isAlive(pid)) { process.kill(pid, 'SIGKILL'); await x.gone(pid) }
+    await sleep(TIME.seenMs)
+    await says(before, 'fbtest: as before', 2)
+    assert.equal(engine.isFree(x.agent), false, 'the switch reached a session started before it')
+    await says(free, 'fbtest: still free', 2)
+    assert.equal(engine.isFree(x.agent), true, 'lost with the program')
+
+    // Off again, while its program is open: the next message goes to one that asks, in the same conversation.
+    const open = x.programs().at(-1)
+    await x.setting('fullAccess', undefined)
+    const resumed = engine.resumed(x.agent).length
+    await says(free, 'fbtest: asks now', 3)
+    await x.gone(open)
+    assert.equal(engine.isFree(x.agent), false, 'the switch is off and it still runs unasked')
+    assert.equal(engine.resumed(x.agent).length, resumed + 1)
+    const last = await asking(x, 'afterfree')
+    await x.answer(last.sessionId, last.event, A.reject())
+    assert.equal(x.ran('afterfree'), 0)
+    x.assertProtocol()
+  })
+  engineCase(`ENG-${engine.id}-OFF`, 'ST 1', 'switched off while its sessions are open: nothing more reaches a program, resting or at work, by message or redirect; a turn that runs may end; on again, the conversation goes on', async (t) => {
+    const x = await engineWorld(t, engine, 'off')
+    const resting = await x.idle()
+    const busy = await x.start({ steps: [{ gate: 'off' }, { say: 'fbtest: ended' }] })
+    await x.atGate('off')
+    if (!engine.steers) assert.equal((await x.send(busy, x.agent.does([], 'fbtest off held'))).ok, true)
+    await x.setting('enabled', false)
+    for (const [sessionId, tool] of [[resting, TOOL.sessionMessage], [resting, TOOL.sessionRedirect], [busy, TOOL.sessionMessage], [busy, TOOL.sessionRedirect]]) {
+      const answer = await x.send(sessionId, x.agent.does([], 'fbtest off sent'), tool)
+      assert.deepEqual([answer.ok, answer.code], [false, REFUSAL.featureOff], tool + JSON.stringify(answer))
+    }
+    x.agent.open('off')
+    const told = await x.reports(busy, engine.steers ? 1 : 2, TIME.quietMs)
+    completed(told[0], 'fbtest: ended')
+    if (!engine.steers) { stopped(told[1], engine, 'a held message'); assert.match(told[1].stop.message, /fbtest off held/) }
+    for (const words of ['fbtest off sent', 'fbtest off held']) assert.equal(promptsWith(x, words), 0, words)
+    if (engine.steers) assert.deepEqual(x.agent.journal('steer'), [])
+    await x.reports(resting, 1)
+
+    await x.setting('enabled', true)
+    await x.send(resting, x.agent.does([{ say: 'fbtest: on again' }]))
+    completed((await x.reports(resting, 2)).at(-1), 'fbtest: on again')
+    x.assertProtocol()
+  })
+  if (engine.steers) return
+  for (const [how, part] of [['stop', 'ST 1'], ['kill', 'ST 2']]) {
+    engineCase(`ENG-${engine.id}-HELD`, part, `DSH ${how === 'stop' ? 'is restarted' : 'is killed'} while messages wait for the running turn: the manager hears once which they were, none runs by itself, and one it had stopped is not told`, async (t) => {
+      const x = await engineWorld(t, engine, 'held-' + how)
+      const sessionId = await x.start({ steps: [{ gate: 'held-never' }] })
+      const dropped = await x.start({ steps: [{ gate: 'dropped-never' }] })
+      for (const gate of ['held-never', 'dropped-never']) await x.atGate(gate)
+      for (const words of ['fbtest held one', 'fbtest held two']) assert.equal((await x.send(sessionId, x.agent.does([], words))).status, K1.DELIVERY.delivered)
+      await x.send(dropped, x.agent.does([], 'fbtest held dropped'))
+      await x.stop(dropped)
+      await x.restart(how)
+      const [turn, lost] = await x.reports(sessionId, 2, TIME.quietMs)
+      for (const report of [turn, lost]) stopped(report, engine, how)
+      for (const words of ['fbtest held one', 'fbtest held two']) { assert.ok(lost.stop.message.includes(words), lost.stop.message); assert.ok(!turn.stop.message.includes(words)) }
+      assert.deepEqual(await x.told(dropped), [])
+      await x.restart(how)
+      await sleep(TIME.quietMs)
+      await x.reports(sessionId, 2)
+      assert.equal(promptsWith(x, 'fbtest held'), 0, 'a held message ran by itself')
+      await until(async () => Object.values(await x.admitted(sessionId)).every((times) => times === 1), async () => JSON.stringify(await x.admitted(sessionId)))
+      await x.send(sessionId, x.agent.does([{ say: 'fbtest: goes on' }]))
+      completed((await x.reports(sessionId, 3)).at(-1), 'fbtest: goes on')
       x.assertProtocol()
     })
   }
@@ -775,6 +886,7 @@ export function registerSessionCases(engine) {
   turnCases(engine)
   stopCases(engine)
   approvalCases(engine)
+  switchCases(engine)
   restartCases(engine)
   readyCases(engine)
   secretCases(engine)

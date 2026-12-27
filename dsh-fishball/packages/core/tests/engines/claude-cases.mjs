@@ -160,7 +160,8 @@ export function registerClaudeCases() {
       const id = 'uc1'
       const sessionId = await x.start({ steps: [{ ask: { id, input: { command: 'rm -rf dist-uc1', description: 'fbtest: clean up', timeout: 5000 } } }] })
       const event = await x.offer(sessionId, 'rm -rf dist-uc1')
-      for (const words of ['fbtest: clean up', '5000']) assert.ok(JSON.stringify(event.payload.assessment.fields).includes(words), 'the card hides ' + words)
+      assert.equal(event.payload.reason, 'fbtest: clean up')
+      for (const words of ['5000']) assert.ok(JSON.stringify(event.payload.assessment.fields).includes(words), 'the card hides ' + words)
       assert.equal(event.payload.assessment.workdir, undefined, 'Claude Code does not say in which folder it runs, and its shell may have left the session\'s')
       await x.answer(sessionId, event, A.allow())
       const { decision, input, sent } = await x.decision(id)

@@ -73,8 +73,8 @@ export const MAIN = Object.freeze({
     checkTools: Object.freeze([CHECK_SESSION.setting]),
     /** SEC-M1: the bounds on a target's own tool text (`TOOL_TEXT.setting`'s dotted names). */
     toolText: pathsOf(TOOL_TEXT.setting),
-    /** This computer's coding agents, one switch and one program path each (config.js ENGINES). */
-    engines: Object.freeze(Object.fromEntries(Object.values(ENGINE).map((id) => [id, Object.freeze(Object.fromEntries([ENGINE_SETTING.enabled, ENGINE_SETTING.program].map((field) => [field, Object.freeze([ENGINE_SETTING.name, id, field])])))]))),
+    /** This computer's coding agents, two switches and one program path each (config.js ENGINES). */
+    engines: Object.freeze(Object.fromEntries(Object.values(ENGINE).map((id) => [id, Object.freeze(Object.fromEntries(Object.values(ENGINE_SETTING).filter((field) => field !== ENGINE_SETTING.name).map((field) => [field, Object.freeze([ENGINE_SETTING.name, id, field])])))]))),
     /** NOTICE-JOURNAL: the notify journal's limits, one nested path per field (manager/journal-limits.js). */
     noticeJournal: Object.freeze(Object.fromEntries(Object.keys(NOTICE_JOURNAL.defaults).map((key) => [key, Object.freeze([NOTICE_JOURNAL.setting, key])]))),
   }),

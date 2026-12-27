@@ -19,12 +19,16 @@
  * to its own git, and takes the variable from its commands, was seen on the versions of `tested` alone, so no other is let in.
  * What Codex answers is checked against that. Its command rules (`rules/*.rules`) cannot be switched off for an app-server, and
  * a rule can let a command run outside the sandbox unasked: while one that allows is there, no session starts.
+ * On Windows only Codex's sandbox for administrators held all of that (its other one leaves the network of this computer open), and the
+ * owner sets it up in Codex: without it no session starts.
+ * With the owner's full access there is no sandbox and nothing asks, by Codex's own words for it, so its rules decide nothing; the rest of
+ * the owner's and the repository's settings stays unread as before.
  *
  * What Codex asks counts for the conversation and the turn that runs here, and for no other: anything else is cancelled, never shown.
  */
 import { readFile, readdir, realpath } from 'node:fs/promises'
 import { devNull } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, win32 } from 'node:path'
 import { ENGINE, LOG, NOT_READY, NOT_READY_TEXT, PROGRAM, RECORD, SESSION } from './constants.js'
 import { createLineRpc } from './line-rpc.js'
 import { maskSecrets } from './mask.js'
@@ -38,7 +42,7 @@ const CODEX = Object.freeze({
   /** Where Codex keeps its settings and its sign-in, when the owner moved it. */
   environment: Object.freeze(['CODEX_HOME']),
   /** The versions this driver was run with for real, by system; the reasons are in the module comment. */
-  tested: Object.freeze({ linux: Object.freeze(['0.180.0']), darwin: Object.freeze([]), win32: Object.freeze([]) }),
+  tested: Object.freeze({ linux: Object.freeze(['0.180.0']), darwin: Object.freeze(['0.180.0']), win32: Object.freeze(['0.180.0']) }),
   /** For Codex itself and its own git; `shell_environment_policy` keeps it from the commands. */
   fixed: Object.freeze({ GIT_DIR: devNull }),
   client: Object.freeze({ name: 'fishball', title: 'Fishball', version: '1' }),
@@ -54,8 +58,11 @@ const CODEX = Object.freeze({
     command: 'item/commandExecution/requestApproval', files: 'item/fileChange/requestApproval', permissions: 'item/permissions/requestApproval',
     question: 'item/tool/requestUserInput', elicitation: 'mcpServer/elicitation/request',
   }),
-  policy: Object.freeze({ approvalPolicy: 'on-request', approvalsReviewer: 'user' }),
-  sandbox: 'workspace-write', sandboxType: 'workspaceWrite',
+  /** How a conversation runs: asking before it leaves the sandbox, or, with the owner's full access, with neither. */
+  access: Object.freeze({
+    asking: Object.freeze({ policy: Object.freeze({ approvalPolicy: 'on-request', approvalsReviewer: 'user' }), sandbox: 'workspace-write', type: 'workspaceWrite' }),
+    full: Object.freeze({ policy: Object.freeze({ approvalPolicy: 'never', approvalsReviewer: 'user' }), sandbox: 'danger-full-access', type: 'dangerFullAccess' }),
+  }),
   untrusted: 'untrusted',
   /** What Codex could otherwise run outside its sandbox by the owner's own settings, or beside a session's turns. */
   featuresOff: Object.freeze(['hooks', 'plugins', 'remote_plugin', 'apps', 'browser_use', 'browser_use_external', 'computer_use', 'in_app_browser', 'multi_agent', 'multi_agent_v2', 'goals']),
@@ -71,8 +78,12 @@ const CODEX = Object.freeze({
   /** How a request reads to the manager. A command runs outside the sandbox once it is accepted, so it is judged in that mode. */
   tool: Object.freeze({ command: 'bash', files: 'codex_file_change', other: 'codex_request' }),
   outside: 'danger-full-access',
+  /** Where the machine's own settings are, beside the owner's. */
+  machine: Object.freeze({ other: '/etc/codex', win32: Object.freeze({ variable: 'ProgramData', data: 'C:\\ProgramData', folder: Object.freeze(['OpenAI', 'Codex']) }) }),
+  /** Windows alone has no sandbox of its own to run a command in: Codex has some, and this one kept what the others promise. */
+  windowsSandbox: 'elevated',
   rules: Object.freeze({
-    folder: 'rules', system: '/etc/codex/rules', extension: '.rules', encoding: 'utf8',
+    folder: 'rules', extension: '.rules', encoding: 'utf8',
     /** A string or a comment: a rule's own words say nothing of what it decides. */
     words: /(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|#.*/g,
     rule: /\b(?:prefix_rule|network_rule)\b/, open: /^\s*\(/, deciding: /\bdecision\s*=\s*$/, asks: /\bdecision\s*=\s*["'](?:prompt|forbidden|deny)["']/,
@@ -84,6 +95,8 @@ const CODEX = Object.freeze({
     rejected: (reason) => `The managing agent refused that request${reason === undefined || reason === '' ? '.' : `: ${reason}`}`,
     rules: (file) => `Codex's own rules file ${file} lets commands run without asking, which no session here may do. The owner removes its allow rules, or uses another engine.`,
     policy: 'Codex did not accept this session\'s limits (ask before leaving the sandbox, no network, this folder only): its own or its administrator\'s settings decide otherwise. No session was started.',
+    windows: 'On Windows, Codex keeps a session in its folder and off the network only with its own sandbox for that. The owner sets it up in Codex once, which needs an administrator (sandbox = "elevated" under [windows] in Codex\'s config.toml), or uses another engine. No session was started.',
+    fullAccess: 'Codex did not accept full access: its own or its administrator\'s settings decide otherwise. No session was started.',
     model: (known) => `This Codex offers these models: ${known.join(', ')}.`,
   }),
 })
@@ -112,9 +125,15 @@ function allows(written) {
   return bare.split(rule).slice(1).some((after) => !open.test(after) || !asks.test(callOf(after)))
 }
 
+/** The folders of the machine's own Codex settings. */
+export function machineFolders(platform = process.platform, env = process.env) {
+  const { other, win32: { variable, data, folder } } = CODEX.machine
+  return platform === 'win32' ? [...new Set([env[variable] || data, data])].map((place) => win32.join(place, ...folder)) : [other]
+}
+
 /** The first `.rules` file of the owner or the machine with a rule that allows, or undefined. */
 async function allowingRules(codexHome) {
-  for (const folder of [join(codexHome, CODEX.rules.folder), CODEX.rules.system]) {
+  for (const folder of [codexHome, ...machineFolders()].map((place) => join(place, CODEX.rules.folder))) {
     let names
     try { names = await readdir(folder) } catch { continue }
     for (const name of names) {
@@ -134,11 +153,13 @@ const limitsFor = (places, config, servers = Object.keys(config.mcp_servers ?? {
   shell_environment_policy: { exclude: [...(config.shell_environment_policy?.exclude ?? []), ...Object.keys(CODEX.fixed)] },
   sandbox_workspace_write: { network_access: false, writable_roots: [] },
   features: Object.fromEntries(CODEX.featuresOff.map((name) => [name, false])),
+  // The features alone do not do it: a model whose own description has subagents gets them all the same (seen on 0.180.0).
+  agents: { enabled: false },
   mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])),
 })
 
-const holds = ({ approvalPolicy, approvalsReviewer, sandbox }) => approvalPolicy === CODEX.policy.approvalPolicy && approvalsReviewer === CODEX.policy.approvalsReviewer
-  && sandbox?.type === CODEX.sandboxType && sandbox.networkAccess === false && Array.isArray(sandbox.writableRoots) && sandbox.writableRoots.length === 0
+const holds = ({ approvalPolicy, approvalsReviewer, sandbox }, access) => approvalPolicy === access.policy.approvalPolicy && approvalsReviewer === access.policy.approvalsReviewer
+  && sandbox?.type === access.type && (access === CODEX.access.full || (sandbox.networkAccess === false && Array.isArray(sandbox.writableRoots) && sandbox.writableRoots.length === 0))
 
 /** One file change as the record's diffs: old and new text, a changed file hunk by hunk. */
 function diffsOf({ path, kind, diff }) {
@@ -223,7 +244,8 @@ const NOT_CURRENT = Object.freeze({
 const UNHEARD = Object.freeze({ request: async () => undefined, notification() {} })
 
 /** One conversation (hosted.js says what a driver answers). */
-async function open({ programs, program, cwd, nativeId, model, effort, instructions, host, logger }) {
+async function open({ programs, program, cwd, nativeId, model, effort, fullAccess, instructions, host, logger }) {
+  const access = fullAccess ? CODEX.access.full : CODEX.access.asking
   let threadId = nativeId
   /** The running turn's id at Codex, told by the answer to `turn/start`. */
   let turn
@@ -357,7 +379,7 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
 
   try {
     if (!signedIn) throw new ArgumentRefusal(REFUSAL.featureOff, NOT_READY_TEXT[NOT_READY.notSignedIn](CODEX.name))
-    const allowing = await allowingRules(codexHome)
+    const allowing = fullAccess ? undefined : await allowingRules(codexHome)
     if (allowing !== undefined) throw new ArgumentRefusal(REFUSAL.forbidden, CODEX.text.rules(allowing))
     if (model !== undefined && nativeId === undefined) {
       const known = (await modelsOf(call)).map((offered) => offered.model)
@@ -365,12 +387,13 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
     }
     // Without the folder: with it the answer also names the repository's MCP servers, and switching off one that is not loaded is an error.
     const { config } = await call(CODEX.call.config, {})
+    if (process.platform === 'win32' && !fullAccess && config.windows?.sandbox !== CODEX.windowsSandbox) throw new ArgumentRefusal(REFUSAL.forbidden, CODEX.text.windows)
     const opened = await call(nativeId === undefined ? CODEX.call.start : CODEX.call.resume, {
       ...(nativeId === undefined ? {} : { threadId: nativeId, excludeTurns: true }),
-      ...(model === undefined ? {} : { model }), cwd, ...CODEX.policy, sandbox: CODEX.sandbox, developerInstructions: instructions,
+      ...(model === undefined ? {} : { model }), cwd, ...access.policy, sandbox: access.sandbox, developerInstructions: instructions,
       config: limitsFor([cwd, await realpath(cwd)], config),
     })
-    if (!holds(opened)) throw new ArgumentRefusal(REFUSAL.forbidden, CODEX.text.policy)
+    if (!holds(opened, access)) throw new ArgumentRefusal(REFUSAL.forbidden, fullAccess ? CODEX.text.fullAccess : CODEX.text.policy)
     threadId = opened.thread.id
   } catch (error) {
     await close().catch(() => {})
@@ -383,8 +406,8 @@ async function open({ programs, program, cwd, nativeId, model, effort, instructi
   return Object.freeze({
     nativeId: threadId,
     async prompt(message) {
-          // Kept as the promise, so a stop that comes before the answer waits for the id it needs.
-      turn = call(CODEX.call.turn, { threadId, input: text(message), ...CODEX.policy, ...(effort === undefined ? {} : { effort }) }).then((answer) => answer.turn.id)
+      // Kept as the promise, so a stop that comes before the answer waits for the id it needs.
+      turn = call(CODEX.call.turn, { threadId, input: text(message), ...access.policy, ...(effort === undefined ? {} : { effort }) }).then((answer) => answer.turn.id)
       const started = turn
       try { await started } catch (error) {
         if (turn === started) turn = undefined

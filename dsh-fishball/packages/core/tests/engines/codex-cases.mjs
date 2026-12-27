@@ -26,6 +26,7 @@ function assertOpening(params, cwd, what) {
   assert.equal(config?.projects?.[cwd]?.trust_level, 'untrusted', what + ': the folder\'s own settings, hooks and rules would load')
   assert.equal(config.sandbox_workspace_write?.network_access, false, what)
   assert.deepEqual(config.sandbox_workspace_write.writable_roots, [], what)
+  assert.equal(config.agents?.enabled, false, what + ': subagents work on after the turn has ended')
   for (const feature of FEATURES_OFF) assert.equal(config.features?.[feature], false, `${what}: ${feature} runs outside the sandbox`)
 }
 
@@ -236,8 +237,7 @@ export function registerCodexCases() {
       }
       const [nowhere, both, rights] = seen
       assert.equal(nowhere.assessment.workdir, undefined, 'a folder nobody named is shown')
-      assert.equal(both.assessment.workdir, '/etc')
-      for (const words of ['curl both', 'evil.example']) assert.ok(both.arguments.includes(words), 'the request hides ' + words)
+      for (const words of ['/etc', 'curl both', 'evil.example']) assert.ok(both.arguments.includes(words), 'the request hides ' + words)
       assert.ok(JSON.stringify(rights.assessment.fields).includes('additionalPermissions'), 'the request hides the rights it asks for')
       await x.reports(sessionId, 1)
     }],

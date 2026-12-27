@@ -14,6 +14,8 @@
  * Claude Code runs git commands that only read without asking, and git then runs what the folder's own configuration names
  * (`core.fsmonitor`, `diff.<name>.textconv`, …), a submodule's too. So every git command asks. Reading the configuration
  * instead would mean knowing for each command which repositories git will visit, at the moment it runs.
+ * With the owner's full access it runs in its own mode for that, `bypassPermissions`, and none of this asks; the settings, hooks and
+ * servers of the user and the folder stay unloaded as before.
  *
  * Claude Code has no documented message that ends a turn over stdin, so a stop ends the program, and the next message resumes
  * the conversation by its id. A message that comes during a turn is the next turn (hosted.js).
@@ -37,11 +39,15 @@ const CLAUDE = Object.freeze({
   account: Object.freeze({ arguments: Object.freeze(['--setting-sources=', 'auth', 'status']), waitMs: 20_000, maxBytes: 64 * 1024 }),
   arguments: Object.freeze([
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--setting-sources=', '--strict-mcp-config',
-    '--permission-mode', 'acceptEdits', '--tools=Bash,Read,Edit,Write,Glob,Grep',
+    '--tools=Bash,Read,Edit,Write,Glob,Grep',
     // Servers that the sign-in itself may bring. The approver is asked by Claude Code, not by the model, and still works.
     '--disallowedTools=mcp__*',
-    `--settings=${JSON.stringify({ permissions: { ask: ['Bash(git)', 'Bash(git *)'] } })}`,
   ]),
+  /** How a session runs: edits in its folder unasked and every git command asked for, or, with the owner's full access, nothing asked. */
+  access: Object.freeze({
+    asking: Object.freeze(['--permission-mode', 'acceptEdits', `--settings=${JSON.stringify({ permissions: { ask: ['Bash(git)', 'Bash(git *)'] } })}`]),
+    full: Object.freeze(['--permission-mode', 'bypassPermissions']),
+  }),
   flag: Object.freeze({
     start: '--session-id', resume: '--resume', model: '--model', effort: '--effort', instructions: '--append-system-prompt',
     approver: '--permission-prompt-tool', servers: '--mcp-config',
@@ -122,7 +128,7 @@ function entryOf(block, id) {
  * One run of the program. @returns `{ask(text), end(), startup}`: `startup` resolves with undefined once the program is ready for
  * its first message, or with why it ended before that.
  */
-async function launch({ programs, program, cwd, conversation, model, effort, instructions, host, onMessage, onBroken, onExit }) {
+async function launch({ programs, program, cwd, conversation, model, effort, fullAccess, instructions, host, onMessage, onBroken, onExit }) {
   const approver = await openApprover(async ({ tool_name: name, input, tool_use_id: callId }) => {
     const title = titleOf(input)
     const about = String(input?.description ?? '')
@@ -138,7 +144,7 @@ async function launch({ programs, program, cwd, conversation, model, effort, ins
   let run
   try {
     run = programs.spawn([
-      program, ...CLAUDE.arguments, ...conversation, flag.approver, approver.tool, flag.servers, approver.config, flag.instructions, instructions,
+      program, ...CLAUDE.arguments, ...(fullAccess ? CLAUDE.access.full : CLAUDE.access.asking), ...conversation, flag.approver, approver.tool, flag.servers, approver.config, flag.instructions, instructions,
       ...given(flag.model, model), ...given(flag.effort, effort),
     ], { cwd, environment: environmentOf(programs) })
   } catch (error) {
@@ -173,10 +179,10 @@ async function launch({ programs, program, cwd, conversation, model, effort, ins
 }
 
 /** One conversation (hosted.js says what a driver answers). */
-async function open({ programs, program, cwd, nativeId, hasWorked, model, effort, instructions, host, logger }) {
+async function open({ programs, program, cwd, nativeId, hasWorked, model, effort, fullAccess, instructions, host, logger }) {
   const missing = await signInMissing(programs, program)
   if (missing !== undefined) refuse(REFUSAL.featureOff, NOT_READY_TEXT[missing](CLAUDE.name))
-  const allowing = await allowingSettings()
+  const allowing = fullAccess ? undefined : await allowingSettings()
   if (allowing !== undefined) refuse(REFUSAL.forbidden, CLAUDE.text.managed(allowing))
   const conversationId = nativeId ?? randomUUID()
   let over = false
@@ -204,7 +210,7 @@ async function open({ programs, program, cwd, nativeId, hasWorked, model, effort
     },
   }
   const run = (conversation) => launch({
-    programs, program, cwd, conversation, model, effort, instructions, host,
+    programs, program, cwd, conversation, model, effort, fullAccess, instructions, host,
     onMessage(message) { if (ready && !stopping && Object.hasOwn(told, message.type)) told[message.type](message) },
     onBroken(error) { if (ready && !stopping) host.broken(error) },
     onExit() {

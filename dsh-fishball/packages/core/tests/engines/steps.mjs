@@ -166,7 +166,14 @@ async press(cardId, answer = allowed()) {
     },
     /** The manager's answer; an allow goes to the owner's card first, as it must. */
     async answer(sessionId, event, answer) {
-      if (answer.decision !== 'allow') return x.decide(sessionId, event, answer)
+      if (answer.decision !== 'allow') {
+        // `offer` reads core's ledger on the disk, a moment before core itself has the request open; its manager hears of it only then.
+        for (const end = Date.now() + TIME.slackMs; ;) {
+          const said = await x.decide(sessionId, event, answer)
+          if (said.ok || said.code !== 'expired' || Date.now() > end) return said
+          await sleep(TIME.pollMs)
+        }
+      }
       const cardId = await x.card(event)
       const pressed = await x.press(cardId)
       assert.equal(pressed?.ok, true, 'the owner\'s allow: ' + JSON.stringify(pressed))
