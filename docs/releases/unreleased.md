@@ -44,10 +44,14 @@ To go back, quit DSH, put the copy in place of the home and install the DSH vers
   Fishball runs on, with their own sign-in and quota; it does not install them or set them up. Each has a switch under **Settings →
   Fishball → Connections → Coding agents on this computer**, off at first, and the first-run guide shows the ones it finds. What they
   ask permission for is judged like a request of a DSH: a high-risk one comes to you on a card, unless you switched **Ask before
-  high-risk** off. Each also has a **Full access** switch, off at first: sessions started while it is on run any command, change files
+  high-risk** off. Reading files, tests, builds and local commits in the task's own folder are low risk, so Fishball decides on them,
+  though no sandbox holds them. Each also has a **Full access** switch, off at first: sessions started while it is on run any command, change files
   anywhere and use the network without asking. For now Codex works only in version 0.180.0, and
   Antigravity only in version 1.6.4 on Linux: others were not tested yet, and the page says so. On Windows, Codex needs its own
   sandbox set up for administrators (`sandbox = "elevated"` under `[windows]` in Codex's `config.toml`), or full access.
+- **With high-risk operations allowed, Fishball also answers the cards already open.** Switch **Ask before high-risk** off while
+  approval cards wait, and the sessions that filed them hear of it and may answer in your place. The card then says that Fishball
+  allowed or rejected the call. What you rejected stays rejected, and a call that may hide something is still allowed by nobody.
 - **A new first-run guide.** In four steps it helps you choose a model, connect a DSH that is already running, add plugins and send the
   first message. Every step can be skipped, and **Settings → General → First-run guide** opens it again. It replaces the first-run wizard
   of the instance.

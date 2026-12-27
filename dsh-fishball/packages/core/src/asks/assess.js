@@ -6,6 +6,9 @@
 import path from 'node:path'
 import { ARGUMENTS_STATUS, ASSESSMENT, GRANT } from './assess-constants.js'
 
+// For engines/own-folder.js, which follows the paths a command names. The connector keeps it to itself, so it is said here, above the copy.
+export { splitCommand }
+
 // COPY
 const { risk: RISK, label: LABEL, mark: MARK, blocked: BLOCKED } = ASSESSMENT
 

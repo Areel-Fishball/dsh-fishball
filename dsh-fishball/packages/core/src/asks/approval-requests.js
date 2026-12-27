@@ -8,7 +8,7 @@
  * under the same offer. The last word stays the connector's, which settles one live offer once, by its offer id.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { APPROVAL, MCP } from '../../contracts/constants.js'
+import { APPROVAL, MCP, TARGETS } from '../../contracts/constants.js'
 import { codeOf } from '../events/diagnostics.js'
 import { APPROVAL_CARD, ASK_LOG } from './constants.js'
 import { HIGH_RISK } from './high-risk.js'
@@ -33,13 +33,14 @@ const isText = (value) => typeof value === 'string'
 const isPart = (part) => isRecord(part) && (part.mark === undefined || isText(part.mark)) && (part.mark === APPROVAL_CARD.masked ? part.text === undefined : isText(part.text))
 /**
  * A row's assessment, or undefined when it has none a card can stand on: an older connector's, a malformed one, or one
- * that calls a full-access request low.
+ * that calls a full-access request low. Not so on this computer's coding agents: each of their calls runs with full access, and
+ * their one low kind is a rule of the owner's own (engines/own-folder.js), judged in core itself.
  */
-function assessmentOf(row) {
+function assessmentOf(row, targetId) {
   const { assessment } = row
   if (!isRecord(assessment) || !APPROVAL_CARD.risks.includes(assessment.risk) || !Array.isArray(assessment.labels) || !assessment.labels.every(isText)
     || !Array.isArray(assessment.fields) || !assessment.fields.every((field) => isRecord(field) && isText(field.name) && Array.isArray(field.parts) && field.parts.every(isPart))) return undefined
-  return assessment.risk === APPROVAL.risk.low && asksFullAccess(row) ? undefined : assessment
+  return assessment.risk === APPROVAL.risk.low && targetId !== TARGETS.localId && asksFullAccess(row) ? undefined : assessment
 }
 
 /** The two ways a request reaches core: the connector's list of it, that list's rows and ids, and its answer. An offer has an `offerId`. */
@@ -94,7 +95,7 @@ export function createApprovalRequests({ answers, authorize, ownerOf, targets, c
     const row = rows.find((item) => item[channel.id] === binding.requestId && (channel === CHANNEL.offer || item.sessionId === binding.sessionId))
     if (row === undefined) return no(U.ended)
     if (channel === CHANNEL.offer && row.offerId !== binding.offerId) return no(U.changed)
-    const assessment = assessmentOf(row)
+    const assessment = assessmentOf(row, binding.targetId)
     return assessment === undefined ? no(U.unsupported) : { ok: true, row, assessment }
   }
 

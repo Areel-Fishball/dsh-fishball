@@ -24,7 +24,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openApprover } from './approver.js'
-import { APPROVER, ENGINE, LOG, NOT_READY, NOT_READY_TEXT, PROGRAM, RECORD, SESSION } from './constants.js'
+import { APPROVER, ENGINE, LOG, NOT_READY, NOT_READY_TEXT, PROGRAM, RECORD, REQUEST, SESSION } from './constants.js'
 import { readLines } from './line-rpc.js'
 import { ArgumentRefusal, diagnosticOf, REFUSAL, RefusalError } from './support.js'
 
@@ -34,7 +34,9 @@ const { type: TYPE, status: STATUS, tool: KIND } = RECORD
 const CLAUDE = Object.freeze({
   name: 'Claude Code', command: 'claude', minimum: '2.1.286',
   /** Where Claude Code keeps its settings and its sign-in, when the owner moved it. */
-  environment: Object.freeze(['CLAUDE_CONFIG_DIR']), fixed: Object.freeze({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }),
+  environment: Object.freeze(['CLAUDE_CONFIG_DIR']), fixed: Object.freeze({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+    // Each command starts in the session's folder, not where the last one went: so it is known where one runs.
+    CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' }),
   /** Whether there is a sign-in, without a helper program that the owner's settings may name: no session runs one. */
   account: Object.freeze({ arguments: Object.freeze(['--setting-sources=', 'auth', 'status']), waitMs: 20_000, maxBytes: 64 * 1024 }),
   arguments: Object.freeze([
@@ -60,8 +62,10 @@ const CLAUDE = Object.freeze({
   /** The reasons a start can fail for that the log may name. */
   failures: Object.freeze(['resume_target_not_found', NOT_READY.failed]), otherFailure: 'startup-failure',
   bash: 'Bash',
+  /** The arguments of those two that name nothing of what is run or read beside the command and the file. */
+  plain: Object.freeze({ Bash: Object.freeze(['command', 'description', 'timeout']), Read: Object.freeze(['file_path', 'offset', 'limit']) }),
   /** How a call reads to the manager; there is no sandbox, so a command is judged as one that may do anything. */
-  tool: Object.freeze({ command: 'bash', other: (name) => `claude_${name}` }), outside: 'danger-full-access',
+  tool: Object.freeze({ command: REQUEST.shell, other: (name) => `claude_${name}` }), outside: 'danger-full-access',
   kind: Object.freeze({ Bash: KIND.command, Read: KIND.read, Edit: KIND.edit, Write: KIND.edit, Glob: KIND.search, Grep: KIND.search }),
   text: Object.freeze({
     command: (command) => `Run: ${command}`,
@@ -124,6 +128,13 @@ function entryOf(block, id) {
   }
 }
 
+/** The call as DSH's own tool would take it, when it holds nothing more (requests.js `plain`). */
+function plainOf(name, input) {
+  if (!Object.hasOwn(CLAUDE.plain, name) || !Object.keys(input ?? {}).every((key) => CLAUDE.plain[name].includes(key))) return {}
+  if (name === CLAUDE.bash) return typeof input.command === 'string' ? { plain: { toolName: CLAUDE.tool.command, args: { command: input.command } } } : {}
+  return typeof input.file_path === 'string' ? { plain: { toolName: REQUEST.read, args: input } } : {}
+}
+
 /**
  * One run of the program. @returns `{ask(text), end(), startup}`: `startup` resolves with undefined once the program is ready for
  * its first message, or with why it ended before that.
@@ -133,9 +144,9 @@ async function launch({ programs, program, cwd, conversation, model, effort, ful
     const title = titleOf(input)
     const about = String(input?.description ?? '')
     const answer = await host.approve(name === CLAUDE.bash && typeof input?.command === 'string'
-      // The whole input is what an allow lets through, so all of it is shown. Bash keeps its folder from call to call, so where a command runs is not known here.
-      ? { callId, toolName: CLAUDE.tool.command, args: input, reason: about, mode: CLAUDE.outside, summary: CLAUDE.text.command(input.command) }
-      : { callId, toolName: CLAUDE.tool.other(name), args: input ?? {}, reason: about, mode: CLAUDE.outside, summary: CLAUDE.text.call(name, title) })
+      // The whole input is what an allow lets through, so all of it is shown.
+      ? { callId, toolName: CLAUDE.tool.command, args: input, reason: about, mode: CLAUDE.outside, workdir: cwd, summary: CLAUDE.text.command(input.command), ...plainOf(name, input) }
+      : { callId, toolName: CLAUDE.tool.other(name), args: input ?? {}, reason: about, mode: CLAUDE.outside, summary: CLAUDE.text.call(name, title), ...plainOf(name, input) })
     if (answer.outcome === SESSION.answer.allowed) return { behavior: 'allow', updatedInput: input }
     return { behavior: 'deny', message: answer.outcome === SESSION.answer.cancelled ? CLAUDE.text.cancelled : answer.reason || CLAUDE.text.rejected }
   })

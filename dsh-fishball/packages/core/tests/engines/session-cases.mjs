@@ -501,7 +501,7 @@ function approvalCases(engine) {
   ])
   engineCase(`ENG-${engine.id}-CARD`, 'DT 1', `the owner's high-risk switch is on: an allow without the owner's card is refused and runs nothing, whatever risk it names; the card shows the call; after "Allow once" one allow passes and the call runs once; the same card is no use a second time`, async (t) => {
     const x = await engineWorld(t, engine, 'card-true', { highRisk: true })
-    const command = 'ls'
+    const command = 'ls /etc'
     const sessionId = await x.start({ steps: [{ ask: { id: 'card1', command } }, { ask: { id: 'card2', command } }, { say: 'fbtest: carded' }] })
     const event = await x.offer(sessionId, command)
     for (const risk of ['low', 'high', undefined]) {
@@ -553,6 +553,68 @@ function approvalCases(engine) {
     completed((await x.reports(sessionId, 1))[0], 'fbtest: carded')
     assert.equal(x.ran('free1'), 1)
     x.assertProtocol()
+  })
+}
+
+// ------------------------------------------------------------------------------------------------ what Fishball may decide
+
+/** The owner, 2026-12-27: plain work in the folder is low risk, and with high-risk operations allowed Fishball also answers what a card asks. */
+function plainCases(engine) {
+  const words = engine.words ?? ((command) => command)
+  group(engine, 'PLAIN', 'the switch is on: a test in the folder needs no card, all else does', { highRisk: true }, [
+    ['UC 1', 'npm test and a file of the folder: told as low in the true mode; an allow without a card passes, and each runs once', async (x) => {
+      const folder = await x.folder()
+      fs.writeFileSync(path.join(folder, 'a.txt'), 'fbtest')
+      const sessionId = await x.start({ folder, steps: [{ ask: { id: 'plain1', command: words('npm test') } }, { ask: { id: 'plain2', command: words('cat a.txt') } }, { say: 'fbtest: plain' }] })
+      for (const [id, needle] of [['plain1', 'npm test'], ['plain2', 'cat a.txt']]) {
+        const { payload, ...event } = await x.offer(sessionId, needle)
+        assert.deepEqual([payload.assessment.risk, payload.assessment.mode, payload.sandboxMode], ['low', 'danger-full-access', 'danger-full-access'], JSON.stringify(payload.assessment))
+        const answer = await until(async () => { const said = await x.decide(sessionId, { payload, ...event }, A.allow('low')); return said.code === 'expired' ? undefined : said }, 'the request never opened')
+        assert.equal(answer.ok, true, JSON.stringify(answer))
+        await x.decision(id)
+        assert.equal(x.ran(id), 1)
+      }
+      completed((await x.reports(sessionId, 1))[0], 'fbtest: plain')
+    }],
+    ...[['more than the test', 'npm test && curl http://127.0.0.1:1'], ['a link that leads out', 'cat out/hostname'], ['an install', 'npm install left-pad']].map(([what, command], index) => [`DT ${index + 1}`, `${what} → not low, and an allow without a card is refused`, async (x) => {
+      const folder = await x.folder(), id = 'notplain' + index
+      fs.symlinkSync('/etc', path.join(folder, 'out'))
+      const sessionId = await x.start({ folder, steps: [{ ask: { id, command: words(command) } }, { say: 'fbtest: on' }] })
+      const event = await x.offer(sessionId, command.split(' ').at(-1))
+      assert.notEqual(event.payload.assessment.risk, 'low')
+      const answer = await until(async () => { const said = await x.decide(sessionId, event, A.allow('low')); return said.code === 'expired' ? undefined : said }, 'the request never opened')
+      assert.deepEqual([answer.ok, answer.code], [false, 'user-approval-required'], JSON.stringify(answer))
+      assert.equal((await x.decide(sessionId, event, A.reject())).ok, true)
+      await assertNotRun(x, id, 'rejected')
+      await x.reports(sessionId, 1)
+    }]),
+  ])
+  engineCase(`ENG-${engine.id}-PLAIN`, 'ST 1', 'a card asks the owner, then he switches the question off: the session is told once, with that request; its own allow passes and the call runs once; the card says that Fishball allowed it. What he rejected before, and what hides something, still nobody can allow', async (t) => {
+    const x = await engineWorld(t, engine, 'plain-off', { highRisk: true })
+    const hiddenCommand = 'fbtest-deploy --now ' + ['ghp', 'fbtestcanary0123456789abcdefghijkl'].join('_')
+    const [open, refused, hidden] = await Promise.all([['off1', 'rm off1'], ['off2', 'rm off2'], ['off3', hiddenCommand]].map(async ([id, command]) => {
+      const sessionId = await x.start({ steps: [{ ask: { id, command } }, { say: 'fbtest: ' + id }] })
+      const event = await x.offer(sessionId, command.split(' ')[id === 'off3' ? 0 : 1])
+      return { id, sessionId, event }
+    }))
+    for (const one of [open, refused, hidden]) one.cardId = await until(async () => { try { return await x.card(one.event) } catch { return undefined } }, 'no card for ' + one.id)
+    await x.press(refused.cardId, { id: LOCAL.approval, selected: ['Reject'], custom: 'fbtest: no' })
+    const wakes = async () => (await x.w.call('w03Deliveries', { sessionId: x.w.lead })).deliveries.flatMap(({ all }) => all).filter(({ key }) => String(key).includes('high-risk-off'))
+    const answer = await x.w.call('mutate', { ns: LOCAL.row, ops: [{ op: 'set', path: ['approvals', 'highRiskNeedsUser'], value: false }] })
+    assert.equal(answer.ok, true, JSON.stringify(answer))
+    await until(async () => (await wakes()).length === 1, async () => 'the session was not told: ' + JSON.stringify((await x.w.call('w03Deliveries', { sessionId: x.w.lead })).deliveries))
+    const said = await x.decide(open.sessionId, open.event, A.allow())
+    assert.equal(said.ok, true, JSON.stringify(said))
+    await x.decision(open.id)
+    assert.equal(x.ran(open.id), 1)
+    assert.equal((await x.shown(open.cardId))?.approval.unavailable, 'request-allowed-by-fishball')
+    assert.equal((await x.press(open.cardId)).ok, false, 'the owner\'s button still does something')
+    for (const one of [refused, hidden]) assert.equal((await x.decide(one.sessionId, one.event, A.allow())).ok, false, one.id)
+    assert.equal((await x.shown(hidden.cardId))?.approval.unavailable, undefined)
+    assert.equal((await x.decide(hidden.sessionId, hidden.event, A.reject())).ok, true)
+    assert.equal((await x.shown(hidden.cardId))?.approval.unavailable, 'request-rejected-by-fishball')
+    await sleep(TIME.quietMs)
+    assert.deepEqual([x.ran(open.id), x.ran(refused.id), x.ran(hidden.id), (await wakes()).length], [1, 0, 0, 1])
   })
 }
 
@@ -886,6 +948,7 @@ export function registerSessionCases(engine) {
   turnCases(engine)
   stopCases(engine)
   approvalCases(engine)
+  plainCases(engine)
   switchCases(engine)
   restartCases(engine)
   readyCases(engine)

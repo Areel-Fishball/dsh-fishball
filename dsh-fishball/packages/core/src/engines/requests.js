@@ -4,15 +4,18 @@
  * cards, their live check and the reminders of core read them the same way.
  *
  * A call's risk, its labels and what is masked in it come from the rules for a DSH's own requests (asks/assess.js), told in the mode the
- * program would run it in: none of these programs has a sandbox of DSH's around a call that was allowed. No grant is given ahead. A call that
+ * program would run it in: none of these programs has a sandbox of DSH's around a call that was allowed. So each is high, but for the plain work in
+ * the session's own folder (own-folder.js): that is low, in the same true mode. No grant is given ahead. A call that
  * a mask may hide something of can be rejected only (`blocked`, as on every approval card), and one too long to show is refused
  * before anybody is asked.
  */
 import { randomUUID } from 'node:crypto'
 import { APPROVAL, MCP } from '../../contracts/constants.js'
+import { ASSESSMENT } from '../asks/assess-constants.js'
 import { assessCall } from '../asks/assess.js'
 import { maskedTexts } from '../asks/mask.js'
 import { LOG, REQUEST, SESSION } from './constants.js'
+import { staysInFolder } from './own-folder.js'
 import { eventOf } from './store.js'
 import { ArgumentRefusal, diagnosticOf, REFUSAL, RefusalError } from './support.js'
 
@@ -22,21 +25,28 @@ const plain = (parts) => parts.map((part) => (part.masked ? REQUEST.masked : par
 /** `text` in at most `chars` characters, none split. */
 const cut = (text, chars) => [...text].slice(0, chars).join('')
 
-/** What a call does, for the card and for the agent that reads it: `{summary, reason, arguments, argumentsStatus, assessment}`. */
-export function describeCall({ toolName, args, workdir, reason, mode, summary }) {
+/**
+ * What a call does, for the card and for the agent that reads it: `{summary, reason, arguments, argumentsStatus, assessment}`.
+ * @param call.plain the call as DSH's own tool would take it, `{toolName, args}`, when it holds nothing more (own-folder.js); @param call.folder the session's
+ */
+export function describeCall({ toolName, args, workdir, reason, mode, summary, plain: asDsh, folder }) {
   // A shell call is known by its description, which the program gives as the reason.
   const given = Object.fromEntries(Object.entries({ ...(toolName === REQUEST.shell ? { description: reason } : {}), ...args, ...(workdir === undefined ? {} : { workdir }) }).filter(([, value]) => value !== undefined))
   const whole = Object.values(given).reduce((chars, value) => chars + textOf(value).length, 0) <= REQUEST.callChars
   const status = whole ? REQUEST.status.complete : REQUEST.status.truncated
   const [about, why] = maskedTexts(toolName, [{ name: REQUEST.name.summary, text: summary }, { name: REQUEST.name.reason, text: reason }])
   // Where a call runs is told only when its program names a folder.
-  const assessment = assessCall({ toolName, args: { status, value: given }, mode, root: workdir, reason })
+  const judged = assessCall({ toolName, args: { status, value: given }, mode, root: workdir, reason })
+  const isLow = asDsh !== undefined && judged.blocked === undefined && judged.labels.every((label) => NO_DANGER.includes(label)) && staysInFolder({ ...asDsh, folder, workdir, mode })
+  const assessment = isLow ? Object.freeze({ ...judged, risk: APPROVAL.risk.low, labels: judged.labels.filter((label) => label !== ASSESSMENT.label.unknown) }) : judged
   return {
     summary: cut(plain(about.parts), REQUEST.summaryChars), reason: cut(plain(why.parts), REQUEST.reasonChars),
     arguments: JSON.stringify(Object.fromEntries(assessment.fields.map(({ name, parts }) => [name, parts.map(({ text = REQUEST.masked }) => text).join('')]))),
     argumentsStatus: status, assessment,
   }
 }
+/** What the rules say of a call only because of its mode, or because of how its program words it. */
+const NO_DANGER = Object.freeze([ASSESSMENT.label.fullAccess, ASSESSMENT.label.unknown])
 /** The risk an answer is recorded with: anything not known to be low is high. */
 const riskOf = ({ risk }) => (risk === APPROVAL.risk.low ? APPROVAL.risk.low : APPROVAL.risk.high)
 

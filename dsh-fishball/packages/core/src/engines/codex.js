@@ -78,6 +78,12 @@ const CODEX = Object.freeze({
   /** How a request reads to the manager. A command runs outside the sandbox once it is accepted, so it is judged in that mode. */
   tool: Object.freeze({ command: 'bash', files: 'codex_file_change', other: 'codex_request' }),
   outside: 'danger-full-access',
+  /** A command as Codex words it, one of this machine's own shells around the session's text. Any other wording is not read, so it stays high risk. */
+  inShell: /^(?:\/usr\/local|\/opt\/homebrew|\/usr)?\/bin\/(?:ba|z)?sh -l?c (?:'(?<single>[^']*)'|"(?<double>(?:[^"\\$`!]|\\["\\$`])*)"|(?<word>[\w./:@%+=,-]+))$/,
+  /** What a backslash stands before between double quotes, where it is not itself part of the text. */
+  escaped: /\\(["\\$`])/g,
+  /** The machine Codex itself runs on, as its requests name it. */
+  here: 'local',
   /** Where the machine's own settings are, beside the owner's. */
   machine: Object.freeze({ other: '/etc/codex', win32: Object.freeze({ variable: 'ProgramData', data: 'C:\\ProgramData', folder: Object.freeze(['OpenAI', 'Codex']) }) }),
   /** Windows alone has no sandbox of its own to run a command in: Codex has some, and this one kept what the others promise. */
@@ -271,7 +277,12 @@ async function open({ programs, program, cwd, nativeId, model, effort, fullAcces
       // The folder is shown as Codex names it; one it does not name is not known, the session's own included.
       const about = { callId, reason, mode: CODEX.outside, ...(asked.cwd ? { workdir: asked.cwd } : {}) }
       const more = { ...(additionalPermissions ? { additionalPermissions } : {}), ...(environment ? { environment } : {}) }
-      if (typeof command === 'string' && !network) return approve({ ...about, toolName: CODEX.tool.command, args: { command, ...more }, summary: CODEX.text.command(command) })
+      if (typeof command === 'string' && !network) {
+        const { single, double, word } = CODEX.inShell.exec(command)?.groups ?? {}
+        const own = single ?? double?.replace(CODEX.escaped, '$1') ?? word
+        const isPlain = own !== undefined && asked.cwd && !additionalPermissions && [undefined, null, CODEX.here].includes(environment)
+        return approve({ ...about, toolName: CODEX.tool.command, args: { command, ...more }, summary: CODEX.text.command(command), ...(isPlain ? { plain: { toolName: CODEX.tool.command, args: { command: own } } } : {}) })
+      }
       return approve({ ...about, toolName: CODEX.tool.other, args: { kind: asked.kind, ...(network ? { network } : {}), ...(command ? { command } : {}), ...more }, summary: network ? CODEX.text.network(network.host) : reason })
     },
     async [CODEX.asked.files](asked) {

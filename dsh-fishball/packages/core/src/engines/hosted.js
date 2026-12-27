@@ -140,7 +140,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
         const id = `${TYPE.approval}-${randomUUID()}`
         const shown = { id, turn: state.turn.number, type: TYPE.approval, requestId: id, summary: call.summary, ...(call.callId === undefined ? {} : { parent: call.callId }) }
         state.record.put({ ...shown, status: STATUS.running })
-        const told = await requests.approve({ sessionId, title: titleOf(state), signal, call })
+        const told = await requests.approve({ sessionId, title: titleOf(state), signal, call: { ...call, folder: metaOf(state).cwd } })
         // The turn may have ended, or the request been withdrawn, in the very moment of the answer: nothing is allowed then.
         const answer = signal.aborted ? { ...told, outcome: SESSION.answer.cancelled } : told
         state.record.put({

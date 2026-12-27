@@ -55,7 +55,7 @@ export const TOOLS = Object.freeze({
       session_read: 'Read the latest messages of a session you manage, within the given bounds.',
       session_release: 'Let go of a session you manage: it stops, and nobody can send it anything any more.',
       approvals_list: 'List the permission requests and questions that wait in a session you manage.',
-      approval_answer: 'Answer a permission request by its current offerId. Its risk is judged by the same rules as a DSH\'s request, and the owner\'s setting for high-risk requests holds for it too. Requests cannot be granted ahead.',
+      approval_answer: 'Answer a permission request by its current offerId. Its risk is judged by the same rules as a DSH\'s request; low are only reads, tests, builds and local commits inside its folder, though nothing sandboxes them either. The owner\'s setting for high-risk requests holds for it too. Requests cannot be granted ahead.',
       question_answer: 'Answer a question by its current offerId; questionId is its approvalId.',
     }),
     sessionId: 'a session id of sessions_list',
@@ -122,7 +122,9 @@ export const STORE = Object.freeze({
 
 /** What a program asks while it waits (requests.js); the words of the connector's descriptor and assessment, restated. */
 export const REQUEST = Object.freeze({
-  idPrefix: 'er_', eventPrefix: 'offer:', firstOffer: '.r1', firstRevision: 1, shell: 'bash',
+  idPrefix: 'er_', eventPrefix: 'offer:', firstOffer: '.r1', firstRevision: 1,
+  /** DSH's own tools for a command and for a file that is read: a request these fit is judged as one of theirs. */
+  shell: 'bash', read: 'read',
   kind: Object.freeze({ approval: 'approval', question: 'question' }), choices: Object.freeze(['allow', 'reject']),
   status: Object.freeze({ complete: 'complete', truncated: 'truncated' }),
   masked: '[credential masked]',

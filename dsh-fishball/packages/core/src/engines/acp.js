@@ -128,11 +128,13 @@ async function open(profile, { programs, program, cwd, nativeId, model, effort, 
     const call = known(toolCall)
     const shell = call.kind === ACP.execute ? profile.commandOf(call.rawInput) : undefined
     const about = { callId: call.toolCallId, reason: '', mode: TOOL.outside }
-    // What an allow lets through is the whole call, so all that is known of it is shown. A folder it does not name is not known here.
+    // What an allow lets through is the whole call, so all that is known of it is shown. A command that names no folder runs in the session's.
+    const plain = call.content?.length > 0 ? undefined : profile.plainOf(call.rawInput)
+    const extra = plain === undefined ? {} : { plain }
     const args = given({ title: call.title, input: call.rawInput, content: call.content, locations: call.locations })
     const answer = await host.approve(shell === undefined
-      ? { ...about, toolName: TOOL.other(call.kind ?? KIND.other), args, summary: call.title ?? '' }
-      : { ...about, toolName: TOOL.command, args: { command: shell.command, ...args }, reason: call.title ?? '', summary: ACP.text.command(shell.command), ...(shell.cwd === undefined ? {} : { workdir: shell.cwd }) })
+      ? { ...about, toolName: TOOL.other(call.kind ?? KIND.other), args, summary: call.title ?? '', ...extra }
+      : { ...about, toolName: TOOL.command, args: { command: shell.command, ...args }, reason: call.title ?? '', summary: ACP.text.command(shell.command), workdir: shell.cwd ?? cwd, ...extra })
     const wanted = ACP.option[answer.outcome]
     if (wanted === undefined) return ACP.cancelled
     // One option that says exactly this; two of a kind mean something this client does not know.
@@ -246,7 +248,7 @@ async function open(profile, { programs, program, cwd, nativeId, model, effort, 
 
 /**
  * @param profile - `{id, name, command, minimum, tested, environment, arguments, fullAccess, modes, isSignedIn({programs, program}),
- *   commandOf(rawInput), guard({cwd, home, fullAccess})}`: the arguments with which the agent asks nothing; the modes in which it asks
+ *   commandOf(rawInput), plainOf(rawInput), guard({cwd, home, fullAccess})}`: the arguments with which the agent asks nothing; the modes in which it asks
  *   before it runs a command, best first; whether it has a sign-in; its own way to write a command; and a check of its settings, which
  *   refuses when they would let calls run unasked; asked again before each turn, since a turn may have written them
  * @returns an engine for hosted.js. An agent tells its models only inside a conversation, so none are offered before one.
