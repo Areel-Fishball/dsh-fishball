@@ -7,13 +7,22 @@ released, and update the links to this file.
 [Upgrade notes](<1.4.0.md#upgrade-notes>). Reminders, script watches, automatic approvals and Fishball's own model choice do not come
 along.
 
+## Still on DSH 0.3?
+
+You can stay on Fishball 1.4.0: it keeps working, and DSH 0.3 refuses to install this version. To move on, in this order:
+
+1. **Quit DSH and copy your whole DSH home** (`~/.dsh`, or your `$DSH_HOME`). DSH 0.4 rewrites its list of workspaces at its first
+   start, and DSH 0.3 then no longer opens your sessions or Fishball. This copy is the only way back.
+2. **Update DSH to 0.4.0-rc.1.** With npm: `npm install -g @deepseek-ai/dsh@0.4.0-rc.1`. Without a version, npm may still give you 0.3.
+3. **Install this version of Fishball** as the [README](<../../README.md>) says, then start DSH. Until then DSH starts without
+   Fishball; your chats, Projects and tasks are kept.
+
+To go back, quit DSH, put the copy in place of the home and install the DSH version you had. What you did since the copy is lost.
+
 ## Changes
 
-- **Fishball now runs on DSH 0.4.0-rc.1** and later 0.4.0 builds. DSH 0.3 is no longer enough for it: update DSH first, then Fishball. In
-  between, DSH starts without Fishball and nothing is lost. The connector alone (`dsh-agent-connector`) still runs on DSH 0.3.0 too, so
-  Fishball keeps managing a DSH that you have not updated.
-- **Copy your DSH home before the first start of DSH 0.4 if you may want to go back.** DSH 0.4 rewrites its list of workspaces, and DSH
-  0.3 then no longer opens your sessions or Fishball.
+- **Fishball now needs DSH 0.4.0-rc.1** or a later 0.4.0 build. It no longer runs on DSH 0.3: see [Still on DSH 0.3?](#still-on-dsh-03).
+  The connector alone (`dsh-agent-connector`) still runs on DSH 0.3.0, so Fishball keeps managing a DSH that you have not updated.
 - **A workspace whose folder was deleted or moved no longer keeps Fishball from starting.**
 - **Open a work session on Fishball's page.** Press a session on a task card, or a running one under its target in the
   sidebar, to read all of it while it runs: messages, thinking, commands with their output, file changes, plans,
@@ -49,6 +58,6 @@ along.
 - **Models are copied once, at Fishball's first start.** The check and copy buttons for later changes are gone: add or change a provider in
   Fishball's own settings.
 - **Fishball ships inside `dsh-instance`.** The first start and an update need no download and no registry. Data, plugins and switches
-  stay. Going back to 1.4.0 also needs DSH 0.3.
+  stay.
 - **Removed:** the `remoteEmbedUrl` setting of `dsh-instance`, which relayed the embedded Fishball through the main DSH's public address. To
   reach Fishball from another machine, set its own port and public address in Fishball's settings.

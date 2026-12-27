@@ -18,7 +18,7 @@
 <p>
   <a href="https://www.npmjs.com/package/dsh-fishball-bundle"><img alt="npm" src="https://img.shields.io/npm/v/dsh-fishball-bundle?label=npm&color=22d3ee&labelColor=0c1219"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-5eead4?labelColor=0c1219"></a>
-  <img alt="DSH" src="https://img.shields.io/badge/DSH-%E2%89%A5%200.3.0--rc.2%20(0.3.0%20line)-a78bfa?labelColor=0c1219">
+  <img alt="DSH" src="https://img.shields.io/badge/DSH-%E2%89%A5%200.4.0--rc.1%20(0.4.0%20line)-a78bfa?labelColor=0c1219">
   <br>
   <img alt="Protocol" src="https://img.shields.io/badge/protocol-MCP%20%2B%20OAuth%202.1-38bdf8?labelColor=0c1219">
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A5%2024.9-3c873a?logo=nodedotjs&logoColor=white&labelColor=0c1219">
