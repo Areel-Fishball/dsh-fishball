@@ -17,6 +17,12 @@ export async function isDirectory(target) {
 }
 
 /**
+ * The folder a workspace's new sessions start in. Since DSH 0.4 it is the main folder of the environment the
+ * workspace owns; DSH 0.3 keeps it on the workspace itself.
+ */
+export const folderOf = (registry, workspace) => (registry.environments === undefined ? workspace.path : registry.environments.mainDirectory(workspace.defaultEnvironmentId))
+
+/**
  * @param ctx - the row's context (`workspaceRegistry`)
  * @param {string} folder - session_start's `folder`
  * @returns {Promise<{workspaceId: string} | {cwd: string}>} DSH's create target
@@ -25,7 +31,7 @@ export async function isDirectory(target) {
 export async function placeOf(ctx, folder) {
   const workspace = ctx.workspaceRegistry.list().find((entry) => entry.id === folder)
   if (workspace !== undefined) {
-    if (!(await isDirectory(workspace.path))) throw new FolderRefusal(REFUSAL.unknownSession)
+    if (!(await isDirectory(folderOf(ctx.workspaceRegistry, workspace)))) throw new FolderRefusal(REFUSAL.unknownSession)
     return { workspaceId: workspace.id }
   }
   if (!isAbsolute(folder)) throw new FolderRefusal(REFUSAL.forbidden)

@@ -18,7 +18,7 @@ import { REFUSAL } from '../../mcp-schema/index.js'
 import { RefusalError } from '../errors.js'
 import { modelCatalog, modelRoute, reasoningEffortsOf } from '../model-catalog.js'
 import { createDshWorkspace } from './dsh-workspace.js'
-import { isDirectory } from './folder.js'
+import { folderOf, isDirectory } from './folder.js'
 import { presetRoster } from './presets.js'
 import { defined } from './support.js'
 
@@ -39,15 +39,17 @@ export function modelsOf(catalog) {
 }
 
 /** One registry entity as workspaces_list and workspace_create show it. */
-const workspaceSummaryOf = async (workspace) => ({
-  workspaceId: workspace.id, title: workspace.title, path: workspace.path, available: await isDirectory(workspace.path),
-})
+async function workspaceSummaryOf(registry, workspace) {
+  const path = folderOf(registry, workspace)
+  return { workspaceId: workspace.id, title: workspace.title, path, available: await isDirectory(path) }
+}
 
 /**
  * @param ctx - the row's context (`sessionController`, `workspaceRegistry`, `workspaceController`)
  * @returns `{models: {list}, workspaces: {list, create}, presets: {list}}`, the discovery part of C-TOOLS' domain port
  */
 export function createDiscovery(ctx) {
+  const summaryOf = (workspace) => workspaceSummaryOf(ctx.workspaceRegistry, workspace)
   return Object.freeze({
     models: Object.freeze({
       async list() {
@@ -58,8 +60,8 @@ export function createDiscovery(ctx) {
       },
     }),
     workspaces: Object.freeze({
-      list: () => Promise.all(ctx.workspaceRegistry.list().map(workspaceSummaryOf)),
-      create: createDshWorkspace(ctx, workspaceSummaryOf),
+      list: () => Promise.all(ctx.workspaceRegistry.list().map(summaryOf)),
+      create: createDshWorkspace(ctx, summaryOf),
     }),
     presets: Object.freeze({ list: () => presetRoster(ctx) }),
   })
