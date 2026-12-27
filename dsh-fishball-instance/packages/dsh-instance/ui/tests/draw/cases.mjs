@@ -91,7 +91,7 @@ export async function assertNotReady(page, view, w, status) {
   assert.deepEqual(withAttr(view.tree(), ATTR.noInstance), [], 'the hint beside a not-ready child')
   assertNoFrameRetry(page)
   const link = one(withAttr(view.tree(), ATTR.retryLink), 'Retry links')
-  assert.equal(textIn(link), TEXT.retry)
+  assert.equal(textIn(link), TEXT.settings)
   await press(page, link)
   assert.deepEqual(page.navigations, [{ openBundle: CHILD.bundle }], 'the Retry link does not open the instance settings page')
   assert.equal(w.child.retries, EXPECT.none, 'the window retried the child itself')

@@ -258,14 +258,14 @@ window.__ModuleLoader__.load({
         noInstanceTitle: 'Fishball isn\'t running here',
         noInstance: 'No Fishball child instance is running here. Open your Fishball instance\'s own page.',
         notReady: 'Fishball isn\'t ready ({state}).',
-        retryLink: 'Retry',
+        retryLink: 'View Settings',
         noticeLabel: 'Notice ({count} since you last looked): {message}. Click to dismiss.',
       }),
       zh: Object.freeze({
         noInstanceTitle: 'Fishball 不在这里运行',
         noInstance: '此处没有正在运行的 Fishball 子实例。请打开你的 Fishball 实例自己的页面。',
         notReady: 'Fishball 尚未就绪（{state}）。',
-        retryLink: '重试',
+        retryLink: '查看设置',
         noticeLabel: '提示（自上次查看以来 {count} 条）：{message}。点击关闭。',
       }),
     })
@@ -666,7 +666,7 @@ window.__ModuleLoader__.load({
       embedTitle: 'Fishball chat', embedRefresh: 'Refresh', embedOpenWindow: 'Open in new window',
       embedState: 'State', embedCode: 'Code',
       frameWaiting: 'Waiting for Fishball to load…',
-      frameNotLoaded: "Fishball didn't load", frameWaitReason: "This frame hasn't confirmed that Fishball loaded.", frameOpenAgain: 'Open Fishball again',
+      frameNotLoaded: "Fishball didn't load", frameWaitReason: "This frame hasn't confirmed that Fishball loaded.", frameOpenAgain: 'Reload Page',
       // The child's lifecycle states the window shows (K3 child.d.ts); `ready` reads "running".
       'frameState.loading': 'checking', 'frameState.unknown': 'status unknown',
       statusUnreadable: 'Could not check Fishball’s status.',
@@ -682,7 +682,7 @@ window.__ModuleLoader__.load({
       'frameState.loading': '检查中', 'frameState.unknown': '状态未知',
       statusUnreadable: '无法检查 Fishball 的状态。',
       frameWaiting: '正在等待 Fishball 加载…',
-      frameNotLoaded: 'Fishball 未能加载', frameWaitReason: '此页面尚未确认 Fishball 已加载。', frameOpenAgain: '重新打开 Fishball',
+      frameNotLoaded: 'Fishball 未能加载', frameWaitReason: '此页面尚未确认 Fishball 已加载。', frameOpenAgain: '重新加载页面',
       'frameState.disabled': '已禁用', 'frameState.waiting': '等待中', 'frameState.starting': '启动中', 'frameState.ready': '运行中',
       'frameState.stopping': '停止中', 'frameState.stopped': '已停止', 'frameState.failed': '失败',
     }

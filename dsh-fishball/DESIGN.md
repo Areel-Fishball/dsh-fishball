@@ -388,7 +388,7 @@ its fresh iframe hidden and inaccessible from first paint. Loading a document is
 child might have landed on a sign-in page instead of the Fishball page. The parent reveals it only
 on the [Hosted Frame Readiness v1 signal](<docs/history/connector-contract.md#15-hosted-frame-readiness-v1-v3-only>)
 from the exact admitted origin and current frame window. After 15000 ms the parent offers recovery.
-A late valid signal can still reveal that frame; “Open Fishball again” gets a fresh admission and iframe.
+A late valid signal can still reveal that frame; “Reload Page” gets a fresh admission and iframe.
 
 The framed `fishball-ui` page sends one non-secret marker per document when its page plugin is
 installed. This gates presentation only, not later navigations within the same frame, chat health
