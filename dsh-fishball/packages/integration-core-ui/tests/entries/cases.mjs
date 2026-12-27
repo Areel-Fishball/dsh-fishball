@@ -140,13 +140,7 @@ export function registerEntryCases() {
     await p.markSession()
     assert.equal(p.settingsOpens(), after)
   })
-  caseTest('SET3-EP-05', 'plugins', "#view=plugins (the instance's Manage plugins) → DSH's Plugins page, at load and once more at the session mark; core's settings stay closed", async (t) => {
-    const p = await entriesPage(t, { hash: ENTRIES.plugins.hash })
-    await p.markSession()
-    assert.deepEqual(p.world.selectPanel, [ENTRIES.plugins.panel, ENTRIES.plugins.panel])
-    assert.deepEqual(p.world.openBundle, [])
-  })
-  caseTest('SET3-EP-05', 'fragments', `no fragment but exactly #view=settings and #view=plugins opens anything, at load or at the session mark (${ENTRIES.fragments.map(([row]) => row).join(', ')}, and view=settings in the query)`, async (t) => {
+  caseTest('SET3-EP-05', 'fragments', `no fragment but exactly #view=settings opens anything, at load or at the session mark (${ENTRIES.fragments.map(([row]) => row).join(', ')}, and view=settings in the query)`, async (t) => {
     const opens = {}
     for (const [row, options] of [...ENTRIES.fragments.map(([row, hash]) => [row, { hash }]), ['query', { base: ENTRIES.queryBase }]]) {
       const p = await entriesPage(t, options)

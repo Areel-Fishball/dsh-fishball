@@ -2,9 +2,8 @@
  * The settings card's routes (routes.js JSDoc; README "Settings card"; QD1 = B): owner-only DSH Fetch
  * routes, JSON, no-store. GET status → {state, code, detail, notice, withoutPlugins, linked, launch}
  * (`linked` null when nothing can say); POST restart {withoutPlugins?: true} → the status after it, with
- * `refused` when refused; POST reconnect → reconnect()'s answer; POST open {lang, view} → one
- * admission into Fishball's page or its Plugins page under the page's own loopback hostname. None
- * carries a token.
+ * `refused` when refused; POST reconnect → reconnect()'s answer; POST open {lang} → one admission
+ * into Fishball's page under the page's own loopback hostname. None carries a token.
  *
  * Techniques: EP over linked, restart bodies, Host headers (served / upper-case / non-loopback) and
  * open bodies.
@@ -84,31 +83,24 @@ eachSdk((sdk) => {
     assert.deepEqual(out.json, { ok: false, code: K3.refusal.connectorMissing })
   })
   for (const [hostHeader, hostname] of [[`${HOSTNAME.ipv4}:${FIXTURE.port}`, HOSTNAME.ipv4], [`${HOSTNAME.localhost}:${FIXTURE.port}`, HOSTNAME.localhost], [`${HOSTNAME.upper}:${FIXTURE.port}`, HOSTNAME.localhost]]) {
-    caseTest(sdk, 'ROUTES', 'open', `POST open under Host ${hostHeader} → {ok: true, url}; open was asked for hostname ${hostname}, the lang and the view`, async () => {
+    caseTest(sdk, 'ROUTES', 'open', `POST open under Host ${hostHeader} → {ok: true, url}; open was asked for hostname ${hostname} and the lang`, async () => {
       const r = await world()
-      const out = await r.call('POST', ROUTE.open, { body: { lang: K3.langs[0], view: ROUTE.openViews[0] }, host: hostHeader })
+      const out = await r.call('POST', ROUTE.open, { body: { lang: K3.langs[0] }, host: hostHeader })
       assert.equal(out.json?.ok, true, out.text)
       assert.equal(typeof out.json.url, 'string')
-      assert.deepEqual(r.calls.open, [{ hostname, lang: K3.langs[0], view: ROUTE.openViews[0] }])
+      assert.deepEqual(r.calls.open, [{ hostname, lang: K3.langs[0] }])
     })
   }
   for (const name of [HOSTNAME.refused[0], HOSTNAME.refused[1]]) {
     caseTest(sdk, 'ROUTES', 'open', `POST open under a non-loopback Host ${name} → {ok: false, code: hostname-refused}; no URL`, async () => {
       const r = await world()
-      const out = await r.call('POST', ROUTE.open, { body: { lang: K3.langs[1], view: ROUTE.openViews[0] }, host: `${name}:${FIXTURE.port}` })
+      const out = await r.call('POST', ROUTE.open, { body: { lang: K3.langs[1] }, host: `${name}:${FIXTURE.port}` })
       assert.deepEqual(out.json, { ok: false, code: K3.refusal.hostname })
       assert.deepEqual(r.calls.open.filter((o) => HOSTNAME.served.includes(o.hostname)), [])
     })
   }
-  for (const view of ROUTE.openViews) {
-    caseTest(sdk, 'ROUTES', 'open view', `POST open {view: ${view}} asks for that page of Fishball`, async () => {
-      const r = await world()
-      assert.equal((await r.call('POST', ROUTE.open, { body: { lang: K3.langs[1], view } })).json.ok, true)
-      assert.deepEqual(r.calls.open.map((o) => o.view), [view])
-    })
-  }
-  const [lang, view] = [K3.langs[0], ROUTE.openViews[0]]
-  for (const body of [{}, { lang }, { view }, { lang: 'fr', view }, { lang, view: 'settings' }, { lang, view, more: 1 }, 'not json']) {
+  const [lang] = K3.langs
+  for (const body of [{}, { lang: 'fr' }, { lang, view: 'chat' }, 'not json']) {
     caseTest(sdk, 'ROUTES', 'open', `POST open with body ${JSON.stringify(body)} → 400, no admission asked`, async () => {
       const r = await world()
       const out = await r.call('POST', ROUTE.open, { body })
@@ -126,7 +118,7 @@ eachSdk((sdk) => {
     const r = await world()
     const answers = [
       await r.call('GET', ROUTE.status), await r.call('POST', ROUTE.restart, { body: {} }),
-      await r.call('POST', ROUTE.reconnect, { body: {} }), await r.call('POST', ROUTE.open, { body: { lang: K3.langs[1], view: ROUTE.openViews[0] } }),
+      await r.call('POST', ROUTE.reconnect, { body: {} }), await r.call('POST', ROUTE.open, { body: { lang: K3.langs[1] } }),
     ]
     assert.deepEqual(answers.map((a) => a.status), answers.map(() => ROUTE.ok))
     assert.equal(answers.map((a) => a.text).join('\n').includes(FIXTURE.planted), false)

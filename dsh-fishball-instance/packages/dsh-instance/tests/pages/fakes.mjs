@@ -3,7 +3,7 @@
  * "Settings card"; routes.js JSDoc):
  * - GET status → `{state, code, detail, notice, withoutPlugins, linked, launch}`; `world.status = null` holds every read;
  * - POST restart → the status after it (may carry `refused`);
- * - POST reconnect → `{ok, outcome}`; POST open `{lang, view}` → `{ok, url}`.
+ * - POST reconnect → `{ok, outcome}`; POST open `{lang}` → `{ok, url}`.
  * Each handler can be replaced per case; anything else is a 404. Also the readers of the rendered card.
  */
 import { json } from '@dsh-instance/test-helpers/page'

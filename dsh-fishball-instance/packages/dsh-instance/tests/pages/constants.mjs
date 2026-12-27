@@ -8,7 +8,7 @@ export const PAGE_UI = Object.freeze({
   id: 'dsh-instance',
   settingsSectionId: 'fishball',
   entry: 'client.js',
-  chunks: Object.freeze(['client.card.js', 'client.fishball-settings.js']),
+  chunks: Object.freeze(['client.card.js', 'client.install.js', 'client.fishball-settings.js']),
   base: 'http://127.0.0.1:47000/',
   langs: Object.freeze(['en', 'zh']),
 })
@@ -29,23 +29,25 @@ export const SLOT = Object.freeze({
   bundleConfig: 'plugins.bundle.config',
   settingsSection: 'settings.section',
   fishballEditor: 'fishball.settings.editor',
+  /** Actions on a plugin's page (DSH plugin-manager slot contract), where Install to Fishball stands. */
+  detailActions: 'plugins.detail.actions',
 })
 
 /** The card's own handles. */
 export const HOOK = Object.freeze({
   state: 'data-fishball-instance-state', code: 'data-fishball-instance-code', detail: 'data-fishball-instance-detail',
   withoutPlugins: 'data-fishball-instance-without-plugins', restartNeeded: 'data-fishball-instance-restart-needed',
-  open: 'data-dsh-instance-open', plugins: 'data-dsh-instance-plugins', reconnect: 'data-dsh-instance-reconnect',
+  open: 'data-dsh-instance-open', reconnect: 'data-dsh-instance-reconnect',
   retry: 'data-fishball-instance-retry', safeStart: 'data-fishball-instance-safe-start',
   restart: 'data-fishball-instance-restart', restartConfirm: 'data-fishball-instance-restart-confirm', restartSafe: 'data-fishball-instance-restart-safe',
   childPort: 'data-fishball-instance-child-port',
 })
 /** The card's action buttons by name (the dialog's own are found in the dialog). */
-export const ACTIONS = Object.freeze(['open', 'plugins', 'restart', 'retry', 'safeStart', 'reconnect'])
+export const ACTIONS = Object.freeze(['open', 'restart', 'retry', 'safeStart', 'reconnect'])
 
 /** The English labels as the README names them; `cancel` and `restarting` are the dialog's and the pending button's. */
 export const LABEL = Object.freeze({
-  open: 'Open Fishball', plugins: 'Manage plugins', restart: 'Restart', retry: 'Start again', safeStart: 'Disable third-party plugins',
+  open: 'Open Fishball', restart: 'Restart', retry: 'Start again', safeStart: 'Disable third-party plugins',
   reconnect: 'Reconnect', restartSafe: 'Disable third-party plugins', enabled: 'Enabled', port: 'Fishball port', save: 'Save',
   cancel: 'Cancel', restarting: 'Restarting…', restartNeeded: 'Restart needed',
 })
@@ -53,9 +55,9 @@ export const LABEL = Object.freeze({
 /** The restart route's bodies and refusals (routes.js JSDoc). */
 export const RESTART = Object.freeze({ plain: Object.freeze({}), safe: Object.freeze({ withoutPlugins: true }), refusal: 'instance-disabled', otherRefusal: 'fbtest-other-refusal' })
 
-/** Open: the connector UI's trusted panel, the views and the new tab (README "Open Fishball", "Manage plugins"). */
+/** Open: the connector UI's trusted panel, and the new tab (README "Open Fishball"). */
 export const OPEN = Object.freeze({
-  portal: 'dshConnectorUiPortal', chat: 'chat', plugins: 'plugins',
+  portal: 'dshConnectorUiPortal',
   url: 'http://127.0.0.1:47001/fbtest-admission', target: '_blank', features: Object.freeze(['noopener', 'noreferrer']), refusal: 'hostname-refused',
 })
 
@@ -92,6 +94,38 @@ export const PORT_FORM = Object.freeze({
   unset: (path) => ({ op: 'unset', path: [path] }),
 })
 
+/** Install to Fishball (README "Plugins for Fishball"; client.install.js header): its routes, handles and words. */
+export const INSTALL = Object.freeze({
+  id: 'dsh-instance-install',
+  route: Object.freeze({
+    look: '/api/dsh-instance/plugins/look', check: '/api/dsh-instance/plugins/check',
+    install: '/api/dsh-instance/plugins/install', cancel: '/api/dsh-instance/plugins/cancel',
+  }),
+  hook: Object.freeze({ button: 'data-fishball-install-to', present: 'data-fishball-present', step: 'data-fishball-install' }),
+  words: Object.freeze({
+    en: Object.freeze({
+      install: 'Install to Fishball', use: 'Use in Fishball', working: 'Working…', present: 'In Fishball', presentOff: 'In Fishball, switched off',
+      confirm: 'Install', cancel: 'Cancel', cancelInstall: 'Cancel installation', close: 'Close',
+      notRunning: /not running/, ownCopy: /its own copy/, sameFolder: /same folder/, trust: /with your permissions/, unchanged: /This DSH does not change/,
+      cancelling: /Cancelling/, tooLate: /too late to cancel/, done: /is installed in Fishball\.$/, doneRestart: /runs after Fishball restarts/,
+      failed: Object.freeze({
+        'not-ready': /not installed.*not running/, 'no-answer': /did not answer/, 'already-installed': /already has/, 'not-installable': /cannot be installed/,
+        cancelled: /cancelled.*Nothing changed/, 'not-found': /no registry has/, network: /could not be reached/, 'build-blocked': /install scripts.*Plugins page/,
+      }),
+    }),
+    zh: Object.freeze({
+      install: '安装到 Fishball', use: '在 Fishball 中使用', working: '处理中…', present: 'Fishball 中已有', presentOff: 'Fishball 中已有，未启用',
+      confirm: '安装', cancel: '取消', cancelInstall: '取消安装', close: '关闭',
+      notRunning: /未在运行/, ownCopy: /一份自己的/, sameFolder: /同一个文件夹/, trust: /你的权限/, unchanged: /本 DSH 不会改变/,
+      cancelling: /正在取消/, tooLate: /来不及取消/, done: /已安装到 Fishball。$/, doneRestart: /重启 Fishball 后/,
+      failed: Object.freeze({
+        'not-ready': /没有安装.*未在运行/, 'no-answer': /没有响应/, 'already-installed': /已有这个插件/, 'not-installable': /不能安装/,
+        cancelled: /已取消.*没有任何改变/, 'not-found': /安装源里没有/, network: /连不上安装源/, 'build-blocked': /安装脚本.*插件页/,
+      }),
+    }),
+  }),
+})
+
 /** The hosted credential reference the page must never name (README "The hosted token"). */
 export const CREDENTIAL_REF = 'DSH_AGENT_TOKEN'
 
@@ -100,4 +134,4 @@ export const POLL = Object.freeze({ everyMs: 1000, windowMs: 2500, minReads: 2 }
 
 export const CJK = /[\u4e00-\u9fff]/
 /** Harness handles of the helpers' stand-ins. */
-export const STAND = Object.freeze({ primitive: 'data-primitive', variant: 'data-fbtest-variant' })
+export const STAND = Object.freeze({ primitive: 'data-primitive', variant: 'data-fbtest-variant', modalClose: 'data-fbtest-modal-close' })

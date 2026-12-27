@@ -30,10 +30,10 @@ import { actionsView, alerts, button, hooked, openDialogs, posted, requestsTo, s
 import { openSettings, PLACES } from './open.mjs'
 
 const UNKNOWN = 'fbtest-unknown-state'
-/** The buttons of each state; open and plugins need a running Fishball. */
-const IDLE = Object.freeze({ open: 'disabled', plugins: 'disabled' })
+/** The buttons of each state; open needs a running Fishball. */
+const IDLE = Object.freeze({ open: 'disabled' })
 const BUTTONS = Object.freeze({
-  [STATE.ready]: Object.freeze({ open: 'enabled', plugins: 'enabled', restart: 'enabled' }),
+  [STATE.ready]: Object.freeze({ open: 'enabled', restart: 'enabled' }),
   [STATE.stopped]: Object.freeze({ ...IDLE, restart: 'enabled' }),
   [STATE.starting]: Object.freeze({ ...IDLE, restart: 'disabled' }),
   [STATE.stopping]: Object.freeze({ ...IDLE, restart: 'disabled' }),

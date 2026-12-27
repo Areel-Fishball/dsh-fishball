@@ -1,6 +1,6 @@
 /**
  * The instance's browser half on a scripted DSH page, for the pages area: client.js runs unread with
- * its chunks (client.card.js, client.fishball-settings.js) on the helpers' page
+ * its chunks (client.card.js, client.install.js, client.fishball-settings.js) on the helpers' page
  * parts (browser sandbox, DSH's module table, the SDK's own Cordis, the hook shim, primitivesFor
  * with the faithful Modal stand-in).
  *
@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url'
 import { createBrowserSandbox } from '@dsh-instance/test-helpers/browser-sandbox'
 import { applyPlugins, moduleTable } from '@dsh-instance/test-helpers/client-graph'
 import { PAGE } from '@dsh-instance/test-helpers/constants'
-import { configForm, pageServices, remoteMethod, settle } from '@dsh-instance/test-helpers/page'
+import { configForm, pageServices, remoteMethod, settle, trackLocale } from '@dsh-instance/test-helpers/page'
 import { primitivesFor } from '@dsh-instance/test-helpers/primitives'
 import { createReactShim, findAll } from '@dsh-instance/test-helpers/react-shim'
 import { importSdk } from '@dsh-instance/test-helpers/sdk'
@@ -109,6 +109,8 @@ export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundl
   const graph = [{ id: PAGE_UI.id, rev: 'test' }]
   const table = moduleTable({ page, platform, graph, loadChunk: (_owner, file) => { const load = Promise.resolve().then(() => run(file)); loads.add(load); load.finally(() => loads.delete(load)).catch(() => {}); return load } })
   const services = pageServices(shim, lang)
+  const { registeredDicts, missingKeys, decorateLocale } = trackLocale()
+  services.locale = decorateLocale(services.locale)
   // DSH notifies subscribers when a Configure entry arrives or is withdrawn.
   const { slots } = services
   const { register } = slots
@@ -174,6 +176,8 @@ export async function openInstancePage(t, { sdk, lang = 'en', respond, mainBundl
   })
   const api = {
     shim, React, requests, errors, services, clock, document: page.document, writes,
+    /** Every dictionary set a plugin registered, by namespace, and each key asked for that the page's language lacks. */
+    dictionaries: registeredDicts, missingKeys,
     /** Every window.open the page made: its arguments. */
     opened: page.opened,
     settle: settleAll,

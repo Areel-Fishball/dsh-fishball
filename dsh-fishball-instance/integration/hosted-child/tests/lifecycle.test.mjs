@@ -1,13 +1,13 @@
 /**
  * The settings card's routes against a real hosted child (README "Settings card"): Restart in each state a
- * case can bring about, who may call the routes, and which page of Fishball Open leads to.
+ * case can bring about, who may call the routes, and where Open leads.
  *
  * One host per SDK; the rows run in order and later rows build on the earlier ones' state.
  *
  * | Case | Technique | What |
  * |---|---|---|
  * | CP-R9 | EP over the caller | another origin, no owner cookie → refused, nothing restarted |
- * | OPEN-EP-01 | EP over the view | chat, plugins → the admission leads to that view of Fishball's page |
+ * | OPEN-EP-01 | EP over the body | {lang} → the admission leads to Fishball's chat page in that language; a body that names a view → refused |
  * | CP-R8 | ST | restart while ready, twice at once, and while failed |
  * | CP-R7 | ST | restart while the instance is off → refused |
  */
@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { eachSdk } from '@dsh-instance/test-helpers/cases'
 import { stage, testFetch } from '../support/deadline.mjs'
-import { CHILD, CODE, FIXTURE, HTTP, ROUTE, STATE, STATUS_KEYS, VIEW, admitChild, hostedWorld, perSdk, show } from '../support/hosted-child.mjs'
+import { CHILD, CODE, FIXTURE, HTTP, ROUTE, STATE, STATUS_KEYS, admitChild, hostedWorld, perSdk, show } from '../support/hosted-child.mjs'
 
 const assertStatus = (json) => assert.deepEqual(STATUS_KEYS.filter((key) => !Object.hasOwn(json ?? {}, key)), [], 'not the status shape: ' + show(json))
 
@@ -41,14 +41,16 @@ eachSdk((sdk) => {
       await answer.arrayBuffer()
       assert.notEqual(answer.status, HTTP.ok)
     })
-    for (const view of Object.values(VIEW)) {
-      r('OPEN-EP-01', view, `POST open {view: ${view}} → admitted to Fishball's page with that view and the language`, async () => {
-        const { status, cookie, location } = await admitChild(w.host, view)
-        assert.equal(status, HTTP.seeOther)
-        assert.ok(cookie, 'the admission set no cookie')
-        assert.deepEqual(Object.fromEntries(new URLSearchParams(new URL(location, w.host.origin).hash.slice(1))), { view, lang: 'en' })
-      })
-    }
+    r('OPEN-EP-01', 'lang', 'POST open {lang: en} → admitted to Fishball\'s chat page in that language', async () => {
+      const { status, cookie, location } = await admitChild(w.host)
+      assert.equal(status, HTTP.seeOther)
+      assert.ok(cookie, 'the admission set no cookie')
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(new URL(location, w.host.origin).hash.slice(1))), { view: 'chat', lang: 'en' })
+    })
+    r('OPEN-EP-01', 'view', 'POST open with a view → 400 and no admission', async () => {
+      const { status, json } = await w.host.post(ROUTE.open, { lang: 'en', view: 'plugins' })
+      assert.deepEqual([status, json?.ok, json?.url], [HTTP.badRequest, false, undefined], show(json))
+    })
 
     r('CP-R8', 'ready', 'restart while ready → the status, not without plugins; the child is ready again on a new launch', async (launches) => {
       const answer = await restart()

@@ -7,14 +7,14 @@
  * | Case | Technique | Input | Expected |
  * |---|---|---|---|
  * | HOST-EP-01 row 4 shipped | EP | the manifest | dsh.client web, ./client → client.js, client.js and its chunks exist and ship in files |
- * | HOST-EP-01 row 4 slots | EP | the page applied | registers the Plugins Configure page, the Fishball section and its editor, and nothing else |
+ * | HOST-EP-01 row 4 slots | EP | the page applied | registers the Plugins Configure page, the Fishball section and its editor, Install to Fishball, and nothing else |
  * | HOST-SET-EP-02 editors | EP | the Fishball section mounted in the main DSH | it renders the fishball.settings.editor slot for dsh-instance only (the connector's editors moved to its own section) |
  * | HOST-EP-01 row 4 not served | EP | the Host serves no dsh-instance namespace | no settings entry |
  * | HOST-EP-01 row 4 summary | EP over the view | view summary | the one-liner, no form |
  * | HOST-EP-01 row 4 no token | EP | every action pressed | no password field; no request or text names a token or the credential reference |
  * | CARD-EP-01 ×4 | EP over place × language | Plugins page / Fishball section, en / zh | the same buttons and fields, worded in the language |
- * | CARD-OPEN-DT ×3 | DT over the panel | opens / declines / no connector UI | the panel alone / a new tab on view chat ×2 |
- * | CARD-PLUGINS-DT ×2 | DT over the language | the panel would open | a new tab on view plugins, the panel is not asked |
+ * | CARD-OPEN-DT ×3 | DT over the panel | opens / declines / no connector UI | the panel alone / a new tab ×2 |
+ * | CARD-TEXT-EP ×2 | EP over the language | every text; a start without the plugins, a failed one | no Manage plugins button named; Fishball's Plugins page is |
  * | CARD-OPEN-EP ×3 | EP over a failed answer | hostname-refused en / zh, no answer | an alert, no tab |
  * | CARD-LINK-BVA ×2 | BVA on 5 s | ready, linked false / null | Reconnect hidden at 4999 ms, shown at 5000, hidden once linked |
  * | CARD-LINK-ST ×3 | ST | linked throughout / linked at 3 s, lost at 10 s / a restart at 3 s | never / 5 s after the loss / 5 s after ready again |
@@ -57,10 +57,10 @@ eachSdk((sdk) => {
     }
   })
 
-  caseTest(sdk, 'HOST-EP-01', '4 slots', 'registers the Plugins page, the Fishball section and its instance editor, and nothing else', async (t) => {
+  caseTest(sdk, 'HOST-EP-01', '4 slots', 'registers the Plugins page, the Fishball section and its instance editor, the Install to Fishball action, and nothing else', async (t) => {
     const page = await openInstancePage(t, { sdk, respond: scriptedInstance().respond })
     assert.deepEqual(page.errors, [])
-    assert.deepEqual(page.slotNames(), [SLOT.bundleConfig, SLOT.settingsSection, SLOT.fishballEditor].sort())
+    assert.deepEqual(page.slotNames(), [SLOT.bundleConfig, SLOT.settingsSection, SLOT.fishballEditor, SLOT.detailActions].sort())
     assert.deepEqual(page.entriesOf(SLOT.bundleConfig).map((e) => e.options.key), [PAGE_UI.id])
     assert.deepEqual(page.entriesOf(SLOT.settingsSection).map((e) => e.options.id), [PAGE_UI.settingsSectionId])
     assert.deepEqual(page.entriesOf(SLOT.fishballEditor).map((e) => e.options.id), [PAGE_UI.id])
@@ -138,8 +138,8 @@ eachSdk((sdk) => {
     world.status = statusOf(STATE.ready, { linked: false })
     await page.press(button(tree(), 'retry'))
     await page.tick(PAIRING_MS)
-    for (const name of ['reconnect', 'open', 'plugins']) await page.press(button(tree(), name))
-    assert.deepEqual([ROUTE.restart, ROUTE.reconnect, ROUTE.open].map((path) => requestsTo(page, 'POST', path).length), [1, 1, 2])
+    for (const name of ['reconnect', 'open']) await page.press(button(tree(), name))
+    assert.deepEqual([ROUTE.restart, ROUTE.reconnect, ROUTE.open].map((path) => requestsTo(page, 'POST', path).length), [1, 1, 1])
     assert.ok(!carried(page).includes(CREDENTIAL_REF), 'a request names ' + CREDENTIAL_REF)
     assert.ok(!/token/i.test(page.requests.map((r) => r.body ?? '').join('\n')), 'a request body carries a token')
     assert.ok(!wordsOf(tree()).includes(CREDENTIAL_REF), 'the page names ' + CREDENTIAL_REF)
@@ -147,41 +147,43 @@ eachSdk((sdk) => {
 
   // ------------------------------------------------------------------ one card, both places and languages
   for (const place of PLACES) for (const lang of PAGE_UI.langs) {
-    caseTest(sdk, 'CARD-EP-01', `${place[0]} ${lang}`, 'ready: Open Fishball (with an icon), Manage plugins, Restart, Enabled, the Fishball port and Save, in the language', async (t) => {
+    caseTest(sdk, 'CARD-EP-01', `${place[0]} ${lang}`, 'ready: Open Fishball (with an icon), Restart, Enabled, the Fishball port and Save, in the language', async (t) => {
       const page = await openInstancePage(t, { sdk, lang, respond: scriptedInstance().respond })
       const tree = await mountCard(page, place)
-      const shown = { open: 'enabled', plugins: 'enabled', restart: 'enabled' }
+      const shown = { open: 'enabled', restart: 'enabled' }
       assert.deepEqual(actionsView(tree()), shown)
       assert.ok(findAll([button(tree(), 'open')], (n) => primitive(n).startsWith('Icon')).length > 0, 'Open Fishball has no icon')
       assert.equal(findAll(tree(), (n) => primitive(n) === 'Switch').length, 1, 'the Enabled switch')
       assert.equal(findAll(tree(), (n) => n.tag === 'input' && n.props.type === 'text').length, 1, 'the Fishball port')
       const words = wordsOf(tree())
-      if (lang === 'en') for (const label of ['open', 'plugins', 'restart', 'enabled', 'port', 'save']) assert.ok(words.includes(LABEL[label]), LABEL[label] + ' in: ' + words)
+      if (lang === 'en') for (const label of ['open', 'restart', 'enabled', 'port', 'save']) assert.ok(words.includes(LABEL[label]), LABEL[label] + ' in: ' + words)
       else for (const name of Object.keys(shown)) assert.match(wordsOf(button(tree(), name)), CJK)
       assert.deepEqual(page.errors, [])
     })
   }
 
-  // ------------------------------------------------------------------ Open Fishball and Manage plugins
+  // ------------------------------------------------------------------ Open Fishball
   for (const [part, portal, asked, tab] of [
     ['panel opens', fakePortal(true), 1, false], ['panel declines', fakePortal(false), 1, true], ['no connector UI', undefined, undefined, true],
   ]) {
-    caseTest(sdk, 'CARD-OPEN-DT', part, `Open Fishball, ${part} → ${tab ? 'one admission for view chat, opened in a new tab without opener or referrer' : 'the panel alone, no request and no tab'}`, async (t) => {
+    caseTest(sdk, 'CARD-OPEN-DT', part, `Open Fishball, ${part} → ${tab ? 'one admission, opened in a new tab without opener or referrer' : 'the panel alone, no request and no tab'}`, async (t) => {
       const { page, tree } = await openSettings(t, sdk, { portal })
       await page.press(button(tree(), 'open'))
       assert.equal(portal?.asked, asked)
-      assert.deepEqual(posted(page, ROUTE.open), tab ? [{ lang: 'en', view: OPEN.chat }] : [])
+      assert.deepEqual(posted(page, ROUTE.open), tab ? [{ lang: 'en' }] : [])
       assert.deepEqual(page.opened, tab ? NEW_TAB : [])
     })
   }
-  for (const lang of PAGE_UI.langs) {
-    caseTest(sdk, 'CARD-PLUGINS-DT', lang, 'Manage plugins always opens a new tab on view plugins, in the page language, and never asks the panel', async (t) => {
-      const portal = fakePortal(true)
-      const { page, tree } = await openSettings(t, sdk, { lang, portal })
-      await page.press(button(tree(), 'plugins'))
-      assert.equal(portal.asked, 0)
-      assert.deepEqual(posted(page, ROUTE.open), [{ lang, view: OPEN.plugins }])
-      assert.deepEqual(page.opened, NEW_TAB)
+  // ------------------------------------------------------------------ the plugins' own page
+  for (const [lang, manage, own] of [['en', /manage plugins/i, /Open Fishball.*on its Plugins page/i], ['zh', /管理插件/, /打开 Fishball.*插件页/]]) {
+    caseTest(sdk, 'CARD-TEXT-EP', lang, `${lang}: no text of the page names a Manage plugins button; a start without the plugins and an unexpected stop send people to Fishball's own Plugins page`, async (t) => {
+      const { page, tree } = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.ready, { withoutPlugins: true }) }) })
+      const texts = [...page.dictionaries.values()].flatMap((dicts) => Object.values(dicts[lang]))
+      assert.ok(texts.length > 0, 'no dictionary')
+      assert.deepEqual(texts.filter((text) => manage.test(text)), [])
+      assert.match(wordsOf(tree()), own)
+      const failed = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.failed) }) })
+      assert.match(wordsOf(failed.tree()), own)
     })
   }
   for (const [part, lang, answer, words] of [

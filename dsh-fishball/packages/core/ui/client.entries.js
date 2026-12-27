@@ -36,12 +36,11 @@ window.__ModuleLoader__.load({
        */
       settingsLauncher: '.fishball-settings-launcher',
       /**
-       * PG-ORIGIN's fragment continuation, as fishball-page reads it: `view=settings` opens core's
-       * settings page, `view=plugins` DSH's Plugins page (the instance's Manage plugins). The page's
+       * PG-ORIGIN's fragment continuation, as fishball-page reads it (`view=settings`). The page's
        * one-time manager selection closes panels when the conversation first becomes ready
        * (`data-fishball-session` on <html>), so the page is opened at load and once more then.
        */
-      continuation: Object.freeze({ name: 'view', settings: 'settings', plugins: 'plugins' }),
+      continuation: Object.freeze({ name: 'view', value: 'settings' }),
       sessionReady: 'data-fishball-session',
       css: Object.freeze({ id: 'fishball-ui-entries-style', headerError: 'fb-ui-entries-header-error' }),
       button: Object.freeze({ type: 'button', size: 'sm', variant: 'ghost' }),
@@ -109,13 +108,9 @@ window.__ModuleLoader__.load({
      * reopens it after that, so the user's own navigation is never overridden.
      */
     function openFromContinuation(ctx, kit) {
-      const wanted = new URLSearchParams(window.location.hash.slice(1)).get(ENTRIES.continuation.name)
-      const openView = {
-        [ENTRIES.continuation.settings]: () => kit.openCoreSettings(ctx),
-        [ENTRIES.continuation.plugins]: () => ctx.layout.selectPanel(ENTRIES.pluginsPanel),
-      }[wanted]
-      if (openView === undefined) return () => {}
-      const open = () => { try { openView() } catch { /* the Plugins panel is not registered yet */ } }
+      const wanted = new URLSearchParams(window.location.hash.slice(1)).get(ENTRIES.continuation.name) === ENTRIES.continuation.value
+      if (!wanted) return () => {}
+      const open = () => { try { kit.openCoreSettings(ctx) } catch { /* the Plugins panel is not registered yet */ } }
       // The second open only restores what the page's selection closed: when the user opened
       // another panel meanwhile, that choice stands.
       const reopen = () => { if ([null, ENTRIES.pluginsPanel].includes(ctx.layout.panelInfo.getSnapshot().activePanelId)) open() }

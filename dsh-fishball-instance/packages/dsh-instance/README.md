@@ -131,7 +131,6 @@ Settings:
   hosted token's notice.
 - **Open Fishball:** the connector UI's trusted panel when it provides one; otherwise the child's
   Fishball page in a new tab. Use `127.0.0.1` or `localhost`; another hostname answers `hostname-refused`.
-- **Manage plugins:** Fishball's own Plugins page, always in a new tab.
 - **Restart:** after a confirmation, which also offers **Disable third-party plugins**. Shown while the
   child is ready or stopped; disabled while it starts or stops.
 - After a failed start, **Start again** and **Disable third-party plugins** take the place of the other buttons.
@@ -144,7 +143,7 @@ Settings:
 Routes, owner-only and page-relative: `GET api/dsh-instance/status` → `{state, code, detail, notice,
 withoutPlugins, linked, launch: {requestedPort, port, busy, configuredPort}}` (`busy` is always false:
 below); `POST restart` `{withoutPlugins?: true}` → the status after it, with `refused: 'instance-disabled'`
-while the instance is off; `POST reconnect`; `POST open` `{lang, view: 'chat' | 'plugins'}` → `{ok, url}`.
+while the instance is off; `POST reconnect`; `POST open` `{lang}` → `{ok, url}`.
 
 ### Disable third-party plugins
 
@@ -215,6 +214,16 @@ directory, `mainPackageManager`), and the child uses them for package operations
 child's pnpm refused the store of earlier installs (`ERR_PNPM_UNEXPECTED_STORE`). That page lists Fishball's
 own bundles read-only (`protectOwnBundles`): they are updated with the instance, and without them there is no Fishball
 to open. A change there applies at once.
+
+**Install to Fishball** (`client.install.js`) is on the page of every plugin you have in the main DSH, so a plugin you
+know needs no typing. It asks Fishball's own plugin manager to do it, signed in as the page is
+(`src/host/fishball-installs.js`), so it is the same install as on Fishball's Plugins page. The dialog names the
+package, the version and where it comes from, and starts only when you press Install; it shows a failure with what
+DSH or pnpm said. The package is the one this DSH lists as the plugin's source, never one the browser sends, and
+this DSH's own copy does not change. A plugin that DSH ships reads **Use in Fishball** and is only turned on there. A plugin
+Fishball has already shows a tag instead, and the button is disabled while Fishball does not run. Updating,
+switching off and uninstalling stay on Fishball's Plugins page, and so does a plugin whose install scripts need your
+permission. Routes, owner-only: `POST api/dsh-instance/plugins/look`, `check`, `install` and `cancel`.
 
 A plugin installed from a local folder is a link to that folder: Fishball loads the code directly
 from there, and an edit applies at the next restart. If the folder is moved or deleted, Fishball

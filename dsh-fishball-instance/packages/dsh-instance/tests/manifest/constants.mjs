@@ -50,8 +50,8 @@ export const CHILD_ROW = Object.freeze({
   fields: Object.freeze(['targetUrl', 'hostedEntryKey', 'requestedPort', 'trustedHost']),
 })
 
-/** The settings card (QD1 = B) and its chunks, which a packed instance ships. */
-export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.card.js', 'client.fishball-settings.js']) })
+/** The browser half: the settings card (QD1 = B), Install to Fishball and the other chunks, which a packed instance ships. */
+export const PAGE = Object.freeze({ entry: 'client.js', chunks: Object.freeze(['client.card.js', 'client.install.js', 'client.fishball-settings.js']) })
 /** `npm pack --dry-run` lists what a packed instance would hold, without writing a tarball. */
 export const NPM_PACK = Object.freeze({ command: 'npm', args: Object.freeze(['pack', '--dry-run', '--json', '--ignore-scripts']) })
 

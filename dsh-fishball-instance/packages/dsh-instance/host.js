@@ -22,6 +22,7 @@ import { openHostedRecord } from './src/host/hosted-record.js'
 import { childTargetUrl, createHostedToken, usableTokens } from './src/host/hosted.js'
 import { createChildLocator } from './src/host/locator.js'
 import { registerInstanceRoutes } from './src/host/routes.js'
+import { createFishballInstalls, installAdmission, registerFishballInstalls } from './src/host/fishball-installs.js'
 import { createChildProviderSync, CHILD_SYNC } from './src/provider-sync-service.js'
 import { createInitialSync } from './src/host/initial-sync.js'
 import { launchDetail, launchStatus } from './src/host/launch-detail.js'
@@ -520,12 +521,14 @@ export async function apply(ctx, config) {
       configuredPort: childPortOf(fieldValue(config[EXPOSURE.childPortField])),
     }),
     reconnect: () => locator.reconnect(),
-    open: async ({ hostname, lang, view }) => {
+    open: async ({ hostname, lang }) => {
       try {
-        return { ok: true, url: (await locator.admit({ view, lang, hostname })).url }
+        return { ok: true, url: (await locator.admit({ view: LOOPBACK.openView, lang, hostname })).url }
       } catch (error) { return { ok: false, code: error?.code ?? REFUSAL.failed } }
     },
   })
+  // Looked up per call: DSH's plugin manager is no service this row waits for.
+  registerFishballInstalls(ctx, createFishballInstalls({ main: () => ctx.get('pluginManager'), admit: () => locator.admit(installAdmission) }))
   // R-HOST-02: the child starts after the main DSH's app ready signal.
   cancelReady = ctx.appReady.onReady(() => {
     appReady = true

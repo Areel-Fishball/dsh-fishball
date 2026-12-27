@@ -14,8 +14,8 @@
  *   the restart was refused (`instance-disabled` while the instance is off) — the settings card's
  *   Restart, Start again and Disable third-party plugins;
  * - POST reconnect → `{ok: true, outcome, code?}` or `{ok: false, code}` (K3 `reconnect`);
- * - POST open `{lang, view}` → `{ok: true, url}`: one admission into the child's Fishball page or
- *   its Plugins page (LOOPBACK.openViews), under the page's own loopback hostname (Q-G3; the user's answer Q7 = A: a new tab).
+ * - POST open `{lang}` → `{ok: true, url}`: one admission into the child's Fishball page, under the
+ *   page's own loopback hostname (Q-G3; the user's answer Q7 = A: a new tab).
  */
 import { requestHostname } from '../lib/request-host.js'
 import { INSTANCE_CODES, INSTANCE_STATES, LOOPBACK, REFUSAL } from '../native-runtime/constants.js'
@@ -54,16 +54,16 @@ export function publicStatus(value) {
 
 const json = (value, status = R.ok) => jsonResponse(status, value, R.headers)
 
-/** `{lang, view}` with a K3 language and a view the page opens, or undefined. */
+/** `{lang}`'s K3 language, or undefined. */
 async function openBody(request) {
   const body = await readJsonObjectBody(request, R.maxBodyBytes)
-  return body && Object.keys(body).length === 2 && LOOPBACK.langs.includes(body.lang) && LOOPBACK.openViews.includes(body.view) ? body : undefined
+  return body && Object.keys(body).length === 1 && LOOPBACK.langs.includes(body.lang) ? body.lang : undefined
 }
 
 /**
  * @param ctx - the host row's context (`connection`)
  * @param service - `{status(), notice(), withoutPlugins(), linked(), launch(), restart({withoutPlugins}),
- *   reconnect(), open({hostname, lang, view})}`; `restart()` resolves `{refused?: code}`.
+ *   reconnect(), open({hostname, lang})}`; `restart()` resolves `{refused?: code}`.
  */
 export function registerInstanceRoutes(ctx, service) {
   const current = () => ({ ...publicStatus(service.status()), notice: service.notice(), withoutPlugins: service.withoutPlugins(), linked: service.linked() ?? null, launch: service.launch() })
@@ -82,9 +82,9 @@ export function registerInstanceRoutes(ctx, service) {
     {
       path: R.open,
       fetch: async (request) => {
-        const body = await openBody(request)
-        if (body === undefined) return json({ ok: false, code: REFUSAL.invalid }, R.badRequest)
-        try { return json(await service.open({ hostname: requestHostname(request), lang: body.lang, view: body.view })) } catch { return json({ ok: false, code: REFUSAL.failed }) }
+        const lang = await openBody(request)
+        if (lang === undefined) return json({ ok: false, code: REFUSAL.invalid }, R.badRequest)
+        try { return json(await service.open({ hostname: requestHostname(request), lang })) } catch { return json({ ok: false, code: REFUSAL.failed }) }
       },
     },
   ], R.label)

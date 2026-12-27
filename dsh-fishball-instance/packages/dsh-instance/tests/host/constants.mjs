@@ -17,6 +17,7 @@ export const MODULE = Object.freeze({
   hosted: 'src/host/hosted.js',
   record: 'src/host/hosted-record.js',
   routes: 'src/host/routes.js',
+  installs: 'src/host/fishball-installs.js',
   syncHost: 'src/lib/provider-sync-host.js',
   syncTarget: 'src/child/provider-sync-target.js',
   ticket: 'src/native-runtime/ticket.js',
@@ -43,7 +44,7 @@ export const K3 = Object.freeze({
   state: Object.freeze({ starting: 'starting', ready: 'ready', failed: 'failed', stopped: 'stopped', disabled: 'disabled', waiting: 'waiting', stopping: 'stopping' }),
   code: Object.freeze({ incompatible: 'PROFILE_INCOMPATIBLE', exited: 'NATIVE_CHILD_EXITED', revoked: 'token-revoked' }),
   withdrawnCode: 'fishball-off',
-  views: Object.freeze(['chat', 'settings', 'plugins']),
+  views: Object.freeze(['chat', 'settings']),
   langs: Object.freeze(['zh', 'en']),
   entry: TOKENS.entry,
   refusal: Object.freeze({ notReady: 'not-ready', hostname: 'hostname-refused', connectorMissing: 'connector-missing', failed: 'operation-failed', unwritable: 'credentials-unwritable', invalid: 'invalid-request' }),
@@ -85,13 +86,27 @@ export const ROUTE = Object.freeze({
   reconnect: '/api/dsh-instance/reconnect',
   open: '/api/dsh-instance/open',
   statusKeys: Object.freeze(['state', 'code', 'detail', 'notice', 'withoutPlugins', 'linked', 'launch']),
-  /** The pages of Fishball the open route admits. */
-  openViews: Object.freeze(['chat', 'plugins']),
   noStore: 'no-store',
   json: /^application\/json/,
   ok: 200,
   badRequest: 400,
   disabled: 'instance-disabled',
+})
+
+/**
+ * Install to Fishball (fishball-installs.js header; README "Plugins for Fishball"): its routes with the fields each
+ * takes, and what it says beside DSH's own codes.
+ */
+export const INSTALLS = Object.freeze({
+  look: '/api/dsh-instance/plugins/look', check: '/api/dsh-instance/plugins/check',
+  install: '/api/dsh-instance/plugins/install', cancel: '/api/dsh-instance/plugins/cancel',
+  fields: Object.freeze({ look: Object.freeze(['name']), check: Object.freeze(['name']), install: Object.freeze(['name', 'requestId']), cancel: Object.freeze(['requestId']) }),
+  code: Object.freeze({ notInstallable: 'not-installable', alreadyInstalled: 'already-installed', noAnswer: 'no-answer', cancelled: 'cancelled' }),
+  service: 'pluginManager',
+  /** Never offered: a part of Fishball, the instance itself, and the all-in-one bundle that holds both. */
+  own: Object.freeze(['fishball-core', 'dsh-instance', 'dsh-fishball-bundle']),
+  /** How much of DSH's or pnpm's words an answer carries: the end of them. */
+  reasonChars: 1500,
 })
 
 /** The connector's MCP route the child links to (README; HOSTED.mcpPath). */

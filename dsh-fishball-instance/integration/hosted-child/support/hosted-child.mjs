@@ -26,6 +26,11 @@ export const ROUTE = Object.freeze({
   restart: '/api/dsh-instance/restart',
   reconnect: '/api/dsh-instance/reconnect',
   open: '/api/dsh-instance/open',
+  /** Install to Fishball (README "Plugins for Fishball"; src/host/fishball-installs.js). */
+  look: '/api/dsh-instance/plugins/look',
+  check: '/api/dsh-instance/plugins/check',
+  install: '/api/dsh-instance/plugins/install',
+  cancel: '/api/dsh-instance/plugins/cancel',
   /** The connector's settings page state (dsh-connector, its settings page): its entries and pair states. */
   connectorState: '/api/dsh-connector/settings/state',
   // The connector's owner UI: hand over an ordinary session, then observe its managing principal.
@@ -99,10 +104,9 @@ export const OVERLAY = Object.freeze({
 /** README "Placement": an enabled bundle the child cannot load fails the start, naming it. */
 export const INCOMPATIBLE = Object.freeze({ code: 'PROFILE_INCOMPATIBLE', impossibleEngine: '>=99.0.0', message: /Enabled bundles cannot load: (\S+) \(/ })
 
-/** README "Settings card": the pages POST open names, and what a restart answers while the instance is off. */
-export const VIEW = Object.freeze({ chat: 'chat', plugins: 'plugins' })
+/** README "Settings card": what a restart answers while the instance is off. */
 export const CODE = Object.freeze({ instanceDisabled: 'instance-disabled' })
-export const HTTP = Object.freeze({ ok: 200, seeOther: 303, forbidden: 403 })
+export const HTTP = Object.freeze({ ok: 200, seeOther: 303, badRequest: 400, unauthorized: 401, forbidden: 403 })
 /**
  * The bundles Fishball's own Plugins page lists read-only (README "Plugins for Fishball"; constants.js
  * CHILD_OWN_BUNDLES, retired fishball-ui included), and the member packages placed with them.
@@ -358,11 +362,11 @@ const BOOT_GRAPH = /globalThis\["__DSH_BOOT__"\]\s*=\s*(\{.*?\});?\s*<\/script>/
 const SDK_SCOPE = '@deepseek-ai/'
 
 /**
- * Open a page of Fishball (README "Settings card": POST open {lang, view} → one admission URL) and follow
- * the admission as a new tab would; `location` is where the child sends that tab.
+ * Open Fishball (README "Settings card": POST open {lang} → one admission URL) and follow the admission
+ * as a new tab would; `location` is where the child sends that tab.
  */
-export async function admitChild(host, view = VIEW.chat) {
-  const open = await host.post(ROUTE.open, { lang: 'en', view })
+export async function admitChild(host) {
+  const open = await host.post(ROUTE.open, { lang: 'en' })
   if (open.json?.ok !== true || typeof open.json.url !== 'string') throw new Error('the host did not admit to the child: ' + show(open))
   const admission = await testFetch(open.json.url, { redirect: 'manual' })
   await admission.arrayBuffer()

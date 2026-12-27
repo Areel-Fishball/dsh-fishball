@@ -3,9 +3,8 @@
  * page"), a chunk of the instance's client.js. DSH's Plugins page and the Fishball section of DSH's
  * Settings draw the same card:
  * - the state, its reason and detail, and the hosted token's notice;
- * - Open Fishball, Manage plugins (Fishball's own Plugins page, in a new tab) and Restart; after a
- *   failed start Start again and Disable third-party plugins instead of Restart; Reconnect only while Fishball
- *   runs and is not connected to this DSH;
+ * - Open Fishball and Restart; after a failed start Start again and Disable third-party plugins instead;
+ *   Reconnect only while Fishball runs and is not connected to this DSH;
  * - the row's two settings, Enabled and the Fishball port, with one Save. They are volatile config:
  *   DSH's settings form can write volatile fields only.
  * No token and no credential reference is shown or editable here.
@@ -35,8 +34,8 @@ window.__ModuleLoader__.load({
       post: Object.freeze({ method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: Object.freeze({ 'content-type': 'application/json' }) }),
       unreadable: 'request-failed',
     })
-    /** Open: a page of Fishball (`view`) in a new tab with no opener and no referrer; the URL is never kept. */
-    const OPEN = Object.freeze({ views: Object.freeze({ chat: 'chat', plugins: 'plugins' }), langs: Object.freeze(['zh', 'en']), fallbackLang: 'en', target: '_blank', features: 'noopener,noreferrer' })
+    /** Open: Fishball's page in a new tab with no opener and no referrer; the URL is never kept. */
+    const OPEN = Object.freeze({ langs: Object.freeze(['zh', 'en']), fallbackLang: 'en', target: '_blank', features: 'noopener,noreferrer' })
     /** Status has no event, so the open card reads it once a second while the tab is visible. */
     const POLL_MS = 1000
     /** How long Fishball may take to pair after it is up before the card offers Reconnect. */
@@ -77,13 +76,12 @@ window.__ModuleLoader__.load({
       'state.loading': 'checking', 'state.disabled': 'disabled', 'state.waiting': 'waiting', 'state.starting': 'starting', 'state.ready': 'running',
       'state.stopping': 'stopping', 'state.stopped': 'stopped', 'state.failed': 'failed', 'state.unavailable': 'unavailable',
       withoutPlugins: 'third-party plugins disabled',
-      withoutPluginsHint: 'This start loaded none of the plugins you installed or turned on. Turn off or uninstall the one that causes trouble in Manage plugins, then restart to load the others.',
+      withoutPluginsHint: 'This start loaded none of the plugins you installed or turned on. Open Fishball, turn off or uninstall the one that causes trouble on its Plugins page, then restart to load the others.',
       'reason.PROFILE_INCOMPATIBLE': 'Fishball itself cannot load in the instance, so it did not start. The detail gives the reason.',
       'reason.INVALID_MAIN_HOME': 'The DSH home is not a canonical real path. Start DSH with a home that is its own real path, not one through a symlink such as /tmp (on macOS, /private/tmp rather than /tmp).',
-      'reason.NATIVE_CHILD_EXITED': 'Fishball stopped unexpectedly. If this began after you installed a plugin, press Disable third-party plugins, then turn that one off.',
+      'reason.NATIVE_CHILD_EXITED': 'Fishball stopped unexpectedly. If this began after you installed a plugin, press Disable third-party plugins, open Fishball and turn that one off on its Plugins page.',
       'reason.CHILD_PORT_BUSY': 'The saved Fishball port is in use by another program, or this user may not use it, so Fishball did not start. It does not move to another port, because a tunnel pointed at this port would then reach the other program. Free the port or change it below, then press Start again.',
       open: 'Open Fishball',
-      plugins: 'Manage plugins',
       restart: 'Restart',
       restarting: 'Restarting…',
       retry: 'Start again',
@@ -132,13 +130,12 @@ window.__ModuleLoader__.load({
       'state.loading': '检查中', 'state.disabled': '已禁用', 'state.waiting': '等待中', 'state.starting': '启动中', 'state.ready': '运行中',
       'state.stopping': '停止中', 'state.stopped': '已停止', 'state.failed': '失败', 'state.unavailable': '无法读取',
       withoutPlugins: '已禁用第三方插件',
-      withoutPluginsHint: '这次启动没有加载你装的或打开的插件。请在“管理插件”里关掉或卸载出问题的那个，再重启以加载其余的。',
+      withoutPluginsHint: '这次启动没有加载你装的或打开的插件。请打开 Fishball，在它的插件页里关掉或卸载出问题的那个，再重启以加载其余的。',
       'reason.PROFILE_INCOMPATIBLE': 'Fishball 自身无法在实例中加载，所以没有启动。详情里写有原因。',
       'reason.INVALID_MAIN_HOME': 'DSH home 不是规范的真实路径。请让 DSH 使用它自身的真实路径，而不是经过 /tmp 之类符号链接的路径（macOS 上应使用 /private/tmp，而不是 /tmp）。',
-      'reason.NATIVE_CHILD_EXITED': 'Fishball 意外停止。如果是装了某个插件之后开始的，请点“禁用第三方插件”，再把它关掉。',
+      'reason.NATIVE_CHILD_EXITED': 'Fishball 意外停止。如果是装了某个插件之后开始的，请点“禁用第三方插件”，再打开 Fishball，在它的插件页里把它关掉。',
       'reason.CHILD_PORT_BUSY': '保存的 Fishball 端口已被其他程序占用，或当前用户无权使用，所以 Fishball 没有启动。它不会改用其他端口，因为指向此端口的隧道会因此连到那个程序。请释放该端口或在下方修改，然后点击“重新启动”。',
       open: '打开 Fishball',
-      plugins: '管理插件',
       restart: '重启',
       restarting: '正在重启…',
       retry: '重新启动',
@@ -282,8 +279,8 @@ window.__ModuleLoader__.load({
         if (answer.outcome !== 'stored' && known('reconnected.' + answer.outcome)) return say(t('reconnected.' + answer.outcome))
         return say(t('reconnected.stored', { reason: refusalText(t, 'reconnectReason.', answer.code ?? 'pairing-not-confirmed') }))
       })
-      const open = (view) => run('open', async () => {
-        const answer = await action(ROUTE.open, { lang: OPEN.langs.includes(lang) ? lang : OPEN.fallbackLang, view })
+      const open = () => run('open', async () => {
+        const answer = await action(ROUTE.open, { lang: OPEN.langs.includes(lang) ? lang : OPEN.fallbackLang })
         if (answer.ok && typeof answer.url === 'string') window.open(answer.url, OPEN.target, OPEN.features)
         else say(refusalText(t, 'openRefused.', answer.code), true)
       })
@@ -295,8 +292,7 @@ window.__ModuleLoader__.load({
             button({ variant: 'primary', disabled: busy, 'aria-busy': running === 'restart', 'data-fishball-instance-retry': true, onClick: () => void restart(false) }, running === 'restart' ? t('restarting') : t('retry')),
             button({ disabled: busy, 'data-fishball-instance-safe-start': true, onClick: () => void restart(true) }, t('safeStart')))
             : h(React.Fragment, null,
-              button({ variant: 'primary', icon: h(IconRightUpOutlineRegular, { size: CARD.icon }), disabled: !ready || busy, 'data-dsh-instance-open': true, onClick: () => { if (!openPortal()) void open(OPEN.views.chat) } }, t('open')),
-              button({ disabled: !ready || busy, 'data-dsh-instance-plugins': true, onClick: () => void open(OPEN.views.plugins) }, t('plugins')),
+              button({ variant: 'primary', icon: h(IconRightUpOutlineRegular, { size: CARD.icon }), disabled: !ready || busy, 'data-dsh-instance-open': true, onClick: () => { if (!openPortal()) void open() } }, t('open')),
               STATE.restartable.includes(state) || STATE.moving.includes(state)
                 ? button({ disabled: busy || STATE.moving.includes(state), 'aria-busy': running === 'restart', 'data-fishball-instance-restart': true, onClick: () => setConfirming(true) }, running === 'restart' ? t('restarting') : t('restart'))
                 : null,
