@@ -37,7 +37,7 @@ import { CHILD, HTTP, ROUTE, SET, STATE, hostedWorld, perSdk, readJson, readText
 const NAME = Object.freeze({ registry: '@fbtest/registry', folder: 'fbtest-folder', late: 'fbtest-late', spare: 'fbtest-spare', absent: 'fbtest-absent' })
 const MAIN = Object.freeze([NAME.registry, NAME.folder, NAME.late, NAME.spare])
 /** An optional bundle every supported DSH ships, off by default. */
-const SHIPPED = '@deepseek-ai/dsh-experimental-ralph-bundle'
+const SHIPPED = '@deepseek-ai/dsh-experimental-badge-skill-bundle'
 const OFFER = Object.freeze({ install: 'install', use: 'use', present: 'present' })
 const REFUSED = Object.freeze({ notInstallable: 'not-installable', alreadyInstalled: 'already-installed', notReady: 'not-ready', notFound: 'not-found' })
 const NOT_RUNNING = 'not-running'
