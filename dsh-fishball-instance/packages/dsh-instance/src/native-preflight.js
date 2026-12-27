@@ -66,6 +66,8 @@ export async function preflight({ mainHome, runtimeRoot, workspace, mainWorkspac
   if (within(main, install) || within(install, main)) fail('PREFLIGHT_INSTALL', 'Immutable installation and main home must not overlap.')
   const warnings = []
   for (const candidate of mainWorkspaces) {
+    // DSH keeps a workspace whose folder was deleted or moved; it exposes nothing.
+    if (!await stat(absolute(candidate))) continue
     const opened = await canonical(candidate)
     if (within(opened, root) || within(root, opened)) warnings.push({ code: 'NESTED_WORKSPACE_VISIBLE', path: opened, message: 'This workspace exposes the attached runtime to filename discovery and explicit file access; it is not a security boundary.' })
   }
