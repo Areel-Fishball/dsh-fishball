@@ -984,7 +984,7 @@ export async function apply(ctx, config) {
     markerKey: generated.markerKey,
     // Fishball's high-risk approval gate on every target's approval_answer (asks/high-risk.js).
     guard: createHighRiskGate({
-      enabled: (caller) => caller?.[HIGH_RISK.caller.targetId] === TARGETS.localId || (setting('highRiskNeedsUser') ?? HIGH_RISK.default),
+      enabled: () => setting('highRiskNeedsUser') ?? HIGH_RISK.default,
       useApproval: (...args) => questions.useApproval(...args),
       authorize: authorizeApproval,
       inspect: (request, caller) => approvals.inspect(request, caller),

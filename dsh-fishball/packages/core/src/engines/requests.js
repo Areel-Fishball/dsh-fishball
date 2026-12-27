@@ -3,12 +3,14 @@
  * listed for as long as it waits, and answered by its current offer id, as a connector's are (contracts `MCP`), so the approval
  * cards, their live check and the reminders of core read them the same way.
  *
- * An engine's call is always high risk: nothing here judges what a program of another maker may do, and no grant is given ahead.
- * What a call holds is masked before it is kept or told; a call with a masked part can be rejected only (`blocked`, as
- * on every approval card), and one too long to show is refused before anybody is asked.
+ * A call's risk, its labels and what is masked in it come from the rules for a DSH's own requests (asks/assess.js), told in the mode the
+ * program would run it in: none of these programs has a sandbox of DSH's around a call that was allowed. No grant is given ahead. A call that
+ * a mask may hide something of can be rejected only (`blocked`, as on every approval card), and one too long to show is refused
+ * before anybody is asked.
  */
 import { randomUUID } from 'node:crypto'
 import { APPROVAL, MCP } from '../../contracts/constants.js'
+import { assessCall } from '../asks/assess.js'
 import { maskedTexts } from '../asks/mask.js'
 import { LOG, REQUEST, SESSION } from './constants.js'
 import { eventOf } from './store.js'
@@ -22,22 +24,21 @@ const cut = (text, chars) => [...text].slice(0, chars).join('')
 
 /** What a call does, for the card and for the agent that reads it: `{summary, reason, arguments, argumentsStatus, assessment}`. */
 export function describeCall({ toolName, args, workdir, reason, mode, summary }) {
-  const given = Object.entries(args).filter(([, value]) => value !== undefined).map(([name, value]) => ({ name, text: textOf(value) }))
-  const whole = given.reduce((chars, { text }) => chars + text.length, 0) <= REQUEST.callChars
-  const [about, why, where, ...shown] = maskedTexts(toolName, [{ name: REQUEST.name.summary, text: summary }, { name: REQUEST.name.reason, text: reason }, { name: REQUEST.name.workdir, text: workdir ?? '' }, ...(whole ? given : [])])
-  const fields = shown.map(({ name, parts }) => ({ name, parts: parts.map((part) => (part.masked ? { mark: REQUEST.mark } : part)) }))
-  const hidden = [where, ...shown].some(({ parts }) => parts.some(({ masked }) => masked))
-  const blocked = !whole ? REQUEST.blocked.incomplete : hidden ? REQUEST.blocked.hidden : undefined
+  // A shell call is known by its description, which the program gives as the reason.
+  const given = Object.fromEntries(Object.entries({ ...(toolName === REQUEST.shell ? { description: reason } : {}), ...args, ...(workdir === undefined ? {} : { workdir }) }).filter(([, value]) => value !== undefined))
+  const whole = Object.values(given).reduce((chars, value) => chars + textOf(value).length, 0) <= REQUEST.callChars
+  const status = whole ? REQUEST.status.complete : REQUEST.status.truncated
+  const [about, why] = maskedTexts(toolName, [{ name: REQUEST.name.summary, text: summary }, { name: REQUEST.name.reason, text: reason }])
+  // Where a call runs is told only when its program names a folder.
+  const assessment = assessCall({ toolName, args: { status, value: given }, mode, root: workdir, reason })
   return {
     summary: cut(plain(about.parts), REQUEST.summaryChars), reason: cut(plain(why.parts), REQUEST.reasonChars),
-    arguments: JSON.stringify(Object.fromEntries(shown.map(({ name, parts }) => [name, plain(parts)]))),
-    argumentsStatus: whole ? REQUEST.status.complete : REQUEST.status.truncated,
-    assessment: {
-      risk: APPROVAL.risk.high, labels: [REQUEST.label], mode, ...(workdir === undefined ? {} : { workdir: plain(where.parts) }), fields,
-      ...(blocked === undefined ? {} : { blocked }),
-    },
+    arguments: JSON.stringify(Object.fromEntries(assessment.fields.map(({ name, parts }) => [name, parts.map(({ text = REQUEST.masked }) => text).join('')]))),
+    argumentsStatus: status, assessment,
   }
 }
+/** The risk an answer is recorded with: anything not known to be low is high. */
+const riskOf = ({ risk }) => (risk === APPROVAL.risk.low ? APPROVAL.risk.low : APPROVAL.risk.high)
 
 /** The rule of a question that an answer breaks, or undefined. */
 function brokenRule(questions, answers) {
@@ -102,7 +103,7 @@ export function createRequests({ store, now = Date.now, logger }) {
       // Nobody could read it whole, so nobody may allow it: the program hears that at once and can try a shorter one.
       if (told.argumentsStatus !== REQUEST.status.complete) return { outcome: OUTCOME.rejected, reason: REQUEST.text.tooLong, risk: APPROVAL.risk.high }
       return wait({
-        sessionId, title, signal, type: MCP.eventTypes.permission, kind: REQUEST.kind.approval, cancelled: { outcome: OUTCOME.cancelled, risk: APPROVAL.risk.high },
+        sessionId, title, signal, type: MCP.eventTypes.permission, kind: REQUEST.kind.approval, cancelled: { outcome: OUTCOME.cancelled, risk: riskOf(told.assessment) },
         described: { prompt: summary, choices: REQUEST.choices, toolName: call.toolName, callId: call.callId ?? null, sandboxMode: call.mode, ...told },
       })
     },
@@ -122,7 +123,7 @@ export function createRequests({ store, now = Date.now, logger }) {
       if (typeof reason !== 'string' || reason.trim() === '') throw new ArgumentRefusal(REFUSAL.invalidDecision, REQUEST.text.reason)
       const allowed = decision === APPROVAL.decision.allow
       if (allowed && descriptor.assessment.blocked !== undefined) throw new ArgumentRefusal(REFUSAL.invalidDecision, REQUEST.text.blocked)
-      await settle({ outcome: allowed ? OUTCOME.allowed : OUTCOME.rejected, reason, risk: APPROVAL.risk.high }, true)
+      await settle({ outcome: allowed ? OUTCOME.allowed : OUTCOME.rejected, reason, risk: riskOf(descriptor.assessment) }, true)
     },
     async answerQuestion({ sessionId, questionId, offerId, answers }) {
       const { descriptor, settle } = named(sessionId, questionId, offerId, REQUEST.kind.question)

@@ -106,8 +106,8 @@ const notAccepted = (result) => result?.ok !== true && result?.message !== FACAD
 
 /**
  * @param {object} options
- * @param {(caller: object | undefined) => boolean} options.enabled whether that caller's high-risk allows need the card, read at each call:
- *   the setting for a DSH, always for this computer's coding agents, which no DSH judged
+ * @param {() => boolean} options.enabled whether a high-risk allow needs the card, read at each call: the owner's setting, for a DSH's
+ *   requests and for those of this computer's coding agents alike
  * @param {(ref: {cardId: string, questionId: string}, request: {sessionId: string, requestId: string}, give?: boolean, caller?: object) => Promise<{ok: boolean, code?: string}>} options.useApproval
  *   the question cards' one-shot approval (questions.js); `caller` is the context the bridge attached to
  *   this call, so a task card is accepted only by the bound task Session that issued it
@@ -166,7 +166,7 @@ export function createHighRiskGate({ enabled, useApproval, authorize, inspect, d
       const ref = decision === APPROVAL.decision.grant ? undefined : refOf(args, nested)
       // From here to the send nothing waits unless a card is used, so neither the switch nor a rejection can change in between.
       if (declined(request, caller)) return refusal(HIGH_RISK.refusal.rejected)
-      if (ref === undefined) return low || !enabled(caller) ? allow() : refusal(HIGH_RISK.refusal.needed)
+      if (ref === undefined) return low || !enabled() ? allow() : refusal(HIGH_RISK.refusal.needed)
       if (!isText(ref?.cardId) || !isText(ref?.questionId)) return refusal(HIGH_RISK.refusal.invalid)
       const used = await useApproval(ref, request, false, caller, found.assessment)
       if (used.ok !== true) return refusal(used.code)
