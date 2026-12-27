@@ -150,7 +150,7 @@ test('AC-SYS-GONE-ST an open card\'s frame turns unavailable when its request is
       ['settled', CARD.gone.ended, (r) => w.fake.enqueue(settlementEvent(w.fake, { worker: r.sessionId, approvalId: r.requestId }))],
       ['withdrawn', CARD.gone.ended, (r) => w.fake.enqueue(retirementEvent(w.fake, { worker: r.sessionId, retiredEventId: r.event.eventId }))],
       ['offered anew', CARD.gone.changed, (r) => raise(w, r.sessionId, w.on.main, { approvalId: r.requestId, revision: 2 })],
-      ['rejected by its session', CARD.gone.ended, (r) => decide(w, main, r, argsOf(r, D.reject))], ['allowed by its session', CARD.gone.ended, (r) => decide(w, main, r, argsOf(r, D.allow))],
+      ['rejected by its session', 'request-rejected-by-fishball', (r) => decide(w, main, r, argsOf(r, D.reject))], ['allowed by its session', 'request-allowed-by-fishball', (r) => decide(w, main, r, argsOf(r, D.allow))],
     ]) {
       const request = await raisedFor(main, { assessment: ASSESSED.low })
       const cardId = await file(w, main, request)
