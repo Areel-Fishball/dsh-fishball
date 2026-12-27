@@ -19,8 +19,10 @@ export const CHROME = Object.freeze({
 
 /** DSH's own UI (its words are English under this browser). */
 export const NAV = Object.freeze({
-  tree: '[role=treeitem]',
+  /** Drawn also while the home has no session. */
+  tree: '[role=tree]',
   firstRun: 'Continue',
+  getStarted: 'Get started',
   /** Another main view, so that the Fishball row is not the selected one. */
   elsewhere: 'Plugins',
 })

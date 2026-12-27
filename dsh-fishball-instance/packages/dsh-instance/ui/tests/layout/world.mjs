@@ -66,5 +66,9 @@ export async function openDsh(t, host, scheme) {
   const dismissed = await b.waitFor(tab, `(() => { const d = ${notice}; return d ? ${clickText(NAV.firstRun, 'd')} : false })()`, CHROME.firstRunMs, 'the first-run notice').catch(() => false)
   // DSH keeps it over the whole page until the answer is saved: a mouse click before that lands on it, not on the page.
   if (dismissed) await b.waitFor(tab, `!${notice}`, CHROME.loadMs, 'the first-run notice to close')
+  // Then, in a home without a model, DSH asks for one, over the page too. Its close button has no words.
+  const start = `[...document.querySelectorAll('[role=dialog]')].find((x) => x.textContent.includes(${JSON.stringify(NAV.getStarted)}))`
+  const closed = await b.waitFor(tab, `(() => { const close = [...(${start}?.querySelectorAll('button') ?? [])].find((e) => e.textContent.trim() === ''); close?.click(); return Boolean(close) })()`, CHROME.firstRunMs, 'the model question').catch(() => false)
+  if (closed) await b.waitFor(tab, `!${start}`, CHROME.loadMs, 'the model question to close')
   return { tab, b }
 }
