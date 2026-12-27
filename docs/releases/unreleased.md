@@ -27,9 +27,9 @@ released, and update the links to this file.
   dialled as `http://127.0.0.1`. Its token still works, with nothing to paste; one that was connected in the browser needs **Connect** once
   more. If a DSH on a shared computer was off for long with an earlier
   version, delete its token and create a new one.
-- **Fishball's settings in the main DSH are one card**: its state, **Open Fishball**, **Open Plugins page**, **Restart**, **Reconnect** when the
+- **Fishball's settings in the main DSH are one card**: its state, **Open Fishball**, **Manage plugins**, **Restart**, **Reconnect** when the
   connection is missing, on/off and the port. The Fishball tab there is gone: plugins are installed, updated and removed on
-  Fishball's own Plugins page, which **Open Plugins page** opens.
+  Fishball's own Plugins page, which **Manage plugins** opens.
 - **Disable third-party plugins.** When a plugin keeps Fishball from starting, this button on the card starts it once without the plugins you
   installed or turned on. Nothing is uninstalled, though a plugin that cannot be left out for one start is switched off. Remove the bad one on
   the Plugins page and restart. A plugin that DSH cannot load at all is now skipped and no longer blocks the start.

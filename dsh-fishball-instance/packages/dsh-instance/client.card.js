@@ -3,7 +3,7 @@
  * page"), a chunk of the instance's client.js. DSH's Plugins page and the Fishball section of DSH's
  * Settings draw the same card:
  * - the state, its reason and detail, and the hosted token's notice;
- * - Open Fishball, Open Plugins page (Fishball's own Plugins page, in a new tab) and Restart; after a
+ * - Open Fishball, Manage plugins (Fishball's own Plugins page, in a new tab) and Restart; after a
  *   failed start Start again and Disable third-party plugins instead of Restart; Reconnect only while Fishball
  *   runs and is not connected to this DSH;
  * - the row's two settings, Enabled and the Fishball port, with one Save. They are volatile config:
@@ -77,13 +77,13 @@ window.__ModuleLoader__.load({
       'state.loading': 'checking', 'state.disabled': 'disabled', 'state.waiting': 'waiting', 'state.starting': 'starting', 'state.ready': 'running',
       'state.stopping': 'stopping', 'state.stopped': 'stopped', 'state.failed': 'failed', 'state.unavailable': 'unavailable',
       withoutPlugins: 'third-party plugins disabled',
-      withoutPluginsHint: 'This start loaded none of the plugins you installed or turned on. Turn off or uninstall the one that causes trouble on the Plugins page, then restart to load the others.',
+      withoutPluginsHint: 'This start loaded none of the plugins you installed or turned on. Turn off or uninstall the one that causes trouble in Manage plugins, then restart to load the others.',
       'reason.PROFILE_INCOMPATIBLE': 'Fishball itself cannot load in the instance, so it did not start. The detail gives the reason.',
       'reason.INVALID_MAIN_HOME': 'The DSH home is not a canonical real path. Start DSH with a home that is its own real path, not one through a symlink such as /tmp (on macOS, /private/tmp rather than /tmp).',
       'reason.NATIVE_CHILD_EXITED': 'Fishball stopped unexpectedly. If this began after you installed a plugin, press Disable third-party plugins, then turn that one off.',
       'reason.CHILD_PORT_BUSY': 'The saved Fishball port is in use by another program, or this user may not use it, so Fishball did not start. It does not move to another port, because a tunnel pointed at this port would then reach the other program. Free the port or change it below, then press Start again.',
       open: 'Open Fishball',
-      plugins: 'Open Plugins page',
+      plugins: 'Manage plugins',
       restart: 'Restart',
       restarting: 'Restarting…',
       retry: 'Start again',
@@ -132,13 +132,13 @@ window.__ModuleLoader__.load({
       'state.loading': '检查中', 'state.disabled': '已禁用', 'state.waiting': '等待中', 'state.starting': '启动中', 'state.ready': '运行中',
       'state.stopping': '停止中', 'state.stopped': '已停止', 'state.failed': '失败', 'state.unavailable': '无法读取',
       withoutPlugins: '已禁用第三方插件',
-      withoutPluginsHint: '这次启动没有加载你装的或打开的插件。请在插件页关掉或卸载出问题的那个，再重启以加载其余的。',
+      withoutPluginsHint: '这次启动没有加载你装的或打开的插件。请在“管理插件”里关掉或卸载出问题的那个，再重启以加载其余的。',
       'reason.PROFILE_INCOMPATIBLE': 'Fishball 自身无法在实例中加载，所以没有启动。详情里写有原因。',
       'reason.INVALID_MAIN_HOME': 'DSH home 不是规范的真实路径。请让 DSH 使用它自身的真实路径，而不是经过 /tmp 之类符号链接的路径（macOS 上应使用 /private/tmp，而不是 /tmp）。',
       'reason.NATIVE_CHILD_EXITED': 'Fishball 意外停止。如果是装了某个插件之后开始的，请点“禁用第三方插件”，再把它关掉。',
       'reason.CHILD_PORT_BUSY': '保存的 Fishball 端口已被其他程序占用，或当前用户无权使用，所以 Fishball 没有启动。它不会改用其他端口，因为指向此端口的隧道会因此连到那个程序。请释放该端口或在下方修改，然后点击“重新启动”。',
       open: '打开 Fishball',
-      plugins: '打开插件页',
+      plugins: '管理插件',
       restart: '重启',
       restarting: '正在重启…',
       retry: '重新启动',

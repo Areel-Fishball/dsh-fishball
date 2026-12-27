@@ -131,7 +131,7 @@ Settings:
   hosted token's notice.
 - **Open Fishball:** the connector UI's trusted panel when it provides one; otherwise the child's
   Fishball page in a new tab. Use `127.0.0.1` or `localhost`; another hostname answers `hostname-refused`.
-- **Open Plugins page:** Fishball's own Plugins page, always in a new tab.
+- **Manage plugins:** Fishball's own Plugins page, always in a new tab.
 - **Restart:** after a confirmation, which also offers **Disable third-party plugins**. Shown while the
   child is ready or stopped; disabled while it starts or stops.
 - After a failed start, **Start again** and **Disable third-party plugins** take the place of the other buttons.

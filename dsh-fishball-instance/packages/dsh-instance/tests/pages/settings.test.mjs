@@ -147,7 +147,7 @@ eachSdk((sdk) => {
 
   // ------------------------------------------------------------------ one card, both places and languages
   for (const place of PLACES) for (const lang of PAGE_UI.langs) {
-    caseTest(sdk, 'CARD-EP-01', `${place[0]} ${lang}`, 'ready: Open Fishball (with an icon), Open Plugins page, Restart, Enabled, the Fishball port and Save, in the language', async (t) => {
+    caseTest(sdk, 'CARD-EP-01', `${place[0]} ${lang}`, 'ready: Open Fishball (with an icon), Manage plugins, Restart, Enabled, the Fishball port and Save, in the language', async (t) => {
       const page = await openInstancePage(t, { sdk, lang, respond: scriptedInstance().respond })
       const tree = await mountCard(page, place)
       const shown = { open: 'enabled', plugins: 'enabled', restart: 'enabled' }
@@ -162,7 +162,7 @@ eachSdk((sdk) => {
     })
   }
 
-  // ------------------------------------------------------------------ Open Fishball and Open Plugins page
+  // ------------------------------------------------------------------ Open Fishball and Manage plugins
   for (const [part, portal, asked, tab] of [
     ['panel opens', fakePortal(true), 1, false], ['panel declines', fakePortal(false), 1, true], ['no connector UI', undefined, undefined, true],
   ]) {
@@ -175,7 +175,7 @@ eachSdk((sdk) => {
     })
   }
   for (const lang of PAGE_UI.langs) {
-    caseTest(sdk, 'CARD-PLUGINS-DT', lang, 'Open Plugins page always opens a new tab on view plugins, in the page language, and never asks the panel', async (t) => {
+    caseTest(sdk, 'CARD-PLUGINS-DT', lang, 'Manage plugins always opens a new tab on view plugins, in the page language, and never asks the panel', async (t) => {
       const portal = fakePortal(true)
       const { page, tree } = await openSettings(t, sdk, { lang, portal })
       await page.press(button(tree(), 'plugins'))

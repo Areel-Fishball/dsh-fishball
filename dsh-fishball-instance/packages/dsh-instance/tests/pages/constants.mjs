@@ -45,7 +45,7 @@ export const ACTIONS = Object.freeze(['open', 'plugins', 'restart', 'retry', 'sa
 
 /** The English labels as the README names them; `cancel` and `restarting` are the dialog's and the pending button's. */
 export const LABEL = Object.freeze({
-  open: 'Open Fishball', plugins: 'Open Plugins page', restart: 'Restart', retry: 'Start again', safeStart: 'Disable third-party plugins',
+  open: 'Open Fishball', plugins: 'Manage plugins', restart: 'Restart', retry: 'Start again', safeStart: 'Disable third-party plugins',
   reconnect: 'Reconnect', restartSafe: 'Disable third-party plugins', enabled: 'Enabled', port: 'Fishball port', save: 'Save',
   cancel: 'Cancel', restarting: 'Restarting…', restartNeeded: 'Restart needed',
 })
@@ -53,7 +53,7 @@ export const LABEL = Object.freeze({
 /** The restart route's bodies and refusals (routes.js JSDoc). */
 export const RESTART = Object.freeze({ plain: Object.freeze({}), safe: Object.freeze({ withoutPlugins: true }), refusal: 'instance-disabled', otherRefusal: 'fbtest-other-refusal' })
 
-/** Open: the connector UI's trusted panel, the views and the new tab (README "Open Fishball", "Open Plugins page"). */
+/** Open: the connector UI's trusted panel, the views and the new tab (README "Open Fishball", "Manage plugins"). */
 export const OPEN = Object.freeze({
   portal: 'dshConnectorUiPortal', chat: 'chat', plugins: 'plugins',
   url: 'http://127.0.0.1:47001/fbtest-admission', target: '_blank', features: Object.freeze(['noopener', 'noreferrer']), refusal: 'hostname-refused',
