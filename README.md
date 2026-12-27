@@ -40,8 +40,8 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 
 **Install in three steps**
 
-1. Quit DSH, then add the bundle: `dsh plugin --profile web add dsh-fishball-bundle` (or **Plugins → Add plugin** in DSH).
-2. Start DSH and click **Fishball** in the sidebar.
+1. Add the bundle: with DSH quit, `dsh plugin --profile web add dsh-fishball-bundle` in the terminal, or with DSH running, **Plugins → Add plugin**.
+2. Start DSH if it is not running, and click **Fishball** in the sidebar.
 3. Choose the model in Fishball's first-run guide, then hand a session over from its menu (**Hand over to Fishball**).
 
 **Safety**
@@ -131,7 +131,7 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 
 ### 1. Install
 
-Quit DSH first. Then install from DSH's UI (**Plugins → Add plugin → `dsh-fishball-bundle@1.5.0`**), or from your terminal (replace `web` with your DSH profile name):
+In DSH, open **Plugins → Add plugin**, enter `dsh-fishball-bundle@1.5.0` and switch it on. Or quit DSH and install from your terminal (replace `web` with your DSH profile name):
 
 ```bash
 dsh plugin --profile web add dsh-fishball-bundle@1.5.0
@@ -139,7 +139,9 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 
 *(pnpm may print missing-peer warnings for `@deepseek-ai/*` packages. DSH provides those at runtime, so the warnings are expected.)*
 
-> **Upgrading?** Remove pre-V3 preview packages (`dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`, `dsh-fishball-*`) and older separate installs (`dsh-agent-connector`, `dsh-connector-amenities`, `dsh-instance`) first. If you are upgrading from pre-V3, also delete `<DSH_HOME>/fishball/`. The bundle already contains these packages, so installing them separately creates duplicate plugin entries. Fishball's child needs nothing: `dsh-instance` withdraws an old `fishball-amenities` there by itself.
+> **Updating Fishball?** Use the terminal command above, or open **Plugins → Fishball** in DSH and press **Update to 1.5.0**. **Add plugin** refuses a plugin that is already installed. Do not run the first command under **Uninstall** below: it deletes your chats, Projects and tasks. From DSH 0.3, read [Still on DSH 0.3?](docs/releases/1.5.0.md#still-on-dsh-03) first.
+
+> **Upgrading from an old preview?** Remove pre-V3 preview packages (`dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`, `dsh-fishball-*`) and older separate installs (`dsh-agent-connector`, `dsh-connector-amenities`, `dsh-instance`) first. If you are upgrading from pre-V3, also delete `<DSH_HOME>/fishball/`. The bundle already contains these packages, so installing them separately creates duplicate plugin entries. Fishball's child needs nothing: `dsh-instance` withdraws an old `fishball-amenities` there by itself.
 
 ### 2. First start
 
@@ -158,7 +160,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 <summary><b>Uninstall</b></summary>
 
 1. Quit DSH (this stops the embedded Fishball).
-2. Remove `<DSH_HOME>/fishball/runtime` (add `--home <path>` if you don't use `~/.dsh`):
+2. **Only to delete everything in Fishball**: all its chats, Projects, tasks, settings and plugins. This cannot be undone. Skip this step to keep them for a later install. It removes `<DSH_HOME>/fishball/runtime` (add `--home <path>` if you don't use `~/.dsh`):
 
    ```bash
    node ~/.dsh/profiles/web/node_modules/dsh-instance/uninstall.js

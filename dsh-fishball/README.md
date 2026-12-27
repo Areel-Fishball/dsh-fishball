@@ -74,7 +74,7 @@ See [docs/package-layout.md](<docs/package-layout.md>).
 ## Install (hosted: Fishball runs inside your DSH)
 
 This is the usual set-up. The commands use the profile `web`; use your own profile after
-`--profile`. Quit DSH first.
+`--profile`. Quit DSH before you use the terminal.
 
 1. **Remove any earlier pre-V3 Fishball packages** (`dsh-fishball`, `fishball-connector`,
    `fishball-instance`, `fishball-embed-ui`, `dsh-fishball-*`, or legacy standalone `fishball-ui` /
@@ -236,7 +236,8 @@ Disable does, and `dsh plugin remove` only runs pnpm. So the instance ships a cl
 ### `dsh-instance`
 
 1. Quit DSH. That also stops Fishball's child.
-2. Run the cleanup command from the installed package:
+2. **Only to delete everything in Fishball**, its chats, Projects and tasks included (this cannot be undone; skip it to keep them), run the
+   cleanup command from the installed package:
 
    ```bash
    node ~/.dsh/profiles/web/node_modules/dsh-instance/uninstall.js
@@ -247,7 +248,7 @@ Disable does, and `dsh plugin remove` only runs pnpm. So the instance ships a cl
    on the Plugins page.
 
 **What it removes:** the whole `<DSH_HOME>/fishball/runtime` tree and nothing else: the child's
-DSH home (its profile, Fishball's session, settings, model keys, private Skills and
+DSH home (its profile, every chat, Project and task, settings, model keys, private Skills and
 placed plugins), its workspace and other folders, the owner marker, secret and logs. It keeps
 `<DSH_HOME>/fishball/hosted.json` (the instance's id and the key of its token entry), so a
 reinstalled Fishball is the same agent with the same sessions. It never touches the connector's token

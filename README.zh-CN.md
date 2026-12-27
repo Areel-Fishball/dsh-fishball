@@ -78,13 +78,15 @@
 
 ### 1. 安装
 
-安装前请先**退出 DSH**。如果之前安装过旧的预览版包（`dsh-fishball`、`fishball-connector`、`fishball-instance`、`fishball-embed-ui`、`dsh-fishball-*`）或单独安装过 `dsh-agent-connector` / `dsh-connector-amenities` / `dsh-instance`，请先卸载它们（若从旧预览版升级，请一并删除 `<DSH_HOME>/fishball/`）。Fishball 子实例无需任何操作：`dsh-instance` 会自动撤下其中旧的 `fishball-amenities`。
+如果之前安装过旧的预览版包（`dsh-fishball`、`fishball-connector`、`fishball-instance`、`fishball-embed-ui`、`dsh-fishball-*`）或单独安装过 `dsh-agent-connector` / `dsh-connector-amenities` / `dsh-instance`，请先卸载它们（若从旧预览版升级，请一并删除 `<DSH_HOME>/fishball/`）。Fishball 子实例无需任何操作：`dsh-instance` 会自动撤下其中旧的 `fishball-amenities`。
 
-在 DSH 界面中进入 **Plugins（插件）→ 添加插件 → `dsh-fishball-bundle@1.5.0`**，或在终端执行（如使用非 `web` profile 请替换 `--profile` 参数）：
+在 DSH 里打开 **插件 → 添加插件**，填入 `dsh-fishball-bundle@1.5.0`，装好后启用。也可以先退出 DSH，再在终端执行（如使用非 `web` profile 请替换 `--profile` 参数）：
 
 ```bash
 dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 ```
+
+> **更新 Fishball：** 用上面的终端命令，或在 DSH 里打开 **插件 → Fishball**，点 **升级到 1.5.0**。**添加插件** 会拒绝已经装过的插件。不要运行下面“卸载”里的清理脚本，它会删除你的聊天、项目和任务。如果还在用 DSH 0.3，请先看 [Still on DSH 0.3?](docs/releases/1.5.0.md#still-on-dsh-03)（英文）。
 
 *（安装过程中 pnpm 可能会提示 `@deepseek-ai/*` 为 missing peer dependencies，这些包由 DSH 在运行时提供，属于正常现象，忽略即可。）*
 
@@ -102,7 +104,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 ### 3. 卸载
 
 1. 先退出 DSH（同时会停止嵌入的 Fishball 子进程）。
-2. 运行清理脚本移除 `<DSH_HOME>/fishball/runtime`（若自定义了目录请加 `--home <路径>`）：
+2. **只在你想删掉 Fishball 里的一切时才做这一步**：它会删除全部聊天、项目、任务、设置和插件，而且无法恢复。以后还想接着用，请跳过。清理脚本移除 `<DSH_HOME>/fishball/runtime`（若自定义了目录请加 `--home <路径>`）：
 
    ```bash
    node ~/.dsh/profiles/web/node_modules/dsh-instance/uninstall.js
