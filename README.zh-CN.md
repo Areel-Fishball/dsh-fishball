@@ -99,7 +99,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
    - **推荐插件**：按需一键向 Fishball 子实例安装推荐扩展。
 4. 之后可随时打开 **插件 → Fishball** 在同一页面管理全部配置：
    - **Fishball 实例** 标签页：查看子实例运行状态、打开 Fishball、重启（也可以禁用第三方插件）、重新连接（Reconnect）、端口以及启停开关。
-   - **连接器与 Token** 标签页：创建/管理 MCP Token（`dsht_...`）、配对手机、配置授权页面端口（默认 `47615`）、本 DSH 的名称以及安全限制参数。同一页面也在 **设置 → Agent 连接器** 中。
+   - **连接器与 Token** 标签页：创建/管理 MCP Token（`dsht_...`）、配对手机、配置授权页面端口（默认 `47615`）、本 DSH 的名称以及安全限制参数。同一页面也在 **设置 → MCP connector** 中。
 
 ### 3. 卸载
 
@@ -132,7 +132,7 @@ dsh plugin --profile web add dsh-agent-connector@1.5.0
 
 Connector 是独立的插件，有[自己的仓库](https://github.com/Arrosam/dsh-agent-connector)。它只负责让其他 Agent 管理这台 DSH，不再附带 `dsh-connector-adapter`（该插件用于让一台 DSH 登录另一台 DSH 的 Connector）。此前单独安装的 `dsh-connector-adapter` 或 `dsh-connector-watchdog` 会继续加载，直到你移除它（`dsh plugin --profile web remove <名称>`）；两者都不再维护。
 
-启动被管理的 DSH，打开 **设置 → Agent 连接器（Agent connector）**，在 **访问 token** 下点击 **新建 token**，输入名称并点击 **创建**，立即复制保存 `dsht_...` 密钥（仅显示一次）。
+启动被管理的 DSH，打开 **设置 → MCP connector**，在 **访问 token** 下点击 **新建 token**，输入名称并点击 **创建**，立即复制保存 `dsht_...` 密钥（仅显示一次）。
 
 ### 第二步：在 Fishball DSH 上安装 Fishball
 
@@ -164,7 +164,7 @@ dsh plugin --profile fishball add fishball-core@1.5.0
 
 ## 通过 MCP 接入外部 Agent
 
-任何兼容 MCP 的 Agent 或编排器（Claude Code、自建脚本或另一台 DSH 上的 Fishball）都可以管理运行了 `dsh-agent-connector` 的 DSH 会话。请先在 **插件 → Fishball → 连接器与 Token**（嵌入版）或 **设置 → Agent 连接器**（独立版）中创建专属 `dsht_...` Token。
+任何兼容 MCP 的 Agent 或编排器（Claude Code、自建脚本或另一台 DSH 上的 Fishball）都可以管理运行了 `dsh-agent-connector` 的 DSH 会话。请先在 **插件 → Fishball → 连接器与 Token**（嵌入版）或 **设置 → MCP connector**（独立版）中创建专属 `dsht_...` Token。
 
 ### 端点列表
 

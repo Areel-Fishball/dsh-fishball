@@ -154,7 +154,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
    - **First message:** tell Fishball what to do.
 4. Manage everything later from **Plugins → Fishball**:
    - **Fishball** tab: runtime status, **Open Fishball**, **Restart** (also with third-party plugins disabled), **Reconnect**, the port and auto-launch.
-   - **Connector** tab: MCP tokens (`dsht_...`), phone pairing, approval page port (default `47615`), this DSH's name and safety limits. The same page is under **Settings → Agent connector**.
+   - **Connector** tab: MCP tokens (`dsht_...`), phone pairing, approval page port (default `47615`), this DSH's name and safety limits. The same page is under **Settings → MCP connector**.
 
 <details>
 <summary><b>Uninstall</b></summary>
@@ -188,7 +188,7 @@ dsh plugin --profile web add dsh-agent-connector@1.5.0
 
 The connector is a plugin of its own, with [its own repository](https://github.com/Arrosam/dsh-agent-connector). It only lets other agents drive this DSH: it no longer brings `dsh-connector-adapter`, with which one DSH signed in to another DSH's connector. Watchdog (`dsh-connector-watchdog`) was removed (owner decision, PS1-ADVISOR): supervision is done by the session hierarchy. A task’s own session supervises its workers, and the Project session supervises its Project’s tasks through their reports and run events, never their transcripts. An older `dsh-connector-adapter` or `dsh-connector-watchdog` that you added on its own keeps loading until you remove it (`dsh plugin --profile web remove <name>`). Neither is maintained any more.
 
-Start it, open **Settings → Agent connector**, and click **New token** under **Access tokens**. Enter a name and click **Create**. Copy the `dsht_...` token now, because it is shown only once.
+Start it, open **Settings → MCP connector**, and click **New token** under **Access tokens**. Enter a name and click **Create**. Copy the `dsht_...` token now, because it is shown only once.
 
 **2. On the Fishball DSH:** quit it, then install Fishball:
 
@@ -240,7 +240,7 @@ Requests flow **session → its managing agent → you**. Fishball never imports
 
 ## For integrators: MCP + OAuth 2.1
 
-Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connector`. Create a dedicated `dsht_...` token in **Plugins → Fishball → Connector** (embedded) or **Settings → Agent connector** (standalone).
+Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connector`. Create a dedicated `dsht_...` token in **Plugins → Fishball → Connector** (embedded) or **Settings → MCP connector** (standalone).
 
 | Purpose | Path |
 | --- | --- |

@@ -330,7 +330,7 @@ window.__ModuleLoader__.load({
         "x.unreachable": "Not reachable",
         "x.not-fishball": "Not Fishball",
         "x.blocks-framing": "Blocks framing",
-        "w.connectorTitle": "Fishball connector",
+        "w.connectorTitle": "MCP connector",
       },
       zh: {
         "l.fb.general": "常规",
@@ -584,7 +584,7 @@ window.__ModuleLoader__.load({
         "x.unreachable": "Not reachable",
         "x.not-fishball": "Not Fishball",
         "x.blocks-framing": "Blocks framing",
-        "w.connectorTitle": "Fishball 连接器",
+        "w.connectorTitle": "MCP connector",
       },
     }
 

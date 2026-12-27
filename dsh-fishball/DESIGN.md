@@ -823,7 +823,7 @@ Fishball at the owner's own public address.
 | Exposed URL | Superseded by §38: merged into the Quick access URL. `remotePageUrl` removed. |
 | Fishball port | A DSH-level setting the instance owns (owner, 2026-12-06): dsh-instance's `childPort` (1–65535, empty = automatic), set on the instance's settings page; read at each launch and probed; a busy one fails the start with `CHILD_PORT_BUSY` on that page instead of moving to another port (Decision 1, revised by the owner on 2026-12-08 after security finding I-01: a tunnel aimed at the fixed port, and the framed Quick access URL with any `?token=`, would otherwise reach whatever process holds it; it used to fall back to an automatic port with a warning). Fishball's own settings do not show it: Fishball is a complete DSH that the instance manages. |
 | Hosted permissions | Only a fixed loopback port and the Quick access URL host on the /api fence; sign-in, debugger-flag removal and plugin operations from the main DSH are unchanged ([instance README](<../dsh-fishball-instance/packages/dsh-instance/README.md>)). |
-| Connector | Tabs Access tokens, Sidebar (show, display name, Override URL, order), Advanced, About (the Watchdog and Tool overrides tabs left on 2026-12-22), on the Plugins page and as a "Fishball connector" Settings section. |
+| Connector | Tabs Access tokens, Sidebar (show, display name, Override URL, order), Advanced, About (the Watchdog and Tool overrides tabs left on 2026-12-22), on the Plugins page and as a "MCP connector" Settings section. |
 
 ## 38. Single sidebar URL (2026-12-07)
 
