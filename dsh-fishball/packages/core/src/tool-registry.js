@@ -51,6 +51,22 @@ const ROLE_DENIED = Object.freeze({
 })
 
 /**
+ * DSH's command and file tools take a wider sandbox for one call, which it then asks a person for. A task manages sessions and runs
+ * its checks in its own folder: it never asks (the owner, 2026-12-27). It is not offered the arguments, a call that names them all
+ * the same is refused at once, whatever else DSH would ask about is refused too, and DSH's hint to try again wider says what to do.
+ */
+const WIDER = Object.freeze({
+  mode: 'sandbox_permissions', arguments: Object.freeze(['sandbox_permissions', 'justification']),
+  event: Object.freeze({ before: 'tools/pre-execute', after: 'tools/post-execute', ask: 'approval/request' }),
+  deny: 'deny', accept: 'accept', rejected: 'rejected',
+  /** DSH's context that says whether it asks. */
+  context: 'approval:policy',
+  hint: /\[sandbox: [^\]]*\bsandbox_permissions\b[^\]]*\]/g,
+  refusal: 'A task session cannot ask for wider access: its commands and writes stay in its task folder. Give this work to a work session (session_start), whose permission requests come to you. What you can do in your own folder, do without sandbox_permissions.',
+  told: '[Your commands and writes stay in your task folder. Give work outside it to a work session.]',
+})
+
+/**
  * Everything a watch's check may use (manager/check-session.js), so an allowlist: whatever a plugin or a connected MCP server adds
  * stays out. DSH's read-only sandbox does not reach an MCP tool, which could send or delete with nobody asked: only those the owner
  * named in the settings (CHECK_SESSION.setting) are added, by check-session.js for the check itself.
@@ -91,18 +107,22 @@ function withText(section, text) {
 // disposal and definition identity for ToolStep; never cache the first enumeration.
 class FishballToolRegistry extends NativeToolRegistry {
   #denied
+  #offered
 
-  constructor(denied) {
+  /** `offered(definition)`: the tool as this role gets it; the same answer for the same definition. */
+  constructor(denied, offered = tool => tool) {
     super()
     this.#denied = denied
+    this.#offered = offered
   }
 
   getAll(scope) {
-    return super.getAll(scope).filter(tool => !this.#denied.has(tool.name))
+    return super.getAll(scope).filter(tool => !this.#denied.has(tool.name)).map(this.#offered)
   }
 
   get(name, scope) {
-    return this.#denied.has(name) ? undefined : super.get(name, scope)
+    const tool = this.#denied.has(name) ? undefined : super.get(name, scope)
+    return tool === undefined ? undefined : this.#offered(tool)
   }
 
   guidanceChanges(scope) {
@@ -127,8 +147,25 @@ class FishballToolRegistry extends NativeToolRegistry {
 export const name = 'fishball-tool-registry'
 export const inject = ['tools', 'systemPrompt']
 
+/** A role's tools without the arguments that ask for a wider sandbox. */
+function withoutWider() {
+  const known = new WeakMap()
+  return (tool) => {
+    if (tool.parameters?.properties?.[WIDER.mode] === undefined) return tool
+    if (!known.has(tool)) {
+      const { required, properties, ...rest } = tool.parameters
+      const kept = name => !WIDER.arguments.includes(name)
+      known.set(tool, { ...tool, parameters: {
+        ...rest, properties: Object.fromEntries(Object.entries(properties).filter(([name]) => kept(name))),
+        ...(required === undefined ? {} : { required: required.filter(kept) }),
+      } })
+    }
+    return known.get(tool)
+  }
+}
+
 /** Mount a Fishball root denying what `denied` has (one of ROLE_DENIED, or all but CHECK_ALLOWED or FINDER_ALLOWED) in the mounting preset or Agent scope. */
-function mountRoot(ctx, denied) {
+function mountRoot(ctx, denied, offered) {
   if (scopeOf(ctx) === undefined) throw new Error(HOST.missingScope)
   // Registered before the root: a same-scope duplicate throws here, leaving no
   // half-applied root. It fails closed either way, since the tools are denied.
@@ -137,7 +174,7 @@ function mountRoot(ctx, denied) {
     order: ctx.systemPrompt.getContextOrder(IDENTITY_CONTEXT.orderName),
     text: HOST.emptyText,
   })
-  const root = new FishballToolRegistry(denied)
+  const root = new FishballToolRegistry(denied, offered)
   ctx.tools.setRoot(root)
 
   // rc.2 renders guidance from registrations *before* root selection. Resolve
@@ -174,7 +211,20 @@ export function apply(ctx) {
 
 /** The task root, published as its own entry (task-tool-registry.js). */
 export function applyTask(ctx) {
-  mountRoot(ctx, ROLE_DENIED.task)
+  mountRoot(ctx, ROLE_DENIED.task, withoutWider())
+  ctx.on(WIDER.event.before, (exec, next) => (exec.arguments?.[WIDER.mode] === undefined ? next() : Promise.resolve({ kind: WIDER.deny, reason: WIDER.refusal })), { prepend: true })
+  ctx.on(WIDER.event.ask, () => Promise.resolve(WIDER.rejected), { prepend: true })
+  ctx.on(WIDER.event.after, async (_exec, result, next) => {
+    const decision = await next()
+    if (decision.kind !== WIDER.accept || Object.hasOwn(decision, 'value')) return decision
+    const content = decision.content ?? result.content
+    const told = content.map(block => (typeof block.text === 'string' ? { ...block, text: block.text.replace(WIDER.hint, WIDER.told) } : block))
+    return told.some((block, index) => block.text !== content[index].text) ? { ...decision, content: told } : decision
+  }, { prepend: true })
+  ctx.on(HOST.assemble, async (_assembly, _viewer, next) => {
+    const prompt = await next()
+    return { ...prompt, contexts: prompt.contexts.filter(({ name: context }) => context !== WIDER.context) }
+  }, { prepend: true })
 }
 
 /**

@@ -1,5 +1,5 @@
 /**
- * Credential masking for a task session's own permission request (own-permissions.js): what its manager reads and its card
+ * Credential masking for a coding agent's permission request (engines/requests.js): what the session that answers reads and its card
  * shows. A copy of the masking part of the connector's domain/assess.js (core imports no connector code), so the same call
  * hides the same values on both kinds of approval card. Left out: telling a masked value that is certainly data from one
  * that hides what the call does. Here every masked part counts as hiding, so nobody can allow the call.

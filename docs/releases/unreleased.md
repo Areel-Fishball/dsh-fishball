@@ -52,6 +52,9 @@ To go back, quit DSH, put the copy in place of the home and install the DSH vers
 - **With high-risk operations allowed, Fishball also answers the cards already open.** Switch **Ask before high-risk** off while
   approval cards wait, and the sessions that filed them hear of it and may answer in your place. The card then says that Fishball
   allowed or rejected the call. What you rejected stays rejected, and a call that may hide something is still allowed by nobody.
+- **A task session no longer asks for wider access of its own.** It manages its work sessions and runs its checks in its own folder.
+  A command that has to work outside goes to a work session, whose requests are judged as before. A request of the old kind that still
+  waited when you update is gone, with its card.
 - **A new first-run guide.** In four steps it helps you choose a model, connect a DSH that is already running, add plugins and send the
   first message. Every step can be skipped, and **Settings → General → First-run guide** opens it again. It replaces the first-run wizard
   of the instance.

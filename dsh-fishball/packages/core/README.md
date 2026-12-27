@@ -82,7 +82,8 @@ row; in a standalone DSH you install it yourself, last (see the [Fishball instal
   (`write`, `edit`, `apply_patch`, `str_replace_editor`, `bash`, `pwsh`, `terminal_*`); task sessions use
   `preset-fishball-task` (root above; `read`/`read_image` plus `write` and DSH's `bash` on POSIX or `pwsh`
   on Windows), and each task Session alone runs in `workspace-write`, writing only under its own folder
-  (plus DSH's temp areas), so a task can write and run its own external-state check (DESIGN §41.3 A03).
+  (plus DSH's temp areas), so a task can write and run its own external-state check (DESIGN §41.3 A03). It never asks for wider access:
+  the tools don't offer it, and a call that asks is refused at once.
   Project sessions use `preset-fishball-project` (`id: fishball-project`): the project tool root, file
   tools `read`/`read_image` only, no write/edit/shell row, the same built-in compaction, and the
   deployment read-only sandbox (no sandbox override), so Project sessions stay read-only (DESIGN §42).

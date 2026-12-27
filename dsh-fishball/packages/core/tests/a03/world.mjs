@@ -49,6 +49,20 @@ export function ops(input) {
       const all = agent.ctx.tools.getAll(agent).map((t) => t.name)
       return Object.fromEntries(names.map((name) => [name, { get: agent.ctx.tools.get(name, agent) !== undefined, listed: all.filter((n) => n === name).length }]))
     },
+    /** A Host tool that asks DSH's approval service for each call and answers with the outcome. */
+    a03AskingTool() {
+      ctx.tools.register({
+        name: A03.asking, description: 'fbtest: asks', parameters: { type: 'object', properties: {}, additionalProperties: false }, output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+        execute: (_args, { agent, callId, signal }) => ctx.get('approval').request({ agent, toolName: A03.asking, callId, reason: 'fbtest: asks', signal }),
+      })
+      return true
+    },
+    /** The Session's permission requests in its log, as DSH recorded them, and whether its last turn ended. */
+    async a03Asked({ sessionId }) {
+      const events = await world.logEvents(sessionId)
+      const of = (type) => events.filter((e) => e.type === type).map((e) => e.data)
+      return { asked: of(A03.event.asked).map(({ toolName }) => toolName), decided: of(A03.event.decided).map(({ outcome }) => outcome), ended: events.at(-1)?.type === A03.event.ended }
+    },
     /**
      * The model calls `tool` once (call id `id`) in one turn of `sessionId`. Answers whether the turn's first request
      * declared it, the tool-role message the next request carried, and the Session log's trace of that id: the

@@ -357,9 +357,11 @@ async function leftBehind(queue, events) {
   assert.equal(records.length, events.length)
   return records
 }
+/** What 1.4.0 left of a task session's own permission request: the wake of its manager. */
+const stalePermission = ({ queue, manager }) => leftBehind(queue, [{ ...retired(manager.session.id), origin: WAKE_ORIGIN.taskPermission, source: 'fishball-core-task-permission', key: 'tp_fbtest', payloadRef: { asked: 'tp_fbtest' } }])
 const staleSchedule = ({ queue, manager }) => leftBehind(queue, [retired(manager.session.id)])
 
-scenario('F01: a past-due schedule record left by the retired engine never makes the queue due and never reaches the manager', async (w) => {
+for (const [what, left] of [['schedule record left by the retired engine', staleSchedule], ['permission wake left by 1.4.0', stalePermission]]) scenario('F01: a past-due ' + what + ' never makes the queue due and never reaches the manager', async (w) => {
   assert.equal(w.queue.dueAt(), null)
   await w.tick(RETIRED.idleSpanMs)
   await w.turns(0)
@@ -367,7 +369,7 @@ scenario('F01: a past-due schedule record left by the retired engine never makes
   assert.deepEqual(w.inputs(), [])
   assert.deepEqual(w.manager.inbox.nextTurn, [])
   assert.equal(leaked(w), false)
-}, undefined, staleSchedule)
+}, undefined, left)
 
 scenario('F01: beside a past-due schedule record, new plugin work keeps its own deadline (not 1 ms early) and is handed alone', async (w) => {
   const at = Date.now()
