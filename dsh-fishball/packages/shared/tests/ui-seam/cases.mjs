@@ -27,7 +27,7 @@ export function registerUiSeamCases() {
   // ================================================================ UI-UC-07: the shared seam
   caseTest('UI-UC-07', 'SEAM_STATUS', `SEAM_STATUS has exactly ${SEAM_STATUS.keys.join(', ')}, deeply frozen data, with the status model's and K3/K3a's words`, () => {
     assert.deepEqual(sorted(Object.keys(seam.SEAM_STATUS ?? {})), sorted(SEAM_STATUS.keys))
-    for (const [key, words] of Object.entries(SEAM_STATUS.words)) assert.deepEqual(seam.SEAM_STATUS[key], { ...words }, key)
+    for (const [key, words] of Object.entries(SEAM_STATUS.words)) assert.deepEqual(seam.SEAM_STATUS[key], typeof words === 'string' ? words : { ...words }, key)
   })
   caseTest('UI-UC-07', 'data only', 'ui-seam imports nothing (a data-only module both sides load)', () => {
     SUBJECT.assertImportsNothing()

@@ -32,7 +32,7 @@ export const UI_STATUS = Object.freeze({ service: 'fishballStatus' })
 export const UI_INSTANCE = Object.freeze({ service: 'fishballInstance', keys: Object.freeze(['service', 'apiVersion']) })
 
 export const SEAM_STATUS = Object.freeze({
-  keys: Object.freeze(['fishball', 'set', 'reason', 'control', 'link', 'connect', 'guards']),
+  keys: Object.freeze(['fishball', 'set', 'reason', 'control', 'link', 'connect', 'guards', 'unproven']),
   words: Object.freeze({
     fishball: Object.freeze({ on: 'on', off: 'fishball-off' }),
     set: Object.freeze({ ok: 'ok', incomplete: 'plugin-set-incomplete' }),
@@ -43,6 +43,7 @@ export const SEAM_STATUS = Object.freeze({
       needsConfiguration: 'needs-configuration', needsAuthorization: 'needs-authorization', authorizing: 'authorizing', authorized: 'authorized', failed: 'failed',
     }),
     guards: Object.freeze({ ok: 'ok', overridden: 'guards-overridden' }),
+    unproven: 'TARGET_UNPROVEN',
   }),
 })
 
