@@ -6,10 +6,10 @@
 import { SEAM_ENGINES } from 'fishball-shared/ui-seam'
 
 /** The engines, as session_start's `engine` and the settings name them. */
-export const ENGINE = Object.freeze({ codex: 'codex', claude: 'claude' })
+export const ENGINE = Object.freeze({ codex: 'codex', claude: 'claude', antigravity: 'antigravity' })
 
 /** Their settings in core's row (main/config.js). */
-export const ENGINE_SETTING = Object.freeze({ name: 'engines', enabled: 'enabled', program: 'program' })
+export const ENGINE_SETTING = Object.freeze({ name: 'engines', enabled: 'enabled', fullAccess: 'fullAccess', program: 'program' })
 
 /** Why an engine cannot start a session now (models_list `engines[].reason`). */
 export const NOT_READY = Object.freeze({ off: 'off', ...SEAM_ENGINES.reason })
@@ -30,9 +30,9 @@ export const LOCAL = Object.freeze({
   name: 'Coding agents',
 })
 
-/** Where a coding agent may not work (place.js): the places the agents keep their settings and sign-ins in, and by which name they are moved. */
+/** Where a coding agent may not work (place.js): the places the agents keep their settings and sign-ins in, and by which name they are moved, if by one. */
 export const PLACE = Object.freeze({
-  settings: Object.freeze([Object.freeze({ variable: 'CODEX_HOME', folder: '.codex' }), Object.freeze({ variable: 'CLAUDE_CONFIG_DIR', folder: '.claude' })]),
+  settings: Object.freeze([Object.freeze({ variable: 'CODEX_HOME', folder: '.codex' }), Object.freeze({ variable: 'CLAUDE_CONFIG_DIR', folder: '.claude' }), Object.freeze({ folder: '.gemini' })]),
   text: Object.freeze({
     absolute: 'folder must be the absolute path of an existing directory on this computer.',
     missing: 'folder is not an existing directory on this computer.',
@@ -45,21 +45,21 @@ export const TOOLS = Object.freeze({
   limits: Object.freeze({ sessions: 100, folders: 50, titleChars: 200 }),
   text: Object.freeze({
     tools: Object.freeze({
-      sessions_list: 'List the sessions you manage with coding agents on this computer (Codex, Claude Code).',
+      sessions_list: 'List the sessions you manage with coding agents on this computer (Codex, Claude Code, Antigravity).',
       workspaces_list: 'List the folders coding agents have worked in on this computer, newest first. Any other project folder on this computer can be used too.',
       models_list: 'List the coding agents that are switched on for this computer: whether each is ready (else why not), and the models it says it offers.',
-      session_start: 'Start a session with a coding agent on this computer, which is not a DSH session: it runs the owner\'s own Codex or Claude Code, already installed and signed in. It edits files in its folder without asking; whatever else it wants to run asks first, and you get that request. models_list says which are ready.',
+      session_start: 'Start a session with a coding agent on this computer, which is not a DSH session: it runs the owner\'s own Codex, Claude Code or Antigravity, already installed and signed in. It may edit files in its folder without asking; whatever else it wants to run asks first, and you get that request, unless the owner has given that agent full access. models_list says which are ready.',
       session_message: 'Send a message to a session you manage. During a turn it joins that turn, or starts the next one.',
       session_redirect: 'Stop the running turn of a session you manage, and send a new message instead.',
       session_stop: 'Stop a session you manage: its running turn and everything it started. A later message goes on in the same conversation.',
       session_read: 'Read the latest messages of a session you manage, within the given bounds.',
       session_release: 'Let go of a session you manage: it stops, and nobody can send it anything any more.',
       approvals_list: 'List the permission requests and questions that wait in a session you manage.',
-      approval_answer: 'Answer a permission request by its current offerId. Every request of a coding agent is high risk, so an allow always needs the owner\'s approval card, whatever the settings say. Requests cannot be granted ahead.',
+      approval_answer: 'Answer a permission request by its current offerId. Its risk is judged by the same rules as a DSH\'s request, and the owner\'s setting for high-risk requests holds for it too. Requests cannot be granted ahead.',
       question_answer: 'Answer a question by its current offerId; questionId is its approvalId.',
     }),
     sessionId: 'a session id of sessions_list',
-    folder: 'Absolute path of the project folder on this computer.', engine: 'codex or claude. Needed only while both are switched on.',
+    folder: 'Absolute path of the project folder on this computer.', engine: 'codex, claude or antigravity. Needed only while more than one is switched on.',
     model: 'A model name as that coding agent writes it. Omit it for the owner\'s own default.', effort: 'A reasoning effort that the coding agent offers. Omit it for its default.',
     attachments: 'Not supported here: leave it out or empty.', checkTurn: 'Core\'s own check of a finished turn; not for you.',
     reason: 'Why, in one line; the coding agent may read it.', questionId: 'The question\'s approvalId.',
@@ -86,6 +86,8 @@ export const SESSION = Object.freeze({
   outcome: Object.freeze({ completed: 'completed', stopped: 'stopped', failed: 'failed' }),
   /** How a request a program made was answered (requests.js). */
   answer: Object.freeze({ allowed: 'allowed', rejected: 'rejected', cancelled: 'cancelled' }),
+  /** How much of each message that was lost its report repeats. */
+  heldChars: 200,
   /** The longest reason a turn's end carries. */
   reasonBytes: 2048,
   /** `turnFinal.reason` and `stop.kind`: DSH's own turn end words, which the board reads. */
@@ -96,7 +98,8 @@ export const SESSION = Object.freeze({
     failed: 'the turn failed',
     leftover: (name) => `A ${name} of an earlier run still works on this conversation and could not be ended. End it on this machine, or start a new session.`,
     exited: (name) => `${name} ended before the turn was finished`,
-    heldLost: (reason) => `The message that waited for the next turn was not delivered, because the program could not be opened again${reason === '' ? '.' : `: ${reason}`}`,
+    heldLost: (texts, reason) => `${texts.length === 1 ? 'A message' : `${texts.length} messages`} that waited for the next turn ${texts.length === 1 ? 'was' : 'were'} not delivered and did not run: ${reason} Send again what still counts. ${texts.map((text) => `"${text}"`).join(' ')}`,
+    notOpened: 'the program could not be opened again.', restarted: 'DSH stopped or restarted before its turn came.',
     broken: (name) => `${name} sent a message that Fishball cannot read, so its program was ended. The next message goes on with the same conversation.`,
   }),
   /** What an outside agent is told of where it works. */
@@ -119,12 +122,12 @@ export const STORE = Object.freeze({
 
 /** What a program asks while it waits (requests.js); the words of the connector's descriptor and assessment, restated. */
 export const REQUEST = Object.freeze({
-  idPrefix: 'er_', eventPrefix: 'offer:', firstOffer: '.r1', firstRevision: 1,
+  idPrefix: 'er_', eventPrefix: 'offer:', firstOffer: '.r1', firstRevision: 1, shell: 'bash',
   kind: Object.freeze({ approval: 'approval', question: 'question' }), choices: Object.freeze(['allow', 'reject']),
-  status: Object.freeze({ complete: 'complete', truncated: 'truncated' }), blocked: Object.freeze({ incomplete: 'incomplete', hidden: 'hidden' }),
-  label: 'full-access', mark: 'masked', masked: '[credential masked]',
-  /** The names a summary, a reason and a folder are masked under, beside the call's own fields. */
-  name: Object.freeze({ summary: 'summary', reason: 'reason', workdir: 'folder' }),
+  status: Object.freeze({ complete: 'complete', truncated: 'truncated' }),
+  masked: '[credential masked]',
+  /** The names a summary and a reason are masked under, beside the call's own fields. */
+  name: Object.freeze({ summary: 'summary', reason: 'reason' }),
   /** What a card can show of a call in all, of its reason and of its summary. */
   callChars: 200_000, reasonChars: 500, summaryChars: 300,
   question: 'The coding agent asks a question', askTool: 'ask_user',
@@ -133,7 +136,7 @@ export const REQUEST = Object.freeze({
     custom: 'custom must not be blank.', single: 'That question takes one answer: one label, or custom text.',
   }),
   text: Object.freeze({
-    grant: 'A coding agent\'s request is always high risk: it can be allowed once or rejected, never granted ahead.',
+    grant: 'A coding agent\'s request can be allowed once or rejected, never granted ahead.',
     reason: 'answer.reason is required: say why, the coding agent may read it.',
     tooLong: 'This is too long to be shown to the owner whole, so it was refused. Do it in smaller steps, or put it into a script file in the folder first.',
     blocked: 'This request holds something that looks like a credential, which is not shown, so nobody can allow it. Reject it, and have the session go another way.',
@@ -206,7 +209,8 @@ export const PROGRAM = Object.freeze({
   list: Object.freeze({
     command: Object.freeze({
       other: Object.freeze(['ps', '-axww', '-o', 'pid=', '-o', 'pgid=', '-o', 'args=']),
-      win32: Object.freeze(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ProcessId) $($_.CommandLine)" }']),
+      // Not Get-CimInstance: finding that cmdlet took PowerShell over twenty seconds on a machine with many modules.
+      win32: Object.freeze(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '([wmisearcher]"select ProcessId, CommandLine from Win32_Process").Get() | ForEach-Object { "$($_.ProcessId) $($_.ProcessId) $($_.CommandLine)" }']),
     }),
     end: (pid) => ['taskkill', '/T', '/F', '/PID', String(pid)],
     line: /^\s*(\d+)\s+(\d+)\s/, waitMs: 10_000, maxBytes: 16 * 1024 * 1024, everyMs: 100,

@@ -32,7 +32,8 @@ export function installAgent({ kind, command, schema, config }) {
   const journal = (kindOf) => {
     let text = ''
     try { text = fs.readFileSync(path.join(dir, 'journal.jsonl'), 'utf8') } catch { return [] }
-    const entries = text.split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    // A program killed while it wrote leaves half a line, which the next one's continues: that one is no entry.
+    const entries = text.split('\n').filter(Boolean).flatMap((line) => { try { return [JSON.parse(line)] } catch { return [] } })
     return kindOf === undefined ? entries : entries.filter(({ kind: is }) => is === kindOf)
   }
   return Object.freeze({

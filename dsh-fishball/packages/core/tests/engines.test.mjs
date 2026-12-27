@@ -108,6 +108,18 @@ row('ENV', 'EP 1', 'a program sees a short list of names and those its engine ad
   const seen = Object.fromEntries(Object.entries(environmentFor(['MINE'], { ...keep, ...drop })).filter(([, value]) => value !== undefined))
   assert.deepEqual(seen, { ...keep, MINE: 'm' })
 })
+row('ENV', 'EP 2', 'Windows writes the same name in any case: the program still gets its PATH and the system\'s folder, and nothing more', async () => {
+  const { environmentFor } = await module('engines', 'program.js')
+  const kept = (platform) => Object.entries(environmentFor([], { Path: 'C:\\bin', SYSTEMROOT: 'C:\\Windows', Anthropic_Api_Key: 'a' }, platform)).filter(([, value]) => value !== undefined).map(([name]) => name)
+  assert.deepEqual([kept('win32'), kept('linux')], [['Path', 'SYSTEMROOT'], []])
+})
+row('RULES', 'EP 1', 'the machine\'s own Codex settings are looked for where each system has them; on Windows also where they stand when the variable says otherwise', async () => {
+  const { machineFolders } = await module('engines', 'codex.js')
+  assert.deepEqual(machineFolders('linux', {}), ['/etc/codex'])
+  assert.deepEqual(machineFolders('darwin', {}), ['/etc/codex'])
+  assert.deepEqual(machineFolders('win32', { ProgramData: 'C:\\ProgramData' }), ['C:\\ProgramData\\OpenAI\\Codex'])
+  assert.deepEqual(machineFolders('win32', { ProgramData: 'D:\\Data' }), ['D:\\Data\\OpenAI\\Codex', 'C:\\ProgramData\\OpenAI\\Codex'])
+})
 
 // ---------------------------------------------------------------------------------------------- a hosted session with a driver of ours
 row('HOSTED', 'BVA 1', 'an idle session\'s program is closed after ten minutes, not before; the next message resumes the same conversation; a session at work, or waiting for an answer, is never closed', async (t) => {

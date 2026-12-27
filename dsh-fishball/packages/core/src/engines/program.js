@@ -16,10 +16,11 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { MISUSE, NOT_READY, PROGRAM, RECORD } from './constants.js'
 import { cutToBytes } from './support.js'
 
-/** `process.env` with everything not on the list taken away: DSH removes a name whose value is undefined. */
-export function environmentFor(names, env = process.env) {
-  const allowed = new Set([...PROGRAM.environment, ...names])
-  return Object.fromEntries(Object.entries(env).map(([name, value]) => [name, allowed.has(name) ? value : undefined]))
+/** `process.env` with everything not on the list taken away: DSH removes a name whose value is undefined. Windows writes a name in any case (`Path`, `SYSTEMROOT`). */
+export function environmentFor(names, env = process.env, platform = process.platform) {
+  const written = (name) => (platform === 'win32' ? name.toUpperCase() : name)
+  const allowed = new Set([...PROGRAM.environment, ...names].map(written))
+  return Object.fromEntries(Object.entries(env).map(([name, value]) => [name, allowed.has(written(name)) ? value : undefined]))
 }
 
 /** `env` with the account's own home, name and shell in place of a private home's; as it is where the system does not tell them. */

@@ -1,12 +1,13 @@
 /**
- * Rebuilds the vendor schema file beside this one, cut to what the fake programs speak. By hand, never in a test run:
+ * Rebuilds the two vendor schema files beside this one, cut to what the fake programs speak. By hand, never in a test run:
  *
  *   codex app-server generate-json-schema --out <stable>
  *   codex app-server generate-json-schema --experimental --out <experimental>
- *   node build.mjs <version> <stable> <experimental>
+ *   node build.mjs codex <version> <stable> <experimental>
+ *   node build.mjs acp <version> <the SDK package's folder>
  *
- * The file is {source, license, methods, definitions}: `methods[side][method]` names the definitions of a method's params and
- * result. Descriptions are left out. README.md says where it comes from.
+ * Each file is {source, license, methods, definitions}: `methods[side][method]` names the definitions of a method's params and
+ * result. Descriptions are left out. README.md says where the two come from.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -89,4 +90,22 @@ function codex(version, stableDir, experimentalDir) {
   write('codex-app-server.schema.json', { source: `@openai/codex ${version}, codex app-server generate-json-schema --experimental`, license: LICENSE, dialect: 'draft-07', methods: CODEX, allMethods, experimental, definitions })
 }
 
-codex(...process.argv.slice(2))
+function acp(version, packageDir) {
+  const schema = read(packageDir, 'schema', 'v1', 'schema.json')
+  const rename = (ref) => ref.replace('#/$defs/', '')
+  const methods = { client: {}, server: {}, told: {}, sent: {} }
+  for (const [name, def] of Object.entries(schema.$defs)) {
+    const [side, method] = [def['x-side'], def['x-method']]
+    if (method === undefined) continue
+    const group = side === 'agent' ? 'client' : 'server'
+    if (name.endsWith('Notification')) methods[side === 'agent' ? 'sent' : 'told'][method] = name
+    else (methods[group][method] ??= [])[name.endsWith('Request') ? 0 : 1] = name
+  }
+  const names = Object.values(methods).flatMap((group) => Object.values(group)).flat().filter(Boolean)
+  write('acp.schema.json', { source: `@agentclientprotocol/sdk ${version}, schema/v1/schema.json`, license: LICENSE, dialect: '2020-12', methods, definitions: closure(names, (name) => schema.$defs[name], rename) })
+}
+
+const [kind, ...given] = process.argv.slice(2)
+if (kind === 'codex') codex(...given)
+else if (kind === 'acp') acp(...given)
+else throw new Error('build.mjs codex <version> <stable> <experimental> | acp <version> <package folder>')

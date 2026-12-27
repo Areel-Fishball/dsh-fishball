@@ -25,7 +25,7 @@ export async function placeOf(folder, { dshHome, home: owners, env }) {
   let place
   try { place = await realpath(folder) } catch { place = undefined }
   if (place === undefined || !(await stat(place)).isDirectory()) throw new ArgumentRefusal(REFUSAL.invalidArguments, PLACE.text.missing)
-  const settings = await Promise.all(PLACE.settings.map(({ variable, folder: name }) => realOf(env[variable] || join(owners, name))))
+  const settings = await Promise.all(PLACE.settings.map(({ variable, folder: name }) => realOf((variable !== undefined && env[variable]) || join(owners, name))))
   const home = await realOf(owners)
   // Above them, or the place itself; and for the agents' own places also inside.
   if ([home, ...settings, ...(dshHome === undefined ? [] : [await realOf(dshHome)])].some((kept) => isWithin(kept, place)) || settings.some((kept) => isWithin(place, kept))) {

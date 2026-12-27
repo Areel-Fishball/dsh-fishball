@@ -1,9 +1,10 @@
 /**
- * This machine's coding agents as Fishball runs them: the owner's own Codex and Claude Code, each switched on in Fishball's settings.
+ * This machine's coding agents as Fishball runs them: the owner's own Codex, Claude Code and Antigravity, each switched on in Fishball's settings.
  * One place puts the parts together; targets/index.js shows them as one target beside the DSHs.
  */
 import { join } from 'node:path'
 import { emitIsolated, subscribe } from '../link/listeners.js'
+import { antigravity } from './antigravity.js'
 import { claude } from './claude.js'
 import { codex } from './codex.js'
 import { READ_LIMITS, RECORD } from './constants.js'
@@ -24,7 +25,7 @@ export { openEngineSessions } from './store.js'
  * @param deps.home - `() => string`: this DSH's home
  * @returns `{link, inUse(), onUse(fn), status(), look(), resume(), close()}`
  */
-export function createEngines(ctx, { table, settingsOf, isHosted, readLimits = () => READ_LIMITS, home, logger, now = Date.now, drivers = [codex, claude] }) {
+export function createEngines(ctx, { table, settingsOf, isHosted, readLimits = () => READ_LIMITS, home, logger, now = Date.now, drivers = [codex, claude, antigravity] }) {
   const programs = createPrograms(ctx, { isHosted })
   // The link hands over what the store tells; it exists by the time the store first tells anything (`start`).
   const store = createSessionStore(table, { emit: (events) => link.page(events), now, logger })

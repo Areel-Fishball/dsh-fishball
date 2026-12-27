@@ -1,5 +1,5 @@
 /**
- * JSON-RPC over lines, both ways, on a program's own streams, as Codex app-server speaks it.
+ * JSON-RPC over lines, both ways, on a program's own streams, as Codex app-server and the Agent Client Protocol speak it.
  * Codex leaves the `jsonrpc` field out (`versioned: false`). A line that is no message is passed over: a program may print.
  */
 import { StringDecoder } from 'node:string_decoder'
