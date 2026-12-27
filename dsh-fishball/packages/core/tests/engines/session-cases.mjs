@@ -298,8 +298,9 @@ function stopCases(engine) {
       await x.killProgram()
       const undo = x.agent.set({ forgets: true })
       const answer = await x.send(sessionId, x.agent.does([{ say: 'fbtest: whose?' }], 'fbtest eg1 lost'))
-      undo()
       if (answer.ok) stopped((await x.reports(sessionId, 2))[1], engine, 'a lost conversation')
+      // Not before: Claude Code finds out only when it reads the message, after the answer.
+      undo()
       assert.equal(promptsWith(x, 'fbtest eg1 lost'), 0, 'the message went to a conversation without its past')
       await untilTold(async () => (await x.summary(sessionId)).running === false, 'the session hangs')
       // Until the program that failed is gone.
