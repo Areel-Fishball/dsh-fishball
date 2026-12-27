@@ -244,8 +244,8 @@ export async function openWorld(root, { linkHooks, onRequest, otherSession = fal
   async function sessionAgent(sessionId) {
     const created = file('created') + '.' + sessionId
     const handle = fs.existsSync(created)
-      ? await ctx.agentLoop.resume(ctx, { resumeSessionId: sessionId, agentOptions })
-      : await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions, meta: { cwd: root } })
+      ? await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions })
+      : await ctx.agents.create({ sessionId, agentOptions, meta: { cwd: root } })
     await ctx.sessions.flush(handle.agent.session)
     durableWrite(created, sessionId)
     handles.set(sessionId, handle)

@@ -19,7 +19,7 @@ async function history(t, ids) {
   const scope = cleanups(t)
   const host = await openHost(tempRoot(scope), { plugins })
   scope.defer(host.close)
-  const { inbox, session } = await host.ctx.agentLoop.create('reconciliation')
+  const { agent: { inbox, session } } = await host.ctx.agents.create({ sessionId: 'reconciliation' })
   const legacy = ids.map((notificationId) => ({ notificationId, pluginId, state: 'pending', wake: true, message: notice(notificationId) }))
   function read() {
     const events = session.snapshotEvents()

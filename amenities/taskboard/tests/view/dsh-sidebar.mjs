@@ -101,7 +101,7 @@ export function dshSidebar({ storage = savedLayouts(), tabsIn = true } = {}) {
     resources: { pin: nothing },
     contextMenus: { register: release, active: snapshotStore(undefined) },
     shortcuts: { register: release, runtime: 'web', catalog: snapshotStore([]), closeWindow: async () => {} },
-    slots: { inject: (_name, fn) => run(fn), register: (options) => { slots.set(options.name, options); return nothing }, entriesOfSlot: () => [], subscribe: release },
+    slots: { inject: (_name, fn) => run(fn), register: (options) => { slots.set(options.name, options); return nothing }, entriesOfSlot: () => [], entries: () => [], subscribe: release },
     reflect: { provide: (name, value) => { provided[name] = value; return async () => {} } },
   })
   const { sidebarRight: controller, sidebarRightTabs: tabs } = provided
