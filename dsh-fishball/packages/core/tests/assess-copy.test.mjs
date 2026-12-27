@@ -9,8 +9,8 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import * as copy from '../src/asks/assess.js'
 import * as copied from '../src/asks/assess-constants.js'
 
-/** A file of the installed connector (this repository's dependency). */
-const from = (path) => new URL('src/' + path, import.meta.resolve('dsh-agent-connector/package.json'))
+/** A file of the connector as this repository installs it. */
+const from = (path) => new URL('../../../../node_modules/dsh-agent-connector/src/' + path, import.meta.url)
 const after = (text) => { const at = text.indexOf('// COPY\n'); assert.ok(at >= 0, 'the mark COPY is gone'); return text.slice(at + '// COPY\n'.length).trim() }
 
 caseTest('ASSESS-COPY-DT-01', 'the text', 'the rules in core are the connector\'s, word for word', () => {
@@ -21,7 +21,7 @@ caseTest('ASSESS-COPY-DT-01', 'the text', 'the rules in core are the connector\'
   assert.doesNotMatch(original.trim().slice(0, -own.length), /^(?:const|let|function|export|class)\b/m)
 })
 caseTest('ASSESS-COPY-DT-02', 'the values', 'the names, labels and limits those rules use are the connector\'s', async () => {
-  const original = { ...await import('dsh-agent-connector/mcp-schema'), ...await import(from('domain/constants.js')) }
+  const original = { ...await import(from('../mcp-schema/index.js')), ...await import(from('domain/constants.js')) }
   const same = (value, there, at) => {
     if (value === null || typeof value !== 'object') { assert.equal(value, there, at); return }
     for (const [name, inner] of Object.entries(value)) same(inner, there?.[name], at + '.' + name)

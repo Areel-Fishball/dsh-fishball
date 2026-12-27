@@ -25,11 +25,10 @@ export async function rowWorld(t, sdk, { home, enabled = true, extraTarget = FIX
   const tokens = apiVersion === false ? undefined : fakeTokens({ fixture: FIXTURE, apiVersion })
   const row = await hostRowWorld(scopeOf(t), sdk, {
     home, holdStarts, tokens,
-    ...(workspaceRegistry && { members: () => ({ workspaceRegistry }) }),
     fields: { [ROW.enabled]: enabled, [ROW.extraTarget]: extraTarget },
     volatileUpdate: ROW.volatileUpdate,
     credentials: fakeChildCredentials(credentials),
-    members: () => ({ credentials: hostCredentials }),
+    members: () => ({ credentials: hostCredentials, ...(workspaceRegistry && { workspaceRegistry }) }),
     hostId: FIXTURE.runtimeId, childOrigin: FIXTURE.hostOrigin, webOrigin: FIXTURE.hostOrigin,
     launchToken: FIXTURE.launchToken, generation: FIXTURE.generation,
   })
