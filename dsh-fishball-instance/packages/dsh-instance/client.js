@@ -1,13 +1,13 @@
 /**
  * dsh-instance's browser half: its own plugin settings page (I-HOST; requirements 1.33 Q-D1 = B, R-ARCH-05)
- * and, the owner's choice of 2026-12-27, one button on the pages of the main DSH's plugins. It loads its package-local chunks (DSH serves a
+ * and, the owner's choice of 2026-12-27, one button on the pages of the main DSH's plugins. Fishball's sidebar entry and window
+ * are a row of their own with their own browser half (ui/). It loads its package-local chunks (DSH serves a
  * package's `client.<name>.js` siblings of its `client.js`) and starts each as its own sub-plugin:
  * - client.card.js: the one settings card, on the Plugins page and in the Fishball section;
  * - client.install.js: Install to Fishball, on a plugin's page;
  * - client.fishball-settings.js: the Fishball section of DSH's Settings.
  * A chunk that fails to load is logged once and loses its part; a chunk that arrives after this row
- * stopped is not started (the rule dsh-connector-ui's client.js follows too, restated: the two
- * packages share no browser library).
+ * stopped is not started (ui/src/client/client.js follows the same rule).
  */
 window.__ModuleLoader__.load({
   id: 'dsh-instance',
@@ -48,4 +48,4 @@ window.__ModuleLoader__.load({
     return { name: PAGE.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 429cf1df0fc9dbcd */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): c3579faaeb2d1f7c */

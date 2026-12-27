@@ -1,5 +1,5 @@
 /**
- * What the succession cases observe and do in a real hosted setup (a host DSH with the sibling
+ * What the reinstall cases observe and do in a real hosted setup (a host DSH with the sibling
  * checkout's connector and this checkout's instance, which launches a real child): the connector's
  * own owner-only routes, DSH's own session API, the instance's hosted.json (README "The hosted
  * token": `<DSH_HOME>/fishball/hosted.json`, format in src/host/hosted-record.js JSDoc) and the
@@ -24,7 +24,12 @@ export const ROUTE = Object.freeze({
   /** DSH's own Connection RPC for session.create (what its browser page calls). */
   sessionCreate: '/api/session/create',
   sessionMethod: 'session/create',
+  /** POST → the instance's Reconnect answer. */
+  reconnect: '/api/dsh-instance/reconnect',
 })
+/** The instance's refusal of a switched-off entry, and the connector's settings row. */
+export const REFUSED = Object.freeze({ disabled: 'hosted-entry-disabled' })
+const CONNECTOR_NS = 'dsh-connector'
 export const HOSTED_LABEL = 'Fishball (hosted)'
 /** The default name a hosted Fishball pairs with (connector README: the default "Fishball"). */
 export const DEFAULT_NAME = 'Fishball'
@@ -69,20 +74,16 @@ export async function handOver(host, sessionId, principalKey) {
 /** The manager mark of `sessionId` in the UI snapshot, or undefined. */
 export const markOf = async (host, sessionId) => (await uiState(host))?.marks?.find((m) => m.sessionId === sessionId)
 
+/** The owner's switch on the Tokens tab: a write of the connector's token list through DSH's settings. */
+export async function switchEntry(host, key, enabled) {
+  const tokens = (await tokenEntries(host)).map((e) => ({ label: e.label, key: e.key, enabled: e.key === key ? enabled : e.enabled }))
+  const r = await host.call('settingsUpdate', { ns: CONNECTOR_NS, patch: { tokens } })
+  if (r?.ok !== true) throw new Error('harness: the token list was refused ' + JSON.stringify(r))
+}
+
+export const reconnect = async (host) => (await host.post(ROUTE.reconnect, {})).json
+
 /** A reinstall as the user does it: the instance's uninstall.js with DSH quit (it removes the child runtime only). */
 export function uninstall(home) {
   execFileSync(process.execPath, [INSTANCE.uninstall, '--home', home], { stdio: ['ignore', 'pipe', 'pipe'] })
-}
-
-/**
- * Every distinct hosted.json text seen while `fn` runs, sampled every millisecond (the host is
- * another process, so this loop is free to run); for a short-lived state such as a pending succession.
- */
-export async function watchHosted(home, fn) {
-  const seen = []
-  const timer = setInterval(() => {
-    try { const t = fs.readFileSync(hostedFile(home), 'utf8'); if (seen.at(-1) !== t) seen.push(t) } catch { /* between writes */ }
-  }, 1)
-  try { await fn() } finally { clearInterval(timer) }
-  return seen.map((t) => { try { return JSON.parse(t) } catch { return null } }).filter(Boolean)
 }

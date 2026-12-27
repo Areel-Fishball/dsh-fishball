@@ -10,7 +10,7 @@ Tests import only this package and the package they test, never another package'
 
 `react-shim`, `browser-sandbox`, `client-graph`, `primitives` (bound to an SDK here) and `scratch`'s
 `cleanups` / `tempRoot` / `canonicalTmp` come from [dsh-test-support](<../../../test-support/README.md>), the
-neutral package the Fishball and connector helpers share; `sdk` binds through its `SdkBinder`.
+neutral package the Fishball helpers share; `sdk` binds through its `SdkBinder`.
 
 | Part | What it gives |
 | --- | --- |

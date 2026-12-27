@@ -12,18 +12,14 @@ import { RELEASE, distTagFor, repositoryOf, verify } from '../scripts/publish-re
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../scripts/publish-release.mjs', import.meta.url));
 const EXIT = Object.freeze({ ok: 0, failed: 1, pending: 2, usage: 64 });
-// The 9 release packages in publish order (owner decision 2026-12-05: the amenities umbrellas are gone,
-// their members are dependencies of the host packages, so the members come before their hosts;
-// dsh-connector-watchdog was removed by the owner, PS1-ADVISOR).
-const ORDER = Object.freeze(['dsh-connector-shared', 'fishball-shared', 'dsh-connector-adapter',
-  'dsh-agent-connector', 'fishball-heartbeat', 'fishball-taskboard', 'fishball-core',
+// The 6 release packages in publish order (owner decision 2026-12-05: the amenities umbrellas are gone,
+// their members are dependencies of the host packages, so the members come before their hosts).
+// dsh-agent-connector is released from its own repository.
+const ORDER = Object.freeze(['fishball-shared', 'fishball-heartbeat', 'fishball-taskboard', 'fishball-core',
   'dsh-instance', 'dsh-fishball-bundle']);
 // Each release package's folder, for the dependency-order check against the real manifests.
 const FOLDERS = Object.freeze({
-  'dsh-connector-shared': 'dsh-connector/packages/dsh-connector-shared',
   'fishball-shared': 'dsh-fishball/packages/shared',
-  'dsh-connector-adapter': 'dsh-connector/packages/dsh-connector-adapter',
-  'dsh-agent-connector': 'dsh-connector/packages/dsh-connector',
   'fishball-heartbeat': 'amenities/heartbeat',
   'fishball-taskboard': 'amenities/taskboard',
   'fishball-core': 'dsh-fishball/packages/core',
@@ -61,13 +57,11 @@ const C = Object.freeze({
 // Fixture dependency graph, shaped as the real one (hosts depend on their members): every dependency
 // field kind, an outside package, and a devDependency on a later package that must not count.
 const DEPS = Object.freeze({
-  'dsh-connector-adapter': { peerDependencies: ['dsh-connector-shared'] },
-  'dsh-agent-connector': { dependencies: ['dsh-connector-adapter', 'dsh-connector-shared'] },
-  'fishball-heartbeat': { dependencies: ['fishball-shared'] },
+  'fishball-heartbeat': { peerDependencies: ['fishball-shared'] },
   'fishball-taskboard': { optionalDependencies: ['fishball-shared'] },
   'fishball-core': { dependencies: ['fishball-heartbeat', 'fishball-taskboard', 'fishball-shared', C.outsider] },
   'dsh-instance': { dependencies: ['fishball-core'], devDependencies: ['dsh-fishball-bundle'] },
-  'dsh-fishball-bundle': { dependencies: ['dsh-agent-connector', 'dsh-instance'] },
+  'dsh-fishball-bundle': { dependencies: ['dsh-instance'] },
 });
 const releaseDeps = (name) => Object.entries(DEPS[name] ?? {}).filter(([field]) => field !== 'devDependencies')
   .flatMap(([, names]) => names).filter((dep) => ORDER.includes(dep)).sort();
@@ -126,7 +120,7 @@ test('RELEASE.order is the 9 release packages in publish order', () => {
 });
 
 test('the real manifests: each release package is published after every release package it depends on', () => {
-  assert.deepEqual(realReleaseDeps('dsh-fishball-bundle').sort(), ['dsh-agent-connector', 'dsh-instance'], 'fixture: the bundle\'s release dependencies');
+  assert.deepEqual(realReleaseDeps('dsh-fishball-bundle').sort(), ['dsh-instance'], 'fixture: the bundle\'s release dependencies');
   assert.deepEqual(orderProblems(RELEASE.order, realReleaseDeps), []);
 });
 
@@ -175,7 +169,7 @@ test('verify: a valid folder gives the tag and the packages in order with digest
   }
 });
 
-const TARGET = ORDER[6];
+const TARGET = 'fishball-core';
 const only = (fields) => (name) => (name === TARGET ? fields : {});
 test('verify: reports tarball-set and manifest problems together', (t) => {
   const [privateOne, versionOne, missingOne, nameOne, provenanceOne, noRepoOne] = ORDER;
@@ -409,8 +403,8 @@ test('publish: a dependency that goes live with different bytes fails before its
 });
 
 test('state: staged → pending with its dependents held (exit 2) → a later run publishes them all (exit 0)', async (t) => {
-  // The adapter's dependent is the connector, whose dependent is the bundle: both are held.
-  const [stagedOne, ...heldOnes] = ['dsh-connector-adapter', 'dsh-agent-connector', 'dsh-fishball-bundle'];
+  // The heartbeat's dependent is core, whose dependent is the instance, whose dependent is the bundle: all are held.
+  const [stagedOne, ...heldOnes] = ['fishball-heartbeat', 'fishball-core', 'dsh-instance', 'dsh-fishball-bundle'];
   const s = await setup(t, { npm: { staged: [stagedOne] } });
   assertExit(await s.publish(), EXIT.pending);
   const firstRun = s.published();

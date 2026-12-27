@@ -11,8 +11,8 @@ export async function release(argv) {
   const end = argv.indexOf('--')
   let options = end < 0 ? argv : argv.slice(0, end)
   const args = end < 0 ? [] : argv.slice(end + 1)
-  // Connector and Instance historically accepted node:test flags without a separator.
-  if (options.some((arg) => /^--component=dsh-(?:connector|fishball-instance)$/.test(arg))) {
+  // Instance historically accepted node:test flags without a separator.
+  if (options.some((arg) => /^--component=dsh-(?:fishball-instance)$/.test(arg))) {
     const isNodeFlag = (arg) => arg.startsWith('--test-')
     args.unshift(...options.filter(isNodeFlag))
     options = options.filter((arg) => !isNodeFlag(arg))
@@ -20,7 +20,7 @@ export async function release(argv) {
   const { values } = parseArgs({ args: options, options: {
     component: { type: 'string' }, only: { type: 'string' }, list: { type: 'boolean' }, dsh: { type: 'string' }, matrix: { type: 'string' },
   } })
-  const components = { 'dsh-fishball': 'fishball', 'dsh-connector': 'connector', 'dsh-fishball-instance': 'instance' }
+  const components = { 'dsh-fishball': 'fishball', 'dsh-fishball-instance': 'instance' }
   const component = Object.hasOwn(components, values.component) ? components[values.component] : undefined
   if (values.component && !component) throw new Error('Unknown component: ' + values.component)
   if (values.dsh && values.matrix) throw new Error('Use either --dsh or --matrix')
@@ -38,7 +38,7 @@ export async function release(argv) {
     return 0
   }
   if (mode !== true && targets.some((pkg) => family(pkg) === 'instance' && suites(pkg).length)) {
-    console.log('Instance suites retain their built-in SDK matrix; --dsh applies to Fishball and Connector only.')
+    console.log('Instance suites retain their built-in SDK matrix; --dsh applies to Fishball only.')
   }
   const logs = path.join(ROOT, '.runtime', 'test-release')
   fs.mkdirSync(logs, { recursive: true })
@@ -51,8 +51,7 @@ export async function release(argv) {
     const fd = fs.openSync(log, 'w')
     let status
     try {
-      status = await run(pkg, { release: mode, releaseRun: true, args,
-        names: family(pkg) === 'connector' ? path.join(out, label + '.jsonl') : undefined }, ['ignore', fd, fd])
+      status = await run(pkg, { release: mode, releaseRun: true, args }, ['ignore', fd, fd])
     } finally { fs.closeSync(fd) }
     const seconds = (Date.now() - start) / 1000
     const counts = {}

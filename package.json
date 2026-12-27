@@ -1,7 +1,7 @@
 {
   "name": "dsh-fishball-bundle",
   "version": "1.4.0",
-  "description": "All-in-one Fishball embedded edition for DeepSeek Harness (DSH): bundles dsh-agent-connector (with its dsh-connector-adapter) and dsh-instance in one install.",
+  "description": "All-in-one Fishball embedded edition for DeepSeek Harness (DSH): bundles dsh-agent-connector and dsh-instance in one install.",
   "icon": "./assets/fishball-icon.svg",
   "license": "MIT",
   "repository": {
@@ -23,8 +23,6 @@
   "files": [
     "index.js",
     "client.js",
-    "client.amenities.js",
-    "client.settings-kit.js",
     "assets/fishball-icon.svg",
     "locale/*.json",
     "cordis.patch.yml",
@@ -36,9 +34,8 @@
     "node": ">=22.14",
     "dsh": ">=0.4.0-rc.1 <0.4.1-0"
   },
-  "//dependencies": "dsh-agent-connector brings (and bundles) dsh-connector-adapter (docs/design/packaging-bundle). This patch still inserts its row: DSH applies only a direct dependency's patch, and the row resolves through the connector's dependency closure.",
   "dependencies": {
-    "dsh-agent-connector": "1.4.0",
+    "dsh-agent-connector": "^1.5.0",
     "dsh-instance": "1.4.0"
   },
   "peerDependencies": {
@@ -90,11 +87,6 @@
     "dsh-fishball/packages/core/ui",
     "dsh-fishball/packages/core/ui/fishball-page",
     "dsh-fishball/packages/core/ui/fishball-recommend-plugins",
-    "dsh-connector/packages/dsh-connector",
-    "dsh-connector/packages/dsh-connector-adapter",
-    "dsh-connector/packages/dsh-connector-shared",
-    "dsh-connector/packages/dsh-connector-test-helpers",
-    "dsh-connector/integration/*",
     "dsh-fishball-instance/packages/*",
     "dsh-fishball-instance/integration/*"
   ],

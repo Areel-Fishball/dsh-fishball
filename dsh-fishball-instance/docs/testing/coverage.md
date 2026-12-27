@@ -1,6 +1,8 @@
 # Coverage: the new tests against the inventory
 
-> **Note (2026-11-30).** This record predates the monorepo merge. "Sibling repositories" and paths such as `/Volumes/SSD1/GitHub/dsh-fishball/packages/core` now mean the in-tree components (`dsh-connector/`, `dsh-fishball/packages/core`), and `scripts/test-package.mjs` now delegates to the root runner (`scripts/test-legacy.mjs`, `scripts/test-release.mjs`). `fishball-board` was removed from the repository on 2026-11-30 (the user); rows that name it are history.
+> **Note (2026-11-30).** This record predates the monorepo merge. "Sibling repositories" and paths such as `/Volumes/SSD1/GitHub/dsh-fishball/packages/core` meant the in-tree components (the connector, `dsh-fishball/packages/core`), and `scripts/test-package.mjs` now delegates to the root runner (`scripts/test-legacy.mjs`, `scripts/test-release.mjs`). `fishball-board` was removed from the repository on 2026-11-30 (the user); rows that name it are history.
+>
+> **Note (2026-12-26).** The connector is [its own repository](https://github.com/Arrosam/dsh-agent-connector) again. The instance no longer replaces its hosted token entry at a reinstall: it opens the same entry, so the 65 old cases on moving sessions to a new entry were removed from the list below (the totals still count them). [hosted-entry.test.mjs](<../../packages/dsh-instance/tests/hosted-entry/hosted-entry.test.mjs>) (`HENTRY-*`, `HOST-DT-02`, `RFI-F06`) and [reinstall.test.mjs](<../../integration/connector/tests/reinstall.test.mjs>) (`REINST-INT-01`) cover a reinstall now.
 
 Step 2 of the test restructure: every behaviour in [inventory.md](<inventory.md>) is checked against
 the new tests. How it was checked (2026-11-27): each package and each integration package was run on
@@ -75,7 +77,6 @@ A case is rewritten only when a later, recorded decision changed the requirement
 | host.169, 183 ROUTES status / secret | fafbb5f added `busy()` and `restart()` to the route service contract and `busy` to the status answer | status is as the package README's "Settings card" says; the token sweep covers restart too |
 | host.185, 186, 188 PLACE Q1/Q2, placement.40 SHELVE compose, placement-install.1, 2, 4, 6, 12 | 8fdd0ef: fishball-ui merged into fishball-core and retired (`PLACEMENT.retiredBundle`) | the Fishball bundles are fishball-core alone, last; fishball-ui is never placed |
 | placement.36, 37 HOST-EP-03 row 7 | the same merge (dsh-fishball 117cb2a2) | core's patch inserts the page, Recommended and child-plugins rows itself |
-| succession.9 ISUCC-DT-01 row 6 | README: the instance has no remote-target override | extra target credentials in the child do not stop the parent's pending succession |
 | HOST-ST-01 K (K3 declaration) | MULTI-0 withdrew `target-remote`; connector `283748d7` (Accept verified hosted pair rebinds without changing ID ownership) then added `hosted-entry-disabled`, `hosted-binding-unavailable`, and `rebind-not-confirmed`. See also the [instance README’s Reconnect section](../../packages/dsh-instance/README.md#the-hosted-token). | Seven exact refusal codes. The `Promise` distinguishes `rebound` or `paired` success, `stored` success with `pairing-not-confirmed`, and refusal. |
 | PLAT-EP-07 row 5 | since the split (a9c8832) this repository packs one tarball | the instance bundles every dependency it lists; its bundled fishball-core carries fishball-shared |
 
@@ -113,7 +114,7 @@ from `test/v3` into the package suite.
 | host.17 | HOST-UC-04 main disabled then re-enabled → connected again, with the same entry (no replacement) | packages/dsh-instance | HOST-UC-04 main disabled |  |
 | host.18 | HOST-UC-04 A1 deleted → no automatic createHosted; Retry creates none either (R6 = B) and records the notice hosted-entry-deleted | packages/dsh-instance | HOST-UC-04 A1 deleted |  |
 | host.19 | HOST-UC-04 A1 after a delete, Reconnect (one click) creates exactly one new entry and imports it once; the notice clears | packages/dsh-instance | HOST-UC-04 A1 reconnect |  |
-| host.20 | HOST-UC-04 E1 a delete is never a reinstall: Retry and Reconnect call no retire (no succession) | packages/dsh-instance | HOST-UC-04 E1 |  |
+| host.20 | HOST-UC-04 E1 a delete is never a reinstall | packages/dsh-instance | HOST-UC-04 E1 |  |
 | host.21 | HOST-UC-05 post (MULTI-2) an extra remoteTarget field cannot suppress actual-parent first-start provisioning | packages/dsh-instance | HOST-UC-05 post (MULTI-2) |  |
 | host.22 | HOST-UC-05 E1 (MULTI-2) an extra remoteTarget field cannot replace the reserved actual-parent target status | packages/dsh-instance | HOST-UC-05 E1 (MULTI-2) |  |
 | host.23 | HOST-UC-05 main (MULTI-2) Reconnect always provisions actual parent; removed remote override cannot cause target-remote refusal | packages/dsh-instance | HOST-UC-05 main (MULTI-2) |  |
@@ -153,7 +154,7 @@ from `test/v3` into the package suite.
 | host.57 | HOST-DT-01 row 8b blank, a connector with another apiVersion (unusable), no credential, start → nothing | packages/dsh-instance | HOST-DT-01 row 8b |  |
 | host.58 | HOST-DT-01 row 9 MULTI-2 unrelated remote field, parent connector, no credential, start → one parent import | packages/dsh-instance | HOST-DT-01 row 9 |  |
 | host.59 | HOST-DT-01 row 9b MULTI-2 unrelated remote field, reserved credential present, Retry → no replacement | packages/dsh-instance | HOST-DT-01 row 9b |  |
-| host.60 | HOST-DT-01 row 6 child reinstalled with the old entry enabled → create, pair, then succession (I-SUCCEED, W5) |  | — | covered by succession (see note) |
+| host.60 | HOST-DT-01 row 6 child reinstalled with the old entry enabled |  | — | hosted-entry and integration/connector (see note) |
 | host.61 | HOST-DT-01 row 7 pair answers already-paired → create another new entry | integration/hosted-child | HOST-DT-01 row 7 |  |
 | host.62 | HOST-DT-01 probe a probe with no answer (the channel is unavailable) is not "absent": nothing is created | packages/dsh-instance | HOST-DT-01 probe |  |
 | host.63 | HOST-DT-01 store the child cannot store the value → the entry key is not recorded | packages/dsh-instance | HOST-DT-01 store |  |
@@ -685,71 +686,6 @@ from `test/v3` into the package suite.
 | stderr-log.73 | RFI-F04 over F04 a synchronous burst of 256 lines (limit 1024): logging does not throw; the log ends with the newest line, holds "[dropped]\n" before the first line after the gap, and keeps order | packages/dsh-instance | RFI-F04 over |  |
 | stderr-log.74 | RFI-F04 huge F04 a synchronous burst of 60000 lines (limit 1024): logging does not throw; the log ends with the newest line, holds "[dropped]\n" before the first line after the gap, and keeps order | packages/dsh-instance | RFI-F04 huge |  |
 | stderr-log.75 | RFI-F04 heap F04 retained heap after a 60000-line burst is within 524288 bytes of a 64-line burst's | packages/dsh-instance | RFI-F04 heap |  |
-| succession.1 | MULTI-2 host ST succession with extra credentials reinstall provisions actual parent and retires its predecessor while extra target credentials remain isolated | packages/dsh-instance | MULTI-2 host ST succession with extra credentials |  |
-| succession.2 | ISUCC-DT-02 K3 the retire answers this suite scripts are exactly K3 RetireRefusalCode | packages/dsh-instance | ISUCC-DT-02 K3 |  |
-| succession.3 | ISUCC-DT-01 row 1 (BVA 0) first-ever install: record empty, no credential → one new entry; no succession, retire never called | packages/dsh-instance | ISUCC-DT-01 row 1 (BVA 0) |  |
-| succession.4 | ISUCC-DT-01 row 2 (BVA 1) reinstall: record lists E1, no credential → E2 created; retire(E1, E2) | packages/dsh-instance | ISUCC-DT-01 row 2 (BVA 1) |  |
-| succession.5 | ISUCC-DT-01 row 3 (BVA 2) reinstall: record lists E1, E2 → E3 created; old = the newest listed before (E2): retire(E2, E3) | packages/dsh-instance | ISUCC-DT-01 row 3 (BVA 2) |  |
-| succession.6 | ISUCC-DT-01 row 2 (record) the reinstall records the pending succession in hosted.json: the old entry until retire answers | packages/dsh-instance | ISUCC-DT-01 row 2 (record) |  |
-| succession.7 | ISUCC-DT-01 row 4 restart (child holds its credential), nothing pending → creates nothing, retire not called (HOST-DT-02 row 5) | packages/dsh-instance | ISUCC-DT-01 row 4 |  |
-| succession.8 | ISUCC-DT-01 row 5 restart (child holds its credential), succession pending → creates nothing; retire(old, newest) retried | packages/dsh-instance | ISUCC-DT-01 row 5 |  |
-| succession.9 | ISUCC-DT-01 row 6 (MULTI-2) extra remote field cannot suppress actual-parent pending succession retry | packages/dsh-instance | ISUCC-DT-01 row 6 (MULTI-2) | outdated: README, the instance has no remote-target override |
-| succession.10 | ISUCC-DT-01 row 7 a hand-edited record whose newest entry is the pending old one → the pending succession is dropped; retire not called | packages/dsh-instance | ISUCC-DT-01 row 7 |  |
-| succession.11 | ISUCC-DT-02 row 1 ok → pending cleared; never retried (a connector change and a restart call nothing) | packages/dsh-instance | ISUCC-DT-02 row 1 |  |
-| succession.12 | ISUCC-DT-02 row 2 successor-unpaired → stays pending; retried when the connector's onChange fires | packages/dsh-instance | ISUCC-DT-02 row 2 |  |
-| succession.13 | ISUCC-DT-02 row 3 operation-failed → stays pending; a pair change does NOT retry it (S4: only the next start / Reconnect, row 3b) | packages/dsh-instance | ISUCC-DT-02 row 3 |  |
-| succession.14 | ISUCC-DT-02 row 4 retire rejects → stays pending, like operation-failed: no retry on a pair change | packages/dsh-instance | ISUCC-DT-02 row 4 |  |
-| succession.15 | ISUCC-DT-02 row 5 unknown-entry (the user deleted an entry) → pending dropped; never retried | packages/dsh-instance | ISUCC-DT-02 row 5 |  |
-| succession.16 | ISUCC-DT-02 row 6 not-hosted (a user-made entry) → pending dropped; never retried | packages/dsh-instance | ISUCC-DT-02 row 6 |  |
-| succession.17 | ISUCC-DT-02 row 1b ok, then the next start → no retire | packages/dsh-instance | ISUCC-DT-02 row 1b |  |
-| succession.18 | ISUCC-DT-02 row 2b successor-unpaired, then the next start → retried (R-HOST-09 "at its next start") | packages/dsh-instance | ISUCC-DT-02 row 2b |  |
-| succession.19 | ISUCC-DT-02 row 3b operation-failed, then the next start → retried | packages/dsh-instance | ISUCC-DT-02 row 3b |  |
-| succession.20 | ISUCC-DT-02 row 4b a rejection, then the next start → retried | packages/dsh-instance | ISUCC-DT-02 row 4b |  |
-| succession.21 | ISUCC-DT-02 row 5b unknown-entry, then the next start → no retire, nothing created | packages/dsh-instance | ISUCC-DT-02 row 5b |  |
-| succession.22 | ISUCC-DT-02 row 6b not-hosted, then the next start → no retire, nothing created | packages/dsh-instance | ISUCC-DT-02 row 6b |  |
-| succession.23 | ISUCC-DT-02 row 2c successor-unpaired twice, then ok on the second onChange → cleared; a third change calls nothing | packages/dsh-instance | ISUCC-DT-02 row 2c |  |
-| succession.24 | HOST-ST-02 row 1–2 Old(E1) → reinstall → Old + New provisional → succession ok → New only (pending none) | packages/dsh-instance | HOST-ST-02 row 1–2 |  |
-| succession.25 | HOST-ST-02 row 3–4 succession fails → still pending (hosted.json) → host-row restart (record reopened) → retried at the next start → ok | packages/dsh-instance | HOST-ST-02 row 3–4 |  |
-| succession.26 | ISUCC-ST-01 reconnect, none nothing pending → Reconnect creates and imports one entry, moves nothing: retire never called, even after a connector change | packages/dsh-instance | ISUCC-ST-01 reconnect, none |  |
-| succession.27 | ISUCC-ST-01 reconnect, pending pending(E1 → E2) → Reconnect creates E3 → the succession retargets to the newest: retire(E1, E3); no retire(E1, E2) after it (Q2) | packages/dsh-instance | ISUCC-ST-01 reconnect, pending |  |
-| succession.28 | ISUCC-ST-01 second reinstall pending(E1 → E2) → a second reinstall creates E3 → retire(E1, E3): the original old kept, the intermediate E2 left alone | packages/dsh-instance | ISUCC-ST-01 second reinstall |  |
-| succession.29 | HOST-DT-02 row 4 user delete + Retry: Retry creates no token and starts no succession (R-HOST-10) | packages/dsh-instance | HOST-DT-02 row 4 |  |
-| succession.30 | HOST-DT-02 row 4 (Reconnect) user delete + Retry + Reconnect: a new entry, nothing pending, no retire (replacing moves nothing, Q-B1 B) | packages/dsh-instance | HOST-DT-02 row 4 (Reconnect) |  |
-| succession.31 | ISUCC-ST-01 close close() disposes the onChange subscription: a connector change afterwards calls no retire | packages/dsh-instance | ISUCC-ST-01 close |  |
-| succession.32 | ISUCC-ST-01 one listener host-row restarts (close, reopen) leave at most one onChange subscription: one change → one retire | packages/dsh-instance | ISUCC-ST-01 one listener |  |
-| succession.33 | ISUCC-EP-01 row 1 through reinstall, a refused and a retried retire, Reconnect and a host restart: no token value in hosted.json, the warnings or the retire arguments | packages/dsh-instance | ISUCC-EP-01 row 1 |  |
-| succession.34 | ISUCC-EP-01 row 2 each value is passed once, to the child's import only (one import frame per created entry) | packages/dsh-instance | ISUCC-EP-01 row 2 |  |
-| succession.35 | ISUCC-EP-02 none no connector: first start, restart and Reconnect do not throw; nothing is retired | packages/dsh-instance | ISUCC-EP-02 none |  |
-| succession.36 | ISUCC-EP-02 no retire a connector without retire (or onChange): the reinstall creates and imports, and nothing throws | packages/dsh-instance | ISUCC-EP-02 no retire |  |
-| succession.37 | ISUCC-EP-02 no onChange a connector with retire but without onChange: successor-unpaired → retried at each start (no prompt retry) | packages/dsh-instance | ISUCC-EP-02 no onChange |  |
-| succession.38 | ISUCC-INT-01 HOST-UC-03 reinstall → retire refused successor-unpaired → the successor pairs → onChange → the retried retire moves the session and the name; the old entry is gone | integration/connector | ISUCC-INT-01 HOST-UC-03 | failed on the old harness (the connector's SDK imports did not resolve); rebuilt on a real host DSH and passes |
-| succession.39 | ISUCC-INT-01 restart a restart with the successor already paired: no new entry; the pending retire runs at the start | integration/connector | ISUCC-INT-01 restart | failed on the old harness (the connector's SDK imports did not resolve); rebuilt on a real host DSH and passes |
-| succession.40 | ISUCC-DT-03 row 1 earlier R1, now R2 (uninstall / runtime reset) → succession: retire(E1, E2) | packages/dsh-instance | ISUCC-DT-03 row 1 |  |
-| succession.41 | ISUCC-DT-03 row 2 earlier R1, now R1 (core dropped its copy: a Connect in the child) → no succession (R-HOST-10: never a replace) | packages/dsh-instance | ISUCC-DT-03 row 2 |  |
-| succession.42 | ISUCC-DT-03 row 3 earlier runtime not recorded (a pre-I-SUCCEED record), now R2 → succession | packages/dsh-instance | ISUCC-DT-03 row 3 |  |
-| succession.43 | ISUCC-DT-03 row 4 earlier R1, runtimeId() now undefined → no succession | packages/dsh-instance | ISUCC-DT-03 row 4 |  |
-| succession.44 | ISUCC-DT-03 row 4b earlier runtime not recorded, runtimeId() now undefined → no succession | packages/dsh-instance | ISUCC-DT-03 row 4b |  |
-| succession.45 | ISUCC-DT-03 row 5 (record) the new entry's runtime is always recorded: the first install, a same-runtime first start and a reinstall each leave the runtime now in hosted.json | packages/dsh-instance | ISUCC-DT-03 row 5 (record) |  |
-| succession.46 | ISUCC-DT-03 row 6 (Reconnect) Reconnect under a new runtime id records it and starts no succession; a first start under that runtime then starts none either | packages/dsh-instance | ISUCC-DT-03 row 6 (Reconnect) |  |
-| succession.47 | ISUCC-DT-03 row 7 (no runtime id at install) runtimeId() undefined throughout: first install and a later first start → two entries, no succession | packages/dsh-instance | ISUCC-DT-03 row 7 (no runtime id at install) |  |
-| succession.48 | ISUCC-ST-02 row 1 write fails → no retire while the successor is unrecorded, not even on a pair change; hosted.json still lists E1 only | packages/dsh-instance | ISUCC-ST-02 row 1 |  |
-| succession.49 | ISUCC-ST-02 row 2 (next start) writes recover → the next start replays the add (E2, its pending succession) before retire(E1, E2); nothing new is created | packages/dsh-instance | ISUCC-ST-02 row 2 (next start) |  |
-| succession.50 | ISUCC-ST-02 row 2 (pair change) writes recover → a pair change replays the add (E2, its pending succession) before retire(E1, E2); nothing new is created | packages/dsh-instance | ISUCC-ST-02 row 2 (pair change) |  |
-| succession.51 | ISUCC-ST-02 row 2 (replay first) the replayed add reaches hosted.json before retire is called (the successor is recorded when retire runs) | packages/dsh-instance | ISUCC-ST-02 row 2 (replay first) |  |
-| succession.52 | ISUCC-ST-02 row 3 (Reconnect) writes recover → Reconnect replays E2 first, then records its own E3, in creation order; the succession keeps old E1 and targets the newest E3 | packages/dsh-instance | ISUCC-ST-02 row 3 (Reconnect) |  |
-| succession.53 | ISUCC-ST-02 row 4 (queue) two unrecorded entries (the reinstall's E2, then a Reconnect's E3 while writes still fail) → once writes succeed both are written in creation order; pending old E1, successor E3 | packages/dsh-instance | ISUCC-ST-02 row 4 (queue) |  |
-| succession.54 | ISUCC-ST-02 row 5 the settle write fails after retire ok → nothing is created then, nor at the next start (the child holds its credential, R-HOST-05) | packages/dsh-instance | ISUCC-ST-02 row 5 |  |
-| succession.55 | ISUCC-ST-03 row 1 close() while retire is in flight → when it answers ok, nothing more is written to hosted.json and no retire follows | packages/dsh-instance | ISUCC-ST-03 row 1 |  |
-| succession.56 | ISUCC-ST-03 row 2 close() with a pair-change retry queued behind an in-flight retire → the queued step calls no retire and writes nothing | packages/dsh-instance | ISUCC-ST-03 row 2 |  |
-| succession.57 | ISUCC-DT-02 row 3c (Reconnect) operation-failed → no retry on a pair change; the next Reconnect retries it, retargeted to its new entry: retire(E1, E3) | packages/dsh-instance | ISUCC-DT-02 row 3c (Reconnect) |  |
-| succession.58 | ISUCC-DT-02 row 3d (then unpaired) operation-failed, then at the next start successor-unpaired → a pair change retries again | packages/dsh-instance | ISUCC-DT-02 row 3d (then unpaired) |  |
-| succession.59 | ISUCC-ST-01 subscribe first the onChange subscription exists when retire is first called | packages/dsh-instance | ISUCC-ST-01 subscribe first |  |
-| succession.60 | ISUCC-ST-01 pair during the call a pair change that lands while retire is in flight (answered successor-unpaired) is not missed: retire is called again | packages/dsh-instance | ISUCC-ST-01 pair during the call |  |
-| succession.61 | ISUCC-DT-01 row 8 (no entries) a record with a pending succession but no entries → the pending one is dropped; no retire(old, undefined) | packages/dsh-instance | ISUCC-DT-01 row 8 (no entries) |  |
-| succession.62 | RFI-F06 unanswered F06 pending(E1 → E2), old credential present, Reconnect's import: the wire closes while the store write hangs (no answer) → credentials-unwritable; E3 not recorded; no retire aimed at E3; the pending old entry kept | packages/dsh-instance | RFI-F06 unanswered |  |
-| succession.63 | RFI-F06 refused F06 pending(E1 → E2), old credential present, Reconnect's import: the child answers its own refusal → credentials-unwritable; E3 not recorded; no retire aimed at E3; the pending old entry kept | packages/dsh-instance | RFI-F06 refused |  |
-| succession.64 | HOST-UC-03 main 1 a real reinstalled child DSH pairs nameless (name-taken), then takes the old name in the succession — TODO E2E: needs a real hosted child DSH launch (HOST-UC-03 main 1) | integration/hosted-child | HOST-UC-03 main 1 |  |
-| succession.65 | HOST-DT-01 row 7 pair answers already-paired → create another new entry — TODO E2E: needs a real hosted child DSH launch (HOST-DT-01 rule 7: the pair answer comes from core in a running child) | integration/hosted-child | HOST-DT-01 row 7 |  |
 | uninstall.1 | UNINST-DT alive: exit 0, pid listed a recorded child whose ps probe ends "alive: exit 0, pid listed" → refused CHILD_RUNNING, nothing removed | packages/dsh-instance | UNINST-DT alive: exit 0, pid listed |  |
 | uninstall.2 | UNINST-DT dead: exit 1, empty output a recorded child whose ps probe ends "dead: exit 1, empty output" → the tree is removed | packages/dsh-instance | UNINST-DT dead: exit 1, empty output |  |
 | uninstall.3 | UNINST-DT cannot spawn: spawn throws a recorded child whose ps probe ends "cannot spawn: spawn throws" → refused CHILD_STATE_UNKNOWN, nothing removed | packages/dsh-instance | UNINST-DT cannot spawn: spawn throws |  |

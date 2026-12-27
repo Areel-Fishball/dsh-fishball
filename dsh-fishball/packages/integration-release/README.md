@@ -48,6 +48,6 @@ reader for the tarballs, DSH's own `PluginManager.inspect` and CLI of the curren
 in a child process. No product module is loaded and nothing in the checkout is written.
 
 Retired from the old suites ([integration-2-mapping.tsv](<../../docs/testing/port/integration-2-mapping.tsv>) has the reasons): every row on
-dsh-instance, dsh-connector, dsh-connector-ui, dsh-connector-adapter and dsh-connector-shared (6b7c53bf), the
+dsh-instance and the connector's packages (6b7c53bf), the
 hosted set and `bundled/` rows, and REL-SHELVE's release half (the board shipped from 2e1dbfd4 until it was
 deleted, the user, 2026-11-30). The board's own install set and tarball went with it.

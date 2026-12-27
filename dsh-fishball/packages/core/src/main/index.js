@@ -41,9 +41,9 @@
  * target reconnects the parent; a change of this DSH's default model (`agentDefaultModel`, which
  * main follows instead of keeping a model setting) is applied to the live manager and to every open
  * Project Session after its current turn (S07, manager/task-model.js); a change of the task-session
- * model (`taskModel`, or that default while it is unset) likewise to every open task Session; a change of the quick access
- * URL is offered to every target, the parent included (targets/offer.js), and so is each change of
- * main's self-drawn icon the board sets (`mainIcon`, main-icon/index.js).
+ * model (`taskModel`, or that default while it is unset) likewise to every open task Session; each change of main's
+ * self-drawn icon the board sets (`mainIcon`, main-icon/index.js) is offered to every target, the parent included
+ * (targets/offer.js).
  */
 import path from 'node:path'
 import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
@@ -109,6 +109,7 @@ import { createPageStream } from '../page/stream.js'
 import { createMainIcon, MAIN_ICON } from '../main-icon/index.js'
 import { STATUS_MODEL, createStatus } from '../status/index.js'
 import { TARGET_SESSIONS, OFFER, TARGET_LOG } from '../targets/constants.js'
+import { createHostTools } from '../targets/host-tools.js'
 import { createTargets, instanceOf } from '../targets/index.js'
 import { registerTargetRoutes } from '../targets/routes.js'
 import { registerWorkSessions } from '../work-session/index.js'
@@ -1139,8 +1140,8 @@ export async function apply(ctx, config) {
     isHosted: () => instanceOf(ctx).hosted, home: () => ctx.get(QUESTION_IMAGE.profileService).home, logger: ctx.logger(ENGINE_LOG),
   })
   targets = createTargets(ctx, {
-    tables: targetTables, identityRecords: records, events, recovered: recovery.promise, bridgeOptions, watch: page, mainIcon, local: engines,
-    settings: { clientId, clientMetadataUrl: () => setting('metadataUrl'), name: () => setting('name'), quickAccessUrl: () => setting('quickAccessUrl'), look: savedLook },
+    tables: targetTables, identityRecords: records, events, recovered: recovery.promise, bridgeOptions, watch: page, mainIcon, hostTools: createHostTools(ctx), local: engines,
+    settings: { clientId, clientMetadataUrl: () => setting('metadataUrl'), name: () => setting('name'), look: savedLook },
     logger: ctx.logger(TARGET_LOG.name),
   })
   ctx.effect(() => mainIcon.onChange(() => targets.offerChanged(OFFER.kind.mainIcon)))
@@ -1688,7 +1689,6 @@ function followSettings(ctx, { targets, session, taskModel, taskModels, projectM
   const snapshot = () => JSON.stringify([setting('metadataUrl'), clientId()])
   let linkKey = snapshot()
   let nameKey = JSON.stringify(setting('name'))
-  const quickAccessChanged = changeOf(() => setting('quickAccessUrl'))
   const lookChanged = changeOf(() => JSON.stringify(savedLook()))
   const changed = () => {
     const nextLink = snapshot()
@@ -1698,7 +1698,7 @@ function followSettings(ctx, { targets, session, taskModel, taskModels, projectM
     linkKey = nextLink
     nameKey = nextName
     // The instance's target (the parent's URL) and its presence are read by the collection itself.
-    targets.settingsChanged({ link, name, quickAccess: quickAccessChanged(), look: lookChanged() })
+    targets.settingsChanged({ link, name, look: lookChanged() })
   }
   ctx.on(MAIN.event.volatileUpdate, changed)
   ctx.on(MAIN.event.settingsUpdated, changed)

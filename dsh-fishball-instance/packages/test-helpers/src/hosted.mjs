@@ -1,18 +1,16 @@
 /**
  * The standard hosted setup an integration test boots: a host DSH (host-dsh.mjs) whose profile links
- * this checkout's dsh-instance and the sibling dsh-connector checkout's connector and its library,
- * with the instance linking fishball-core from the sibling dsh-fishball checkout (FISHBALL_REPO).
- * The siblings are only read.
+ * this checkout's dsh-instance and the installed connector, with the instance linking fishball-core from this
+ * checkout (siblings.mjs). They are only read.
  */
 import path from 'node:path'
 import { REPO } from './constants.mjs'
 import { bootHost, newHome, removeHome, untilValue } from './host-dsh.mjs'
-import { fishballSourceEnv, siblingPackage } from './siblings.mjs'
+import { fishballSourceEnv, siblingRepo } from './siblings.mjs'
 
 export const HOSTED = Object.freeze({
   instance: Object.freeze({ name: 'dsh-instance', dir: path.join(REPO, 'packages', 'dsh-instance') }),
-  connector: Object.freeze({ name: 'dsh-agent-connector', folder: 'dsh-connector' }),
-  connectorShared: Object.freeze({ name: 'dsh-connector-shared', folder: 'dsh-connector-shared' }),
+  connector: Object.freeze({ name: 'dsh-agent-connector' }),
   status: '/api/dsh-instance/status',
   /** The child states a start settles in (README "Ready"). */
   settled: Object.freeze(['ready', 'failed', 'disabled', 'stopped']),
@@ -24,12 +22,7 @@ export const HOSTED = Object.freeze({
 /** The profile links of the standard setup; `connector: false` leaves the connector out. */
 export function hostedLinks({ connector = true } = {}) {
   const links = [{ name: HOSTED.instance.name, dir: HOSTED.instance.dir }]
-  if (connector) {
-    links.unshift(
-      { name: HOSTED.connector.name, dir: siblingPackage('connector', HOSTED.connector.folder) },
-      { name: HOSTED.connectorShared.name, dir: siblingPackage('connector', HOSTED.connectorShared.folder), bundle: false },
-    )
-  }
+  if (connector) links.unshift({ name: HOSTED.connector.name, dir: siblingRepo('connector') })
   return links
 }
 

@@ -1,0 +1,7 @@
+- insert:
+    - id: fbtest-look-instance
+      name: fbtest-look-instance
+      config: {}
+    - id: dsh-instance-ui
+      name: dsh-instance-ui
+      config: {}

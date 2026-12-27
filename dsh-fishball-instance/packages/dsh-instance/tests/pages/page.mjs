@@ -14,7 +14,7 @@
  * `slots`, `locale` (helpers pageServices), `configForms` (one ConfigForm and DSH's `whileServed`,
  * dsh-client-ui-settings README "Following served namespaces"), `remote` (`$on`) and, when
  * supplied, the separate Cordis service `remote.pluginManager` (`listBundles`) and the connector
- * UI's `dshConnectorUiPortal`.
+ * UI's `dshInstanceUiPortal`.
  */
 import fs from 'node:fs'
 import path from 'node:path'

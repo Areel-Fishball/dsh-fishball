@@ -19,10 +19,15 @@ documents at e5a8450c. Kept from it: Fishball's role and the bold-punctuation ru
 persona), the private Skills rule, and the Recommended tab (§10f), which code still cites.
 
 **Sections about the DSH side.** dsh-connector, dsh-connector-ui, dsh-connector-adapter and dsh-instance
-split out on 2026-11-20 (6b7c53bf) and are now in the [connector](../dsh-connector/README.md) and
-[instance](../dsh-fishball-instance/README.md) components of the same monorepo. §17, §18, §19, §21
+split out on 2026-11-20 (6b7c53bf) and are now in the [connector](https://github.com/Arrosam/dsh-agent-connector) repository (see the amendment below) and the
+[instance](../dsh-fishball-instance/README.md) component of this monorepo. §17, §18, §19, §21
 and §27 record decisions Fishball relies on. Keep the components independently packaged and the
 Fishball-to-connector boundary on public MCP.
+
+**Amendment (2026-12-26): the connector is its own repository.** `dsh-agent-connector` left this monorepo with version
+1.5.0; it only exposes a DSH's sessions over MCP. `dsh-connector-adapter` (§18) and the interface through which plugins
+added tools to the connector are withdrawn. dsh-instance draws Fishball's sidebar entry and window. Sections below that
+say otherwise are history.
 
 **Current release.** 1.4.0. fishball-heartbeat and fishball-taskboard (§33) ship
 inside fishball-core, which depends on and bundles them (§36); core's code and fishball-ui name none of them, and the
@@ -777,7 +782,7 @@ The staging implementation superseded §31's manager-only board and the 2026-11-
 
 ## Watchdog: removed (2026-12-22)
 
-**Why.** The owner decided (2026-12-21/22, approved PS1-ADVISOR report, §7) that the session hierarchy (§42.11) replaces the separate Watchdog. Supervision is done by that hierarchy: a task's own session supervises its workers (it starts and directs them and answers their requests), and the Project session supervises its Project's tasks through their reports, status, requests and run events, never by reading transcripts. The former design is [watchdog-project-notes.md](<../dsh-connector/docs/watchdog-project-notes.md>) (history) and git history before this change.
+**Why.** The owner decided (2026-12-21/22, approved PS1-ADVISOR report, §7) that the session hierarchy (§42.11) replaces the separate Watchdog. Supervision is done by that hierarchy: a task's own session supervises its workers (it starts and directs them and answers their requests), and the Project session supervises its Project's tasks through their reports, status, requests and run events, never by reading transcripts. The former design is `watchdog-project-notes.md` and git history before this change.
 
 | Point | Decision |
 |---|---|

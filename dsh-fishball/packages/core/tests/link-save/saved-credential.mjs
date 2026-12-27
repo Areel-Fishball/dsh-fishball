@@ -66,6 +66,21 @@ export function registerSavedCredentialCases() {
     assertNoLeak(w)
   })
 
+  for (const [title, agentId] of [['the agent id it names (a reinstalled Fishball keeps its agent)', FIXTURE.boundId], ['identity.id when it names none', undefined]]) {
+    caseTest('HOSTED-BIND-DT-01', agentId === undefined ? 'no agent id' : 'agent id', 'the instance\'s binding record is presented under ' + title, async (t) => {
+      const w = await linkSaveWorld(t, { start: false })
+      const entry = w.f.addEntry()
+      await w.ctx.credentials.modifyRecord(HOSTED_IMPORT.bindingRecord, async () => ({
+        kind: HOSTED_IMPORT.savedRecord.kind,
+        payload: { url: w.settings.get('target'), entryKey: FIXTURE.boundEntry, value: entry.secret, ...(agentId === undefined ? {} : { agentId }) },
+      }))
+      await w.start()
+      await w.untilStatus(S.connected)
+      assert.deepEqual([...new Set(w.f.presented().map((p) => p.clientId))], [agentId ?? FIXTURE.coreId])
+      assertNoLeak(w)
+    })
+  }
+
   caseTest('REM-UC-04', 'A2 (Q-LS1 accepted)', 'a saved credential works and a different token arrives in the reference: core tries the new one first; accepted, it replaces the saved copy once and the reference is cleared', async (t) => {
     const { w, a } = await hostedSaved(t)
     const b = w.f.addEntry()

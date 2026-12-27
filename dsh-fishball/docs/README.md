@@ -38,4 +38,4 @@ This is the Fishball component’s documentation index. See the [monorepo README
 
 ## History
 
-[history/](<history/README.md>): the V1/V2 design documents and evidence from before the connector and instance were split out and brought back into one repository.
+[history/](<history/README.md>): the V1/V2 design documents and evidence from before the connector and instance were split out.

@@ -18,13 +18,13 @@ import { cleanups, tempRoot } from '@dsh-instance/test-helpers/scratch'
 import { credentialLink } from '../support/credential-link.mjs'
 import { fakeChildCredentials, fakeLifecycle, fakeTokens } from '../support/fakes.mjs'
 import { importInstance } from '../support/instance.mjs'
-import { FIXTURE, HOSTNAME, K3, MODULE, RECORD, TICKET } from './constants.mjs'
+import { CONNECTOR_MCP, FIXTURE, HOSTNAME, K3, MODULE, RECORD, TICKET } from './constants.mjs'
 import { memoryRecord } from './fakes.mjs'
 
 /** The origin the settings page sends its requests from. */
 export const ROUTE_ORIGIN = `http://${HOSTNAME.ipv4}:${FIXTURE.port}`
-/** The area's connector: no onChange member (its cases drive the record, not pair changes). */
-const connector = (apiVersion = K3.tokensApiVersion) => fakeTokens({ fixture: FIXTURE, apiVersion, onChange: false })
+/** The parent's URL as the host hands it to the child. */
+export const PARENT_URL = FIXTURE.hostOrigin + CONNECTOR_MCP
 
 /** One package module bound to `sdk`. */
 export const load = (sdk, key) => importInstance(sdk, MODULE[key])
@@ -60,7 +60,7 @@ export function recordFile(mainHome) {
 
 /** The real credential client and receiver on one in-memory wire; `receiver: false` never answers. */
 export async function credentialPair(t, sdk, { credentials = fakeChildCredentials(), receiver = true, timeoutMs = FIXTURE.timeoutMs } = {}) {
-  const link = await credentialLink(sdk, credentials, { receiver, timeoutMs })
+  const link = await credentialLink(sdk, credentials, { receiver, timeoutMs, targetUrl: () => PARENT_URL })
   const wire = link.connect()
   scopeOf(t).defer(link.close)
   return { client: link.client, wire, credentials, receiver: link.receiver }
@@ -68,21 +68,23 @@ export async function credentialPair(t, sdk, { credentials = fakeChildCredential
 
 /**
  * One hosted world on `sdk`. Options: `tokens` (false = no connector; a number = that apiVersion),
- * `remote` (an extra remoteTarget dependency, adversarial since MULTI-2), `credentials`
- * (fakeChildCredentials options), `record` ('file' = the real record under a scratch main home;
- * else an in-memory record seeded with these keys), `lifecycle` (initial status), `receiver`
+ * `online` (whether an enabled entry's agent is connected, default true), `remote` (an extra
+ * remoteTarget dependency, adversarial since MULTI-2), `credentials` (fakeChildCredentials options),
+ * `hostCredentials` (the main DSH's store), `record` ('file' = the real record under a scratch main
+ * home; else an in-memory record seeded with these keys), `lifecycle` (initial status), `receiver`
  * (false = a child that never answers), `ticket` (the locator's mint).
- * `order` records the order of the child's store write and the record's add.
+ * `order` records the order of the record's write and the child's store write; `warnings` every log line.
  */
 export async function hostedWorld(t, sdk, options = {}) {
   const { createHostedToken } = await load(sdk, 'hosted')
   const { createChildLocator } = await load(sdk, 'locator')
   const { admissionKey, mintTicket } = await load(sdk, 'ticket')
   const order = []
-  const tokens = options.tokens === false ? undefined : connector(typeof options.tokens === 'number' ? options.tokens : undefined)
+  const warnings = []
+  const tokens = options.tokens === false ? undefined : fakeTokens({ fixture: FIXTURE, apiVersion: options.tokens ?? K3.tokensApiVersion, online: options.online ?? true })
   const credentials = fakeChildCredentials(options.credentials)
-  const set = credentials.set.bind(credentials)
-  credentials.set = async (name, value) => { order.push('child-set'); return set(name, value) }
+  const modify = credentials.modifyRecord.bind(credentials)
+  credentials.modifyRecord = async (key, mutate) => { order.push('child-bind'); return modify(key, mutate) }
   let mainHome
   let record
   if (options.record === 'file') {
@@ -90,18 +92,11 @@ export async function hostedWorld(t, sdk, options = {}) {
     const { openHostedRecord } = await load(sdk, 'record')
     record = await openHostedRecord(recordFile(mainHome))
   } else record = memoryRecord(options.record ?? [])
-  const add = record.add.bind(record)
-  const recorded = {
-    add: async (key, opts) => { order.push('record-add'); return add(key, opts) },
-    entries: () => record.entries(),
-    runtime: () => record.runtime(),
-    pending: () => record.pending(),
-    settle: (old) => record.settle(old),
-  }
+  const recorded = { ...record, setEntry: async (key) => { order.push('record-set'); return record.setEntry(key) } }
   const lifecycle = fakeLifecycle({ initial: options.lifecycle, port: FIXTURE.port })
   // A new authenticated wire (a start, a restart or a reconnect of the link); the previous ends close.
-  const link = await credentialLink(sdk, credentials, { receiver: options.receiver !== false, timeoutMs: FIXTURE.timeoutMs })
-  const { wires, connect, imports } = link
+  const link = await credentialLink(sdk, credentials, { receiver: options.receiver !== false, timeoutMs: FIXTURE.timeoutMs, targetUrl: () => PARENT_URL })
+  const { wires, connect, bindings } = link
   scopeOf(t).defer(link.close)
   connect()
   let changes = 0
@@ -109,11 +104,12 @@ export async function hostedWorld(t, sdk, options = {}) {
     tokens: () => tokens,
     record: recorded,
     credentials: () => link.client,
-    instanceId: () => FIXTURE.instanceId,
+    targetUrl: () => PARENT_URL,
+    credentialStore: options.hostCredentials,
     // MULTI-2: no remote override exists; an extra dependency of that name must change nothing.
     remoteTarget: () => options.remote ?? FIXTURE.blank,
-    runtimeId: () => FIXTURE.runtimeId,
     changed: () => { changes += 1 },
+    warn: (...args) => { warnings.push(args) },
   })
   scopeOf(t).defer(() => hosted.close())
   const issued = []
@@ -121,20 +117,20 @@ export async function hostedWorld(t, sdk, options = {}) {
   const ticket = options.ticket ?? (async (claims) => { issued.push(claims); return mintTicket(key, { generation: FIXTURE.generation, ...claims }) })
   const locator = createChildLocator({ lifecycle, origin: lifecycle.origin, generation: lifecycle.generation, ticket, hosted })
   return {
-    tokens, credentials, record, lifecycle, hosted, locator, order, issued, mainHome, wires, connect, imports,
+    tokens, credentials, record, lifecycle, hosted, locator, order, issued, warnings, mainHome, wires, connect, bindings,
     get wire() { return wires.at(-1) },
     get changes() { return changes },
     /** Every frame on every wire so far, both directions. */
     frames: () => wires.flatMap((w) => [...w.frames.toChild.map((text) => ({ dir: 'toChild', text })), ...w.frames.toHost.map((text) => ({ dir: 'toHost', text }))]),
-    /** Seed an entry from an earlier pairing in the connector and the record, then set its state. */
-    async seedEntry(state) {
-      const entry = await tokens.createHosted(FIXTURE.instanceId)
-      tokens.calls.created.pop()
-      await record.add(entry.entryKey)
-      tokens.setState(entry.entryKey, state)
-      return entry.entryKey
+    /** Seed an entry of an earlier run in the connector and the record, its value in each of the child's `places`, then set its state. */
+    seedEntry(state, places = []) {
+      const entryKey = tokens.seed(record.instanceId)
+      record.seed(entryKey)
+      for (const place of places) credentials.hold(place, tokens.valueOf(entryKey))
+      tokens.setState(entryKey, state)
+      return entryKey
     },
-    /** A child restart: a new wire, then the host's first-start question again. */
+    /** A child restart: a new wire, then the host's start step again. */
     async restart() { connect(); await hosted.firstStart() },
     /** A reinstall: the child home (and its store) is gone, then a start. */
     async reinstall() { credentials.wipe(); connect(); await hosted.firstStart() },

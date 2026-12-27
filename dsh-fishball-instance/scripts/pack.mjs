@@ -6,7 +6,7 @@ import { CLI, CORE, DIST_TAG, FISHBALL_RELEASE_DIR, ISOLATION, LAYOUT, MANIFEST,
 import { isolate } from './release/tools.mjs'
 import { stagePackage } from './release/stage.mjs'
 import { writeDocuments } from './release/documents.mjs'
-import { packTools, readJson, readPackArgs, reportPack } from '../../dsh-connector/scripts/release/pack-tools.mjs'
+import { packTools, readJson, readPackArgs, reportPack } from '../../scripts/release/pack-tools.mjs'
 
 const { sha256, tar, tarballsIn, pack, replaceable, writeSums, missingArtifacts } = packTools({ LAYOUT, ISOLATION })
 

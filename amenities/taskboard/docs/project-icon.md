@@ -1,7 +1,7 @@
 # Project self-drawn icon and colour (task t_c2c8b057)
 
 Owner-approved design: branch `design/project-icon` @ 6c8460aef, `docs/design/project-icon/README.md`.
-This file is the implementation contract shared by the taskboard, core, fishball-ui/fishball-page and the connector.
+This file is the implementation contract shared by the taskboard, core, fishball-ui/fishball-page and dsh-instance's sidebar part (`dsh-instance-ui`; the connector before 1.5.0).
 
 ## Decisions (owner)
 - Monochrome outline + four-colour palette: `blue | amber | violet | mint`.
@@ -50,10 +50,10 @@ value characters (numbers / `-.,eE ` / path letters / the keyword sets) before c
 ### Transfer bounds
 The canonical form can be longer than the submitted text (`1e-6` is stored `0.000001`, implicit path commands are written out),
 so the 16384-byte bound on the submitted text does not bound what is stored and published. Each canonical attribute value is
-therefore held to 16384 characters as well (`PROJECT_DRAWN.maxValueChars`; over it: `too_large`), the same bound the connector's
+therefore held to 16384 characters as well (`PROJECT_DRAWN.maxValueChars`; over it: `too_large`), the same bound the sidebar's
 identity tool applies (`UI_ICON.maxValueChars`), with the same 64-shape and 512-segment/point caps and non-negative
-`r width height rx ry stroke-width`: every drawing the board stores is one the connector accepts. The root
-`tests/project-icon-contract.test.mjs` runs shared samples through both sides. A connector that still refuses core's offer is
+`r width height rx ry stroke-width`: every drawing the board stores is one the sidebar accepts. The taskboard's
+and dsh-instance's `project-icon-contract.test.mjs` run the same samples; the root test of that name checks that their copies are equal. A refused offer is
 logged by core (code only, never the icon).
 
 Board/page frame Project entries (`board.projects[]`, frame `projects`) carry `drawnIcon` (or null), `iconColor` (or null) and
@@ -88,7 +88,7 @@ has that Project's icon in the same seat (with a colour its tile, else bare).
 - The board then publishes main's clear with its revision: `mainIcon.set({drawnIcon: null, iconColor: null, iconRevision})`; core keeps
   and offers it as `identity.set({icon: {drawnIcon: null, iconColor: null, revision}})` and its strip `mainIcon` carries it (drawers
   read a null `drawnIcon` as no icon). `null` (unversioned) is sent only when main never had a drawing or the board detaches.
-- Connector states per principal: never set (any revision admitted); icon at r (below r stale, r no-op, above r replaces); cleared by a
+- Sidebar states per principal: never set (any revision admitted); icon at r (below r stale, r no-op, above r replaces); cleared by a
   versioned clear at c (only above c admitted, so a replay of the cleared icon is stale; a clear at or below the stored icon is stale);
   cleared by `null` (the removed icon's revision r stays admissible, below r stale), so a restart that republishes the same icon recovers.
 
@@ -98,15 +98,15 @@ the button's own background colour: `color-mix(in srgb, var(--fb-tb-theme, #EC0A
 radius and border, so the tint follows its exact shape). The Project page avatar's own background is its accent tint, or a coloured
 seat's surface (`--fb-tb-seat-surface`).
 
-## Main identity to core and the connector
+## Main identity to core and the sidebar
 - taskboard → core: `fishballInstance.mainIcon.set({drawnIcon, iconColor, iconRevision} | null)` whenever p_default's three fields change and on
   attach (the board persists them, so a restart republishes). Optional member: an older core without it is skipped.
 - core keeps the latest value in memory, adds it to the page stream `strip` frame as `mainIcon` (null when none; `mainIconBoard` says whether a board has `spoken`, is `awaited` or is `absent`, and only the first makes null "no drawing") and offers it to every
-  connected target through embed-UI's contributed tool `embed-ui.identity.set` (args `{icon: {drawnIcon, iconColor, revision} | null}`), sent on
-  connect, on each tools list and on change, like the `set_access_url` offer. The tool is withheld from the model. A connector whose
+  connected target that lists the tool `embed-ui.identity.set` (the main DSH through dsh-instance, or another DSH whose connector is older than 1.5.0; args `{icon: {drawnIcon, iconColor, revision} | null}`), sent on
+  connect, on each tools list and on change. The tool is withheld from the model. A target whose
   schema also takes `appearance` gets main's resolved look with it, and then the drawing only while it is the icon the owner chose, with
   `iconColor` null (fishball-core contracts/README.md "Main identity"); clears keep their revision.
-- connector (embed-UI tool, state): stored per calling principal key in memory; a call whose `revision` is lower than the stored one is refused
+- dsh-instance-ui (the tool, state): stored per calling principal key in memory; a call whose `revision` is lower than the stored one is refused
   `stale` and changes nothing; disconnect keeps it; clears per "Clearing" below. The UI snapshot carries `icons: {[principalKey]: {drawnIcon, iconColor, revision}}`
   and `appearances: {[principalKey]: {icon, color}}`. `FishballIcon` / `FrameChrome` draw the principal's look, else its icon
   (whitelisted SVG nodes), else the fish.

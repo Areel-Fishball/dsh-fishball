@@ -7,18 +7,21 @@
  * - EP MOVED: the modules I-HOST moved in are present, what left is gone, the moved exports hold;
  * - EP BOUNDARY R-ARCH-10: the only Fishball-side import is placement.js's fishball-core/host/profile, the
  *   only such dependency fishball-core, bundled; no connector package; the pack holds the page and child row;
+ * - EP R-EMBED: ui/ is a component of its own, packed whole and never copied into the child;
  * - EP MANIFEST: every export and every files entry names a real file.
  * What of fishball-core the packed instance holds is the release integration's.
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
+import { cleanups, tempRoot } from '@dsh-instance/test-helpers/scratch'
 import { importInstance, PACKAGE_DIR, packageFile } from '../support/instance.mjs'
 import {
   ABSENT, CARRIED, CHILD_ROW, CONNECTOR_SIDE, DEPENDENCY_FIELDS, FISHBALL_SIDE, GONE, INSTANCE, MANIFEST, NPM_PACK, PAGE, PRESENT, SCAN,
-  PACKAGE_NAME, SESSION_ROUTE, SPECIFIERS, SYNC_TARGET,
+  PACKAGE_NAME, SESSION_ROUTE, SPECIFIERS, SYNC_TARGET, UI,
 } from './constants.mjs'
 
 const manifest = () => JSON.parse(fs.readFileSync(packageFile(MANIFEST), 'utf8'))
@@ -100,7 +103,31 @@ eachSdk((sdk) => {
   caseTest(sdk, 'BOUNDARY', 'packed', 'the packed instance ships child-row.js and the settings page with its chunks, and no tests', () => {
     const files = packedFiles()
     for (const file of [CHILD_ROW.file, PAGE.entry, ...PAGE.chunks]) assert.ok(files.includes(file), 'not packed: ' + file)
-    assert.deepEqual(files.filter((file) => file.startsWith('tests/')), [], 'the package tests are packed')
+    assert.deepEqual(files.filter((file) => file.split('/').includes('tests')), [], 'the package tests are packed')
+  })
+
+  caseTest(sdk, 'R-EMBED', '(1)', 'ui/ is a component of its own inside the package: its name is its row, it is private, at this package\'s version and engines, with a web client DSH serves', () => {
+    const [m, ui] = [manifest(), JSON.parse(fs.readFileSync(packageFile(UI.manifest), 'utf8'))]
+    assert.deepEqual([ui.name, ui.private, ui.version, ui.engines], [UI.name, true, m.version, m.engines])
+    assert.equal(ui.dsh?.client?.platform, 'web')
+    assert.deepEqual([ui.dsh.client.external, declaredPackages(ui)], [undefined, []], 'it needs a package beside DSH\'s own')
+    for (const target of [ui.exports['.'], ui.exports['./client']]) assert.ok(fs.existsSync(packageFile(path.join(UI.dir, target))), target)
+  })
+  caseTest(sdk, 'R-EMBED', '(2)', 'the packed instance ships the component whole: its entry, manifest, host half, flat client chunks, locales, icon and notices, and not its tests', () => {
+    const files = packedFiles().filter((file) => file.startsWith(UI.dir + '/'))
+    const wanted = fs.readdirSync(packageFile(UI.dir), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+      .map((entry) => posix(path.relative(PACKAGE_DIR, path.join(entry.parentPath, entry.name)))).filter((file) => !file.startsWith(UI.dir + '/tests/'))
+    assert.deepEqual([...files].sort(), wanted.sort())
+  })
+  caseTest(sdk, 'R-EMBED', '(4)', 'the code a launch copies into the child holds nothing of ui/', async (t) => {
+    const scope = cleanups(t)
+    const profile = path.join(tempRoot(scope), 'profile')
+    fs.mkdirSync(profile, { mode: 0o700 })
+    const { copyChildCode } = await importInstance(sdk, path.join('src', 'native-runtime', 'installation.js'))
+    const entry = await copyChildCode({ profile }, { instanceId: randomUUID(), hostId: 'fbtest-manifest-host' })
+    const copied = fs.readdirSync(path.dirname(entry), { recursive: true }).map(posix)
+    assert.ok(copied.length > 0, 'precondition: a copy')
+    assert.deepEqual(copied.filter((file) => file.split('/').includes(UI.dir) || path.posix.basename(file).startsWith('client.')), [])
   })
 
   // ============================================================== MANIFEST
@@ -113,14 +140,14 @@ eachSdk((sdk) => {
     for (const lang of INSTANCE.locales) assert.ok(files.includes(`locale/${lang}.json`), lang + ' locale not shipped')
   })
   caseTest(sdk, 'MANIFEST', 'files', 'every files entry names a path the checkout holds', () => {
-    assert.deepEqual((manifest().files ?? []).filter((entry) => !entry.includes('*') && !fs.existsSync(packageFile(entry))), [])
+    assert.deepEqual((manifest().files ?? []).filter((entry) => !entry.includes('*') && !entry.startsWith('!') && !fs.existsSync(packageFile(entry))), [])
   })
-  caseTest(sdk, 'MANIFEST', 'bundle', 'the instance is a DSH bundle whose patch inserts only its own row dsh-instance, with engines.dsh at the supported floor', () => {
+  caseTest(sdk, 'MANIFEST', 'bundle', 'the instance is a DSH bundle whose patch inserts only its own two rows (dsh-instance, dsh-instance-ui), with engines.dsh at the supported floor', () => {
     const m = manifest()
     assert.equal(m.name, INSTANCE.name)
     assert.equal(m.engines?.dsh, INSTANCE.engine)
     assert.equal(m.dsh?.bundle?.patch, './' + INSTANCE.patch)
     const ids = [...fs.readFileSync(packageFile(INSTANCE.patch), 'utf8').matchAll(/^\s*-?\s*id:\s*([\w-]+)/gm)].map((match) => match[1])
-    assert.deepEqual(ids, [INSTANCE.name])
+    assert.deepEqual(ids, [INSTANCE.name, UI.name])
   })
 })

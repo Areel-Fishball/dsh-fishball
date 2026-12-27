@@ -31,8 +31,8 @@ const read = {
   recommend: () => sourceOf(PKG + 'core/ui/fishball-recommend-plugins/index.js'),
   recommended: () => sourceOf(PKG + 'shared/recommended.js'),
   wakeSource: () => sourceOf(PKG + 'shared/wake-source.js'),
-  shell: () => sourceOf('dsh-connector/packages/dsh-connector/ui/src/client/client.shell.js'),
-  connectorUi: () => sourceOf('dsh-connector/packages/dsh-connector/src/ui/constants.js'),
+  shell: () => sourceOf('dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js'),
+  instanceUi: () => sourceOf('dsh-fishball-instance/packages/dsh-instance/ui/src/host/constants.js'),
 }
 /** One literal `Object.freeze([...])` / `Object.freeze({...})` member of MAIN_APPEARANCE, which as a whole names the module's functions. */
 function appearanceMember(name) {
@@ -133,12 +133,12 @@ test('HOST-PARITY-06 HIDDEN_INPUT sources equal their owners', () => {
     [{ label: 'source count', got: sources.length, expected: expected.length }]))
 })
 
-test('HOST-PARITY-07 FRAME_READY equals the connector shell\'s copy of the contract', () => {
+test('HOST-PARITY-07 FRAME_READY equals the instance shell\'s copy of the contract', () => {
   assertRows([{ label: 'FRAME_READY', got: constantOf(read.page(), 'FRAME_READY'), expected: constantOf(read.shell(), 'FRAME_READY') }])
 })
 
-test('HOST-PARITY-08 the connector\'s UI_APPEARANCE takes exactly the main-session look\'s names: MAIN_APPEARANCE.icons, drawing and the keys of colors', () => {
-  const accepted = constantOf(read.connectorUi(), 'UI_APPEARANCE')
+test('HOST-PARITY-08 the instance\'s UI_APPEARANCE takes exactly the main-session look\'s names: MAIN_APPEARANCE.icons, drawing and the keys of colors', () => {
+  const accepted = constantOf(read.instanceUi(), 'UI_APPEARANCE')
   assertRows([
     { label: 'icons', got: accepted.icons, expected: appearanceMember('icons') },
     { label: 'drawing', got: accepted.drawing, expected: stringKeyOf(read.appearance(), 'MAIN_APPEARANCE', 'drawing') },

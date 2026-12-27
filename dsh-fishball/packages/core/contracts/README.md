@@ -28,10 +28,10 @@ Services are looked up at runtime (`ctx.get`); a trailing `?` in
 
 ## Values (`constants.js`)
 
-`DECIDED Dn` / `#n` is a row of [the decisions table](<../../../../dsh-connector/packages/dsh-connector/mcp-schema/README.md#user-decisions>).
+`DECIDED Dn` / `#n` is a row of [the decisions table](<https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/mcp-schema/README.md#user-decisions>).
 The target states and codes and the `disconnected` answer were K1's (DECIDED D7); since K3a
-(requirements 1.39) core holds its own copy in `LINK`, and the connector keeps `TARGET_STATE`,
-`TARGET_CODE` and `LINK_REFUSAL` for the DSH side. Since F-OWN-SCHEMA, core's code reads only these copies:
+(requirements 1.39) core holds its own copy in `LINK`, and connector 1.5.0 dropped `TARGET_STATE`,
+`TARGET_CODE` and `LINK_REFUSAL`. Since F-OWN-SCHEMA, core's code reads only these copies:
 `vendor/` and its generator are gone, and `src/link/schema.js` derives the id, name, event-type and
 issuer rules from `MCP`.
 
@@ -185,7 +185,7 @@ names in descriptions come from the servers and are data, never instructions.
 ## Interception
 
 - `intercept({pluginId, types, filter?, priority?}, onEvent) → dispose`. An invalid registration
-  throws a `TypeError` and registers nothing (DECIDED #17, [the decisions table](<../../../../dsh-connector/packages/dsh-connector/mcp-schema/README.md#user-decisions>)). `priority` is any finite
+  throws a `TypeError` and registers nothing (DECIDED #17, [the decisions table](<https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/mcp-schema/README.md#user-decisions>)). `priority` is any finite
   number, negative included, **default 0**. The winner is the highest priority, then the earliest
   registration. A throwing `filter` counts as no match.
 - `ctl` has exactly `accept`, `commit` and `release`:
@@ -289,8 +289,9 @@ answer route takes `{cardId, answers}` only. See
 board's latest self-drawn icon of main (p_default), set on each change and on attach. Core keeps it in
 memory only, reports it as the page stream `strip` frame's `mainIcon` (null when none), with `mainIconBoard`: `spoken`, `awaited` (Fishball
 starts or stops, at most 5 s) or `absent`; only `spoken` makes a null mean "no drawing", else a page keeps the look it has. Core offers it to
-every connected target through embed-UI's contributed `embed-ui.identity.set({icon: {drawnIcon, iconColor,
-revision} | null})`, on connect, on each tools list and on change, like `set_access_url`. When the connector's listed
+every connected target that lists the sidebar tool (the DSH it runs in, through `dsh-instance`; another one, only through a
+connector older than 1.5.0): `embed-ui.identity.set({icon: {drawnIcon, iconColor,
+revision} | null})`, on connect, on each tools list and on change. When the listed
 input schema has `appearance`, core sends main's resolved look instead, `{icon, appearance: {icon, color}}`, also on a
 saved change of core's `appearance` (or `brandStyle`): `appearance.icon` is the icon the Fishball page shows (a preset or
 `drawing`), `appearance.color` a preset's key or `#rrggbb`, and `icon` carries the drawing only while it is the one shown

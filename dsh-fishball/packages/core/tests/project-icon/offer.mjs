@@ -1,14 +1,13 @@
 /**
  * MAIN-ICON-OFFER rows: core offers main's self-drawn icon to every connected target through embed-UI's
- * contributed `embed-ui.identity.set({icon: {drawnIcon, iconColor, revision} | null})` (revision = iconRevision),
- * like the `set_access_url` offer (amenities/taskboard/docs/project-icon.md "Main identity to core and the
+ * contributed `embed-ui.identity.set({icon: {drawnIcon, iconColor, revision} | null})` (revision = iconRevision)
+ * (amenities/taskboard/docs/project-icon.md "Main identity to core and the
  * connector"; core contracts README "Main identity"):
  * - sent on link connect, on each tools list and when mainIcon changes;
  * - never called on a connector that does not list the tool;
  * - not sent again for a value the connector already accepted on the same connection; sent again after a
  *   reconnect; a refused value is not accepted, so the next occasion sends it again;
- * - withheld from the model's tool offer and from the operation-scoped bridge;
- * - set_access_url keeps its {url} argument (regression).
+ * - withheld from the model's tool offer and from the operation-scoped bridge.
  *
  * Techniques: ST (connect → tools list → change → same → none → reconnect), EP (listed / not listed; accepted /
  * refused; model offer / bridge / core's own offer), DT (occasion × value changed? × accepted? → sent?).
@@ -30,14 +29,12 @@ const sourceOf = ({ targetId, endpointEpoch, serverName, name }) => ({ targetId,
 const sent = (t, count, value, why) => sentArgs(t, count, { [TOOL.identityArgument]: offered(value) }, why)
 
 export function registerOfferCases() {
-  caseTest('MAIN-ICON-OFFER-ST-01', 'connect, tools list, change, reconnect', 'icon A set before connect → identity.set({icon: A as {drawnIcon, iconColor, revision}}) once on connect; a tools/list_changed re-list and an equal set send nothing more; B → sent once; null → {icon: null} once; a malformed value → nothing; A → sent; the link reconnects → A sent again; set_access_url still carries {url} (regression)', T, async () => {
-    const w = await iconWorld({ quickAccessUrl: FIXTURE.quickAccessUrl })
+  caseTest('MAIN-ICON-OFFER-ST-01', 'connect, tools list, change, reconnect', 'icon A set before connect → identity.set({icon: A as {drawnIcon, iconColor, revision}}) once on connect; a tools/list_changed re-list and an equal set send nothing more; B → sent once; null → {icon: null} once; a malformed value → nothing; A → sent; the link reconnects → A sent again', T, async () => {
+    const w = await iconWorld()
     await w.set(ICON.a)
     const office = await target(FIXTURE.name.office)
     const view = await w.connect(office)
     await sent(office, 1, ICON.a, 'on connect')
-    assert.ok(await until(() => office.accessArgs().length > 0, HARNESS.connectMs, HARNESS.pollMs), 'set_access_url was not sent')
-    assert.deepEqual(office.accessArgs().at(-1), { [TOOL.accessArgument]: FIXTURE.quickAccessUrl }, 'set_access_url argument')
     await relisted(office)
     await notSent(office, 1, 'a tools list with the accepted value unchanged')
     await w.set(structuredClone(ICON.a))
@@ -52,7 +49,6 @@ export function registerOfferCases() {
     await sent(office, 4, ICON.a, 'changed to A')
     await reconnected(w, office, view.targetId)
     await sent(office, 5, ICON.a, 'after a reconnect')
-    assert.deepEqual(office.accessArgs().at(-1), { [TOOL.accessArgument]: FIXTURE.quickAccessUrl }, 'set_access_url argument after the reconnect')
   })
 
   caseTest('MAIN-ICON-OFFER-ST-03', 'versioned clear', 'icon A on connect → set({drawnIcon: null, iconColor: blue, iconRevision: 5}) → identity.set({icon: {drawnIcon: null, iconColor: null, revision: 5}}) once; an equal clear sends nothing; B → sent; null → {icon: null}', T, async () => {

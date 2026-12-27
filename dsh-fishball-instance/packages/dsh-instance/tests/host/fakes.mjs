@@ -5,29 +5,29 @@
  * the implementation, and records what it was asked.
  */
 import { fetchRegistry } from '@dsh-instance/test-helpers/routes'
-import { K3 } from './constants.mjs'
+import { CHANNEL_UNAVAILABLE, FIXTURE, K3 } from './constants.mjs'
 
 /**
- * The hosted record in memory, as openHostedRecord's contract says: entries newest last,
- * `runtime` of the newest entry, a pending succession and `settle`. `added` lists every add.
+ * The hosted record in memory, as openHostedRecord's contract says: the instance's id, the entry's
+ * key (the newest of `entries`) and `earlier()`, the list the file held when it was opened.
+ * `written` lists every key written; while `failing` is true a write rejects and changes nothing;
+ * `seed(key)` adds an entry of an earlier run.
  */
 export function memoryRecord(entries = []) {
-  const list = [...entries]
-  const added = []
-  let pending
-  let runtime
+  const earlier = [...entries]
+  const written = []
+  let current = earlier.at(-1)
   return {
-    entries: () => [...list],
-    runtime: () => runtime,
-    async add(key, options) {
-      added.push(key)
-      if (options?.succession === true && pending === undefined) pending = list.at(-1)
-      if (options?.runtime !== undefined) runtime = options.runtime
-      list.push(key)
+    instanceId: FIXTURE.instanceId,
+    written, failing: false,
+    entryKey: () => current,
+    earlier: () => earlier,
+    async setEntry(key) {
+      if (this.failing) throw Object.assign(new Error(FIXTURE.writeFailure), { code: FIXTURE.writeFailure })
+      written.push(key)
+      current = key
     },
-    pending: () => pending,
-    async settle(old) { if (old === pending) pending = undefined },
-    added,
+    seed(key) { earlier.push(key); current = key },
   }
 }
 
@@ -45,25 +45,34 @@ export function routeContext() {
 }
 
 /**
- * A scripted credential client (credential.js client contract: `probe() → boolean`,
- * `importToken(value) → {ok:true} | {ok:false, code}`, rejecting CREDENTIAL_CHANNEL_UNAVAILABLE
- * when no answer comes). `answers` are the import answers in order (`'unanswered'` = no answer).
+ * A scripted credential client (credential.js client contract: `recoverHosted() → {values}`,
+ * `bindHosted(binding) → {ok:true} | {ok:false, code}`, each rejecting
+ * CREDENTIAL_CHANNEL_UNAVAILABLE when no answer comes). `answers` are the binding's answers in order
+ * (ANSWER.none = no answer), then ok; `values` is what the child holds, and a binding it accepts
+ * becomes that value; `recovers: false` never answers the recovery.
  */
 export const ANSWER = Object.freeze({
   none: 'unanswered',
   ok: Object.freeze({ ok: true }),
   refused: Object.freeze({ ok: false, code: K3.refusal.unwritable }),
 })
-export function scriptedClient(answers = [], { present = false } = {}) {
+export function scriptedClient(answers = [], { values = [], recovers = true } = {}) {
   const queue = [...answers]
-  const calls = { probe: 0, imports: [] }
+  const calls = { recovers: 0, bindings: [] }
+  let held = [...values]
+  const unavailable = () => Object.assign(new Error(CHANNEL_UNAVAILABLE), { code: CHANNEL_UNAVAILABLE })
   return {
     calls,
-    async probe() { calls.probe += 1; return present },
-    async importToken(value) {
-      calls.imports.push(value)
+    async recoverHosted() {
+      calls.recovers += 1
+      if (!recovers) throw unavailable()
+      return { values: [...held] }
+    },
+    async bindHosted(binding) {
+      calls.bindings.push(binding)
       const answer = queue.length > 0 ? queue.shift() : ANSWER.ok
-      if (answer === ANSWER.none) throw Object.assign(new Error('CREDENTIAL_CHANNEL_UNAVAILABLE'), { code: 'CREDENTIAL_CHANNEL_UNAVAILABLE' })
+      if (answer === ANSWER.none) throw unavailable()
+      if (answer.ok) held = [binding.value]
       return { ...answer }
     },
     close() {},

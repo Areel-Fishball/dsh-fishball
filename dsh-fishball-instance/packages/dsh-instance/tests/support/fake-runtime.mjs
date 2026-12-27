@@ -77,7 +77,8 @@ class FakeRuntime extends RuntimeSurface {
     ctl.calls.start += 1
     // The launch is prepared at once (the overlay's child-side setting, and the exposure kept by
     // then, which a real launch reads), even while queued.
-    ctl.launches.push({ child: this.options.child?.(), exposure: ctl.saved?.at(-1), withoutPlugins })
+    const child = this.options.child?.()
+    ctl.launches.push({ child, exposure: ctl.saved?.at(-1), withoutPlugins })
     const generation = `${ctl.generation}-${ctl.launches.length}`
     let aborted
     const abort = new Promise((resolve) => { aborted = resolve })
@@ -92,12 +93,12 @@ class FakeRuntime extends RuntimeSurface {
         const outcome = await Promise.race([ctl.startGate.promise.then(() => 'go'), abort.then(() => 'abort')])
         if (outcome === 'abort') { await ctl.cleanupGate.promise; throw interrupted() }
       }
-      this.#publish(generation)
+      this.#publish(generation, child)
       this.#ready = true
       return { state: ROW.state.ready, hostId: this.hostId, warnings: [] }
     })
   }
-  #publish(generation) {
+  #publish(generation, child) {
     this.#drop()
     const ctl = this.#ctl
     // Attached before the channels come up, as the real runtime is.
@@ -110,7 +111,7 @@ class FakeRuntime extends RuntimeSurface {
     for (const listener of [...this.#exposureListeners]) listener(exposure.host, { instanceId: generation })
     if (ctl.credentials === undefined) return
     const wire = memoryWire()
-    this.#receiver = ctl.createCredentialReceiver({ credentials: ctl.credentials })
+    this.#receiver = ctl.createCredentialReceiver({ credentials: ctl.credentials, targetUrl: () => child?.[ROW.targetField] })
     this.#receiver.attach(wire.child)
     this.#wire = wire
     ctl.wires.push(wire)

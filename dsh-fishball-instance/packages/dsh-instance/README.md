@@ -4,7 +4,7 @@ The hosted child, on the DSH side. It runs Fishball in its own private DSH profi
 DSH it is installed in: started after that DSH is ready, stopped with it. It carries Fishball (`fishball-core`, a bundled dependency) and links it into the
 child, gives the child a token from this DSH's connector once, copies your models there at the first
 start, and has one settings card. The one Fishball module it imports is the link rule,
-`fishball-core/host/profile`. It has no `dsh-connector` peer: it looks the connector's services up at
+`fishball-core/host/profile`. It has no connector peer: it looks the connector's services up at
 runtime (`dshConnectorTokens`).
 
 Version `1.4.0`. Uninstall instructions and the instance index are in the
@@ -14,11 +14,11 @@ Version `1.4.0`. Uninstall instructions and the instance index are in the
 
 Use [`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main) for an all-in-one
 install; do not install it alongside `dsh-instance`. To install the components manually, quit DSH,
-then install the published `dsh-agent-connector@1.4.0` and `dsh-instance@1.4.0` in
+then install the published `dsh-agent-connector@1.5.0` and `dsh-instance@1.4.0` in
 the same profile through the Plugins page, or run (replace `web` with your profile name):
 
 ```bash
-dsh plugin --profile web add dsh-agent-connector@1.4.0 dsh-instance@1.4.0
+dsh plugin --profile web add dsh-agent-connector@1.5.0 dsh-instance@1.4.0
 ```
 
 The published `dsh-instance` contains the Fishball of the same version, including the Fishball-only
@@ -26,7 +26,7 @@ task board. Nothing else is downloaded at the first start.
 
 Missing peer warnings about DSH's own `@deepseek-ai/*` packages are expected; the host provides
 these at runtime. For a source or offline install, pack Fishball (`npm run pack:v3` at the monorepo root) and the connector
-(`npm run pack` from `dsh-connector/`) first. Then run `npm run pack` from `dsh-fishball-instance/`
+(`npm run pack` in [its own repository](https://github.com/Arrosam/dsh-agent-connector)) first. Then run `npm run pack` from `dsh-fishball-instance/`
 and follow the generated release’s `INSTALL.md`.
 
 The compatibility test SDK is **0.4.0-rc.1** (Web or DSH-X); older DSH is no longer supported. Use Node **22.14+**
@@ -99,28 +99,24 @@ The actual parent DSH is the hosted child's reserved first target (`id: parent`,
 Its URL comes only from `dsh-instance-child.targetUrl`; Fishball keeps it read-only and non-removable.
 The instance has no remote-target override. Add other targets inside Fishball instead.
 
-The instance keeps the hosted entry key in `<DSH_HOME>/fishball/hosted.json` and the secret in
-DSH’s credential store, not in the launch overlay, command line, or settings page. On every start
-it sends the current URL, entry key, and held secret over the authenticated child lifecycle wire.
-Fishball only uses that handoff for the reserved parent and for the URL it names. A port change
-starts a new routing epoch but reuses the same connector entry, agent ID, and managed sessions.
+The instance keeps its own id and the entry's key in `<DSH_HOME>/fishball/hosted.json`, and no token value:
+the child holds the value in its own DSH's credential store. On every start the instance asks the child, over
+the authenticated child lifecycle wire, which values it holds, asks the connector (`dshConnectorTokens.open`)
+for the entry's working value, and hands the child the current URL, the entry key, the value and the agent id.
+When the child's value still works nothing changes; when it was lost the same entry gets a new value. So a
+port change, a restart or a reinstall keeps the same connector entry, agent id, name and managed sessions.
 Manually added targets still lose their old credentials when retargeted to another port.
 
-**Reconnect** hands off the same credential again while the owned entry exists and the secret is
-available. A disabled entry must be re-enabled. If the entry was deleted, or neither the host nor
-child still has its credential, Reconnect can create a replacement after the connector has released
-the old pairing. It does not move the old pairing or managed sessions. The page distinguishes
-“re-bound,” “new token stored and paired,” and “token stored, pairing not confirmed.” Storing a
-token is not proof that Fishball paired or came online. Retry never creates a token; after you
-delete the hosted entry it leaves the notice `hosted-entry-deleted`.
+- **A switched-off entry stays off**, after a reinstall too. Switch it on in the connector, then press
+  **Reconnect** or restart Fishball.
+- **A deleted entry** is not made again by a start or by Retry; the page shows the notice
+  `hosted-entry-deleted`. **Reconnect** makes a new one, which does not get the old pairing or its sessions.
+  A child that holds nothing at all (a new installation) gets an entry without asking.
+- **Reconnect** does the same handover and waits a few seconds for Fishball to come online. The page
+  distinguishes "re-bound," "new token stored and paired," and "token stored, pairing not confirmed."
 
-**Reinstall.** When the child has lost its credential (its home was removed, or the instance was
-reinstalled) and `hosted.json` already lists an entry the instance made, the new entry becomes that
-entry's successor: once the new Fishball has paired, the instance asks the connector (`retire`) to
-move the old entry's managed sessions, name, live offers and pending events to it and to delete the
-old entry. Until that has happened it is retried at each start and whenever the connector's pairs
-change. A deleted or user-made entry is
-never succeeded.
+Needs `dsh-agent-connector` 1.5.0 or later in the main DSH; with an older one Fishball starts, but without its
+own DSH as a target.
 
 ## Settings card
 
@@ -129,7 +125,7 @@ Settings:
 
 - **State:** a tag with the child's state, the code and reason of a failed start, its detail, and the
   hosted token's notice.
-- **Open Fishball:** the connector UI's trusted panel when it provides one; otherwise the child's
+- **Open Fishball:** the same trusted panel as the sidebar while its row `dsh-instance-ui` is on; otherwise the child's
   Fishball page in a new tab. Use `127.0.0.1` or `localhost`; another hostname answers `hostname-refused`.
 - **Restart:** after a confirmation, which also offers **Disable third-party plugins**. Shown while the
   child is ready or stopped; disabled while it starts or stops.
@@ -274,7 +270,7 @@ path to run one area: `node ../../scripts/test-package.mjs . tests/placement`.
 | Area | What it covers |
 | --- | --- |
 | `tests/host` | the hosted token (first start, restarts, Retry, Reconnect, disable and delete), the locator, the admission ticket and route, the credential wire, the status and Open routes, the hosted record, the host row itself |
-| `tests/succession` | reinstall succession: pending in `hosted.json`, retire retried at starts and on connector changes, Reconnect retargets |
+| `tests/hosted-entry` | the hosted entry across starts, reinstalls and upgrades, on the real record file and credential channel |
 | `tests/placement` | `shippedFiles` (the `!` exclusions), placement through `composedProfile` into a scratch home, the launch overlay |
 | `tests/manifest` | the package's manifest, shipped files and imports (no Fishball-side package) |
 | `tests/ready` | readiness of the child, the first model sync, the published surface |

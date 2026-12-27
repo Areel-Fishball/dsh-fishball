@@ -3937,8 +3937,8 @@ window.__ModuleLoader__.load({
     // the shadowed slots, its Settings launcher and the sidebar's Project sessions list (SIDEBAR).
     // Hosted Frame Readiness v1. These classic clients ship separately; the wire values are
     // defined in the connector contract (dsh-fishball/docs/history/connector-contract.md §1.5) and
-    // its receiver, dsh-connector's ui/src/client/client.shell.js FRAME_READY, restates them too: no
-    // code export owns them (Fishball and the connector share no module), so
+    // its receiver, dsh-instance's ui/src/client/client.shell.js FRAME_READY, restates them too: no
+    // code export owns them (fishball-page and dsh-instance share no module), so
     // the root `tests/client-constants-parity.test.mjs` checks the two copies match. Never include location, session state or credentials.
     const FRAME_READY = Object.freeze({ type: 'fishball:frame-ready', version: 1 })
     const announcement = Symbol.for(FRAME_READY.type)

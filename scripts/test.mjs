@@ -61,7 +61,7 @@ export async function runPackage(pkg, catalog, opts = {}) {
       console.log(pkg.name + ': ' + files.length + ' test file(s)' + (label ? ' on DSH ' + label : ''))
       const result = await runFiles(files.map(rebase), env, { cwd, args: opts.args, stdio: opts.stdio, omitDshHome: kind === 'instance',
         concurrency: opts.serial || opts.releaseRun && kind === 'fishball' ? 1 : kind === 'plain' ? undefined : 3,
-        names: opts.names ?? (kind === 'connector' && process.env.DSH_TEST_NAMES ? path.resolve(cwd, process.env.DSH_TEST_NAMES) : undefined) })
+        names: opts.names ?? (process.env.DSH_TEST_NAMES ? path.resolve(cwd, process.env.DSH_TEST_NAMES) : undefined) })
       if (result === 130) return result
       status ||= result
     }

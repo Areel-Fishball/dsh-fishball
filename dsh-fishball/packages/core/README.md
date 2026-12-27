@@ -17,7 +17,7 @@
 ## Install (Standalone edition)
 
 1. On a DSH profile set aside for Fishball, quit DSH, then run `dsh plugin --profile fishball add fishball-core` (replace `fishball` with that profile's name). It brings fishball-heartbeat and fishball-taskboard with it.
-2. On each DSH you want managed, install `dsh-agent-connector` and create a token: **Plugins → Fishball connector → Access tokens → New token**. Copy the `dsht_...` value; it is shown once.
+2. On each DSH you want managed, install `dsh-agent-connector` and create a token: **Settings → Agent connector → Access tokens → New token**. Copy the `dsht_...` value; it is shown once.
 3. Back on the Fishball DSH, open **Plugins → fishball-core → Connections**, click **Add DSH**, enter that DSH's MCP URL (for example `http://127.0.0.1:<port>/api/agent/mcp`), paste the token and click **Save**.
 
 Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS. Over plain HTTP Fishball sends each request only after that DSH proved that it knows the token or browser sign-in, so another program that took the port of a DSH that is off gets neither the credential nor any text of a task. The other DSH needs connector 1.5.0 or later for this; `localhost` is dialled as `127.0.0.1`, and an SSH tunnel must use the same port number on both ends.
@@ -27,7 +27,7 @@ Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS. Ove
 | You want | Install |
 | --- | --- |
 | Fishball on the DSH you work in (most people) | [`dsh-fishball-bundle`](../../../README.md) only (catalog entry `dsh-fishball`) |
-| Other agents or a phone to drive a DSH, without Fishball | [`dsh-agent-connector`](../../../dsh-connector/packages/dsh-connector/README.md) only (catalog entry `dsh-fishball#dsh-connector`) |
+| Other agents or a phone to drive a DSH, without Fishball | [`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/README.md) only, from npm |
 | Fishball in its own DSH that manages other DSHs (advanced) | **fishball-core** on the dedicated DSH, plus `dsh-agent-connector` on each managed DSH |
 
 ## Screenshots
@@ -44,9 +44,9 @@ Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS. Ove
 
 The backend of the Fishball plugin set (`fishball-core`, `fishball-ui`), on the Fishball side. It turns a
 DSH into Fishball: one long-lived manager session that reaches each DSH it manages only through that DSH's
-`dsh-connector` MCP endpoint, as any agent does. It imports nothing from the DSH-side packages; its copy of
+`dsh-agent-connector` MCP endpoint, as any agent does. It imports nothing from the DSH-side packages; its copy of
 the connector's public MCP surface is its own (`contracts/constants.js`, `MCP` and `LINK`), checked
-against the connector's published contract by its contract tests.
+against a copy of the connector's published contract by its contract tests.
 
 Version `1.4.0`. Requires DSH `>=0.4.0-rc.1 <0.4.1-0`. In hosted mode `dsh-instance` (the
 [hosted instance component](../../../dsh-fishball-instance/README.md)) places it in Fishball's child, last, so its guard patch reaches every

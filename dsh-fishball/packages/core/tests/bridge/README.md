@@ -29,7 +29,7 @@ row (K2-AMEND-1 static) reads core's own `src/bridge/*.js` for a restated `'__'`
 ## Not ported
 
 - EXT-DT-03 E6 / E8 (end to end): `todo` for X-REMOTE, two DSH processes with the real connector and its
-  contributors; the connector left this repository in 6b7c53bf.
+  contributors. Connector 1.5.0 has no contributed tools any more; only older ones do.
 - F-FACADE BVA 'count in status': a `todo` for F-STATUS; the status area checks the forwarded
   `contributedTools` (MULTI-STATUS-EP-01).
 - MODEL 'browser page reload…' was attributed to this suite by the baseline's ambiguous matcher; it is

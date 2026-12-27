@@ -50,6 +50,9 @@ export const WEB = Object.freeze({
 export const FIXTURE = Object.freeze({
   /** Core's `identity.id` (R-ID-02-valid test data). */
   coreId: 'fbtest-link-save',
+  /** The agent id and entry key an instance names in its binding record. */
+  boundId: 'fbtest-bound-agent',
+  boundEntry: 'entry-bound',
   /** The name the owner types on the approval page (REM-UC-04 main 3). */
   pageName: 'Fishball Remote',
   /** R12 = B: the user-hosted CIMD document URL, and its classes (FLS-EP-02, FLS-BVA-02). */

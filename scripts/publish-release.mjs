@@ -5,7 +5,7 @@
  *   node scripts/publish-release.mjs verify  --dir <tarballs> --version <v>
  *   node scripts/publish-release.mjs publish --dir <tarballs> --version <v> [--registry <url>] [--npm <cmd>]
  *
- * verify (offline): the folder holds exactly the 9 release tarballs, each named, versioned and
+ * verify (offline): the folder holds exactly the 6 release tarballs, each named, versioned and
  * linked to this repository as a provenance statement requires.
  * publish: verify, then publish in dependency order with npm trusted publishing (OIDC). npm is
  * never given a token; in GitHub Actions it exchanges the job's OIDC identity itself.
@@ -27,12 +27,12 @@ import { pathToFileURL } from 'node:url'
 /** Every fixed value of the release publish, defined once. */
 export const RELEASE = Object.freeze({
   /**
-   * Publish order: every package after the release packages it depends on. The connector and
-   * fishball-core depend on their amenities (docs/design/packaging-bundle), so those come first.
+   * Publish order: every package after the release packages it depends on. fishball-core
+   * depends on its amenities (docs/design/packaging-bundle), so those come first. dsh-agent-connector, which the
+   * bundle also depends on, is released from its own repository and must be on npm before.
    */
   order: Object.freeze([
-    'dsh-connector-shared', 'fishball-shared',
-    'dsh-connector-adapter', 'dsh-agent-connector',
+    'fishball-shared',
     'fishball-heartbeat', 'fishball-taskboard', 'fishball-core',
     'dsh-instance', 'dsh-fishball-bundle',
   ]),

@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { open, rename } from 'node:fs/promises'
 import { RUNTIME } from './constants.js'
 import { exists } from './files.js'
-// The same masking as the main host's provider-sync host adapter (dsh-connector-shared, R-ARCH-08).
+// The same masking as the main host's provider-sync host adapter (src/lib/provider-sync-host.js).
 import { redactContinued } from '../lib/redact.js'
 
 const NEWLINE = '\n'

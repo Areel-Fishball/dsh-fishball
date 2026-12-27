@@ -16,7 +16,7 @@ into a child it launches. **Release only** — never run it during development; 
 | `tests/child-installs.test.mjs` | Installs on Fishball's own Plugins page (dsh-fishball DESIGN §28): a tarball, a registry package (update included) and a local folder installed and uninstalled through the child's own plugin manager, beside the linked core; the main DSH's profile is untouched; the registry is named only in the owner's `.npmrc`; no restart of the child, and kept across one; an ordinary plugin switched off and on. Fishball's own bundles are protected there: listed as management-required, fishball-core not updated, uninstalled or switched off (nothing changes, also after a restart), but switched on again when it is off; the main DSH's own plugin manager does not protect them. |
 | `tests/install-to-fishball.test.mjs` | Install to Fishball (README "Plugins for Fishball"): the main DSH's `plugins/look`, `check`, `install` and `cancel` routes. A registry plugin and a folder plugin the main DSH's own manager installed go into Fishball and run there at once (IF-DT-02), then read as present, enabled or not (IF-ST-01); a bundle DSH ships is turned on (IF-ST-02); a package the registry no longer has fails with a code and a reason and changes nothing (IF-DT-01); Fishball's own bundles and unknown names are not offered (IF-DT-03); a stopped Fishball is not ready (IF-ST-03); no owner session, no answer (IF-EP-01). After every row the main DSH's `package.json` and lockfile are byte-identical and its plugins still run. |
 | `tests/private-sdk-copy.test.mjs` | A compatible private SDK copy remains in place across child restarts (R4-EP-01, R4-ST-01). |
-| `tests/hosted-token.test.mjs` | The hosted token and lifecycle (README "The hosted token", "Ready", "Model sync", "Uninstall"): the first start's one entry and the child's pairing, restart and Reconnect, where the value may appear, the one automatic model copy of a new child, ready/stop/fatal start, reinstall succession, the uninstall command, the child stopping with its host. |
+| `tests/hosted-token.test.mjs` | The hosted token and lifecycle (README "The hosted token", "Ready", "Model sync", "Uninstall"): the first start's one entry and the child's pairing, restart and Reconnect, where the value may appear, the one automatic model copy of a new child, ready/stop/fatal start, a reinstall that keeps the same entry and agent, the uninstall command, the child stopping with its host. |
 
 Every case is registered once per supported SDK (`eachSdk`). One host per SDK per file; the cases
 of a file run in order and later ones build on the earlier ones' state (restarts of the same home).
@@ -24,9 +24,9 @@ of a file run in order and later ones build on the earlier ones' state (restarts
 ## What it needs
 
 - The installed DSH SDK (0.4.0-rc.1; `FBTEST_DSH_VERSIONS` moves their folder).
-- In-tree sources, **read only**: the connector and its shared library are linked into the host
-  profile; Fishball core and its own packages (the amenities among them) are linked into the child's profile
-  under the throwaway home. `DSH_CONNECTOR_REPO` and `FISHBALL_REPO` can override these sources. If either
+- Sources, **read only**: the installed connector (`node_modules/dsh-agent-connector`) is linked into the host
+  profile; the in-tree Fishball core and its own packages (the amenities among them) are linked into the child's
+  profile under the throwaway home. `DSH_CONNECTOR_REPO` (a checkout of the connector's repository) and `FISHBALL_REPO` can override these sources. If either
   source is absent, cases are registered as skipped with the reason.
 - `npm` on the PATH, for `npm pack --offline` of the tests' own plugins (written into a temp folder), and `pnpm`.
   Nothing is downloaded: the registry the tests use is a loopback one that serves those plugins.

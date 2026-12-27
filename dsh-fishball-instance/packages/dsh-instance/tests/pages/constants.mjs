@@ -57,7 +57,7 @@ export const RESTART = Object.freeze({ plain: Object.freeze({}), safe: Object.fr
 
 /** Open: the connector UI's trusted panel, and the new tab (README "Open Fishball"). */
 export const OPEN = Object.freeze({
-  portal: 'dshConnectorUiPortal',
+  portal: 'dshInstanceUiPortal',
   url: 'http://127.0.0.1:47001/fbtest-admission', target: '_blank', features: Object.freeze(['noopener', 'noreferrer']), refusal: 'hostname-refused',
 })
 

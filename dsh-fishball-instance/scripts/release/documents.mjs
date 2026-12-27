@@ -1,4 +1,4 @@
-import { releaseDocuments } from '../../../dsh-connector/scripts/release/document-tools.mjs'
+import { releaseDocuments } from '../../../scripts/release/document-tools.mjs'
 import { COMMAND, DIST_TAG, INSTALL_SETS, LAYOUT, OFFLINE, PACKAGES, PROFILE, REGISTRY, SDKS, VERSION } from './constants.mjs'
 
 const { fence, add, offlineAdd, write } = releaseDocuments({ COMMAND, LAYOUT, OFFLINE, PROFILE })
@@ -9,7 +9,7 @@ function installMarkdown(packages) {
 
 Supported: DeepSeek Harness (DSH) ${SDKS.join(' and ')}.
 
-Install alongside \`dsh-agent-connector\` (its Embed UI ships inside it):
+Install alongside \`dsh-agent-connector\`:
 
 ${fence([add([name + '@' + VERSION])])}
 

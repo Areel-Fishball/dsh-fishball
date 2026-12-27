@@ -11,11 +11,11 @@ import { importInstance } from './instance.mjs'
 /**
  * A link into `credentials`. `connect()` makes a new authenticated wire (the previous client and
  * receiver close) and returns it; `receiver: false` is a child that never answers; `timeoutMs` is
- * the client's request bound (both its probe and import bounds). `client`, `receiver` and `wire`
- * are the current ones, `wires` every wire so far, `imports()` the import frames the host sent,
- * parsed, and `close()` closes the current ends.
+ * the client's request bound (for both requests); `targetUrl()` is the parent URL the child was
+ * launched with. `client`, `receiver` and `wire` are the current ones, `wires` every wire so far,
+ * `bindings()` the bind frames the host sent, parsed, and `close()` closes the current ends.
  */
-export async function credentialLink(sdk, credentials, { receiver = true, timeoutMs }) {
+export async function credentialLink(sdk, credentials, { receiver = true, timeoutMs, targetUrl }) {
   const { createCredentialClient, createCredentialReceiver } = await importInstance(sdk, MODULE.credential)
   const wires = []
   let client
@@ -30,12 +30,12 @@ export async function credentialLink(sdk, credentials, { receiver = true, timeou
     connect() {
       close()
       const wire = memoryWire()
-      answering = receiver ? createCredentialReceiver({ credentials }) : undefined
+      answering = receiver ? createCredentialReceiver({ credentials, targetUrl }) : undefined
       answering?.attach(wire.child)
-      client = createCredentialClient(wire.host, { timeoutMs, importTimeoutMs: timeoutMs })
+      client = createCredentialClient(wire.host, { timeoutMs })
       wires.push(wire)
       return wire
     },
-    imports: () => wires.flatMap((wire) => wire.frames.toChild).map(parseJson).filter((frame) => frame?.op === HOSTED_IMPORT.ops.import),
+    bindings: () => wires.flatMap((wire) => wire.frames.toChild).map(parseJson).filter((frame) => frame?.op === HOSTED_IMPORT.ops.bind),
   }
 }

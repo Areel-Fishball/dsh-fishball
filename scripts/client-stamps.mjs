@@ -51,21 +51,13 @@ const kitCopy = (dir, toId) => Object.freeze({ from: KIT_SOURCE, to: dir + '/' +
 const CLIENT_COPIES = Object.freeze([
   Object.freeze({ from: 'dsh-fishball-instance/packages/dsh-instance/' + SETTINGS_CHUNK,
     to: 'dsh-fishball/packages/core/' + SETTINGS_CHUNK, fromId: 'dsh-instance', toId: 'fishball-core' }),
-  // The connector's own "Fishball connector" section in DSH's Settings window uses the same shell.
-  Object.freeze({ from: 'dsh-fishball-instance/packages/dsh-instance/' + SETTINGS_CHUNK,
-    to: 'dsh-connector/packages/dsh-connector/' + SETTINGS_CHUNK, fromId: 'dsh-instance', toId: 'dsh-agent-connector' }),
-  Object.freeze({ from: 'dsh-connector/packages/dsh-connector/client.amenities.js', to: 'client.amenities.js',
-    fromId: 'dsh-agent-connector', toId: 'dsh-fishball-bundle' }),
-  kitCopy('dsh-connector/packages/dsh-connector', 'dsh-agent-connector'),
-  // The root bundle's copy of client.amenities.js draws its cards with the kit too.
-  kitCopy('.', 'dsh-fishball-bundle'),
   kitCopy('amenities/heartbeat', 'fishball-heartbeat'),
 ])
 
-// Who reads the main session's look: the sidebar brand, the page and the settings card, the connector's sidebar entry
+// Who reads the main session's look: the sidebar brand, the page and the settings card, the sidebar entry
 // in a connected DSH (docs/design/connected-look), and core, which sends the look there and imports nothing of fishball-ui.
 const LOOK_CLIENTS = Object.freeze(['dsh-fishball/packages/core/ui/client.brand.js', 'dsh-fishball/packages/core/ui/fishball-page/client.js',
-  'dsh-fishball/packages/core/client.settings.js', 'dsh-connector/packages/dsh-connector/ui/src/client/client.shell.js',
+  'dsh-fishball/packages/core/client.settings.js', 'dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js',
   'dsh-fishball/packages/core/src/main-icon/appearance.js'])
 
 /**

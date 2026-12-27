@@ -52,10 +52,10 @@ export const TEST_AREAS = Object.freeze({
     tests: {
       cards: 'approval-* asks* c0* dsh-escalation-reason mask native-ask-* question-* status-lights-system u13* project/card* project/ps1-asks-*',
       project: 'project/*',
-      tasks: 'a03* b05* l0* l13* main-task-* restart-* s0* t06* targets-runtime-* task* work-tools',
+      tasks: 'a03* b05* l0* l13* main-task-* restart-* s0* t06* targets-runtime-* targets-host-tools task* work-tools',
       wake: 'events* journal-* legacy-* notify-* p01-pending-* pending-* plugin-task-wake* q0* request-in-running-turn* retire-* w0* wake-*',
       manager: 'direct-reply f06a* manager* message-quote model-check-limit native-calls own-* owner-* p01-role-* persona private-* role-* scoped-* session-* skills* standard-* watch-check-session',
-      link: 'bridge* engines* exposure identity link* wire work-session*',
+      link: 'assess-copy bridge* engines* exposure identity link* wire work-session*',
       settings: 'icons native-fishball-* project-icon project-icon-look settings* start-* status',
       plugins: 'plugin-install*',
       surface: 'child-* contracts host-profile members package ui-*',

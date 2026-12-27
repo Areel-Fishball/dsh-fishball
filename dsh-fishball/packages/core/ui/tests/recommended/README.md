@@ -22,5 +22,5 @@ to the current DSH. TC-21 also reads the current DSH's plugin-manager slot contr
 | TC-31, TC-32 | fishball-ui ships the tab's files; neither manifest depends on a recommended or feature package; activation installs nothing |
 
 Retired: the post-merge e2e catalogue rows (TC-01…19, owners BROWSER / INTEGRATE) never had a check and name
-no planned task; TC-23 R1 and the TC-31 / TC-32 halves that scanned dsh-connector / dsh-connector-ui or
+no planned task; TC-23 R1 and the TC-31 / TC-32 halves that scanned the connector or
 composed dsh-instance's hosted child left with those packages (6b7c53bf).

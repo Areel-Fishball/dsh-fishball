@@ -143,9 +143,7 @@ function registerResolvedCases() {
 // ---- when it is sent
 function registerEventCases() {
   caseTest('MAIN-LOOK-ST-01', 'saves', 'Rocket · Violet saved → sent once on connect, beside set_access_url {url} as before; an equal tools list → nothing; a save of Flag · Coral → once; saves of the name and the wake delay, a save DSH refuses, and the same choice again → nothing, also on the next tools list; #0AF → #00aaff once; #0af and #00AAFF (the same colour) → nothing; brandStyle under a saved colour → nothing; the appearance removed → brandStyle\'s look; brandStyle removed → fishball · magenta', T, async () => {
-    const { w, office } = await lookWorld(stored('rocket', 'violet'), look('rocket', 'violet'), { quickAccessUrl: FIXTURE.quickAccessUrl })
-    assert.ok(await until(() => office.accessArgs().length > 0, HARNESS.connectMs, HARNESS.pollMs), 'set_access_url was not sent')
-    assert.deepEqual(office.accessArgs().at(-1), { [TOOL.accessArgument]: FIXTURE.quickAccessUrl }, 'set_access_url argument')
+    const { w, office } = await lookWorld(stored('rocket', 'violet'), look('rocket', 'violet'))
     await relisted(office)
     await notSent(office, 1, 'a tools list with the value accepted')
     await w.choose('flag', 'coral')

@@ -5,9 +5,9 @@
  * restate (dshInstanceChild, dshConnectorTokens, HOSTED_IMPORT). Fixture values are recognisable
  * plants, never real secrets. What other areas share is in ../support/constants.mjs.
  */
-import { EXTRA_CREDENTIALS, HOSTED_IMPORT, HOSTED_RECORD, MODULE as SHARED_MODULE, ROW_CONFIG, TOKENS } from '../support/constants.mjs'
+import { EXTRA_CREDENTIALS, GRANT, HOSTED_IMPORT, HOSTED_RECORD, MODULE as SHARED_MODULE, ROW_CONFIG, TOKENS } from '../support/constants.mjs'
 
-export { EXTRA_CREDENTIALS }
+export { EXTRA_CREDENTIALS, GRANT }
 
 /** The package modules the area reaches, relative to the package root. */
 export const MODULE = Object.freeze({
@@ -29,18 +29,19 @@ export const IMPORT = Object.freeze({
   ...HOSTED_IMPORT,
   childRow: 'dsh-instance-child',
   targetField: 'targetUrl',
+  entryField: 'hostedEntryKey',
   /** The child-side row's launch fields for a launch that names no Fishball port or trusted host. */
   noLaunchExposure: Object.freeze({ requestedPort: null, trustedHost: null }),
 })
 
-/** <DSH_HOME>/fishball/hosted.json (README), private, {format: 1, instanceId, entries, runtime?}. */
+/** <DSH_HOME>/fishball/hosted.json (README), private, {format: 1, instanceId, entries}: the one entry, or none. */
 export const RECORD = Object.freeze({ ...HOSTED_RECORD, mode: 0o600, format: 1, damaged: 'INVALID_HOSTED_RECORD' })
 
 /** K3 dshInstanceChild (child.d.ts as I-HOST amended it; locator.js JSDoc). */
 export const K3 = Object.freeze({
   service: 'dshInstanceChild',
   apiVersion: 1,
-  members: Object.freeze(['status', 'onChange', 'origin', 'admit', 'retry', 'reconnect', 'targetStatus', 'agentEntry', 'generation']),
+  members: Object.freeze(['status', 'onChange', 'origin', 'admit', 'retry', 'reconnect', 'targetStatus', 'agentEntry', 'generation', 'serveUi', 'exposure']),
   state: Object.freeze({ starting: 'starting', ready: 'ready', failed: 'failed', stopped: 'stopped', disabled: 'disabled', waiting: 'waiting', stopping: 'stopping' }),
   code: Object.freeze({ incompatible: 'PROFILE_INCOMPATIBLE', exited: 'NATIVE_CHILD_EXITED', revoked: 'token-revoked' }),
   withdrawnCode: 'fishball-off',
@@ -50,6 +51,8 @@ export const K3 = Object.freeze({
   refusal: Object.freeze({ notReady: 'not-ready', hostname: 'hostname-refused', connectorMissing: 'connector-missing', failed: 'operation-failed', unwritable: 'credentials-unwritable', invalid: 'invalid-request' }),
   tokensService: TOKENS.service,
   tokensApiVersion: TOKENS.apiVersion,
+  olderTokensApiVersion: TOKENS.olderApiVersion,
+  openFail: TOKENS.fail,
 })
 
 /** K3 TargetStatus answers (hosted.js targetStatus, constants.js HOSTED.target). */
@@ -57,6 +60,13 @@ export const TARGET = Object.freeze({
   connected: Object.freeze({ state: 'connected', code: null }),
   unset: Object.freeze({ state: 'target-unset', code: null }),
   revoked: Object.freeze({ state: 'token-refused', code: 'token-revoked' }),
+})
+
+/** Reconnect's own words (constants.js HOSTED.reconnect): its outcomes, and why it is refused or not confirmed. */
+export const RECONNECT = Object.freeze({
+  rebound: 'rebound', paired: 'paired', stored: 'stored',
+  unconfirmed: 'pairing-not-confirmed', rebindUnconfirmed: 'rebind-not-confirmed',
+  disabled: 'hosted-entry-disabled', unavailable: 'hosted-binding-unavailable',
 })
 
 /** The notice Retry leaves after the user deleted the hosted entry (README, R6 = B). */
@@ -117,6 +127,9 @@ export const ROW = Object.freeze({
   ...ROW_CONFIG,
   extraTarget: 'targetUrl',
   recordWarn: 'hosted record unreadable (%s)',
+  bindWarn: 'hosted binding not applied (%s)',
+  recordWriteWarn: 'hosted record not written (%s); it is written again at the next start',
+  oldCopyWarn: 'an old copy of the hosted token was not deleted (%s)',
   invalidHome: 'INVALID_MAIN_HOME',
   unsafeDirectory: 'UNSAFE_DIRECTORY',
 })
@@ -135,6 +148,8 @@ export const SYNC = Object.freeze({ defaultRoute: 'dsh-sync-default', defaultMod
 
 export const FIXTURE = Object.freeze({
   instanceId: 'fbtest-host-instance',
+  /** An instance id as hosted.json holds it (a UUID). */
+  recordId: '0b9d3a1e-6c2f-4b7a-9e15-3f2a8c4d5e6f',
   runtimeId: 'fbtest-host-runtime',
   generation: 'fbtest-host-generation',
   otherGeneration: 'fbtest-host-generation-2',
@@ -154,6 +169,14 @@ export const FIXTURE = Object.freeze({
   tempPrefix: 'dshi-test-host-',
   /** The client's own request bound in these worlds (an input of the contract, not a test wait). */
   timeoutMs: 5000,
+  /** How long Reconnect waits for the agent to appear (constants.js HOSTED.reconnect.settleMs). */
+  settleMs: 5000,
+  /** The agent id an entry is paired with. */
+  agentId: 'fbtest-agent-1',
+  /** A value no entry of the connector has. */
+  strangeValue: 'dsht_FBTEST-HOST-PLANTED-strange',
+  otherOwner: 'fbtest-host-other-instance',
+  writeFailure: 'FBTEST_WRITE_FAILED',
   detail: 'fbtest detail',
   bundle: 'fishball-ui',
   /** A launch whose requested Fishball port was busy, so the ready child listens on another one. */

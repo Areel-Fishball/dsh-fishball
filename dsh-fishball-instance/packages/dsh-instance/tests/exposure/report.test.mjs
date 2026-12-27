@@ -2,11 +2,12 @@
  * The child reports Fishball's Quick access URL (PLAN.md I1; the wire field keeps the name exposedUrl): the
  * child-side row reads core's setting `fishball-core` `quickAccessUrl` through `settings.describe()` and its
  * update events, and sends `{op: 'report', exposedUrl}` on the `child-exposure` channel of every new wire and
- * at every change. '' or an absent setting is null. A stored `exposure.url` (the removed Exposed URL) is ignored.
+ * at every change; core's `identity.name` goes beside it as `name`. '' or an absent setting is null. A stored `exposure.url` (the removed Exposed URL) is ignored.
  *
  * | Case | Technique | Input | Expected |
  * |---|---|---|---|
  * | XR-EP-01 ×5 | EP over core's settings | token URL / none / '' / only a stale exposure.url / a URL beside a stale one | one report {exposedUrl} on the new wire: the quickAccessUrl, else null |
+ * | XR-EP-05 | EP over core's name | set / none / blank / not text | reported as spelled, else null |
  * | XR-ST-02 | ST over wires | wire 1, lost, wire 2 | each new wire gets its own report of the current value |
  * | XR-ST-03 ×2 | ST × EP over the event | change, then the document or volatile update event | a second report with the new value on the same wire |
  * | XR-ST-04 | ST | changes before any wire | nothing to send; the first wire's report carries the latest value |
@@ -14,10 +15,10 @@
 import assert from 'node:assert/strict'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { until } from '@dsh-instance/test-helpers/wait'
-import { CHANNEL, HARNESS, SETTINGS_EVENTS, URLS } from './constants.mjs'
+import { CHANNEL, HARNESS, NAMES, SETTINGS_EVENTS, URLS } from './constants.mjs'
 import { childWorld } from './world.mjs'
 
-const report = (exposedUrl) => ({ op: CHANNEL.op.report, exposedUrl })
+const report = (exposedUrl, name = null) => ({ op: CHANNEL.op.report, exposedUrl, name })
 /** Wait (bounded: a report that never comes fails) for `count` requests on one wire, then compare them all. */
 async function expectAsked(asked, expected) {
   const deadline = Date.now() + HARNESS.reportMs
@@ -40,6 +41,18 @@ eachSdk((sdk) => {
       await expectAsked(child.connect().asked, [expected])
     })
   }
+
+  caseTest(sdk, 'XR-EP-05', 'name', 'core\'s name is reported as spelled beside the URL, a blank or absent one as null; a rename is a new report', async (t) => {
+    const child = await childWorld(t, sdk, { core: { url: URLS.plain, name: NAMES.kept[0] } })
+    const { asked } = child.connect()
+    const expected = [report(URLS.plain, NAMES.kept[0])]
+    await expectAsked(asked, expected)
+    for (const [name, reported] of [[NAMES.kept[1], NAMES.kept[1]], ...NAMES.refused.map((name) => [name, null])]) {
+      child.change({ url: URLS.plain, name }, SETTINGS_EVENTS.document)
+      if (expected.at(-1).name !== reported) expected.push(report(URLS.plain, reported))
+      await expectAsked(asked, expected)
+    }
+  })
 
   caseTest(sdk, 'XR-ST-02', 'every wire', 'a lost wire and a new one: the new wire gets its own report of the current value', async (t) => {
     const child = await childWorld(t, sdk, { core: { url: URLS.plain } })

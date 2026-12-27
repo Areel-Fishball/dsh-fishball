@@ -18,7 +18,7 @@
     "test": "node ../../scripts/test-package.mjs"
   },
   "//locale": "The Plugins page card title (design §0.7): DSH reads meta.title from the exported ./locale/*.json without loading this package, and shows the package name when that file is absent.",
-  "//exports": "./client is the instance's own settings page (I-HOST; requirements 1.33 Q-D1 = B, R-ARCH-05), with its chunks client.card.js and client.install.js (Install to Fishball) beside it. ./child-row is the child-side row the launch overlay inserts from the lifecycle snapshot (a path there, so this export is for readers and tests). The status-line export moved with the page: dsh-connector-ui draws no instance card any more.",
+  "//exports": "./client is the instance's own settings page (I-HOST; requirements 1.33 Q-D1 = B, R-ARCH-05), with its chunks client.card.js and client.install.js (Install to Fishball) beside it. ./child-row is the child-side row the launch overlay inserts from the lifecycle snapshot (a path there, so this export is for readers and tests). ui/ is a component of its own with its own row (dsh-instance-ui) and manifest: Fishball in the main DSH's sidebar.",
   "exports": {
     ".": "./host.js",
     "./client": "./client.js",
@@ -37,6 +37,8 @@
     "native-child.js",
     "uninstall.js",
     "src/",
+    "ui/",
+    "!ui/tests/",
     "assets/instance-icon.svg",
     "locale/*.json",
     "cordis.patch.yml",

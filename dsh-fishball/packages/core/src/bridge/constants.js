@@ -55,8 +55,8 @@ export const FACADE = Object.freeze({
    * Core tools of the link itself, never offered to the model (PROPOSED, Fishball's answer
    * pending). `inbox_poll` / `inbox_ack` belong to the link and core's acceptance ledger: a model
    * ack would remove an event the ledger never accepted (R-INT-08). `pair` / `set_name` belong to
-   * the pairing module (F-PAIR). `set_access_url` is core's own settings offer
-   * (src/targets/offer.js), and so is embed-UI's `identity.set` (main's self-drawn icon). The
+   * the pairing module (F-PAIR). `set_access_url` is what a connector
+   * before 1.5.0 lists for its own settings; embed-UI's `identity.set` is core's own offer (src/targets/offer.js). The
    * model offer separately excludes light-only attention; these names are withheld from both the
    * model and the operation-scoped bridge.
    */

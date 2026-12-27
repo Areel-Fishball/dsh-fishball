@@ -19,6 +19,7 @@ import { BEGIN_VIA } from '../link/connect.js'
 import { credentialNames } from '../link/credentials.js'
 import { STATUS } from '../link/status.js'
 import { TARGET_LOG } from './constants.js'
+import { withHostTools } from './host-tools.js'
 import { toolNameOf } from './names.js'
 import { createOffer } from './offer.js'
 import { createRunningSessions } from './sessions.js'
@@ -56,11 +57,12 @@ const localParts = ({ link }) => Object.freeze({
  * @param {object} [options.local] this computer's coding agents (engines/index.js) in place of a DSH: their `link`; there is then
  *   no address, credential, pairing or offer
  * @param {Object<string, {tool: string, args: (listed: object) => object | undefined}>} [options.offers] this epoch's
- *   volatile offers by kind (offer.js, `OFFER.kind`): `quickAccess` and `mainIcon` to every target
+ *   volatile offers by kind (offer.js, `OFFER.kind`)
+ * @param {object} [options.hostTools] the main DSH's sidebar tools (host-tools.js), for the hosted parent only
  * @param {object} [options.watch] whether a Fishball page watches (targets/index.js `deps.watch`)
  */
 export function createTargetRuntime(ctx, options) {
-  const { record, names, url, clientId, clientMetadataUrl, name, offers: offerSpecs = {}, identityRecords, events, bindings, recovered, bridgeOptions, onServerName, watch, local, logger } = options
+  const { record, names, url, clientId, clientMetadataUrl, name, offers: offerSpecs = {}, identityRecords, events, bindings, recovered, bridgeOptions, onServerName, hostTools, watch, local, logger } = options
   const targetId = record.id
   const endpointEpoch = record.endpointEpoch
   const listeners = new Set()
@@ -83,7 +85,9 @@ export function createTargetRuntime(ctx, options) {
     return { credentials, pairing }
   }
   const { credentials, pairing } = local === undefined ? remoteParts() : localParts(local)
-  const { link } = pairing
+  const hosted = hostTools === undefined ? undefined : withHostTools(pairing.link, hostTools)
+  if (hosted !== undefined) disposers.push(hosted.dispose)
+  const link = hosted?.link ?? pairing.link
   const downs = new Set()
   const reconnect = () => { if (!isRetired()) link.reconnect() }
   disposers.push(credentials.onChange(reconnect))

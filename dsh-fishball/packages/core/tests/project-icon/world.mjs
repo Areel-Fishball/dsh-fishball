@@ -49,7 +49,7 @@ const ANSWER = Object.freeze({
 export async function target(name, { identity = legacyTool } = {}) {
   const script = { answer: ANSWER.accept, listed: identity ?? undefined, gate: null, open: 0, overlapped: false, problems: [] }
   const toolsWith = (tool) => [...connectorTools(K1.TOOLS), notifyTool, ...(tool ? [tool] : [])]
-  const fake = await fakeTarget({ name, tools: toolsWith(identity), onTool: (tool) => (tool === TOOL.accessUrl ? {} : undefined) })
+  const fake = await fakeTarget({ name, tools: toolsWith(identity) })
   // Neither a refusal nor a held call is an onTool answer (onTool results are wrapped as successes): identity.set is answered here.
   const own = fake.toolResult.bind(fake)
   fake.toolResult = async (caller, tool, args) => {
@@ -71,7 +71,6 @@ export async function target(name, { identity = legacyTool } = {}) {
   return {
     fake,
     identityArgs: () => argsOf(TOOL.identity),
-    accessArgs: () => argsOf(TOOL.accessUrl),
     /** When the last identity.set call arrived. */
     lastAt: () => fake.callsOf(TOOL.identity).at(-1)?.at,
     problems: () => script.problems,
@@ -105,11 +104,11 @@ export const chosen = (icon, color) => [set(PATH.appearanceIcon, icon), set(PATH
 
 /**
  * One booted core DSH with this area's ops, standalone unless `parent` ({target, secret}) makes it a hosted child of that
- * fake. `quickAccessUrl` and `settings` are stored in core's settings before the first start; `home` starts an earlier
+ * fake. `settings` are stored in core's settings before the first start; `home` starts an earlier
  * world's home again; `board` (a mainIcon value) adds the stand-in board (./fixtures/board-row.mjs) that says it on attach, or `boardAfterMs` later.
  */
-export async function iconWorld({ quickAccessUrl, settings = {}, home = wireHome(), parent, board, boardAfterMs = 0 } = {}) {
-  const profileConfig = { ...NATIVE_MANAGER, ...settings, ...(quickAccessUrl === undefined ? {} : { quickAccessUrl }) }
+export async function iconWorld({ settings = {}, home = wireHome(), parent, board, boardAfterMs = 0 } = {}) {
+  const profileConfig = { ...NATIVE_MANAGER, ...settings }
   const overlay = [
     ...(parent === undefined ? [] : [childRow({ targetUrl: parent.target.fake.url() })]),
     ...(board === undefined ? [] : [{ insert: [{ id: FIXTURE.boardRow, name: BOARD_ROW, config: { value: board, afterMs: boardAfterMs } }] }]),

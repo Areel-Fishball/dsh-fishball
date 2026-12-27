@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
       settingsSlot: Object.freeze({ name: 'fishball.settings.editor', order: 10 }),
       /** DSH's Plugins page asks for the row's one-liner or its page. */
       pageView: 'page',
-      portal: 'dshConnectorUiPortal',
+      portal: 'dshInstanceUiPortal',
       icon: 14,
     })
     /** The page's routes (src/host/routes.js INSTANCE_ROUTE), relative to DSH's page. */
@@ -104,7 +104,7 @@ window.__ModuleLoader__.load({
       'reconnectRefused.hosted-entry-disabled': 'The hosted entry is disabled. Enable it in the connector and try again.',
       'reconnectRefused.hosted-binding-unavailable': 'The existing hosted binding could not be verified. No replacement was created.',
       'reconnectRefused.not-ready': 'Fishball is not running.',
-      'reconnectRefused.connector-missing': 'There is no connector in this DSH.',
+      'reconnectRefused.connector-missing': 'This DSH has no connector, or one older than 1.5.0. Update it on the Plugins page, then restart DSH.',
       'reconnectRefused.operation-failed': 'The connector could not create a token.',
       'reconnectRefused.credentials-unwritable': 'Fishball could not store the token. Delete the new hosted entry in the connector\'s settings.',
       'openRefused.hostname-refused': 'Open DSH at 127.0.0.1 or localhost to open Fishball.',
@@ -158,7 +158,7 @@ window.__ModuleLoader__.load({
       'reconnectRefused.hosted-entry-disabled': '托管条目已停用。请在连接器中启用后重试。',
       'reconnectRefused.hosted-binding-unavailable': '无法验证现有的托管绑定，未创建替代条目。',
       'reconnectRefused.not-ready': 'Fishball 未在运行。',
-      'reconnectRefused.connector-missing': '本 DSH 中没有连接器。',
+      'reconnectRefused.connector-missing': '本 DSH 中没有连接器，或版本低于 1.5.0。请在插件页更新后重启 DSH。',
       'reconnectRefused.operation-failed': '连接器无法创建 token。',
       'reconnectRefused.credentials-unwritable': 'Fishball 无法保存该 token。请在连接器设置中删除新的托管条目。',
       'openRefused.hostname-refused': '请用 127.0.0.1 或 localhost 打开 DSH，再打开 Fishball。',

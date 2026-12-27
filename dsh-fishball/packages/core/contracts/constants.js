@@ -204,10 +204,8 @@ export const LINK_BACKOFF = Object.freeze({
 
 /**
  * The words of core's link status (`link.d.ts` `LinkStatus`; REM-DT-01; R-FB-03, R-FB-04,
- * R-HOST-10). Core's own since requirements 1.39: the two sides share no package, so the
- * connector's K1 `TARGET_STATE` / `TARGET_CODE` / `LINK_REFUSAL` are the DSH side's copy and these
- * are the Fishball side's (requirements 1.40: "duplicated, one copy per side"). They never travel
- * over MCP, so no drift test compares them.
+ * R-HOST-10). Core's own since requirements 1.39: Fishball shares no package
+ * with the connector, and these words never travel over MCP.
  * - `code.insecure` / `code.invalid`: core's refusals of a target URL before any request
  *   (DECIDED D5), reported with state `target-unset`;
  * - `disconnected`: the answer of a call made while the link is down; it never reached the target;
@@ -722,6 +720,12 @@ export const HOSTED_IMPORT = Object.freeze({
   bindingRecord: 'dsh-instance/hosted-parent',
   savedRecord: Object.freeze({ key: CORE_RECORD_SCOPE + '/hosted-agent', kind: 'grant' }),
 })
+
+/**
+ * The main DSH's sidebar tools, which dsh-instance's child-side row provides in the hosted Fishball
+ * (src/targets/host-tools.js): `{apiVersion, tools: <tools/list entries>, call(name, args) → Promise<{ok, code?, data?}>}`.
+ */
+export const SEAM_HOST_TOOLS = Object.freeze({ service: 'dshInstanceUiTools', apiVersion: 1, unavailable: 'disconnected' })
 
 // ------------------------------------------------------------------------- Connect (link.d.ts)
 

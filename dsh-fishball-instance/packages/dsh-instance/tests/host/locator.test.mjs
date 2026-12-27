@@ -2,7 +2,7 @@
  * The child locator `dshInstanceChild` (K3 child.d.ts as I-HOST amended it; locator.js JSDoc):
  * lifecycle transitions as the locator reports them (HOST-UC-06 A1, HOST-ST-01 rows 4–9), the
  * loopback hostnames it serves (UIM-EP-02; Q5 = A), and `agentEntry()` (contract C, 2026-11-21:
- * the entry key of the hosted entry the child holds now, newest recorded, null before any).
+ * the entry key of the hosted entry this instance opened last, null before any).
  * `generation()` (2026-12-22: a page that was hidden during a restart must tell the launches apart, also
  * on a fixed Fishball port): the id of the launch that is ready now, null in every other state.
  * Real locator + hosted-token rules over fakes (worlds.mjs hostedWorld); the GENERATION rows also over
@@ -13,6 +13,7 @@ import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { drain, settle } from '@dsh-instance/test-helpers/wait'
 import { freePort } from '../exposure/ports.mjs'
 import { readyChildWorld } from '../exposure/ready-child.mjs'
+import { HOLDS } from '../support/fakes.mjs'
 import { FIXTURE, HOSTNAME, K3, ROUTE, TICKET, UUID } from './constants.mjs'
 import { rowWorld } from './row-world.mjs'
 import { homeOf, hostedWorld, load, recordFile } from './worlds.mjs'
@@ -168,28 +169,33 @@ eachSdk((sdk) => {
     assert.equal((await w.locator.reconnect()).ok, true)
     assert.equal(w.locator.agentEntry(), entry(2))
   })
-  caseTest(sdk, 'AGENT-ENTRY', 'seeded', 'a record from an earlier run [k-old, k-new] → agentEntry() is k-new, before and after a start that creates nothing', async (t) => {
-    const w = await hostedWorld(t, sdk, { record: ['fbtest-k-old', 'fbtest-k-new'], credentials: { ref: true } })
-    assert.equal(w.locator.agentEntry(), 'fbtest-k-new')
+  caseTest(sdk, 'AGENT-ENTRY', 'seeded', 'a record from an earlier run listing two entries → agentEntry() is the newest, before and after a start that creates nothing', async (t) => {
+    const w = await hostedWorld(t, sdk)
+    w.seedEntry(K3.entry.enabled)
+    w.seedEntry(K3.entry.enabled, [HOLDS.reference])
+    assert.equal(w.locator.agentEntry(), entry(2))
     await w.hosted.firstStart()
-    assert.equal(w.locator.agentEntry(), 'fbtest-k-new')
+    assert.deepEqual(w.tokens.calls.created, [])
+    assert.equal(w.locator.agentEntry(), entry(2))
   })
-  caseTest(sdk, 'AGENT-ENTRY', 'ST', 'null --first start--> e1 --Reconnect--> e1; after deletion a refused replacement keeps the recorded e1', async (t) => {
+  caseTest(sdk, 'AGENT-ENTRY', 'ST', 'null --first start--> e1 --Reconnect--> e1; after deletion a replacement the child refused is already the recorded entry: e2', async (t) => {
     const w = await hostedWorld(t, sdk)
     assert.equal(w.locator.agentEntry(), null)
     await w.hosted.firstStart()
     assert.equal(w.locator.agentEntry(), entry(1))
-    assert.equal((await w.locator.reconnect()).ok, false)
+    assert.equal((await w.locator.reconnect()).ok, true)
     assert.equal(w.locator.agentEntry(), entry(1))
     w.tokens.setState(entry(1), K3.entry.deleted)
-    w.credentials.failSet = true
+    w.credentials.failWrite = true
     assert.deepEqual(await w.locator.reconnect(), { ok: false, code: K3.refusal.unwritable })
-    assert.equal(w.locator.agentEntry(), entry(1))
+    assert.equal(w.locator.agentEntry(), entry(2))
   })
-  caseTest(sdk, 'AGENT-ENTRY', 'ST refused', 'a refused first start (the child cannot store the value) records nothing → null', async (t) => {
-    const w = await hostedWorld(t, sdk, { credentials: { failSet: true } })
-    await settle(() => w.hosted.firstStart())
-    assert.equal(w.locator.agentEntry(), null)
+  caseTest(sdk, 'AGENT-ENTRY', 'ST refused', 'a first start whose child cannot store the value → the entry made is recorded, announced and answered, so the next start reuses it', async (t) => {
+    const w = await hostedWorld(t, sdk, { credentials: { failWrite: true } })
+    const changes = w.changes
+    await w.hosted.firstStart()
+    assert.equal(w.locator.agentEntry(), entry(1))
+    assert.ok(w.changes > changes, 'no change was announced')
   })
   for (const [part, title, before] of [
     ['announce first', 'the first recorded entry (first start) is announced (changed) and agentEntry() answers it', async () => {}],
@@ -221,7 +227,7 @@ eachSdk((sdk) => {
     await w.hosted.firstStart()
     assert.equal(w.locator.agentEntry(), entry(1))
     const { openHostedRecord } = await load(sdk, 'record')
-    assert.equal((await openHostedRecord(recordFile(w.mainHome))).entries().at(-1), entry(1))
+    assert.equal((await openHostedRecord(recordFile(w.mainHome))).entryKey(), entry(1))
   })
 
   // ============================================================ GENERATION (K3 generation)

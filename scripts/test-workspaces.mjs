@@ -7,7 +7,7 @@ export const TESTS = 'tests'
 const MODULES = 'node_modules'
 export const SUITE = '.test.mjs'
 const DEPENDENCIES = ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies']
-const HELPERS = new Set(['dsh-test-support', 'fishball-test-helpers', 'dsh-connector-test-helpers', '@dsh-instance/test-helpers'])
+const HELPERS = new Set(['dsh-test-support', 'fishball-test-helpers', '@dsh-instance/test-helpers'])
 const RELEASE_PATH = /(?:^|\/)integration\/[^/]+$|(?:^|\/)packages\/integration-[^/]+$/
 export const within = (dir, file) => file === dir || file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep)
 export const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -38,7 +38,7 @@ export function owner(catalog, file) {
   return catalog.filter((pkg) => within(pkg.abs, file)).sort((a, b) => b.abs.length - a.abs.length)[0]
 }
 
-// Connector ships a non-workspace UI with its own tests. Real nested workspaces never belong to a parent run.
+// Real nested workspaces never belong to a parent run.
 export function testTree(pkg, includeHelperSource = false) {
   const walked = []
   const walk = (dir, inTests) => {

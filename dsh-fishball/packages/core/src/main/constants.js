@@ -5,7 +5,7 @@
  */
 import { SEAM_BRAND, UI_INSTANCE } from 'fishball-shared/ui-seam'
 import { WAKE_QUEUE } from '../../contracts/constants.js'
-import { APPEARANCE, QUICK_ACCESS_FIELD, SETTINGS, TASK_MODEL_SETTING } from '../settings/constants.js'
+import { APPEARANCE, SETTINGS, TASK_MODEL_SETTING } from '../settings/constants.js'
 import { CHECK_SESSION } from '../manager/check-constants.js'
 import { PENDING_REQUESTS } from '../manager/pending-requests.js'
 import { ENGINE, ENGINE_SETTING } from '../engines/constants.js'
@@ -56,7 +56,6 @@ export const MAIN = Object.freeze({
     metadataUrl: Object.freeze(['connect', 'clientMetadataUrl']),
     id: Object.freeze(['identity', 'id']),
     name: Object.freeze(['identity', 'name']),
-    quickAccessUrl: Object.freeze([QUICK_ACCESS_FIELD]),
     /** LOGO-BUTTON: the sidebar logo's theme (`SEAM_BRAND.setting`, a top-level scalar field). */
     brandStyle: Object.freeze([SEAM_BRAND.setting]),
     /** The main session's chosen icon and theme colour, one live object (config.js MAIN APPEARANCE). */
