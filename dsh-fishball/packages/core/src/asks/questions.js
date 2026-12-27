@@ -513,7 +513,7 @@ export function createQuestionCards({ table, resolveAgent, ownsSession, queue, l
     const { sessionId, taskId, cardId, questionId } = query
     if (![sessionId, taskId, cardId, questionId].every(nonBlank)) return false
     const record = table.get(cardId)
-    if (!record || record.deckId !== undefined || record.source || !sameIssuer(record, { sessionId, taskId })) return false
+    if (!record || record.deckId !== undefined || record.source || !sameIssuer(record, { sessionId, taskId }) || record.answeredHere !== undefined) return false
     return openOf(record).some(({ id }) => id === questionId)
   }
 
@@ -573,11 +573,10 @@ export function createQuestionCards({ table, resolveAgent, ownsSession, queue, l
     && (record.declined === true || declines(record, claimedAnswers(record))))
 
   /** Why the approval card `record` can no longer allow its request, by core's own records, or undefined. */
-  const unavailableOf = (record) => (record.undelivered === true ? APPROVAL_CARD.unavailable.undelivered : record.declined === true || record.over === true ? APPROVAL_CARD.unavailable.ended
-    
+  const unavailableOf = (record) => (record.undelivered === true ? APPROVAL_CARD.unavailable.undelivered : record.answeredHere ?? (record.declined === true || record.over === true ? APPROVAL_CARD.unavailable.ended
     // A task session's own request is listed only while it waits (own-permissions.js).
     : record.source === OWN_PERMISSION.source ? undefined
-      : approvals === undefined ? APPROVAL_CARD.unavailable.ended : approvals.stateOf(record.approval, issuerOf(record)))
+      : approvals === undefined ? APPROVAL_CARD.unavailable.ended : approvals.stateOf(record.approval, issuerOf(record))))
   /** The decisions a send makes on approval cards: `{record, allows}` each; a skip is none. */
   const decisionsIn = (cards) => cards.flatMap(({ cardId, answers }) => {
     const record = table.get(cardId)
@@ -603,6 +602,24 @@ export function createQuestionCards({ table, resolveAgent, ownsSession, queue, l
       if (reason !== undefined) return reason
     }
     return undefined
+  }
+
+  /**
+   * A Fishball session answered a request itself (high-risk.js) while a card still asked the owner: the card decides nothing any
+   * more and says who answered, and a block of its task that waits for the card goes on. Never rejects.
+   */
+  function answeredHere(request, caller, decision) {
+    const reason = APPROVAL_CARD.answeredBy[decision]
+    const binding = boundRequest(request, caller)
+    return serialize(async () => {
+      for (const record of records()) {
+        if (reason === undefined || record.approval === undefined || record.source || record.undelivered === true || record.answeredHere !== undefined || !sameRequest(record.approval, binding) || openOf(record).length === 0) continue
+        await save(record, { ...record, answeredHere: reason })
+        publish()
+        const { sessionId, taskId, cardId } = record
+        if (taskId !== undefined) await feedbackAnswered({ taskId, sessionId, cardId, questionId: APPROVAL_CARD.questionId, answer: { id: APPROVAL_CARD.questionId, selected: [], custom: APPROVAL_CARD.notOwners } })
+      }
+    }).catch(warnFailed)
   }
 
   async function keepOver(cardId) {
@@ -1424,7 +1441,7 @@ export function createQuestionCards({ table, resolveAgent, ownsSession, queue, l
       const bytes = await images.read(cardId, n)
       return bytes === undefined ? undefined : { bytes, type: meta.type }
     },
-    useApproval,
+    useApproval, answeredHere,
     /** Whether the owner rejected the request an answer call names (high-risk.js). */
     declined: (request, caller) => declined(boundRequest(request, caller)),
     /** C07: the board's withdrawal of a closing task's open questions (withdrawTask), only through `taskCards` (task-cards.js). */

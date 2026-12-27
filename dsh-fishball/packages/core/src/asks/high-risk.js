@@ -10,7 +10,7 @@
  * - A grant needs it low.
  * - An allow of anything else needs, with the setting on, `userApproval: {cardId, questionId}`: one of Fishball's own
  *   approval cards on which the owner clicked "Allow once" for this very request (questions.js `useApproval`). Off: Fishball
- *   allows on its own judgment. A `userApproval` that is given is checked and used up either way: a wrong one never
+ *   allows on its own judgment, also what a card still asks the owner (the owner, 2026-12-27): that card then says so (questions.js `answeredHere`). A `userApproval` that is given is checked and used up either way: a wrong one never
  *   counts as none.
  * Each approval is used up by one allow; it is given back only when the call is known not to have been accepted (a
  * refusal, or a failure before sending): a call that may have reached the connector keeps it spent. `userApproval` is
@@ -118,7 +118,7 @@ const notAccepted = (result) => result?.ok !== true && result?.message !== FACAD
  * @param {(request: object, caller: object | undefined) => Promise<{ok: true, assessment: {risk: string}} | {ok: false, code: string, reason: string}>} options.inspect
  *   the request as its connector lists it now (approval-requests.js)
  * @param {(request: object, caller: object | undefined) => boolean} options.declined whether the owner rejected it (questions.js)
- * @param {(request: object, caller: object | undefined) => Promise<void>} [options.answered] told of an answer the connector accepted; never rejects
+ * @param {(request: object, caller: object | undefined, decision: string) => Promise<void>} [options.answered] told of an answer the connector accepted; never rejects
  * @returns the bridge's `guard` option
  */
 export function createHighRiskGate({ enabled, useApproval, authorize, inspect, declined, answered = async () => {} }) {
@@ -142,7 +142,7 @@ export function createHighRiskGate({ enabled, useApproval, authorize, inspect, d
       const { decision, request, nested } = HIGH_RISK.tools[name](args)
       const send = async (sent) => {
         const result = await sendCall(sent)
-        if (result?.ok === true) await answered(request, caller)
+        if (result?.ok === true) await answered(request, caller, decision)
         return result
       }
       // C06: permission is a precondition for both tools and both kinds of decision, with the switch on or off.

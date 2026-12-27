@@ -133,8 +133,8 @@ window.__ModuleLoader__.load({
         const words = copy.approval
         const { risk, labels, mode, requestedMode, workdir, fields } = approval.assessment
         const ended = review.held === AP.held.ended
-        // Over, except that a rejection which did not arrive still has to say what was rejected.
-        const shown = !ended || approval.unavailable === AP.undelivered
+        // Over, except that a rejection which did not arrive, and an answer of Fishball's own, still have to say to what.
+        const shown = !ended || approval.unavailable === AP.undelivered || AP.answeredHere.includes(approval.unavailable)
         const long = shown && fields.some(({ parts }) => previewOf(parts) !== null)
         const toggle = () => { if (open) review.onReviewed(false); setOpen(!open) }
         const state = words.refused[approval.unavailable] ?? words.held[review.held]

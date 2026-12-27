@@ -9,7 +9,7 @@
  * `ask_user({offer_id})` filing tool and the automatic and turn-end escalations are removed.
  */
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
-import { PROJECT_CARD, PROJECT_SESSION } from '../../contracts/constants.js'
+import { APPROVAL, PROJECT_CARD, PROJECT_SESSION } from '../../contracts/constants.js'
 
 /** A listed card's state (`FishballQuestionCard.state`): only pending questions are listed. */
 export const CARD_STATE = Object.freeze({ open: 'open' })
@@ -27,6 +27,8 @@ const UNAVAILABLE = Object.freeze({
   incomplete: 'request-incomplete', hidden: 'request-hidden', unsupported: 'request-unsupported', asked: 'request-asked',
   /** On a card of its own: the owner's rejection did not reach the request's DSH, which may still be waiting. */
   undelivered: 'rejection-undelivered',
+  /** Fishball answered the request itself while the card was open (the owner, 2026-12-27: with high-risk operations allowed, it may). */
+  allowed: 'request-allowed-by-fishball', rejected: 'request-rejected-by-fishball',
 })
 export const APPROVAL_CARD = Object.freeze({
   /** ask_user's argument and its two fields; the record and list field has the same name. */
@@ -37,7 +39,10 @@ export const APPROVAL_CARD = Object.freeze({
   reject: 'Reject',
   unavailable: UNAVAILABLE,
   /** The reasons that also end a rejection: the request is not there, or not the card's issuer's, any more. */
-  over: Object.freeze([UNAVAILABLE.ended, UNAVAILABLE.changed, UNAVAILABLE.moved, UNAVAILABLE.undelivered]),
+  over: Object.freeze([UNAVAILABLE.ended, UNAVAILABLE.changed, UNAVAILABLE.moved, UNAVAILABLE.undelivered, UNAVAILABLE.allowed, UNAVAILABLE.rejected]),
+  /** By Fishball's own decision; and what a task's block that waits for the card hears in the owner's place. */
+  answeredBy: Object.freeze({ [APPROVAL.decision.allow]: UNAVAILABLE.allowed, [APPROVAL.decision.grant]: UNAVAILABLE.allowed, [APPROVAL.decision.reject]: UNAVAILABLE.rejected }),
+  notOwners: 'Not the owner\'s answer: this request was answered with your own answer tool while its card was open, so nothing waits for the card any more.',
   /** How long core waits for a DSH's live list before an answer to a card, in ms: then the request counts as unreadable. */
   readMs: 8_000,
   /** An assessment's `blocked` words as reasons, and its risks and mask mark (the connector's mcp-schema ASSESSMENT, restated). */

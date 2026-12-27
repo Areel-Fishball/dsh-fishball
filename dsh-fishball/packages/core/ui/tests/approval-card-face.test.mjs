@@ -433,15 +433,17 @@ deckCase('APPR-C4-ST-01', 'blocked and long', 'C4 × C3: a blocked request with 
 // ============================================================================ C4 / D3 over
 /** Core's `unavailable` → the card's words; the call shows on UNDELIVERED alone (the joint review, 2026-12-24). */
 const UNDELIVERED = 'rejection-undelivered'
-const UNAVAILABLE = Object.freeze({ 'request-ended': 'expired', 'request-changed': 'expired', 'request-moved': 'expired', 'request-unreadable': 'unreadable', [UNDELIVERED]: 'undelivered' })
+const UNAVAILABLE = Object.freeze({ 'request-ended': 'expired', 'request-changed': 'expired', 'request-moved': 'expired', 'request-unreadable': 'unreadable', [UNDELIVERED]: 'undelivered', 'request-allowed-by-fishball': 'allowedHere', 'request-rejected-by-fishball': 'rejectedHere' })
+/** Those that still show the call: the owner reads what was rejected, or what Fishball answered for him (the owner, 2026-12-27). */
+const SHOWS_CALL = Object.freeze([UNDELIVERED, 'request-allowed-by-fishball', 'request-rejected-by-fishball'])
 for (const lang of LANGS) {
-  deckCase('APPR-C4-DT-02', 'unavailable ' + lang, 'C4/D3 DT (' + lang + '): approval.unavailable ' + Object.entries(UNAVAILABLE).map(([reason, word]) => reason + ' → ' + FACE_WORDS[lang][word]).join('; ') + '; the identity rows stay, the reason and both options are gone, the call too except on ' + UNDELIVERED + ', Skip stays; a typed text or mark is posted nowhere, by Enter or the Send button', async (t) => {
+  deckCase('APPR-C4-DT-02', 'unavailable ' + lang, 'C4/D3 DT (' + lang + '): approval.unavailable ' + Object.entries(UNAVAILABLE).map(([reason, word]) => reason + ' → ' + FACE_WORDS[lang][word]).join('; ') + '; the identity rows stay, the reason and both options are gone, the call too except on ' + SHOWS_CALL.join(', ') + ', Skip stays; a typed text or mark is posted nowhere, by Enter or the Send button', async (t) => {
     const d = await pageOf(t, lang)
     const rows = []
     for (const [reason, word] of Object.entries(UNAVAILABLE)) {
       const face = await showCard(d, unavailableCard(approvalCard({ assessment: { risk: 'high', labels: ['delete'] } }), reason))
       const line = squash(face.approval)
-      const call = reason === UNDELIVERED
+      const call = SHOWS_CALL.includes(reason)
       rows.push([reason, [squash(face.state), ['FBTEST-DSH', 'FBTEST-WORKER title'].filter((name) => line.includes(name)).length, face.fields.length, face.text.includes('ls -la src'), line.includes('/fbtest/work'), face.reason, face.text.includes('FBTEST-REASON'), face.options.length, face.places.includes('skip')], [FACE_WORDS[lang][word], 2, call ? 1 : 0, call, call, null, false, 0, true]])
     }
     compare(rows)
@@ -497,8 +499,8 @@ const REJECTED = Object.freeze([
   ['a blocked call', { risk: 'high', labels: ['credential'], blocked: 'hidden', fields: [field('command', 'sh ', MASKED)] }],
   ['nothing known of it', { risk: 'unknown', labels: ['unknown'], blocked: 'incomplete', mode: undefined, workdir: undefined, fields: [] }],
 ])
-for (const lang of LANGS) {
-  deckCase('APPR-D3-DT-01', 'the rejected call ' + lang, 'D3 DT (' + lang + '): ' + REJECTED.map(([row]) => row).join('; ') + ' → on an undelivered rejection the banner, access, directory and every argument read as on the open card, names included; its own state line, no session reason, no option, no checkbox, Skip', async (t) => {
+for (const lang of LANGS) for (const reason of SHOWS_CALL) {
+  deckCase('APPR-D3-DT-01', 'the call, ' + reason + ' ' + lang, 'D3 DT (' + lang + '): ' + REJECTED.map(([row]) => row).join('; ') + ' → on a card that is ' + reason + ' the banner, access, directory and every argument read as on the open card, names included; its own state line, no session reason, no option, no checkbox, Skip', async (t) => {
     const d = await pageOf(t, lang)
     const words = FACE_WORDS[lang]
     const rows = []
@@ -507,13 +509,13 @@ for (const lang of LANGS) {
       const open = await showCard(d, card)
       const names = async () => Object.fromEntries(await Promise.all(open.fields.map(async ({ name }) => [name, await namedAs(d, name)])))
       const before = await names()
-      await d.deliver(deckFrame([unavailableCard(card, UNDELIVERED)]))
+      await d.deliver(deckFrame([unavailableCard(card, reason)]))
       const face = await untilFace(d, (f) => f.key === entryKey(card) && f.options.length === 0)
       // The block up to the session's reason: identity, access, directory and arguments.
       // The state line, wherever it stands, is each card's own.
       const callOf = (f) => squash(squash(f.approval).replace(squash(f.state), ' ').split(words.reason)[0])
       rows.push([row, [callOf(face), face.risk, face.fields, await names(), squash(face.state), face.reason, face.text.includes('FBTEST-REASON') || face.text.includes(words.reason), face.reviewed, face.options, face.markup, face.places.includes('skip')],
-        [callOf(open), open.risk, open.fields, before, words.undelivered, null, false, null, [], [], true]])
+        [callOf(open), open.risk, open.fields, before, words[UNAVAILABLE[reason]], null, false, null, [], [], true]])
       assert.equal(open.fields.length, assessment.fields.length, row + ': precondition: the open card shows the call')
     }
     compare(rows)

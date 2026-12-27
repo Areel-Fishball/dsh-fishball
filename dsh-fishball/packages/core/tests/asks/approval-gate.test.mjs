@@ -46,7 +46,7 @@ function gateOf({ on = true, inspect = found(ASSESSED.high), proof = { ok: true 
     enabled: () => g.on, ...(authorize ? { authorize } : {}),
     inspect: async (request, caller) => { g.asked.push({ request, caller }); return inspect(g) },
     declined: (request, caller) => declined(request, caller),
-    answered: (request, caller) => { g.answered.push({ request, caller }) },
+    answered: (request, caller, decision) => { g.answered.push({ request, caller, decision }) },
     async useApproval(ref, request, give, caller, assessment) {
       g.uses.push({ ref, request, give: give === true, caller, assessment })
       if (give) { g.spent -= 1; return { ok: true } }
@@ -245,7 +245,7 @@ for (const tool of [OFFER, PROMPT]) row('GATE-ANSWERED-DT', tool, 'B6/seam: `ans
   for (const decision of tool === OFFER ? [D.allow, D.grant, D.reject] : [D.allow, D.reject]) {
     const g = gateOf({ inspect: found(ASSESSED.low) })
     await g.call(tool, argsOf(tool, decision))
-    assert.deepEqual(g.answered, [{ request: requestOf(tool), caller: CALLER }], decision)
+    assert.deepEqual(g.answered, [{ request: requestOf(tool), caller: CALLER, decision }], decision)
     const refusing = gateOf({ inspect: found(ASSESSED.low), reply: NOT_LANDED })
     await refusing.call(tool, argsOf(tool, decision))
     assert.deepEqual(refusing.answered, [], decision + ', refused by the connector')

@@ -63,6 +63,7 @@ import { createWaitingRows } from '../asks/waiting.js'
 import { TASK_CARDS, createTaskCardsMember } from '../asks/task-cards.js'
 import { registerAskRoutes } from '../asks/routes.js'
 import { HIGH_RISK, createHighRiskGate } from '../asks/high-risk.js'
+import { createHighRiskOff } from '../asks/high-risk-off.js'
 import { LOG as BRIDGE_LOG } from '../bridge/constants.js'
 // The Fishball branch's content of one event, the same for every target's.
 import { presentEvent as presentOf } from '../bridge/index.js'
@@ -974,6 +975,8 @@ export async function apply(ctx, config) {
   const ownSchedules = createOwnSchedules({
     owners: scheduleOwners, schedule: () => ctx.get(OWN_SCHEDULE.service), guard: taskTools.register, taskArgument: TASK_TOOL.argument, logger,
   })
+  /** Whether a high-risk allow needs the owner's card now. */
+  const needsOwner = () => setting('highRiskNeedsUser') ?? HIGH_RISK.default
   const bridgeOptions = Object.freeze({
     logger: ctx.logger(BRIDGE_LOG.name),
     attachments: () => ctx.get(MAIN.attachments),
@@ -985,12 +988,16 @@ export async function apply(ctx, config) {
     markerKey: generated.markerKey,
     // Fishball's high-risk approval gate on every target's approval_answer (asks/high-risk.js).
     guard: createHighRiskGate({
-      enabled: () => setting('highRiskNeedsUser') ?? HIGH_RISK.default,
+      enabled: needsOwner,
       useApproval: (...args) => questions.useApproval(...args),
       authorize: authorizeApproval,
       inspect: (request, caller) => approvals.inspect(request, caller),
       declined: (request, caller) => questions.declined(request, caller),
-      answered: (request, caller) => approvals.answered(request, caller),
+      // The card first: once core's ledger knows, it could only say that its request is over.
+      async answered(request, caller, decision) {
+        await questions.answeredHere(request, caller, decision)
+        await approvals.answered(request, caller)
+      },
     }),
     // The required task start on every target's start tools (bridge/index.js `startTask`). `port` reads the holder
     // on each start because the task board registers and withdraws at any time; while none is held it answers
@@ -1487,7 +1494,11 @@ export async function apply(ctx, config) {
   ctx.effect(() => mainIcon.dispose)
   ctx.provide(STATUS_MODEL.serviceName, status)
 
-  followSettings(ctx, { targets, session, taskModel, taskModels, projectModels, setting, savedLook, clientId, warn })
+  const tellHighRiskOff = createHighRiskOff({
+    cards: () => questions.list(), logger, toolName: (source, name) => targets.toolName(source, name),
+    enqueue: ({ taskId }, event) => (taskId === undefined ? queue.enqueue(event) : recipients.enqueueForTask(taskId, event)),
+  })
+  followSettings(ctx, { targets, session, taskModel, taskModels, projectModels, setting, savedLook, clientId, warn, needsOwner, tellHighRiskOff })
 
   // The instance must be discoverable for plugins to register. Publication to the driver is
   // separate: do not dispatch while the ledger, journal or legacy answer claims are restoring.
@@ -1684,13 +1695,15 @@ function idInForce(read, generated, logger) {
  * the local listener; each change is compared with the last value seen, so an unrelated save
  * changes nothing.
  */
-function followSettings(ctx, { targets, session, taskModel, taskModels, projectModels, setting, savedLook, clientId, warn }) {
+function followSettings(ctx, { targets, session, taskModel, taskModels, projectModels, setting, savedLook, clientId, warn, needsOwner, tellHighRiskOff }) {
   // The effective id, so saving the generated one at the first start is no change.
   const snapshot = () => JSON.stringify([setting('metadataUrl'), clientId()])
   let linkKey = snapshot()
   let nameKey = JSON.stringify(setting('name'))
   const lookChanged = changeOf(() => JSON.stringify(savedLook()))
+  const needsOwnerChanged = changeOf(needsOwner)
   const changed = () => {
+    if (needsOwnerChanged() && !needsOwner()) void tellHighRiskOff()
     const nextLink = snapshot()
     const nextName = JSON.stringify(setting('name'))
     const link = nextLink !== linkKey
