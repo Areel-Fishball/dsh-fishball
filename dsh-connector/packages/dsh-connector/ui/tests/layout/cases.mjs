@@ -243,9 +243,10 @@ function headerRows(sdk) {
 const CARD_ROWS = (k) => `(() => {
   const card = document.querySelector('[${SETTINGS.card}="' + ${JSON.stringify(k)} + '"]')
   if (!card) return null
+  const page = card.closest('${SETTINGS.page}').clientWidth
   return [...card.querySelectorAll('label[for]')].map((label) => {
     const input = document.getElementById(label.getAttribute('for'))
-    return { name: U.text(label), label: U.painted(label), input: input && U.shown(input) ? U.box(input) : null, alerts: [...card.querySelectorAll('[role=${SETTINGS.alert}]')].filter(U.shown).map((a) => ({ text: U.text(a), box: U.painted(a) })) }
+    return { page, name: U.text(label), label: U.painted(label), input: input && U.shown(input) ? U.box(input) : null, alerts: [...card.querySelectorAll('[role=${SETTINGS.alert}]')].filter(U.shown).map((a) => ({ text: U.text(a), box: U.painted(a) })) }
   })
 })()`
 
@@ -268,7 +269,8 @@ const TOKEN_PARTS = (entryKey, label) => `(() => {
 
 const selectTab = (tab, b, id) => b.waitFor(tab, `(() => { const t = document.querySelector('[${SETTINGS.tab}="${id}"]'); if (!t) return false; t.click(); return document.querySelector('[${SETTINGS.section}="${id}"]') !== null })()`, CHROME.loadMs, 'the ' + id + ' tab')
 
-/** A card's rows: each label and its input apart and inside the viewport; stacked when narrow, side by side when wide. */
+/** A card's rows: each label and its input apart and inside the viewport; stacked in a narrow settings page, side by side in a wide one.
+ * DSH sizes the page: at one viewport 0.4 gives it less room than 0.3, whose plugin list is not beside it. */
 async function checkCardRows(tab, width, k) {
   const rows = await measure(tab, CARD_ROWS(k))
   assert.ok(rows?.length >= SETTINGS.minRows, k + ' rows: ' + JSON.stringify(rows))
@@ -278,8 +280,8 @@ async function checkCardRows(tab, width, k) {
     assert.ok(r.input, where + ': no input')
     assert.ok(!overlaps(r.label, r.input), `${where}: the label ${show(r.label)} overlaps its input ${show(r.input)}`)
     assert.ok(r.input.left >= -PX.epsilon && r.input.right <= viewport + PX.epsilon, `${where}: the input ${show(r.input)} spills out of the viewport`)
-    if (width === WIDTH.narrow) assert.ok(r.input.top >= r.label.bottom - PX.epsilon, `${where}: not stacked (label ${show(r.label)}, input ${show(r.input)})`)
-    if (width === WIDTH.wide) assert.ok(sameLine(r.label, r.input) && r.input.left >= r.label.right - PX.epsilon, `${where}: not side by side (label ${show(r.label)}, input ${show(r.input)})`)
+    if (r.page <= SETTINGS.stackBelowPx) assert.ok(r.input.top >= r.label.bottom - PX.epsilon, `${where}: not stacked (label ${show(r.label)}, input ${show(r.input)})`)
+    else assert.ok(sameLine(r.label, r.input) && r.input.left >= r.label.right - PX.epsilon, `${where}: not side by side (label ${show(r.label)}, input ${show(r.input)})`)
   }
 }
 
