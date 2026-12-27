@@ -1309,15 +1309,15 @@ window.__ModuleLoader__.load({
         try { await immediate.save([op([setting, engine, field], on)]) } finally { writing.current = false }
       }
       return h(kit.Card, { k: 'fb.card.engines', state: found === null ? kit.state.unavailable : found === undefined ? kit.state.loading : card.state, onRetry: reread, saved: immediate.saved, 'data-fishball-engines': true },
-        (found?.engines ?? []).map(({ engine, name, ready, reason, version }) => {
+        (found?.engines ?? []).flatMap(({ engine, name, ready, reason, version }) => {
           const on = at(card.value, [setting, engine, enabled]) === true
           const free = at(card.value, [setting, engine, fullAccess]) === true
-          return h(kit.Item, { key: engine, name, dim: reason === missing, sub: kit.copy.word('engine.' + (ready ? 'ready' : reason)), 'data-fishball-engine': engine, 'data-fishball-engine-state': ready ? 'ready' : reason,
+          return [h(kit.Item, { key: engine, name, dim: reason === missing, sub: kit.copy.word('engine.' + (ready ? 'ready' : reason)), 'data-fishball-engine': engine, 'data-fishball-engine-state': ready ? 'ready' : reason,
             tags: version === undefined ? null : h(kit.KitTag, { tone: 'plain' }, version),
-            end: h(kit.Switch, { checked: on, label: name, disabled: card.disabled || (!ready && !on), onChange: (next) => toggle(engine, enabled, next) }) },
-            // Shown as long as it is on, whatever the first switch says: nothing that is on stays unseen.
-            on || free ? h(kit.Item, { name: kit.copy.word('engine.fullAccess'), sub: kit.copy.word('engine.fullAccess.says'), 'data-fishball-engine-access': engine,
-              end: h(kit.Switch, { checked: free, label: `${name}: ${kit.copy.word('engine.fullAccess')}`, disabled: card.disabled, onChange: (next) => toggle(engine, fullAccess, next) }) }) : null)
+            end: h(kit.Switch, { checked: on, label: name, disabled: card.disabled || (!ready && !on), onChange: (next) => toggle(engine, enabled, next) }) }),
+          // Shown as long as it is on, whatever the first switch says: nothing that is on stays unseen. Its words are a warning, so they are never cut.
+          on || free ? h(kit.Item, { key: engine + '-access', name: kit.copy.word('engine.fullAccess'), sub: h('span', { style: { whiteSpace: 'normal' } }, kit.copy.word('engine.fullAccess.says')), 'data-fishball-engine-access': engine,
+            end: h(kit.Switch, { checked: free, label: `${name}: ${kit.copy.word('engine.fullAccess')}`, disabled: card.disabled, onChange: (next) => toggle(engine, fullAccess, next) }) }) : null]
         }),
         immediate.error)
     }

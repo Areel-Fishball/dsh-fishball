@@ -29,7 +29,7 @@ const itemOf = (page, engine) => items(page).find((n) => n.props[ITEM] === engin
 const switchOf = (page, engine) => page.within(itemOf(page, engine), (n) => n.props[MARK.primitive] === MARK.switch)[0]
 
 const ACCESS = 'data-fishball-engine-access'
-const accessOf = (page, engine) => page.within(itemOf(page, engine), (n) => n.props?.[ACCESS] === engine)[0]
+const accessOf = (page, engine) => page.within(card(page), (n) => n.props?.[ACCESS] === engine)[0]
 const accessSwitch = (page, engine) => page.within(accessOf(page, engine), (n) => n.props[MARK.primitive] === MARK.switch)[0]
 
 export function registerEngineCases() {
@@ -56,9 +56,7 @@ export function registerEngineCases() {
         const text = textOf(itemOf(page, 'codex'))
         assert.ok(!text.includes('engine.'), 'a state without words: ' + text)
         assert.equal(text.includes('1.2.3'), !('version' in more))
-        // One that is on also has its second switch below.
-        const access = accessOf(page, 'codex')
-        said.add(text.replace('1.2.3', '').replace(access === undefined ? '' : textOf(access), ''))
+        said.add(text.replace('1.2.3', ''))
         const { checked, disabled: held } = switchOf(page, 'codex').props
         assert.deepEqual([checked, Boolean(held)], [on, disabled], JSON.stringify(more))
         assert.deepEqual(page.writes(), [])
