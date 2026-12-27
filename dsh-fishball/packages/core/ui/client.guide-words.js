@@ -8,11 +8,11 @@ window.__ModuleLoader__.load({
   factory() {
     const WORDS = Object.freeze({
       zh: Object.freeze({
-        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '以后再说', steps: ['模型', '编程助手', '插件', '第一句话'],
+        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', '编程助手', '插件', '第一句话'],
         stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
         model: {
           title: '给鱼丸选一个模型', lead: '鱼丸用它思考和回复。先添加供应商，再选默认模型。', chosen: '默认模型', effort: '思考强度', none: '请选择模型', empty: '先添加一个供应商',
-          standard: '模型默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「以后再说」',
+          standard: '模型默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
         },
         agents: {
           title: '接入编程助手', lead: '鱼丸把写代码的活交给它们。', row: '已经装好 DSH 的话，把它接进来', join: '接入现有的', another: '再接入一个',
@@ -22,11 +22,11 @@ window.__ModuleLoader__.load({
             reason: { 'too-old': '版本太旧，更新它以后就能用', untested: '鱼丸还没有在这个系统上测过它的这个版本，暂时不能用', 'not-signed-in': '已经装好，还没有登录。先在它自己里面登录', failed: '已经装好，但没有回应' },
           },
           local: {
-            name: '本地 DSH', install: '安装', start: '打开', retry: '重试', cancel: '取消', move: '换一个地址', lost: '正在运行，等鱼丸连上',
-            state: { absent: '还没有 DSH？点一下就装好，会把刚才选的模型复制一份过去，占约 350 MB 内存', working: '正在安装', running: '已接入', stopping: '正在停止', stopped: '已经装好，现在关着', failed: '没有运行' },
+            name: '本地 DSH', install: '安装', start: '启动', retry: '重试', cancel: '取消', move: '更改启动端口', lost: '正在运行，等鱼丸连上',
+            state: { absent: '还没有 DSH？点一下就装好，会把刚才选的模型复制一份过去，占约 350 MB 内存', working: '正在安装', running: '已接入', stopping: '正在停止', stopped: '已经装好，现在停着', failed: '没有运行' },
             step: { prepare: '正在准备文件夹', start: '正在启动', pair: '正在和鱼丸配对', connect: '正在连接' },
             model: { none: '已接入，但它还没有能用的模型。打开它的页面，在「设置 > 模型」里设一个', login: '已接入，但复制过去的模型要用账号登录，登录不会一起复制。打开它的页面，在「设置 > 模型」里登录或换一个' }, open: '打开它的页面',
-            problem: { disk: '硬盘快满了，腾出一些空间再试', port: '它的地址被别的程序占用了', start: '没有启动起来', ended: '它自己退出了，会话都还在', connect: '它启动了，但鱼丸连不上', token: '在它自己的页面里，鱼丸的连接被关掉了。在「插件 > Fishball 连接器」里重新打开，再点重试', save: '已经关闭，但没能保存，下次打开鱼丸时它又会启动', remove: '上次没有删干净' },
+            problem: { disk: '硬盘快满了，腾出一些空间再试', port: '它的端口被别的程序占用了', start: '没有启动起来', ended: '它自己退出了，会话都还在', connect: '它启动了，但鱼丸连不上', token: '在它自己的页面里，鱼丸的连接被关掉了。在「插件 > Fishball 连接器」里重新打开，再点重试', save: '已经停止，但没能保存，下次打开鱼丸时它又会启动', remove: '上次没有删干净' },
           },
         },
         join: {
@@ -42,16 +42,16 @@ window.__ModuleLoader__.load({
           build: (names) => `要运行 ${names} 的安装脚本才能装完`, failed: (why) => `没装上：${why}`,
           why: { network: '暂时无法连接 npm', 'not-found': 'npm 上没有这个包', 'not-bundle': '这不是 DSH 插件', incompatible: '和现在的 DSH 版本不合', folder: '这个文件夹里没有能装的 DSH 插件', busy: '正在装别的插件，等它装完再试', unknown: '安装出错了' },
         },
-        say: { title: '跟鱼丸说第一句话', lead: '说你想做的事就行。', placeholder: '发消息或创建任务', send: '发送', tips: ['你能帮我做什么？', '看看我的项目，告诉我下一步做什么'], noModel: '还没有选模型，鱼丸现在回复不了。', choose: '去选模型', notReady: '主会话还没准备好，请稍等再发', unsent: '这句还没有发：主会话里有一条没发出的消息，先发出或清空它', show: '去看那条消息' },
+        say: { title: '跟鱼丸说第一句话', lead: '说你想做的事就行。', placeholder: '发消息或创建任务', send: '发送', tips: ['你能帮我做什么？', '看看我的项目，告诉我下一步做什么'], noModel: '还没有选模型，鱼丸现在回复不了。', choose: '去选模型', notReady: '主会话还没准备好，请稍等再发', unsent: '这句还没有发：主会话里有一条没发出的消息，先发出或清空它', show: '跳转到消息' },
         prompt: { text: '还没有选模型，鱼丸现在回复不了。', open: '打开引导' },
         note: '以后你可以在这里找到我！',
       }),
       en: Object.freeze({
-        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Later', steps: ['Model', 'Coding agents', 'Plugins', 'First message'],
+        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'Coding agents', 'Plugins', 'First message'],
         stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
         model: {
           title: 'Choose a model for Fishball', lead: 'Fishball thinks and replies with it. Add a provider, then choose the default model.', chosen: 'Default model', effort: 'Reasoning effort', none: 'Choose a model', empty: 'Add a provider first',
-          standard: 'Model default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Later.',
+          standard: 'Model default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',
         },
         agents: {
           title: 'Connect coding agents', lead: 'Fishball hands coding work to them.', row: 'If you already have a DSH, connect it here', join: 'Connect Existing', another: 'Connect Another',
@@ -61,11 +61,11 @@ window.__ModuleLoader__.load({
             reason: { 'too-old': 'This version is too old. It can be used once it is updated.', untested: 'Fishball has not been tested with this version on this system yet, so it cannot be used.', 'not-signed-in': 'Installed, but not signed in. Sign in inside the agent itself first.', failed: 'Installed, but it did not answer.' },
           },
           local: {
-            name: 'Local DSH', install: 'Install', start: 'Turn On', retry: 'Try Again', cancel: 'Cancel', move: 'Use Another Address', lost: 'Running, waiting for Fishball to connect',
-            state: { absent: 'No DSH yet? One click sets one up. It gets a copy of the model you just chose, and takes about 350 MB of memory.', working: 'Installing', running: 'Connected', stopping: 'Stopping', stopped: 'Installed, but turned off', failed: 'Not running' },
+            name: 'Local DSH', install: 'Install', start: 'Start', retry: 'Try Again', cancel: 'Cancel', move: 'Change Port', lost: 'Running, waiting for Fishball to connect',
+            state: { absent: 'No DSH yet? One click sets one up. It gets a copy of the model you just chose, and takes about 350 MB of memory.', working: 'Installing', running: 'Connected', stopping: 'Stopping', stopped: 'Installed, but stopped', failed: 'Not running' },
             step: { prepare: 'Preparing its folder', start: 'Starting', pair: 'Pairing with Fishball', connect: 'Connecting' },
             model: { none: 'Connected, but it has no model that it can use yet. Open its page and set one up in Settings > Models.', login: 'Connected, but the copied model signs in with an account, and a sign-in is not copied. Open its page, then sign in or choose another model in Settings > Models.' }, open: 'Open Its Page',
-            problem: { disk: 'The disk is too full. Free some space, then try again.', port: 'Another program uses its address.', start: 'It did not start.', ended: 'It ended by itself. Its sessions are kept.', connect: 'It runs, but Fishball cannot connect to it.', token: 'Fishball’s access is switched off on its own page. Switch it on again there, in Plugins > Fishball connector, then try again.', save: 'It is off, but that could not be saved, so it will start with Fishball again.', remove: 'It was not removed completely.' },
+            problem: { disk: 'The disk is too full. Free some space, then try again.', port: 'Another program uses its port.', start: 'It did not start.', ended: 'It ended by itself. Its sessions are kept.', connect: 'It runs, but Fishball cannot connect to it.', token: 'Fishball’s access is switched off on its own page. Switch it on again there, in Plugins > Fishball connector, then try again.', save: 'It has stopped, but that could not be saved, so it will start with Fishball again.', remove: 'It was not removed completely.' },
           },
         },
         join: {
@@ -81,7 +81,7 @@ window.__ModuleLoader__.load({
           build: (names) => `It has to run the install scripts of ${names}`, failed: (why) => `Not installed: ${why}`,
           why: { network: 'npm cannot be reached right now', 'not-found': 'npm has no such package', 'not-bundle': 'this is not a DSH plugin', incompatible: 'it does not fit this DSH version', folder: 'this folder has no DSH plugin that can be installed', busy: 'another plugin is being installed, try again after it', unknown: 'the installation failed' },
         },
-        say: { title: 'Say something to Fishball', lead: 'Just say what you want to do.', placeholder: 'Send a message or create a task', send: 'Send', tips: ['What can you do for me?', 'Look at my project and tell me what to do next'], noModel: 'No model is chosen yet, so Fishball cannot reply.', choose: 'Choose a Model', notReady: 'The main session is not ready yet. Wait a moment, then send.', unsent: 'Not sent: the main session has an unsent message. Send or clear that one first.', show: 'Show That Message' },
+        say: { title: 'Say something to Fishball', lead: 'Just say what you want to do.', placeholder: 'Send a message or create a task', send: 'Send', tips: ['What can you do for me?', 'Look at my project and tell me what to do next'], noModel: 'No model is chosen yet, so Fishball cannot reply.', choose: 'Choose a Model', notReady: 'The main session is not ready yet. Wait a moment, then send.', unsent: 'Not sent: the main session has an unsent message. Send or clear that one first.', show: 'Jump to Message' },
         prompt: { text: 'No model is chosen yet, so Fishball cannot reply.', open: 'Open the Guide' },
         note: 'You can find me here from now on!',
       }),
