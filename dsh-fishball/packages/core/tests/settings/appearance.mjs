@@ -388,8 +388,9 @@ function registerChoiceCases() {
     for (const mark of [M.previewMark, M.previewTag, M.previewMain]) assert.equal(c.part(mark).length, 1, mark)
     assert.ok(c.part(M.previewRow).length >= 1, 'no other Project row')
     assert.ok(textOf(preview()).toUpperCase().includes('FISHBALL'), 'no wordmark')
-    // As in the sidebar (the owner, 2026-12-25): main's row, named Everything, stands above the Project sessions heading.
-    assert.match(textOf(preview()), /Everything.*Project sessions/s)
+    // As in the sidebar (the owner, 2026-12-28): the Project sessions heading, main's row, named Everything, then the Projects.
+    assert.match(textOf(preview()), /Project sessions.*Everything/s)
+    assert.ok(textOf(preview()).indexOf('Everything') < textOf(preview()).indexOf(textOf(c.part(M.previewRow)[0])), 'the Projects follow it')
     assert.match(textOf(c.part(M.previewMain)[0]), /^Everything/)
     const snap = () => ({ mark: print(c.part(M.previewMark)[0]), main: print(c.part(M.previewMain)[0]), rows: c.part(M.previewRow).map(print) })
     const tagReads = (accent) => [c.part(M.previewTag)[0], ...c.ancestors(c.part(M.previewTag)[0])].some((n) => styleText(n).includes(accent))
