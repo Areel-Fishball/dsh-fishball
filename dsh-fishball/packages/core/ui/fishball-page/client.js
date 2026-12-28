@@ -204,8 +204,8 @@ window.__ModuleLoader__.load({
     const STATUS_PARTS = `[${PAGE.statusKind}],[${PAGE.navKind}="${NAV.retry}"]`
     /**
      * The sidebar's "Project sessions" list (docs/design/sidebar-project-sessions, approved by the
-     * owner 2026-12-20): the main session, always first and above the heading (its row is named "Everything",
-     * the owner, 2026-12-25), then every active Project by its
+     * owner 2026-12-20): the main session, always the first row under the heading (named "Everything",
+     * the owner, 2026-12-25 and 28), a line, then every active Project by its
      * last message, newest first. It replaces the "Fishball" entry beside Settings; its first row
      * takes over that return to main with the status and Retry. The list is that entry's successor
      * in DSH's own `sidebar.footer.action` list, so it shares the foot with Settings: the owner's
@@ -339,7 +339,7 @@ window.__ModuleLoader__.load({
        * The tile starts `seatShiftPx` before the Projects' icon column, so that all the names start at one x; `edgePx` is above the row and between it
        * and the line under it, `belowPx` between that line and what follows. The rail keeps its icon sizes.
        */
-      main: Object.freeze({ rowPx: 44, seatPx: 26, seatShiftPx: 5, seatGapPx: 7, namePx: 15, edgePx: 6, belowPx: 4 }),
+      main: Object.freeze({ rowPx: 44, seatPx: 26, seatShiftPx: 5, seatGapPx: 7, namePx: 15, linePx: 6 }),
       /** The spinner a folded row shows for a hidden running session. */
       heldSpinPx: 12,
       /** The opacity of an archived Project's icon. */
@@ -3786,22 +3786,21 @@ window.__ModuleLoader__.load({
         // The lower half of the sidebar: it fills the foot's actions region above Settings
         // (sessionFootRules) and scrolls its Project rows on its own. The line is a neutral grey at every
         // level: a Project's colour marks identity only (amenities/taskboard/docs/project-icon.md).
-        `.${C.root}{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 8px 0 4px;border-top:.5px solid var(--dsw-alias-border-l3);${V.line}:color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent)}`,
+        `.${C.root}{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 8px 0 4px;${V.line}:color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent)}`,
         `.${C.root}{${inks(L.ink)};${V.tint}:var(${AVATAR.hoverVar.light})}`,
         `${DRAWN_ICON.dark} .${C.root}{${inks(L.inkDark)};${V.tint}:var(${AVATAR.hoverVar.dark})}`,
         `${rail}{align-items:center;margin:0;padding-top:4px}`,
         `.${C.head}{padding:12px 8px 6px;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-tertiary)}`,
-        // The main session stays in place at the top, above the heading, with a line under it; only the Project rows scroll.
+        // The main session stays in place, the first row under the heading; only the Project rows scroll.
         `.${C.main}{display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:none;min-width:0}`,
-        `.${C.main}:not(:last-child){padding-bottom:${M.edgePx}px;margin-bottom:${M.belowPx}px;border-bottom:.5px solid var(--dsw-alias-border-l3)}`,
         `${rail} .${C.main}{flex-direction:column}`,
-        `.${C.root}:not([${H.root}="${SIDEBAR.view.rail}"]) .${C.main}{margin-top:${M.edgePx}px}`,
         // Wide: the row, its status and Retry need more than the column's usual width together. The row and Retry share the first
         // line, Retry at its end; a status with a Retry (every one but `starting`) takes the next, under the name.
         `.${C.main}>.${C.treeRow}{flex:1 1 auto;width:auto}`,
         `.${C.main}>.${PAGE.css.row}{width:auto;margin-inline-start:auto}`,
         `.${C.main}>.${C.treeRow}~.${PAGE.css.status}:not([${PAGE.statusKind}="${NAV_STATUS.starting.kind}"]){order:1;flex-basis:100%;box-sizing:border-box;padding:0 4px 6px ${startOf(0, TREE.stepMaxPx) + TREE.twistiePx + TREE.twistieGapPx - M.seatShiftPx + M.seatPx + M.seatGapPx}px}`,
-        `.${C.list}{display:flex;flex-direction:column;gap:${TREE.gapPx}px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:2px 0 0;padding:0 0 8px;list-style:none}`,
+        // The one line of the section: between the main session and the Projects, so it is gone with them (the owner, 2026-12-28).
+        `.${C.list}{display:flex;flex-direction:column;gap:${TREE.gapPx}px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:${M.linePx}px 0 0;padding:${M.linePx}px 0 8px;list-style:none;border-top:.5px solid var(--dsw-alias-border-l3)}`,
         `${rail} .${C.list}{align-items:center}`,
         `.${C.row}{${V.rowBg}:transparent;display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:${TREE.rowPx}px;box-sizing:border-box;padding:6px 8px;border:none;border-radius:var(--dsw-radius-md);background:var(${V.rowBg});color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:left;cursor:pointer}`,
         `${rail} .${C.row}{width:36px;height:36px;padding:0;justify-content:center}`,
@@ -4200,7 +4199,7 @@ window.__ModuleLoader__.load({
             })))
         }
         /**
-         * The main session's row ("Everything"), always first, above the heading, and never scrolled away: back to the manager's
+         * The main session's row ("Everything"), always first under the heading, and never scrolled away: back to the manager's
          * conversation (the "Fishball" entry it replaces), and, while the page is not protected,
          * its status and Retry beside it (in the rail below it).
          */
@@ -4508,7 +4507,7 @@ window.__ModuleLoader__.load({
           }))
         }
         /**
-         * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: main first, then the heading and
+         * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: the heading, main first, then
          * the Project tree (TREE), or in the rail main and the first level.
          */
         function SessionList({ wide }) {
@@ -4574,8 +4573,8 @@ window.__ModuleLoader__.load({
           return h('section', {
             ref: root, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
           },
-          h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now }),
           wide ? h('div', { className: SIDEBAR.css.head }, text.sessions) : null,
+          h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now }),
           !wide ? (top.length === 0 ? null : h(RailList, { tree, top, text, failed }))
             : projects === null ? null
               : tree.children(TREE.home).length === 0 ? h('p', { className: SIDEBAR.css.empty, [SIDEBAR.hook.empty]: '' }, text.noSessions)

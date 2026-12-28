@@ -879,7 +879,7 @@ window.__ModuleLoader__.load({
           + 'box-shadow:0 0 0 1.5px var(--dsw-alias-label-primary-inverted),2px 2px 0 1.5px ' + accent + '}',
         '.' + K.head + '{padding:14px 10px 6px;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-strong-12)}',
         '.' + K.row + '{display:flex;align-items:center;gap:9px;height:38px;padding:0 10px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13)}',
-        '.' + K.lead + '{padding:6px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}',
+        '.' + K.lead + '{padding:0 0 6px;margin-bottom:6px;border-bottom:.5px solid var(--dsw-alias-border-l2)}',
         '.' + K.main + '{height:44px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);font-size:15px}',
         '.' + K.name + '{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.' + K.time + '{flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}',
@@ -892,7 +892,7 @@ window.__ModuleLoader__.load({
         // type, spacing and glyphs shrink as the mockup's (index.html, 665px and 380px). The wide Session drawing row
         // keeps its own height, padding, type and tick (narrowChoice).
         '@container (max-width:' + LOOK.narrowPx + 'px){.' + K.columns + '{grid-template-columns:minmax(0,1fr);gap:18px}.' + K.stage + '{min-height:0;padding:14px}'
-          + '.' + K.row + ':not(.' + K.main + '),.' + K.head + '{display:none}.' + K.lead + '{padding:8px 0 0;border-bottom:0}.' + K.icons + '{gap:6px}'
+          + '.' + K.row + ':not(.' + K.main + '),.' + K.head + '{display:none}.' + K.lead + '{padding:8px 0 0;margin:0;border-bottom:0}.' + K.icons + '{gap:6px}'
           + '.' + K.sidebar + '{padding:13px 8px 8px}.' + K.brand + '{padding-bottom:18px}.' + K.group + '+.' + K.group + '{margin-top:16px}'
           + narrowChoice + '{min-height:60px;padding:6px 0}.' + K.choice + '>svg{width:22px;height:22px}' + narrowChoice + '>.' + K.tick + '{top:3px;right:3px}'
           + '.' + K.swatch + '{gap:6px;padding-inline:7px;font:var(--dsw-font-xxs-12)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxs-strong-12)}}',
@@ -1085,11 +1085,11 @@ window.__ModuleLoader__.load({
                 h('span', { className: K.word }, LOOK.brand.name, h('span', { className: K.tag, 'data-fishball-appearance-preview-tag': true }, LOOK.brand.tag)),
                 h('svg', { className: K.panel, width: LOOK.panelPx, height: LOOK.panelPx, viewBox: MAIN_APPEARANCE.viewBox.join(' '), 'aria-hidden': 'true' },
                   h('path', { d: LOOK.panel, fill: 'none', stroke: 'currentColor', strokeWidth: LOOK.stroke.panel, strokeLinejoin: 'round' }))),
-              // The sidebar's order (fishball-page SessionList): main's row, a line, then the heading and the Projects.
+              // The sidebar's order (fishball-page SessionList): the heading, main's row, a line, then the Projects.
+              h('div', { className: K.head }, t('appearance.projectSessions')),
               h('div', { className: K.lead },
                 h('div', { className: K.row + ' ' + K.main, 'data-fishball-appearance-preview-main': true },
                   h(AppearanceTile, { look, drawn, size: LOOK.mainTilePx }), h('span', { className: K.name }, t('appearance.mainSession')), h('span', { className: K.time }, t('appearance.mainTime')))),
-              h('div', { className: K.head }, t('appearance.projectSessions')),
               LOOK.sample.map(sampleRow)))))))
     }
 
