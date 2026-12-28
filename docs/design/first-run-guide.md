@@ -8,7 +8,7 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 | Step | What it does | What the fish does |
 | --- | --- | --- |
 | Model | Chooses the default model of the DSH that hosts Fishball, and adds a provider with DSH's own form | A chip flies from the pointer into the fish, which is surprised and then smiles |
-| Coding assistant | In the desktop app, installs its local DSH with one click. Shows the DSHs that Fishball already reaches, and connects one with its connector's address and token | One friend for each DSH circles the fish once and leaves |
+| Coding assistant | In the desktop app, installs its local DSH with one click. Shows the DSHs that Fishball already reaches and the coding agents found on this computer. On a DSH of its own and in the desktop app it also connects an existing DSH, with its connector's address and token | One friend for each DSH circles the fish once and leaves |
 | Plugins | Installs Fishball's own plugins, or one from npm or a folder. Scripts of a package run only after the owner allows them | A jigsaw piece for each plugin flies into the fish |
 | First message | Sends the first message of the manager session | Flies to the Everything row; a note beside it says that Fishball is found there |
 
@@ -17,12 +17,14 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
   words, says so and offers to show that message.
 - Every step can be passed over, and the guide can be left at any time. **Settings → General → First-run guide** opens it again, as does the line
   under the composer while no model is chosen.
+- Inside the owner's DSH (`dsh-instance`) nothing is connected by hand: the instance connects that DSH by itself, and its row says whether it is connected, with a button
+  to try again when it is not. The guide knows it by core's own mark, the `parent` entry in the list of DSHs. More DSHs are added in Fishball's settings, under Connections.
 - With reduced motion nothing flies: the fish stands in its place and only its face changes.
 - The guide is shown once per Fishball. The main row's `guideDone` setting records that it was finished or left.
 
 ## What it does not do
 
-- It starts no Codex or Claude Code session: there is no code for that yet, so it offers neither.
+- It signs in to no Codex, Claude Code or Antigravity: it only switches on the ones that are ready.
 - It has no DSH of its own to install. The desktop app has one, behind the route `api/fishball-local-dsh` (fishball-desktop, docs/LOCAL-DSH.md); where that route is missing, as in an instance, the row is missing too. That DSH gets a copy of Fishball's models once and then has its own, so where it has none that it can use, the row opens its page. The row says the step that is under way and why something failed, and is the same row as that DSH's own in Fishball's list.
 - It asks for no key of a coding assistant and explains no installation of one. Only what is already set up can be connected.
 - `billion-context` is not among the plugins it offers. Fishball's catalog leaves out plugins that edit other rows.

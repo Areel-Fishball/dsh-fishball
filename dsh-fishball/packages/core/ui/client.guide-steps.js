@@ -93,6 +93,9 @@ window.__ModuleLoader__.load({
         const mine = status && all.find(({ targetId }) => targetId === status.targetId)
         const shown = all.filter((target) => target !== mine)
         const some = all.some(({ state }) => state === TARGET_STATE.connected)
+        // Inside the owner's DSH the instance connects that DSH by itself, so nothing is asked for here; more DSHs are added in the settings.
+        const embedded = all.some(isParent)
+        const again = (target) => target.state === TARGET_STATE.failed || isParent(target) && target.state === TARGET_STATE.notSet
         return h('div', { ref: body }, h(Head, t),
           targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
           status ? h(LocalRow, { t: t.local, status, connected: mine?.state === TARGET_STATE.connected, act: local.act }) : null,
@@ -100,9 +103,9 @@ window.__ModuleLoader__.load({
           shown.map((target) => h(Row, {
             key: target.targetId, 'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
             name: target.name ?? (isParent(target) ? t.here : 'DSH'), note: isUnproven(target) ? WORDS[lang].join.unproven : t.state[target.state] ?? target.state, bad: target.state === TARGET_STATE.failed,
-            end: target.state === TARGET_STATE.failed ? h(Button, { onClick: () => void guide.agents.retry(target.targetId) }, t.retry) : null,
+            end: again(target) ? h(Button, { onClick: () => void guide.agents.retry(target.targetId) }, t.retry) : null,
           })),
-          targets === null ? null : some ? h('div', { className: C.row }, h('span'), h(Button, { onClick: openJoin, 'data-fishball-guide-join': '', style: { justifySelf: 'start' } }, t.another))
+          !targets || embedded ? null : some ? h('div', { className: C.row }, h('span'), h(Button, { onClick: openJoin, 'data-fishball-guide-join': '', style: { justifySelf: 'start' } }, t.another))
             : h(Row, { icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: 'DSH', note: t.row, acts: h(Button, { onClick: openJoin, 'data-fishball-guide-join': '' }, t.join) }))
       }
 

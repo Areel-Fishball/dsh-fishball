@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
-      state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed' }), parent: 'parent', local: 'local',
+      state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }), parent: 'parent', local: 'local',
       token: Object.freeze({ prefix: 'FISHBALL_TARGET_TOKEN_', separator: '__' }),
       refused: 'token-refused', incompatible: 'TARGET_INCOMPATIBLE', unproven: 'TARGET_UNPROVEN', endpoint: '/api/agent/mcp', scheme: 'http://',
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),

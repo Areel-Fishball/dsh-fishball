@@ -149,7 +149,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 2. Click the **Fishball** icon in the sidebar (or **Plugins → Fishball → Open Fishball**).
 3. Follow Fishball's first-run guide (you can skip it):
    - **Model:** your API-key model providers are synced once and you pick the default model and reasoning effort for Fishball's DSH; Fishball always follows that DSH's current default model. OAuth/login providers and non-HTTPS endpoints (such as a local model server) are not copied automatically. Add them inside Fishball.
-   - **Coding agents:** optionally connect a DSH that is already running, with its connector's address and token.
+   - **Coding agents:** this DSH is connected by itself. Switch on Codex, Claude Code or Antigravity if they are installed. More DSHs can be added later in Fishball's settings, under **Connections**.
    - **Plugins:** optionally install recommended plugins into Fishball.
    - **First message:** tell Fishball what to do.
 4. Manage everything later from **Plugins → Fishball**:
