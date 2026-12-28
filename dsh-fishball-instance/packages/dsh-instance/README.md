@@ -324,8 +324,9 @@ it with an arbitrary remote. Install `dsh-agent-connector` in the parent and pre
 
 ## Uninstall
 
-DSH has no uninstall hook, so the package ships `uninstall.js`, run with DSH quit before removing
-the package. It removes `<DSH_HOME>/fishball/runtime` and nothing else. See the [instance README](../../README.md#install-and-uninstall) for the
+Removing the package keeps Fishball's data, and a later install finds it again. **Only to delete everything in Fishball**, its chats, Projects
+and tasks included (this cannot be undone), run the package's `uninstall.js` with DSH quit before removing the package: DSH has no
+uninstall hook. It removes `<DSH_HOME>/fishball/runtime` and nothing else. See the [instance README](../../README.md#install-and-uninstall) for the
 command and its refusal codes (`CHILD_RUNNING`, `CHILD_STATE_UNKNOWN`, `UNSAFE_DIRECTORY`, `UNOWNED_RUNTIME`,
 `INVALID_MAIN_HOME`).
 

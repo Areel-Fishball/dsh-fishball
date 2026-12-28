@@ -89,7 +89,13 @@
 
 下文提到的 Watchdog 和顾问（Consultant）只有 1.3.0 带，1.4.0 已移除；单独装过的请先卸载。
 
-安装前请先**退出 DSH**。如果之前安装过旧的预览版包（`dsh-fishball`、`fishball-connector`、`fishball-instance`、`fishball-embed-ui`、`dsh-fishball-*`）或单独安装过 `dsh-agent-connector` / `dsh-connector-amenities` / `dsh-instance`，请先卸载它们（若从旧预览版升级，请一并删除 `<DSH_HOME>/fishball/`）。Fishball 子实例无需任何操作：`dsh-instance` 会自动撤下其中旧的 `fishball-amenities`。
+安装前请先**退出 DSH**。
+
+如果单独安装过 `dsh-agent-connector` / `dsh-connector-amenities` / `dsh-instance`，请先卸载它们，不要删除任何文件夹。
+
+只有从 1.0 之前的预览版（`dsh-fishball`、`fishball-connector`、`fishball-instance`、`fishball-embed-ui`）升级时，才需要卸载这些旧包并删除 `<DSH_HOME>/fishball/`。**只要装过任何 1.x 版本（包括 alpha），就不要删除这个文件夹：里面是 Fishball 的全部聊天、项目和任务，删了无法恢复。**
+
+Fishball 子实例无需任何操作：`dsh-instance` 会自动撤下其中旧的 `fishball-amenities`。
 
 在 DSH 界面中进入 **Plugins（插件）→ 添加插件**，按你的 DSH 版本填 `dsh-fishball-bundle@1.3.0`（0.2.2 系列）或 `dsh-fishball-bundle@1.4.0`（0.3.0 系列），或在终端执行（如使用非 `web` profile 请替换 `--profile` 参数）：
 
@@ -118,7 +124,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 ### 3. 卸载
 
 1. 先退出 DSH（同时会停止嵌入的 Fishball 子进程）。
-2. 运行清理脚本移除 `<DSH_HOME>/fishball/runtime`（若自定义了目录请加 `--home <路径>`）：
+2. **只在你想删掉 Fishball 里的一切时才做这一步**：它会删除全部聊天、项目、任务、设置和插件，而且无法恢复。以后还想接着用，请跳过。清理脚本移除 `<DSH_HOME>/fishball/runtime`（若自定义了目录请加 `--home <路径>`）：
 
    ```bash
    node ~/.dsh/profiles/web/node_modules/dsh-instance/uninstall.js

@@ -61,7 +61,8 @@ instead; do not install the bundle alongside `dsh-instance`. For a manual instal
 [installation options](<packages/dsh-instance/README.md#installation-options>). The hosted token
 comes from `dsh-agent-connector`; without it the child still starts, with no parent target.
 
-DSH runs no plugin code on removal, so remove the instance's private data first. Quit DSH (that also
+To uninstall and keep Fishball's data for a later install, just remove the package. **Only to delete everything in Fishball**,
+its chats, Projects and tasks included (this cannot be undone), run this before removing it. Quit DSH (that also
 stops the child), then:
 
 ```bash
@@ -75,7 +76,7 @@ list. It refuses, deleting nothing, with:
 | Code | Meaning |
 | --- | --- |
 | `CHILD_RUNNING` | The recorded child still runs: quit DSH, wait a few seconds, run it again. |
-| `CHILD_STATE_UNKNOWN` | Whether the child runs cannot be checked: `/bin/ps` cannot run here (run it where it can), or the launch record is missing (stop DSH, check no Fishball child is left, delete the folder yourself). |
+| `CHILD_STATE_UNKNOWN` | Whether the child runs cannot be checked: `/bin/ps` cannot run here (run it where it can), or the launch record is missing (stop DSH, check no Fishball child is left, delete the folder yourself; this too deletes every chat, Project and task). |
 | `UNSAFE_DIRECTORY` | A symbolic link in the runtime path or its layout. |
 | `UNOWNED_RUNTIME` | The owner marker names another home. |
 | `INVALID_MAIN_HOME` | The home is not a canonical real path. |

@@ -155,7 +155,9 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 
 *(pnpm may print missing-peer warnings for `@deepseek-ai/*` packages. DSH provides those at runtime, so the warnings are expected.)*
 
-> **Upgrading?** Remove pre-V3 preview packages (`dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`, `dsh-fishball-*`) and older separate installs (`dsh-agent-connector`, `dsh-connector-amenities`, `dsh-instance`) first. If you are upgrading from pre-V3, also delete `<DSH_HOME>/fishball/`. The bundle already contains these packages, so installing them separately creates duplicate plugin entries. Fishball's child needs nothing: `dsh-instance` withdraws an old `fishball-amenities` there by itself.
+> **Upgrading from an old preview?** Only for previews from before 1.0 (pre-V3: `dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`): remove those packages and delete `<DSH_HOME>/fishball/`. **Never delete that folder if you have had any 1.x version, alphas included: it holds all of Fishball's chats, Projects and tasks, and they cannot be recovered.**
+
+> **Installed the parts one by one?** Remove `dsh-agent-connector`, `dsh-connector-amenities` and `dsh-instance` first, and delete no folder. The bundle already contains them, so installing them separately creates duplicate plugin entries. Fishball's child needs nothing: `dsh-instance` withdraws an old `fishball-amenities` there by itself.
 
 ### 2. First start
 
@@ -174,7 +176,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 <summary><b>Uninstall</b></summary>
 
 1. Quit DSH (this stops the embedded Fishball).
-2. Remove `<DSH_HOME>/fishball/runtime` (add `--home <path>` if you don't use `~/.dsh`):
+2. **Only to delete everything in Fishball**: all its chats, Projects, tasks, settings and plugins. This cannot be undone. Skip this step to keep them for a later install. It removes `<DSH_HOME>/fishball/runtime` (add `--home <path>` if you don't use `~/.dsh`):
 
    ```bash
    node ~/.dsh/profiles/web/node_modules/dsh-instance/uninstall.js
