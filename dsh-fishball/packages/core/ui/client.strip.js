@@ -199,8 +199,8 @@ window.__ModuleLoader__.load({
       `.${C.empty}{display:grid;justify-items:start;gap:8px;margin:2px 8px 0 4px;padding:10px 12px;border-radius:var(--dsw-radius-md);border:.5px dashed var(--dsw-alias-border-l3);font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary)}`,
       `.${C.empty}>p{margin:0}`,
       `.${C.body}>[data-fishball-stream-notice]{margin:0 8px 6px 4px;border-radius:var(--dsw-radius-md)}`,
-      // The rail: one 36px cell per target, as DSH's own rail rows.
-      `.${C.rail}{display:flex;flex-direction:column;align-items:center;gap:12px;overflow-y:auto;min-height:0;padding:4px 0}`,
+      // The rail: one 36px cell per target, as DSH's own rail rows. DSH's rail is 1px narrower, which must not bring a scrollbar across it.
+      `.${C.rail}{display:flex;flex-direction:column;align-items:center;gap:12px;overflow:hidden auto;min-height:0;padding:4px 0}`,
       `.${C.dot}{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:none;border-radius:var(--dsw-radius-md);background:none;cursor:pointer}`,
       `.${C.dot}:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
       ...Object.entries(TARGETS_UI.tone).filter(([, tone]) => tone.ink !== null).map(([state, tone]) => inkRule(state, tone.ink)),

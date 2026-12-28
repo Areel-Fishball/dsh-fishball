@@ -3801,7 +3801,8 @@ window.__ModuleLoader__.load({
         `.${C.main}>.${C.treeRow}~.${PAGE.css.status}:not([${PAGE.statusKind}="${NAV_STATUS.starting.kind}"]){order:1;flex-basis:100%;box-sizing:border-box;padding:0 4px 6px ${startOf(0, TREE.stepMaxPx) + TREE.twistiePx + TREE.twistieGapPx - M.seatShiftPx + M.seatPx + M.seatGapPx}px}`,
         // The one line of the section: between the main session and the Projects, so it is gone with them (the owner, 2026-12-28).
         `.${C.list}{display:flex;flex-direction:column;gap:${TREE.gapPx}px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:${M.linePx}px 0 0;padding:${M.linePx}px 0 8px;list-style:none;border-top:.5px solid var(--dsw-alias-border-l3)}`,
-        `${rail} .${C.list}{align-items:center}`,
+        // DSH's rail is 1px narrower than its 36px cells, which must not bring a scrollbar under them.
+        `${rail} .${C.list}{align-items:center;overflow-x:hidden}`,
         `.${C.row}{${V.rowBg}:transparent;display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:${TREE.rowPx}px;box-sizing:border-box;padding:6px 8px;border:none;border-radius:var(--dsw-radius-md);background:var(${V.rowBg});color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:left;cursor:pointer}`,
         `${rail} .${C.row}{width:36px;height:36px;padding:0;justify-content:center}`,
         // Hover: the row's own background with main's theme colour (hoverTintOf) mixed in, never a second layer. Before the look is
