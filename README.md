@@ -156,7 +156,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
    - **First message:** tell Fishball what to do.
 4. Manage everything later from **Plugins → Fishball**:
    - **Fishball** tab: runtime status, **Open Fishball**, **Restart** (also with third-party plugins disabled), **Reconnect**, the port and auto-launch.
-   - **Connector** tab: MCP tokens (`dsht_...`), phone pairing, approval page port (default `47615`), this DSH's name and safety limits. The same page is under **Settings → MCP connector**.
+   - **MCP connector** tab: MCP tokens (`dsht_...`), phone pairing, approval page port (default `47615`), this DSH's name and safety limits. The same page is under **Settings → MCP connector**.
 
 <details>
 <summary><b>Uninstall</b></summary>
@@ -242,7 +242,7 @@ Requests flow **session → its managing agent → you**. Fishball never imports
 
 ## For integrators: MCP + OAuth 2.1
 
-Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connector`. Create a dedicated `dsht_...` token in **Plugins → Fishball → Connector** (embedded) or **Settings → MCP connector** (standalone).
+Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connector`. Create a dedicated `dsht_...` token in **Plugins → Fishball → MCP connector** (embedded) or **Settings → MCP connector** (standalone).
 
 | Purpose | Path |
 | --- | --- |

@@ -104,7 +104,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
    - **推荐插件**：按需一键向 Fishball 子实例安装推荐扩展。
 4. 之后可随时打开 **插件 → Fishball** 在同一页面管理全部配置：
    - **Fishball 实例** 标签页：查看子实例运行状态、打开 Fishball、重启（也可以禁用第三方插件）、重新连接（Reconnect）、端口以及启停开关。
-   - **连接器与 Token** 标签页：创建/管理 MCP Token（`dsht_...`）、配对手机、配置授权页面端口（默认 `47615`）、本 DSH 的名称以及安全限制参数。同一页面也在 **设置 → MCP connector** 中。
+   - **MCP connector** 标签页：创建/管理 MCP Token（`dsht_...`）、配对手机、配置授权页面端口（默认 `47615`）、本 DSH 的名称以及安全限制参数。同一页面也在 **设置 → MCP connector** 中。
 
 ### 3. 卸载
 
@@ -169,7 +169,7 @@ dsh plugin --profile fishball add fishball-core@1.5.0
 
 ## 通过 MCP 接入外部 Agent
 
-任何兼容 MCP 的 Agent 或编排器（Claude Code、自建脚本或另一台 DSH 上的 Fishball）都可以管理运行了 `dsh-agent-connector` 的 DSH 会话。请先在 **插件 → Fishball → 连接器与 Token**（嵌入版）或 **设置 → MCP connector**（独立版）中创建专属 `dsht_...` Token。
+任何兼容 MCP 的 Agent 或编排器（Claude Code、自建脚本或另一台 DSH 上的 Fishball）都可以管理运行了 `dsh-agent-connector` 的 DSH 会话。请先在 **插件 → Fishball → MCP connector**（嵌入版）或 **设置 → MCP connector**（独立版）中创建专属 `dsht_...` Token。
 
 ### 端点列表
 

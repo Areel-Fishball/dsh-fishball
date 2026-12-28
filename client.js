@@ -74,7 +74,7 @@ window.__ModuleLoader__.load({
     const en = {
       summary: 'All-in-one Fishball embedded edition (instance and connector).',
       'tab.instance': 'Fishball',
-      'tab.connector': 'Connector',
+      'tab.connector': 'MCP connector',
       tabsLabel: 'Fishball configuration sections',
       'unavailable.instance': 'The Fishball instance component (dsh-instance) is not currently running.',
       'unavailable.connector': 'The Connector component (dsh-connector) is not currently running.',
@@ -82,7 +82,7 @@ window.__ModuleLoader__.load({
     const zh = {
       summary: 'Fishball 一体化嵌入版（包含 Fishball 实例与 Connector）。',
       'tab.instance': 'Fishball 实例',
-      'tab.connector': '连接器与 Token',
+      'tab.connector': 'MCP connector',
       tabsLabel: 'Fishball 配置分区',
       'unavailable.instance': 'Fishball 实例组件（dsh-instance）当前未运行。',
       'unavailable.connector': '连接器组件（dsh-connector）当前未运行。',
