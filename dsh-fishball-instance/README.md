@@ -75,12 +75,12 @@ list. It refuses, deleting nothing, with:
 | Code | Meaning |
 | --- | --- |
 | `CHILD_RUNNING` | The recorded child still runs: quit DSH, wait a few seconds, run it again. |
-| `CHILD_STATE_UNKNOWN` | Whether the child runs cannot be checked: `/bin/ps` cannot run here (run it where it can), or the launch record is missing (stop DSH, check no Fishball child is left, delete the folder yourself). |
+| `CHILD_STATE_UNKNOWN` | Whether the child runs cannot be checked: `/bin/ps` cannot run here (run it where it can), or the launch record is missing (stop DSH, check no Fishball child is left, delete the folder yourself; this too deletes every chat, Project and task). |
 | `UNSAFE_DIRECTORY` | A symbolic link in the runtime path or its layout. |
 | `UNOWNED_RUNTIME` | The owner marker names another home. |
 | `INVALID_MAIN_HOME` | The home is not a canonical real path. |
 
-Then remove the package on DSH's Plugins page or with `dsh plugin remove dsh-instance`.
+To keep the data for a later install, skip the command and leave the folder. Then remove the package on DSH's Plugins page or with `dsh plugin remove dsh-instance`.
 
 ## Local development and packing
 

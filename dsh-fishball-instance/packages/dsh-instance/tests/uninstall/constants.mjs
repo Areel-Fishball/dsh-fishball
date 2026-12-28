@@ -26,7 +26,7 @@ export const UNKNOWN_CAUSES = Object.freeze([
   }),
   Object.freeze({
     cause: 'no pid record', pid: false, psUnavailable: false,
-    mustSay: Object.freeze([/cannot be confirmed/i, /launch record is missing/i, /nothing was removed/i, /stop DSH/i, /no Fishball child process is left running/i, /yourself/i]),
+    mustSay: Object.freeze([/cannot be confirmed/i, /launch record is missing/i, /nothing was removed/i, /stop DSH/i, /no Fishball child process is left running/i, /yourself/i, /deletes all chats, Projects and tasks/i]),
     // The folder the user deletes is the runtime root.
     namesRoot: true,
     mustNotSay: Object.freeze([/where[^.]*works/i, /\/bin\/ps/]),

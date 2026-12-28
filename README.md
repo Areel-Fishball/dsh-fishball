@@ -141,7 +141,9 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 
 > **Updating Fishball?** Use the terminal command above, or open **Plugins → Fishball** in DSH and press **Update to 1.5.0**. **Add plugin** refuses a plugin that is already installed. Do not run the first command under **Uninstall** below: it deletes your chats, Projects and tasks. From DSH 0.3, read [Still on DSH 0.3?](docs/releases/1.5.0.md#still-on-dsh-03) first.
 
-> **Upgrading from an old preview?** Remove pre-V3 preview packages (`dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`, `dsh-fishball-*`) and older separate installs (`dsh-agent-connector`, `dsh-connector-amenities`, `dsh-instance`) first. If you are upgrading from pre-V3, also delete `<DSH_HOME>/fishball/`. The bundle already contains these packages, so installing them separately creates duplicate plugin entries. Fishball's child needs nothing: `dsh-instance` withdraws an old `fishball-amenities` there by itself.
+> **Upgrading from an old preview?** Only for previews from before 1.0 (pre-V3: `dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`): remove those packages and delete `<DSH_HOME>/fishball/`. **Never delete that folder if you have had any 1.x version, alphas included: it holds all of Fishball's chats, Projects and tasks, and they cannot be recovered.**
+
+> **Installed the parts one by one?** Remove `dsh-agent-connector`, `dsh-connector-amenities` and `dsh-instance` first, and delete no folder. The bundle already contains them, so installing them separately creates duplicate plugin entries. Fishball's child needs nothing: `dsh-instance` withdraws an old `fishball-amenities` there by itself.
 
 ### 2. First start
 

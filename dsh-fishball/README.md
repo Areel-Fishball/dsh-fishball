@@ -22,8 +22,8 @@ force ([DESIGN.md](DESIGN.md)) and [testing](<docs/testing/README.md>). The orig
 
 ## Status
 
-Release **1.5.0** (V3). The Fishball tarballs carry this version. This is a fresh install: it
-reads, migrates and accepts nothing from an earlier Fishball release. The older "dsh-fishball (df)"
+Release **1.5.0** (V3). The Fishball tarballs carry this version. An update or a
+reinstall keeps your chats, Projects and tasks. Nothing is taken over from the previews before 1.0. The older "dsh-fishball (df)"
 preview is archived at tag `archive/df-preview-2026-10-23`.
 
 `npm run pack:v3` from the monorepo root builds the four release tarballs (`fishball-shared`,
@@ -76,10 +76,12 @@ See [docs/package-layout.md](<docs/package-layout.md>).
 This is the usual set-up. The commands use the profile `web`; use your own profile after
 `--profile`. Quit DSH before you use the terminal.
 
-1. **Remove any earlier pre-V3 Fishball packages** (`dsh-fishball`, `fishball-connector`,
-   `fishball-instance`, `fishball-embed-ui`, `dsh-fishball-*`, or legacy standalone `fishball-ui` /
-   `dsh-connector-ui` packages), and delete `<DSH_HOME>/fishball/` if an earlier release left it.
-   Nothing is migrated.
+1. **Only when you come from a preview from before 1.0** (pre-V3: `dsh-fishball`, `fishball-connector`,
+   `fishball-instance`, `fishball-embed-ui`, or standalone `fishball-ui` / `dsh-connector-ui`): remove those
+   packages and delete `<DSH_HOME>/fishball/`. Nothing of them is migrated.
+
+   **Never delete that folder if you have had any 1.x version, alphas included.** It holds all of Fishball's
+   chats, Projects and tasks, and they cannot be recovered. Go straight to step 2.
 
 2. **Install Fishball into your main DSH profile.** You do not install `fishball-core` or its amenities separately: `dsh-instance` automatically installs `fishball-core` (including `fishball-ui`, and bundling `fishball-heartbeat`, `fishball-taskboard`) into its private child DSH.
 
@@ -244,8 +246,8 @@ Disable does, and `dsh plugin remove` only runs pnpm. So the instance ships a cl
    ```
 
    It works on `$DSH_HOME` if set, else `~/.dsh`. For another home, add `--home <DSH_HOME>`.
-3. Remove the package: `dsh plugin --profile web remove dsh-instance`, or start DSH and remove it
-   on the Plugins page.
+3. Remove what you installed: `dsh plugin --profile web remove dsh-fishball-bundle`, or `dsh-instance` in its place if you
+   installed that. You can also start DSH and remove it on the Plugins page.
 
 **What it removes:** the whole `<DSH_HOME>/fishball/runtime` tree and nothing else: the child's
 DSH home (its profile, every chat, Project and task, settings, model keys, private Skills and
@@ -261,13 +263,16 @@ link; what it points to is never touched.
 | Code | Meaning |
 | --- | --- |
 | `CHILD_RUNNING` | Fishball's child is still running. Quit DSH, wait a few seconds and run it again. |
-| `CHILD_STATE_UNKNOWN` | Whether Fishball's child runs cannot be checked. The message names the cause. If `/bin/ps` cannot be run here (in a sandbox, say), quit DSH and run the command where it works. If the child's launch record is missing, its state cannot be confirmed: stop DSH, check that no Fishball child process is left running, then delete `<DSH_HOME>/fishball/runtime` yourself. |
+| `CHILD_STATE_UNKNOWN` | Whether Fishball's child runs cannot be checked. The message names the cause. If `/bin/ps` cannot be run here (in a sandbox, say), quit DSH and run the command where it works. If the child's launch record is missing, its state cannot be confirmed: stop DSH, check that no Fishball child process is left running, then delete `<DSH_HOME>/fishball/runtime` yourself. This deletes all chats, Projects and tasks, as the command would. |
 | `UNSAFE_DIRECTORY` | A folder on the way (`fishball`, `runtime` or one inside it) is a symbolic link, not private to you, or not a folder. |
 | `UNOWNED_RUNTIME` | The tree belongs to another DSH home: its owner marker names a different home. |
 | `INVALID_MAIN_HOME` | The home is not an absolute real path. Pass the real path with `--home`. |
 
-"Nothing to remove" (exit code 0) means that home has no tree. If you removed the package without
-running the command, quit DSH and delete `<DSH_HOME>/fishball/runtime` yourself.
+"Nothing to remove" (exit code 0) means that home has no tree.
+
+**Only to delete everything in Fishball** after the package is gone and the command with it: quit DSH and delete
+`<DSH_HOME>/fishball/runtime` yourself. All chats, Projects and tasks are lost, and this cannot be undone. To keep them for a
+later install, leave the folder where it is.
 
 ### `dsh-agent-connector`
 
@@ -281,8 +286,9 @@ Remove `fishball-core` (its amenities go with it; remove an amenity installed on
 
 ### Reinstall
 
-Install again as above. After the cleanup command, the instance starts with a fresh child and syncs
-the model list once more. Fishball keeps its agent in the connector and the sessions it managed.
+Do step 2 of [Install (hosted)](#install-hosted-fishball-runs-inside-your-dsh) again and start DSH. Delete no folder. Without
+the cleanup command, every chat, Project, task and setting is there again. After it, the instance starts with a fresh child and
+syncs the model list once more. Fishball keeps its agent in the connector and the sessions it managed.
 
 ## Testing
 

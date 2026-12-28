@@ -78,7 +78,11 @@
 
 ### 1. 安装
 
-如果之前安装过旧的预览版包（`dsh-fishball`、`fishball-connector`、`fishball-instance`、`fishball-embed-ui`、`dsh-fishball-*`）或单独安装过 `dsh-agent-connector` / `dsh-connector-amenities` / `dsh-instance`，请先卸载它们（若从旧预览版升级，请一并删除 `<DSH_HOME>/fishball/`）。Fishball 子实例无需任何操作：`dsh-instance` 会自动撤下其中旧的 `fishball-amenities`。
+如果单独安装过 `dsh-agent-connector` / `dsh-connector-amenities` / `dsh-instance`，请先卸载它们，不要删除任何文件夹。
+
+只有从 1.0 之前的预览版（`dsh-fishball`、`fishball-connector`、`fishball-instance`、`fishball-embed-ui`）升级时，才需要卸载这些旧包并删除 `<DSH_HOME>/fishball/`。**只要装过任何 1.x 版本（包括 alpha），就不要删除这个文件夹：里面是 Fishball 的全部聊天、项目和任务，删了无法恢复。**
+
+Fishball 子实例无需任何操作：`dsh-instance` 会自动撤下其中旧的 `fishball-amenities`。
 
 在 DSH 里打开 **插件 → 添加插件**，填入 `dsh-fishball-bundle@1.5.0`，装好后启用。也可以先退出 DSH，再在终端执行（如使用非 `web` profile 请替换 `--profile` 参数）：
 

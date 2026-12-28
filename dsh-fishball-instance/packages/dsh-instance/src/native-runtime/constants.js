@@ -154,7 +154,7 @@ export const UNINSTALL = Object.freeze({
   // Not LIFETIME's codes: those are the child process's own exit; these are the command's.
   exitCode: Object.freeze({ done: 0, refused: 1, usage: 2 }),
   message: Object.freeze({
-    usage: 'Usage: node uninstall.js [--home <DSH_HOME>]\nQuit DSH first, then run this before removing dsh-instance.\n',
+    usage: 'Usage: node uninstall.js [--home <DSH_HOME>]\nIt deletes all chats, Projects and tasks in Fishball, which cannot be undone. Quit DSH first, then run this before removing dsh-instance.\n',
     removed: 'Removed the Fishball instance data: {path}\n',
     absent: 'Nothing to remove: {path} does not exist.\n',
     // The codes are listed in the README ("Uninstall"); the most common is CHILD_RUNNING.
@@ -165,7 +165,7 @@ export const UNINSTALL = Object.freeze({
     refusedBy: Object.freeze({
       [CHILD_STATE_UNKNOWN]: Object.freeze({
         [STATE_UNKNOWN_CAUSE.probeFailed]: UNINSTALL_REFUSED + 'Could not check whether the Fishball child still runs: /bin/ps could not be run. If /bin/ps cannot be run here (in a sandbox, say), quit DSH and run this command where it works.\n',
-        [STATE_UNKNOWN_CAUSE.noPidRecord]: UNINSTALL_REFUSED + "The Fishball child's state cannot be confirmed: its launch record is missing. Stop DSH, check that no Fishball child process is left running, then delete {path} yourself.\n",
+        [STATE_UNKNOWN_CAUSE.noPidRecord]: UNINSTALL_REFUSED + "The Fishball child's state cannot be confirmed: its launch record is missing. Stop DSH, check that no Fishball child process is left running, then delete {path} yourself. This deletes all chats, Projects and tasks in Fishball.\n",
       }),
     }),
   }),
