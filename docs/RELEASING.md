@@ -97,8 +97,8 @@ npm install dsh-agent-connector@^1.5.0 --package-lock-only --legacy-peer-deps
      `dsh-fishball-instance/packages/dsh-instance`, `dsh-fishball/packages/core`, `dsh-fishball/packages/shared`,
      `amenities/heartbeat` and `amenities/taskboard`;
    - `version` in the private manifests that carry the release version: `test-support`,
-     `dsh-fishball-instance/packages/dsh-instance/ui`, `dsh-fishball/packages/core/ui` and its `fishball-page`
-     and `fishball-recommend-plugins`, and `integration-core-ui`, `integration-page-stream`,
+     `dsh-fishball-instance/packages/dsh-instance/ui`, `dsh-fishball/packages/core/ui` and its `fishball-page`,
+     and `integration-core-ui`, `integration-page-stream`,
      `integration-page-ui`, `integration-release` and `test-helpers` in `dsh-fishball/packages/`;
    - every exact pin of one of these packages in any manifest's dependency fields, also in
      `dsh-fishball-instance/integration/release` and `dsh-fishball-instance/packages/test-helpers`, which have no such version

@@ -16,7 +16,7 @@ to open this file (sections 0–16: the single-plugin design, revisions 2–12, 
 delivery and deletion plans, the V2 connector/instance amendments, watchdog and board-search notes) is
 superseded by V3 and was deleted here. It stays in git history: this file at 0377153f, and the older V2
 documents at e5a8450c. Kept from it: Fishball's role and the bold-punctuation rule (§7, quoted by the
-persona), the private Skills rule, and the Recommended tab (§10f), which code still cites.
+persona) and the private Skills rule, which code still cites.
 
 **Sections about the DSH side.** dsh-connector, dsh-connector-ui, dsh-connector-adapter and dsh-instance
 split out on 2026-11-20 (6b7c53bf) and are now in the [connector](https://github.com/Arrosam/dsh-agent-connector) repository (see the amendment below) and the
@@ -125,56 +125,12 @@ Fishball is the centre where information arrives, is checked and sorted, and is 
 > - In bold text, put Chinese punctuation outside the `**` markers: write `**还在进行中**：`, not `**还在进行中：**`, which the chat may show with the asterisks visible.
 
 
-## 10f. Recommended plugins and the welcome card
+## 10f. No recommended plugins (the owner, 2026-12-30)
 
-**1.5.0.** `packages/shared/recommended.js` lists only `dsh-mnemon` (Memory), by package name without a version. The Fishball Recommended tab (§28) and first-run guide explain what it remembers, where it saves it and how to turn off extra background model calls. Installation is optional. Existing installations are unchanged.
+「推荐插件还是干脆别推荐了吧」. Fishball keeps no list of plugins. The Fishball Recommended tab, its route `GET /api/fishball/recommended`, fishball-shared's `recommended` and the line about the list on the install card are gone.
 
-The tab and persona omit empty categories. If the list is empty, the tab says “No recommendations yet” and the guide skips the plugin step in both directions.
-
-**History (revision 12).** The following V2 settings page and installation flow were superseded.
-
-**What you asked for (P10, 2026-10-25; asked again for v0.1.0, 2026-11-02).** A curated list of plugins that work well with Fishball, in four categories: Context management, Memory, Channel and Pet. The first two are highlighted, because they significantly improve the experience. A welcome card in Fishball's chat, shown once, points to the list. Your answers of 2026-11-02 are in §16 "Revision 12".
-
-**What carries over from P10, and what does not.**
-- **Kept:** the four categories and their order; the highlight and its sentence; the list as a section on Fishball's settings page (your answer Q-rec-place); your rule that a plugin which cannot run for Fishball alone is left out ("1c"); Pet shown with a note and no entries; the welcome as a card drawn in Fishball's chat, not a model message ("2a"); the card reporting itself shown as soon as it renders.
-- **Dropped, because revision 10a replaced it:** P10's install route (`POST /api/fishball/recommended/install`), its marker turn that opened a turn without the model so DSH's prompt could ask in Fishball's chat (`src/install-requests.js`, review H1, M1, M2), and the outcome texts kept in memory. Since revision 10a your click in the "Install for Fishball" dialog is the approval, as in DSH's own Add plugin, so no prompt and no turn are needed. The dialog already reports progress, cancel, build approval and every failure.
-- **Changed:** Install opens that dialog instead of a prompt, and an entry's state follows revision 8's statuses (table below) instead of P10's "Installed or not".
-
-**Where the list shows (Q-rec-place: Fishball's settings page).** A section "Recommended plugins" on Fishball's settings page (`plugins.bundle.config`), right after Status, as P10 placed it.
-- **Layout.** Categories in order, each with its heading. Context management and Memory carry a "Recommended first" badge in Fishball's colour and the sentence "These significantly improve how Fishball works." One compact row per plugin: its package name, its one-line description (cut with an ellipsis, full text on hover and for screen readers), a "Source" link to its npm or Git page, and the action on the right. Pet shows "Pets draw only in DSH's own interface, and a plugin that runs only for Fishball has no browser part, so none can be listed here."
-- The descriptions and every other text are client wording constants, in English and Chinese.
-- The section is drawn from the snapshot; until the snapshot holds the list (before Fishball's catalog exists) it renders nothing, like the plugins summary.
-
-**An entry's state and action.** Read from the catalog in the snapshot, by package name; it changes live with the catalog.
-
-| The package in Fishball's catalog | Shows | Action |
-|---|---|---|
-| Not in the catalog | nothing | **Install** |
-| Installed for Fishball only (`fishball:<name>`), on or off | "Installed" | none |
-| A DSH plugin, on in Fishball | "On in Fishball" | none |
-| A DSH plugin, off in Fishball | "In DSH, off in Fishball" | **Turn on for Fishball** (Q-rec-dsh) |
-| Any of the above with `blocked` set (§4, revision 10b) | the catalog's reason tag, as on the tab | none |
-
-- When a package is both a DSH plugin and installed for Fishball only, the Fishball-only entry wins (it is the one Fishball runs).
-- **Turn on for Fishball** is your own switch: the same `POST /api/fishball/plugins` (`{plugin, on: true}`) the tab's switch sends, recorded as changed by you. It applies when Fishball's current turn ends, as every switch does. Tools nobody has checked stay hidden until you allow them (§7). A refusal shows its reason in the row, as the tab's switch does.
-
-**Install (revision 10a's process).** Install on an entry opens Fishball's install dialog over the settings page, with the entry's spec in the package field, and runs the dialog's own check at once (`POST /api/fishball/install/inspect`). From there it is exactly today's dialog: the confirmation with name, version, description and source; your click on Install, which approves it; progress with Cancel; then the result, or the reason it failed and Retry. Nothing new reaches the Host: the dialog may install any spec you type, so a recommended spec gets no special path and needs no allow-list. After the install the plugin is on for Fishball (changed by you, revision 10a), and the entry shows "Installed".
-- **Reading:** a failed check returns to the dialog's first screen with the spec still in the field and the reason shown, as when you type it; the result screen has no "Open its page" when opened from the settings page, as from DSH's Add menu (DSH cannot open the Fishball tab from outside, S28).
-- While Fishball is not ready the install routes answer 409 `unavailable`, as today; the dialog says so.
-
-**The welcome card.**
-- **Where (Q-rec-card-place: above your requests).** A `conversation.input.dock` entry, rendered only in Fishball's own session while `welcome.show` is true and Fishball is live. It sits at the top of the composer area, above the "Waiting for you" pile: order −200, before the pile (−100) and DSH's Todo dock (0); the managed banner (10) never shows in Fishball's chat. It takes the same width and spacing as the banner, so it lines up with the composer. While a question panel covers the composer, DSH hides the dock area, card included.
-- **What it says.** "Welcome to Fishball", then one line per category, Context management and Memory first with the "Recommended first" badge and the sentence that they significantly improve the experience, then the button **See recommended plugins** and a close button (×). Compact, as P10's browser check settled. Wording constants in English and Chinese.
-- **The link.** See recommended plugins opens Fishball's settings page (the same opener as the session header's "Fishball settings") and scrolls its "Recommended plugins" section into view. **Reading:** where the settings page cannot be opened (no plugin navigation or layout service), the button is not drawn.
-- **Once.** As soon as it renders, the browser reports it shown (`POST /api/fishball/welcome/seen`, `{}`), and the Host stores `notices['welcome']` (§9). It stays on screen until you close it, follow its link or leave the chat, and never shows again, in any browser, including after a restart, even if you left without pressing anything. **Reading (as built):** "leave the chat" means opening another session's chat or reloading the page. DSH draws the dock only inside its composer bar, which a panel such as a question can replace, so the card keeps its state for the page load and comes back with the bar; going to the settings page and straight back to Fishball's chat shows it again until one of those happens. Every install shows it once, including one that existed before revision 12 (your own); a reset is not offered (your answer Q-rec-card-once).
-- It is a card in the page, never a message in the session log, so it adds nothing to Fishball's context.
-
-**Host API.** Same authentication, same-origin fence and boundary checks as §10.
-- Snapshot: `recommended: {highlighted: [category], categories: [{category, plugins: [{packageName, spec, source, plugin, state, blocked, noteKey?}]}]}`, where `noteKey` is present only on an entry with a note, and `state` is `install`, `installed`, `dsh-on` or `dsh-off` (the table above), `plugin` is the catalog key or null, and `blocked` the catalog's reason or null; `welcome: {show}`.
-- `POST /api/fishball/welcome/seen` (`{}`): stores the notice and answers 200 with the state; a repeat answers the same and changes nothing; 400 `bad-body` for a body that is not a JSON object, as `read` (extra fields are ignored). It answers while Fishball is not live too, since the store does not need the session.
-- No new install route: the list uses `install/inspect`, `install` and `install/cancel` (§10d) and the plugin switch (§10).
-
-**Not changed.** The dialog's process, approvals, refusals and limits (revision 10a); the Fishball tab and its groups; the plugin statuses and defaults (§4); the tool mask (§7). No new safety limit: the list and the card bound nothing. Fishball itself does not see the list (not asked for).
+- Main brings up no plugin unasked. When the owner wants one, it asks on a card as before (§43), and a search looks on npm only.
+- DSH's own Plugins page is unchanged. Plugins that are already installed stay installed.
 
 ## 17. V3 R-EMBED: where the main-DSH UI lives (2026-11-13)
 
@@ -384,7 +340,6 @@ or authentication. It changes no SDK, route, frozen connector value or child lif
 - **The second cause: no uninstall.** The instance switched DSH's configuration reload (`hmr`) off in the child. DSH refuses to uninstall in such a profile (`stop-profile`: stop DSH and use its command line), and an install or update waits for a restart. DSH has it on in every profile. The instance now leaves the row as DSH has it: it follows the profile's own configuration only. Watching plugin modules stays limited to live development.
 - **When a change takes effect.** A change on Fishball's page applies at once, as on any DSH. A change made from the main DSH still restarts the child. A plugin installed on Fishball's page is listed after fishball-core until the next start, which puts core last again (R-FB-12), as an install into a standalone Fishball is.
 - **Fishball's own bundles are protected on both sides (the owner, 2026-12-25, after the review).** In an instance-run child, the child's plugin manager refuses to update, uninstall or switch off the bundles the instance owns (`CHILD_OWN_BUNDLES`), as the main DSH's Fishball tab does. An update would be undone at the next start, which installs the instance's own version, and possibly after the board was stored in a newer form. Without fishball-core the main DSH's window has no Fishball to show and no way to switch it on. The refusal is DSH's own for a bundle its plugin manager needs (`management-required`): its page lists no update, disables Uninstall and the switch, and says why, and the Host refuses the call. Switching one on still works. Updating the instance in the main DSH updates Fishball. A standalone Fishball is unchanged: it can be updated and uninstalled as any plugin.
-- **The Recommended tab** is back in an instance-run child: it was off only because installs failed there. The main DSH keeps its list too.
 - **Unchanged:** everything the main DSH offers for Fishball's plugins.
 
 **As decided on 2026-11-20.** The rows struck through no longer hold.
@@ -394,7 +349,7 @@ or authentication. It changes no SDK, route, frozen connector value or child lif
 | Who runs pnpm on the child profile | ~~Only the main DSH, through dsh-instance. The child never installs or uninstalls.~~ Both (2026-12-25). |
 | The child's install entries | ~~Hidden by a style rule from fishball-core.~~ DSH's page is unchanged (2026-12-25). |
 | The child's notice | ~~At the top of the child's Plugins page: plugins for this Fishball are installed from the main DSH.~~ Removed (2026-12-25). |
-| The Recommended tab | ~~Removed in an instance-run child.~~ In both modes (2026-12-25), and in the instance's UI in the main DSH. |
+| The Recommended tab | ~~Removed in an instance-run child.~~ ~~In both modes (2026-12-25), and in the instance's UI in the main DSH.~~ Removed everywhere (1.5.0, §10f). |
 | Where the main-DSH UI lives | dsh-instance, through DSH's own slots: a **Fishball** tab on the Plugins page (`plugins.tab`) listing the child's plugins with Uninstall, an **Install for Fishball** button at the top of the tab (DSH hides its header actions on a contributed tab and offers no header slot) and the Recommended list; an **Install for Fishball** item in DSH's Add plugin menu (`plugins.add.actions`); and on each main-DSH plugin page (`plugins.detail.actions`) a button for that plugin. |
 | The per-plugin button | A plugin the main profile installed: **Install to Fishball**, the same spec into the child. An official plugin the installation ships: **Use in Fishball**, which adds it to the child's bundle list with no pnpm run. A plugin already in Fishball: **Uninstall from Fishball**. |
 | The dialog | DSH does not export its install dialog, so the instance's dialog follows DSH's screens with DSH's components (as revision 10a did): package field, check, confirmation, progress with Cancel, result or Retry. |
