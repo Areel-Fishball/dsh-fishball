@@ -200,6 +200,9 @@ export const MAIN_SCOPE = Object.freeze({
   withheld: Object.freeze(Object.values(TASK_START.tools)),
   orders: Object.freeze([MCP.tools.sessionMessage, MCP.tools.sessionRedirect]),
   answers: Object.freeze([MCP.tools.approvalAnswer, MCP.tools.questionAnswer, MCP.tools.promptAnswer]),
+  /** Refused for a session a task holds now: the board releases it when that task closes (owner, 2026-12-30). */
+  releases: Object.freeze([MCP.tools.sessionRelease]),
+  heldText: 'A task holds this session: it stays with the task and is released when the task is done or dropped. Nothing was sent. To stop its work now, use session_stop; to take it off the task, detach it first (taskboard_detach).',
   uncertain: 'This session may belong to a Project\'s task whose start lost its answer, and nothing proves whose it is. Nothing was sent. The owner answers or directs it in that DSH; you may read, stop or release it. For it to be yours, the owner first takes it back in that DSH (Take back) and then hands it over to Fishball (Hand over).',
   former: 'This session worked for a Project\'s task, and it is not yours to direct. Nothing was sent. Tell that Project (taskboard_project_message); you may only read, stop or release the session.',
   ownerUnknown: 'Whether a task holds this session cannot be read now, so nothing was sent. Try again when the task board is loaded.',
@@ -211,7 +214,7 @@ export const MAIN_SCOPE = Object.freeze({
 
 /**
  * A Project scope's work-session tools (contracts `PROJECT_WORK`; bridge/index.js `mountProject`): `offered`, the listed
- * tools a Project scope is offered. Its stop and release keep `WORK`'s policy (`workTask`), and every
+ * tools a Project scope is offered. Its stop keeps `WORK`'s policy (`workTask`), and every
  * call first names a direct task of the caller's Project (`projectTask`), whose id the board's port also receives as
  * `projectArgument` to re-check inside its own reads and writes. `list` is filtered to that task's workers: it asks the
  * connector for `listLimit` sessions (its own maximum, so the filter sees every managed one it can) and keeps the

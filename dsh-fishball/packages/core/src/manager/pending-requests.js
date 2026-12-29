@@ -160,7 +160,7 @@ export const PENDING_REQUESTS = Object.freeze({
         [SESSION_ROLE.main]: '; or, if a task holds its session, close that task (done or dropped stops and releases its sessions, withdrawing the request).',
         [SESSION_ROLE.task]: '.',
       }),
-      release: `The owner should decide it in that session directly → ${T.sessionRelease} its session: the request leaves you and appears in DSH's own prompt.`,
+      release: `No task holds its session, and the owner should decide it there directly → ${T.sessionRelease} its session: the request leaves you and appears in DSH's own prompt.`,
       silent: 'The owner has not answered for long → leave it: it has no timer and is reminded only after turns that handle new work (its age above tells how long it waits). Do not message the owner again unless they asked you to chase.',
       /** A task cannot message the owner directly; its only channel is a card. */
       silentTask: 'The owner has not answered for long → leave it: it has no timer and is reminded only after turns that handle new work (its age above tells how long it waits). Do not ask the owner about it on a new card unless they asked you to chase.',
