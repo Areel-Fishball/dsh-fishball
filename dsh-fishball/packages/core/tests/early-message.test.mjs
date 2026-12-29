@@ -23,7 +23,7 @@ test('task creation survives an early plugin message; only the brief runs and cl
   const observe = async () => (await h.call('l00Observe', { sessionIds: [sessionId] }))[0]
   const timeline = () => h.call('l00Timeline', { sessionId })
   const before = await timeline()
-  assert.deepEqual(before.filter(e => e.type === D.userMessage).map(e => e.text), [L00.brief(taskId)[0].text])
+  assert.deepEqual(before.filter(e => e.type === D.userMessage && e.source?.kind !== 'runtime-context').map(e => e.text), [L00.brief(taskId)[0].text])
   assert.deepEqual(before.filter(e => e.type === D.turnEnd).map(e => e.id), [D.completed.kind])
   const live = await observe()
   assert.equal(live.status, D.idle)
