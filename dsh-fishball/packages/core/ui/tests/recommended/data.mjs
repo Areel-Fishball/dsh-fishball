@@ -21,8 +21,8 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     categoryOrder: ['memory'],
     entryIds: { memory: ['dsh-mnemon'] },
     note: {
-      zh: '跨会话记住你的偏好和约定，存在本机，任务会话也能用。装上就能用；它会在后台多调用几次模型，可以在设置里关掉。',
-      en: 'Remembers your preferences and rules across sessions, on your computer, and tasks can use them too. Works once installed; it makes a few extra model calls in the background, which you can switch off.',
+      zh: '跨会话记住你的偏好和约定，存在本机，任务会话也能用。装上就能用；它会在后台多调用几次模型，可以在它的插件页里关掉「空闲审查」。',
+      en: 'Remembers your preferences and rules across sessions, on your computer, and tasks can use them too. Works once installed; it makes a few extra model calls in the background. To stop them, switch off Idle review on its page under Plugins.',
     },
     empty: { zh: '暂时没有推荐', en: 'No recommendations yet' },
     fixtures: {
