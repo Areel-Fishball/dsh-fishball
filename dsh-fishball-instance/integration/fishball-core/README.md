@@ -15,7 +15,7 @@ without launching anything: layout, the links to fishball-core and its own packa
   instance rows. The guarded rows and shipped presets are read from core's own patch (`cordis.patch.yml`, as each
   SDK parses it); the policy is core's contract README "Guards" (`tests/support/constants.mjs` `POLICY`).
 - `tests/core-patch.test.mjs` (`HOST-UC-08 mode`, `HOST-EP-03 row 7`): the instance's own launch file sets DSH's Preview
-  Notice version; the Recommended tab runs in both modes; core's patch rows as each SDK parses them (the
+  Notice version; core's patch rows as each SDK parses them (the
   guards path row, the unified UI rows into their own `ui/` packages, no slim rows, the
   `fishball-core/main` row). The child links the
   checkout's core and enables it alone, last; Fishball UI and core's amenity packages are not independent bundles (fishball-board was removed on

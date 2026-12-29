@@ -22,7 +22,6 @@
     "client.work-session.js",
     "fishball-page/",
     "!fishball-page/tests/",
-    "fishball-recommend-plugins/",
     "src/",
     "assets/fishball-ui-icon.svg",
     "LICENSE"
@@ -39,7 +38,6 @@
   },
   "devDependencies": {
     "fishball-page": "1.5.0",
-    "fishball-recommend-plugins": "1.5.0",
     "fishball-shared": "1.5.0",
     "fishball-test-helpers": "1.5.0"
   },

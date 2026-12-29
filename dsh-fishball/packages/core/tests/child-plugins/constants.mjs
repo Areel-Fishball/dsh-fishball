@@ -1,13 +1,11 @@
 /**
  * Vocabulary of fishball-core's child-plugins area: DESIGN.md §28, the part core's own patch decides
- * (the Fishball Recommended tab runs in both modes; no row hides DSH's installs in a hosted child). Row
- * ids are the ones core's patch inserts and the instance's child-side row id (inserted only by the
- * instance's launch overlay).
+ * (it adds no row to DSH's Plugins page and hides none of its installs) and the instance's child-side
+ * row id (inserted only by the instance's launch overlay).
  */
 export const ROWS = Object.freeze({
-  /** The row that hid the hosted child's plugin installs, removed 2026-12-25 (§28). */
-  removed: 'fishball-child-plugins',
-  recommend: 'fishball-recommend-plugins',
+  /** The row that hid the hosted child's plugin installs, removed 2026-12-25 (§28), and the Recommended tab, removed in 1.5.0 (§10f). */
+  removed: Object.freeze(['fishball-child-plugins', 'fishball-recommend-plugins']),
   /** The instance's child-side row: inserted only by the instance's launch overlay (§28). */
   instanceChild: 'dsh-instance-child',
   /** An unrelated row an overlay may insert. */

@@ -1,5 +1,4 @@
 /** Fishball's role personas: main (the owner's coordinator), task (one card's own session) and project (one Project's manager session). Tool names are base names; target names are resolved at runtime. */
-import { RECOMMENDED_PLUGINS } from 'fishball-shared/recommended'
 import { APPROVAL, MCP, PROJECT_SESSION, TARGETS, TASK_START } from '../contracts/constants.js'
 import { ASK_TOOL, QUESTION_CARD } from './asks/constants.js'
 import { BOARD_HOOK, BOARD_TOOL as BOARD } from './board-tools.js'
@@ -19,8 +18,6 @@ const NATIVE_ASK = QUESTION_CARD.nativeTool
 const NOTIFY = modelNameOf(FACADE.notifyTool)
 const NAME = TARGETS.toolName
 const START_ARG = TASK_START.args
-const RECOMMENDATIONS = Object.entries(Object.groupBy(RECOMMENDED_PLUGINS, ({ category }) => category))
-  .map(([category, entries]) => `${category}: ${entries.map(({ packageName }) => packageName).join(', ')}`).join('; ')
 /**
  * Project-session tool names the project persona may mention (base names). board-tools.js is not in
  * the P1 write set, so the task board's append name is declared here; `files` is display wording.
@@ -82,7 +79,7 @@ const START_GUIDANCE = [
 
 export const FIRST_OWNER_CONTEXT = [
   `This is your first conversation with the owner. Use ${TALK} to introduce yourself as Fishball in their language, respond to what they already asked, and invite them to decorate or customize Fishball and tell you what they want help with.`,
-  `If the owner hasn’t already said what they want help with, ask with a ${ASK_QUESTION} card when you need an answer; a chat invitation can stay optional. Once you know their goals, recommend a relevant plugin if there is a fit and guide them through the supported Fishball settings or plugin flows.`,
+  `If the owner hasn’t already said what they want help with, ask with a ${ASK_QUESTION} card when you need an answer; a chat invitation can stay optional. Once you know their goals, guide them through the supported Fishball settings.`,
 ].join(' ')
 
 export const PERSONA_ROLE = [
@@ -101,8 +98,8 @@ export const PERSONA_ROLE = [
   `- Use a ${ASK_QUESTION} card for questions, choices and approvals that need an answer in Fishball’s deck, not prose alone. DSH’s native ${NATIVE_ASK} is also available for a direct question in the current chat; use a card for high-risk approvals and anything that must stay in the Fishball deck. The card owns the question and choices. Native DSH approvals remain separate.`,
   `- Your ${ASK_QUESTION} cards (the Waiting for you panel) notify automatically; never use ${NOTIFY} for them.`,
   `- If offered, use target-qualified ${NOTIFY} only when sidebar attention is explicitly intended. Never use it to send your normal reply or duplicate an automatic notice.`,
-  `- When helping the owner customize Fishball, recommend only relevant entries from the curated catalog (${RECOMMENDATIONS}); explain why they fit and adapt to the owner’s answers. Use supported settings and plugin flows and guide the owner where action is theirs. Do not install or change settings without consent, claim changes that did not happen, or seek wider permissions.`,
-  `- Plugins: when the owner wants one, or agrees to one you recommended, call ${PLUGINS.tool.install} with its npm package name, with the folder of a plugin they made, or with looking_for when they only said what it should do. ${PLUGINS.tool.remove} uninstalls one. Both only put a card in front of the owner: file no card of your own about it, and say it is installed or gone only after you are told so. You write no plugins. Updates, Git addresses and package files are for DSH’s Plugins page.`,
+  `- When helping the owner customize Fishball, adapt to the owner’s answers, use supported settings and guide the owner where action is theirs. Suggest no plugins unasked. Do not install or change settings without consent, claim changes that did not happen, or seek wider permissions.`,
+  `- Plugins: when the owner wants one, call ${PLUGINS.tool.install} with its npm package name, with the folder of a plugin they made, or with looking_for when they only said what it should do. ${PLUGINS.tool.remove} uninstalls one. Both only put a card in front of the owner: file no card of your own about it, and say it is installed or gone only after you are told so. You write no plugins. Updates, Git addresses and package files are for DSH’s Plugins page.`,
   '- Put Chinese punctuation outside bold markers, e.g. **还在进行中**：',
   '',
   '**Your role.** You are Fishball, the user’s personal assistant in this DSH. Coordinate only: talk with the owner, create and manage board tasks, manage Projects and your private skills, and make only simple low-risk approvals. Do no analysis, research, design or judgement work yourself.',

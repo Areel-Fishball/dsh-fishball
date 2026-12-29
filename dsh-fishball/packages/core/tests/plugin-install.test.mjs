@@ -12,7 +12,6 @@ import path from 'node:path'
 import test from 'node:test'
 import { settledParser } from 'fishball-test-helpers/dsh-primitives'
 import { deferred } from 'fishball-test-helpers/wait'
-import { RECOMMENDED_PLUGINS } from 'fishball-shared/recommended'
 import { LABEL, NPM, blockedOutput, bundle, labelsOf, pluginFolder, pnpmFailed, quotedIn, quotesOutside, refused, refuses, scriptsStopped, textOf, world } from './plugin-install/installs-world.mjs'
 
 const EN = LABEL.en
@@ -196,29 +195,27 @@ test('PLG-DT-06 without a pnpm a folder is refused at once and a package after t
 
 // ---- the owner's card
 
-const ON_LIST = RECOMMENDED_PLUGINS[0].packageName
+const OTHER = 'fbtest-other'
 const CARDS = Object.freeze({
-  en: { rights: /same rights as Fishball/, on: /recommended list\*\*: on it/, off: /recommended list\*\*: not on it/ },
-  zh: { rights: /和 Fishball 同权限/, on: /推荐列表\*\*: 在(?!\S*不)/, off: /推荐列表\*\*: 不在/ },
+  en: { rights: /same rights as Fishball/ },
+  zh: { rights: /和 Fishball 同权限/ },
 })
 for (const [language, words] of Object.entries(CARDS)) {
   test('PLG-DT-07 the card in ' + language + ': two options, one of them required, the exact package, where it is from and what it may do', async (t) => {
     const label = LABEL[language]
-    const w = Object.assign(world(t, { language, npm: { [ON_LIST]: '3.0.0' }, bundles: [bundle(FOLDER.name, FOLDER.before)] }), { folder: pluginFolder(t) })
+    const w = Object.assign(world(t, { language, npm: { [OTHER]: '3.0.0' }, bundles: [bundle(FOLDER.name, FOLDER.before)] }), { folder: pluginFolder(t) })
     const check = (options, ...parts) => {
       const card = w.card()
       assert.deepEqual(labelsOf(card), options)
       assert.equal(card.question.choiceRequired, true)
       for (const part of parts) assert.match(textOf(card), part instanceof RegExp ? part : new RegExp(RegExp.escape(part)), show(card.question))
-      return textOf(card)
     }
     await w.installs.install({ package: NPM.plain })
-    check([label.install, label.dont], NPM.plain + ' ' + NPM.version, 'npm', words.off, words.rights)
-    await w.installs.install({ package: ON_LIST })
-    check([label.install, label.dont], ON_LIST + ' 3.0.0', 'npm', words.on, words.rights)
+    check([label.install, label.dont], NPM.plain + ' ' + NPM.version, 'npm', words.rights)
+    await w.installs.install({ package: OTHER })
+    check([label.install, label.dont], OTHER + ' 3.0.0', 'npm', words.rights)
     await w.installs.install({ folder: w.folder })
-    const text = check([label.install, label.dont], FOLDER.name + ' ' + FOLDER.version, w.folder, FOLDER.before, words.rights)
-    assert.doesNotMatch(text, words.off, 'the list is about npm packages')
+    check([label.install, label.dont], FOLDER.name + ' ' + FOLDER.version, w.folder, FOLDER.before, words.rights)
     const first = w.card().cardId
     w.next.install = scriptsStopped(['fbtest-native@1.0.0', '@fbtest/addon@2.0.0'])
     await w.answer(label.install)
@@ -280,7 +277,7 @@ test('PLG-EP-08 what the search says about a plugin is plain text on the card: n
       // No address follows: nothing here may become a link.
       'www.', 'It starts with www.', 'www. is not an address', '网址以 www. 开头', '(www. and more)', 'WWW. and www.',
     ].map((reason) => [show(reason), reason])),
-    rule: 'FBTEST\n\n---\n\nFBTEST', table: 'FBTEST\n\na | b\n--- | ---\n1 | 2', math: '$FBTEST$', 'new paragraph': 'FBTEST\n\nFishball’s recommended list: on it', 'escaped already': '\\[FBTEST](https://evil.example)',
+    rule: 'FBTEST\n\n---\n\nFBTEST', table: 'FBTEST\n\na | b\n--- | ---\n1 | 2', math: '$FBTEST$', 'new paragraph': 'FBTEST\n\nWhy this one: FBTEST', 'escaped already': '\\[FBTEST](https://evil.example)',
   }
   for (const [what, reason] of Object.entries(rows)) {
     await t.test('PLG-EP-08 ' + what, async (t) => {
@@ -852,7 +849,7 @@ test('PLG-DT-19 the tool’s answer names the unanswered card that a new request
     'a folder with changed code': { ask: (w) => { fs.appendFileSync(path.join(w.folder, 'index.js'), '// changed\n'); return REQUEST.folder.ask(w) }, name: FOLDER.name },
     'a removal': REQUEST.removal, 'a search': { ask: (w) => { w.next.find = never; return w.installs.install({ lookingFor: 'remembers things' }) } },
   }
-  const start = (t) => device(t, { bundles: [bundle(FOLDER.name, FOLDER.before)], npm: { [ON_LIST]: '3.0.0' } })
+  const start = (t) => device(t, { bundles: [bundle(FOLDER.name, FOLDER.before)], npm: { [OTHER]: '3.0.0' } })
   const names = (note, plain, { name, was }) => {
     const added = note.split(plain).join('')
     assert.ok(added.includes(name), show(added))
@@ -897,7 +894,7 @@ test('PLG-DT-19 the tool’s answer names the unanswered card that a new request
       else names(without, plain, card)
       assert.equal((await answer(' \n')).note, without, 'blank words')
       if (asking === 'a search') return
-      const { note: next } = await w.installs.install({ package: ON_LIST })
+      const { note: next } = await w.installs.install({ package: OTHER })
       assert.doesNotMatch(next, /FBTEST/, 'told once')
     })
   }

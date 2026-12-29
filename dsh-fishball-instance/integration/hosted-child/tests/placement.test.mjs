@@ -162,13 +162,13 @@ eachSdk((sdk) => {
       assert.deepEqual(disabledIds(overlay), [])
     })
     // fishball-ui is a row of the unified fishball-core bundle (8fdd0ef). Since 2026-12-25 the child installs
-    // plugins itself (dsh-fishball DESIGN §28): the Recommended tab is served, and no style or notice hides
-    // DSH's own install entries.
-    row('HOST-UC-08', 'A3', 'a real hosted child serves fishball-page, fishball-ui, fishball-core and fishball-recommend-plugins, and neither fishball-child-plugins nor a fishball-settings entry', async () => {
+    // plugins itself (dsh-fishball DESIGN §28): no style or notice hides DSH's own
+    // install entries.
+    row('HOST-UC-08', 'A3', 'a real hosted child serves fishball-page, fishball-ui and fishball-core, and neither fishball-child-plugins nor a fishball-settings entry', async () => {
       await ready()
       const child = await admitChild(w.host)
       const ids = await graphIds(child.origin, child.cookie)
-      for (const id of ['fishball-page', 'fishball-ui', SET.core, 'fishball-recommend-plugins']) assert.ok(ids.includes(id), id + ' is not served: ' + show(ids))
+      for (const id of ['fishball-page', 'fishball-ui', SET.core]) assert.ok(ids.includes(id), id + ' is not served: ' + show(ids))
       assert.deepEqual(ids.filter((id) => id === 'fishball-child-plugins' || /settings/.test(id)), [], show(ids))
     })
 
