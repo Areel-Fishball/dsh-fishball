@@ -36,7 +36,10 @@ export const TASK_DELIVERY_GATE = Object.freeze({
     scheduleResolve: 'schedule/resolve-agent', inboxInserted: HOST.inboxInserted,
   }),
   // These waking callers treat a normal return as a successful handoff.
-  acknowledged: Object.freeze([WAKE_SOURCE.kind, PROJECT_MESSAGE.sourceKind, TASK_BRIEF.sourceKind, HOST.userSource, 'schedule']),
+  acknowledged: Object.freeze([
+    WAKE_SOURCE.kind, PROJECT_MESSAGE.sourceKind, TASK_BRIEF.sourceKind, HOST.userSource,
+    'schedule', 'agent-message', 'goal', 'session-auto-resume',
+  ]),
   source: Object.freeze({ startup: 'startup' }),
   services: Object.freeze({ agents: 'agents', schedule: 'schedule' }),
   /** DSH's own schedule records: an active one that delivers to a Session, and the edit that makes DSH look at it again. */

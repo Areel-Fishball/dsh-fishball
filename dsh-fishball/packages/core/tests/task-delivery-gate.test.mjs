@@ -88,3 +88,25 @@ for (const source of [
     assert.deepEqual(deliveries, [])
   })
 }
+
+for (const [kind, target] of [
+  ['agent-message', gate.inboxTarget.step],
+  ['goal', gate.inboxTarget.turn],
+  ['session-auto-resume', gate.inboxTarget.turn],
+]) {
+  const args = [{ ...input[0], source: { kind } }, target, true]
+  for (const refusal of [reason.unbound, reason.closing, reason.closed]) {
+    test(`${kind} throws a typed refusal without delivery when ${refusal}`, () => {
+      const { agent, state, deliveries } = startup()
+      if (refusal !== reason.unbound) state.verdict = { ...admitted, ok: false, reason: refusal }
+      assert.throws(() => agent.send(...args), { code: TASK_ADMISSION.errorCode, reason: refusal })
+      assert.deepEqual(deliveries, [])
+    })
+  }
+  test(`${kind} delivers exactly once when bound`, () => {
+    const { agent, state, deliveries } = startup()
+    state.verdict = admitted
+    agent.send(...args)
+    assert.deepEqual(deliveries, [args])
+  })
+}
