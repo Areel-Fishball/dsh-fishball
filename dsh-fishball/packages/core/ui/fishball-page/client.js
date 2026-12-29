@@ -83,6 +83,8 @@ window.__ModuleLoader__.load({
         upper: ':has([data-slot="sidebar.workspaces"])',
         /** The scroll area inside that region: the panel nav, then the section list. */
         scrollport: '[data-sidebar-scrollport]',
+        /** The tab row in the header of DSH's Plugins page. */
+        pluginTabs: '[data-plugin-header-part="tabs"]',
         handle: '[data-side="sidebar"]', mask: '[data-sidebar-mask]', instant: '[data-sidebar-instant]', windows: '[data-windows-titlebar]', centre: ':has([data-slot="main"])', rightbar: '[data-rightbar-col]',
       }),
       // Window focus re-reads the manager (GET only, never ensure); see refresh.
@@ -1082,6 +1084,21 @@ window.__ModuleLoader__.load({
     })
 
     /**
+     * The tabs of DSH's Plugins page while they are wider than the space its header leaves them:
+     * DSH's row is made for its own short titles, neither shrinks nor scrolls, and runs under the
+     * header's buttons. The tabs after the first (Fishball Recommended) then end in an ellipsis.
+     * DSH's hidden bold copy of a title, which keeps a tab's width when selected, stays a line of its own.
+     */
+    function pluginTabRules(root) {
+      const tab = `${root} ${PAGE.hook.pluginTabs} [role="tab"]~[role="tab"]`
+      return [
+        `${tab}{flex-shrink:1}`,
+        `${tab}>[data-text]{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;justify-items:normal}`,
+        `${tab}>[data-text]::after{display:block}`,
+      ]
+    }
+
+    /**
      * The narrow bottom bar (PLAN-MULTI §6.4): DSH's real sidebar column, restyled. Scoped to this
      * page and to `PAGE.narrow.query`, without touching the native open drawer, so DSH elsewhere and
      * every wider window look as DSH draws them. Collapsed (the native rail), the column is a fixed
@@ -1267,6 +1284,7 @@ window.__ModuleLoader__.load({
         `.${PAGE.css.status}{display:inline-flex;align-items:center;gap:6px;padding:0 4px;min-width:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary)}`,
         `.${PAGE.css.status}[${PAGE.statusKind}="unavailable"],.${PAGE.css.status}[${PAGE.statusKind}="failed"]{color:var(--dsw-alias-state-error-primary)}`,
         ...sessionRules(),
+        ...pluginTabRules(root),
         // U13a: the first-message reopen refusal above the composer (kept in the dock, role=alert).
         `.${PAGE.css.reopenError}{margin:0 0 6px;padding:6px 12px;border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-module-platform);box-shadow:inset 0 0 0 .5px var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
         // The restyle needs `:has()`; a browser without it keeps DSH's own narrow layout rather than

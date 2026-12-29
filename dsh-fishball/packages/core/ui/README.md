@@ -97,6 +97,7 @@ and counts):
 | `connections.test.mjs` | the page's one live connection, whatever readers are mounted |
 | `contrast.test.mjs` | WCAG contrast of the question deck's pile count; DSH tokens only |
 | `targets-one-line.test.mjs` | the DSH targets as one line: what it says, opening and folding, the rail, the room it leaves the Projects |
+| `plugin-tabs.test.mjs` | the tabs of DSH's Plugins page end before the header's buttons on a narrow page |
 | `model-dialog.test.mjs` | absence of the retired model dialog, the sidebar DSH targets, ask-card sources, running sessions |
 | `question-deck.test.mjs` | the question deck: pile, window, hit area, a send from DSH's own composer captured as the expanded card's answer and posted at once, option picks and the pick tooltip, images |
 | `package.test.mjs` | the manifests and shipped files, the part loader, fishball-page's navigation and narrow bar |
