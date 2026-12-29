@@ -312,16 +312,25 @@ export function createProjectService({ board, closes, scheduler, instance, notif
 
   /**
    * One new Project: validate everything, reserve its Session id in the same commit, then ensure. Only main creates
-   * (owner, 2026-12-23): `options.scope` and `options.sessionId` are the calling setup's trusted scope and Session, never
+   * (owner, 2026-12-23), and the owner on the page (2026-12-29, createProjectRoute): `options.scope` and `options.sessionId` are the calling setup's trusted scope and Session, never
    * arguments, and a caller that names neither is refused, not taken for main. This is the one place a Project is
    * added, so no tool, stale setup or future caller gets past it. Main may name any Project, or Home, as the parent.
    */
-  async function createProjectWithBrief(args, options = {}) {
+  const createProjectWithBrief = (args, options = {}) => createWith(args, options, () => requireMain(options))
+  /**
+   * The owner's own create, from the sidebar: a name and what it is for, at Home. Its brief says that the owner wrote it and
+   * leaves the rest to the Project's session, which then starts just as after main's create.
+   */
+  async function createProjectRoute(body) {
+    checkFields(body, ['name', 'goal'])
+    return (await createWith({ name: body.name, goal: body.goal, ...PROJECT.ownerBrief }, {}, () => {})).answer
+  }
+  async function createWith(args, options, allowed) {
     const requestId = nonblank(options?.requestId) ? options.requestId : newId(ID.handoffRequest)
     const done = await board.write((doc, at) => {
       // Inside the write and before the replay: main may have been replaced while this waited, and a refused caller
       // neither reads nor resumes another's Project.
-      requireMain(options)
+      allowed()
       // S04a idempotent replay: the same host request identity with the same arguments finds its committed
       // Project (if any) and retries only its handoff; it never creates a second Project, Session id or brief.
       // Changed arguments are refused inside this write, so nothing is written and no handoff is resumed.
@@ -993,6 +1002,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     unarchiveProject: unarchive,
     sessionArchived, sessionUnarchiving,
     startProjectRoute,
+    createProjectRoute,
     projectSession,
     /** A deletion interrupted by a restart continues before anything else may touch its members. */
     recoverDeletion,

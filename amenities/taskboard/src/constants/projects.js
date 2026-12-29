@@ -130,6 +130,11 @@ export const PROJECT = Object.freeze({
   /** Why the connector is told a session is stopped and given back by a Project deletion. */
   reason: 'The project of the task this session worked on was deleted.',
   activity: (path) => 'dropped with project ' + path,
+  /** The rest of a brief whose goal the owner wrote on the page, for a new Project and for a new task (the owner, 2026-12-29). */
+  ownerBrief: Object.freeze({
+    criteria: 'The owner gave none. Work out from the goal what they can check, and say it when you report.',
+    background: 'The owner added this on the page. The goal is their own words, whole; nothing else was said. Ask them only for what you cannot find out and must not assume.',
+  }),
   /** PS1 Project session binding, brief and single handoff record (contracts PROJECT_SESSION/PROJECT_BRIEF). */
   session: Object.freeze({
     prefix: 'session-fishball-project-',

@@ -13,7 +13,7 @@ const OWNER_WRITES = Object.freeze({
   watchSave: 'saveWatch', watchPause: 'pauseWatch', watchResume: 'resumeWatch',
   settings: 'settings', projectDelete: 'deleteProject', procedure: 'ownerProcedure',
   projectIcon: 'setProjectIcon', projectRename: 'renameProject', projectArchive: 'archiveProject', projectUnarchive: 'unarchiveProject',
-  projectStart: 'startProjectRoute',
+  projectStart: 'startProjectRoute', projectCreate: 'createProjectRoute', taskAdd: 'addOwnerTask',
 })
 const statusOf = (status, codes) => codes.map((code) => [code, status])
 const STATUS_OF = Object.freeze(Object.fromEntries([
