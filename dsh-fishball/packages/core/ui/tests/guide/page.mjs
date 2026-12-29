@@ -7,7 +7,8 @@
  * The window's events reach the page's listeners: `tells(event)` sends one from outside, and what a listener throws is in `failures`.
  * The page draws a frame only when told to: `frames(ms, everyMs)` lets time go by with frames (a virtual page), `pass(ms)` without. `asked` counts the frames asked for.
  * `appeared` holds the places where the fish was put at once.
- * `base` is the page's address; `elements` gives the drawn nodes elements the page can look for (./elements.mjs); `prepare(world)` runs before any script. `friends()` counts the friends the fish was given, `gave` holds where each chip came from.
+ * `base` is the page's address; `elements` gives the drawn nodes elements the page can look for (./elements.mjs); `prepare(world)` runs before any script. `friends()` counts the friends the fish was given, `gave` holds where each chip came from,
+ * `moves` each toStep, arrive and rest as [name, arguments]. `focused()` is the element that was focused last.
  * `manager: false` is a DSH without its plugin manager; `managed` holds what the page asked of the one there is.
  * `open(props)` renders the step with the props DSH gives it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
@@ -17,7 +18,7 @@ import { until } from 'fishball-test-helpers/wait'
 import { PAGE_STREAM } from '../support/page-stream.mjs'
 import { uiPage } from '../support/ui-page.mjs'
 import { elementMirror } from './elements.mjs'
-import { DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
+import { BOX, DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
 
 const POLL_MS = 20
 export const MAIN = 'fbtest-main-session'
@@ -32,6 +33,8 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
   const failures = []
   const appeared = []
   const gave = []
+  const moves = []
+  const focuses = []
   const managed = []
   const pluginManager = new Proxy({}, { get(target, name) { if (typeof name === 'string') managed.push(name); return target[name] } })
   const frames = { asked: 0, due: new Map() }
@@ -44,8 +47,12 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
       prepare?.(world)
       const { remote } = world.services
       world.services.remote = new Proxy(remote, { get: (target, name) => (name === 'models' ? models : name === 'pluginManager' && manager ? pluginManager : target[name]) })
-      // The page's elements have no layout, so there is nothing to scroll.
-      Object.getPrototypeOf(world.html).scrollIntoView ??= () => {}
+      // The page's elements have no layout, so there is nothing to scroll and every one has the same box.
+      const element = Object.getPrototypeOf(world.html)
+      element.scrollIntoView ??= () => {}
+      element.offsetWidth = BOX.width
+      element.offsetHeight = BOX.height
+      element.focus = function focus() { focuses.push(this) }
       world.serve(MODEL.form, model)
       if (saved !== undefined) listed(world, saved)
       world.onSandbox = (page) => {
@@ -67,6 +74,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
         }
         page.fbtestBefriend = () => { friends += 1 }
         page.fbtestGave = (place) => gave.push(place)
+        page.fbtestMoved = (name, args) => moves.push([name, [...args]])
       }
     },
   })
@@ -75,7 +83,8 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
     for (const id of [...frames.due.keys()]) { const draw = frames.due.get(id); frames.due.delete(id); draw?.(ui.world.page.window.performance.now()) }
   }
   const guide = Object.assign(ui, {
-    completed: 0, sent, failures, appeared, gave, managed, one,
+    completed: 0, sent, failures, appeared, gave, managed, moves, one,
+    focused: () => focuses.at(-1),
     asked: () => frames.asked,
     friends: () => friends,
     hash: () => ui.world.location.hash,

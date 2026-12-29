@@ -8,6 +8,7 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
 import { HOOK, LANGS, LOCAL, MODEL, SETTING, TARGET, TIME } from './constants.mjs'
 import { guidePage } from './page.mjs'
+import { pressText } from './step.mjs'
 import { guideWords } from './world.mjs'
 import { textsOf } from './words.mjs'
 
@@ -58,7 +59,7 @@ async function localPage(t, { local, targets = [], listed, opened = true, ...opt
     offer: () => guide.byHook(HOOK.join).map((node) => guide.text(node)),
     /** What the page posted, by address. */
     posts: () => guide.world.fetches.filter(({ method }) => method === 'POST').map(({ url }) => url),
-    async turn(name) { await guide.press(guide.nodes().find((node) => node.tag === 'button' && guide.text(node) === name)); await guide.settle() },
+    turn: (name) => pressText(guide, name),
   })
   if (opened) {
     await guide.open()

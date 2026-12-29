@@ -1,6 +1,6 @@
 /**
  * R2: the guide as one step of DSH's onboarding. Techniques: DT (asked for × the stored setting → drawn, completed), ST (the setting
- * is read late; the ways out: skipped, the first message sent; the way through the three pages; a model catalog that could not be read:
+ * is read late; the ways out: skipped, the first message sent; the way through the three pages, the last of which has no dots; a model catalog that could not be read:
  * opened again, left open, closed), EP (with or without DSH's plugin manager), and the line over the main session's composer.
  * The first message and an unsent one in the main session's composer: DT (text × files × language; whose composer), BVA (a blank draft),
  * ST (what the composer holds changes before Send, between two of them, after it while the guide closes, or is only known after it).
@@ -13,10 +13,10 @@ import { alerts, menuButton } from './choice.mjs'
 import { MAIN, guidePage } from './page.mjs'
 import { guideWords } from './world.mjs'
 
-const done = (value) => ({ [SETTING.done]: value })
-const CHOSEN = Object.freeze({ provider: MODEL.provider, model: MODEL.id })
-const WORDS = 'FBTEST look at my project'
-const SAVED = Object.freeze([['set', SETTING.done, true]])
+export const done = (value) => ({ [SETTING.done]: value })
+export const CHOSEN = Object.freeze({ provider: MODEL.provider, model: MODEL.id })
+export const WORDS = 'FBTEST look at my project'
+export const SAVED = Object.freeze([['set', SETTING.done, true]])
 /** How a read of the model catalog fails. */
 const UNREAD = Object.freeze({ refused: () => ({ ok: false, error: { message: 'fbtest offline' } }), thrown: () => { throw new Error('fbtest offline') } })
 
@@ -30,30 +30,30 @@ async function catalogPage(t, how, saved = done(false)) {
   return { guide, catalog, model: menuButton(guide) }
 }
 /** What the main session's composer may hold unsent. */
-const HELD = Object.freeze({
+export const HELD = Object.freeze({
   'text': { draft: UNSENT.draft, attachmentIds: [] }, 'a file': { draft: '', attachmentIds: UNSENT.files.slice(0, 1) },
   'text and files': { draft: UNSENT.draft, attachmentIds: UNSENT.files }, 'a file and blank text': { draft: UNSENT.blank, attachmentIds: UNSENT.files.slice(0, 1) },
 })
 const EMPTIED = Object.freeze({ draft: '', attachmentIds: [] })
 
-/** The guide on its last page with WORDS in its box, on a virtual clock. */
-async function lastPage(t, lang = 'en') {
-  const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang })
+/** The guide on its last page with `words` in its box, on a virtual clock. */
+export async function lastPage(t, lang = 'en', { words = WORDS, ...options } = {}) {
+  const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang, ...options })
   await guide.open()
   await guide.main()
   for (let page = PAGES.model; page < PAGES.say; page += 1) await guide.pressHook(HOOK.next)
-  await guide.page.edit(guide.one(HOOK.say), WORDS)
+  if (words !== '') await guide.page.edit(guide.one(HOOK.say), words)
   return guide
 }
 /** Presses Send and lets longer than the guide's way out go by. */
 async function send(guide) { await guide.pressHook(HOOK.next); await guide.pass(TIME.fadeMs) }
-const given = ({ typed, submitted, edits }) => ({ typed, submitted, edits })
-const UNTOUCHED = Object.freeze({ typed: [], submitted: 0, edits: [] })
+export const given = ({ typed, submitted, edits }) => ({ typed, submitted, edits })
+export const UNTOUCHED = Object.freeze({ typed: [], submitted: 0, edits: [] })
 const FIRST_MESSAGE = Object.freeze({ typed: [WORDS], submitted: 1, edits: [] })
 /** What came into `composer` after Send was pressed is still in it. */
 const assertKept = (composer, holds) => assert.deepEqual([composer.state().draft, composer.state().attachmentIds], [holds.draft, holds.attachmentIds], 'what arrived after Send is gone from the composer')
 /** Send did nothing to `composer`, and the guide is still there, says why and offers its way out. */
-function assertRefused(guide, composer, holds, lang = 'en') {
+export function assertRefused(guide, composer, holds, lang = 'en') {
   assert.deepEqual(given(composer), UNTOUCHED, 'the composer with an unsent message was used')
   assert.deepEqual([composer.state().draft, composer.state().attachmentIds], [holds.draft, holds.attachmentIds])
   assert.deepEqual([guide.one(HOOK.phase)?.props[HOOK.phase], guide.completed, guide.written()], ['open', 0, []], 'the guide did not stay')
@@ -65,21 +65,30 @@ function assertRefused(guide, composer, holds, lang = 'en') {
   assert.equal(guide.one(HOOK.unsent).tag, 'button')
 }
 /** The first message went once, through `composer`, and the step is over. */
-function assertSent(guide, composer) {
+export function assertSent(guide, composer) {
   assert.deepEqual(given(composer), FIRST_MESSAGE)
   assert.deepEqual([guide.written(), guide.completed], [SAVED, 1])
 }
 
-/** The page that is shown, by its dots, which must be three. */
-function pageOf(guide, lang) {
+/** What a node is called: its aria-label, else its text without what is aria-hidden. */
+export function nameOf(node) {
+  const read = (one) => (typeof one === 'string' ? one : String(one.props['aria-hidden']) === 'true' ? '' : one.children.map(read).join(''))
+  return node.props['aria-label'] ?? read(node).trim()
+}
+export const buttonsNamed = (guide, name) => guide.nodes().filter((node) => node.tag === 'button' && nameOf(node) === name)
+/** The page's dots, whichever page they say. */
+export const dotsOf = (guide, lang) => PAGES[lang].names.flatMap((name, at) => guide.nodes().filter(({ props }) => props['aria-label'] === PAGES[lang].dots(at + 1, name)))
+/** The page that is shown: the last one by its field, without dots; another by its dots, which must be three. */
+export function pageOf(guide, lang) {
   const { names, dots } = PAGES[lang]
+  if (guide.one(HOOK.say) !== undefined) { assert.deepEqual(dotsOf(guide, lang), [], 'dots on the last page'); return PAGES.say }
   const shown = names.flatMap((name, at) => guide.nodes().filter(({ props }) => props['aria-label'] === dots(at + 1, name)).map((node) => [at, node]))
   assert.equal(shown.length, 1, 'the dots name no page, or several')
   assert.equal(shown[0][1].children.length, names.length, 'dots')
   return shown[0][0]
 }
-async function pressText(guide, text) {
-  const buttons = guide.nodes().filter((node) => node.tag === 'button' && guide.text(node).trim() === text)
+export async function pressText(guide, text) {
+  const buttons = buttonsNamed(guide, text)
   assert.equal(buttons.length, 1, `buttons "${text}"`)
   await guide.press(buttons[0])
   await guide.settle()
@@ -150,7 +159,7 @@ export function registerStepCases() {
   })
   for (const lang of LANGS) {
     const { back, later } = PAGES[lang]
-    caseTest('GUIDE-STEP-ST-15', lang, 'Next goes model → coding agents → first message and Back the same way back; Skip on the connect page goes to the first message; the three dots say the page', async (t) => {
+    caseTest('GUIDE-STEP-ST-15', lang, 'Next goes model → coding agents → first message and Back the same way back; Skip on the connect page goes to the first message; three dots say which of the first two it is, the last has none', async (t) => {
       const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang, prepare: (world) => world.route(TARGET.route.list, () => ({ status: TARGET.http.ok, json: { version: 1, targets: [] } })) })
       await guide.open()
       await guide.main()
