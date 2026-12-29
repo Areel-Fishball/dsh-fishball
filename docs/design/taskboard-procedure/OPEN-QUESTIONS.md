@@ -38,3 +38,5 @@ Each question has a recommended answer. The [design](README.md) follows the reco
 
 <a id="q11"></a>**Q11. What happens to a finished step's session?**
 *Recommend:* it is stopped, detached and released to you, exactly as when a task closes, because the next step must use a new session. A review step's session stays attached while you review, so Send back can reuse it for rework.
+
+*Replaced by the owner on 2026-12-30:* a finished step's session is only stopped. It stays on the task, which can use it again, until the task is done or dropped ([kept sessions](<../../../dsh-fishball/docs/plugins/fishball-taskboard.md#31-status-rules-host-code-the-same-rules-for-every-manual-change>)).
