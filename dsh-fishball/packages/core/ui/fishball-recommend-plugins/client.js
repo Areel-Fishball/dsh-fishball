@@ -65,7 +65,7 @@ window.__ModuleLoader__.load({
 
     const zh = {
       title: 'Fishball 推荐',
-      intro: '与 Fishball 搭配良好的插件。安装只装进这个 Fishball 实例，不影响主 DSH。',
+      intro: '与 Fishball 搭配良好的插件，安装后在 Fishball 里使用。',
       context: '上下文管理', memory: '记忆', channel: '消息渠道', pet: '宠物',
       highlight: '优先推荐',
       highlightNote: '这些插件能显著改善 Fishball 的使用体验。',
@@ -74,14 +74,14 @@ window.__ModuleLoader__.load({
       install: '安装', installed: '已安装', checking: '正在检查…', source: '来源',
       loading: '正在加载…', retry: '重试',
       listFailed: '无法加载推荐列表。',
-      inventoryFailed: '无法读取这个实例已安装的插件。',
+      inventoryFailed: '无法读取已安装的插件。',
       checkNetwork: '无法连接插件源，请检查网络后重试。',
       checkRefused: '无法准备安装 {name}：{reason}',
       checkUnknown: '无法准备安装 {name}，请重试。',
     }
     const en = {
       title: 'Fishball Recommended',
-      intro: 'Plugins that work well with Fishball. Installing adds them to this Fishball instance only, not to the main DSH.',
+      intro: 'Plugins that work well with Fishball. Once installed, you use them in Fishball.',
       context: 'Context management', memory: 'Memory', channel: 'Channel', pet: 'Pet',
       highlight: 'Recommended first',
       highlightNote: 'These significantly improve how Fishball works.',
@@ -90,7 +90,7 @@ window.__ModuleLoader__.load({
       install: 'Install', installed: 'Installed', checking: 'Checking…', source: 'Source',
       loading: 'Loading…', retry: 'Retry',
       listFailed: 'Could not load the recommended list.',
-      inventoryFailed: "Could not read this instance's installed plugins.",
+      inventoryFailed: "Could not read the installed plugins.",
       checkNetwork: 'Could not reach the plugin registry. Check the network and try again.',
       checkRefused: 'Could not prepare {name} for installation: {reason}',
       checkUnknown: 'Could not prepare {name} for installation. Try again.',
