@@ -104,7 +104,7 @@ export const MARK = Object.freeze({
 /** The five tabs in order (requirement 1): id, English label and the section's purpose line (copy.js). */
 export const TABS = Object.freeze([
   Object.freeze({ id: 'general', label: 'General', purpose: 'The DSH default model Fishball follows, Fishball\'s appearance and the identity it shows to each DSH.' }),
-  Object.freeze({ id: 'connections', label: 'Connections', purpose: 'The DSHs Fishball manages, how it signs in, and how they open Fishball.' }),
+  Object.freeze({ id: 'connections', label: 'Connections', purpose: 'The DSHs Fishball manages, and how it signs in to them.' }),
   Object.freeze({ id: 'approvals', label: 'Approvals & wake', purpose: 'When Fishball must ask you first, and how events wake it.' }),
   Object.freeze({ id: 'addons', label: 'Add-ons', purpose: 'Optional helpers that run inside Fishball, each with its own switch.' }),
   Object.freeze({ id: 'plugins', label: 'Plugins', purpose: 'Plugins installed in Fishball\'s own DSH. Any change restarts Fishball.' }),
