@@ -89,10 +89,14 @@ export function frameDocument({ panels, collapsed, drawer = false, mark, pageRul
   const frame = cssModule(L.layoutPkg, L.frameModule).classes
   const side = cssModule(L.sidebarPkg, L.sidebarModule).classes
   const slot = (key, inner = '') => `<div data-slot="${key}" style="display:contents">${inner}</div>`
-  const rows = panels.map(({ id, label }) => `<button type="button" class="${side.panelRow}" aria-label="${esc(label)}" ${L.panelHook}="${esc(id)}"><span class="${side.panelGlyph}" aria-hidden="true">${slot(L.slot.panellist, `<svg ${L.iconHook}="${esc(id)}" width="18" height="18" viewBox="0 0 18 18"><rect width="18" height="18"/></svg>`)}</span></button>`).join('')
+  const entry = side.panelEntry
+  const unpin = `<button type="button" class="${side.panelUnpin}" data-fbtest-unpin aria-label="Unpin"><svg width="16" height="16"></svg></button>`
+  const row = ({ id, label }) => `<button type="button" class="${side.panelRow}" aria-label="${esc(label)}" ${L.panelHook}="${esc(id)}"><span class="${side.panelGlyph}" aria-hidden="true">${slot(L.slot.panellist, `<svg ${L.iconHook}="${esc(id)}" width="18" height="18" viewBox="0 0 18 18"><rect width="18" height="18"/></svg>`)}</span>${wide ? `<span class="${side.panelTitle} ${side.wide}">${esc(label)}</span>` : ''}${entry ? `<span class="${side.panelTrailing}"></span>` : ''}</button>`
   // A drawer always renders wide identity, even while closed. A settled rc.5 rail instead
   // unmounts the wide control; templates let the live host switch without replacing nav actions.
   const wide = drawer || !collapsed
+  // DSH 0.4 draws each panel in an entry of its own; a wide entry the user pinned has its unpin button after the panel's.
+  const rows = panels.map((panel) => (entry ? `<div class="${entry} ${wide ? side.panelEntryWide : ''}">${row(panel)}${wide ? unpin : ''}</div>` : row(panel))).join('')
   const brand = `<button type="button" data-fbtest-wide-brand ${HOOK.control} aria-label="${LABEL.brand}" class="${side.brand} ${side.wide}"><span class="${side.brandIdentity}" aria-hidden="true"><span class="${side.brandMark}">${slot(SLOT.mark, `<svg ${HOOK.mark} width="24" height="24"></svg>`)}</span><span class="${side.brandName}">${slot(SLOT.name, `<span ${HOOK.name}>${WORDMARK.text}</span>`)}</span></span></button>`
   const newSession = `<button type="button" class="${side.newSession}" ${L.newSessionHook} aria-label="New session"><span>+</span></button>`
   const railMark = `<span class="${side.railMark}" aria-hidden="true">${slot(L.slot.brandMark, '<svg width="24" height="24"></svg>')}</span>`
@@ -101,8 +105,11 @@ export function frameDocument({ panels, collapsed, drawer = false, mark, pageRul
     + `<div class="${side.logoRow}">${wide ? brand : ''}<button type="button" class="${side.iconButton} ${side.toggle}" data-fbtest-toggle${DRAWER_LAYOUT ? ' data-sidebar-toggle' : ''} aria-label="toggle">${wide ? '' : railMark}<svg width="18" height="18"></svg></button></div>`
     // DSH 0.2.2-rc.5's SidebarRoot wraps New Session in `div.<newSessionRow>` (flex: none); earlier ones render the button alone.
     + (side.newSessionRow ? `<div class="${side.newSessionRow}">${newSession}</div>` : newSession)
+    // DSH 0.3.0-rc.2 and later scroll the panel list and the workspaces in one region above the foot.
+    + (side.scrollRegion ? `<div class="${side.scrollRegion}"><div class="${side.scrollArea}" data-sidebar-scrollport>` : '')
     + `<nav class="${side.panelList}" aria-label="Global panels">${rows}</nav>`
     + `<div class="${side.regionArea}">${slot(L.slot.workspaces, workspaces)}</div>`
+    + (side.scrollRegion ? `</div><span class="${side.scrollFade}" aria-hidden="true"></span></div>` : '')
     + `<div class="${side.footArea}"><div class="${side.footerActions}">${slot(L.slot.footer, '')}</div><div class="${side.settingsArea}">${slot(L.slot.settings, `<button type="button" class="fishball-settings-launcher" ${L.settingsHook} aria-label="Settings">S</button>`)}</div></div>`
     + '</div>'
   const attrs = [collapsed ? 'data-sidebar-collapsed' : '', drawer ? 'data-sidebar-drawer' : '', drawer && collapsed ? 'data-sidebar-instant' : ''].filter(Boolean).join(' ')

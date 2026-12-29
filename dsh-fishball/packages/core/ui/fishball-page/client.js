@@ -81,6 +81,8 @@ window.__ModuleLoader__.load({
         footActions: ':has(>[data-slot="sidebar.footer.action"])',
         /** DSH's scroll region above the foot: the panels and the section list (fishball-ui's DSH targets). */
         upper: ':has([data-slot="sidebar.workspaces"])',
+        /** The scroll area inside that region: the panel nav, then the section list. */
+        scrollport: '[data-sidebar-scrollport]',
         handle: '[data-side="sidebar"]', mask: '[data-sidebar-mask]', instant: '[data-sidebar-instant]', windows: '[data-windows-titlebar]', centre: ':has([data-slot="main"])', rightbar: '[data-rightbar-col]',
       }),
       // Window focus re-reads the manager (GET only, never ensure); see refresh.
@@ -1103,6 +1105,7 @@ window.__ModuleLoader__.load({
       const drawerRoot = `${drawer} ${hook.sidebar}`
       const each = (prefix, list) => list.split(',').map((one) => `${prefix}${one}`).join(',')
       const sidebar = `${bar} ${hook.sidebar}`
+      const upper = `${sidebar}>${hook.upper}`
       return [
         // At this width DSH's rightbar never has a track (dsh-client-ui-layout computeColumns: the
         // centre's 400px minimum leaves under 300px), so these tracks are exact, not a guess; only the
@@ -1120,10 +1123,16 @@ window.__ModuleLoader__.load({
         // Keep focus scrolling native. If the entire row scrolls, Chromium considers a panel
         // behind the sticky foot visible and won't scroll it into view on Tab. Use the actual
         // panel nav as the scrollport, with the toggle and footer outside its clip.
-        `${sidebar}>nav{flex:0 1 auto!important;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}`,
-        `${sidebar}>nav>button{flex:none}`,
+        // DSH keeps that nav in its scroll region, a size container around a grid with its own
+        // gutters and end fade: in the bar both wrappers are plain cells that only pass their width on.
+        `${upper}{flex:0 1 auto!important;min-width:0;container-type:normal}`,
+        `${upper}>:not(${hook.scrollport}){display:none}`,
+        `${upper}>${hook.scrollport}{display:flex;flex:0 1 auto;min-width:0;margin:0;padding:0;overflow:visible}`,
+        `${upper}>${hook.scrollport}::before,${upper}>${hook.scrollport}::after{display:none}`,
+        `${sidebar} nav{flex:0 1 auto;flex-direction:row;align-items:center;gap:4px;min-width:0;margin:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}`,
+        `${sidebar} nav>*{flex:none}`,
         // The list lives in the sheet; the bar is navigation only.
-        `${sidebar}>${hook.workspaces}{display:none!important}`,
+        `${sidebar} ${hook.workspaces}{display:none!important}`,
         // So does the Project sessions list, though it sits in the foot the bar keeps for Settings.
         `${sidebar} .${SIDEBAR.css.root}{display:none!important}`,
         `${sidebar}>${hook.foot}{position:sticky;right:0;margin-left:auto!important;padding:0 8px!important;align-self:stretch;background:var(--dsw-specific-sidebar-fill);box-shadow:-.5px 0 0 var(--dsw-alias-border-l3)}`,
@@ -1141,9 +1150,14 @@ window.__ModuleLoader__.load({
         `${drawer}{width:100%!important;visibility:visible;transform:none}`,
         `${base}:not(${hook.collapsed})${hook.column}{height:100%;top:auto;bottom:0}`,
         `${bar}{display:flex;flex-direction:column;justify-content:flex-end}`,
-        `${drawerRoot} :is(nav>button,[data-sidebar-toggle]){width:36px;height:36px;justify-content:center;gap:0;border-inline:0;padding:0}`,
-        `${drawerRoot} nav>button>span[aria-hidden]+span{display:none}`,
-        `${drawerRoot} :is(nav>button>span[aria-hidden]>[data-slot="sidebar.panellist"],[data-sidebar-toggle])>svg{width:18px;height:18px}`,
+        // A closed drawer keeps DSH's wide rows: draw each entry (the panel's button, then its unpin
+        // button) as DSH's rail does, an icon cell with the trailing count at its corner.
+        `${drawerRoot} nav>*{border-inline:0}`,
+        `${drawerRoot} nav button~button{display:none}`,
+        `${drawerRoot} :is(nav button,[data-sidebar-toggle]){width:36px;height:36px;justify-content:center;gap:0;border-inline:0;padding:0}`,
+        `${drawerRoot} nav button>span[aria-hidden]+span{display:none}`,
+        `${drawerRoot} nav button>span[aria-hidden]+span+span{position:absolute;top:2px;right:2px;min-width:0}`,
+        `${drawerRoot} :is(nav button>span[aria-hidden] [data-slot="sidebar.panellist"],[data-sidebar-toggle]) svg{width:18px;height:18px}`,
         `${sheet}{position:fixed;left:0;width:calc(100vw - ${narrow.sheetGutterPx}px);z-index:${narrow.layer};box-shadow:var(--dsw-elevation-panel)}`,
         `${sheet} ${hook.sidebar}{width:100%!important}`,
       ].map((rule) => `@media ${narrow.query}{${rule}}`).concat([
@@ -1507,10 +1521,10 @@ window.__ModuleLoader__.load({
       }
       // Chromium leaves a partially visible panel clipped on Tab. Reveal only that button
       // in its own scrollport, without moving the page or intercepting the host's keys.
-      const panel = `[${PAGE.root}]:not(${PAGE.hook.windows}) ${PAGE.hook.frame}${PAGE.hook.collapsed} ${PAGE.hook.sidebar}>nav>button`
+      const panel = `[${PAGE.root}]:not(${PAGE.hook.windows}) ${PAGE.hook.frame}${PAGE.hook.collapsed} ${PAGE.hook.sidebar} nav button`
       const reveal = ({ target }) => {
         if (!media.matches || !target.matches?.(panel)) return
-        const nav = target.parentElement
+        const nav = target.closest('nav')
         const box = target.getBoundingClientRect(), clip = nav.getBoundingClientRect()
         if (box.left < clip.left) nav.scrollLeft += box.left - clip.left
         else if (box.right > clip.right) nav.scrollLeft += box.right - clip.right

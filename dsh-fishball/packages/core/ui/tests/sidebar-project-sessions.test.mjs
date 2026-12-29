@@ -1163,15 +1163,6 @@ browserCase('SPS-HALF-EP-02', 'narrow bottom bar', HALF.narrow + 'px (the bottom
 
 /** The DSH targets section in DSH's scroll region: two targets, `sessions` running tasks each; window heights in px. */
 const TARGETS_SCROLL = Object.freeze({ sessions: 20, short: Object.freeze([480, 360]), item: 'data-fishball-target-session' })
-/** frameDocument's frame with the scroll region DSH 0.3.0-rc.2's SidebarRoot draws around its panel list and workspaces. */
-function withScrollRegion(html) {
-  const side = cssModule(FRAME.sidebarPkg, FRAME.sidebarModule).classes
-  const nav = '<nav class="' + side.panelList + '"'
-  const foot = '<div class="' + side.footArea + '">'
-  assert.ok(side.scrollRegion && side.scrollArea && html.includes(nav) && html.includes(foot), 'DSH\'s sidebar frame')
-  return html.replace(nav, '<div class="' + side.scrollRegion + '"><div class="' + side.scrollArea + '" data-sidebar-scrollport>' + nav)
-    .replace(foot, '</div><span class="' + side.scrollFade + '"></span></div>' + foot)
-}
 /** Runs in Chromium: the targets section and DSH's scroll region at rest, then its last row or button with both scrolled to their ends. */
 const TARGETS_PROBE = String(function probe(arg) {
   const rect = (el) => { const r = el.getBoundingClientRect(); return { y: r.y, h: r.height, bottom: r.bottom } }
@@ -1196,7 +1187,7 @@ browserCase('SPS-HALF-BVA-02', 'DSH targets scroll', TARGETS_SCROLL.short.join('
   const targets = [0, 1].map((i) => targetView(i, { runningSessions: Array.from({ length: TARGETS_SCROLL.sessions }, (_x, n) => ({ sessionId: FIXTURE.ids[i] + '-' + n, title: 'Task ' + n })) }))
   await p.deliver(await targetsFrameOf(targets))
   const at = (height) => {
-    const html = withScrollRegion(targetFrame(p, pageRules)).replace(footerSlot, '<div data-slot="' + SLOT.footer + '" style="display:contents">' + listMarkup(HALF.rows.many) + '</div>')
+    const html = targetFrame(p, pageRules).replace(footerSlot, '<div data-slot="' + SLOT.footer + '" style="display:contents">' + listMarkup(HALF.rows.many) + '</div>')
     return measure(html, TARGETS_PROBE, { targets: H.targets, settings: FRAME.settingsHook, item: TARGETS_SCROLL.item }, { width: HALF.viewport, height })
   }
 
