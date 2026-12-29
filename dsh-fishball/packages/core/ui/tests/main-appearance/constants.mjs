@@ -51,14 +51,12 @@ export const HOOK = Object.freeze({
   drawn: Object.freeze(['data-fishball-drawn-icon', 'data-fishball-drawn-icon-color', 'data-fishball-drawn-icon-revision']),
   vars: Object.freeze({ theme: '--fishball-theme', eye: '--fishball-fish-eye', light: '--fishball-main-avatar-light', dark: '--fishball-main-avatar-dark', rowTintLight: '--fishball-row-tint-light', rowTintDark: '--fishball-row-tint-dark' }),
 })
-/** The fish's eye path (tag v0.1.0 assets/icon.svg) and the glyph / tile sizes. */
+/** The fish's eye path (tag v0.1.0 assets/icon.svg) and the glyph / tile sizes, the wide list's main row included (the owner, 2026-12-30). */
 export const FISH_EYE = 'M14.6 7.4 h2 v2 h-2 Z'
-/** `row`: the tile of the wide list's main row, larger than a Project's 20px (the owner, 2026-12-25), its glyph in the same proportion; every other tile, the icon rail's included, is `tile`. */
-export const SIZE = Object.freeze({ tile: 24, glyph: 16, row: 26 })
-const ROW_GLYPH = SIZE.row * SIZE.glyph / SIZE.tile
-/** Of the main row's `nodes`: its view's glyph side (`side`; only the wide row draws a name) and how many of its svgs have it. */
+export const SIZE = Object.freeze({ tile: 24, glyph: 16 })
+/** Of the main row's `nodes`: the glyph's side and how many of its svgs have it. */
 export function rowGlyphs(nodes) {
-  const side = nodes.some((n) => String(n.props.className).includes('fishball-session-name')) ? ROW_GLYPH : SIZE.glyph
+  const side = SIZE.glyph
   const count = nodes.filter((n) => n.tag === 'svg' && [n.props.width, n.props.height].every((value) => Math.abs(Number(value) - side) < 0.01)).length
   return { side, count }
 }

@@ -4389,12 +4389,6 @@ window.__ModuleLoader__.load({
                   h('span', { className: PAGE.css.hidden }, status.text))),
               status.retry ? h(PageControl, { wide, kind: NAV.retry, label: text.retry, Icon: IconRefreshOutlineRegular, onClick: () => session.retry() }) : null))
         }
-        /**
-         * One row of the tree (README "规则"): its lines, triangle, icon with its light, name and right edge.
-         * A row that rises among its siblings floats in where it lands (`floatIn`, none under reduced
-         * motion); the rows it passes stay still, and `live` is false while the times still load. A
-         * press opens the Project (openRow); only its triangle folds or unfolds.
-         */
         /** The plus at a Project's right end: a press opens the form of a new task under it. */
         function AddTask({ text, name, projectId, tabbable = true, onPress }) {
           const label = text.addTask(isolated(name))
@@ -4462,6 +4456,12 @@ window.__ModuleLoader__.load({
             h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: busy, onClick: () => drafting.set(null) }, text.cancel),
             h(Button, { type: 'submit', size: 'sm', variant: 'primary', disabled: !ready }, task ? text.startTask : text.startProject)))
         }
+        /**
+         * One row of the tree (README "规则"): its lines, triangle, icon with its light, name and right edge.
+         * A row that rises among its siblings floats in where it lands (`floatIn`, none under reduced
+         * motion); the rows it passes stay still, and `live` is false while the times still load. A
+         * press opens the Project (openRow); only its triangle folds or unfolds.
+         */
         function TreeRow({ tree, row, step, text, live, now, unavailable, tabbable, onToggle, addTask, shownIn }) {
           const ref = React.useRef(null)
           const was = React.useRef(row.rank)
