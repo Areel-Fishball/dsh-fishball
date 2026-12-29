@@ -13,9 +13,9 @@ import { REQUEST } from './constants.js'
 
 const NO_PATH = 'ENAMETOOLONG'
 
-/** Where `name` leads, all links followed; what is not there yet counts by the folder it would be in. A link that leads nowhere throws. */
+/** Where `name` leads, all links followed as the system does it (realpathSync alone folds `link/..` as text); what is not there yet counts by the folder it would be in. A link that leads nowhere throws. */
 function realOf(name) {
-  try { return fs.realpathSync(name) } catch (error) {
+  try { return fs.realpathSync.native(name) } catch (error) {
     if (path.dirname(name) === name || fs.lstatSync(name, { throwIfNoEntry: false }) !== undefined) throw error
     return path.join(realOf(path.dirname(name)), path.basename(name))
   }
