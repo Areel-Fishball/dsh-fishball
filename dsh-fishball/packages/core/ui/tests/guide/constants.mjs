@@ -46,11 +46,11 @@ export const PAGES = Object.freeze({
 export const CHOICE = Object.freeze({
   hook: 'data-fishball-guide-model', named: (model, provider) => `${model} · ${provider}`, effortOf: (section, lang) => `${section}, ${CHOICE[lang].effort}`,
   en: Object.freeze({
-    title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', model: 'Default model', about: 'Fishball itself and its Project sessions coordinate with it.',
+    title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', model: 'Default model', about: 'Talks with you and coordinates every task, but does none of the work itself.',
     effort: 'Reasoning effort', none: 'Choose a model', empty: 'Add a provider first', standard: 'Default', failed: 'Not saved. Choose again.',
   }),
   zh: Object.freeze({
-    title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', model: '默认模型', about: '鱼丸自己和项目会话用它来协调。',
+    title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', model: '默认模型', about: '和你沟通，统筹一切任务，但不负责具体的执行。',
     effort: '推理强度', none: '请选择模型', empty: '先添加一个供应商', standard: '默认',
   }),
 })
@@ -58,12 +58,12 @@ export const CHOICE = Object.freeze({
 export const TASK = Object.freeze({
   hook: 'data-fishball-guide-task-model', field: 'taskModel',
   en: Object.freeze({
-    model: 'Task session model', about: 'Plans and checks each task.', follow: 'Follow default model',
+    model: 'Task session model', about: 'Does the actual work, and mostly talks with Fishball.', follow: 'Follow default model',
     gone: 'This model is not available. Task sessions fail until you choose another or follow the default model.',
     effort: 'This model does not support the saved reasoning effort. Task sessions fail until you choose another effort or model.',
   }),
   zh: Object.freeze({
-    model: '任务会话模型', about: '用来规划和检查每个任务。', follow: '跟随默认模型',
+    model: '任务会话模型', about: '具体工作的执行者，主要和鱼丸沟通。', follow: '跟随默认模型',
     gone: '该模型不可用。在你另选模型或改回跟随之前，任务会话会失败。', effort: '该模型不支持已保存的推理强度。在你另选强度或模型之前，任务会话会失败。',
   }),
 })
