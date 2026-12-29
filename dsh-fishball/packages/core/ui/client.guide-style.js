@@ -25,7 +25,8 @@ window.__ModuleLoader__.load({
       // Its own parts only: DSH's Models page inside it keeps its own look.
       `:where(.${C.root},.${C.root} *){box-sizing:border-box;min-width:0}`,
       `.${C.root} :where(.${C.button},.${C.field} input,.${C.field} select,.${C.add} input,.${C.say}){font:inherit;color:inherit}.${C.root} .${C.button}{cursor:pointer}`,
-      `.${C.card} :focus-visible{outline:2px solid ${EYE};outline-offset:2px}.${C.card} h2:focus{outline:none}`,
+      // The focus ring is DSH's own everywhere, so its Models page and the guide's controls show one kind; a field's border shows it, as in DSH's.
+      `.${C.card} h2:focus{outline:none}.${C.root} :is(.${C.field},.${C.add}) input:focus,.${C.root} .${C.say}:focus{border-color:var(--dsw-alias-state-business-primary);outline:none}`,
       // The top of the page moves the desktop app's window, as the page under the guide does.
       `.${C.drag}{position:absolute;inset:0 0 auto;height:env(titlebar-area-height,0px);-webkit-app-region:drag}`,
       `.${C.card}{position:absolute;left:50%;top:50%;width:460px;height:min(620px,100% - 48px);margin-left:-230px;transform:translateY(-50%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;opacity:1;transition:opacity 300ms;-webkit-app-region:no-drag}`,
