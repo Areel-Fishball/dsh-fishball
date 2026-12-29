@@ -63,7 +63,7 @@ window.__ModuleLoader__.load({
       function createModels(ctx) {
         const form = ctx.configForms.get(MODEL.form)
         const store = cell({ ready: false, models: [], chosen: undefined, effort: '', efforts: [], failed: false })
-        const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, name: `${group.name} / ${model.name}`, efforts: model.reasoning?.efforts ?? [] })
+        const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, group: group.name, name: `${model.name} · ${group.name}`, efforts: model.reasoning?.efforts ?? [] })
         let catalog
         const show = () => {
           const saved = form.getSnapshot().value

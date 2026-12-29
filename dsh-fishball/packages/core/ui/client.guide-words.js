@@ -11,8 +11,8 @@ window.__ModuleLoader__.load({
         guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', '编程助手', '插件', '第一句话'],
         stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
         model: {
-          title: '给鱼丸选一个模型', lead: '鱼丸用它思考和回复。先添加供应商，再选默认模型。', chosen: '默认模型', effort: '思考强度', none: '请选择模型', empty: '先添加一个供应商',
-          standard: '模型默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
+          title: '给鱼丸选一个模型', lead: '鱼丸用它思考和回复。先添加供应商，再选默认模型。', chosen: '默认模型', about: '鱼丸思考、回复和处理任务都用它。编程助手用它们自己的模型。', effort: '思考强度', none: '请选择模型', empty: '先添加一个供应商',
+          standard: '默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
         },
         agents: {
           title: '接入编程助手', lead: '鱼丸把写代码的活交给它们。', row: '已经装好 DSH 的话，把它接进来', join: '接入现有的', another: '再接入一个',
@@ -50,8 +50,8 @@ window.__ModuleLoader__.load({
         guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'Coding agents', 'Plugins', 'First message'],
         stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
         model: {
-          title: 'Choose a model for Fishball', lead: 'Fishball thinks and replies with it. Add a provider, then choose the default model.', chosen: 'Default model', effort: 'Reasoning effort', none: 'Choose a model', empty: 'Add a provider first',
-          standard: 'Model default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',
+          title: 'Choose a model for Fishball', lead: 'Fishball thinks and replies with it. Add a provider, then choose the default model.', chosen: 'Default model', about: 'Fishball thinks, replies and handles tasks with it. Coding agents use their own models.', effort: 'Reasoning effort', none: 'Choose a model', empty: 'Add a provider first',
+          standard: 'Default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',
         },
         agents: {
           title: 'Connect coding agents', lead: 'Fishball hands coding work to them.', row: 'If you already have a DSH, connect it here', join: 'Connect Existing', another: 'Connect Another',

@@ -2,7 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
-  factory() {
+  factory(require) {
+    const { Menu, Tooltip, IconChevronDownOutlineRegular, IconInfoOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const STEP = Object.freeze({ model: 0, agents: 1, plugins: 2, say: 3, count: 4 })
     /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
@@ -13,6 +14,7 @@ window.__ModuleLoader__.load({
     const COPIED_MS = 1600
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
+    const TIP = Object.freeze({ side: 'bottom', maxWidth: 280 })
 
     function part({ React, h, WORDS, GUIDE_CSS: C, PIECE_PATH, PLUGIN_STATE: P, TARGET_STATE, isParent, isUnproven, createLocal, middle }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
@@ -27,17 +29,33 @@ window.__ModuleLoader__.load({
       const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
         h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
       const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
-      const Select = ({ label, options, ...props }) => h('label', { className: C.field }, h('span', null, label), h('select', props, options.map(([value, text]) => h('option', { key: value, value }, text))))
+      /** An (i) that explains what it stands beside: on hover, on focus and on a tap. */
+      const Info = ({ label, text }) => h(Tooltip, { label: text, openOnClick: true, portal: true, ...TIP }, h('button', { type: 'button', className: C.info, 'aria-label': label }, h(IconInfoOutlineRegular)))
+      /** A choice as DSH's Models page above it draws its own: a filled button that opens DSH's menu. `shown` is what is chosen; `items` are the menu's. */
+      function Select({ label, value, shown, items, disabled, onSelect, ...props }) {
+        const [open, setOpen] = React.useState(false)
+        const id = React.useId()
+        const close = () => setOpen(false)
+        return h(Menu, {
+          open: open && !disabled, onClose: close, items, selectedId: value, portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true,
+          onSelect: (next) => { close(); if (next !== value) onSelect(next) },
+          anchor: h('button', { type: 'button', className: C.pick, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open && !disabled, onClick: () => setOpen(!open), ...props },
+            h('span', { id }, shown), h(IconChevronDownOutlineRegular)),
+        })
+      }
+      /** The models under the names of their providers. */
+      const byProvider = (models) => models.flatMap(({ key, provider, group, name }, index) => [...(provider === models[index - 1]?.provider ? [] : [{ type: 'label', id: 'provider:' + provider, text: group }]), { id: key, label: name }])
 
       function ModelPage({ guide, lang, renderFactorySlot, missing }) {
         const t = WORDS[lang].model
         const { models, chosen, effort, efforts, failed, ready } = useCell(guide.models)
         return h(React.Fragment, null, h(Head, t),
           h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
-          h('div', { className: C.pair },
-            h(Select, { label: t.chosen, disabled: models.length === 0, value: chosen?.key ?? '', 'data-fishball-guide-model': '', onChange: (event) => guide.models.choose(event.target.value),
-              options: [...(chosen ? [] : [['', !ready || models.length > 0 ? t.none : t.empty]]), ...models.map(({ key, name }) => [key, name])] }),
-            h(Select, { label: t.effort, disabled: efforts.length === 0, value: effort, onChange: (event) => guide.models.think(event.target.value), options: [['', t.standard], ...efforts.map(({ id, name }) => [id, name])] })),
+          h('section', { className: C.pair, 'aria-label': t.chosen },
+            h('div', { className: C.pairName }, h('span', null, t.chosen), h(Info, { label: t.chosen, text: t.about })),
+            h(Select, { label: t.chosen, disabled: models.length === 0, value: chosen?.key ?? '', shown: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), items: byProvider(models), onSelect: guide.models.choose, 'data-fishball-guide-model': '' }),
+            h(Select, { label: t.effort, disabled: efforts.length === 0, value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? t.standard, onSelect: guide.models.think,
+              items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name }) => ({ id, label: name }))] })),
           failed || (missing && !chosen) ? h('p', { className: C.bad, role: 'alert' }, failed ? t.failed : t.missing) : null)
       }
 
