@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const PLUGIN = Object.freeze({
-      list: 'api/fishball/recommended', folder: 'api/fishball/plugins/folder', category: 'memory',
+      list: 'api/fishball/recommended', folder: 'api/fishball/plugins/folder',
       state: Object.freeze({ doing: 'doing', done: 'done', restart: 'restart', build: 'build', bad: 'bad' }),
       accepted: 'accepted', installed: 'already-installed', restart: 'restart-required', failed: 'failed', cancelled: 'cancelled', stale: 'stale-approval', blocked: 'build-blocked',
       /** An absolute path on any system, or a path from the home folder. */
@@ -243,7 +243,7 @@ window.__ModuleLoader__.load({
         const put = (name, values) => store.set({ items: (store.get().items ?? []).map((item) => (item.name === name ? Object.freeze({ ...item, ...values }) : item)) })
         async function load() {
           const [answer, bundles] = await Promise.all([read(PLUGIN.list), remote(() => manager.listBundles({}))])
-          const names = (answer?.categories?.find(({ category }) => category === PLUGIN.category)?.plugins ?? []).map(({ packageName }) => packageName)
+          const names = (answer?.categories ?? []).flatMap(({ plugins }) => plugins.map(({ packageName }) => packageName))
           const have = new Set((Array.isArray(bundles) ? bundles : []).filter(({ installed }) => installed).map(({ name }) => name))
           const before = store.get().items ?? []
           const items = names.map((name) => before.find((item) => item.name === name) ?? Object.freeze({ name, spec: name, state: have.has(name) ? S.done : undefined }))

@@ -141,7 +141,6 @@ window.__ModuleLoader__.load({
         const t = WORDS[lang].plugins
         const { items, unread } = useCell(guide.plugins)
         const [text, setText] = React.useState('')
-        React.useEffect(() => { void guide.plugins.load() }, [guide])
         const color = (index) => PIECES[index % PIECES.length]
         const add = (event) => { event.preventDefault(); guide.plugins.add(text); setText('') }
         const noteOf = ({ name, state, why, builds }) => (state === P.bad ? t.failed(t.why[why]) : state === P.build ? t.build(builds.join(', ')) : state === P.restart ? t.restart : t.about[name])

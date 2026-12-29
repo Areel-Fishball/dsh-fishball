@@ -7,7 +7,9 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { CATALOG, GROUPS, HOOK, LANGS, MODEL, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
+import { RECOMMENDATION_TEST_DATA } from '../recommended/data.mjs'
+import { recommendedList } from 'fishball-shared/recommended'
+import { CATALOG, GROUPS, HOOK, LANGS, MODEL, PLUGIN, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
 import { MAIN, guidePage } from './page.mjs'
 import { guideWords } from './world.mjs'
 
@@ -75,6 +77,24 @@ function assertSent(guide, composer) {
 const names = (offered) => offered().map(([name]) => name)
 
 export function registerStepCases() {
+  for (const lang of LANGS) for (const empty of [false, true]) {
+    caseTest('GUIDE-STEP-ST-MNEMON', lang + (empty ? ' empty' : ' single'), 'only an empty list skips the plugins page', async (t) => {
+      const list = empty ? { categories: [], highlighted: [] } : recommendedList()
+      const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang, prepare: (world) => world.route(PLUGIN.route.list, () => ({ status: TARGET.http.ok, json: list })) })
+      await guide.open()
+      await guide.main()
+      await guide.pressHook(HOOK.next)
+      await guide.pressHook(HOOK.next)
+      if (!empty) {
+        assert.equal(guide.one(HOOK.say), undefined)
+        assert.ok(guide.nodes().some((node) => guide.text(node).trim() === RECOMMENDATION_TEST_DATA.contract.note[lang]))
+        assert.doesNotMatch(guideWords()[lang].plugins.title, /\d|几个|[一二三两]个|\b(one|two|three|few|several|some)\b/i)
+        await guide.pressHook(HOOK.next)
+      }
+      assert.ok(guide.one(HOOK.say))
+    })
+  }
+
   caseTest('GUIDE-STEP-EP-01', 'one entry', `one entry of ${STEP.slot}, id ${STEP.id}, after DSH's notice and before its provider step`, async (t) => {
     const guide = await guidePage(t, { saved: done(false) })
     const entries = guide.world.entries(STEP.slot)

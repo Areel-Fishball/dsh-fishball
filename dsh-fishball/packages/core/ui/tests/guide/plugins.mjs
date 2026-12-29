@@ -6,12 +6,20 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { recommendedList } from 'fishball-shared/recommended'
 import { deferred, settle } from 'fishball-test-helpers/wait'
+import { RECOMMENDATION_TEST_DATA } from '../recommended/data.mjs'
 import { PLUGIN, TARGET } from './constants.mjs'
 import { failed, guideWorld, managerStandIn, scriptsWait } from './world.mjs'
 import { assertWords } from './words.mjs'
 
-const MEMORY = recommendedList().categories.find(({ category }) => category === PLUGIN.category).plugins.map(({ packageName }) => packageName)
-const [ONE, TWO] = MEMORY
+const MEMORY = RECOMMENDATION_TEST_DATA.contract.entryIds.memory
+const [ONE] = MEMORY
+const TWO = 'fbtest-second'
+function twoRows() {
+  const recommended = recommendedList()
+  const { plugins } = recommended.categories.find(({ category }) => category === PLUGIN.category)
+  plugins.push({ ...plugins[0], spec: TWO, packageName: TWO })
+  return { recommended, bundles: [{ name: TWO, installed: true }] }
+}
 const BUILD = Object.freeze({ a: 'fbtest-build-a', b: 'fbtest-build-b', c: 'fbtest-build-c' })
 const FOLDER = '/fbtest/plugin'
 /** The step with its list read. */
@@ -29,9 +37,9 @@ const saysWhy = (plugins, name) => { const { why } = plugins.row(name); assertWo
 
 export function registerPluginCases() {
   caseTest('GUIDE-PLUG-EP-01', 'the list', 'the step lists the memory plugins of the recommended list and no other; an installed one reads as done', async (t) => {
-    const { plugins } = await step(t, { bundles: [{ name: TWO, installed: true }, { name: ONE, installed: false }, { name: 'fbtest-other', installed: true }] })
+    const { plugins } = await step(t, { bundles: [{ name: ONE, installed: true }, { name: 'fbtest-other', installed: true }] })
     assert.deepEqual(plugins.get().items.map(({ name }) => name), MEMORY)
-    assert.deepEqual(plugins.get().items.filter(({ state }) => state === 'done').map(({ name }) => name), [TWO])
+    assert.deepEqual(plugins.get().items.filter(({ state }) => state === 'done').map(({ name }) => name), [ONE])
     assert.equal(plugins.get().unread, false)
   })
   caseTest('GUIDE-PLUG-EP-01', 'unread', 'the list cannot be read → it says so, and a typed package still installs', async (t) => {
@@ -156,14 +164,14 @@ export function registerPluginCases() {
   })
   for (const [part, name, prepare] of ENDS) {
     caseTest('GUIDE-PLUG-DT-07', part, `${part} → the row says why in words, the other rows stay as they were, and another try installs it`, async (t) => {
-      const { w, plugins, state } = await step(t, { bundles: [{ name: TWO, installed: true }] })
+      const { w, plugins, state } = await step(t, twoRows())
       prepare(w.next)
       plugins.add(name)
       await settle()
       assert.equal(state(name), 'bad')
       const why = saysWhy(plugins, name)
       if (WHY[part] !== undefined) assert.equal(why, WHY[part])
-      assert.deepEqual(plugins.get().items.filter((item) => item.name !== name).map((item) => [item.name, item.state]), MEMORY.filter((other) => other !== name).map((other) => [other, other === TWO ? 'done' : undefined]))
+      assert.deepEqual(plugins.get().items.filter((item) => item.name !== name).map((item) => [item.name, item.state]), [...MEMORY, TWO].filter((other) => other !== name).map((other) => [other, other === TWO ? 'done' : undefined]))
       assert.deepEqual(w.installed, [])
       await plugins.install(name)
       assert.equal(state(name), 'done')

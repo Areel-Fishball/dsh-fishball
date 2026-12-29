@@ -145,9 +145,14 @@ window.__ModuleLoader__.load({
         now.current = { step, join, phase }
         const { chosen } = kit.useCell(guide.models)
         const { state: joining } = kit.useCell(guide.agents)
+        const { items, unread } = kit.useCell(guide.plugins)
+        const skipPlugins = !unread && items?.length === 0
+        const labels = t.steps.filter((_, index) => !skipPlugins || index !== STEP.plugins)
+        const position = skipPlugins && step === STEP.say ? step - 1 : step
 
         React.useEffect(() => asks.subscribe(() => {}), [])
         React.useEffect(() => guide.models.watch(), [guide])
+        React.useEffect(() => { void guide.plugins.load() }, [guide])
         // The fish: taken over from the desktop app's page at the place it was drawn, or from the middle of this one.
         React.useEffect(() => {
           const root = document.documentElement
@@ -180,6 +185,7 @@ window.__ModuleLoader__.load({
         }
 
         const go = (next, { waits = false } = {}) => {
+          if (next === STEP.plugins && skipPlugins) next = step === STEP.say ? STEP.agents : STEP.say
           fish.drop(stay.current)
           stay.current = undefined
           setMissing(false)
@@ -231,14 +237,14 @@ window.__ModuleLoader__.load({
             joining === 'waiting' ? h(Button, { key: 'stop', onClick: () => guide.agents.stop() }, t.join.stop) : h(Button, { key: 'connect', tone: C.main, 'data-fishball-guide-next': '', onClick: () => void connect() }, t.join.go)]
           : [step > STEP.model ? h(Button, { key: 'back', onClick: () => go(step - 1) }, t.back) : null, h('span', { key: 'gap', className: C.gap }),
             step === STEP.model ? h(Button, { key: 'later', tone: C.quiet, onClick: () => go(STEP.agents) }, t.later) : null,
-            step < STEP.say ? h(Button, { key: 'next', tone: C.main, 'data-fishball-guide-next': '', onClick: next }, t.next)
+            step < STEP.say ? h(Button, { key: 'next', tone: C.main, 'data-fishball-guide-next': '', disabled: step === STEP.agents && items === undefined, onClick: next }, t.next)
               : chosen ? h(Button, { key: 'send', tone: C.main, 'data-fishball-guide-next': '', onClick: () => void send() }, t.say.send)
                 : h(Button, { key: 'choose', tone: C.main, onClick: () => go(STEP.model) }, t.say.choose)]
         return h('section', { className: C.root, role: 'dialog', 'aria-modal': 'true', 'aria-label': t.guide, inert: phase !== PHASE.open, 'data-fishball-guide-phase': phase, 'data-fishball-guide-step': join ? 'join' : step },
           h('div', { className: C.drag }),
           h('div', { className: C.card },
             h('div', { className: C.top },
-              h('span', { ref: dots, role: 'img', 'aria-label': t.stepOf(step + 1, STEP.count, t.steps[step]), style: { display: 'flex', gap: '6px' } }, t.steps.map((name, index) => h('i', { key: name, className: C.dot, 'data-on': index <= step ? '' : undefined }))),
+              h('span', { ref: dots, role: 'img', 'aria-label': t.stepOf(position + 1, labels.length, t.steps[step]), style: { display: 'flex', gap: '6px' } }, labels.map((name, index) => h('i', { key: name, className: C.dot, 'data-on': index <= position ? '' : undefined }))),
               h(Button, { tone: C.quiet, 'data-fishball-guide-skip': '', onClick: () => leave() }, t.skipAll)),
             h('div', { className: C.body, key: join ? 'join' : step },
               h('div', { className: C.page, 'data-back': back ? '' : undefined }, h(Page, { guide, lang, renderFactorySlot, missing, openJoin, text, setText, send: () => void send(), trouble, leave }))),

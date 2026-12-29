@@ -36,8 +36,8 @@ window.__ModuleLoader__.load({
           'target-duplicate': '这个地址已经接入了', 'target-invalid': '这不是能用的网页地址', 'target-insecure': '别的电脑上的 DSH 要用 https 开头的地址', failed: '没有保存，请再试一次',
         },
         plugins: {
-          title: '给鱼丸装几个插件', lead: '装不装都行，以后在「插件」里也能装。', install: '安装', doing: '正在安装', done: '已装好', retry: '重试',
-          about: { 'meow-memory': '跨会话的长期记忆，自动记住偏好和经验', '@a9i5k4/dsh-auto-memory': '每轮自动整理和找回记忆', '@zilliz/memsearch-dsh': '记忆存成看得懂的 Markdown 文件' },
+          title: '给鱼丸装插件', lead: '装不装都行，以后在「插件」里也能装。', install: '安装', doing: '正在安装', done: '已装好', retry: '重试',
+          about: { 'dsh-mnemon': '跨会话记住你的偏好和约定，存在本机，任务会话也能用。装上就能用；它会在后台多调用几次模型，可以在设置里关掉。' },
           placeholder: 'npm 包名，或文件夹的完整路径', restart: '已装好，重启 Fishball 后生效', unread: '读不到推荐列表', allow: '允许并继续', refuse: '不装了',
           build: (names) => `要运行 ${names} 的安装脚本才能装完`, failed: (why) => `没装上：${why}`,
           why: { network: '暂时无法连接 npm', 'not-found': 'npm 上没有这个包', 'not-bundle': '这不是 DSH 插件', incompatible: '和现在的 DSH 版本不合', folder: '这个文件夹里没有能装的 DSH 插件', busy: '正在装别的插件，等它装完再试', unknown: '安装出错了' },
@@ -75,8 +75,8 @@ window.__ModuleLoader__.load({
           'target-duplicate': 'This address is already connected.', 'target-invalid': 'This is not a web address that can be used.', 'target-insecure': 'A DSH on another computer needs an address that starts with https.', failed: 'Not saved. Try again.',
         },
         plugins: {
-          title: 'Add a few plugins', lead: 'This is optional. You can add them later under Plugins.', install: 'Install', doing: 'Installing', done: 'Installed', retry: 'Try Again',
-          about: { 'meow-memory': 'Long-term memory across sessions', '@a9i5k4/dsh-auto-memory': 'Tidies and recalls memory every turn', '@zilliz/memsearch-dsh': 'Keeps memory in readable Markdown files' },
+          title: 'Add plugins to Fishball', lead: 'This is optional. You can install it later under Plugins.', install: 'Install', doing: 'Installing', done: 'Installed', retry: 'Try Again',
+          about: { 'dsh-mnemon': 'Remembers your preferences and rules across sessions, on your computer, and tasks can use them too. Works once installed; it makes a few extra model calls in the background, which you can switch off.' },
           placeholder: 'npm package, or full path of a folder', restart: 'Installed. It starts working after Fishball restarts.', unread: 'The recommended list could not be read', allow: 'Allow and Continue', refuse: 'Do Not Install',
           build: (names) => `It has to run the install scripts of ${names}`, failed: (why) => `Not installed: ${why}`,
           why: { network: 'npm cannot be reached right now', 'not-found': 'npm has no such package', 'not-bundle': 'this is not a DSH plugin', incompatible: 'it does not fit this DSH version', folder: 'this folder has no DSH plugin that can be installed', busy: 'another plugin is being installed, try again after it', unknown: 'the installation failed' },

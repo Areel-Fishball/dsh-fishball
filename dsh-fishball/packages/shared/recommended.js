@@ -1,33 +1,10 @@
 /**
- * Fishball's recommended plugins (DESIGN §10f, revision 12): a curated list with two readers (named
- * below); the older per-entry catalog state view (recommendedView) and the admin relay's
- * ADMIN_RECOMMENDED copy were removed as dead code.
- *
- * The list is data. Every entry was installed through Fishball's own install route in a
- * throwaway sandbox on 2026-11-02 and ran for Fishball alone (spikes/rev12-recheck.mjs).
- * Left out, with the reasons in DESIGN §10f and §16 "Revision 12":
- * - your rule "1c" (a plugin that cannot run for Fishball alone): billion-context and
- *   dsh-handoff-compaction edit other rows; @xmanrui/dsh-im, dsh-plugin-weixin,
- *   @wsz987/dsh-channels, dsh-lark-bot and ReMe publish a service to the whole process;
- * - after the re-check: @openviking/dsh-memory-plugin 0.5.32 now publishes a service
- *   (leaks-service), and dsh-slack 0.4.7 requires DSH 0.2.1-rc.3 (incompatible-version);
- * - your answer after the re-check: @zaofan/dsh-qqbot wrote a folder into DSH's working directory
- *   while it ran for Fishball, which promises never to write local files (QQ stays reachable
- *   through @michengai/dsh-im-connect).
- * Pet lists none (P10-S22).
- *
- * The list grants nothing: an entry is installed through DSH's own Plugins page install dialog,
- * after your click, as any spec you type would be. It has two readers, so it lives in fishball-shared:
- * the Fishball Recommended tab (fishball-recommend-plugins, fishball-ui's since F-UI), which reads it
- * through recommendedList() (dsh-instance shows its own copy of the list in the main DSH), and
- * fishball-core's persona, which names its packages by category (core never imports fishball-ui).
+ * Fishball recommendations (DESIGN §10f). The Plugins tab and first-run guide read
+ * recommendedList(); the core persona groups RECOMMENDED_PLUGINS by category.
+ * Names are unversioned. Listing a plugin never installs or removes it.
  */
-
-/** Category keys, in display order (the highlighted ones first). The browser keeps the same keys. */
-export const RECOMMENDED_CATEGORY = Object.freeze({ context: 'context', memory: 'memory', channel: 'channel', pet: 'pet' })
-
-/** Categories shown highlighted: you said they significantly improve the experience. */
-const HIGHLIGHTED = Object.freeze([RECOMMENDED_CATEGORY.context, RECOMMENDED_CATEGORY.memory])
+export const RECOMMENDED_CATEGORY = Object.freeze({ memory: 'memory' })
+const HIGHLIGHTED = Object.freeze([RECOMMENDED_CATEGORY.memory])
 
 const NPM_PAGE = 'https://www.npmjs.com/package/'
 
@@ -46,15 +23,7 @@ const npm = (category, packageName, options = {}) => Object.freeze({
 
 /** The list, in display order within each category. */
 export const RECOMMENDED_PLUGINS = Object.freeze([
-  npm(RECOMMENDED_CATEGORY.context, 'dsh-plugin-save-token'),
-  npm(RECOMMENDED_CATEGORY.context, 'smart-compaction'),
-  npm(RECOMMENDED_CATEGORY.memory, 'meow-memory', { noteKey: 'settings.recommendedNote.meowMemory' }),
-  npm(RECOMMENDED_CATEGORY.memory, '@a9i5k4/dsh-auto-memory'),
-  npm(RECOMMENDED_CATEGORY.memory, '@zilliz/memsearch-dsh'),
-  npm(RECOMMENDED_CATEGORY.channel, '@michengai/dsh-im-connect'),
-  npm(RECOMMENDED_CATEGORY.channel, 'dsh-telegram-notify'),
-  npm(RECOMMENDED_CATEGORY.channel, 'dsh-plugin-discord'),
-  npm(RECOMMENDED_CATEGORY.channel, 'dsh-dingtalk-channel'),
+  npm(RECOMMENDED_CATEGORY.memory, 'dsh-mnemon', { noteKey: 'settings.recommendedNote.mnemon' }),
 ])
 
 

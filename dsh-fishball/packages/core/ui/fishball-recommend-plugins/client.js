@@ -65,12 +65,9 @@ window.__ModuleLoader__.load({
 
     const zh = {
       title: 'Fishball 推荐',
-      intro: '与 Fishball 搭配良好的插件，安装后在 Fishball 里使用。',
-      context: '上下文管理', memory: '记忆', channel: '消息渠道', pet: '宠物',
-      highlight: '优先推荐',
-      highlightNote: '这些插件能显著改善 Fishball 的使用体验。',
-      empty: '这一类暂时没有推荐的插件。',
-      'settings.recommendedNote.meowMemory': 'Fishball 没有内置记忆。外部记忆插件是可选的，但推荐安装。',
+      intro: '安装后就能在 Fishball 里使用。', memory: '记忆', highlight: '推荐',
+      empty: '暂时没有推荐',
+      'settings.recommendedNote.mnemon': '跨会话记住你的偏好和约定，存在本机，任务会话也能用。装上就能用；它会在后台多调用几次模型，可以在设置里关掉。',
       install: '安装', installed: '已安装', checking: '正在检查…', source: '来源',
       loading: '正在加载…', retry: '重试',
       listFailed: '无法加载推荐列表。',
@@ -81,12 +78,9 @@ window.__ModuleLoader__.load({
     }
     const en = {
       title: 'Fishball Recommended',
-      intro: 'Plugins that work well with Fishball. Once installed, you use them in Fishball.',
-      context: 'Context management', memory: 'Memory', channel: 'Channel', pet: 'Pet',
-      highlight: 'Recommended first',
-      highlightNote: 'These significantly improve how Fishball works.',
-      empty: 'No plugins are recommended in this category yet.',
-      'settings.recommendedNote.meowMemory': 'Fishball has no built-in memory. An external memory plugin is optional, but recommended.',
+      intro: 'Once installed, this plugin works in Fishball.', memory: 'Memory', highlight: 'Recommended',
+      empty: 'No recommendations yet',
+      'settings.recommendedNote.mnemon': 'Remembers your preferences and rules across sessions, on your computer, and tasks can use them too. Works once installed; it makes a few extra model calls in the background, which you can switch off.',
       install: 'Install', installed: 'Installed', checking: 'Checking…', source: 'Source',
       loading: 'Loading…', retry: 'Retry',
       listFailed: 'Could not load the recommended list.',
@@ -211,7 +205,7 @@ window.__ModuleLoader__.load({
         this.store.set({ list: STATUS.loading })
         try {
           const body = await readList(this.abort.signal)
-          if (this.live(this.listReads, read)) this.store.set({ list: STATUS.ready, categories: body.categories, highlighted: body.highlighted })
+          if (this.live(this.listReads, read)) this.store.set({ list: STATUS.ready, categories: body.categories.filter(group => group.plugins.length > 0), highlighted: body.highlighted })
         } catch {
           if (this.live(this.listReads, read)) this.store.set({ list: STATUS.error })
         }
@@ -308,10 +302,7 @@ window.__ModuleLoader__.load({
       const highlighted = snapshot.highlighted.includes(group.category)
       return h('section', { style: STYLE.category, 'data-recommended-category': group.category, 'data-highlighted': String(highlighted) },
         h('h3', { style: STYLE.heading }, t(group.category), highlighted ? h(Tag, { tone: BADGE.tone }, t('highlight')) : null),
-        highlighted ? h('p', { style: STYLE.muted }, t('highlightNote')) : null,
-        group.plugins.length === 0
-          ? h('p', { style: STYLE.empty, 'data-recommended-empty': group.category }, t('empty'))
-          : h('ul', { style: STYLE.list }, group.plugins.map((item, index) => h(Row, { key: item.packageName, item, t, snapshot, controller, owner, first: index === 0 }))))
+        h('ul', { style: STYLE.list }, group.plugins.map((item, index) => h(Row, { key: item.packageName, item, t, snapshot, controller, owner, first: index === 0 }))))
     }
 
     function makeTab(controller) {
@@ -323,11 +314,12 @@ window.__ModuleLoader__.load({
         let body
         if (snapshot.list === STATUS.loading) body = h(Status, { state: STATE_DOT.ongoing }, t('loading'))
         else if (snapshot.list === STATUS.error) body = h(ReadFailure, { message: t('listFailed'), retry })
+        else if (!snapshot.categories.length) body = h('p', { style: STYLE.empty, 'data-recommended-empty': '' }, t('empty'))
         else body = h(React.Fragment, null,
           snapshot.inventory === STATUS.error ? h(ReadFailure, { message: t('inventoryFailed'), retry }) : null,
           snapshot.categories.map(group => h(Category, { key: group.category, group, t, snapshot, controller, owner: props })))
         return h('div', { style: STYLE.section, 'data-plugin-tab': TAB.id },
-          h('p', { style: STYLE.intro }, t('intro')), body)
+          snapshot.list === STATUS.ready && !snapshot.categories.length ? null : h('p', { style: STYLE.intro }, t('intro')), body)
       }
     }
 

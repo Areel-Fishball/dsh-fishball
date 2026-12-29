@@ -18,20 +18,18 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
   contract: {
     tabId: 'fishball-recommended',
     labels: { en: 'Fishball Recommended', zh: 'Fishball 推荐' },
-    // Test aliases map requirements categories, not product serialized enum values.
-    categoryOrder: ['context', 'memory', 'channel', 'pet'],
-    highlightedCategories: ['context', 'memory'],
-    entryIds: {
-      context: ['dsh-plugin-save-token', 'smart-compaction'],
-      memory: ['meow-memory', '@a9i5k4/dsh-auto-memory', '@zilliz/memsearch-dsh'],
-      channel: ['@michengai/dsh-im-connect', 'dsh-telegram-notify', 'dsh-plugin-discord', 'dsh-dingtalk-channel'],
-      pet: [],
+    categoryOrder: ['memory'],
+    entryIds: { memory: ['dsh-mnemon'] },
+    note: {
+      zh: '跨会话记住你的偏好和约定，存在本机，任务会话也能用。装上就能用；它会在后台多调用几次模型，可以在设置里关掉。',
+      en: 'Remembers your preferences and rules across sessions, on your computer, and tasks can use them too. Works once installed; it makes a few extra model calls in the background, which you can switch off.',
     },
+    empty: { zh: '暂时没有推荐', en: 'No recommendations yet' },
     fixtures: {
       profileKind: 'fresh disposable main and hosted-child profiles',
-      absentPackage: 'dsh-plugin-save-token',
-      secondDistinctPackage: 'smart-compaction',
-      notePackage: 'meow-memory',
+      absentPackage: 'dsh-mnemon',
+      secondDistinctPackage: 'fbtest-other',
+      notePackage: 'dsh-mnemon',
       installSource: 'reviewed local fixture pack substituted at the native-flow test boundary',
       versionRule: 'owner.install takes an already-confirmed exact target; prove its supported acquisition/handoff separately without prescribing a native version-picker or extra confirmation screen; historical checked versions are not requirements',
     },
@@ -40,8 +38,8 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     {
       id: 'TC-20', techniques: ['EP'], ac: ['AC2', 'AC8'],
       owners: ['RP'], after: ['reviewed shipped-data unit seam'], entrypoint: 'one public unit seam for actual shipped curated constants',
-      data: 'Read actual shipped instance-owned data, not this catalogue: four category order, nine listed ids, highlight flags, empty Pet note layout and nonempty en/zh resources.',
-      intent: 'validate actual shipped curated data structure and localization resources with no exact prose or historical version pins',
+      data: 'Read actual shipped instance-owned data, not this catalogue: Memory only, one unpinned Mnemon, highlight flags and nonempty en/zh resources.',
+      intent: 'validate actual shipped curated data structure and localization resources without version pins',
     },
     {
       id: 'TC-21', techniques: ['EP', 'State Transition'], ac: ['AC1', 'AC4', 'AC11'],
@@ -52,7 +50,7 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     {
       id: 'TC-22', techniques: ['Use Case', 'State Transition'], ac: ['AC4'],
       owners: ['RP'], after: ['reviewed native confirmed-target seam on selected SDK'], entrypoint: 'curated name/spec -> native confirmed-target handoff',
-      data: 'dsh-plugin-save-token local fixture with an already-confirmed spec/title/exact version for owner.install; prove the supported handoff or reviewed native alternative, without prescribing a version-picker or extra confirmation screen or historical version pins.',
+      data: 'dsh-mnemon local fixture with an already-confirmed spec/title/exact version for owner.install; prove the supported handoff or reviewed native alternative, without prescribing a version-picker or extra confirmation screen or historical version pins.',
       intent: 'hand a confirmed native target into child install without inventing confirmation UX or custom install/model path',
     },
     {
@@ -64,8 +62,8 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     {
       id: 'TC-24', techniques: ['BVA', 'EP'], ac: ['AC2', 'AC3'],
       owners: ['RP'], after: ['reviewed authoritative child-inventory seam'], entrypoint: 'component rendering of distinct curated rows',
-      data: 'Seed zero, then dsh-plugin-save-token only, then dsh-plugin-save-token plus smart-compaction in child; meow-memory remains absent.',
-      intent: 'keep Installed state row-local for zero, one and two distinct installed recommendations without hiding the fixed list',
+      data: 'Seed no packages, Mnemon only, and Mnemon with an unrelated package.',
+      intent: 'only the presence of Mnemon determines its Installed state',
     },
     {
       id: 'TC-25', techniques: ['BVA', 'State Transition'], ac: ['AC1', 'AC7', 'AC11'],
@@ -117,9 +115,9 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     },
     {
       id: 'TC-33', techniques: ['EP'], ac: ['AC2', 'AC8'],
-      owners: ['RP'], after: ['reviewed component localization seam'], entrypoint: 'localized meow-memory and empty-category rendering',
-      data: 'Actual trusted en/zh resources; render meow-memory row absent/present and Pet with no entries; no runtime malformed-data injection.',
-      intent: 'render localized optional-memory note under meow-memory and empty-category note without exact-copy snapshots or board link',
+      owners: ['RP'], after: ['reviewed component localization seam'], entrypoint: 'localized dsh-mnemon and empty-category rendering',
+      data: 'Show Mnemon absent/present and a wholly empty list in both languages.',
+      intent: 'hide empty categories and show either the exact Mnemon note or one empty message',
     },
     {
       id: 'TC-34', techniques: ['State Transition'], ac: ['AC1', 'AC7', 'AC11'],

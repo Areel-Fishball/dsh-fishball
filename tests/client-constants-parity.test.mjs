@@ -197,12 +197,13 @@ test('HOST-PARITY-10 what the guide restates of core\'s targets equals ui-seam\'
   ])
 })
 
-test('HOST-PARITY-11 what the guide restates of the plugin routes and the recommended category equals their owners', () => {
+test('HOST-PARITY-11 guide routes match their owners and categories belong to the shared list', () => {
   const copy = constantOf(read.guideModel(), 'PLUGIN')
+  assert.equal(Object.hasOwn(copy, 'category'), false, 'guide must not select a category')
   assertRows([
     { label: 'folder', got: '/' + copy.folder, expected: stringKeyOf(read.plugins(), 'PLUGINS', 'folder') },
     { label: 'list', got: '/' + copy.list, expected: /'(\/api\/fishball\/recommended)'/.exec(read.recommend())?.[1] },
-    { label: 'category', got: copy.category, expected: constantOf(read.recommended(), 'RECOMMENDED_CATEGORY').memory },
+    { label: 'shared memory category', got: constantOf(read.recommended(), 'RECOMMENDED_CATEGORY').memory, expected: 'memory' },
   ])
 })
 

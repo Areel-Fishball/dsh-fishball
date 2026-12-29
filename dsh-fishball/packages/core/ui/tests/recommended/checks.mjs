@@ -67,14 +67,6 @@ export const RP_CHECK = freezeData({
   featurePlugins: ['fishball-heartbeat', 'fishball-taskboard'],
   dependencyFields: ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundleDependencies', 'bundledDependencies'],
   manifest: 'package.json',
-  noteKeyOwner: 'meow-memory',
-  /** Semantics of the meow-memory note (AC8), per locale; not exact prose. */
-  note: {
-    en: { memory: /memor/i, optional: /optional|not required|don'?t need/i, recommended: /recommend/i, builtIn: /built-?in|own memory|no memory/i, board: /\bboard\b/i },
-    zh: { memory: /记忆/, optional: /可选|非必需|不是必须|无需|不必/, recommended: /推荐|建议/, builtIn: /内置|自带|没有.*记忆/, board: /看板|白板|board/i },
-  },
-  /** Stale Pet copy that must be gone (AC2): the native child has a browser part. */
-  staleBrowserPart: { en: /browser part|no browser|has no browser/i, zh: /浏览器/ },
   linkTags: ['a'],
   linkProp: 'href',
   marketFixture: { id: 'discover', name: 'unrelated-market-plugin', label: 'Discover' },
@@ -97,13 +89,6 @@ const allIds = () => C.categoryOrder.flatMap((alias) => C.entryIds[alias])
 const pkgOf = (row) => row.props[RP.attr.pkg]
 const catOf = (node) => node.props[RP.attr.category]
 
-/** Requirement aliases mapped to the product's category ids by the required display order (§2). */
-async function categoryMap() {
-  const { recommendedList } = await loadData()
-  const list = recommendedList()
-  assert.equal(list.categories.length, C.categoryOrder.length, 'four curated categories')
-  return Object.fromEntries(C.categoryOrder.map((alias, i) => [alias, list.categories[i].category]))
-}
 
 /** Assert each listed row's state: `present` names are Installed with no Install; all others offer Install. */
 function assertRowStates(world, present) {
@@ -146,30 +131,27 @@ function assertNoLink(node, label) {
 export const CHECKS = Object.freeze({
   // EP: actual shipped data (AC2, AC8); the one product-data unit case, never the catalogue itself.
   async 'TC-20'(ctx, t) {
-    const { RECOMMENDED_CATEGORY, RECOMMENDED_PLUGINS, recommendedList } = await loadData()
+    const { RECOMMENDED_PLUGINS, recommendedList } = await loadData()
     const list = recommendedList()
-    const ids = await categoryMap()
-    assert.deepEqual(new Set(Object.values(RECOMMENDED_CATEGORY)), new Set(Object.values(ids)), 'category constants are the four listed categories')
-    assert.deepEqual(list.highlighted, C.highlightedCategories.map((alias) => ids[alias]), 'Context and Memory highlighted, Channel and Pet not')
-    for (const [i, alias] of C.categoryOrder.entries()) {
-      assert.deepEqual(list.categories[i].plugins.map((p) => p.packageName), C.entryIds[alias], alias + ' ids in order')
-    }
-    assert.equal(list.categories[C.categoryOrder.indexOf('pet')].plugins.length, 0, 'Pet is empty')
+    assert.deepEqual(list.categories.map(({ category }) => category), C.categoryOrder, 'only Memory is populated')
+    assert.ok(list.highlighted.includes(C.categoryOrder[0]), 'Memory highlighted')
+    assert.deepEqual(list.categories[0].plugins.map((p) => p.packageName), C.entryIds.memory)
     const flat = list.categories.flatMap((c) => c.plugins)
-    assert.equal(new Set(flat.map((p) => p.packageName)).size, allIds().length, 'ten unique entries')
+    assert.equal(new Set(flat.map((p) => p.packageName)).size, allIds().length, 'unique entries')
     for (const plugin of flat) {
-      assert.equal(typeof plugin.spec, 'string'); assert.ok(plugin.spec.trim(), plugin.packageName + ' spec nonempty')
+      assert.equal(plugin.spec, plugin.packageName, 'unversioned package spec')
       for (const version of RP_CHECK.historicalVersions) assert.ok(!plugin.spec.endsWith('@' + version), plugin.packageName + ' pinned to historical ' + version)
       assert.match(plugin.source, RP_CHECK.sourceUrl, plugin.packageName + ' source link')
     }
     const withNote = flat.filter((p) => p.noteKey !== undefined)
-    assert.deepEqual(withNote.map((p) => p.packageName), [RP_CHECK.noteKeyOwner], 'only meow-memory carries a note')
+    assert.deepEqual(withNote.map((p) => p.packageName), [C.fixtures.notePackage], 'only dsh-mnemon carries a note')
+    assert.match(withNote[0].noteKey, /mnemon/i)
     // Frozen shipped constants; recommendedList() is a fresh copy each call.
     assert.ok(Object.isFrozen(RECOMMENDED_PLUGINS) && RECOMMENDED_PLUGINS.every(Object.isFrozen), 'RECOMMENDED_PLUGINS entries frozen')
     assert.equal(RECOMMENDED_PLUGINS.length, allIds().length)
     const again = recommendedList()
     assert.notEqual(again, list); assert.notEqual(again.categories, list.categories)
-    list.categories[0].plugins.length = 0
+    list.categories.find((c) => c.plugins.length).plugins.length = 0
     list.highlighted.length = 0
     assert.deepEqual(recommendedList(), again, 'mutating one result does not change the next')
     // Node route answers the same list (contract 2).
@@ -179,7 +161,7 @@ export const CHECKS = Object.freeze({
     const response = await route.fetch(new Request(new URL(RP.listPath, RP.baseURI), { method: 'GET' }))
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), again)
-    // Nonempty en/zh resources for the note and the empty-category note (localized, not keys).
+    // Nonempty en/zh resources for the note  (localized, not keys).
     const { world } = await openTab()
     const [registration] = world.locale.dictionaries()
     assert.ok(registration && registration.dicts.en && registration.dicts.zh, 'en and zh dictionaries registered')
@@ -270,7 +252,6 @@ export const CHECKS = Object.freeze({
       await t.test(names.length + ' distinct installed', async () => {
         const { world } = await openTab({ bundles: present(...names) })
         assertRowStates(world, names)
-        assert.ok(!names.includes(C.fixtures.notePackage))
       })
     }
   },
@@ -496,40 +477,41 @@ export const CHECKS = Object.freeze({
     assert.equal(world.installs.length + world.inspects.length, 0, 'activation installs nothing without an explicit Install')
   },
 
-  // EP en/zh, meow absent/present, Pet empty (AC2, AC8).
+  // EP en/zh, mnemon absent/present, empty list (AC2, AC8).
   async 'TC-33'(ctx, t) {
-    const ids = await categoryMap()
     const texts = {}
     for (const locale of Object.values(RP.locales)) {
-      for (const meowPresent of [false, true]) {
-        await t.test(locale + ' meow-memory ' + (meowPresent ? 'present' : 'absent'), async () => {
-          const { world } = await openTab({ locale, bundles: meowPresent ? present(C.fixtures.notePackage) : [] })
-          const meow = world.page.row(C.fixtures.notePackage)
+      await t.test(locale + ' empty catalogue', async () => {
+        const { recommendedList } = await loadData()
+        const list = recommendedList()
+        list.categories = []
+        list.highlighted = []
+        const { world } = await openTab({ locale, respond: () => Response.json(list) })
+        assert.equal(world.page.categories().length, 0)
+        assert.equal(world.page.rows().length, 0)
+        assert.equal(world.page.tree().map(textOf).join('').trim(), C.empty[locale])
+      })
+      for (const mnemonPresent of [false, true]) {
+        await t.test(locale + ' dsh-mnemon ' + (mnemonPresent ? 'present' : 'absent'), async () => {
+          const { world } = await openTab({ locale, bundles: mnemonPresent ? present(C.fixtures.notePackage) : [] })
+          const mnemon = world.page.row(C.fixtures.notePackage)
           const notes = noteNode(world)
           assert.equal(notes.length, 1, 'one note')
-          assert.ok(contains(meow, notes[0]), 'note under the meow-memory row')
+          assert.ok(contains(mnemon, notes[0]), 'note under the dsh-mnemon row')
           const text = textOf(notes[0]).trim()
           assert.ok(text && text !== notes[0].props[RP.attr.note], 'nonempty localized note')
-          const sem = RP_CHECK.note[locale]
-          for (const key of ['memory', 'optional', 'recommended', 'builtIn']) assert.match(text, sem[key], locale + ' note conveys ' + key + ': ' + text)
-          assert.doesNotMatch(text, sem.board, 'no board mention'); assertNoLink(notes[0], 'note')
-          assert.equal(world.isInstalled(meow), meowPresent)
+          assert.equal(text, C.note[locale])
+          assertNoLink(notes[0], 'note')
+          assert.equal(world.isInstalled(mnemon), mnemonPresent)
           texts[locale] = text
           const categories = world.page.categories()
-          assert.deepEqual(categories.map(catOf), C.categoryOrder.map((a) => ids[a]), 'category order')
+          assert.deepEqual(categories.map(catOf), C.categoryOrder, 'only populated categories')
           for (const node of categories) {
-            const alias = C.categoryOrder[C.categoryOrder.map((a) => ids[a]).indexOf(catOf(node))]
-            assert.equal(node.props[RP.attr.highlighted], String(C.highlightedCategories.includes(alias)), alias + ' highlight flag')
+            const alias = catOf(node)
+            assert.equal(node.props[RP.attr.highlighted], String(true), alias + ' highlight flag')
             const pkgRows = byAttr(node.children, RP.attr.pkg)
             assert.deepEqual(pkgRows.map(pkgOf), C.entryIds[alias], alias + ' rows inside their category')
-            const empty = subtree(node).filter((n) => n.props[RP.attr.empty] !== undefined)
-            if (C.entryIds[alias].length === 0) {
-              assert.equal(empty.length, 1, alias + ' empty note'); assert.equal(empty[0].props[RP.attr.empty], catOf(node))
-              const emptyText = textOf(empty[0]).trim()
-              assert.ok(emptyText, 'nonempty empty-category note')
-              assert.doesNotMatch(emptyText, RP_CHECK.staleBrowserPart[locale], 'no stale no-browser-part claim')
-              if (locale === RP.locales.zh) assert.match(emptyText, CJK)
-            } else assert.equal(empty.length, 0, alias + ' has no empty note')
+            assert.equal(byAttr(node.children, RP.attr.empty).length, 0)
           }
           if (locale === RP.locales.zh) assert.match(text, CJK)
         })
