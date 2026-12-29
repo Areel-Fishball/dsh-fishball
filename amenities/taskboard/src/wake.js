@@ -81,7 +81,7 @@ export const WAKE_TEXT = Object.freeze({
   tally: ({ count, since }, now) => (count >= GROUP.countFrom ? `; woken ${count}×` : '') + '; unprocessed for ' + ageText(now - since),
   /** After a restart: how a session's silence is to be read. Whether its turn was running then, nothing here tells. */
   cutByRestart: '; Fishball restarted since: a turn that was running then was interrupted and did not finish, so read the session (session_read) before you wait for it',
-  session: (session, now) => `  · session ${session.sessionId} on ${session.targetId}: ${session.state}`
+  session: (session, now) => `  · session ${session.sessionId} on ${session.targetId}: ${session.state}${session.kept ? ' (its step ended; you can use it again)' : ''}`
     + (session.lastReport ? '; last report' + (now === undefined ? '' : ` (${session.lastReport.outcome},${ago(session.lastReport.at, now)})`) + ' ' + JSON.stringify(session.lastReport.text) : ''),
   why: 'Why: ',
   /** A watching task's Why (the owner, 2026-12-09): what it watched for and fired on, then its reaction (its note). */
@@ -172,13 +172,13 @@ const OWN_OPTION = Object.freeze({
     : `React now → start a work session with ${WORK_TOOL.start} and your taskId (and stepId on a procedure), and brief it with the reaction.`)),
   setWatch: option(`Watch again → ${TOOL.watchOwn} {taskId, watch: {prompt, everyMinutes}}; what you leave out stays (quiet from then on).`, STATUS.watching),
   rearm: option(`Reacted, keep watching → ${TOOL.watchOwn} {taskId, hook: {title, kind: "timer", delayMs} or {kind: "time", at}} (quiet until it fires again).`, STATUS.watching),
-  stepAttach: option(`Staff it → start a work session with ${WORK_TOOL.start}, your taskId and stepId, and brief it with the step's redo note, if any.`),
+  stepAttach: option(`Staff it → give it to a work session of your task that is on no step, when what it already knows helps (${WORK_TOOL.message}, your taskId and this stepId), or start a new one (${WORK_TOOL.start}, your taskId and stepId); brief it, with the step's redo note, if any.`),
   stepSkip: option(`Not needed → ${TOOL.step} {taskId, action: "skip", stepId}.`),
   stepDone: option(`Its last report meets the step's instruction (and the step judge's note, if any) → ${TOOL.step} {taskId, action: "done", stepId} (a review step's done carries its review).`),
   stepPrompt: option((own) => `Unfinished → prompt work session ${sessionIds(own)} with ${WORK_TOOL.message}, your taskId and this stepId.`),
-  stepRedo: option(`The work must be redone → ${TOOL.step} {taskId, action: "redo", stepId, note} instead of done, then start a work session with ${WORK_TOOL.start}, your taskId and stepId, and brief it.`),
+  stepRedo: option(`The work must be redone → ${TOOL.step} {taskId, action: "redo", stepId, note} instead of done, then give the step back to the session that worked on it (${WORK_TOOL.message}, your taskId and this stepId) or start a new one (${WORK_TOOL.start}, your taskId and stepId), and brief it.`),
   stepAsk: option(`Needs the owner personally (a high-risk approval) → file ${HOST.askUser}, then ${TOOL.step} {taskId, action: "block", stepId, block: {reason, hook: {kind: "${HOOK.feedback}", cardId, questionId}}} naming that card and question (quiet until they answer).`, undefined, STATUS.blocked),
-  stepResume: option(`Resume it → prompt its work session with ${WORK_TOOL.message}, or start one with ${WORK_TOOL.start}, either way with your taskId and this stepId.`),
+  stepResume: option(`Resume it → prompt its work session, or one of your task's that is on no step, with ${WORK_TOOL.message}, or start one with ${WORK_TOOL.start}, either way with your taskId and this stepId.`),
   stepEnd: option(`Its work is finished or not needed → ${TOOL.step} {taskId, action: "done" or "skip", stepId}.`),
   stepReblock: option(`The wait continues → ${TOOL.step} {taskId, action: "block", stepId, block: {reason, hook}} with a new block: it replaces the resolved one.`, undefined, STATUS.blocked),
 })
@@ -229,6 +229,8 @@ const OUTCOME_TEXT = Object.freeze({
   stopped: 'stopped, but it could not be released (it is no longer attached; it is still yours to manage)',
   detached: 'detached only (it was attached while the task closed)',
   failed: 'could not be stopped or released, so it may still be running; detached',
+  kept: 'stopped; it stays on the task',
+  unstopped: 'could not be stopped, so it may still be running; it stays on the task',
   unknown: 'detached, but its stop or release was interrupted and its outcome is unknown; check it',
 })
 const sessionLine = ({ binding, outcome }) => `session ${binding.sessionId} on ${binding.targetId}: ${OUTCOME_TEXT[outcome]}`
@@ -272,8 +274,8 @@ const closeText = (heading) => ({ before, task, results, overtaken }) => [
 export const CLOSE_TEXT = Object.freeze({
   taskClosing: 'Your task is being closed or your turn was stopped, so this step was not changed.',
   notice: closeText((task) => `Task board: task ${task.id} ${JSON.stringify(task.title)} is ${task.status}; its sessions were stopped, released and detached, except:`),
-  /** A procedure step's end (done, skip, redo or the owner's approval) closes only that step's sessions. */
-  stepNotice: closeText((task) => `Task board: a procedure step of task ${task.id} ${JSON.stringify(task.title)} ended; its sessions were stopped, released and detached, except:`),
+  /** A procedure step's end (done, skip, redo or the owner's approval) stops only that step's sessions, and they stay on the task. */
+  stepNotice: closeText((task) => `Task board: a procedure step of task ${task.id} ${JSON.stringify(task.title)} ended; its sessions were stopped and stay on the task, except:`),
 })
 
 export const canRemind = (task, sessions) => !HOLDING_STATES.some((state) => anyIn(sessions, state))

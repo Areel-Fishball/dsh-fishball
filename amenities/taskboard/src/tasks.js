@@ -8,7 +8,7 @@ import { ID, LIMITS } from './constants/persistence.js'
 import { ACTIVITY, TEXT } from './constants/presentation.js'
 import { EXCHANGE_STATE } from './constants/exchanges.js'
 import { FACT_RECIPIENT } from './constants/scheduling.js'
-import { BLOCKED_REASON, CLOSED_STATUSES, DERIVED_ORDER, isWatching, STATUS } from './constants/statuses.js'
+import { BLOCKED_REASON, CLOSED_STATUSES, DERIVED_ORDER, isWatching, SESSION_STATE, STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { forcedBlocked, forcedInProgress, waitEnded } from './rules.js'
 import { nonblank, refusal, revisedTask } from './input.js'
@@ -63,10 +63,20 @@ export const revisedUnit = (task, unit, changes, at, moved = false) => (unit ===
 
 /** The host's zone when the owner's page has not told one yet (the proposal: the owner's local zone). */
 export const zoneOf = (doc) => doc.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+/**
+ * Whether a session is kept: it finished its procedure step and stays on the task until the task closes (the owner,
+ * 2026-12-30), so the task's own Session can use it again (`attach`). It works on no step now.
+ */
+export const isKept = (binding) => binding.keptAt !== undefined
+/**
+ * `state`: what the board decides by. A kept session is idle there whatever its DSH says, so one still settling after
+ * its stop, unreachable, or used by the owner in its DSH never holds, wakes or blocks its task (view.js shows the real one).
+ */
 export function sessionsOf(doc, taskId, stateOf) {
   return activeBindings(doc, taskId).map((binding) => ({
     bindingId: binding.bindingId, targetId: binding.targetId, endpointEpoch: binding.endpointEpoch, sessionId: binding.sessionId,
-    title: binding.title, state: stateOf(binding), stepId: binding.stepId ?? null,
+    title: binding.title, state: isKept(binding) ? SESSION_STATE.idle : stateOf(binding), stepId: binding.stepId ?? null,
+    ...(isKept(binding) ? { kept: true } : {}),
     ...(binding.lastReport ? { lastReport: binding.lastReport } : {}),
   }))
 }
@@ -228,10 +238,14 @@ export function settleProcedure(doc, taskId, at) {
   return change ? withChange(doc, task, change, at) : doc
 }
 
+/** Whether a session bound to `task` can take the step named: it works on none now. */
+export const takesStep = (task, binding, stepId) => stepId !== undefined && stepId !== null && task?.procedure !== undefined && (binding.stepId ?? null) === null
 /**
  * A verified attach (contract §3.1), inside the writer: the binding and a procedure step claimed in the same
  * commit (an unopened procedure's first stage opens for it). Attaching never starts a task by itself (v4 removed
- * rule 3): a running session does (rule 1). An already-active pair answers the existing binding. @returns {{doc, binding, from, to}}
+ * rule 3): a running session does (rule 1). An already-active pair answers the existing binding, but a session of the
+ * task on no step (`takesStep`) takes the step named: it is bound anew, so nothing of its earlier step (a verdict on its
+ * way, its report) counts for this one. @returns {{doc, binding, from, to}}
  */
 export function attach(doc, { taskId, targetId, endpointEpoch, sessionId, title, stepId }, { at, newId, closing }) {
   const index = doc.tasks.findIndex((task) => task.id === taskId)
@@ -239,8 +253,9 @@ export function attach(doc, { taskId, targetId, endpointEpoch, sessionId, title,
   // A worker key has at most one live binding on the board; a fresh attach of the same pair is a no-op.
   const matching = activeBindings(doc).find((binding) => sessionKey(binding) === sessionKey({ targetId, endpointEpoch, sessionId }))
   const existing = matching?.taskId === taskId ? matching : undefined
-  if (existing) return { doc, binding: existing, from: task.status, to: task.status }
-  if (matching || closing) throw refusal(CODE.sessionAlreadyBound, 'sessionId')
+  const reused = existing !== undefined && takesStep(task, existing, stepId)
+  if (existing && !reused) return { doc, binding: existing, from: task.status, to: task.status }
+  if ((matching && !reused) || closing) throw refusal(CODE.sessionAlreadyBound, 'sessionId')
   // An attach to a first-stage step of an unopened procedure opens that stage (Task Board v4 §3); a watching task's
   // reaction opens only when its watch fires, so before that its steps are not open (STEP_NOT_OPEN).
   const opens = task.procedure && stepId !== undefined && stepId !== null && (!isWatching(task) || firedWatch(task) !== undefined)
@@ -249,7 +264,7 @@ export function attach(doc, { taskId, targetId, endpointEpoch, sessionId, title,
     bindingId: newId(ID.binding), taskId, targetId, endpointEpoch, sessionId, title,
     stepId: claimStep(procedure, activeBindings(doc, taskId), stepId), attachedAt: at, endedAt: null, endReason: null,
   }
-  const bindings = pruned([...doc.bindings, binding])
+  const bindings = pruned([...(reused ? doc.bindings.filter((item) => item !== existing) : doc.bindings), binding])
   // The ever-attached fact outlives the pruned binding history, so a once-staffed task never takes a
   // new procedure (board.js). Bookkeeping, not an edit: it raises no version.
   const marked = task.everAttached ? task : { ...task, everAttached: true }
@@ -265,6 +280,25 @@ export function attach(doc, { taskId, targetId, endpointEpoch, sessionId, title,
   next = settleProcedure(next, taskId, at)
   return { doc: next, binding, from: task.status, to: next.tasks[index].status }
 }
+
+/** `doc` with every active binding `match` accepts kept (`isKept`): off its step, still on its task. */
+export const keepBindings = (doc, match, at) => (doc.bindings.some((binding) => isActive(binding) && match(binding)) ? {
+  ...doc, bindings: doc.bindings.map((binding) => (isActive(binding) && match(binding) ? { ...binding, stepId: null, keptAt: at } : binding)),
+} : doc)
+/**
+ * One target epoch's sessions that work on no step now and have worked before, longest without work first: the ones to
+ * release when that target is nearly full (close.js makeRoom). One just started, with nothing reported, is not among them.
+ */
+export function spareBindings(doc, { targetId, endpointEpoch }) {
+  const usedAt = (binding) => Math.max(binding.keptAt ?? 0, binding.lastReport?.at ?? 0)
+  return activeBindings(doc)
+    .filter((binding) => binding.targetId === targetId && binding.endpointEpoch === endpointEpoch && (binding.stepId ?? null) === null && usedAt(binding) > 0)
+    .sort((a, b) => usedAt(a) - usedAt(b))
+}
+/** `doc` with one kept binding back among its task's working sessions: it was told to work outside any step (rework after the last one). */
+export const unkept = (doc, bindingId) => ({
+  ...doc, bindings: doc.bindings.map((binding) => (binding.bindingId === bindingId ? (({ keptAt: _kept, ...rest }) => rest)(binding) : binding)),
+})
 
 export function closeBindings(doc, match, reason, at) {
   const closing = doc.bindings.filter((binding) => isActive(binding) && match(binding))

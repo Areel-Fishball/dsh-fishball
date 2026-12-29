@@ -120,6 +120,8 @@ export const HOST = Object.freeze({
   humanSource: 'user',
   /** The connector's turn-finished event and tools (fishball-core contracts MCP). */
   turnFinished: 'turn-finished', sessionsList: 'sessions_list', listLimit: 100, listLimitArgument: 'limit',
+  /** From this many sessions on one target, an attach there releases those longest without work (the owner, 2026-12-30). */
+  roomLimit: 90,
   sessionStop: 'session_stop', sessionRelease: 'session_release',
   /** fishball-core's own question card tool, named in a board wake's options. */
   askUser: 'ask_user',

@@ -114,8 +114,8 @@ window.__ModuleLoader__.load({
         /** A count's copy key ends in its singular or plural form (`running1`, `runningN`). */
         plural: Object.freeze({ one: '1', many: 'N' }),
         listSeparator: ', ',
-        /** A close's outcomes for a session it could not stop or release, or a restart interrupted (the host's SESSION_OUTCOME.failed, .unknown). */
-        failedOutcomes: Object.freeze(['failed', 'unknown']),
+        /** A close's outcomes for a session it could not stop or release, or a restart interrupted (the host's SESSION_OUTCOME.failed, .unstopped, .unknown). */
+        failedOutcomes: Object.freeze(['failed', 'unstopped', 'unknown']),
         routeSeparator: ' / ',
         /** A session's short id: this prefix and the first characters of its id (the mock's `S-…`). */
         shortId: Object.freeze({ prefix: 'S-', length: 6, kind: /^[a-z]+[-_]/i }),
@@ -367,7 +367,7 @@ window.__ModuleLoader__.load({
           approve: Object.freeze({ name: 'approve', route: 'approve', done: 'approved', unstopped: 'approvedUnstopped' }),
           reopen: Object.freeze({ name: 'reopen', route: 'reopen', done: 'reopened' }),
           deleteProject: Object.freeze({ name: 'deleteProject', route: 'projectDelete', done: 'projectDeleted', unstopped: 'projectDeletedUnstopped', stale: 'projectChanged' }),
-          approveStep: Object.freeze({ name: 'approveStep', route: 'approve', done: 'approved', unstopped: 'approvedUnstopped' }),
+          approveStep: Object.freeze({ name: 'approveStep', route: 'approve', done: 'approved', unstopped: 'approvedStepUnstopped' }),
           saveProcedure: Object.freeze({ name: 'saveProcedure', route: 'procedure', done: 'procedureSaved', stale: 'procedureChanged' }),
           deleteProcedure: Object.freeze({ name: 'deleteProcedure', route: 'procedure', done: 'procedureDeleted' }),
           watchCreate: Object.freeze({ name: 'watchCreate', route: 'watchSave', done: 'watchCreatedDone' }),
@@ -493,6 +493,7 @@ window.__ModuleLoader__.load({
         approve: 'Approve', approveTask: 'Approve {title}', approved: 'Approved: {title}.', sendBack: 'Send back',
         reviewUnavailable: 'Not done: session {session} could not be reached. Try again once it is available.',
         approvedUnstopped: 'Approved: {title}. These sessions could not be stopped and were only detached: {sessions}. A notice is queued for Fishball.',
+        approvedStepUnstopped: 'Approved: {title}. These sessions could not be stopped and may still be running: {sessions}. A notice is queued for Fishball.',
         // Procedures.
         procedures: 'Procedures', globalProcedures: 'Global procedures', global: 'Global', newProcedure: 'New procedure', editProcedure: 'Edit procedure',
         procedureName: 'Name', stepName: 'Step name', instruction: 'Instruction', autoJudge: 'Auto-judge instructions', ownerReview: 'Owner review', parallel: 'Parallel',
@@ -579,6 +580,7 @@ window.__ModuleLoader__.load({
         approve: '批准', approveTask: '批准 {title}', approved: '已批准：{title}。', sendBack: '退回',
         reviewUnavailable: '未完成：无法连接会话 {session}。请在它可用后重试。',
         approvedUnstopped: '已批准：{title}。以下会话无法停止，仅已解除关联：{sessions}。给 Fishball 的通知已排队。',
+        approvedStepUnstopped: '已批准：{title}。以下会话无法停止，可能仍在运行：{sessions}。给 Fishball 的通知已排队。',
         procedures: '流程', globalProcedures: '全局流程', global: '全局', newProcedure: '新建流程', editProcedure: '编辑流程',
         procedureName: '名称', stepName: '步骤名称', instruction: '说明', autoJudge: '自动判断说明', ownerReview: '由你复核', parallel: '并行',
         addStage: '添加阶段', addStep: '添加并行步骤', moveUp: '上移', moveDown: '下移', removeStage: '移除阶段', removeStep: '移除步骤',

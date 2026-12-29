@@ -101,6 +101,11 @@ export function createSessions({ instance, onGone, onChange, onIdle, logger }) {
     targets,
     stateOf: (targetId, endpointEpoch, sessionId) => stateIn(targetId, endpointEpoch, seen.get(sessionKey(targetId, endpointEpoch, sessionId))),
     complete: (targetId, endpointEpoch) => completeEpochs.has(TEXT.epochKey(targetId, endpointEpoch)),
+    /** How many sessions the last read of this epoch listed. */
+    listedCount: (targetId, endpointEpoch) => [...seen].filter(([key, { listed }]) => {
+      const [target, epoch] = JSON.parse(key)
+      return listed && target === targetId && epoch === endpointEpoch
+    }).length,
     memberTitle(targetId, endpointEpoch, sessionId) {
       const entry = seen.get(sessionKey(targetId, endpointEpoch, sessionId))
       return entry?.listed ? entry.title : undefined

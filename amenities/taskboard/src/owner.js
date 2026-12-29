@@ -182,7 +182,7 @@ const OWNER_CLOSE = Object.freeze({
 
 export function createOwnerService({ board, inventory, closes, sessionsFor, stateOf, taskOut, instance = () => undefined }) {
   const reopenQueue = serialQueue()
-  /** Refresh the decided task's live workers until the set is stable, then check the decision (a failed refresh: unknown). */
+  /** Refresh the decided task's live workers until the set is stable, then check the decision (a failed refresh: unknown, but for a kept session, which works on nothing). */
   async function verifyDecision(args) {
     const refreshed = new Map()
     const epochsOf = (doc) => new Map(activeBindings(doc, args.taskId).map((binding) => [TEXT.epochKey(binding.targetId, binding.endpointEpoch), binding]))
@@ -193,7 +193,7 @@ export function createOwnerService({ board, inventory, closes, sessionsFor, stat
     }
     const doc = board.read()
     const task = taskIn(doc, args.taskId)
-    const current = sessionsFor(doc)(task.id).map((session) => refreshed.get(TEXT.epochKey(session.targetId, session.endpointEpoch)) ? session : { ...session, state: SESSION_STATE.unknown })
+    const current = sessionsFor(doc)(task.id).map((session) => refreshed.get(TEXT.epochKey(session.targetId, session.endpointEpoch)) || session.kept ? session : { ...session, state: SESSION_STATE.unknown })
     const refused = decisionRefusal(task, args.reviewId, current)
     if (refused) throw refused
   }
