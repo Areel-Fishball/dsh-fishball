@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
   factory(require) {
-    const { Menu, Tooltip, IconChevronDownOutlineRegular, IconInfoOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const STEP = Object.freeze({ model: 0, agents: 1, plugins: 2, say: 3, count: 4 })
     /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
@@ -14,7 +14,6 @@ window.__ModuleLoader__.load({
     const COPIED_MS = 1600
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
-    const TIP = Object.freeze({ side: 'bottom', maxWidth: 280 })
 
     function part({ React, h, WORDS, GUIDE_CSS: C, PIECE_PATH, PLUGIN_STATE: P, TARGET_STATE, isParent, isUnproven, createLocal, middle }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
@@ -29,9 +28,7 @@ window.__ModuleLoader__.load({
       const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
         h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
       const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
-      /** An (i) that explains what it stands beside: on hover, on focus and on a tap. */
-      const Info = ({ label, text }) => h(Tooltip, { label: text, openOnClick: true, portal: true, ...TIP }, h('button', { type: 'button', className: C.info, 'aria-label': label }, h(IconInfoOutlineRegular)))
-      /** A choice as DSH's Models page above it draws its own: a filled button that opens DSH's menu. `shown` is what is chosen; `items` are the menu's. */
+      /** A choice as DSH's Models page draws its own: a filled button that opens DSH's menu. `shown` is what is chosen; `items` are the menu's. */
       function Select({ label, value, shown, items, disabled, onSelect, ...props }) {
         const [open, setOpen] = React.useState(false)
         const id = React.useId()
@@ -52,7 +49,7 @@ window.__ModuleLoader__.load({
         return h(React.Fragment, null, h(Head, t),
           h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
           h('section', { className: C.pair, 'aria-label': t.chosen },
-            h('div', { className: C.pairName }, h('span', null, t.chosen), h(Info, { label: t.chosen, text: t.about })),
+            h('div', { className: C.pairName }, h('span', null, t.chosen), h('span', { className: C.small }, t.about)),
             h(Select, { label: t.chosen, disabled: models.length === 0, value: chosen?.key ?? '', shown: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), items: byProvider(models), onSelect: guide.models.choose, 'data-fishball-guide-model': '' }),
             h(Select, { label: t.effort, disabled: efforts.length === 0, value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? t.standard, onSelect: guide.models.think,
               items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name }) => ({ id, label: name }))] })),

@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
   factory() {
     const C = Object.freeze({
       id: 'fishball-guide-style', root: 'fb-guide', drag: 'fb-guide-drag', card: 'fb-guide-card', top: 'fb-guide-top', dot: 'fb-guide-dot', body: 'fb-guide-body', page: 'fb-guide-page', lead: 'fb-guide-lead', foot: 'fb-guide-foot', gap: 'fb-guide-gap',
-      button: 'fb-guide-b', main: 'fb-guide-b-main', quiet: 'fb-guide-b-quiet', field: 'fb-guide-field', pair: 'fb-guide-pair', pairName: 'fb-guide-pair-name', pick: 'fb-guide-pick', info: 'fb-guide-info', models: 'fb-guide-models', row: 'fb-guide-row', words: 'fb-guide-words', name: 'fb-guide-name', small: 'fb-guide-small', acts: 'fb-guide-acts',
+      button: 'fb-guide-b', main: 'fb-guide-b-main', quiet: 'fb-guide-b-quiet', field: 'fb-guide-field', pair: 'fb-guide-pair', pairName: 'fb-guide-pair-name', pick: 'fb-guide-pick', models: 'fb-guide-models', row: 'fb-guide-row', words: 'fb-guide-words', name: 'fb-guide-name', small: 'fb-guide-small', acts: 'fb-guide-acts',
       icon: 'fb-guide-icon', bad: 'fb-guide-bad', fine: 'fb-guide-fine', add: 'fb-guide-add', how: 'fb-guide-how', code: 'fb-guide-code', state: 'fb-guide-state', say: 'fb-guide-say', tips: 'fb-guide-tips',
       fx: 'fb-guide-fx', fish: 'fb-guide-fish', tail: 'fb-guide-tail', gift: 'fb-guide-gift', chip: 'fb-guide-chip', note: 'fb-guide-note', prompt: 'fb-guide-prompt',
       noteGapPx: 12, noteMs: 9000, noteNarrowMs: 2400,
@@ -42,14 +42,15 @@ window.__ModuleLoader__.load({
       `.${C.root} .${C.button}:hover:not(:disabled,.${C.main}){background:var(--dsw-alias-interactive-bg-hover)}.${C.root} .${C.button}:disabled{opacity:.55;cursor:default}`,
       `.${C.field}{display:grid;gap:5px}.${C.field}>span{font-size:13px;color:${SOFT}}`,
       `.${C.root} :where(.${C.field} input,.${C.add} input,.${C.say}){height:38px;width:100%;border:.5px solid var(--dsw-alias-border-l4,${LINE});border-radius:10px;background:${BASE};padding:0 11px}`,
-      // The default model, as DSH draws the card of its auxiliary model right above.
+      // The default model, as DSH draws the cards of its Models page.
       `.${C.pair}{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(38%,8rem));gap:4px 8px;margin-top:10px;padding:12px 14px;border:.5px solid var(--dsw-alias-settings-card-stroke);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-settings-card-fill)}`,
-      `.${C.pairName}{grid-column:1/-1;display:flex;align-items:center;gap:4px;font-size:14px;line-height:22px}`,
+      `.${C.pairName}{grid-column:1/-1;margin-bottom:4px;font-size:14px;line-height:22px}`,
       `.${C.pick}{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:36px;padding:0 14px;border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:${INK};font:inherit;font-size:14px;line-height:22px;cursor:pointer}`,
       `.${C.pick}>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.${C.pick}>svg{flex:none}.${C.pick}:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}@media(hover:hover){.${C.pick}:enabled:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
-      `.${C.info}{display:grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:none;color:var(--dsw-alias-label-tertiary);cursor:help}.${C.info}:hover{color:${INK}}`,
       // DSH's own Models page draws its heading for a settings page; the guide has its own.
       `.${C.models} [class*=sectionHeader],.${C.models} [class*=_intro]{display:none}.${C.models} [class*=_section]{gap:10px;margin:0;max-width:none}`,
+      // The model of DSH's small jobs (titles, translation, timeline reports): Fishball has none of them on, and Settings > Models has it too.
+      `.${C.models} [class*=_auxiliary]{display:none}`,
       // Its save row stays with its form: held at the bottom, as on the tall settings page, it would cover the form in a small window.
       `.${C.models} [class*=editorFooterSticky]{position:static}.${C.models} [class*=editorFooterSticky]::after{content:none}`,
       `.${C.row}{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:11px 0;border-bottom:.5px solid ${LINE}}.${C.row}:last-of-type{border-bottom:0}`,
