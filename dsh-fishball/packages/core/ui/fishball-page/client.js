@@ -342,7 +342,7 @@ window.__ModuleLoader__.load({
        * line drops under it (a hook ends 1px short of a triangle, so a 5px step still leaves a 4px corner).
        * Rows keep the list's 36px height and 2px gap: the lines run through the gap and join.
        */
-      padPx: 4, twistiePx: 10, twistieGapPx: 2, triPx: 14, triEdgePx: 3, dropInsetPx: 3,
+      padPx: 8, twistiePx: 10, twistieGapPx: 2, triPx: 14, triEdgePx: 3, dropInsetPx: 3,
       rowPx: 36, gapPx: 2, elbowRadiusPx: 6, elbowEndGapPx: 2, hookShortPx: 1,
       /** Icon seat: a palette tile, or a bare glyph centred in it; the rail's are larger, as its other icons. */
       seatPx: 20, glyphPx: 16, railSeatPx: 24, railGlyphPx: 18, seatGapPx: 8,
@@ -3870,7 +3870,7 @@ window.__ModuleLoader__.load({
         // The lower half of the sidebar: it fills the foot's actions region above Settings
         // (sessionFootRules) and scrolls its Project rows on its own. The line is a neutral grey at every
         // level: a Project's colour marks identity only (amenities/taskboard/docs/project-icon.md).
-        `.${C.root}{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 8px 0 4px;${V.line}:color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent)}`,
+        `.${C.root}{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 8px 0 0;${V.line}:color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent)}`,
         `.${C.root}{${inks(L.ink)};${V.tint}:var(${AVATAR.hoverVar.light})}`,
         `${DRAWN_ICON.dark} .${C.root}{${inks(L.inkDark)};${V.tint}:var(${AVATAR.hoverVar.dark})}`,
         `${rail}{align-items:center;margin:0;padding-top:4px}`,
