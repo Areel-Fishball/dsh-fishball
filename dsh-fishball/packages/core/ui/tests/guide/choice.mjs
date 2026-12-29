@@ -66,14 +66,15 @@ const buttonsOf = (guide, lang) => ({
 })
 /**
  * The guide's first page. `task` is the saved setting taskModel, undefined for none; `read: false` leaves core's settings unread, until
- * `reads()`. `writes` is what was written to DSH's default model, `taskWrites` to core's settings, each write as its sorted operations.
+ * `reads()`. `settingsSave(next)` is taskModel saved as `next` in DSH's Settings, outside the guide, undefined for none. `writes` is what was written to DSH's default model, `taskWrites` to core's settings, each write as its sorted operations.
  */
 export async function firstPage(t, { groups = GROUPS, model = {}, task, read = true, lang = 'en', catalog = { ok: true, value: catalogOf(groups) } } = {}) {
-  const core = { [SETTING.done]: false, ...(task === undefined ? {} : { [TASK.field]: task }) }
-  const guide = await guidePage(t, { saved: read ? core : undefined, model, lang, catalog, virtual: true })
+  const core = (own) => ({ [SETTING.done]: false, ...(own === undefined ? {} : { [TASK.field]: own }) })
+  const guide = await guidePage(t, { saved: read ? core(task) : undefined, model, lang, catalog, virtual: true })
   await guide.open({ explicit: !read })
   const written = (form) => guide.world.mutations.filter(({ ns }) => ns === form).map(({ ops }) => ops.map(({ op, path, value }) => [op, path.join('.'), ...(value === undefined ? [] : [value])]).sort())
-  return { guide, writes: () => written(MODEL.form), taskWrites: () => written(SETTING.form), reads: async () => { guide.saves(core); await guide.settle() }, alerts: () => alerts(guide), ...buttonsOf(guide, lang) }
+  const settingsSave = async (next) => { guide.saves(core(next)); await guide.settle() }
+  return { guide, writes: () => written(MODEL.form), taskWrites: () => written(SETTING.form), settingsSave, reads: () => settingsSave(task), alerts: () => alerts(guide), ...buttonsOf(guide, lang) }
 }
 const saves = (provider, model) => [['set', 'model', model], ['set', 'provider', provider], ['unset', 'reasoningEffort']]
 

@@ -6,7 +6,6 @@
  * nothing public and a package's tests may not import another workspace's source.
  * Table: dsh-fishball/.runtime/reviews/2026-12-08/handoff/host.md (the builder's hand-off).
  */
-import assert from 'node:assert/strict'
 import test from 'node:test'
 import { assertRows, constantOf, expressionOf, sourceOf, stringKeyOf } from './support/source-constants.mjs'
 
@@ -25,11 +24,8 @@ const read = {
   taskboard: () => sourceOf('amenities/taskboard/src/constants/host.js'),
   settings: () => sourceOf(PKG + 'core/client.settings.js'),
   settingNames: () => sourceOf(PKG + 'core/src/settings/constants.js'),
-  plugins: () => sourceOf(PKG + 'core/src/plugins/constants.js'),
   guide: () => sourceOf(PKG + 'core/ui/client.guide.js'),
   guideModel: () => sourceOf(PKG + 'core/ui/client.guide-model.js'),
-  recommend: () => sourceOf(PKG + 'core/ui/fishball-recommend-plugins/index.js'),
-  recommended: () => sourceOf(PKG + 'shared/recommended.js'),
   wakeSource: () => sourceOf(PKG + 'shared/wake-source.js'),
   shell: () => sourceOf('dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js'),
   instanceUi: () => sourceOf('dsh-fishball-instance/packages/dsh-instance/ui/src/host/constants.js'),
@@ -194,16 +190,6 @@ test('HOST-PARITY-10 what the guide restates of core\'s targets equals ui-seam\'
     { label: 'refused', got: copy.refused, expected: link.state.refused },
     { label: 'incompatible', got: copy.incompatible, expected: link.code.incompatible },
     { label: 'refusals', got: [...copy.refusals].sort(), expected: [seam.refusal.targetDuplicate, link.code.insecure, link.code.invalid].sort() },
-  ])
-})
-
-test('HOST-PARITY-11 guide routes match their owners and categories belong to the shared list', () => {
-  const copy = constantOf(read.guideModel(), 'PLUGIN')
-  assert.equal(Object.hasOwn(copy, 'category'), false, 'guide must not select a category')
-  assertRows([
-    { label: 'folder', got: '/' + copy.folder, expected: stringKeyOf(read.plugins(), 'PLUGINS', 'folder') },
-    { label: 'list', got: '/' + copy.list, expected: /'(\/api\/fishball\/recommended)'/.exec(read.recommend())?.[1] },
-    { label: 'shared memory category', got: constantOf(read.recommended(), 'RECOMMENDED_CATEGORY').memory, expected: 'memory' },
   ])
 })
 

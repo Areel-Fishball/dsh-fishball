@@ -2,12 +2,13 @@
  * The first page's section of the task sessions' own model, core's setting `taskModel`: what it says of what is saved, what its two menus
  * offer and what a choice writes, and that it and the default model leave each other alone. Techniques: DT (what is saved × the catalog →
  * the buttons and the alert; the saved effort × what the chosen model offers → the write; which of the two models is chosen → Next), EP
- * (how the setting is incomplete; how a model is missing; how a save fails), ST (settings not read → read; refused → saved; broken → mended).
+ * (how the setting is incomplete; how a model is missing; how a save fails), ST (settings not read → read; refused → saved; broken → mended;
+ * none → a model → another → none, saved in DSH's Settings while the page is open).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
-import { CHOICE, GROUPS, HOOK, LANGS, TASK } from './constants.mjs'
+import { CATALOG, CHOICE, GROUPS, HOOK, LANGS, TASK } from './constants.mjs'
 import { firstPage } from './choice.mjs'
 
 const [HIGH, LOW] = [{ id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]
@@ -164,6 +165,29 @@ export function registerTaskCases() {
         await page[button].choose(choice)
         assert.deepEqual(page.alerts(), [])
         assert.ok(page[button].says().includes(choice))
+      })
+    }
+  }
+  for (const lang of LANGS) {
+    const { follow } = TASK[lang]
+    const { standard } = CHOICE[lang]
+    const [none, first, second] = [[follow, true, standard, false, []], [named(FIRST, ONE), true, HIGH.name, true, []], [named(THIRD, BOTH), true, LOW.name, true, []]]
+    const [A, B] = [saved(FIRST, ONE, HIGH.id), saved(THIRD, BOTH, LOW.id)]
+    for (const [part, from, before, to, after, entry] of [
+      ['none to a model', undefined, none, A, first, ONE.name], ['a model to another', A, first, B, second, BOTH.name],
+      ['a model to none', A, first, undefined, none, follow], ['a model to an empty setting', A, first, {}, none, follow],
+    ]) {
+      caseTest('GUIDE-TASK-ST-12', `${part}, ${lang}`, `taskModel goes from ${part} in Settings while the page is open → the page says "${after[0]}", the effort "${after[2]}", and the menu has it selected; the guide writes nothing`, async (t) => {
+        const page = await firstPage(t, { groups: ALL, model: DEFAULT, task: from, lang })
+        assert.deepEqual(shows(page), before)
+        await page.settingsSave(to)
+        assert.deepEqual(shows(page), after)
+        await page.taskModel.press()
+        const [[text, usable], ...more] = selected(page)
+        assert.deepEqual([text.includes(entry), usable, more], [true, true, []])
+        await page.taskModel.press()
+        await page.guide.pass(CATALOG.quietMs)
+        assert.deepEqual([shows(page), page.model.says(), page.guide.world.mutations], [after, named(SECOND, NONE), []])
       })
     }
   }
