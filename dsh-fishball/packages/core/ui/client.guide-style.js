@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     const C = Object.freeze({
       id: 'fishball-guide-style', root: 'fb-guide', drag: 'fb-guide-drag', card: 'fb-guide-card', top: 'fb-guide-top', dot: 'fb-guide-dot', body: 'fb-guide-body', page: 'fb-guide-page', lead: 'fb-guide-lead', foot: 'fb-guide-foot', gap: 'fb-guide-gap',
       button: 'fb-guide-b', main: 'fb-guide-b-main', quiet: 'fb-guide-b-quiet', field: 'fb-guide-field', pair: 'fb-guide-pair', pairName: 'fb-guide-pair-name', pick: 'fb-guide-pick', models: 'fb-guide-models', row: 'fb-guide-row', words: 'fb-guide-words', name: 'fb-guide-name', small: 'fb-guide-small', acts: 'fb-guide-acts',
-      icon: 'fb-guide-icon', bad: 'fb-guide-bad', fine: 'fb-guide-fine', add: 'fb-guide-add', how: 'fb-guide-how', code: 'fb-guide-code', state: 'fb-guide-state', say: 'fb-guide-say', tips: 'fb-guide-tips',
+      icon: 'fb-guide-icon', bad: 'fb-guide-bad', how: 'fb-guide-how', code: 'fb-guide-code', state: 'fb-guide-state', say: 'fb-guide-say', tips: 'fb-guide-tips',
       fx: 'fb-guide-fx', fish: 'fb-guide-fish', tail: 'fb-guide-tail', gift: 'fb-guide-gift', chip: 'fb-guide-chip', note: 'fb-guide-note', prompt: 'fb-guide-prompt',
       noteGapPx: 12, noteMs: 9000, noteNarrowMs: 2400,
     })
@@ -24,9 +24,9 @@ window.__ModuleLoader__.load({
       `.${C.root}[data-fishball-guide-phase=cover] .${C.card}{opacity:0;pointer-events:none}.${C.root}[data-fishball-guide-phase=left]{opacity:0;pointer-events:none}`,
       // Its own parts only: DSH's Models page inside it keeps its own look.
       `:where(.${C.root},.${C.root} *){box-sizing:border-box;min-width:0}`,
-      `.${C.root} :where(.${C.button},.${C.field} input,.${C.add} input,.${C.say}){font:inherit;color:inherit}.${C.root} .${C.button}{cursor:pointer}`,
+      `.${C.root} :where(.${C.button},.${C.field} input,.${C.say}){font:inherit;color:inherit}.${C.root} .${C.button}{cursor:pointer}`,
       // The focus ring is DSH's own everywhere, so its Models page and the guide's controls show one kind; a field's border shows it, as in DSH's.
-      `.${C.card} h2:focus{outline:none}.${C.root} :is(.${C.field},.${C.add}) input:focus,.${C.root} .${C.say}:focus{border-color:var(--dsw-alias-state-business-primary);outline:none}`,
+      `.${C.card} h2:focus{outline:none}.${C.root} .${C.field} input:focus,.${C.root} .${C.say}:focus{border-color:var(--dsw-alias-state-business-primary);outline:none}`,
       // The top of the page moves the desktop app's window, as the page under the guide does.
       `.${C.drag}{position:absolute;inset:0 0 auto;height:env(titlebar-area-height,0px);-webkit-app-region:drag}`,
       `.${C.card}{position:absolute;left:50%;top:50%;width:460px;height:min(620px,100% - 48px);margin-left:-230px;transform:translateY(-50%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;opacity:1;transition:opacity 300ms;-webkit-app-region:no-drag}`,
@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       `.${C.root} .${C.main}{border-color:transparent;background:${INK};color:var(--dsw-alias-label-primary-inverted)}.${C.root} .${C.quiet}{border-color:transparent;background:none;color:${SOFT}}`,
       `.${C.root} .${C.button}:hover:not(:disabled,.${C.main}){background:var(--dsw-alias-interactive-bg-hover)}.${C.root} .${C.button}:disabled{opacity:.55;cursor:default}`,
       `.${C.field}{display:grid;gap:5px}.${C.field}>span{font-size:13px;color:${SOFT}}`,
-      `.${C.root} :where(.${C.field} input,.${C.add} input,.${C.say}){height:38px;width:100%;border:.5px solid var(--dsw-alias-border-l4,${LINE});border-radius:10px;background:${BASE};padding:0 11px}`,
+      `.${C.root} :where(.${C.field} input,.${C.say}){height:38px;width:100%;border:.5px solid var(--dsw-alias-border-l4,${LINE});border-radius:10px;background:${BASE};padding:0 11px}`,
       // The default model, as DSH draws the cards of its Models page.
       `.${C.pair}{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(38%,8rem));gap:4px 8px;margin-top:10px;padding:12px 14px;border:.5px solid var(--dsw-alias-settings-card-stroke);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-settings-card-fill)}`,
       `.${C.pairName}{grid-column:1/-1;margin-bottom:4px;font-size:14px;line-height:22px}`,
@@ -58,9 +58,8 @@ window.__ModuleLoader__.load({
       // An agent that is not on this computer: there to be known, quieter than those that can be used.
       `.${C.row}[data-fishball-guide-state=not-installed] .${C.icon}{opacity:.45}.${C.row}[data-fishball-guide-state=not-installed] .${C.name}{color:${SOFT};font-weight:400}`,
       `.${C.acts}{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}`,
-      `.${C.icon}{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff}.${C.icon}>svg{width:20px;height:20px}.${C.icon}[data-piece]>svg{width:28px;height:28px}`,
-      `.${C.root} .${C.bad}{color:var(--dsw-alias-state-error-primary)}.${C.fine}{color:var(--dsw-alias-state-success-primary);font-size:13px}p.${C.bad}{margin:12px 0 0}`,
-      `.${C.add}{display:flex;gap:8px;margin-top:14px}.${C.root} .${C.add} .${C.button}{height:38px}`,
+      `.${C.icon}{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff}.${C.icon}>svg{width:20px;height:20px}`,
+      `.${C.root} .${C.bad}{color:var(--dsw-alias-state-error-primary)}p.${C.bad}{margin:12px 0 0}`,
       `.${C.how}{list-style:none;margin:0;padding:0;counter-reset:fb-guide;display:grid;gap:16px}.${C.how}>li{counter-increment:fb-guide;position:relative;padding-left:32px}.${C.how} .${C.field}{margin-top:8px}`,
       `.${C.how}>li::before{content:counter(fb-guide);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--dsw-alias-border-l2);font-size:12px;font-weight:600;line-height:22px;text-align:center}`,
       `.${C.code}{display:flex;align-items:center;gap:8px;margin-top:8px;border:.5px solid ${LINE};border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:5px 5px 5px 11px}.${C.code} code{flex:1;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}`,
@@ -80,7 +79,7 @@ window.__ModuleLoader__.load({
       `${NARROW}{.${C.card}{left:0;top:108px;width:100%;height:calc(100% - 108px);margin:0;transform:none;padding:0 16px max(14px,env(safe-area-inset-bottom))}.${C.root} .${C.foot} .${C.button},.${C.root} .${C.row} .${C.button},.${C.root} .${C.top} .${C.button}{height:44px}}`,
       `@media(min-width:720px) and (max-height:560px){.${C.card}{height:calc(100% - 24px)}.${C.body}{padding-top:8px}}`,
       // A phone's browser zooms into a field with smaller letters.
-      `@media(pointer:coarse){.${C.root} :is(.${C.field} input,.${C.add} input,.${C.say}){font-size:16px}}`,
+      `@media(pointer:coarse){.${C.root} :is(.${C.field} input,.${C.say}){font-size:16px}}`,
       `@media(prefers-reduced-motion:reduce){.${C.root},.${C.card},.${C.dot},.${C.note}{transition:none}.${C.page}{animation:none}}`,
     ].join('\n')
     return { part: () => Object.freeze({ GUIDE_CSS: C, guideCss }) }

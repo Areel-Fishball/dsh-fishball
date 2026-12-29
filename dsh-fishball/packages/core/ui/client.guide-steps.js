@@ -1,21 +1,20 @@
-/** The guide's pages, drawn: the model, connecting agents (installing the desktop app's local DSH, connecting an existing one), plugins, and the first message. A part of client.guide.js. */
+/** The guide's pages, drawn: the model, connecting agents (installing the desktop app's local DSH, connecting an existing one) and the first message. A part of client.guide.js. */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
   factory(require) {
     const { Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
-    const STEP = Object.freeze({ model: 0, agents: 1, plugins: 2, say: 3, count: 4 })
+    const STEP = Object.freeze({ model: 0, agents: 1, say: 2 })
     /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
     /** A coding agent of another maker: a prompt in a window, one colour each. */
     const AGENT = Object.freeze({ picture: 'M4 5.5h16v13H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4', colors: Object.freeze({ codex: '#3974ED', claude: '#D78017' }), color: '#8756CB' })
-    const PIECES = Object.freeze(['#DE5946', '#D78017', '#009579', '#8756CB', '#579538', '#3974ED'])
     const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
     const COPIED_MS = 1600
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
-    function part({ React, h, WORDS, GUIDE_CSS: C, PIECE_PATH, PLUGIN_STATE: P, TARGET_STATE, isParent, isUnproven, createLocal, middle }) {
+    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, middle }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
       const Head = ({ title, lead }) => {
@@ -23,8 +22,8 @@ window.__ModuleLoader__.load({
         React.useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
         return h(React.Fragment, null, h('h2', { ref: heading, tabIndex: -1 }, title), h('p', { className: C.lead }, lead))
       }
-      const Icon = ({ color, path, piece }) => h('span', { className: C.icon, style: piece ? undefined : { background: color }, 'data-piece': piece ? '' : undefined, 'aria-hidden': 'true' },
-        h('svg', { viewBox: '0 0 24 24', ...(piece ? { fill: color } : { fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }) }, h('path', { d: path })))
+      const Icon = ({ color, path }) => h('span', { className: C.icon, style: { background: color }, 'aria-hidden': 'true' },
+        h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: path })))
       const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
         h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
       const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
@@ -153,27 +152,6 @@ window.__ModuleLoader__.load({
           h('p', { ref: line, className: cx(C.state, !waiting && C.bad), role: 'status', 'data-fishball-guide-says': state }, state === '' ? '' : t[state]))
       }
 
-      function PluginsPage({ guide, lang }) {
-        const t = WORDS[lang].plugins
-        const { items, unread } = useCell(guide.plugins)
-        const [text, setText] = React.useState('')
-        const color = (index) => PIECES[index % PIECES.length]
-        const add = (event) => { event.preventDefault(); guide.plugins.add(text); setText('') }
-        const noteOf = ({ name, state, why, builds }) => (state === P.bad ? t.failed(t.why[why]) : state === P.build ? t.build(builds.join(', ')) : state === P.restart ? t.restart : t.about[name])
-        return h(React.Fragment, null, h(Head, t),
-          unread ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
-          (items ?? []).map((item, index) => h(Row, {
-            key: item.name, 'data-fishball-guide-plugin': item.name, 'data-fishball-guide-state': item.state ?? '', icon: h(Icon, { path: PIECE_PATH, color: color(index), piece: true }), name: item.name, note: noteOf(item), bad: item.state === P.bad,
-            end: [P.done, P.restart].includes(item.state) ? h('span', { className: C.fine }, t.done)
-              : item.state === P.build ? null
-                : h(Button, { disabled: item.state === P.doing, 'aria-label': `${t.install} ${item.name}`, onClick: () => void guide.plugins.install(item.name) }, item.state === P.doing ? t.doing : item.state === P.bad ? t.retry : t.install),
-            acts: item.state === P.build ? h(React.Fragment, null, h(Button, { onClick: () => guide.plugins.allow(item.name) }, t.allow), h(Button, { tone: C.quiet, onClick: () => guide.plugins.refuse(item.name) }, t.refuse)) : null,
-          })),
-          h('form', { className: C.add, onSubmit: add },
-            h('input', { value: text, placeholder: t.placeholder, 'aria-label': t.placeholder, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-spec': '', onChange: (event) => setText(event.target.value) }),
-            h(Button, { type: 'submit' }, t.install)))
-      }
-
       function SayPage({ guide, lang, text, setText, send, trouble, leave }) {
         const t = WORDS[lang].say
         const box = React.useRef(null)
@@ -185,7 +163,7 @@ window.__ModuleLoader__.load({
           ready && !chosen ? h('p', { className: C.bad, role: 'alert' }, t.noModel) : trouble ? h('p', { className: C.bad, role: 'alert' }, t[trouble]) : null,
           trouble === 'unsent' ? h('div', { className: C.tips }, h(Button, { 'data-fishball-guide-unsent': '', onClick: () => leave() }, t.show)) : null)
       }
-      return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, PluginsPage, SayPage, pieceColor: (index) => PIECES[index % PIECES.length] })
+      return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, SayPage })
     }
     return { part }
   },

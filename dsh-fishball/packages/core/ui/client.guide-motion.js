@@ -27,13 +27,12 @@ window.__ModuleLoader__.load({
       swimsAt: 40, fullSwim: 420, wiggle: Object.freeze({ side: 4, turn: 9, base: 4, perSpeed: 34 }), nose: 45,
     })
     const TAIL = Object.freeze({ count: 22, stepMs: 24, keepMs: 640, from: 25, angle: 135, width: 1.15, taper: 0.8, fade: 1.3, segment: 10, overlap: 0.7 })
-    const CHIP = Object.freeze({ kind: 'chip', restMs: 420, wideMs: 1400, back: 170, pop: 3.5 })
-    const PIECE = Object.freeze({ kind: 'piece', restMs: 240, path: 'M4 9.2h4.3c-.9-3.6.9-5 2.6-5s3.5 1.4 2.6 5H18v4.3c3.3-.8 4.6.8 4.6 2.4s-1.3 3.2-4.6 2.4V22H4z' })
-    const GIFT = Object.freeze({ queueMs: 130, reach: 22, hurryMs: 50, hurry: 24, roll: 360, rollMs: 900, smileMs: 1000, pop: 5, nod: 260 })
+    const CHIP = Object.freeze({ restMs: 420, wideMs: 1400, back: 170, pop: 3.5 })
+    const GIFT = Object.freeze({ queueMs: 130, reach: 22, hurryMs: 50, hurry: 24, smileMs: 1000, pop: 5, nod: 260 })
     const FRIEND = Object.freeze({ roundMs: 1500, joinMs: 380, afterMs: 110, waitMs: 260, apartMs: 270, lookMs: 500, smileMs: 500, calmMs: 1500, calmGapPx: 34 })
     const LAYOUT = Object.freeze({
       narrow: 720, card: 460, crowded: 170,
-      strip: Object.freeze({ size: 0.59, circle: 12, orbit: 37, friend: 0.72, y: 57, x: Object.freeze([0.2, 0.78, 0.3, 0.7]) }),
+      strip: Object.freeze({ size: 0.59, circle: 12, orbit: 37, friend: 0.72, y: 57, x: Object.freeze([0.2, 0.78, 0.3]) }),
       tight: Object.freeze({ size: 0.62, circle: 13, orbit: 50, friend: 0.8 }), wide: Object.freeze({ size: 0.82, circle: 18, orbit: 70, friend: 1 }),
     })
     const LOOP = Object.freeze({ maxStep: 0.04, first: 1 / 60, still: 0.6, frames: 12, gone: 0.02, busy: 99 })
@@ -61,7 +60,6 @@ window.__ModuleLoader__.load({
     const drawing = (viewBox, ...children) => shape('svg', { viewBox, 'aria-hidden': 'true' }, ...children)
 
     function part({ GUIDE_CSS: C, WORDS }) {
-      const pieceDrawing = (color) => drawing('0 0 24 24', path(PIECE.path, { fill: color }))
       const chipDrawing = () => drawing('0 0 24 24',
         shape('rect', { x: 5.5, y: 5.5, width: 13, height: 13, rx: 2.5, fill: FISH.accent }), shape('rect', { x: 9.3, y: 9.3, width: 5.4, height: 5.4, rx: 1, fill: '#fff' }),
         path([8.5, 12, 15.5].flatMap((at) => [`M${at} 2.5v3`, `M${at} 18.5v3`, `M2.5 ${at}h3`, `M18.5 ${at}h3`]).join(''), { stroke: FISH.accent, 'stroke-width': 1.7, 'stroke-linecap': 'round' }))
@@ -74,7 +72,7 @@ window.__ModuleLoader__.load({
         const gap = (w - LAYOUT.card) / 2
         const out = Math.max(gap / 2 + 4, gap - 130)
         const mid = h / 2
-        return { ...(gap < LAYOUT.crowded ? LAYOUT.tight : LAYOUT.wide), at: [[out, mid - Math.min(150, h * 0.22)], [w - out, mid - 20], [out, mid + Math.min(130, h * 0.2)], [w - out, mid - Math.min(140, h * 0.22)]] }
+        return { ...(gap < LAYOUT.crowded ? LAYOUT.tight : LAYOUT.wide), at: [[out, mid - Math.min(150, h * 0.22)], [w - out, mid - 20], [out, mid + Math.min(130, h * 0.2)]] }
       }
       const middle = (node) => { const r = node.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
       /** Where a press came from: the pointer, or the middle of the button when the keyboard was used. */
@@ -176,7 +174,7 @@ window.__ModuleLoader__.load({
           for (const p of [o.mx, o.my, o.x, o.y, o.k, o.o]) step(p, dt)
           o.x.to = o.mx.v; o.y.to = o.my.v
           if (!o.taken && age > o.restMs && Math.hypot(o.x.v - f.px, o.y.v - f.py) < GIFT.reach) { o.taken = true; o.k.to = 0; o.k.w = 22; o.o.to = 0; o.take() }
-          o.node.style.transform = `translate(${o.x.v.toFixed(2)}px,${o.y.v.toFixed(2)}px) rotate(${(Math.min(1, age / GIFT.rollMs) * o.roll).toFixed(1)}deg) scale(${Math.max(0, o.k.v).toFixed(4)})`
+          o.node.style.transform = `translate(${o.x.v.toFixed(2)}px,${o.y.v.toFixed(2)}px) scale(${Math.max(0, o.k.v).toFixed(4)})`
           o.node.style.opacity = clamp(o.o.v).toFixed(3)
           if (o.taken && o.o.v < LOOP.gone) { o.node.remove(); gifts.delete(o) }
         }
@@ -234,28 +232,25 @@ window.__ModuleLoader__.load({
           requestAnimationFrame(frame)
         }
 
-        /** A present from (x, y): the fish looks at it, takes it in, smiles, and it is gone. `then` runs once it is taken. */
-        function give(kind, [x, y], color, then) {
-          const chip = kind === CHIP.kind
+        /** The chip of the chosen model from (x, y): the fish looks at it, takes it in, smiles, and it is gone. `then` runs once it is taken. */
+        function give([x, y], then) {
           if (calm()) { face('smile', GIFT.smileMs); then?.(); return }
           const node = document.createElement('div')
-          node.className = chip ? C.gift + ' ' + C.chip : C.gift
-          node.append(chip ? chipDrawing() : pieceDrawing(color))
+          node.className = C.gift + ' ' + C.chip
+          node.append(chipDrawing())
           layer.append(node)
           const ahead = [...gifts].filter((o) => !o.taken).length
           const o = {
-            node, at: performance.now(), restMs: (chip ? CHIP : PIECE).restMs + ahead * GIFT.queueMs, roll: chip ? 0 : GIFT.roll,
+            node, at: performance.now(), restMs: CHIP.restMs + ahead * GIFT.queueMs,
             x: spring(x, 13), y: spring(y, 13), mx: spring(x, 9), my: spring(y, 11), k: spring(0.2, 14), o: spring(0, 24),
             take() { f.pop.s = GIFT.pop; f.my.s -= GIFT.nod; face('smile', GIFT.smileMs); gaze(0, 0); then?.() },
           }
           o.k.to = 1.05; o.k.s = 9; o.o.to = 1
           gifts.add(o)
           lookAt(x, y)
-          if (chip) {
-            const d = Math.hypot(x - f.x.v, y - f.y.v) || 1
-            face('wide', CHIP.wideMs)
-            f.pop.s = CHIP.pop; f.mx.s -= (x - f.x.v) / d * CHIP.back; f.my.s -= (y - f.y.v) / d * CHIP.back
-          }
+          const d = Math.hypot(x - f.x.v, y - f.y.v) || 1
+          face('wide', CHIP.wideMs)
+          f.pop.s = CHIP.pop; f.mx.s -= (x - f.x.v) / d * CHIP.back; f.my.s -= (y - f.y.v) / d * CHIP.back
           wake()
         }
         /** A connected agent becomes a friend: its picture comes over, goes round the fish once, and is gone. */
@@ -341,7 +336,7 @@ window.__ModuleLoader__.load({
         window.addEventListener('resize', moved)
         return Object.freeze({ appear, toStep, give, befriend, goHome, close, face, calm, wait, drop, pop() { f.pop.s = CHIP.pop; wake() } })
       }
-      return Object.freeze({ createFish, middle, pressedAt, GIFTS: Object.freeze({ chip: CHIP.kind, piece: PIECE.kind }), PIECE_PATH: PIECE.path, ACCENT: FISH.accent, FISH_PX: FISH.px })
+      return Object.freeze({ createFish, middle, pressedAt, ACCENT: FISH.accent, FISH_PX: FISH.px })
     }
     return { part }
   },

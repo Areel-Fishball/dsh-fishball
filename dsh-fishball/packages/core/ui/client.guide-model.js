@@ -1,6 +1,6 @@
 /**
- * What the guide's steps do, without any drawing: the default model, connecting an existing DSH, and plugins. Every
- * step uses what the settings pages use (DSH's model catalog and forms, core's target routes, DSH's plugin manager).
+ * What the guide's steps do, without any drawing: the default model and connecting coding agents. Every
+ * step uses what the settings pages use (DSH's model catalog and forms, core's target routes).
  * A part of client.guide.js.
  */
 window.__ModuleLoader__.load({
@@ -22,23 +22,6 @@ window.__ModuleLoader__.load({
     const ENGINES = Object.freeze({ route: 'api/fishball/engines', form: 'fishball-core', setting: 'engines', enabled: 'enabled' })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
-    const PLUGIN = Object.freeze({
-      list: 'api/fishball/recommended', folder: 'api/fishball/plugins/folder',
-      state: Object.freeze({ doing: 'doing', done: 'done', restart: 'restart', build: 'build', bad: 'bad' }),
-      accepted: 'accepted', installed: 'already-installed', restart: 'restart-required', failed: 'failed', cancelled: 'cancelled', stale: 'stale-approval', blocked: 'build-blocked',
-      /** An absolute path on any system, or a path from the home folder. */
-      path: /^(?:[/~]|[A-Za-z]:[\\/]|\\\\)/,
-      why: Object.freeze({ network: 'network', timeout: 'network', 'not-found': 'not-found', 'no-matching-version': 'not-found', 'invalid-spec': 'not-found', 'not-a-package': 'not-bundle', 'not-a-bundle': 'not-bundle', 'not-bundle': 'not-bundle', 'incompatible-version': 'incompatible', 'unsupported-platform': 'incompatible', 'folder-unusable': 'folder', 'not-a-plugin': 'folder', busy: 'busy' }),
-    })
-    /**
-     * The packages whose scripts stopped this very installation, as core's own installs.js reads it: DSH's `pendingBuilds` holds every open
-     * question of the profile and is filled after any failure, so another plugin's scripts would be asked for otherwise.
-     */
-    function blockedBuilds({ packageResult, pendingBuilds = [] } = {}) {
-      if (packageResult?.kind !== PLUGIN.blocked) return []
-      const named = new Set(String(packageResult.output ?? '').split(/[\s,]+/).map((word) => word.replace(/:$/, '')))
-      return pendingBuilds.filter((name) => named.has(name))
-    }
     const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     const read = async (path) => {
       try {
@@ -235,66 +218,7 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** The plugins of the step: `{items: [{name, spec, state, why, builds}]}`; `items` is undefined while the list is read. */
-      function createPlugins(ctx, { onInstalled }) {
-        const manager = ctx.remote.pluginManager
-        const store = cell({ items: undefined, unread: false })
-        const S = PLUGIN.state
-        const put = (name, values) => store.set({ items: (store.get().items ?? []).map((item) => (item.name === name ? Object.freeze({ ...item, ...values }) : item)) })
-        async function load() {
-          const [answer, bundles] = await Promise.all([read(PLUGIN.list), remote(() => manager.listBundles({}))])
-          const names = (answer?.categories ?? []).flatMap(({ plugins }) => plugins.map(({ packageName }) => packageName))
-          const have = new Set((Array.isArray(bundles) ? bundles : []).filter(({ installed }) => installed).map(({ name }) => name))
-          const before = store.get().items ?? []
-          const items = names.map((name) => before.find((item) => item.name === name) ?? Object.freeze({ name, spec: name, state: have.has(name) ? S.done : undefined }))
-          store.set({ items: [...items, ...before.filter(({ own }) => own)], unread: answer === null })
-        }
-        const fail = (name, code) => put(name, { state: S.bad, why: PLUGIN.why[code] ?? 'unknown' })
-        async function install(name, approvedBuilds) {
-          const item = store.get().items.find((one) => one.name === name)
-          if (item === undefined || [S.doing, S.done].includes(item.state)) return
-          put(name, { state: S.doing })
-          let { packed } = item
-          if (PLUGIN.path.test(item.spec) && packed === undefined) {
-            const { body } = await press(PLUGIN.folder, { folder: item.spec })
-            if (body?.ok !== true) return fail(name, body?.code)
-            packed = body.spec
-          } else if (packed === undefined) {
-            const seen = await remote(() => manager.inspect(item.spec, {}))
-            if (seen?.status !== PLUGIN.accepted) {
-              if (seen?.problem === PLUGIN.installed) return put(name, { state: S.done })
-              return fail(name, seen?.problem)
-            }
-          }
-          const run = (options) => remote(() => manager.installBundle(packed ?? item.spec, { enabled: true, ...options }))
-          let result = await run(approvedBuilds === undefined ? {} : { approvedBuilds })
-          if (result?.error?.code === PLUGIN.stale) {
-            // Another installation came between the question and the answer, so DSH asks for these scripts anew. The owner has agreed to them.
-            result = await run({})
-            const asked = blockedBuilds(result)
-            if (asked.length > 0 && asked.every((build) => approvedBuilds.includes(build))) result = await run({ approvedBuilds })
-          }
-          const builds = blockedBuilds(result)
-          if (builds.length > 0) return put(name, { state: S.build, builds, packed })
-          if (result === undefined || [PLUGIN.failed, PLUGIN.cancelled].includes(result.application)) return fail(name, [result?.error?.code, result?.packageResult?.kind].find((code) => code in PLUGIN.why))
-          put(name, { state: result.application === PLUGIN.restart ? S.restart : S.done, packed: undefined })
-          onInstalled(name)
-        }
-        return Object.freeze({
-          ...store, load, install,
-          allow(name) { const item = store.get().items.find((one) => one.name === name); if (item?.state === S.build) { put(name, { state: undefined }); void install(name, item.builds) } },
-          refuse(name) { const { items } = store.get(); store.set({ items: items.flatMap((item) => (item.name !== name ? [item] : item.own ? [] : [Object.freeze({ ...item, state: undefined, builds: undefined, packed: undefined })])) }) },
-          /** Installs what the owner typed: a package name, a folder, or any other address DSH takes. */
-          add(text) {
-            const spec = text.trim()
-            if (spec === '') return
-            const items = store.get().items ?? []
-            if (!items.some(({ name }) => name === spec)) store.set({ items: [...items, Object.freeze({ name: spec, spec, own: true, state: undefined })] })
-            void install(spec)
-          },
-        })
-      }
-      return Object.freeze({ cell, createModels, createAgents, createEngines, createLocal, createPlugins, isParent, isUnproven, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createAgents, createEngines, createLocal, isParent, isUnproven, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },
