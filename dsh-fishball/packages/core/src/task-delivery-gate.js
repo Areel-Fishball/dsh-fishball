@@ -6,7 +6,7 @@
  *   On a reopened generation only restored input tagged with that generation's identity is kept; restored old input
  *   (untagged or another identity) is removed before release.
  * - `agent.send` (the one method agent.followup / steer / inject call): input sent to a task Session while it is not
- *   admitted (closing, closed, archived, stale generation/binding) throws TaskAdmissionRefusal before it enters the
+ *   admitted (closing, closed, archived, stale generation/binding) is refused before it enters the
  *   inbox or wakes the loop. Before an admitted send, pending input stamped with another identity (or untracked
  *   foreign input of an already-reopened generation) is removed, while same-generation suspended input is restored.
  * - `agent/inbox/inserted`: a live input insertion records the task identity it arrived under (and, on a reopened
@@ -24,6 +24,8 @@
  * None of these gates replaces the board's state: only a verified owner reopen changes it (L07/L08).
  */
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+import { WAKE_SOURCE } from 'fishball-shared/wake-source'
+import { PROJECT_MESSAGE, TASK_BRIEF } from '../contracts/constants.js'
 import { HOST } from './events/constants.js'
 import { TASK_ADMISSION, taskAdmissionError } from './task-admission.js'
 import { WAKE_DRIVER } from './wake-queue/driver.js'
@@ -33,6 +35,8 @@ export const TASK_DELIVERY_GATE = Object.freeze({
     created: 'agent/created', preStep: HOST.preStep, sessionEvent: HOST.sessionEvent,
     scheduleResolve: 'schedule/resolve-agent', inboxInserted: HOST.inboxInserted,
   }),
+  // These waking callers treat a normal return as a successful handoff.
+  acknowledged: Object.freeze([WAKE_SOURCE.kind, PROJECT_MESSAGE.sourceKind, TASK_BRIEF.sourceKind, HOST.userSource, 'schedule']),
   source: Object.freeze({ startup: 'startup' }),
   services: Object.freeze({ agents: 'agents', schedule: 'schedule' }),
   /** DSH's own schedule records: an active one that delivers to a Session, and the edit that makes DSH look at it again. */
@@ -163,11 +167,22 @@ export function installTaskDeliveryGate(ctx, { admission, logger, driver }) {
     if (typeof send !== 'function') return
     agent[ORIGINAL_SEND] = send
     const tracked = trackedOf(agent)
+    let warned = false
     const guarded = function guardedSend(message, target, wakeup) {
       const verdict = refuseSession(this.id)
       if (!verdict.ok) {
         // Without any board admission capability there is no board state; a held live Session is still stopped by its driver.
-        if (verdict.reason !== TASK_ADMISSION.reason.absent) throw taskAdmissionError(verdict, 'input refused')
+        if (verdict.reason !== TASK_ADMISSION.reason.absent) {
+          if (wakeup && TASK_DELIVERY_GATE.acknowledged.includes(message?.source?.kind)) {
+            throw taskAdmissionError(verdict, 'input refused')
+          }
+          // A plugin may inject inside agent/created. An unbound message has no identity for safe replay.
+          if (!warned) {
+            warned = true
+            warn(TASK_ADMISSION.log.refused, this.id, verdict.reason)
+          }
+          return
+        }
       } else {
         const key = identityKey(verdict)
         restoreStash(this, key)
