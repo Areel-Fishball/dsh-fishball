@@ -20,7 +20,7 @@ export { isAlive }
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 /** A setting that nobody has made. */
 export const UNSET = Symbol('unset')
-const TASK_TOOLS = Object.freeze([TOOL.sessionStart, TOOL.sessionMessage, TOOL.sessionRedirect, TOOL.sessionStop, TOOL.sessionRead, TOOL.sessionRelease, TOOL.approvalAnswer, TOOL.questionAnswer])
+const TASK_TOOLS = Object.freeze([TOOL.sessionStart, TOOL.sessionMessage, TOOL.sessionRedirect, TOOL.sessionStop, TOOL.sessionRead, TOOL.approvalAnswer, TOOL.questionAnswer])
 const OPTIONS = Object.freeze({ timeout: 240_000 })
 /** One tool of the engines' target, as a plugin of Fishball calls it. */
 export const call = async (client, name, args = {}) => (await client(name, args)).result
@@ -74,7 +74,7 @@ export async function engineWorld(t, engine, label, { env = {}, config = {}, ena
 }
 
 function stepsOn({ w, engine, agent, userHome }) {
-  /** One tool of the engines' target: the work tools as the task's own session has them, any other as a plugin of Fishball calls it. */
+  /** One tool of the engines' target: the work tools as the task's own session has them, any other (a release, as the board makes it) as a plugin of Fishball calls it. */
   async function client(name, args) {
     if (!TASK_TOOLS.includes(name)) return w.call('bridgeCall', { pluginId: LOCAL.plugin, names: [name], target: { targetId: LOCAL.targetId }, name, args })
     const view = (await w.call('targets')).targets.find(({ targetId }) => targetId === LOCAL.targetId)

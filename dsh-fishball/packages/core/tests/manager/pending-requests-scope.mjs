@@ -518,12 +518,12 @@ export function registerPendingScopeCases() {
           assert.equal(any((l) => W4.closeClause.test(l)), false, 'a task cannot close a task: ' + JSON.stringify(options))
           assert.ok(any((l) => l.includes(WN.tool.ask) && l.includes('taskboard_block_own')), 'task asks with ask_user and blocks with taskboard_block_own: ' + JSON.stringify(options))
           assert.equal(any((l) => l.includes(WN.tool.withdraw)), withCard, 'task ask_user_withdraw iff its own open card: ' + JSON.stringify(options))
-          assert.equal(any((l) => l.includes(WN.tool.release)), false, 'session_release offered to a task: ' + JSON.stringify(options))
+          assert.equal(any((l) => l.includes(WN.tool.release) || WN.releaseStart.test(l)), false, 'session_release offered to a task: ' + JSON.stringify(options))
         } else {
           assert.equal(options.length, WN.optionsWithoutCard + (withCard ? 1 : 0), JSON.stringify(options))
           assert.ok(any((l) => l.includes(WN.tool.ask)), 'ask_user')
           assert.equal(any((l) => l.includes(WN.tool.withdraw)), withCard, 'ask_user_withdraw iff an open card')
-          assert.ok(any((l) => l.includes(WN.tool.release)), 'session_release')
+          assert.ok(any((l) => l.includes(WN.tool.release) && WN.releaseStart.test(l)), 'session_release, for a session no task holds: ' + JSON.stringify(options))
           assert.ok(any((l) => W4.closeClause.test(l)), 'main keeps the close-the-task clause: ' + JSON.stringify(options))
         }
       })

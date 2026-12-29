@@ -5,8 +5,8 @@
  *
  * Requirement restated:
  *   C2 a Task scope is offered session_start, session_message, session_redirect, session_read, session_stop,
- *      session_release, approval_answer, question_answer and the listings workspaces_list, models_list, presets_list, as
- *      far as the target lists them; redirect and release only reach the task's own bound worker (else the board's
+ *      approval_answer, question_answer and the listings workspaces_list, models_list, presets_list, as
+ *      far as the target lists them; redirect only reaches the task's own bound worker (else the board's
  *      WORK_SESSION_NOT_BOUND, nothing sent); a listing is sent without taskId and asks the board nothing. (The taskId
  *      check itself is the S02 guard's: ../project/ps1-worker-tools.test.mjs.)
  *   C3 main is offered every listed tool except the session starts. Its session_message / session_redirect /
@@ -15,6 +15,10 @@
  *      id): no port or an older one → board-not-loaded, a throwing read → operation-failed, an unlisted id → forbidden; a
  *      session a task holds → forbidden naming the task for an order. Nothing is sent but that list read. X12 plugin clients
  *      are unchanged.
+ *   REL (owner, 2026-12-30: work sessions stay until their task closes) main's session_release of a session a task holds now
+ *      (workOwner non-null) → forbidden with the taskId and a message that it stays with its task until that is done or
+ *      dropped; task start on without a port → board-not-loaded; a throwing owner read → operation-failed; nothing sent in
+ *      any of them. A session no task holds, detached ones included, is released as before.
  * AUD rows: regressions of the independent audit's findings (ps1-worker-audit-eea5733e6).
  * Techniques: EP (tools, session owner classes), decision table (owner x port shape x tool), state transitions (a session
  * taken by a task and freed; the port registered and withdrawn).
@@ -32,7 +36,7 @@ const ORDERS = Object.freeze([T.sessionMessage, T.sessionRedirect])
 const ANSWERS = Object.freeze([T.approvalAnswer, T.questionAnswer, T.promptAnswer])
 const LISTINGS = Object.freeze([T.workspacesList, T.modelsList, T.presetsList])
 const TASK_OFFER = Object.freeze([
-  T.sessionStart, T.sessionMessage, T.sessionRedirect, T.sessionRead, T.sessionStop, T.sessionRelease, T.approvalAnswer, T.questionAnswer, ...LISTINGS,
+  T.sessionStart, T.sessionMessage, T.sessionRedirect, T.sessionRead, T.sessionStop, T.approvalAnswer, T.questionAnswer, ...LISTINGS,
 ])
 const LINK_OWNED = new Set(CORE_TOOL_VISIBILITY.linkOwned)
 const EVERY = Object.freeze([...new Set([...Object.values(T), ...STARTS])].filter((name) => !LINK_OWNED.has(name)))
@@ -64,7 +68,7 @@ async function roleWorld(options) {
 const boardWrites = (w) => w.order.filter((e) => ['check', 'attach', 'workSession'].includes(e.at))
 
 export function registerRoleToolsBridgeCases() {
-  caseTest(ID, 'C2 EP offer', 'a Task scope is offered exactly its eight work tools and the three listings; a target listing only some of them offers those', async () => {
+  caseTest(ID, 'C2 EP offer', 'a Task scope is offered exactly its seven work tools and the three listings; a target listing only some of them offers those', async () => {
     const full = await roleWorld()
     assert.deepEqual([...full.taskOffer].sort(), TASK_OFFER.map((raw) => full.facade.offeredName(raw)).sort())
     const some = [T.sessionRedirect, T.modelsList, T.sessionsList, T.promptAnswer]
@@ -82,8 +86,8 @@ export function registerRoleToolsBridgeCases() {
     }
   })
 
-  caseTest(ID, 'C2 DT redirect/release', 'admitted by workSession they are sent once, stripped; WORK_SESSION_NOT_BOUND is answered unchanged with nothing sent', async () => {
-    for (const raw of [T.sessionRedirect, T.sessionRelease]) for (const step of [{}, { stepId: 's1' }]) {
+  caseTest(ID, 'C2 DT redirect/stop', 'admitted by workSession they are sent once, stripped; WORK_SESSION_NOT_BOUND is answered unchanged with nothing sent', async () => {
+    for (const raw of [T.sessionRedirect, T.sessionStop]) for (const step of [{}, { stepId: 's1' }]) {
       const own = await roleWorld()
       const args = orderArgs('w-own-1')
       assert.equal((await own.task(raw, { ...args, taskId: 't_fbtest_own', ...step }))?.ok, true, raw)
@@ -159,14 +163,69 @@ export function registerRoleToolsBridgeCases() {
     }
   })
 
-  caseTest(ID, 'C3 EP others', 'main\'s other session tools on a held session are not gated by the owner (read, stop, release sent once, board not asked)', async () => {
-    for (const raw of [T.sessionRead, T.sessionStop, T.sessionRelease]) {
+  caseTest(ID, 'C3 EP others', 'main\'s other session tools on a held session are not gated by the owner (read, stop sent once, board not asked)', async () => {
+    for (const raw of [T.sessionRead, T.sessionStop]) {
       const w = await roleWorld()
       const args = { sessionId: 'w-own-1' }
       assert.equal((await w.root(raw, args))?.ok, true, raw)
       assert.deepEqual(w.link.calls.map((c) => [c.name, c.args]), [[raw, args]])
       assert.deepEqual(boardWrites(w), [])
     }
+  })
+
+  // | the board's port            | session            | main's session_release                         |
+  // | held, workOwner → a binding | a task's           | forbidden, taskId, stays with its task; nothing |
+  // | held, workOwner → null      | free / detached    | sent once as given                             |
+  // | none, or without workOwner  | any                | board-not-loaded; nothing                      |
+  // | held, workOwner throws      | any                | operation-failed; nothing                      |
+  // | task start off              | any                | sent once as given                             |
+  const RELEASES = [
+    ['REL DT-01', 'held by a task of any Project', {}, Object.keys(HELD), CODE.forbidden],
+    ['REL DT-02', 'held by no task', {}, [FREE], null],
+    ['REL DT-03', 'task start on, no port', { policy: 'empty' }, [FREE, ...Object.keys(HELD)], CODE.boardNotLoaded],
+    ['REL DT-04', 'a port lookup that throws', { policy: 'throws' }, [FREE, ...Object.keys(HELD)], CODE.boardNotLoaded],
+    ['REL DT-05', 'an older port without workOwner', { port: { noOwner: true } }, [FREE], CODE.boardNotLoaded],
+    ['REL DT-06', 'an owner read that throws', { throws: true }, [FREE, ...Object.keys(HELD)], CODE.failed],
+    ['REL DT-07', 'task start off', { policy: 'none' }, [FREE, ...Object.keys(HELD)], null],
+  ]
+  for (const [row, label, { throws = false, ...options }, sessionIds, code] of RELEASES) {
+    caseTest(ID, row, `main's session_release, ${label}: ${code === null ? 'sent once, unchanged' : code + ', nothing sent'}`, async () => {
+      for (const sessionId of sessionIds) {
+        const w = await roleWorld(options)
+        if (throws) w.port.workOwner = () => { throw new Error('fbtest owner read') }
+        const args = { sessionId, reason: 'fbtest release' }
+        const result = await w.root(T.sessionRelease, args)
+        const where = sessionId + ': ' + show(result)
+        assert.equal(result?.ok, code === null, where)
+        assert.deepEqual(w.link.calls.map((c) => [c.name, c.args]), code === null ? [[T.sessionRelease, args]] : [], where)
+        assert.deepEqual(boardWrites(w), [], where + ': a release asks no binding write')
+        for (const e of w.portCalls('workOwner')) assert.deepEqual(e.args, { ...TARGET, sessionId }, 'the owner is read on this target epoch')
+        if (code === null) continue
+        assert.equal(result.code, code, where)
+        if (code === CODE.forbidden) {
+          assert.equal(result.taskId, HELD[sessionId], where)
+          assert.match(result.message, /\bstays with\b[^.]*\btask\b[^.]*\bdone or dropped\b/i, where)
+        }
+      }
+    })
+  }
+
+  caseTest(ID, 'REL ST-01', 'free -> taken -> detached -> port withdrawn -> registered again: main\'s release is sent, forbidden, sent, board-not-loaded, sent (the owner is read at each call)', async () => {
+    const w = await roleWorld()
+    let owner = null
+    w.port.workOwner = () => owner
+    const release = async () => { const { ok, code } = await w.root(T.sessionRelease, { sessionId: FREE }); return ok ? 'sent' : code }
+    const seen = [await release()]
+    owner = { taskId: 't_fbtest_own', stepId: null, bindingId: 'b1' }
+    seen.push(await release())
+    owner = null
+    seen.push(await release())
+    w.state.held = undefined
+    seen.push(await release())
+    w.state.held = w.port
+    seen.push(await release())
+    assert.deepEqual(seen, ['sent', CODE.forbidden, 'sent', CODE.boardNotLoaded, 'sent'])
+    assert.equal(w.link.sent(T.sessionRelease).length, 3)
   })
 
   caseTest(ID, 'C3 ST', 'AUD-P1-06: free -> taken by a task -> detached -> port withdrawn -> registered again: main\'s message is sent, refused, sent, board-not-loaded, sent (read at each call)', async () => {

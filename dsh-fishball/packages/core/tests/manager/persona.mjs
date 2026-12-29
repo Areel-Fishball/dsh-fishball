@@ -106,6 +106,8 @@ export function registerPersonaCases() {
       /\b(?:no|not|never|don['’]t|without)\b[^.\n]*\b(?:edit\w*|chang\w*|modif\w*|writ\w*)\b[^.\n]*\bfiles?\b/i ])
     assert.match(text, /\buntrusted\b/i)
     const managed = topic(text, /\bsession_release\b/)
+    // The owner, 2026-12-30: work sessions stay until their task closes.
+    assert.ok(sentencesOf(managed).some((s) => /\bsession a task holds is not yours to release\b/i.test(s) && /\breleased when\b[^.]*\bdone or dropped\b/i.test(s)), 'a session a task holds is not main\'s to release')
     expectWords(managed, [/\bmanag\w*\b/i, /\bonly\b/i, /\bno task holds\b/i, /\bsession_message\b/, /\bhand[ -]?(?:off|over)\b|\bhand\w* (?:it |the task )?(?:off|over)\b/i])
   })
   // ------------------------------------------------------------------ PS1-WORKER C6: role x worker instruction
@@ -124,15 +126,16 @@ export function registerPersonaCases() {
     assert.deepEqual(orders.filter((l) => !/\bno task holds\b/i.test(l)), [], 'an order not limited to sessions no task holds')
     assert.doesNotMatch(text, /staff (?:its|the) work with managed work sessions/i, 'main no longer staffs a task itself')
   })
-  test(name('PS1W-PERSONA-DT-02', 'the Project persona never tells it to start, message, redirect or read a work session: it says it cannot, and names none of those tools as its own; stop, release and list are for safety and cleanup'), async () => {
+  test(name('PS1W-PERSONA-DT-02', 'the Project persona never tells it to start, message, redirect or read a work session: it says it cannot, and names none of those tools as its own; stop and list are for safety, and it names no release: its tasks\' sessions are released when the task is done or dropped'), async () => {
     const text = await projectPersonaText()
     assert.ok(sentencesOf(text).some((s) => /\bcannot\b/i.test(s) && ['start', 'message', 'redirect', 'read'].every((verb) => new RegExp('\\b' + verb + '\\b', 'i').test(s)) && /\bwork session\b/i.test(s)), 'says it cannot start, message, redirect or read a work session')
     for (const tool of [W.sessionStart, W.sessionMessage, W.sessionRedirect, W.sessionRead, W.approvalAnswer, W.questionAnswer]) {
       assert.deepEqual(sentencesOf(text).filter((s) => s.includes(tool) && !/\b(?:no|not|never|cannot)\b/i.test(s)), [], 'the Project persona instructs ' + tool)
     }
-    const own = personaLines(text).filter((l) => [W.sessionStop, W.sessionRelease, W.sessionsList].every((tool) => l.includes(tool)))
-    assert.equal(own.length, 1, 'one line names its three tools')
-    expectWords(own[0], [/\bsafety\b/i, /\bcleanup\b/i, /\btaskId\b/])
+    const own = personaLines(text).filter((l) => [W.sessionStop, W.sessionsList].every((tool) => l.includes(tool)))
+    assert.equal(own.length, 1, 'one line names its two tools')
+    expectWords(own[0], [/\bsafety\b/i, /\btaskId\b/, /\breleased when\b[^.]*\bdone or dropped\b[^.]*\bnever by you\b/i])
+    assert.equal(text.includes(W.sessionRelease), false, 'names session_release')
   })
   test(name('PS1W-PERSONA-DT-03', 'placement, preset and start rules are in the Task persona only'), async () => {
     const [main, project, task] = [await persona(), await projectPersonaText(), await taskPersonaText()]
@@ -141,10 +144,20 @@ export function registerPersonaCases() {
       for (const [role, text] of [['main', main], ['Project', project]]) assert.equal(text.includes(word), false, role + ' still carries ' + word)
     }
   })
-  test(name('PS1W-PERSONA-EP-01', 'the Task persona directs its own workers (start, message, redirect, read, stop, release) and answers their requests'), async () => {
+  test(name('PS1W-PERSONA-EP-01', 'the Task persona directs its own workers (start, message, redirect, read, stop; it names no session_release) and answers their requests'), async () => {
     const text = await taskPersonaText()
-    for (const tool of [W.sessionStart, W.sessionMessage, W.sessionRedirect, W.sessionRead, W.sessionStop, W.sessionRelease, W.approvalAnswer, W.questionAnswer]) assert.ok(text.includes(tool), 'names ' + tool)
-    assert.deepEqual(sentencesOf(text).filter((s) => /\bcannot\b[^.]*\b(?:redirect|release)\b/i.test(s)), [], 'an old "cannot release or redirect" is left')
+    for (const tool of [W.sessionStart, W.sessionMessage, W.sessionRedirect, W.sessionRead, W.sessionStop, W.approvalAnswer, W.questionAnswer]) assert.ok(text.includes(tool), 'names ' + tool)
+    assert.deepEqual(sentencesOf(text).filter((s) => /\bcannot\b[^.]*\bredirect\b/i.test(s)), [], 'an old "cannot redirect" is left')
+    assert.equal(text.includes(W.sessionRelease), false, 'names session_release')
+  })
+  // The owner, 2026-12-30: 「这样任务会话可以自由的复用所有的工作会话」 (DESIGN "Work sessions stay until the task closes").
+  test(name('PS1W-PERSONA-EP-04', 'the Task persona: its work sessions stay its own until the task is done or dropped; one on no step gets its next step by session_message with that stepId; continuing one and starting a new one are two decisions: a fix goes back to the session that did the work, a retest gets a new session that is told what was fixed'), async () => {
+    const lines = personaLines(await taskPersonaText())
+    const stay = lines.find((l) => /\bwork sessions stay yours until your task is done or dropped\b/i.test(l)) ?? ''
+    expectWords(stay, [/\bon no step\b[^.]*\bsession_message\b[^.]*\bstepId\b/i])
+    const decide = lines.find((l) => /\btwo decisions\b/i.test(l)) ?? ''
+    expectWords(decide, [/\bcontinuing\b[^.;]*\bstarting a new one\b/i, /\bfix\b[^.]*\bgoes back to the session that did the work\b/i,
+      /\btest a fix again in a new session\b/i, /\btell the new test session what was fixed\b/i])
   })
   test(name('PS1W-PERSONA-EP-02', 'the Task persona names taskboard_ask_project as the first address for business decisions, and keeps ask_user for the owner\'s high-risk proof'), async () => {
     const lines = personaLines(await taskPersonaText())

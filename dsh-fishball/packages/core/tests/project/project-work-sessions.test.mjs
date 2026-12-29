@@ -1,7 +1,7 @@
 /**
  * PROJECT_WORK, system level (owner, 2026-12-21; narrowed by the approved PS1-WORKER model, 2026-12-22): every non-Default
- * Project session is offered, on each connected target, exactly session_stop, session_release and sessions_list for its own
- * direct tasks' workers, and no engineering tool (start, message, redirect, read, answers, listings); core wires them as the Project-role setup
+ * Project session is offered, on each connected target, exactly session_stop and sessions_list for its own
+ * direct tasks' workers, no release (owner, 2026-12-30) and no engineering tool (start, message, redirect, read, answers, listings); core wires them as the Project-role setup
  * 'fishball-core-project-work-sessions', whose caller is this very Agent while the board still binds its Session to the
  * Project it was set up for. Written by the test subagent from the requirement only (black box).
  *
@@ -29,9 +29,9 @@ const RAW = Object.freeze({
   stop: K1.TOOL.sessionStop, release: K1.TOOL.sessionRelease, list: K1.TOOL.sessionsList,
   workspaces: K1.TOOL.workspacesList, models: K1.TOOL.modelsList, presets: K1.TOOL.presetsList,
 })
-/** The requirement's Project set (PS1-WORKER C1). */
-const PROJECT_TOOLS = Object.freeze([RAW.stop, RAW.release, RAW.list])
-const WITHHELD = Object.freeze([RAW.message, RAW.redirect, RAW.read, RAW.workspaces, RAW.models, RAW.presets, K1.TOOL.approvalAnswer, K1.TOOL.questionAnswer, K1.TOOL.workspaceCreate, K1.TOOL.approvalsList, K1.TOOL.attachmentRead, K1.TOOL.attachmentPut])
+/** The requirement's Project set (PS1-WORKER C1; without the release since 2026-12-30). */
+const PROJECT_TOOLS = Object.freeze([RAW.stop, RAW.list])
+const WITHHELD = Object.freeze([RAW.release, RAW.message, RAW.redirect, RAW.read, RAW.workspaces, RAW.models, RAW.presets, K1.TOOL.approvalAnswer, K1.TOOL.questionAnswer, K1.TOOL.workspaceCreate, K1.TOOL.approvalsList, K1.TOOL.attachmentRead, K1.TOOL.attachmentPut])
 const CODE = Object.freeze({ notProject: 'project-not-owned', notInProject: 'task-not-in-project', notBound: 'WORK_SESSION_NOT_BOUND' })
 const LIST_MAX = 100
 const PREFIX = 'session-fishball-project-'
@@ -137,7 +137,7 @@ async function toolsOf(id, wanted) {
   return have
 }
 
-test('PW-SYS-EP-01 offered set: each Project session (A and B) is offered exactly session_stop, session_release and sessions_list under main\'s names, none of the withheld tools; main keeps every listed tool but the start', OPTIONS, async () => {
+test('PW-SYS-EP-01 offered set: each Project session (A and B) is offered exactly session_stop and sessions_list under main\'s names, none of the withheld tools; main keeps every listed tool but the start', OPTIONS, async () => {
   const wanted = PROJECT_TOOLS.map(nameOf)
   const everyConnectorName = new Set(connectorTools(K1.TOOLS).map((t) => nameOf(t.name)))
   for (const [who, id] of [['PA', W.PA], ['PB', W.PB]]) {
@@ -150,10 +150,10 @@ test('PW-SYS-EP-01 offered set: each Project session (A and B) is offered exactl
   assert.equal(main.includes(nameOf(RAW.start)), false, 'main is not offered the start (C3)')
 })
 
-test('PW-SYS-DT-02 foreign tasks: PA\'s stop, release and list for Project B\'s, Default\'s or an unknown task are task-not-in-project with no binding read or connector call', OPTIONS, async () => {
+test('PW-SYS-DT-02 foreign tasks: PA\'s stop and list for Project B\'s, Default\'s or an unknown task are task-not-in-project with no binding read or connector call', OPTIONS, async () => {
   await toolsOf(W.PA, PROJECT_TOOLS.map(nameOf))
   for (const taskId of [TASK.b, TASK.root, TASK.unknown]) {
-    for (const [raw, args] of [[RAW.stop, { sessionId: WORKER.b }], [RAW.release, { sessionId: WORKER.b }], [RAW.list, {}]]) {
+    for (const [raw, args] of [[RAW.stop, { sessionId: WORKER.b }], [RAW.list, {}]]) {
       const { result, calls, port } = await observed(() => call(W.PA, raw, { ...args, taskId }))
       refused(result, CODE.notInProject, raw + ' ' + taskId)
       assert.deepEqual(calls, [], raw + ' ' + taskId + ': no connector call')
@@ -162,9 +162,9 @@ test('PW-SYS-DT-02 foreign tasks: PA\'s stop, release and list for Project B\'s,
   }
 })
 
-test('PW-SYS-DT-03 stop and release: PA\'s call on its own task\'s worker asks workSession with projectId A and is sent once without task fields; PB cannot reach that worker through its own task (WORK_SESSION_NOT_BOUND, nothing sent)', OPTIONS, async () => {
+test('PW-SYS-DT-03 stop: PA\'s call on its own task\'s worker asks workSession with projectId A and is sent once without task fields; PB cannot reach that worker through its own task (WORK_SESSION_NOT_BOUND, nothing sent)', OPTIONS, async () => {
   await toolsOf(W.PB, PROJECT_TOOLS.map(nameOf))
-  for (const raw of [RAW.stop, RAW.release]) {
+  for (const raw of [RAW.stop]) {
     const own = await observed(() => call(W.PA, raw, { sessionId: WORKER.a, taskId: TASK.a }))
     assert.equal(valueOf(own.result, 'own ' + raw)?.ok, true, json(own.result))
     assert.deepEqual(own.port.map((e) => [e.method, e.args]), [['workSession', { taskId: TASK.a, targetId: W.view.targetId, endpointEpoch: W.view.endpointEpoch, sessionId: WORKER.a, projectId: PROJECT.a }]])
@@ -187,7 +187,7 @@ test('PW-SYS-EP-02 sessions_list: PA\'s list for its task asks the target for 10
 
 test('PW-SYS-DT-04 caller: PA\'s definitions run with main\'s or PB\'s Agent as the exec are project-not-owned, nothing sent', OPTIONS, async () => {
   for (const [who, execAs] of [['main', W.main], ['PB', W.PB]]) {
-    for (const [raw, args] of [[RAW.stop, { sessionId: WORKER.a, taskId: TASK.a }], [RAW.release, { sessionId: WORKER.a, taskId: TASK.a }], [RAW.list, { taskId: TASK.a }]]) {
+    for (const [raw, args] of [[RAW.stop, { sessionId: WORKER.a, taskId: TASK.a }], [RAW.list, { taskId: TASK.a }]]) {
       const { result, calls, port } = await observed(() => call(W.PA, raw, args, execAs))
       assert.equal(result?.value?.ok, false, who + ' ' + raw + ': ' + json(result))
       assert.equal(result.value.code, CODE.notProject, who + ' ' + raw + ': ' + json(result))

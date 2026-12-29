@@ -69,6 +69,8 @@ export const WN = Object.freeze({
   reject: 'reject', feedback: 'feedback', timer: /timer/i,
   /** Options without an open card: A, B, D, E, F of the requirement (C needs a card). */
   optionsWithoutCard: 5,
+  /** How main's release option starts (owner, 2026-12-30: a session a task holds is not main's to release). */
+  releaseStart: /^[A-Z]\. No task holds its session, and the owner should decide it there directly → /,
 })
 /** Fixture data. */
 export const FIX = Object.freeze({
@@ -353,7 +355,8 @@ export function registerPendingNoticeCases() {
         assert.equal(options.length, WN.optionsWithoutCard + (withCard ? 1 : 0), JSON.stringify(options))
         assert.ok(options.some((line) => line.includes(WN.tool.ask) && line.includes(WN.tool.about)), 'B: ask_user with about')
         assert.equal(options.some((line) => line.includes(WN.tool.withdraw)), withCard, 'C iff an open card')
-        assert.ok(options.some((line) => line.includes(WN.tool.release)), 'E: session_release')
+        const releases = options.filter((line) => line.includes(WN.tool.release))
+        assert.ok(releases.length === 1 && WN.releaseStart.test(releases[0]), 'E: session_release, for a session no task holds: ' + JSON.stringify(releases))
         assert.ok(options.some((line) => WN.timer.test(line)), 'F: no timer')
         const d = options.find((line) => line.includes(WN.tool.stop))
         assert.ok(d, 'D: session_stop')
