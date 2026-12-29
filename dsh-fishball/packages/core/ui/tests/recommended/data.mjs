@@ -22,14 +22,14 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     categoryOrder: ['context', 'memory', 'channel', 'pet'],
     highlightedCategories: ['context', 'memory'],
     entryIds: {
-      context: ['dsh-idle-compact', 'dsh-plugin-save-token', 'smart-compaction'],
+      context: ['dsh-plugin-save-token', 'smart-compaction'],
       memory: ['meow-memory', '@a9i5k4/dsh-auto-memory', '@zilliz/memsearch-dsh'],
       channel: ['@michengai/dsh-im-connect', 'dsh-telegram-notify', 'dsh-plugin-discord', 'dsh-dingtalk-channel'],
       pet: [],
     },
     fixtures: {
       profileKind: 'fresh disposable main and hosted-child profiles',
-      absentPackage: 'dsh-idle-compact',
+      absentPackage: 'dsh-plugin-save-token',
       secondDistinctPackage: 'smart-compaction',
       notePackage: 'meow-memory',
       installSource: 'reviewed local fixture pack substituted at the native-flow test boundary',
@@ -40,7 +40,7 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     {
       id: 'TC-20', techniques: ['EP'], ac: ['AC2', 'AC8'],
       owners: ['RP'], after: ['reviewed shipped-data unit seam'], entrypoint: 'one public unit seam for actual shipped curated constants',
-      data: 'Read actual shipped instance-owned data, not this catalogue: four category order, ten listed ids, highlight flags, empty Pet note layout and nonempty en/zh resources.',
+      data: 'Read actual shipped instance-owned data, not this catalogue: four category order, nine listed ids, highlight flags, empty Pet note layout and nonempty en/zh resources.',
       intent: 'validate actual shipped curated data structure and localization resources with no exact prose or historical version pins',
     },
     {
@@ -52,7 +52,7 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     {
       id: 'TC-22', techniques: ['Use Case', 'State Transition'], ac: ['AC4'],
       owners: ['RP'], after: ['reviewed native confirmed-target seam on selected SDK'], entrypoint: 'curated name/spec -> native confirmed-target handoff',
-      data: 'dsh-idle-compact local fixture with an already-confirmed spec/title/exact version for owner.install; prove the supported handoff or reviewed native alternative, without prescribing a version-picker or extra confirmation screen or historical version pins.',
+      data: 'dsh-plugin-save-token local fixture with an already-confirmed spec/title/exact version for owner.install; prove the supported handoff or reviewed native alternative, without prescribing a version-picker or extra confirmation screen or historical version pins.',
       intent: 'hand a confirmed native target into child install without inventing confirmation UX or custom install/model path',
     },
     {
@@ -64,7 +64,7 @@ export const RECOMMENDATION_TEST_DATA = freezeData({
     {
       id: 'TC-24', techniques: ['BVA', 'EP'], ac: ['AC2', 'AC3'],
       owners: ['RP'], after: ['reviewed authoritative child-inventory seam'], entrypoint: 'component rendering of distinct curated rows',
-      data: 'Seed zero, then dsh-idle-compact only, then dsh-idle-compact plus smart-compaction in child; meow-memory remains absent.',
+      data: 'Seed zero, then dsh-plugin-save-token only, then dsh-plugin-save-token plus smart-compaction in child; meow-memory remains absent.',
       intent: 'keep Installed state row-local for zero, one and two distinct installed recommendations without hiding the fixed list',
     },
     {

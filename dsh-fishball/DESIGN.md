@@ -166,7 +166,6 @@ removed V2 history (0377153f).*
 
 | Category | Package (spec) | Version checked on 2026-11-02 (P10's) | Note |
 |---|---|---|---|
-| Context management | `dsh-idle-compact` | 0.3.0 | Your own plugin, now from npm (Q-rec-idle-spec; P10 used `github:Arrosam/dsh-idle-compact`) |
 | Context management | `dsh-plugin-save-token` | 2.4.1 (same) | |
 | Context management | `smart-compaction` | 0.3.15 (0.3.12) | Changed |
 | Memory | `meow-memory` | 0.32.4 (0.31.1) | Changed; now also needs `@deepseek-ai/dsh-llm` as a peer |
@@ -178,6 +177,7 @@ removed V2 history (0377153f).*
 | Channel | `dsh-dingtalk-channel` | 0.1.0 (same) | |
 | Pet | none | | Note only (P10-S22) |
 
+- **Left out at the owner's request (2026-12-29):** `dsh-idle-compact` is no longer recommended. An installed copy stays as it is.
 - **Left out after the sandbox re-check (2026-11-02, your rule Q-rec-recheck):**
   - `@openviking/dsh-memory-plugin` 0.5.32 (P10 checked 0.5.29): it now publishes a service to the whole process (`ctx.provide("openvikingMemory")` in its `index.mjs`), so the catalog turned it off with `leaks-service` (revision 10b keeps such plugins off for Fishball).
   - `dsh-slack` 0.4.7 (P10 checked 0.3.4): DSH's install refuses it with `incompatible-version`, because it now requires DSH 0.2.1-rc.3 or later (`dsh.compatibility`) and the baseline is rc.2. It also gained a browser part, which never loads for a Fishball-only plugin (P10-S22).

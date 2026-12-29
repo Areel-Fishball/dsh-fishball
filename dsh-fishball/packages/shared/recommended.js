@@ -46,7 +46,6 @@ const npm = (category, packageName, options = {}) => Object.freeze({
 
 /** The list, in display order within each category. */
 export const RECOMMENDED_PLUGINS = Object.freeze([
-  npm(RECOMMENDED_CATEGORY.context, 'dsh-idle-compact'),
   npm(RECOMMENDED_CATEGORY.context, 'dsh-plugin-save-token'),
   npm(RECOMMENDED_CATEGORY.context, 'smart-compaction'),
   npm(RECOMMENDED_CATEGORY.memory, 'meow-memory', { noteKey: 'settings.recommendedNote.meowMemory' }),
