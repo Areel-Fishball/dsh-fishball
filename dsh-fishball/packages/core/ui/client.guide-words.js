@@ -11,8 +11,8 @@ window.__ModuleLoader__.load({
         guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', '编程助手', '第一句话'],
         stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
         model: {
-          title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', chosen: '默认模型', about: '鱼丸自己和项目会话用它来协调，轻量的就够。', effort: '推理强度',
-          tasks: '任务会话模型', tasksAbout: '用来规划和检查每个任务，选强的。', follow: '跟随默认模型',
+          title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', chosen: '默认模型', about: '鱼丸自己和项目会话用它来协调。', effort: '推理强度',
+          tasks: '任务会话模型', tasksAbout: '用来规划和检查每个任务。', follow: '跟随默认模型',
           problem: { gone: '该模型不可用。在你另选模型或改回跟随之前，任务会话会失败。', effort: '该模型不支持已保存的推理强度。在你另选强度或模型之前，任务会话会失败。' }, none: '请选择模型', empty: '先添加一个供应商',
           standard: '默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
         },
@@ -45,8 +45,8 @@ window.__ModuleLoader__.load({
         guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'Coding agents', 'First message'],
         stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
         model: {
-          title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', chosen: 'Default model', about: 'For Fishball and its Project sessions, which coordinate. A light one is enough.', effort: 'Reasoning effort',
-          tasks: 'Task session model', tasksAbout: 'Plans and checks each task. Choose a strong one.', follow: 'Follow default model',
+          title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', chosen: 'Default model', about: 'Fishball itself and its Project sessions coordinate with it.', effort: 'Reasoning effort',
+          tasks: 'Task session model', tasksAbout: 'Plans and checks each task.', follow: 'Follow default model',
           problem: { gone: 'This model is not available. Task sessions fail until you choose another or follow the default model.', effort: 'This model does not support the saved reasoning effort. Task sessions fail until you choose another effort or model.' }, none: 'Choose a model', empty: 'Add a provider first',
           standard: 'Default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',
         },
