@@ -125,13 +125,13 @@ Fishball is the centre where information arrives, is checked and sorted, and is 
 > - In bold text, put Chinese punctuation outside the `**` markers: write `**还在进行中**：`, not `**还在进行中：**`, which the chat may show with the asterisks visible.
 
 
-## 10f. Recommended plugins and the welcome card (revision 12)
+## 10f. Recommended plugins and the welcome card
 
-*Kept because fishball-shared's `recommended.js` cites it for the curated list and its exclusions. Since
-F-UI the list is fishball-ui's **Fishball Recommended** tab on DSH's Plugins page
-(§28), not a section of Fishball's settings page; the install flow, the welcome card and the catalog
-states below are V2's and were superseded with the V2 plugin manager. Its § references point into the
-removed V2 history (0377153f).*
+**1.5.0.** `packages/shared/recommended.js` lists only `dsh-mnemon` (Memory), by package name without a version. The Fishball Recommended tab (§28) and first-run guide explain what it remembers, where it saves it and how to turn off extra background model calls. Installation is optional. Existing installations are unchanged.
+
+The tab and persona omit empty categories. If the list is empty, the tab says “No recommendations yet” and the guide skips the plugin step in both directions.
+
+**History (revision 12).** The following V2 settings page and installation flow were superseded.
 
 **What you asked for (P10, 2026-10-25; asked again for v0.1.0, 2026-11-02).** A curated list of plugins that work well with Fishball, in four categories: Context management, Memory, Channel and Pet. The first two are highlighted, because they significantly improve the experience. A welcome card in Fishball's chat, shown once, points to the list. Your answers of 2026-11-02 are in §16 "Revision 12".
 
@@ -161,30 +161,6 @@ removed V2 history (0377153f).*
 **Install (revision 10a's process).** Install on an entry opens Fishball's install dialog over the settings page, with the entry's spec in the package field, and runs the dialog's own check at once (`POST /api/fishball/install/inspect`). From there it is exactly today's dialog: the confirmation with name, version, description and source; your click on Install, which approves it; progress with Cancel; then the result, or the reason it failed and Retry. Nothing new reaches the Host: the dialog may install any spec you type, so a recommended spec gets no special path and needs no allow-list. After the install the plugin is on for Fishball (changed by you, revision 10a), and the entry shows "Installed".
 - **Reading:** a failed check returns to the dialog's first screen with the spec still in the field and the reason shown, as when you type it; the result screen has no "Open its page" when opened from the settings page, as from DSH's Add menu (DSH cannot open the Fishball tab from outside, S28).
 - While Fishball is not ready the install routes answer 409 `unavailable`, as today; the dialog says so.
-
-**The list** (`src/recommended.js`, data in code, read into the snapshot). Each entry: category, package name, the spec the dialog installs, and its source link, plus an optional `noteKey` naming a message key for a note under the entry; only `meow-memory` has one, `settings.recommendedNote.meowMemory` (board design §7, task B6; data only: the dictionaries, the note's drawing and which memory entries are offered belong to the recommend-plugins (RP) presentation, and the list, catalog precedence and states are unchanged). Checked on npm with `npm view` (metadata only) on 2026-11-02. Every entry was installed through Fishball's own install route in a throwaway sandbox and ran for Fishball alone (your answer Q-rec-recheck; `spikes/rev12-recheck.mjs`, §16 "Revision 12 sandbox re-check"). Two of P10's entries no longer do and are left out: OpenViking and `dsh-slack`; a third, `@zaofan/dsh-qqbot`, is left out by your answer Q-rec-qqbot (below).
-
-| Category | Package (spec) | Version checked on 2026-11-02 (P10's) | Note |
-|---|---|---|---|
-| Context management | `dsh-plugin-save-token` | 2.4.1 (same) | |
-| Context management | `smart-compaction` | 0.3.15 (0.3.12) | Changed |
-| Memory | `meow-memory` | 0.32.4 (0.31.1) | Changed; now also needs `@deepseek-ai/dsh-llm` as a peer |
-| Memory | `@a9i5k4/dsh-auto-memory` | 3.3.17 (same) | |
-| Memory | `@zilliz/memsearch-dsh` | 0.1.8 (0.1.7) | Changed; gained a dependency (`cross-spawn`); needs the memsearch tool installed |
-| Channel | `@michengai/dsh-im-connect` | 1.0.21 (1.0.17) | Changed (same manifest); WeChat, WeCom, DingTalk, Feishu, Lark, QQ, Telegram |
-| Channel | `dsh-telegram-notify` | 0.2.3 (same) | One way |
-| Channel | `dsh-plugin-discord` | 0.1.0 (same) | |
-| Channel | `dsh-dingtalk-channel` | 0.1.0 (same) | |
-| Pet | none | | Note only (P10-S22) |
-
-- **Left out at the owner's request (2026-12-29):** `dsh-idle-compact` is no longer recommended. An installed copy stays as it is.
-- **Left out after the sandbox re-check (2026-11-02, your rule Q-rec-recheck):**
-  - `@openviking/dsh-memory-plugin` 0.5.32 (P10 checked 0.5.29): it now publishes a service to the whole process (`ctx.provide("openvikingMemory")` in its `index.mjs`), so the catalog turned it off with `leaks-service` (revision 10b keeps such plugins off for Fishball).
-  - `dsh-slack` 0.4.7 (P10 checked 0.3.4): DSH's install refuses it with `incompatible-version`, because it now requires DSH 0.2.1-rc.3 or later (`dsh.compatibility`) and the baseline is rc.2. It also gained a browser part, which never loads for a Fishball-only plugin (P10-S22).
-  - `@zaofan/dsh-qqbot` 1.11.36 (your answer Q-rec-qqbot, 2026-11-02): it ran for Fishball alone, but while running it wrote a folder (`dshqqbot/.qqbot-extensions/`) into DSH's working directory, and Fishball promises never to write local files. QQ stays reachable through `@michengai/dsh-im-connect`.
-- **Left out (your answer "1c"), re-checked on npm 2026-11-02, not re-installed** (the sandbox re-check covers the listed plugins only). Revision 10b decided that plugins publishing a service stay off for Fishball (isolation not adopted, S32), so these five remain out: `@xmanrui/dsh-im` 5.9.1 (was 5.6.0), `dsh-plugin-weixin` 1.2.0 (was 0.9.3), `@wsz987/dsh-channels` 0.5.1 (same), `dsh-lark-bot` 0.19.16 (same), `@agentscope-ai/reme-dsh-plugin` 0.1.2 (same). The two that edit other rows also stay out, since that comes from their patch's shape: `billion-context` 0.1.211 (was 0.1.206) and `dsh-handoff-compaction` 0.2.0-rc.9 (was rc.8).
-- **A plugin that later stops running for Fishball** after install is handled as today: the catalog turns it off with its reason (`leaks-service`, `row-failed`, ...) and the entry then shows that tag. Nothing about the list widens what can run.
-- **P10's spikes** are on branch `p10-recommended-plugins` only. Their names there collide with today's S22 and S23, so this section calls them P10-S22 (a Fishball-only plugin's browser part is never served: the boot graph lists only the host tree) and P10-S23 (each candidate turned on for Fishball alone in a throwaway profile; rows applied, or refused with `leaks-service`). P10-H1 tested the marker turn, which is dropped.
 
 **The welcome card.**
 - **Where (Q-rec-card-place: above your requests).** A `conversation.input.dock` entry, rendered only in Fishball's own session while `welcome.show` is true and Fishball is live. It sits at the top of the composer area, above the "Waiting for you" pile: order −200, before the pile (−100) and DSH's Todo dock (0); the managed banner (10) never shows in Fishball's chat. It takes the same width and spacing as the banner, so it lines up with the composer. While a question panel covers the composer, DSH hides the dock area, card included.
