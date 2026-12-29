@@ -14,7 +14,7 @@
  *   `overridden`;
  * - Button: `<button type="button">` with every other prop forwarded (its `variant` kept as a handle,
  *   DSH's default being ghost);
- * - StateDot, Tag, Tooltip, Checkbox, Modal (with `{modal: true}`), FishLogo and every `Icon*`
+ * - StateDot, Tag, Tooltip, Checkbox, Menu, Modal (with `{modal: true}`), FishLogo and every `Icon*`
  *   export as DSH's bundle draws them (DESIGN below says where each is faithful);
  * - every other export a generic `<div data-primitive="<name>">`.
  * `data-fbtest-*` attributes (STAND_IN) are this harness's handles on the stand-ins, never product
@@ -79,6 +79,8 @@ export const STAND_IN = Object.freeze({
   tooltipSide: 'data-fbtest-tooltip-side',
   portal: 'data-fbtest-portal',
   shortcut: 'data-fbtest-shortcut',
+  /** The Menu row that is shown as selected ('true'; other rows don't carry it). */
+  selected: 'data-fbtest-selected',
   /** The Modal stand-in's close control. */
   modalClose: 'data-fbtest-modal-close',
 })
@@ -93,6 +95,10 @@ export const STAND_IN = Object.freeze({
  *   focus handlers chained to the child's own; while hovered or focused, the bubble
  *   `<span role="tooltip">` with the label (string or function) and the keys. DSH portals the bubble
  *   to document.body when `portal` is set; here it stays inline and carries `data-fbtest-portal`;
+ * - Menu `{open, anchor, items, selectedId, onSelect, onClose, portal, listClassName}`: the anchor in place; while open also the list
+ *   `role="menu"` with a `role="presentation"` line for each `{type: 'label'}`, a separator, and a `<button role="menuitem">` for
+ *   each other item, whose press calls `onSelect(id)` (a disabled one's does not). As in DSH, a choice does not close it: the owner does.
+ *   Escape on the list calls `onClose`. Not portalled here; the list carries `data-fbtest-portal`;
  * - Checkbox `{checked, onChange, label, disabled, title, className}`: `<label>` holding
  *   `<input type="checkbox">` (change → `onChange(checked)`) and `<span>` with the label; no other prop;
  * - Modal `{open, onClose, title, closeLabel, description, children, footer}`: nothing while closed;
@@ -107,6 +113,8 @@ export const DESIGN = Object.freeze({
   ongoing: 'ongoing',
   tooltipRole: 'tooltip',
   dialogRole: 'dialog',
+  menuRole: 'menu',
+  menuItemRole: 'menuitem',
   statusRole: 'status',
   hidden: 'true',
   iconPrefix: 'Icon',
@@ -181,6 +189,16 @@ function designStandIns(React, { modal = false } = {}) {
       h('input', { type: 'checkbox', checked, disabled, onChange: (event) => onChange?.(event.target.checked) }),
       h('span', null, label))
   }
+  function Menu({ open, anchor, items = [], selectedId, onSelect, onClose, portal = false, className, listClassName }) {
+    const row = (entry) => {
+      if (entry.type === 'separator') return h('div', { key: entry.id, role: 'separator' })
+      if (entry.type === 'label') return h('div', { key: entry.id, role: 'presentation' }, entry.text)
+      const { id, label, disabled = false } = entry
+      return h('button', { key: id, type: 'button', role: DESIGN.menuItemRole, disabled, ...(id === selectedId ? { [STAND_IN.selected]: 'true' } : {}), onClick: () => { if (!disabled) onSelect?.(id) } }, label)
+    }
+    return h('span', { [STAND_IN.primitive]: 'Menu', className }, anchor,
+      open ? h('div', { role: DESIGN.menuRole, className: listClassName, [STAND_IN.portal]: String(Boolean(portal)), onKeyDown: (event) => { if (event.key === 'Escape') onClose() } }, items.map(row)) : null)
+  }
   function Modal({ open, onClose, title, closeLabel, description, children, footer, ...rest }) {
     if (!open) return null
     const own = Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith('data-')))
@@ -197,7 +215,7 @@ function designStandIns(React, { modal = false } = {}) {
     if (!icons.has(name)) icons.set(name, svg(name))
     return icons.get(name)
   }
-  return { known: { StateDot, Tag, Tooltip, Checkbox, ...(modal ? { Modal } : {}) }, icon }
+  return { known: { StateDot, Tag, Tooltip, Checkbox, Menu, ...(modal ? { Modal } : {}) }, icon }
 }
 
 /**

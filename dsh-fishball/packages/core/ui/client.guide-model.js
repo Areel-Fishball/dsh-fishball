@@ -1,13 +1,13 @@
 /**
- * What the guide's steps do, without any drawing: the default model, connecting an existing DSH, and plugins. Every
- * step uses what the settings pages use (DSH's model catalog and forms, core's target routes, DSH's plugin manager).
+ * What the guide's steps do, without any drawing: the default model and connecting coding agents. Every
+ * step uses what the settings pages use (DSH's model catalog and forms, core's target routes).
  * A part of client.guide.js.
  */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-model.js',
   factory() {
-    const MODEL = Object.freeze({ form: 'agent-default-model', adapters: 'llm/adapters-updated', settleMs: 600, retryMs: 3000, separator: '\n' })
+    const MODEL = Object.freeze({ form: 'agent-default-model', adapters: 'llm/adapters-updated', settleMs: 600, retryMs: 3000, separator: '\n', own: 'fishball-core', tasks: 'taskModel' })
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
@@ -18,27 +18,10 @@ window.__ModuleLoader__.load({
     })
     /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
     const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
-    /** This computer's coding agents: `fishball-shared/ui-seam` `SEAM_ENGINES`, their switches in core's settings, and why one is not shown. */
-    const ENGINES = Object.freeze({ route: 'api/fishball/engines', form: 'fishball-core', setting: 'engines', enabled: 'enabled', missing: 'not-installed' })
+    /** This computer's coding agents: `fishball-shared/ui-seam` `SEAM_ENGINES`, and their switches in core's settings. */
+    const ENGINES = Object.freeze({ route: 'api/fishball/engines', form: 'fishball-core', setting: 'engines', enabled: 'enabled' })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
-    const PLUGIN = Object.freeze({
-      list: 'api/fishball/recommended', folder: 'api/fishball/plugins/folder',
-      state: Object.freeze({ doing: 'doing', done: 'done', restart: 'restart', build: 'build', bad: 'bad' }),
-      accepted: 'accepted', installed: 'already-installed', restart: 'restart-required', failed: 'failed', cancelled: 'cancelled', stale: 'stale-approval', blocked: 'build-blocked',
-      /** An absolute path on any system, or a path from the home folder. */
-      path: /^(?:[/~]|[A-Za-z]:[\\/]|\\\\)/,
-      why: Object.freeze({ network: 'network', timeout: 'network', 'not-found': 'not-found', 'no-matching-version': 'not-found', 'invalid-spec': 'not-found', 'not-a-package': 'not-bundle', 'not-a-bundle': 'not-bundle', 'not-bundle': 'not-bundle', 'incompatible-version': 'incompatible', 'unsupported-platform': 'incompatible', 'folder-unusable': 'folder', 'not-a-plugin': 'folder', busy: 'busy' }),
-    })
-    /**
-     * The packages whose scripts stopped this very installation, as core's own installs.js reads it: DSH's `pendingBuilds` holds every open
-     * question of the profile and is filled after any failure, so another plugin's scripts would be asked for otherwise.
-     */
-    function blockedBuilds({ packageResult, pendingBuilds = [] } = {}) {
-      if (packageResult?.kind !== PLUGIN.blocked) return []
-      const named = new Set(String(packageResult.output ?? '').split(/[\s,]+/).map((word) => word.replace(/:$/, '')))
-      return pendingBuilds.filter((name) => named.has(name))
-    }
     const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     const read = async (path) => {
       try {
@@ -59,11 +42,25 @@ window.__ModuleLoader__.load({
     }
 
     function part({ press }) {
-      /** The models there are, and the default one: `{ready, models, saved, chosen, efforts}`. */
+      /**
+       * The models there are, the default one, and the one of the task sessions (core's `taskModel`, as Settings > General saves it):
+       * `{ready, models, chosen, effort, efforts, tasks, failed}`. `tasks` is undefined while core's settings are not read, else `{key, name, effort,
+       * efforts, problem}`: without a key task sessions follow the default model; `problem` says why the saved choice cannot be used as it is.
+       */
       function createModels(ctx) {
         const form = ctx.configForms.get(MODEL.form)
-        const store = cell({ ready: false, models: [], chosen: undefined, effort: '', efforts: [], failed: false })
-        const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, name: `${group.name} / ${model.name}`, efforts: model.reasoning?.efforts ?? [] })
+        const own = ctx.configForms.get(MODEL.own)
+        const store = cell({ ready: false, models: [], chosen: undefined, effort: '', efforts: [], tasks: undefined, failed: false })
+        const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, group: group.name, name: `${model.name} · ${group.name}`, efforts: model.reasoning?.efforts ?? [] })
+        const tasksOf = (settings, models) => {
+          if (settings === undefined) return undefined
+          const { provider, model, reasoningEffort: effort = '' } = settings[MODEL.tasks] ?? {}
+          if (!provider || !model) return Object.freeze({ key: '', effort: '', efforts: [] })
+          const key = provider + MODEL.separator + model
+          const known = models.find((one) => one.key === key)
+          const efforts = known?.efforts ?? []
+          return Object.freeze({ key, name: known?.name ?? `${model} · ${provider}`, effort, efforts, problem: !known ? 'gone' : effort && !efforts.some(({ id }) => id === effort) ? 'effort' : undefined })
+        }
         let catalog
         const show = () => {
           const saved = form.getSnapshot().value
@@ -73,23 +70,23 @@ window.__ModuleLoader__.load({
           const silent = saved.model ? (catalog.failures ?? []).find(({ id }) => id === saved.provider) : undefined
           if (silent !== undefined) models.push(entry(silent, { id: saved.model, name: saved.model }))
           const chosen = models.find(({ provider, id }) => provider === saved.provider && id === saved.model)
-          store.set({ ready: true, models, chosen, effort: saved.reasoningEffort ?? '', efforts: chosen?.efforts ?? [] })
+          store.set({ ready: true, models, chosen, effort: saved.reasoningEffort ?? '', efforts: chosen?.efforts ?? [], tasks: tasksOf(own.getSnapshot().value, models) })
         }
         const load = async () => {
           catalog = await remote(() => ctx.remote.models.catalog()) ?? catalog
           show()
         }
-        const save = async (values) => {
-          const operations = Object.entries(values).map(([key, value]) => (value === undefined ? { kind: 'unset', op: 'unset', path: [key] } : { kind: 'set', op: 'set', path: [key], value }))
+        const save = async (values, target = form, base = []) => {
+          const operations = Object.entries(values).map(([key, value]) => (value === undefined ? { kind: 'unset', op: 'unset', path: [...base, key] } : { kind: 'set', op: 'set', path: [...base, key], value }))
           let saved = false
-          try { saved = Boolean(await form.mutate(operations)) } catch { /* shown as not saved */ }
+          try { saved = Boolean(await target.mutate(operations)) } catch { /* shown as not saved */ }
           store.set({ failed: !saved })
         }
         return Object.freeze({
           ...store,
           start() {
             void load()
-            const leave = [form.subscribe(() => show()), ctx.remote.$on(MODEL.adapters, () => { void load(); setTimeout(load, MODEL.settleMs) })]
+            const leave = [form.subscribe(() => show()), own.subscribe(() => show()), ctx.remote.$on(MODEL.adapters, () => { void load(); setTimeout(load, MODEL.settleMs) })]
             return () => { for (const off of leave) off?.() }
           },
           /** While the guide is open: a list that could not be read at the start is asked for until it is there. */
@@ -102,6 +99,13 @@ window.__ModuleLoader__.load({
           },
           choose(key) { const model = store.get().models.find((one) => one.key === key); if (model) void save({ provider: model.provider, model: model.id, reasoningEffort: undefined }) },
           think: (effort) => void save({ reasoningEffort: effort || undefined }),
+          /** For task sessions; no key follows the default model again. An effort the new model has too stays. */
+          chooseForTasks(key) {
+            const { models, tasks } = store.get()
+            const model = models.find((one) => one.key === key)
+            if (model || key === '') void save({ provider: model?.provider, model: model?.id, reasoningEffort: model?.efforts.find(({ id }) => id === tasks?.effort)?.id }, own, [MODEL.tasks])
+          },
+          thinkForTasks: (effort) => void save({ reasoningEffort: effort || undefined }, own, [MODEL.tasks]),
         })
       }
 
@@ -184,12 +188,12 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** The coding agents found on this computer: `{found: [{engine, name, enabled, ready, reason, version}], failed}`; `found` is undefined while they are looked for. */
+      /** The coding agents Fishball can use on this computer, found or not: `{found: [{engine, name, enabled, ready, reason, version}], failed}`; `found` is undefined while they are looked for, null when that could not be read. */
       function createEngines(ctx) {
         const store = cell({ found: undefined, failed: undefined })
         const load = async () => {
           const answer = await read(ENGINES.route)
-          store.set({ found: Object.freeze((Array.isArray(answer?.engines) ? answer.engines : []).filter(({ reason }) => reason !== ENGINES.missing)) })
+          store.set({ found: Array.isArray(answer?.engines) ? Object.freeze(answer.engines) : store.get().found ?? null })
         }
         return Object.freeze({
           ...store, load,
@@ -235,66 +239,7 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** The plugins of the step: `{items: [{name, spec, state, why, builds}]}`; `items` is undefined while the list is read. */
-      function createPlugins(ctx, { onInstalled }) {
-        const manager = ctx.remote.pluginManager
-        const store = cell({ items: undefined, unread: false })
-        const S = PLUGIN.state
-        const put = (name, values) => store.set({ items: (store.get().items ?? []).map((item) => (item.name === name ? Object.freeze({ ...item, ...values }) : item)) })
-        async function load() {
-          const [answer, bundles] = await Promise.all([read(PLUGIN.list), remote(() => manager.listBundles({}))])
-          const names = (answer?.categories ?? []).flatMap(({ plugins }) => plugins.map(({ packageName }) => packageName))
-          const have = new Set((Array.isArray(bundles) ? bundles : []).filter(({ installed }) => installed).map(({ name }) => name))
-          const before = store.get().items ?? []
-          const items = names.map((name) => before.find((item) => item.name === name) ?? Object.freeze({ name, spec: name, state: have.has(name) ? S.done : undefined }))
-          store.set({ items: [...items, ...before.filter(({ own }) => own)], unread: answer === null })
-        }
-        const fail = (name, code) => put(name, { state: S.bad, why: PLUGIN.why[code] ?? 'unknown' })
-        async function install(name, approvedBuilds) {
-          const item = store.get().items.find((one) => one.name === name)
-          if (item === undefined || [S.doing, S.done].includes(item.state)) return
-          put(name, { state: S.doing })
-          let { packed } = item
-          if (PLUGIN.path.test(item.spec) && packed === undefined) {
-            const { body } = await press(PLUGIN.folder, { folder: item.spec })
-            if (body?.ok !== true) return fail(name, body?.code)
-            packed = body.spec
-          } else if (packed === undefined) {
-            const seen = await remote(() => manager.inspect(item.spec, {}))
-            if (seen?.status !== PLUGIN.accepted) {
-              if (seen?.problem === PLUGIN.installed) return put(name, { state: S.done })
-              return fail(name, seen?.problem)
-            }
-          }
-          const run = (options) => remote(() => manager.installBundle(packed ?? item.spec, { enabled: true, ...options }))
-          let result = await run(approvedBuilds === undefined ? {} : { approvedBuilds })
-          if (result?.error?.code === PLUGIN.stale) {
-            // Another installation came between the question and the answer, so DSH asks for these scripts anew. The owner has agreed to them.
-            result = await run({})
-            const asked = blockedBuilds(result)
-            if (asked.length > 0 && asked.every((build) => approvedBuilds.includes(build))) result = await run({ approvedBuilds })
-          }
-          const builds = blockedBuilds(result)
-          if (builds.length > 0) return put(name, { state: S.build, builds, packed })
-          if (result === undefined || [PLUGIN.failed, PLUGIN.cancelled].includes(result.application)) return fail(name, [result?.error?.code, result?.packageResult?.kind].find((code) => code in PLUGIN.why))
-          put(name, { state: result.application === PLUGIN.restart ? S.restart : S.done, packed: undefined })
-          onInstalled(name)
-        }
-        return Object.freeze({
-          ...store, load, install,
-          allow(name) { const item = store.get().items.find((one) => one.name === name); if (item?.state === S.build) { put(name, { state: undefined }); void install(name, item.builds) } },
-          refuse(name) { const { items } = store.get(); store.set({ items: items.flatMap((item) => (item.name !== name ? [item] : item.own ? [] : [Object.freeze({ ...item, state: undefined, builds: undefined, packed: undefined })])) }) },
-          /** Installs what the owner typed: a package name, a folder, or any other address DSH takes. */
-          add(text) {
-            const spec = text.trim()
-            if (spec === '') return
-            const items = store.get().items ?? []
-            if (!items.some(({ name }) => name === spec)) store.set({ items: [...items, Object.freeze({ name: spec, spec, own: true, state: undefined })] })
-            void install(spec)
-          },
-        })
-      }
-      return Object.freeze({ cell, createModels, createAgents, createEngines, createLocal, createPlugins, isParent, isUnproven, PLUGIN_STATE: PLUGIN.state, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createAgents, createEngines, createLocal, isParent, isUnproven, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },

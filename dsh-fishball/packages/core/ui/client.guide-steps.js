@@ -1,20 +1,22 @@
-/** The guide's pages, drawn: the model, connecting agents (installing the desktop app's local DSH, connecting an existing one), plugins, and the first message. A part of client.guide.js. */
+/** The guide's pages, drawn: the model, connecting agents (installing the desktop app's local DSH, connecting an existing one) and the first message. A part of client.guide.js. */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
-  factory() {
-    const STEP = Object.freeze({ model: 0, agents: 1, plugins: 2, say: 3, count: 4 })
+  factory(require) {
+    const { Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const STEP = Object.freeze({ model: 0, agents: 1, say: 2 })
     /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
     /** A coding agent of another maker: a prompt in a window, one colour each. */
     const AGENT = Object.freeze({ picture: 'M4 5.5h16v13H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4', colors: Object.freeze({ codex: '#3974ED', claude: '#D78017' }), color: '#8756CB' })
-    const PIECES = Object.freeze(['#DE5946', '#D78017', '#009579', '#8756CB', '#579538', '#3974ED'])
     const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
     const COPIED_MS = 1600
+    /** A device that is touched, whose keyboard comes up with the focus. */
+    const TOUCH = '(pointer: coarse)'
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
-    function part({ React, h, WORDS, GUIDE_CSS: C, PIECE_PATH, PLUGIN_STATE: P, TARGET_STATE, isParent, isUnproven, createLocal, middle }) {
+    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, middle }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
       const Head = ({ title, lead }) => {
@@ -22,22 +24,44 @@ window.__ModuleLoader__.load({
         React.useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
         return h(React.Fragment, null, h('h2', { ref: heading, tabIndex: -1 }, title), h('p', { className: C.lead }, lead))
       }
-      const Icon = ({ color, path, piece }) => h('span', { className: C.icon, style: piece ? undefined : { background: color }, 'data-piece': piece ? '' : undefined, 'aria-hidden': 'true' },
-        h('svg', { viewBox: '0 0 24 24', ...(piece ? { fill: color } : { fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }) }, h('path', { d: path })))
+      const Icon = ({ color, path }) => h('span', { className: C.icon, style: { background: color }, 'aria-hidden': 'true' },
+        h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: path })))
       const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
         h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
       const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
-      const Select = ({ label, options, ...props }) => h('label', { className: C.field }, h('span', null, label), h('select', props, options.map(([value, text]) => h('option', { key: value, value }, text))))
+      /** A choice as DSH's Models page draws its own: a filled button that opens DSH's menu. `shown` is what is chosen; `items` are the menu's. */
+      function Select({ label, value, shown, items, disabled, onSelect, ...props }) {
+        const [open, setOpen] = React.useState(false)
+        const id = React.useId()
+        const close = () => setOpen(false)
+        return h(Menu, {
+          open: open && !disabled, onClose: close, items, selectedId: value, portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true,
+          onSelect: (next) => { close(); if (next !== value) onSelect(next) },
+          anchor: h('button', { type: 'button', className: C.pick, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open && !disabled, onClick: () => setOpen(!open), ...props },
+            h('span', { id }, shown), h(IconChevronDownOutlineRegular)),
+        })
+      }
+      /** The models under the names of their providers. */
+      const byProvider = (models) => models.flatMap(({ key, provider, group, name }, index) => [...(provider === models[index - 1]?.provider ? [] : [{ type: 'label', id: 'provider:' + provider, text: group }]), { id: key, label: name }])
+
+      /** One use of a model: what it is for, the model and its effort. `off`: there is nothing to choose from yet; other props are the model button's. */
+      const ModelCard = ({ t, label, about, off, items, model: { key, name, effort, efforts, problem }, choose, think, ...props }) => h('section', { className: C.pair, 'aria-label': label },
+        h('div', { className: C.pairName }, h('span', null, label), h('span', { className: C.small }, about)),
+        h(Select, { label, disabled: off, value: key, shown: name, items, onSelect: choose, ...props }),
+        h(Select, { label: `${label}, ${t.effort}`, disabled: off || (efforts.length === 0 && problem !== 'effort'), value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? ((problem && effort) || t.standard), onSelect: think,
+          items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name: text }) => ({ id, label: text }))] }),
+        problem ? h('p', { className: C.bad, role: 'alert' }, t.problem[problem]) : null)
 
       function ModelPage({ guide, lang, renderFactorySlot, missing }) {
         const t = WORDS[lang].model
-        const { models, chosen, effort, efforts, failed, ready } = useCell(guide.models)
+        const { models, chosen, effort, efforts, tasks, failed, ready } = useCell(guide.models)
         return h(React.Fragment, null, h(Head, t),
           h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
-          h('div', { className: C.pair },
-            h(Select, { label: t.chosen, disabled: models.length === 0, value: chosen?.key ?? '', 'data-fishball-guide-model': '', onChange: (event) => guide.models.choose(event.target.value),
-              options: [...(chosen ? [] : [['', !ready || models.length > 0 ? t.none : t.empty]]), ...models.map(({ key, name }) => [key, name])] }),
-            h(Select, { label: t.effort, disabled: efforts.length === 0, value: effort, onChange: (event) => guide.models.think(event.target.value), options: [['', t.standard], ...efforts.map(({ id, name }) => [id, name])] })),
+          h(ModelCard, { t, label: t.chosen, about: t.about, off: models.length === 0, items: byProvider(models), model: { key: chosen?.key ?? '', name: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), effort, efforts },
+            choose: guide.models.choose, think: guide.models.think, 'data-fishball-guide-model': '' }),
+          h(ModelCard, { t, label: t.tasks, about: t.tasksAbout, off: tasks === undefined || (models.length === 0 && tasks.key === ''), model: { key: '', effort: '', efforts: [], ...tasks, name: tasks === undefined ? t.none : tasks.name ?? t.follow },
+            items: [{ id: '', label: t.follow }, ...(tasks?.problem === 'gone' ? [{ id: tasks.key, label: tasks.name, disabled: true }] : []), ...byProvider(models)],
+            choose: guide.models.chooseForTasks, think: guide.models.thinkForTasks, 'data-fishball-guide-task-model': '' }),
           failed || (missing && !chosen) ? h('p', { className: C.bad, role: 'alert' }, failed ? t.failed : t.missing) : null)
       }
 
@@ -99,6 +123,7 @@ window.__ModuleLoader__.load({
         return h('div', { ref: body }, h(Head, t),
           targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
           status ? h(LocalRow, { t: t.local, status, connected: mine?.state === TARGET_STATE.connected, act: local.act }) : null,
+          found === undefined ? h('p', { className: C.small, role: 'status' }, t.engine.looking) : found === null ? h('p', { className: C.bad, role: 'alert' }, t.engine.unread) : null,
           (found ?? []).map((agent) => h(EngineRow, { key: agent.engine, t: t.engine, agent, failed: failed === agent.engine, use: guide.engines.use })),
           shown.map((target) => h(Row, {
             key: target.targetId, 'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
@@ -137,39 +162,36 @@ window.__ModuleLoader__.load({
           h('p', { ref: line, className: cx(C.state, !waiting && C.bad), role: 'status', 'data-fishball-guide-says': state }, state === '' ? '' : t[state]))
       }
 
-      function PluginsPage({ guide, lang }) {
-        const t = WORDS[lang].plugins
-        const { items, unread } = useCell(guide.plugins)
-        const [text, setText] = React.useState('')
-        const color = (index) => PIECES[index % PIECES.length]
-        const add = (event) => { event.preventDefault(); guide.plugins.add(text); setText('') }
-        const noteOf = ({ name, state, why, builds }) => (state === P.bad ? t.failed(t.why[why]) : state === P.build ? t.build(builds.join(', ')) : state === P.restart ? t.restart : t.about[name])
-        return h(React.Fragment, null, h(Head, t),
-          unread ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
-          (items ?? []).map((item, index) => h(Row, {
-            key: item.name, 'data-fishball-guide-plugin': item.name, 'data-fishball-guide-state': item.state ?? '', icon: h(Icon, { path: PIECE_PATH, color: color(index), piece: true }), name: item.name, note: noteOf(item), bad: item.state === P.bad,
-            end: [P.done, P.restart].includes(item.state) ? h('span', { className: C.fine }, t.done)
-              : item.state === P.build ? null
-                : h(Button, { disabled: item.state === P.doing, 'aria-label': `${t.install} ${item.name}`, onClick: () => void guide.plugins.install(item.name) }, item.state === P.doing ? t.doing : item.state === P.bad ? t.retry : t.install),
-            acts: item.state === P.build ? h(React.Fragment, null, h(Button, { onClick: () => guide.plugins.allow(item.name) }, t.allow), h(Button, { tone: C.quiet, onClick: () => guide.plugins.refuse(item.name) }, t.refuse)) : null,
-          })),
-          h('form', { className: C.add, onSubmit: add },
-            h('input', { value: text, placeholder: t.placeholder, 'aria-label': t.placeholder, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-spec': '', onChange: (event) => setText(event.target.value) }),
-            h(Button, { type: 'submit' }, t.install)))
-      }
-
-      function SayPage({ guide, lang, text, setText, send, trouble, leave }) {
+      const SendIcon = () => h('svg', { viewBox: '0 0 16 16', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 2, 'aria-hidden': 'true' }, h('path', { d: 'M8 15V2M2 7.5l6-6 6 6' }))
+      /**
+       * The arrival, a page of its own look: the setup is behind the owner. `spot` is where the fish rests. The field is made like the main session's
+       * composer, which the owner meets next, and has the focus, so that a screen reader says the greeting with it; where a focus would raise the
+       * keyboard of a phone over the page, the greeting has it.
+       */
+      function SayPage({ guide, lang, text, setText, send, trouble, leave, back, choose, spot }) {
         const t = WORDS[lang].say
+        const id = React.useId()
         const box = React.useRef(null)
+        const heading = React.useRef(null)
         const { chosen, ready } = useCell(guide.models)
+        const unready = ready && !chosen
+        React.useEffect(() => { (box.current === null || window.matchMedia(TOUCH).matches ? heading : box).current?.focus({ preventScroll: true }) }, [unready])
         const key = (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }
-        return h(React.Fragment, null, h(Head, t),
-          h('textarea', { ref: box, className: C.say, value: text, placeholder: t.placeholder, 'aria-label': t.title, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
-          h('div', { className: C.tips }, t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip))),
-          ready && !chosen ? h('p', { className: C.bad, role: 'alert' }, t.noModel) : trouble ? h('p', { className: C.bad, role: 'alert' }, t[trouble]) : null,
-          trouble === 'unsent' ? h('div', { className: C.tips }, h(Button, { 'data-fishball-guide-unsent': '', onClick: () => leave() }, t.show)) : null)
+        return h(React.Fragment, null,
+          h(Button, { tone: C.quiet, className: C.back, 'data-fishball-guide-back': '', onClick: back }, h('span', { 'aria-hidden': 'true' }, '‹ '), WORDS[lang].back),
+          h('div', { className: C.hello, 'data-fishball-guide-hello': unready ? 'unready' : '' }, h('div', { className: C.mid },
+            h('div', { ref: spot, className: C.spot }),
+            h('h2', { ref: heading, id: id + 'title', tabIndex: -1 }, unready ? t.unready : t.title), h('p', { id: id + 'lead', className: C.helloLead }, unready ? t.noModel : t.lead),
+            unready ? h(Button, { tone: C.main, 'data-fishball-guide-next': '', onClick: choose }, t.choose) : [
+              h('div', { key: 'ask', className: C.ask },
+                h('textarea', { ref: box, className: C.say, rows: 2, value: text, placeholder: t.placeholder, 'aria-label': t.field, 'aria-describedby': `${id}title ${id}lead`, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
+                h('button', { type: 'button', className: C.send, 'aria-label': t.send, disabled: !chosen || text.trim() === '', 'data-fishball-guide-next': '', onClick: send }, h(SendIcon))),
+              trouble ? h('p', { key: 'trouble', className: C.bad, role: 'alert' }, t[trouble]) : null,
+              h('div', { key: 'tips', className: C.tips }, trouble === 'unsent' ? h(Button, { 'data-fishball-guide-unsent': '', onClick: leave }, t.show)
+                : t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip)))],
+            h(Button, { tone: C.quiet, className: C.enter, 'data-fishball-guide-skip': '', onClick: leave }, t.enter))))
       }
-      return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, PluginsPage, SayPage, pieceColor: (index) => PIECES[index % PIECES.length] })
+      return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, SayPage })
     }
     return { part }
   },

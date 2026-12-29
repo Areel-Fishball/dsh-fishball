@@ -10,13 +10,13 @@
  * parser, a require of an unknown module) and ST for its cache (first read → cached → same answer
  * though the file is gone); DT for primitivesFor's options (modal on / off × extra given / not) over
  * export kinds (form logic, stand-in, Icon*, logos, unknown); DT for fakePrimitives vs
- * markedPrimitives × export (Button, any other).
+ * markedPrimitives × export (Button, any other); ST for Menu (closed, open, chosen, Escape).
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test, { after } from 'node:test'
-import { DESIGN, FRONTEND, clientLogic, primitivesFor, realFormLogic } from 'dsh-test-support/primitives'
+import { DESIGN, FRONTEND, STAND_IN, clientLogic, primitivesFor, realFormLogic } from 'dsh-test-support/primitives'
 import { SHIM, createReactShim, fakePrimitives, markedPrimitives } from 'dsh-test-support/react-shim'
 import { TempDirsHelper } from 'dsh-test-support/temp-dirs'
 
@@ -141,6 +141,24 @@ test('TS-PRIM-EP-03 primitivesFor draws Icon* and the logos as aria-hidden svg, 
   }
   const logic = realFormLogic(VALID)
   assert.deepEqual([P[T.model], P[T.field]], [logic[T.model], logic[T.field]])
+})
+
+test('TS-PRIM-ST-02 Menu keeps its anchor in place and shows its items only while open: labels, separators, the selected row; a press calls onSelect unless the row is disabled, Escape calls onClose, neither closes it', () => {
+  const shim = createReactShim()
+  const { Menu } = primitivesFor(shim.React, { assets: VALID })
+  const calls = []
+  const items = [{ type: 'label', id: 'l', text: 'Label' }, { id: 'a', label: 'A' }, { type: 'separator', id: 's' }, { id: 'b', label: 'B', disabled: true }]
+  const props = { anchor: T.text, items, selectedId: 'a', portal: true, onSelect: (id) => calls.push(id), onClose: () => calls.push('close') }
+  assert.deepEqual(rendered(shim.React, shim, Menu, { ...props, open: false }).children, [T.text])
+  const [anchor, list] = rendered(shim.React, shim, Menu, { ...props, open: true }).children
+  assert.deepEqual([anchor, list.props.role, list.props[STAND_IN.portal]], [T.text, DESIGN.menuRole, 'true'])
+  assert.deepEqual(list.children.map((row) => [row.props.role, row.children, row.props[STAND_IN.selected]]), [
+    ['presentation', ['Label'], undefined], [DESIGN.menuItemRole, ['A'], 'true'], ['separator', [], undefined], [DESIGN.menuItemRole, ['B'], undefined],
+  ])
+  for (const at of [1, 3]) list.children[at].props.onClick()
+  for (const key of ['Escape', 'Tab']) list.props.onKeyDown({ key })
+  assert.deepEqual(calls, ['a', 'close'])
+  assert.equal(shim.treeOf(T.root)[0].children.length, 2, 'the owner decides when it closes')
 })
 
 // ------------------------------------------------------------------------------- fake primitives

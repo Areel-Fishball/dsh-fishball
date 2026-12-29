@@ -28,7 +28,7 @@ Entry: [`../model-dialog.test.mjs`](<../model-dialog.test.mjs>). Ported from `te
 
 | Id | Technique | Expected outcome |
 | --- | --- | --- |
-| MODEL-REMOVED-01 en/zh | ST | With core model unset, there is no picker slot entry or dialog, no catalog read and no settings mutation; reopening the page still shows no dialog |
+| MODEL-REMOVED-01 en/zh | ST | The removed page picker stays away: with core model unset there is no picker slot entry, no picker dialog or hook and no settings mutation, also after the page is reopened. Who reads the model catalog is not its concern: the first-run guide does |
 | MODEL-REMOVED-02 en/zh | BVA | With core model unset and no catalog models, there is no dialog, Settings launcher click or settings mutation |
 | TGT-VIEW-EP-01 shape / order | EP | Frame keys exactly on, title, empty, notices, targets, words, mainIcon; target keys exactly the 12 of the frame; snapshot order kept |
 | TGT-VIEW-EP-03 brand | EP | core's snapshot `brand` (absent, fishball, deepseek) × core on / off never reaches the frame: same keys (off adds `mainIconBoard`), same frame (`brandStyle` removed 2026-12-22) |
