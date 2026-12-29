@@ -111,7 +111,6 @@ test('PLG-SYS-ST-05 an npm package: the click installs the version on the card, 
   await d.ask('plugin_install', { package: PUBLISHED })
   const card = await d.card()
   assert.ok(wordsOn(card).includes(PUBLISHED + ' 1.0.0'), wordsOn(card))
-  assert.match(wordsOn(card), /not on it/)
   assert.equal(await d.running(), undefined, 'nothing before the click')
   await d.publish(PUBLISHED, { version: '1.1.0' })
   await d.answer(card, EN.install)

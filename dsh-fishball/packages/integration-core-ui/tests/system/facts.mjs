@@ -40,7 +40,6 @@ export const bothFacts = () => factsOf(scenario(SYS.home, [async (boot, f) => {
   f.rows = await h.call('activeRows', { ids: [...ROWS.guards, ...ROWS.componentIds, ROWS.coreMissing] })
   f.notice = await h.call('rowConfig', { id: NOTICE.row, field: NOTICE.field })
   f.graph = await graphIds(h)
-  f.tab = (await h.request(SYS.recommendedRoute)).status
   f.logs = await h.call('logs')
   f.shape = await h.call('shape')
   f.snapshot = await h.call('snapshot')

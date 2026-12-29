@@ -83,8 +83,8 @@ export async function preflight({ mainHome, runtimeRoot, workspace, mainWorkspac
    * here. If that copy breaks DSH, the child fails to start and the existing start-failure detail
    * reports the cause.
    * Why it went: the child profile is a DSH profile (nodeLinker: hoisted), so a plugin that depends
-   * on an `@deepseek-ai/*` package (dsh-idle-compact@0.3.0 on `@deepseek-ai/schemastery`, a
-   * Recommended entry) gets that copy hoisted into the profile's top-level node_modules, and the
+   * on an `@deepseek-ai/*` package (dsh-idle-compact@0.3.0 on `@deepseek-ai/schemastery`,
+   * for one) gets that copy hoisted into the profile's top-level node_modules, and the
    * check then refused every later start. A plugin's dependency and a hand-placed copy look the
    * same on disk, and the user chose no allow-list, version rule or install override. So such a
    * copy is accepted as it is: DSH resolves it as it does in any profile, and a child that then

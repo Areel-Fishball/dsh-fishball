@@ -272,12 +272,10 @@
     # orders by, and whether its latest reply failed, for that list's red light
     # (src/session/activity.js; docs/design/sidebar-project-sessions and sidebar-status-lights).
     - { id: fishball-core-session-activity, name: fishball-core/session-activity }
-    # Fishball UI component (sub-package under ./ui/): Fishball page, Recommended tab,
+    # Fishball UI component (sub-package under ./ui/): Fishball page,
     # sidebar targets, ask cards and brand row. Toggleable independently as a component row.
     - { id: fishball-ui, name: ./ui/index.js }
     - { id: fishball-page, name: ./ui/fishball-page/index.js }
-    # The Fishball Recommended tab on DSH's Plugins page (DESIGN §28).
-    - { id: fishball-recommend-plugins, name: ./ui/fishball-recommend-plugins/index.js }
     # The plugins core depends on (package.json; docs/design/packaging-bundle), each its own package.
     # DSH makes only a profile's direct dependencies bundles, so core inserts their rows (as DSH's
     # dsh-cua-bundle does); each member installed alone uses its own patch instead. These rows repeat

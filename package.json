@@ -86,7 +86,6 @@
     "dsh-fishball/packages/integration-*",
     "dsh-fishball/packages/core/ui",
     "dsh-fishball/packages/core/ui/fishball-page",
-    "dsh-fishball/packages/core/ui/fishball-recommend-plugins",
     "dsh-fishball-instance/packages/*",
     "dsh-fishball-instance/integration/*"
   ],

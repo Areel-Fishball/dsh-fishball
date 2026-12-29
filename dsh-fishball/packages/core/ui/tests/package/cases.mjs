@@ -90,11 +90,6 @@ export function registerPackageCases() {
     const mod = await importOwn(MOVED.status.after)
     for (const name of MOVED.status.exports) assert.notEqual(mod[name], undefined, name)
   })
-  caseTest('UI-UC-06', 'moved', `${MOVED.recommended.after} exports recommendedList and RECOMMENDED_* (the tab's data)`, async () => {
-    const mod = await import(MOVED.recommended.after)
-    for (const name of MOVED.recommended.exports) assert.equal(typeof mod[name], 'function', name)
-    assert.ok(Object.keys(mod).some((k) => k.startsWith(MOVED.recommended.prefix)), 'no RECOMMENDED_* export')
-  })
 
   // ================================================================ UI-UC-04 / UI-UC-05: the browser half
   caseTest('UI-UC-04', 'main 1', `client.js registers exactly one module, id ${CLIENT.moduleId}, with no chunk`, () => {

@@ -101,7 +101,6 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 3. 按首次启动引导向导完成配置：
    - **Fishball 默认模型**：自动同步一次你的 API-key 模型供应商列表，并为 Fishball 所在 DSH 选择默认模型与思考强度；Fishball 始终跟随该 DSH 当前的默认模型。*（OAuth 登录型供应商与非 HTTPS 端点不会自动同步，如有需要可在 Fishball 窗口内单独登录。）*
    - **编程助手**：这台 DSH 会自动接入；已经装好的 Codex、Claude Code、Antigravity 可以在这里开启。以后要接入更多 DSH，在 Fishball 设置的 **连接** 里添加。
-   - **推荐插件**：按需一键向 Fishball 子实例安装推荐扩展。
 4. 之后可随时打开 **插件 → Fishball** 在同一页面管理全部配置：
    - **Fishball 实例** 标签页：查看子实例运行状态、打开 Fishball、重启（也可以禁用第三方插件）、重新连接（Reconnect）、端口以及启停开关。
    - **MCP connector** 标签页：创建/管理 MCP Token（`dsht_...`）、配对手机、配置授权页面端口（默认 `47615`）、本 DSH 的名称以及安全限制参数。同一页面也在 **设置 → MCP connector** 中。

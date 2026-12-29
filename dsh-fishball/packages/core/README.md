@@ -104,9 +104,8 @@ row; in a standalone DSH you install it yourself, last (see the [Fishball instal
   here too, and apply whenever core does: fishball-ui ships inside this package and its row is inserted
   by the same patch. Switching the `fishball-ui` row off leaves those DSH UI pieces hidden (DESIGN §25).
   The owner may override any guard; core does not change it back.
-- fishball-ui's rows (`./ui/`): `fishball-ui`, `fishball-page` and `fishball-recommend-plugins`, the
-  **Fishball Recommended** tab on DSH's Plugins page. DSH's own Plugins page is unchanged, also in an
-  instance-run child (DESIGN §28).
+- fishball-ui's rows (`./ui/`): `fishball-ui` and `fishball-page`. DSH's own Plugins page is
+  unchanged, also in an instance-run child (DESIGN §28).
 - The amenities' rows: `fishball-heartbeat` and `fishball-taskboard`. Core depends on and bundles these packages (DSH makes only a
   profile's direct dependencies bundles, so core's patch inserts their rows); the ids are each
   member's own, so a member's saved settings carry over. Installing core installs and loads them; do
@@ -391,7 +390,7 @@ Entry files (the [test index](<tests/README.md>) has the case-id prefixes and co
 |---|---|
 | `asks.test.mjs` | ask cards: `ask_user` per target, the card store, answers, routes, failed writes |
 | `bridge.test.mjs` | the façade: offered tools and names, call gates, attention, `attachment_read` |
-| `child-plugins.test.mjs` | the Recommended tab in both modes, and the scheduler rows of a hosted child (DESIGN §28, §41) |
+| `child-plugins.test.mjs` | no row of Fishball's on DSH's Plugins page, and the scheduler rows of a hosted child (DESIGN §28, §41) |
 | `contracts.test.mjs` | `contracts/` against the connector's published K1/K2 and DSH's grammars |
 | `events.test.mjs` | interception, ledger, connector wake intake and recovery |
 | `icons.test.mjs` | the package icons of core (the family reference) and the amenities it bundles |

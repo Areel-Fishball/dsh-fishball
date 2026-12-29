@@ -43,12 +43,12 @@ export const CORE_ROWS = Object.freeze({
    * "Combine fishball-core + fishball-ui components"; this repo 8fdd0ef "place unified fishball-core
    * bundle"): path rows into core's own ui/ sub-packages, each with its own package.json.
    */
-  uiPackageRows: Object.freeze(['fishball-page', 'fishball-recommend-plugins']),
+  uiPackageRows: Object.freeze(['fishball-page']),
 })
 
 /** Core's rows a hosted child was once told apart by (only the notice still is; DESIGN §28 of dsh-fishball), and the instance's launch file (a start's one --patch file, in launches/<instance id>). */
 export const MODE = Object.freeze({
-  launchFile: 'launch.patch.yml', removed: 'fishball-child-plugins', recommend: 'fishball-recommend-plugins',
+  launchFile: 'launch.patch.yml', removed: 'fishball-child-plugins',
   settings: 'ui-settings-general', notice: 'welcomeNoticeVersion', noticeVersion: '2026-09-28.1',
 })
 

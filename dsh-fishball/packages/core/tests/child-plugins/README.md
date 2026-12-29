@@ -1,8 +1,8 @@
 # fishball-core tests: child-plugins
 
-DESIGN.md §28, the part core's own patch decides: `fishball-recommend-plugins` runs in an instance-run child
-(one of the launch's `--patch` files is the instance's own launch file) and in a standalone Fishball, and no
-row hides DSH's own plugin installs. Also F05-1 (§41): the scheduler rows a hosted child keeps. Entry
+DESIGN.md §28, the part core's own patch decides: in an instance-run child (one of the launch's `--patch`
+files is the instance's own launch file) and in a standalone Fishball, it adds no row to DSH's Plugins page and
+hides none of its installs. Also F05-1 (§41): the scheduler rows a hosted child keeps. Entry
 [../child-plugins.test.mjs](<../child-plugins.test.mjs>); rows and their decision table in
 [cases.mjs](<cases.mjs>).
 

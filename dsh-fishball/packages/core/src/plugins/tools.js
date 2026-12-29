@@ -4,7 +4,7 @@ import { renderJson } from '../tool-output.js'
 import { PLUGINS } from './constants.js'
 
 const TEXT = Object.freeze({
-  install: 'Ask the owner on a card to install a DSH plugin into this Fishball. Use it when the owner wants a plugin or agreed to one you recommended. Give exactly one of: '
+  install: 'Ask the owner on a card to install a DSH plugin into this Fishball. Use it when the owner wants a plugin. Give exactly one of: '
     + 'package, when the npm name is known; folder, for a plugin the owner made; looking_for, when they only said what it should do. '
     + 'One plugin at a time: for several, ask for the next one after the outcome of the last. '
     + 'It returns at once; nothing is installed before the owner agrees, and you are told the outcome. For a folder whose code changed, call it again.',

@@ -12,7 +12,6 @@ export const SYS = Object.freeze({
   on: 'on',
   setOk: Object.freeze({ status: 'ok', missing: Object.freeze([]) }),
   modelRow: 'ui-model-selection',
-  recommendedRoute: '/api/fishball/recommended',
   stripRoute: '/api/fishball/strip?lang=',
   /** MULTI-3 requirement B: the strip route serves targetsView's frame. */
   frameKeys: Object.freeze(['on', 'title', 'empty', 'notices', 'targets', 'words', 'mainIcon', 'mainIconBoard']),

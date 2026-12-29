@@ -42,8 +42,8 @@ export const FORBIDDEN = Object.freeze({
   core: 'fishball-core',
 })
 
-/** The page and Recommended-tab packages inside fishball-ui (interface item 10), folder → own package name. */
-export const UI_PACKAGES = Object.freeze({ 'fishball-page': 'fishball-page', 'fishball-recommend-plugins': 'fishball-recommend-plugins' })
+/** The page package inside fishball-ui (interface item 10), folder → own package name. */
+export const UI_PACKAGES = Object.freeze({ 'fishball-page': 'fishball-page' })
 export const NESTED_CLIENT = './client'
 
 /** Interface item 8 (as amended by F-WIRE, R-FIX-FUI F1, LOGO-BUTTON, MULTI-3 D and the removal of the legacy model dialog; the first-run guide added): the browser entry and its parts. */
@@ -81,8 +81,6 @@ export const MOVED = Object.freeze({
   pairing: Object.freeze({ before: UI_PACKAGE.folder + '/pairing/text.js', after: path.join('src', 'pairing', 'text.js'), export: 'PAIRING_TEXT', added: Object.freeze(['title', 'chooseFailed', 'locale']) }),
   // MULTI-3 requirement B: the per-target frame.
   status: Object.freeze({ after: path.join('src', 'status', 'index.js'), exports: Object.freeze(['targetsView', 'TARGET_LINE', 'STATUS_TEXT']) }),
-  // Moved on to fishball-shared (2026-12-05): core's persona reads the list too, and core never imports fishball-ui.
-  recommended: Object.freeze({ after: 'fishball-shared/recommended', exports: Object.freeze(['recommendedList']), prefix: 'RECOMMENDED_' }),
   /** Sample arguments for the pairing copy's formatters (fixtures). */
   args: Object.freeze(['fbtest-name', 'fbtest-when']),
   tempPrefix: 'fbtest-f-ui-base-',

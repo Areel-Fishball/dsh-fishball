@@ -96,7 +96,6 @@ import { TASK_SESSIONS, createTaskSessionsMember } from '../manager/task-session
 import { createChecks } from '../manager/check-session.js'
 import { createPluginFinder } from '../plugins/find-session.js'
 import { createPluginInstalls } from '../plugins/installs.js'
-import { registerPluginRoutes } from '../plugins/routes.js'
 import { createFolderPacker } from '../plugins/pack.js'
 import { createPluginRegistry } from '../plugins/registry.js'
 import { openPluginRequest } from '../plugins/store.js'
@@ -1450,7 +1449,6 @@ export async function apply(ctx, config) {
   ctx.effect(() => registerTargetRoutes(ctx, targets, { callbackFor: (request) => webCallback?.callbackFor(request) }))
   ctx.effect(() => registerWorkSessions(ctx, { targets, page }))
   ctx.effect(() => registerCheckToolRoutes(ctx))
-  ctx.effect(() => registerPluginRoutes(ctx, pluginInstalls))
   ctx.effect(() => registerEngineRoutes(ctx, engines.look))
   ctx.effect(() => registerExposureRoutes(ctx, { clientModules: () => ctx.get(EXPOSURE.probe.clientModules) }))
   const frame = () => {
