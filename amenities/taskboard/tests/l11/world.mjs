@@ -135,7 +135,7 @@ export async function boardWorld(t, { stop = 'ok', release = 'ok', doc } = {}) {
     refresh: async () => true,
     stateOf: () => SESSION_STATE.idle,
     memberTitle: (_targetId, _epoch, sessionId) => 'fbtest worker ' + sessionId,
-    complete: () => true,
+    complete: () => true, listedCount: () => 0,
   })
   const service = createService({
     store, sessions, stateOf, scheduler, instance: () => coreDouble.instance,

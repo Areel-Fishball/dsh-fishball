@@ -394,7 +394,7 @@ test('L11-4d-i boundary: owner approval never inherits user-drop wake eligibilit
 })
 
 test('L11-4d-ii boundary: a procedure step close never inherits user-drop wake eligibility', async (t) => {
-  const w = await boardWorld(t, { stop: 'ok', release: 'refuse' })
+  const w = await boardWorld(t, { stop: 'refuse', release: 'ok' })
   const procedure = { name: 'fbtest l11 procedure', stages: [{ steps: [{ name: 'A' }] }, { steps: [{ name: 'B' }] }] }
   const id = await w.add('fbtest l11 step close', { procedure })
   const step = w.task(id).procedure.stages[0].steps[0]
@@ -402,11 +402,11 @@ test('L11-4d-ii boundary: a procedure step close never inherits user-drop wake e
   await w.attach(id, worker, { stepId: step.id })
   const before = w.task(id)
   const mark = w.mark()
-  // INPUT: step done closes its session; release is refused.
+  // INPUT: step done stops its session; the stop is refused (a step's end releases nothing, 2026-12-30).
   const result = await answer(() => w.service.step({ taskId: id, stepId: step.id, action: 'done' }))
   await w.tick()
   assert.equal(result?.ok, true, 'step done succeeds: ' + json(result))
-  assert.equal(result.sessions?.find((session) => session.sessionId === worker)?.outcome, 'stopped', 'step session outcome reflects release failure: ' + json(result.sessions))
+  assert.equal(result.sessions?.find((session) => session.sessionId === worker)?.outcome, 'unstopped', 'step session outcome reflects the failed stop: ' + json(result.sessions))
   assert.equal(w.task(id).status, STATUS.inProgress, 'the task stays open after a step close')
   const facts = w.factsSince(mark)
   const events = w.eventsSince(mark)

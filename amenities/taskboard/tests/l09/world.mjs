@@ -206,7 +206,7 @@ export async function openL09(t, { doc = emptyDoc(), state = createCoreState(), 
   const sessions = Object.freeze({
     targets: () => [{ ...L09.target, state: 'connected' }],
     listed: () => [], refresh: async () => true,
-    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true,
+    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0,
   })
   const service = createService({
     store, sessions, stateOf, scheduler, instance: () => core.instance,

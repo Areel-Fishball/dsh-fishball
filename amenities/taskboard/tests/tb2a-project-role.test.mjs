@@ -361,6 +361,10 @@ test('TB2A-PROJ-PROMPT-ST: Project prompt registers a Project guide and own-Proj
   assert.ok(guide.length > 0, 'Project guide registered')
   assert.ok(/project/i.test(guide), 'guide describes the Project role')
   assert.ok(guide.includes(T.add) || guide.includes(T.update), 'guide names the Project manager board tools')
+  // Kept sessions (the owner, 2026-12-30): a Project session has no session_release, so nothing it reads names it.
+  for (const [where, text] of [['guide', guide], ...[...info.tools].map(([name, tool]) => [name, json(tool)])]) {
+    assert.equal(text.includes('session_release'), false, where + ' names session_release')
+  }
 
   const before = snapshot(w)
   const first = evaluateContexts(info).map((item) => item.text).join('\n')

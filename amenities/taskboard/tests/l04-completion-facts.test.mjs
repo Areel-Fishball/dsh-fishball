@@ -79,7 +79,7 @@ async function boardWorld(t, { archive = undefined, refusePublish = () => false,
     refresh: async () => true,
     stateOf: () => SESSION_STATE.idle,
     memberTitle: (_targetId, _epoch, sessionId) => titles[sessionId] ?? 'fbtest worker',
-    complete: () => true,
+    complete: () => true, listedCount: () => 0,
   }
   const service = createService({
     store, sessions, stateOf, scheduler, instance: () => instance, model: { has: async () => false }, now: () => at, limits: () => DATA.caps,

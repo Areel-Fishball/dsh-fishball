@@ -110,6 +110,10 @@ test('P01-TB-LANE-REMOUNT task tool descriptions and rendered lane wording keep 
     const taskboardNames = [...description.matchAll(/\btaskboard_[a-z_]+/g)].map((m) => m[0])
     for (const named of taskboardNames) assert.ok(P01.taskTools.includes(named), 'task tool ' + name + ' names non-task-callable ' + named)
   }
+  // Kept sessions (the owner, 2026-12-30): a step's end stops its session, which stays with the task; no release.
+  assert.match(before.taskboard_step, /work session is stopped and stays with your task/)
+  assert.doesNotMatch(before.taskboard_step, /\breleas|\bdetach/i)
+  assert.match(before.taskboard_step, /session_message/)
   assert.equal(new RegExp('taskboard_submit_own|only the owner', 'i').test(before.taskboard_submit_own), true, 'taskboard_submit_own description says only the owner approves')
   assert.equal(/cannot (?:drop|approve)|cannot drop or approve/i.test(before.taskboard_block_own), true, 'taskboard_block_own forbids self-drop/self-approval')
   const laneTextA = w.laneOf(a).map((r) => w.present(r)).join('\n')

@@ -621,7 +621,7 @@ test('L09 boundary project deletion: a deleted Project claimed task close is lef
 })
 
 // ================================================================= L09 boundary: step close
-test('L09 boundary step close: ending a procedure step closes only that step sessions and never archives the task Session or opens a whole-task close', async (t) => {
+test('L09 boundary step close: ending a procedure step stops only that step sessions, keeps them on the task (the owner, 2026-12-30) and never archives the task Session or opens a whole-task close', async (t) => {
   const w = await openL09(t)
   const procedure = { name: 'L09 procedure', stages: [{ steps: [{ name: 'A' }] }, { steps: [{ name: 'B' }] }] }
   const id = await w.add(L09.title('step-close'), { procedure })
@@ -646,7 +646,7 @@ test('L09 boundary step close: ending a procedure step closes only that step ses
   assert.equal(w.standing(id).open, true, 'task card remains open')
   assert.equal(w.standing(id).closing, false)
   const workerBindings = w.doc().bindings.filter((binding) => binding.taskId === id && binding.sessionId === workerSession)
-  assert.ok(workerBindings.length >= 1 && workerBindings.every((binding) => typeof binding.endedAt === 'number'), 'precondition: the step worker binding was closed')
+  assert.deepEqual(workerBindings.map((binding) => [binding.endedAt, binding.stepId, typeof binding.keptAt]), [[null, null, 'number']], 'the step worker is kept on the task, on no step')
 })
 // ================================================================= L09 review fix: displaced unfinished journal
 test('L09 review fix displaced journal: an unconfirmed recovery journal survives a later unrelated close, and a later working recovery completes it exactly once without duplicating the other task close', async (t) => {

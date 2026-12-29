@@ -207,7 +207,7 @@ export async function openTb2b(t, { projects, doc, withProjectCallback = true, h
   const forward = new Proxy({}, { get: (_, key) => { const value = scheduler[key]; return typeof value === 'function' ? value.bind(scheduler) : value } })
   const sessions = {
     targets: () => [{ ...TB2B.target, state: 'connected' }], listed: () => [], refresh: async () => true,
-    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true,
+    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0,
   }
   const service = createService({ store, sessions, stateOf, scheduler: forward, instance: () => coreInstance, model: { has: async () => false }, now: () => at, limits: () => TB2B.caps, taskSessions: () => true })
   let stopSeq = 0

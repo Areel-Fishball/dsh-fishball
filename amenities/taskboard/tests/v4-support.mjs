@@ -186,7 +186,7 @@ export async function v4World(t, { limits = {}, states = {}, doc = emptyDoc() } 
   t.after(() => scheduler.dispose())
   const sessions = {
     targets: () => [{ ...TARGET, state: 'connected' }], listed: () => [], refresh: async () => true,
-    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true,
+    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0,
   }
   const service = createService({ store, sessions, stateOf, scheduler, instance: () => WITHDRAWING_CORE, model: { has: async () => false }, now: () => at, limits: () => caps, taskSessions: () => true })
   let sessionCount = 0
