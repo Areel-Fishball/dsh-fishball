@@ -462,7 +462,7 @@ window.__ModuleLoader__.load({
       'guide.title': 'First-run guide', 'guide.text': 'Go through the model, coding agents, plugins and the first message again.', 'guide.open': 'Open the Guide Again',
       'appearance.title': 'Fishball appearance', 'appearance.iconLegend': 'Icon', 'appearance.colorLegend': 'Theme color', 'appearance.hex': 'Hex color',
       'appearance.hexInvalid': 'Invalid hex. Use #RGB or #RRGGBB.', 'appearance.preview': 'Sidebar preview',
-      'appearance.projectSessions': 'Project sessions', 'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
+      'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
       'appearance.sampleDesign': 'Design system and components', 'appearance.sampleDesignTime': '09:18',
       'appearance.sampleNotes': 'Research notes', 'appearance.sampleNotesTime': 'Mon', 'appearance.sampleLaunch': 'Launch plan', 'appearance.sampleLaunchTime': 'Fri',
       'appearance.icon.fishball': 'Fishball', 'appearance.icon.chat': 'Chat', 'appearance.icon.folder': 'Folder', 'appearance.icon.flag': 'Flag',
@@ -502,7 +502,7 @@ window.__ModuleLoader__.load({
       'guide.title': '首次引导', 'guide.text': '重新走一遍：模型、编程助手、插件和第一句话。', 'guide.open': '重新打开引导',
       'appearance.title': 'Fishball 外观', 'appearance.iconLegend': '图标', 'appearance.colorLegend': '主题色', 'appearance.hex': '十六进制颜色',
       'appearance.hexInvalid': '无效的颜色值。请使用 #RGB 或 #RRGGBB。', 'appearance.preview': '侧栏预览',
-      'appearance.projectSessions': '项目会话', 'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
+      'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
       'appearance.sampleDesign': '设计系统与组件', 'appearance.sampleDesignTime': '09:18',
       'appearance.sampleNotes': '调研笔记', 'appearance.sampleNotesTime': '周一', 'appearance.sampleLaunch': '发布计划', 'appearance.sampleLaunchTime': '周五',
       'appearance.icon.fishball': 'Fishball', 'appearance.icon.chat': '对话', 'appearance.icon.folder': '文件夹', 'appearance.icon.flag': '旗帜',
@@ -799,7 +799,7 @@ window.__ModuleLoader__.load({
       tick: 'M5 12l5 5L20 6', panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
       /** The key that picks a focused radio (KeyboardEvent `key`). */
       pickKey: ' ',
-      choicePx: 26, rowPx: 18, mainTilePx: 26, tickPx: 10, swatchTickPx: 16, panelPx: 16,
+      choicePx: 26, rowPx: 18, mainTilePx: 24, tickPx: 10, swatchTickPx: 16, panelPx: 16,
       /** The mockup's stroke weights of the tick and the sidebar toggle, and the tick's ink on a filled swatch. */
       stroke: Object.freeze({ tick: 3, panel: 1.8 }), swatchInk: '#fff',
       css: Object.freeze({
@@ -807,7 +807,7 @@ window.__ModuleLoader__.load({
         pickers: 'fb-ap-pickers', radio: 'fb-ap-radio', choice: 'fb-ap-choice', wide: 'fb-ap-wide', wideCell: 'fb-ap-wide-cell', swatch: 'fb-ap-swatch', custom: 'fb-ap-custom', dot: 'fb-ap-dot', tick: 'fb-ap-tick',
         editor: 'fb-ap-editor', hex: 'fb-ap-hex', error: 'fb-ap-error', figure: 'fb-ap-figure', caption: 'fb-ap-caption', summary: 'fb-ap-summary',
         stage: 'fb-ap-stage', sidebar: 'fb-ap-sidebar', brand: 'fb-ap-brand', word: 'fb-ap-word', tag: 'fb-ap-tag', panel: 'fb-ap-panel',
-        head: 'fb-ap-head', lead: 'fb-ap-lead', row: 'fb-ap-row', main: 'fb-ap-main', name: 'fb-ap-name', time: 'fb-ap-time', tile: 'fb-ap-tile',
+        row: 'fb-ap-row', main: 'fb-ap-main', name: 'fb-ap-name', time: 'fb-ap-time', tile: 'fb-ap-tile',
         foot: 'fb-ap-foot', status: 'fb-ap-status', controls: 'fb-ap-controls',
       }),
       /** The tile's colours per mode (appearanceTileRules), and the mode's own accent pair the choices read. */
@@ -877,10 +877,9 @@ window.__ModuleLoader__.load({
         '.' + K.word + '{position:relative;top:-2px;font:900 18px/1 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:-.5px;white-space:nowrap}',
         '.' + K.tag + '{position:absolute;right:-16px;bottom:-9px;padding:0 4px;border-radius:1px;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-label-primary-inverted);font:800 9px/11px Helvetica,Arial,sans-serif;letter-spacing:0;white-space:nowrap;'
           + 'box-shadow:0 0 0 1.5px var(--dsw-alias-label-primary-inverted),2px 2px 0 1.5px ' + accent + '}',
-        '.' + K.head + '{padding:14px 10px 6px;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-strong-12)}',
         '.' + K.row + '{display:flex;align-items:center;gap:9px;height:38px;padding:0 10px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13)}',
-        '.' + K.lead + '{padding:0 0 6px;margin-bottom:6px;border-bottom:.5px solid var(--dsw-alias-border-l2)}',
-        '.' + K.main + '{height:44px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);font-size:15px}',
+        '.' + K.row + ':not(.' + K.main + '){padding-left:36px}',
+        '.' + K.main + '{height:44px;margin-top:10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);font-size:15px}',
         '.' + K.name + '{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.' + K.time + '{flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}',
         ...appearanceTileRules({ tileClass: K.tile, vars: V }),
@@ -892,7 +891,7 @@ window.__ModuleLoader__.load({
         // type, spacing and glyphs shrink as the mockup's (index.html, 665px and 380px). The wide Session drawing row
         // keeps its own height, padding, type and tick (narrowChoice).
         '@container (max-width:' + LOOK.narrowPx + 'px){.' + K.columns + '{grid-template-columns:minmax(0,1fr);gap:18px}.' + K.stage + '{min-height:0;padding:14px}'
-          + '.' + K.row + ':not(.' + K.main + '),.' + K.head + '{display:none}.' + K.lead + '{padding:8px 0 0;margin:0;border-bottom:0}.' + K.icons + '{gap:6px}'
+          + '.' + K.row + ':not(.' + K.main + '){display:none}.' + K.icons + '{gap:6px}'
           + '.' + K.sidebar + '{padding:13px 8px 8px}.' + K.brand + '{padding-bottom:18px}.' + K.group + '+.' + K.group + '{margin-top:16px}'
           + narrowChoice + '{min-height:60px;padding:6px 0}.' + K.choice + '>svg{width:22px;height:22px}' + narrowChoice + '>.' + K.tick + '{top:3px;right:3px}'
           + '.' + K.swatch + '{gap:6px;padding-inline:7px;font:var(--dsw-font-xxs-12)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxs-strong-12)}}',
@@ -1085,11 +1084,9 @@ window.__ModuleLoader__.load({
                 h('span', { className: K.word }, LOOK.brand.name, h('span', { className: K.tag, 'data-fishball-appearance-preview-tag': true }, LOOK.brand.tag)),
                 h('svg', { className: K.panel, width: LOOK.panelPx, height: LOOK.panelPx, viewBox: MAIN_APPEARANCE.viewBox.join(' '), 'aria-hidden': 'true' },
                   h('path', { d: LOOK.panel, fill: 'none', stroke: 'currentColor', strokeWidth: LOOK.stroke.panel, strokeLinejoin: 'round' }))),
-              // The sidebar's order (fishball-page SessionList): the heading, main's row, a line, then the Projects.
-              h('div', { className: K.head }, t('appearance.projectSessions')),
-              h('div', { className: K.lead },
-                h('div', { className: K.row + ' ' + K.main, 'data-fishball-appearance-preview-main': true },
-                  h(AppearanceTile, { look, drawn, size: LOOK.mainTilePx }), h('span', { className: K.name }, t('appearance.mainSession')), h('span', { className: K.time }, t('appearance.mainTime')))),
+              // The sidebar's order (fishball-page SessionList): main's row as the title, then the Projects under it.
+              h('div', { className: K.row + ' ' + K.main, 'data-fishball-appearance-preview-main': true },
+                h(AppearanceTile, { look, drawn, size: LOOK.mainTilePx }), h('span', { className: K.name }, t('appearance.mainSession')), h('span', { className: K.time }, t('appearance.mainTime'))),
               LOOK.sample.map(sampleRow)))))))
     }
 

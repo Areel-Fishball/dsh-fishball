@@ -37,7 +37,7 @@
  *   Retry; open failures (throws / rejects / not shown / not listed) -> unchanged view and an Unavailable mark;
  * - BVA: the time label across the day boundaries (now, midnight, yesterday's first and last instant, 2 and 6
  *   days, 7 days, 1 January, the previous year), in en and zh and over a year change; duplicate names;
- * - state transitions: loading -> frame -> empty -> rows -> stale / closed / malformed (rows kept); activity
+ * - state transitions: loading -> frame -> no Project -> rows -> stale / closed / malformed (rows kept); activity
  *   changes reordering live; clicks never reordering; the current row across main -> project -> task -> main;
  *   unavailable -> Retry -> healthy; Unavailable mark -> successful open clears it; frame-driven syncProjects.
  */
@@ -61,14 +61,14 @@ import { targetFrame } from './package/target-address.mjs'
 // ------------------------------------------------------------------------------------------------ vocabulary
 /** The requirement's hooks, slots and services. */
 const H = Object.freeze({
-  list: 'data-fishball-sessions', empty: 'data-fishball-sessions-empty', kind: 'data-fishball-session-kind',
+  list: 'data-fishball-sessions', add: 'data-fishball-session-add', kind: 'data-fishball-session-kind',
   session: 'data-fishball-session', project: 'data-fishball-project', state: 'data-fishball-session-state',
   time: 'data-fishball-session-time', signal: 'data-fishball-session-signal', nav: 'data-fishball-nav', status: 'data-fishball-nav-status',
   archived: 'data-fishball-session-archived', current: 'aria-current', label: 'aria-label', title: 'title',
   targets: 'data-fishball-targets', target: 'data-fishball-target',
 })
 const VIEW = Object.freeze({ list: 'list', rail: 'rail' })
-const KIND = Object.freeze({ main: 'main', project: 'project' })
+const KIND = Object.freeze({ main: 'main', project: 'project', create: 'create' })
 /** The tree's roles and hooks (Sidebar Project tree DOM contract). */
 const TREE_DOM = Object.freeze({ tree: 'tree', item: 'treeitem', li: 'li', ul: 'ul', disabled: 'aria-disabled', twistie: 'data-fishball-twistie' })
 const NAV_WORD = Object.freeze({ fishball: 'fishball', retry: 'retry' })
@@ -86,8 +86,8 @@ const PROJECT_STATUS = Object.freeze({ active: 'active', starting: 'starting', f
 const ACTIVITY_KEY = 'fishballLastMessageAt'
 const DEFAULT_PROJECT = 'p_default'
 const COPY = Object.freeze({
-  en: Object.freeze({ list: 'Project sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', unavailable: 'Unavailable', empty: 'No Project sessions yet', yesterday: 'Yesterday' }),
-  zh: Object.freeze({ list: '项目会话', main: 'Everything', starting: '启动中', failed: '启动失败', unavailable: '不可用', empty: '暂无项目会话', yesterday: '昨天' }),
+  en: Object.freeze({ list: 'Sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', unavailable: 'Unavailable', yesterday: 'Yesterday' }),
+  zh: Object.freeze({ list: '会话', main: 'Everything', starting: '启动中', failed: '启动失败', unavailable: '不可用', yesterday: '昨天' }),
 })
 const LANGS = Object.freeze(['en', 'zh'])
 
@@ -155,8 +155,8 @@ const never = () => new Promise(() => {})
 const texts = (node) => (typeof node === 'string' ? [node.trim()].filter(Boolean) : (node?.children ?? []).flatMap(texts))
 const below = (node) => (node ? findAll([node], () => true) : [])
 const truthy = (value) => value !== undefined && value !== null && value !== false
-/** A row of the list: main's (or a rail) button, or a tree item, carrying the kind hook. */
-const isRow = (n) => n.props?.[H.kind] !== undefined && (n.tag === 'button' || (n.tag === TREE_DOM.li && n.props.role === TREE_DOM.item))
+/** A row of a session: main's (or a rail) button, or a tree item, carrying the kind hook; not the last one, which makes a Project (./sidebar-task-sessions.test.mjs). */
+const isRow = (n) => ![undefined, KIND.create].includes(n.props?.[H.kind]) && (n.tag === 'button' || (n.tag === TREE_DOM.li && n.props.role === TREE_DOM.item))
 /** A row a user cannot activate: a native disabled button or an aria-disabled tree item. */
 const isDisabled = (row) => row.props.disabled === true || String(row.props[TREE_DOM.disabled]) === 'true'
 /** The node a click on the row reaches: the row's own handler, else the first one inside it outside the triangle. */
@@ -242,7 +242,8 @@ async function sessionsPage(c, { lang = 'en', wide = true, listed = [MAIN], acti
     currentKeys: () => tp.rows().filter((r) => String(r.props[H.current]) === 'true').map(tp.keyOf),
     statusNodes: (all = page.nodes()) => all.filter((n) => n.props?.[H.status] !== undefined),
     retry: (all = page.nodes()) => all.find((n) => n.tag === 'button' && n.props?.[H.nav] === NAV_WORD.retry),
-    empty: () => page.nodes().filter((n) => n.props?.[H.empty] !== undefined),
+    /** What the list says besides its rows' own words. */
+    said: () => { const root = tp.root(); const rows = below(root).filter((n) => n.props?.[H.kind] !== undefined).flatMap(texts); return texts(root).filter((t) => !rows.includes(t)) },
     async deliver(frame) {
       const subs = liveSubs()
       assert.ok(subs.length > 0, 'the page subscribes fishballPageStream "' + SERVICE.topic + '" (no live member)')
@@ -318,12 +319,12 @@ for (const [label, wide, word] of [['wide', true, VIEW.list], ['rail', false, VI
 }
 
 for (const lang of LANGS) {
-  caseTest('SPS-ROOT-EP-01', 'wide ' + lang, '(' + lang + ') wide: one root [data-fishball-sessions="list"] labelled ' + show(COPY[lang].list) + ' with the caption text', async (c) => {
+  caseTest('SPS-ROOT-EP-01', 'wide ' + lang, '(' + lang + ') wide: one root [data-fishball-sessions="list"] labelled ' + show(COPY[lang].list) + '; its title is Everything, with no caption over it (the owner, 2026-12-30)', async (c) => {
     const tp = await readyPage(c, [project('a', 'Alpha')], { lang })
     const root = tp.root()
     assert.equal(root.props[H.list], VIEW.list)
     assert.equal(root.props[H.label], COPY[lang].list, 'aria-label')
-    assert.ok(textOf(root).includes(COPY[lang].list), 'caption text: ' + show(texts(root)))
+    assert.equal(texts(root)[0], COPY[lang].main, 'the first text: ' + show(texts(root)))
   })
   caseTest('SPS-ROOT-EP-01', 'rail ' + lang, '(' + lang + ') rail (wide false): one root [data-fishball-sessions="rail"] labelled ' + show(COPY[lang].list), async (c) => {
     const tp = await readyPage(c, [project('a', 'Alpha')], { lang, wide: false })
@@ -755,11 +756,11 @@ const ARCHIVE = Object.freeze([
   project('c', 'Delta'),
 ])
 for (const lang of LANGS) {
-  caseTest('SPS-ARCHIVE-EP-01', lang, '(' + lang + ') the archived Projects are in the tree and nowhere else: no toggle beside the heading, no search box, no list or word of their own (the owner, 2026-12-26)', async (c) => {
+  caseTest('SPS-ARCHIVE-EP-01', lang, '(' + lang + ') the archived Projects are in the tree and nowhere else: no toggle, no search box, no list or word of their own (the owner, 2026-12-26)', async (c) => {
     const tp = await readyPage(c, ARCHIVE, { lang, activity: { [sid('b1')]: NOW - MINUTE } })
     assert.deepEqual(tp.order(), [KIND.main, 'p_sps_a', 'p_sps_c', 'p_sps_b'], 'the first level, live ones first; the others folded')
     const parts = below(tp.root())
-    assert.deepEqual(parts.filter((n) => n.tag === 'input' || (n.tag === 'button' && n.props[H.kind] !== KIND.main)).map((n) => n.props[H.label] ?? n.tag), [], 'a control beside the rows')
+    assert.deepEqual(parts.filter((n) => n.tag === 'input' || (n.tag === 'button' && n.props[H.kind] !== KIND.main && n.props[H.add] === undefined)).map((n) => n.props[H.label] ?? n.tag), [], 'a control beside the rows')
     assert.deepEqual(parts.filter((n) => n.tag === TREE_DOM.ul && n.props.role !== TREE_DOM.tree).map((n) => n.props[H.label]), [], 'a second list')
     assert.deepEqual(tp.page.log.errors, [])
   })
@@ -778,25 +779,23 @@ for (const [from, opened] of [['main', []], ['a Project session', [MAIN]]]) {
   })
 }
 
-// ------------------------------------------------------------------------------------------------ B: loading, empty, stale
+// ------------------------------------------------------------------------------------------------ B: loading, no Project, stale
 for (const lang of LANGS) {
-  caseTest('SPS-LOAD-ST-01', lang, '(' + lang + ') before any frame: main only, no empty hint (also when the stream goes stale); a frame with Default alone: the empty hint ' + show(COPY[lang].empty) + '; then rows replace it, an archived Project alone too (changed by the owner, 2026-12-26)', async (c) => {
+  caseTest('SPS-LOAD-ST-01', lang, '(' + lang + ') before any frame (also when the stream goes stale) and with a frame of Default alone: main only and no word about it (the owner, 2026-12-30); then rows come, an archived Project alone too (changed by the owner, 2026-12-26)', async (c) => {
     const tp = await sessionsPage(c, { lang, listed: [MAIN, sid('a')] })
     await settled(tp)
     assert.deepEqual(tp.order(), [KIND.main], 'main only before a frame')
-    assert.deepEqual(tp.empty(), [], 'no empty hint while loading')
+    assert.deepEqual(tp.said(), [], 'while loading')
     await tp.health(HEALTH.stale)
-    assert.deepEqual(tp.empty(), [], 'no empty hint while loading and stale')
+    assert.deepEqual(tp.said(), [], 'while loading and stale')
     await tp.health(HEALTH.live)
     await tp.deliver(frameOf([project('default', 'Default', { id: DEFAULT_PROJECT })]))
-    const hints = tp.empty()
-    assert.equal(hints.length, 1, 'one empty hint')
-    assert.ok(textOf(hints[0]).includes(COPY[lang].empty), 'empty text: ' + show(texts(hints[0])))
+    assert.deepEqual(tp.said(), [], 'no Project')
     assert.deepEqual(tp.order(), [KIND.main], 'still main only')
     for (const [key, archived] of [['x', true], ['a', false]]) {
       await tp.deliver(frameOf([project(key, 'Alpha', { archived })]))
       assert.deepEqual(tp.order(), [KIND.main, 'p_sps_' + key])
-      assert.deepEqual(tp.empty(), [], 'hint gone with a row')
+      assert.deepEqual(tp.said(), [])
     }
   })
 }
@@ -808,7 +807,7 @@ caseTest('SPS-LOAD-ST-02', 'stale, closed, malformed keep rows', 'stream health 
   for (const word of [HEALTH.stale, HEALTH.closed]) {
     await tp.health(word)
     assert.deepEqual(tp.order(), rows, word + ' keeps the rows')
-    assert.deepEqual(tp.empty(), [], word + ' shows no empty hint')
+    assert.deepEqual(tp.said(), [], word)
   }
   await tp.health(HEALTH.live)
   for (const [label, frame] of [
@@ -818,7 +817,7 @@ caseTest('SPS-LOAD-ST-02', 'stale, closed, malformed keep rows', 'stream health 
   ]) {
     await tp.deliver(frame)
     assert.deepEqual(tp.order(), rows, label + ' kept the rows')
-    assert.deepEqual(tp.empty(), [], label + ' shows no empty hint')
+    assert.deepEqual(tp.said(), [], label)
   }
   assert.deepEqual(tp.page.log.errors, [], 'no page errors')
   await tp.deliver(frameOf([project('c', 'Gamma')]))

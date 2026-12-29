@@ -4780,8 +4780,8 @@ window.__ModuleLoader__.load({
           }))
         }
         /**
-         * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: the heading, main first, then
-         * the Project tree (TREE), or in the rail main and the first level.
+         * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: main first, as its title, then
+         * the tree (TREE), or in the rail main and the first level.
          */
         function SessionList({ wide }) {
           const text = useText(locale)
@@ -4819,11 +4819,12 @@ window.__ModuleLoader__.load({
           const read = { list, statuses, asked: askedSessions(asks?.cards ?? [], cardsMain, projects === null ? null : openable), now, shown, kept }
           const tree = projectTree(forest, read)
           const top = tree.sorted(TREE.home).filter(id => groupOf(tree.record(id)) === 0)
-          // The Project whose tasks show: the one whose session, or a task of which, is open, also behind a panel; while another is
-          // still opening, the one before. The rail draws no tasks.
+          // The Project whose session, or a task of which, is open, also behind a panel: its tasks are the ones that show. While another
+          // conversation is still opening, or one the board does not list is open (a closed task), the one before. The rail draws no tasks.
           const lastIn = React.useRef(TREE.home)
-          const keptRecord = kept === null ? undefined : recordsOf(tree).find(record => record.projectSessionId === kept)
-          if (kept !== null) lastIn.current = keptRecord === undefined ? TREE.home : isTask(keptRecord) ? tree.parentOf(keptRecord.id) : keptRecord.id
+          const openRecord = kept === null ? undefined : recordsOf(tree).find(record => record.projectSessionId === kept)
+          if (conversation === PAGE.view.main) lastIn.current = TREE.home
+          else if (openRecord !== undefined) lastIn.current = isTask(openRecord) ? tree.parentOf(openRecord.id) : openRecord.id
           const shownIn = wide ? lastIn.current : null
           const below = shownIn === TREE.home ? [] : lightsOf(tree, tree.tasks(TREE.home))
           const dated = [mainId, ...withSession.map(record => record.projectSessionId)].filter(filled)
@@ -4846,8 +4847,7 @@ window.__ModuleLoader__.load({
           // Projects are known: before that no session maps to a Project, and recording that null would
           // make a remount's first Projects list look like a newly shown Project and reopen a manual fold.
           // The conversation behind a panel still counts: coming back to it shows no new Project.
-          const current = conversation === PAGE.view.project || conversation === PAGE.view.task ? kept : null
-          const shownProject = current === null ? null : recordsOf(tree).find(record => record.projectSessionId === current)?.id ?? null
+          const shownProject = conversation === PAGE.view.main || openRecord === undefined || lastIn.current === TREE.home ? null : lastIn.current
           const projectsKnown = projects !== null
           React.useEffect(() => {
             if (!projectsKnown) return
