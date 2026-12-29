@@ -42,16 +42,24 @@ window.__ModuleLoader__.load({
       /** The models under the names of their providers. */
       const byProvider = (models) => models.flatMap(({ key, provider, group, name }, index) => [...(provider === models[index - 1]?.provider ? [] : [{ type: 'label', id: 'provider:' + provider, text: group }]), { id: key, label: name }])
 
+      /** One use of a model: what it is for, the model and its effort. `off`: there is nothing to choose from yet; other props are the model button's. */
+      const ModelCard = ({ t, label, about, off, items, model: { key, name, effort, efforts, problem }, choose, think, ...props }) => h('section', { className: C.pair, 'aria-label': label },
+        h('div', { className: C.pairName }, h('span', null, label), h('span', { className: C.small }, about)),
+        h(Select, { label, disabled: off, value: key, shown: name, items, onSelect: choose, ...props }),
+        h(Select, { label: `${label}, ${t.effort}`, disabled: off || (efforts.length === 0 && problem !== 'effort'), value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? ((problem && effort) || t.standard), onSelect: think,
+          items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name: text }) => ({ id, label: text }))] }),
+        problem ? h('p', { className: C.bad, role: 'alert' }, t.problem[problem]) : null)
+
       function ModelPage({ guide, lang, renderFactorySlot, missing }) {
         const t = WORDS[lang].model
-        const { models, chosen, effort, efforts, failed, ready } = useCell(guide.models)
+        const { models, chosen, effort, efforts, tasks, failed, ready } = useCell(guide.models)
         return h(React.Fragment, null, h(Head, t),
           h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
-          h('section', { className: C.pair, 'aria-label': t.chosen },
-            h('div', { className: C.pairName }, h('span', null, t.chosen), h('span', { className: C.small }, t.about)),
-            h(Select, { label: t.chosen, disabled: models.length === 0, value: chosen?.key ?? '', shown: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), items: byProvider(models), onSelect: guide.models.choose, 'data-fishball-guide-model': '' }),
-            h(Select, { label: t.effort, disabled: efforts.length === 0, value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? t.standard, onSelect: guide.models.think,
-              items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name }) => ({ id, label: name }))] })),
+          h(ModelCard, { t, label: t.chosen, about: t.about, off: models.length === 0, items: byProvider(models), model: { key: chosen?.key ?? '', name: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), effort, efforts },
+            choose: guide.models.choose, think: guide.models.think, 'data-fishball-guide-model': '' }),
+          h(ModelCard, { t, label: t.tasks, about: t.tasksAbout, off: tasks === undefined || (models.length === 0 && tasks.key === ''), model: { key: '', effort: '', efforts: [], ...tasks, name: tasks === undefined ? t.none : tasks.name ?? t.follow },
+            items: [{ id: '', label: t.follow }, ...(tasks?.problem === 'gone' ? [{ id: tasks.key, label: tasks.name, disabled: true }] : []), ...byProvider(models)],
+            choose: guide.models.chooseForTasks, think: guide.models.thinkForTasks, 'data-fishball-guide-task-model': '' }),
           failed || (missing && !chosen) ? h('p', { className: C.bad, role: 'alert' }, failed ? t.failed : t.missing) : null)
       }
 

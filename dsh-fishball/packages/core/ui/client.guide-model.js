@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-model.js',
   factory() {
-    const MODEL = Object.freeze({ form: 'agent-default-model', adapters: 'llm/adapters-updated', settleMs: 600, retryMs: 3000, separator: '\n' })
+    const MODEL = Object.freeze({ form: 'agent-default-model', adapters: 'llm/adapters-updated', settleMs: 600, retryMs: 3000, separator: '\n', own: 'fishball-core', tasks: 'taskModel' })
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
@@ -42,11 +42,25 @@ window.__ModuleLoader__.load({
     }
 
     function part({ press }) {
-      /** The models there are, and the default one: `{ready, models, saved, chosen, efforts}`. */
+      /**
+       * The models there are, the default one, and the one of the task sessions (core's `taskModel`, as Settings > General saves it):
+       * `{ready, models, chosen, effort, efforts, tasks, failed}`. `tasks` is undefined while core's settings are not read, else `{key, name, effort,
+       * efforts, problem}`: without a key task sessions follow the default model; `problem` says why the saved choice cannot be used as it is.
+       */
       function createModels(ctx) {
         const form = ctx.configForms.get(MODEL.form)
-        const store = cell({ ready: false, models: [], chosen: undefined, effort: '', efforts: [], failed: false })
+        const own = ctx.configForms.get(MODEL.own)
+        const store = cell({ ready: false, models: [], chosen: undefined, effort: '', efforts: [], tasks: undefined, failed: false })
         const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, group: group.name, name: `${model.name} · ${group.name}`, efforts: model.reasoning?.efforts ?? [] })
+        const tasksOf = (settings, models) => {
+          if (settings === undefined) return undefined
+          const { provider, model, reasoningEffort: effort = '' } = settings[MODEL.tasks] ?? {}
+          if (!provider || !model) return Object.freeze({ key: '', effort: '', efforts: [] })
+          const key = provider + MODEL.separator + model
+          const known = models.find((one) => one.key === key)
+          const efforts = known?.efforts ?? []
+          return Object.freeze({ key, name: known?.name ?? `${model} · ${provider}`, effort, efforts, problem: !known ? 'gone' : effort && !efforts.some(({ id }) => id === effort) ? 'effort' : undefined })
+        }
         let catalog
         const show = () => {
           const saved = form.getSnapshot().value
@@ -56,23 +70,23 @@ window.__ModuleLoader__.load({
           const silent = saved.model ? (catalog.failures ?? []).find(({ id }) => id === saved.provider) : undefined
           if (silent !== undefined) models.push(entry(silent, { id: saved.model, name: saved.model }))
           const chosen = models.find(({ provider, id }) => provider === saved.provider && id === saved.model)
-          store.set({ ready: true, models, chosen, effort: saved.reasoningEffort ?? '', efforts: chosen?.efforts ?? [] })
+          store.set({ ready: true, models, chosen, effort: saved.reasoningEffort ?? '', efforts: chosen?.efforts ?? [], tasks: tasksOf(own.getSnapshot().value, models) })
         }
         const load = async () => {
           catalog = await remote(() => ctx.remote.models.catalog()) ?? catalog
           show()
         }
-        const save = async (values) => {
-          const operations = Object.entries(values).map(([key, value]) => (value === undefined ? { kind: 'unset', op: 'unset', path: [key] } : { kind: 'set', op: 'set', path: [key], value }))
+        const save = async (values, target = form, base = []) => {
+          const operations = Object.entries(values).map(([key, value]) => (value === undefined ? { kind: 'unset', op: 'unset', path: [...base, key] } : { kind: 'set', op: 'set', path: [...base, key], value }))
           let saved = false
-          try { saved = Boolean(await form.mutate(operations)) } catch { /* shown as not saved */ }
+          try { saved = Boolean(await target.mutate(operations)) } catch { /* shown as not saved */ }
           store.set({ failed: !saved })
         }
         return Object.freeze({
           ...store,
           start() {
             void load()
-            const leave = [form.subscribe(() => show()), ctx.remote.$on(MODEL.adapters, () => { void load(); setTimeout(load, MODEL.settleMs) })]
+            const leave = [form.subscribe(() => show()), own.subscribe(() => show()), ctx.remote.$on(MODEL.adapters, () => { void load(); setTimeout(load, MODEL.settleMs) })]
             return () => { for (const off of leave) off?.() }
           },
           /** While the guide is open: a list that could not be read at the start is asked for until it is there. */
@@ -85,6 +99,13 @@ window.__ModuleLoader__.load({
           },
           choose(key) { const model = store.get().models.find((one) => one.key === key); if (model) void save({ provider: model.provider, model: model.id, reasoningEffort: undefined }) },
           think: (effort) => void save({ reasoningEffort: effort || undefined }),
+          /** For task sessions; no key follows the default model again. An effort the new model has too stays. */
+          chooseForTasks(key) {
+            const { models, tasks } = store.get()
+            const model = models.find((one) => one.key === key)
+            if (model || key === '') void save({ provider: model?.provider, model: model?.id, reasoningEffort: model?.efforts.find(({ id }) => id === tasks?.effort)?.id }, own, [MODEL.tasks])
+          },
+          thinkForTasks: (effort) => void save({ reasoningEffort: effort || undefined }, own, [MODEL.tasks]),
         })
       }
 

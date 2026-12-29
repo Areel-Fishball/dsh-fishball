@@ -42,9 +42,10 @@ window.__ModuleLoader__.load({
       `.${C.root} .${C.button}:hover:not(:disabled,.${C.main}){background:var(--dsw-alias-interactive-bg-hover)}.${C.root} .${C.button}:disabled{opacity:.55;cursor:default}`,
       `.${C.field}{display:grid;gap:5px}.${C.field}>span{font-size:13px;color:${SOFT}}`,
       `.${C.root} :where(.${C.field} input,.${C.say}){height:38px;width:100%;border:.5px solid var(--dsw-alias-border-l4,${LINE});border-radius:10px;background:${BASE};padding:0 11px}`,
-      // The default model, as DSH draws the cards of its Models page.
+      // The default model and the one of task sessions, as DSH draws the cards of its Models page.
       `.${C.pair}{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(38%,8rem));gap:4px 8px;margin-top:10px;padding:12px 14px;border:.5px solid var(--dsw-alias-settings-card-stroke);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-settings-card-fill)}`,
       `.${C.pairName}{grid-column:1/-1;margin-bottom:4px;font-size:14px;line-height:22px}`,
+      `.${C.root} .${C.pair} .${C.bad}{grid-column:1/-1;margin:4px 0 0;font-size:13px}`,
       `.${C.pick}{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:36px;padding:0 14px;border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:${INK};font:inherit;font-size:14px;line-height:22px;cursor:pointer}`,
       `.${C.pick}>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.${C.pick}>svg{flex:none}.${C.pick}:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}@media(hover:hover){.${C.pick}:enabled:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
       // DSH's own Models page draws its heading for a settings page; the guide has its own.
