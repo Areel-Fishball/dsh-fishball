@@ -18,8 +18,8 @@ window.__ModuleLoader__.load({
     })
     /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
     const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
-    /** This computer's coding agents: `fishball-shared/ui-seam` `SEAM_ENGINES`, their switches in core's settings, and why one is not shown. */
-    const ENGINES = Object.freeze({ route: 'api/fishball/engines', form: 'fishball-core', setting: 'engines', enabled: 'enabled', missing: 'not-installed' })
+    /** This computer's coding agents: `fishball-shared/ui-seam` `SEAM_ENGINES`, and their switches in core's settings. */
+    const ENGINES = Object.freeze({ route: 'api/fishball/engines', form: 'fishball-core', setting: 'engines', enabled: 'enabled' })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const PLUGIN = Object.freeze({
@@ -184,12 +184,12 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** The coding agents found on this computer: `{found: [{engine, name, enabled, ready, reason, version}], failed}`; `found` is undefined while they are looked for. */
+      /** The coding agents Fishball can use on this computer, found or not: `{found: [{engine, name, enabled, ready, reason, version}], failed}`; `found` is undefined while they are looked for, null when that could not be read. */
       function createEngines(ctx) {
         const store = cell({ found: undefined, failed: undefined })
         const load = async () => {
           const answer = await read(ENGINES.route)
-          store.set({ found: Object.freeze((Array.isArray(answer?.engines) ? answer.engines : []).filter(({ reason }) => reason !== ENGINES.missing)) })
+          store.set({ found: Array.isArray(answer?.engines) ? Object.freeze(answer.engines) : store.get().found ?? null })
         }
         return Object.freeze({
           ...store, load,

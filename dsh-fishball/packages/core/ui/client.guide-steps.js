@@ -117,6 +117,7 @@ window.__ModuleLoader__.load({
         return h('div', { ref: body }, h(Head, t),
           targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
           status ? h(LocalRow, { t: t.local, status, connected: mine?.state === TARGET_STATE.connected, act: local.act }) : null,
+          found === undefined ? h('p', { className: C.small, role: 'status' }, t.engine.looking) : found === null ? h('p', { className: C.bad, role: 'alert' }, t.engine.unread) : null,
           (found ?? []).map((agent) => h(EngineRow, { key: agent.engine, t: t.engine, agent, failed: failed === agent.engine, use: guide.engines.use })),
           shown.map((target) => h(Row, {
             key: target.targetId, 'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),

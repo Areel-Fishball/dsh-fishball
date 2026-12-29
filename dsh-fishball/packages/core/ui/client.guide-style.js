@@ -54,6 +54,8 @@ window.__ModuleLoader__.load({
       `.${C.models} [class*=editorFooterSticky]{position:static}.${C.models} [class*=editorFooterSticky]::after{content:none}`,
       `.${C.row}{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:11px 0;border-bottom:.5px solid ${LINE}}.${C.row}:last-of-type{border-bottom:0}`,
       `.${C.name}{display:block;font-weight:600;overflow-wrap:anywhere}.${C.small}{display:block;font-size:13px;color:${SOFT};text-wrap:pretty;overflow-wrap:anywhere}`,
+      // An agent that is not on this computer: there to be known, quieter than those that can be used.
+      `.${C.row}[data-fishball-guide-state=not-installed] .${C.icon}{opacity:.45}.${C.row}[data-fishball-guide-state=not-installed] .${C.name}{color:${SOFT};font-weight:400}`,
       `.${C.acts}{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}`,
       `.${C.icon}{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff}.${C.icon}>svg{width:20px;height:20px}.${C.icon}[data-piece]>svg{width:28px;height:28px}`,
       `.${C.root} .${C.bad}{color:var(--dsw-alias-state-error-primary)}.${C.fine}{color:var(--dsw-alias-state-success-primary);font-size:13px}p.${C.bad}{margin:12px 0 0}`,
