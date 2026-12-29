@@ -11,6 +11,8 @@ window.__ModuleLoader__.load({
     const AGENT = Object.freeze({ picture: 'M4 5.5h16v13H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4', colors: Object.freeze({ codex: '#3974ED', claude: '#D78017' }), color: '#8756CB' })
     const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
     const COPIED_MS = 1600
+    /** A device that is touched, whose keyboard comes up with the focus. */
+    const TOUCH = '(pointer: coarse)'
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
@@ -160,16 +162,34 @@ window.__ModuleLoader__.load({
           h('p', { ref: line, className: cx(C.state, !waiting && C.bad), role: 'status', 'data-fishball-guide-says': state }, state === '' ? '' : t[state]))
       }
 
-      function SayPage({ guide, lang, text, setText, send, trouble, leave }) {
+      const SendIcon = () => h('svg', { viewBox: '0 0 16 16', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 2, 'aria-hidden': 'true' }, h('path', { d: 'M8 15V2M2 7.5l6-6 6 6' }))
+      /**
+       * The arrival, a page of its own look: the setup is behind the owner. `spot` is where the fish rests. The field is made like the main session's
+       * composer, which the owner meets next, and has the focus, so that a screen reader says the greeting with it; where a focus would raise the
+       * keyboard of a phone over the page, the greeting has it.
+       */
+      function SayPage({ guide, lang, text, setText, send, trouble, leave, back, choose, spot }) {
         const t = WORDS[lang].say
+        const id = React.useId()
         const box = React.useRef(null)
+        const heading = React.useRef(null)
         const { chosen, ready } = useCell(guide.models)
+        const unready = ready && !chosen
+        React.useEffect(() => { (box.current === null || window.matchMedia(TOUCH).matches ? heading : box).current?.focus({ preventScroll: true }) }, [unready])
         const key = (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }
-        return h(React.Fragment, null, h(Head, t),
-          h('textarea', { ref: box, className: C.say, value: text, placeholder: t.placeholder, 'aria-label': t.title, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
-          h('div', { className: C.tips }, t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip))),
-          ready && !chosen ? h('p', { className: C.bad, role: 'alert' }, t.noModel) : trouble ? h('p', { className: C.bad, role: 'alert' }, t[trouble]) : null,
-          trouble === 'unsent' ? h('div', { className: C.tips }, h(Button, { 'data-fishball-guide-unsent': '', onClick: () => leave() }, t.show)) : null)
+        return h(React.Fragment, null,
+          h(Button, { tone: C.quiet, className: C.back, 'data-fishball-guide-back': '', onClick: back }, h('span', { 'aria-hidden': 'true' }, '‹ '), WORDS[lang].back),
+          h('div', { className: C.hello, 'data-fishball-guide-hello': unready ? 'unready' : '' }, h('div', { className: C.mid },
+            h('div', { ref: spot, className: C.spot }),
+            h('h2', { ref: heading, id: id + 'title', tabIndex: -1 }, unready ? t.unready : t.title), h('p', { id: id + 'lead', className: C.helloLead }, unready ? t.noModel : t.lead),
+            unready ? h(Button, { tone: C.main, 'data-fishball-guide-next': '', onClick: choose }, t.choose) : [
+              h('div', { key: 'ask', className: C.ask },
+                h('textarea', { ref: box, className: C.say, rows: 2, value: text, placeholder: t.placeholder, 'aria-label': t.field, 'aria-describedby': `${id}title ${id}lead`, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
+                h('button', { type: 'button', className: C.send, 'aria-label': t.send, disabled: !chosen || text.trim() === '', 'data-fishball-guide-next': '', onClick: send }, h(SendIcon))),
+              trouble ? h('p', { key: 'trouble', className: C.bad, role: 'alert' }, t[trouble]) : null,
+              h('div', { key: 'tips', className: C.tips }, trouble === 'unsent' ? h(Button, { 'data-fishball-guide-unsent': '', onClick: leave }, t.show)
+                : t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip)))],
+            h(Button, { tone: C.quiet, className: C.enter, 'data-fishball-guide-skip': '', onClick: leave }, t.enter))))
       }
       return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, SayPage })
     }
