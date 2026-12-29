@@ -35,6 +35,47 @@ export const GROUPS = Object.freeze([
   { id: MODEL.other, name: 'FBTEST Other', models: [{ id: MODEL.second, name: 'FBTEST Second' }] },
 ])
 
+/** The guide's pages, by the names that its dots say, and what "Step n of 3" is in each language. */
+export const PAGES = Object.freeze({
+  model: 0, agents: 1, say: 2,
+  en: Object.freeze({ names: Object.freeze(['Model', 'Coding agents', 'First message']), dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
+  zh: Object.freeze({ names: Object.freeze(['模型', '编程助手', '第一句话']), dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
+})
+
+/** What the first page says, and its section of the default model. `named` is a chosen model's text on its button, `effortOf` the name of a section's effort button. */
+export const CHOICE = Object.freeze({
+  hook: 'data-fishball-guide-model', named: (model, provider) => `${model} · ${provider}`, effortOf: (section, lang) => `${section}, ${CHOICE[lang].effort}`,
+  en: Object.freeze({
+    title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', model: 'Default model', about: 'For Fishball and its Project sessions, which coordinate. A light one is enough.',
+    effort: 'Reasoning effort', none: 'Choose a model', empty: 'Add a provider first', standard: 'Default', failed: 'Not saved. Choose again.',
+  }),
+  zh: Object.freeze({
+    title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', model: '默认模型', about: '鱼丸自己和项目会话用它来协调，轻量的就够。',
+    effort: '推理强度', none: '请选择模型', empty: '先添加一个供应商', standard: '默认',
+  }),
+})
+/** The section of the task sessions' own model, core's setting `field` in the form SETTING.form. */
+export const TASK = Object.freeze({
+  hook: 'data-fishball-guide-task-model', field: 'taskModel',
+  en: Object.freeze({
+    model: 'Task session model', about: 'Plans and checks each task. Choose a strong one.', follow: 'Follow default model',
+    gone: 'This model is not available. Task sessions fail until you choose another or follow the default model.',
+    effort: 'This model does not support the saved reasoning effort. Task sessions fail until you choose another effort or model.',
+  }),
+  zh: Object.freeze({
+    model: '任务会话模型', about: '用来规划和检查每个任务，选强的。', follow: '跟随默认模型',
+    gone: '该模型不可用。在你另选模型或改回跟随之前，任务会话会失败。', effort: '该模型不支持已保存的推理强度。在你另选强度或模型之前，任务会话会失败。',
+  }),
+})
+/** What the second page says of the coding agents' route and of an agent that is not there. */
+export const ENGINE = Object.freeze({
+  route: 'api/fishball/engines', row: 'data-fishball-guide-engine', missing: 'not-installed',
+  en: Object.freeze({ missing: 'Not found on this computer', looking: 'Looking for coding agents on this computer', unread: 'The coding agents on this computer could not be read' }),
+  zh: Object.freeze({ missing: '这台电脑上没有找到', looking: '正在这台电脑上查找编程助手', unread: '没能查到这台电脑上有哪些编程助手' }),
+})
+/** The guide's own style sheet, its text fields, the box of DSH's Models page, and the colour of a focused field's border. */
+export const STYLE = Object.freeze({ id: 'fishball-guide-style', models: 'fb-guide-models', fields: Object.freeze({ join: '.fb-guide-field input', say: '.fb-guide-say' }), focus: 'var(--dsw-alias-state-business-primary)' })
+
 /** Core's target routes as a page-relative address, and what they answer. */
 export const TARGET = Object.freeze({
   route: Object.freeze({ list: route(SEAM_TARGETS.route.list), add: route(SEAM_TARGETS.route.add), remove: route(SEAM_TARGETS.route.remove), retry: route(SEAM_TARGETS.route.retry) }),
@@ -53,16 +94,8 @@ export const CATALOG = Object.freeze({ againMs: 5000, quietMs: 20_000 })
 /** Virtual time: one step of the fake clock, how soon a DSH answers, and longer than any attempt may take. */
 export const TIME = Object.freeze({ stepMs: 100, answersMs: 700, laterMs: 3000, shortMs: 300, attemptMs: 60_000, fadeMs: 2000 })
 
-export const PLUGIN = Object.freeze({
-  route: Object.freeze({ list: 'api/fishball/recommended', folder: 'api/fishball/plugins/folder' }), category: 'memory',
-  spec: (folder) => 'file:/fbtest-packed' + folder.replace(/\W+/g, '-') + '.tgz',
-  /** DSH's plugin manager: every problem of an inspection, every error of a change, every kind of a failed run (dsh-plugin-manager types.d.ts, 0.3.0-rc.5). */
-  problems: Object.freeze(['invalid-spec', 'not-found', 'not-a-package', 'not-a-bundle', 'network', 'unknown']),
-  errors: Object.freeze(['unknown-plugin', 'invalid-spec', 'already-installed', 'ambiguous-install', 'not-bundle', 'not-removable', 'stop-profile', 'bundle-in-use', 'incompatible-version', 'unsupported-platform', 'unexpected-package', 'operation-error']),
-  kinds: Object.freeze(['pnpm-missing', 'timeout', 'not-found', 'no-matching-version', 'network', 'disk-full', 'permission', 'integrity', 'unknown']),
-  /** What core's folder route can refuse with (core src/plugins/constants.js `PLUGINS.code`). */
-  folderCodes: Object.freeze(['invalid-input', 'busy', 'plugins-unavailable', 'part-of-fishball', 'already-installed', 'folder-unusable', 'not-a-plugin', 'not-found', 'pnpm-missing', 'failed']),
-})
+/** Core's routes for plugins, which the guide leaves alone. */
+export const PLUGIN_ROUTES = Object.freeze(['api/fishball/recommended', 'api/fishball/plugins/folder'])
 
 /** The desktop app's local DSH on the second page: its route, its row's marks, everything its answer can say, and how often it is read. */
 export const LOCAL = Object.freeze({

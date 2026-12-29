@@ -7,7 +7,8 @@
  * The window's events reach the page's listeners: `tells(event)` sends one from outside, and what a listener throws is in `failures`.
  * The page draws a frame only when told to: `frames(ms, everyMs)` lets time go by with frames (a virtual page), `pass(ms)` without. `asked` counts the frames asked for.
  * `appeared` holds the places where the fish was put at once.
- * `base` is the page's address; `elements` gives the drawn nodes elements the page can look for (./elements.mjs); `prepare(world)` runs before any script. `friends()` counts the friends the fish was given.
+ * `base` is the page's address; `elements` gives the drawn nodes elements the page can look for (./elements.mjs); `prepare(world)` runs before any script. `friends()` counts the friends the fish was given, `gave` holds where each chip came from.
+ * `manager: false` is a DSH without its plugin manager; `managed` holds what the page asked of the one there is.
  * `open(props)` renders the step with the props DSH gives it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
 import path from 'node:path'
@@ -22,7 +23,7 @@ const POLL_MS = 20
 export const MAIN = 'fbtest-main-session'
 const listed = (world, value) => { world.serve(SETTING.form, value) }
 
-export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', hash = '', virtual = false, base, elements = false, prepare } = {}) {
+export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', hash = '', virtual = false, base, elements = false, manager = true, prepare } = {}) {
   const mirror = elements ? elementMirror() : undefined
   if (virtual) t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
   const loadedAt = Date.now()
@@ -30,16 +31,19 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
   const sent = []
   const failures = []
   const appeared = []
+  const gave = []
+  const managed = []
+  const pluginManager = new Proxy({}, { get(target, name) { if (typeof name === 'string') managed.push(name); return target[name] } })
   const frames = { asked: 0, due: new Map() }
   let friends = 0
   const ui = await uiPage(t, {
     lang, hash, hostRefs: true, ...(base === undefined ? {} : { base }), ...(mirror === undefined ? {} : { shimOptions: { commit: mirror.commit } }), chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-fish.js') },
-    services: { 'remote.models': models, 'remote.pluginManager': {} },
+    services: { 'remote.models': models, ...(manager ? { 'remote.pluginManager': pluginManager } : {}) },
     prepareWorld(world) {
       mirror?.of(world.dom)
       prepare?.(world)
       const { remote } = world.services
-      world.services.remote = new Proxy(remote, { get: (target, name) => (name === 'models' ? models : target[name]) })
+      world.services.remote = new Proxy(remote, { get: (target, name) => (name === 'models' ? models : name === 'pluginManager' && manager ? pluginManager : target[name]) })
       // The page's elements have no layout, so there is nothing to scroll.
       Object.getPrototypeOf(world.html).scrollIntoView ??= () => {}
       world.serve(MODEL.form, model)
@@ -62,6 +66,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
           return true
         }
         page.fbtestBefriend = () => { friends += 1 }
+        page.fbtestGave = (place) => gave.push(place)
       }
     },
   })
@@ -70,7 +75,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
     for (const id of [...frames.due.keys()]) { const draw = frames.due.get(id); frames.due.delete(id); draw?.(ui.world.page.window.performance.now()) }
   }
   const guide = Object.assign(ui, {
-    completed: 0, sent, failures, appeared, one,
+    completed: 0, sent, failures, appeared, gave, managed, one,
     asked: () => frames.asked,
     friends: () => friends,
     hash: () => ui.world.location.hash,

@@ -1,12 +1,11 @@
-/** R4: the guide's words. Every code the model part can produce is made by the cases of ./join.mjs and ./plugins.mjs and has its words asserted there. */
+/** R4: the guide's words. Every code the model part can produce is made by the cases of ./join.mjs and has its words asserted there. */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { recommendedList } from 'fishball-shared/recommended'
-import { LANGS, PLUGIN, TARGET } from './constants.mjs'
+import { LANGS, TARGET } from './constants.mjs'
 import { guideWords } from './world.mjs'
 
 /** Sample arguments for the words that are made of a name or a number. */
-const SAMPLE = Object.freeze({ 'guide.stepOf': [2, 4, 'FBTEST'], 'plugins.build': ['FBTEST'], 'plugins.failed': ['FBTEST'] })
+const SAMPLE = Object.freeze({ 'guide.stepOf': [2, 3, 'FBTEST'] })
 /** Every text by its dotted key, a made one with its sample. */
 export function textsOf(words, at = '') {
   return Object.entries(words).flatMap(([key, value]) => {
@@ -41,8 +40,10 @@ export function registerWordCases() {
   caseTest('GUIDE-WORDS-DT-03', 'targets', 'every state of a target (ui-seam SEAM_TARGETS.state) has words', () => {
     for (const state of Object.values(TARGET.state)) assertWords((t) => t.agents.state[state], 'target state ' + state)
   })
-  caseTest('GUIDE-WORDS-DT-04', 'plugins', 'every recommended memory plugin has a line that says what it does', () => {
-    const { plugins } = recommendedList().categories.find(({ category }) => category === PLUGIN.category)
-    for (const { packageName } of plugins) assertWords((t) => t.plugins.about[packageName], packageName)
+  caseTest('GUIDE-WORDS-EP-04', 'gone', 'there are no words for a plugins page, and no text calls the reasoning effort 思考强度', () => {
+    for (const lang of LANGS) {
+      const texts = textsOf(guideWords()[lang])
+      assert.deepEqual(texts.filter(([key, text]) => key.startsWith('plugins') || text.includes('思考强度')), [], lang)
+    }
   })
 }

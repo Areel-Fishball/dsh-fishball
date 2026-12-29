@@ -1,15 +1,15 @@
 /**
  * R2: the guide as one step of DSH's onboarding. Techniques: DT (asked for × the stored setting → drawn, completed), ST (the setting
- * is read late; the ways out: skipped, the first message sent; a model
- * catalog that could not be read: opened again, left open, closed), and the line over the main session's composer.
+ * is read late; the ways out: skipped, the first message sent; the way through the three pages; a model catalog that could not be read:
+ * opened again, left open, closed), EP (with or without DSH's plugin manager), and the line over the main session's composer.
  * The first message and an unsent one in the main session's composer: DT (text × files × language; whose composer), BVA (a blank draft),
  * ST (what the composer holds changes before Send, between two of them, after it while the guide closes, or is only known after it).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { RECOMMENDATION_TEST_DATA } from '../recommended/data.mjs'
-import { recommendedList } from 'fishball-shared/recommended'
-import { CATALOG, GROUPS, HOOK, LANGS, MODEL, PLUGIN, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
+import { deferred } from 'fishball-test-helpers/wait'
+import { CATALOG, ENGINE, GROUPS, HOOK, LANGS, MODEL, PAGES, PLUGIN_ROUTES, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
+import { alerts, menuButton } from './choice.mjs'
 import { MAIN, guidePage } from './page.mjs'
 import { guideWords } from './world.mjs'
 
@@ -17,7 +17,6 @@ const done = (value) => ({ [SETTING.done]: value })
 const CHOSEN = Object.freeze({ provider: MODEL.provider, model: MODEL.id })
 const WORDS = 'FBTEST look at my project'
 const SAVED = Object.freeze([['set', SETTING.done, true]])
-const PAGES = 4
 /** How a read of the model catalog fails. */
 const UNREAD = Object.freeze({ refused: () => ({ ok: false, error: { message: 'fbtest offline' } }), thrown: () => { throw new Error('fbtest offline') } })
 
@@ -28,11 +27,8 @@ async function catalogPage(t, how, saved = done(false)) {
   const guide = await guidePage(t, { saved, virtual: true, catalog: () => { catalog.reads += 1; return catalog.answer() } })
   await guide.pass(CATALOG.quietMs)
   assert.equal(catalog.reads, 1, 'the page itself reads the catalog once')
-  /** The models that can be chosen, by name, with the values their options have. */
-  const offered = () => guide.within(guide.one(HOOK.model)).filter(({ tag, props }) => tag === 'option' && props.value !== '').map((node) => [guide.text(node), node.props.value])
-  return { guide, catalog, offered }
+  return { guide, catalog, model: menuButton(guide) }
 }
-const OFFERED = GROUPS.map((group) => group.name + ' / ' + group.models[0].name)
 /** What the main session's composer may hold unsent. */
 const HELD = Object.freeze({
   'text': { draft: UNSENT.draft, attachmentIds: [] }, 'a file': { draft: '', attachmentIds: UNSENT.files.slice(0, 1) },
@@ -45,13 +41,12 @@ async function lastPage(t, lang = 'en') {
   const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang })
   await guide.open()
   await guide.main()
-  for (let page = 1; page < PAGES; page += 1) await guide.pressHook(HOOK.next)
+  for (let page = PAGES.model; page < PAGES.say; page += 1) await guide.pressHook(HOOK.next)
   await guide.page.edit(guide.one(HOOK.say), WORDS)
   return guide
 }
 /** Presses Send and lets longer than the guide's way out go by. */
 async function send(guide) { await guide.pressHook(HOOK.next); await guide.pass(TIME.fadeMs) }
-const alerts = (guide) => guide.nodes().filter((node) => node.props.role === 'alert').map((node) => guide.text(node).trim()).filter((text) => text !== '')
 const given = ({ typed, submitted, edits }) => ({ typed, submitted, edits })
 const UNTOUCHED = Object.freeze({ typed: [], submitted: 0, edits: [] })
 const FIRST_MESSAGE = Object.freeze({ typed: [WORDS], submitted: 1, edits: [] })
@@ -74,27 +69,23 @@ function assertSent(guide, composer) {
   assert.deepEqual(given(composer), FIRST_MESSAGE)
   assert.deepEqual([guide.written(), guide.completed], [SAVED, 1])
 }
-const names = (offered) => offered().map(([name]) => name)
+
+/** The page that is shown, by its dots, which must be three. */
+function pageOf(guide, lang) {
+  const { names, dots } = PAGES[lang]
+  const shown = names.flatMap((name, at) => guide.nodes().filter(({ props }) => props['aria-label'] === dots(at + 1, name)).map((node) => [at, node]))
+  assert.equal(shown.length, 1, 'the dots name no page, or several')
+  assert.equal(shown[0][1].children.length, names.length, 'dots')
+  return shown[0][0]
+}
+async function pressText(guide, text) {
+  const buttons = guide.nodes().filter((node) => node.tag === 'button' && guide.text(node).trim() === text)
+  assert.equal(buttons.length, 1, `buttons "${text}"`)
+  await guide.press(buttons[0])
+  await guide.settle()
+}
 
 export function registerStepCases() {
-  for (const lang of LANGS) for (const empty of [false, true]) {
-    caseTest('GUIDE-STEP-ST-MNEMON', lang + (empty ? ' empty' : ' single'), 'only an empty list skips the plugins page', async (t) => {
-      const list = empty ? { categories: [], highlighted: [] } : recommendedList()
-      const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang, prepare: (world) => world.route(PLUGIN.route.list, () => ({ status: TARGET.http.ok, json: list })) })
-      await guide.open()
-      await guide.main()
-      await guide.pressHook(HOOK.next)
-      await guide.pressHook(HOOK.next)
-      if (!empty) {
-        assert.equal(guide.one(HOOK.say), undefined)
-        assert.ok(guide.nodes().some((node) => guide.text(node).trim() === RECOMMENDATION_TEST_DATA.contract.note[lang]))
-        assert.doesNotMatch(guideWords()[lang].plugins.title, /\d|几个|[一二三两]个|\b(one|two|three|few|several|some)\b/i)
-        await guide.pressHook(HOOK.next)
-      }
-      assert.ok(guide.one(HOOK.say))
-    })
-  }
-
   caseTest('GUIDE-STEP-EP-01', 'one entry', `one entry of ${STEP.slot}, id ${STEP.id}, after DSH's notice and before its provider step`, async (t) => {
     const guide = await guidePage(t, { saved: done(false) })
     const entries = guide.world.entries(STEP.slot)
@@ -135,12 +126,12 @@ export function registerStepCases() {
       assert.deepEqual([guide.written(), guide.completed], [SAVED, 1])
     })
   }
-  caseTest('GUIDE-STEP-ST-05', 'finished', 'the four pages and the first message: it goes through the main session\'s own composer once, guideDone is saved and the step completes', async (t) => {
+  caseTest('GUIDE-STEP-ST-05', 'finished', 'the three pages and the first message: it goes through the main session\'s own composer once, guideDone is saved and the step completes', async (t) => {
     const guide = await guidePage(t, { saved: done(false), model: CHOSEN })
     const [main, other] = [await guide.composer(MAIN), await guide.composer('fbtest-other-session')]
     await guide.open()
     await guide.main()
-    for (let page = 1; page < PAGES; page += 1) await guide.pressHook(HOOK.next)
+    for (let page = PAGES.model; page < PAGES.say; page += 1) await guide.pressHook(HOOK.next)
     await guide.page.edit(guide.one(HOOK.say), `  ${WORDS} `)
     assert.deepEqual(guide.written(), [], 'saved before it was finished')
     await guide.pressHook(HOOK.next)
@@ -153,10 +144,62 @@ export function registerStepCases() {
     const guide = await guidePage(t, { saved: done(false) })
     await guide.open()
     await guide.pressHook(HOOK.next)
-    const [select] = guide.byHook(HOOK.model)
-    assert.ok(select !== undefined, 'the model page is gone')
+    assert.equal(guide.byHook(HOOK.model).length, 1, 'the model page is gone')
     assert.equal(guide.nodes().filter((node) => node.props.role === 'alert' && guide.text(node).trim() !== '').length, 1)
-    for (const group of GROUPS) assert.ok(guide.text(select).includes(group.models[0].name), group.name)
+    await menuButton(guide).assertOffers(GROUPS)
+  })
+  for (const lang of LANGS) {
+    const { back, later } = PAGES[lang]
+    caseTest('GUIDE-STEP-ST-15', lang, 'Next goes model → coding agents → first message and Back the same way back; Skip on the connect page goes to the first message; the three dots say the page', async (t) => {
+      const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang, prepare: (world) => world.route(TARGET.route.list, () => ({ status: TARGET.http.ok, json: { version: 1, targets: [] } })) })
+      await guide.open()
+      await guide.main()
+      const next = () => guide.pressHook(HOOK.next)
+      const seen = [pageOf(guide, lang)]
+      for (const go of [next, next, () => pressText(guide, back), () => pressText(guide, back), next, () => guide.pressHook(HOOK.join), () => pressText(guide, later)]) { await go(); seen.push(pageOf(guide, lang)) }
+      const { model, agents, say } = PAGES
+      assert.deepEqual(seen, [model, agents, say, agents, model, agents, agents, say])
+      assert.equal(guide.byHook(HOOK.say).length, 1)
+    })
+  }
+  caseTest('GUIDE-STEP-ST-16', 'nothing loaded', 'neither the agents nor the DSHs have answered → Next on the second page can be pressed and goes on', async (t) => {
+    const held = deferred()
+    const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, prepare(world) { for (const path of [ENGINE.route, TARGET.route.list]) world.route(path, () => held.promise) } })
+    await guide.open()
+    await guide.main()
+    await guide.pressHook(HOOK.next)
+    assert.ok(!guide.one(HOOK.next).props.disabled)
+    await guide.pressHook(HOOK.next)
+    assert.equal(pageOf(guide, 'en'), PAGES.say)
+  })
+  caseTest('GUIDE-STEP-ST-17', 'the chip', 'the fish gets a chip at Next on the model page, once and only with a model, and none at the other presses', async (t) => {
+    const guide = await guidePage(t, { saved: done(false), virtual: true })
+    await guide.composer(MAIN)
+    await guide.open()
+    await guide.main()
+    await guide.pressHook(HOOK.next)
+    assert.deepEqual(guide.gave, [], 'a chip without a model')
+    await menuButton(guide).choose(GROUPS[0].models[0].name)
+    const seen = [guide.gave.length]
+    for (let page = PAGES.model; page < PAGES.say; page += 1) { await guide.pressHook(HOOK.next); seen.push(guide.gave.length) }
+    await guide.page.edit(guide.one(HOOK.say), WORDS)
+    await send(guide)
+    assert.deepEqual([...seen, guide.gave.length], [0, 1, 1, 1])
+    assert.ok(guide.gave[0].length === 2 && guide.gave[0].every(Number.isFinite), 'from no place')
+  })
+  caseTest('GUIDE-STEP-EP-18', 'no plugins', 'the guide from its first page to the first message asks for no plugins, at core or at DSH\'s plugin manager', async (t) => {
+    const guide = await lastPage(t)
+    await guide.composer(MAIN)
+    await send(guide)
+    assert.equal(guide.completed, 1)
+    assert.deepEqual(guide.world.fetches.map(({ url }) => String(url)).filter((url) => PLUGIN_ROUTES.some((route) => url.includes(route))), [])
+    assert.deepEqual(guide.managed, [])
+  })
+  caseTest('GUIDE-STEP-EP-18', 'no plugin manager', 'a DSH without a plugin manager has the guide too', async (t) => {
+    const guide = await guidePage(t, { saved: done(false), manager: false })
+    assert.equal(guide.entries().length, 1)
+    await guide.open()
+    assert.equal(guide.drawn(), true)
   })
   caseTest('GUIDE-STEP-UC-08', 'an existing DSH', 'on the second page the owner types address and token and presses Connect → core gets the address, DSH the token, and the page goes back to the list with that DSH in it', async (t) => {
     const { route, http, state } = TARGET
@@ -192,21 +235,21 @@ export function registerStepCases() {
 
   for (const how of Object.keys(UNREAD)) {
     caseTest('GUIDE-STEP-ST-09', how, `the catalog's reads were ${how}, then the guide is opened again → it reads the catalog again and a model can be chosen`, async (t) => {
-      const { guide, catalog, offered } = await catalogPage(t, how)
+      const { guide, catalog, model } = await catalogPage(t, how)
       await guide.open()
-      assert.deepEqual(names(offered), [])
+      await model.assertOffers([])
       await guide.close()
       const { reads } = catalog
       catalog.works()
       await guide.open()
       assert.ok(catalog.reads > reads, 'the guide opened again without reading the catalog')
-      assert.deepEqual(names(offered), OFFERED)
-      await guide.page.edit(guide.one(HOOK.model), offered()[0][1])
+      await model.assertOffers(GROUPS)
+      await model.choose(GROUPS[0].models[0].name)
       const chosen = guide.world.mutations.filter(({ ns }) => ns === MODEL.form).flatMap(({ ops }) => ops.filter(({ op }) => op === 'set').map(({ path, value }) => [path.join('.'), value]))
       assert.deepEqual(Object.fromEntries(chosen), CHOSEN)
     })
     caseTest('GUIDE-STEP-ST-10', how, `the guide is open and the catalog's reads are ${how} → it is read again within ${CATALOG.againMs} ms, each time, until it was read; then no more`, async (t) => {
-      const { guide, catalog, offered } = await catalogPage(t, how)
+      const { guide, catalog, model } = await catalogPage(t, how)
       await guide.open()
       for (const round of ['first', 'second']) {
         const { reads } = catalog
@@ -215,7 +258,7 @@ export function registerStepCases() {
       }
       catalog.works()
       await guide.pass(CATALOG.againMs)
-      assert.deepEqual(names(offered), OFFERED)
+      await model.assertOffers(GROUPS)
       const { reads } = catalog
       await guide.pass(CATALOG.quietMs)
       assert.equal(catalog.reads, reads, 'still read after it had been read')
@@ -233,10 +276,10 @@ export function registerStepCases() {
     })
   }
   caseTest('GUIDE-STEP-ST-12', 'read', 'a catalog that was read is not read again by opening the guide, nor while it is open', async (t) => {
-    const { guide, catalog, offered } = await catalogPage(t)
+    const { guide, catalog, model } = await catalogPage(t)
     for (const time of ['first', 'again']) {
       await guide.open()
-      assert.deepEqual(names(offered), OFFERED, time)
+      await model.assertOffers(GROUPS)
       await guide.pass(CATALOG.quietMs)
       await guide.close()
     }
