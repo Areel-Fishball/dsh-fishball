@@ -297,7 +297,7 @@ window.__ModuleLoader__.load({
         add: 'fishball-session-add', act: 'fishball-session-act', form: 'fishball-session-form', formRow: 'fishball-session-form-row', field: 'fishball-session-field', formActs: 'fishball-session-form-acts', formError: 'fishball-session-form-error',
         // The tree (TREE).
         treeRow: 'fishball-tree-row', lines: 'fishball-tree-lines', line: 'fishball-tree-line', hook: 'fishball-tree-hook',
-        lane: 'fishball-tree-lane', twistie: 'fishball-tree-twistie', seat: 'fishball-tree-seat', face: 'fishball-tree-face',
+        twistie: 'fishball-tree-twistie', seat: 'fishball-tree-seat', face: 'fishball-tree-face',
         activity: 'fishball-tree-activity', light: 'fishball-tree-light', held: 'fishball-tree-held', heldLights: 'fishball-tree-held-lights', heldLight: 'fishball-tree-held-light', heldRun: 'fishball-tree-held-run',
         heldCount: 'fishball-tree-held-count', badge: 'fishball-tree-badge',
       }),
@@ -308,7 +308,7 @@ window.__ModuleLoader__.load({
         item: 'data-fishball-tree-item', task: 'data-fishball-task', add: 'data-fishball-session-add', form: 'data-fishball-session-form',
         // The tree (TREE).
         step: 'data-fishball-tree-step', level: 'data-fishball-session-level', archived: 'data-fishball-session-archived', signal: 'data-fishball-session-signal',
-        lane: 'data-fishball-session-lane', unread: 'data-fishball-session-unread', twistie: 'data-fishball-twistie',
+        unread: 'data-fishball-session-unread', twistie: 'data-fishball-twistie',
         held: 'data-fishball-session-held', heldLight: 'data-fishball-held-light', heldRunning: 'data-fishball-held-running',
         heldCount: 'data-fishball-held-count', currentInside: 'data-fishball-current-inside', lines: 'data-fishball-tree-lines',
         line: 'data-fishball-tree-line', hookLine: 'data-fishball-tree-hook', icon: 'data-fishball-session-icon',
@@ -335,14 +335,14 @@ window.__ModuleLoader__.load({
        * level (12px down to four levels, then 9, 7, 6, 5 and from nine levels on 4px), so the deepest name
        * never gives up more than the budget whatever the depth.
        */
-      indentBudgetPx: 36, stepMaxPx: 12, stepMinPx: 4,
+      indentBudgetPx: 28, stepMaxPx: 12, stepMinPx: 4,
       /**
-       * Row geometry, px: start padding, the state lane (the same column at every level), the triangle
+       * Row geometry, px: start padding, the triangle
        * column and its gap; the triangle at DSH's workspace-tree size, its visible edge, and where a parent's
        * line drops under it (a hook ends 1px short of a triangle, so a 5px step still leaves a 4px corner).
        * Rows keep the list's 36px height and 2px gap: the lines run through the gap and join.
        */
-      padPx: 4, lanePx: 12, twistiePx: 10, twistieGapPx: 2, triPx: 14, triEdgePx: 3, dropInsetPx: 3,
+      padPx: 4, twistiePx: 10, twistieGapPx: 2, triPx: 14, triEdgePx: 3, dropInsetPx: 3,
       rowPx: 36, gapPx: 2, elbowRadiusPx: 6, elbowEndGapPx: 2, hookShortPx: 1,
       /** Icon seat: a palette tile, or a bare glyph centred in it; the rail's are larger, as its other icons. */
       seatPx: 20, glyphPx: 16, railSeatPx: 24, railGlyphPx: 18, seatGapPx: 8,
@@ -350,7 +350,7 @@ window.__ModuleLoader__.load({
        * The main session's wide row (the owner, 2026-12-25): the tree's title, taller than the others, with a larger tile and name.
        * It has no triangle: what is under it always shows. The rail keeps its icon sizes.
        */
-      main: Object.freeze({ rowPx: 44, seatPx: 26, seatGapPx: 7, namePx: 15 }),
+      main: Object.freeze({ rowPx: 44, seatPx: 24, seatGapPx: 6, namePx: 15 }),
       /** A Project shows this many of its tasks, the newest, with every one that waits for an answer, has failed or is open; a last row stands for the rest, with their count of unread ones and a spinner, and shows them. */
       tasksShown: 5,
       /** The key of the row that shows a Project's other tasks, and of the last one, which makes a Project. */
@@ -405,8 +405,8 @@ window.__ModuleLoader__.load({
       tabbable: 0, untabbable: -1,
       /** The list's custom properties: the hover tint (hoverTintOf), a row's own background, a row's content start, the line colour. */
       var: Object.freeze({ tint: '--fishball-row-tint', rowBg: '--fishball-row-bg', start: '--fishball-tree-start', line: '--fishball-tree-line' }),
-      /** The rail badge's centre on the 24px seat, where the face is cut around the light's slot. */
-      badgeCut: 'circle at 23px 2px,transparent 7.5px,#000 8px',
+      /** The light's centre on an icon's corner, and the ring left free around it, so that it stands off the icon on every row fill: a narrower one around the small dot. */
+      badgeCut: (radius) => `circle at calc(100% - 1px) 1px,transparent ${radius}px,#000 ${radius + 0.5}px`, badgeRing: Object.freeze({ dot: 5.5, wide: 7.5 }),
       /**
        * Narrow lists give up the time before the name (the 240px drawer): first on a folded row with the red or
        * yellow light of what it hides (also in the default 280px sidebar), then on any that shows what it hides.
@@ -3668,8 +3668,8 @@ window.__ModuleLoader__.load({
       return lightsOf(tree, recordsOf(tree, id).map(record => record.id))
     }
     const lightsOf = (tree, ids) => TREE.light.order.map(light => ({ light, names: ids.filter(id => tree.facts(id).lights.includes(light)).map(id => nameOf(tree.record(id))) })).filter(({ names }) => names.length > 0)
-    /** Where a row's own content starts at `depth` (after the lane and the indent), px: the main session's is 0, a row's its level + 1. */
-    const startOf = (depth, step) => TREE.padPx + TREE.lanePx + depth * step
+    /** Where a row's own content starts at `depth` (after the indent), px: the main session's is 0, a row's its level + 1. */
+    const startOf = (depth, step) => TREE.padPx + depth * step
     /** Where the line that a row at `depth` drops to its children runs, px. */
     const dropOf = (depth, step) => startOf(depth, step) + TREE.dropInsetPx
     /**
@@ -3920,19 +3920,18 @@ window.__ModuleLoader__.load({
         // An archived Project's row is history: its name and icon are dimmed.
         `.${C.treeRow}[${H.archived}] .${C.name}{color:var(--dsw-alias-label-tertiary)}`,
         `.${C.treeRow}[${H.archived}] .${C.seat}{opacity:${TREE.archivedFade}}`,
-        // Tree rows: [state lane][indent][triangle][gap][seat][name][time]; the start padding (set inline) is
-        // the lane plus the level's indent.
+        // Tree rows: [indent][triangle][gap][seat][name][time]; the start padding (set inline) holds
+        // the level's indent.
         `.${C.list}[role="${TREE.role.tree}"]{container-type:inline-size}`,
         `.${C.treeRow}{position:relative;gap:0;height:${TREE.rowPx}px;padding-inline-start:var(${V.start})}`,
         `.${C.lines}{position:absolute;inset:0;pointer-events:none}`,
         `.${C.line}{position:absolute;width:0;border-inline-start:1px solid var(${V.line})}`,
         `.${C.hook}{position:absolute;box-sizing:border-box;border-inline-start:1px solid var(${V.line});border-block-end:1px solid var(${V.line})}`,
-        // The state lane: the light's 12px slot at the same x on every level, kept while empty. Running is DSH's
+        // A light stands on the top right corner of its row's icon, on every row and in the rail alike (the owner, 2026-12-30). Running is DSH's
         // loader with a 2px stroke (owner, 2026-12-21: DSH's own 1px tertiary ring reads as an empty circle);
         // marked important to outrank the custom properties StateDot writes inline.
-        `.${C.lane}{position:absolute;inset-inline-start:${TREE.padPx}px;top:0;bottom:0;width:${TREE.lanePx}px;display:inline-flex;align-items:center;justify-content:center;pointer-events:none}`,
-        `:is(.${C.lane},.${C.heldRun},.${C.badge}) ${spinner}{color:var(--dsw-alias-label-secondary);--dsh-state-dot-stroke:2px!important;--dsh-state-dot-inset:1px!important}`,
-        `:is(.${C.lane},.${C.badge}) ${spinner}{color:${ink('running')};--dsh-state-dot-inset:0px!important}`,
+        `:is(.${C.heldRun},.${C.badge}) ${spinner}{color:var(--dsw-alias-label-secondary);--dsh-state-dot-stroke:2px!important;--dsh-state-dot-inset:1px!important}`,
+        `.${C.badge} ${spinner}{color:${ink('running')};--dsh-state-dot-inset:0px!important}`,
         // The other lights (TREE.light): a circle, a rounded square with an x, a diamond. They keep their inks
         // where the system forces its own colours, which would otherwise erase a shape made of its background.
         `.${C.light}{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;forced-color-adjust:none}`,
@@ -3957,8 +3956,8 @@ window.__ModuleLoader__.load({
         // The title's own line starts under its tile and runs into the tree.
         `.${C.main}>.${C.line}{left:${dropOf(0, TREE.stepMaxPx)}px;top:${(M.rowPx + M.seatPx) / 2 + 2}px;bottom:-1px;pointer-events:none}`,
         `${rail} .${C.seat}{margin:0}`,
-        `.${C.face}{display:inline-flex;align-items:center;justify-content:center;line-height:0}`,
-        // Unread: the name in bold (the lane holds the dot), and the time when it is the row's own.
+        `.${C.face}{width:100%;height:100%;display:inline-flex;align-items:center;justify-content:center;line-height:0}`,
+        // Unread: the name in bold (its light is the dot), and the time when it is the row's own.
         `.${C.row}[${H.unread}] .${C.name}{font-weight:600}`,
         `.${C.activity}{flex:none;display:inline-flex;align-items:center;gap:6px;margin-inline-start:8px;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}`,
         `.${C.row}[${H.unread}] [${H.time}]:not([${H.time}="${SIDEBAR.inherited}"]){color:var(--dsw-alias-label-primary);font-weight:600}`,
@@ -3975,9 +3974,9 @@ window.__ModuleLoader__.load({
         `.${C.heldCount}[${H.dotState}="${TREE.signal.failed}"]{--fishball-tone:var(--dsw-alias-state-error-primary)}`,
         // The rail: each icon's light on its corner, the face cut around its slot so nothing
         // shows behind it on any fill; a first-level icon whose branch holds the open session wears DSH's fill.
-        `.${C.badge}{position:absolute;top:-4px;right:-5px;width:${L.px}px;height:${L.px}px;display:inline-flex;align-items:center;justify-content:center;line-height:0}`,
-        `${rail} .${C.face}{width:${TREE.railSeatPx}px;height:${TREE.railSeatPx}px}`,
-        `.${C.seat}[${H.seatBadge}] .${C.face}{-webkit-mask:radial-gradient(${TREE.badgeCut});mask:radial-gradient(${TREE.badgeCut})}`,
+        `.${C.badge}{position:absolute;top:-5px;right:-5px;width:${L.px}px;height:${L.px}px;display:inline-flex;align-items:center;justify-content:center;line-height:0}`,
+        `.${C.seat}[${H.seatBadge}]>.${C.face}{-webkit-mask:radial-gradient(${TREE.badgeCut(TREE.badgeRing.wide)});mask:radial-gradient(${TREE.badgeCut(TREE.badgeRing.wide)})}`,
+        `.${C.seat}[${H.seatBadge}="${TREE.signal.unread}"]>.${C.face}{-webkit-mask:radial-gradient(${TREE.badgeCut(TREE.badgeRing.dot)});mask:radial-gradient(${TREE.badgeCut(TREE.badgeRing.dot)})}`,
         `${rail} .${C.row}[${H.currentInside}]:not([aria-current="true"]){${V.rowBg}:var(--dsw-alias-interactive-bg-hover)}`,
         `@container (max-width:${TREE.narrow.lightsPx}px){.${C.heldLights}~[${H.time}]{display:none}}`,
         `@container (max-width:${TREE.narrow.heldPx}px){[${H.held}]~[${H.time}]{display:none}}`,
@@ -4196,7 +4195,7 @@ window.__ModuleLoader__.load({
         }
         /**
          * One row of the Project sessions list (SIDEBAR) drawn as a native button: the main session,
-         * and in the rail each first-level Project. In the wide column: the state lane, the icon, name
+         * and in the rail each first-level Project. In the wide column: the icon with its light on the corner, name
          * and time or state word; in the rail its icon alone, with its light on the corner, or without one
          * `childLight`, that of the sessions the rail hides. Both are
          * named by `label` (labelOf: aria-label and DSH's Tooltip), so a row says there what its light
@@ -4212,8 +4211,7 @@ window.__ModuleLoader__.load({
             [hook.signal]: light, [hook.unread]: unread ? '' : undefined, [hook.currentInside]: currentInside ? '' : undefined,
             style: wide ? { [TREE.var.start]: startOf(0, TREE.stepMaxPx) + 'px' } : undefined,
           },
-          wide ? h(Lane, { light }) : null,
-          h(Seat, { size: wide ? seatPx : TREE.railSeatPx, badge: wide ? undefined : light ?? childLight }, icon),
+          h(Seat, { size: wide ? seatPx : TREE.railSeatPx, badge: light ?? (wide ? undefined : childLight) }, icon),
           wide ? h('span', { className: css.name }, name) : null,
           wide ? meta : null)
           return railTooltip(narrow, wide, label, row, { disabled: false, ...(wide ? PAGE.tooltip.row : {}) })
@@ -4266,10 +4264,6 @@ window.__ModuleLoader__.load({
           if (signal === TREE.signal.running) return h(StateDot, { state: signal, size: L.px })
           return h('span', { className: SIDEBAR.css.light, [SIDEBAR.hook.dotState]: signal }, signal === TREE.signal.failed
             ? h('svg', { width: L.crossPx, height: L.crossPx, viewBox: L.crossBox, fill: 'none', stroke: 'currentColor', strokeWidth: L.crossStroke, strokeLinecap: 'round' }, h('path', { d: L.cross })) : null)
-        }
-        /** The state lane: the session's own light at the row's start, the same place at every level. */
-        function Lane({ light }) {
-          return h('span', { className: SIDEBAR.css.lane, 'aria-hidden': 'true', [SIDEBAR.hook.lane]: '' }, light ? h(Light, { signal: light }) : null)
         }
         /** The triangle: DSH's tree triangle, or its empty column; pressing it only folds or unfolds. */
         function Twistie({ state, onToggle }) {
@@ -4367,7 +4361,7 @@ window.__ModuleLoader__.load({
               status.retry ? h(PageControl, { wide, kind: NAV.retry, label: text.retry, Icon: IconRefreshOutlineRegular, onClick: () => session.retry() }) : null))
         }
         /**
-         * One row of the tree (README "规则"): its lines, state lane, triangle, icon, name and right edge.
+         * One row of the tree (README "规则"): its lines, triangle, icon with its light, name and right edge.
          * A row that rises among its siblings floats in where it lands (`floatIn`, none under reduced
          * motion); the rows it passes stay still, and `live` is false while the times still load. A
          * press opens the Project (openRow); only its triangle folds or unfolds.
@@ -4472,9 +4466,8 @@ window.__ModuleLoader__.load({
             onClick: () => openRow(record),
           },
           h(Lines, { row, step }),
-          unstarted ? null : h(Lane, { light }),
           h(Twistie, { state: !row.has ? SIDEBAR.twistie.none : row.open ? SIDEBAR.twistie.open : SIDEBAR.twistie.closed, onToggle: toggle }),
-          h(Seat, { size: TREE.seatPx }, task ? h(IconChecklistOutlineRegular, { size: TREE.taskGlyphPx }) : h(Face, { look: iconLookOf(record, TREE.seatPx, TREE.glyphPx) })),
+          h(Seat, { size: TREE.seatPx, badge: unstarted ? undefined : light }, task ? h('span', { className: css.face }, h(IconChecklistOutlineRegular, { size: TREE.taskGlyphPx })) : h(Face, { look: iconLookOf(record, TREE.seatPx, TREE.glyphPx) })),
           // Chromium drops the ellipsis of a name that shrinks in place, so a changed right edge remounts it.
           h('span', { key: [...below.map(({ light }) => light), hidden?.running > 0, hidden?.asks].join(), className: css.name }, nameOf(record)),
           state !== undefined ? h('span', { className: css.activity }, h(HeldLights, { below }), stateWord(text, state))
