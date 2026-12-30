@@ -30,7 +30,7 @@ these at runtime. For a source or offline install, pack Fishball (`npm run pack:
 and follow the generated release’s `INSTALL.md`.
 
 The compatibility test SDKs are **0.4.0-rc.1** and **0.4.0-rc.2** (Web or DSH-X); older DSH is no longer supported. Use Node **22.14+**
-for packing and **24.9+** for DSH. After starting DSH, open Fishball from the sidebar or from
+for packing. DSH needs Node **24.22.3** or a later 24.x, or **26.13.1+**. After starting DSH, open Fishball from the sidebar or from
 **DSH → Plugins → Fishball instance → Open Fishball** (the plugin's shown title) and choose a model when prompted.
 
 ## The child

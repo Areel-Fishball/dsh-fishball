@@ -69,7 +69,7 @@ See [docs/package-layout.md](<docs/package-layout.md>).
   Before a release the tests also run on the DSH this machine's launcher runs (`npm run test:release -- --component=dsh-fishball`
   from the monorepo root; the list is `SUPPORTED` in `packages/test-helpers/dsh.mjs`).
 - Node: whichever one runs your DSH. The instance starts its child with DSH's own executable and
-  arguments. Release packing needs Node 22.14 or later; DSH itself needs Node 24.9 or later.
+  arguments. Release packing needs Node 22.14 or later; DSH itself needs Node 24.22.3 or a later 24.x, or 26.13.1 or later.
 
 ## Install (hosted: Fishball runs inside your DSH)
 

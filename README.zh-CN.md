@@ -21,7 +21,7 @@
   <img alt="DSH" src="https://img.shields.io/badge/DSH-%E2%89%A5%200.4.0--rc.1%20(0.4.0%20line)-a78bfa?labelColor=0c1219">
   <br>
   <img alt="协议" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-MCP%20%2B%20OAuth%202.1-38bdf8?labelColor=0c1219">
-  <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A5%2024.9-3c873a?logo=nodedotjs&logoColor=white&labelColor=0c1219">
+  <img alt="Node" src="https://img.shields.io/badge/node-24.22.3%2B%20%7C%2026.13.1%2B-3c873a?logo=nodedotjs&logoColor=white&labelColor=0c1219">
   <a href="https://github.com/Arrosam/dsh-fishball/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Arrosam/dsh-fishball?color=eab308&labelColor=0c1219"></a>
 </p>
 
@@ -72,8 +72,9 @@
 
 | 要求 | 说明 |
 | --- | --- |
+| **系统** | 插件版目前支持 macOS 和 Linux，Windows 用户请等桌面版。 |
 | **DSH** | `0.4.0-rc.1` 至 0.4.0 系列（`engines.dsh >=0.4.0-rc.1 <0.4.1-0`），支持 DSH Web 与 DSH-X。不支持更早的 DSH 和 0.4.1 版本。 |
-| **Node.js** | 运行 DSH 需 `24.9+`（包管理工具需 `22.14+`）。 |
+| **Node.js** | 需 24.x 的 `24.22.3` 及以上，或 `26.13.1+`；包管理工具需 `22.14+`。 |
 | **`$DSH_HOME`** | 默认 `~/.dsh` 必须是**真实的非符号链接目录**（否则子实例会报错 `INVALID_MAIN_HOME`）。 |
 
 ### 1. 安装
