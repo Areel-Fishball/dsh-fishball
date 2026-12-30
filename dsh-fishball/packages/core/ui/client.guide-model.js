@@ -7,7 +7,14 @@ window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-model.js',
   factory() {
-    const MODEL = Object.freeze({ form: 'agent-default-model', adapters: 'llm/adapters-updated', settleMs: 600, retryMs: 3000, separator: '\n', own: 'fishball-core', tasks: 'taskModel' })
+    /**
+     * `changed`: after these DSH's own model pickers read the catalog again (dsh-client-ui-model-selection service.ts). An edited model list of a
+     * provider that is there already comes only as a changed setting; `llm/adapters-updated` comes for a provider that is added, renamed or removed.
+     */
+    const MODEL = Object.freeze({
+      form: 'agent-default-model', settleMs: 600, retryMs: 3000, separator: '\n', own: 'fishball-core', tasks: 'taskModel',
+      changed: Object.freeze(['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']),
+    })
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
@@ -62,6 +69,9 @@ window.__ModuleLoader__.load({
           return Object.freeze({ key, name: known?.name ?? `${model} · ${provider}`, effort, efforts, problem: !known ? 'gone' : effort && !efforts.some(({ id }) => id === effort) ? 'effort' : undefined })
         }
         let catalog
+        let asked = 0
+        /** The latest read that has answered: an older one that comes in after it holds an older list. */
+        let shown = 0
         const show = () => {
           const saved = form.getSnapshot().value
           if (catalog === undefined || saved === undefined) return
@@ -73,7 +83,9 @@ window.__ModuleLoader__.load({
           store.set({ ready: true, models, chosen, effort: saved.reasoningEffort ?? '', efforts: chosen?.efforts ?? [], tasks: tasksOf(own.getSnapshot().value, models) })
         }
         const load = async () => {
-          catalog = await remote(() => ctx.remote.models.catalog()) ?? catalog
+          const mine = ++asked
+          const answer = await remote(() => ctx.remote.models.catalog())
+          if (answer !== undefined && mine > shown) { catalog = answer; shown = mine }
           show()
         }
         const save = async (values, target = form, base = []) => {
@@ -85,8 +97,10 @@ window.__ModuleLoader__.load({
         return Object.freeze({
           ...store,
           start() {
+            let again
+            const reload = () => { void load(); clearTimeout(again); again = setTimeout(load, MODEL.settleMs) }
             void load()
-            const leave = [form.subscribe(() => show()), own.subscribe(() => show()), ctx.remote.$on(MODEL.adapters, () => { void load(); setTimeout(load, MODEL.settleMs) })]
+            const leave = [form.subscribe(() => show()), own.subscribe(() => show()), ...MODEL.changed.map((event) => ctx.remote.$on(event, reload)), () => clearTimeout(again)]
             return () => { for (const off of leave) off?.() }
           },
           /** While the guide is open: a list that could not be read at the start is asked for until it is there. */
