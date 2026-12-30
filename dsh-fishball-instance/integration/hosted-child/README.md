@@ -23,7 +23,7 @@ of a file run in order and later ones build on the earlier ones' state (restarts
 
 ## What it needs
 
-- The installed DSH SDK (0.4.0-rc.1; `FBTEST_DSH_VERSIONS` moves their folder).
+- The installed DSH SDKs (0.4.0-rc.1 and 0.4.0-rc.2; `FBTEST_DSH_VERSIONS` moves their folder).
 - Sources, **read only**: the installed connector (`node_modules/dsh-agent-connector`) is linked into the host
   profile; the in-tree Fishball core and its own packages (the amenities among them) are linked into the child's
   profile under the throwaway home. `DSH_CONNECTOR_REPO` (a checkout of the connector's repository) and `FISHBALL_REPO` can override these sources. If either

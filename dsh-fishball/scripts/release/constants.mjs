@@ -56,7 +56,7 @@ export const INSTALL_SETS = Object.freeze({
 export const PROFILE = 'web'
 
 /** The DSH runtimes this release supports (engines.dsh below admits only the 0.4.0 line). */
-export const SDKS = Object.freeze(['0.4.0-rc.1'])
+export const SDKS = Object.freeze(['0.4.0-rc.1', '0.4.0-rc.2'])
 
 /** Release folder layout (packages/integration-release pins the same names). */
 export const LAYOUT = Object.freeze({

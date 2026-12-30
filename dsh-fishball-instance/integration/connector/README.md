@@ -19,7 +19,7 @@ The instance against the **real** `dsh-agent-connector`, as installed in `node_m
 
 - The installed connector and the Fishball sources, read only (`DSH_CONNECTOR_REPO`, a checkout of
   [the connector's repository](https://github.com/Arrosam/dsh-agent-connector), and `FISHBALL_REPO` can override them). A missing source registers the cases as skipped, with the reason.
-- The installed DSH SDKs (0.4.0-rc.1; `FBTEST_DSH_VERSIONS` moves their folder).
+- The installed DSH SDKs (0.4.0-rc.1 and 0.4.0-rc.2; `FBTEST_DSH_VERSIONS` moves their folder).
 - No network.
 
 ## Run

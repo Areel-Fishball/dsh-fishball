@@ -22,7 +22,7 @@ export const INSTALL_SETS = Object.freeze({
 })
 
 export const PROFILE = 'web'
-export const SDKS = Object.freeze(['0.4.0-rc.1'])
+export const SDKS = Object.freeze(['0.4.0-rc.1', '0.4.0-rc.2'])
 
 export const LAYOUT = Object.freeze({
   sums: 'SHA256SUMS',
