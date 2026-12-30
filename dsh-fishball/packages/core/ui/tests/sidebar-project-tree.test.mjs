@@ -28,7 +28,7 @@ after(stopFrameEnvironment)
 const K = TREE.kind
 const show = (v) => JSON.stringify(v)
 /** The requirement's indent step (px) by the deepest visible level (1 = first level). */
-const STEP = Object.freeze([[1, 12], [4, 12], [5, 9], [6, 7], [7, 6], [8, 5], [9, 4], [10, 4]])
+const STEP = Object.freeze([[1, 12], [3, 12], [4, 9], [5, 7], [6, 5], [7, 4], [8, 4], [10, 4]])
 /** Geometry tolerance (px, sub-pixel layout) and the neutral-gray limit (largest RGB channel spread). */
 const PX = Object.freeze({ epsilon: 1, lineEpsilon: 2.5, graySpread: 12 })
 /** Hours that are inside / outside the 24-hour activity window, and clearly old. */
@@ -58,7 +58,7 @@ caseTest('TREE-STRUCT-EP-01', 'levels', 'rows nest by parent_project_id in place
   if (!p) return
   const d = await p.describe()
   assert.equal(d.treeClass, true, 'ul[role=tree].fishball-sessions-list drawn')
-  const [main, ...rest] = d.rows
+  const [main, ...rest] = d.rows.filter((r) => r.kind !== K.create)
   assert.equal(main.kind, K.main, 'main is the first row')
   assert.equal(main.tag, 'button')
   assert.equal(main.nav, 'fishball')
@@ -200,22 +200,22 @@ for (const [deepest, step] of STEP) {
   })
 }
 
-caseTest('TREE-STEP-ST-01', 'collapse / expand', 'a 6-level tree (step 7): folding level 5 makes 5 the deepest visible level -> the whole tree steps 9px at once; unfolding it -> 7px again', async (c) => {
-  const p = await page(c, forest([chain('s', 6, {})]), { activity: { [sid('s6')]: ago(1) } })
+caseTest('TREE-STEP-ST-01', 'collapse / expand', 'a 5-level tree (step 7): folding level 4 makes 4 the deepest visible level -> the whole tree steps 9px at once; unfolding it -> 7px again', async (c) => {
+  const p = await page(c, forest([chain('s', 5, {})]), { activity: { [sid('s5')]: ago(1) } })
   if (!p) return
-  const names = Array.from({ length: 6 }, (_x, i) => pid('s' + (i + 1)))
+  const names = Array.from({ length: 5 }, (_x, i) => pid('s' + (i + 1)))
   const indents = async (n) => { const g = await p.call('geometry', names.slice(0, n)); return names.slice(1, n).map((k, i) => g[k].twistie.x - g[names[i]].twistie.x) }
   assert.equal((await p.describe()).step, '7')
-  await p.click(pid('s5'), 'twistie')
-  assert.equal(await p.row(pid('s6')), undefined, 'level 6 hidden')
-  assert.equal((await p.describe()).step, '9', 'step after folding level 5')
-  for (const shift of await indents(5)) assert.ok(Math.abs(shift - 9) <= PX.epsilon, 'indent ' + shift + ' after folding')
-  await p.click(pid('s5'), 'twistie')
+  await p.click(pid('s4'), 'twistie')
+  assert.equal(await p.row(pid('s5')), undefined, 'level 5 hidden')
+  assert.equal((await p.describe()).step, '9', 'step after folding level 4')
+  for (const shift of await indents(4)) assert.ok(Math.abs(shift - 9) <= PX.epsilon, 'indent ' + shift + ' after folding')
+  await p.click(pid('s4'), 'twistie')
   assert.equal((await p.describe()).step, '7', 'step after unfolding')
-  for (const shift of await indents(6)) assert.ok(Math.abs(shift - 7) <= PX.epsilon, 'indent ' + shift + ' after unfolding')
+  for (const shift of await indents(5)) assert.ok(Math.abs(shift - 7) <= PX.epsilon, 'indent ' + shift + ' after unfolding')
 })
 
-caseTest('TREE-LINE-EP-01', 'hanging lines', 'every project row holds aria-hidden span[data-fishball-tree-lines]; each child hangs from its parent: one of its line / hook parts stands at the parent triangle centre x; every line part at every level has the same neutral gray border colour, never a project colour or the theme', async (c) => {
+caseTest('TREE-LINE-EP-01', 'hanging lines', 'every project row holds aria-hidden span[data-fishball-tree-lines]; a first-level row hangs from none, and each child hangs from its parent: one of its line / hook parts stands at the parent triangle centre x; every line part at every level has the same neutral gray border colour, never a project colour or the theme', async (c) => {
   const ps = forest([
     node('m', { iconColor: 'mint' }, [node('m1', { iconColor: 'violet' }, [node('m11', { iconColor: 'amber' })]), node('m2')]),
     node('v', { iconColor: 'violet' }, [node('v1', { iconColor: 'blue' })]),
@@ -237,6 +237,11 @@ caseTest('TREE-LINE-EP-01', 'hanging lines', 'every project row holds aria-hidde
     const parts = g[pid(child)].lines.parts
     assert.ok(parts.length > 0, child + ' draws a line part')
     assert.ok(parts.some((part) => Math.abs(part.rect.x + 0.5 - centre) <= PX.lineEpsilon), child + ' hangs from ' + parent + ' triangle centre ' + centre + ': ' + show(parts.map((x) => x.rect)))
+  }
+  // The first level hangs from no line (the owner, 2026-12-30): a row there draws at most the line to its own children, from its triangle down.
+  for (const root of ['m', 'v']) {
+    const parts = g[pid(root)].lines.parts
+    assert.ok(parts.length <= 1 && parts.every(({ rect }) => rect.y > g[pid(root)].twistie.y + g[pid(root)].twistie.h / 2), root + ' hangs from a line: ' + show(parts.map((x) => x.rect)))
   }
   assert.ok(colours.length > 0, 'line parts paint a border')
   assert.equal(new Set(colours).size, 1, 'one line colour at every level: ' + show([...new Set(colours)]))
@@ -468,21 +473,22 @@ async function keyPage(c, extra = []) {
   return page(c, [...KEY_TREE.projects, ...extra], { activity: KEY_TREE.activity() })
 }
 async function roving(p) {
-  const rows = (await p.rows()).filter((r) => r.role === 'treeitem')
+  const rows = (await p.describe()).rows.filter((r) => r.role === 'treeitem')
   return { zero: rows.filter((r) => r.tabindex === '0').map((r) => r.key), others: rows.filter((r) => r.tabindex !== '0' && r.tabindex !== '-1').map((r) => r.key) }
 }
-caseTest('KEY-NAV-ST-01', 'up / down / home / end', 'role=tree keyboard: exactly one treeitem has tabindex 0 (the rest -1); Down walks a -> a1 -> a2 -> c -> b, Up walks back, Home goes to the first row and End to the last; the focused row holds tabindex 0', async (c) => {
+caseTest('KEY-NAV-ST-01', 'up / down / home / end', 'role=tree keyboard: exactly one treeitem has tabindex 0 (the rest -1); Down walks a -> a1 -> a2 -> c -> b, Up walks back, Home goes to the first row and End to the last, which makes a Project; the focused row holds tabindex 0', async (c) => {
   const p = await keyPage(c)
   if (!p) return
   assert.deepEqual(await p.order(), keys('a', 'a1', 'a2', 'c', 'b'), 'precondition order')
   assert.equal((await roving(p)).zero.length, 1, 'one row in the tab order: ' + show(await roving(p)))
   assert.ok(await p.focus(pid('a')), 'a takes focus')
-  const walk = [['down', 'a1'], ['down', 'a2'], ['down', 'c'], ['down', 'b'], ['up', 'c'], ['up', 'a2'], ['home', 'a'], ['end', 'b']]
+  const walk = [['down', 'a1'], ['down', 'a2'], ['down', 'c'], ['down', 'b'], ['up', 'c'], ['up', 'a2'], ['home', 'a'], ['end', K.create], ['up', 'b']]
   for (const [key, target] of walk) {
     await p.key(key)
-    assert.equal(await p.activeKey(), pid(target), key + ' -> ' + target)
+    const at = target === K.create ? target : pid(target)
+    assert.equal(await p.activeKey(), at, key + ' -> ' + target)
     const r = await roving(p)
-    assert.deepEqual(r, { zero: [pid(target)], others: [] }, 'roving tabindex after ' + key)
+    assert.deepEqual(r, { zero: [at], others: [] }, 'roving tabindex after ' + key)
   }
 })
 
@@ -552,25 +558,25 @@ caseTest('HOLD-ST-01', 'pointer inside', 'while the pointer is inside the tree (
   assert.deepEqual(await p.order(), CAB, 'order after leaving')
 })
 
-caseTest('HOLD-ST-02', 'auto-expand and step held', 'while the pointer is inside, a hidden 5th-level session starting to run updates the folded row (held spinner) but neither auto-expands it nor changes the step; on leave the branch expands and the step becomes 9', async (c) => {
+caseTest('HOLD-ST-02', 'auto-expand and step held', 'while the pointer is inside, a hidden 5th-level session starting to run updates the folded row (held spinner) but neither auto-expands it nor changes the step; on leave the branch expands and the step becomes 7', async (c) => {
   const ps = forest([chain('k', 4, {}), chain('q', 5, {})])
   const activity = { [sid('k4')]: ago(1) }
   for (let i = 1; i <= 5; i += 1) activity[sid('q' + i)] = ago(HOURS.old + i)
   const p = await page(c, ps, { activity })
   if (!p) return
   assert.equal((await p.row(pid('q1'))).expanded, 'false', 'precondition: q folded')
-  assert.equal((await p.describe()).step, '12', 'precondition: step 12')
+  assert.equal((await p.describe()).step, '9', 'precondition: step 9')
   await p.enter()
   await p.status({ [sid('q5')]: STATUS.running })
   const q1 = await p.row(pid('q1'))
   assert.equal(q1.expanded, 'false', 'auto-expanded under the pointer')
-  assert.equal((await p.describe()).step, '12', 'step changed under the pointer')
+  assert.equal((await p.describe()).step, '9', 'step changed under the pointer')
   assert.equal(q1.held?.running, true, 'the folded row did not show the hidden run while held')
   await p.leave()
   await p.settle()
   assert.equal((await p.row(pid('q1'))).expanded, 'true', 'expanded after leaving')
   assert.ok(await p.row(pid('q5')), 'q5 shown after leaving')
-  assert.equal((await p.describe()).step, '9', 'step after leaving')
+  assert.equal((await p.describe()).step, '7', 'step after leaving')
 })
 
 caseTest('HOLD-ST-03', 'keyboard inside', 'focus entering the tree while the pointer is outside holds the order; focus leaving the tree (to the main row) applies it', async (c) => {
@@ -615,15 +621,15 @@ caseTest('HOLD-DT-02', 'focus under the pointer', 'focus entering the tree while
 caseTest('HOLD-ST-04', 'own toggle under the pointer', 'with the pointer inside, the user\u2019s own triangle click folds / unfolds at once; the step width (held) changes only after pointerleave; the manual fold stays after leaving', async (c) => {
   const p = await page(c, forest([chain('k', 5, {})]), { activity: { [sid('k5')]: ago(1) } })
   if (!p) return
-  assert.equal((await p.describe()).step, '9', 'precondition: 5 levels')
+  assert.equal((await p.describe()).step, '7', 'precondition: 5 levels')
   await p.enter()
   await p.click(pid('k4'), 'twistie')
   assert.equal((await p.row(pid('k4'))).expanded, 'false', 'the click folded at once')
   assert.equal(await p.row(pid('k5')), undefined, 'k5 hidden at once')
-  assert.equal((await p.describe()).step, '9', 'the step changed under the pointer')
+  assert.equal((await p.describe()).step, '7', 'the step changed under the pointer')
   await p.leave()
   await p.settle()
-  assert.equal((await p.describe()).step, '12', 'step after leaving')
+  assert.equal((await p.describe()).step, '9', 'step after leaving')
   assert.equal((await p.row(pid('k4'))).expanded, 'false', 'the manual fold stays')
   await p.enter()
   await p.click(pid('k4'), 'twistie')

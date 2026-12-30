@@ -11,7 +11,7 @@ import { SCHEDULE } from './constants/scheduling.js'
 import { CLOSED_STATUSES, isClosed, isWatching, STATUS, TASK_KIND, WATCH_STATE } from './constants/statuses.js'
 import { CODE, canonicalProjectCode } from './constants/transitions.js'
 import { WATCH_ACTION } from './constants/prompt-watch.js'
-import { isWatchWrite, pausedWatch, resumedWatch } from './prompt-watch.js'
+import { isWatchWrite, pausedWatch, resumedWatch, titleOf } from './prompt-watch.js'
 import { checkOwnWatch, checkWatchAuthor, isPromptWatch, saveWatch } from './watches.js'
 import { addTasks, appendTask, armWatchingTask, changeMemo, checkUpdateArm, projectForScope, readArgs, reportTask, taskInScope, updateTask } from './board.js'
 import { isStopped } from './wake.js'
@@ -26,7 +26,7 @@ import { closeNotice, createCloseService } from './close.js'
 import { toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
 import { workersRefusal } from './reviews.js'
-import { claimOf, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
+import { claimOf, projectById, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
 import { availableTo } from './procedures.js'
 import { boundProjectSessionId, isHidden, isTaskHidden, projectSessionArchived } from './project-handoff.js'
 import { createOwnerService } from './owner.js'
@@ -366,6 +366,21 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     const { taskId, project, expectedVersion, ...watch } = body
     return taskId === undefined ? add({ project, tasks: [{ kind: TASK_KIND.watching, watch }] }) : updateTaskTool({ id: taskId, watch, expectedVersion })
   }
+  /**
+   * The owner's own new task in one Project (Default included), from the sidebar: what they typed is its goal, and its first
+   * line the title. The same add as the managers', so its session starts at once.
+   */
+  function addOwnerTask(body) {
+    checkFields(body, ['projectId', 'goal'])
+    if (!nonblank(body.projectId)) invalid('projectId')
+    const doc = store.read()
+    const project = projectById(doc, body.projectId, 'projectId')
+    if (isHidden(doc, project, undefined, projectArchived)) throw refusal(CODE.projectArchived, 'projectId')
+    return add({ project: project.id, tasks: [{ status: STATUS.inProgress, title: titleOf(body.goal), goal: body.goal, ...PROJECT.ownerBrief }] })
+  }
+  /** The open tasks with a session of their own, for the sidebar: the session id is no card field (view.js), so only this names it. */
+  const taskSessionRows = () => store.read().tasks.filter((task) => !isClosed(task) && hasTaskSession(task))
+    .map(({ id, title, project_id, taskSessionId, createdAt }) => ({ taskId: id, title, projectId: project_id, sessionId: taskSessionId, createdAt }))
   const ownerWatch = (action) => (body) => {
     checkFields(body, ['taskId', 'expectedVersion'])
     return manageWatch({ action, id: body.taskId, expectedVersion: body.expectedVersion })
@@ -867,6 +882,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     update: updateTaskTool,
     memo: (args) => board.write((doc, at) => changeMemo(doc, args, at, newId)),
     attach: attachSession, detach: detachSession, settings, taskPort: boardPort,
+    addOwnerTask, taskSessionRows,
     /** taskboard_watch and the owner's watch routes (prompt-watch.js). */
     manageWatch, saveWatch: saveOwnerWatch, pauseWatch: ownerWatch(WATCH_ACTION.pause), resumeWatch: ownerWatch(WATCH_ACTION.resume),
     ...reviews, ...procedures, ...projects, ...exchanges,

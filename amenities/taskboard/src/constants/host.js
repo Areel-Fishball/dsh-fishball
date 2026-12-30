@@ -66,6 +66,9 @@ export const ROUTE = Object.freeze({
   projectArchive: '/api/fishball-taskboard/project/archive',
   projectUnarchive: '/api/fishball-taskboard/project/unarchive',
   projectStart: '/api/fishball-taskboard/project/start',
+  /** The owner's own new Project and new task, from the sidebar (the owner, 2026-12-29). */
+  projectCreate: '/api/fishball-taskboard/project/create',
+  taskAdd: '/api/fishball-taskboard/task/add',
   projectSession: '/api/fishball-taskboard/project-session',
   procedure: '/api/fishball-taskboard/procedure',
   models: '/api/fishball-taskboard/models',

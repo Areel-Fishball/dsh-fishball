@@ -81,11 +81,11 @@ caseTest('STATE-DOT-DT-01', 'own signal', 'a row\u2019s own state: running -> on
   const p = await page(c, ps, { status, running, activity })
   if (!p) return
   const rows = await visible(p)
-  const seen = OWN_ROWS.map(([k]) => { const r = rows[pid(k)]; return [k, r?.signal, r?.lane?.dot ?? null, r?.unread, (r?.nameWeight ?? 0) >= BOLD] })
+  const seen = OWN_ROWS.map(([k]) => { const r = rows[pid(k)]; return [k, r?.signal, r?.light?.dot ?? null, r?.unread, (r?.nameWeight ?? 0) >= BOLD] })
   assert.deepEqual(seen, OWN_ROWS.map(([k, , , signal, unread]) => [k, signal, signal, unread, unread]))
   const main = rows[TREE.kind.main]
   assert.equal(main.signal, S.done, 'main unread signal')
-  assert.equal(main.lane?.dot, S.done, 'main lane StateDot')
+  assert.equal(main.light.dot, S.done, 'main StateDot')
   assert.equal(main.unread, true, 'main unread hook')
 })
 
@@ -96,7 +96,7 @@ caseTest('STATE-DOT-ST-01', 'live', 'a row\u2019s signal follows the status tabl
     await p.status({ [sid('a')]: st })
     const r = await p.row(pid('a'))
     assert.equal(r.signal, signal, show(st))
-    assert.equal(r.lane?.dot ?? null, signal, 'lane ' + show(st))
+    assert.equal(r?.light?.dot ?? null, signal, 'lane ' + show(st))
   }
 })
 
@@ -121,24 +121,26 @@ for (const lang of ['en', 'zh']) {
   })
 }
 
-caseTest('STATE-LANE-EP-01', 'one column', 'the state lane sits at one x for main and every level (1..5) of the tree', async (c) => {
+caseTest('STATE-CORNER-EP-01', 'on the icon', 'the state stands on the top right corner of the row\u2019s own icon, for main and every level (1..5) of the tree (the owner, 2026-12-30; it had a column of its own)', async (c) => {
   const ps = forest([node('s1', {}, [node('s2', {}, [node('s3', {}, [node('s4', {}, [node('s5')])])])]), node('t')])
   const keys = ['s1', 's2', 's3', 's4', 's5', 't'].map(pid)
   const status = Object.fromEntries(keys.map((k, i) => [sid(k.slice(TREE.idPrefix.length)), i % 2 ? STATUS.running : STATUS.unread]))
   const p = await page(c, ps, { status, activity: { [sid('s5')]: ago(1) } })
   if (!p) return
   const g = await p.call('geometry', [TREE.kind.main, ...keys])
-  const xs = Object.entries(g).map(([k, v]) => [k, v?.lane?.x])
-  for (const [k, x] of xs) assert.ok(typeof x === 'number' && Math.abs(x - g[TREE.kind.main].lane.x) <= PX.epsilon, 'lane x of ' + k + ': ' + show(xs))
+  for (const k of keys) {
+    const { light, seat } = g[k]
+    assert.ok(light && Math.abs(light.x + light.w / 2 - seat.right) <= 1 + PX.epsilon && Math.abs(light.y + light.h / 2 - seat.y) <= 1 + PX.epsilon, k + ': ' + show([light, seat]))
+  }
 })
 
-caseTest('STATE-SPIN-EP-01', 'spinner', 'the running StateDot in the lane is drawn with a 2px stroke (DSH StateDot --dsh-state-dot-stroke) in the approved design\u2019s reply ink, light and dark (changed for the status lights, 2026-12-23: PLAN.md Presentation; it was the label token one step dimmer than the row label)', async (c) => {
+caseTest('STATE-SPIN-EP-01', 'spinner', 'the running StateDot on the icon is drawn with a 2px stroke (DSH StateDot --dsh-state-dot-stroke) in the approved design\u2019s reply ink, light and dark (changed for the status lights, 2026-12-23: PLAN.md Presentation; it was the label token one step dimmer than the row label)', async (c) => {
   const p = await page(c, forest([node('a')]), { status: { [sid('a')]: STATUS.running }, activity: { [sid('a')]: ago(OLD) } })
   if (!p) return
   for (const [theme, ink] of Object.entries(REPLY_INK)) {
     await p.call('darkTheme', theme === 'dark')
-    const dot = await p.call('laneDot', pid('a'))
-    assert.ok(dot, theme + ': a lane StateDot')
+    const dot = await p.call('lightDot', pid('a'))
+    assert.ok(dot, theme + ': a StateDot')
     assert.equal(dot.stroke, '2px', theme + ' stroke')
     assert.ok(sameColour(dot.color, await p.call('colour', ink)), theme + ' spinner colour ' + dot.color + ', expected ' + ink)
   }
@@ -342,7 +344,7 @@ for (const [width, , bar] of WIDTHS) {
     assert.equal(open.hit, true, 'the first tree row is hit-testable')
     const d = await p.describe()
     assert.equal(d.step, '12')
-    assert.deepEqual(d.rows.filter((r) => r.role === 'treeitem').map((r) => [r.key, r.level]), [[pid('a'), '1'], [pid('a1'), '2'], [pid('b'), '1']])
+    assert.deepEqual((await p.rows()).filter((r) => r.role === 'treeitem').map((r) => [r.key, r.level]), [[pid('a'), '1'], [pid('a1'), '2'], [pid('b'), '1']])
     await p.click(pid('a'), 'twistie')
     assert.equal((await p.row(pid('a'))).expanded, 'false', 'the triangle folds in the drawer')
   })

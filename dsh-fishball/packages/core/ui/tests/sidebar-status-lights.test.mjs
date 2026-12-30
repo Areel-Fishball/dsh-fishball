@@ -13,6 +13,9 @@
  * DSH restart core lists main's cards but names no main, and the lookup answers with no session); the lookup wins once
  * it answers with one.
  *
+ * The owner (2026-12-30): every row's light stands on its icon's top right corner, in the wide column as in the rail; the slot below is
+ * that place. What a row repeats names the sessions inside, since tasks count too (./sidebar-task-sessions.test.mjs).
+ *
  * R14-R17 (the owner's side, relayed 2026-12-23; they override R8 and R10 in part): a folded row repeats a hidden failed
  * reply and a hidden waiting question left of its unchanged spinner and count, a rail icon without an own light shows its
  * descendants' highest, and both name the child Projects concerned. The slot stays the session's own.
@@ -35,7 +38,7 @@
  *   questions one by one; moves, archive and restore; the asks frame before the board; replaced, refused and stale
  *   frames; remount, reload and two windows; main's lookup failing and recovering;
  * - EP: malformed projection values, malformed frames, card sources, state words in the accessible name;
- * - BVA: the lane's 12 px slot, empty and lit, main and levels 1-5; 0 / 1 / 2 cards.
+ * - BVA: the place of the light, by each light, main and levels 1-5; 0 / 1 / 2 cards.
  */
 import assert from 'node:assert/strict'
 import { after } from 'node:test'
@@ -49,8 +52,8 @@ const S = TREE.signal
 const MAIN = TREE.kind.main
 const OLD = 72
 const BOLD = 600
-/** Sizes in CSS px: the tolerance, the slot, and the least a whole mark measures (the design's square is 10). */
-const PX = Object.freeze({ epsilon: 0.5, lane: 12, mark: 10 })
+/** Sizes in CSS px: the tolerance, how far a light's centre is inside its icon's corner, and the least a whole mark measures (the design's square is 10). */
+const PX = Object.freeze({ epsilon: 0.5, corner: 1, mark: 10 })
 const LANGS = Object.freeze(['en', 'zh'])
 const show = (v) => JSON.stringify(v)
 const byKey = (rows) => Object.fromEntries(rows.map((r) => [r.key, r]))
@@ -124,10 +127,10 @@ function feeder(p, via = VIA.native) {
 /** What a wide row must show for its facts: one mark at most, the lights it repeats, the weight's fact apart, one name for all. */
 function expectedRow(facts, label, repeated = []) {
   const light = lightOf(facts)
-  return { signal: light, dot: light, marks: light ? 1 : 0, laneHidden: 'true', svg: light === S.error, repeated: repeated.map((r) => ({ light: r, dot: r, svg: r === S.error })), unread: facts.includes('unread'), label, tip: label, title: null, doubled: [], waiting: null }
+  return { signal: light, dot: light, marks: light ? 1 : 0, lightHidden: 'true', svg: light === S.error, repeated: repeated.map((r) => ({ light: r, dot: r, svg: r === S.error })), unread: facts.includes('unread'), label, tip: label, title: null, doubled: [], waiting: null }
 }
 const seenRow = (r) => r && {
-  signal: r.signal, dot: r.lane?.dot ?? null, marks: r.lane?.marks ?? null, laneHidden: r.lane?.hidden ?? null, svg: r.signal === S.error && Boolean(r.lane?.svg), repeated: r.heldLights.map((l) => ({ ...l, svg: l.light === S.error && l.svg })),
+  signal: r.signal, dot: r.light?.dot ?? null, marks: r.light?.marks ?? null, lightHidden: r.light?.hidden ?? null, svg: r.signal === S.error && Boolean(r.light?.svg), repeated: r.heldLights.map((l) => ({ ...l, svg: l.light === S.error && l.svg })),
   unread: r.unread, label: r.label, tip: r.tip, title: r.title, doubled: r.doubled, waiting: r.waiting,
 }
 /** A rail icon: its corner badge and its seat's hook are its own light, else its children's highest; its signal is its own; no text. */
@@ -155,7 +158,7 @@ async function assertRows(p, rowFacts, what, { lang = 'en', paths = {}, held = {
 }
 /** The lit rows (visible), as [row key, light], main first, then in key order. */
 async function lit(p, field = 'signal') {
-  return (await p.rows()).filter((r) => r[field] !== null || (r.lane?.marks ?? 0) > 0).map((r) => [r.key, r[field]]).sort((a, b) => (a[0] === MAIN ? -1 : b[0] === MAIN ? 1 : a[0].localeCompare(b[0])))
+  return (await p.rows()).filter((r) => r[field] !== null || (r.light?.marks ?? 0) > 0).map((r) => [r.key, r[field]]).sort((a, b) => (a[0] === MAIN ? -1 : b[0] === MAIN ? 1 : a[0].localeCompare(b[0])))
 }
 
 // ------------------------------------------------------------------------------------------------ 1. combinations
@@ -404,7 +407,7 @@ caseTest('SSL-COLD-ST-02', 'a failure the list does not carry', 'a start-failed 
   await assertRows(p, { par: [], [MAIN]: ['answer'] }, 'its card', { kids: { par: kids } })
   await unfold(p, 'par')
   const kid = await p.row(pid('kid'))
-  assert.deepEqual([kid.signal, kid.lane, kid.state], [null, null, START_FAILED], 'its own row')
+  assert.deepEqual([kid.signal, kid.light.marks, kid.state], [null, 0, START_FAILED], 'its own row')
   assert.equal((await p.refreshes()).filter((id) => id === sid('kid')).length, 1, 'read once')
   await noErrors(p)
 })
@@ -602,7 +605,7 @@ caseTest('SSL-ROUTE-DT-02', 'together', 'all those cards in one frame light the 
   await p.asks(ROUTES.map(([, one]) => one))
   const targets = [...new Set(ROUTES.map(([, , target]) => rowKey(target)))].filter((k) => k !== MAIN).sort((a, b) => a.localeCompare(b))
   assert.deepEqual(await lit(p), [MAIN, ...targets].map((k) => [k, S.warning]))
-  assert.equal((await p.row(MAIN)).lane.marks, 1, 'one mark on main')
+  assert.equal((await p.row(MAIN)).light.marks, 1, 'one mark on main')
   assert.equal((await p.row(MAIN)).label, rowLabel(TREE.copy.en.main, { facts: ['answer'] }), 'one word on main')
   await p.asks([])
   assert.deepEqual(await lit(p), [])
@@ -762,8 +765,8 @@ async function fold(p, ...keys) {
 }
 const unfold = (p, key) => p.click(pid(key), 'twistie')
 const quiet = (records) => Object.fromEntries(records.map((r) => [r.projectSessionId, ago(OLD)]).filter(([id]) => typeof id === 'string'))
-/** The sentences of a row's name about its child Projects. */
-const childSentences = (row) => row.label.split(' \u00b7 ').filter((s) => /^(Child Project|\u5b50\u9879\u76ee)/.test(s))
+/** The sentences of a row's name about the sessions inside. */
+const childSentences = (row) => row.label.split(' \u00b7 ').filter((s) => /^(Inside: |\u4e0b\u7ea7)/.test(s))
 
 // ------------------------------------------------------------------------------------------------ 8b. what a folded row repeats (R14, R16)
 for (const lang of LANGS) {
@@ -777,7 +780,7 @@ for (const lang of LANGS) {
     await feeder(p, VIA.card).set(facts)
     const parents = counts.flatMap((n) => ['f' + n, 'w' + n])
     await assertRows(p, Object.fromEntries(parents.map((k) => [k, []])), 'folded', { lang, kids: Object.fromEntries(parents.map((k) => [k, Object.fromEntries(kidKeys(k[0], Number(k.slice(1))).map((kid) => [kid, facts[kid]]))])) })
-    const words = { en: ['Child Projects “\u2068Project f3_1\u2069”, “\u2068Project f3_2\u2069”, “\u2068Project f3_3\u2069”: Reply failed', 'Child Projects “\u2068Project f4_1\u2069”, “\u2068Project f4_2\u2069”, “\u2068Project f4_3\u2069” and 1 more: Reply failed'], zh: ['子项目「\u2068Project f3_1\u2069」、「\u2068Project f3_2\u2069」、「\u2068Project f3_3\u2069」：回复失败', '子项目「\u2068Project f4_1\u2069」、「\u2068Project f4_2\u2069」、「\u2068Project f4_3\u2069」等 4 个：回复失败'] }[lang]
+    const words = { en: ['Inside: “\u2068Project f3_1\u2069”, “\u2068Project f3_2\u2069”, “\u2068Project f3_3\u2069”: Reply failed', 'Inside: “\u2068Project f4_1\u2069”, “\u2068Project f4_2\u2069”, “\u2068Project f4_3\u2069” and 1 more: Reply failed'], zh: ['下级「\u2068Project f3_1\u2069」、「\u2068Project f3_2\u2069」、「\u2068Project f3_3\u2069」：回复失败', '下级「\u2068Project f4_1\u2069」、「\u2068Project f4_2\u2069」、「\u2068Project f4_3\u2069」等 4 个：回复失败'] }[lang]
     const rows = await visible(p)
     assert.deepEqual(['f3', 'f4'].map((k) => childSentences(rows[pid(k)])), words.map((w) => [w]), 'the requirement\u2019s own words at three and four')
     await noErrors(p)
@@ -970,7 +973,7 @@ caseTest('SSL-PLACE-ST-01', 'nothing moves', 'in a list with room for the time b
         assert.ok(m.w > 0 && Math.abs(m.y + m.h / 2 - (is.time.y + is.time.h / 2)) <= 2 * PX.epsilon + 0.5, what + ', ' + k + ': on the time\u2019s line: ' + show([m, is.time]))
       }
       assert.ok(is.name.w < was.name.w && is.name.w > 0, what + ', ' + k + ': the name gives the room: ' + was.name.w + ' -> ' + is.name.w)
-      assert.ok(sameBox(was.row, is.row) && sameBox(was.lane, is.lane) && sameBox(was.icon, is.icon), what + ', ' + k + ': the row, slot or icon moved')
+      assert.ok(sameBox(was.row, is.row) && sameBox(was.seat, is.seat) && sameBox(was.icon, is.icon), what + ', ' + k + ': the row, slot or icon moved')
     }
     assert.deepEqual(await markup(), heldBefore, what + ': the summary\u2019s markup and the time')
   }
@@ -1375,7 +1378,7 @@ for (const [lang, collapsed] of [['en', false], ['zh', false], ['en', true]]) {
     const p = await page(c, ps, { lang, collapsed })
     if (!p) return
     await feeder(p).set({ [MAIN]: ['unread'], ...Object.fromEntries(BIDI.map(([k]) => [k + 'k', ['failed']])), plaink: ['failed'], plainkk: ['failed'] })
-    const says = { en: { one: (a) => ' \u00b7 Child Project \u201c' + a + '\u201d: Reply failed', two: (a, b) => ' \u00b7 Child Projects \u201c' + a + '\u201d, \u201c' + b + '\u201d: Reply failed', main: 'Everything \u00b7 Unread' }, zh: { one: (a) => ' \u00b7 \u5b50\u9879\u76ee\u300c' + a + '\u300d\uff1a\u56de\u590d\u5931\u8d25', two: (a, b) => ' \u00b7 \u5b50\u9879\u76ee\u300c' + a + '\u300d\u3001\u300c' + b + '\u300d\uff1a\u56de\u590d\u5931\u8d25', main: 'Everything \u00b7 \u672a\u8bfb' } }[lang]
+    const says = { en: { one: (a) => ' \u00b7 Inside: \u201c' + a + '\u201d: Reply failed', two: (a, b) => ' \u00b7 Inside: \u201c' + a + '\u201d, \u201c' + b + '\u201d: Reply failed', main: 'Everything \u00b7 Unread' }, zh: { one: (a) => ' \u00b7 \u4e0b\u7ea7\u300c' + a + '\u300d\uff1a\u56de\u590d\u5931\u8d25', two: (a, b) => ' \u00b7 \u4e0b\u7ea7\u300c' + a + '\u300d\u3001\u300c' + b + '\u300d\uff1a\u56de\u590d\u5931\u8d25', main: 'Everything \u00b7 \u672a\u8bfb' } }[lang]
     let rows = await visible(p)
     const labels = (keys) => keys.map((k) => [k, rows[rowKey(k)].label, rows[rowKey(k)].tip])
     const twice = (pairs) => pairs.map(([k, text]) => [k, text, text])
@@ -1452,25 +1455,26 @@ caseTest('SSL-NAME-EP-01', 'nothing else is said', 'with every light on, the lis
 })
 
 // ------------------------------------------------------------------------------------------------ 13. the slot and its shapes
-caseTest('SSL-LANE-BVA-01', 'one slot', 'the lane is 12 px wide at one x for main and levels 1 to 5, empty or lit by any light; a starting or start-failed row has none', async (c) => {
+caseTest('SSL-CORNER-BVA-01', 'one place', 'each of the four lights is centred on the top right corner of its row\u2019s icon, for main and at levels 1 to 5, and moves neither the icon nor the name; a starting or start-failed row shows none of its own', async (c) => {
   const levels = ['s1', 's2', 's3', 's4', 's5']
   const ps = forest([node('s1', {}, [node('s2', {}, [node('s3', {}, [node('s4', {}, [node('s5')])])])]), node('start', { projectSessionStatus: TREE.projectStatus.starting }), node('fail', { projectSessionStatus: TREE.projectStatus.failed })])
   const p = await page(c, ps, { activity: { [sid('s5')]: ago(1) } })
   if (!p) return
   const keys = [MAIN, ...levels]
   const feed = feeder(p)
-  const lanes = async () => { const g = await p.call('geometry', keys.map(rowKey)); return keys.map((k) => g[rowKey(k)].lane) }
-  const empty = await lanes()
-  for (const [i, lane] of empty.entries()) {
-    assert.ok(Math.abs(lane.w - PX.lane) <= PX.epsilon, keys[i] + ' lane width ' + lane.w)
-    assert.ok(Math.abs(lane.x - empty[0].x) <= PX.epsilon, keys[i] + ' lane x ' + lane.x + ', main ' + empty[0].x)
-  }
+  const places = async () => { const g = await p.call('geometry', keys.map(rowKey)); return keys.map((k) => g[rowKey(k)]) }
+  const unlit = await places()
+  assert.deepEqual(unlit.map((g) => g.light), keys.map(() => null), 'no fact, no light')
   for (const fact of FACTS) {
     await feed.set(Object.fromEntries(keys.map((k) => [k, [fact]])))
-    for (const [i, lane] of (await lanes()).entries()) for (const side of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(lane[side] - empty[i][side]) <= PX.epsilon, keys[i] + ' ' + fact + ' moved the lane: ' + show([empty[i], lane]))
+    for (const [i, g] of (await places()).entries()) {
+      const off = [g.light.x + g.light.w / 2 - (g.seat.right - PX.corner), g.light.y + g.light.h / 2 - (g.seat.y + PX.corner)]
+      assert.ok(off.every((d) => Math.abs(d) <= PX.epsilon), keys[i] + ' ' + fact + ' is off its corner: ' + show([off, g.light, g.seat]))
+      assert.ok(sameBox(g.seat, unlit[i].seat) && Math.abs(g.name.x - unlit[i].name.x) <= PX.epsilon, keys[i] + ' ' + fact + ' moved the icon or the name')
+    }
   }
   const rows = await visible(p)
-  for (const k of ['start', 'fail']) assert.deepEqual([rows[pid(k)].lane, rows[pid(k)].signal], [null, null], k + ' has no lane')
+  for (const k of ['start', 'fail']) assert.deepEqual([rows[pid(k)].light.marks, rows[pid(k)].signal], [0, null], k)
 })
 
 /** The approved design's marks: which corner points are painted (12% / 20% in from the mark's box), and the ink. */
@@ -1516,19 +1520,19 @@ caseTest('SSL-FORCED-DT-01', 'forced colours', 'under the system\u2019s own colo
   await noErrors(p)
 })
 for (const [fact, shape, corners, inks] of SHAPES) {
-  caseTest('SSL-SHAPE-DT-01', fact, fact + ' is drawn as ' + shape + ' (told apart without its colour), whole and centred inside the 12 px slot, in the design\u2019s ink in the light and dark themes', async (c) => {
+  caseTest('SSL-SHAPE-DT-01', fact, fact + ' is drawn as ' + shape + ' (told apart without its colour), whole and centred in its box, in the design\u2019s ink in the light and dark themes', async (c) => {
     const p = await page(c, forest([node('a')]))
     if (!p) return
     await feeder(p).set({ a: [fact] })
     for (const [theme, ink] of Object.entries(inks)) {
       await p.call('darkTheme', theme === 'dark')
-      const lane = (await p.call('geometry', [pid('a')]))[pid('a')].lane
+      const box = (await p.call('geometry', [pid('a')]))[pid('a')].light
       const m = await p.mark(pid('a'))
       assert.ok(m, theme + ': something is drawn')
       assert.deepEqual({ outer: m.outer, inner: m.inner }, { outer: Array(4).fill(corners.outer), inner: Array(4).fill(corners.inner) }, theme + ': corners of ' + shape + ': ' + show(m))
       assert.ok(Math.abs(m.w - m.h) <= 2 * PX.epsilon, theme + ': as wide as high: ' + show(m))
-      assert.ok(m.x >= -PX.epsilon && m.x + m.w <= lane.w + PX.epsilon, theme + ': inside the slot: ' + show(m))
-      assert.ok(Math.abs(m.x + m.w / 2 - lane.w / 2) <= 2 * PX.epsilon, theme + ': centred: ' + show({ m, lane }))
+      assert.ok(m.x >= -PX.epsilon && m.x + m.w <= box.w + PX.epsilon, theme + ': inside the slot: ' + show(m))
+      assert.ok(Math.abs(m.x + m.w / 2 - box.w / 2) <= 2 * PX.epsilon, theme + ': centred: ' + show({ m, box }))
       assert.ok(sameColour(m.colour, await p.call('colour', ink), 3), theme + ': ink ' + m.colour + ', expected ' + ink)
     }
   })

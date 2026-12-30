@@ -26,7 +26,7 @@ after(stopFrameEnvironment)
 const C = TREE.combo
 const show = (v) => JSON.stringify(v)
 /** The requirement's sizes (px): tile 20, glyph 16, a glyph on a tile 2/3 of the tile; layout tolerance. */
-const SIZE = Object.freeze({ tile: 20, mainTile: 26, glyph: 16, onTile: 20 * 2 / 3, epsilon: 0.5 })
+const SIZE = Object.freeze({ tile: 20, mainTile: 24, glyph: 16, onTile: 20 * 2 / 3, epsilon: 0.5 })
 const PRESETS = Object.freeze(['folder', 'flag', 'rocket', 'book', 'wrench', 'flask'])
 const FALLBACK_PRESET = 'folder'
 /** The palette's inks (light, dark) by colour key (project-icon.md Palette). */
@@ -215,7 +215,7 @@ caseTest('ICON-RAIL-EP-01', 'rail', 'the rail draws the same icon combinations f
 /** Main's tile and a coloured Project tile as laid out: each tile's and its glyph's box and its row's name start (null in the rail). */
 const TILES = (key) => `(() => { const row = (at) => document.querySelector(at); const read = (el) => { const tile = el.querySelector('.fishball-tree-face').querySelector('span'); const box = (n) => { const r = n.getBoundingClientRect(); return { x: r.x - el.getBoundingClientRect().x, w: r.width, h: r.height } }; const name = el.querySelector('.fishball-session-name'); return { tile: box(tile), glyph: box(tile.querySelector('svg')), name: name ? box(name).x : null } }; return { main: read(row('[data-fishball-session-kind=main]')), project: read(row('[data-fishball-project="${key}"]')) } })()`
 for (const [view, collapsed, side] of [['wide', false, SIZE.mainTile], ['rail', true, 24]]) {
-  caseTest('ICON-MAIN-EP-01', view, view + ': main\u2019s appearance tile is ' + side + 'px with its glyph at 2/3, ' + (collapsed ? 'the size and place of a coloured Project\u2019s' : 'larger than a coloured Project\u2019s (the owner, 2026-12-25)') + ', and both names start at one x', async (c) => {
+  caseTest('ICON-MAIN-EP-01', view, view + ': main\u2019s appearance tile is ' + side + 'px with its glyph at 2/3, ' + (collapsed ? 'the size and place of a coloured Project\u2019s' : 'larger than a coloured Project\u2019s, and, as the tree\u2019s title, it starts before it, name and all (the owner, 2026-12-30)'), async (c) => {
     const p = await page(c, leaves([['dc', ICON.colored('violet', 1)]]), { collapsed })
     if (!p) return
     await p.appearance({ icon: 'rocket', color: 'blue' })
@@ -224,6 +224,6 @@ for (const [view, collapsed, side] of [['wide', false, SIZE.mainTile], ['rail', 
     if (collapsed) for (const part of ['tile', 'glyph']) for (const at of ['x', 'w', 'h']) assert.ok(near(main[part][at], project[part][at]), part + ' ' + at + ': ' + show([main, project]))
     else assert.ok(main.tile.x < project.tile.x && main.tile.x + main.tile.w < main.name, 'the larger tile starts earlier and ends before the name: ' + show([main, project]))
     assert.equal(main.name !== null, view === 'wide')
-    assert.ok(main.name === project.name || near(main.name, project.name), 'names: ' + show([main.name, project.name]))
+    assert.ok(collapsed ? project.name === null : main.name < project.name, 'names: ' + show([main.name, project.name]))
   })
 }

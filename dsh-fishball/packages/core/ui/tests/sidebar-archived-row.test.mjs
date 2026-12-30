@@ -68,7 +68,7 @@ for (const lang of ['en', 'zh']) {
         const record = ps.find((x) => x.id === pid(key))
         const label = rowLabel(record.project_path, { state: TREE.copy[lang].archived }, lang)
         assert.deepEqual([r?.archived, r?.label, r?.tip, r?.text, r?.name], ['', label, label, record.name, record.name], key)
-        assert.deepEqual([r.signal, r.lane?.marks ?? 0, r.time, r.state, r.waiting, r.unread, r.held, r.heldLights, r.badges], [null, 0, null, null, null, false, null, [], 0], key)
+        assert.deepEqual([r.signal, r.light?.marks ?? 0, r.time, r.state, r.waiting, r.unread, r.held, r.heldLights, r.badges], [null, 0, null, null, null, false, null, [], 0], key)
       }
     }
     await says(['a', 's', 'n'])
@@ -118,7 +118,8 @@ caseTest('ARC-FOLD-ST-01', 'triangle and keys', 'an archived Project with archiv
     }
   }
   await p.key('end')
-  assert.equal(await p.activeKey(), pid('b'), 'the last row')
+  await p.key('up')
+  assert.equal(await p.activeKey(), pid('b'), 'the last Project, above the row that makes one')
   assert.deepEqual([await p.boardOpens(), await p.current()], [[], TREE.main], 'nothing opened')
   await noErrors(p)
 })

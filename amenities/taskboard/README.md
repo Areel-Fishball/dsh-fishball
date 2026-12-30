@@ -93,7 +93,10 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   brief (legacy Start with brief), refuses Default/unknown/archived/deleting
   (`default-project`/`project-not-found`/`project-archived`/`project-deleting`), retries `start-failed`
   reusing the stored reserved session/requestId/brief, replays an identical complete brief
-  idempotently and refuses changed/partial brief fields naming the brief field. Project
+  idempotently and refuses changed/partial brief fields naming the brief field. From the page's sidebar the owner adds
+  too: `POST task/add {projectId, goal}` makes one in-progress task (title: the goal's first line) and `POST project/create
+  {name, goal}` a Project at Home; `PROJECT.ownerBrief` fills the rest of either brief, and the page frame's `taskSessions`
+  lists the open tasks that have a session. Project
   `icon`/rename/archive/unarchive/start/delete are owner routes; `GET project-session` is the verified
   lookup behind Open Project session. Project deletion archives the removed Projects' bound Project
   sessions **before** closing their tasks (publishing a fresh frame after that archive call), then
@@ -185,7 +188,7 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
 - **Task board tab** on the Fishball page. **Home** is a cockpit: a dark band with four numerals
   (In progress, Blocked, Awaiting review and Watching; no bars), then **Needs you** (with Approve), Running and Blocked rows across Projects
   (two rows, the third peeking; a zone has no click of its own: its heading or body presses its numeral — Needs you Awaiting review, Running In progress, Blocked Blocked — which is highlighted and lists that status), next steps and memos; the band's Procedures button
-  opens the global procedures. The board lists no Projects: the page's sidebar list "Project sessions" is the only one, and it
+  opens the global procedures. The board lists no Projects: the page's sidebar tree is the only one, and it
   opens an archived Project's page here through the client service `fishballTaskboardView.openProject`; its Main
   session row puts the board back at Home (`openRoot`). Archived Projects are excluded from
   Home's counts and zones. A **Project** shows its own tasks in status sections
