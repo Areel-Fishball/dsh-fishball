@@ -38,6 +38,8 @@ export const TASK_ARCHIVE_CODE = Object.freeze({ unavailable: 'archive-unavailab
 /** L06: why stopping the task Session's activity was not confirmed. */
 export const TASK_SESSION_CODE = Object.freeze({ mismatch: 'task-session-mismatch' })
 /** Why the connector is told a session is stopped and given back when Fishball closes a task. */
+/** At a start the board recovers a cut close before its DSHs are connected again: how long its stops and releases wait for them, in all. */
+export const CLOSE_RECOVERY = Object.freeze({ connectMs: 15_000, pollMs: 100 })
 export const CLOSE = Object.freeze({
   reason: Object.freeze({
     fishball: 'Fishball closed the task this session worked on.',

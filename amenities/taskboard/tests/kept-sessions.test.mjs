@@ -444,6 +444,8 @@ row(world, 'KS-ST-05', 'room, order and unseen', 'the binding ends (released) be
 })
 
 // ---------------------------------------------------------------- 1, 6: a restart halfway
+/** How many times the board finds the target still connecting. */
+const LATE_POLLS = 3
 const clone = (value) => JSON.parse(JSON.stringify(value))
 const opsOf = (w) => w.core.calls.bridge.filter((c) => FAKE_CORE.sessionOps.includes(c.op)).map((c) => [c.op, c.args.sessionId])
 const countOf = (ops, op, s) => ops.filter(([o, id]) => o === op && id === s).length
@@ -514,4 +516,16 @@ test('KS-RS-02 a restart at any commit of a whole-task close (the owner\'s Drop)
     for (const s of [f.kept, f.atWork]) assert.equal(countOf(ops, RELEASE, s), 1, s + ' released once, ' + where)
     w.dispose()
   }
+})
+test('KS-RS-03 a restart whose target connects only a while after the board starts: the recovery of a whole-task close waits for it, so no session is left unreleased', async (t) => {
+  const f = await crashPoints(t, 'late', (w, id) => w.drop(id))
+  const point = f.points.find(({ doc }) => doc.closing)
+  let polls = 0
+  const w = await openL09(t, { doc: point.doc, state: createCoreState(), options: { bridge: { connected: () => (polls += 1) > LATE_POLLS } } })
+  await w.recoverClose()
+  await w.tick()
+  const ops = opsOf(w)
+  assert.deepEqual([w.task(f.id).status, w.view(f.id).sessions, w.doc().closing ?? null], [STATUS.dropped, [], null], json(ops))
+  for (const s of [f.kept, f.atWork]) assert.deepEqual([countOf(ops, STOP, s), countOf(ops, RELEASE, s)], [1, 1], json(ops))
+  w.dispose()
 })

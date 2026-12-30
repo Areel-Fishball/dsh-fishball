@@ -4,8 +4,9 @@
  * but only stops them: they stay on the task, off the step, until the task itself closes (the owner, 2026-12-30).
  * Every closer goes through closeTask, one at a time, each planning from what the previous committed.
  */
+import { setTimeout as sleep } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
-import { CLOSE, CLOSE_SOURCE, CLOSING, END_REASON, SESSION_OUTCOME, TASK_ARCHIVE, TASK_ARCHIVE_CODE, TASK_SESSION_CODE, TASK_SESSION_OUTCOME } from './constants/closes.js'
+import { CLOSE, CLOSE_RECOVERY, CLOSE_SOURCE, CLOSING, END_REASON, SESSION_OUTCOME, TASK_ARCHIVE, TASK_ARCHIVE_CODE, TASK_SESSION_CODE, TASK_SESSION_OUTCOME } from './constants/closes.js'
 import { HOST, NAMESPACE } from './constants/host.js'
 import { ACTIVITY } from './constants/presentation.js'
 import { SCHEDULE } from './constants/scheduling.js'
@@ -604,6 +605,18 @@ export function createCloseService({ board, instance, scheduler }) {
     if (task === undefined || !coversIdentity(closing, closeIdentity(task))) return undefined
     return { doc, closing, task }
   }
+  /** Until when a recovery's calls wait for a target that is not connected yet (`recover`). */
+  let connectBy = 0
+  /** A recovery's stop or release: a start runs it before core has connected its DSHs again, where it would only fail and leave the session managed. */
+  async function controlRecovered(binding, name, reason) {
+    const pending = () => {
+      let target
+      try { target = instance()?.ui?.targets?.list?.()?.targets?.find(({ targetId }) => targetId === binding.targetId) } catch { return false }
+      return target?.endpointEpoch === binding.endpointEpoch && target.state !== HOST.targetConnected
+    }
+    while (pending() && Date.now() < connectBy) await sleep(CLOSE_RECOVERY.pollMs)
+    return controlSession(instance, binding, name, reason)
+  }
   /** L09: resume an early in-progress marker before its detach commit, doing only the stages not yet recorded. */
   async function resumeEarly(taskId) {
     let state = journalMatches(taskId)
@@ -659,7 +672,7 @@ export function createCloseService({ board, instance, scheduler }) {
       if (index >= work.length) break
       const entry = work[index]
       if (typeof entry.stop === 'boolean') continue
-      const ok = await controlSession(instance, entry.binding, HOST.sessionStop, closing.reason ?? CLOSE.reason.fishball)
+      const ok = await controlRecovered(entry.binding, HOST.sessionStop, closing.reason ?? CLOSE.reason.fishball)
       await board.change((doc) => ({ doc: journalWorkStop(doc, taskId, entry.binding.bindingId, ok) }))
     }
     state = journalMatches(taskId)
@@ -727,7 +740,7 @@ export function createCloseService({ board, instance, scheduler }) {
       const entry = sessions[index]
       if (entry.outcome !== SESSION_OUTCOME.unknown || typeof entry.endpointEpoch !== 'string') continue
       const binding = { taskId: entry.taskId, bindingId: entry.bindingId, sessionId: entry.sessionId, targetId: entry.targetId, endpointEpoch: entry.endpointEpoch }
-      const ok = await controlSession(instance, binding, HOST.sessionRelease, closing.reason ?? CLOSE.reason.fishball)
+      const ok = await controlRecovered(binding, HOST.sessionRelease, closing.reason ?? CLOSE.reason.fishball)
       const outcome = ok ? SESSION_OUTCOME.released : SESSION_OUTCOME.stopped
       await board.change((doc) => ({ doc: journaled(doc, entry.bindingId, outcome) }))
     }
@@ -861,6 +874,7 @@ export function createCloseService({ board, instance, scheduler }) {
    * be confirmed stays in the slot untouched, and any other displaced journal remains durably stored for later.
    */
   const recover = () => enqueue(async () => {
+    connectBy = Date.now() + CLOSE_RECOVERY.connectMs
     try { await recoverAll() } finally { if (archiveOwed()) retryArchive() }
   })
   async function recoverAll() {

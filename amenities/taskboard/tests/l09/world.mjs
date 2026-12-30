@@ -160,12 +160,14 @@ export function createFakeCore(state, spec = {}) {
       if (Array.isArray(options.bridge.holdOps) && options.bridge.holdOps.includes(op)) {
         await new Promise((resolve) => { bridgeHolds.push(resolve) })
       }
-      return { ok: true }
+      return { ok: options.bridge.connected?.() ?? true }
     },
   })
   const instance = Object.freeze({
     manager: Object.freeze({ sessionId: () => L09.manager }),
     bridge,
+    // `bridge.connected`: whether the target is connected now; without it core lists no targets.
+    ...(options.bridge.connected ? { ui: { targets: { list: () => ({ targets: [{ ...L09.target, state: options.bridge.connected() ? 'connected' : 'connecting' }] }) } } } : {}),
     taskCards,
     taskSessions: Object.freeze(taskSessions),
     projectSessions: projectDouble.projectSessions,

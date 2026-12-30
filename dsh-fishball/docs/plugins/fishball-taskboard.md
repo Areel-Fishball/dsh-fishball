@@ -863,7 +863,8 @@ and a reopened task starts with no work-session attachment (its own original tas
 until its release, even if a detach ended its binding meanwhile: it is released once and reported. The
 detach commit journals every planned session (`closing`) with its target epoch; a restart before the
 record commit keeps the marker and resumes only missing releases, archive and record steps as described
-under interrupted close recovery (L09) below, never repeating a recorded stop or release. A step close
+under interrupted close recovery (L09) below, never repeating a recorded stop or release. A start recovers before core has connected its targets again, so these
+calls wait for a session's target, up to 15 s in all (`CLOSE_RECOVERY`); otherwise they would fail and leave it managed. A step close
 keeps its report-once notice behavior.
 
 **Kept sessions (the owner, 2026-12-30:** a task's work sessions are released only when the task is done or dropped, and its task
