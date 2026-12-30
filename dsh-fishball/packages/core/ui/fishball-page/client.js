@@ -326,16 +326,16 @@ window.__ModuleLoader__.load({
     /**
      * The sidebar's Project tree, scheme 2 "hanging lines" (docs/design/sidebar-project-tree-v2, approved
      * by the owner 2026-12-21; its README is the rule book this follows): the Project sessions list drawn as
-     * a tree in place, every child hung from its parent's triangle by one neutral line, each session's own
+     * a tree in place, every child of a Project hung from its parent's triangle by one neutral line, each session's own
      * state in one leading column, and siblings ordered by their whole branch's last message.
      */
     const TREE = Object.freeze({
       /** The forest's root key: Home (`parent_project_id` null) and Default's children share the first level. */
       home: '',
       /**
-       * Indent: one step for every level on screen, as wide as the budget allows for the deepest visible
-       * level (12px down to four levels, then 9, 7, 6, 5 and from nine levels on 4px), so the deepest name
-       * never gives up more than the budget whatever the depth.
+       * Indent: one step for every level under the first on screen, as wide as the budget allows for the deepest visible
+       * one (12px down to the third level, then 9, 7, 5 and from the seventh on 4px), so the deepest name
+       * gives up no more than the budget down to the eighth.
        */
       indentBudgetPx: 28, stepMaxPx: 12, stepMinPx: 4,
       /**
@@ -3672,8 +3672,7 @@ window.__ModuleLoader__.load({
           if (parent) walk(id, level + 1, [...rails, !last])
         })
       }
-      // Every row hangs from the main session's, one level up.
-      walk(TREE.home, 0, [false])
+      walk(TREE.home, 0, [])
       return rows
     }
     /** Every shown Project record of a forest or tree below `from`, depth first (folded branches included). */
@@ -3697,33 +3696,37 @@ window.__ModuleLoader__.load({
     /** Two such lists as one, in the same order. */
     const joinLights = (a, b) => TREE.light.order.map(light => ({ light, names: [...a, ...b].filter(item => item.light === light).flatMap(item => item.names) })).filter(({ names }) => names.length > 0)
     const lightsOf = (tree, ids) => TREE.light.order.map(light => ({ light, names: ids.filter(id => tree.facts(id).lights.includes(light) && (!isTask(tree.record(id)) || TREE.light.held.includes(light))).map(id => nameOf(tree.record(id))) })).filter(({ names }) => names.length > 0)
-    /** Where a row's own content starts at `depth` (after the indent), px: the main session's is 0, a row's its level + 1. */
-    const startOf = (depth, step) => TREE.padPx + depth * step
-    /** Where the line that a row at `depth` drops to its children runs, px. */
-    const dropOf = (depth, step) => startOf(depth, step) + TREE.dropInsetPx
+    /** Where the content of a row at `level` starts (after the indent), px: its triangle's column. The main session's icon stands at the first level's, so that level's own icons stand a little to its right. */
+    const startOf = (level, step) => TREE.padPx + level * step
+    /** Where the line that a row at `level` drops to its children runs, px. */
+    const dropOf = (level, step) => startOf(level, step) + TREE.dropInsetPx
     /**
      * A tree row's lines as `{hook, style}` boxes in the row's own box (README "连线"): the lines of the
      * ancestors that still have siblings below it, its own hook from its parent's line (a corner into its
      * triangle, or across the empty triangle column to its icon), the parent's line on past it unless it
      * is the last child, and, when open, the start of its own line under its triangle. Every line runs
-     * through the gap between rows, so the lines of consecutive rows join.
+     * through the gap between rows, so the lines of consecutive rows join. The first level hangs from no line
+     * (the owner, 2026-12-30): its place right of the main session's says that it is under it.
      */
     function treeLines(row, step) {
       const half = TREE.gapPx / 2
       const mid = TREE.rowPx / 2
       const line = (left, top) => ({ hook: false, style: { left, top, bottom: -half } })
       const lines = passing(row, step).map(left => line(left, -half))
-      const x = dropOf(row.level, step)
-      const end = startOf(row.level + 1, step) + (row.has ? TREE.triEdgePx - TREE.hookShortPx : TREE.twistiePx + TREE.twistieGapPx - TREE.elbowEndGapPx)
-      lines.push({ hook: true, style: { left: x, top: -half, height: mid + half, width: end - x, borderEndStartRadius: Math.min(TREE.elbowRadiusPx, end - x) } })
-      if (!row.last) lines.push(line(x, mid))
-      if (row.parent) lines.push(line(dropOf(row.level + 1, step), row.has ? mid + TREE.triPx / 2 : mid))
+      if (row.level > 0) {
+        const x = dropOf(row.level - 1, step)
+        const end = startOf(row.level, step) + (row.has ? TREE.triEdgePx - TREE.hookShortPx : TREE.twistiePx + TREE.twistieGapPx - TREE.elbowEndGapPx)
+        lines.push({ hook: true, style: { left: x, top: -half, height: mid + half, width: end - x, borderEndStartRadius: Math.min(TREE.elbowRadiusPx, end - x) } })
+        if (!row.last) lines.push(line(x, mid))
+      }
+      // Under its triangle; without one, from its own hook, or on the first level from below its icon.
+      if (row.parent) lines.push(line(dropOf(row.level, step), mid + (row.has ? TREE.triPx / 2 : row.level > 0 ? 0 : TREE.seatPx / 2)))
       return lines
     }
     /** The lines of the ancestors above a row's parent that still have siblings below it. */
-    const passing = (row, step) => row.rails.flatMap((runs, depth) => (runs && depth > 0 ? [dropOf(depth - 1, step)] : []))
-    /** The lines that run past the form under `row` (null: under the main session): its ancestors', its parent's unless it is the last child, and its own when it is open. */
-    const formLines = (row, step) => (row === null ? [dropOf(0, step)] : [...passing(row, step), ...(row.last ? [] : [dropOf(row.level, step)]), ...(row.parent ? [dropOf(row.level + 1, step)] : [])])
+    const passing = (row, step) => row.rails.flatMap((runs, level) => (runs && level > 0 ? [dropOf(level - 1, step)] : []))
+    /** The lines that run past the form under `row` (null: under the main session, which drops none): its ancestors', its parent's unless it is the last child, and its own when it is open. */
+    const formLines = (row, step) => (row === null ? [] : [...passing(row, step), ...(row.last || row.level === 0 ? [] : [dropOf(row.level - 1, step)]), ...(row.parent ? [dropOf(row.level, step)] : [])])
       .map(left => ({ hook: false, style: { left, top: -TREE.gapPx / 2, bottom: -TREE.gapPx / 2 } }))
     /** Each built-in icon (PROJECT.shapes) as a drawn icon, so one view draws it alone or on a palette tile. */
     const PRESET_ICONS = Object.freeze(Object.fromEntries(PROJECT_ICONS.map(id => [id, Object.freeze({
@@ -3982,8 +3985,6 @@ window.__ModuleLoader__.load({
         `.${C.main}>.${C.treeRow}{height:${M.rowPx}px}`,
         `.${C.main}>.${C.treeRow} .${C.name}{font-size:${M.namePx}px;font-weight:600}`,
         `.${C.main}>.${C.treeRow} .${C.seat}{margin-inline:0 ${M.seatGapPx}px}`,
-        // The title's own line starts under its tile and runs into the tree.
-        `.${C.main}>.${C.line}{left:${dropOf(0, TREE.stepMaxPx)}px;top:${(M.rowPx + M.seatPx) / 2 + 2}px;bottom:-1px;pointer-events:none}`,
         `${rail} .${C.seat}{margin:0}`,
         `.${C.face}{width:100%;height:100%;display:inline-flex;align-items:center;justify-content:center;line-height:0}`,
         // Unread: the name in bold (its light is the dot), and the time when it is the row's own.
@@ -4332,7 +4333,7 @@ window.__ModuleLoader__.load({
          * conversation (the "Fishball" entry it replaces), and, while the page is not protected,
          * its status and Retry beside it (in the rail below it).
          */
-        function MainRow({ wide, text, current, facts, now, below, rooted, addTask }) {
+        function MainRow({ wide, text, current, facts, now, below, addTask }) {
           // Every hook runs on every render (no short-circuit between them).
           const lookupFailed = useCell(session.lookupFailed)
           const selectFailed = useCell(session.selectFailed)
@@ -4377,7 +4378,6 @@ window.__ModuleLoader__.load({
               // Main's board returns to Default Project, a Project's page having no Back of its own (the owner, 2026-12-24).
               onClick: () => { session.back(); ctx.get?.(SIDEBAR.boardView)?.openRoot({ sessionId: assigned }) },
             }),
-            rooted ? h('span', { className: SIDEBAR.css.line, 'aria-hidden': 'true' }) : null,
             wide && status === null ? h(AddTask, { text, name: text.mainRow, projectId: PROJECT.defaultId, onPress: addTask }) : null,
             status === null ? null : h(React.Fragment, null,
               // The status's live region holds its whole sentence for assistive technology (visually
@@ -4406,7 +4406,7 @@ window.__ModuleLoader__.load({
           return h('li', {
             role: TREE.role.item, className: [css.row, css.treeRow, css.act].join(' '), tabIndex: tabbable ? TREE.tabbable : TREE.untabbable, 'aria-level': row.level + 1,
             'aria-label': labelOf(text, label, { hidden }),
-            [hook.kind]: row.kind, [hook.item]: row.id, [hook.level]: row.level, style: { [TREE.var.start]: startOf(row.level + 1, step) + 'px' }, onClick: () => onPress(row),
+            [hook.kind]: row.kind, [hook.item]: row.id, [hook.level]: row.level, style: { [TREE.var.start]: startOf(row.level, step) + 'px' }, onClick: () => onPress(row),
           },
           h(Lines, { row, step }),
           h(Twistie, { state: SIDEBAR.twistie.none }),
@@ -4494,7 +4494,7 @@ window.__ModuleLoader__.load({
             [hook.session]: sessionState === null ? undefined : record.projectSessionId, [hook.state]: state, [hook.level]: row.level, [hook.archived]: archived ? '' : undefined,
             [hook.signal]: light, [hook.unread]: !unstarted && facts.unread ? '' : undefined,
             [hook.currentInside]: folded && hidden.current ? '' : undefined,
-            style: { [TREE.var.start]: startOf(row.level + 1, step) + 'px' },
+            style: { [TREE.var.start]: startOf(row.level, step) + 'px' },
             onClick: () => openRow(record),
           },
           h(Lines, { row, step }),
@@ -4683,7 +4683,7 @@ window.__ModuleLoader__.load({
           const seen = { order: new Map(), open: new Map(), step: TREE.stepMaxPx }
           const rows = treeRows(tree, (key) => { const ids = order(key); seen.order.set(key, ids); return ids }, (id) => { const open = isOpen(id); seen.open.set(id, open); return open }, key => whole.has(key), shownIn)
           // The step follows the deepest row drawn, except while held: then it waits too, even for the user's own fold.
-          seen.step = held && kept.current ? kept.current.step : stepFor(Math.max(...rows.map(row => row.level)) + 1)
+          seen.step = held && kept.current ? kept.current.step : stepFor(Math.max(...rows.map(row => row.level)))
           React.useLayoutEffect(() => { if (!held || kept.current === null) kept.current = seen })
           const currentId = rows.find(row => tree.has(row.id) && tree.facts(row.id).current)?.id ?? null
           useComings(list, tree, rows, shownIn)
@@ -4731,9 +4731,9 @@ window.__ModuleLoader__.load({
             if (draft === null) return null
             const creates = draft.projectId === undefined
             if (creates ? row?.kind !== SIDEBAR.kind.create : draft.projectId !== (row === null ? PROJECT.defaultId : row.id)) return null
-            const depth = row === null ? 1 : row.level + 2
-            return h('li', { key: 'form', role: 'none', className: SIDEBAR.css.formRow, style: { [TREE.var.start]: startOf(depth, step) + 'px' } },
-              h('span', { className: SIDEBAR.css.lines, 'aria-hidden': 'true' }, (creates ? treeLines(row, step) : formLines(row, step)).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
+            const level = row === null ? 1 : row.level + 1
+            return h('li', { key: 'form', role: 'none', className: SIDEBAR.css.formRow, style: { [TREE.var.start]: startOf(level, step) + 'px' } },
+              h('span', { className: SIDEBAR.css.lines, 'aria-hidden': 'true' }, formLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
               h(DraftForm, { key: draft.projectId ?? TREE.createKey, draft, text, onDone: (answer) => {
                 drafting.set(null)
                 // Under a Project that is not open the new task would not show: it is opened, and its Project's tasks with it.
@@ -4856,8 +4856,7 @@ window.__ModuleLoader__.load({
           return h('section', {
             ref: root, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
           },
-          h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now, below, rooted: wide && projects !== null,
-            addTask: projectId => drafting.set({ projectId, goal: '' }) }),
+          h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now, below, addTask: projectId => drafting.set({ projectId, goal: '' }) }),
           projects === null || (!wide && top.length === 0) ? null
             : wide ? h(TreeList, { tree, text, live, now, failed, draft, shownIn, addTask: projectId => drafting.set({ projectId, goal: '' }) })
               : h(RailList, { tree, top, text, failed }))

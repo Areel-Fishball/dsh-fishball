@@ -878,7 +878,7 @@ window.__ModuleLoader__.load({
         '.' + K.tag + '{position:absolute;right:-16px;bottom:-9px;padding:0 4px;border-radius:1px;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-label-primary-inverted);font:800 9px/11px Helvetica,Arial,sans-serif;letter-spacing:0;white-space:nowrap;'
           + 'box-shadow:0 0 0 1.5px var(--dsw-alias-label-primary-inverted),2px 2px 0 1.5px ' + accent + '}',
         '.' + K.row + '{display:flex;align-items:center;gap:9px;height:38px;padding:0 10px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13)}',
-        '.' + K.row + ':not(.' + K.main + '){padding-left:36px}',
+        '.' + K.row + ':not(.' + K.main + '){padding-left:22px}',
         '.' + K.main + '{height:44px;margin-top:10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);font-size:15px}',
         '.' + K.name + '{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.' + K.time + '{flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}',
