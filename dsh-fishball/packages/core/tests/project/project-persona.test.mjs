@@ -178,9 +178,9 @@ test('PS1 applyProjectPersona regression: task persona still mounts task text an
 // ---------------------------------------------------------------------------------------------------------------
 // PROJECT_WORK persona rows (owner, 2026-12-21; requirement E), updated for the owner's decision of 2026-12-23: only main
 // creates Projects. When a theme gets its own child Project (owner, 2026-12-24) is one rule in both personas; the line on how to create
-// one is main's alone; the Project persona names its three worker safety tools, creates no Project and sends that need to the owner.
+// one is main's alone; the Project persona names its two worker safety tools, creates no Project and sends that need to the owner.
 const PROJECT_WORK_TOOLS = Object.freeze([
-  'session_stop', 'session_release', 'sessions_list',
+  'session_stop', 'sessions_list',
 ])
 const linesOf = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
 /** The clauses of a persona text: sentences cut at semicolons. */
@@ -217,9 +217,10 @@ test('PW-PERSONA-02 the older rules are gone from both personas: no one-task cho
   for (const name of MANAGERS) assert.deepEqual(linesOf(persona[name]).filter((line) => OLD_RULE.test(line)), [], name)
 })
 
-test('PW-PERSONA-03 Project persona: names its three worker safety tools for its own direct tasks and still moves its own direct tasks to another active Project', () => {
+test('PW-PERSONA-03 Project persona: names its two worker safety tools (never session_release) for its own direct tasks and still moves its own direct tasks to another active Project', () => {
   const text = persona.PROJECT_PERSONA_ROLE
   for (const name of PROJECT_WORK_TOOLS) assert.match(text, new RegExp('\\b' + name + '\\b'), 'names ' + name)
+  assert.doesNotMatch(text, /\bsession_release\b/, 'it releases no work session (owner, 2026-12-30)')
   assert.match(text, /direct tasks/i, 'the work sessions belong to its own direct tasks')
   assert.ok(sentencesOf(text).some((s) => /\bmov/i.test(s) && /\btasks?\b/i.test(s) && /\b(?:another|other)\b[^.]*Project/i.test(s) && /\bactive\b/i.test(s)), 'a task can be moved to another active Project')
 })

@@ -1,6 +1,6 @@
 /**
  * P01 pending-request reminder wording (W04/P01): the undecided-request reminder is role-specific.
- * Main keeps its own options (Fishball card advice, releasing its own session, closing a task that holds
+ * Main keeps its own options (Fishball card advice, releasing a session no task holds, closing a task that holds
  * a worker); a task receives only task-valid advice/options: answer the request or stop the worker with
  * session_stop, never main card/withdraw advice, session_release or a task close/drop, and its answer
  * call carries taskId/stepId. Written from P01's requirements only (production source not read).
@@ -133,6 +133,7 @@ test('P01-REMINDER main and task undecided-request reminders are role-specific: 
   assert.ok(mainOptions.length > 0, 'main reminder offers options: ' + mainText)
   for (const name of P01.mainForbidden) assert.equal(mainText.includes(name), false, 'main reminder mentions task-only tool ' + name + ': ' + mainText)
   assert.equal(mainOptions.some((line) => /\bask_user\b/i.test(line)), true, 'main reminder keeps its card advice: ' + jsonText(mainOptions))
+  assert.equal(mainOptions.filter((line) => /^\s*[A-Z]\. No task holds its session, and the owner should decide it there directly → [^\n]*session_release/.test(line)).length, 1, 'main\'s release option is for a session no task holds: ' + jsonText(mainOptions))
   const mainCall = answerCall(mainText, idM)
   assert.equal('taskId' in mainCall || 'stepId' in mainCall, false, 'main answer call carries no task ids: ' + jsonText(mainCall))
   // The two roles do not get the same option list.

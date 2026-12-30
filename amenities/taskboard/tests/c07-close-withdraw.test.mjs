@@ -296,7 +296,7 @@ c07Row('C07-TB-5', 'no own Session', 'a task without its own Session: taskboard_
 })
 
 // ================================================================= C07-TB-6: step closes
-c07Row('C07-TB-6', 'step closes', 'on an own-Session procedure task, a step done by taskboard_step (its session ended) and the owner\'s Approve of a step review never call withdrawTask; the task stays open', async (tb) => {
+c07Row('C07-TB-6', 'step closes', 'on an own-Session procedure task, a step done by taskboard_step (its session kept on the task, on no step) and the owner\'s Approve of a step review never call withdrawTask; the task stays open', async (tb) => {
   const stepTask = await taskWith(tb, 'c07 step done', [['A'], ['B']])
   assert.equal(typeof (await tb.call('s04Bound', { taskId: stepTask })), 'string', 'precondition: own Session')
   const { s } = await staff(tb, stepTask, 'A')
@@ -305,7 +305,7 @@ c07Row('C07-TB-6', 'step closes', 'on an own-Session procedure task, a step done
   await stepOk(tb, stepTask, 'A', PROCEDURE.step.done)
   await tb.quiet()
   await assertNotAsked(tb, m, 'step done')
-  assert.ok(!(await tb.task(stepTask)).sessions.some((x) => x.sessionId === s), 'precondition: the step\'s session ended')
+  assert.deepEqual((await tb.task(stepTask)).sessions.map((x) => [x.sessionId, x.kept, x.stepId]), [[s, true, null]], 'precondition: the step ended and kept its session')
   assert.equal((await tb.task(stepTask)).status, STATUS.inProgress, 'the task stays open')
 
   const reviewTask = await taskWith(tb, 'c07 step review', [[reviewStep('R')], ['B']])

@@ -86,7 +86,7 @@ row(world, 'TBPS-DT-01', 'one stop, per step', '§0 at one settled stop over ' +
 })
 
 // ---------------------------------------------------------------- persistence, handoff, the owner's Stop
-row(world, 'TBPS-ST-01', '(a) persists until running', '§0 with A done (released by taskboard_step) and B unstaffed (in_progress, no session): a stop wakes B (one entry, the Needs a session options); (updated, wake idle trigger) the next stop wakes B again as soon as Fishball is idle after that turn (a new key, well inside the old ' + OLD_GAP_MS + ' ms gap, the same entry); B attached idle (in_progress): the next stop wakes B with its session and the unattended instruction; B running: the next stop wakes nothing', async (tb) => {
+row(world, 'TBPS-ST-01', '(a) persists until running', '§0 with A done (its session kept by taskboard_step) and B unstaffed (in_progress, no session): a stop wakes B (one entry, the Needs a session options); (updated, wake idle trigger) the next stop wakes B again as soon as Fishball is idle after that turn (a new key, well inside the old ' + OLD_GAP_MS + ' ms gap, the same entry); B attached idle (in_progress): the next stop wakes B with its session and the unattended instruction; B running: the next stop wakes nothing', async (tb) => {
   const { id } = await built(tb, 'persist', SPEC, [PREP, ['A', 'done']])
   const gate = await tb.task(id)
   await tb.quiet()

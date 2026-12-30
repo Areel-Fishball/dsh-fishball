@@ -16,22 +16,22 @@ Engineering decisions, including how to split the work, are yours. Take business
 
 ## 2. Brief one session per unit
 
-**One unit, one session, one target.** Open a fresh managed session for each unit. Give it a self-contained brief: task goal, its single deliverable, workspace and target, inputs and prior decisions, constraints and write set, acceptance check and evidence to return. Include all needed context directly; never tell it to read another session's report.
+**One unit at a time per session, on one target.** Open a new managed session for each new unit; give a session a further unit only when what it already knows helps with it. Give it a self-contained brief: task goal, its single deliverable, workspace and target, inputs and prior decisions, constraints and write set, acceptance check and evidence to return. Include all needed context directly; never tell it to read another session's report.
 
 ## 3. Start every session on the same task
 
-Start each session, including testers and rework sessions, on the same task: `session_start` requires `taskId`. `stepId` is optional: a task with an unfinished procedure needs the step. The start itself attaches the new session to that task and step; there is nothing to attach afterwards.
+Start each session, including testers, on the same task: `session_start` requires `taskId`. `stepId` is optional: a task with an unfinished procedure needs the step. The start itself attaches the new session to that task and step; there is nothing to attach afterwards.
 
 - A task accepts multiple sessions, but a procedure step rejects a second live binding (`STEP_ALREADY_STAFFED`). A task with an unfinished procedure needs a `stepId`, so each unit gets **its own step**. Choose an unstaffed open step in the current stage, or a first-stage step if the procedure has not opened. Omit `stepId` when there is no unfinished procedure.
 - Confirm success by checking the start's result and recording the returned session ID. A refused start attaches nothing: never claim attachment after a refusal or error. On `STEP_ALREADY_STAFFED`, start with another suitable open step on the same task and check again, or report the failure.
 - A `board-not-loaded` refusal is retryable: retry the same start with the same arguments. Never start a replacement session in another folder.
-- When a session reports its final result, capture the output and release it with `session_release`. Never give it a second unit.
+- Your work sessions stay with the task until it is done or dropped, and only then are they released; you release none. A session whose step ended is free to work again: `session_message` with your `taskId` and the next `stepId` gives it that step.
 
 ## 4. Verify each unit separately and rework failures
 
 A passing report is not verification. Check the actual output against **that unit's acceptance check**. Run the check yourself only if it fits your coordination role. Otherwise staff an independent test or audit session with the requirement, artifact and check. It must not trust the producing session: have it perform the check from scratch and return the observed result.
 
-Record the method, expected result and measured evidence for each unit. If a check fails, send that unit back for rework in a fresh session with the discrepancy and original check, then verify it again independently. Keep failed or unverified units visible; never hide them in a passing summary.
+Record the method, expected result and measured evidence for each unit. If a check fails, send the discrepancy and the original check back to the session that did the work, for its context (`taskboard_step` redo its step first when that step has ended). Use a new session for the rework when the old one drifted. Then verify the unit again independently, in a new session told what was fixed, so it also finds what the fix broke. Keep failed or unverified units visible; never hide them in a passing summary.
 
 ## 5. Deliver one combined result
 

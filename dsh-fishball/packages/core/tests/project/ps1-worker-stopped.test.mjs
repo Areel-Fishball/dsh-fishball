@@ -108,8 +108,8 @@ test('PS1W-STOP-SYS-01 a stopped task: its workers\' permission, question, resul
   }
 })
 
-test('RV-C4-DT the stopped Task\'s own calls on its worker: session_message and session_redirect are refused TASK_STOPPED, nothing sent; session_read, session_stop and session_release are sent; after the resume all five are', OPTIONS, async () => {
-  const names = [K1.TOOL.sessionMessage, K1.TOOL.sessionRedirect, K1.TOOL.sessionRead, K1.TOOL.sessionStop, K1.TOOL.sessionRelease]
+test('RV-C4-DT the stopped Task\'s own calls on its worker: session_message and session_redirect are refused TASK_STOPPED, nothing sent; session_read and session_stop are sent; after the resume all four are', OPTIONS, async () => {
+  const names = [K1.TOOL.sessionMessage, K1.TOOL.sessionRedirect, K1.TOOL.sessionRead, K1.TOOL.sessionStop]
   await waitTools(W.h, W.A, names.map((raw) => nameOf(W.x, raw)), 'A\'s tools')
   try {
     for (const stopped of [true, false]) {

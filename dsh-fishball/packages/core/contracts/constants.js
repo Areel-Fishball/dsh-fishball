@@ -496,8 +496,8 @@ export const TASK_BRIEF = Object.freeze({
  * DESIGN §41.1, split task W01).
  * - `tools`: the connector tools a task is offered on each target, and no others: the guarded start
  *   (`TASK_START`), the three follow-ups on a worker it already holds and (W03) the two answers to a request
- *   one of its workers raised. PS1-WORKER (2026-12-22): as the engineering lead it also redirects and releases its own
- *   workers. No session list, prompt or raw tool: knowing a worker's id never grants control of it;
+ *   one of its workers raised. PS1-WORKER (2026-12-22): as the engineering lead it also redirects its own workers. It
+ *   releases none: the board does, when the task closes (owner, 2026-12-30). No session list, prompt or raw tool: knowing a worker's id never grants control of it;
  * - `discovery`: the read-only listings a start's `folder`, `model` and `preset` come from. They read the DSH, not a
  *   session, so only the caller's own `taskId` is checked;
  * - `answers`: each answer tool's argument naming the request it answers (the connector's `approvalId` /
@@ -519,7 +519,6 @@ export const TASK_WORK = Object.freeze({
     approvalAnswer: MCP.tools.approvalAnswer,
     questionAnswer: MCP.tools.questionAnswer,
     sessionRedirect: MCP.tools.sessionRedirect,
-    sessionRelease: MCP.tools.sessionRelease,
   }),
   discovery: Object.freeze({ workspacesList: MCP.tools.workspacesList, modelsList: MCP.tools.modelsList, presetsList: MCP.tools.presetsList }),
   answers: Object.freeze({ [MCP.tools.approvalAnswer]: 'approvalId', [MCP.tools.questionAnswer]: 'questionId' }),
@@ -632,8 +631,8 @@ export const PROJECT_REFUSAL = Object.freeze({
  * A Project session's work-session tools (index.d.ts `fishballInstance` Project work mount; owner, 2026-12-21): the
  * connector tools every Project session, nested ones included, is offered on each target for its own direct tasks.
  * - `tools` (PS1-WORKER; approved PS1-ADVISOR report, 2026-12-22): a Project manages its tasks, it does not direct their
- *   engineering, so it gets only the safety actions on a worker one of its tasks holds (stop, release) and
- *   `sessions_list` filtered to one task's workers. No start, message, redirect or read: those are the Task Session's
+ *   engineering, so it gets only the safety action on a worker one of its tasks holds (stop; the board
+ *   releases them when the task closes, owner, 2026-12-30) and `sessions_list` filtered to one task's workers. No start, message, redirect or read: those are the Task Session's
  *   (`TASK_WORK`), which the Project starts and talks to through the board. No answer tool either: a worker's request
  *   waits for its Task. Every call names `taskId`, a direct task of the caller's own Project, which the board re-checks
  *   inside its own binding read;
@@ -643,7 +642,6 @@ export const PROJECT_REFUSAL = Object.freeze({
 export const PROJECT_WORK = Object.freeze({
   tools: Object.freeze({
     sessionStop: MCP.tools.sessionStop,
-    sessionRelease: MCP.tools.sessionRelease,
     sessionsList: MCP.tools.sessionsList,
   }),
   refusal: Object.freeze({ notProject: PROJECT_REFUSAL.projectNotOwned, notInProject: PROJECT_REFUSAL.taskNotInProject }),

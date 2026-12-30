@@ -519,7 +519,7 @@ const SERVICE_CAPS = Object.freeze({ openTasks: 500, closedTasks: 500, watchHook
 async function openL07Board(t, domain, core, clock = { at: 1_000 }) {
   const ctx = { storage: { domain: { open: async () => domain.domain } } }
   const store = await openStore(ctx, { defineDomain: (spec) => spec, limits: () => SERVICE_CAPS })
-  const idleSessions = Object.freeze({ targets: () => [], listed: () => [], refresh: async () => true, stateOf: () => 'idle', memberTitle: () => 'fbtest worker', complete: () => true })
+  const idleSessions = Object.freeze({ targets: () => [], listed: () => [], refresh: async () => true, stateOf: () => 'idle', memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0 })
   const scheduler = Object.freeze({ evaluate: async () => {}, dispose: () => {}, hold: () => () => {} })
   const service = createService({
     store, sessions: idleSessions, stateOf: () => 'idle', scheduler,

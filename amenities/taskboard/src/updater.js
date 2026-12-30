@@ -88,11 +88,11 @@ function verdictOf(call, tool) {
   return valid ? { ...args, note: args.note.trim() } : unsure(WHY.invalidOutput)
 }
 
-/** The binding's step while the judge may act on it: a model set, live binding, current in_progress step with auto-judge instructions. */
+/** The binding's step while the judge may act on it: a model set, live binding still on that step, current in_progress step with auto-judge instructions. */
 function judged(doc, binding) {
   const task = doc.tasks.find((item) => item.id === binding.taskId)
   const step = task && runsProcedure(task) ? currentSteps(task.procedure).find((item) => item.id === binding.stepId) : undefined
-  const live = doc.bindings.some((item) => item.bindingId === binding.bindingId && isActive(item))
+  const live = doc.bindings.some((item) => item.bindingId === binding.bindingId && isActive(item) && item.stepId === binding.stepId)
   return doc.updater.model !== null && live && step?.status === STATUS.inProgress && step.autoJudge ? { task, step } : undefined
 }
 const handedOff = (doc, { task, step }, handoff) => withTask(doc, task, { ...task, procedure: withStep(task.procedure, step.id, (item) => ({ ...item, handoff })) })

@@ -4,9 +4,9 @@
 // the apply table (done / redo applied, else a handoff), the fences at apply and the wake hold (TBJ-*).
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
-import { AUTHORED, CLOSE_END, FAKE_CORE, FIXTURE, JUDGE, JUDGE_FIXTURE, MODEL, PROCEDURE, ROUTE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
+import { AUTHORED, FAKE_CORE, FIXTURE, JUDGE, JUDGE_FIXTURE, MODEL, PROCEDURE, ROUTE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
 import { inputs, row, sessionOf, sortedKeys, worker } from './system/cases.mjs'
-import { assertStopThenRelease, bodyOf as ownerBodyOf, drop, sessionOps } from './system/owner.mjs'
+import { assertStoppedAndKept, bodyOf as ownerBodyOf, drop, keptOf, sessionOps, workingOf } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 import { STEP_REVIEW, assertNotNamed, assertStatuses, assertStepEntry, entriesOfStep, finish, inReview, reviewStep, staff, stepIdOf, stepOf, stepOk, stepsOf, taskWith } from './system/procedures.mjs'
 import {
@@ -228,7 +228,7 @@ row(world, 'TBJ-BVA-01', 'input budget', 'J §4: the input is the UTF-8 bytes of
 })
 
 // ---------------------------------------------------------------- apply (J §5)
-row(world, 'TBJ-ST-01', 'done applied', 'J §5 done on a step without owner review, exactly as Fishball\'s done: the step done, its session stopped then released (binding ended closed), the next stage\'s steps in_progress with no session (v4), no handoff, one line "step-judge done"; the next stop wakes the new unstaffed steps and not the judged one (the last stage: TBJ-DT-05)', async (tb) => {
+row(world, 'TBJ-ST-01', 'done applied', 'J §5 done on a step without owner review, exactly as Fishball\'s done: the step done, its session stopped and kept on the task (2026-12-30), the next stage\'s steps in_progress with no session (v4), no handoff, one line "step-judge done"; the next stop wakes the new unstaffed steps and not the judged one (the last stage: TBJ-DT-05)', async (tb) => {
   const f = await ready(tb, 'done', [[stepOf('A', { autoJudge: X.autoJudge('done') })], ['B', 'C']])
   const note = X.note('done')
   await tb.quiet()
@@ -236,9 +236,8 @@ row(world, 'TBJ-ST-01', 'done applied', 'J §5 done on a step without owner revi
   await judgeOnce(tb, f, reply(verdictOf(V.done, note)))
   const t = await tb.taskWhen(f.id, (x) => stepsOf(x).A.status === status.done, 'A done')
   assertStatuses(t, { A: status.done, B: status.inProgress, C: status.inProgress })
-  assert.deepEqual([t.status, t.sessions, stepsOf(t).A.handoff ?? null, judgeLines(t)], [STATUS.inProgress, [], null, [JUDGE.line(V.done, f.stepId, note)]], json(t))
-  assertStopThenRelease(await sessionOps(tb, from, f.s), f.s)
-  assert.equal((await tb.endedBinding(f.bindingId)).endReason, CLOSE_END.closed)
+  assert.deepEqual([t.status, workingOf(t), keptOf(t), stepsOf(t).A.handoff ?? null, judgeLines(t)], [STATUS.inProgress, [], [f.s], null, [JUDGE.line(V.done, f.stepId, note)]], json(t))
+  await assertStoppedAndKept(tb, from, f.s, f.bindingId)
   await tb.quiet()
   const mark = await tb.noticeMark()
   await tb.ownerTurn()
@@ -247,7 +246,7 @@ row(world, 'TBJ-ST-01', 'done applied', 'J §5 done on a step without owner revi
   for (const n of ['B', 'C']) assertStepEntry(wakes[0], t, n)
   assertNotNamed(wakes[0], t, 'A')
 })
-row(world, 'TBJ-DT-03', 'R3 P2b apply table', 'J §5 (R3: the redo names a request key; P2b: a handed-off redo keeps its real target): done of an owner-review step → handoff {done} (the step in_progress, no session stopped; a later status change removes the handoff); redo with no current step in review → applied as taskboard_step redo {redoStepId, note}: an earlier step (v4: in_progress with no session, run 2, the note, the current steps pending and their sessions stopped then released, the task in_progress; its wake entry carries " · run 2 · auto-judge … · redo note …") or the judged step itself (in_progress, run 2, the note); redo while a sibling is awaiting_review → handoff {redo, redoStepId: the real earlier step}, nothing rewound', async (tb) => {
+row(world, 'TBJ-DT-03', 'R3 P2b apply table', 'J §5 (R3: the redo names a request key; P2b: a handed-off redo keeps its real target): done of an owner-review step → handoff {done} (the step in_progress, no session stopped; a later status change removes the handoff); redo with no current step in review → applied as taskboard_step redo {redoStepId, note}: an earlier step (v4: in_progress with no session, run 2, the note, the current steps pending and their sessions stopped and kept, the task in_progress; its wake entry carries " · run 2 · auto-judge … · redo note …") or the judged step itself (in_progress, run 2, the note); redo while a sibling is awaiting_review → handoff {redo, redoStepId: the real earlier step}, nothing rewound', async (tb) => {
   // done on an owner-review step
   await setModel(tb, MODEL)
   const rid = await taskWith(tb, 'review done', [[{ ...reviewStep('R'), autoJudge: X.autoJudge('review') }], ['Z']])
@@ -274,7 +273,7 @@ row(world, 'TBJ-DT-03', 'R3 P2b apply table', 'J §5 (R3: the redo names a reque
   const prep = stepsOf(rewound).Prep
   assert.deepEqual([rewound.status, rewound.procedure.stage, prep.id, prep.run, prep.note, stepsOf(rewound).A.handoff ?? null, judgeLines(rewound)],
     [STATUS.inProgress, 0, stepIdOf(before, 'Prep'), 2, redoNote, null, [JUDGE.line(V.redo, e.stepId, redoNote)]], json(rewound.procedure))
-  for (const s of [e.s, sib.s]) assertStopThenRelease(await sessionOps(tb, from, s), s)
+  for (const s of [e.s, sib.s]) await assertStoppedAndKept(tb, from, s)
   await tb.quiet()
   const mark = await tb.noticeMark()
   await tb.ownerTurn()
@@ -289,7 +288,7 @@ row(world, 'TBJ-DT-03', 'R3 P2b apply table', 'J §5 (R3: the redo names a reque
   await judgeOnce(tb, self, reply(verdictOf(V.redo, selfNote, keyOf('A'))))
   const again = await tb.taskWhen(self.id, (x) => stepsOf(x).A.run === 2, 'A reopened (run 2)')
   assert.deepEqual([stepsOf(again).A.status, stepsOf(again).A.sessions, stepsOf(again).A.id, stepsOf(again).A.run, stepsOf(again).A.note, stepsOf(again).A.handoff ?? null], [status.inProgress, [], self.stepId, 2, selfNote, null])
-  assertStopThenRelease(await sessionOps(tb, from, self.s), self.s)
+  await assertStoppedAndKept(tb, from, self.s)
   // redo while a sibling awaits the owner's review
   const held = await ready(tb, 'redo held', stagedSpec('redo held', reviewStep('B')), ['Prep'])
   await inReview(tb, held.id, 'B')

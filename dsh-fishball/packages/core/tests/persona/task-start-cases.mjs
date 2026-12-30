@@ -57,9 +57,19 @@ export function registerTaskStartCases() {
     for (const rule of R.keptPersona) assert.ok(text.includes(rule), 'missing: ' + rule)
     assert.doesNotMatch(text, R.genericLoader)
   })
-  caseTest('PTS-03', 'skill', 'keeps the step and release rules', async () => {
+  caseTest('PTS-03', 'skill', 'keeps the step rules', async () => {
     const text = await readFile(R.skillFile, 'utf8')
     for (const rule of R.keptSkill) assert.ok(text.includes(rule), 'missing: ' + rule)
+  })
+  for (const [section, patterns] of Object.entries(R.staySkill)) {
+    caseTest('PTS-06', 'skill section ' + section, 'work sessions stay until the task closes (owner, 2026-12-30): one unit at a time, no release, rework by the session that did it, a new session to verify again', async () => {
+      const text = (await readFile(R.skillFile, 'utf8')).split(/^## /m).find((part) => part.startsWith(section + '. ')) ?? ''
+      assert.deepEqual(patterns.filter((pattern) => !pattern.test(text)).map(String), [], 'missing in section ' + section)
+    })
+  }
+  caseTest('PTS-06', 'skill', 'names no session_release, no "never give it a second unit" and no rework in a fresh session', async () => {
+    const text = await readFile(R.skillFile, 'utf8')
+    assert.deepEqual(R.goneSkill.filter((pattern) => pattern.test(text)).map(String), [])
   })
   for (const role of R.managerRoleExports) {
     caseTest('PTS-05', role, 'a manager\'s persona holds no part of the start rule, nor the kept placement rules', async () => {

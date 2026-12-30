@@ -8,7 +8,7 @@ import { HOST, ROUTE } from './constants/host.js'
 import { ID, TASK_SESSION } from './constants/persistence.js'
 import { PROJECT } from './constants/projects.js'
 import { SCHEDULE } from './constants/scheduling.js'
-import { CLOSED_STATUSES, isClosed, isWatching, STATUS, TASK_KIND, WATCH_STATE } from './constants/statuses.js'
+import { CLOSED_STATUSES, isClosed, isWatching, SESSION_STATE, STATUS, TASK_KIND, WATCH_STATE } from './constants/statuses.js'
 import { CODE, canonicalProjectCode } from './constants/transitions.js'
 import { WATCH_ACTION } from './constants/prompt-watch.js'
 import { isWatchWrite, pausedWatch, resumedWatch, titleOf } from './prompt-watch.js'
@@ -21,7 +21,7 @@ import { defaultLimits } from './limits.js'
 import { isOnlyWatch } from './watch/classification.js'
 import { actionArgs, checkFields, invalid, isRecord, isTimeZone, nonblank, refusal, refusalValue, revisedTask, checkVersion } from './input.js'
 import { boardStore, boundTask, newId, openTaskIn, sessionsOut, taskIn, taskResumed, toldByAnswer, unpaused, withOwnWatchSet } from './board-context.js'
-import { activeBindings, attach, closeBindings, hasTaskSession, isActive, sessionKey, sessionsOf, settleProcedure, unitsOf, withTask, withTasks, zoneOf } from './tasks.js'
+import { activeBindings, attach, closeBindings, hasTaskSession, isActive, isKept, runsProcedure, sessionKey, sessionsOf, settleProcedure, takesStep, unitsOf, unkept, withTask, withTasks, zoneOf } from './tasks.js'
 import { closeNotice, createCloseService } from './close.js'
 import { toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
@@ -462,7 +462,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     const title = sessions.memberTitle(target.targetId, target.endpointEpoch, args.sessionId)
     // Absent from a complete list proves it is not managed here; absent from a full page proves nothing.
     if (title === undefined) throw refusal(sessions.complete(target.targetId, target.endpointEpoch) ? CODE.sessionNotManaged : CODE.targetUnavailable, WORKER.sessionField)
-    return board.write((doc, at) => {
+    const attached = await board.write((doc, at) => {
       // W02: the epoch may have been replaced while the read was awaited or this write waited its turn. A binding is
       // written only on an epoch that is still current, so a read of the old epoch never binds on its replacement.
       currentEpoch(target)
@@ -474,6 +474,27 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
         sessionState: sessions.stateOf(target.targetId, target.endpointEpoch, args.sessionId),
       }
     })
+    // Not awaited: it waits its turn behind a running close, and this session is attached already.
+    const excess = sessions.listedCount(target.targetId, target.endpointEpoch) - HOST.roomLimit + 1
+    if (excess > 0) void closes.makeRoom(target, excess, (binding) => stateOf(binding) === SESSION_STATE.idle).catch(() => {})
+    return attached
+  }
+
+  /** New work for a kept session, or a step for one on none (`workSession`), decided and written at once. */
+  async function reuse({ taskId, targetId, endpointEpoch, sessionId, title }, stepId, scope) {
+    const key = sessionKey({ targetId, endpointEpoch, sessionId })
+    const { bindingId, onStep } = await board.write((doc, at) => {
+      checkStartable(doc, taskId)
+      if (stepId !== undefined && stepId !== null) {
+        const done = attachedDoc(doc, { taskId, targetId, endpointEpoch, sessionId, title, stepId }, undefined, at, scope)
+        return { doc: done.doc, bindingId: done.binding.bindingId, onStep: done.binding.stepId }
+      }
+      const live = activeBindings(doc, taskId).find((item) => sessionKey(item) === key)
+      if (live === undefined) throw refusal(CODE.workSessionNotBound, WORKER.sessionField)
+      const answer = { bindingId: live.bindingId, onStep: null }
+      return runsProcedure(openTaskIn(doc, taskId)) ? answer : { doc: unkept(doc, live.bindingId), ...answer }
+    })
+    return { ok: true, bindingId, stepId: onStep }
   }
 
   /** A task port method: a refusal resolves as taskboard_attach's own refusal value (tools.js), never a rejection. */
@@ -592,8 +613,12 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
      * target epoch, read from the board as it is now, before core sends anything. Every other case is one code, so a
      * task learns nothing about another task's workers. The call's step must be the binding's own: a binding on a step
      * needs that step named on every call (owner, 2026-12-18), and a binding without one takes none (absent or null).
-     * An `order` (new work for the worker) is refused while the task is stopped, as a start is; reading, stopping and
-     * releasing it is not.
+     * An `order` (new work for the worker) is refused while the task is stopped, as a start is; reading and stopping it
+     * is not.
+     * An order that names a step gives a session on no step that step (the owner, 2026-12-30: a task uses its sessions
+     * again), by the attach's own rules and before anything is sent. A kept session (tasks.js isKept) takes the other calls
+     * whatever step they name; an order without one is a question aside while a procedure runs, else its work goes on
+     * outside any step.
      */
     workSession: portMethod(async ({ taskId, stepId, targetId, endpointEpoch, sessionId, projectId, order }) => {
       // Without a task id activeBindings would answer every task's bindings.
@@ -605,6 +630,8 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       const binding = activeBindings(store.read(), taskId).find((item) => sessionKey(item) === key)
       if (binding === undefined) throw refusal(CODE.workSessionNotBound, WORKER.sessionField)
       const boundStep = binding.stepId ?? null
+      if (order === true && (isKept(binding) || takesStep(taskById(taskId), binding, stepId))) return reuse(binding, stepId, scope)
+      if (isKept(binding)) return { ok: true, bindingId: binding.bindingId, stepId: boundStep }
       if ((stepId ?? null) !== boundStep) throw refusal(CODE.workSessionNotBound, WORKER.stepField)
       if (order === true) checkStartable(store.read(), taskId)
       return { ok: true, bindingId: binding.bindingId, stepId: boundStep }

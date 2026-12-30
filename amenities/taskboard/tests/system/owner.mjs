@@ -111,6 +111,20 @@ export function assertStopThenRelease(ops, sessionId) {
   if (ops[0].args?.reason !== undefined) assert.equal(typeof ops[0].args.reason, 'string', 'session_stop reason is a string when given')
 }
 /**
+ * Kept sessions (the owner, 2026-12-30): since bridge index `from` the end of its step sent `sessionId` one session_stop and
+ * no session_release, and its binding `bindingId` (omitted: its one active binding) is still active, on no step, with keptAt.
+ */
+export async function assertStoppedAndKept(tb, from, sessionId, bindingId) {
+  const ops = await sessionOps(tb, from, sessionId)
+  assert.deepEqual(ops.map((c) => [c.op, c.target?.targetId, c.target?.endpointEpoch]), [[STOP, TARGET.a.targetId, TARGET.a.endpointEpoch]], 'one stop, no release of ' + sessionId + ': ' + json(ops))
+  const active = (await tb.storedBindings()).filter((b) => b.sessionId === sessionId && b.endedAt === null)
+  assert.deepEqual(active.map((b) => [b.stepId, typeof b.keptAt, b.endReason]), [[null, 'number', null]], 'kept, on no step: ' + json(active))
+  if (bindingId !== undefined) assert.equal(active[0].bindingId, bindingId, 'the same binding is kept')
+}
+/** The card's kept sessions' ids, and the ids of those at work (not kept), each in the card's order. */
+export const keptOf = (task) => (task?.sessions ?? []).filter((s) => s.kept === true).map((s) => s.sessionId)
+export const workingOf = (task) => (task?.sessions ?? []).filter((s) => s.kept !== true).map((s) => s.sessionId)
+/**
  * L11: exactly one notice naming the task since `mark`; a successful owner Drop is a waking owner-drop notice
  * (OWNER_TEXT.dropNotice), naming the task id, title and every session, under its committed close key. It is not an
  * approval/completion fact or an instruction.

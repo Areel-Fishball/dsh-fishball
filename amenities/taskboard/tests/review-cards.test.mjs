@@ -240,7 +240,7 @@ row(world, 'RC-T3-05', 'replaced review', 'T3: after the worker ran and Fishball
   await inputs([[OPTION.final, { selected: [OPTION.final] }], ['send back', { selected: [OPTION.sendBack], custom: typed('old card') }]], (label, answer) => assertNoOp(tb, f.id, f.reviewId, answer, label))
   assert.deepEqual([(await reviewCard(tb, f.id))?.cardId, await cardById(tb, f.reviewId)], [now.review.id, undefined])
 })
-row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: [' + OPTION.final + '] is refused (not this card\'s option; v2) and changes nothing; [' + OPTION.step + '] approves the step (done, decision approved; the task advances to B, its worker no longer attached); [' + OPTION.sendBack + '] with a typed text sends the step back (in_progress, no record, the session kept, one wake keyed owner:<recordId>); either way the card leaves', async (tb) => {
+row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: [' + OPTION.final + '] is refused (not this card\'s option; v2) and changes nothing; [' + OPTION.step + '] approves the step (done, decision approved; the task advances to B, its worker kept on no step); [' + OPTION.sendBack + '] with a typed text sends the step back (in_progress, no record, the session kept, one wake keyed owner:<recordId>); either way the card leaves', async (tb) => {
   const spec = [[reviewStep('R')], ['B']]
   const id = await taskWith(tb, 'review card step approve', spec)
   const { s, recordId } = await inReview(tb, id, 'R')
@@ -250,7 +250,7 @@ row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: ['
   const approved = await tb.taskWhen(id, (t) => stepsOf(t).R?.status === STEP_STATUS.done, 'the step is approved')
   assert.ok(approved.version > version)
   assertStatuses(approved, { R: STEP_STATUS.done, B: STEP_STATUS.inProgress })
-  assert.deepEqual([stepsOf(approved).R.decision, Boolean(sessionOf(approved, s)), await cardById(tb, recordId)], [PROCEDURE.decision.approved, false, undefined], json(approved))
+  assert.deepEqual([stepsOf(approved).R.decision, sessionOf(approved, s)?.kept, sessionOf(approved, s)?.stepId, await cardById(tb, recordId)], [PROCEDURE.decision.approved, true, null, undefined], json(approved))
   const back = await taskWith(tb, 'review card step send back', spec)
   const review = await inReview(tb, back, 'R')
   await tb.quiet()

@@ -160,12 +160,14 @@ export function createFakeCore(state, spec = {}) {
       if (Array.isArray(options.bridge.holdOps) && options.bridge.holdOps.includes(op)) {
         await new Promise((resolve) => { bridgeHolds.push(resolve) })
       }
-      return { ok: true }
+      return { ok: options.bridge.connected?.() ?? true }
     },
   })
   const instance = Object.freeze({
     manager: Object.freeze({ sessionId: () => L09.manager }),
     bridge,
+    // `bridge.connected`: whether the target is connected now; without it core lists no targets.
+    ...(options.bridge.connected ? { ui: { targets: { list: () => ({ targets: [{ ...L09.target, state: options.bridge.connected() ? 'connected' : 'connecting' }] }) } } } : {}),
     taskCards,
     taskSessions: Object.freeze(taskSessions),
     projectSessions: projectDouble.projectSessions,
@@ -206,7 +208,7 @@ export async function openL09(t, { doc = emptyDoc(), state = createCoreState(), 
   const sessions = Object.freeze({
     targets: () => [{ ...L09.target, state: 'connected' }],
     listed: () => [], refresh: async () => true,
-    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true,
+    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0,
   })
   const service = createService({
     store, sessions, stateOf, scheduler, instance: () => core.instance,

@@ -17,7 +17,7 @@ export const TEST_AREAS = Object.freeze({
   'fishball-taskboard': {
     tests: {
       watch: 'a0* acceptance-watching old-watch-cards script-watch-* simple-watch-* v4-watch-hook',
-      procedure: 'b07-* parallel-steps procedure-* step-*',
+      procedure: 'b07-* kept-sessions parallel-steps procedure-* step-*',
       review: 'acceptance-review-actions approved-review review-* send-back',
       project: 'archive-told archived-* l00-project-delete-prune project-* projects ps1* tb2*',
       suggestions: 'suggestions-*',

@@ -96,8 +96,17 @@ export const TASK_START_RULE = Object.freeze({
     '(`STEP_ALREADY_STAFFED`)',
     '**its own step**',
     'Omit `stepId` when there is no unfinished procedure.',
-    'release it with `session_release`. Never give it a second unit.',
   ]),
+  /**
+   * Work sessions stay until the task closes (owner, 2026-12-30): per section of the skill, what it says; and what it no
+   * longer says anywhere.
+   */
+  staySkill: Object.freeze({
+    2: Object.freeze([/\bone unit at a time per session\b/i, /\bnew managed session for each new unit\b/i, /\bfurther unit only when what it already knows helps\b/i]),
+    3: Object.freeze([/\bstay with the task until it is done or dropped\b[^.]*\bonly then are they released\b[^.]*\byou release none\b/i, /`session_message` with your `taskId` and the next `stepId` gives it that step/]),
+    4: Object.freeze([/\bcheck fails\b[^.]*\bback to the session that did the work\b/i, /\bverify the unit again\b[^.]*\bin a new session told what was fixed\b/i]),
+  }),
+  goneSkill: Object.freeze([/session_release/, /\bsecond unit\b/i, /\brework in a fresh session\b/i]),
 })
 
 /** Texts for the sentence-level cases. */

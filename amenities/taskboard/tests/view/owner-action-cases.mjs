@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
-import { AP, BOUND, FIXTURE, GLYPH, HARNESS, HOOK, Q, R3, REVIEW_COPY, THEME, V4 } from './constants.mjs'
+import { AP, BOUND, FIXTURE, GLYPH, HARNESS, HOME, HOOK, Q, R3, REVIEW_COPY, THEME, V4 } from './constants.mjs'
 import { board, inChromium, session, watchOf } from './page.mjs'
 import { P, actionIn, browserValue, clickBubbling, completedCount, evidence, hasClass, id, inputOf, labelled, norm, onBoard, openCompleted, ownBy, ownText, parentsOf, quoteOf, rowOf, show, tr, truthy } from './board-readers.mjs'
 
@@ -212,6 +212,23 @@ export function registerOwnerActionCases() {
       if (!ids.length) { assert.deepEqual([notices(tab), alerts(tab)], [[AP.approved[lang](FIXTURE.title(1))], []]); return }
       assert.ok(alerts(tab).includes(norm(AP.approvedUnstopped[lang](FIXTURE.title(1), ids))), 'the outcome line: ' + show([alerts(tab), notices(tab)]))
       assert.ok(![...alerts(tab), ...tab.lines(Q.role.status)].some((l) => l.includes(Q.copy.dropped)), 'not Drop\'s wording')
+    })
+  }
+  // Kept sessions (the owner, 2026-12-30): the Approve of a step stops its sessions and keeps them on the task.
+  const STEP_REVIEW = Object.freeze({ id: 'r_fbtest_step_kept', kind: 'step', whatToReview: 'fbtest check it', howToVerify: 'fbtest compare', createdAt: 1 })
+  /** A step's Approve is confirmed by the step's name. */
+  const STEP_NAME = 'fbtest step'
+  const inStepReview = (sessions) => P(1, 'awaiting_review', { sessions, procedure: { source: null, name: 'fbtest flow', stage: 0, complete: false, stages: [{ steps: [{ id: 'ps_fbtest_kept', name: STEP_NAME, instruction: '', review: true, status: 'awaiting_review', sessions: [], review_record: STEP_REVIEW }] }] } })
+  for (const [label, outcomes, lang] of [['one unstopped, one kept', [O.unstopped, O.kept], 'en'], ['two unstopped, zh', [O.unstopped, O.unstopped], 'zh'], ['all kept', [O.kept, O.kept], 'en'], ['all kept, zh', [O.kept], 'zh']]) {
+    caseTest('TBA-V-ST-06', label, '(' + lang + ') the Approve of a step review whose sessions have outcomes ' + show(outcomes) + ': ' + (outcomes.includes(O.unstopped) ? 'the alert line "' + AP.approvedStepUnstopped[lang]('<step name>', ['<ids>']) + '" with the unstopped sessions\' S-<6> ids only, in order' : 'the plain success line, no alert'), async (c) => {
+      const t1 = inStepReview(withSessions(outcomes))
+      const tab = await onBoard(c, [t1], { lang })
+      const calls = route(tab, AP.route, closed(t1, 'in_progress', outcomes))
+      await tab.press(control(tab, 1, HOME.action.approveStep)[0], HOME.action.approveStep)
+      assert.deepEqual(calls.map((x) => x.json().reviewId), [STEP_REVIEW.id], 'one POST for the step\'s review')
+      const ids = t1.sessions.filter((_, i) => outcomes[i] === O.unstopped).map((s) => Q.copy.shortId(s.sessionId))
+      const expected = ids.length ? [[], [norm(AP.approvedStepUnstopped[lang](STEP_NAME, ids))]] : [[AP.approved[lang](STEP_NAME)], []]
+      assert.deepEqual([notices(tab), alerts(tab)], expected)
     })
   }
   const HINT = 'fbtest hint: check the task on the board.'

@@ -702,13 +702,30 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
     return held()
   }
 
+  /** The refusal of main's release of `sessionId` while a task holds it, or while the board cannot tell; else undefined. */
+  function heldByTask(sessionId) {
+    if (taskStart === undefined) return undefined
+    const port = taskPort(isOwnerPort)
+    if (port === undefined) return refusal(TASK.refusal.boardNotLoaded, { message: MAIN_SCOPE.ownerUnknown })
+    try {
+      const owner = port.workOwner({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId }) ?? null
+      return owner === null ? undefined : refusal(CODE.forbidden, { taskId: owner.taskId, message: MAIN_SCOPE.heldText })
+    } catch (error) {
+      logger?.warn(LOG.portFailed, LOG.portOwner, codeOf(error))
+      return refusal(CODE.failed, { message: MAIN_SCOPE.ownerUnknown })
+    }
+  }
+
   /**
-   * Main's definition. An order (`MAIN_SCOPE.orders`) goes only to a session certainly held by no task (`mainAddress`). An
+   * Main's definition. A release never reaches a session a task holds (`heldByTask`). An order (`MAIN_SCOPE.orders`) goes only to a session certainly held by no task (`mainAddress`). An
    * answer (`answers`) goes only to a managed session, by core's one owner rule for approvals and questions alike
    * (`workAnswers.mainMay`): one request has one settler, and a Default task without its own Session is main's.
    */
   function mainDefinitionOf(entry) {
     const definition = definitionOf(entry)
+    if (MAIN_SCOPE.releases.includes(entry.name)) {
+      return { ...definition, execute: async (args, exec) => heldByTask(args?.[FACADE.sessionArgument]) ?? definition.execute.call(definition, args, exec) }
+    }
     const order = MAIN_SCOPE.orders.includes(entry.name)
     if (!order && !MAIN_SCOPE.answers.includes(entry.name)) return definition
     return { ...definition, async execute(args, exec) {

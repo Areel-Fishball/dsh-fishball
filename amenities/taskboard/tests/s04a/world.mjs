@@ -99,7 +99,7 @@ export function fakeCore() {
 
 const idleSessions = Object.freeze({
   targets: () => [], listed: () => [], refresh: async () => true,
-  stateOf: () => 'idle', memberTitle: () => 'fbtest worker', complete: () => true,
+  stateOf: () => 'idle', memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0,
 })
 const scheduler = Object.freeze({ evaluate: async () => {}, dispose: () => {} })
 

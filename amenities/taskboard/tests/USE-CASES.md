@@ -195,7 +195,7 @@ view (system/procedures.mjs `assertStepEntry`).
 | TBJ-EP-02, EP-03 | step-judge | EP | invalid-output: reply shapes (text only, two calls, wrong name, bad JSON, max-tokens, finish stop, unknown chunk) and arguments (extra key, verdict, redoStepId rules, note bounds and type) |
 | TBJ-EP-04 | step-judge | EP | model-failed, rate-limited (RATE_LIMIT / 429), input-budget with no stream; a 20 KB report fits whole |
 | TBJ-BVA-01 | step-judge | BVA | input bytes exactly 32768 → sent; 32769 → no stream, input-budget |
-| TBJ-ST-01 | step-judge | ST | done applied: stopped then released, the next stage todo and woken, the judged step not named; the last step completes the procedure and Fishball is woken to file the review |
+| TBJ-ST-01 | step-judge | ST | done applied: stopped and kept on the task, the next stage todo and woken, the judged step not named; the last step completes the procedure and Fishball is woken to file the review |
 | TBJ-DT-03 | step-judge | DT | done on an owner-review step → handoff (removed by a later status change); redo applied to an earlier step (run 2, note, sessions closed, wake suffixes) or to itself; redo beside a step review → handoff |
 | TBJ-DT-04 | step-judge | DT | fences at apply: the step skipped meanwhile / binding detached → stale, current work refused → not-current, an unrelated add → applied |
 | TBJ-BVA-02 | step-judge | BVA, ST | a request that never answers holds the wake through a settled stop, is handed off {unsure, timeout} by the ≈30 s deadline, then wakes with " · step judge: unsure \"timeout\"" |
@@ -385,3 +385,19 @@ These rows pin what each role sees and is told; whether a model obeys only a rea
 | LOOK-FIRST-DT-01 | project-look-first | DT | `next` of create and start: the brief handed over (created, a retry, an old Project given one) → it starts now; nothing sent (running, finished, had the brief, a create replayed after that) → says so and names the message tool; failed → none |
 | LOOK-FIRST-EP-08 | project-look-first | EP | new work for a sub-Project that already exists is added by its parent and moved there |
 | LOOK-FIRST-EP-09 | project-look-first | EP | when a theme gets its own Project: one rule word for word, each role with its own action, in main's create tool and a Project session's guide, tool and refusal hint, there right after the line that its Project is already the one for its own theme (never told to main); an explicit owner request; both add tools say to check it; no older rule in any text; task sessions on and off |
+
+Kept sessions (the owner, 2026-12-30; fishball-taskboard.md §3.1): a step's end stops its sessions and keeps them on the task.
+
+| id | file | technique | case |
+|---|---|---|---|
+| KS-DT-01 | kept-sessions | DT | each end of a step (done, skip, redo, Approve, the judge's done and redo) x stop refused or thrown: unstopped, kept, one non-waking notice |
+| KS-ST-01 | kept-sessions | ST | nothing is told when every stop worked; a step done the task's change overtook leaves the session on its step |
+| KS-UC-01 | kept-sessions | UC | Develop, Test fails, Develop again by the old session, retest in a new one, Accept releases all three, Reopen starts empty |
+| KS-DT-02, DT-03, ST-02 | kept-sessions | DT, ST | a kept session running, waiting or offline: shown as it is, counted idle by wakes, the status, submit, step review, Approve and Accept |
+| KS-DT-04, ST-03, ST-04 | kept-sessions | DT, ST | workSession on a kept session: what writes nothing, what is refused, attach, a race for one step, rework after the last step, a stopped task |
+| KS-DT-05 | kept-sessions | DT | a late judge verdict of the session's earlier step never applies |
+| KS-DT-06 | kept-sessions | DT | Fishball's drop, the owner's Drop and a Project deletion release kept sessions too; offline ones do not stop the close |
+| KS-BVA-01, ST-05 | kept-sessions | BVA, ST | room at 89 / 90 / 91 / 99 / 100 listed sessions: how many leave, their order, which never do; ended before released |
+| KS-RS-01, RS-02 | kept-sessions | ST | a restart at every commit of a step's close and of a whole-task close |
+| KS-RS-03 | kept-sessions | ST | a restart whose DSH connects only later: the recovered close waits for it, then stops and releases |
+| TBA-V-ST-06 | view (owner-action-cases) | EP | a step's Approve names the sessions it could not stop, en and zh |

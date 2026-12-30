@@ -330,7 +330,8 @@ attached to no task (shown, never turned into tasks). `unfinished` counts tasks 
   is managed by this Fishball (`SESSION_NOT_MANAGED`; `TARGET_UNAVAILABLE` when the target is not
   connected; `TARGET_AMBIGUOUS` when `target` is omitted and not exactly one is connected). An
   already-active pair reuses its `bindingId`. An active binding on a different task, in any Project (or
-  a close still releasing the session), refuses a new attachment with `SESSION_ALREADY_BOUND`. Detach
+  a close still releasing the session), refuses a new attachment with `SESSION_ALREADY_BOUND`. A session of the
+  task on no step takes the `stepId` named and gets a new `bindingId` (kept sessions, §3.1). Detach
   never stops, releases or restarts the session; a closed or unknown binding is a no-op (`closed: false`).
 
 ### Roles (split task B01, DESIGN §41.1; PS1 Project role in DESIGN §42)
@@ -454,9 +455,10 @@ goes to that Session alone (§3.1 Send back).
 advances only its own task's procedure step: the outer `taskId` is the guard's, `action` is one of `done`, `skip`, `redo` or
 `block`, and `revise`/`stages` is `invalid-input` (no procedure editing or library access from a task). `done`, `skip` and
 `block` act on a current-stage step; `redo` may target a current or earlier stage step. It runs the same step commit, close
-restricted to the ending bindings and task session continuity as main's `taskboard_step` (above): `done` and `skip` stop,
-release and detach only that step's work sessions, never the task Session or a parallel sibling step's worker; `redo` keeps
-its existing rework scope (its own step and later-stage unfinished steps' sessions end; same-stage siblings stay). A stage
+restricted to the ending bindings and task session continuity as main's `taskboard_step` (above): `done` and `skip` stop
+only that step's work sessions, never the task Session or a parallel sibling step's worker; `redo` keeps
+its existing rework scope (its own step and later-stage unfinished steps' sessions stop; same-stage siblings go on). The
+stopped sessions stay on the task, on no step (**kept sessions**, §3.1). A stage
 switch creates no task, task Session or extra compaction. A task can never skip or redo past the owner's review
 (`OWNER_REVIEW_REQUIRED`): no skipping a review-flagged step, no redo while a current step awaits the owner's review, and no
 redo of a review-flagged step or past an owner-approved step. `block` uses the task's own block rules (C04): only one time,
@@ -496,7 +498,7 @@ every write. A task Session exists only for a card that already has its committe
 unless `taskSessions` is off; every task Session gets its own-card entries mounted through core's
 `taskTools.register` as described below (the setting does not gate task-role tools for existing task Sessions; it controls automatic creation and its recovery for new cards). Project sessions also receive `message_user`, Project card tools and the shared
 Fishball direct-reply presentation from core; they receive no private-skill tools, no own-schedule
-tools and no session-control/subagent tools; their only MCP target tools are `session_stop`, `session_release` and
+tools and no session-control/subagent tools; their only MCP target tools are `session_stop` and
 `sessions_list` for their own direct tasks.
 
 ### Projects
@@ -861,8 +863,27 @@ and a reopened task starts with no work-session attachment (its own original tas
 until its release, even if a detach ended its binding meanwhile: it is released once and reported. The
 detach commit journals every planned session (`closing`) with its target epoch; a restart before the
 record commit keeps the marker and resumes only missing releases, archive and record steps as described
-under interrupted close recovery (L09) below, never repeating a recorded stop or release. A step close
+under interrupted close recovery (L09) below, never repeating a recorded stop or release. A start recovers before core has connected its targets again, so these
+calls wait for a session's target, up to 15 s in all (`CLOSE_RECOVERY`); otherwise they would fail and leave it managed. A step close
 keeps its report-once notice behavior.
+
+**Kept sessions (the owner, 2026-12-30:** a task's work sessions are released only when the task is done or dropped, and its task
+Session uses all of them freely until then; continuing a session and starting a new one are two decisions**).** The end of a
+procedure step (`done`, `skip`, `redo`, the owner's Approve of a step, the step judge) stops that step's sessions and releases
+none: each stays bound to the task with no step and `keptAt` (outcome `kept`, or `unstopped` when its stop failed, which
+Fishball is told). The board counts a kept session as idle whatever its DSH reports, so one that is still settling, offline
+or used by the owner in its DSH never wakes, holds, blocks or moves its task, nor refuses a review; the card shows its real
+state. The task Session gives a session on no step its next step by `session_message` (or `session_redirect`) with that
+`stepId`: before anything is sent the board claims the step as an attach does, under a new `bindingId`, so a late verdict or
+report of the earlier step does not count for the new one. A message to a kept session without a `stepId` is a question aside while
+the procedure runs; once every step is done it brings the session back to work on the task itself (rework after a send-back). No role
+can release a session that a task holds: a task and a Project session have no `session_release`, and main's is refused
+`forbidden` for it. Closing the task stops and releases all of them, and a reopened task starts without them.
+
+**Room on a target.** The connector lists at most 100 managed sessions (`HOST.listLimit`), and an attach needs that list. So an
+attach that finds 90 or more on its target (`HOST.roomLimit`) releases as many as bring it under 90: idle sessions of open tasks that
+are on no step and have worked before, longest without work first. That includes a task without a procedure. A session on a
+step, or one that runs, waits or cannot be seen, is never released this way.
 
 **Approved close archive (split task L03).** Only an owner Approve of the whole task (not a step
 review, and only once its version, review and final procedure checks pass and its status change
@@ -1624,8 +1645,8 @@ The owner-approved [procedure design](<../../../docs/design/taskboard-procedure/
 - **Task copy** (`task.procedure`): `{source | null, name, stage, stages}` with step ids `ps_…` and step statuses (see below), copied on `taskboard_add` (or set by `taskboard_update` before the task ever had a binding; else `PROCEDURE_STARTED`). Library edits never change a task. Each binding names its `stepId`; while the procedure is incomplete an attach needs an unstaffed in_progress or blocked step of the current stage, or a first-stage step of an unopened procedure (`STEP_REQUIRED`, `STEP_NOT_OPEN`, `STEP_ALREADY_STAFFED`).
 - **When it opens (v4).** On a task created `in_progress`, stage 1 opens at once: its steps are `in_progress` with no session, and each shows and wakes as "Needs a session". On a task created `blocked`, the block is the task's own and the procedure stays **unopened** (stage-1 steps `pending`) until Fishball attaches a session to a first-stage step, which opens the stage. On a **watching** task the procedure is its reaction: it stays unopened while the watch is armed and opens when the watch fires; its steps then work and wake like any task's, but the watching task's status never follows them. A re-arm resets a finished (or unopened) reaction to unopened from its first stage, ready for the next fire; one still in flight continues.
 - **Loops** (the owner, 2026-12-07): `taskboard_step redo` takes `note?` (0–1000 code points), kept on the redone step for its next session and shown on its wake line. A step's `run` (absent: 1) counts its openings: +1 on a redo and on its stage reopening after a rewind; information only. A rewind drops the redone and the re-pended steps' owner `decision` and note. A step's wake line adds ` · run N` (N > 1), ` · auto-judge "…"`, ` · redo note "…"` and ` · step judge: <verdict> "…"` when present.
-- **Steps as task-like units (the owner, 2026-12-06; [design §0](<../../../docs/design/taskboard-procedure/README.md>)):** each current step has a task status (`in_progress | blocked | awaiting_review | done`, plus `pending` and `skipped`; v4 removed `todo`) and takes the work-task rules (§3.1 rules 0–2 and 4–6 on its own sessions, hooks, wakes). While a work task's procedure runs, the task's status is derived: `blocked` > `awaiting_review` > `in_progress` (its `blockedReason` the step's); `taskboard_update` with a status is `PROCEDURE_INCOMPLETE` except `dropped`. The next stage opens (its steps `in_progress` with no session) in the commit where the last step ends, else at the next evaluation. A redo and a step's Send back also give `in_progress`. A current step with no session in its current run shows and wakes as "Needs a session" (attach with `stepId`, `taskboard_step skip`, or drop the task), under the ordinary persistent rule. Reviews carry `kind: step | final`. `next_step` and `step_review` are retired. Each due step is its own wake entry `- Task <id> "<title>" (<status>):` with only that step's sessions, its `· step <id> "<name>" (<step status>): …` line, and a Why and options by its status (§5); due steps of one stop share one merged wake, under the usual gap and Stop. `wakes` is keyed by unit (task or step ID); the view gives each unfinished current step its own `wake`, shown on its card row.
-- **`taskboard_step`** `{taskId, stepId, action: done | skip | redo}` or `{taskId, action: revise, stages}`: `done` ends an open step (its sessions stopped, detached as `closed` and released by the shared close, restricted to that step), or files a review step's review (`review` required, its session idle and kept). The last step's `done` may carry the task's review (→ `awaiting_review`); without it Fishball is woken to file it. `skip` ends an open or in-review step; `redo` reopens a step of the current or an earlier stage (rewinding; its own and later steps' sessions end); `revise` replaces only the stages after the current one. A stage whose steps are all done or skipped opens the next.
+- **Steps as task-like units (the owner, 2026-12-06; [design §0](<../../../docs/design/taskboard-procedure/README.md>)):** each current step has a task status (`in_progress | blocked | awaiting_review | done`, plus `pending` and `skipped`; v4 removed `todo`) and takes the work-task rules (§3.1 rules 0–2 and 4–6 on its own sessions, hooks, wakes). While a work task's procedure runs, the task's status is derived: `blocked` > `awaiting_review` > `in_progress` (its `blockedReason` the step's); `taskboard_update` with a status is `PROCEDURE_INCOMPLETE` except `dropped`. The next stage opens (its steps `in_progress` with no session) in the commit where the last step ends, else at the next evaluation. A redo and a step's Send back also give `in_progress`. A current step with no session in its current run shows and wakes as "Needs a session" (message a session of the task that is on no step, or start one, with `stepId`; `taskboard_step skip`; or drop the task), under the ordinary persistent rule. Reviews carry `kind: step | final`. `next_step` and `step_review` are retired. Each due step is its own wake entry `- Task <id> "<title>" (<status>):` with only that step's sessions, its `· step <id> "<name>" (<step status>): …` line, and a Why and options by its status (§5); due steps of one stop share one merged wake, under the usual gap and Stop. `wakes` is keyed by unit (task or step ID); the view gives each unfinished current step its own `wake`, shown on its card row.
+- **`taskboard_step`** `{taskId, stepId, action: done | skip | redo}` or `{taskId, action: revise, stages}`: `done` ends an open step (its sessions stopped by the shared close, restricted to that step, and kept on the task: §3.1 kept sessions), or files a review step's review (`review` required, its session idle and kept). The last step's `done` may carry the task's review (→ `awaiting_review`); without it Fishball is woken to file it. `skip` ends an open or in-review step; `redo` reopens a step of the current or an earlier stage (rewinding; its own and later steps' sessions stop and are kept); `revise` replaces only the stages after the current one. A stage whose steps are all done or skipped opens the next.
 - **Status table:** a procedure task is never set `done` by hand and reaches `awaiting_review` only once complete (`PROCEDURE_INCOMPLETE` with the current steps). Closing a task resets a step in review to open.
-- **Owner:** `POST /api/fishball-taskboard/procedure` `{action: create | update | delete, …}` (the tool's bodies). Approve and Send back take a step review's `reviewId`: Approve ends the step (its sessions released; Fishball told once, no wake), Send back returns the step to `in_progress` (an idle session stays attached; the task's status follows) with one owner-instruction wake. The waiting panel labels the row *Step review* with the step's name.
+- **Owner:** `POST /api/fishball-taskboard/procedure` `{action: create | update | delete, …}` (the tool's bodies). Approve and Send back take a step review's `reviewId`: Approve ends the step (its sessions stopped and kept; Fishball told once, no wake), Send back returns the step to `in_progress` (an idle session stays attached; the task's status follows) with one owner-instruction wake. The waiting panel labels the row *Step review* with the step's name.
 - **UI:** a Procedures button beside the breadcrumb opens the library of the location (Home: global; a Project: its own, then each ancestor's and the global ones), each row opening the flowchart editor (name, stages with parallel steps, owner review, instruction; Save, Cancel, Delete with *Tasks using it*). A procedure card shows its current stage's steps with their state, sessions or *No session* (with the wake line *Needs a session*), and Approve for a step in review; *Procedure* opens the task's read-only flow. No counters, bars or percentages.

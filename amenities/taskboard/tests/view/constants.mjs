@@ -92,7 +92,12 @@ export const AP = Object.freeze({
     en: (title, ids) => 'Approved: ' + title + '. These sessions could not be stopped and were only detached: ' + ids.join(', ') + '. A notice is queued for Fishball.',
     zh: (title, ids) => '已批准：' + title + '。以下会话无法停止，仅已解除关联：' + ids.join(', ') + '。给 Fishball 的通知已排队。',
   }),
-  outcome: Object.freeze({ released: 'released', stopped: 'stopped', detached: 'detached', failed: 'failed' }),
+  /** Kept sessions (the owner, 2026-12-30): a step's end detaches nothing, so its Approve says so of a session it could not stop. */
+  approvedStepUnstopped: Object.freeze({
+    en: (title, ids) => 'Approved: ' + title + '. These sessions could not be stopped and may still be running: ' + ids.join(', ') + '. A notice is queued for Fishball.',
+    zh: (title, ids) => '已批准：' + title + '。以下会话无法停止，可能仍在运行：' + ids.join(', ') + '。给 Fishball 的通知已排队。',
+  }),
+  outcome: Object.freeze({ released: 'released', stopped: 'stopped', detached: 'detached', failed: 'failed', kept: 'kept', unstopped: 'unstopped' }),
   refused: (code, hint) => 'Refused (' + code + '). ' + hint,
   network: 'Not done: the board could not be written. Try again.',
   forbidden: /approve all|undo/i,

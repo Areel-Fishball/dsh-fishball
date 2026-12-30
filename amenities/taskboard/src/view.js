@@ -80,6 +80,12 @@ function oldWatchView(task) {
   const { state = null, title = null, kind = null, dueAt, firedAt } = watch
   return { model: 'old', state, title, kind, ...(state === WATCH_STATE.armed && dueAt !== undefined ? { dueAt } : {}), ...(firedAt === undefined ? {} : { firedAt }) }
 }
+/** The `sessions` of a card (tasks.js sessionsOf) as they are: a kept one shows what its DSH says, though the board counts it idle. */
+function seenSessions(doc, sessions, stateOf) {
+  if (!sessions.some(({ kept }) => kept)) return sessions
+  const bindings = new Map(activeBindings(doc).map((binding) => [binding.bindingId, binding]))
+  return sessions.map((session) => (session.kept ? { ...session, state: stateOf(bindings.get(session.bindingId)) } : session))
+}
 /**
  * One card as the board shows it, computed from that card's own data: its bindings, procedure, review, wake and
  * activity. Nothing of another task enters it, so it is also the task role's whole read of itself (split task B02).
@@ -96,7 +102,7 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
   const watch = isPromptWatch(task) ? watchView(doc, task) : isWatching(task) ? oldWatchView(task) : undefined
   return {
     // A task saved without a kind is work (constants/statuses.js taskKind).
-    ...fields, kind: taskKind(task), project_path: projects.path(task.project_id), sessions, allowed: allowedTargets(task, sessions),
+    ...fields, kind: taskKind(task), project_path: projects.path(task.project_id), sessions: seenSessions(doc, sessions, stateOf), allowed: allowedTargets(task, sessions),
     ...(watch ? { watch } : {}),
     ...(task.procedure ? { procedure: procedureView(task.procedure, sessions, (step) => wakeOf(doc, task, workers, step)) } : {}),
     ...(review ? { review } : {}),

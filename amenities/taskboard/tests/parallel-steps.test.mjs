@@ -9,7 +9,7 @@ import { addTasks } from '../src/board.js'
 import { stepped } from '../src/procedures.js'
 import { START, boardScheduler, ids } from './unit/scheduler.mjs'
 import { emptyDoc } from '../src/store.js'
-import { attach, closeBindings, settleProcedure, withChange } from '../src/tasks.js'
+import { attach, closeBindings, keepBindings, settleProcedure, withChange } from '../src/tasks.js'
 
 const step = (name) => ({ name, instruction: '' })
 const PROCEDURE = { name: 'Two-way review', stages: [{ steps: [step('Draft')] }, { steps: [step('Step A'), step('Step B')] }, { steps: [step('Merge')] }] }
@@ -28,17 +28,17 @@ function board(staff) {
   return { doc, taskId, steps, newId }
 }
 
-/** taskboard_step done as the service commits it: the step ends, its sessions detach, the hold settles. */
+/** taskboard_step done as the service commits it: the step ends, its sessions stay on the task off the step, the hold settles. */
 function finish(doc, taskId, stepId, newId) {
   const task = doc.tasks.find((item) => item.id === taskId)
   const { procedure } = stepped(task.procedure, { action: 'done', stepId }, { at: START, newId })
-  const next = closeBindings(withChange(doc, task, { procedure }, START), (binding) => binding.stepId === stepId, 'closed', START)
+  const next = keepBindings(withChange(doc, task, { procedure }, START), (binding) => binding.stepId === stepId, START)
   return settleProcedure(next, taskId, START)
 }
 
 const CASES = [
-  { name: 'A done (released), B never staffed', staff: ['a', 'b'], done: ['a'], detachB: true, states: {}, wakes: ['b'] },
-  { name: 'A done (released), B idle', staff: ['a', 'b'], done: ['a'], states: { 's-b': 'idle' }, wakes: ['b'] },
+  { name: 'A done (its session kept), B never staffed', staff: ['a', 'b'], done: ['a'], detachB: true, states: {}, wakes: ['b'] },
+  { name: 'A done (its session kept), B idle', staff: ['a', 'b'], done: ['a'], states: { 's-b': 'idle' }, wakes: ['b'] },
   { name: 'A running, B never staffed', staff: ['a'], done: [], states: { 's-a': 'running' }, wakes: ['b'] },
   { name: 'A running, B idle', staff: ['a', 'b'], done: [], states: { 's-a': 'running', 's-b': 'idle' }, wakes: ['b'] },
   { name: 'A idle, B never staffed: one turn names both', staff: ['a'], done: [], states: { 's-a': 'idle' }, wakes: ['a', 'b'] },

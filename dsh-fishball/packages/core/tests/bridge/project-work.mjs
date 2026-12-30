@@ -1,6 +1,6 @@
 /**
  * PROJECT_WORK, the bridge half (owner, 2026-12-21, narrowed by the approved PS1-WORKER model of 2026-12-22: a Project
- * manages delivery and never directs engineering, so it is offered session_stop, session_release and sessions_list only;
+ * manages delivery and never directs engineering, so it is offered session_stop and sessions_list only, no release since 2026-12-30;
  * contracts 'PROJECT_WORK', 'TASK_START', 'TASK_WORK'; core's façade
  * 'createBridge(...).mountProject(tools, projectOf)'). Black-box rows over the model's mounted Project tools, with a fake
  * link (fakes.mjs) and a fake task port; no DSH and no connector. Written by the test subagent from the requirement only.
@@ -14,13 +14,13 @@
  *   R3 every tool needs taskId (missing / blank -> invalid-arguments, field taskId); no port -> board-not-loaded;
  *      port.taskProjectId(taskId) must equal the caller's Project, else task-not-in-project (another Project's, Default's,
  *      unknown); a throwing taskProjectId -> operation-failed;
- *   R5 stop and release: port.workSession({taskId, stepId?, targetId, endpointEpoch, sessionId, projectId}) admits it first
+ *   R5 stop: port.workSession({taskId, stepId?, targetId, endpointEpoch, sessionId, projectId}) admits it first
  *      (its refusal is answered, nothing sent); the call goes out without taskId / stepId / projectId;
  *   R6 sessions_list {taskId, limit?}: the connector is asked with limit 100 and without taskId; its sessions are kept
  *      where port.workOwner({targetId, endpointEpoch, sessionId}).taskId === taskId, then cut to the caller's limit; a
  *      limit that is not a non-negative safe integer -> invalid-arguments (field limit), nothing sent; a refused or
  *      non-ok connector answer is returned unchanged;
- *   S  schemas: stop and release gain taskId (required) and stepId (optional); sessions_list gains only taskId (required).
+ *   S  schemas: stop gains taskId (required) and stepId (optional); sessions_list gains only taskId (required).
  * Techniques: EP (tool classes: follow-up / list / withheld; caller answers), BVA (taskId blank / one character;
  * limit -1, 0, 1, own count, above it, 2^53), decision tables (caller x task Project x port), state transitions (the
  * caller's Project and the task's Project changing between calls; the port withdrawn).
@@ -35,13 +35,13 @@ import { CORE_TOOL_VISIBILITY } from '../support/targets-oracle.mjs'
 
 const ID = 'PROJWORK-BRIDGE'
 const STARTS = Object.freeze(Object.values(TASK_START.tools))
-const FOLLOW_UPS = Object.freeze([MCP.tools.sessionStop, MCP.tools.sessionRelease])
+const FOLLOW_UPS = Object.freeze([MCP.tools.sessionStop])
 const LIST = MCP.tools.sessionsList
 const DISCOVERY = Object.freeze([MCP.tools.workspacesList, MCP.tools.modelsList, MCP.tools.presetsList])
 const OFFERED = Object.freeze([...FOLLOW_UPS, LIST])
 /** Everything the requirement keeps from a Project ("nothing else from the target"). */
 const WITHHELD = Object.freeze([
-  ...STARTS, MCP.tools.sessionMessage, MCP.tools.sessionRedirect, MCP.tools.sessionRead, ...DISCOVERY,
+  ...STARTS, MCP.tools.sessionRelease, MCP.tools.sessionMessage, MCP.tools.sessionRedirect, MCP.tools.sessionRead, ...DISCOVERY,
   MCP.tools.approvalAnswer, MCP.tools.questionAnswer, MCP.tools.approvalsList, MCP.tools.promptsList, MCP.tools.promptAnswer,
   MCP.tools.grantsList, MCP.tools.grantRevoke, MCP.tools.workspaceCreate, MCP.tools.inboxPoll, MCP.tools.inboxAck, MCP.tools.pair,
   MCP.tools.attachmentPut, MCP.tools.attachmentRead,
@@ -148,7 +148,7 @@ const requiredSet = (schema) => [...(schema?.required ?? [])].sort()
 
 export function registerProjectWorkBridgeCases() {
   // ---------------------------------------------------------------- M: what is offered
-  caseTest(ID, 'M EP-01', 'a Project scope is offered exactly session_stop, session_release and sessions_list, none of the withheld ones; main still gets every listed tool but the starts (C3)', async () => {
+  caseTest(ID, 'M EP-01', 'a Project scope is offered exactly session_stop and sessions_list, none of the withheld ones; main still gets every listed tool but the starts (C3)', async () => {
     const w = await world()
     assert.deepEqual([...w.offered()].sort(), offeredNames(w, OFFERED).sort(), 'the Project offer')
     for (const raw of WITHHELD) assert.equal(w.offered().includes(w.facade.offeredName(raw)), false, raw + ' is never offered to a Project')
@@ -156,8 +156,8 @@ export function registerProjectWorkBridgeCases() {
     for (const raw of [...OFFERED, ...WITHHELD].filter((n) => !CORE_TOOL_VISIBILITY.linkOwned.includes(n))) assert.equal(w.offered(w.rootScope).includes(w.facade.offeredName(raw)), !STARTS.includes(raw), 'main and ' + raw)
   })
 
-  caseTest(ID, 'M EP-02', 'only what the target lists: without session_release it is not offered; a target listing nothing of them offers nothing', async () => {
-    const tools = ALL_LISTED.filter((n) => n !== MCP.tools.sessionRelease)
+  caseTest(ID, 'M EP-02', 'only what the target lists: without session_stop it is not offered; a target listing nothing of them offers nothing', async () => {
+    const tools = ALL_LISTED.filter((n) => n !== MCP.tools.sessionStop)
     const w = await world({ tools })
     const wanted = OFFERED.filter((n) => tools.includes(n))
     assert.deepEqual([...w.offered()].sort(), offeredNames(w, wanted).sort())
@@ -299,7 +299,7 @@ export function registerProjectWorkBridgeCases() {
   })
 
   // ---------------------------------------------------------------- S: declared schemas
-  caseTest(ID, 'S EP', 'stop and release declare taskId required and stepId optional; sessions_list only taskId (required)', async () => {
+  caseTest(ID, 'S EP', 'stop declares taskId required and stepId optional; sessions_list only taskId (required)', async () => {
     const base = { type: 'object', properties: { fbtestOwn: { type: 'string' } }, required: ['fbtestOwn'] }
     const w = await world({ schemas: Object.fromEntries(ALL_LISTED.map((n) => [n, base])) })
     for (const raw of FOLLOW_UPS) {

@@ -9,14 +9,14 @@ import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
 import { addTasks, updateTask } from '../src/board.js'
 import { stepped } from '../src/procedures.js'
-import { attach, closeBindings, settleProcedure, withChange } from '../src/tasks.js'
+import { attach, keepBindings, settleProcedure, withChange } from '../src/tasks.js'
 import { emptyDoc } from '../src/store.js'
 import { PARALLEL } from './system/constants/parallel.mjs'
 import { ENTRY_HEAD, SESSION_STATE, STATUS, TEST_INTERVAL_MS } from './unit/constants.mjs'
 import { START, boardScheduler, ids } from './unit/scheduler.mjs'
 
 /** Harness: microtask turns for a mocked timer's evaluation to reach notify; test data: the board, target and sessions. */
-const SEAM = Object.freeze({ yields: 10, mockApis: Object.freeze(['setTimeout']), closed: 'closed' })
+const SEAM = Object.freeze({ yields: 10, mockApis: Object.freeze(['setTimeout']) })
 const TITLE = 'fbtest parallel gap'
 const stepOf = (name) => ({ name, instruction: '' })
 const PROCEDURE = Object.freeze({ name: 'fbtest two-way', stages: [{ steps: [stepOf('Prep')] }, { steps: [stepOf('A'), stepOf('B')] }, { steps: [stepOf('Z')] }] })
@@ -27,14 +27,14 @@ const json = (value) => JSON.stringify(value)
 async function settle() { for (let i = 0; i < SEAM.yields; i += 1) await setImmediate() }
 
 const bound = (doc, taskId, stepId, sessionId, newId) => attach(doc, { taskId, ...TARGET, sessionId, title: '', stepId }, { at: START, newId }).doc
-/** taskboard_step done as the service commits it: the step ends, its sessions are closed, the procedure settles. */
+/** taskboard_step done as the service commits it: the step ends, its sessions stay on the task off the step, the procedure settles. */
 function finished(doc, taskId, stepId, newId) {
   const task = doc.tasks.find((item) => item.id === taskId)
   const { procedure } = stepped(task.procedure, { action: 'done', stepId }, { at: START, newId })
-  const next = closeBindings(withChange(doc, task, { procedure }, START), (binding) => binding.stepId === stepId, SEAM.closed, START)
+  const next = keepBindings(withChange(doc, task, { procedure }, START), (binding) => binding.stepId === stepId, START)
   return settleProcedure(next, taskId, START)
 }
-/** Row (a): Prep done; in stage 2 A had a session and is done (released), B never had one (v4: in_progress, unstaffed). */
+/** Row (a): Prep done; in stage 2 A had a session and is done (its session kept), B never had one (v4: in_progress, unstaffed). */
 function gatedBoard() {
   const newId = ids()
   let doc = addTasks(emptyDoc(), { tasks: [{ ...WORK_BRIEF, title: TITLE, status: STATUS.inProgress, procedure: PROCEDURE }] }, START, newId).doc

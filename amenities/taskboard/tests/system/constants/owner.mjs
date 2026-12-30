@@ -15,7 +15,7 @@ export const CLOSE_END = Object.freeze({ closed: 'closed', dropped: 'dropped' })
  * (Unicode code points after trimming) and wake, and the facts Fishball's guide (G) must state.
  */
 export const OWNER = Object.freeze({
-  outcome: Object.freeze({ released: 'released', stopped: 'stopped', detached: 'detached', failed: 'failed' }),
+  outcome: Object.freeze({ released: 'released', stopped: 'stopped', detached: 'detached', failed: 'failed', kept: 'kept', unstopped: 'unstopped' }),
   ownerKind: 'owner',
   statusLine: (from, to) => from + ' → ' + to,
   sessionKeys: Object.freeze(['bindingId', 'outcome', 'sessionId', 'targetId']),

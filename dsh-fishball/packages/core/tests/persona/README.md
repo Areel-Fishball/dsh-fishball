@@ -22,7 +22,8 @@ optional but needed by an unfinished procedure, that the start attaches the sess
 afterwards), and that `board-not-loaded` is retryable with no replacement session in another folder
 (PTS-01); neither names `taskboard_attach`, which a Task is not offered (PTS-02); the other rules stay
 (PTS-03); the persona row still carries the persona text (PTS-04); main's and the Project persona hold no
-part of the rule and the skill sends a manager to the task's session (PTS-05). These cases were written by the implementing
+part of the rule and the skill sends a manager to the task's session (PTS-05); the skill's sections 2 to 4 say that work
+sessions stay until the task closes (PTS-06; owner, 2026-12-30). These cases were written by the implementing
 agent, as no test subagent was available.
 
 The old suite ran on the two bundles of 0.2.1-rc.3 / 0.2.1-rc.2; it now runs on the current DSH only (the

@@ -200,6 +200,7 @@ export function registerPtcCases() {
       assert.ok(release, 'missing session_release in the lifecycle rule')
       assert.match(release, /\b(?:done|complet\w*|finish\w*)\b/i)
       assert.match(release, /\bbackground job\b[^.\n]*\bstop\b[^.\n]*\brelease\b/i, 'a finished session must not be kept alive for a background job')
+      assert.match(lifecycle, /\bA session a task holds is not yours to release\b[^.\n]*\breleased when\b[^.\n]*\bdone or dropped\b/i, 'a session a task holds is not main\'s to release')
       assert.match(lifecycle, /\bManage only sessions whose target is still open\b/i, 'finished sessions must not stay managed')
       // PS1-WORKER (2026-12-22): main starts no work session, so new work is a new task; the one-target rule stands.
       assert.match(lifecycle, /\bnew work\b[^.\n]*\bnew task\b[^.\n]*\bnot\b[^.\n]*\bnew session\b/i, 'new work is a new task, never a new session of main\'s')

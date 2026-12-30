@@ -172,7 +172,7 @@ async function b04World(t, { doc, mainRecords = [], at: from = START, mainOpen =
   const forward = new Proxy({}, { get: (_, key) => { const value = scheduler[key]; return typeof value === 'function' ? value.bind(scheduler) : value } })
   const sessions = {
     targets: () => [{ ...DATA.target, state: 'connected' }], listed: () => [], refresh: async () => true,
-    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true,
+    stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0,
   }
   const caps = Object.freeze({ openTasks: 500, closedTasks: 500, watchHooks: 500 })
   const service = createService({ store, sessions, stateOf, scheduler: forward, instance: () => WITHDRAWING_CORE, model: { has: async () => false }, now: () => at, limits: () => caps, taskSessions: () => true })

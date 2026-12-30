@@ -1,15 +1,16 @@
 /**
- * PS1-WORKER role tools on real Agents, core's tool half (the approved model, 2026-12-22): C1 the Project's three safety
+ * PS1-WORKER role tools on real Agents, core's tool half (the approved model, 2026-12-22): C1 the Project's two safety
  * tools, C2 the Task's engineering tools, C3 main's order gate, C5 answering a request that arrived before its task had a
  * Session, and main's own answers. Written from the lead's requirements only (black box; core's src/ was not read for
  * expectations). The façade rows without a DSH are ../bridge/project-work.mjs and ../bridge/role-tools.mjs; the C1 call
  * rules on real Projects are ./project-work-sessions.test.mjs.
  *
  * Requirement facts restated:
- * - C1: a Project session is offered exactly session_stop, session_release and sessions_list of each target.
+ * - C1: a Project session is offered exactly session_stop and sessions_list of each target.
+ * - No role but main is offered session_release (owner, 2026-12-30: work sessions stay until their task closes).
  * - C2: a Task session is offered session_start, session_message, session_redirect, session_read, session_stop,
- *   session_release, approval_answer, question_answer, workspaces_list, models_list and presets_list; each requires its
- *   own taskId (another → task-not-owned, before anything is asked or sent); redirect / release only reach its own bound
+ *   approval_answer, question_answer, workspaces_list, models_list and presets_list; each requires its
+ *   own taskId (another → task-not-owned, before anything is asked or sent); redirect only reaches its own bound
  *   worker (else WORK_SESSION_NOT_BOUND, nothing sent); a listing is sent without taskId and asks the board nothing.
  * - C3: main is offered every listed tool but the starts; its session_message / session_redirect to a session a task holds
  *   is refused forbidden naming the task, nothing sent; a session no task holds works as before.
@@ -24,7 +25,7 @@
  * the Fishball manager, a board stand-in, fake target DSHs X (connected before the Sessions) and Y (after). Connector
  * calls are counted on the fakes between quiet windows. Techniques: EP (roles, tools), BVA (blank / padded taskId),
  * decision tables (role x tool; caller x task; request's owner x history), state transitions (request raised -> task
- * Session started -> answered -> repeated; worker bound -> redirected -> released).
+ * Session started -> answered -> repeated; worker bound -> redirected -> stopped).
  */
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
@@ -37,12 +38,14 @@ import {
 
 const RAW = Object.freeze({
   start: K1.TOOL.sessionStart, message: K1.TOOL.sessionMessage, redirect: K1.TOOL.sessionRedirect, read: K1.TOOL.sessionRead,
-  stop: K1.TOOL.sessionStop, release: K1.TOOL.sessionRelease, approval: K1.TOOL.approvalAnswer, question: K1.TOOL.questionAnswer,
+  stop: K1.TOOL.sessionStop, approval: K1.TOOL.approvalAnswer, question: K1.TOOL.questionAnswer,
 })
 const WORK_TOOLS = Object.freeze(Object.values(RAW))
 const LISTINGS = Object.freeze([K1.TOOL.workspacesList, K1.TOOL.modelsList, K1.TOOL.presetsList])
-const PROJECT_OFFER = Object.freeze([RAW.stop, RAW.release, K1.TOOL.sessionsList])
+const PROJECT_OFFER = Object.freeze([RAW.stop, K1.TOOL.sessionsList])
 const TASK_OFFER = Object.freeze([...WORK_TOOLS, ...LISTINGS])
+/** What `since` counts as sent: a Task's tools, and the release that no Task or Project may cause. */
+const SENDS = Object.freeze([...TASK_OFFER, K1.TOOL.sessionRelease])
 const CODE = Object.freeze({ required: 'task-id-required', notOwned: 'task-not-owned', notBound: 'WORK_SESSION_NOT_BOUND', settled: 'already-settled', forbidden: 'forbidden' })
 const PROJECT = Object.freeze({ P: 'proj_ps1w_tools_P', S: 'proj_ps1w_tools_S' })
 const TASK = Object.freeze({
@@ -93,7 +96,6 @@ function ownArgs(raw, { sessionId, request, offerId } = {}) {
     case RAW.message: case RAW.redirect: return { sessionId, message: marker('message'), attachments: [] }
     case RAW.read: return { sessionId, maxMessages: 5, maxBytes: 4096 }
     case RAW.stop: return { sessionId, reason: 'fbtest-ps1w stop' }
-    case RAW.release: return { sessionId }
     case RAW.approval: return { sessionId, approvalId: request, offerId, answer: { decision: K1.APPROVAL_DECISION.allow, risk: K1.RISK.low, reason: marker('reason') } }
     case RAW.question: return { sessionId, questionId: request, offerId, answers: [{ id: 'fbtest-q', selected: [], custom: marker('reason') }] }
     default: return {}
@@ -145,7 +147,7 @@ async function raised(accept, { type = E.permission, worker, request, where }) {
 }
 const mark = () => new Map(fakes().map((f) => [f, f.calls.length]))
 /** The connector calls since `m` but the link's own; `names` keeps only those tools (core's own reads are not sends). */
-const since = (m, names = TASK_OFFER) => fakes().flatMap((f) => f.calls.slice(m.get(f) ?? 0).filter((c) => names.includes(c.name)).map((c) => [f.label, c.name, c.args]))
+const since = (m, names = SENDS) => fakes().flatMap((f) => f.calls.slice(m.get(f) ?? 0).filter((c) => names.includes(c.name)).map((c) => [f.label, c.name, c.args]))
 /** One call observed between quiet windows: its outcome and the worker calls it caused. */
 async function observe(work) {
   await quiet(fakes())
@@ -164,7 +166,7 @@ const onP = (target) => isProjectTarget(target, W.P)
 
 // ------------------------------------------------------------------------------------- offered sets
 
-test('PS1W-ROLE-DT-01 role x offered target tools on X (connected before) and Y (after): Project P and sub-Project S exactly session_stop, session_release, sessions_list; Tasks A (Default) and B (P) exactly the eight work tools and three listings; main every listed tool but session_start', OPTIONS, async () => {
+test('PS1W-ROLE-DT-01 role x offered target tools on X (connected before) and Y (after): Project P and sub-Project S exactly session_stop, sessions_list; Tasks A (Default) and B (P) exactly the seven work tools and three listings; main every listed tool but session_start', OPTIONS, async () => {
   const any = new Set(namesOn(W.views, ALL_RAW))
   const rows = [['P', W.P, PROJECT_OFFER], ['S', W.S, PROJECT_OFFER], ['A', W.A, TASK_OFFER], ['B', W.B, TASK_OFFER]]
   for (const [who, id, offer] of rows) {
@@ -214,13 +216,13 @@ test('PS1W-C2-DT-01 authorization of every Task tool on both paths: taskId absen
   assert.deepEqual(await workLog(), [], 'no check, attach or workSession')
 })
 
-test('PS1W-C2-ST-01 the Task directs its own worker: start -> message -> redirect -> read -> stop -> release each reach X once without taskId, admitted by workSession for that worker (start: check and attach)', OPTIONS, async () => {
+test('PS1W-C2-ST-01 the Task directs its own worker: start -> message -> redirect -> read -> stop each reach X once without taskId, admitted by workSession for that worker (start: check and attach)', OPTIONS, async () => {
   await fresh()
   const started = await observe(() => call(W.B, W.x, RAW.start, withTask(ownArgs(RAW.start), TASK.B), { via: VIA.native }))
   const worker = valueOf(started.out, 'start').sessionId
   assert.equal(typeof worker, 'string', json(started.out))
   assert.deepEqual((await workLog()).map((e) => [e.method, e.args]), [['check', { taskId: TASK.B }], ['attach', { taskId: TASK.B, ...epochOf(W.x), sessionId: worker }]])
-  for (const raw of [RAW.message, RAW.redirect, RAW.read, RAW.stop, RAW.release]) {
+  for (const raw of [RAW.message, RAW.redirect, RAW.read, RAW.stop]) {
     await W.h.call('ps1wClearLog')
     const own = ownArgs(raw, { sessionId: worker })
     const { out, calls } = await observe(() => call(W.B, W.x, raw, withTask(own, TASK.B), { via: VIA.native }))
@@ -230,7 +232,7 @@ test('PS1W-C2-ST-01 the Task directs its own worker: start -> message -> redirec
   }
 })
 
-test('PS1W-C2-DT-02 redirect / release reach only the Task\'s own bound worker: another task\'s, one no task holds, its own on Y through X\'s tool, or a step-bound one without its stepId -> WORK_SESSION_NOT_BOUND, nothing sent; with the stepId it is sent', OPTIONS, async () => {
+test('PS1W-C2-DT-02 redirect and stop reach only the Task\'s own bound worker: another task\'s, one no task holds, its own on Y through X\'s tool, or a step-bound one without its stepId -> WORK_SESSION_NOT_BOUND, nothing sent; with the stepId it is sent', OPTIONS, async () => {
   await fresh()
   const stepped = await bound(TASK.A, W.x, 'c2-step', { stepId: STEP })
   const cells = [
@@ -240,7 +242,7 @@ test('PS1W-C2-DT-02 redirect / release reach only the Task\'s own bound worker: 
     { label: 'step-bound without stepId', sessionId: stepped },
     { label: 'step-bound with stepId', sessionId: stepped, stepId: STEP, ok: true },
   ]
-  for (const cell of cells) for (const raw of [RAW.redirect, RAW.release]) {
+  for (const cell of cells) for (const raw of [RAW.redirect, RAW.stop]) {
     const own = ownArgs(raw, { sessionId: cell.sessionId })
     const { out, calls } = await observe(() => call(W.A, W.x, raw, withTask(own, TASK.A, cell.stepId)))
     const where = cell.label + ' ' + raw

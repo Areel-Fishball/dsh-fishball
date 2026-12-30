@@ -115,7 +115,7 @@ test('RV-C1-ST the Task and its old worker: after the change its calls and answe
   const early = permission(w.fake, one.sessionId, request)
   w.fake.enqueue(early)
   await recordedWhere(w.h, early.eventId, w.on.P, 'before the attach')
-  for (const raw of [RAW.sessionMessage, RAW.sessionRedirect, RAW.sessionRead, RAW.sessionStop, RAW.sessionRelease, RAW.approvalAnswer]) {
+  for (const raw of [RAW.sessionMessage, RAW.sessionRedirect, RAW.sessionRead, RAW.sessionStop, RAW.approvalAnswer]) {
     const { value, sent } = await taskCall(w.A, raw, argsFor(raw, one.sessionId, request))
     assert.deepEqual([value.ok, value.code, sent], [false, 'WORK_SESSION_NOT_BOUND', []], raw + ': ' + json(value))
   }

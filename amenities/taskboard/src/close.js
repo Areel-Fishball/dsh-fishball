@@ -1,17 +1,19 @@
 /**
  * The one close (the user, 2026-11-30: a task entering done or dropped has every session stopped,
- * detached and released, even while it runs), also for one ended procedure step's sessions (`select`).
+ * detached and released, even while it runs). An ended procedure step (`select`: its sessions) goes through here too,
+ * but only stops them: they stay on the task, off the step, until the task itself closes (the owner, 2026-12-30).
  * Every closer goes through closeTask, one at a time, each planning from what the previous committed.
  */
+import { setTimeout as sleep } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
-import { CLOSE, CLOSE_SOURCE, CLOSING, END_REASON, SESSION_OUTCOME, TASK_ARCHIVE, TASK_ARCHIVE_CODE, TASK_SESSION_CODE, TASK_SESSION_OUTCOME } from './constants/closes.js'
+import { CLOSE, CLOSE_RECOVERY, CLOSE_SOURCE, CLOSING, END_REASON, SESSION_OUTCOME, TASK_ARCHIVE, TASK_ARCHIVE_CODE, TASK_SESSION_CODE, TASK_SESSION_OUTCOME } from './constants/closes.js'
 import { HOST, NAMESPACE } from './constants/host.js'
 import { ACTIVITY } from './constants/presentation.js'
 import { SCHEDULE } from './constants/scheduling.js'
 import { isClosed, STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { isRecord, nonblank, refusal } from './input.js'
-import { activeBindings, closeBindings, hasTaskSession, managerAddress, sessionKey, settleProcedure, withActivity, withNotice } from './tasks.js'
+import { activeBindings, closeBindings, hasTaskSession, isKept, keepBindings, managerAddress, sessionKey, settleProcedure, spareBindings, withActivity, withNotice } from './tasks.js'
 import { newId } from './board-context.js'
 import { TASK_SESSION } from './constants/persistence.js'
 import { PROJECT } from './constants/projects.js'
@@ -22,7 +24,8 @@ import { CLOSE_TEXT, OWNER_TEXT } from './wake.js'
 
 export { isClosed }
 const ALL = () => true
-const closePlan = (doc, taskId, select = ALL) => activeBindings(doc, taskId).filter(select)
+/** The sessions a close handles; a step's end leaves those already kept, which it never planned to stop. */
+const closePlan = (doc, taskId, select = ALL) => activeBindings(doc, taskId).filter((binding) => select(binding) && (select === ALL || !isKept(binding)))
 /** The task's Session binding and generation at this moment: the identity a whole-task close covers (L00). */
 const closeIdentity = (task) => ({
   taskSessionId: task?.taskSessionId ?? null,
@@ -96,7 +99,14 @@ const stopOutcome = (stopped, binding) => {
   return stopped.get(binding.bindingId) ? undefined : SESSION_OUTCOME.failed
 }
 
-const UNTOLD = Object.freeze([SESSION_OUTCOME.released, SESSION_OUTCOME.detached])
+/** The same for a session of an ended step: one attached meanwhile (never planned) is still to be stopped. */
+const keptOutcome = (stopped, binding) => {
+  if (!stopped.has(binding.bindingId)) return undefined
+  return stopped.get(binding.bindingId) ? SESSION_OUTCOME.kept : SESSION_OUTCOME.unstopped
+}
+const outcomeAfterStop = (select, stopped, binding) => (select === ALL ? stopOutcome : keptOutcome)(stopped, binding)
+
+const UNTOLD = Object.freeze([SESSION_OUTCOME.released, SESSION_OUTCOME.detached, SESSION_OUTCOME.kept])
 /** Fishball hears of a close only for a session not both stopped and released, or an overtaken close that handled sessions. */
 const worthTelling = ({ results, overtaken }) => (overtaken && results.length > 0) || results.some(({ outcome }) => !UNTOLD.includes(outcome))
 export const closeNotice = (closed) => (worthTelling(closed) ? CLOSE_TEXT.notice(closed) : undefined)
@@ -107,7 +117,7 @@ const journalOf = ({ taskId, select, handled, stopped, overtaken, source, identi
   const journal = {
     taskId, step: select !== ALL, overtaken,
     sessions: handled.map((binding) => ({
-      ...sessionOut(binding, stopOutcome(stopped, binding) ?? SESSION_OUTCOME.unknown),
+      ...sessionOut(binding, outcomeAfterStop(select, stopped, binding) ?? SESSION_OUTCOME.unknown),
       ...(typeof binding.endpointEpoch === 'string' ? { endpointEpoch: binding.endpointEpoch } : {}),
     })),
   }
@@ -126,17 +136,19 @@ const journaledTask = (doc, patch) => (doc.closing?.taskSession === undefined ? 
 /**
  * The detach commit, after the stops; it never refuses. `change` answers undefined when it no longer
  * applies (`overtaken`: the task keeps its status). `handled` adds planned bindings another write ended
- * during the stops: this close still owns them, so they are released and reported too.
+ * during the stops: this close still owns them, so they are released and reported too. A step's end (`select`) keeps
+ * its sessions instead (`keepBindings`), and an overtaken one leaves them on their step.
  */
 function closeCommit(doc, { taskId, endReason, noticePrefix, at, change, select = ALL, planned = [], stopped = new Map(), source, identity, taskSession, archiveSessionId }) {
   const before = doc.tasks.find((item) => item.id === taskId)
   const detached = closePlan(doc, taskId, select)
-  const next = closeBindings(doc, (binding) => detached.includes(binding), endReason, at)
-  const handled = [...detached, ...planned.filter((binding) => !detached.some((item) => item.bindingId === binding.bindingId))]
+  const whole = select === ALL
+  const next = whole ? closeBindings(doc, (binding) => detached.includes(binding), endReason, at) : keepBindings(doc, (binding) => detached.includes(binding), at)
+  const handled = [...detached, ...(whole ? planned.filter((binding) => !detached.some((item) => item.bindingId === binding.bindingId)) : [])]
   const changed = before === undefined ? undefined : change(next, at)
   const overtaken = changed === undefined
   // The closed bindings may have staffed a procedure step: its hold applies in this same commit.
-  const { doc: closed, ...extra } = overtaken ? { doc: settleProcedure(next, taskId, at) } : changed
+  const { doc: closed, ...extra } = overtaken ? { doc: settleProcedure(whole ? next : doc, taskId, at) } : changed
   const closing = journalOf({
     taskId, select, handled, stopped, overtaken, source,
     identity: select === ALL ? identity : undefined, taskSession: select === ALL ? taskSession : undefined,
@@ -160,7 +172,7 @@ function closeCommit(doc, { taskId, endReason, noticePrefix, at, change, select 
   }
   // A step close has no early marker of its own: displace an existing unfinished whole-task journal too, never
   // overwriting it (L09). The detach commit of a whole task already displaced another task's journal at markClosing.
-  const keepPrior = select !== ALL && doc.closing !== null && doc.closing !== undefined
+  const keepPrior = !whole && doc.closing !== null && doc.closing !== undefined
   const journalDoc = keepPrior ? displaceClosing(closed, closing, true) : { ...closed, closing }
   return { doc: journalDoc, before, handled, overtaken, extra }
 }
@@ -339,8 +351,9 @@ export function createCloseService({ board, instance, scheduler }) {
    * 2. each attached work session is stopped (its turn, subagents and background jobs);
    * 3. one commit detaches every attachment and applies `change` (closeCommit), journaling the plan, the trusted
    *    `source` and the task-session cleanup so far;
+   *    A step's end keeps its sessions attached, off the step;
    * 4. each stopped work session is released (only after its detach, so the release's unlisting never
-   *    closes the binding under another reason);
+   *    closes the binding under another reason); a step's end releases none;
    * 5. when the close stands, core retires this generation's task wakes and force-archives the original task
    *    Session (archiveTask; L06), journaled apart from the work-session outcomes;
    * 6. one commit records what was done to each (`record`) and the `notice` to Fishball.
@@ -482,9 +495,11 @@ export function createCloseService({ board, instance, scheduler }) {
       })
       const results = []
       for (const binding of closed.handled) {
-        let outcome = stopOutcome(stopped, binding)
+        let outcome = outcomeAfterStop(select ?? ALL, stopped, binding)
         if (outcome === undefined) {
-          outcome = await controlSession(instance, binding, HOST.sessionRelease, reason) ? SESSION_OUTCOME.released : SESSION_OUTCOME.stopped
+          outcome = select === undefined
+            ? await controlSession(instance, binding, HOST.sessionRelease, reason) ? SESSION_OUTCOME.released : SESSION_OUTCOME.stopped
+            : await controlSession(instance, binding, HOST.sessionStop, reason) ? SESSION_OUTCOME.kept : SESSION_OUTCOME.unstopped
           // Journal the answered release before the next one; a failed write only leaves it reported unknown.
           await board.change((doc) => ({ doc: journaled(doc, binding.bindingId, outcome) })).catch(() => {})
         }
@@ -546,6 +561,23 @@ export function createCloseService({ board, instance, scheduler }) {
     }
   }
 
+  /**
+   * Keeps one target's managed sessions under what its connector lists (HOST.listLimit; an attach there needs the list):
+   * the `count` sessions longest without work (`spareBindings`; `idle(binding)`: it is seen at rest) leave their open tasks
+   * and are released, so a task that keeps its sessions never leaves its DSH without room for a new one.
+   */
+  const makeRoom = (target, count, idle) => enqueue(async () => {
+    for (let left = count; left > 0; left -= 1) {
+      let released
+      await board.change((doc) => {
+        released = spareBindings(doc, target).find((binding) => idle(binding) && claimOf(doc)?.tasks.has(binding.taskId) !== true)
+        return released === undefined ? {} : { doc: closeBindings(doc, (binding) => binding === released, END_REASON.released, board.now()) }
+      })
+      if (released === undefined) return
+      await controlSession(instance, released, HOST.sessionRelease, CLOSE.reason.room)
+    }
+  })
+
   /** A close by a tool write `apply`: checked (after the optional synchronous `ready`: nothing waits in the queue) before any stop, applied again in the detach commit (a refusal there is thrown). */
   async function closeApplying({ apply, ready, own, ...close }) {
     let refused
@@ -572,6 +604,18 @@ export function createCloseService({ board, instance, scheduler }) {
     const task = doc.tasks.find((item) => item.id === taskId)
     if (task === undefined || !coversIdentity(closing, closeIdentity(task))) return undefined
     return { doc, closing, task }
+  }
+  /** Until when a recovery's calls wait for a target that is not connected yet (`recover`). */
+  let connectBy = 0
+  /** A recovery's stop or release: a start runs it before core has connected its DSHs again, where it would only fail and leave the session managed. */
+  async function controlRecovered(binding, name, reason) {
+    const pending = () => {
+      let target
+      try { target = instance()?.ui?.targets?.list?.()?.targets?.find(({ targetId }) => targetId === binding.targetId) } catch { return false }
+      return target?.endpointEpoch === binding.endpointEpoch && target.state !== HOST.targetConnected
+    }
+    while (pending() && Date.now() < connectBy) await sleep(CLOSE_RECOVERY.pollMs)
+    return controlSession(instance, binding, name, reason)
   }
   /** L09: resume an early in-progress marker before its detach commit, doing only the stages not yet recorded. */
   async function resumeEarly(taskId) {
@@ -628,7 +672,7 @@ export function createCloseService({ board, instance, scheduler }) {
       if (index >= work.length) break
       const entry = work[index]
       if (typeof entry.stop === 'boolean') continue
-      const ok = await controlSession(instance, entry.binding, HOST.sessionStop, closing.reason ?? CLOSE.reason.fishball)
+      const ok = await controlRecovered(entry.binding, HOST.sessionStop, closing.reason ?? CLOSE.reason.fishball)
       await board.change((doc) => ({ doc: journalWorkStop(doc, taskId, entry.binding.bindingId, ok) }))
     }
     state = journalMatches(taskId)
@@ -696,7 +740,7 @@ export function createCloseService({ board, instance, scheduler }) {
       const entry = sessions[index]
       if (entry.outcome !== SESSION_OUTCOME.unknown || typeof entry.endpointEpoch !== 'string') continue
       const binding = { taskId: entry.taskId, bindingId: entry.bindingId, sessionId: entry.sessionId, targetId: entry.targetId, endpointEpoch: entry.endpointEpoch }
-      const ok = await controlSession(instance, binding, HOST.sessionRelease, closing.reason ?? CLOSE.reason.fishball)
+      const ok = await controlRecovered(binding, HOST.sessionRelease, closing.reason ?? CLOSE.reason.fishball)
       const outcome = ok ? SESSION_OUTCOME.released : SESSION_OUTCOME.stopped
       await board.change((doc) => ({ doc: journaled(doc, entry.bindingId, outcome) }))
     }
@@ -830,6 +874,7 @@ export function createCloseService({ board, instance, scheduler }) {
    * be confirmed stays in the slot untouched, and any other displaced journal remains durably stored for later.
    */
   const recover = () => enqueue(async () => {
+    connectBy = Date.now() + CLOSE_RECOVERY.connectMs
     try { await recoverAll() } finally { if (archiveOwed()) retryArchive() }
   })
   async function recoverAll() {
@@ -861,7 +906,7 @@ export function createCloseService({ board, instance, scheduler }) {
   }
 
   return Object.freeze({
-    closeTask, closeApplying, recover,
+    closeTask, closeApplying, recover, makeRoom,
     /** Run `work` on the close queue (a Project deletion's claim: no close is between its stop and its commit). */
     enqueue,
     /** Whether a running close still owns this session (an attach must not take it). */

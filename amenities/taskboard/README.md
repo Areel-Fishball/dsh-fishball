@@ -108,7 +108,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   one or more parallel steps. A task copies one when it is added. Each step of the current stage is an
   internal task (no child task on the board) with its own status, session, hooks and wakes; a work
   task's status follows them (blocked > awaiting_review > in_progress) and cannot be set while the
-  procedure runs, except dropped. A finished step's session is stopped, detached and released; a step
+  procedure runs, except dropped. A finished step's session is stopped and stays on the task, free for its next step, until the
+  task is done or dropped; a step
   without the owner's review is done at once, a review step waits as `awaiting_review` (Review stage
   n/N, Approve or Send back). Once all steps are done or skipped the next stage's steps are created
   `in_progress`. A step with no session wakes Fishball as "Needs a session". A procedure on a

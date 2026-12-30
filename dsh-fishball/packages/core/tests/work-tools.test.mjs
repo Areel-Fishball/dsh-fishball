@@ -56,8 +56,8 @@ const WORK_TOOLS = Object.freeze(Object.values(RAW))
  * below still exercise the four W01 tools; only the offered-set rows (K, MOUNT-EP-01, MOUNT-ST-01) read this list.
  */
 const ANSWER_TOOLS = Object.freeze([K1.TOOL.approvalAnswer, K1.TOOL.questionAnswer])
-/** PS1-WORKER C2 (2026-12-22): the engineering lead also redirects and releases its own workers and reads the listings. */
-const LEAD_TOOLS = Object.freeze([K1.TOOL.sessionRedirect, K1.TOOL.sessionRelease])
+/** PS1-WORKER C2 (2026-12-22): the engineering lead also redirects its own workers and reads the listings. It releases none: its task's close does (owner, 2026-12-30). */
+const LEAD_TOOLS = Object.freeze([K1.TOOL.sessionRedirect])
 const LISTINGS = Object.freeze([K1.TOOL.workspacesList, K1.TOOL.modelsList, K1.TOOL.presetsList])
 const TASK_TOOLS = Object.freeze([...WORK_TOOLS, ...ANSWER_TOOLS, ...LEAD_TOOLS, ...LISTINGS])
 const CODE = Object.freeze({
@@ -261,16 +261,16 @@ async function waitNames(sessionId, wanted) {
 
 // ---------------------------------------------------------------------------------------- contract
 
-test('W01-K contract (updated, PS1-WORKER C2): fishball-core/contracts TASK_WORK names the eight work tools, the three listings as its discovery, and the WORK_SESSION_NOT_BOUND refusal', async () => {
+test('W01-K contract (updated, PS1-WORKER C2): fishball-core/contracts TASK_WORK names the seven work tools (no session_release), the three listings as its discovery, and the WORK_SESSION_NOT_BOUND refusal', async () => {
   const { TASK_WORK } = await import('fishball-core/contracts')
   assert.equal(TASK_WORK?.refusal?.notBound, CODE.notBound)
-  assert.deepEqual({ ...TASK_WORK.tools }, { sessionStart: RAW.start, sessionMessage: RAW.message, sessionRead: RAW.read, sessionStop: RAW.stop, approvalAnswer: K1.TOOL.approvalAnswer, questionAnswer: K1.TOOL.questionAnswer, sessionRedirect: K1.TOOL.sessionRedirect, sessionRelease: K1.TOOL.sessionRelease })
+  assert.deepEqual({ ...TASK_WORK.tools }, { sessionStart: RAW.start, sessionMessage: RAW.message, sessionRead: RAW.read, sessionStop: RAW.stop, approvalAnswer: K1.TOOL.approvalAnswer, questionAnswer: K1.TOOL.questionAnswer, sessionRedirect: K1.TOOL.sessionRedirect })
   assert.deepEqual(Object.values(TASK_WORK.discovery).sort(), [...LISTINGS].sort())
 })
 
 // ------------------------------------------------------------------------------------------- mount
 
-test('W01-MOUNT-EP-01 offered set (updated, PS1-WORKER C2): A, B and U are each offered exactly the eight work tools and the three listings of X and Y (nothing else of a connector), named as main names them; mountWork answers a disposer', OPTIONS, async () => {
+test('W01-MOUNT-EP-01 offered set (updated, PS1-WORKER C2): A, B and U are each offered exactly the seven work tools and the three listings of X and Y (nothing else of a connector), named as main names them; mountWork answers a disposer', OPTIONS, async () => {
   ready()
   const wanted = expectedNames(['x', 'y'], TASK_TOOLS)
   for (const [who, id] of [['A', W.A], ['B', W.B], ['U', W.U]]) {
@@ -278,7 +278,7 @@ test('W01-MOUNT-EP-01 offered set (updated, PS1-WORKER C2): A, B and U are each 
     assert.equal(m.dispose, 'function', who + ': mountWork answers the disposer')
     const now = await waitNames(id, wanted)
     const offered = now.filter((n) => !m.before.includes(n))
-    assert.deepEqual([...offered].sort(), [...wanted].sort(), who + ': the mounted tools are exactly the eleven of each current target')
+    assert.deepEqual([...offered].sort(), [...wanted].sort(), who + ': the mounted tools are exactly the ten of each current target')
     for (const key of ['x', 'y']) for (const raw of W01.withheld) assert.equal(now.includes(nameOf(key, raw)), false, who + ': ' + raw + ' of ' + key + ' is not offered')
     // PS1-WORKER C3: main cannot start sessions, so main is offered every task tool's name but the start's;
     // the start keeps the same target-qualified name (nameOf: the name main's scope would get).
@@ -305,7 +305,7 @@ test('W01-MOUNT-EP-02 declaration: each work tool declares taskId as a required 
   }
 })
 
-test('W01-MOUNT-ST-01 future target, unlisted tools (updated, PS1-WORKER C2): P connected after the mount (listing every connector tool but session_read and session_stop) adds exactly its nine listed task tools to A; main offers the same but the start', OPTIONS, async () => {
+test('W01-MOUNT-ST-01 future target, unlisted tools (updated, PS1-WORKER C2): P connected after the mount (listing every connector tool but session_read and session_stop) adds exactly its eight listed task tools to A; main offers the same but the start', OPTIONS, async () => {
   ready()
   const listed = connectorTools(K1.TOOLS).filter((t) => ![RAW.read, RAW.stop].includes(t.name))
   W.fakes.p = await fakeTarget(W01.target.p, listed)
@@ -313,7 +313,7 @@ test('W01-MOUNT-ST-01 future target, unlisted tools (updated, PS1-WORKER C2): P 
   const wanted = expectedNames(['p'], TASK_TOOLS.filter((raw) => ![RAW.read, RAW.stop].includes(raw)))
   const now = await waitNames(W.A, wanted)
   const offered = now.filter((n) => !W.mounted.A.before.includes(n))
-  assert.deepEqual([...offered].sort(), [...expectedNames(['x', 'y'], TASK_TOOLS), ...wanted].sort(), 'A: X\'s and Y\'s eleven and P\'s listed nine')
+  assert.deepEqual([...offered].sort(), [...expectedNames(['x', 'y'], TASK_TOOLS), ...wanted].sort(), 'A: X\'s and Y\'s ten and P\'s listed eight')
   for (const raw of [RAW.read, RAW.stop]) assert.equal(now.includes(nameOf('p', raw)), false, raw + ' of P is not listed, so not offered')
   const main = names(await W.h.call('managerTools'))
   for (const n of wanted) assert.equal(main.includes(n), !startNames().includes(n), (startNames().includes(n) ? 'main is not offered ' : 'main offers ') + n + ' (main cannot start sessions)')

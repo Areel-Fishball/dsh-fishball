@@ -6,11 +6,11 @@ import { createNotifyTransport } from 'fishball-shared/notify-transport'
 import { NAMESPACE } from './constants/host.js'
 import { ARCHIVE_CARD, LOG, REVIEW_CARD } from './constants/presentation.js'
 import { PROJECT } from './constants/projects.js'
-import { STATUS } from './constants/statuses.js'
+import { SESSION_STATE, STATUS } from './constants/statuses.js'
 import { HOOK, linkedCard, pendingHook } from './blocks.js'
 import { ownerLifted } from './board-context.js'
 import { answeredBlock } from './exchanges.js'
-import { activeBindings, unitsOf } from './tasks.js'
+import { activeBindings, isKept, unitsOf } from './tasks.js'
 import { refusalValue } from './input.js'
 import { CODE } from './constants/transitions.js'
 import { projection } from './projects.js'
@@ -127,7 +127,7 @@ function pendingReviews(doc, stateOf) {
   return doc.tasks.flatMap((task) => {
     const review = reviewOf(task)
     const bindings = activeBindings(doc, task.id)
-    const roster = (list) => list.map((binding) => ({ sessionId: binding.sessionId, title: binding.title, state: stateOf(binding) }))
+    const roster = (list) => list.map((binding) => ({ sessionId: binding.sessionId, title: binding.title, state: isKept(binding) ? SESSION_STATE.idle : stateOf(binding) }))
     return [
       ...(review ? [{ task, review, sessions: roster(bindings) }] : []),
       ...stepReviews(task).map(({ id, name, review_record: { id: reviewId, kind, whatToReview, howToVerify } }) => ({
