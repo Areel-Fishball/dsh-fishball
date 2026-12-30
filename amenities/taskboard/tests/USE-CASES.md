@@ -399,4 +399,5 @@ Kept sessions (the owner, 2026-12-30; fishball-taskboard.md §3.1): a step's end
 | KS-DT-06 | kept-sessions | DT | Fishball's drop, the owner's Drop and a Project deletion release kept sessions too; offline ones do not stop the close |
 | KS-BVA-01, ST-05 | kept-sessions | BVA, ST | room at 89 / 90 / 91 / 99 / 100 listed sessions: how many leave, their order, which never do; ended before released |
 | KS-RS-01, RS-02 | kept-sessions | ST | a restart at every commit of a step's close and of a whole-task close |
+| KS-RS-03 | kept-sessions | ST | a restart whose DSH connects only later: the recovered close waits for it, then stops and releases |
 | TBA-V-ST-06 | view (owner-action-cases) | EP | a step's Approve names the sessions it could not stop, en and zh |
