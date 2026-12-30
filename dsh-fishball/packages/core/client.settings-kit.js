@@ -51,8 +51,10 @@ window.__ModuleLoader__.load({
       digits: /^\d+$/,
       escape: 'Escape',
       /** DSH's remote faces, looked up on use (a page that did not inject them must still render). */
-      service: Object.freeze({ models: 'remote.models', plugins: 'remote.pluginManager' }),
+      service: Object.freeze({ remote: 'remote', models: 'remote.models', plugins: 'remote.pluginManager' }),
       catalog: Object.freeze({ loading: 'loading', ready: 'ready', failed: 'failed' }),
+      /** DSH's events after which its own model pickers read the catalog again (dsh-client-ui-model-selection service.ts); an edited model list is a changed setting. */
+      catalogChanged: Object.freeze(['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']),
       /** The model select's empty option: no model saved (the owner's default, or the feature off). */
       unset: '',
       /** setPluginEnabled's answer that the change applies at the next start (dsh-plugin-manager ChangeResult). */
@@ -1131,15 +1133,28 @@ window.__ModuleLoader__.load({
 
       // ---- models (one picker for every model field: DSH default model, task board)
 
-      /** DSH's model catalog (remote.models.catalog), read once per mount. */
+      /** DSH's model catalog (remote.models.catalog), read on mount and again whenever DSH says it may have changed; a list once read stays when a later read fails. */
       function useModelCatalog() {
         const [catalog, setCatalog] = React.useState({ status: KIT.catalog.loading })
         React.useEffect(() => {
           let live = true
-          Promise.resolve().then(() => ctx.get(KIT.service.models).catalog()).then((answer) => {
-            if (live) setCatalog(answer?.ok === true ? { status: KIT.catalog.ready, value: answer.value } : { status: KIT.catalog.failed })
-          }, () => { if (live) setCatalog({ status: KIT.catalog.failed }) })
-          return () => { live = false }
+          let asked = 0
+          // The latest read that has answered: an older one that comes in after it holds an older list.
+          let shown = 0
+          const read = async () => {
+            const mine = ++asked
+            let answer
+            try { answer = await ctx.get(KIT.service.models).catalog() } catch { /* shown as unavailable */ }
+            if (!live || mine < shown) return
+            if (answer?.ok === true) {
+              shown = mine
+              setCatalog({ status: KIT.catalog.ready, value: answer.value })
+            } else setCatalog((now) => (now.status === KIT.catalog.ready ? now : { status: KIT.catalog.failed }))
+          }
+          const remote = ctx.get(KIT.service.remote)
+          const offs = KIT.catalogChanged.map((event) => remote?.$on(event, read))
+          void read()
+          return () => { live = false; for (const off of offs) off?.() }
         }, [])
         return catalog
       }
