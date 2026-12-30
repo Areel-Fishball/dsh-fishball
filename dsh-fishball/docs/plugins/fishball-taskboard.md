@@ -1197,7 +1197,8 @@ or its review ID, never the board revision. Edits to unrelated tasks do not inva
 
 ## 4. The UI (Fishball page only)
 
-The right-sidebar **Task board** tab and its header entry show a board rooted at the conversation's own
+The right-sidebar **Task board** tab, which DSH's right side offers under **+** (it has no button of its own in the
+conversation's header: the owner, 2026-12-30), shows a board rooted at the conversation's own
 Project (owner decisions 2026-12-20/22): on the Fishball manager's conversation (the page stream's frame
 names `managerSessionId`) Default Project, and on a Project
 session (matched by the board's committed `projectSessionId`, never guessed) that Project's page, counts

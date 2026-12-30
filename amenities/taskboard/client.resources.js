@@ -424,7 +424,7 @@ window.__ModuleLoader__.load({
       })
 
       const en = {
-        title: 'Task board', open: 'Open task board',
+        title: 'Task board',
         guideDescription: "Fishball's tasks, the sessions working on them and when they wake Fishball.",
         foreign: 'The task board belongs to Fishball.', unavailable: 'The task board is unavailable: Fishball is not running here.',
         memos: 'Memos', empty: 'Nothing yet.', statusSection: '{status} ({n})', showDetails: 'Show details',
@@ -520,7 +520,7 @@ window.__ModuleLoader__.load({
         paused: 'Paused by your Stop: tasks do not wake Fishball until you send it a message or resume.', resume: 'Resume',
       }
       const zh = {
-        title: '任务板', open: '打开任务板',
+        title: '任务板',
         guideDescription: 'Fishball 的任务、在做这些任务的会话，以及它们何时唤醒 Fishball。',
         foreign: '任务板属于 Fishball。', unavailable: '任务板不可用：此处没有运行 Fishball。',
         memos: '备忘', empty: '还没有内容。', statusSection: '{status}（{n}）', showDetails: '显示详情',

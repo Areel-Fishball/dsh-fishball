@@ -5783,8 +5783,8 @@ window.__ModuleLoader__.load({
         // launcher draws in DSH's own settings seat in the sidebar's foot (wide row, rail, rc.1
         // drawer, the narrow bar), and the native settings modal/state and all settings contributions
         // stay owned. `view=settings` is not handled here: fishball-ui's entries part
-        // (client.entries.js) opens core's own settings page for it, and its "DSH settings" header
-        // entry presses this button, so the launcher must stay on the page. `settingsShortcut` is the
+        // (client.entries.js) opens core's own settings page for it. This is the page's one way into DSH's
+        // Settings, so the launcher must stay on the page. `settingsShortcut` is the
         // native owner prop (settings-general, both SDKs) the native trigger shows in its tooltip.
         // The owner's `openOnboarding` is DSH's one way to show an onboarding step again, so the launcher
         // also opens the first-run guide when core's settings page asks for it (GUIDE).

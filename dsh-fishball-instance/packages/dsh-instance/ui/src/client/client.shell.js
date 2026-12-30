@@ -1105,7 +1105,7 @@ window.__ModuleLoader__.load({
     /**
      * The window's chrome: DSH's session header with the title, then the body. Every view draws
      * it, so the header cannot drift between them. It has no settings button: Fishball settings
-     * and DSH settings are fishball-ui's entries inside the framed page (the user, U-WIRE).
+     * is fishball-ui's entry inside the framed page (the user, U-WIRE), DSH's own opens from its sidebar.
      * `title` names the page; `plain` draws the bare fish beside it.
      * Optional parts:
      * - `state` (and `code`): the state tag; the hint has none, as there is no child to describe;

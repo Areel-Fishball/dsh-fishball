@@ -2,7 +2,7 @@
 
 Every change Fishball makes to DSH's own UI inside a Fishball DSH: the Fishball page, the sidebar's DSH
 targets with their pairing and running sessions, the permission and question cards, the sidebar brand row
-and the two settings entries. Version `1.0.0-alpha.1`, private.
+and the settings entry. Version `1.0.0-alpha.1`, private.
 
 fishball-ui is **its own package** (`packages/core/ui/package.json`, name `fishball-ui`) nested in
 fishball-core's folder. It is not published on its own: it ships inside fishball-core's tarball (core's
@@ -25,7 +25,7 @@ The guard override notice was removed by user decision. Other status and pairing
   `tests/client-constants-parity.test.mjs` checks every copy against its owner.
 - **Browser half** (`client.js` and its flat chunks, each run as its own part; a chunk that fails to
   load loses only its part):
-  - `client.entries.js`: the Fishball page's "Fishball settings" and "DSH settings" entries and the
+  - `client.entries.js`: the Fishball page's "Fishball settings" entry and the
     `view=settings` continuation;
   - `client.asks.js` (with `client.asks-model.js`, `client.asks-deck.js`, `client.asks-card.js`,
     `client.asks-resources.js`, `client.asks-motion.js`, `client.asks-style.js`): the viewer-scoped ask
@@ -51,7 +51,7 @@ The guard override notice was removed by user decision. Other status and pairing
   opened only through `fishballPageView.openProjectSession({projectId, sessionId})` (verified
   taskboard `project-session` lookup, reserved Project-session prefix, listed session id, rollback on
   refusal). Approved task views keep DSH's native conversation presentation and have no deck; the
-  board tab/header entry remain main-only. Owner rows stay bubble-only in both main and Project
+  board tab remains main-only. Owner rows stay bubble-only in both main and Project
   conversations (W13 regression test `CUI2-OWNER-BUBBLE-ONLY-01`).
 
 Whether any of fishball-ui runs is decided by core's patch.

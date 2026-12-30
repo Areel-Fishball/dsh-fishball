@@ -668,11 +668,11 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * The checklist button, on the sessions that show a board (`boardRootOf`): it holds the feed as a tab does, and
-       * serves each entry into its session (`createArrivals`) once the board names that session's root.
+       * Drawn with every session's header and showing nothing there (the owner took its button away, 2026-12-30: DSH's right side
+       * offers the board under "+"): it holds the feed as a tab does, and serves each entry into its session (`createArrivals`)
+       * once the board names that session's root.
        */
-      const makeHeaderEntry = (ctx, feed, t, arrivals, showBoard) => function TaskboardEntry({ sessionId }) {
-        useLanguage(ctx)
+      const makeHeaderEntry = (ctx, feed, arrivals) => function TaskboardEntry({ sessionId }) {
         const { board } = useFeed(feed)
         const onScreen = React.useSyncExternalStore(arrivals.mounted.subscribe, arrivals.mounted.getSnapshot)
         const root = board === undefined ? undefined : boardRootOf(board, sessionId)
@@ -683,14 +683,13 @@ window.__ModuleLoader__.load({
         React.useEffect(() => {
           if (board !== undefined) ctx.get(BOARD.pageView.client)?.syncProjects?.(list(board.projects))
         }, [board?.projects, ctx])
-        if (root === undefined) return null
-        return iconButton(t('open'), IconChecklistOutlineRegular, showBoard)
+        return null
       }
 
       function apply(ctx) {
         const t = ctx.locale.bind(BOARD.locale)
         const feed = createFeed(ctx)
-        // The header's checklist and an entry's open alike: the on-screen session's board, where it already is. A page is
+        // An entry's open: the on-screen session's board, where it already is. A page is
         // unique per pane in DSH, not per session, so a plain open would add a second board beside one in the other half
         // of a split or in a floating panel; naming the board's own tab reveals that one instead. `tabsIn` is on DSH's
         // controller but not in its declared interface, hence optional: without it the plain open still shows a board.
@@ -726,7 +725,7 @@ window.__ModuleLoader__.load({
         const slot = (name, registration, make, label) => ctx.effect(() => ctx.slots.inject(name, () => ctx.slots.register({ name, locale: BOARD.locale, ...registration }, make())), BOARD.name + ': ' + label)
         slot(BOARD.tabSlot, { key: BOARD.name }, () => makeTab(ctx, feed, t, arrivals), 'tab body')
         slot(BOARD.tabTitleSlot, { key: BOARD.name }, () => makeTabTitle(ctx, t), 'tab title')
-        slot(BOARD.header.slot, { id: BOARD.header.id, order: BOARD.header.order }, () => makeHeaderEntry(ctx, feed, t, arrivals, showBoard), 'header entry')
+        slot(BOARD.header.slot, { id: BOARD.header.id, order: BOARD.header.order }, () => makeHeaderEntry(ctx, feed, arrivals), 'header entry')
         // Not a service the board waits for: without DSH's conversation there is no message to draw.
         const { service, id, slot: node } = BOARD.quote.sent
         slot(node, { key: id }, () => SentQuote, 'sent quote')

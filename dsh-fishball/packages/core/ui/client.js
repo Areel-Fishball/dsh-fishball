@@ -8,7 +8,7 @@
  * never without core (Q-G2). It loads its parts, package-local chunks beside it (DSH serves only
  * `client.<name>.js` siblings of a package's client.js, CLIENT_CHUNK, both SDKs), and runs each as
  * its own sub-plugin of this row, with the kit below:
- * - client.entries.js: the Fishball page's "Fishball settings" and "DSH settings" entries and the
+ * - client.entries.js: the Fishball page's "Fishball settings" entry and the
  *   `view=settings` continuation;
  * - client.asks.js: the ask cards in Fishball's own conversation, over core's routes;
  * - client.strip.js: Fishball's DSH targets in the sidebar, each with its details, Connect / Cancel,
@@ -585,4 +585,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): a878e223430fa177 */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): fec17505bf004865 */
