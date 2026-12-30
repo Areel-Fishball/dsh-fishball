@@ -14,7 +14,7 @@
  * - Approvals & wake: the high-risk switch, the wake delay and the notice journal's limits;
  * - Add-ons: the cards other packages register into this page's add-on slot (heartbeat);
  * - Plugins: Fishball's own plugins with their switches.
- * Saving follows the kit's rule: switches, segmented controls and selects outside staged cards save at once
+ * Saving follows the kit's rule: switches and selects outside staged cards save at once
  * through DSH's own form (configForms); text and number fields are staged per card. A token goes to DSH's
  * credential store under its target's reference only; the targets go through core's target routes.
  */

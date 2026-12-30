@@ -9,8 +9,8 @@
  * w.), plus the design's validation phrases (v.) and Test results (x.). Pages draw no other new words; the owner
  * edits wording in the design's copy.js and this table is refreshed from it.
  *
- * Built on DSH's primitives (Button, Switch, SegmentedControl, Tooltip, Tag, Checkbox, Modal, StateDot), so focus,
- * hover, disabled and both themes are DSH's. What DSH has no primitive for is drawn here with DSH's theme tokens:
+ * Built on DSH's primitives (Button, Switch, Tooltip, Tag, Checkbox, Modal, StateDot), so focus, hover,
+ * disabled and both themes are DSH's. What DSH has no primitive for is drawn here with DSH's theme tokens:
  * the tab strip (an underline that slides), the card, the label/control row, the staged footer, the saved tag,
  * the restart bar and the collapse. Motion is CSS transitions on transform, opacity and grid rows only, with the
  * design's tokens; prefers-reduced-motion scales every duration to ~0.
@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const {
-      Button, Checkbox, Input, Modal, SegmentedControl, StateDot, Switch, Tag, Tooltip,
+      Button, Checkbox, Input, Modal, StateDot, Switch, Tag, Tooltip,
       IconCopyOutlineRegular, IconCheckOutlineRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
@@ -624,7 +624,6 @@ window.__ModuleLoader__.load({
       '.fbk-label{display:flex;align-items:center;min-height:32px;font:var(--dsw-font-xs-strong-13);min-width:0}',
       '.fbk-row>.fbk-label{padding-top:0}',
       '.fbk-control{display:grid;gap:6px;min-width:0}',
-      '.fbk-control>[role=tablist]{justify-self:start}',
       '.fbk-field{display:grid;gap:6px;min-width:0}',
       '.fbk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}',
       '.fbk-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}',
@@ -942,9 +941,6 @@ window.__ModuleLoader__.load({
           options.map((option) => h('option', { key: option.value, value: option.value, disabled: option.disabled, hidden: option.hidden }, option.label)))
       }
 
-      /** 2–3 choices: DSH's SegmentedControl. */
-      const Segmented = (props) => h(SegmentedControl, props)
-
       /** A tag in one of the design's tones (ok, warn, bad, accent, plain). */
       const KitTag = ({ tone = 'plain', children, ...rest }) => h('span', rest, h(Tag, { tone: KIT.tagTone[tone] ?? KIT.tagTone.plain }, children))
 
@@ -1160,7 +1156,7 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * A model row and, when the chosen model offers efforts, its effort row (segmented: Not set + the efforts).
+       * A model row and, when the chosen model offers efforts, its effort row: a select too, as models offer any number of them.
        * `value`: the saved {provider, model, reasoningEffort} or undefined; `onChange(selection | undefined)`.
        * `unsetLabel`: when given, the select offers an empty choice with this label; absent, a model is required.
        * `effortUnsetLabel`: when given, no effort (the model's own default) is a choice with this label; absent, an effort is required.
@@ -1171,6 +1167,7 @@ window.__ModuleLoader__.load({
         const own = useModelCatalog()
         const source = groups === undefined ? own : { status: status ?? KIT.catalog.ready, value: { groups } }
         const id = React.useId()
+        const effortId = id + '-effort'
         const effortOptional = effortUnsetLabel !== undefined
         const choices = source.status === KIT.catalog.ready ? modelChoices(source.value) : []
         const current = modelValue(value)
@@ -1184,6 +1181,10 @@ window.__ModuleLoader__.load({
           ...(current !== KIT.unset && !selected ? [{ value: current, label: value.provider + ' / ' + value.model, disabled: true }] : []),
           ...choices.map((choice) => ({ value: choice.value, label: choice.label })),
         ]
+        const effortOptions = [
+          ...(effortOptional || effortSaved === KIT.unset ? [{ value: KIT.unset, label: effortUnsetLabel ?? copy.word('notSet'), disabled: !effortOptional }] : []),
+          ...efforts.map((effort) => ({ value: effort.id, label: effort.name })),
+        ]
         const pick = (next) => {
           const choice = choices.find((entry) => entry.value === next)
           if (choice) onChange(withEffort(choice, value?.reasoningEffort, effortOptional))
@@ -1193,11 +1194,10 @@ window.__ModuleLoader__.load({
           h(Row, { k, htmlFor: id },
             h(Select, { id, value: current, options, disabled: disabled || source.status === KIT.catalog.loading, onChange: (event) => pick(event.target.value), 'data-settings-model': k }),
             source.status === KIT.catalog.failed ? h(StateLine, { tone: 'bad' }, copy.word('unavailable')) : null),
-          efforts.length === 0 || !effortKey ? null : h(Row, { k: effortKey },
-            h(Segmented, {
-              id: id + '-effort', label: copy.label(effortKey), value: effortSaved, disabled,
-              options: [{ value: KIT.unset, label: effortUnsetLabel ?? copy.word('notSet'), disabled: !effortOptional }, ...efforts.map((effort) => ({ value: effort.id, label: effort.name }))],
-              onChange: (effort) => onChange(effort === KIT.unset ? selected.selection : { ...selected.selection, reasoningEffort: effort }),
+          efforts.length === 0 || !effortKey ? null : h(Row, { k: effortKey, htmlFor: effortId },
+            h(Select, {
+              id: effortId, value: effortSaved, options: effortOptions, disabled, 'data-settings-effort': effortKey,
+              onChange: ({ target: { value: effort } }) => onChange(effort === KIT.unset ? selected.selection : { ...selected.selection, reasoningEffort: effort }),
             })))
       }
 
@@ -1277,7 +1277,7 @@ window.__ModuleLoader__.load({
         DirtyBridge, ModelRows, useModelCatalog, usePluginRow, modelValue, modelChoices,
         state: STATE, catalog: KIT.catalog, addonSlots: ADDON_SLOTS, formCardState, addonCardState, AddonSwitch, registerAddon,
         copy, rules: RULES, css: CSS, useLanguage, useDirtyReport, useSavedFlash, useStaged, useFlip,
-        SettingsPage, Tabs, Card, Row, Field, Grid, Line, Label, InfoTip, FieldError, TextInput, NumberInput, Select, Segmented,
+        SettingsPage, Tabs, Card, Row, Field, Grid, Line, Label, InfoTip, FieldError, TextInput, NumberInput, Select,
         Switch, Checkbox, Button, Input, KitTag, StateLine, SavedTag, Collapse, CopyButton, Skeleton, Unavailable, RestartBar,
         StagedFooter, StagedRow, StagedField, ConfirmDiscard, Item, Bar,
       })

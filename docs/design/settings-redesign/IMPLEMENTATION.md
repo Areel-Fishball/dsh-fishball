@@ -13,9 +13,9 @@ already shipped strings; the shared kit (below) carries that copy.
   (the same mechanism as `client.fishball-settings.js`). No runtime cross-package import.
 - `kitFactory(React, primitives)` returns: `copy` (`label(key)`, `purpose(key)`, `tip(key)`, `word(key, vars)` over
   the active DSH language), components `SettingsTabs`, `Section`, `Card`, `Row`, `Field`, `InfoTip`, `NumberInput`,
-  `Segmented`, `Select`, `SavedTag`, `StagedFooter`, `RestartBar`, `Skeleton`, `Unavailable`, `ConfirmDiscard`, and the
+  `Select`, `SavedTag`, `StagedFooter`, `RestartBar`, `Skeleton`, `Unavailable`, `ConfirmDiscard`, and the
   hook `useStagedCard`. Motion tokens and the reduced-motion rule are one style sheet the kit mounts once.
-- Save rule: switches, segmented controls and selects outside staged cards save at once (✓ Saved tag); text and number
+- Save rule: switches and selects outside staged cards save at once (✓ Saved tag); text and number
   fields are staged per card (dirty dot on card and tab, Discard / Save footer, validation on blur and Save, first
   invalid field focused; leaving a dirty tab asks "Discard changes?").
 
