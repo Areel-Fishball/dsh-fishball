@@ -78,7 +78,7 @@
 
 | 要求 | 说明 |
 | --- | --- |
-| **系统** | 插件版目前支持 macOS 和 Linux，Windows 用户请等桌面版。 |
+| **系统** | 插件版目前支持 macOS 和 Linux，Windows 用户请用[桌面版](https://github.com/Arrosam/fishball-desktop/releases/latest)。 |
 | **DSH** | `0.2.2-rc.3` 至 0.2.2 系列（装 Fishball `1.3.0`），`0.3.0-rc.2` 至 0.3.0 系列（装 Fishball `1.4.0`），或 `0.4.0-rc.1` 至 0.4.0 系列（装 Fishball `1.5.0`），支持 DSH Web 与 DSH-X。不支持更早的 DSH、0.2.3 和 0.3.1 版本。 |
 | **Node.js** | DSH 0.3.0 和 0.4.0 系列需 24.x 的 `24.22.3` 及以上，或 `26.13.1+`；DSH 0.2.2 系列需 `24.9+`；包管理工具需 `22.14+`。 |
 | **`$DSH_HOME`** | 默认 `~/.dsh` 必须是**真实的非符号链接目录**（否则子实例会报错 `INVALID_MAIN_HOME`）。 |

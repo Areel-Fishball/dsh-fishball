@@ -41,7 +41,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 - **Project sessions (1.4.0).** Every Project has a session of its own that you can talk to, and each task is led by its own session.
 - **Reach it from other agents and your phone.** Claude Code, your own scripts or another DSH connect over MCP with OAuth 2.1, and a phone pairs by scanning a QR code.
 
-**Install in three steps** (macOS or Linux for now; on Windows, please wait for the desktop app)
+**Install in three steps** (macOS or Linux for now; on Windows, please use the [desktop app](https://github.com/Arrosam/fishball-desktop/releases/latest))
 
 1. Quit DSH, then add the bundle version for your DSH release:
    - **DSH 0.2.2 line (from `0.2.2-rc.3`):** `dsh plugin --profile web add dsh-fishball-bundle@1.3.0`
@@ -132,7 +132,7 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 
 | Requirement | Detail |
 | --- | --- |
-| **System** | The plugin version supports macOS and Linux for now. On Windows, please wait for the desktop app. |
+| **System** | The plugin version supports macOS and Linux for now. On Windows, please use the [desktop app](https://github.com/Arrosam/fishball-desktop/releases/latest). |
 | **DSH** | DSH Web or DSH-X on one of the supported release lines below. |
 | **Node.js** | DSH 0.3.0 and 0.4.0 lines: `24.22.3` or a later 24.x, or `26.13.1+`. DSH 0.2.2 line: `24.9+`. Package tooling: `22.14+`. |
 | **`$DSH_HOME`** | Default `~/.dsh` must be a **real, non-symlink** directory (otherwise `dsh-instance` refuses with `INVALID_MAIN_HOME`). |
