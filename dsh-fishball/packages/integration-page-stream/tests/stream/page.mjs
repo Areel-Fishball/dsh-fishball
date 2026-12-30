@@ -29,8 +29,8 @@ export class PageArea extends StreamArea {
 
   async collect(h, f, base) {
     if (!this.browser) return
-    // DSH draws a conversation's header actions (the Task board's "Open task board" among them) only once
-    // the conversation has a turn; an empty session shows the hero view without them.
+    // DSH draws a conversation's header (its "Open right sidebar" among the buttons) only once the
+    // conversation has a turn; an empty session shows the hero view without it.
     await h.call('turn', { sessionId: base.manager })
     const page = await StreamTab.open(h)
     try {

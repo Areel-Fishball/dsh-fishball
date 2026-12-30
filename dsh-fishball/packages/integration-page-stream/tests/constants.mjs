@@ -79,13 +79,13 @@ export const PAGE = Object.freeze({
 export const UI = Object.freeze({
   editor: '[data-composer-card] [contenteditable=true]', sending: '[data-sending]', fileInput: 'input[type=file]', composerImage: '[data-composer-card] img',
   sendLabel: 'Send message', pageMark: 'data-fishball-page', collapseRight: 'Collapse right sidebar',
-  openTaskBoard: 'Open task board', taskBoard: '[data-fishball-taskboard]',
+  openRight: 'Open right sidebar', newTab: 'New tab', boardChoice: 'Task board', taskBoard: '[data-fishball-taskboard]',
   previewContinue: /^(Continue|继续)$/, dialog: '[role=dialog]', noticeTries: 3,
   text: 'fbtest-ps send', imageText: 'fbtest-ps send with an image',
   png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', pngName: 'fbtest-ps.png', tempPrefix: 'fbtest-ps-', tempLeft: 'fbtest: a temp image folder was not removed: ',
 })
 /** Harness waits; sendMs is R7's "within a few seconds". */
-export const BUDGET = Object.freeze({ sendMs: 5000, pageMs: 90000, uiMs: 20000, noticeMs: 750, quietMs: 1000, pollMs: 100, caseMs: 900000 })
+export const BUDGET = Object.freeze({ sendMs: 5000, pageMs: 90000, uiMs: 20000, noticeMs: 750, boardMs: 3000, quietMs: 1000, pollMs: 100, caseMs: 900000 })
 /** The scripted page of the CONN-TB rows: DSH's right-sidebar contracts and the hooks of the two clients. */
 export const TB_PAGE = Object.freeze({
   clientExport: './client', lang: 'en', notFound: 404, mountKey: 'fbtest-ps-board-', idPrefix: 'fbtest-ps-',

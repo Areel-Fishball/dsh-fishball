@@ -131,9 +131,16 @@ export class StreamTab {
     return true
   }
 
-  /** The Task board through its header action (the sidebar can reopen on another tab): true once seen, else why not. */
+  /**
+   * The Task board as the owner opens it: DSH's header button opens the right sidebar and, when that shows no board
+   * (another tab is on top), the sidebar's new tab offers it. True once seen, else why not.
+   */
   async openTaskBoard() {
-    if (!(await this.click(null, UI.openTaskBoard))) return 'no ' + UI.openTaskBoard + ' header action'
+    if (!(await this.click(null, UI.openRight))) return 'no ' + UI.openRight + ' action'
+    if (await until(() => this.#aim(UI.taskBoard), BUDGET.boardMs, BUDGET.pollMs)) return true
+    // A new tab's start page on top already offers it, and has no "+" beside it.
+    if (!(await this.#aim(null, UI.boardChoice)) && !(await this.click(null, UI.newTab))) return 'no ' + UI.newTab + ' in the right sidebar'
+    if (!(await this.click(null, UI.boardChoice))) return 'no ' + UI.boardChoice + ' on the new tab'
     return Boolean(await until(() => this.#aim(UI.taskBoard), BUDGET.uiMs, BUDGET.pollMs)) || 'the Task board did not become visible'
   }
 
