@@ -798,6 +798,8 @@ export async function openTree(t, { width = L.widths.desktop, collapsed, lang = 
     /** The open form: what it is for, its labels and texts, whether it can be sent, its alert, where it stands; or null. */
     form: () => live.tab.evaluate(FORM),
     /** Trusted typing into the focused field. */
+    /** An input method's unfinished text at the caret; '' ends it with none. */
+    async compose(text) { await live.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length }); await handle.tick() },
     async type(text) { await live.send('Input.insertText', { text }); await handle.tick() },
     /** A press of the form's button that says `label`. */
     async pressForm(label) { const done = await live.tab.evaluate('(() => { const b = [...document.querySelectorAll(' + JSON.stringify('[' + TREE.hooks.form + '] button') + ')].find((el) => el.textContent === ' + JSON.stringify(label) + '); b?.click(); return Boolean(b) })()'); if (!done) throw new Error('no button ' + label); await handle.tick() },
