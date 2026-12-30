@@ -369,7 +369,7 @@ for (const lang of ['en', 'zh']) {
     assert.equal(await p.form(), null)
   })
 }
-caseTest('ADD-DRAFT-ST-01', 'open, kept, closed', 'what is typed outlives the rail and back; only one form is open at a time; its keys move nothing in the tree; Escape and Cancel close it without a post', async (c) => {
+caseTest('ADD-DRAFT-ST-01', 'open, kept, closed', 'what is typed outlives the rail and back; only one form is open at a time; its keys move nothing in the tree; Escape and Cancel close it without a post (what they keep: ADD-KEEP)', async (c) => {
   const p = await three(c)
   if (!p) return
   await p.add(pid('b'))
@@ -388,6 +388,74 @@ caseTest('ADD-DRAFT-ST-01', 'open, kept, closed', 'what is typed outlives the ra
   await p.tab.press({ key: 'Escape', code: 'Escape', keyCode: 27, modifiers: [] })
   await p.tick()
   assert.deepEqual([await p.form(), await p.posts()], [null, []], 'Escape')
+})
+
+const escape = async (p) => { await p.tab.press({ key: 'Escape', code: 'Escape', keyCode: 27, modifiers: [] }); await p.tick() }
+/** The open form's fields, or null; opened by a plus or the last row. */
+const fieldsOf = async (p) => (await p.form())?.fields.map(([, value]) => value) ?? null
+caseTest('ADD-KEEP-ST-01', 'closed and opened again', 'each form (a Project\u2019s, another\u2019s, Everything\u2019s, New Project\u2019s two fields) keeps its own text over Escape, Cancel and another form, and goes on at its end', async (c) => {
+  const p = await three(c)
+  if (!p) return
+  const cancel = () => p.pressForm(WORDS.en.cancel)
+  const other = () => p.click(TREE.kind.create)
+  for (const [open, text, close] of [[() => p.add(pid('a')), 'For a', escape], [() => p.add(pid('b')), 'For b', cancel], [() => p.add(MAIN), 'For all', other]]) {
+    await open()
+    assert.deepEqual(await fieldsOf(p), [''], text + ': empty at first')
+    await p.type(text)
+    await close(p)
+  }
+  await p.type('Garden')
+  await p.tab.evaluate('(document.querySelector(' + JSON.stringify('[' + TREE.hooks.form + '] textarea') + ').focus(), true)')
+  await p.type('Grow')
+  await escape(p)
+  assert.equal(await p.form(), null)
+  for (const [key, text] of [[pid('a'), 'For a'], [pid('b'), 'For b'], [MAIN, 'For all']]) {
+    await p.add(key)
+    assert.deepEqual(await fieldsOf(p), [text])
+  }
+  await p.type('!')
+  assert.deepEqual(await fieldsOf(p), ['For all!'], 'typing goes on at the end')
+  await p.click(TREE.kind.create)
+  assert.deepEqual(await fieldsOf(p), ['Garden', 'Grow'])
+  assert.deepEqual(await p.posts(), [])
+})
+caseTest('ADD-KEEP-ST-02', 'made or refused', 'a refused text is kept over a close; once the task or Project was made its form is empty again, and the others keep theirs', async (c) => {
+  const p = await three(c)
+  if (!p) return
+  await p.add(pid('b'))
+  await p.type('Other')
+  await p.add(pid('a'))
+  await p.type('Tidy up')
+  await p.answers({ ok: false, code: 'limit-reached' })
+  await p.pressForm(WORDS.en.task)
+  await p.settle()
+  await escape(p)
+  await p.add(pid('a'))
+  assert.deepEqual(await fieldsOf(p), ['Tidy up'], 'refused')
+  await p.pressForm(WORDS.en.task)
+  await p.settle()
+  assert.equal(await p.form(), null)
+  await p.add(pid('a'))
+  assert.deepEqual(await fieldsOf(p), [''], 'made')
+  await p.add(pid('b'))
+  assert.deepEqual(await fieldsOf(p), ['Other'])
+})
+caseTest('ADD-IME-ST-01', 'composing', 'while an input method composes, Escape and Ctrl+Enter are its own: the form stays open and posts nothing; after it Escape closes the form', async (c) => {
+  const p = await three(c)
+  if (!p) return
+  await p.add(pid('a'))
+  await p.type('Buy ')
+  await p.compose('ni')
+  await escape(p)
+  assert.notEqual(await p.form(), null, 'the composition alone is dropped')
+  await p.tab.press({ key: 'Enter', code: 'Enter', keyCode: 229, modifiers: ['control'] })
+  await p.tick()
+  assert.deepEqual(await p.posts(), [])
+  await p.compose('')
+  await escape(p)
+  assert.equal(await p.form(), null)
+  await p.add(pid('a'))
+  assert.deepEqual(await fieldsOf(p), ['Buy '])
 })
 
 // ------------------------------------------------------------------------------------------------ T8: motion

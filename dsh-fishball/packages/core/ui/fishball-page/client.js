@@ -4192,10 +4192,13 @@ window.__ModuleLoader__.load({
         // persisted), held here so a remount (rail <-> wide column, drawer) keeps them.
         const folds = createCell(new Map())
         own(folds.clear)
-        // The Projects whose older tasks show too, and the open form of a new task or Project (`{projectId?, name?, goal}`), kept the same way.
+        // The Projects whose older tasks show too, and the open form of a new task or Project (`{projectId?, name, goal}`), kept the same way.
         const wholeTasks = createCell(new Set())
         own(wholeTasks.clear)
+        // The open form's draft, and by its Project (undefined: a new Project's) what was typed in each form, kept while the page lives until it is made.
         const drafting = createCell(null)
+        const drafts = new Map()
+        const openForm = projectId => drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
         own(drafting.clear)
         // The shown Project, and whether the tree still owes it an opening of its folded ancestors (README
         // "折叠"): owed when the shown Project changes, also while the rail is drawn, and paid once by the
@@ -4416,7 +4419,8 @@ window.__ModuleLoader__.load({
         }
         /**
          * The form of a new task (`draft.projectId`: under it) or, without one, of a new Project, drawn in the tree where that will
-         * stand. What is typed is kept in `drafting`, so a remount (rail, drawer) loses nothing. Escape and Cancel close it.
+         * stand. What is typed is kept (`drafts`): a remount (rail, drawer) or a close, by Escape, Cancel or
+         * another form, loses nothing (the owner, 2026-12-30), until what it asks for was made.
          */
         function DraftForm({ draft, text, onDone }) {
           const { css, hook } = SIDEBAR
@@ -4424,10 +4428,17 @@ window.__ModuleLoader__.load({
           const [busy, setBusy] = React.useState(false)
           const [refused, setRefused] = React.useState(null)
           const task = draft.projectId !== undefined
-          const change = fields => drafting.set({ ...drafting.get(), ...fields })
+          const change = (fields) => {
+            const next = { ...drafting.get(), ...fields }
+            drafts.set(next.projectId, next)
+            drafting.set(next)
+          }
           const ready = !busy && filled(draft.goal) && (task || filled(draft.name))
           React.useLayoutEffect(() => {
-            root.current?.querySelector('input,textarea')?.focus()
+            const first = root.current?.querySelector('input,textarea')
+            first?.focus()
+            // After what was kept, to go on from there.
+            first?.setSelectionRange(first.value.length, first.value.length)
             root.current?.scrollIntoView?.({ block: 'nearest' })
             return reducedMotion() ? undefined : floatIn([root.current])
           }, [])
@@ -4438,14 +4449,20 @@ window.__ModuleLoader__.load({
             const { code = null, answer } = await postBoard(task ? SIDEBAR.route.task : SIDEBAR.route.project, task ? { projectId: draft.projectId, goal: draft.goal } : { name: draft.name, goal: draft.goal })
             setBusy(false)
             setRefused(code)
-            if (code === null) onDone(answer)
+            if (code !== null) return
+            // Unless it was closed meanwhile and holds other words now.
+            if (drafts.get(draft.projectId) === draft) drafts.delete(draft.projectId)
+            if (drafting.get() === draft) drafting.set(null)
+            onDone(answer)
           }
           const field = (tag, key, label) => h(tag, { className: css.field, 'aria-label': label, placeholder: label, value: draft[key] ?? '', disabled: busy, rows: tag === 'input' ? undefined : 2, onChange: event => change({ [key]: event.target.value }) })
           return h('form', {
             ref: root, className: css.form, 'aria-label': task ? undefined : text.newProject, [hook.form]: task ? draft.projectId : TREE.createKey, onSubmit: submit,
             onKeyDown: (event) => {
               event.stopPropagation()
-              if (event.key === 'Escape') { event.preventDefault(); drafting.set(null) }
+              // An IME's own keys: Escape there drops the composition alone.
+              if (event.nativeEvent.isComposing || event.keyCode === REOPEN.imeKeyCode) return
+              if (event.key === 'Escape' && !busy) { event.preventDefault(); drafting.set(null) }
               if (event.key === TREE.key.enter && (event.metaKey || event.ctrlKey)) void submit(event)
             },
           },
@@ -4721,7 +4738,7 @@ window.__ModuleLoader__.load({
             keys[event.key]()
           }
           const act = (row) => {
-            if (row.kind === SIDEBAR.kind.create) return drafting.set({ name: '', goal: '' })
+            if (row.kind === SIDEBAR.kind.create) return openForm()
             const next = new Set(whole)
             if (!next.delete(row.key)) next.add(row.key)
             wholeTasks.set(next)
@@ -4735,7 +4752,6 @@ window.__ModuleLoader__.load({
             return h('li', { key: 'form', role: 'none', className: SIDEBAR.css.formRow, style: { [TREE.var.start]: startOf(level, step) + 'px' } },
               h('span', { className: SIDEBAR.css.lines, 'aria-hidden': 'true' }, formLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
               h(DraftForm, { key: draft.projectId ?? TREE.createKey, draft, text, onDone: (answer) => {
-                drafting.set(null)
                 // Under a Project that is not open the new task would not show: it is opened, and its Project's tasks with it.
                 if (!creates && (row?.id ?? TREE.home) !== shownIn) openNewTask(answer.created?.[0])
               } }))
@@ -4856,9 +4872,9 @@ window.__ModuleLoader__.load({
           return h('section', {
             ref: root, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
           },
-          h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now, below, addTask: projectId => drafting.set({ projectId, goal: '' }) }),
+          h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now, below, addTask: openForm }),
           projects === null || (!wide && top.length === 0) ? null
-            : wide ? h(TreeList, { tree, text, live, now, failed, draft, shownIn, addTask: projectId => drafting.set({ projectId, goal: '' }) })
+            : wide ? h(TreeList, { tree, text, live, now, failed, draft, shownIn, addTask: openForm })
               : h(RailList, { tree, top, text, failed }))
         }
         // Consume the native launcher owner callback instead of inventing a global settings API: the
