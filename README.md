@@ -20,6 +20,7 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-5eead4?labelColor=0c1219"></a>
   <img alt="DSH 0.2.2 line" src="https://img.shields.io/badge/DSH-%E2%89%A5%200.2.2--rc.3%20(0.2.2%20line)-a78bfa?labelColor=0c1219">
   <img alt="DSH 0.3.0 line" src="https://img.shields.io/badge/DSH-%E2%89%A5%200.3.0--rc.2%20(0.3.0%20line)-a78bfa?labelColor=0c1219">
+  <img alt="DSH 0.4.0 line" src="https://img.shields.io/badge/DSH-%E2%89%A5%200.4.0--rc.1%20(0.4.0%20line)-a78bfa?labelColor=0c1219">
   <br>
   <img alt="Protocol" src="https://img.shields.io/badge/protocol-MCP%20%2B%20OAuth%202.1-38bdf8?labelColor=0c1219">
   <img alt="Node" src="https://img.shields.io/badge/node-24.22.3%2B%20%7C%2026.13.1%2B-3c873a?logo=nodedotjs&logoColor=white&labelColor=0c1219">
@@ -45,6 +46,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 1. Quit DSH, then add the bundle version for your DSH release:
    - **DSH 0.2.2 line (from `0.2.2-rc.3`):** `dsh plugin --profile web add dsh-fishball-bundle@1.3.0`
    - **DSH 0.3.0 line (from `0.3.0-rc.2`):** `dsh plugin --profile web add dsh-fishball-bundle@1.4.0`
+   - **DSH 0.4.0 line (from `0.4.0-rc.1`):** `dsh plugin --profile web add dsh-fishball-bundle@1.5.0`
 
    In **Plugins → Add plugin**, enter the same `package@version` from the matching row.
 2. Start DSH and click **Fishball** in the sidebar.
@@ -132,15 +134,18 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 | --- | --- |
 | **System** | The plugin version supports macOS and Linux for now. On Windows, please wait for the desktop app. |
 | **DSH** | DSH Web or DSH-X on one of the supported release lines below. |
-| **Node.js** | DSH 0.3.0 line: `24.22.3` or a later 24.x, or `26.13.1+`. DSH 0.2.2 line: `24.9+`. Package tooling: `22.14+`. |
+| **Node.js** | DSH 0.3.0 and 0.4.0 lines: `24.22.3` or a later 24.x, or `26.13.1+`. DSH 0.2.2 line: `24.9+`. Package tooling: `22.14+`. |
 | **`$DSH_HOME`** | Default `~/.dsh` must be a **real, non-symlink** directory (otherwise `dsh-instance` refuses with `INVALID_MAIN_HOME`). |
 
 | DSH release line | Supported `engines.dsh` range | Fishball version |
 | --- | --- | --- |
 | 0.2.2 | `>=0.2.2-rc.3 <0.2.3-0` | `1.3.0` |
 | 0.3.0 | `>=0.3.0-rc.2 <0.3.1-0` | `1.4.0` |
+| 0.4.0 | `>=0.4.0-rc.1 <0.4.1-0` | `1.5.0` |
 
 **Upgrading from 1.3.1?** Back up the whole DSH profile and data folder and read the [1.4.0 upgrade notes](https://github.com/Arrosam/dsh-fishball/blob/v1.4.0/docs/releases/1.4.0.md#upgrade-notes) first: without a full backup there is no way back.
+
+**Moving to DSH 0.4 or Fishball 1.5.0?** Read the [1.5.0 upgrade notes](https://github.com/Arrosam/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03) first. The same holds: no way back without a full backup.
 
 ### 1. Install
 
@@ -151,6 +156,9 @@ Quit DSH first. Choose one command for your DSH release (replace `web` with your
 dsh plugin --profile web add dsh-fishball-bundle@1.3.0
 # DSH 0.3.0 line, from 0.3.0-rc.2
 dsh plugin --profile web add dsh-fishball-bundle@1.4.0
+
+# DSH 0.4.0 line, from 0.4.0-rc.1
+dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 ```
 
 *(pnpm may print missing-peer warnings for `@deepseek-ai/*` packages. DSH provides those at runtime, so the warnings are expected.)*
@@ -203,6 +211,9 @@ Run Fishball in its own DSH and point it at one or more DSH instances you want i
 dsh plugin --profile web add dsh-agent-connector@1.3.0
 # DSH 0.3.0 line, from 0.3.0-rc.2
 dsh plugin --profile web add dsh-agent-connector@1.4.0
+
+# DSH 0.4.0 line, from 0.4.0-rc.1
+dsh plugin --profile web add dsh-agent-connector@1.5.0
 ```
 
 The connector brings and loads `dsh-connector-adapter` and, in 1.3.0, `dsh-connector-watchdog`; their settings are on its plugin page. If you added `dsh-connector-watchdog` on its own, remove it before you upgrade to 1.4.0.
@@ -216,6 +227,9 @@ Start it, open **Plugins → Fishball connector**, and click **New token** under
 dsh plugin --profile fishball add fishball-core@1.3.0
 # DSH 0.3.0 line, from 0.3.0-rc.2
 dsh plugin --profile fishball add fishball-core@1.4.0
+
+# DSH 0.4.0 line, from 0.4.0-rc.1
+dsh plugin --profile fishball add fishball-core@1.5.0
 ```
 
 `fishball-core` brings and loads `fishball-heartbeat`, `fishball-taskboard` and, in 1.3.0, `fishball-consultant`. If you added `fishball-consultant` on its own, remove it before you upgrade to 1.4.0.
