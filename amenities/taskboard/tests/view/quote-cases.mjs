@@ -11,7 +11,7 @@ import { findAll } from 'fishball-test-helpers/react-shim'
 import { BOUND, FIXTURE, HOME, MOTION, Q, THEME, TIP } from './constants.mjs'
 import { BELONGS, HIDES } from '../unseen-fixtures.mjs'
 import { DEFAULT_PROJECT, board, boardTab, inChromium, layoutRoot, project, quoteSpy, task, throwingQuoteSpy } from './page.mjs'
-import { P, POINTER, assertTip, assertTipLifetime, classOn, clickBubbling, composerQuote, id, norm, onBoard, openCompleted, parentsOf, quoteOf, reducedMotion, rowOf, show, soon, tipTexts, tips, tr } from './board-readers.mjs'
+import { P, POINTER, assertTip, assertTipLifetime, classOn, clickBubbling, composerQuote, id, norm, onBoard, openCard, parentsOf, quoteOf, reducedMotion, rowOf, show, soon, tipTexts, tips, tr } from './board-readers.mjs'
 
 /** Test data: a keyboard-activated control's box, the board root's origin and scroll offset. */
 const CONTROL = Object.freeze({ left: 60, top: 300, width: 100, height: 24 })
@@ -101,7 +101,7 @@ export function registerQuoteCases() {
       assert.equal(page.quotes.calls.at(-1).text, composerQuote(named.id, clean, Q.copy.projectLabel.en).text, label)
     }
   })
-  caseTest('TBQ-ST-02', 'insert true', '(updated, TIP) each press on a quote (a closed task in Completed too) calls insertQuote once with two plain lines (a hostile title on one, then "— Task · id") and the Task summary, in click order; no outcome line, the "Quoted" tip; no request, no navigation', async (c) => {
+  caseTest('TBQ-ST-02', 'insert true', '(updated, TIP) each press on a quote (a closed task\'s on its own card too) calls insertQuote once with two plain lines (a hostile title on one, then "— Task · id") and the Task summary, in click order; no outcome line, the "Quoted" tip; no request, no navigation', async (c) => {
     const tab = await onBoard(c, [P(1, 'blocked', { title: FIXTURE.hostileTitle }), P(2, 'in_progress'), P(3, 'dropped')])
     const fetches = tab.fetches().length
     await tab.press(quoteOf(tab, 1), 'quote 1')
@@ -111,11 +111,12 @@ export function registerQuoteCases() {
     assert.deepEqual(tipTexts(tab), [TIP.text.en], 'the tip')
     await tab.press(quoteOf(tab, 1), 'quote 1 again')
     await tab.press(quoteOf(tab, 2), 'quote 2')
-    await openCompleted(tab)
+    assert.ok(rowOf(tab, 1) && rowOf(tab, 2), 'still the same Project screen')
+    await openCard(tab, 3)
     await tab.press(quoteOf(tab, 3), 'quote closed 3')
+    assert.ok(rowOf(tab, 3), 'still on the card')
     assert.deepEqual(tab.quotes.calls.map((x) => x.text.split(' · ').at(-1)), [id(1), id(1), id(2), id(3)], 'one call per press, in click order')
     assert.equal(tab.fetches().length, fetches, 'no request: ' + show(tab.fetches().slice(fetches).map((f) => f.method + ' ' + f.path)))
-    assert.ok(rowOf(tab, 2), 'still the same Project screen')
   })
   for (const [label, quotes] of [['insert false', quoteSpy(false)], ['insert throws', throwingQuoteSpy()], ['no inputActions', null]]) {
     caseTest('TBQ-ST-03', label, '(updated, TIP) ' + label + ': "' + Q.copy.quoteRefused + '" (status or alert) and no "Quoted" tip; no request, the board unchanged', async (c) => {

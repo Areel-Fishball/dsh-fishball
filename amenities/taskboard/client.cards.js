@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
   chunk: 'client.cards.js',
   factory() {
     function part({
-      React, h, ui, BOARD, S, HOOK, statuses, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
+      React, h, ui, BOARD, S, HOOK, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
       vocabText, statusText, plural, reducedMotion, classes, joinText, button, iconButton, native, chevron, disclosure, Chip, Notice,
       codePoints, overChars, sendable, pressed, SessionList, wakeText, runningOf, countText, tallyText, DeleteDialog, pageFocused, marked,
       StepBadge, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
@@ -355,8 +355,8 @@ window.__ModuleLoader__.load({
           shown.length > 0 ? h('div', { className: S.counts }, shown.map((status) => piece(status, { className: S.count, [HOOK.count]: status }, h('strong', null, counts[status]), statusText(t, status)))) : null)
       }
 
-      /** The direct tasks' sections in status order (Watching after Awaiting review, fired first); each heading counts direct tasks only. */
-      const StatusSections = ({ view, tasks }) => statuses.map((status) => [status, tasks.filter((task) => task.status === status).toSorted((a, b) => isFired(b) - isFired(a))]).filter(([, rows]) => rows.length > 0).map(([status, rows]) => {
+      /** The direct open tasks' sections in status order (Watching after Awaiting review, fired first); each heading counts direct tasks only. A closed task is listed nowhere: search finds it (DESIGN §45.4). */
+      const StatusSections = ({ view, tasks }) => BOARD.open.map((status) => [status, tasks.filter((task) => task.status === status).toSorted((a, b) => isFired(b) - isFired(a))]).filter(([, rows]) => rows.length > 0).map(([status, rows]) => {
         const label = countText(view.t, status, rows.length)
         const controls = sectionControls(view, status)
         return h('section', { key: status, className: S.group, [HOOK.section]: status, 'aria-label': label },
@@ -394,7 +394,7 @@ window.__ModuleLoader__.load({
         }
         return { preview, titleId, ask, confirm, cancel: () => setPreview(undefined) }
       }
-      return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, ProjectDeleteDialog, useProjectDelete }
+      return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, TaskNode, ProjectDeleteDialog, useProjectDelete }
     }
     return { part }
   },

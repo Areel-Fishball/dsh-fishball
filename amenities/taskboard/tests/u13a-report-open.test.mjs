@@ -2,18 +2,18 @@
  * U13a task board report navigation: activating a report's task-session lookup calls fishballPageView.openTask
  * with the exact unchanged { taskId, sessionId }, then calls the page service's optional syncTasks with the live
  * bound task state [{ taskId, version, status, closed }]; board changes also sync the task state. Viewing the
- * report (open or closed/condensed, opened details) performs no reopen/unarchive request. Derived from the
+ * report (open, or a closed task's on its own card) performs no reopen/unarchive request. Derived from the
  * corrected agreed interface contract only; no production source is read.
  *
  * Techniques: decision table (open vs done vs dropped vs awaiting_review task -> syncTasks closed false/true),
- * state transition (closed condensed row -> details opened -> report activated; board change -> syncTasks update),
+ * state transition (a closed task's own card -> its report activated; board change -> syncTasks update; closed while the lookup runs),
  * read-only side-effect check (no reopen/reopen-message/unarchive request during view or activation).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
-import { DISCLOSE, FIXTURE, HARNESS, HOOK } from './view/constants.mjs'
-import { P, clickBubbling, id, onBoard, openCompleted, rowOf, show } from './view/board-readers.mjs'
+import { HARNESS } from './view/constants.mjs'
+import { P, clickBubbling, id, onBoard, openCard, show } from './view/board-readers.mjs'
 import { board } from './view/page.mjs'
 
 const U13A = Object.freeze({
@@ -29,7 +29,6 @@ const pointer = Object.freeze({ detail: 1, clientX: 120, clientY: 180 })
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const reportsIn = (nodes) => findAll(nodes, (n) => n.props?.[U13A.report] !== undefined && n.props[U13A.report] !== false)
 const reportsFor = (nodes, taskId) => reportsIn(nodes).filter((n) => String(n.props?.[U13A.reportTask]) === String(taskId))
-const detailsToggle = (row) => findAll([row], (n) => n.tag === HOOK.button && n.props?.[DISCLOSE.hook.expanded] !== undefined)[0]
 const lookupCalls = (tab, from = 0) => tab.fetches().slice(from).filter((call) => call.path === U13A.route.pathname)
 const forbiddenCalls = (tab, from = 0) => tab.fetches().slice(from).filter((call) => U13A.forbidden.test(call.path) || U13A.forbidden.test(String(call.url)))
 
@@ -79,26 +78,20 @@ caseTest('U13A-RO-1', 'open report openTask and syncTasks', 'activating the repo
   assert.deepEqual(forbiddenCalls(tab), [], 'board change sync issues no reopen or unarchive request')
 })
 
-caseTest('U13A-RO-2', 'closed reports openTask and syncTasks', 'closed done and dropped cards\' report entries (inside their opened details disclosure) call fishballPageView.openTask with exact { taskId, sessionId } and syncTasks with [{ taskId, version, status, closed:true }]; an awaiting_review open card syncs closed:false; no reopen/unarchive request is made', async (c) => {
+caseTest('U13A-RO-2', 'closed reports openTask and syncTasks', '(updated: closed tasks leave the board) the report entries of done and dropped tasks\' own cards call fishballPageView.openTask with exact { taskId, sessionId } and syncTasks with [{ taskId, version, status, closed:true }]; an awaiting_review open card syncs closed:false; no reopen/unarchive request is made', async (c) => {
   const tab = await onBoard(c, [
     P(1, 'done', { version: 12, note: '', latestReport: { text: U13A.copy.report('done'), at: U13A.at } }),
     P(2, 'dropped', { version: 9, note: '', latestReport: { text: U13A.copy.report('dropped'), at: U13A.at + 1 } }),
     P(3, 'awaiting_review', { version: 4, title: 'fbtest u13a review title', latestReport: { text: U13A.copy.report('review'), at: U13A.at + 2 } }),
   ])
   const view = pageView(tab)
-  await openCompleted(tab)
   const expected = [
     { n: 1, sessionId: 'session-fbtest-u13a-done', version: 12, status: 'done', closed: true },
     { n: 2, sessionId: 'session-fbtest-u13a-dropped', version: 9, status: 'dropped', closed: true },
   ]
   for (const item of expected) {
-    const row = rowOf(tab, item.n)
-    assert.ok(row, 'closed row ' + item.n + ' is shown')
-    const toggle = detailsToggle(row)
-    assert.ok(toggle, 'closed row ' + item.n + ' has a details disclosure')
-    await tab.press(toggle, 'details toggle ' + item.n)
-    const report = reportsFor([rowOf(tab, item.n)], id(item.n))[0]
-    assert.ok(report, 'opened closed row ' + item.n + ' shows its report entry')
+    const report = reportsFor([await openCard(tab, item.n)], id(item.n))[0]
+    assert.ok(report, 'the card of closed task ' + item.n + ' shows its report entry')
     assert.ok(textOf(report).includes(U13A.copy.report(item.status)), 'report shows its text')
     tab.answer(U13A.route.taskSession, () => ({
       status: U13A.status.ok,
@@ -111,6 +104,7 @@ caseTest('U13A-RO-2', 'closed reports openTask and syncTasks', 'closed done and 
     assert.deepEqual(lastSync(view, 'closed report ' + item.n), [{ taskId: id(item.n), version: item.version, status: item.status, closed: item.closed }], 'closed report ' + item.n + ' syncTasks carries live version/status/closed')
     assert.deepEqual(forbiddenCalls(tab, before), [], 'closed report ' + item.n + ' issues no reopen or unarchive request')
   }
+  await tab.openTask(id(3))
   const openReport = reportsFor(tab.tree(), id(3))[0]
   assert.ok(openReport, 'awaiting_review card shows its report entry')
   tab.answer(U13A.route.taskSession, () => ({
@@ -123,4 +117,21 @@ caseTest('U13A-RO-2', 'closed reports openTask and syncTasks', 'closed done and 
   assert.deepEqual(lastSync(view, 'awaiting_review report'), [{ taskId: id(3), version: 4, status: 'awaiting_review', closed: false }], 'awaiting_review open card syncs closed:false')
   assert.deepEqual(forbiddenCalls(tab, beforeReview), [], 'awaiting_review report activation issues no reopen or unarchive request')
   assert.deepEqual(forbiddenCalls(tab), [], 'viewing and navigating issued no reopen or unarchive request at all')
+})
+
+caseTest('U13A-RO-3', 'closed meanwhile', 'a task that closes while its report\'s lookup is under way is told to the page as closed, with its newest version, once the answer opens its session', async (c) => {
+  const [version, sessionId] = [9, 'session-fbtest-u13a-late']
+  const reported = (status, at) => P(1, status, { version: at, latestReport: { text: U13A.copy.report('late'), at: U13A.at } })
+  const tab = await onBoard(c, [reported('in_progress', version - 1)])
+  const view = pageView(tab)
+  const answer = Promise.withResolvers()
+  tab.answer(U13A.route.taskSession, () => answer.promise)
+  await clickBubbling(tab, reportsFor(tab.tree(), id(1))[0], pointer)
+  await tab.deliver({ ...board([reported('done', version)]), revision: 2 })
+  assert.deepEqual(view.opens, [], 'precondition: the lookup is under way')
+  view.syncs.length = 0
+  answer.resolve({ status: U13A.status.ok, json: { ok: true, taskId: id(1), sessionId } })
+  await tab.settle()
+  assert.deepEqual(plain(view.opens), [{ taskId: id(1), sessionId }])
+  assert.deepEqual(view.syncs, [[{ taskId: id(1), version, status: 'done', closed: true }]])
 })

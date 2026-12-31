@@ -129,7 +129,7 @@ window.__ModuleLoader__.load({
         http: Object.freeze({ ok: 200 }),
         /** A Project start's failed handoff: the codes safe to show (one lowercase token, never a path or message), and the host's own untyped code (PROJECT.run.failedCode) shown for any other. */
         handoff: Object.freeze({ code: /^[a-z][a-z0-9_-]{0,63}$/, failed: 'handoff-failed' }),
-        screen: Object.freeze({ board: 'board', settings: 'settings', procedures: 'procedures', editor: 'editor', flow: 'flow' }),
+        screen: Object.freeze({ board: 'board', settings: 'settings', procedures: 'procedures', editor: 'editor', flow: 'flow', task: 'task' }),
         /** Home's cockpit (docs/design/taskboard-home): the light ink on accent fills and a pressed numeral's tone share. */
         cockpit: Object.freeze({ ink: '#fff', pressed: '30%' }),
         /** Home's zones (docs/design/taskboard-home), in their order: what needs the owner, what runs, what is stuck. */

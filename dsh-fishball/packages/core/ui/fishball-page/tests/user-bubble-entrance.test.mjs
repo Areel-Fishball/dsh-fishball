@@ -18,10 +18,11 @@ const HOST = Object.freeze({
   bubble: 'data-message-bubble', interaction: 'data-text-interaction-source',
   reduced: '(prefers-reduced-motion: reduce)', frameMs: 16, settleFrames: 60, scrollTop: 123,
 })
-// Already-protected native commands let the real page open the conversation.
+// Already-protected native commands let the real page open the conversation; DSH's search keeps its own keys.
 const PARKED = Object.freeze({ codes: Object.freeze({
-  'session.new': 'F13', 'session.search': 'F14', 'session.fork': 'F15', 'session.archive': 'F16', 'workspace.add': 'F17', 'session.rename': 'F18',
+  'session.new': 'F13', 'session.fork': 'F15', 'session.archive': 'F16', 'workspace.add': 'F17', 'session.rename': 'F18',
 }), modifiers: Object.freeze(['control', 'alt', 'shift', 'meta']) })
+const SEARCH_KEYS = Object.freeze({ id: 'session.search', binding: Object.freeze({ code: 'KeyK', modifiers: Object.freeze(['alt', 'meta']) }) })
 const CASE = Object.freeze({
   same: 'Please check again.', marker: 'U03 — only this new row', historySize: 128,
   owner: { kind: HOST.user }, hidden: { kind: 'fishball-event', events: [] },
@@ -191,7 +192,7 @@ function mountPage(host, bindings, sessionId) {
     layout: { panelInfo: store({ activePanelId: null }), selectPanel() {}, toggleSidebar() {} },
     locale: { bind: () => (key) => key, subscribe: locale.subscribe, getLocale: locale.getSnapshot, setLocale() {} },
     shortcuts: {
-      catalog: store(Object.entries(PARKED.codes).map(([id, code]) => ({ id, binding: { code, modifiers: PARKED.modifiers } }))),
+      catalog: store([...Object.entries(PARKED.codes).map(([id, code]) => ({ id, binding: { code, modifiers: PARKED.modifiers } })), SEARCH_KEYS]),
       config: store({ status: HOST.ready, revision: 1 }),
       describeBinding: (binding) => ({ binding, conflicts: [], issue: null }),
     },

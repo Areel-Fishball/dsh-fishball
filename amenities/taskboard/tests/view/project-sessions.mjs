@@ -58,8 +58,8 @@ export const TASKS = () => [task(1, { project: release }), task(2, { project: do
 export function frameOf(revision = 1, { more = [], procedures = [], projects = [] } = {}) {
   return tbuiFrame([...TASKS(), ...more], [...ALL, ...projects], { revision, procedures })
 }
-/** A closed task of docs, so its page has a Done section. */
-export const DONE = task(4, { project: docs, status: V3.closed[0] })
+/** A blocked task of docs, so its page has a second section. */
+export const BLOCKED = task(4, { project: docs, status: 'blocked' })
 /** One global procedure, listed by every board's library. */
 export const LIBRARY = Object.freeze({ id: 'pr_tcp_library', project_id: null, name: 'fbtest tcp procedure', version: 1, createdAt: 1, updatedAt: 1, scope: null, tasks_using: 0, stages: [{ steps: [{ name: 'fbtest step', instruction: '', review: false, autoJudge: '' }] }] })
 export const verified = (sid) => (call) => ({ status: TBUI.http.ok, json: { ok: true, projectId: new URL(call.url).searchParams.get('projectId'), sessionId: sid } })

@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { Button, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconPlusOutlineRegular, IconQueueOutlineRegular, IconChecklistOutlineRegular, IconAgentsOutlineRegular, IconTriangleRightFillRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconPlusOutlineRegular, IconQueueOutlineRegular, IconChecklistOutlineRegular, IconAgentsOutlineRegular, IconTriangleRightFillRegular, IconSearchOutlineRegular, IconCloseOutlineRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
     const PAGE = Object.freeze({
       name: 'fishball-page', route: 'api/fishball/session', read: 'GET', ensure: 'POST',
       requestFailed: 'FISHBALL_SESSION_REQUEST_FAILED', invalidSession: 'FISHBALL_SESSION_INVALID',
@@ -152,6 +152,28 @@ window.__ModuleLoader__.load({
       action: 'goto', iconPx: 14,
       css: Object.freeze({ none: 'fishball-panel-none' }), hook: Object.freeze({ none: 'data-fishball-panel-none' }),
     })
+    /**
+     * The sidebar's search (DESIGN §45.4), in place of the tree while it holds words: every active session first, then the closed
+     * tasks, which nothing else lists. Names are matched here; what was said is found by DSH's own index (dsh-api-session-controller
+     * `searchStream`), asked once for each group, because the order it answers in is its own.
+     */
+    const SEARCH = Object.freeze({
+      /** DSH's search command: its keys open this search, for DSH's own field is in the browser this page's sidebar covers. */
+      command: 'session.search', modal: Object.freeze({ selector: '[aria-modal="true"]', name: 'shortcutModal', sidebar: 'sidebar' }),
+      archived: Object.freeze({ active: 'exclude', closed: 'only' }),
+      frame: Object.freeze({ matches: 'matches', done: 'done' }), indexing: 'indexing',
+      /** A match in DSH's own title of a session, which this page shows nowhere. */
+      title: 'title',
+      debounceMs: 150, retryMs: 1000, retryMaxMs: 16000, queryChars: 500, iconPx: 14,
+      /** Taskboard's ROUTE.closedSessions, restated. */
+      route: 'api/fishball-taskboard/closed-sessions',
+      key: Object.freeze({ down: 'ArrowDown', up: 'ArrowUp', enter: 'Enter', escape: 'Escape' }),
+      css: Object.freeze({
+        open: 'fishball-search-open', box: 'fishball-search-box', input: 'fishball-search-input', clear: 'fishball-search-clear', results: 'fishball-search-results', hit: 'fishball-search-hit',
+        text: 'fishball-search-text', head: 'fishball-search-head', line: 'fishball-search-line', heading: 'fishball-search-heading', note: 'fishball-search-note',
+      }),
+      hook: Object.freeze({ open: 'data-fishball-search-open', box: 'data-fishball-search', hit: 'data-fishball-search-hit', group: 'data-fishball-search-group', note: 'data-fishball-search-note' }),
+    })
     /** The first-run guide (fishball-ui's client.guide.js GUIDE.id) and the event core's settings page asks for it with (client.settings.js PAGE.guide). */
     const GUIDE = Object.freeze({ step: 'fishball-guide', event: 'fishball:guide' })
 
@@ -181,7 +203,6 @@ window.__ModuleLoader__.load({
       modifiers: Object.freeze(['control', 'alt', 'shift', 'meta']),
       remap: Object.freeze([
         Object.freeze({ id: 'session.new', code: 'F13' }),
-        Object.freeze({ id: 'session.search', code: 'F14' }),
         Object.freeze({ id: 'session.fork', code: 'F15' }),
         Object.freeze({ id: 'session.archive', code: 'F16' }),
         Object.freeze({ id: 'workspace.add', code: 'F17' }),
@@ -189,7 +210,9 @@ window.__ModuleLoader__.load({
         // MULTI-3: `sidebar.left.toggle` is no longer remapped: the sidebar is Fishball's target list
         // now (PLAN-MULTI §6.1), and its native toggle and shortcut open it.
       ]),
-      edit: 'set',
+      /** DSH's search command stays at its own keys, which open this page's search (SEARCH); a Fishball before 1.6.0 had parked it here. */
+      kept: Object.freeze({ id: 'session.search', parked: 'F14' }),
+      edit: Object.freeze({ set: 'set', reset: 'reset' }),
       config: Object.freeze({ loading: 'loading', unreadable: 'unreadable' }),
       result: Object.freeze({ saved: 'saved', stale: 'stale', notReady: 'not-ready' }),
       // Gesture flags in the normalized binding's modifier vocabulary.
@@ -1136,6 +1159,10 @@ window.__ModuleLoader__.load({
           running: 'Running', waiting: 'Waits for its task', idle: 'Idle', unknown: 'Unknown', stop: 'Stop this turn', queued: 'Queued', lost: 'Not delivered', again: 'Send again', forget: 'Remove',
           textOnly: 'Only text can be sent to a work session. Remove the attachment first.', placeholder: 'Message this work session',
         },
+        search: {
+          open: 'Search', label: 'Search sessions and tasks', placeholder: 'Names, or words said', close: 'Close search', closed: 'Archived', status: { done: 'Done', dropped: 'Dropped' },
+          none: 'Nothing found', busy: 'Searching…', more: 'There are more: add a word to narrow it down', namesOnly: 'Only names were searched: what was said cannot be searched now',
+        },
         panel: { tasks: 'Task sessions', work: 'Working sessions', noTasks: 'No task session yet', noWork: 'No working session yet', here: 'Shown here', untitled: 'Untitled session', environment: 'Environment' },
         reopenFailed: 'Could not reopen this task. The message was not sent.', reopenStillRunning: 'Not reopened, and the message was not sent: what this session was doing before the task was closed has not ended yet. Try again in a while. If it never ends, restart DSH.', reopenAttachments: 'Remove attachments before sending the first message to a closed task.' },
       zh: {
@@ -1153,6 +1180,10 @@ window.__ModuleLoader__.load({
         work: {
           running: '运行中', waiting: '等任务会话处理', idle: '空闲', unknown: '未知', stop: '停止这一轮', queued: '排队中', lost: '没送到', again: '再发一次', forget: '移除',
           textOnly: '工作会话只能收文字，请先移除附件。', placeholder: '给这个工作会话发消息',
+        },
+        search: {
+          open: '搜索', label: '搜索会话和任务', placeholder: '名字，或者说过的话', close: '关闭搜索', closed: '已归档', status: { done: '已完成', dropped: '已放弃' },
+          none: '没有找到', busy: '正在搜索…', more: '还有更多，再加一个词缩小范围', namesOnly: '只搜了名字：说过的话现在搜不了',
         },
         panel: { tasks: '任务会话', work: '工作会话', noTasks: '还没有任务会话', noWork: '还没有工作会话', here: '正在看', untitled: '未命名的会话', environment: '环境' },
         reopenFailed: '无法重开该任务，消息未发送。', reopenStillRunning: '没有重开，消息也未发送：这个会话在任务关闭前正在做的事还没有结束。请过一会儿再试；如果一直不结束，请重启 DSH。', reopenAttachments: '向已关闭任务发送首条消息前，请先移除附件。' },
@@ -2533,6 +2564,9 @@ window.__ModuleLoader__.load({
 
     // Normalized bindings (code-sorted, canonical modifier order), so field equality is binding
     // equality; null is "unbound" and equals only null.
+    /** Whether `event` is a press of `binding`, in the normalized vocabulary of DSH's shortcut catalog. */
+    const presses = (binding, event) => binding !== null && binding.secondCode === undefined && binding.code === event.code &&
+      Object.entries(SHORTCUTS.gesture).every(([modifier, flag]) => binding.modifiers.includes(modifier) === event[flag])
     const sameBinding = (left, right) => left === null || right === null
       ? left === right
       : left.code === right.code && left.secondCode === right.secondCode && left.modifiers.join('+') === right.modifiers.join('+')
@@ -2568,15 +2602,17 @@ window.__ModuleLoader__.load({
         const free = described.conflicts.every(id => id === target.id)
         return described.issue === null && free ? described.binding : null
       }
-      /** Registered relevant commands whose current binding differs from the desired one. */
+      /** The edits still due, `{entry, edit}`: a registered relevant command whose binding differs from the desired one, and DSH's search while it is still parked. */
       function unsatisfied() {
+        const { edit: EDIT, kept, remap } = SHORTCUTS
         const catalog = shortcuts.catalog.getSnapshot()
-        return SHORTCUTS.remap.flatMap(target => {
-          const entry = catalog.find(row => row.id === target.id)
-          if (entry === undefined) return []
-          const binding = desired(target)
-          return sameBinding(entry.binding, binding) ? [] : [{ target, entry, binding }]
-        })
+        const entryOf = ({ id }) => catalog.find(row => row.id === id)
+        const due = remap.map(target => ({ entry: entryOf(target), binding: desired(target) }))
+          .filter(({ entry, binding }) => entry !== undefined && !sameBinding(entry.binding, binding))
+          .map(({ entry, binding }) => ({ entry, edit: { type: EDIT.set, id: entry.id, binding } }))
+        const search = entryOf(kept)
+        const parked = desired({ id: kept.id, code: kept.parked })
+        return search === undefined || parked === null || !sameBinding(search.binding, parked) ? due : [...due, { entry: search, edit: { type: EDIT.reset, id: kept.id } }]
       }
       async function reconcile() {
         // A command saved once and still unsatisfied would loop forever; that is a failure.
@@ -2589,11 +2625,11 @@ window.__ModuleLoader__.load({
           const [next] = unsatisfied()
           if (next === undefined) { gate.set(GATE.protected); return }
           gate.set(GATE.pending)
-          const result = await shortcuts.edit({ type: SHORTCUTS.edit, id: next.target.id, binding: next.binding }, config.revision)
+          const result = await shortcuts.edit(next.edit, config.revision)
           if (result.status === SHORTCUTS.result.notReady) return
           if (result.status === SHORTCUTS.result.saved) {
-            if (saved.has(next.target.id)) throw new Error(result.status)
-            saved.add(next.target.id)
+            if (saved.has(next.edit.id)) throw new Error(result.status)
+            saved.add(next.edit.id)
           } else if (result.status !== SHORTCUTS.result.stale) throw new Error(result.status)
         }
       }
@@ -2623,12 +2659,8 @@ window.__ModuleLoader__.load({
         gate.set(GATE.pending)
         run()
       }
-      function matches(binding, event) {
-        return binding !== null && binding.secondCode === undefined && binding.code === event.code &&
-          Object.entries(SHORTCUTS.gesture).every(([modifier, flag]) => binding.modifiers.includes(modifier) === event[flag])
-      }
       function guard(event) {
-        if (unsatisfied().some(({ entry }) => matches(entry.binding, event))) {
+        if (unsatisfied().some(({ entry }) => presses(entry.binding, event))) {
           event.preventDefault()
           event.stopPropagation()
         }
@@ -2646,6 +2678,22 @@ window.__ModuleLoader__.load({
           window.removeEventListener(SHORTCUTS.keydown, guard, true)
         },
       }
+    }
+
+    /** DSH's search keys (SEARCH `command`), whatever the owner set them to, call `open` in place of DSH's command; not under a dialog, but for the open sidebar drawer's. */
+    function mountSearchKeys(ctx, gate, open) {
+      const { command, modal } = SEARCH
+      const onKeyDown = (event) => {
+        const entry = ctx.shortcuts.catalog.getSnapshot().find(row => row.id === command)
+        if (gate.get() !== GATE.protected || entry === undefined || !presses(entry.binding, event)) return
+        if (Array.from(document.querySelectorAll(modal.selector)).some(node => node.dataset[modal.name] !== modal.sidebar)) return
+        event.preventDefault()
+        event.stopPropagation()
+        open()
+      }
+      // Capture on window runs before DSH's own listener.
+      window.addEventListener(SHORTCUTS.keydown, onKeyDown, true)
+      return () => window.removeEventListener(SHORTCUTS.keydown, onKeyDown, true)
     }
 
     /**
@@ -3316,6 +3364,8 @@ window.__ModuleLoader__.load({
     const COMPOSER = REOPEN.composer
     const NO_ATTACHMENT_IDS = Object.freeze([])
     const NO_ITEMS = Object.freeze([])
+    /** What a search of words said starts from (useSaid). */
+    const NOTHING_SAID = Object.freeze({ items: NO_ITEMS, busy: false, more: false, available: true })
     /** One stable identity for one first-message submit; reused while the same draft retries after a lost response. */
     function newSubmissionId() {
       const crypto = globalThis.crypto
@@ -4097,6 +4147,7 @@ window.__ModuleLoader__.load({
     /** The list's style rules (mountStyles), DSH's sidebar geometry as fishball-ui's target list draws it, and the tree (TREE). */
     function sessionRules() {
       const C = SIDEBAR.css
+      const F = SEARCH.css
       const H = SIDEBAR.hook
       const V = TREE.var
       const M = TREE.main
@@ -4149,6 +4200,26 @@ window.__ModuleLoader__.load({
         `.${C.add}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
         `.${C.main}>.${C.add}{position:absolute;top:${(M.rowPx - TREE.addPx) / 2}px;inset-inline-end:4px;margin:0}`,
         `.${C.main}:has(>.${C.add})>.${C.treeRow}{padding-inline-end:${TREE.addPx + 8}px}`,
+        // The search beside it, and its field and results, which take the tree's place.
+        `.${C.main}>.${F.open}{inset-inline-end:${TREE.addPx + 8}px}`,
+        `.${C.main}:has(>.${F.open})>.${C.treeRow}{padding-inline-end:${2 * TREE.addPx + 12}px}`,
+        `.${F.box}{flex:none;display:flex;align-items:center;gap:6px;margin:2px 4px 4px;padding-inline:8px 2px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.box}:focus-within{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
+        `.${F.input}{flex:1;min-width:0;height:30px;padding:0;border:none;outline:none;background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13)}`,
+        `.${F.input}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.box}>.${F.clear}{margin:0}`,
+        `.${F.results} ul{display:flex;flex-direction:column;gap:${TREE.gapPx}px;margin:0;padding:0;list-style:none}`,
+        `.${F.hit}{display:flex;align-items:flex-start;width:100%;min-width:0;box-sizing:border-box;padding:7px 8px;border:none;border-radius:var(--dsw-radius-md);background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
+        `@media (hover:hover){.${F.hit}:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
+        `.${F.hit}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}`,
+        `.${F.text}{flex:1;min-width:0;display:flex;flex-direction:column}`,
+        `.${F.head}{display:flex;align-items:baseline;gap:8px;min-width:0}`,
+        `.${F.line}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.line} mark{background:none;color:var(--dsw-alias-label-primary);font-weight:600}`,
+        // An archived task is history, as an archived Project's row.
+        `.${F.hit}[${SEARCH.hook.hit}="closed"] .${C.name}{color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.hit}[${SEARCH.hook.hit}="closed"] .${C.seat}{opacity:${TREE.archivedFade}}`,
+        `:is(.${F.heading},.${F.note}){margin:0;padding:8px 8px 4px;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
         // The form of a new task or Project, in the tree where it will stand.
         `.${C.formRow}{position:relative;padding:2px 8px 6px 0;padding-inline-start:var(${V.start})}`,
         `.${C.form}{display:flex;flex-direction:column;gap:6px;margin:0}`,
@@ -4418,6 +4489,17 @@ window.__ModuleLoader__.load({
         own(wholeTasks.clear)
         // The open form's draft, and by its Project (undefined: a new Project's) what was typed in each form, kept while the page lives until it is made.
         const drafting = createCell(null)
+        // The open search, `{query, asked}`, or null: `asked` is the press that opened it or came while it was open, each of which puts the cursor in it. Held here, so a remount keeps it.
+        const search = createCell(null)
+        own(search.clear)
+        let searchPresses = 0
+        const openSearch = () => {
+          searchPresses += 1
+          search.set({ query: search.get()?.query ?? '', asked: searchPresses })
+        }
+        own(mountSearchKeys(ctx, gate, openSearch))
+        // The last press that has brought the wide sidebar, which the search stands in.
+        let widenedFor = 0
         const drafts = new Map()
         const openForm = projectId => drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
         own(drafting.clear)
@@ -4602,6 +4684,7 @@ window.__ModuleLoader__.load({
               // Main's board returns to Default Project, a Project's page having no Back of its own (the owner, 2026-12-24).
               onClick: () => { session.back(); ctx.get?.(SIDEBAR.boardView)?.openRoot({ sessionId: assigned }) },
             }),
+            wide && status === null ? h(SearchButton, { text }) : null,
             wide && status === null ? h(AddTask, { text, name: text.mainRow, projectId: PROJECT.defaultId, onPress: addTask }) : null,
             status === null ? null : h(React.Fragment, null,
               // The status's live region holds its whole sentence for assistive technology (visually
@@ -4612,6 +4695,17 @@ window.__ModuleLoader__.load({
                   h(StateDot, { state: status.dot }), wide ? h('span', { 'aria-hidden': 'true' }, text.state[status.kind]) : null,
                   h('span', { className: PAGE.css.hidden }, status.text))),
               status.retry ? h(PageControl, { wide, kind: NAV.retry, label: text.retry, Icon: IconRefreshOutlineRegular, onClick: () => session.retry() }) : null))
+        }
+        const shortcutCatalog = { subscribe: listener => ctx.shortcuts.catalog.subscribe(listener), get: () => ctx.shortcuts.catalog.getSnapshot() }
+        /** The magnifier in main's row, beside its plus (the owner, 2026-12-31): a press opens the search, and closes it again. */
+        function SearchButton({ text }) {
+          const open = useCell(search) !== null
+          const keys = React.useSyncExternalStore(shortcutCatalog.subscribe, shortcutCatalog.get).find(row => row.id === SEARCH.command)
+          const label = open ? text.search.close : text.search.open
+          return h(Tooltip, { ...PAGE.tooltip.rail, label, shortcutKeys: open ? undefined : keys?.keys }, h('button', {
+            type: 'button', className: SIDEBAR.css.add + ' ' + SEARCH.css.open, 'aria-label': label, 'aria-expanded': open, 'aria-keyshortcuts': keys?.aria, [SEARCH.hook.open]: '',
+            onClick: () => (open ? search.set(null) : openSearch()),
+          }, h(IconSearchOutlineRegular, { size: SEARCH.iconPx })))
         }
         /** The plus at a Project's right end: a press opens the form of a new task under it. */
         function AddTask({ text, name, projectId, tabbable = true, onPress }) {
@@ -5095,8 +5189,112 @@ window.__ModuleLoader__.load({
           }))
         }
         /**
+         * What DSH finds said in the sessions that `archived` (its filter) leaves: `{items, busy, more, available}`, asked again while
+         * its index is still being built. `available` is false where it searches no words or the search failed.
+         */
+        function useSaid(query, archived) {
+          const [found, setFound] = React.useState(NOTHING_SAID)
+          React.useEffect(() => {
+            setFound(query === '' ? NOTHING_SAID : { ...NOTHING_SAID, busy: true })
+            if (query === '') return undefined
+            const stop = new AbortController()
+            let wait = SEARCH.retryMs
+            let timer
+            const ask = async (continuation) => {
+              const items = []
+              try {
+                for await (const frame of ctx.sessions.searchStream({ query, archived, expanded: true, continuation }, stop.signal)) {
+                  if (frame.type === SEARCH.frame.matches) items.push(...frame.items.filter(item => item.field !== SEARCH.title))
+                  if (frame.type !== SEARCH.frame.done || stop.signal.aborted) continue
+                  const building = !frame.complete && (frame.progress?.state ?? SEARCH.indexing) === SEARCH.indexing
+                  setFound({ items, busy: building, more: frame.hasMore, available: frame.available })
+                  if (!building) continue
+                  timer = setTimeout(ask, wait, true)
+                  wait = Math.min(wait * 2, SEARCH.retryMaxMs)
+                }
+              } catch { if (!stop.signal.aborted) setFound({ ...NOTHING_SAID, available: false }) }
+            }
+            timer = setTimeout(ask, SEARCH.debounceMs, false)
+            return () => { clearTimeout(timer); stop.abort() }
+          }, [query, archived])
+          return found
+        }
+        /** The closed tasks' ids by their own session's, which no frame carries; read anew when another task has closed. */
+        function useClosedSessions(closed) {
+          const [taskOf, setTaskOf] = React.useState(() => new Map())
+          React.useEffect(() => {
+            const stop = new AbortController()
+            fetch(new URL(SEARCH.route, document.baseURI), { credentials: 'same-origin', cache: 'no-store', signal: stop.signal })
+              .then(response => response.json())
+              .then(({ sessions }) => setTaskOf(new Map(sessions.map(({ taskId, sessionId }) => [sessionId, taskId]))))
+              .catch(() => {}) // Closed tasks are then found by their names alone.
+            return () => stop.abort()
+          }, [closed.map(({ id }) => id).join()])
+          return taskOf
+        }
+        /** Main's own tile, at the size of the tree's icons. */
+        function MainFace() {
+          return h('span', { className: SIDEBAR.css.face }, h(AppearanceTile, { ...useCell(appearance), size: TREE.seatPx }))
+        }
+        /** DSH's excerpt around a match, the matched words marked. */
+        function Excerpt({ snippet, highlights }) {
+          let from = 0
+          return [...highlights.flatMap(({ start, end }, index) => {
+            const parts = [snippet.slice(from, start), h('mark', { key: index }, snippet.slice(start, end))]
+            from = end
+            return parts
+          }), snippet.slice(from)]
+        }
+        /** The search field under main's row. The arrows go through the results below it, Enter opens the first, Escape closes the search. */
+        function SearchBox({ text, query, asked }) {
+          const input = React.useRef(null)
+          React.useLayoutEffect(() => { input.current.focus(); input.current.select() }, [asked])
+          return h('div', { className: SEARCH.css.box, role: 'search', [SEARCH.hook.box]: '' },
+            h(IconSearchOutlineRegular, { size: SEARCH.iconPx }),
+            h('input', {
+              ref: input, type: 'text', className: SEARCH.css.input, value: query, maxLength: SEARCH.queryChars, 'aria-label': text.search.label, placeholder: text.search.placeholder,
+              onChange: event => search.set({ ...search.get(), query: event.target.value }),
+            }),
+            h('button', { type: 'button', className: SIDEBAR.css.add + ' ' + SEARCH.css.clear, 'aria-label': text.search.close, onClick: () => search.set(null) }, h(IconCloseOutlineRegular, { size: SEARCH.iconPx })))
+        }
+        /**
+         * What the search finds: `active` entries (main, the open Projects and tasks) and `closed` ones, each `{key, sessionId, name,
+         * place, meta, icon, open}`. In a group those found by name come first, in the given order, then those found by what was said, in DSH's.
+         */
+        function SearchResults({ text, query, active, closed, closedTasks }) {
+          const { css, hook, archived } = SEARCH
+          const words = query.toLocaleLowerCase().split(/\s+/).filter(filled)
+          const asked = words.join(' ')
+          const said = { active: useSaid(asked, archived.active), closed: useSaid(asked, archived.closed) }
+          const taskOf = useClosedSessions(closedTasks)
+          const found = (entries, { items }, keyOf) => {
+            const excerpts = new Map(items.map(item => [keyOf(item.sessionId), item]))
+            const named = entries.filter(({ name }) => words.every(word => name.toLocaleLowerCase().includes(word)))
+            const byKey = new Map(entries.map(entry => [entry.key, entry]))
+            const rest = [...excerpts.keys()].map(key => byKey.get(key)).filter(entry => entry !== undefined && !named.includes(entry))
+            return [...named, ...rest].map(entry => ({ ...entry, excerpt: excerpts.get(entry.key) }))
+          }
+          const keyBySession = new Map(active.map(({ sessionId, key }) => [sessionId, key]))
+          const groups = [['active', found(active, said.active, id => keyBySession.get(id))], ['closed', found(closed, said.closed, id => taskOf.get(id))]]
+          const all = Object.values(said)
+          const note = all.some(({ busy }) => busy) ? text.search.busy
+            : all.some(({ available }) => !available) ? text.search.namesOnly
+              : all.some(({ more }) => more) ? text.search.more : groups.every(([, hits]) => hits.length === 0) ? text.search.none : null
+          return h('div', { className: SIDEBAR.css.list + ' ' + css.results },
+            groups.map(([group, hits]) => (hits.length === 0 ? null : h('section', { key: group, [hook.group]: group, 'aria-label': group === 'closed' ? text.search.closed : text.sessions },
+              group === 'closed' ? h('h3', { className: css.heading }, text.search.closed) : null,
+              h('ul', null, hits.map(({ key, name, place, meta, icon, excerpt, open }) => h('li', { key }, h('button', {
+                type: 'button', className: css.hit, [hook.hit]: group, onClick: () => { search.set(null); open() },
+              },
+              h(Seat, { size: TREE.seatPx }, icon),
+              h('span', { className: css.text },
+                h('span', { className: css.head }, h('span', { className: SIDEBAR.css.name }, name), h('span', { className: SIDEBAR.css.meta }, meta)),
+                excerpt === undefined && !filled(place) ? null : h('span', { className: css.line }, excerpt === undefined ? place : h(Excerpt, excerpt)))))))))),
+            note === null ? null : h('p', { className: css.note, role: 'status', [hook.note]: '' }, note))
+        }
+        /**
          * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: main first, as its title, then
-         * the tree (TREE), or in the rail main and the first level.
+         * the tree (TREE), or what the search finds, or in the rail main and the first level.
          */
         function SessionList({ wide }) {
           const text = useText(locale)
@@ -5171,11 +5369,54 @@ window.__ModuleLoader__.load({
             if (!projectsKnown) return
             if (shownProject !== reveal.get().project) reveal.set(Object.freeze({ project: shownProject, owed: shownProject !== null }))
           }, [shownProject, projectsKnown])
+          const searching = useCell(search)
+          React.useEffect(() => {
+            if (searching === null || searching.asked === widenedFor) return
+            widenedFor = searching.asked
+            if (!wide) ctx.layout.toggleSidebar()
+          }, [searching?.asked])
+          const onSearchKeys = (event) => {
+            const { key } = SEARCH
+            if (searching === null || event.nativeEvent.isComposing || event.keyCode === REOPEN.imeKeyCode) return
+            const stops = [root.current.querySelector(`[${SEARCH.hook.box}] input`), ...root.current.querySelectorAll(`[${SEARCH.hook.hit}]`)]
+            const at = stops.indexOf(event.target)
+            const keys = {
+              [key.escape]: () => { search.set(null); root.current.querySelector(`[${SEARCH.hook.open}]`)?.focus() },
+              ...(at < 0 ? {} : { [key.down]: () => stops[at + 1]?.focus(), [key.up]: () => stops[at - 1]?.focus() }),
+              ...(at === 0 ? { [key.enter]: () => stops[1]?.click() } : {}),
+            }
+            if (!Object.hasOwn(keys, event.key) || at < 0) return
+            event.preventDefault()
+            event.stopPropagation()
+            keys[event.key]()
+          }
+          /** The entries of SearchResults, made only while it is drawn. */
+          const searchEntries = () => {
+            const when = at => (at === null ? null : activityLabel(at, now, text))
+            const face = icon => h('span', { className: SIDEBAR.css.face }, icon)
+            const task = face(h(IconChecklistOutlineRegular, { size: TREE.taskGlyphPx }))
+            const closedTasks = (board?.cards ?? []).filter(card => SIDEBAR.closedStatuses.includes(card.status)).toSorted((a, b) => b.updatedAt - a.updatedAt)
+            const main = { key: TREE.home, sessionId: mainId, name: text.mainRow, meta: when(sessionFacts(mainId, read).at), icon: h(MainFace), open: () => session.back() }
+            return {
+              closedTasks,
+              active: [main, ...openable.map(record => ({
+                key: record.id, sessionId: record.projectSessionId, name: nameOf(record), meta: when(tree.facts(record.id).at), open: () => openRow(record),
+                place: tree.has(record.parent_project_id) ? pathOf(tree.record(record.parent_project_id)) : null,
+                icon: isTask(record) ? task : h(Face, { look: iconLookOf(record, TREE.seatPx, TREE.glyphPx) }),
+              }))],
+              closed: closedTasks.map(card => ({
+                key: card.id, name: card.title, meta: text.search.status[card.status], icon: task, place: card.project_id === PROJECT.defaultId ? null : card.project_path,
+                open: () => { session.back(); ctx.get?.(SIDEBAR.boardView)?.openTask({ sessionId: mainId, taskId: card.id }) },
+              })),
+            }
+          }
           return h('section', {
-            ref: root, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
+            ref: root, onKeyDown: onSearchKeys, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
           },
           h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now, below, addTask: openForm }),
+          wide && searching !== null ? h(SearchBox, { text, ...searching }) : null,
           projects === null || (!wide && top.length === 0) ? null
+            : wide && searching !== null && searching.query.trim() !== '' ? h(SearchResults, { text, query: searching.query, ...searchEntries() })
             : wide ? h(TreeList, { tree, text, live, now, failed, draft, shownIn, addTask: openForm })
               : h(RailList, { tree, top, text, failed }))
         }

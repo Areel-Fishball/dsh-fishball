@@ -1,14 +1,14 @@
 /**
  * The cards and summary in a Project (TBQ-*; the lead's requirements of 2026-11-30 A–C, C §4 card, HOME Q1, BAR): counts
  * (the bar is status-bar-cases'), Home's empty board with no bar, the read-only board, the quote button, running and wake
- * lines, a closed task's details disclosure (DISCLOSE), other conversations.
+ * lines, a closed task's details disclosure (DISCLOSE) on its own card, other conversations.
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { AP, DISCLOSE, FIXTURE, HOME, HOOK, MOTION, Q } from './constants.mjs'
 import { session } from './page.mjs'
-import { P, assertCloses, assertOpens, id, norm, onBoard, openCompleted, ownBy, ownText, reducedMotion, rowOf, show } from './board-readers.mjs'
+import { P, assertCloses, assertOpens, detailsToggle, id, norm, onBoard, openCard, ownBy, ownText, reducedMotion, rowOf, show } from './board-readers.mjs'
 
 const H = Q.hook
 const noBar = (tab) => [tab.byAttr(H.statusBar).length, tab.byAttr(H.segment).length]
@@ -45,10 +45,10 @@ export function registerCardCases() {
     for (const text of Q.copy.gone) assert.ok(!tab.text().includes(text), 'shows "' + text + '"')
     assert.deepEqual(ownBy(rowOf(tab, 4), H.limit), [], 'no routine chip')
   })
-  caseTest('TBQ-EP-05', 'rows', 'each task row carries data-fishball-task and data-status; its body is one native <button> [data-fishball-quote=id] holding the title and a glyph (svg), with no control inside', async (c) => {
+  caseTest('TBQ-EP-05', 'rows', '(updated, closed tasks leave the board) each task row, a closed task\'s on its own card, carries data-fishball-task and data-status; its body is one native <button> [data-fishball-quote=id] holding the title and a glyph (svg), with no control inside', async (c) => {
     const tab = await onBoard(c, [P(1, 'blocked'), P(2, 'in_progress', { sessions: [session(FIXTURE.sessionId(2))] }), P(3, 'done'), P(4, 'watching')])
-    await openCompleted(tab)
-    for (const [n, status] of [[1, 'blocked'], [2, 'in_progress'], [3, 'done'], [4, 'watching']]) {
+    for (const [n, status] of [[1, 'blocked'], [2, 'in_progress'], [4, 'watching'], [3, 'done']]) {
+      if (Q.closed.includes(status)) await openCard(tab, n)
       assert.equal(rowOf(tab, n)?.props[H.status], status, 'row ' + n + ' data-status')
       const q = tab.byAttr(H.quote, id(n))
       assert.ok(q.length === 1 && q[0].tag === HOOK.button && !['submit', 'reset'].includes(q[0].props.type), 'one native non-form quote button for ' + n)
@@ -114,20 +114,20 @@ export function registerCardCases() {
   }
   // DISCLOSE: a closed task's details disclosure (test data: a done task with a note).
   for (const reduced of [false, true]) {
-    caseTest('TBM-ST-02', reduced ? 'details, reduced motion' : 'details', 'a done row\'s details toggle opens [' + DISCLOSE.hook.details + '] (' + (reduced ? 'shown' : 'wearing ' + MOTION.cls.expand) + ') and closes it: aria-expanded false at once, ' + (reduced ? 'the region removed at once' : 'the region kept wearing ' + MOTION.cls.collapse + ', then removed'), async (c) => {
+    caseTest('TBM-ST-02', reduced ? 'details, reduced motion' : 'details', '(updated, closed tasks leave the board) a done task\'s own card is drawn with its details [' + DISCLOSE.hook.details + '] open; their toggle closes them: aria-expanded false at once, ' + (reduced ? 'the region removed at once' : 'the region kept wearing ' + MOTION.cls.collapse + ', then removed') + ', and opens them again (' + (reduced ? 'shown' : 'wearing ' + MOTION.cls.expand) + ')', async (c) => {
       const tab = await onBoard(c, [P(1, 'done', { note: 'fbtest details note' })], reduced ? { media: reducedMotion } : {})
-      await openCompleted(tab)
+      await openCard(tab, 1)
       const details = () => ownBy(rowOf(tab, 1), DISCLOSE.hook.details)
       const d = {
         what: 'the done row\'s details',
-        control: () => findAll([rowOf(tab, 1)], (n) => n.tag === HOOK.button && n.props?.[DISCLOSE.hook.expanded] !== undefined)[0],
+        control: () => detailsToggle(rowOf(tab, 1)),
         region: () => [DISCLOSE.hook.details, undefined],
         shown: () => details().length > 0,
         closed: () => details().length === 0,
       }
-      assert.ok(d.control() && !d.shown(), 'precondition: a details toggle, closed')
-      await assertOpens(tab, d, () => tab.press(d.control(), 'details toggle'), reduced)
+      assert.deepEqual([String(d.control()?.props[DISCLOSE.hook.expanded]), d.shown()], ['true', true], 'drawn open')
       await assertCloses(tab, d, () => tab.press(d.control(), 'details toggle'), reduced)
+      await assertOpens(tab, d, () => tab.press(d.control(), 'details toggle'), reduced)
     })
   }
   caseTest('TBQ-EP-10', 'other session', 'in a session other than the manager\'s the tab shows no board (no task row, no quote button)', async (c) => {

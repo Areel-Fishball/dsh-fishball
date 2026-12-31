@@ -10,7 +10,7 @@ import { sharedWorld } from './system/world.mjs'
 const world = sharedWorld('tb-inert', { core: false })
 const TASK_BODY = { taskId: FIXTURE.oldId(1), expectedVersion: 1 }
 const ROUTES = Object.freeze([
-  ['GET', ROUTE.board], ['POST', ROUTE.settings, {}], ['GET', ROUTE.models], ['POST', ROUTE.drop, TASK_BODY],
+  ['GET', ROUTE.board], ['POST', ROUTE.settings, {}], ['GET', ROUTE.models], ['GET', ROUTE.closedSessions], ['POST', ROUTE.drop, TASK_BODY],
   ['POST', ROUTE.reopen, { ...TASK_BODY, instruction: 'fbtest' }], ['POST', APPROVE.route, TASK_BODY],
   ['POST', PROJECT.route, { id: PROJECT.missingId }], ['POST', PROCEDURE.route, { action: PROCEDURE.action.delete, id: 'pr_00000000-0000-4000-8000-0000000000ff' }],
   ['POST', SEND_BACK.route, { taskId: FIXTURE.oldId(1), reviewId: 'r_fbtest', feedback: 'fbtest' }],

@@ -11,7 +11,7 @@ import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { BOUND, HOME, HOOK, Q, SHARE, THEME, V3, V4 } from './constants.mjs'
 import { DEFAULT_PROJECT, board, boardTab, inChromium, project, promptWatchOf, task } from './page.mjs'
-import { attrOn, hasClass, id, norm, openCompleted, ownBy, pulseCount, pulseOf, rowOf, show, tr } from './board-readers.mjs'
+import { attrOn, hasClass, id, norm, openCard, ownBy, pulseCount, pulseOf, rowOf, show, tr } from './board-readers.mjs'
 
 const POST = project('p_v4_post', 'Watch post')
 const PROJECTS = [DEFAULT_PROJECT, POST]
@@ -29,10 +29,10 @@ const ROWS = Object.freeze([
   [9, 'dropped', {}],
   [10, 'dropped', { kind: V4.kind.watching }],
 ])
-const [ARMED, FIRED_N, WORK, DROPPED_WATCHING] = [[4, 6], [5, 7], [1, 2, 3, 8, 9], 10]
+const [ARMED, FIRED_N, WORK, CLOSED_WORK, DROPPED_WATCHING] = [[4, 6], [5, 7], [1, 2, 3], [8, 9], 10]
 const tasksOf = () => ROWS.map(([n, status, more]) => task(n, { project: POST, status, ...more }))
 const OPEN = Object.freeze({ in_progress: 1, blocked: 1, awaiting_review: 1, watching: ARMED.length + FIRED_N.length })
-const SECTIONS = Object.freeze(['in_progress', 'blocked', 'awaiting_review', 'watching', 'done', 'dropped'])
+const SECTIONS = Object.freeze(['in_progress', 'blocked', 'awaiting_review', 'watching'])
 
 /** The tab on Home (open null) or on Watch post, with the fixture's one frame. */
 async function at(c, open, lang = 'en') {
@@ -74,26 +74,28 @@ export function registerV4Cases() {
       assert.deepEqual([...listed].sort(), [...ARMED, ...FIRED_N].map(id).sort(), 'the open watching tasks listed')
     })
   }
-  // ================================================================ no To do anywhere (EP: Home, a Project page with every section open; en / zh)
+  // ================================================================ no To do anywhere (EP: Home, a Project page with every section open, the own cards of its closed tasks; en / zh)
   for (const lang of SHARE.langs) {
     for (const [where, open] of [['Home', null], ['Project page', POST.id]]) {
-      caseTest('TBV4-EP-01', where + ' ' + lang, '(' + lang + ') ' + where + ': no "' + V4.todo[lang] + '" text and no data-* hook valued "todo" (numeral, section, legend, segment, chip, row), with every section open', async (c) => {
+      caseTest('TBV4-EP-01', where + ' ' + lang, '(' + lang + ') ' + where + ': no "' + V4.todo[lang] + '" text and no data-* hook valued "todo" (numeral, section, legend, segment, chip, row)' + (open ? ', nor on the own card of a closed task' : ''), async (c) => {
         const tab = await at(c, open, lang)
-        if (open) await openCompleted(tab)
-        assert.ok(!tab.text().includes(V4.todo[lang]), 'the text shows "' + V4.todo[lang] + '": ' + norm(tab.text()).slice(0, 300))
-        assert.deepEqual(todoHooks(tab), [], 'no todo hook')
+        const noTodo = (label) => {
+          assert.ok(!tab.text().includes(V4.todo[lang]), label + ': the text shows "' + V4.todo[lang] + '": ' + norm(tab.text()).slice(0, 300))
+          assert.deepEqual(todoHooks(tab), [], label + ': no todo hook')
+        }
+        noTodo(where)
+        for (const n of open ? [...CLOSED_WORK, DROPPED_WATCHING] : []) { await openCard(tab, n); noTodo('the card of task ' + n) }
       })
     }
   }
   // ================================================================ a Project's sections: Watching after Awaiting review, fired first
-  caseTest('TBV4-P-01', 'Watching section', 'Watch post\'s sections are ' + SECTIONS.join(', ') + ' (no To do); the Watching section holds the four watching tasks, the fired ones (' + FIRED_N.join(', ') + ') before the armed ones (' + ARMED.join(', ') + '); the dropped watching task sits in Dropped', async (c) => {
+  caseTest('TBV4-P-01', 'Watching section', 'Watch post\'s sections are ' + SECTIONS.join(', ') + ' (no To do; updated: closed tasks leave the board, no Done, no Dropped); the Watching section holds the four watching tasks, the fired ones (' + FIRED_N.join(', ') + ') before the armed ones (' + ARMED.join(', ') + '); the dropped watching task sits in none', async (c) => {
     const tab = await at(c, POST.id)
-    await openCompleted(tab)
     assert.deepEqual(tab.byAttr(V3.hook.section).map((n) => n.props[V3.hook.section]), SECTIONS, 'the section order')
     const watching = cardOrder(tab, 'watching')
     assert.deepEqual([...watching.slice(0, FIRED_N.length)].sort(), FIRED_N.map(id).sort(), 'fired first: ' + show(watching))
     assert.deepEqual([...watching.slice(FIRED_N.length)].sort(), ARMED.map(id).sort(), 'then armed: ' + show(watching))
-    assert.ok(cardOrder(tab, 'dropped').includes(id(DROPPED_WATCHING)), 'the dropped watching task in Dropped')
+    assert.equal(rowOf(tab, DROPPED_WATCHING), undefined, 'the dropped watching task is not listed')
   })
   // ================================================================ the watching card (DT armed × fired; en / zh)
   for (const lang of SHARE.langs) {
@@ -109,20 +111,18 @@ export function registerV4Cases() {
       })
     }
   }
-  caseTest('TBV4-C-03', 'dropped watching', 'a dropped watching task\'s row in the opened Dropped section is condensed ([' + V4.hook.condensed + ']), keeps its eye badge, has no Watching or Fired chip and offers Reopen', async (c) => {
+  caseTest('TBV4-C-03', 'dropped watching', 'a dropped watching task\'s own card is condensed ([' + V4.hook.condensed + ']), keeps its eye badge, has no Watching or Fired chip and offers Reopen', async (c) => {
     const tab = await at(c, POST.id)
-    await openCompleted(tab)
-    const row = rowOf(tab, DROPPED_WATCHING)
+    const row = await openCard(tab, DROPPED_WATCHING)
     assert.ok(row && attrOn(row.props[V4.hook.condensed]), 'a condensed row: ' + show(row?.props))
     assert.equal(badgesOf(row).length, 1, 'its Watch badge: ' + norm(textOf(row)))
     assert.deepEqual(chipsOf(row).map((n) => n.props[V4.hook.chip]).filter((s) => ['watching', ...Object.values(V4.state)].includes(s)), [], 'no open watching chip')
     assert.equal(tab.byAttr(HOOK.action, Q.action.reopen, [row]).length, 1, 'Reopen')
   })
-  caseTest('TBV4-EP-02', 'work cards', 'work cards (in_progress, blocked, awaiting_review, done, dropped) have no Watch badge, no watch line and no Watching or Fired chip', async (c) => {
+  caseTest('TBV4-EP-02', 'work cards', 'work cards (in_progress, blocked, awaiting_review; done and dropped, each on its own card) have no Watch badge, no watch line and no Watching or Fired chip', async (c) => {
     const tab = await at(c, POST.id)
-    await openCompleted(tab)
-    for (const n of WORK) {
-      const row = rowOf(tab, n)
+    for (const n of [...WORK, ...CLOSED_WORK]) {
+      const row = CLOSED_WORK.includes(n) ? await openCard(tab, n) : rowOf(tab, n)
       assert.ok(row, 'task ' + n + ' is drawn')
       assert.deepEqual([badgesOf(row).length, ownBy(row, V4.hook.watch).length, chipsOf(row).filter((x) => ['watching', ...Object.values(V4.state)].includes(x.props[V4.hook.chip])).length], [0, 0, 0], 'task ' + n + ': [badge, watch line, watching chip]')
     }

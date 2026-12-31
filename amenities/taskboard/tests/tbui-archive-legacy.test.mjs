@@ -9,7 +9,7 @@ import { boardTab, session, task } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, installPageView, okJson, patchedFrame, refused, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
 import { PATTERN, accessibleName, activate, activeElementIs, archiveDialog, assertFailureShown, briefFields, cancelIn, changeIconTextButtons, confirmArchiveIn, containsShape, descriptorsOf, dialogs, ensurePicker, failureRetry, findControls, formFields, headerIconTrigger, headerScope, iconOptions, iconShapesFromPicker, inputValue, isDisabled, norm, openBrief, optionForIcon, overflowControl, pressedOptions, projectStateChip, renameProject, show, statusLines, submitBrief, titleActions, truthy, unarchiveInput, visibleIn, visibleText, writeControls } from './view/tbui-readers.mjs'
-import { openCompleted, reducedMotion } from './view/board-readers.mjs'
+import { openCard, reducedMotion } from './view/board-readers.mjs'
 
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'folder' })
 const alpha = tbuiProject('p_alpha', 'Alpha lab', { icon: 'rocket', running: true })
@@ -219,7 +219,7 @@ export function registerTbuiArchiveLegacy() {
     assert.deepEqual(calls2.map(callShape), [{ method: 'POST', path: TBUI.route.start, body: { projectId: failed.id } }, { method: 'POST', path: TBUI.route.start, body: { projectId: failed.id } }], 'same start body on Retry')
   })
 
-  caseTest('TBUI-ARCHIVED-EP-01', 'archived read-only page, editable metadata', 'An archived Project page shows the read-only banner + Unarchive project primary and optional instruction input; tasks and summary stay visible, but no task Drop/Approve/Reopen owner write control and no procedure library edit is available; icon and name remain editable (project-icon and project/rename work while archived)', async (c) => {
+  caseTest('TBUI-ARCHIVED-EP-01', 'archived read-only page, editable metadata', 'An archived Project page shows the read-only banner + Unarchive project primary and optional instruction input; open tasks and summary stay visible, as is a closed task on its own card, but no task Drop/Approve/Reopen owner write control and no procedure library edit is available; icon and name remain editable (project-icon and project/rename work while archived)', async (c) => {
     const review = { id: 'r_fbtest_arch', whatToReview: 'fbtest review', howToVerify: 'fbtest verify', createdAt: 1 }
     const tasks = [
       task(1, { project: tbuiProject('p_arch', 'Archived box', { icon: 'book', archived: true }), status: 'in_progress' }),
@@ -234,12 +234,14 @@ export function registerTbuiArchiveLegacy() {
     assert.ok(visible.split(/\s+/).length > 10 && /archiv/i.test(visible), 'read-only archived banner copy shown: ' + show(visible.slice(0, 400)))
     assert.ok(findControls(tab, PATTERN.unarchive).some((n) => n.tag === 'button' && !isDisabled(n)), 'Unarchive project primary native control')
     assert.ok(unarchiveInput(tab), 'optional unarchive instruction input')
-    // Tasks and summary remain visible.
-    await openCompleted(tab)
-    for (const n of [1, 2, 3]) assert.ok(taskRow(tab, n), 'task ' + n + ' remains visible on the archived Project page')
+    // Tasks and summary remain visible, with no task owner write controls.
+    const noWrites = (label) => assert.deepEqual(writeControls(tab).map((n) => [n.tag, norm(textOf(n))]), [], label + ': no Drop/Approve/Reopen owner write controls')
+    for (const n of [1, 2]) assert.ok(taskRow(tab, n), 'task ' + n + ' remains visible on the archived Project page')
     assert.ok(tab.byAttr(HOOK.summary)[0], 'summary remains visible')
-    // No task owner write controls.
-    assert.deepEqual(writeControls(tab).map((n) => [n.tag, norm(textOf(n))]), [], 'no Drop/Approve/Reopen owner write controls')
+    noWrites('the page')
+    await openCard(tab, 3)
+    noWrites('the closed task\'s card')
+    await tab.openProject(arch.id)
     // Icon and name remain editable while archived.
     assert.equal(changeIconTextButtons(tab, headerScope(tab, arch.name) ?? tab.tree()).length, 0, 'no separate Change icon text button in the archived Project header')
     const options = await ensurePicker(tab)

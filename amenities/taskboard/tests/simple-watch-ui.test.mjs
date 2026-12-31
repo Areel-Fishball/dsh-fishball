@@ -9,7 +9,7 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { textOf } from 'fishball-test-helpers/react-shim'
 import { sleep } from 'fishball-test-helpers/wait'
 import { HARNESS, HOOK, Q, V3, V4 } from './view/constants.mjs'
-import { actionIn, id, norm, onBoard, openCompleted, ownBy, rowOf } from './view/board-readers.mjs'
+import { actionIn, id, norm, onBoard, openCard, ownBy, rowOf } from './view/board-readers.mjs'
 import { boardTab, project, task } from './view/page.mjs'
 import { tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
 
@@ -227,9 +227,8 @@ caseTest('SWU-READONLY-01', 'archived and closed', 'an archived Project shows it
   for (const n of [1, 2]) assert.ok(readable(rowOf(tab, n)).includes(PROMPT), 'drawn')
   assert.deepEqual([WU.action.create, ...CONTROLS].filter((name) => tab.action(name).length > 0), [])
   const closed = await boardOf(c, [task(3, { status: 'dropped', kind: 'watching', watch: stopped({ state: 'paused' }) })])
-  await openCompleted(closed)
-  assert.ok(rowOf(closed, 3), 'drawn')
-  assert.deepEqual(CONTROLS.filter((name) => actionIn(rowOf(closed, 3), name).length > 0), [])
+  const card = await openCard(closed, 3)
+  assert.deepEqual(CONTROLS.filter((name) => actionIn(card, name).length > 0), [])
 })
 
 after(stopBrowser)

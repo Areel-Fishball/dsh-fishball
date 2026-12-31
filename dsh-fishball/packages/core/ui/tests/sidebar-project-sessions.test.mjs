@@ -86,8 +86,8 @@ const PROJECT_STATUS = Object.freeze({ active: 'active', starting: 'starting', f
 const ACTIVITY_KEY = 'fishballLastMessageAt'
 const DEFAULT_PROJECT = 'p_default'
 const COPY = Object.freeze({
-  en: Object.freeze({ list: 'Sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', unavailable: 'Unavailable', yesterday: 'Yesterday' }),
-  zh: Object.freeze({ list: '会话', main: 'Everything', starting: '启动中', failed: '启动失败', unavailable: '不可用', yesterday: '昨天' }),
+  en: Object.freeze({ list: 'Sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', unavailable: 'Unavailable', yesterday: 'Yesterday', search: 'Search' }),
+  zh: Object.freeze({ list: '会话', main: 'Everything', starting: '启动中', failed: '启动失败', unavailable: '不可用', yesterday: '昨天', search: '搜索' }),
 })
 const LANGS = Object.freeze(['en', 'zh'])
 
@@ -683,6 +683,20 @@ caseTest('SPS-CURRENT-ST-01', 'main -> project -> task -> main', 'aria-current="
   assert.deepEqual(tp.currentKeys(), [KIND.main], 'back on main')
 })
 
+caseTest('SPS-CURRENT-ST-02', 'conversation -> plugins page -> conversation', 'while DSH\u2019s centre shows a page of its own over a conversation no row is the current one; back on the conversation its row is again', async (c) => {
+  const a = project('a', 'Alpha')
+  let layout
+  const tp = await readyPage(c, [a], { nav: { prepare: (page, ctx) => { layout = ctx.layout } } })
+  await tp.press(tp.projectRow(a))
+  assert.deepEqual(tp.currentKeys(), [a.id], 'precondition: Alpha shown')
+  layout.selectPanel(SIDEBAR.pluginsPanel)
+  await tp.settle()
+  assert.deepEqual(tp.currentKeys(), [], 'the plugins page over it')
+  layout.selectPanel(null)
+  await tp.settle()
+  assert.deepEqual(tp.currentKeys(), [a.id], 'back on Alpha')
+})
+
 // ------------------------------------------------------------------------------------------------ B: opening
 caseTest('SPS-OPEN-UC-01', 'open an active row', 'pressing an active row opens exactly its projectSessionId through the page\'s openProjectSession: the approved target holds {projectId, sessionId, name, icon} of the record', async (c) => {
   const a = project('a', 'Alpha', { icon: 'rocket' })
@@ -756,11 +770,11 @@ const ARCHIVE = Object.freeze([
   project('c', 'Delta'),
 ])
 for (const lang of LANGS) {
-  caseTest('SPS-ARCHIVE-EP-01', lang, '(' + lang + ') the archived Projects are in the tree and nowhere else: no toggle, no search box, no list or word of their own (the owner, 2026-12-26)', async (c) => {
+  caseTest('SPS-ARCHIVE-EP-01', lang, '(' + lang + ') the archived Projects are in the tree and nowhere else: no toggle, no list or word of their own; beside the rows there is the search\'s button alone, its field not before it is pressed (the owner, 2026-12-26, 2026-12-31)', async (c) => {
     const tp = await readyPage(c, ARCHIVE, { lang, activity: { [sid('b1')]: NOW - MINUTE } })
     assert.deepEqual(tp.order(), [KIND.main, 'p_sps_a', 'p_sps_c', 'p_sps_b'], 'the first level, live ones first; the others folded')
     const parts = below(tp.root())
-    assert.deepEqual(parts.filter((n) => n.tag === 'input' || (n.tag === 'button' && n.props[H.kind] !== KIND.main && n.props[H.add] === undefined)).map((n) => n.props[H.label] ?? n.tag), [], 'a control beside the rows')
+    assert.deepEqual(parts.filter((n) => n.tag === 'input' || (n.tag === 'button' && n.props[H.kind] !== KIND.main && n.props[H.add] === undefined)).map((n) => n.props[H.label] ?? n.tag), [COPY[lang].search], 'a control beside the rows')
     assert.deepEqual(parts.filter((n) => n.tag === TREE_DOM.ul && n.props.role !== TREE_DOM.tree).map((n) => n.props[H.label]), [], 'a second list')
     assert.deepEqual(tp.page.log.errors, [])
   })

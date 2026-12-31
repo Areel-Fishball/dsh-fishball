@@ -381,6 +381,8 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   /** The open tasks with a session of their own, for the sidebar: the session id is no card field (view.js), so only this names it. */
   const taskSessionRows = () => store.read().tasks.filter((task) => !isClosed(task) && hasTaskSession(task))
     .map(({ id, title, project_id, taskSessionId, createdAt }) => ({ taskId: id, title, projectId: project_id, sessionId: taskSessionId, createdAt }))
+  /** The closed tasks' own sessions, archived with them (L03, L06). */
+  const closedSessionRows = () => store.read().tasks.filter((task) => isClosed(task) && hasTaskSession(task)).map(({ id, taskSessionId }) => ({ taskId: id, sessionId: taskSessionId }))
   const ownerWatch = (action) => (body) => {
     checkFields(body, ['taskId', 'expectedVersion'])
     return manageWatch({ action, id: body.taskId, expectedVersion: body.expectedVersion })
@@ -920,7 +922,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     update: updateTaskTool,
     memo: (args) => board.write((doc, at) => changeMemo(doc, args, at, newId)),
     attach: attachSession, detach: detachSession, settings, taskPort: boardPort,
-    addOwnerTask, taskSessionRows,
+    addOwnerTask, taskSessionRows, closedSessionRows,
     /** taskboard_watch and the owner's watch routes (prompt-watch.js). */
     manageWatch, saveWatch: saveOwnerWatch, pauseWatch: ownerWatch(WATCH_ACTION.pause), resumeWatch: ownerWatch(WATCH_ACTION.resume),
     ...reviews, ...procedures, ...projects, ...exchanges,

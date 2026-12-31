@@ -5,7 +5,7 @@ import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { deferred } from 'fishball-test-helpers/wait'
 import { DISCLOSE, HARNESS, HOOK, MOTION, Q, V3, V4 } from './constants.mjs'
 import { DEFAULT_PROJECT, board, boardTab, pathOf, project, session, task, watchOf } from './page.mjs'
-import { assertCloses, assertOpens, attrOn, classOn, completedCount, crumbs, current, norm, onHome, openCompleted, openCounts, pulseCounts, reducedMotion, show, summary, tally, truthy } from './board-readers.mjs'
+import { assertCloses, assertOpens, attrOn, classOn, crumbs, current, norm, onHome, openCounts, pulseCounts, reducedMotion, show, summary, tally, truthy } from './board-readers.mjs'
 
 const [H, C] = [V3.hook, V3.copy]
 const P = Object.freeze((() => {
@@ -64,7 +64,7 @@ export function registerProjectCases() {
       assert.deepEqual(pulseCounts(tab), openCounts(tasks(overrides)), show(overrides))
     }
   })
-  caseTest('TBPV-EP-02', 'Project view', '(updated, TBUI) Release kit: the breadcrumb Home / Release kit, the overflow Delete (a primary Archive action, Delete inside the overflow), no sub-Project named, and only its 8 direct tasks in the fixed section order; the summary counts its 10-task subtree as Project + subprojects', async (c) => {
+  caseTest('TBPV-EP-02', 'Project view', '(updated, TBUI) Release kit: the breadcrumb Home / Release kit, the overflow Delete (a primary Archive action, Delete inside the overflow), no sub-Project named, and only its 6 open direct tasks in the fixed section order, no Done or Dropped one (closed tasks leave the board); the summary still counts its 10-task subtree as Project + subprojects', async (c) => {
     const tab = await at(c, null)
     await tab.openProject(P.release.id)
     assert.equal(current(tab), P.release.name)
@@ -77,21 +77,18 @@ export function registerProjectCases() {
     await tab.press(findAll(tab.tree(), (n) => n.tag === HOOK.button && n.props?.['aria-haspopup'] === 'menu')[0], 'Project overflow again')
     for (const p of [P.distribution, P.graphics]) assert.ok(!norm(tab.text()).includes(p.name), p.name + ' is not listed')
     const all = tasks()
-    await openCompleted(tab)
-    const direct = all.filter((t) => t.project_id === P.release.id).map((t) => t.id)
-    assert.deepEqual([...cards(tab)].sort(), [...direct].sort(), 'only direct tasks, each once')
+    const direct = all.filter((t) => t.project_id === P.release.id && Q.open.includes(t.status)).map((t) => t.id)
+    assert.deepEqual([...cards(tab)].sort(), [...direct].sort(), 'only open direct tasks, each once')
     const sections = tab.byAttr(H.section).map((n) => n.props[H.section])
-    assert.deepEqual(sections, V3.order.filter((s) => RELEASE_DIRECT.includes(s)), 'the fixed section order')
+    assert.deepEqual(sections, Q.open.filter((s) => RELEASE_DIRECT.includes(s)), 'the fixed section order')
     const text = summaryText(tab)
     assert.ok(text.includes(C.scope) && text.includes(tally(scopeOf(all, P.release))), 'the subtree summary: ' + text)
   })
   // Updated, DISCLOSE: reduced motion, where a fold is immediate (with motion the cards stay for the exit: TBM-ST-01).
-  caseTest('TBPV-ST-02', 'sections', '(updated, DISCLOSE: reduced motion) open sections start expanded and closed ones collapsed, Done and Dropped counting the folder\'s own closed tasks; a section toggle folds and unfolds its cards', async (c) => {
+  caseTest('TBPV-ST-02', 'sections', '(updated, DISCLOSE: reduced motion) every section is an open status\'s and starts expanded, none is Done or Dropped; a section toggle folds and unfolds its cards', async (c) => {
     const tab = await at(c, P.release.id, reducedMotion)
-    assert.equal(completedCount(tab), RELEASE_DIRECT.filter((s) => V3.closed.includes(s)).length, 'the Done and Dropped counts')
-    for (const s of V3.order.filter((x) => RELEASE_DIRECT.includes(x))) {
-      assert.equal(truthy(tab.byAttr(H.sectionToggle, s)[0]?.props[H.expanded]), !V3.closed.includes(s), s + ' disclosure')
-    }
+    const toggles = tab.byAttr(H.sectionToggle).map((n) => [n.props[H.sectionToggle], truthy(n.props[H.expanded])])
+    assert.deepEqual(toggles, Q.open.filter((s) => RELEASE_DIRECT.includes(s)).map((s) => [s, true]), 'the sections and their disclosures')
     await tab.press(tab.byAttr(H.sectionToggle, FOLD.status)[0], FOLD.status)
     assert.ok(!cards(tab).includes(tasks()[FOLD.at].id), 'folded')
     await tab.press(tab.byAttr(H.sectionToggle, FOLD.status)[0], FOLD.status + ' again')

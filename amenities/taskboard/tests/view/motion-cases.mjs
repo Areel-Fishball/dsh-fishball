@@ -62,16 +62,16 @@ export function registerMotionCases() {
     assert.deepEqual(running, [], 'no animation runs')
   })
   // DISCLOSE: the region's own animation, paused at its start and near its end, in the rendered tab (light, tab width).
-  tr('TBM-EP-03', 'expand / collapse keyframes', 'rendered: a Done section opened by its toggle grows from height 0 and opacity 0 (' + MOTION.token.expand.animation + ' paused at its start: ≤ ' + DISCLOSE.keyframe.px + ' px, opacity ≤ ' + DISCLOSE.keyframe.opacity + '; drawn at its end); closed again it shrinks to height 0 and opacity 0 (' + MOTION.token.collapse.animation + ' near its end; drawn at its start)', async (c) => {
+  tr('TBM-EP-03', 'expand / collapse keyframes', 'rendered: an In progress section closed and opened by its toggle grows from height 0 and opacity 0 (' + MOTION.token.expand.animation + ' paused at its start: ≤ ' + DISCLOSE.keyframe.px + ' px, opacity ≤ ' + DISCLOSE.keyframe.opacity + '; drawn at its end); closed again it shrinks to height 0 and opacity 0 (' + MOTION.token.collapse.animation + ' near its end; drawn at its start)', async (c) => {
     const tab = await boardTab(c)
-    await tab.deliver(frame([task(MOVING, { status: 'done' }), task(STAYING)], 1))
-    const toggle = () => tab.byAttr(V3.hook.sectionToggle, 'done')[0]
+    await tab.deliver(frame([task(MOVING), task(STAYING, { status: 'blocked' })], 1))
+    const toggle = () => tab.byAttr(V3.hook.sectionToggle, 'in_progress')[0]
     const regionId = toggle().props[DISCLOSE.hook.controls]
     const sample = (name) => inChromium(tab, { theme: THEME.light, width: BOUND.tabPx }, (page) => page.evaluate(keyframeProbe, { id: regionId, name, endFraction: DISCLOSE.keyframe.endFraction }))
-    await tab.press(toggle(), 'open Done')
-    const opening = await sample(MOTION.token.expand.animation)
-    await tab.press(toggle(), 'close Done')
+    await tab.press(toggle(), 'close In progress')
     const closing = await sample(MOTION.token.collapse.animation)
+    await tab.press(toggle(), 'open In progress')
+    const opening = await sample(MOTION.token.expand.animation)
     const flat = (b) => b.height <= DISCLOSE.keyframe.px && b.opacity <= DISCLOSE.keyframe.opacity
     const drawn = (b) => b.height > DISCLOSE.keyframe.px
     assert.deepEqual([flat(opening.start), drawn(opening.end), flat(closing.end), drawn(closing.start)], [true, true, true, true], show({ opening, closing }))

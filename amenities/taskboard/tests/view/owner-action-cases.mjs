@@ -6,7 +6,7 @@ import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
 import { AP, BOUND, FIXTURE, GLYPH, HARNESS, HOME, HOOK, Q, R3, REVIEW_COPY, THEME, V4 } from './constants.mjs'
 import { board, inChromium, session, watchOf } from './page.mjs'
-import { P, actionIn, browserValue, clickBubbling, completedCount, evidence, hasClass, id, inputOf, labelled, norm, onBoard, openCompleted, ownBy, ownText, parentsOf, quoteOf, rowOf, show, tr, truthy } from './board-readers.mjs'
+import { P, actionIn, browserValue, clickBubbling, evidence, hasClass, id, inputOf, labelled, norm, onBoard, openCard, ownBy, ownText, parentsOf, quoteOf, rowOf, show, summary, tally, tr, truthy } from './board-readers.mjs'
 
 const H = Q.hook
 const O = AP.outcome
@@ -23,7 +23,7 @@ const statusHas = (tab, text) => tab.lines(Q.role.status).some((l) => l.includes
 const glyphsIn = (nodes) => findAll(nodes, (n) => n.tag === HOOK.svg && String(n.props[STAND_IN.primitive] ?? '').startsWith(GLYPH.prefix))
 const glyphNames = (node) => glyphsIn([node]).map((n) => n.props[STAND_IN.primitive])
 async function perform(tab, action) {
-  if (action === Q.action.reopen) await openCompleted(tab)
+  if (action === Q.action.reopen) await openCard(tab, 1)
   await tab.press(control(tab, 1, action)[0], action)
   if (action === Q.action.drop) await tab.press(control(tab, 1, Q.action.confirmDrop)[0], 'confirm drop')
   if (action !== Q.action.reopen) return
@@ -58,24 +58,28 @@ function assertBoardGlyphs(tab) {
   assert.deepEqual(all.filter(([n, name]) => name === GLYPH.reopen && !tab.action(Q.action.reopen).some((b) => contains(b, n))).length, 0, GLYPH.reopen + ' outside a reopen button')
 }
 export function registerOwnerActionCases() {
-  caseTest('TBQ-EP-11', 'controls by status', '(updated, v4) Approve and Drop on awaiting_review cards (with or without a session), Drop alone on in_progress / blocked / blocked waiting-for-owner cards and on armed and fired watching cards, Reopen alone on done / dropped rows, a dropped watching one too (its tooltip "' + Q.copy.reopenLabel + '"); each a native button with its name and glyph; no ' + GLYPH.retired + ' anywhere', async (c) => {
+  caseTest('TBQ-EP-11', 'controls by status', '(updated, v4) Approve and Drop on awaiting_review cards (with or without a session), Drop alone on in_progress / blocked / blocked waiting-for-owner cards and on armed and fired watching cards, Reopen alone on the own cards of done / dropped tasks, a dropped watching one too (its tooltip "' + Q.copy.reopenLabel + '"); each a native button with its name and glyph; no ' + GLYPH.retired + ' anywhere', async (c) => {
     const waiting = { sessions: [session(FIXTURE.sessionId(5), { state: W.session })], wake: waitingWake }
     const ROWS = [
       [1, 'watching', {}, [Q.action.drop]], [2, 'in_progress', {}, [Q.action.drop]], [3, 'blocked', {}, [Q.action.drop]],
       [4, 'blocked', waiting, [Q.action.drop]], [5, 'awaiting_review', {}, [AP.action, Q.action.drop]],
       [6, 'awaiting_review', { sessions: [session(FIXTURE.sessionId(6))] }, [AP.action, Q.action.drop]],
-      [7, 'done', {}, [Q.action.reopen]], [8, 'dropped', {}, [Q.action.reopen]],
-      [9, 'watching', { watch: watchOf(9, { state: V4.state.fired }) }, [Q.action.drop]], [10, 'dropped', { kind: V4.kind.watching }, [Q.action.reopen]],
+      [9, 'watching', { watch: watchOf(9, { state: V4.state.fired }) }, [Q.action.drop]],
+      // The closed ones last: each is read on its own card, which leaves the list.
+      [7, 'done', {}, [Q.action.reopen]], [8, 'dropped', {}, [Q.action.reopen]], [10, 'dropped', { kind: V4.kind.watching }, [Q.action.reopen]],
     ]
     const tab = await onBoard(c, ROWS.map(([n, status, more]) => P(n, status, more)))
-    await openCompleted(tab)
-    for (const [n, , , expected] of ROWS) await assertControls(tab, n, expected)
-    assertBoardGlyphs(tab)
+    for (const [n, status, , expected] of ROWS) {
+      if (Q.closed.includes(status)) await openCard(tab, n)
+      await assertControls(tab, n, expected)
+      assertBoardGlyphs(tab)
+    }
+    await openCard(tab, 7)
     await tab.hover(control(tab, 7, Q.action.reopen)[0])
     const tips = tab.all().filter((x) => x.props.role === HOOK.tooltipRole).map((x) => norm(textOf(x)))
     assert.ok(tips.includes(Q.copy.reopenLabel), 'Reopen\'s tooltip on hover: ' + show(tips))
   })
-  caseTest('TBQ-ST-04', 'drop: Escape, Cancel, Confirm', 'Drop shows [data-fishball-confirm=drop] with confirm-drop and a cancel in the drop button\'s place; Escape (bubbling from confirm) and Cancel each restore it with no request; Confirm POSTs {taskId, expectedVersion} once; the answer\'s board shows the card in Completed and "' + Q.copy.dropped + '" (status)', async (c) => {
+  caseTest('TBQ-ST-04', 'drop: Escape, Cancel, Confirm', 'Drop shows [data-fishball-confirm=drop] with confirm-drop and a cancel in the drop button\'s place; Escape (bubbling from confirm) and Cancel each restore it with no request; Confirm POSTs {taskId, expectedVersion} once; the answer\'s board lists the card no more, still counts it, and shows "' + Q.copy.dropped + '" (status)', async (c) => {
     const t1 = P(1, 'blocked', { version: 7 })
     const tab = await onBoard(c, [t1, P(2, 'in_progress')])
     const calls = route(tab, Q.route.drop, closed(t1, 'dropped'))
@@ -90,7 +94,8 @@ export function registerOwnerActionCases() {
     await perform(tab, Q.action.drop)
     assert.deepEqual(calls.map((x) => [x.method, x.json()]), [[Q.route.post, { taskId: id(1), expectedVersion: 7 }]], 'one POST')
     await tab.deliver(board([{ ...t1, status: 'dropped', version: 8 }, P(2, 'in_progress')]))
-    assert.ok(completedCount(tab) >= 1 && rowOf(tab, 1)?.props[H.status] !== 'blocked', 'the card moved into Completed')
+    assert.equal(rowOf(tab, 1), undefined, 'the card left the board')
+    assert.ok(norm(textOf(summary(tab))).includes(tally([P(1, 'dropped'), P(2, 'in_progress')])), 'the totals keep it: ' + norm(textOf(summary(tab))))
     assert.ok(statusHas(tab, Q.copy.dropped), 'outcome line: ' + show([tab.lines(Q.role.status), alerts(tab)]))
   })
   caseTest('TBA-V-ST-04', 'Drop beside Approve', 'on an awaiting_review card Drop → Confirm POSTs one drop {taskId, expectedVersion}; no approve request, no quote', async (c) => {
@@ -124,7 +129,7 @@ export function registerOwnerActionCases() {
     const t1 = P(1, 'done', { version: 4 })
     const tab = await onBoard(c, [t1])
     const calls = route(tab, Q.route.reopen, reopened(t1))
-    await openCompleted(tab)
+    await openCard(tab, 1)
     const open = () => tab.press(control(tab, 1, Q.action.reopen)[0], 'reopen')
     const closedState = (why) => assert.deepEqual([inputOf(tab, 1), calls.length, glyphNames(control(tab, 1, Q.action.reopen)[0])], [undefined, 0, [GLYPH.reopen]], why + ': closed, no request, Reopen back with its glyph')
     await open()
@@ -169,7 +174,7 @@ export function registerOwnerActionCases() {
       const t1 = P(1, 'done')
       const tab = await onBoard(c, [t1])
       const calls = route(tab, Q.route.reopen, reopened(t1))
-      await openCompleted(tab)
+      await openCard(tab, 1)
       await tab.press(control(tab, 1, Q.action.reopen)[0], 'reopen')
       await tab.type(inputOf(tab, 1), browserValue(inputOf(tab, 1), text))
       const confirm = control(tab, 1, Q.action.confirmReopen)[0]
@@ -179,7 +184,7 @@ export function registerOwnerActionCases() {
       assert.ok(allowed.some((a) => show(a) === show(sent)), 'sent instructions of ' + show(codePointsOf(sent)) + ' code points; allowed ' + show(allowed.map(codePointsOf)))
     })
   }
-  caseTest('TBA-V-UC-01', 'one click', 'one click on Approve (bubbling through its card) POSTs exactly one {taskId, expectedVersion: task.version}, with no confirmation, note field or quote; the button is disabled while in flight; the answer shows "' + AP.approved.en('<title>') + '" (role status, .' + AP.notice + '), no alert, focus stays off the board\'s h2; the next board shows the task in Done without Approve', async (c) => {
+  caseTest('TBA-V-UC-01', 'one click', 'one click on Approve (bubbling through its card) POSTs exactly one {taskId, expectedVersion: task.version}, with no confirmation, note field or quote; the button is disabled while in flight; the answer shows "' + AP.approved.en('<title>') + '" (role status, .' + AP.notice + '), no alert, focus stays off the board\'s h2; the next board lists the task no more, and its own card is done without Approve', async (c) => {
     const t1 = P(1, 'awaiting_review', { version: 7 })
     const tab = await onBoard(c, [t1, P(2, 'in_progress')])
     let release; const gate = new Promise((resolve) => { release = resolve })
@@ -197,9 +202,10 @@ export function registerOwnerActionCases() {
     const h2 = tab.world.dom.hosted().find((e) => e.localName === HOOK.heading)
     assert.equal(h2?.focused, false, 'the board\'s h2 (a ref\'d element) does not take focus')
     await tab.deliver(board([{ ...t1, status: 'done', version: 8 }, P(2, 'in_progress')]))
-    await openCompleted(tab)
-    assert.deepEqual([rowOf(tab, 1)?.props[H.status], control(tab, 1, AP.action).length], ['done', 0], 'done, no Approve')
+    assert.equal(rowOf(tab, 1), undefined, 'the card left the board')
     assert.deepEqual(tab.buttons().map((b) => norm(textOf(b))).filter((t) => AP.forbidden.test(t)), [], 'no Approve all or Undo after an approval')
+    await openCard(tab, 1)
+    assert.deepEqual([rowOf(tab, 1).props[H.status], control(tab, 1, AP.action).length], ['done', 0], 'done, no Approve')
   })
   for (const [label, outcomes, lang] of [['failed among all four outcomes', [O.failed, O.released, O.stopped, O.detached, O.failed], 'en'], ['one failed, zh', [O.failed], 'zh'], ['none failed, zh', [O.released, O.stopped, O.detached], 'zh']]) {
     caseTest('TBA-V-ST-05', label, '(' + lang + ') Approve reads "' + AP.label[lang] + '"; an approve answer whose sessions have outcomes ' + show(outcomes) + ': ' + (outcomes.includes(O.failed) ? 'the alert line "' + AP.approvedUnstopped[lang]('<title>', ['<ids>']) + '" with the failed sessions\' S-<6> ids only, in order, never "' + Q.copy.dropped + '"' : 'the plain success line, no alert'), async (c) => {
@@ -289,7 +295,7 @@ export function registerOwnerActionCases() {
     }
     return svg ? { width: svg.getBoundingClientRect().width, height: svg.getBoundingClientRect().height, mirrored: sign < 0 } : null
   }
-  // Laid out at rest (DISCLOSE: reduced motion), so a just-opened Done section (fb-tb-expand, from height 0) is not measured mid-animation.
+  // Laid out at rest (DISCLOSE: reduced motion), so a just-opened region (fb-tb-expand, from height 0) is not measured mid-animation.
   const light = (tab, width, steps) => inChromium(tab, { theme: THEME.light, width, reducedMotion: true }, steps)
   for (const width of BOUND.widths) {
     tr('TBA-V-BVA-01', width + ' px', 'at a ' + width + ' px tab (rendered, light) Approve is drawn on the line of Drop, its right edge at or left of Drop\'s left edge, each with a size', async (c) => {
@@ -306,7 +312,7 @@ export function registerOwnerActionCases() {
     for (const [label, status, opener] of [['drop', 'blocked', Q.action.drop], ['reopen', 'done', Q.action.reopen]]) {
       tr('TBQ-BVA-04', label + ' ' + width + ' px', '(updated, DISCLOSE: measured at rest) at a ' + width + ' px tab the cancel button of the inline ' + label + ' confirmation has the ' + label + ' button\'s box (±' + BOUND.samePx + ' px)', async (c) => {
         const tab = await onBoard(c, [P(1, status)])
-        await openCompleted(tab)
+        if (Q.closed.includes(status)) await openCard(tab, 1)
         const at = await light(tab, width, (page) => page.box(sel(1, opener)))
         await tab.press(control(tab, 1, opener)[0], label)
         const cancel = await light(tab, width, (page) => page.box(sel(1, Q.action.cancel)))
@@ -315,9 +321,9 @@ export function registerOwnerActionCases() {
       })
     }
   }
-  tr('TBRI-BVA-01', BOUND.tabPx + ' px', 'rendered (light, ' + BOUND.tabPx + ' px): the done row\'s Reopen glyph is ' + GLYPH.px + ' × ' + GLYPH.px + ' px (±' + BOUND.samePx + ') and mirrored horizontally', async (c) => {
+  tr('TBRI-BVA-01', BOUND.tabPx + ' px', 'rendered (light, ' + BOUND.tabPx + ' px): the Reopen glyph of a done task\'s own card is ' + GLYPH.px + ' × ' + GLYPH.px + ' px (±' + BOUND.samePx + ') and mirrored horizontally', async (c) => {
     const tab = await onBoard(c, [P(1, 'done')])
-    await openCompleted(tab)
+    await openCard(tab, 1)
     const drawn = await light(tab, BOUND.tabPx, (page) => page.evaluate(glyphProbe, { button: sel(1, Q.action.reopen), svg: HOOK.svg + '[' + STAND_IN.primitive + '="' + GLYPH.reopen + '"]' }))
     assert.ok(drawn, 'the Refresh glyph is drawn in the reopen button')
     assert.ok(Math.abs(drawn.width - GLYPH.px) <= BOUND.samePx && Math.abs(drawn.height - GLYPH.px) <= BOUND.samePx && drawn.mirrored, 'a mirrored ' + GLYPH.px + ' px glyph: ' + show(drawn))

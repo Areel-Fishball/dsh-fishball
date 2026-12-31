@@ -8,9 +8,9 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { sleep } from 'fishball-test-helpers/wait'
 import { FIXTURE, HARNESS, V3 } from './view/constants.mjs'
 import { mountHeaderEntry, patchedFrame, tbuiProject } from './view/tbui-page.mjs'
-import { show, truthy } from './view/tbui-readers.mjs'
+import { show } from './view/tbui-readers.mjs'
 import { onHome, sectionToggle } from './view/board-readers.mjs'
-import { TCP, release, docs, api, notes, shelf, startBay, frameOf, DONE, LIBRARY, scene, arrive, visit, enterBy, libraryRow, openLibrary, inBoardBack, draftField, startDraft, assertHome, askMain, assertArchivedPage, heading, opensOf, assertOpens, assertClean, placeOf, rootOf, placedAt, assertPlace, declared, LINE, ONE_LINE, PLAIN, holding, titleLine, titleGap } from './view/project-sessions.mjs'
+import { TCP, release, docs, api, notes, shelf, startBay, frameOf, BLOCKED, LIBRARY, scene, arrive, visit, enterBy, libraryRow, openLibrary, inBoardBack, draftField, startDraft, assertHome, askMain, assertArchivedPage, heading, opensOf, assertOpens, assertClean, placeOf, rootOf, placedAt, assertPlace, declared, LINE, ONE_LINE, PLAIN, holding, titleLine, titleGap } from './view/project-sessions.mjs'
 import { cascadeOf } from './view/css-cascade.mjs'
 
 export function registerTaskboardChildPersistence() {
@@ -214,16 +214,17 @@ export function registerTaskboardChildPersistence() {
     })
   }
 
-  caseTest('TCP-37', 'the disclosures at root are kept', 'R7 ST: docs\' board at docs, its Done section opened and its In progress section closed by the owner (each the opposite of how the board draws it at first); release\'s session, then docs\' again: still at docs, both sections as the owner left them', async (c) => {
-    const s = await scene(c, { onScreen: docs.projectSessionId, kept: true, frame: frameOf(1, { more: [DONE] }) })
-    const sections = () => [DONE.status, V3.order[0]].map((status) => truthy(sectionToggle(s.tab, status)?.props[V3.hook.expanded]))
-    assert.deepEqual(sections(), [false, true], 'as drawn at first: Done closed, In progress open')
-    for (const status of [DONE.status, V3.order[0]]) await s.tab.press(sectionToggle(s.tab, status), status + ' section')
-    assert.deepEqual(sections(), [true, false], 'as the owner set them')
+  caseTest('TCP-37', 'the disclosures at root are kept', 'R7 ST: docs\' board at docs, its In progress section closed by the owner, its Blocked one closed and opened again (the board draws both open at first); release\'s session, then docs\' again: still at docs, both sections as the owner left them', async (c) => {
+    const s = await scene(c, { onScreen: docs.projectSessionId, kept: true, frame: frameOf(1, { more: [BLOCKED] }) })
+    const active = V3.order[0]
+    const sections = () => [active, BLOCKED.status].map((status) => String(sectionToggle(s.tab, status)?.props[V3.hook.expanded]))
+    assert.deepEqual(sections(), ['true', 'true'], 'as drawn at first: both open')
+    for (const status of [active, BLOCKED.status, BLOCKED.status]) await s.tab.press(sectionToggle(s.tab, status), status + ' section')
+    assert.deepEqual(sections(), ['false', 'true'], 'as the owner set them')
     await visit(s, release.projectSessionId)
     await visit(s, docs.projectSessionId)
     assertPlace(s, rootOf(docs), 'docs\' session entered again')
-    assert.deepEqual(sections(), [true, false], 'Done open and In progress closed after the entry')
+    assert.deepEqual(sections(), ['false', 'true'], 'In progress closed and Blocked open after the entry')
     assertClean(s.tab, 'the disclosures')
   })
 

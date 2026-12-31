@@ -155,11 +155,10 @@ for (const [label, options, send, end, place] of ENDS) {
 // ================================================================ the Reopen line
 const CLOSED = Object.freeze(['done', 'dropped'])
 const line = (b) => b.ask('centre', REOPEN_LINE)
-/** Task 1 closed, its Reopen line open and focused. */
+/** Task 1 closed, on its own card on main's board, its Reopen line open and focused. */
 async function reopening(c) {
-  const b = await hostedBoard(c, onRelease(card(1, { status: CLOSED[0] }), card(2)))
-  await b.click('[data-fishball-section-toggle="' + CLOSED[0] + '"]')
-  await new Promise((resolve) => setTimeout(resolve, 400))
+  const b = await hostedBoard(c, { sessionId: FIXTURE.manager, frame: frameOf(1, [card(1, { status: CLOSED[0] }), card(2)]) })
+  await b.ask('openTask', FIXTURE.id(1))
   await b.click(action('reopen'))
   assert.equal((await b.ask('textOf', REOPEN_LINE)).focused, true, 'the press puts the focus in the line')
   return b
