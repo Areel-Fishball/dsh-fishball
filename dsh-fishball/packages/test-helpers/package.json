@@ -13,6 +13,7 @@
     "./browser": "./browser.mjs",
     "./browser-sandbox": "./browser-sandbox.mjs",
     "./cases": "./cases.mjs",
+    "./client-context": "./client-context.mjs",
     "./dsh": "./dsh.mjs",
     "./dsh-host": "./dsh-host.mjs",
     "./dsh-patch": "./dsh-patch.mjs",

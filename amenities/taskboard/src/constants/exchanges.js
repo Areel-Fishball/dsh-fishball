@@ -56,6 +56,11 @@ export const EXCHANGE_TEXT = Object.freeze({
   startedAfterGiveUp: 'You had given this task up. Your Project manager wants you to go on: check the task and any newer words of your manager, then continue.',
   restarted: 'Your last turn ended with an error, and your Project manager started you again. Check the state of your work, then continue.',
   resumed: 'Your Project manager lifted its stop of this task. Check the state of your work sessions, then continue.',
+  /** What the owner did on a work session's own page, for who leads its task. */
+  ownerTold: Object.freeze({
+    message: (sessionId, text) => `The owner wrote to your work session ${sessionId} themselves, on its own page. It has their words already, so do not send them again; take them into account when you judge its work. Their words: ${JSON.stringify(text)}`,
+    stopped: (sessionId) => `The owner stopped the turn of your work session ${sessionId} on its own page. It is still attached. Do not send it on with the same work before you know why they did; ask them if it is not clear.`,
+  }),
   stoppedStart: 'This task is stopped, so no work session can start for it or get new work. Wait until it is continued.',
   stopRunning: 'The stop of this task has not finished yet, so nothing was changed. Try again shortly.',
   notStopped: `You did not stop this task: it is running, or the owner stopped it and only the owner's message there continues it. To talk to it use action "${TASK_ACTION.message}".`,
@@ -66,6 +71,7 @@ export const EXCHANGE_TEXT = Object.freeze({
     /** An owner's answer that resolved a block. */
     feedback: 'User feedback received',
     message: 'message to the task session', request: (id) => `asked its Project (${id})`, answered: (id) => `Project answered ${id}`,
+    ownerWrote: (sessionId, text) => `owner to ${sessionId}: ${text}`, ownerStopped: (sessionId) => `owner stopped ${sessionId}`,
     escalated: (id) => `${id} sent to the owner`, stopped: 'stopped by its Project manager', resumed: 'resumed by its Project manager',
   }),
 })

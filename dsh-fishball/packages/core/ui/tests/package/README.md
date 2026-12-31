@@ -46,7 +46,8 @@ rows live in core's `cordis.patch.yml`); UI-POLISH-F SPEC §1; PLAN-MULTI §6.4.
 | UIPF-NAV-DT-01 unavailable / failed / pending × en/zh | DT | `[data-fishball-nav-status]` with the status text and StateDot, then Retry |
 | UIPF-NAV-ST-02, UIPF-NAV-UC-01 settings / retry | ST, UC | The config read clears the status; Settings opens DSH Settings; Retry reopens the manager |
 | GUIDE-NAV-ST-01 | ST | The launcher hears `fishball:guide` while it is mounted and has DSH show the step `fishball-guide` |
-| MULTI-NAV-EP-01 / -EP-02 (390, 1280) / -EP-03 / -ST-01 (390, 1280) / -DT-01 | EP, ST, DT | No tray; the status and Retry visible; the Empty `sidebar.workspaces` shadow at -1; no forced `toggleSidebar`; `sidebar.left.toggle` not remapped, the six session/workspace shortcuts are |
+| MULTI-NAV-EP-01 / -EP-02 (390, 1280) / -EP-03 / -ST-01 (390, 1280) / -DT-01 | EP, ST, DT | No tray; the status and Retry visible; the Empty `sidebar.workspaces` shadow at -1; no forced `toggleSidebar`; neither `sidebar.left.toggle` nor `session.search` remapped, the session/workspace shortcuts are |
+| SEARCH-KEYS-DT-01 DSH's own / the owner's own / F14 without every modifier / parked by an older Fishball / none on this platform | DT | `session.search` keeps its keys; only the binding an older Fishball parked is reset, once |
 | R3B-07 late child / ready match / pending replacement / reload | ST | The embed landing's `#lang` and the native Language choice survive a replacement page and a reload |
 | MULTI-BAR-DT-01 `page <w>px <stock\|plugin>` (14), page 1280px, not the page 390 / 1280px | DT, BVA | ≤480px the original sidebar is the fixed 44px bottom bar; above, DSH's layout exactly as without Fishball's rules |
 | MULTI-BAR-BVA-01 481px; MULTI-BAR-CTRL-01 | BVA, control | Just outside the query DSH is unchanged; without the rules there is no bar |

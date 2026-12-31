@@ -28,7 +28,7 @@
  * Under an expanded target's row (the owner, 2026-12-24), its running managed sessions (`targetsView`
  * `sessions`: the sessions this Fishball started or was handed on that DSH, while they run): each a running dot and its title as plain text (D06). The list is named by its
  * heading for assistive technology only, as DSH's sidebar nests sessions under a workspace without
- * a caption. Each opens in the work session reader (client.work-session.js), and the open one is marked. The list goes once no session runs, and while the stream is not live (it would be
+ * a caption. Each opens in DSH's conversation page (client.work-session.js), and the open one is marked. The list goes once no session runs, and while the stream is not live (it would be
  * a stale claim that something runs).
  *
  * In the rail (collapsed sidebar) the list is one dot per target, which expands the sidebar to that
@@ -114,9 +114,9 @@ window.__ModuleLoader__.load({
        * (`ongoing`); waiting on the owner is the amber `warning` dot, never a spinner.
        */
       sessionDot: Object.freeze({ running: 'ongoing', waiting: 'warning' }),
-      /** The work session reader's client service and its key of a session (fishball-shared `SEAM_WORK_SESSION`, restated). */
-      reader: 'fishballWorkSession',
-      readerKey: ({ endpointEpoch }, { sessionId }) => `${endpointEpoch}/${sessionId}`,
+      /** The client service that opens a work session, and its key of one (client.work-session.js WORK, restated). */
+      workSession: 'fishballWorkSession',
+      workKey: ({ endpointEpoch }, { sessionId }) => `${endpointEpoch}/${sessionId}`,
       sessionStateAttribute: 'data-fishball-target-session-state',
       /**
        * Each public state's look (`SEAM_TARGETS.state`): DSH's Tag tone and StateDot state, and the
@@ -303,15 +303,15 @@ window.__ModuleLoader__.load({
 
     /**
      * A target's running and waiting managed sessions under its row (the module header), each opening
-     * the reader through its client service, found when pressed. The dot carries the state's words as its text alternative, so colour and motion
+     * it through the client service, found when pressed. The dot carries the state's words as its text alternative, so colour and motion
      * are not the only signal.
      */
     function Sessions({ ctx, kit, target, words }) {
       const opened = React.useSyncExternalStore(kit.openedSession.subscribe, kit.openedSession.get)
-      const open = ({ sessionId, title }) => ctx.get(TARGETS_UI.reader)?.open({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId, title })
+      const open = ({ sessionId, title }) => ctx.get(TARGETS_UI.workSession)?.open({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId, title })
       return h('ul', { className: C.sessions, 'aria-label': words.sessions, 'data-fishball-target-sessions': target.targetId },
         target.sessions.map((session) => h('li', { key: session.sessionId, className: C.session, 'data-fishball-target-session': session.sessionId, [TARGETS_UI.sessionStateAttribute]: session.state },
-          h('button', { type: 'button', className: C.sessionOpen, 'aria-current': opened === TARGETS_UI.readerKey(target, session) ? 'true' : undefined, onClick: () => open(session) },
+          h('button', { type: 'button', className: C.sessionOpen, 'aria-current': opened === TARGETS_UI.workKey(target, session) ? 'true' : undefined, onClick: () => open(session) },
             h('span', { className: C.sessionDot, role: 'img', 'aria-label': words[session.state], title: words[session.state] },
               h(StateDot, { state: TARGETS_UI.sessionDot[session.state] ?? TARGETS_UI.sessionDot.running })),
             // Plain text children: React escapes them, so a markup-looking title is shown as it is (D06).

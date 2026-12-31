@@ -14,6 +14,8 @@
     pageScript: '/page/client.js',
     sdkPrefix: '/sdk/',
     sessionRoute: '/api/fishball/session',
+    /** The helpers' `client-context`, as LITE serves it (./lite-env.mjs). */
+    clientContext: '/client-context.mjs',
     pageScriptMarker: '/page/client.js',
     // MULTI-3 (PLAN-MULTI §6.4): the page draws no navigation of its own. Sidebar Project sessions
     // (2026-12-20): the footer entry is gone; its return-to-main control, status and Retry are the main
@@ -529,8 +531,8 @@
           holder.dataset.fbtestSlot = options.name
           if (api.seatFor) holder.style.display = 'contents' // test render root, not a host layout box
           container.appendChild(holder)
-          const props = () => options.name === 'settings.launcher' ? { wide: false, settingsOpen: false, openSettings: () => { log.openSettings++ }, openOnboarding() {} } : {}
-          const unmount = mount(holder, Component, props)
+          const props = () => seatProps(options, options.name === 'settings.launcher' ? { wide: false, settingsOpen: false, openSettings: () => { log.openSettings++ }, openOnboarding() {} } : undefined)
+          const unmount = mount(holder, props() === null ? () => null : Component, props)
           return () => { unmount(); holder.remove() }
         },
         inject(_name, fn) { const out = fn(); return () => { if (typeof out === 'function') out() } },
@@ -539,6 +541,8 @@
       })
       api.slotMounts = slotMounts
       const pageEffects = []
+      const { clientContext, seatProps } = await import(H.clientContext)
+      api.seatProps = seatProps
       const ctx = {
         effect(fn) { const out = fn(); pageEffects.push(out); return out },
         slots, layout, uiWorkspace, locale, configForms: { get: (ns) => forms[ns] },
@@ -561,6 +565,7 @@
       }
       // Optional scenario-specific native outlets and an independently lifecycled client.
       prepareShell?.({ ctx, platform, mount, loadModule })
+      clientContext(ctx)
       const page = (await loadModule(H.pageScript)).factory(platform)
       api.plugin = { name: page.name, inject: page.inject }
       page.apply(ctx)

@@ -13,7 +13,7 @@
  * - client.asks.js: the ask cards in Fishball's own conversation, over core's routes;
  * - client.strip.js: Fishball's DSH targets in the sidebar, each with its details, Connect / Cancel,
  *   Retry and pairing choices (MULTI-3; first the status strip, F-WIRE, and the pairing card, R-FIX-FUI);
- * - client.work-session.js: the reader of one session Fishball manages on a connected DSH, a panel of the page's centre;
+ * - client.work-session.js: opens one session Fishball manages elsewhere in DSH's own conversation page;
  * - client.brand.js: Fishball's logo, wordmark and state in DSH's sidebar brand row (LOGO-BUTTON).
  *
  * A chunk that fails to load loses only its part, logged once; a chunk that arrives after this row
@@ -448,7 +448,7 @@ window.__ModuleLoader__.load({
         health === HEALTH.closed ? h(Button, { type: 'button', size: 'sm', variant: 'outline', 'data-fishball-stream-retry': true, onClick: reopenAll }, text.retry) : null)
     }
 
-    /** The work session the reader shows (its key in the page stream's topic), or null: the reader sets it, and the sidebar marks that session's row by it. */
+    /** The work session on screen or opening (client.work-session.js WORK.keyOf), or null: the sidebar marks that session's row by it. */
     function openedSession() {
       let key = null
       const listeners = new Set()
@@ -484,6 +484,7 @@ window.__ModuleLoader__.load({
       topic: PAGE_STREAM.topic,
       topicStream,
       openedSession: openedSession(),
+      chinese: UI.chinese,
       useLang,
       StreamNotice,
       pressStore,
@@ -522,11 +523,11 @@ window.__ModuleLoader__.load({
       },
       /**
        * One JSON POST to a page-relative core route: `{status, body}`, `status` 0 when no answer
-       * came (network, parse). Never throws.
+       * came (network, parse). Never throws. `options`: more of `fetch`'s.
        */
-      async press(path, payload) {
+      async press(path, payload, options) {
         try {
-          const response = await fetch(new URL(path, document.baseURI), { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+          const response = await fetch(new URL(path, document.baseURI), { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), ...options })
           let body
           try { body = await response.json() } catch { body = undefined }
           return { status: response.status, body }
@@ -584,4 +585,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 9086c886f8e46433 */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): a1be5f6a34471578 */

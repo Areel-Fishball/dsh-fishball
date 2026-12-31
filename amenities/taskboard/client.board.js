@@ -180,7 +180,7 @@ window.__ModuleLoader__.load({
           open.length === 0 ? h(NextSteps, { key: BOARD.zone.next, view, board, sessionId: board.managerSessionId }) : null,
           ...zones.filter((item) => item.rows.length > 0).map((item) => h(RowsZone, { key: item.zone, view, ...item })),
           unassigned.length > 0
-            ? h(Zone, { key: BOARD.zone.unassigned, zone: BOARD.zone.unassigned, title: t('unassigned'), attrs: { [HOOK.unassigned]: true } }, h(SessionList, { t, sessions: unassigned, label: t('unassigned'), open: view.readerOf() }))
+            ? h(Zone, { key: BOARD.zone.unassigned, zone: BOARD.zone.unassigned, title: t('unassigned'), attrs: { [HOOK.unassigned]: true } }, h(SessionList, { t, sessions: unassigned, label: t('unassigned'), open: view.openWork }))
             : null,
           h(Zone, { key: BOARD.zone.memos, zone: BOARD.zone.memos, title: t('memos') }, board.memos.length === 0 ? h(Empty, { t }) : h('ul', { className: S.list },
             board.memos.map((memo) => h('li', { key: memo.id, className: classes(S.card, S.memo), [HOOK.memo]: memo.id }, h('p', { className: S.memoText }, memo.text))))),
@@ -389,7 +389,7 @@ window.__ModuleLoader__.load({
           return framed(h(ProcedureEditorScreen, { key: screen, t, board, draft, setDraft, write, frame, visible, titleId: id + '-delete-procedure', done: () => visit({ name: BOARD.screen.procedures, back: true, keepOutcome: true }) }))
         }
         const openReport = (task) => {
-          // The work session reader keeps its card for as long as it is open, and the task may have closed since.
+          // The task may have closed since the press.
           const now = () => taskStateOf(tasksNow.current.find(({ id: taskId }) => taskId === task.id) ?? task)
           dropLookups()
           const attempt = reportAttempt.current
@@ -411,15 +411,11 @@ window.__ModuleLoader__.load({
             }, refuse)
           })
         }
-        /** Opens a session of `task` (none: an unassigned one) in the page's work session reader; undefined where the page has none, so the rows are plain text. */
-        const readerOf = (task) => {
-          const reader = page.get(BOARD.reader.client)
-          if (reader === undefined) return undefined
-          return ({ targetId, endpointEpoch, sessionId, title }) => reader.open({ targetId, endpointEpoch, sessionId, title, ...(task === undefined ? {} : { task: { title: task.title, open: () => openReport(task) } }) })
-        }
+        /** Opens a working session in DSH's conversation page; undefined where the page has no such service, so the rows are plain text. */
+        const openWork = page.get(BOARD.workSession.client)?.open
         // A task's flow shows only while its Project is in this board's scope; otherwise the board place shows, as for a deleted task.
         const flowTask = board.tasks.find((task) => task.id === flowTaskId && inScope(task.project_id))
-        if (screen === BOARD.screen.flow && flowTask?.procedure) return framed(h(TaskFlow, { key: screen, t, task: flowTask, open: readerOf(flowTask), frame: child(BOARD.screen.board, trailTo(flowTask.project_id)) }))
+        if (screen === BOARD.screen.flow && flowTask?.procedure) return framed(h(TaskFlow, { key: screen, t, task: flowTask, open: openWork, frame: child(BOARD.screen.board, trailTo(flowTask.project_id)) }))
         /** One owner write, its line naming the task (or `title`, a step's name), with the write's own `fields`. Answers whether it was done. */
         const act = async (kind, task, fields = {}, title = task.title) => {
           const pane = places.scrollport.ref
@@ -433,7 +429,7 @@ window.__ModuleLoader__.load({
         // Open statuses start expanded, closed ones folded; each folder keeps its own choice.
         const sectionOpen = (status) => sections.get(sectionKey(status)) ?? BOARD.open.includes(status)
         const view = {
-          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, watchDraft, quote, quoteSuggestion, refuseQuote, act, openReport, readerOf, forest, filter: homeFilter, setFilter: setHomeFilter,
+          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, watchDraft, quote, quoteSuggestion, refuseQuote, act, openReport, openWork, forest, filter: homeFilter, setFilter: setHomeFilter,
           page, readOnly: hereArchived, rootRef: places.scrollport.rootRef,
           openProcedures: () => { setProcedureScope(here); go(BOARD.screen.procedures) },
           openFlow: (taskId) => { setFlowTaskId(taskId); go(BOARD.screen.flow) },

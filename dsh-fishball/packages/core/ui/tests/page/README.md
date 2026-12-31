@@ -18,7 +18,10 @@ MULTI-3 re-baselines (the old rows asserted the pre-MULTI-3 page): `sidebar.left
 remapped (LITE-EP-06 asserts it stays native; every other row's `RELEVANT` list drops it); the page draws no
 Plugins button or navigation of its own (LITE-UC-02, LITE-ST-04; the B3 rows read the status in the page's
 footer entry); the native sidebar, its toggle, mask and rail are restored and `sidebar.workspaces` is shadowed
-instead (LITE-EP-02, LITE-EP-08).
+instead (LITE-EP-08).
+
+Re-baselined with Fishball's own search (DESIGN §45.4): `session.search` is no longer remapped; LITE-EP-02 presses its
+keys, which open the page's search and never run DSH's command, and resets the binding an older Fishball parked.
 
 Retired: LITE-UC-03, LITE-EP-13 and LITE-EP-12's main-composition half composed dsh-instance's launch overlay
 (gone with dsh-instance, 6b7c53bf); their residual todos and the old PAGE / PG-ORIGIN / READY todo catalogues

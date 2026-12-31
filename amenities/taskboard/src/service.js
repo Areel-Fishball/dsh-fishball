@@ -33,7 +33,7 @@ import { createOwnerService } from './owner.js'
 import { createTaskLead } from './task-lead.js'
 import { FAILURE } from './constants/failures.js'
 import { giveUp, handled } from './failures.js'
-import { answeredBlock, checkNotOwnerStopped } from './exchanges.js'
+import { answeredBlock, checkNotOwnerStopped, ownerTold } from './exchanges.js'
 import { TASK_SESSIONS_SETTING } from './config.js'
 import { createProcedureService } from './procedure-service.js'
 import { createProjectExchange } from './project-exchange.js'
@@ -648,6 +648,17 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       const binding = activeBindings(store.read()).find((item) => sessionKey(item) === key)
       return binding === undefined ? null : { taskId: binding.taskId, stepId: binding.stepId ?? null, bindingId: binding.bindingId }
     },
+    /** What the owner did on a work session's own page, for its task (contracts `ownerTold`). */
+    ownerTold: portMethod(async ({ text, ...source }) => {
+      if (text !== undefined && !nonblank(text)) invalid('text')
+      const key = sessionKey(source)
+      await board.write((doc, at) => {
+        const binding = activeBindings(doc).find((item) => sessionKey(item) === key)
+        if (binding === undefined) throw refusal(CODE.workSessionNotBound, WORKER.sessionField)
+        return { doc: ownerTold(doc, binding, text, at, newId) }
+      })
+      return { ok: true }
+    }),
     /** PS1-WORKER: the task that held a worker no task holds now, for its late events (contracts `lastWork`). */
     lastWork(args) {
       if (!isRecord(args)) return null

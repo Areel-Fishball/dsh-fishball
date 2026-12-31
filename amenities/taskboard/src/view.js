@@ -129,7 +129,7 @@ export function boardView(doc, { stateOf, now, timeZone, targets, listed, manage
     updater: doc.updater,
     targets: targets.map(({ targetId, name, state }) => ({ targetId, name: name ?? null, state })),
     unassigned: listed.filter((session) => !attached.has(sessionKey(session)))
-      .map(({ targetId, sessionId, title, state }) => ({ targetId, sessionId, title, state })),
+      .map(({ targetId, endpointEpoch, sessionId, title, state }) => ({ targetId, endpointEpoch, sessionId, title, state })),
     unfinished: unfinishedCount({ tasks: shown }),
     memos: doc.memos, watchHooks: savedWatches(doc),
     defaultProjectId: PROJECT.defaultId,

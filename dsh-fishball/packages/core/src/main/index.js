@@ -1447,7 +1447,7 @@ export async function apply(ctx, config) {
   const webCallback = webServer === undefined ? undefined : createWebCallback({ webServer })
   if (webCallback !== undefined) ctx.effect(() => () => webCallback.dispose())
   ctx.effect(() => registerTargetRoutes(ctx, targets, { callbackFor: (request) => webCallback?.callbackFor(request) }))
-  ctx.effect(() => registerWorkSessions(ctx, { targets, page }))
+  ctx.effect(() => registerWorkSessions(ctx, { targets, page, port: taskPorts.port, mainSessionId: () => session.sessionId() }))
   ctx.effect(() => registerCheckToolRoutes(ctx))
   ctx.effect(() => registerEngineRoutes(ctx, engines.look))
   ctx.effect(() => registerExposureRoutes(ctx, { clientModules: () => ctx.get(EXPOSURE.probe.clientModules) }))

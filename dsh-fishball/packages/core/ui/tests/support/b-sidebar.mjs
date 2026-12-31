@@ -36,13 +36,15 @@ const parsed = (body) => { try { return JSON.parse(body) } catch { return undefi
  * @param options.dock - also mount every `conversation.input.dock` entry for the manager session.
  * @param options.folded - leave the list as it loads, one line (default false: opened, as the row cases need it).
  * @param options.onDocument - sees the page's document before any script runs (the contrast rows).
+ * @param options.services - more client services by name; `prepareWorld(world)` runs before any script (routes, onSandbox).
  */
-export async function sidebarPage(t, { lang = 'en', mark = true, navigation = true, answer, dock = false, folded = false, onDocument } = {}) {
+export async function sidebarPage(t, { lang = 'en', mark = true, navigation = true, answer, dock = false, folded = false, onDocument, services, prepareWorld } = {}) {
   const posts = []
   const targetRoutes = new Set(Object.values(SIDEBAR.routePath))
   const p = await uiPage(t, {
-    lang, navigation,
+    lang, navigation, ...(services && { services }),
     prepareWorld(world) {
+      prepareWorld?.(world)
       world.onDocument = onDocument
       world.fetchOther = async (call) => {
         posts.push({ ...call, json: parsed(call.body) })
@@ -108,5 +110,7 @@ export async function sidebarPage(t, { lang = 'en', mark = true, navigation = tr
     async setMark(on) { if (on) w.html.setAttribute(SIDEBAR.pageMark, ''); else w.html.removeAttribute(SIDEBAR.pageMark); await p.settle() },
     async remount() { await p.unmount(KEY.sidebar); await mountSidebar() },
     settle: () => p.settle(),
+    /** Render one slot's entry (`pick`) as root `key`; its nodes, read anew each time. */
+    async mount(key, slot, pick) { await p.mount(key, slot, {}, pick); return () => findAll(w.shim.treeOf(key), () => true) },
   }
 }

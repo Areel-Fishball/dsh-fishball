@@ -166,7 +166,7 @@ export const RECORD = Object.freeze({
   ellipsis: '…',
 })
 
-/** A record as the work session reader's page draws it (record-link.js): the words of the connector's `RECORD` that differ from the record's own. */
+/** A record as the relay of a work session reads it (record-link.js): the words of the connector's `RECORD` that differ from the record's own. */
 export const RECORD_LINK = Object.freeze({
   allowed: 'allowed', allowedOnce: 'allowed-once', change: Object.freeze({ add: 'add', edit: 'edit' }),
   state: Object.freeze({ running: 'running', waiting: 'waiting', idle: 'idle' }), hintMs: 250,

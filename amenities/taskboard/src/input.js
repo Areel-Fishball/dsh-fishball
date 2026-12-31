@@ -36,6 +36,7 @@ export function actionArgs(args, keysByAction) {
 
 // Bounds count Unicode code points, not UTF-16 units.
 export const codePoints = (text) => [...text].length
+export const clip = (text, max) => [...text].slice(0, max).join('')
 export function trimmedText(value, field) {
   if (typeof value !== 'string') invalid(field)
   return value.trim()

@@ -16,7 +16,7 @@ import { STARTS } from './constants.js'
 
 const keyOf = (...parts) => JSON.stringify(parts)
 /** `title` as DSH stores it: one line, single spaces, cut to its bytes between characters. */
-function titleKey(title) {
+export function storedTitle(title) {
   let bytes = 0
   let kept = ''
   for (const character of String(title ?? '').replace(STARTS.title.dropped, '').replace(/\s+/gu, ' ').trim()) {
@@ -85,14 +85,14 @@ export function createStarts({ settled, titles, sameDsh = (targetId, other) => t
       prune()
       const startedAt = now()
       const id = randomUUID()
-      void store.record(id, { targetId, taskId, title: titleKey(title), startedAt }).catch(warn)
+      void store.record(id, { targetId, taskId, title: storedTitle(title), startedAt }).catch(warn)
       running.set(epoch, (running.get(epoch) ?? 0) + 1)
       return ({ undoneSessionId, answerLost = false } = {}) => {
         const left = running.get(epoch) - 1
         if (left > 0) running.set(epoch, left)
         else running.delete(epoch)
         if (undoneSessionId !== undefined) know(targetId, undoneSessionId, { taskId, endedAt: now() })
-        if (answerLost) lost.set(targetId, [...(lost.get(targetId) ?? []), Object.freeze({ id, taskId, title: titleKey(title), startedAt, endedAt: now() })])
+        if (answerLost) lost.set(targetId, [...(lost.get(targetId) ?? []), Object.freeze({ id, taskId, title: storedTitle(title), startedAt, endedAt: now() })])
         else forget(id)
         settled()
       }
@@ -113,7 +113,7 @@ export function createStarts({ settled, titles, sameDsh = (targetId, other) => t
         readTitle(source, sessionId)
         return { waiting: true }
       }
-      const matching = named === null ? [] : open.filter((start) => start.title === titleKey(named))
+      const matching = named === null ? [] : open.filter((start) => start.title === storedTitle(named))
       if (matching.length === 0 || matching.some(({ taskId }) => taskId !== matching[0].taskId)) {
         const recent = matching.length > 0 ? matching : open.filter(({ endedAt }) => now() - endedAt <= STARTS.uncertainMs)
         return recent.length === 0 ? undefined : { uncertain: recent.map(({ taskId }) => taskId) }
@@ -126,6 +126,6 @@ export function createStarts({ settled, titles, sameDsh = (targetId, other) => t
       return { task }
     },
     /** The tasks whose unmatched lost start asked for a session of that title there. */
-    maybeLost: ({ targetId }, title) => openOn(targetId).filter((start) => start.title === titleKey(title)).map(({ taskId }) => taskId),
+    maybeLost: ({ targetId }, title) => openOn(targetId).filter((start) => start.title === storedTitle(title)).map(({ taskId }) => taskId),
   })
 }

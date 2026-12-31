@@ -243,7 +243,7 @@ window.__ModuleLoader__.load({
         isWatchingTask(task) ? h('span', { className: classes(S.badge, S.watchBadge) }, h(IconEyeOutlineRegular, { size: BOARD.smallIcon }), t('watchBadge')) : null)
       /** Shared card facts (full card, expanded condensed row); a procedure step's sessions are listed under their step. */
       const taskFacts = (task, view, sessions, { note = true } = {}) => [
-        h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title, open: view.readerOf(task) }), h(Report, { task, view }),
+        h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title, open: view.openWork }), h(Report, { task, view }),
         ...(note ? [h(Note, { id: task.id, text: task.note, view })] : []),
       ]
       /** A task's latest published report, or undefined: the host stores only the latest and never fabricates one. */
@@ -284,7 +284,7 @@ window.__ModuleLoader__.load({
               // Each step keeps its own wake line even when the task has a single follow-up.
               step.wake ? h(WakeLine, { wake: step.wake, text: wakeText(t, step, view.clock) }) : null,
               isStepReview(step) && !view.readOnly ? h(Approve, { view, decision: REVIEW_DECISION.step(view, task, step) }) : null),
-            h(StepSessions, { t, sessions: sessionsOfStep(task, step), step, open: view.readerOf(task) })))) : null)
+            h(StepSessions, { t, sessions: sessionsOfStep(task, step), step, open: view.openWork })))) : null)
       }
 
       /** A task as the view draws it: a full card while open, condensed to one line once closed. */

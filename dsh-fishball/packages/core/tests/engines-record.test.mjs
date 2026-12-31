@@ -1,54 +1,62 @@
 /**
- * A local engine's session in the work session reader: the real hosted session, record, record link and reader route
- * (work-session/index.js); the driver, the page stream and DSH's route registry are stand-ins.
- * Techniques: EP (the parts of a read, the entry types whose words differ), ST (follow, a change, leave), DT (a session's state),
- * error guessing (a key on every path, an unknown session, malformed cursors).
+ * A local engine's session as the owner reads it (DESIGN §44, §45.2, §45.3): the real hosted session, its record and its record link
+ * (src/engines/record-link.js), and core's relayed work sessions over them; the driver and what ./work-session/relay.mjs stands in
+ * for are not real.
+ * Techniques: EP (the parts of a read, the entry types whose words differ), ST (open, a change, a text sent into a running turn, leave),
+ * DT (a session's state), error guessing (a key on every path, an unknown session, malformed cursors).
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { importBound } from 'fishball-test-helpers/bind'
-import { SEAM_PAGE_STREAM, SEAM_WORK_SESSION } from 'fishball-shared/ui-seam'
+import { until } from 'fishball-test-helpers/wait'
+import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { CANARY, heart } from './engines/constants.mjs'
 import { LOGGER, hosted } from './engines/hosted-world.mjs'
+import { ITEM } from './work-session/dsh-log.mjs'
+import { ACTION, relayOver } from './work-session/relay.mjs'
 
-const source = (...parts) => importBound(path.join(import.meta.dirname, '..', 'src', ...parts))
-const { createRecordLink } = await source('engines', 'record-link.js')
-const { registerWorkSessions } = await source('work-session', 'index.js')
+const { createRecordLink } = await importBound(path.join(import.meta.dirname, '..', 'src', 'engines', 'record-link.js'))
 
 const HERE = Object.freeze({ targetId: 'local', endpointEpoch: 'here' })
+const READER = 'r'
 /** More than the link's 250 ms between two hints. */
 const HINT_MS = 400
+const WAIT_MS = 3_000
+/** More than an idle session may take to start on a text, less than a page's lease. */
+const RESTED_MS = 60_000
 
 async function world(t) {
   const x = hosted(t)
-  const { engine } = x
-  const routes = new Map()
-  let topic
-  const link = createRecordLink(engine, { logger: LOGGER })
-  const stop = registerWorkSessions({ logger: () => LOGGER, connection: { fetch: { register(route) { routes.set(route.path, route); return async () => {} } } } }, {
-    page: { register(name, provider) { assert.equal(name, SEAM_PAGE_STREAM.topic.workSession); topic = provider; return () => {} } },
-    targets: { linkOf: ({ targetId, endpointEpoch }) => (targetId === HERE.targetId && endpointEpoch === HERE.endpointEpoch ? link : undefined), service: { list: () => ({ targets: [{ ...HERE, name: 'This machine' }] }) } },
-  })
-  t.after(stop)
-  const send = async (method, query) => {
-    const url = new URL('http://localhost' + SEAM_WORK_SESSION.route)
-    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value)
-    return (await routes.get(SEAM_WORK_SESSION.route).fetch(new Request(url, { method }))).json()
-  }
+  const link = createRecordLink(x.engine, { logger: LOGGER })
   const sessionId = await x.start('go')
+  const reads = []
+  const counted = { ...link, readResource: (uri) => { reads.push(uri); return link.readResource(uri) }, callTool: async () => ({ ok: true, sessions: [{ sessionId, engine: 'codex' }] }) }
+  const relay = relayOver(t, { targets: {
+    linkOf: ({ targetId, endpointEpoch }) => (targetId === HERE.targetId && endpointEpoch === HERE.endpointEpoch ? counted : undefined),
+    callTool: async (_source, _name, { sessionId: id, message }) => ({ ok: true, ...await x.message(id, message) }),
+    service: { list: () => ({ targets: [{ ...HERE, name: 'This machine', kind: SEAM_TARGETS.kind.local }] }) },
+  } })
   return Object.assign(x, {
-    host: x.program.host, sessionId, get: (part = {}) => send('GET', { ...HERE, sessionId, reader: 'r', ...part }), leave: () => send('POST', { reader: 'r' }),
-    count: () => topic.frame()[`${HERE.endpointEpoch}/${sessionId}`],
+    host: x.program.host, sessionId, relay, reads,
+    /** One read of the record, as the relay makes them. */
+    get: ({ sessionId: id = sessionId, ...part } = {}) => link.readResource(`dsh-agent://session/${id}/record?${new URLSearchParams(part)}`),
+    async opened() {
+      const answer = await relay.ask(ACTION.open, { reader: READER, ...HERE, sessionId, title: '' })
+      assert.equal(answer.ok, true, JSON.stringify(answer))
+      return answer.relayId
+    },
+    /** The stored conversation comes to hold `test`. */
+    async holds(relayId, test, what) { assert.ok(await until(() => test(relay.session(relayId).log.items()), WAIT_MS), what + ': ' + JSON.stringify(relay.session(relayId).log.items())) },
   })
 }
 const only = (page, type) => page.entries.filter((entry) => entry.type === type)
 
-test('ENG-LINK-EP-01 a read is the page the reader draws: title, state, name, the message, entries in the order they stand; changes since a cursor; the page before; one whole entry', async (t) => {
+test('ENG-LINK-EP-01 a read is a page of the record: title, state, the message, entries in the order they stand; changes since a cursor; the page before; one whole entry', async (t) => {
   const x = await world(t)
   const first = await x.get()
-  assert.deepEqual([first.ok, first.title, first.state, first.target, first.more], [true, 'fbtest title', 'running', 'This machine', false])
+  assert.deepEqual([first.ok, first.title, first.state, first.more], [true, 'fbtest title', 'running', false])
   assert.deepEqual(first.entries.map(({ type, role, text }) => [type, role, text]), [['turn', undefined, undefined], ['message', 'principal', 'go']])
   const long = 'x '.repeat(20_000)
   x.host.put({ id: 'call', type: 'tool', name: 'bash', kind: 'command', title: 'ls', status: 'running' })
@@ -84,28 +92,53 @@ test('ENG-LINK-EP-02 what the record words differently: an allowed approval, a q
   x.host.turnEnded({ outcome: 'completed' })
   assert.equal((await x.get()).state, 'idle')
 })
-test('ENG-LINK-ST-01 a followed session moves its count when its record changes, at most once per interval; one that was left does not', async (t) => {
+test('ENG-LINK-ST-01 a shown session holds what it said and did, and what it goes on to say, each once and read at most once per interval; one that was left is read no more', async (t) => {
   const x = await world(t)
-  await x.get()
-  const before = x.count()
+  x.host.put({ id: 'call', type: 'tool', name: 'bash', kind: 'command', title: 'ls', status: 'running' })
+  const relayId = await x.opened()
+  assert.equal(x.relay.frame()[relayId].agent, 'Codex')
+  const { length: before } = x.reads
   await sleep(HINT_MS)
-  assert.equal(x.count(), before, 'moved with nothing changed')
-  for (let i = 0; i < 20; i++) x.host.put({ id: 'm' + i, type: 'message', role: 'assistant', text: 't', status: 'done' })
+  assert.equal(x.reads.length, before, 'read with nothing changed')
+  x.host.put({ id: 'call', status: 'done', output: 'files', exitCode: 0 })
+  const words = Array.from({ length: 20 }, (_, i) => 'said ' + i)
+  for (const text of words) x.host.put({ id: text, type: 'message', role: 'assistant', text, status: 'done' })
   await sleep(HINT_MS)
-  assert.equal(x.count(), before + 1)
-  await x.leave()
-  assert.equal(x.count(), undefined)
+  assert.equal(x.reads.length, before + 1)
+  const items = x.relay.session(relayId).log.items()
+  assert.deepEqual(items.filter(({ is }) => is !== ITEM.call).map(({ text }) => text), ['go', ...words])
+  assert.deepEqual(items.filter(({ is }) => is === ITEM.call).map(({ name, args, result }) => [name, args.command, result?.text]), [['bash', 'ls', 'files']])
+  await x.relay.ask(ACTION.leave, { reader: READER })
   x.host.put({ id: 'late', type: 'message', role: 'assistant', text: 't', status: 'done' })
   await sleep(HINT_MS)
-  await x.get()
-  assert.equal(x.count(), before + 2, 'the session left was still followed')
+  assert.deepEqual([x.reads.length, x.relay.frame()], [before + 1, {}], 'the session left was still followed')
+})
+test('ENG-LINK-ST-02 a text sent to an agent that takes none in its turn waits until the turn is over, then stands as the next turn\'s; one that a stop dropped is lost', async (t) => {
+  const x = await world(t)
+  const relayId = await x.opened()
+  const send = (text) => x.relay.ask(ACTION.send, { relayId, text, submissionId: text })
+  const pending = () => x.relay.frame()[relayId].pending.map(({ text, lost }) => [text, lost])
+  assert.deepEqual(await send('and then'), { ok: true })
+  x.host.put({ id: 'm', type: 'message', role: 'assistant', text: 'busy', status: 'done' })
+  await x.holds(relayId, (items) => items.some(({ text }) => text === 'busy'), 'precondition: read again')
+  assert.deepEqual(pending(), [['and then', false]])
+  x.host.turnEnded({ outcome: 'completed' })
+  await x.holds(relayId, (items) => items.at(-1).text === 'and then', 'the next turn')
+  assert.ok(await until(() => pending().length === 0, WAIT_MS), JSON.stringify(pending()))
+  assert.deepEqual(x.relay.session(relayId).log.story().map(({ end, items }) => [end?.kind, items.map(({ text }) => text)]), [['completed', ['go', 'busy']], [undefined, ['and then']]])
+  assert.deepEqual(await send('never'), { ok: true })
+  await x.engine.port.stop({ sessionId: x.sessionId })
+  x.relay.timers.pass(RESTED_MS)
+  assert.ok(await until(() => pending().some(([, lost]) => lost), WAIT_MS), JSON.stringify(pending()))
+  assert.deepEqual(pending(), [['never', true]])
 })
 test('ENG-LINK-EG-01 no key reaches the page, also in shapes only the session record masks; an unknown session and a malformed cursor are refused', async (t) => {
   const x = await world(t)
   const url = 'postgres://me:' + 'fbtestcanaryUrl1' + '@host/db'
   x.host.put({ id: 'k', type: 'tool', name: 'bash', kind: 'command', title: 'connect ' + url, input: 'PGPASSWORD=fbtestcanaryPg1 PGPASSWORD="fbtestcanaryQuoted, two words"', output: CANARY.output + '\n' + CANARY.said, status: 'done' })
-  for (const part of [{}, { entry: 'k' }]) {
-    const text = JSON.stringify(await x.get(part))
+  const { log } = x.relay.session(await x.opened())
+  for (const shown of [await x.get(), await x.get({ entry: 'k' }), log.events, x.relay.frame()]) {
+    const text = JSON.stringify(shown)
     for (const secret of ['fbtestcanaryUrl', 'fbtestcanaryPg', 'two words', heart(CANARY.output), heart(CANARY.said)]) assert.ok(!text.includes(secret), secret)
   }
   assert.deepEqual(await x.get({ sessionId: 'eng_unknown' }), { ok: false, code: 'unknown-session' })

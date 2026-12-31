@@ -47,7 +47,7 @@ export const TREE = Object.freeze({
   hooks: Object.freeze({
     list: 'data-fishball-sessions', kind: 'data-fishball-session-kind', project: 'data-fishball-project', session: 'data-fishball-session',
     state: 'data-fishball-session-state', level: 'data-fishball-session-level', signal: 'data-fishball-session-signal',
-    unread: 'data-fishball-session-unread', archived: 'data-fishball-session-archived', item: 'data-fishball-tree-item', task: 'data-fishball-task', add: 'data-fishball-session-add', form: 'data-fishball-session-form', twistie: 'data-fishball-twistie',
+    unread: 'data-fishball-session-unread', archived: 'data-fishball-session-archived', item: 'data-fishball-tree-item', task: 'data-fishball-task', add: 'data-fishball-session-add', search: 'data-fishball-search-open', form: 'data-fishball-session-form', twistie: 'data-fishball-twistie',
     time: 'data-fishball-session-time', waiting: 'data-fishball-session-waiting', held: 'data-fishball-session-held',
     heldLight: 'data-fishball-held-light', heldRunning: 'data-fishball-held-running', heldCount: 'data-fishball-held-count', currentInside: 'data-fishball-current-inside',
     lines: 'data-fishball-tree-lines', line: 'data-fishball-tree-line', hook: 'data-fishball-tree-hook', step: 'data-fishball-tree-step',
@@ -352,9 +352,9 @@ function prepareTree(args, spec, createReact) {
     holder.setAttribute(spec.hooks.slot, entry.options.name)
     holder.style.display = 'contents'
     lite.seatFor(entry.options.name).appendChild(holder)
-    const props = owners[entry.options.name] ?? (() => ({}))
+    const props = () => lite.seatProps(entry.options, owners[entry.options.name]?.())
     entry.holder = holder
-    entry.root = R.createRootOf(holder, () => h(entry.Component, props()))
+    entry.root = R.createRootOf(holder, () => { const given = props(); return given === null ? null : h(entry.Component, given) })
   }
   const unmountEntry = (entry) => { entry.root.unmount(); entry.holder.remove() }
   ctx.slots = {

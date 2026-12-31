@@ -472,6 +472,12 @@ export interface FishballTaskSessionPort extends FishballTaskPort {
    */
   lastWork?(args: { readonly targetId: TargetId; readonly endpointEpoch: EndpointEpoch; readonly sessionId: string }): (TaskWorkOwner & { readonly endedAt: number }) | null
   /**
+   * The owner wrote `text` to a work session on its own page, or stopped its turn there (no `text`); the session has it
+   * already (DESIGN §45.3). The board notes it on the card of the task that holds the session now and holds a notice for that
+   * task's Session, without a wake of its own; refused when no task holds it. Optional: without it only the session knows.
+   */
+  ownerTold?(args: { readonly targetId: TargetId; readonly endpointEpoch: EndpointEpoch; readonly sessionId: string; readonly text?: string }): Promise<{ readonly ok: true } | TaskPortRefusal>
+  /**
    * C04: core's report that the owner's answer to a task's card question was admitted in the Session that filed it,
    * sent before the card settles and again on a replay of that outcome (so a repeat must change nothing). The board
    * unlocks the block of that task, still bound to that Session, that waits on exactly that question, with the answer

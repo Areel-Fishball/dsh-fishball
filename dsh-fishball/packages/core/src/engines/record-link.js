@@ -1,5 +1,5 @@
 /**
- * A local engine's sessions behind the four calls the work session reader makes on a target's link (work-session/index.js):
+ * A local engine's sessions behind the four calls the relay of a work session makes on a target's link (work-session/index.js):
  * `readResource`, `watchResource`, `onStatus`, `status`. The reader, its route and the page stay as they are, whatever runs the
  * session; the connector is not involved.
  *

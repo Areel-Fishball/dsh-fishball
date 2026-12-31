@@ -19,10 +19,9 @@ const HOST = Object.freeze({
   reduced: '(prefers-reduced-motion: reduce)', frameMs: 16, settleFrames: 60, scrollTop: 123,
 })
 // Already-protected native commands let the real page open the conversation.
-const SHORTCUTS = Object.freeze({
-  'session.new': 'F13', 'session.search': 'F14', 'session.fork': 'F15', 'session.archive': 'F16',
-  'workspace.add': 'F17', 'session.rename': 'F18',
-})
+const PARKED = Object.freeze({ codes: Object.freeze({
+  'session.new': 'F13', 'session.search': 'F14', 'session.fork': 'F15', 'session.archive': 'F16', 'workspace.add': 'F17', 'session.rename': 'F18',
+}), modifiers: Object.freeze(['control', 'alt', 'shift', 'meta']) })
 const CASE = Object.freeze({
   same: 'Please check again.', marker: 'U03 — only this new row', historySize: 128,
   owner: { kind: HOST.user }, hidden: { kind: 'fishball-event', events: [] },
@@ -182,6 +181,8 @@ function mountPage(host, bindings, sessionId) {
   const byId = Object.fromEntries([...bindings.keys()].map((id) => [id, { id }]))
   page.apply({
     effect(fn) { const cleanup = fn(); effects.push(cleanup); return cleanup },
+    // No service beyond these: an injected callback never runs.
+    get: () => undefined, inject: () => ({ async dispose() {} }),
     slots: { register, inject: (_, fn) => fn() ?? register(), entries: () => [], subscribe: register, getVersion: () => 0 },
     uiSession: { adapter: { current } },
     uiWorkspace: { async openSession(key) { current.set({ key }) }, async archiveSession() {}, async startSession() {}, async forkSession() {} },
@@ -190,7 +191,7 @@ function mountPage(host, bindings, sessionId) {
     layout: { panelInfo: store({ activePanelId: null }), selectPanel() {}, toggleSidebar() {} },
     locale: { bind: () => (key) => key, subscribe: locale.subscribe, getLocale: locale.getSnapshot, setLocale() {} },
     shortcuts: {
-      catalog: store(Object.entries(SHORTCUTS).map(([id, code]) => ({ id, binding: { code, modifiers: ['control', 'alt', 'shift', 'meta'] } }))),
+      catalog: store(Object.entries(PARKED.codes).map(([id, code]) => ({ id, binding: { code, modifiers: PARKED.modifiers } }))),
       config: store({ status: HOST.ready, revision: 1 }),
       describeBinding: (binding) => ({ binding, conflicts: [], issue: null }),
     },

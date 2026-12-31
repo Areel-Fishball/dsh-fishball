@@ -1,8 +1,9 @@
 // System rows of the board (C §3, §3.1, §4): tool scope, attach and its refusals (R3-P1-3), the host-derived in_progress
 // and its locks, detach and release, the owner's zone, the withdrawn routes and the guide. Status table: status-table.
 import assert from 'node:assert/strict'
+import { until } from 'fishball-test-helpers/wait'
 import { WORK_BRIEF, withBrief } from './work-brief.mjs'
-import { APPROVE, AUTHORED, BOARD_EXTRA_KEYS, CLOSING, CODE, FIXTURE, INITIAL, INVENTORY, KIND, NTW, OWNER, RETIRED_STATUS, ROUTE, ROUTINE, RUN_ROWS, SESSION_STATE, STATUS, TARGET, TOOL, TOOLS, WITHDRAWN } from './system/constants.mjs'
+import { APPROVE, AUTHORED, BOARD_EXTRA_KEYS, CLOSING, CODE, FIXTURE, INITIAL, INVENTORY, KIND, NTW, OWNER, RETIRED_STATUS, ROUTE, ROUTINE, RUN_ROWS, SESSION_STATE, STATUS, TARGET, TOOL, TOOLS, WAIT, WITHDRAWN } from './system/constants.mjs'
 import { inputs, listPage, refused, refusedWith, row, sessionOf, setWorker, statusChange, worker } from './system/cases.mjs'
 import { unchanged } from './system/owner.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
@@ -101,6 +102,18 @@ row(world, 'TBS-UC-01', 'attach', '(updated, v4: no rule 3) a verified attach of
   const onBlocked = await tb.attach(blocked, await worker(tb), TARGET.a.targetId)
   assert.deepEqual([onBlocked.from, onBlocked.to, (await tb.task(blocked)).status], [STATUS.blocked, STATUS.blocked, STATUS.blocked], json(onBlocked))
   for (const target of [TARGET.a.name, undefined]) assert.equal((await tb.attach(await add(tb, 'by ' + target), await worker(tb), target)).to, STATUS.inProgress)
+})
+row(world, 'TBS-EP-08', 'unassigned sessions', 'a managed session no task holds is listed on the board with all that opens it on its own page: target, endpoint epoch, id, title and state; attached to a task it is listed no more, detached it is again', async (tb) => {
+  const [id, s] = [await add(tb, 'unassigned'), await worker(tb, { running: true })]
+  const listedOf = async () => (await tb.board()).unassigned.filter((item) => item.sessionId === s)
+  // The board hears of a target's sessions a moment after they change.
+  const rowsWhen = async (count) => { await until(async () => (await listedOf()).length === count, WAIT.untilMs, WAIT.pollMs); return listedOf() }
+  const listed = [{ targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId: s, title: FIXTURE.remoteTitle, state: SESSION_STATE.running }]
+  assert.deepEqual(await rowsWhen(1), listed)
+  await tb.attach(id, s, TARGET.a.targetId)
+  assert.deepEqual(await rowsWhen(0), [], 'attached')
+  await tb.ok(TOOL.detach, { taskId: id, bindingId: sessionOf(await tb.task(id), s).bindingId })
+  assert.deepEqual(await rowsWhen(1), listed, 'detached')
 })
 row(world, 'TBS-UC-02', 'one binding', 'attaching an active pair again is a no-op (same bindingId, the task unchanged); another task\'s claim of the session is refused SESSION_ALREADY_BOUND (that task stays in_progress without it, no revision); detach closes the binding without rewinding the status (closed: true, then false); the session may then go to the other task with a new binding; once no longer listed it is released (the binding closes, the status stays)', async (tb) => {
   const [a, b] = [await add(tb, 'first claim'), await add(tb, 'second claim')]
