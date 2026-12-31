@@ -16,6 +16,8 @@ export const HOOK = Object.freeze({
 })
 export const COPY = Object.freeze({
   settings: 'Task board settings', back: 'Back', judge: 'Turn-end judge', resume: 'Resume', imported: 'Enable imported tasks',
+  /** The Auto-update model select's first choice, and the words of a list that was never read. */
+  modelOff: 'Off (no automatic updates)', modelsUnread: 'Could not load the models. Try again later.',
   forbiddenButtons: Object.freeze(['Settings', 'Turn-end judge']),
   backWord: /\bback\b/i,
 })
@@ -29,6 +31,8 @@ export const FIXTURE = Object.freeze({
   manager: 'session-fbtest-corner-manager', otherSession: 'session-fbtest-not-the-manager',
   mountKey: 'fbtest-corner-board', tabId: 'fbtest-corner-tab', tabAttr: 'data-fbtest-tab', timeZone: 'Pacific/Auckland',
   models: Object.freeze([Object.freeze({ provider: 'fbtest-provider', model: 'fbtest-model', providerName: 'Fbtest Provider', name: 'Fbtest Model' })]),
+  /** A model as GET models tells it. */
+  model: (id, name) => ({ provider: 'fbtest-provider', model: id, providerName: 'Fbtest Provider', name }),
   wakeDue: 'due', today: '2026-11-30', targetId: 't-fbtestviewaaaaaaaa', epoch: 'e-fbtestviewaaaaaaaa',
   sessionTitle: (sessionId) => 'fbtest worker ' + sessionId,
   sessionId: (n) => 'sess' + n + 'abcdef-fbtest-view-' + n,

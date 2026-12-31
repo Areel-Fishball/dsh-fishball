@@ -15,7 +15,7 @@
  *   hosted routes GET api/dsh-instance-child/launch (world.launch) and POST .../restart;
  * - DSH's renderer outlet for an entry's declared child slots (renderSlot), so the add-on slots render.
  *
- * Handles: openPlugin() (Plugins → fishball-core), openWindow() (Settings → Fishball), and finders over the
+ * Handles: openPlugin() (Plugins → fishball-core), openWindow() (Settings → Fishball), tells() (an event of DSH's), and finders over the
  * rendered tree (tabs, cards, fields by their label, selects by their mark, visibility under the kit's collapses).
  */
 import { importBound } from 'fishball-test-helpers/bind'
@@ -210,6 +210,10 @@ export async function loadSettings(t, world) {
     writes: () => world.mutations.map(({ ns, ops }) => ({ ns, ops })),
     /** The POST bodies one of core's routes received. */
     posts: (rel) => world.fetches.filter((f) => f.method === ROUTE.post && f.path === new URL(rel, FIXTURE.base).pathname).map((f) => f.json()),
+    /** An event of DSH's reaches the page through its `remote`, as [event, ...arguments]. */
+    async tells([event, ...args] = DSH.listEdited) { world.emitRemote(event, ...args); await page.settled() },
+    /** DSH's events that the page listens to now. */
+    listening: () => world.remoteEvents.filter(({ live }) => live).map(({ event }) => event).sort(),
     /** Harness wait: until predicate() holds after settling. */
     async until(predicate) { return until(async () => { await settle(); return predicate() }, HARNESS.waitMs, HARNESS.pollMs) },
   })

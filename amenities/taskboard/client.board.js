@@ -189,23 +189,32 @@ window.__ModuleLoader__.load({
 
       const modelKey = (model) => (model ? JSON.stringify([model.provider, model.model]) : BOARD.offModel)
       const modelText = (model) => [model.providerName ?? model.provider, model.name ?? model.model].join(BOARD.routeSeparator)
-      /** Fishball's own DSH models the updater may use, read when the settings screen opens. */
-      function useModels() {
+      /** Fishball's own DSH models the updater may use, read when the settings screen opens and again whenever DSH says that they may have changed. */
+      function useModels(page) {
         const [models, setModels] = React.useState(undefined)
         React.useEffect(() => {
-          const abort = new AbortController()
-          void request(BOARD.route.models, undefined, abort.signal).then(({ status, body }) => {
-            if (abort.signal.aborted) return
-            setModels(status === BOARD.http.ok && body?.ok === true && Array.isArray(body.models) ? { list: body.models } : { failed: true })
-          })
-          return () => abort.abort()
-        }, [])
+          let abort
+          const read = () => {
+            abort?.abort()
+            const { signal } = abort = new AbortController()
+            void request(BOARD.route.models, undefined, signal).then(({ status, body }) => {
+              if (signal.aborted) return
+              const answered = status === BOARD.http.ok && body?.ok === true && Array.isArray(body.models)
+              // A list once read stays when a later read fails.
+              setModels((now) => (answered ? { list: body.models } : now?.list ? now : { failed: true }))
+            })
+          }
+          const remote = page.get(BOARD.modelsChanged.client)
+          const offs = BOARD.modelsChanged.events.map((event) => remote?.$on(event, read))
+          read()
+          return () => { abort.abort(); for (const off of offs) off?.() }
+        }, [page])
         return models
       }
 
       /** The settings screen: the auto-update model with its privacy note and the Stop pause. */
-      function Settings({ t, board, write, frame }) {
-        const models = useModels()
+      function Settings({ t, board, page, write, frame }) {
+        const models = useModels(page)
         const id = React.useId()
         const choices = new Map(list(models?.list).map((model) => [modelKey(model), model]))
         const current = board.updater?.model ?? null
@@ -375,7 +384,7 @@ window.__ModuleLoader__.load({
         const framed = (content) => h(BoardPane, { ...places.scrollport, board, project: here, lost, recovered }, content, tip)
         /** A child screen's frame: Back (to `to`, the place it was opened from, as it was left), its directory and lines. */
         const child = (to, trail) => ({ t, back: { label: t('back'), onClick: () => go(to, true) }, trail, focus: true, lines })
-        if (screen === BOARD.screen.settings) return framed(h(Settings, { key: screen, t, board, write, frame: child(BOARD.screen.board, trailTo(BOARD.home)) }))
+        if (screen === BOARD.screen.settings) return framed(h(Settings, { key: screen, t, board, page, write, frame: child(BOARD.screen.board, trailTo(BOARD.home)) }))
         // The editor's Back and directory lead to the library it is opened from: a fallen-back library (its location
         // left the scope) hands its root location on, so they never name a place outside the scope.
         const openDraft = (item) => { setProcedureScope(libraryScope); setDraft(draftOf(item)); go(BOARD.screen.editor) }

@@ -1,22 +1,25 @@
 /**
  * The header corner and Settings (TBV-*; the user's U1–U7 of 2026-11-29, C §4, DIR): Home's title bar and icon-only gear,
- * Settings' content and its one icon-only Back; rendered, the corner (360 / 320 px) and the gear's hover / focus look.
+ * Settings' content and its one icon-only Back, and its model list following DSH's; rendered, the corner (360 / 320 px) and the gear's hover / focus look.
  */
 import assert from 'node:assert/strict'
 import { after } from 'node:test'
 import { stopBrowser } from 'fishball-test-helpers/browser'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
+import { deferred } from 'fishball-test-helpers/wait'
 import { parseColour } from 'fishball-test-helpers/wcag'
-import { AUTO_JUDGE, BOUND, COPY, DIR, HARNESS, HOME, HOOK, PSEUDO, THEME, V3 } from './constants.mjs'
+import { inputs } from '../system/cases.mjs'
+import { MODEL_EVENTS } from '../system/constants.mjs'
+import { AUTO_JUDGE, BOUND, COPY, DIR, FIXTURE, HARNESS, HOME, HOOK, PSEUDO, R3, TASKBOARD, THEME, V3 } from './constants.mjs'
 import { board, boardTab, inChromium, project, task } from './page.mjs'
 import { evidence, show, tr } from './board-readers.mjs'
 
 const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance
 /** The tab at Home with two tasks (paused: the board's pause view). */
-async function onHome(c, { lang, paused = null } = {}) {
-  const tab = await boardTab(c, { open: null, lang })
-  await tab.deliver({ ...board([task(1), task(2)]), paused })
+async function onHome(c, { lang, paused = null, omit, updater = { model: null } } = {}) {
+  const tab = await boardTab(c, { open: null, lang, omit })
+  await tab.deliver({ ...board([task(1), task(2)]), paused, updater })
   assert.equal(tab.byAttr(HOME.hook.sticky).length, 1, 'precondition: Home is drawn')
   return tab
 }
@@ -112,6 +115,90 @@ export function registerCornerCases() {
       assert.ok(!textOf(screen).includes(AUTO_JUDGE.oldDisclosure[lang]), 'the old disclosure: ' + textOf(screen))
     })
   }
+
+  // ------------------------------------------------------------------ the model list while Settings is open (1.6.0)
+  const [CHOSEN, RENAMED] = ['Fbtest Chosen', 'Fbtest Renamed'].map((name) => FIXTURE.model('fbtest-chosen', name))
+  const [REMOVED, ADDED] = [FIXTURE.model('fbtest-removed', 'Fbtest Removed'), FIXTURE.model('fbtest-added', 'Fbtest Added')]
+  const listOf = (...models) => ({ status: HARNESS.ok, json: { ok: true, models } })
+  const FAILS = Object.freeze([['an answer of 503', R3.unavailable], ['a lost connection', 'reject']])
+  /** Settings open over GET models answering `list.answer` as it is when asked; the model CHOSEN is saved. */
+  async function modelSettings(c, list, options) {
+    const tab = await onHome(c, { updater: { model: { provider: CHOSEN.provider, model: CHOSEN.model } }, ...options })
+    tab.answer(TASKBOARD.models, () => list.answer)
+    await openSettings(tab)
+    return tab
+  }
+  const tells = async (tab, [event, ...args]) => { tab.world.emitRemote(event, ...args); await tab.settle() }
+  const reads = (tab) => tab.fetches().filter(({ path }) => path === TASKBOARD.models).length
+  const hears = (tab) => MODEL_EVENTS.map(([event]) => event).filter((event) => tab.world.remoteEvents.some((one) => one.live && one.event === event))
+  /** The select offers Off and these models, and shows the chosen one by the name the list gives it. */
+  function assertOffers(tab, models, when) {
+    const [select] = tab.byAttr(HOOK.updaterModel)
+    const options = findAll([select], (n) => n.tag === 'option')
+    const label = ({ providerName, name }) => providerName + ' / ' + name
+    assert.deepEqual(options.map((n) => [textOf(n), Boolean(n.props.disabled)]), [COPY.modelOff, ...models.map(label)].map((text) => [text, false]), when)
+    assert.deepEqual(options.filter((n) => n.props.value === select.props.value).map(textOf), models.filter(({ model }) => model === CHOSEN.model).map(label), when + ': chosen')
+  }
+  caseTest('TBV-DT-02', 'each event', 'Settings is open and DSH\'s remote says any one of ' + MODEL_EVENTS.map(([event]) => event).join(', ') + ' → the Auto-update model select offers the added model and no longer the removed one, and shows the chosen one by its new name', async (c) => {
+    await inputs(MODEL_EVENTS, async (...event) => {
+      const list = { answer: listOf(CHOSEN, REMOVED) }
+      const tab = await modelSettings(c, list)
+      assertOffers(tab, [CHOSEN, REMOVED], 'opened')
+      list.answer = listOf(RENAMED, ADDED)
+      await tells(tab, event)
+      assertOffers(tab, [RENAMED, ADDED], 'told')
+    })
+  })
+  caseTest('TBV-ST-02', 'a read fails', 'the first read fails → "' + COPY.modelsUnread + '"; an event with a good answer → the models are offered; an event whose read fails → they stay', async (c) => {
+    await inputs(FAILS, async (_how, answer) => {
+      const list = { answer }
+      const tab = await modelSettings(c, list)
+      const unread = () => textOf(settingsScreen(tab)).includes(COPY.modelsUnread)
+      assert.equal(unread(), true)
+      list.answer = listOf(CHOSEN)
+      await tells(tab, MODEL_EVENTS[0])
+      assertOffers(tab, [CHOSEN], 'read')
+      list.answer = answer
+      await tells(tab, MODEL_EVENTS[0])
+      assertOffers(tab, [CHOSEN], 'a later read failed')
+      assert.equal(unread(), false)
+    })
+  })
+  caseTest('TBV-DT-03', 'two reads overlap', 'two events, the second one\'s read is answered first → its list stays when the first one\'s older list comes', async (c) => {
+    const list = { answer: listOf(CHOSEN) }
+    const tab = await modelSettings(c, list)
+    const [older, newer] = [deferred(), deferred()]
+    for (const { promise } of [older, newer]) { list.answer = promise; await tells(tab, MODEL_EVENTS[0]) }
+    for (const [read, models] of [[newer, [CHOSEN, ADDED]], [older, [CHOSEN, REMOVED]]]) {
+      read.resolve(listOf(...models))
+      await tab.settle()
+      assertOffers(tab, [CHOSEN, ADDED], read === newer ? 'after the newer' : 'after the older')
+    }
+  })
+  caseTest('TBV-ST-03', 'Settings is left', 'Back, or the tab closes, while the models are read → nothing listens any more, no event reads the list, and the late answer changes nothing', async (c) => {
+    await inputs([['Back', (tab) => tab.press(back(tab)[0], 'back button')], ['the tab closes', (tab) => tab.unmount()]], async (_how, leave) => {
+      const list = { answer: listOf(CHOSEN) }
+      const tab = await modelSettings(c, list)
+      const { world } = tab
+      assert.deepEqual(hears(tab), MODEL_EVENTS.map(([event]) => event), 'the open screen\'s listeners')
+      const late = deferred()
+      list.answer = late.promise
+      await tells(tab, MODEL_EVENTS[0])
+      assert.equal(reads(tab), 2, 'the open screen reads once when it opens and once for an event')
+      await leave(tab)
+      assert.deepEqual(hears(tab), [], 'listeners left')
+      const before = [reads(tab), world.staleUpdates, [...world.console], [...world.errors]]
+      for (const event of MODEL_EVENTS) await tells(tab, event)
+      late.resolve(listOf(ADDED))
+      await tab.settle()
+      assert.deepEqual([reads(tab), world.staleUpdates, world.console, world.errors], before)
+    })
+  })
+  caseTest('TBV-EP-01', 'no remote', 'a DSH page without the service remote → the board and Settings open as before: the models are read once and offered', async (c) => {
+    const tab = await modelSettings(c, { answer: listOf(CHOSEN, ADDED) }, { omit: ['remote'] })
+    assertOffers(tab, [CHOSEN, ADDED], 'opened')
+    assert.deepEqual([reads(tab), tab.world.errors, tab.world.failedFibers], [1, [], []])
+  })
 
   // ------------------------------------------------------------------ rendered: U3 the gear's corner; DIR Back starts the title bar
   /** The broken clauses of `rules` ([holds, what] pairs). */

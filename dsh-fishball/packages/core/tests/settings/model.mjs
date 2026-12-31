@@ -64,7 +64,6 @@ function scriptedCatalog(answer) {
   return scripted
 }
 const bothSaved = (saved, options = {}) => ({ dshDefault: saved, core: { taskModel: saved }, ...options })
-const tells = async (page, [event, ...args] = DSH.listEdited) => { page.world.emitRemote(event, ...args); await page.settled() }
 /** What can be chosen in both model selects is these models and no other (an option says its model's name), and nothing was written. */
 function assertBothOffer(page, models, when) {
   for (const { model: key, first } of MODEL_CARDS) {
@@ -215,7 +214,7 @@ export function registerModelCases() {
       const page = await settingsPage(t, bothSaved(selection(BETA, 'high'), { remoteModels: catalog }), TAB.general)
       assertBothOffer(page, [ONE, TWO], 'opened')
       catalog.answer = listOf(TWO, THREE)
-      await tells(page, event)
+      await page.tells(event)
       assertBothOffer(page, [TWO, THREE], event[0])
     })
   }
@@ -223,7 +222,7 @@ export function registerModelCases() {
     const catalog = scriptedCatalog(listOf(ONE, TWO))
     const page = await settingsPage(t, bothSaved(selection(BETA, 'high'), { remoteModels: catalog }), TAB.general)
     catalog.answer = listOf(ONE)
-    await tells(page)
+    await page.tells()
     assertBothOffer(page, [ONE], 'gone')
     for (const { model: key } of MODEL_CARDS) {
       const select = page.select(MARK.model, key)
@@ -232,7 +231,7 @@ export function registerModelCases() {
       assert.ok(text.includes(BETA.model), key + ' shows ' + text)
     }
     catalog.answer = listOf(ONE, TWO)
-    await tells(page)
+    await page.tells()
     assertBothOffer(page, [ONE, TWO], 'back')
     for (const { model, effort } of MODEL_CARDS) {
       assert.ok(page.chosen(page.select(MARK.model, model)).includes(BETA.name), model)
@@ -244,7 +243,7 @@ export function registerModelCases() {
       const catalog = scriptedCatalog(listOf(...BEFORE))
       const page = await settingsPage(t, bothSaved(selection(BETA, 'high'), { remoteModels: catalog }), TAB.general)
       const reads = { older: deferred(), newer: deferred() }
-      for (const { promise } of Object.values(reads)) { catalog.answer = promise; await tells(page) }
+      for (const { promise } of Object.values(reads)) { catalog.answer = promise; await page.tells() }
       assertBothOffer(page, BEFORE, 'nothing answered')
       for (const [which, answer, offered] of answers) {
         reads[which].resolve(answer)
@@ -260,7 +259,7 @@ export function registerModelCases() {
       const unavailable = () => MODEL_CARDS.map((one) => textOf(page.card(one.card)).includes(WORD.unavailable))
       assert.deepEqual(unavailable(), [true, true])
       catalog.answer = listOf(ONE, TWO)
-      await tells(page)
+      await page.tells()
       assert.deepEqual(unavailable(), [false, false])
       assertBothOffer(page, [ONE, TWO], 'repaired')
     })
@@ -270,14 +269,13 @@ export function registerModelCases() {
       const late = deferred()
       const page = await loadSettings(t, settingsWorld(bothSaved(selection(BETA, 'high'), { remoteModels: scriptedCatalog(late.promise) })))
       const { world } = page
-      const listening = () => world.remoteEvents.filter(({ live }) => live).map(({ event }) => event).sort()
-      const closed = listening()
+      const closed = page.listening()
       await page.openPlugin()
       await page.selectTab(TAB.general)
-      for (const [event] of DSH.catalogEvents) assert.ok(listening().includes(event), 'the open page does not hear ' + event)
-      await tells(page)
+      for (const [event] of DSH.catalogEvents) assert.ok(page.listening().includes(event), 'the open page does not hear ' + event)
+      await page.tells()
       await page.closeConfig()
-      assert.deepEqual(listening(), closed)
+      assert.deepEqual(page.listening(), closed)
       const before = [world.staleUpdates, [...world.console], [...world.errors]]
       late.resolve(answer)
       await page.settled()

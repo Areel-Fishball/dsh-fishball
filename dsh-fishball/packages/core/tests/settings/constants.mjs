@@ -53,7 +53,10 @@ export const ADDON = Object.freeze({
   props: Object.freeze(['registry', 'hosted', 'requestRestart']),
   taskboardRow: 'fishball-taskboard',
   /** The task board's routes its Add-ons card reads (GET board, models) and writes (POST settings), its body key, its row's copy key and its "no model" label. */
-  taskboard: Object.freeze({ board: 'api/fishball-taskboard/board', models: 'api/fishball-taskboard/models', settings: 'api/fishball-taskboard/settings', modelKey: 'updaterModel', field: 'fb.tb.autoModel', off: '—' }),
+  taskboard: Object.freeze({ board: 'api/fishball-taskboard/board', models: 'api/fishball-taskboard/models', settings: 'api/fishball-taskboard/settings', modelKey: 'updaterModel', field: 'fb.tb.autoModel', off: '—',
+    /** How a read of its models fails: the scripted page's answer to the request. */
+    failures: Object.freeze([['an answer of 503', Object.freeze({ status: 503, json: Object.freeze({ ok: false, code: 'board-unavailable' }) })], ['a lost connection', 'reject']]),
+  }),
 })
 
 /** The page's public markers (data attributes). */

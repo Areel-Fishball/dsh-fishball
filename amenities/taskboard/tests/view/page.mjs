@@ -128,12 +128,13 @@ function pageDom(w) {
 }
 // MOTION: `media` is what the page's matchMedia answers ((query) => boolean; the reduced-motion rows), when given.
 // SHARE R6: `dom` gives every drawn node a page element (pageDom) for the focus rows.
+// `omit`: DSH's page services that this page does not have.
 // `sidebarRight`, `sidebarTabs`: the right-sidebar controller and tab registry DSH offers the page (default: bare
 // stand-ins, the session on screen being the mounted body's); `place`: where the bodies are drawn (DISPLAYED). DSH's own three: ./dsh-sidebar.mjs.
-export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteSpy(), lang = 'en', open = V3.defaultId, media, dom = false, sidebarRight, sidebarTabs = { register() { return () => {} } }, place = DISPLAYED } = {}) {
+export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteSpy(), lang = 'en', open = V3.defaultId, omit = [], media, dom = false, sidebarRight, sidebarTabs = { register() { return () => {} } }, place = DISPLAYED } = {}) {
   let mirror = null
   const onScreen = snapshotStore(sessionId)
-  const w = createWorld({ lang, hostRefs: true, clients: [{ id: TASKBOARD.moduleId, file: exportPath(TASKBOARD.package, TASKBOARD.clientExport) }], ...(dom ? { shimOptions: { commit: (tree, slotOf) => mirror.commit(tree, slotOf) } } : {}) })
+  const w = createWorld({ lang, omit, hostRefs: true, clients: [{ id: TASKBOARD.moduleId, file: exportPath(TASKBOARD.package, TASKBOARD.clientExport) }], ...(dom ? { shimOptions: { commit: (tree, slotOf) => mirror.commit(tree, slotOf) } } : {}) })
   if (dom) mirror = pageDom(w)
   if (media) w.media = media
   // Ref'd host elements get page DOM elements; the scripted page has no layout engine, so their DOMRect is zero.

@@ -1498,14 +1498,18 @@ window.__ModuleLoader__.load({
       const row = kit.usePluginRow(SHARED.taskboard.row)
       const ready = row.state === kit.state.ready
       const [board, reread, invalidate] = useRoute(SHARED.taskboard.board, isObject, ready)
-      const [models] = useRoute(SHARED.taskboard.models, (answer) => answer?.ok === true && Array.isArray(answer.models), ready)
+      const [models, rereadModels] = useRoute(SHARED.taskboard.models, (answer) => answer?.ok === true && Array.isArray(answer.models), ready)
+      React.useEffect(() => kit.onCatalogChanged(rereadModels), [kit, rereadModels])
+      // A list once read stays when a later read fails.
+      const listed = React.useRef(null)
+      listed.current = models ?? listed.current
       const [saved, flash] = kit.useSavedFlash()
       const [failed, setFailed] = React.useState(false)
       if (row.state === kit.state.absent) return null
       const stored = (board?.updater ?? board?.board?.updater)?.model ?? undefined
       // The board lists one entry per model; as the kit's catalog groups: one group per provider.
       const groups = []
-      for (const model of models?.models ?? []) {
+      for (const model of listed.current?.models ?? []) {
         let group = groups.find((entry) => entry.id === model.provider)
         if (!group) groups.push(group = { id: model.provider, name: model.providerName ?? model.provider, models: [] })
         group.models.push({ id: model.model, name: model.name ?? model.model })
@@ -1521,7 +1525,7 @@ window.__ModuleLoader__.load({
       return h(kit.Card, { k: 'fb.card.taskboard', saved, state: ready ? undefined : kit.state.loading, 'data-fishball-addon': SHARED.taskboard.row,
         end: h(kit.AddonSwitch, { k: 'fb.card.taskboard', row, requestRestart }) },
       h(kit.ModelRows, { k: 'fb.tb.autoModel', value: stored, groups, unsetLabel: PAGE.noModel,
-        status: models === undefined ? kit.catalog.loading : models === null ? kit.catalog.failed : kit.catalog.ready,
+        status: models === undefined ? kit.catalog.loading : listed.current === null ? kit.catalog.failed : kit.catalog.ready,
         disabled: row.enabled !== true, onChange: (selection) => void pick(selection) }),
       failed ? h(kit.FieldError, { text: t('saveFailed') }) : null)
     }

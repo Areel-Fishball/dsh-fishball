@@ -1129,6 +1129,13 @@ window.__ModuleLoader__.load({
 
       // ---- models (one picker for every model field: DSH default model, task board)
 
+      /** Calls `read` whenever DSH says that the models may have changed; answers how to stop. */
+      function onCatalogChanged(read) {
+        const remote = ctx.get(KIT.service.remote)
+        const offs = KIT.catalogChanged.map((event) => remote?.$on(event, read))
+        return () => { for (const off of offs) off?.() }
+      }
+
       /** DSH's model catalog (remote.models.catalog), read on mount and again whenever DSH says it may have changed; a list once read stays when a later read fails. */
       function useModelCatalog() {
         const [catalog, setCatalog] = React.useState({ status: KIT.catalog.loading })
@@ -1147,10 +1154,9 @@ window.__ModuleLoader__.load({
               setCatalog({ status: KIT.catalog.ready, value: answer.value })
             } else setCatalog((now) => (now.status === KIT.catalog.ready ? now : { status: KIT.catalog.failed }))
           }
-          const remote = ctx.get(KIT.service.remote)
-          const offs = KIT.catalogChanged.map((event) => remote?.$on(event, read))
+          const leave = onCatalogChanged(read)
           void read()
-          return () => { live = false; for (const off of offs) off?.() }
+          return () => { live = false; leave() }
         }, [])
         return catalog
       }
@@ -1274,7 +1280,7 @@ window.__ModuleLoader__.load({
       const DirtyBridge = ({ registry, children }) => h(DirtyContext.Provider, { value: registry ?? null }, children)
 
       return Object.freeze({
-        DirtyBridge, ModelRows, useModelCatalog, usePluginRow, modelValue, modelChoices,
+        DirtyBridge, ModelRows, onCatalogChanged, useModelCatalog, usePluginRow, modelValue, modelChoices,
         state: STATE, catalog: KIT.catalog, addonSlots: ADDON_SLOTS, formCardState, addonCardState, AddonSwitch, registerAddon,
         copy, rules: RULES, css: CSS, useLanguage, useDirtyReport, useSavedFlash, useStaged, useFlip,
         SettingsPage, Tabs, Card, Row, Field, Grid, Line, Label, InfoTip, FieldError, TextInput, NumberInput, Select,
