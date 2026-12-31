@@ -148,7 +148,7 @@ async function drawn(args, label) {
   assert.equal(value?.ok, true, label + ': ' + json(value))
   return value
 }
-const svg = (children, root = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${root}>${children}</svg>`
+const svg = (children) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${children}</svg>`
 /** The example drawing in the text the owner's message brought. */
 function exampleOf(text) {
   const examples = text.match(/<svg xmlns=[\s\S]*?<\/svg>/g) ?? []
@@ -156,7 +156,7 @@ function exampleOf(text) {
   return examples[0]
 }
 
-test('SKN-ICON-UC-01 [UC] what the delivered text tells main to call is taken: its example for a Project and for Fishball, again under the last answer\'s id, and svg null to go back', OPTIONS, async () => {
+test('SKN-ICON-UC-01 [UC] what the delivered text tells main to call is taken: its example for a Project, a drawing for Fishball, that one again under the last answer\'s id, and svg null to go back', OPTIONS, async () => {
   const words = `/${SHIPPED.icon} For a new Project: ${next('a cat')}`
   const [first] = await says(main, words)
   assert.ok(first.tools.includes(ICON_TOOL), 'main has the tool')
