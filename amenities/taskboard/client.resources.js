@@ -220,7 +220,7 @@ window.__ModuleLoader__.load({
          * Self-drawn Project icons (docs/project-icon.md). The server stores only canonical shapes, but a browser must
          * still whitelist each tag, attribute name and the characters of each value before creating SVG nodes (never HTML/CSS
          * text). Restated from amenities/taskboard/src/constants/projects.js PROJECT_DRAWN (geometry, paint) and the
-         * contract's palette (mockup `tones`, also restated by core's fishball-page and the connector): change together.
+         * palette of core's drawn-icon region (fishball-ui src/drawn-icon.js DRAWN_ICON.tones): change together.
          * Canonical numbers are JS String(Number) output, so an exponent may carry "+".
          */
         drawnIcon: Object.freeze({
@@ -250,6 +250,10 @@ window.__ModuleLoader__.load({
             blue: Object.freeze({ seed: '#3974ed', light: Object.freeze({ surface: '#d8e7ff', ink: '#2253b6' }), dark: Object.freeze({ surface: '#1d375e', ink: '#a7caff' }) }),
             amber: Object.freeze({ seed: '#d78017', light: Object.freeze({ surface: '#ffebca', ink: '#924700' }), dark: Object.freeze({ surface: '#513519', ink: '#ffce82' }) }),
             violet: Object.freeze({ seed: '#8756cb', light: Object.freeze({ surface: '#eddefd', ink: '#7136af' }), dark: Object.freeze({ surface: '#412858', ink: '#dcb3ff' }) }),
+            magenta: Object.freeze({ seed: '#ec0a6e', light: Object.freeze({ surface: '#fcd8e8', ink: '#6f1744' }), dark: Object.freeze({ surface: '#411e32', ink: '#f096c2' }) }),
+            coral: Object.freeze({ seed: '#de5946', light: Object.freeze({ surface: '#fae4e1', ink: '#6a3734' }), dark: Object.freeze({ surface: '#3e2b2b', ink: '#eab6b2' }) }),
+            leaf: Object.freeze({ seed: '#579538', light: Object.freeze({ surface: '#e4eedf', ink: '#344f2e' }), dark: Object.freeze({ surface: '#293429', ink: '#b4ceac' }) }),
+            slate: Object.freeze({ seed: '#697991', light: Object.freeze({ surface: '#e7eaed', ink: '#3b4452' }), dark: Object.freeze({ surface: '#2c3037', ink: '#bbc3d0' }) }),
           }),
         }),
         /** Project session lifecycle states the header chip can show (archived wins; active splits into running/idle). */

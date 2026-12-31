@@ -130,8 +130,8 @@ window.__ModuleLoader__.load({
         const shapes = drawn.shapes.map(drawnShapeOf)
         return shapes.includes(null) ? null : { viewBox: box.join(DRAWN.viewBoxSeparator), shapes }
       }
-      /** The palette key of the drawn icon colour of a Project (the colour belongs to the drawn icon), else undefined. */
-      const iconColorOf = (project) => (drawnIconOf(project) && Object.hasOwn(DRAWN.palette, project.iconColor) ? project.iconColor : undefined)
+      /** The palette key of a Project's icon colour, under its drawn icon or its built-in one alike, else undefined. */
+      const iconColorOf = (project) => (Object.hasOwn(DRAWN.palette, project?.iconColor ?? '') ? project.iconColor : undefined)
       /** The current icon key of a Project: `drawn` while its drawn icon shows, else its built-in id (picker state, labels). */
       const projectIconKey = (project) => (drawnIconOf(project) ? BOARD.projectIcons.drawn : projectIconOf(project?.icon))
       /** The name of the current icon, for an accessible label. */

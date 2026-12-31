@@ -64,6 +64,11 @@ window.__ModuleLoader__.load({
         blue: Object.freeze(['#3974ed', '#d8e7ff', '#2253b6', '#1d375e', '#a7caff']),
         amber: Object.freeze(['#d78017', '#ffebca', '#924700', '#513519', '#ffce82']),
         violet: Object.freeze(['#8756cb', '#eddefd', '#7136af', '#412858', '#dcb3ff']),
+        // Only the owner gives a Project these; mixed as appearanceLookOf mixes the same presets, so both look alike.
+        magenta: Object.freeze(['#ec0a6e', '#fcd8e8', '#6f1744', '#411e32', '#f096c2']),
+        coral: Object.freeze(['#de5946', '#fae4e1', '#6a3734', '#3e2b2b', '#eab6b2']),
+        leaf: Object.freeze(['#579538', '#e4eedf', '#344f2e', '#293429', '#b4ceac']),
+        slate: Object.freeze(['#697991', '#e7eaed', '#3b4452', '#2c3037', '#bbc3d0']),
       }),
       tone: Object.freeze({ seed: 0, light: Object.freeze({ surface: 1, ink: 2 }), dark: Object.freeze({ surface: 3, ink: 4 }) }),
       dark: 'body[data-ds-dark-theme]',
