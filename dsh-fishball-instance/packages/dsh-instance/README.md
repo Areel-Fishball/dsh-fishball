@@ -12,7 +12,7 @@ Version `1.5.0`. Uninstall instructions and the instance index are in the
 
 ## Installation options
 
-Use [`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main) for an all-in-one
+Use [`dsh-fishball-bundle`](https://github.com/Areel-Fishball/dsh-fishball/tree/main) for an all-in-one
 install; do not install it alongside `dsh-instance`. To install the components manually, quit DSH,
 then install the published `dsh-agent-connector@1.5.0` and `dsh-instance@1.5.0` in
 the same profile through the Plugins page, or run (replace `web` with your profile name):
@@ -26,7 +26,7 @@ task board. Nothing else is downloaded at the first start.
 
 Missing peer warnings about DSH's own `@deepseek-ai/*` packages are expected; the host provides
 these at runtime. For a source or offline install, pack Fishball (`npm run pack:v3` at the monorepo root) and the connector
-(`npm run pack` in [its own repository](https://github.com/Arrosam/dsh-agent-connector)) first. Then run `npm run pack` from `dsh-fishball-instance/`
+(`npm run pack` in [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector)) first. Then run `npm run pack` from `dsh-fishball-instance/`
 and follow the generated release’s `INSTALL.md`.
 
 The compatibility test SDKs are **0.4.0-rc.1** and **0.4.0-rc.2** (Web or DSH-X); older DSH is no longer supported. Use Node **22.14+**

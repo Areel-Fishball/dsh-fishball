@@ -97,7 +97,7 @@ eachSdk((sdk) => {
     assert.ok(typeof m.description === 'string' && m.description.trim() !== '')
     assert.deepEqual(m.repository, {
       type: 'git',
-      url: 'git+https://github.com/Arrosam/dsh-fishball.git',
+      url: 'git+https://github.com/Areel-Fishball/dsh-fishball.git',
       directory: 'dsh-fishball-instance/packages/dsh-instance',
     })
     assert.equal(m.publishConfig?.tag, 'latest')

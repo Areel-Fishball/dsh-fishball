@@ -19,7 +19,7 @@ documents at e5a8450c. Kept from it: Fishball's role and the bold-punctuation ru
 persona) and the private Skills rule, which code still cites.
 
 **Sections about the DSH side.** dsh-connector, dsh-connector-ui, dsh-connector-adapter and dsh-instance
-split out on 2026-11-20 (6b7c53bf) and are now in the [connector](https://github.com/Arrosam/dsh-agent-connector) repository (see the amendment below) and the
+split out on 2026-11-20 (6b7c53bf) and are now in the [connector](https://github.com/Areel-Fishball/dsh-agent-connector) repository (see the amendment below) and the
 [instance](../dsh-fishball-instance/README.md) component of this monorepo. §17, §18, §19, §21
 and §27 record decisions Fishball relies on. Keep the components independently packaged and the
 Fishball-to-connector boundary on public MCP.

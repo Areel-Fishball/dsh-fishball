@@ -56,7 +56,7 @@ npm run test:release
 
 The release command starts one worker per package, including integrations. It retains each component’s SDK coverage and writes logs and the summary to `.runtime/test-release/`. Never run the release tests during regular development.
 
-The connector has its own repository and tests. The instance's integration tests run against the installed `node_modules/dsh-agent-connector`; set `DSH_CONNECTOR_REPO` to a checkout of [its repository](https://github.com/Arrosam/dsh-agent-connector) to use that instead.
+The connector has its own repository and tests. The instance's integration tests run against the installed `node_modules/dsh-agent-connector`; set `DSH_CONNECTOR_REPO` to a checkout of [its repository](https://github.com/Areel-Fishball/dsh-agent-connector) to use that instead.
 
 See [the package inventory comparison](TESTING-INVENTORY.md) for the test-split verification and unchanged known failures.
 

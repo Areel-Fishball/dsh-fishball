@@ -20,7 +20,7 @@ heartbeat and task board, so installing it brings both
 ([packaging-bundle](design/packaging-bundle/README.md)).
 
 `dsh-agent-connector`, which the bundle also depends on, is released from
-[its own repository](https://github.com/Arrosam/dsh-agent-connector) and must be on npm first ([below](#the-connector-comes-first)).
+[its own repository](https://github.com/Areel-Fishball/dsh-agent-connector) and must be on npm first ([below](#the-connector-comes-first)).
 
 No longer released, their published versions stay on npm: `fishball-consultant` and
 `dsh-connector-watchdog` (the owner, 2026-12-22, PS1-ADVISOR), `dsh-connector-adapter` and
@@ -32,7 +32,7 @@ the owner, 2026-12-06).
 1. **Work on a branch**, and merge what is ready into `staging`. Every push there runs the same checks and the same pack as
    `main` and publishes nothing. The run keeps the tarballs for 30 days (artifact `npm-tarballs`) and lists their SHA-256.
 2. **Test on `staging`.** The desktop app takes a new `fishball-core` from npm by itself, so its tests come first too
-   ([fishball-desktop, docs/UPGRADE.md](https://github.com/Arrosam/fishball-desktop/blob/main/docs/UPGRADE.md)).
+   ([fishball-desktop, docs/UPGRADE.md](https://github.com/Areel-Fishball/fishball-desktop/blob/main/docs/UPGRADE.md)).
 3. **Before the merge**, on `staging`:
    - the version is raised everywhere ([below](#raising-the-version)), and the release notes are in `docs/releases/<version>.md`;
    - the connector that the bundle asks for is on npm ([below](#the-connector-comes-first));
@@ -137,7 +137,7 @@ On npmjs.com, for each package: **package page → Settings → Trusted publishi
 
 | Field | Value |
 | --- | --- |
-| Organization or user | `Arrosam` |
+| Organization or user | `Areel-Fishball` |
 | Repository | `dsh-fishball` |
 | Workflow filename | `publish.yml` (the filename only) |
 | Environment name | `npm-publish` |
@@ -153,7 +153,7 @@ Instead of one form per package you can use the npm CLI (npm 11.15.0 or newer, a
 ```bash
 for p in fishball-shared fishball-heartbeat fishball-taskboard \
   fishball-core dsh-instance dsh-fishball-bundle; do
-  npm trust github "$p" --repo Arrosam/dsh-fishball --file publish.yml --env npm-publish --allow-publish --yes
+  npm trust github "$p" --repo Areel-Fishball/dsh-fishball --file publish.yml --env npm-publish --allow-publish --yes
   sleep 2
 done
 npm trust list fishball-core   # check one

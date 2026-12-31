@@ -6,7 +6,7 @@ the Fishball amenities) and the instance side (`dsh-fishball-instance/`). **Priv
 ## Why a separate package
 
 The independence rule forbids the instance side from importing a Fishball package, so the
-connector (now in [its own repository](https://github.com/Arrosam/dsh-agent-connector), with a copy of this package) and instance test helpers kept their own copies of tools fishball-test-helpers already had
+connector (now in [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector), with a copy of this package) and instance test helpers kept their own copies of tools fishball-test-helpers already had
 (the client module loader, the React shim, its tree queries, the DSH primitives stand-ins, the
 SDK binding hook, temp folders, waits). This package is the one home both sides may use.
 

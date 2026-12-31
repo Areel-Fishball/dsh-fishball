@@ -27,7 +27,7 @@ Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS. Ove
 | You want | Install |
 | --- | --- |
 | Fishball on the DSH you work in (most people) | [`dsh-fishball-bundle`](../../../README.md) only (catalog entry `dsh-fishball`) |
-| Other agents or a phone to drive a DSH, without Fishball | [`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/README.md) only, from npm |
+| Other agents or a phone to drive a DSH, without Fishball | [`dsh-agent-connector`](https://github.com/Areel-Fishball/dsh-agent-connector/blob/main/packages/dsh-connector/README.md) only, from npm |
 | Fishball in its own DSH that manages other DSHs (advanced) | **fishball-core** on the dedicated DSH, plus `dsh-agent-connector` on each managed DSH |
 
 ## Screenshots

@@ -167,7 +167,7 @@ for (const version of ['v1.0.0', '1.0', '1.0.0-', '1.0.0-alpha.1+build']) {
 const REPOSITORIES = [
   ['git+ssh://git@ url', { repository: { url: 'git+ssh://git@' + C.repository + '.git' } }, C.repository],
   ['string repository', { repository: 'https://' + C.repository + '.git' }, C.repository],
-  ['case preserved', { repository: { url: 'git+https://github.com/arrosam/DSH-Fishball.git' } }, 'github.com/arrosam/DSH-Fishball'],
+  ['case preserved', { repository: { url: 'git+https://github.com/areel-Fishball/DSH-Fishball.git' } }, 'github.com/areel-Fishball/DSH-Fishball'],
   ['missing repository', {}, undefined],
 ];
 for (const [name, manifest, expected] of REPOSITORIES) {

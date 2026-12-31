@@ -2,7 +2,7 @@
 
 This guide covers the Fishball-side packages in the [monorepo](../../README.md). On the DSH side,
 the [instance](../../dsh-fishball-instance/README.md) lives in a sibling directory of this checkout, and the
-connector in [its own repository](https://github.com/Arrosam/dsh-agent-connector).
+connector in [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector).
 The private root `package.json` lists the workspaces; it is not a plugin. Sharing a checkout does not
 change the MCP-only boundary (R-ARCH-10, [design §1.0](planning/v3-design.md)).
 

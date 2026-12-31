@@ -7,7 +7,7 @@
 - Never rewrite, reset or delete existing branch history or tags. The old preview is kept at tag `archive/df-preview-2026-10-23`.
 
 ## Workspace and boundaries
-- The root is both the npm workspace and the `dsh-fishball-bundle` package. Component packages are released separately. The connector (`dsh-agent-connector`) is not here: it has [its own repository](https://github.com/Arrosam/dsh-agent-connector) and comes from npm. See the [root README](README.md) for the component map.
+- The root is both the npm workspace and the `dsh-fishball-bundle` package. Component packages are released separately. The connector (`dsh-agent-connector`) is not here: it has [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector) and comes from npm. See the [root README](README.md) for the component map.
 - Fishball talks to the connector over its public MCP surface and imports none of its code.
 - Use the [local test environments skill](.agents/skills/local-test-envs/SKILL.md) to open or refresh an isolated dev or staging Fishball instance. Never operate the real DSH for lab work.
 - Agents must use the `browser-skill` for browser/UI testing and evidence. Do not launch a separate browser profile through CDP, MCP, Playwright or `fb-env open`. Follow the local test environments skill for profile binding and sign-in.

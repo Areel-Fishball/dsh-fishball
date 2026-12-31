@@ -24,7 +24,7 @@
   <br>
   <img alt="Protocol" src="https://img.shields.io/badge/protocol-MCP%20%2B%20OAuth%202.1-38bdf8?labelColor=0c1219">
   <img alt="Node" src="https://img.shields.io/badge/node-24.22.3%2B%20%7C%2026.13.1%2B-3c873a?logo=nodedotjs&logoColor=white&labelColor=0c1219">
-  <a href="https://github.com/Arrosam/dsh-fishball/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Arrosam/dsh-fishball?color=eab308&labelColor=0c1219"></a>
+  <a href="https://github.com/Areel-Fishball/dsh-fishball/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Areel-Fishball/dsh-fishball?color=eab308&labelColor=0c1219"></a>
 </p>
 
 </div>
@@ -41,7 +41,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 - **Project sessions.** Every Project has a session of its own that you can talk to, and each task is led by its own session.
 - **Reach it from other agents and your phone.** Claude Code, your own scripts or a Fishball in another DSH connect over MCP with OAuth 2.1, and a phone pairs by scanning a QR code.
 
-**Install in three steps** (macOS or Linux for now; on Windows, please use the [desktop app](https://github.com/Arrosam/fishball-desktop/releases/latest))
+**Install in three steps** (macOS or Linux for now; on Windows, please use the [desktop app](https://github.com/Areel-Fishball/fishball-desktop/releases/latest))
 
 1. Add the bundle version for your DSH release. With DSH quit, in the terminal:
    - **DSH 0.2.2 line (from `0.2.2-rc.3`):** `dsh plugin --profile web add dsh-fishball-bundle@1.3.0`
@@ -64,7 +64,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 | You want | Install | Catalog entry |
 | --- | --- | --- |
 | Fishball on the DSH you work in (most people) | [`dsh-fishball-bundle`](https://www.npmjs.com/package/dsh-fishball-bundle) only. It already contains the connector and places `fishball-core` in its child DSH, so do not install those two as well. | `dsh-fishball` |
-| Other agents (Claude Code, scripts, a phone) to drive this DSH, without Fishball | [`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/README.md) only | None: install `dsh-agent-connector` from npm |
+| Other agents (Claude Code, scripts, a phone) to drive this DSH, without Fishball | [`dsh-agent-connector`](https://github.com/Areel-Fishball/dsh-agent-connector/blob/main/packages/dsh-connector/README.md) only | None: install `dsh-agent-connector` from npm |
 | Fishball in its own dedicated DSH that manages one or more other DSHs (advanced) | [`fishball-core`](dsh-fishball/packages/core/README.md) on the dedicated DSH, and `dsh-agent-connector` on each managed DSH. Never install `fishball-core` on the DSH you work in. | `dsh-fishball#core` |
 
 ### Screenshots
@@ -132,7 +132,7 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 
 | Requirement | Detail |
 | --- | --- |
-| **System** | The plugin version supports macOS and Linux for now. On Windows, please use the [desktop app](https://github.com/Arrosam/fishball-desktop/releases/latest). |
+| **System** | The plugin version supports macOS and Linux for now. On Windows, please use the [desktop app](https://github.com/Areel-Fishball/fishball-desktop/releases/latest). |
 | **DSH** | DSH Web or DSH-X on one of the supported release lines below. Older DSH, 0.2.3, 0.3.1 and 0.4.1 builds are not supported. |
 | **Node.js** | DSH 0.3.0 and 0.4.0 lines: `24.22.3` or a later 24.x, or `26.13.1+`. DSH 0.2.2 line: `24.9+`. Package tooling: `22.14+`. |
 | **`$DSH_HOME`** | Default `~/.dsh` must be a **real, non-symlink** directory (otherwise `dsh-instance` refuses with `INVALID_MAIN_HOME`). |
@@ -143,11 +143,11 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 | 0.3.0 | `>=0.3.0-rc.2 <0.3.1-0` | `1.4.0` |
 | 0.4.0 | `>=0.4.0-rc.1 <0.4.1-0` | `1.5.0` |
 
-This page describes Fishball 1.5.0. For an older version, read the README of [1.4.0](https://github.com/Arrosam/dsh-fishball/blob/v1.4.0/README.md) or [1.3.0](https://github.com/Arrosam/dsh-fishball/blob/v1.3.0/README.md).
+This page describes Fishball 1.5.0. For an older version, read the README of [1.4.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.4.0/README.md) or [1.3.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.3.0/README.md).
 
-**Upgrading from 1.3.1?** Back up the whole DSH profile and data folder and read the [1.4.0 upgrade notes](https://github.com/Arrosam/dsh-fishball/blob/v1.4.0/docs/releases/1.4.0.md#upgrade-notes) first: without a full backup there is no way back.
+**Upgrading from 1.3.1?** Back up the whole DSH profile and data folder and read the [1.4.0 upgrade notes](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.4.0/docs/releases/1.4.0.md#upgrade-notes) first: without a full backup there is no way back.
 
-**Moving to DSH 0.4 or Fishball 1.5.0?** Read the [1.5.0 upgrade notes](https://github.com/Arrosam/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03) first. The same holds: no way back without a full backup.
+**Moving to DSH 0.4 or Fishball 1.5.0?** Read the [1.5.0 upgrade notes](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03) first. The same holds: no way back without a full backup.
 
 ### 1. Install
 
@@ -166,7 +166,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 
 *(pnpm may print missing-peer warnings for `@deepseek-ai/*` packages. DSH provides those at runtime, so the warnings are expected.)*
 
-> **Updating Fishball?** With DSH quit, use the terminal command above, or open **Plugins → Fishball** in DSH and press **Update to 1.5.0**. **Add plugin** refuses a plugin that is already installed. Do not run the first command under **Uninstall** below: it deletes your chats, Projects and tasks. From DSH 0.3, read [Still on DSH 0.3?](https://github.com/Arrosam/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03) first.
+> **Updating Fishball?** With DSH quit, use the terminal command above, or open **Plugins → Fishball** in DSH and press **Update to 1.5.0**. **Add plugin** refuses a plugin that is already installed. Do not run the first command under **Uninstall** below: it deletes your chats, Projects and tasks. From DSH 0.3, read [Still on DSH 0.3?](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03) first.
 
 > **Upgrading from an old preview?** Only for previews from before 1.0 (pre-V3: `dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`): remove those packages and delete `<DSH_HOME>/fishball/`. **Never delete that folder if you have had any 1.x version, alphas included: it holds all of Fishball's chats, Projects and tasks, and they cannot be recovered.**
 
@@ -221,7 +221,7 @@ dsh plugin --profile web add dsh-agent-connector@1.4.0
 dsh plugin --profile web add dsh-agent-connector@1.5.0
 ```
 
-The connector is a plugin of its own, with [its own repository](https://github.com/Arrosam/dsh-agent-connector). It only lets other agents drive this DSH. Since 1.5.0 it no longer brings `dsh-connector-adapter`, with which one DSH signed in to another DSH's connector, and since 1.4.0 no `dsh-connector-watchdog`. If you added one of them on its own, it keeps loading until you remove it (`dsh plugin --profile web remove <name>`). Neither is maintained any more.
+The connector is a plugin of its own, with [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector). It only lets other agents drive this DSH. Since 1.5.0 it no longer brings `dsh-connector-adapter`, with which one DSH signed in to another DSH's connector, and since 1.4.0 no `dsh-connector-watchdog`. If you added one of them on its own, it keeps loading until you remove it (`dsh plugin --profile web remove <name>`). Neither is maintained any more.
 
 Start it, open **Settings → MCP connector**, and click **New token** under **Access tokens**. Enter a name and click **Create**. Copy the `dsht_...` token now, because it is shown only once.
 
@@ -274,7 +274,7 @@ Requests flow **session → its managing agent → you**. Fishball never imports
 | Package | Role |
 | --- | --- |
 | `dsh-instance` | Runs Fishball in its own private DSH profile attached to the main DSH, syncs API-key model providers, sets up the hosted token, and draws Fishball's sidebar entry and window. |
-| `dsh-agent-connector` | Exposes this DSH's sessions over MCP with OAuth, and adds the **Hand over / Take back** controls. [Its own repository](https://github.com/Arrosam/dsh-agent-connector), released separately; the bundle needs 1.5.0 or later. |
+| `dsh-agent-connector` | Exposes this DSH's sessions over MCP with OAuth, and adds the **Hand over / Take back** controls. [Its own repository](https://github.com/Areel-Fishball/dsh-agent-connector), released separately; the bundle needs 1.5.0 or later. |
 | `fishball-core` | The Fishball manager session: preset, persona, schedules, private Skills, linking and the ask cards. |
 | `fishball-heartbeat`, `fishball-taskboard` | Fishball's amenities, each its own package, installed with `fishball-core`. |
 
@@ -334,7 +334,7 @@ Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connect
 
 ## Status
 
-The current release is Fishball 1.5.0. Expect changes between releases. Please report problems on [GitHub](https://github.com/Arrosam/dsh-fishball).
+The current release is Fishball 1.5.0. Expect changes between releases. Please report problems on [GitHub](https://github.com/Areel-Fishball/dsh-fishball).
 
 ## Repository
 
@@ -346,9 +346,19 @@ This repository holds the bundle at its root and the components below. The npm p
 | [`dsh-fishball-instance/`](dsh-fishball-instance) | Hosted Fishball child runtime |
 | [`amenities/`](amenities) | Amenities for the parent and child profiles |
 
-The connector, `dsh-agent-connector`, is in [its own repository](https://github.com/Arrosam/dsh-agent-connector) and comes from npm.
+The connector, `dsh-agent-connector`, is in [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector) and comes from npm.
 
 See the [workspace and release guide](docs/layout.md) and [Testing](TESTING.md) for development.
+
+## The Fishball family
+
+Everything is at [github.com/Areel-Fishball](https://github.com/Areel-Fishball).
+
+| Repository | What it is | Who needs it |
+| --- | --- | --- |
+| [fishball-desktop](https://github.com/Areel-Fishball/fishball-desktop) | Fishball as an app for Windows, Linux and Mac | You want Fishball and have no DSH |
+| [dsh-fishball](https://github.com/Areel-Fishball/dsh-fishball) | Fishball as a plugin for DeepSeek Harness (DSH) | You already work in DSH |
+| [dsh-agent-connector](https://github.com/Areel-Fishball/dsh-agent-connector) | A DSH plugin that lets other agents and your phone manage its sessions over MCP | You want to drive a DSH from outside, with or without Fishball |
 
 ## License
 

@@ -6,7 +6,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Arrosam/dsh-fishball.git",
+    "url": "git+https://github.com/Areel-Fishball/dsh-fishball.git",
     "directory": "dsh-fishball-instance/packages/dsh-instance"
   },
   "publishConfig": {

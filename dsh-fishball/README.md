@@ -1,7 +1,7 @@
 # Fishball
 
 > **Looking to install Fishball or connect an agent via MCP?**
-> This component documents the Fishball-side packages (`fishball-core`, its amenities, etc.) for **advanced users and developers**. For the one-click embedded bundle (`dsh-fishball-bundle`), standalone setup, and MCP integration guide, see **[`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main)**.
+> This component documents the Fishball-side packages (`fishball-core`, its amenities, etc.) for **advanced users and developers**. For the one-click embedded bundle (`dsh-fishball-bundle`), standalone setup, and MCP integration guide, see **[`dsh-fishball-bundle`](https://github.com/Areel-Fishball/dsh-fishball/tree/main)**.
 
 Fishball is an always-on personal assistant for DeepSeek Harness (DSH). It keeps one long-lived
 main session plus one read-only Project session for each non-Default Project (and, unless
@@ -31,7 +31,7 @@ preview is archived at tag `archive/df-preview-2026-10-23`.
 into `dsh-fishball/.runtime/release/1.5.0/`, with `SHA256SUMS`, an offline pnpm store, `INSTALL.md`
 (install and uninstall, from npm or offline) and `PUBLISH.md` (the publish commands). When published,
 packages go to npm under the `latest` tag by the maintainer only. The connector,
-**`dsh-agent-connector`**, is released from [its own repository](https://github.com/Arrosam/dsh-agent-connector); its plugin row id
+**`dsh-agent-connector`**, is released from [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector); its plugin row id
 in DSH is `dsh-connector`.
 
 ## Packages
@@ -49,8 +49,8 @@ These are the **Fishball-side** packages (installed in a Fishball DSH: either a 
 
 The hosted runner is in this [monorepo](../README.md), and the user-facing bundle is at its root. The connector is a repository of its own.
 
-- **[`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main)** — All-in-one embedded Fishball bundle (`dsh-fishball-bundle`) and main user-facing project page.
-- **[`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector)**: the connector. It exposes a DSH's sessions over MCP to any agent, and does nothing else.
+- **[`dsh-fishball-bundle`](https://github.com/Areel-Fishball/dsh-fishball/tree/main)** — All-in-one embedded Fishball bundle (`dsh-fishball-bundle`) and main user-facing project page.
+- **[`dsh-agent-connector`](https://github.com/Areel-Fishball/dsh-agent-connector)**: the connector. It exposes a DSH's sessions over MCP to any agent, and does nothing else.
 - **[`dsh-fishball-instance`](../dsh-fishball-instance/README.md)** — Hosted Fishball bridge plugin (`dsh-instance`) that installs and runs a Fishball child (`fishball-core`, with its amenities) inside a main DSH with `dsh-agent-connector`.
 
 Not in this release: fold-notify (Fishball's sidebar notices come from `dsh-instance`) and the
@@ -107,7 +107,7 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
      ```
 
      Install `dsh-agent-connector` 1.5.0 or later first, from npm or packed in
-     [its own repository](https://github.com/Arrosam/dsh-agent-connector). Then install `dsh-instance` from its
+     [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector). Then install `dsh-instance` from its
      generated release folder (named after its version; the packer prints it) using the
      offline store helper. Use these installs instead of the bundle, never beside it:
 

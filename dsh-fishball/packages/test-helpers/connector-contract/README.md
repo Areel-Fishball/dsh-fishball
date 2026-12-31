@@ -1,6 +1,6 @@
 # connector-contract: the connector's 1.4.0 contract, kept as a fixture
 
-The connector (`dsh-agent-connector`) is [its own repository](https://github.com/Arrosam/dsh-agent-connector). Fishball also talks to
+The connector (`dsh-agent-connector`) is [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector). Fishball also talks to
 connectors of other DSHs, older ones included, so its tests keep a copy of the contract that 1.4.0 published, with the
 credential proof added after it:
 

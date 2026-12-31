@@ -24,7 +24,7 @@
   <br>
   <img alt="协议" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-MCP%20%2B%20OAuth%202.1-38bdf8?labelColor=0c1219">
   <img alt="Node" src="https://img.shields.io/badge/node-24.22.3%2B%20%7C%2026.13.1%2B-3c873a?logo=nodedotjs&logoColor=white&labelColor=0c1219">
-  <a href="https://github.com/Arrosam/dsh-fishball/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Arrosam/dsh-fishball?color=eab308&labelColor=0c1219"></a>
+  <a href="https://github.com/Areel-Fishball/dsh-fishball/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Areel-Fishball/dsh-fishball?color=eab308&labelColor=0c1219"></a>
 </p>
 
 </div>
@@ -62,7 +62,7 @@
 | 包含包 | 职责 |
 | --- | --- |
 | `dsh-instance` | 启动并管理隔离的 Fishball 子实例（`fishball-core`，连同它自带的心跳与任务板），自动同步 API-key 模型列表、配置托管 Token，并绘制侧边栏的 Fishball 入口与窗口。 |
-| `dsh-agent-connector` | 通过 MCP（`/api/agent/mcp`）和 OAuth 2.1（`/api/agent/oauth`）暴露本 DSH 的会话能力，并提供会话**移交 / 收回**控件。它有[自己的仓库](https://github.com/Arrosam/dsh-agent-connector)，单独发布；本 bundle 需要 1.5.0 或更高版本。 |
+| `dsh-agent-connector` | 通过 MCP（`/api/agent/mcp`）和 OAuth 2.1（`/api/agent/oauth`）暴露本 DSH 的会话能力，并提供会话**移交 / 收回**控件。它有[自己的仓库](https://github.com/Areel-Fishball/dsh-agent-connector)，单独发布；本 bundle 需要 1.5.0 或更高版本。 |
 
 > **请勿重复安装：** 使用 `dsh-fishball-bundle` 时，**不要**再单独安装 `dsh-agent-connector`、`dsh-connector-amenities` 或 `dsh-instance`，否则会产生重复的插件条目。
 
@@ -74,7 +74,7 @@
 
 | 要求 | 说明 |
 | --- | --- |
-| **系统** | 插件版目前支持 macOS 和 Linux，Windows 用户请用[桌面版](https://github.com/Arrosam/fishball-desktop/releases/latest)。 |
+| **系统** | 插件版目前支持 macOS 和 Linux，Windows 用户请用[桌面版](https://github.com/Areel-Fishball/fishball-desktop/releases/latest)。 |
 | **DSH** | 下表中任一系列的 DSH Web 或 DSH-X。不支持更早的 DSH，也不支持 0.2.3、0.3.1 和 0.4.1 版本。 |
 | **Node.js** | DSH 0.3.0 和 0.4.0 系列需 24.x 的 `24.22.3` 及以上，或 `26.13.1+`；DSH 0.2.2 系列需 `24.9+`；包管理工具需 `22.14+`。 |
 | **`$DSH_HOME`** | 默认 `~/.dsh` 必须是**真实的非符号链接目录**（否则子实例会报错 `INVALID_MAIN_HOME`）。 |
@@ -85,11 +85,11 @@
 | 0.3.0 | `>=0.3.0-rc.2 <0.3.1-0` | `1.4.0` |
 | 0.4.0 | `>=0.4.0-rc.1 <0.4.1-0` | `1.5.0` |
 
-本页介绍的是 Fishball 1.5.0。旧版本请看 [1.4.0](https://github.com/Arrosam/dsh-fishball/blob/v1.4.0/README.zh-CN.md) 或 [1.3.0](https://github.com/Arrosam/dsh-fishball/blob/v1.3.0/README.zh-CN.md) 的说明。
+本页介绍的是 Fishball 1.5.0。旧版本请看 [1.4.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.4.0/README.zh-CN.md) 或 [1.3.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.3.0/README.zh-CN.md) 的说明。
 
-**从 1.3.1 升级：** 请先完整备份 DSH 的 profile 和数据文件夹，并阅读 [1.4.0 升级说明（英文）](https://github.com/Arrosam/dsh-fishball/blob/v1.4.0/docs/releases/1.4.0.md#upgrade-notes)。没有完整备份就退不回旧版本。
+**从 1.3.1 升级：** 请先完整备份 DSH 的 profile 和数据文件夹，并阅读 [1.4.0 升级说明（英文）](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.4.0/docs/releases/1.4.0.md#upgrade-notes)。没有完整备份就退不回旧版本。
 
-**换到 DSH 0.4 或 Fishball 1.5.0：** 请先阅读 [1.5.0 升级说明（英文）](https://github.com/Arrosam/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)。同样，没有完整备份就退不回旧版本。
+**换到 DSH 0.4 或 Fishball 1.5.0：** 请先阅读 [1.5.0 升级说明（英文）](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)。同样，没有完整备份就退不回旧版本。
 
 ### 1. 安装
 
@@ -112,7 +112,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 ```
 
-> **更新 Fishball：** 先退出 DSH，用上面的终端命令；或在 DSH 里打开 **插件 → Fishball**，点 **升级到 1.5.0**。**添加插件** 会拒绝已经装过的插件。不要运行下面“卸载”里的清理脚本，它会删除你的聊天、项目和任务。如果还在用 DSH 0.3，请先看 [Still on DSH 0.3?](https://github.com/Arrosam/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)（英文）。
+> **更新 Fishball：** 先退出 DSH，用上面的终端命令；或在 DSH 里打开 **插件 → Fishball**，点 **升级到 1.5.0**。**添加插件** 会拒绝已经装过的插件。不要运行下面“卸载”里的清理脚本，它会删除你的聊天、项目和任务。如果还在用 DSH 0.3，请先看 [Still on DSH 0.3?](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)（英文）。
 
 *（安装过程中 pnpm 可能会提示 `@deepseek-ai/*` 为 missing peer dependencies，这些包由 DSH 在运行时提供，属于正常现象，忽略即可。）*
 
@@ -164,7 +164,7 @@ dsh plugin --profile web add dsh-agent-connector@1.4.0
 dsh plugin --profile web add dsh-agent-connector@1.5.0
 ```
 
-Connector 是独立的插件，有[自己的仓库](https://github.com/Arrosam/dsh-agent-connector)。它只负责让其他 Agent 管理这台 DSH。从 1.5.0 起不再附带 `dsh-connector-adapter`（该插件用于让一台 DSH 登录另一台 DSH 的 Connector），从 1.4.0 起不再附带 `dsh-connector-watchdog`。此前单独安装的 `dsh-connector-adapter` 或 `dsh-connector-watchdog` 会继续加载，直到你移除它（`dsh plugin --profile web remove <名称>`）；两者都不再维护。
+Connector 是独立的插件，有[自己的仓库](https://github.com/Areel-Fishball/dsh-agent-connector)。它只负责让其他 Agent 管理这台 DSH。从 1.5.0 起不再附带 `dsh-connector-adapter`（该插件用于让一台 DSH 登录另一台 DSH 的 Connector），从 1.4.0 起不再附带 `dsh-connector-watchdog`。此前单独安装的 `dsh-connector-adapter` 或 `dsh-connector-watchdog` 会继续加载，直到你移除它（`dsh plugin --profile web remove <名称>`）；两者都不再维护。
 
 启动被管理的 DSH，打开 **设置 → MCP connector**，在 **访问 token** 下点击 **新建 token**，输入名称并点击 **创建**，立即复制保存 `dsht_...` 密钥（仅显示一次）。
 
@@ -259,13 +259,23 @@ dsh plugin --profile fishball add fishball-core@1.5.0
 
 | 目录 | 内容 |
 | --- | --- |
-| [`dsh-fishball/`](https://github.com/Arrosam/dsh-fishball/tree/main/dsh-fishball) | Fishball 核心、界面与共享库 |
-| [`dsh-fishball-instance/`](https://github.com/Arrosam/dsh-fishball/tree/main/dsh-fishball-instance) | 嵌入式 Fishball 子运行时 |
-| [`amenities/`](https://github.com/Arrosam/dsh-fishball/tree/main/amenities) | 主 profile 和子 profile 的附加组件 |
+| [`dsh-fishball/`](https://github.com/Areel-Fishball/dsh-fishball/tree/main/dsh-fishball) | Fishball 核心、界面与共享库 |
+| [`dsh-fishball-instance/`](https://github.com/Areel-Fishball/dsh-fishball/tree/main/dsh-fishball-instance) | 嵌入式 Fishball 子运行时 |
+| [`amenities/`](https://github.com/Areel-Fishball/dsh-fishball/tree/main/amenities) | 主 profile 和子 profile 的附加组件 |
 
-连接器 `dsh-agent-connector` 位于[自己的仓库](https://github.com/Arrosam/dsh-agent-connector)，从 npm 安装。
+连接器 `dsh-agent-connector` 位于[自己的仓库](https://github.com/Areel-Fishball/dsh-agent-connector)，从 npm 安装。
 
-开发和打包方式见[工作区和发布指南](https://github.com/Arrosam/dsh-fishball/blob/main/docs/layout.md)。
+开发和打包方式见[工作区和发布指南](https://github.com/Areel-Fishball/dsh-fishball/blob/main/docs/layout.md)。
+
+## 鱼丸全家
+
+全部仓库都在 [github.com/Areel-Fishball](https://github.com/Areel-Fishball)。
+
+| 仓库 | 是什么 | 适合谁 |
+| --- | --- | --- |
+| [fishball-desktop](https://github.com/Areel-Fishball/fishball-desktop) | 鱼丸（Fishball）的桌面应用，支持 Windows、Linux 和 Mac | 想用鱼丸，还没有装 DSH |
+| [dsh-fishball](https://github.com/Areel-Fishball/dsh-fishball) | 鱼丸的 DeepSeek Harness (DSH) 插件 | 已经在用 DSH |
+| [dsh-agent-connector](https://github.com/Areel-Fishball/dsh-agent-connector) | DSH 插件，让别的 agent 和你的手机通过 MCP 管理 DSH 的会话 | 想从外面操控一台 DSH，用不用鱼丸都行 |
 
 ## 许可证
 

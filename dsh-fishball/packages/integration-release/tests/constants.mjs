@@ -191,7 +191,7 @@ export const RELEASE = Object.freeze({
 /** Requirement 1: every top-level manifest in a tarball. */
 export const MANIFEST = Object.freeze({
   enginesNode: '>=22.14', enginesDsh: '>=0.4.0-rc.1 <0.4.1-0', dshEngine: 'dsh', license: 'MIT',
-  repositoryUrlPart: 'github.com/Arrosam/dsh-fishball', publishTag: 'latest',
+  repositoryUrlPart: 'github.com/Areel-Fishball/dsh-fishball', publishTag: 'latest',
   zod: 'zod', zodRange: '*', zodForbiddenFields: Object.freeze(['dependencies', 'optionalDependencies', 'devDependencies']),
   peerField: 'peerDependencies', hostScope: '@deepseek-ai/', hostPeerRange: '*',
   exactInternalFields: Object.freeze(['dependencies', 'optionalDependencies']),
