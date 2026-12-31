@@ -88,8 +88,8 @@ export function buttonsIn(tab, root = tab.tree()) { return visibleIn(tab, root).
 
 export const PATTERN = Object.freeze({
   openSession: [/\bopen\b.*\bsession\b/i, /\bsession\b.*\bopen\b/i],
-  // The Project-header avatar and each Home tile trigger name changing the Project icon.
-  changeIcon: [/\bchange\s+project\s+icon\b/i, /更改项目图标/],
+  // The Project-header avatar, which opens the sidebar's edit form (2026-12-31; before, a picker of its own).
+  editProject: [TBUI.editName.en, TBUI.editName.zh],
   // The separate outlined header text button that was removed (en and zh labels).
   removedChangeIcon: [/^change\s+icon$/i, /^更改图标$/],
   archive: [/\barchive project\b/i],
@@ -111,9 +111,38 @@ export function findButton(tab, patterns, opts = {}) {
   return findControls(tab, patterns, opts).find((n) => n.tag === 'button' || opts.includeRole) ?? findControls(tab, patterns, opts)[0]
 }
 
-/** The native Project-header avatar button that opens the icon picker. */
-export function headerIconTrigger(tab, root = tab.tree()) {
-  return findControls(tab, PATTERN.changeIcon, { root }).find((n) => n.tag === 'button') ?? null
+/** The Project header's icon: the one visible avatar, a button or a plain picture. */
+export function headerAvatar(tab, root = tab.tree()) {
+  const found = visibleIn(tab, root).filter((n) => carries(n, TBUI.hook.avatar))
+  assert.equal(found.length, 1, 'one Project avatar in the header, got ' + found.length)
+  return found[0]
+}
+const carries = (node, hook) => node.props?.[hook] !== undefined && node.props[hook] !== null && node.props[hook] !== false
+/** The avatar as the native button that opens the edit form: its name, what it is for, nothing it folds out. */
+export function assertEditAvatar(tab, projectId, label, lang = 'en') {
+  const node = headerAvatar(tab)
+  assert.deepEqual([node.tag, node.props[TBUI.hook.avatar], node.props['data-fishball-action'], isDisabled(node)], ['button', projectId, TBUI.action.editProject, false], label + ': the avatar is the edit button')
+  assert.match(accessibleName(tab, node), TBUI.editName[lang], label + ': its accessible name')
+  assert.ok(!attrOn(node.props['aria-hidden']), label + ': shown to a screen reader')
+  assert.equal(node.props['aria-expanded'], undefined, label + ': it folds out nothing')
+  return node
+}
+/** The avatar as a plain picture: no button, no action, nothing for a screen reader or the keyboard. */
+export function assertPictureAvatar(tab, projectId, label) {
+  const node = headerAvatar(tab)
+  assert.deepEqual([node.tag, node.props[TBUI.hook.avatar], attrOn(node.props['aria-hidden'])], ['span', projectId, true], label + ': the avatar is a plain picture')
+  const live = ['onClick', 'onKeyDown', 'role', 'tabIndex', 'aria-label', 'data-fishball-action'].filter((name) => node.props[name] !== undefined)
+  assert.deepEqual(live, [], label + ': it is no control')
+  assert.deepEqual(findControls(tab, PATTERN.editProject), [], label + ': no other way to edit on the page')
+  return node
+}
+/** The built-in icon that `node` shows, by its id. */
+export function glyphIdsIn(node) { return findAll([node], (n) => carries(n, TBUI.hook.glyph)).map((n) => String(n.props[TBUI.hook.glyph])) }
+/** The six-icon picker of before 2026-12-31 is nowhere: no part of it, no action, no write of an icon from this page. */
+export function assertNoPicker(tab, label) {
+  const parts = tab.all().filter((n) => TBUI.hook.retiredPicker.some((hook) => carries(n, hook)) || TBUI.action.retired.includes(n.props?.['data-fishball-action']))
+  assert.deepEqual(parts.map((n) => n.tag), [], label + ': no icon picker')
+  assert.deepEqual(tab.fetches().filter((call) => call.path === TBUI.route.icon), [], label + ': the page writes no icon')
 }
 /** Separate text buttons labelled Change icon / 更改图标, which the Project header must not render. */
 export function changeIconTextButtons(tab, root = tab.tree()) {
@@ -129,64 +158,6 @@ export function emptyHeaderPlaceholders(tab, root = tab.tree()) {
     if (props.role || props['aria-label'] || props['aria-labelledby'] || props['aria-controls']) return false
     return true
   })
-}
-
-export function iconOptions(tab, root = tab.tree()) {
-  const visible = visibleIn(tab, root)
-  const pressed = visible.filter((n) => n.tag === 'button' && n.props?.['aria-pressed'] !== undefined && n.props?.['aria-pressed'] !== null)
-  const withSvg = pressed.filter((n) => findAll([n], (m) => m.tag === 'svg').length > 0)
-  if (withSvg.length === TBUI.icons.length) return withSvg
-  const parents = parentMap(tab)
-  const groups = new Map()
-  for (const option of withSvg) {
-    const parent = parents.get(option)
-    if (!parent) continue
-    if (!groups.has(parent)) groups.set(parent, [])
-    groups.get(parent).push(option)
-  }
-  for (const group of groups.values()) if (group.length === TBUI.icons.length) return group
-  const named = withSvg.filter((n) => matchesAnyName(tab, n, [/\b(folder|flag|rocket|book|wrench|flask|icon)\b/i]))
-  if (named.length === TBUI.icons.length) return named
-  return withSvg
-}
-
-export function optionForIcon(tab, iconId, root = tab.tree()) {
-  const options = iconOptions(tab, root)
-  const byName = options.filter((n) => matchesAnyName(tab, n, [new RegExp('(^|[^a-z])' + iconId + '([^a-z]|$)', 'i')]))
-  if (byName.length === 1) return byName[0]
-  if (options.length === TBUI.icons.length) return options[TBUI.icons.indexOf(iconId)]
-  return byName[0]
-}
-
-export function pressedOptions(tab, root = tab.tree()) {
-  return iconOptions(tab, root).filter((n) => truthy(n.props?.['aria-pressed']))
-}
-
-const SHAPE_ATTRS = ['d', 'points', 'href', 'xlinkHref', 'x', 'y', 'rx', 'ry', 'cx', 'cy', 'r', 'transform', 'id']
-function shapeOf(node) {
-  if (typeof node === 'string') return ''
-  const props = node.props ?? {}
-  const attrs = SHAPE_ATTRS.filter((k) => props[k] !== undefined && props[k] !== false && props[k] !== null).map((k) => k + '=' + String(props[k])).join(';')
-  const kids = (node.children ?? []).map(shapeOf).filter(Boolean).join(',')
-  return node.tag + (attrs ? '(' + attrs + ')' : '') + (kids ? '{' + kids + '}' : '')
-}
-export function svgNodesIn(node) { return findAll([node], (n) => n.tag === 'svg') }
-export function svgSignature(svg) { return shapeOf(svg) }
-export function iconShapesFromPicker(tab) {
-  const map = {}
-  for (const id of TBUI.icons) {
-    const option = optionForIcon(tab, id)
-    const svg = option ? svgNodesIn(option)[0] : undefined
-    if (svg) map[id] = svgSignature(svg)
-  }
-  const options = iconOptions(tab)
-  if (Object.keys(map).length !== TBUI.icons.length && options.length === TBUI.icons.length) {
-    TBUI.icons.forEach((id, i) => { const svg = svgNodesIn(options[i])[0]; if (svg) map[id] = svgSignature(svg) })
-  }
-  return map
-}
-export function containsShape(tab, node, signature) {
-  return Boolean(node) && svgNodesIn(node).some((svg) => svgSignature(svg) === signature)
 }
 
 export async function activate(tab, node, what = 'control') {
@@ -216,19 +187,10 @@ export async function pressEscape(tab, node, stillOpen = () => true) {
   if (stillOpen()) await tab.dispatchDocument('keydown', { key: TBUI.key.escape, code: TBUI.key.escape, target: tab.world.dom.body })
 }
 
-export async function ensurePicker(tab) {
-  let options = iconOptions(tab)
-  if (options.length > 0) return options
-  const trigger = headerIconTrigger(tab) ?? controlsIn(tab).find((n) => matchesAnyName(tab, n, [/project icon|avatar|项目图标/i]))
-  if (trigger) await activate(tab, trigger, 'Project icon avatar')
-  options = iconOptions(tab)
-  return options
-}
-
 /** The smallest drawn ancestor of the Project header actions that also shows the Project name. */
 export function headerScope(tab, projectName) {
   const parents = parentMap(tab)
-  const anchors = visibleIn(tab).filter((n) => n.tag === 'button' && matchesAnyName(tab, n, [...PATTERN.changeIcon, ...PATTERN.openSession, ...PATTERN.unarchive, ...PATTERN.startWithBrief]))
+  const anchors = visibleIn(tab).filter((n) => carries(n, TBUI.hook.avatar) || n.tag === 'button' && matchesAnyName(tab, n, [...PATTERN.openSession, ...PATTERN.unarchive, ...PATTERN.startWithBrief]))
   let best = null
   for (const anchor of anchors) {
     for (let at = parents.get(anchor); at; at = parents.get(at)) {

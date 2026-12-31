@@ -28,6 +28,14 @@ export const TBUI = Object.freeze({
   }),
   http: Object.freeze({ ok: 200, badRequest: 400, conflict: 409, unavailable: 503 }),
   pageService: 'fishballPageView',
+  /** A Project's icon on its page (docs/project-icon.md; DESIGN 42.10 "Menu and edit", 2026-12-31): the way to the sidebar's edit form. */
+  hook: Object.freeze({
+    avatar: 'data-fishball-project-avatar', glyph: 'data-fishball-project-glyph', color: 'data-fishball-icon-color', drawn: 'data-fishball-drawn-icon',
+    /** The six-icon picker that stood under the icon until 2026-12-31. */
+    retiredPicker: Object.freeze(['data-fishball-project-picker', 'data-fishball-icon-option', 'data-fishball-icon-current']),
+  }),
+  action: Object.freeze({ editProject: 'edit-project', retired: Object.freeze(['change-icon', 'select-icon']) }),
+  editName: Object.freeze({ en: /^Edit Project \(icon: (.+)\)$/, zh: /^编辑项目（图标：(.+)）$/ }),
   /** The conversation-header checklist entry the task board registers (mounted per session with {sessionId}). */
   header: Object.freeze({ slot: 'conversation.session.header.actions', id: 'fishball-taskboard' }),
   key: Object.freeze({ enter: 'Enter', escape: 'Escape' }),
