@@ -43,6 +43,7 @@ const ICON = Object.freeze({
   }),
   /** No colour of a Project: a Custom hex is only Fishball's own, and nothing of an object's own names. */
   noColors: Object.freeze([null, '#ec0a6e', 'Magenta', 'red', 'none', '', 'constructor', 'toString']),
+  headingClass: 'fb-tb-heading-icon',
   avatarPx: 36, avatarGlyphPx: 24,
   maxShapes: 64,
   hostileTags: Object.freeze(['script', 'foreignObject', 'foreignobject', 'image', 'use', 'iframe', 'a', 'g', 'animate', 'set']),
@@ -349,6 +350,16 @@ export function registerTbuiProjectIcon() {
       assert.equal(s.avatar.props[ICON.hook.color] ?? null, KEYS.includes(key) ? key : null, label + ' avatar: ' + ICON.hook.color)
       assertIcon(s.avatar, label)
       assert.equal(s.other.props[ICON.hook.color] ?? null, null, label + ': the uncoloured sub-Project\'s avatar has no icon colour')
+    }
+  })
+
+  caseTest('TBUI-ICON-DT-03', 'the header of a Project\'s own board', 'DT (drawn | built-in, x coloured | plain): on its own session\'s board the header\'s seat has the Project\'s icon and, with a colour under either, data-fishball-icon-color=<key>', async (c) => {
+    for (const [what, drawnIcon] of [['drawn', VALID], ['built-in', null]]) for (const key of ['coral', 'mint', null]) {
+      const { tab } = await onHome(c, { [alpha.id]: { drawnIcon, iconColor: key, iconRevision: 1 } }, { tab: { sessionId: alpha.projectSessionId } })
+      const seat = one(visibleIn(tab).filter((n) => classesOf(n).includes(ICON.headingClass)), 'the header\'s seat')
+      const label = what + ', ' + show(key)
+      if (drawnIcon) assertDrawn(seat, VALID, 1, label); else assertBuiltIn(seat, alpha.icon, label)
+      assert.equal(seat.props[ICON.hook.color] ?? null, key, label)
     }
   })
 

@@ -177,7 +177,7 @@ test('C5-XML-EP-02 XML Eq allows whitespace around = (version = "1.0")', async (
 
 // ---- 5) unknown argument ----
 
-test('C5-ARG-DT-01 an argument other than svg/color is invalid-input with field = that argument, before SVG validation; nothing changes', async (t) => {
+test('C5-ARG-DT-01 an argument the tool does not have is invalid-input with field = that argument, before SVG validation; nothing changes', async (t) => {
   const { w, fields } = await world(t)
   const agent = { id: 'fbtest-c5-main-agent', session: { id: PS1_MAIN } }
   const tool = projectEntries({ service: w.service, agent, identity: { role: 'main', sessionId: PS1_MAIN } }).find((e) => e.name === C5.tool)

@@ -149,8 +149,9 @@ test('ICON-EP-01 every allowed tag and paint keyword is accepted and stored cano
   assert.equal(pl.attrs['fill-rule'], 'evenodd')
   assert.deepEqual([pg.attrs.fill, pg.attrs.stroke], ['currentColor', 'none'])
   assert.deepEqual([out.projectId, out.color], [ICON.defaultId, null])
-  for (const keyword of ['butt', 'square']) accepted(await draw({ svg: svg('<line x1="0" y1="0" x2="1" y2="1" stroke-linecap="' + keyword + '"/>') }), 'linecap ' + keyword)
-  for (const keyword of ['miter', 'round']) accepted(await draw({ svg: svg('<line x1="0" y1="0" x2="1" y2="1" stroke-linejoin="' + keyword + '"/>') }), 'linejoin ' + keyword)
+  // Stroked: a line of these alone would paint nothing, which is refused since 2026-12-31 (ICON-DT-06).
+  for (const keyword of ['butt', 'square']) accepted(await draw({ svg: svg('<line x1="0" y1="0" x2="1" y2="1" stroke="currentColor" stroke-linecap="' + keyword + '"/>') }), 'linecap ' + keyword)
+  for (const keyword of ['miter', 'round']) accepted(await draw({ svg: svg('<line x1="0" y1="0" x2="1" y2="1" stroke="currentColor" stroke-linejoin="' + keyword + '"/>') }), 'linejoin ' + keyword)
   accepted(await draw({ svg: svg(RECT.replace('/>', ' fill-rule="nonzero"/>')) }), 'fill-rule nonzero')
 })
 
@@ -232,6 +233,38 @@ test('ICON-DT-01 invalid_svg partitions: each refused with field svg, never echo
     assert.equal(out.field, ICON.field.svg, label + ': field svg: ' + json(out))
     assert.deepEqual(snap(ICON.defaultId), before, label)
   }
+})
+
+/** Every shape once, its geometry only. */
+const GEOMETRY = Object.freeze({
+  path: 'd="M2 2 L20 20 L2 20 Z"', circle: 'cx="12" cy="12" r="6"', rect: 'x="2" y="2" width="9" height="9"', line: 'x1="2" y1="2" x2="20" y2="20"',
+  polyline: 'points="2,2 20,20 2,20"', polygon: 'points="2,2 20,20 2,20"',
+})
+/** Paint as written, [attributes, whether the fill paints, whether the stroke does]; a fill is currentColor and a stroke none when absent. */
+const PAINTS = Object.freeze([
+  ['', true, false], ['fill="currentColor"', true, false], ['fill="none"', false, false], ['fill="none" stroke="none"', false, false], ['fill="none" stroke="currentColor"', false, true],
+  ['fill="none" stroke="currentColor" stroke-width="0"', false, false], ['fill="none" stroke="currentColor" stroke-width="0.0"', false, false], ['fill="none" stroke="currentColor" stroke-width="0e3"', false, false],
+  ['fill="none" stroke="currentColor" stroke-width="0.01"', false, true], ['stroke="currentColor" stroke-width="0"', true, false], ['fill="none" stroke="none" stroke-width="3"', false, false],
+])
+test('ICON-DT-06 a drawing nobody could see is invalid_svg: shape x fill x stroke x width, written on the shape or on the root; a line has no fill to paint; one shape that paints is enough', async (t) => {
+  const { draw, snap } = await iconWorld(t)
+  accepted(await draw({ svg: svg(), color: 'mint' }), 'precondition: an existing drawing')
+  for (const [tag, geometry] of Object.entries(GEOMETRY)) for (const [paint, fills, strokes] of PAINTS) {
+    const seen = strokes || (fills && tag !== 'line')
+    for (const [where, text] of [['on the shape', svg('<' + tag + ' ' + geometry + ' ' + paint + '/>')], ['on the root', svg('<' + tag + ' ' + geometry + '/>', ' ' + paint)]]) {
+      const label = tag + ' ' + json(paint) + ' ' + where
+      const before = snap(ICON.defaultId)
+      const out = await draw({ svg: text })
+      if (seen) { accepted(out, label); continue }
+      refusedIcon(out, ICON.code.svg, ICON.field.svg, label)
+      assert.deepEqual(snap(ICON.defaultId), before, label + ': nothing changed')
+    }
+  }
+  const unseen = '<line ' + GEOMETRY.line + '/>' + '<rect ' + GEOMETRY.rect + ' fill="none"/>'
+  refusedIcon(await draw({ svg: svg(unseen) }), ICON.code.svg, ICON.field.svg, 'two that nobody sees')
+  accepted(await draw({ svg: svg(unseen + '<circle ' + GEOMETRY.circle + '/>') }), 'a third one that is seen')
+  // The root draws nothing for a shape that takes the paint back.
+  refusedIcon(await draw({ svg: svg('<circle ' + GEOMETRY.circle + ' stroke="none"/>', ' fill="none" stroke="currentColor"') }), ICON.code.svg, ICON.field.svg, 'the root\'s stroke taken back')
 })
 
 test('ICON-DT-02 colour: the four keys accepted; case variants, other names, blank and null are invalid_color field color', async (t) => {
@@ -432,17 +465,22 @@ test('ICON-FOR-01 assertForest accepts a canonical drawing and refuses hand-corr
     ['no shapes', { drawnIcon: { ...icon, shapes: [] }, iconRevision: 1 }],
   ]
   for (const [label, fields] of corrupt) assert.throws(() => assertForest(docWith(fields)), undefined, label + ' is refused')
+  // The owner's own pick for a Project (2026-12-31): each of the eight colours, without a drawing too. Main's drawing keeps the model's four.
+  const projectWith = (fields) => { const doc = emptyDoc(); return { ...doc, projects: [...doc.projects, { id: 'p_fbtest_forest', name: 'fbtest forest', parent_project_id: null, icon: 'flag', ...fields }] } }
+  for (const iconColor of ['magenta', 'coral', 'amber', 'leaf', 'mint', 'blue', 'violet', 'slate']) for (const fields of [{ iconColor }, { iconColor, drawnIcon: icon, iconRevision: 1 }]) assert.doesNotThrow(() => assertForest(projectWith(fields)), json(fields))
+  for (const iconColor of ['red', 'Magenta', '#ec0a6e', '', 7]) assert.throws(() => assertForest(projectWith({ iconColor })), undefined, json(iconColor))
 })
 
-test('ICON-TOOL-01 projectEntries mounts set_project_icon {svg, color?} for main and Project roles, never for task roles', () => {
+test('ICON-TOOL-01 projectEntries mounts set_project_icon {svg, color?, name?, redraw?} for main and Project roles, with for? for main alone (2026-12-31), never for task roles', () => {
   const agent = { id: 'fbtest-agent', session: { id: 'session-fbtest-agent' } }
   const service = {}
-  for (const [label, identity] of [['main', { role: 'main', sessionId: 'session-fbtest-agent' }], ['project', { role: 'project', projectId: 'p_fbtest_one', sessionId: 'session-fbtest-agent' }]]) {
+  const common = ['color', 'name', 'redraw', 'svg']
+  for (const [label, identity, fields] of [['main', { role: 'main', sessionId: 'session-fbtest-agent' }, [...common, 'for'].sort()], ['project', { role: 'project', projectId: 'p_fbtest_one', sessionId: 'session-fbtest-agent' }, common]]) {
     const tool = projectEntries({ service, agent, identity }).find((entry) => entry.name === ICON.tool)
     assert.ok(tool, label + ' mounts ' + ICON.tool)
     const props = tool.parameters?.properties ?? tool.parameters
-    assert.deepEqual(Object.keys(props ?? {}).sort(), ['color', 'svg'], label + ' fields')
-    assert.ok(!(tool.parameters?.required ?? []).includes('color'), label + ': color optional')
+    assert.deepEqual(Object.keys(props ?? {}).sort(), fields, label + ' fields')
+    assert.deepEqual((tool.parameters?.required ?? []).filter((name) => name !== 'svg'), [], label + ': only svg may be required')
   }
   for (const [label, identity] of [['task', { role: 'task', sessionId: 'x', taskId: 't_1' }], ['task with projectId', { role: 'task', sessionId: 'x', taskId: 't_1', projectId: 'p_fbtest_one' }], ['none', undefined]]) {
     const names = projectEntries({ service, agent, identity }).map((entry) => entry.name)
