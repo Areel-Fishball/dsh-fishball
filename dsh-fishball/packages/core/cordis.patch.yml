@@ -138,6 +138,10 @@
             config: { read: true, readImage: true, write: false, edit: false }
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
+          # Only for what the owner types: `/fishball-icon` attaches that skill's text to their message. The tool
+          # registry above denies this row's `skill` tool and drops its catalog and every skill Fishball does not ship.
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
           # DSH's compaction engine and the human `/compact`, placed as DSH's own presets place them
           # (an isolated group, so they serve this preset's agents only and fishball-heartbeat reads
           # the engine through agentPresets.serviceFor). Automatic compaction stays on (the owner,
