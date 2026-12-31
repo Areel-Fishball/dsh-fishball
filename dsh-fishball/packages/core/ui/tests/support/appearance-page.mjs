@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import { findAll } from 'fishball-test-helpers/react-shim'
 import { AVATAR, FOOTER_LOGO } from './brand.mjs'
 import { withFishLogo } from './brand-shell.mjs'
+import { serveServices } from './context-services.mjs'
 import { NAV_PAGE, navPage } from './nav-page.mjs'
 import { SEAM_PAGE_STREAM } from './seam.mjs'
 import { HOOK, NS } from '../main-appearance/constants.mjs'
@@ -68,19 +69,11 @@ export function pageStream() {
     get count() { return subscribers.size },
   }
 }
-/** Serves `stream` (pageStream()) on a scripted page context, as a Cordis client context does. */
-export function servePageStream(ctx, stream) {
-  // inject: the callback runs on a scope where the service is present.
-  ctx.inject = (names, fn) => {
-    const effects = []
-    const inner = { ...ctx, get: (name) => (name === SEAM_PAGE_STREAM.client ? stream.service : undefined), effect(f) { const out = f(); effects.push(out); return out } }
-    fn(inner)
-    return { dispose() { for (const out of effects.splice(0)) { if (typeof out === 'function') out(); else out?.dispose?.() } } }
-  }
-  // The page's own scope reads the stream service too (the Project sessions list), as a Cordis context's get does.
-  const own = ctx.get
-  ctx.get = (name) => (name === SEAM_PAGE_STREAM.client ? stream.service : own ? own.call(ctx, name) : ctx[name])
-}
+/**
+ * Serves `stream` (pageStream()) on a scripted page context, as a Cordis client context does (./context-services.mjs), with other
+ * `services` by name (DSH's context menu); answers its `provide`, for one that comes later.
+ */
+export const servePageStream = (ctx, stream, services = {}) => serveServices(ctx, { [SEAM_PAGE_STREAM.client]: stream.service, ...services })
 /** A page stream whose first strip frame says main has no drawing: a page on it never waits for the strip. */
 export function noDrawingStream() {
   const stream = pageStream()
