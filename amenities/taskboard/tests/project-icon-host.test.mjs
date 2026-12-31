@@ -2,7 +2,8 @@
 // the board calls fishballInstance.mainIcon.set({drawnIcon, iconColor, iconRevision}) on attach and whenever
 // p_default's icon changes, null when main never had a drawing, {drawnIcon: null, iconColor: null, iconRevision} after a
 // built-in pick clears one (docs/project-icon.md "Clearing (versioned)"), never again when unchanged; a core
-// without mainIcon still binds. Also the page frame's Project entry fields. Written from the requirements only.
+// without mainIcon still binds. Also the page frame's Project entry fields; and once over the real tool, page topic and HTTP routes
+// what project-icons-saved, project-icon-worn and project-edit cover on the row. Written from the requirements only.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -13,7 +14,8 @@ import { sleep, until } from 'fishball-test-helpers/wait'
 import { FAKE_CORE, WAIT } from './system/constants.mjs'
 import { Taskboard, sharedWorld, worldOptions } from './system/world.mjs'
 import { iconRoute } from './ps1/system-helpers.mjs'
-import { MAIN_ICON_LOG_ENV } from './project-icon-core.mjs'
+import { CHOSEN_END, FIRST_CHOICE, MAIN_ICON_LOG_ENV } from './project-icon-core.mjs'
+import { ICONS, LOOK } from './project-icons/world.mjs'
 
 const ICON = Object.freeze({ tool: 'set_project_icon', defaultId: 'p_default', ns: 'http://www.w3.org/2000/svg', builtIns: Object.freeze(['rocket', 'flag']) })
 const SYNC = Object.freeze({ untilMs: 10_000, pollMs: 25, settleMs: 750 })
@@ -102,6 +104,33 @@ test('ICON-HOST-ST-01 mainIcon.set: attach (null without a drawing), each change
   const last = await nextSent(afterPick, 'after redrawing')
   assert.deepEqual([last.at(-1).value?.iconRevision, last.at(-1).value?.iconColor], [4, null], json(last.at(-1)))
   assert.ok(last.at(-1).value?.drawnIcon, 'the new drawing is sent: ' + json(last.at(-1)))
+})
+
+test('ICON-HOST-ST-02 the kept icons and the edit in the booted DSH: drawn and worn at once, on the page topic, put on a Project with its colour and purpose, its goal read back, worn by main, removed', { timeout: WAIT.testMs }, async () => {
+  const tb = await iconWorld()
+  const chosen = () => fs.readFileSync(logFile + CHOSEN_END, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  const frameIcons = async () => (await tb.call('coreFrame', { topic: FAKE_CORE.topic })).icons
+  const out = (await drawAsMain(tb, { svg: svg('<circle cx="12" cy="12" r="7"/>'), name: 'fbtest host dot' })).value
+  assert.equal(out?.ok, true, json(out))
+  const [first, last] = [chosen()[0], chosen().at(-1)]
+  assert.deepEqual(first, { icon: LOOK.drawing, color: FIRST_CHOICE.color, before: FIRST_CHOICE.icon }, 'the first drawing of this world moved the owner\'s choice')
+  assert.deepEqual([last.icon, last.color], [LOOK.drawing, FIRST_CHOICE.color], json(last))
+  const kept = (await frameIcons()).find((icon) => icon.id === out.id)
+  assert.deepEqual([kept?.name, kept?.drawnIcon], ['fbtest host dot', (await storedDefault(tb)).drawnIcon])
+  const project = await tb.createProject('fbtest icon host edit ' + Date.now())
+  const change = { name: project.name + ' edited', icon: out.id, color: 'magenta', goal: 'fbtest host purpose' }
+  const edited = await tb.post(ICONS.route.edit, { projectId: project.id, ...change })
+  assert.deepEqual([edited.status, edited.json?.ok, edited.json?.project?.name, edited.json?.project?.iconColor, edited.json?.project?.drawnIcon], [200, true, change.name, 'magenta', kept.drawnIcon], edited.text)
+  const goal = await tb.get(ICONS.route.goal + '?projectId=' + project.id)
+  assert.deepEqual([goal.status, goal.json], [200, { ok: true, projectId: project.id, goal: change.goal }], goal.text)
+  assert.equal((await drawAsMain(tb, { svg: svg('<circle cx="12" cy="12" r="8"/>') })).value?.ok, true)
+  const worn = await tb.post(ICONS.route.wear, { id: out.id })
+  assert.deepEqual([worn.status, worn.json?.ok, (await storedDefault(tb)).drawnIcon], [200, true, kept.drawnIcon], worn.text)
+  const removed = await tb.post(ICONS.route.remove, { id: out.id })
+  assert.deepEqual([removed.status, removed.json?.ok, (await frameIcons()).some((icon) => icon.id === out.id)], [200, true, false], removed.text)
+  const gone = await tb.post(ICONS.route.wear, { id: out.id })
+  assert.deepEqual([gone.status, gone.json?.ok, gone.json?.code], [404, false, ICONS.code.notFound], gone.text)
+  assert.deepEqual((await tb.storedBoard()).projects.find((p) => p.id === project.id).drawnIcon, kept.drawnIcon, 'the Project keeps its copy')
 })
 
 const plain = sharedWorld('tb-project-icon-no-main-icon')
