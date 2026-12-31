@@ -137,8 +137,17 @@ export interface FishballInstance extends FishballTargetBound {
    * model. A value without `drawnIcon` is none: `null`, or with an `iconRevision` the board's versioned clear (kept
    * and offered as `{drawnIcon: null, iconColor: null, revision}`, so a replay of the cleared icon is stale); a
    * malformed value is ignored. Absent on an older core: skip it.
+   *
+   * `choice` and `choose` (1.6.0): the owner's icon choice in core's `appearance` setting, for the board to move when
+   * main draws itself an icon. `choice()` is the one in force: `icon` a preset's key or `drawing`, `color` a preset's
+   * key or a hex, `before` the icon worn until the drawing took its place. `choose` saves all three in one write and
+   * answers whether it did.
    */
-  readonly mainIcon?: { set(value: MainIcon | null): void }
+  readonly mainIcon?: {
+    set(value: MainIcon | null): void
+    choice?(): MainIconChoice
+    choose?(choice: MainIconChoice): Promise<boolean>
+  }
   /**
    * Additive in v2 (C04, C07, DESIGN §41.2): the board's task question cards.
    * - `isOpen` (C04): answers whether question `questionId` of card `cardId` still waits in the owner's deck for
@@ -304,6 +313,13 @@ export interface MainIcon {
   readonly drawnIcon?: { readonly viewBox: readonly [number, number, number, number]; readonly shapes: readonly { readonly tag: string; readonly attrs: { readonly [name: string]: string } }[] } | null
   readonly iconColor?: 'blue' | 'amber' | 'violet' | 'mint' | null
   readonly iconRevision?: number
+}
+
+/** The owner's icon choice of main (`mainIcon.choice`). */
+export interface MainIconChoice {
+  readonly icon: string
+  readonly color: string
+  readonly before?: string
 }
 
 /** One card's part of `taskCards.withdrawTask`: its question ids by what they are now (as `ask_user_withdraw` reports). */
