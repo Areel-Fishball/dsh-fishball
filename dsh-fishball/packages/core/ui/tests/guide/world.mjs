@@ -4,7 +4,8 @@
  *
  * - `guideWorld(t)`: `sent` holds every request in order: core's routes as `{path, body}` (`body` undefined for a
  *   read) and DSH's Remote calls as `{call, args}`. Timers and Date are node:test's mocked ones, set before the page
- *   exists; `pass(ms)` lets virtual time go by, promises between its steps.
+ *   exists; `pass(ms)` lets virtual time go by, promises between its steps. `tells(event, ...args)` is an event of DSH's Remote,
+ *   `listeners` who hears them now.
  * - `targetsStandIn(world, answers)`: core's target routes. A target has the state `answers.link({token, waited})` says, where
  *   `token` is what its credential holds and `waited` the time since its last retry; an address that is listed is refused as a duplicate, as core does.
  */
@@ -28,7 +29,7 @@ export const guideWords = () => loadPart(PART.words, {}, {}).WORDS
 
 export function guideWorld(t) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
-  const world = { sent: [], routes: {}, remote: { $on: (event, listener) => { world.listeners.push({ event, listener }); return () => {} } }, listeners: [], forms: {} }
+  const world = { sent: [], routes: {}, remote: { $on: (event, listener) => { const one = { event, listener }; world.listeners.add(one); return () => { world.listeners.delete(one) } } }, listeners: new Set(), forms: {} }
   const answer = async (path, body) => {
     world.sent.push({ path, body })
     const route = world.routes[path]
@@ -38,6 +39,7 @@ export function guideWorld(t) {
   const kit = loadPart(PART.model, {
     fetch: async (url) => { const { status, json } = await answer(relative(url)); return new Response(JSON.stringify(json ?? null), { status }) },
   }, { async press(path, body) { const { status, json } = await answer(path, structuredClone(body)); return { status, body: json } } })
+  world.tells = (event, ...args) => { for (const one of world.listeners) if (one.event === event) one.listener(...args) }
   /** One Remote method: recorded, DSH's argument count, then `run`. */
   world.method = (call, count, run) => remoteMethod(call, count, async (...args) => { world.sent.push({ call, args: structuredClone(args) }); return run(...args) })
   world.kit = kit

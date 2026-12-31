@@ -15,7 +15,7 @@ Core's real client.js (it loads client.settings.js and client.settings-kit.js) a
 fishball-test-helpers/scripted-page, applied by the current DSH's Cordis. [page.mjs](<page.mjs>) adds core's
 namespace, the hosted child's dsh-instance-child namespace (listed as DSH 0.2.2-rc.3 lists namespaces), the model
 catalog, DSH's plugin manager, core's target / Test routes and the instance's launch / restart routes, DSH's
-child-slot outlet (renderSlot) and the finders (tabs, cards, fields by label, visibility under the kit's
+child-slot outlet (renderSlot) and the finders (tabs, cards, fields by label, selects by their mark, visibility under the kit's
 collapses, ✓ Saved, the dirty dot). It also gives the scripted React stand-in the React.Children.map the kit
 uses (dsh-test-support's react-shim has only Children.toArray). Core's real Config is given to the page's settings
 form (scripted-page `configs`), so a write DSH would refuse is refused here too.
@@ -24,8 +24,8 @@ form (scripted-page `configs`), so a write DSH would refuse is refused here too.
 |---|---|---|---|
 | [tabs.mjs](<tabs.mjs>) | (1) five tabs, purpose line, tabpanel; General's purpose names Fishball's appearance (en, zh) and no Sidebar logo copy or key is left | SET4-TAB-EP-01/02/03, ST-01 | 5 |
 | [immediate.mjs](<immediate.mjs>) | (2) the high-risk switch saves at once with ✓ Saved; no Sidebar logo control any more | SET4-IMM-DT-01, EP-01, EP-02, U11-IMM-ST-01 | 8 |
-| [model.mjs](<model.mjs>) | FOLLOWMODEL: the General model/effort control reads and writes the hosting DSH `agent-default-model` form (stale fishball-core.model ignored), no unset option, effort drop/default/hide, en/zh labels | SET4-MOD-* | 9 |
-| [task-model.mjs](<task-model.mjs>) | the Task session model card: Follow Fishball / Model default choices, saved in core only, model in use and its source, reset, unsupported effort, unavailable model, refused catalog, zh | SET-TASKMODEL-* | 6 |
+| [model.mjs](<model.mjs>) | FOLLOWMODEL: the General model/effort control reads and writes the hosting DSH `agent-default-model` form (stale fishball-core.model ignored), no unset option, effort drop/default/hide, en/zh labels. For both model cards, this one and the next: the model selects follow the model list while the page is open (each event after which DSH's own pickers read it again, two reads at once, a failed read, the page closed); the effort is one native select with any number of levels, “Not set”, read-only, what a choice writes, no segmented control | SET4-MOD-* | 40 |
+| [task-model.mjs](<task-model.mjs>) | the Task session model card: Follow Fishball / Model default choices, saved in core only, model in use and its source, reset, unsupported effort, the effort's “Model default” choice, unavailable model, refused catalog, zh | SET-TASKMODEL-* | 12 |
 | [check-tools.mjs](<check-tools.mjs>) | the card of the connected tools watch checks may use: a switch per connected or named tool, not connected mark, the exact list written, no tools and unreadable list, en/zh | SET-CHECKTOOLS-* | 7 |
 | [staged.mjs](<staged.mjs>) | (3) identity, wake, events, links, advanced: dirty dots, Discard / Save, validation, one mutate, leaving a dirty tab | SET4-STG-ST-01/02, DT-01, BVA-01 | 18 |
 | [targets.mjs](<targets.mjs>) | (4) list, Add DSH, parent card, folding remote card, token writes, confirmations, Connect / Retry / Cancel | SET4-TGT-* | 17 |

@@ -1,19 +1,18 @@
 /**
  * The Task session model card (General tab): core's own `taskModel` setting, never DSH's default. Requirements:
  * the model select offers "Follow Fishball" and the catalog's models, the effort control "Model default" and the model's
- * efforts; the card says it affects task sessions only, shows the model in use and where it comes from, resets to
+ * efforts (a native select, ./model.mjs); the card says it affects task sessions only, shows the model in use and where it comes from, resets to
  * inherit, and names a saved effort the model does not support and a saved model DSH does not offer.
  *
  * Techniques: DT (saved setting × catalog), ST (choose → reset), EP (locale en/zh).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { CATALOG, CORE, MARK, TAB } from './constants.mjs'
+import { CARD, CATALOG, CORE, MARK, TAB, WORD } from './constants.mjs'
 import { settingsPage, textOf } from './page.mjs'
 
 const [GROUP] = CATALOG.groups
 const [PLAIN, REASONING] = GROUP.models
-const CARD_KEY = 'fb.card.taskModel'
 const EFFECTIVE = 'data-fishball-task-model-effective'
 const SOURCE = 'data-fishball-task-model-source'
 const saved = (model, reasoningEffort) => ({ provider: GROUP.id, model: model.id ?? model, ...(reasoningEffort ? { reasoningEffort } : {}) })
@@ -21,10 +20,10 @@ const MAIN = saved(REASONING, 'high')
 const nameOf = (list, id) => list.find((entry) => entry.id === id).name
 
 const open = (t, taskModel, options = {}) => settingsPage(t, { dshDefault: MAIN, core: taskModel ? { taskModel } : {}, ...options }, TAB.general)
-const card = (page) => page.card(CARD_KEY)
+const card = (page) => page.card(CARD.taskModel)
 const select = (page) => page.within(card(page), (n) => n.tag === 'select')[0]
 const optionsOf = (page) => page.within(select(page), (n) => n.tag === 'option')
-const effort = (page) => page.within(card(page), (n) => n.props?.[MARK.primitive] === MARK.segmented && Array.isArray(n.props.options))[0]
+const effort = (page) => page.select(MARK.effort, 'fb.taskEffort')
 const marked = (page, mark) => textOf(page.within(card(page), (n) => n.props?.[mark] !== undefined)[0])
 const resetButton = (page) => page.within(card(page), (n) => n.tag === 'button' && /reset|恢复/i.test(textOf(n)))[0]
 const pick = async (page, value) => { select(page).props.onChange({ target: { value } }); await page.settled() }
@@ -70,14 +69,13 @@ export function registerTaskModelCases() {
     assert.ok(await page.until(() => stored(page).model === REASONING.id))
     assert.equal(stored(page).reasoningEffort, undefined, 'a chosen model starts on its own default effort')
     assert.match(marked(page, SOURCE), /set here/i)
-    const [modelDefault] = effort(page).props.options
-    assert.match(modelDefault.label, /model default/i)
-    assert.ok(!modelDefault.disabled)
-    effort(page).props.onChange('low')
+    assert.deepEqual(page.offered(effort(page))[0], [WORD.modelDefault, true])
+    await page.choose(effort(page), nameOf(REASONING.reasoning.efforts, 'low'))
     assert.ok(await page.until(() => stored(page).reasoningEffort === 'low'))
     assert.equal(stored(page).model, REASONING.id)
-    effort(page).props.onChange(modelDefault.value)
+    await page.choose(effort(page), WORD.modelDefault)
     assert.ok(await page.until(() => stored(page).reasoningEffort === undefined))
+    assert.deepEqual(stored(page), saved(REASONING))
     await page.press(resetButton(page))
     assert.ok(await page.until(() => stored(page).model === undefined && stored(page).provider === undefined))
     assert.match(marked(page, SOURCE), /inherited/i)
@@ -99,6 +97,17 @@ export function registerTaskModelCases() {
         for (const { name: label } of model.reasoning?.efforts ?? []) assert.equal(marked(page, EFFECTIVE).includes(label), false, name + ', shown in use: ' + marked(page, EFFECTIVE))
         assert.deepEqual(page.writes(), [], name)
       }
+    })
+  }
+
+  for (const [part, reasoningEffort, chosen] of [['none', undefined, WORD.modelDefault], ['one it offers', 'low', nameOf(REASONING.reasoning.efforts, 'low')], ['one it does not offer', 'no-such-effort', WORD.modelDefault]]) {
+    caseTest('SET-TASKMODEL-DT-06', part, `the saved effort is ${part} → "${chosen}" is chosen, "Model default" comes first and every option can be chosen; nothing is written; a level that is chosen is saved beside the same model`, async (t) => {
+      const page = await open(t, saved(REASONING, reasoningEffort))
+      assert.deepEqual([page.offered(effort(page)), page.chosen(effort(page))], [[WORD.modelDefault, ...REASONING.reasoning.efforts.map(({ name }) => name)].map((name) => [name, true]), chosen])
+      assert.deepEqual(page.writes(), [])
+      await page.choose(effort(page), nameOf(REASONING.reasoning.efforts, 'high'))
+      assert.deepEqual([stored(page), page.phrases(card(page))], [saved(REASONING, 'high'), []])
+      onlyCore(page)
     })
   }
 

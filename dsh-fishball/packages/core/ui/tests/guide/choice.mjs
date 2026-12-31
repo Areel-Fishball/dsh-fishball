@@ -2,12 +2,13 @@
  * The first page: its words and its two sections, and the section of the default model, whose model and reasoning effort are buttons that
  * open DSH's Menu (drawn by dsh-test-support's stand-in); the section of the task sessions' model is ./tasks.mjs. Techniques: DT (the catalog × what is saved → what the buttons say and whether they can be
  * pressed), ST (closed → open → closed by a choice, the button or the menu itself), EP (another model, the same model id at another provider, the chosen one;
- * an effort, the default).
+ * an effort, the default), and for both sections, while the page is open: DT (the event × a model added and one taken out), ST (the chosen
+ * models leave the list and come back).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
-import { CHOICE, GROUPS, LANGS, MODEL, SETTING, TASK, catalogOf } from './constants.mjs'
+import { CATALOG, CHOICE, GROUPS, LANGS, MODEL, SETTING, TASK, TIME, catalogOf } from './constants.mjs'
 import { guidePage } from './page.mjs'
 
 const [FIRST, SECOND] = GROUPS
@@ -75,6 +76,19 @@ export async function firstPage(t, { groups = GROUPS, model = {}, task, read = t
   const written = (form) => guide.world.mutations.filter(({ ns }) => ns === form).map(({ ops }) => ops.map(({ op, path, value }) => [op, path.join('.'), ...(value === undefined ? [] : [value])]).sort())
   const settingsSave = async (next) => { guide.saves(core(next)); await guide.settle() }
   return { guide, writes: () => written(MODEL.form), taskWrites: () => written(SETTING.form), settingsSave, reads: () => settingsSave(task), alerts: () => alerts(guide), ...buttonsOf(guide, lang) }
+}
+/** The first page over a catalog that can change while it is open: `changes(groups, event)` is the new list, and then what DSH says of it. */
+async function changingPage(t, options) {
+  let now = GROUPS
+  const page = await firstPage(t, { ...options, catalog: () => ({ ok: true, value: catalogOf(now) }) })
+  const { guide } = page
+  return { ...page, async changes(groups, [event, ...args] = CATALOG.listEdited) { now = groups; guide.world.emitRemote(event, ...args); await guide.pass(TIME.laterMs) } }
+}
+/** Both sections' menus have the models of `groups` and no other, and nothing was saved. */
+async function assertBothOffer({ guide, model, taskModel }, groups) {
+  await model.assertOffers(groups)
+  await taskModel.assertOffers(groups, [TASK.en.follow])
+  assert.deepEqual(guide.world.mutations, [])
 }
 const saves = (provider, model) => [['set', 'model', model], ['set', 'provider', provider], ['unset', 'reasoningEffort']]
 
@@ -156,4 +170,29 @@ export function registerChoiceCases() {
       assert.equal(model.selected().length, 1, 'one model is selected')
     })
   }
+  /** Both providers are there already: the first gets one more model, the second's only one is replaced. */
+  const [ADDED, OTHER] = [{ id: 'fbtest-added', name: 'FBTEST Added' }, { id: 'fbtest-replaces', name: 'FBTEST Replaces' }]
+  const EDITED = [{ ...FIRST, models: [WITH, ADDED] }, { ...SECOND, models: [OTHER] }]
+  for (const event of CATALOG.events) {
+    caseTest('GUIDE-CHOICE-DT-06', event[0], `${event[0]} while the page is open → both menus have the added models and no longer the one that was taken out; nothing is saved`, async (t) => {
+      const page = await changingPage(t, { model: CHOSEN })
+      await assertBothOffer(page, GROUPS)
+      await page.changes(EDITED, event)
+      await assertBothOffer(page, EDITED)
+    })
+  }
+  caseTest('GUIDE-CHOICE-ST-07', 'the chosen models leave the list and come back', 'what is saved for the default model and the task sessions stays as it was, and both sections say it again once the models are back', async (t) => {
+    const chosen = { ...CHOSEN, reasoningEffort: EFFORT.id }
+    const page = await changingPage(t, { model: chosen, task: chosen })
+    const { world } = page.guide
+    const says = () => [page.model, page.effort, page.taskModel, page.taskEffort].map((button) => button.says())
+    const assertKept = () => assert.deepEqual([world.mutations, world.valueOf(MODEL.form), world.valueOf(SETTING.form)[TASK.field]], [[], chosen, chosen])
+    const before = says()
+    await page.changes([SECOND])
+    await page.model.assertOffers([SECOND])
+    assertKept()
+    await page.changes(GROUPS)
+    assertKept()
+    assert.deepEqual(says(), before)
+  })
 }

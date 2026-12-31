@@ -3,11 +3,11 @@ import { applyOps } from 'fishball-test-helpers/scripted-page'
 
 export { settle } from 'fishball-test-helpers/wait'
 
-/** `value` undefined: not read yet. `answer`: what the next write gives, true applies it. */
+/** `value` undefined: not read yet. `answer`: what the next write gives, true applies it. `listening()` counts its listeners. */
 export function snapshotForm(value) {
   const listeners = new Set()
   const form = {
-    writes: [], answer: true,
+    writes: [], answer: true, listening: () => listeners.size,
     getSnapshot: () => ({ value }),
     subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener) },
     set(next) { value = next; for (const listener of [...listeners]) listener() },

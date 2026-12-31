@@ -1,7 +1,7 @@
 /**
  * R2: the guide as one step of DSH's onboarding. Techniques: DT (asked for × the stored setting → drawn, completed), ST (the setting
  * is read late; the ways out: skipped, the first message sent; the way through the three pages, the last of which has no dots; a model catalog that could not be read:
- * opened again, left open, closed), EP (with or without DSH's plugin manager), and the line over the main session's composer.
+ * opened again, left open, closed; the plugin stops), EP (with or without DSH's plugin manager), and the line over the main session's composer.
  * The first message and an unsent one in the main session's composer: DT (text × files × language; whose composer), BVA (a blank draft),
  * ST (what the composer holds changes before Send, between two of them, after it while the guide closes, or is only known after it).
  */
@@ -293,6 +293,14 @@ export function registerStepCases() {
       await guide.close()
     }
     assert.equal(catalog.reads, 1)
+  })
+  caseTest('GUIDE-STEP-ST-19', 'the plugin stops', 'the guide is open and hears of every change of the model list; once its plugin has stopped it hears no event', async (t) => {
+    const { guide: { world, open } } = await catalogPage(t)
+    const heard = () => world.remoteEvents.filter(({ live }) => live).map(({ event }) => event)
+    await open()
+    for (const [event] of CATALOG.events) assert.ok(heard().includes(event), 'the running guide does not hear ' + event)
+    for (const { fiber } of world.plugins) await fiber.dispose()
+    assert.deepEqual(heard(), [])
   })
 
   for (const lang of LANGS) for (const [part, holds] of Object.entries(HELD)) {

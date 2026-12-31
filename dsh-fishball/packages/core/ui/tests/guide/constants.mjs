@@ -106,8 +106,16 @@ export const TARGET = Object.freeze({
   refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
 })
 export const TYPED = Object.freeze({ url: 'http://127.0.0.1:5173', token: 'dsht_fbtest_right', wrong: 'dsht_fbtest_wrong' })
-/** How soon an open guide asks again for a catalog that was never read, and a time in which any polling would show. */
-export const CATALOG = Object.freeze({ againMs: 5000, quietMs: 20_000 })
+/** What DSH says, as [event, ...arguments], when a provider's model list was edited, and when a provider was added or removed. */
+const [LIST_EDITED, ADAPTERS] = [Object.freeze(['settings/document-updated', 'fbtest-provider-row', 8]), Object.freeze(['llm/adapters-updated'])]
+/**
+ * How soon an open guide asks again for a catalog that was never read, and a time in which any polling would show; `events` are all after
+ * which DSH's own model pickers read the catalog again.
+ */
+export const CATALOG = Object.freeze({
+  againMs: 5000, quietMs: 20_000, listEdited: LIST_EDITED, adapters: ADAPTERS,
+  events: Object.freeze([LIST_EDITED, ADAPTERS, ['llm/models-updated', MODEL.provider], ['credentials/record-updated', 'FBTEST_KEY'], ['credentials/reference-updated', 'FBTEST_KEY']]),
+})
 /** Virtual time: one step of the fake clock, how soon a DSH answers, and longer than any attempt may take. */
 export const TIME = Object.freeze({ stepMs: 100, answersMs: 700, laterMs: 3000, shortMs: 300, attemptMs: 60_000, fadeMs: 2000 })
 

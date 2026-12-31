@@ -28,6 +28,7 @@ export const SUBJECT = Object.freeze({
 /** Core's bundle name (slot key, openBundle) and its row's settings namespace: equal strings, two facts. */
 export const CORE = Object.freeze({ bundle: GUARDS.bundleName, namespace: 'fishball-core', moduleId: GUARDS.bundleName })
 
+const LIST_EDITED = Object.freeze(['settings/document-updated', 'fbtest-provider-row', 8])
 /** DSH's page vocabulary plus the slots and services these rows name. */
 export const DSH = Object.freeze({
   ...DSH_PAGE,
@@ -40,6 +41,9 @@ export const DSH = Object.freeze({
   focus: 'focus',
   /** The hosted child's row namespace: served only in an instance-run child (IMPLEMENTATION.md, Instance). */
   hostedNamespace: 'dsh-instance-child',
+  /** What DSH says when a provider's model list was edited, as [event, ...arguments], and every event after which its own model pickers read the catalog again. */
+  listEdited: LIST_EDITED,
+  catalogEvents: Object.freeze([LIST_EDITED, ['llm/adapters-updated'], ['llm/models-updated', 'fbtest-p1'], ['credentials/record-updated', 'FBTEST_KEY'], ['credentials/reference-updated', 'FBTEST_KEY']]),
 })
 
 /** The add-on slots, one per host (requirement 6), and the props each occupant receives. */
@@ -64,6 +68,7 @@ export const MARK = Object.freeze({
   restart: 'data-settings-restart',
   restartButton: 'data-settings-restart-button',
   model: 'data-settings-model',
+  effort: 'data-settings-effort',
   highRisk: 'data-fishball-high-risk',
   wakeSetting: 'data-fishball-wake-setting',
   wakeClass: 'data-fishball-wake-class',
@@ -124,7 +129,7 @@ export const GUIDE = Object.freeze({
 
 /** The design's card copy keys (data-settings-card) of the cards these rows open. */
 export const CARD = Object.freeze({
-  model: 'fb.card.model', /** removed (replaced by appearance) */ logo: 'fb.card.logo', appearance: 'fb.card.appearance', identity: 'fb.card.identity', /** removed */ exposure: 'fb.card.exposure', links: 'fb.card.links',
+  model: 'fb.card.model', taskModel: 'fb.card.taskModel', /** removed (replaced by appearance) */ logo: 'fb.card.logo', appearance: 'fb.card.appearance', identity: 'fb.card.identity', /** removed */ exposure: 'fb.card.exposure', links: 'fb.card.links',
   advanced: 'fb.card.advanced', approvals: 'fb.card.approvals', wake: 'fb.card.wake', events: 'fb.card.events', plugins: 'fb.card.plugins',
 })
 
@@ -132,19 +137,28 @@ export const CARD = Object.freeze({
 export const WORD = Object.freeze({
   saved: '✓ Saved', save: 'Save', discard: 'Discard', discardQ: 'Discard changes?',
   restartNeeded: 'Restart needed', restartFishball: 'Restart Fishball',
-  builtIn: 'Built in', noTargets: 'No DSH targets',
+  builtIn: 'Built in', noTargets: 'No DSH targets', unavailable: 'Unavailable', notSet: 'Not set', modelDefault: 'Model default', follow: 'Follow Fishball',
   /** The Test's results (requirement C) as the page names them. */
   test: Object.freeze({ reachable: 'Reachable', unreachable: 'Not reachable', 'not-fishball': 'Not Fishball', 'blocks-framing': 'Blocks framing' }),
   /** Field labels the staged rows are found by (copy.js label). */
   label: Object.freeze({
     name: 'Name', id: 'Fishball id', quickAccessUrl: 'Quick access URL', clientMetadataUrl: 'Client metadata URL',
-    quietWindow: 'Quiet window', largestBatch: 'Largest batch',
+    quietWindow: 'Quiet window', largestBatch: 'Largest batch', effort: 'Reasoning effort',
   }),
   /** The design's validation phrases (one short phrase under the field). */
   invalid: Object.freeze({ id: 'A–Z a–z 0–9 _ -', n0: '≥ 0', n1: '≥ 1', notUrl: 'Not a URL', noUser: 'No user or password', noQuery: 'No ? or # part', useHttps: 'Use https' }),
   /** The removed Sidebar logo control's two options (never drawn now). */
   brand: Object.freeze({ fishball: 'Fishball', deepseek: 'DeepSeek' }),
 })
+
+/**
+ * General's two model cards: the copy keys of the card, of its model row and of its effort row, what each of these two selects
+ * offers before DSH's models and levels, and the namespace and the path in it that hold the choice.
+ */
+export const MODEL_CARDS = Object.freeze([
+  Object.freeze({ card: CARD.model, model: 'fb.model', effort: 'fb.effort', first: Object.freeze({ model: Object.freeze([]), effort: Object.freeze([]) }), ns: DSH.defaultModelNamespace, path: Object.freeze([]) }),
+  Object.freeze({ card: CARD.taskModel, model: 'fb.taskModel', effort: 'fb.taskEffort', first: Object.freeze({ model: Object.freeze([WORD.follow]), effort: Object.freeze([WORD.modelDefault]) }), ns: CORE.namespace, path: Object.freeze(['taskModel']) }),
+])
 
 /** Core's settings, as nested paths in its namespace (the row's Config). */
 export const PATH = Object.freeze({
