@@ -123,17 +123,20 @@ export async function openProject(p, fields) {
   await p.page.settle()
   assert.equal(opened, true, 'openProjectSession refused')
 }
-/** A taskboard frame carrying Project records. */
-export const taskboardFrame = (projects) => ({ managerSessionId: MAIN, board: { tasks: [] }, projects, projectSessions: {} })
+/** A taskboard frame carrying Project records, and other `fields` (`icons`: the kept drawings; without it the frame is an older board's). */
+export const taskboardFrame = (projects, fields = {}) => ({ managerSessionId: MAIN, board: { tasks: [] }, projects, projectSessions: {}, ...fields })
 
 /**
  * One Fishball page. Options: `settings` core's form value (undefined: a served form with no value yet), `mainIcon`
  * the first strip frame's candidate (no strip frame when undefined), `sessions` more listed session ids (a task
  * session), `wide` the Project sessions list's owner prop, `projects` a first taskboard frame's Project records,
  * `forms(native)` the page's whole `configForms` instead of the served form (settingsRead().forms, or a broken face),
- * `clock` a virtual clock the page's timers run on (./brand-motion.mjs virtualClock; `tick` moves it).
+ * `clock` a virtual clock the page's timers run on (./brand-motion.mjs virtualClock; `tick` moves it),
+ * `lang` the page's language, `width` its viewport, `owner` more owner props of the sessions list, `services` more services of the context,
+ * `react(React)` and `prepare(sandbox, ctx, served)` run last before the page loads (`served`: serveServices' `provide`),
+ * `primitives` more exports of DSH's primitives.
  */
-export async function appearancePage(t, { settings = {}, mainIcon, sessions = [], wide = true, projects, forms, clock } = {}) {
+export async function appearancePage(t, { settings = {}, mainIcon, sessions = [], wide = true, projects, forms, clock, lang, width, owner = {}, services, react, prepare: prepareMore, primitives = {} } = {}) {
   const stream = pageStream()
   if (mainIcon !== undefined) stream.deliver(TOPIC.strip, stripFrame(mainIcon))
   if (projects !== undefined) stream.deliver(TOPIC.taskboard, taskboardFrame(projects))
@@ -146,15 +149,16 @@ export async function appearancePage(t, { settings = {}, mainIcon, sessions = []
   const snap = (value) => ({ status: AVATAR.form.ready, value, revision: AVATAR.form.revision, writable: true })
   const form = store(snap(settings))
   const page = await navPage(t, {
-    react: withFishLogo,
+    ...(lang === undefined ? {} : { lang }), ...(width === undefined ? {} : { width }),
+    react(React) { withFishLogo(React); react?.(React) },
     commit(tree) {
       const row = findAll(tree, (n) => n.tag === 'button' && String(n.props[FOOTER_LOGO.kindHook]) === FOOTER_LOGO.kind)[0]
       if (!row) return
       const drawn = { icon: row.props[HOOK.navIcon] ?? null, svgs: findAll([row], (n) => n.tag === 'svg').length }
       if (JSON.stringify(drawn) !== JSON.stringify(rows.at(-1))) rows.push(drawn)
     },
-    owner: { [FOOTER_LOGO.slot]: { wide } },
-    primitives: { FISH_LOGO_PATH: AVATAR.dshPath, FISH_LOGO_VIEWBOX: AVATAR.dshViewBox, MarkdownText: ({ text }) => text },
+    owner: { [FOOTER_LOGO.slot]: { wide, ...owner } },
+    primitives: { FISH_LOGO_PATH: AVATAR.dshPath, FISH_LOGO_VIEWBOX: AVATAR.dshViewBox, MarkdownText: ({ text }) => text, ...primitives },
     prepare(sandbox, ctx) {
       if (clock) {
         clock.install(sandbox.sandbox)
@@ -168,7 +172,7 @@ export async function appearancePage(t, { settings = {}, mainIcon, sessions = []
       }
       const native = ctx.configForms
       ctx.configForms = forms ? forms(native) : { get: (id) => (id === NS ? form : native.get(id)) }
-      servePageStream(ctx, stream)
+      const served = servePageStream(ctx, stream, services)
       ctx.provide = (name, service) => { provided.set(name, service); return () => { if (provided.get(name) === service) provided.delete(name) } }
       const listed = [MAIN, PROJECT.session, ...sessions]
       const list = store(catalog(listed))
@@ -177,6 +181,7 @@ export async function appearancePage(t, { settings = {}, mainIcon, sessions = []
       ctx.sessions = { list, binding: (id) => bindings.get(id), refreshProjections: async () => {}, async archive() {}, async fork() {}, async create() {} }
       ctx.uiSession = { adapter: { current } }
       ctx.uiWorkspace = { openSession(id) { current.set({ key: id }) }, async archiveSession() {}, async startSession() {}, async forkSession() {} }
+      prepareMore?.(sandbox, ctx, served)
     },
   })
   assert.deepEqual(page.log.errors, [], 'page errors')
@@ -202,7 +207,7 @@ export async function appearancePage(t, { settings = {}, mainIcon, sessions = []
     /** Main's candidate changes (a strip frame). */
     async strip(value, fields) { stream.deliver(TOPIC.strip, stripFrame(value, fields)); await page.settle() },
     /** The Project records change (a taskboard frame). */
-    async projects(records) { stream.deliver(TOPIC.taskboard, taskboardFrame(records)); await page.settle() },
+    async projects(records, fields) { stream.deliver(TOPIC.taskboard, taskboardFrame(records, fields)); await page.settle() },
     /** How often the page set anything on <html>, the same value again included. */
     writeCount: () => published.length,
     /** Every icon the main row rendered ({icon: its hook or null, svgs}), without repeats, in order. */
