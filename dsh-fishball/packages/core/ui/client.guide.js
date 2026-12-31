@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const { createPortal } = require('react-dom')
+    const { closeTopModal } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
     const GUIDE = Object.freeze({
       name: 'fishball-ui: guide',
@@ -23,6 +24,8 @@ window.__ModuleLoader__.load({
       slot: 'settings.onboarding', id: 'fishball-guide', order: -50, open: 'fishball:guide',
       dock: Object.freeze({ slot: 'conversation.input.dock', id: 'fishball-guide-input', order: 0 }),
       settings: Object.freeze({ form: 'fishball-core', done: 'guideDone' }),
+      /** Asks for a drawn icon (ui/src/saved-icons.js SAVED_ICONS.draw), and the skill's command its `detail` follows (core src/skills/constants.js ICON_SKILL_NAME). */
+      draw: 'fishball:draw-icon', drawCommand: '/fishball-icon ', editor: '[data-composer-input]',
       /** The main session's picture in the sidebar, where the fish goes to live, and the row itself (fishball-page NAV.fishball). */
       home: '[data-fishball-nav="fishball"]', homePicture: 'svg',
       /** The state for the desktop app and tests, on `<html>`. */
@@ -84,16 +87,25 @@ window.__ModuleLoader__.load({
       /** The composer of each session on the page, `{actions, holds}`: the first message goes through DSH's own input, unless that holds something unsent. */
       const inputs = new Map()
 
+      /** The session whose unsent words kept the icon command out of its composer. */
+      const leftAlone = kit.cell({ sessionId: null })
+
       const models = kit.createModels(ctx)
 
-      const unsent = ({ draft, attachmentIds }) => draft.trim() !== '' || attachmentIds.length > 0
+      /** What `askForIcon` wrote last: while nobody touched it, it is nothing of the owner's. */
+      let written
+      const unsent = ({ draft, attachmentIds }) => (draft.trim() !== '' && draft !== written) || attachmentIds.length > 0
       /** In every composer's dock: keeps the composer's actions and whether it holds something, and in the main session says that no model is chosen yet, for who skipped the guide. */
       const Input = ({ sessionId, inputActions, useInput }) => {
         const holds = useInput(unsent)
+        const { sessionId: kept } = kit.useCell(leftAlone)
+        // The owner sent or emptied it: the hint has done its part.
+        React.useEffect(() => { if (kept === sessionId && !holds) leftAlone.set({ sessionId: null }) }, [kept, holds])
         React.useLayoutEffect(() => { const input = { actions: inputActions, holds }; inputs.set(sessionId, input); return () => { if (inputs.get(sessionId) === input) inputs.delete(sessionId) } }, [sessionId, inputActions, holds])
         const main = React.useSyncExternalStore(asks.subscribe, () => asks.get().frame?.managerSessionId)
         const { ready, chosen } = kit.useCell(models)
         const t = WORDS[kit.useLang(ctx)].prompt
+        if (kept === sessionId && holds) return h('div', { className: C.prompt, role: 'status', 'data-fishball-draw-unsent': '' }, h('span', null, t.drawUnsent))
         if (sessionId !== main || !ready || chosen) return null
         return h('div', { className: C.prompt, role: 'status', 'data-fishball-guide-prompt': '' }, h('span', null, t.text), h(Button, { onClick: () => window.dispatchEvent(new CustomEvent(GUIDE.open)) }, t.open))
       }
@@ -105,6 +117,37 @@ window.__ModuleLoader__.load({
         for (const end = Date.now() + GUIDE.sessionMs; mainInput() === undefined && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, GUIDE.checkMs))
         return mainInput()
       }
+
+      /** The caret after what the composer holds. DSH's own way there is not on its public face, and a bare focus lands before the text. */
+      function focusEnd() {
+        const editor = document.querySelector(GUIDE.editor)
+        if (editor === null) return
+        editor.focus({ preventScroll: true })
+        const end = document.createRange()
+        end.selectNodeContents(editor)
+        end.collapse(false)
+        const selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(end)
+      }
+      /**
+       * The owner wants a new icon, from a Project's form or Fishball's settings: back to Everything, with the icon skill's command and
+       * `words` in its composer for them to go on and send (the owner, 2026-12-31: written, never sent). What the composer still holds stays.
+       */
+      async function askForIcon(words) {
+        closeTopModal(document)
+        homeRow()?.click()
+        // The page shown until now may still be in place at first.
+        await new Promise((resolve) => setTimeout(resolve, GUIDE.checkMs))
+        const input = await openMain()
+        if (input === undefined) return
+        if (input.holds) return leftAlone.set({ sessionId: asks.get().frame?.managerSessionId ?? null })
+        written = GUIDE.drawCommand + words
+        input.actions.setDraft(written)
+        focusEnd()
+      }
+      const onDraw = ({ detail }) => { void askForIcon(typeof detail === 'string' ? detail.trimStart() : '') }
+      ctx.effect(() => { window.addEventListener(GUIDE.draw, onDraw); return () => window.removeEventListener(GUIDE.draw, onDraw) }, GUIDE.name + ': draw an icon')
 
       function Guide({ explicit, complete, renderFactorySlot }) {
         const saved = React.useSyncExternalStore((listener) => form.subscribe(listener), () => form.getSnapshot())

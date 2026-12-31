@@ -578,15 +578,15 @@ window.__ModuleLoader__.load({
     // #region main-appearance
     /**
      * The main session's chosen icon and theme colour:
-     * - `setting` / `field`: core's config field `appearance: {icon, color}`, both written in one save so the two never
-     *   apply apart; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
+     * - `setting` / `field`: core's config field `appearance: {icon, color, before}`, written in one save so they never
+     *   apply apart; `before`: the icon worn until the drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
      *   look (its DeepSeek theme's blue becomes a Custom colour; its whale is gone);
      * - `icons`: the preset order; `drawing`: the icon key of main's latest valid drawing (set_project_icon), a
      *   candidate that never replaces a saved choice;
      * - `colors`: the presets; `magenta` is fishball-ui's BRAND.accent.fishball.color (the fish eye and the tag's
      *   hard shadow), not the count pill's darker #D40063; `hex`: what a Custom colour accepts, on the raw text;
-     * - `scheme` / `mix`: a tile's surface and ink. The drawn-icon palette's four colours keep their own pairs
-     *   (DRAWN_ICON.tones); every other colour is mixed into the mode's paper and text colour (the mockup's
+     * - `scheme` / `mix`: a tile's surface and ink. The drawn-icon palette's colours have their pairs written out
+     *   (DRAWN_ICON.tones); a Custom one is mixed into the mode's paper and text colour (the mockup's
      *   --paper / --ink and its 16% / 40% shares), so a very light or dark Custom colour still has a clear glyph;
      * - `tilePx`: the tile's side (the glyph is DRAWN_ICON.tile.glyph of it, the mockup's 16px on 24px);
      * - `glyphs`: each preset's shapes on the 24-unit grid, in the drawn icon's `{tag, attrs}` form (SVG names);
@@ -597,7 +597,7 @@ window.__ModuleLoader__.load({
     const appearanceFilled = (d) => Object.freeze({ tag: 'path', attrs: Object.freeze({ d, fill: APPEARANCE_PAINT.ink, stroke: APPEARANCE_PAINT.none }) })
     const MAIN_APPEARANCE = Object.freeze({
       setting: 'appearance',
-      field: Object.freeze({ icon: 'icon', color: 'color' }),
+      field: Object.freeze({ icon: 'icon', color: 'color', before: 'before' }),
       legacy: Object.freeze({ setting: 'brandStyle', deepseek: 'deepseek', deepseekColor: '#4D6BFE' }),
       icons: Object.freeze(['fishball', 'chat', 'folder', 'flag', 'rocket', 'book', 'wrench', 'flask']),
       defaultIcon: 'fishball',
