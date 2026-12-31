@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { Button, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconPlusOutlineRegular, IconChecklistOutlineRegular, IconTriangleRightFillRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Modal, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconPlusOutlineRegular, IconChecklistOutlineRegular, IconTriangleRightFillRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
     const PAGE = Object.freeze({
       name: 'fishball-page', route: 'api/fishball/session', read: 'GET', ensure: 'POST',
       requestFailed: 'FISHBALL_SESSION_REQUEST_FAILED', invalidSession: 'FISHBALL_SESSION_INVALID',
@@ -239,8 +239,16 @@ window.__ModuleLoader__.load({
       pageStream: 'fishballPageStream', topic: 'fishball-taskboard', projects: 'projects',
       /** The frame's open tasks with a session of their own (taskboard service.js taskSessionRows), and the statuses of a closed one (its constants/statuses.js CLOSED_STATUSES), restated. */
       taskSessions: 'taskSessions', closedStatuses: Object.freeze(['done', 'dropped']),
-      /** The owner's own new task and new Project (taskboard ROUTE.taskAdd, ROUTE.projectCreate), restated; relative to the page, as its other requests. */
-      route: Object.freeze({ task: 'api/fishball-taskboard/task/add', project: 'api/fishball-taskboard/project/create' }),
+      /** The owner's own writes (taskboard ROUTE.taskAdd, projectCreate, projectEdit, projectArchive, projectUnarchive) and what a Project is for (ROUTE.projectGoal), restated; relative to the page, as its other requests. */
+      route: Object.freeze({
+        task: 'api/fishball-taskboard/task/add', project: 'api/fishball-taskboard/project/create', edit: 'api/fishball-taskboard/project/edit',
+        goal: 'api/fishball-taskboard/project/goal', archive: 'api/fishball-taskboard/project/archive', unarchive: 'api/fishball-taskboard/project/unarchive',
+      }),
+      /** The open tasks an archive stops, by the counts of a Project's record (`subtree`). */
+      unfinished: Object.freeze(['in_progress', 'blocked', 'awaiting_review', 'watching']),
+      /** A Project's own menu on DSH's context menu service: its target kind and the workspace's icons of the same acts. */
+      menu: Object.freeze({ service: 'contextMenus', id: 'fishball.project', target: 'fishballProject', order: 100, button: 'contextMenu.button',
+        icon: Object.freeze({ edit: 'workspace.rename', archive: 'workspace.archive', unarchive: 'workspace.unarchive' }) }),
       /** How long a new task's session is waited for in DSH's list before the page gives up opening it. */
       listedMs: 10000,
       /** The refusals with words of their own in the form (text.refused). */
@@ -295,6 +303,9 @@ window.__ModuleLoader__.load({
         root: 'fishball-sessions', main: 'fishball-sessions-main', list: 'fishball-sessions-list',
         row: 'fishball-session', icon: 'fishball-session-icon', name: 'fishball-session-name', meta: 'fishball-session-meta',
         add: 'fishball-session-add', act: 'fishball-session-act', form: 'fishball-session-form', formRow: 'fishball-session-form-row', field: 'fishball-session-field', formActs: 'fishball-session-form-acts', formError: 'fishball-session-form-error',
+        // The form's choices of an icon (iconPickerView) and of a colour, and the menu's own button on a touch screen.
+        icons: 'fishball-form-icons', cell: 'fishball-form-icon-cell', radio: 'fishball-form-radio', choice: 'fishball-form-icon', remove: 'fishball-form-icon-remove', draw: 'fishball-form-icon-draw', ask: 'fishball-form-icon-ask',
+        colors: 'fishball-form-colors', dot: 'fishball-form-color', noColor: 'fishball-form-color-none', more: 'fishball-session-more',
         // The tree (TREE).
         treeRow: 'fishball-tree-row', lines: 'fishball-tree-lines', line: 'fishball-tree-line', hook: 'fishball-tree-hook',
         twistie: 'fishball-tree-twistie', seat: 'fishball-tree-seat', face: 'fishball-tree-face',
@@ -306,6 +317,8 @@ window.__ModuleLoader__.load({
         state: 'data-fishball-session-state', time: 'data-fishball-session-time',
         /** Every row's own key in the tree, whatever its kind; a task's id; the plus of a Project; the open form. */
         item: 'data-fishball-tree-item', task: 'data-fishball-task', add: 'data-fishball-session-add', form: 'data-fishball-session-form',
+        /** A colour choice of the form (`none`: without one), and the question before an archive. */
+        color: 'data-fishball-form-color', archive: 'data-fishball-archive-ask',
         // The tree (TREE).
         step: 'data-fishball-tree-step', level: 'data-fishball-session-level', archived: 'data-fishball-session-archived', signal: 'data-fishball-session-signal',
         unread: 'data-fishball-session-unread', twistie: 'data-fishball-twistie',
@@ -357,8 +370,12 @@ window.__ModuleLoader__.load({
       taskUnread: false,
       /** The key of the row that shows a Project's other tasks, and of the last one, which makes a Project. */
       moreKey: (id) => 'more:' + id, createKey: 'create',
+      /** The key of a Project's edit form among the drafts, and in the icon choices the drawing that Project alone still has. */
+      editKey: (id) => 'edit:' + id, ownIcon: 'current',
       /** The plus and a task's glyph. */
       addPx: 24, addGlyphPx: 14, taskGlyphPx: 15,
+      /** The form's icon choices and their glyphs, and its colour dots with the ring of the chosen one. */
+      choicePx: 28, choiceGlyphPx: 18, dotPx: 16, dotRingPx: 2, choiceGapPx: 6,
       /** The spinner a folded row shows for a hidden running session. */
       heldSpinPx: 12,
       /** The opacity of an archived Project's icon. */
@@ -792,6 +809,93 @@ window.__ModuleLoader__.load({
       })
     }
     // #endregion appearance-settings
+    // #region saved-icons
+    /**
+     * - `topic` / `field` / `route`: fishball-taskboard's topic on the page stream, its frame's list `[{id, name?, drawnIcon}]`
+     *   (taskboard index.js FRAME_FIELDS.icons) and the owner's writes (its ROUTE.iconRemove, ROUTE.iconWear), restated;
+     * - `draw`: the event that asks fishball-ui (client.guide.js GUIDE.draw) to open Everything and write the icon skill's
+     *   command there; its `detail` is what follows the command;
+     * - `removeKeys`: the keys that take the focused icon off the choices (a Mac's delete key says Backspace).
+     */
+    const SAVED_ICONS = Object.freeze({
+      topic: 'fishball-taskboard', field: 'icons',
+      route: Object.freeze({ remove: 'api/fishball-taskboard/icon/remove', wear: 'api/fishball-taskboard/icon/wear' }),
+      draw: 'fishball:draw-icon',
+      removeKeys: Object.freeze(['Delete', 'Backspace']), closeKey: 'Escape',
+      plus: Object.freeze({ d: 'M12 5v14M5 12h14', px: 16 }), cross: Object.freeze({ d: 'M6 6l12 12M18 6L6 18', px: 8 }), stroke: 2.4,
+    })
+    /** The saved icons of a board frame as `[{id, name, icon}]` (`icon`: drawnIconOf's value); one Fishball will not draw is left out. */
+    const savedIconsOf = (frame) => (Array.isArray(frame?.[SAVED_ICONS.field]) ? frame[SAVED_ICONS.field] : []).flatMap((item) => {
+      const icon = typeof item?.id === 'string' ? drawnIconOf(item) : null
+      return icon === null ? [] : [Object.freeze({ id: item.id, name: typeof item.name === 'string' ? item.name : '', icon })]
+    })
+    /** Whether two drawnIconOf values are the same drawing, whatever their colour and revision. */
+    const sameGlyph = (a, b) => Boolean(a && b) && JSON.stringify([a.viewBox, a.shapes]) === JSON.stringify([b.viewBox, b.shapes])
+    const askForDrawing = (words) => window.dispatchEvent(new CustomEvent(SAVED_ICONS.draw, { detail: words }))
+    /** The picker's own style rules, beside each caller's for a choice (`css.choice`): the cross, the plus and the question before a removal. */
+    const iconPickerRules = (K) => [
+      `.${K.cell}{position:relative;display:grid;min-width:0}`,
+      `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:-6px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:.5px solid var(--dsw-alias-border-l4);border-radius:50%;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer}`,
+      `.${K.remove}::before{content:"";position:absolute;inset:-4px}`,
+      // Without a pointer that hovers it always shows.
+      `@media (hover:hover){.${K.cell}:not(:hover):not(:focus-within)>.${K.remove}{opacity:0}.${K.remove}:hover{color:var(--dsw-alias-label-primary)}}`,
+      `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
+      `@media (hover:hover){.${K.draw}:hover:enabled{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}`,
+      `:is(.${K.draw},.${K.remove}):focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}`,
+      `.${K.ask}{display:grid;gap:6px;margin-top:8px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,10px);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
+      `.${K.ask}>p{margin:0}.${K.ask}>p:first-child{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}.${K.ask}>div{display:flex;justify-content:flex-end;gap:6px}`,
+    ]
+    /**
+     * The React picker (`h` is React.createElement; `css` the caller's class names; `Button` its button). Its props:
+     * - `items`: `[{id, label, glyph, saved, input}]`, `saved` ones with the cross, `input` the radio's extra attributes;
+     * - `chosen`, `name` (the radio group's), `px` (a glyph's side), `disabled`; `mark`: what each choice ends with;
+     * - `captions`: whether names show under the icons; without them `tip(label, child)` shows them;
+     * - `text`: `{draw, removeOf(name), ask(name), note, keep, remove, failed}`;
+     * - `onPick(id)`, `onRemove(id)` (answers whether it was removed) and `onDraw()`.
+     */
+    function iconPickerView(h, React, { css: K, Button }) {
+      const stroked = ({ d, px }) => h('svg', { width: px, height: px, viewBox: MAIN_APPEARANCE.viewBox.join(' '), fill: 'none', stroke: 'currentColor', strokeWidth: SAVED_ICONS.stroke, strokeLinecap: 'round', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d }))
+      /** The question before a removal, the harmless answer focused. */
+      function Ask({ item, text, onRemove, close }) {
+        const box = React.useRef(null)
+        const [state, setState] = React.useState({ busy: false, failed: false })
+        React.useEffect(() => { box.current?.querySelector('button')?.focus() }, [])
+        const remove = async () => {
+          setState({ busy: true, failed: false })
+          if (await onRemove(item.id)) close()
+          else setState({ busy: false, failed: true })
+        }
+        return h('div', { ref: box, className: K.ask, role: 'group', 'aria-label': text.ask(item.label), 'data-fishball-icon-ask': item.id,
+          // Its Escape closes the question alone, not the form or the settings around it.
+          onKeyDown: (event) => { if (event.key === SAVED_ICONS.closeKey) { event.preventDefault(); event.stopPropagation(); close() } } },
+        h('p', null, text.ask(item.label)),
+        h('p', { role: state.failed ? 'alert' : undefined }, state.failed ? text.failed : text.note),
+        h('div', null,
+          h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: state.busy, onClick: close }, text.keep),
+          h(Button, { type: 'button', size: 'sm', variant: 'primary', disabled: state.busy, onClick: () => void remove(), 'data-fishball-icon-remove-confirm': true }, text.remove)))
+      }
+      return function IconPicker({ items, chosen, name, px, disabled = false, mark = null, captions = false, tip = (_label, child) => child, text, onPick, onRemove, onDraw }) {
+        const [asked, setAsked] = React.useState(null)
+        const grid = React.useRef(null)
+        // One that is gone meanwhile needs no answer.
+        const asking = items.find((item) => item.saved && item.id === asked)
+        const close = () => { setAsked(null); (grid.current?.querySelector('input:checked') ?? grid.current?.querySelector('input'))?.focus() }
+        const choice = ({ id, label, glyph, saved, input }) => tip(label, h('label', { key: id },
+          h('input', { type: 'radio', className: K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
+            ...(captions ? {} : { 'aria-label': label }),
+            ...(saved ? { 'aria-keyshortcuts': SAVED_ICONS.removeKeys[0], onKeyDown: (event) => { if (SAVED_ICONS.removeKeys.includes(event.key)) { event.preventDefault(); setAsked(id) } } } : {}), ...input }),
+          h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', null, label) : null, mark)))
+        return h(React.Fragment, null,
+          h('div', { ref: grid, className: K.icons },
+            items.map((item) => (!item.saved ? h(React.Fragment, { key: item.id }, choice(item)) : h('div', { key: item.id, className: K.cell, 'data-fishball-saved-icon': item.id }, choice(item),
+              // Not a stop of its own on the way through the keyboard's radio group, whose Delete key does the same.
+              h('button', { type: 'button', className: K.remove, tabIndex: -1, disabled, 'aria-label': text.removeOf(item.label), title: text.removeOf(item.label), onClick: () => setAsked(item.id) }, stroked(SAVED_ICONS.cross))))),
+            tip(text.draw, h('button', { type: 'button', className: K.draw, disabled, onClick: onDraw, 'data-fishball-icon-draw': true, ...(captions ? {} : { 'aria-label': text.draw }) },
+              stroked(SAVED_ICONS.plus), captions ? h('span', null, text.draw) : null))),
+          asking === undefined ? null : h(Ask, { key: asking.id, item: asking, text, onRemove, close }))
+      }
+    }
+    // #endregion saved-icons
     const PROJECT_ICONS = Object.freeze(['folder', 'flag', 'rocket', 'book', 'wrench', 'flask'])
     const PROJECT = Object.freeze({
       defaultId: 'p_default',
@@ -1085,6 +1189,13 @@ window.__ModuleLoader__.load({
         sessions: 'Sessions', mainRow: 'Everything', yesterday: 'Yesterday', intl: 'en',
         addTask: name => `Add a task to ${name}`, more: n => `Show ${n} more`, fewer: 'Show fewer tasks', newProject: 'New Project',
         taskGoal: 'What should be done?', projectName: 'Name', projectGoal: 'What is it for?', cancel: 'Cancel', startTask: 'Add and start', startProject: 'Create and start',
+        edit: 'Edit', save: 'Save', editProject: name => `Edit ${name}`, icon: 'Icon', color: 'Color', goalLoading: 'Reading…', goalUnread: 'Its current text could not be read. What you write here replaces it.',
+        icons: { folder: 'Folder', flag: 'Flag', rocket: 'Rocket', book: 'Book', wrench: 'Wrench', flask: 'Flask', drawn: 'Drawn icon', current: 'Current icon' },
+        colors: { none: 'No color', magenta: 'Magenta', coral: 'Coral', amber: 'Amber', leaf: 'Leaf', mint: 'Mint', blue: 'Blue', violet: 'Violet', slate: 'Slate' },
+        picker: { draw: 'Draw one in Everything', removeOf: name => `Remove ${name}`, ask: name => `Remove “${name}”?`, note: 'Projects that use it keep it. You can no longer pick it.', keep: 'Keep', remove: 'Remove', failed: 'Not removed. Try again.' },
+        drawFor: name => (name === '' ? ' For a new Project: ' : ` For the Project “${name}”: `),
+        menuOf: name => `Actions for ${name}`, archive: 'Archive', unarchive: 'Unarchive', unarchiveFailed: 'Not unarchived. Try again.',
+        archiveTitle: name => `Archive “${name}”?`, archiveUnfinished: 'Unfinished tasks stop now and go on when you restore the Project.', archiveFailed: 'Not archived. Try again.', notSaved: 'Not saved. Check the text and try again.',
         refused: { 'project-name-taken': 'A Project with this name exists already.', 'project-archived': 'This Project is archived.', 'limit-reached': 'The board is full: finish or drop a task first.', other: 'Not added. Check the text and try again.' },
         // What a screen reader hears for a folded row's marks (TREE): its hidden sessions that ask for the owner, or run.
         inside: n => `${n} to check inside`, insideRunning: 'A session is running inside',
@@ -1101,6 +1212,13 @@ window.__ModuleLoader__.load({
         sessions: '会话', mainRow: 'Everything', yesterday: '昨天', intl: 'zh-CN',
         addTask: name => `在${name}下加任务`, more: n => `显示另外 ${n} 个`, fewer: '只显示最近的任务', newProject: '新建项目',
         taskGoal: '要做什么？', projectName: '名称', projectGoal: '它是做什么的？', cancel: '取消', startTask: '添加并开始', startProject: '新建并开始',
+        edit: '编辑', save: '保存', editProject: name => `编辑${name}`, icon: '图标', color: '颜色', goalLoading: '正在读取…', goalUnread: '没能读到现在的说明。在这里写，就会换成新的。',
+        icons: { folder: '文件夹', flag: '旗帜', rocket: '火箭', book: '书', wrench: '扳手', flask: '烧瓶', drawn: '画的图标', current: '现在的图标' },
+        colors: { none: '不要颜色', magenta: '洋红', coral: '珊瑚红', amber: '琥珀', leaf: '叶绿', mint: '薄荷', blue: '蓝', violet: '紫罗兰', slate: '岩灰' },
+        picker: { draw: '去 Everything 画一个', removeOf: name => `删掉${name}`, ask: name => `删掉“${name}”？`, note: '正在用它的项目不变，以后不能再选它。', keep: '留着', remove: '删掉', failed: '没有删掉，请再试一次。' },
+        drawFor: name => (name === '' ? ' 给新项目用：' : ` 给项目「${name}」用：`),
+        menuOf: name => `${name}的操作`, archive: '归档', unarchive: '取消归档', unarchiveFailed: '没有取消归档，请再试一次。',
+        archiveTitle: name => `归档“${name}”？`, archiveUnfinished: '没做完的任务会停下，恢复后接着做。', archiveFailed: '没有归档，请再试一次。', notSaved: '没有保存，请检查内容后再试。',
         refused: { 'project-name-taken': '已经有同名的项目。', 'project-archived': '这个项目已归档。', 'limit-reached': '任务已满，请先完成或放弃一些。', other: '没有加上，请检查内容后再试。' },
         inside: n => `下级会话中 ${n} 个待查看`, insideRunning: '下级会话中有进行中的',
         lights: { running: '回复中', failed: '回复失败', waiting: '待答复', unread: '未读' },
@@ -1519,6 +1637,13 @@ window.__ModuleLoader__.load({
         return media.matches && !document.documentElement.matches(PAGE.hook.windows) && f !== null && !f.matches(PAGE.hook.drawer) && !f.matches(PAGE.hook.collapsed)
       }
       const close = () => { if (open()) ctx.layout.toggleSidebar() }
+      // A form that sends the owner to Everything (askForDrawing) leaves the page uncovered, by DSH's drawer too. After the
+      // guide part has pressed main's row, which may have closed it already.
+      const uncover = () => requestAnimationFrame(() => {
+        const f = frame()
+        if (open() || (f?.matches(PAGE.hook.drawer) && !f.matches(PAGE.hook.collapsed))) ctx.layout.toggleSidebar()
+      })
+      window.addEventListener(SAVED_ICONS.draw, uncover)
       // Only the gutter (the layout frame outside the sheet) closes it: a press in a portalled
       // surface the sheet opened (DSH's Settings dialog, a tooltip, a menu) lies outside the frame.
       // The press that closes the sheet is consumed: its click must not also act on the conversation
@@ -1591,6 +1716,7 @@ window.__ModuleLoader__.load({
       document.addEventListener(SHEET.keydown, key)
       return () => {
         observer.disconnect()
+        window.removeEventListener(SAVED_ICONS.draw, uncover)
         media.removeEventListener('change', syncSheet)
         media.removeEventListener('change', instant)
         cancelAnimationFrame(settle)
@@ -2857,7 +2983,7 @@ window.__ModuleLoader__.load({
           name: nonblank(target?.name) ? target.name : (nonblank(known?.name) ? known.name : ''),
           icon: PROJECT_ICONS.includes(target?.icon) ? target.icon : projectIconOf(known?.icon),
           // The board's target may carry the record's icon fields; otherwise the live record's apply.
-          drawn: drawnIconOf(isDrawnRecord(target) && Object.hasOwn(target, DRAWN_ICON.field) ? target : known),
+          drawn: wornIconOf(isDrawnRecord(target) && Object.hasOwn(target, DRAWN_ICON.field) ? target : known),
         })
         approved.set(null)
         approvedProject.set(mine)
@@ -3082,7 +3208,7 @@ window.__ModuleLoader__.load({
         }
         const name = nonblank(record.name) ? record.name : current.name
         const icon = projectIconOf(record.icon)
-        const drawn = drawnIconOf(record)
+        const drawn = wornIconOf(record)
         if (name === current.name && icon === current.icon && sameDrawn(drawn, current.drawn)) return
         approvedProject.set(Object.freeze({ ...current, name, icon, drawn }))
         syncPresentation()
@@ -3715,11 +3841,49 @@ window.__ModuleLoader__.load({
     /** The lines that run past the form under `row` (null: under the main session, which drops none): its ancestors', its parent's unless it is the last child, and its own when it is open. */
     const formLines = (row, step) => (row === null ? [] : [...passing(row, step), ...(row.last || row.level === 0 ? [] : [dropOf(row.level - 1, step)]), ...(row.parent ? [dropOf(row.level, step)] : [])])
       .map(left => ({ hook: false, style: { left, top: -TREE.gapPx / 2, bottom: -TREE.gapPx / 2 } }))
+    /** The lines beside an edit form, which stands in place of `row`: into its name field, which stands where the row's name did, and past it. */
+    const editLines = (row, step) => [...treeLines({ ...row, has: false, parent: false }, step).filter(({ hook }) => hook), ...formLines({ ...row, parent: false }, step)]
+    const NO_ICONS = Object.freeze([])
+    /** Without DSH's context menu service a row keeps its other props. */
+    const NO_BINDINGS = Object.freeze({ getTriggerProps: (_target, props) => props })
+    const NO_MENU = () => NO_BINDINGS
+    const menuTarget = (projectId) => ({ kind: SIDEBAR.menu.target, value: { projectId } })
+    /**
+     * The menu of a Project's row, on DSH's own context menu (README "右键菜单"): Edit and Archive, or for an archived one its
+     * return. None for main's Default Project, whose look is set in the settings and which cannot be archived.
+     */
+    function mountProjectMenu(ctx, { locale, record, edit, archive }) {
+      const M = SIDEBAR.menu
+      if (typeof ctx.inject !== 'function') return () => {}
+      const fiber = ctx.inject([M.service], (inner) => {
+        inner.effect(() => inner.get(M.service).register({
+          id: M.id, target: M.target, order: M.order, observe: () => [ctx.locale],
+          resolve({ projectId }) {
+            const project = record(projectId)
+            const text = pageText(locale.get())
+            if (project === undefined || projectId === PROJECT.defaultId) return []
+            if (isArchived(project)) {
+              return [{ id: 'unarchive', label: text.unarchive, icon: { key: M.icon.unarchive }, failureLabel: text.unarchiveFailed,
+                run: async () => { if ((await postBoard(SIDEBAR.route.unarchive, { projectId })).code !== undefined) throw new Error(text.unarchiveFailed) } }]
+            }
+            return [
+              { id: 'edit', label: text.edit, icon: { key: M.icon.edit }, run: () => { edit(projectId) } },
+              // As on its page: one without a running session has none to put away.
+              { id: 'archive', label: text.archive, icon: { key: M.icon.archive }, separatorBefore: true, disabled: sessionStateOf(project) !== SIDEBAR.status.active, run: () => { archive(projectId) } },
+            ]
+          },
+        }), PAGE.name + ': project menu')
+      })
+      return () => { void fiber.dispose() }
+    }
     /** Each built-in icon (PROJECT.shapes) as a drawn icon, so one view draws it alone or on a palette tile. */
     const PRESET_ICONS = Object.freeze(Object.fromEntries(PROJECT_ICONS.map(id => [id, Object.freeze({
       viewBox: Object.freeze([0, 0, PROJECT.box.width, PROJECT.box.height]),
       shapes: Object.freeze([Object.freeze({ tag: PROJECT.presetShape.tag, attrs: Object.freeze({ d: PROJECT.shapes[id], ...PROJECT.presetShape.paint }) })]),
     })])))
+    const presetSeat = (preset, color) => Object.freeze({ ...PRESET_ICONS[preset], color, revision: DRAWN_ICON.noRevision })
+    /** What a Project's replies wear over its built-in icon: its drawing, or that icon with its colour; null for the plain built-in one. */
+    const wornIconOf = (record) => drawnIconOf(record) ?? (drawnColorOf(record) === null ? null : presetSeat(projectIconOf(record.icon), drawnColorOf(record)))
     /**
      * A Project's icon look (README "自定义图标"; contract amenities/taskboard/docs/project-icon.md), read
      * through the shared drawn-icon checks: drawn + colour = the palette tile (`seat`) with the drawn glyph
@@ -3731,7 +3895,7 @@ window.__ModuleLoader__.load({
       const drawn = drawnIconOf(record)
       const color = drawnColorOf(record)
       const preset = drawn === null ? projectIconOf(record.icon) : undefined
-      const icon = drawn ?? Object.freeze({ ...PRESET_ICONS[preset], color, revision: DRAWN_ICON.noRevision })
+      const icon = drawn ?? presetSeat(preset, color)
       const I = SIDEBAR.icon
       const kind = drawn !== null ? (color !== null ? I.drawnColor : I.drawn) : (color !== null ? I.color : I.preset)
       return Object.freeze({ icon, kind, preset, size: color !== null ? seat : glyph, key: kind + ':' + drawnKey(icon) + ':' + (preset ?? '') })
@@ -3811,6 +3975,7 @@ window.__ModuleLoader__.load({
       projects: frame[SIDEBAR.projects],
       tasks: (frame[SIDEBAR.taskSessions] ?? []).filter(task => filled(task?.taskId) && filled(task.sessionId)),
       states: (frame.board?.tasks ?? []).map(({ id, version, status }) => ({ taskId: id, version, status, closed: SIDEBAR.closedStatuses.includes(status) })),
+      icons: savedIconsOf(frame),
     })
     /** One owner write to the board: `{answer}` when done, else `{code}`, the refusal's (SIDEBAR.refused) or `other`. */
     async function postBoard(route, body) {
@@ -3819,6 +3984,38 @@ window.__ModuleLoader__.load({
         const answer = await response.json()
         return answer?.ok === true ? { answer } : { code: SIDEBAR.refused.includes(answer?.code) ? answer.code : 'other' }
       } catch { return { code: 'other' } }
+    }
+    /** What a Project is for, whole; null when it could not be read. */
+    async function readGoal(projectId) {
+      try {
+        const response = await fetch(new URL(SIDEBAR.route.goal + '?' + new URLSearchParams({ projectId }), document.baseURI), { credentials: 'same-origin', cache: 'no-store' })
+        const answer = await response.json()
+        return answer?.ok === true && typeof answer.goal === 'string' ? answer.goal : null
+      } catch { return null }
+    }
+    /** The icon a Project's form shows as its own: a saved one, the drawing it alone still has (`TREE.ownIcon`), or a built-in one. */
+    function formIconOf(record, icons) {
+      const drawn = drawnIconOf(record)
+      return drawn === null ? projectIconOf(record?.icon) : icons.find(({ icon }) => sameGlyph(icon, drawn))?.id ?? TREE.ownIcon
+    }
+    /** The icons a Project's form offers: the built-in ones, the drawing it alone still has, the saved ones. */
+    const formIcons = (record, icons, text) => [
+      ...PROJECT_ICONS.map(id => ({ id, label: text.icons[id], glyph: PRESET_ICONS[id] })),
+      ...(formIconOf(record, icons) === TREE.ownIcon ? [{ id: TREE.ownIcon, label: text.icons.current, glyph: drawnIconOf(record) }] : []),
+      ...icons.map(({ id, name, icon }) => ({ id, label: name === '' ? text.icons.drawn : name, glyph: icon, saved: true })),
+    ]
+    const IconPicker = iconPickerView(h, React, { css: SIDEBAR.css, Button })
+    /** A control of the form whose name shows in DSH's Tooltip. */
+    const formTip = (label, child) => h(Tooltip, { ...PAGE.tooltip.rail, label }, child)
+    /** The colours of Fishball's own appearance, and none. */
+    function ColorDots({ name, chosen, disabled, text, onPick }) {
+      const { css, hook } = SIDEBAR
+      return h('div', { className: css.colors, role: 'radiogroup', 'aria-label': text.color }, [null, ...Object.keys(MAIN_APPEARANCE.colors)].map((color) => {
+        const key = color ?? 'none'
+        return h(React.Fragment, { key }, formTip(text.colors[key], h('label', null,
+          h('input', { type: 'radio', className: css.radio, name, value: key, checked: color === chosen, disabled, 'aria-label': text.colors[key], onChange: () => onPick(color) }),
+          h('span', { className: color === null ? css.dot + ' ' + css.noColor : css.dot, [hook.color]: key, style: color === null ? undefined : { background: MAIN_APPEARANCE.colors[color] } }))))
+      }))
     }
     /**
      * A reader of asks frames, null without their cards. After a DSH restart core names no main session until
@@ -3934,6 +4131,24 @@ window.__ModuleLoader__.load({
         `.${C.field}{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);resize:none}`,
         `textarea.${C.field}{field-sizing:content;min-height:52px;max-height:160px}`,
         `.${C.field}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
+        // Its choices of an icon and a colour: native radios out of sight, so the keyboard works as in any group of them.
+        `.${C.icons}{display:grid;grid-template-columns:repeat(auto-fill,${TREE.choicePx}px);gap:${TREE.choiceGapPx}px}`,
+        `.${C.form} label{position:relative;display:block;cursor:pointer}`,
+        `.${C.radio}{position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
+        `.${C.choice},.${C.draw}{width:${TREE.choicePx}px;height:${TREE.choicePx}px;border-radius:var(--dsw-radius-sm)}`,
+        `.${C.choice}{display:grid;place-items:center;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary)}`,
+        `@media (hover:hover){label:hover>.${C.choice}{background:var(--dsw-alias-interactive-bg-hover)}}`,
+        // The chosen one by its own frame, as the settings card's: the colour alone would not tell it.
+        `.${C.radio}:checked+.${C.choice}{border-color:var(--dsw-alias-state-business-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,transparent)}`,
+        `.${C.colors}{display:flex;flex-wrap:wrap;gap:${TREE.choiceGapPx}px;padding:${TREE.dotRingPx}px}`,
+        `.${C.dot}{display:block;box-sizing:border-box;width:${TREE.dotPx}px;height:${TREE.dotPx}px;border-radius:50%}`,
+        `.${C.noColor}{border:1px solid var(--dsw-alias-border-l4);background:linear-gradient(135deg,transparent calc(50% - .5px),var(--dsw-alias-border-l4) 0,var(--dsw-alias-border-l4) calc(50% + .5px),transparent 0)}`,
+        `.${C.radio}:checked+.${C.dot}{outline:${TREE.dotRingPx}px solid var(--dsw-alias-label-primary);outline-offset:1px}`,
+        `.${C.radio}:focus-visible+span{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}`,
+        ...iconPickerRules(C),
+        // A right click opens a row's menu; where nothing hovers, a button does.
+        `.${C.more}{flex:none;display:inline-flex;margin-inline-start:10px}`,
+        `@media (hover:hover){.${C.more}{display:none}}`,
         `.${C.formActs}{display:flex;justify-content:flex-end;gap:6px}`,
         `.${C.formError}{margin:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-state-error-primary)}`,
         // An archived Project's row is history: its name and icon are dimmed.
@@ -4145,6 +4360,8 @@ window.__ModuleLoader__.load({
           openTask: target => session.openTask(target), syncTasks: tasks => session.syncTasks(tasks),
           openProjectSession: target => session.openProjectSession(target), syncProjects: projects => session.syncProjects(projects),
           viewTarget: () => session.viewTarget(),
+          /** Opens the sidebar's edit form of a Project; the task board's Project page has none of its own. */
+          editProject: projectId => openEdit(projectId),
           // PS1-WORKER: the ask deck's Project chip reads the live record here and has its icon drawn here, by the
           // sidebar rows' own rule (iconLookOf: self-drawn glyph and palette colour, else the built-in glyph), so the
           // icon set, its checks and its palette rules are not restated in the deck. `projectIcon` answers a React element:
@@ -4183,10 +4400,33 @@ window.__ModuleLoader__.load({
         const wholeTasks = createCell(new Set())
         own(wholeTasks.clear)
         // The open form's draft, and by its Project (undefined: a new Project's) what was typed in each form, kept while the page lives until it is made.
+        // An edit's (`{edit}`: its Project) holds only what the owner changed; closing it drops that, so it never opens on old changes.
         const drafting = createCell(null)
         const drafts = new Map()
+        const draftKey = draft => (draft.edit === undefined ? draft.projectId : TREE.editKey(draft.edit))
+        const keepDraft = (draft) => { drafts.set(draftKey(draft), draft); drafting.set(draft) }
         const openForm = projectId => drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
+        /** Opens a Project's edit form in the tree, which it unfolds and brings out of the rail for it; false for one that has none. */
+        const openEdit = (projectId) => {
+          const record = session.boardRecord(projectId)
+          if (record === undefined || projectId === PROJECT.defaultId || isArchived(record)) return false
+          drafting.set(drafts.get(TREE.editKey(projectId)) ?? { edit: projectId })
+          reveal.set(Object.freeze({ project: projectId, owed: true }))
+          if (document.querySelector(PAGE.hook.frame)?.matches(PAGE.hook.collapsed)) ctx.layout.toggleSidebar()
+          return true
+        }
+        /** A form that asked for a new icon (`waits`: the saved ones by then) takes the one that came since. */
+        const takeDrawn = (icons) => {
+          const draft = drafting.get()
+          const come = draft?.waits === undefined ? undefined : icons.findLast(({ id }) => !draft.waits.includes(id))
+          if (come !== undefined) keepDraft({ ...draft, icon: come.id, waits: icons.map(({ id }) => id) })
+        }
         own(drafting.clear)
+        // The Project the owner is asked about before it is archived.
+        const archiving = createCell(null)
+        own(archiving.clear)
+        // A Project row's own menu: edit and archive, or for an archived one its return.
+        own(mountProjectMenu(ctx, { locale, record: session.boardRecord, edit: openEdit, archive: archiving.set }))
         // The shown Project, and whether the tree still owes it an opening of its folded ancestors (README
         // "折叠"): owed when the shown Project changes, also while the rail is drawn, and paid once by the
         // tree, so a remount with the same session shown keeps a manual fold. Page memory only.
@@ -4221,11 +4461,11 @@ window.__ModuleLoader__.load({
          * named by `label` (labelOf: aria-label and DSH's Tooltip), so a row says there what its light
          * means and why it is unavailable. `aria-current` marks the view shown now. A native button, so Tab, Enter and Space work.
          */
-        function SessionRow({ wide, kind, sessionId, projectId, name, label, icon, seatPx = TREE.seatPx, current, meta, state, navKind, navIcon, rowRef, onClick, light, childLight, unread, currentInside }) {
+        function SessionRow({ wide, kind, sessionId, projectId, name, label, icon, seatPx = TREE.seatPx, current, meta, state, navKind, navIcon, rowRef, onClick, trigger, light, childLight, unread, currentInside }) {
           const narrow = useNarrow()
           const { hook, css } = SIDEBAR
           const row = h('button', {
-            ref: rowRef, type: 'button', className: wide ? css.row + ' ' + css.treeRow : css.row, onClick, 'aria-label': label,
+            ref: rowRef, type: 'button', className: wide ? css.row + ' ' + css.treeRow : css.row, onClick, ...trigger, 'aria-label': label,
             'aria-current': current ? 'true' : undefined, [hook.kind]: kind, [hook.session]: sessionId ?? undefined, [hook.project]: projectId,
             [hook.state]: state, [PAGE.navKind]: navKind, [AVATAR.navAttr]: navIcon,
             [hook.signal]: light, [hook.unread]: unread ? '' : undefined, [hook.currentInside]: currentInside ? '' : undefined,
@@ -4405,22 +4645,42 @@ window.__ModuleLoader__.load({
           h(Activity, { hidden, time: null }))
         }
         /**
-         * The form of a new task (`draft.projectId`: under it) or, without one, of a new Project, drawn in the tree where that will
-         * stand. What is typed is kept (`drafts`): a remount (rail, drawer) or a close, by Escape, Cancel or
-         * another form, loses nothing (the owner, 2026-12-30), until what it asks for was made.
+         * The form of a new task (`draft.projectId`: under it), of an edit (`draft.edit`: in place of that Project's row, `record`) or,
+         * without either, of a new Project, drawn in the tree where that will stand. What is typed for a new one is kept (`drafts`): a
+         * remount (rail, drawer) or a close, by Escape, Cancel or another form, loses nothing (the owner, 2026-12-30), until what it asks
+         * for was made. `icons`: the saved ones.
          */
-        function DraftForm({ draft, text, onDone }) {
+        function DraftForm({ draft, record, icons, text, onDone }) {
           const { css, hook } = SIDEBAR
           const root = React.useRef(null)
+          const group = React.useId()
           const [busy, setBusy] = React.useState(false)
           const [refused, setRefused] = React.useState(null)
           const task = draft.projectId !== undefined
-          const change = (fields) => {
-            const next = { ...drafting.get(), ...fields }
-            drafts.set(next.projectId, next)
-            drafting.set(next)
+          const edit = draft.edit !== undefined
+          // What an edited Project is for now: undefined while it is read, null when it could not be.
+          const [about, setAbout] = React.useState(undefined)
+          React.useEffect(() => {
+            if (!edit) return undefined
+            let live = true
+            void readGoal(draft.edit).then((goal) => { if (live) setAbout(goal) })
+            return () => { live = false }
+          }, [])
+          const change = (fields) => keepDraft({ ...drafting.get(), ...fields })
+          const close = () => {
+            if (edit) drafts.delete(draftKey(draft))
+            // Closed, it no longer waits for a new icon: the next one may be for something else.
+            else if (draft.waits !== undefined) drafts.set(draftKey(draft), { ...draft, waits: undefined })
+            drafting.set(null)
           }
-          const ready = !busy && filled(draft.goal) && (task || filled(draft.name))
+          const has = { name: edit ? nameOf(record) : '', goal: about ?? '', icon: formIconOf(record, icons), color: edit ? drawnColorOf(record) : null }
+          const choices = task ? [] : formIcons(record, icons, text)
+          const value = { name: draft.name ?? has.name, goal: draft.goal ?? has.goal, color: draft.color === undefined ? has.color : draft.color,
+            // One that is gone from the choices meanwhile is no choice any more.
+            icon: choices.some(({ id }) => id === draft.icon) ? draft.icon : has.icon }
+          const changed = Object.fromEntries(Object.entries(value).filter(([key, now]) => now !== has[key]))
+          const ready = !busy && (task ? filled(value.goal)
+            : filled(value.name) && (edit ? Object.keys(changed).length > 0 && (changed.goal === undefined || filled(value.goal)) : filled(value.goal)))
           React.useLayoutEffect(() => {
             const first = root.current?.querySelector('input,textarea')
             first?.focus()
@@ -4433,40 +4693,69 @@ window.__ModuleLoader__.load({
             event.preventDefault()
             if (!ready) return
             setBusy(true)
-            const { code = null, answer } = await postBoard(task ? SIDEBAR.route.task : SIDEBAR.route.project, task ? { projectId: draft.projectId, goal: draft.goal } : { name: draft.name, goal: draft.goal })
+            const { code = null, answer } = await (task ? postBoard(SIDEBAR.route.task, { projectId: draft.projectId, goal: value.goal })
+              : edit ? postBoard(SIDEBAR.route.edit, { projectId: draft.edit, ...changed })
+                : postBoard(SIDEBAR.route.project, { name: value.name, goal: value.goal, icon: value.icon, ...(value.color === null ? {} : { color: value.color }) }))
             setBusy(false)
             setRefused(code)
             if (code !== null) return
             // Unless it was closed meanwhile and holds other words now.
-            if (drafts.get(draft.projectId) === draft) drafts.delete(draft.projectId)
+            if (drafts.get(draftKey(draft)) === draft) drafts.delete(draftKey(draft))
             if (drafting.get() === draft) drafting.set(null)
             onDone(answer)
           }
-          const field = (tag, key, label) => h(tag, { className: css.field, 'aria-label': label, placeholder: label, value: draft[key] ?? '', disabled: busy, rows: tag === 'input' ? undefined : 2, onChange: event => change({ [key]: event.target.value }) })
+          const field = (tag, key, label, props) => h(tag, { className: css.field, 'aria-label': label, placeholder: label, value: value[key], disabled: busy, rows: tag === 'input' ? undefined : 2, onChange: event => change({ [key]: event.target.value }), ...props })
+          const draw = () => { change({ waits: icons.map(({ id }) => id) }); askForDrawing(text.drawFor(value.name.trim())) }
           return h('form', {
-            ref: root, className: css.form, 'aria-label': task ? undefined : text.newProject, [hook.form]: task ? draft.projectId : TREE.createKey, onSubmit: submit,
+            ref: root, className: css.form, 'aria-label': task ? undefined : edit ? text.editProject(has.name) : text.newProject, [hook.form]: task ? draft.projectId : edit ? draftKey(draft) : TREE.createKey, onSubmit: submit,
             onKeyDown: (event) => {
               event.stopPropagation()
               // An IME's own keys: Escape there drops the composition alone.
               if (event.nativeEvent.isComposing || event.keyCode === REOPEN.imeKeyCode) return
-              if (event.key === 'Escape' && !busy) { event.preventDefault(); drafting.set(null) }
+              if (event.key === 'Escape' && !busy) { event.preventDefault(); close() }
               if (event.key === TREE.key.enter && (event.metaKey || event.ctrlKey)) void submit(event)
             },
           },
           task ? null : field('input', 'name', text.projectName),
-          field('textarea', 'goal', task ? text.taskGoal : text.projectGoal),
-          refused === null ? null : h('p', { className: css.formError, role: 'alert' }, text.refused[refused]),
+          task ? null : h('div', { role: 'group', 'aria-label': text.icon }, h(IconPicker, {
+            name: group + 'icon', items: choices, chosen: value.icon, px: TREE.choiceGlyphPx, disabled: busy, tip: formTip, text: text.picker,
+            // The owner's own pick is not taken over by a new drawing.
+            onPick: (icon) => change({ icon, waits: undefined }), onRemove: async (id) => (await postBoard(SAVED_ICONS.route.remove, { id })).code === undefined, onDraw: draw,
+          })),
+          task ? null : h(ColorDots, { name: group + 'color', chosen: value.color, disabled: busy, text, onPick: (color) => change({ color }) }),
+          field('textarea', 'goal', task ? text.taskGoal : text.projectGoal, !edit || about !== undefined ? about === null ? { placeholder: text.goalUnread } : undefined : { disabled: true, placeholder: text.goalLoading }),
+          refused === null ? null : h('p', { className: css.formError, role: 'alert' }, edit && refused === 'other' ? text.notSaved : text.refused[refused]),
           h('div', { className: css.formActs },
-            h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: busy, onClick: () => drafting.set(null) }, text.cancel),
-            h(Button, { type: 'submit', size: 'sm', variant: 'primary', disabled: !ready }, task ? text.startTask : text.startProject)))
+            h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: busy, onClick: close }, text.cancel),
+            h(Button, { type: 'submit', size: 'sm', variant: 'primary', disabled: !ready }, task ? text.startTask : edit ? text.save : text.startProject)))
         }
+        /** The question before a Project is archived, in the words of the task board's own; whatever it holds may be archived. */
+        function ArchiveDialog({ text }) {
+          const projectId = useCell(archiving)
+          const [state, setState] = React.useState({ busy: false, failed: false })
+          const record = projectId === null ? undefined : session.boardRecord(projectId)
+          if (record === undefined) return null
+          const close = () => { archiving.set(null); setState({ busy: false, failed: false }) }
+          const archive = async () => {
+            setState({ busy: true, failed: false })
+            if ((await postBoard(SIDEBAR.route.archive, { projectId })).code === undefined) close()
+            else setState({ busy: false, failed: true })
+          }
+          return h(Modal, { open: true, onClose: close, closeLabel: text.cancel, title: text.archiveTitle(nameOf(record)), footer: h(React.Fragment, null,
+            h(Button, { type: 'button', size: 'md', variant: 'outline', disabled: state.busy, onClick: close }, text.cancel),
+            h(Button, { type: 'button', size: 'md', variant: 'primary', disabled: state.busy, onClick: () => void archive(), [SIDEBAR.hook.archive]: projectId }, text.archive)) },
+          SIDEBAR.unfinished.some((status) => record.subtree?.[status] > 0) ? h('p', null, text.archiveUnfinished) : null,
+          state.failed ? h('p', { className: SIDEBAR.css.formError, role: 'alert' }, text.archiveFailed) : null)
+        }
+        /** The menu's own button of a Project's row, for a touch screen (DSH's); nothing without that service. */
+        const MenuButton = ({ menu, record, text }) => h('span', { className: SIDEBAR.css.more }, menu.button?.(SIDEBAR.menu.button, { target: menuTarget(record.id), label: text.menuOf(isolated(nameOf(record))), size: 'row' }))
         /**
          * One row of the tree (README "规则"): its lines, triangle, icon with its light, name and right edge.
          * A row that rises among its siblings floats in where it lands (`floatIn`, none under reduced
          * motion); the rows it passes stay still, and `live` is false while the times still load. A
          * press opens the Project (openRow); only its triangle folds or unfolds.
          */
-        function TreeRow({ tree, row, step, text, live, now, unavailable, tabbable, onToggle, addTask, shownIn }) {
+        function TreeRow({ tree, row, step, text, live, now, unavailable, tabbable, onToggle, addTask, shownIn, menu }) {
           const ref = React.useRef(null)
           const was = React.useRef(row.rank)
           useLiveChange(row.rank, () => (row.rank < was.current ? floatIn([ref.current]) : null), { live })
@@ -4490,7 +4779,8 @@ window.__ModuleLoader__.load({
           const said = joinLights(aside, below)
           const label = labelOf(text, task ? taskPathOf(tree, record) : pathOf(record), archived ? { state: SIDEBAR.archived } : unstarted ? { state, below: said } : { state, time, facts, below: said, hidden })
           return h(Tooltip, { ...PAGE.tooltip.rail, ...PAGE.tooltip.row, label }, h('li', {
-            ref, role: TREE.role.item, className: css.row + ' ' + css.treeRow, tabIndex: tabbable ? TREE.tabbable : TREE.untabbable,
+            ref, role: TREE.role.item, className: css.row + ' ' + css.treeRow,
+            ...menu.bind(task ? undefined : menuTarget(row.id), { tabIndex: tabbable ? TREE.tabbable : TREE.untabbable }),
             'aria-label': label,
             'aria-level': row.level + 1, 'aria-expanded': row.has ? String(row.open) : undefined,
             'aria-current': facts.current ? 'true' : undefined,
@@ -4508,6 +4798,7 @@ window.__ModuleLoader__.load({
           h('span', { key: [...below.map(({ light }) => light), hidden?.running > 0, hidden?.asks].join(), className: css.name }, nameOf(record)),
           state !== undefined ? h('span', { className: css.activity }, h(HeldLights, { below }), stateWord(text, state))
             : h(Activity, { hidden, below, time: timeOf(at, time, row.open && at !== facts.at) }),
+          task ? null : h(MenuButton, { menu, record, text }),
           task || archived ? null : h(AddTask, { text, name: nameOf(record), projectId: row.id, tabbable, onPress: addTask })))
         }
         /**
@@ -4670,7 +4961,7 @@ window.__ModuleLoader__.load({
          * folds the owner last saw: rows that arrive join its end, rows that go leave; the newest order,
          * folds and step apply once at release. The step follows the deepest visible level.
          */
-        function TreeList({ tree, text, live, now, failed, draft, addTask, shownIn }) {
+        function TreeList({ tree, text, live, now, failed, draft, icons, addTask, shownIn, menu }) {
           const [list, setList] = React.useState(null)
           const held = useHold(list)
           const [focused, setFocused] = React.useState(null)
@@ -4730,15 +5021,22 @@ window.__ModuleLoader__.load({
             if (!next.delete(row.key)) next.add(row.key)
             wholeTasks.set(next)
           }
-          /** The open form where what it makes will stand: under `row`, or first in the tree for the main session (null). */
+          /** The open form where what it makes will stand: under `row`, or first in the tree for the main session (null). An edit's stands in place of its row. */
           function formOf(row) {
             if (draft === null) return null
+            if (draft.edit !== undefined) {
+              if (row?.id !== draft.edit) return null
+              const back = () => requestAnimationFrame(() => list?.querySelector(`[${SIDEBAR.hook.item}="${CSS.escape(row.id)}"]`)?.focus())
+              return h('li', { key: row.id, role: 'none', className: SIDEBAR.css.formRow, style: { [TREE.var.start]: startOf(row.level, step) + 'px' } },
+                h('span', { className: SIDEBAR.css.lines, 'aria-hidden': 'true' }, editLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
+                h(DraftForm, { key: draft.edit, draft, record: tree.record(row.id), icons, text, onDone: back }))
+            }
             const creates = draft.projectId === undefined
             if (creates ? row?.kind !== SIDEBAR.kind.create : draft.projectId !== (row === null ? PROJECT.defaultId : row.id)) return null
             const level = row === null ? 1 : row.level + 1
             return h('li', { key: 'form', role: 'none', className: SIDEBAR.css.formRow, style: { [TREE.var.start]: startOf(level, step) + 'px' } },
               h('span', { className: SIDEBAR.css.lines, 'aria-hidden': 'true' }, formLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
-              h(DraftForm, { key: draft.projectId ?? TREE.createKey, draft, text, onDone: (answer) => {
+              h(DraftForm, { key: draft.projectId ?? TREE.createKey, draft, icons, text, onDone: (answer) => {
                 // Under a Project that is not open the new task would not show: it is opened, and its Project's tasks with it.
                 if (!creates && (row?.id ?? TREE.home) !== shownIn) openNewTask(answer.created?.[0])
               } }))
@@ -4749,11 +5047,11 @@ window.__ModuleLoader__.load({
           },
           formOf(null),
           rows.flatMap(row => [
-            row.kind === SIDEBAR.kind.create && draft !== null && draft.projectId === undefined ? null
+            (row.kind === SIDEBAR.kind.create && draft !== null && draftKey(draft) === undefined) || (draft?.edit !== undefined && row.id === draft.edit) ? null
               : row.kind === SIDEBAR.kind.more || row.kind === SIDEBAR.kind.create ? h(ActRow, { key: row.id, tree, row, step, text, tabbable: row.id === tabbableId, onPress: act })
                 : h(TreeRow, {
                   key: row.id, tree, row, step, text, live, now, unavailable: failed.has(tree.record(row.id).projectSessionId),
-                  tabbable: row.id === tabbableId, onToggle: toggle, addTask, shownIn,
+                  tabbable: row.id === tabbableId, onToggle: toggle, addTask, shownIn, menu,
                 }),
             formOf(row),
           ]))
@@ -4763,7 +5061,7 @@ window.__ModuleLoader__.load({
          * light on its corner, or without one the first of the sessions below it, which the rail never shows
          * as rows.
          */
-        function RailList({ tree, top, text, failed }) {
+        function RailList({ tree, top, text, failed, menu }) {
           return h('ul', { className: SIDEBAR.css.list }, top.map(id => {
             const record = tree.record(id)
             const sessionState = sessionStateOf(record)
@@ -4778,7 +5076,7 @@ window.__ModuleLoader__.load({
               name: nameOf(record), label: labelOf(text, pathOf(record), unstarted ? { state, below } : { state, facts, below }), current: facts.current, currentInside: tree.branch(id).current && !facts.current,
               state, light: lightOf(unstarted ? NO_FACTS : facts, aside), childLight: TREE.signal[child[0]?.light],
               icon: h(Face, { look: iconLookOf(record, TREE.railSeatPx, TREE.railGlyphPx) }),
-              onClick: () => openRow(record),
+              onClick: () => openRow(record), trigger: menu.bind(menuTarget(id), {}),
             }))
           }))
         }
@@ -4786,13 +5084,16 @@ window.__ModuleLoader__.load({
          * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: main first, as its title, then
          * the tree (TREE), or in the rail main and the first level.
          */
-        function SessionList({ wide }) {
+        function SessionList({ wide, useContextMenu = NO_MENU, renderFactorySlot }) {
           const text = useText(locale)
           const list = React.useSyncExternalStore(sessionList.subscribe, sessionList.get)
           const statuses = React.useSyncExternalStore(sessionStatus.subscribe, sessionStatus.get)
           const board = useBoard()
           const projects = board?.projects ?? null
+          const icons = board?.icons ?? NO_ICONS
+          const menu = { bind: useContextMenu().getTriggerProps, button: renderFactorySlot }
           const draft = useCell(drafting)
+          React.useEffect(() => { takeDrawn(icons) }, [icons, draft])
           const taskTarget = useCell(session.taskTarget)
           const asks = useTopic(SIDEBAR.asks.topic, readAsks)
           const managerId = useCell(manager)
@@ -4861,8 +5162,9 @@ window.__ModuleLoader__.load({
           },
           h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now, below, addTask: openForm }),
           projects === null || (!wide && top.length === 0) ? null
-            : wide ? h(TreeList, { tree, text, live, now, failed, draft, shownIn, addTask: openForm })
-              : h(RailList, { tree, top, text, failed }))
+            : wide ? h(TreeList, { tree, text, live, now, failed, draft, icons, shownIn, addTask: openForm, menu })
+              : h(RailList, { tree, top, text, failed, menu }),
+          h(ArchiveDialog, { text }))
         }
         // Consume the native launcher owner callback instead of inventing a global settings API: the
         // launcher draws in DSH's own settings seat in the sidebar's foot (wide row, rail, rc.1

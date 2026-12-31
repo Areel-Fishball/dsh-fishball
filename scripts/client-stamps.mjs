@@ -74,7 +74,7 @@ const REGION_COPIES = Object.freeze([
     to: LOOK_CLIENTS }),
   // The one picker of icons, the drawn ones the owner keeps among them; it reads the two regions above.
   Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/saved-icons.js', region: 'saved-icons',
-    to: Object.freeze(['dsh-fishball/packages/core/client.settings.js']) }),
+    to: Object.freeze(['dsh-fishball/packages/core/client.settings.js', 'dsh-fishball/packages/core/ui/fishball-page/client.js']) }),
   // How the page and the brand wait for the settings behind that look; core's settings card has its own form.
   Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/main-appearance.js', region: 'appearance-settings',
     to: Object.freeze(['dsh-fishball/packages/core/ui/client.brand.js', 'dsh-fishball/packages/core/ui/fishball-page/client.js']) }),
