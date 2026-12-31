@@ -22,6 +22,11 @@ K01's role split (main keeps all six, a task gets list/read only) is registered 
 Session's own scope with S03's identity, `child.taskCall` runs its definitions, `child.bindings` is the preset board
 binding S02's guard reads, and `child.invalidations` counts the registry's invalidation.
 
+The standard skills ([standard-skills.test.mjs](<../standard-skills.test.mjs>)) are read through core's real manager composition
+([combined.mjs](<combined.mjs>)); what DESIGN says of them is restated in [shipped.mjs](<shipped.mjs>). `besides(agent, messages)`
+answers what one step hands the model beside the messages it takes in: the skill texts by name, and anything else. The booted
+half is [standard-skills-by-name-system.test.mjs](<../standard-skills-by-name-system.test.mjs>) with [by-name-world.mjs](<by-name-world.mjs>).
+
 ## How it is observed
 
 - [harness.mjs](<harness.mjs>): an in-process Fishball child built from the current DSH's real public

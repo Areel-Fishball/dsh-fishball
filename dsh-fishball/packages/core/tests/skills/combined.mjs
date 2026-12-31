@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { importBound } from 'fishball-test-helpers/bind'
+import { importDsh } from 'fishball-test-helpers/dsh'
 import { packageByName, WORKSPACE_ROOT } from 'fishball-test-helpers/packages'
 import { installLoader, loadCaller } from '../manager/traced-receiver.mjs'
 import { executeTool, ManagerHostWorld, openHost, openSdk } from '../manager/ptc-host.mjs'
@@ -12,7 +13,7 @@ import { childBase, skModules } from './harness.mjs'
 export const CORE = packageByName('fishball-core')
 const HOST = Object.freeze({
   agent: 'dsh-agent', loader: 'dsh-tool-skill', caller: 'fbtest-standard-skills', main: './main',
-  preStep: 'agent/pre-step', enter: 'enter', catalog: 'skill-catalog', skill: 'skill',
+  preStep: 'agent/pre-step', enter: 'enter', catalog: 'skill-catalog', invocation: 'skill-invocation', skill: 'skill', llm: 'dsh-llm',
   scratch: path.join(WORKSPACE_ROOT, '.runtime', 'skill-fixtures'),
   copy: Object.freeze(['src', 'contracts', 'package.json']),
 })
@@ -76,4 +77,28 @@ export async function combined(t, { dirs, packageDir = CORE.abs } = {}) {
     }
   }
   return { ctx, mount, dirs }
+}
+
+/** A message as DSH takes one in: the owner's own words unless `source` says otherwise. */
+export async function messageOf(text, source = { kind: 'user' }) {
+  const { createUserMessage } = await importDsh(HOST.llm)
+  return createUserMessage({ content: [{ type: 'text', text }], source })
+}
+
+/**
+ * What a step of `agent` that takes in `messages` hands the model besides them: the skill texts put beside them, by name
+ * (`skills`), and every other message (`others`). The step enters, and `messages` come first, as they were.
+ */
+export async function besides(agent, messages) {
+  const given = structuredClone(messages)
+  const input = { agent, messages, signal: new AbortController().signal }
+  const decision = await agent.dispatch.waterfall(HOST.preStep, input, async () => ({ kind: HOST.enter, messages }))
+  assert.equal(decision.kind, HOST.enter)
+  assert.deepEqual(decision.messages.slice(0, given.length), given)
+  const added = decision.messages.slice(given.length)
+  const isSkill = ({ source }) => source.kind === HOST.invocation
+  return {
+    skills: added.filter(isSkill).map((message) => ({ name: message.source.name, text: message.content.map((block) => block.text).join('\n') })),
+    others: added.filter((message) => !isSkill(message)),
+  }
 }
