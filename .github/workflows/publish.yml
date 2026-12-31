@@ -1,24 +1,31 @@
-# Publish every Fishball npm package from a version tag with npm trusted publishing (OIDC).
+# A push to main publishes every Fishball npm package whose version is not on npm yet, with npm trusted publishing (OIDC).
 # No npm token exists anywhere: the publish job's GitHub OIDC identity is exchanged by npm itself.
-# The user's setup and release steps: docs/RELEASING.md.
+# When npm has the version, the run is green if only text has changed since, and red if code has: that needs a new version.
+# On staging, on pull requests to main and by hand on any other branch, the same checks and the same pack run, and nothing is published.
+# How to release, and the setup: docs/RELEASING.md.
 #
 # The npmjs.com trusted publisher of each package names this file (publish.yml) and the
 # environment npm-publish; both must match exactly. A workflow_dispatch run is validated against
 # this same file, so it needs no extra configuration.
-name: Publish to npm
+name: npm packages
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main, staging]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 # Nothing by default; each job asks for only what it needs.
 permissions: {}
 
 concurrency:
-  group: npm-publish
-  cancel-in-progress: false
+  group: npm-publish-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash # with pipefail
 
 env:
   # npm 11: trusted publishing needs >= 11.5.1. The packers read npm 11's `npm pack --json`
@@ -27,13 +34,36 @@ env:
   PNPM_VERSION: '10'
 
 jobs:
-  pack:
-    name: Pack the 6 tarballs
+  check:
+    name: Is this version on npm?
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.state.outputs.version }}
+      publish: ${{ steps.state.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: All manifests carry one version, and npm has none that is newer
+        id: state
+        run: node scripts/publish-release.mjs state 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  pack:
+    name: Pack the 6 tarballs
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -47,19 +77,9 @@ jobs:
           npm install -g "npm@${NPM_VERSION}" "pnpm@${PNPM_VERSION}"
           npm --version
           pnpm --version
-      - name: Release version (the tag without its v, or the root manifest's on a manual run)
-        id: version
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ "$REF_TYPE" = tag ]; then version="${REF_NAME#v}"; else version="$(node -p 'require("./package.json").version')"; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Release version: $version"
       - name: Pack with the repository's release packers
-        env:
-          OUT: ${{ runner.temp }}/release
         run: |
+          OUT="$RUNNER_TEMP/release"
           node dsh-fishball/scripts/pack-v3.mjs --out "$OUT/fishball"
           node dsh-fishball-instance/scripts/pack.mjs --out "$OUT/instance" --fishball-release "$OUT/fishball"
           node dsh-fishball/scripts/pack-v3.mjs --check --out "$OUT/fishball"
@@ -69,24 +89,34 @@ jobs:
           npm pack --ignore-scripts --userconfig /dev/null --pack-destination "$OUT/bundle"
           mkdir -p "$OUT/tarballs"
           cp "$OUT"/fishball/*.tgz "$OUT"/instance/*.tgz "$OUT"/bundle/*.tgz "$OUT/tarballs/"
-      - name: Verify every tarball carries the tag's version and this repository
-        run: node scripts/publish-release.mjs verify --dir "${{ runner.temp }}/release/tarballs" --version "${{ steps.version.outputs.version }}"
+      - name: Verify every tarball carries this version and this repository
+        run: |
+          node scripts/publish-release.mjs verify --dir "$RUNNER_TEMP/release/tarballs" --version "$VERSION"
+          (cd "$RUNNER_TEMP/release/tarballs" && sha256sum -- *.tgz) | sed 's/^/    /' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: npm-tarballs
           path: ${{ runner.temp }}/release/tarballs/*.tgz
           if-no-files-found: error
           retention-days: 30
+      - name: A version that is on npm still has the same code, or it has to be raised
+        if: github.ref != 'refs/heads/main' || needs.check.outputs.publish != 'true'
+        # On staging this is a note: the version may be raised last. On main such a change would reach nobody.
+        continue-on-error: ${{ github.ref != 'refs/heads/main' && github.event_name != 'pull_request' }}
+        run: node scripts/publish-release.mjs compare --dir "$RUNNER_TEMP/release/tarballs" --version "$VERSION" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish to npm
-    needs: pack
+    needs: [check, pack]
+    if: github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    # Required reviewers on this environment make each release wait for one approval.
+    timeout-minutes: 120 # npm may take minutes to show each package
     environment: npm-publish
     permissions:
       contents: read
       id-token: write # npm trusted publishing (OIDC); also signs the provenance statements
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -104,9 +134,32 @@ jobs:
         with:
           name: npm-tarballs
           path: ${{ runner.temp }}/tarballs
-      - name: The connector the bundle depends on is already on npm (released from Arrosam/dsh-agent-connector)
+      - name: The connector the bundle depends on is already on npm (released from its own repository)
         run: |
           range="$(node -p 'require("./package.json").dependencies["dsh-agent-connector"]')"
-          test -n "$(npm view "dsh-agent-connector@$range" version)"
+          if [ -z "$(npm view "dsh-agent-connector@$range" version)" ]; then
+            echo "::error::npm has no dsh-agent-connector $range yet. Release it first, then re-run the failed jobs."
+            exit 1
+          fi
       - name: Publish in dependency order
-        run: node scripts/publish-release.mjs publish --dir "${{ runner.temp }}/tarballs" --version "${{ needs.pack.outputs.version }}"
+        run: node scripts/publish-release.mjs publish --dir "$RUNNER_TEMP/tarballs" --version "$VERSION"
+
+  tag:
+    name: Tag the published commit
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the tag; no other job can write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          at="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" | cut -f1)"
+          if [ -z "$at" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"
+          elif [ "$at" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG is on $at already, but $GITHUB_SHA is what was published"
+            exit 1
+          fi
