@@ -6,7 +6,7 @@
  * module owns that list: the durable records (`store.js`), one runtime per current target epoch
  * (`runtime.js`, the existing link, credentials, pairing and façade composed for it), the display
  * names, and the target-addressed actions. Everything global stays once in core's main row: the
- * manager, the ledger and interception, the question cards, reminders, guards and the settings.
+ * manager, the ledger and interception, the question cards, guards and the settings.
  *
  * Rules:
  * - standalone starts empty; a hosted child (DSH lists the instance's child settings namespace,
@@ -26,18 +26,28 @@
  * - names (D07, Q03): a target whose discovered server name changed claims it, or the lowest free
  *   ` (n)`, among the other targets' current resolved names (`names.js`); its record is updated,
  *   its façade renamed; no other target is touched;
+ * - a managed target (`add` / `setUrl` with `managed: true`) belongs to a plugin that runs its DSH itself, on an
+ *   address of this computer that any program could take while that DSH is off. Core sends nothing to it, no token
+ *   above all, until that plugin calls `open(targetId, endpointEpoch)`, which allows one attempt and the connection
+ *   it makes; the end of either, `close(targetId)` and a new start of core shut it again. A URL change without
+ *   `managed` makes it an ordinary target of the user's;
+ * - the coding agents of this computer (`deps.local`, engines/index.js) are one more target of the reserved id
+ *   `TARGETS.localId`, listed while one is switched on or a session of theirs is not wrapped up. It has no address and
+ *   no pairing, cannot be removed or re-pointed, and its epoch never changes, so its events stay answerable;
  * - `live(source)`: whether `source`'s `(targetId, endpointEpoch)` is a current epoch. Routing of
  *   acks, answers and calls goes through it, so a retired epoch's record is never answered again.
  */
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { CONNECT, HOSTED_IMPORT, LINK, MCP, TARGETS } from '../../contracts/constants.js'
+import { FACADE } from '../bridge/constants.js'
 import { codeOf } from '../events/diagnostics.js'
 import { generateToken } from '../identity/identity.js'
 import { checkTarget, emitIsolated, subscribe } from '../link/index.js'
 import { BEGIN_VIA } from '../link/connect.js'
 import { clearStaleParentCredentials, credentialNames, forgetCredentials } from '../link/credentials.js'
 import { stripLine } from '../status/line.js'
-import { TARGET_LOG } from './constants.js'
+import { identityArguments } from '../main-icon/index.js'
+import { OFFER, TARGET_LOG } from './constants.js'
 import { allocateSuffix, resolvedName } from './names.js'
 import { createTargetRuntime } from './runtime.js'
 import { createBindings } from './store.js'
@@ -46,6 +56,8 @@ const STATE = SEAM_TARGETS.state
 const KIND = SEAM_TARGETS.kind
 const REFUSAL = SEAM_TARGETS.refusal
 const OK = Object.freeze({ ok: true })
+/** A target no action of the list adds, removes or re-points. */
+const isReserved = ({ kind }) => kind === KIND.parent || kind === KIND.local
 const refusal = (code) => Object.freeze({ ok: false, code })
 const UNKNOWN = refusal(REFUSAL.unknownTarget)
 // A durable write failed: nothing changed, the caller may try again (the routes' 503, SEAM_TARGETS.unavailableCode).
@@ -72,7 +84,7 @@ function canonical(url) {
  * The instance's child settings, read once: `{hosted, url}`. Hosted exactly when the profile serves
  * that namespace (`link.d.ts`), whatever its value; `url` is its target value.
  */
-function instanceOf(ctx) {
+export function instanceOf(ctx) {
   const entry = ctx.settings.describe().find((candidate) => candidate.ns === HOSTED_IMPORT.targetSetting.row)
   return Object.freeze({ hosted: entry !== undefined, url: entry?.value?.[HOSTED_IMPORT.targetSetting.field], owned: Boolean(entry?.value?.[HOSTED_IMPORT.targetSetting.hostedEntry]) })
 }
@@ -84,13 +96,17 @@ function instanceOf(ctx) {
  * @param {object} deps.identityRecords the identity records KvTable
  * @param {object} deps.events the interception service (events/index.js): `intake`, `retire`, `sweepSoon`
  * @param {Promise<void>} deps.recovered settles once the ledger's recovery ran
- * @param {object} deps.settings `{clientId, clientMetadataUrl, name, quickAccessUrl?}` live reads of core's settings
+ * @param {object} deps.settings `{clientId, clientMetadataUrl, name, look?}` live reads of core's settings
+ * @param {{offered(): object | null, value(): object | null, heard(): boolean}} [deps.mainIcon] main's self-drawn icon (main-icon/index.js),
+ *   offered with main's look to every target, the parent included. Without it no such offer is made.
+ * @param {object} [deps.hostTools] the main DSH's sidebar tools (host-tools.js), added to the parent's link
  * @param {object} deps.bridgeOptions the façade options every target shares
  * @param {{watching(): boolean, onWatch(fn: (watching: boolean) => void): () => void}} [deps.watch] whether a
  *   Fishball page watches (core's page stream): each target's running sessions poll only then
+ * @param {{link: object, inUse(): boolean, resume(): Promise<void>, onUse(fn: () => void): () => void}} [deps.local] this computer's coding agents
  * @param {{warn: Function}} [deps.logger]
  */
-export function createTargets(ctx, { tables, identityRecords, events, recovered, settings, bridgeOptions, watch, logger }) {
+export function createTargets(ctx, { tables, identityRecords, events, recovered, settings, mainIcon, hostTools, bridgeOptions, watch, local, logger }) {
   const listeners = new Set()
   const runtimes = new Map()
   const mounts = new Set()
@@ -114,6 +130,11 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   /** The name allocation of a rename (not a lifecycle change): adopted at once, persisted behind it. */
   const saveName = (record) => { void save(record).catch(warn(TARGET_LOG.save)) }
   const urlOf = (record) => record.url
+  /** Managed targets that may be reached now: id → epoch. Never stored, so every start begins with none (the module header). */
+  const opened = new Map()
+  const isShut = (record) => record.managed === true && opened.get(record.id) !== record.endpointEpoch
+  /** Where a target's requests go; a shut one has no address, so the link reads no credential and asks nothing. */
+  const dialUrlOf = (record) => (isShut(record) ? '' : urlOf(record))
   const namesOf = (record) => Object.freeze({ serverName: record.serverName, name: resolvedName(record.serverName, record.duplicateSuffix) })
   const ordered = () => [...records.values()].filter((record) => runtimes.has(record.id)).sort((a, b) => a.order - b.order)
 
@@ -123,7 +144,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     const connect = runtime.connect.status()
     const detail = runtime.link.detail()
     const strip = stripLine(link, urlOf(record), connect)
-    const editable = record.kind !== KIND.parent
+    const editable = !isReserved(record)
     return Object.freeze({
       targetId: record.id, endpointEpoch: record.endpointEpoch, ...namesOf(record),
       kind: record.kind, url: typeof urlOf(record) === 'string' ? urlOf(record) : '', order: record.order, duplicateSuffix: record.duplicateSuffix,
@@ -160,12 +181,12 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   }
 
   /**
-   * The volatile offers of one target (offer.js): the quick access URL to every target, the parent
-   * included, whose sidebar Fishball entry frames it (docs/design/single-sidebar-url). An offer whose
-   * setting reader is not given is not made.
+   * The volatile offers of one target (offer.js): main's identity, to every target: its self-drawn icon (amenities/taskboard/docs/project-icon.md) and, where the
+   * connector takes one, its look (main-icon/look.js, docs/design/connected-look). An offer whose
+   * reader is not given is not made.
    */
   const offersOf = () => Object.freeze({
-    ...(settings.quickAccessUrl && { quickAccess: { tool: MCP.tools.setAccessUrl, value: () => settings.quickAccessUrl()?.trim() || null } }),
+    ...(mainIcon && { [OFFER.kind.mainIcon]: { tool: FACADE.identityTool, args: (listed) => identityArguments(listed, mainIcon, settings.look?.()) } }),
   })
 
   function startRuntime(record) {
@@ -174,14 +195,17 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     const runtime = createTargetRuntime(ctx, {
       record, logger, events, bindings, recovered, bridgeOptions, identityRecords, watch,
       names: () => namesOf(records.get(record.id) ?? record),
-      url: () => urlOf(record),
+      url: () => dialUrlOf(record),
       isClosing: () => closed,
-      clientId: settings.clientId, clientMetadataUrl: settings.clientMetadataUrl, name: settings.name, offers: offersOf(),
+      clientId: settings.clientId, clientMetadataUrl: settings.clientMetadataUrl, name: settings.name,
+      ...(record.kind === KIND.local ? { local } : { offers: offersOf() }),
+      ...(record.kind === KIND.parent && { hostTools }),
       onServerName: (serverName) => named(record.id, serverName),
     })
     runtimes.set(record.id, runtime)
     runtime.onChange(refresh)
-    for (const tools of mounts) tools.disposers.set(runtime, runtime.bridge.mount(tools.tools))
+    if (record.managed === true) runtime.onDown(() => { if (opened.get(record.id) === record.endpointEpoch) opened.delete(record.id) })
+    for (const tools of mounts) tools.disposers.set(runtime, tools.offer(runtime.bridge, tools.tools))
     runtime.start()
     return runtime
   }
@@ -190,6 +214,9 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     const runtime = runtimes.get(id)
     if (runtime === undefined) return undefined
     runtimes.delete(id)
+    // W02: the published list follows `live()` at once. A plugin judging an epoch's currency from it (the board's
+    // attach write) must not see a stopped epoch as current while a renewal's durable writes are still awaited.
+    refresh()
     // Its epoch is no longer live, so its expired event records may be pruned now (events retention).
     events.sweepSoon()
     for (const mount of mounts) { mount.disposers.get(runtime)?.(); mount.disposers.delete(runtime) }
@@ -232,7 +259,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
 
   const nextOrder = () => [...records.values()].reduce((highest, record) => Math.max(highest, record.order + 1), 0)
   // The parent is always first (order 0); an added target follows every other.
-  const newRecord = (kind, url, id) => ({ id, kind, url, endpointEpoch: generateToken(TARGETS.epoch), order: kind === KIND.parent ? 0 : Math.max(nextOrder(), 1), serverName: null, duplicateSuffix: null })
+  const newRecord = (kind, url, id) => ({ id, kind, url, endpointEpoch: generateToken(TARGETS.epoch), order: kind === KIND.parent ? 0 : Math.max(nextOrder(), 1), serverName: null, duplicateSuffix: null, addedAt: Date.now() })
 
   async function startCurrent(record, { preserveParentMaterial = false } = {}) {
     if (closed) return
@@ -242,11 +269,11 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   }
 
   /** Only a durable replacement retires an epoch. Restore its runtime if the write fails. */
-  async function renew(current, url, options) {
+  async function renew({ managed, ...current }, url, options = {}) {
     await stopRuntime(current.id)
     let next
-    try { next = await save({ ...current, url, endpointEpoch: generateToken(TARGETS.epoch), serverName: null, duplicateSuffix: null }) } catch (error) {
-      await startCurrent(current, options)
+    try { next = await save({ ...current, url, endpointEpoch: generateToken(TARGETS.epoch), serverName: null, duplicateSuffix: null, ...options.managed === true && { managed: true } }) } catch (error) {
+      await startCurrent(records.get(current.id), options)
       refresh()
       throw error
     }
@@ -294,6 +321,27 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     return parentSync
   }
 
+  /**
+   * The coding agents of this computer follow their switches: listed while something of theirs is in use, their record kept
+   * otherwise. What an earlier run of core left open is closed before core hears of anything.
+   */
+  let resumed
+  function syncLocal() {
+    if (local === undefined) return Promise.resolve()
+    return serial(TARGETS.localId, async () => {
+      if (closed) return
+      await (resumed ??= local.resume())
+      const listed = runtimes.has(TARGETS.localId)
+      if (listed === local.inUse()) return
+      if (listed) await stopRuntime(TARGETS.localId)
+      else {
+        const record = records.get(TARGETS.localId) ?? await save(newRecord(KIND.local, '', TARGETS.localId))
+        startRuntime(record)
+      }
+      refresh()
+    }).catch(warn(TARGET_LOG.save))
+  }
+
   /** A canonical endpoint some other current target already has (the parent's live URL included). */
   const taken = (href, except) => claimedUrls.has(href) || ordered().some((record) => record.id !== except && canonical(urlOf(record)).href === href)
 
@@ -303,7 +351,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   const service = Object.freeze({
     list: () => snapshot,
     onChange: (fn) => subscribe(listeners, fn),
-    async add(url) {
+    async add(url, options) {
       const endpoint = canonical(url)
       if (!endpoint.ok) return endpoint
       if (taken(endpoint.href)) return refusal(REFUSAL.targetDuplicate)
@@ -312,7 +360,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
       // answer comes only once its record is durable.
       return serial(ADD_LANE, async () => {
         try {
-          const record = await save(newRecord(KIND.remote, endpoint.href, generateToken(TARGETS.id)))
+          const record = await save({ ...newRecord(KIND.remote, endpoint.href, generateToken(TARGETS.id)), ...options?.managed === true && { managed: true } })
           startRuntime(record)
           refresh()
           return Object.freeze({ ok: true, targetId: record.id })
@@ -322,7 +370,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     remove(targetId, { confirmed = false } = {}) {
       const record = known(targetId)
       if (record === undefined) return Promise.resolve(UNKNOWN)
-      if (record.kind === KIND.parent) return Promise.resolve(refusal(REFUSAL.targetReserved))
+      if (isReserved(record)) return Promise.resolve(refusal(REFUSAL.targetReserved))
       if (confirmed !== true) return Promise.resolve(refusal(REFUSAL.confirmationRequired))
       return serial(targetId, async () => {
         const current = records.get(targetId)
@@ -335,10 +383,10 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
         return OK
       })
     },
-    setUrl(targetId, url, { confirmed = false } = {}) {
+    setUrl(targetId, url, { confirmed = false, managed = false } = {}) {
       const record = known(targetId)
       if (record === undefined) return Promise.resolve(UNKNOWN)
-      if (record.kind === KIND.parent) return Promise.resolve(refusal(REFUSAL.targetReserved))
+      if (isReserved(record)) return Promise.resolve(refusal(REFUSAL.targetReserved))
       const endpoint = canonical(url)
       if (!endpoint.ok) return Promise.resolve(endpoint)
       // The same endpoint, however spelled: no new epoch, nothing retired (PLAN-MULTI §3.1).
@@ -350,7 +398,7 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
         const current = records.get(targetId)
         if (current === undefined) return UNKNOWN
         let next
-        try { next = await renew(current, endpoint.href) } catch (error) { warn(TARGET_LOG.save)(error); return UNAVAILABLE }
+        try { next = await renew(current, endpoint.href, { managed }) } catch (error) { warn(TARGET_LOG.save)(error); return UNAVAILABLE }
         startRuntime(next)
         refresh()
         return OK
@@ -368,6 +416,20 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
       if (!runtime) return UNKNOWN
       runtime.reconnect()
       return OK
+    },
+    async open(targetId, endpointEpoch) {
+      const record = known(targetId)
+      const runtime = record && runtimes.get(targetId)
+      // The epoch is the caller's own: a row that the user has pointed elsewhere since is not opened for it.
+      if (!runtime || record.managed !== true || runtime.endpointEpoch !== endpointEpoch) return UNKNOWN
+      if (!isShut(record)) return OK
+      opened.set(targetId, endpointEpoch)
+      runtime.reconnect()
+      return OK
+    },
+    close(targetId) {
+      // At once, not in the target's lane: its DSH may be gone already.
+      if (opened.delete(targetId)) runtimes.get(targetId)?.reconnect()
     },
     async choose(targetId, choice, options) {
       const runtime = known(targetId) && runtimes.get(targetId)
@@ -450,31 +512,40 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
     }),
   })
 
-  /** Offers every current and future target's tools into one DSH `tools` service (the manager's scope). */
-  function mount(tools) {
+  /**
+   * Offers every current and future target's tools into one DSH `tools` service; `offer(bridge, tools)` mounts one
+   * target's façade there and answers its disposer.
+   */
+  function mountWith(tools, offer) {
     if (closed) return () => {}
-    const entry = { tools, disposers: new Map() }
+    const entry = { tools, offer, disposers: new Map() }
     mounts.add(entry)
-    for (const runtime of runtimes.values()) entry.disposers.set(runtime, runtime.bridge.mount(tools))
+    for (const runtime of runtimes.values()) entry.disposers.set(runtime, offer(runtime.bridge, tools))
     return () => {
       if (!mounts.delete(entry)) return
       for (const dispose of entry.disposers.values()) dispose()
     }
   }
 
+  /** Sends the offer of `kind` (`OFFER.kind`) again to every target whose value changed (offer.js `announce`). */
+  function offerChanged(kind) {
+    for (const runtime of runtimes.values()) runtime.offers[kind]?.announce()
+  }
+
   /**
    * Core's settings changed (main/index.js): `link` (the client metadata URL or `identity.id`)
-   * reconnects every link, `name` asks every pairing to send it, `quickAccess` offers
-   * the new value to every target; the instance's setting is followed
+   * reconnects every link, `name` asks every pairing to send it, `look` (main's saved
+   * appearance) offers the new value to every target; the instance's setting is followed
    * by `syncParent` (a new parent epoch, or the parent's appearance or removal).
    */
-  function settingsChanged({ link, name, quickAccess }) {
+  function settingsChanged({ link, name, look }) {
     void syncParent()
+    void syncLocal()
     for (const runtime of runtimes.values()) {
       if (link) runtime.reconnect()
       if (name) void runtime.pairing.nameChanged()
-      if (quickAccess) runtime.offers.quickAccess?.announce()
     }
+    if (look) offerChanged(OFFER.kind.mainIcon)
     refresh()
   }
 
@@ -482,23 +553,37 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   // instance's value before any of its credentials is read).
   for (const record of [...records.values()].sort((a, b) => a.order - b.order)) if (record.kind === KIND.remote) startRuntime(record)
   refresh()
-  const startup = syncParent()
+  const startup = Promise.all([syncParent(), syncLocal()])
+  const offUse = local?.onUse(() => { void syncLocal() })
 
   return Object.freeze({
     service,
     beginVia,
     targetBound,
-    mount,
+    /** Every target's tools into the manager's scope (bridge `mount`). */
+    mount: (tools) => mountWith(tools, (bridge, into) => bridge.mount(into)),
+    /** W01: every target's work-session tools into a task scope (bridge `mountWork`); `tools` registers through the S02 guard. */
+    mountWork: (tools) => mountWith(tools, (bridge, into) => bridge.mountWork(into)),
+    /** Every target's Project work-session tools into a Project scope (bridge `mountProject`), for the caller `projectOf` reads. */
+    mountProject: (tools, projectOf) => mountWith(tools, (bridge, into) => bridge.mountProject(into, projectOf)),
     settingsChanged,
+    offerChanged,
     live: (source) => runtimeOf(source) !== undefined,
+    /** When that target was added (epoch ms); undefined for one from before this was kept. */
+    addedAt: (targetId) => records.get(targetId)?.addedAt,
+    /** Whether that epoch is over for good: its target has another epoch now, or is gone. */
+    retired: (source) => records.get(source?.targetId)?.endpointEpoch !== source?.endpointEpoch,
     callTool,
+    /** The link of `source`'s epoch, for a reader of its resources (work-session/index.js); undefined once the epoch is over. */
+    linkOf: (source) => runtimeOf(source)?.link,
     toolName,
     isCurrentWorkTurn,
     ack: (receipts, source) => callTool(source, MCP.tools.inboxAck, { receipts }),
-    /** Resolves once the parent follows the instance's current setting (a start or change in flight). */
-    settled: () => parentSync,
+    /** Resolves once the parent follows the instance's current setting (a start or change in flight), and this computer's coding agents are listed. */
+    settled: () => Promise.all([parentSync, startup]),
     async close() {
       closed = true
+      offUse?.()
       listeners.clear()
       // Stop links before draining writes: a held choice must not leave a retry timer running.
       // A queued retirement can still await disposal of the same runtime before clearing credentials.

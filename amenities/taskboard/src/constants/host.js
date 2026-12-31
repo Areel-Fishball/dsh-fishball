@@ -6,13 +6,39 @@ export const TOOL = Object.freeze({
   read: 'taskboard_read',
   add: 'taskboard_add',
   update: 'taskboard_update',
-  writeWatchHook: 'taskboard_write_watch_hook',
   memo: 'taskboard_memo',
   project: 'taskboard_project',
+  /** The manager's tool for one task's own Session (start, message, answer, escalate, stop, resume; project-entries.js). */
+  task: 'taskboard_task',
+  /** A Task asking its Project manager (task-entries.js). */
+  askProject: 'taskboard_ask_project',
   attach: 'taskboard_attach',
   detach: 'taskboard_detach',
   procedure: 'taskboard_procedure',
   step: 'taskboard_step',
+  /** The task role's read of its own card only (split task B02, task-entries.js). */
+  readOwn: 'taskboard_read_own',
+  /** The task role's block of its own card with one time or dependency hook (split task B03, task-entries.js). */
+  blockOwn: 'taskboard_block_own',
+  /** The task role's submission of its own card for the owner's final acceptance (split task L02, task-entries.js). */
+  submitOwn: 'taskboard_submit_own',
+  /** A manager's pause, resume or "found" of a watch (prompt-watch.js, project-entries.js). */
+  watch: 'taskboard_watch',
+  /** The task role's own watch: set, found, or an old card's trigger (task-entries.js). */
+  watchOwn: 'taskboard_watch_own',
+  /** Append one ordered requirement addition to a card (split task B06). */
+  append: 'taskboard_append',
+  /** A task appending one ordered requirement addition to its own card only (split task B06, task-entries.js). */
+  appendOwn: 'taskboard_append_own',
+  /** A task publishing its latest report on its own card only (split task U12, task-entries.js). */
+  reportOwn: 'taskboard_report_own',
+  /** A task's own Session giving its task up: told to its manager, never a close (failures.js). */
+  giveUpOwn: 'taskboard_give_up_own',
+  /** Main's and a Project session's self-drawn icon for its own Project (docs/project-icon.md); the owner-approved name. */
+  setProjectIcon: 'set_project_icon',
+  /** Main's and a Project session's question to a related Project, and the search of those (project-exchange.js). */
+  projectExchange: 'taskboard_project_exchange',
+  projectSearch: 'taskboard_project_search',
 })
 
 /** The guide's prompt section, right after the persona prefix (past core's private-skills section). */
@@ -27,10 +53,36 @@ export const ROUTE = Object.freeze({
   drop: '/api/fishball-taskboard/drop',
   approve: '/api/fishball-taskboard/approve',
   sendBack: '/api/fishball-taskboard/send-back',
+  watchSave: '/api/fishball-taskboard/watch/save',
+  watchPause: '/api/fishball-taskboard/watch/pause',
+  watchResume: '/api/fishball-taskboard/watch/resume',
   reopen: '/api/fishball-taskboard/reopen',
+  /** U13a: the owner's first formal message in a closed task session opens it through the formal reopen. */
+  reopenMessage: '/api/fishball-taskboard/reopen-message',
   projectDelete: '/api/fishball-taskboard/project/delete',
+  /** PS1 owner Project lifecycle routes (project-icon and project-session use the design's names). */
+  projectIcon: '/api/fishball-taskboard/project-icon',
+  projectRename: '/api/fishball-taskboard/project/rename',
+  projectArchive: '/api/fishball-taskboard/project/archive',
+  projectUnarchive: '/api/fishball-taskboard/project/unarchive',
+  projectStart: '/api/fishball-taskboard/project/start',
+  /** The owner's own new Project and new task, from the sidebar (the owner, 2026-12-29). */
+  projectCreate: '/api/fishball-taskboard/project/create',
+  taskAdd: '/api/fishball-taskboard/task/add',
+  projectSession: '/api/fishball-taskboard/project-session',
   procedure: '/api/fishball-taskboard/procedure',
   models: '/api/fishball-taskboard/models',
+  /** The owner page's report navigation lookup (split task U13): one card's current task-session binding. */
+  taskSession: '/api/fishball-taskboard/task-session',
+  /** An emptied board's or Project's next steps, for main's or that Project's own page only (its session id and the language it shows). */
+  suggestions: '/api/fishball-taskboard/suggestions',
+  /** One question between two Projects with its answer, for its row in both conversations. */
+  projectExchange: '/api/fishball-taskboard/project-exchange',
+  exchangeIdParam: 'id',
+  sessionIdParam: 'sessionId',
+  languageParam: 'lang',
+  taskIdParam: 'taskId',
+  projectIdParam: 'projectId',
   zoneParam: 'tz',
   get: 'GET',
   post: 'POST',
@@ -54,8 +106,12 @@ export const HOST = Object.freeze({
   ...FISHBALL_HOST,
   pageMember: 'page', pageTopic: NAMESPACE,
   llm: 'llm', profileContext: 'profileContext',
+  /** DSH's default model, which main opens on (fishball-core src/model/selection.js). */
+  defaultModel: 'agentDefaultModel',
   sessionEvent: 'session/event', agentStatus: 'agent/status',
   turnStart: 'turn/start', turnEnd: 'turn/end', userMessage: 'user/message', compactionEnd: 'compaction/end',
+  /** DSH logs each model-requested call as `tool/call` {turn, callId} before running it. */
+  toolCall: 'tool/call',
   settledAttempt: Object.freeze(['assistant/message', 'assistant/attempt']),
   assistantStream: 'agent/assistant-stream', streamStart: 'start',
   running: 'running', idle: 'idle',
@@ -67,13 +123,33 @@ export const HOST = Object.freeze({
   humanSource: 'user',
   /** The connector's turn-finished event and tools (fishball-core contracts MCP). */
   turnFinished: 'turn-finished', sessionsList: 'sessions_list', listLimit: 100, listLimitArgument: 'limit',
+  /** From this many sessions on one target, an attach there releases those longest without work (the owner, 2026-12-30). */
+  roomLimit: 90,
   sessionStop: 'session_stop', sessionRelease: 'session_release',
   /** fishball-core's own question card tool, named in a board wake's options. */
   askUser: 'ask_user',
+  /** fishball-core's board-only card member (core src/asks/task-cards.js TASK_CARDS.member): a closing task's cards withdrawn (C07). */
+  taskCards: 'taskCards',
+  /** fishball-core's board-only task-session member (core src/manager/task-sessions-member.js TASK_SESSIONS.member): L00 input suspension. */
+  taskSessions: 'taskSessions',
+  /** PS1 core fishballInstance board-only Project-session capability and DSH agent/archive lookups. */
+  projectSessions: 'projectSessions',
+  workspaceRegistry: 'workspaceRegistry',
+  /** DSH's archive events: after a session was archived, and before one leaves the archive. */
+  sessionArchived: 'workspace/session-archived', sessionUnarchiving: 'workspace/session-unarchiving',
+  /** DSH's live agent service: Project session running state is read from its live Agent. */
+  agents: 'agents',
   outcomeCompleted: 'completed', targetConnected: 'connected',
   sessionIdPattern: /^[A-Za-z0-9_.:-]{1,256}$/,
   /** The page stream's query parameter for the reader's IANA zone (fishball-shared SEAM_PAGE_STREAM.zoneParameter). */
   zoneParam: 'tz', urlBase: 'http://localhost',
   /** How long the pinnable model list is reused (each entry is a prepared call). */
   modelsCacheMs: 60000,
+  /**
+   * fishball-core's role setups (contracts index.d.ts `SessionIdentity`): the role in the identity core hands each
+   * setup callback, and the task role's own task id argument, which core's guarded registration requires on every
+   * task call (contracts constants.js `TASK_TOOL.argument`).
+   */
+  role: Object.freeze({ main: 'main', project: 'project', task: 'task' }),
+  taskIdArgument: 'taskId',
 })

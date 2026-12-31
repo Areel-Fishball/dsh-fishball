@@ -28,7 +28,7 @@ env:
 
 jobs:
   pack:
-    name: Pack the 11 tarballs
+    name: Pack the 6 tarballs
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -60,17 +60,15 @@ jobs:
         env:
           OUT: ${{ runner.temp }}/release
         run: |
-          node dsh-connector/scripts/pack.mjs --out "$OUT/connector"
           node dsh-fishball/scripts/pack-v3.mjs --out "$OUT/fishball"
           node dsh-fishball-instance/scripts/pack.mjs --out "$OUT/instance" --fishball-release "$OUT/fishball"
-          node dsh-connector/scripts/pack.mjs --check --out "$OUT/connector"
           node dsh-fishball/scripts/pack-v3.mjs --check --out "$OUT/fishball"
           node dsh-fishball-instance/scripts/pack.mjs --check --out "$OUT/instance"
           mkdir -p "$OUT/bundle"
           # The root is the dsh-fishball-bundle package; npm reads only its `files`.
           npm pack --ignore-scripts --userconfig /dev/null --pack-destination "$OUT/bundle"
           mkdir -p "$OUT/tarballs"
-          cp "$OUT"/connector/*.tgz "$OUT"/fishball/*.tgz "$OUT"/instance/*.tgz "$OUT"/bundle/*.tgz "$OUT/tarballs/"
+          cp "$OUT"/fishball/*.tgz "$OUT"/instance/*.tgz "$OUT"/bundle/*.tgz "$OUT/tarballs/"
       - name: Verify every tarball carries the tag's version and this repository
         run: node scripts/publish-release.mjs verify --dir "${{ runner.temp }}/release/tarballs" --version "${{ steps.version.outputs.version }}"
       - uses: actions/upload-artifact@v7
@@ -106,5 +104,9 @@ jobs:
         with:
           name: npm-tarballs
           path: ${{ runner.temp }}/tarballs
+      - name: The connector the bundle depends on is already on npm (released from Arrosam/dsh-agent-connector)
+        run: |
+          range="$(node -p 'require("./package.json").dependencies["dsh-agent-connector"]')"
+          test -n "$(npm view "dsh-agent-connector@$range" version)"
       - name: Publish in dependency order
         run: node scripts/publish-release.mjs publish --dir "${{ runner.temp }}/tarballs" --version "${{ needs.pack.outputs.version }}"

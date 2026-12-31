@@ -8,7 +8,7 @@ plan, all packages at 1.3.0), wiped for clean data, model `local / Qwen4-35B-A3B
 B1/B4 is the `integration` slot, named `build-server` for the capture and linked to dev-1's Fishball with a throwaway token.
 BrowserSkill only (browser instance `9a1850bf`), viewport 1200 x 800 or 1350 x 900 CSS px at a device scale that gives exactly
 **1500 x 1000 PNG** (3:2), light theme except A7. Demo content is a made-up `shop-api` project in the lab workspace; DSH names
-are lab names (`laptop`, `build-server`); every URL in an image is loopback. No real tokens, emails, hostnames or personal data.
+are lab names (`laptop`, `build-server`); every URL in an image is loopback. No real tokens, hostnames or personal data.
 
 ## Listing A: `dsh-fishball` (`dsh-fishball-bundle`)
 
@@ -19,7 +19,7 @@ are lab names (`laptop`, `build-server`); every URL in an image is loopback. No 
 | [`assets/screenshots/a2-fishball-chat.png`](../../../assets/screenshots/a2-fishball-chat.png) | A2: Fishball's wrap-up after hand-overs: what it handled (tests added, 4/4 passing) and the two things that still need you |
 | [`assets/screenshots/a3-task-board.png`](../../../assets/screenshots/a3-task-board.png) | A3: Task Board v4 home: four counts, Needs you, Running, Blocked, three Projects |
 | [`assets/screenshots/a4-hand-over.png`](../../../assets/screenshots/a4-hand-over.png) | A4: a session row menu with **Hand over to Fishball / Claude Code**, beside a session managed by Fishball with **Take back** |
-| [`assets/screenshots/a5-first-run.png`](../../../assets/screenshots/a5-first-run.png) | A5: the first-run wizard on the Fishball model step (slot wiped with `--no-onboarding`) |
+| [`assets/screenshots/a5-first-run.png`](../../../assets/screenshots/a5-first-run.png) | A5: the first-run guide on its model step |
 | [`assets/screenshots/a6-packages.png`](../../../assets/screenshots/a6-packages.png) | A6: the A/B/C package diagram of PLAN 5.0, "dsh-fishball-bundle installs all of this" |
 | [`assets/screenshots/a7-question-deck-dark.png`](../../../assets/screenshots/a7-question-deck-dark.png) | A7: the deck in dark theme (7th, so the dialog drops it; GitHub and the site keep it) |
 | [`assets/fishball-icon-256.png`](../../../assets/fishball-icon-256.png) | 256 x 256 catalog icon: the plain fish, no badge (the bundle is the whole set) |
@@ -42,11 +42,11 @@ are lab names (`laptop`, `build-server`); every URL in an image is loopback. No 
 
 | File | Purpose |
 | --- | --- |
-| [`dsh-connector/packages/dsh-connector/screenshots.json`](../../../dsh-connector/packages/dsh-connector/screenshots.json) | Catalog screenshot list, 6 entries inside the package folder |
+| [`dsh-connector/packages/dsh-connector/screenshots.json`](../../../dsh-connector/packages/dsh-connector/screenshots.json) | Catalog screenshot list, 5 entries inside the package folder (C4 removed with Watchdog) |
 | [`…/dsh-connector/assets/screenshots/c1-phone-pairing.png`](../../../dsh-connector/packages/dsh-connector/assets/screenshots/c1-phone-pairing.png) | C1: **New token → Connect a phone: Tunnel** with the QR; QR, token and tunnel hostname blurred in the page before capture. The throwaway token was switched off and deleted right after, and the lab tunnel stopped |
 | [`…/dsh-connector/assets/screenshots/c2-tokens.png`](../../../dsh-connector/packages/dsh-connector/assets/screenshots/c2-tokens.png) | C2: Access tokens with three agents (Fishball (hosted), Claude Code, Phone), values never shown |
 | [`…/dsh-connector/assets/screenshots/c3-hand-over.png`](../../../dsh-connector/packages/dsh-connector/assets/screenshots/c3-hand-over.png) | C3: the header **Handover to…** menu listing Fishball (online) and Claude Code; a second session is marked managed |
-| [`…/dsh-connector/assets/screenshots/c4-watchdog.png`](../../../dsh-connector/packages/dsh-connector/assets/screenshots/c4-watchdog.png) | C4: Watchdog: judge model chosen, **Supervise new sessions** on, patrol limits |
+| ~~`c4-watchdog.png`~~ | Removed with `dsh-connector-watchdog` (the owner, 2026-12-22, PS1-ADVISOR). The A6 packages image (`src/a6-packages.html`) still draws Watchdog and needs a re-render. |
 | [`…/dsh-connector/assets/screenshots/c5-approval-page.png`](../../../dsh-connector/packages/dsh-connector/assets/screenshots/c5-approval-page.png) | C5: the OAuth approval page on the lab port asking for a token for "Claude Code (unverified)"; nothing typed |
 | [`…/dsh-connector/assets/screenshots/c6-external-agent.png`](../../../dsh-connector/packages/dsh-connector/assets/screenshots/c6-external-agent.png) | C6: terminal view of a real run of a small MCP client as agent "Claude Code": tools, start a session, list, read the result |
 | [`…/dsh-connector/assets/connector-icon-256.png`](../../../dsh-connector/packages/dsh-connector/assets/connector-icon-256.png) | 256 x 256 icon: fish with a teal wrench badge |

@@ -90,8 +90,8 @@ export function pulseCount(tab, status) {
 export const pulseCounts = (tab) => Object.fromEntries(HOME.pulse.map((s) => [s, pulseCount(tab, s)]))
 export const openCounts = (tasks) => Object.fromEntries(HOME.pulse.map((s) => [s, tasks.filter((t) => t.status === s).length]))
 export const zoneOf = (tab, name) => tab.byAttr(HOME.hook.zone, name)[0]
-export const tilesOf = (tab) => { const z = zoneOf(tab, HOME.zone.projects); return z ? tab.byAttr(V3.hook.project, undefined, [z]) : [] }
-export const tileIds = (tab) => tilesOf(tab).map((n) => n.props[V3.hook.project])
+/** Main's Home is on screen: only it draws the numerals. */
+export const onHome = (tab) => tab.byAttr(HOME.hook.pulse).length > 0
 // The breadcrumb jumps the owner can see: one inside a hidden element (the closed "…" list) does not count.
 export function crumbs(tab) {
   const parents = parentsOf(tab)
@@ -108,10 +108,11 @@ export const tally = (list) => V3.copy.tally(list.length, list.filter((t) => !V3
 // ------------------------------------------------------------------------------- quotes and the Quoted tip (TIP, PQ)
 // Test data: a pointer click's event members (the tip anchors at its point).
 export const POINTER = Object.freeze({ detail: 1, clientX: 150, clientY: 220 })
-// The composer's quote of {id, title}: the JSON and its summary (a task's carries the 'Task' label, a Project's none).
-export function composerQuote(qid, title, label) {
-  const text = JSON.stringify({ id: qid, title })
-  return { text, summary: { ...(label === undefined ? {} : { label }), title, detail: qid, body: text } }
+// The composer's quote of a task or Project: two plain lines, `title` (its line breaks as spaces) and "— <kind> · <id>", and its
+// summary, labelled with the kind: DSH drops a whole draft on a reload when a quote in it has no label (2026-12-24).
+export function composerQuote(qid, title, kind) {
+  const text = title.replace(/\s*[\r\n\u2028\u2029]+/g, ' ') + '\n— ' + kind + ' · ' + qid
+  return { text, summary: { label: kind, title, detail: qid, body: title } }
 }
 export const tips = (tab) => tab.byAttr(TIP.hook)
 export const tipTexts = (tab) => tips(tab).map((n) => norm(textOf(n)))

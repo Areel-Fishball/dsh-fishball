@@ -1,4 +1,4 @@
-/** REL-ST-01 (BUG-1): --check needs no SDK, sibling release or package build. */
+/** REL-ST-01 (BUG-1, and an instance without its core): --check needs no SDK, sibling release or package build. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { cleanups, tempRoot } from '@dsh-instance/test-helpers/scratch'
-import { INSTANCE, PACK, check, flipByte, isolatedEnv, sha256, tail } from './support/release.mjs'
+import { CORE, INSTANCE, PACK, VERSION, check, flipByte, isolatedEnv, sha256, tail } from './support/release.mjs'
 
 const FIXTURE = Object.freeze({
   out: 'release',
@@ -19,7 +19,8 @@ const FIXTURE = Object.freeze({
   mismatch: /\bchecksum mismatch\b/i,
 })
 
-function makeRelease(scratch) {
+/** A small valid release; `core: false` leaves the bundled core out, checksums still right. */
+function makeRelease(scratch, { core = true } = {}) {
   const out = path.join(scratch, FIXTURE.out)
   for (const dir of PACK.dirs) fs.mkdirSync(path.join(out, dir), { recursive: true })
   for (const file of [...PACK.docs, PACK.helper]) fs.writeFileSync(path.join(out, file), FIXTURE.placeholder)
@@ -28,6 +29,11 @@ function makeRelease(scratch) {
   const pkg = path.join(input, PACK.prefix)
   fs.mkdirSync(pkg, { recursive: true })
   fs.copyFileSync(INSTANCE.manifestFile, path.join(pkg, FIXTURE.manifest))
+  if (core) {
+    const dir = path.join(pkg, PACK.core)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, FIXTURE.manifest), JSON.stringify({ name: CORE.name, version: VERSION }))
+  }
   const archive = execFileSync('tar', ['-cf', '-', '-C', input, PACK.prefix], { cwd: scratch, env: isolatedEnv(scratch) })
   const pristine = gzipSync(archive)
   const tarball = path.join(out, INSTANCE.tarball)
@@ -58,4 +64,12 @@ test('REL-ST-01 tamper: --check verifies tarball bytes offline', async (t) => {
         'expected a checksum mismatch naming ' + INSTANCE.tarball + ': ' + tail(altered.output))
     })
   }
+})
+
+test('REL-ST-01 missing core: --check refuses an instance tarball without its fishball-core and names it', async (t) => {
+  const scratch = tempRoot(cleanups(t))
+  const { out } = makeRelease(scratch, { core: false })
+  const result = await check(scratch, out)
+  assert.notEqual(result.code, PACK.okExit, '--check passed')
+  assert.ok(result.output.split('\n').some((line) => line.includes(CORE.name) && line.includes(INSTANCE.tarball)), tail(result.output))
 })

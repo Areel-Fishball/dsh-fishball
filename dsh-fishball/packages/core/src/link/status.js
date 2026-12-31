@@ -11,16 +11,21 @@
  * | 4 | the target refused the credential | `token-refused` | `TOKEN_REFUSED` |
  * | 4a | as 4, for a credential the link's pairing gate holds a paired record for (R-HOST-10, K3 `TargetCode`) | `token-refused` | `token-revoked` |
  * | 5 | connected (listen stream open) | `connected` | `null` |
- * | 6 | the MCP route answered 404 (a V2 connector), the target sends the link to another origin or
+ * | 6 | the MCP route answered 404 (a V2 connector; over plain http rule 6a says so first), the target sends the link to another origin or
  * |   | names another issuer, or its listen stream does not honour `dsh-agent://events` | `target-unreachable` | `TARGET_INCOMPATIBLE` |
+ * | 6a | a plain http target did not prove that it knows the credential, so nothing was sent (proof.js): an older connector, or another program on its port | `target-unreachable` | `TARGET_UNPROVEN` |
  *
  * Rule 6 uses K3's wording "the target … is not a V3 connector" for its state: a V3 connector
  * always names its own origin's K1 issuer and honours the events subscription (the user's
  * decisions, 2026-11-14). Rule 4 is decided from what the SDK threw, never from an earlier 401
  * alone: a 401 challenge precedes every first token request, so it says nothing about the outcome.
+ * A 403 is a refusal only with the `insufficient_scope` challenge. A bare one comes from what stands
+ * before the credential check (the connector's Host and Origin gate, its tunnel while it restarts, a
+ * proxy), so it is rule 2: the credential is kept and tried again.
  */
 import { LINK } from '../../contracts/constants.js'
 import { REFUSED_OAUTH_ERRORS } from './constants.js'
+import { CredentialUnknown, TargetUnproven } from './proof.js'
 
 /** The link's fetch guard refused a URL outside the target origin; it never left the process. */
 export class OffTargetRequest extends Error {}
@@ -35,12 +40,11 @@ export const STATUS = Object.freeze({
   // Rule 4a: decided by the pairing gate (F-PAIR), which alone knows the paired records.
   revoked: status(LINK.state.refused, LINK.code.revoked),
   incompatible: status(LINK.state.unreachable, LINK.code.incompatible),
+  unproven: status(LINK.state.unreachable, LINK.code.unproven),
 })
 
 /** `target-unset` with core's own refusal code for the target URL (rule 1a). */
 export const refusedTarget = (code) => status(LINK.state.unset, code)
-
-const REFUSED_HTTP = Object.freeze([LINK.httpStatus.unauthorized, LINK.httpStatus.forbidden])
 
 /** The error and every `cause` below it (the SDK wraps transport and auth errors); a cycle ends the walk. */
 function* causes(error) {
@@ -50,6 +54,9 @@ function* causes(error) {
     yield e
   }
 }
+
+/** Whether a failure is a target's word alone that it does not know the credential (proof.js). */
+export const isUnknown = (error) => [...causes(error)].some((e) => e instanceof CredentialUnknown)
 
 const is = (Kind, error) => typeof Kind?.isInstance === 'function' && Kind.isInstance(error)
 
@@ -64,8 +71,10 @@ export function failureStatus(sdk, error, mcpStatus) {
   const chain = [...causes(error)]
   const any = (test) => chain.some(test)
   if (any((e) => e instanceof OffTargetRequest || is(sdk.AuthorizationServerMismatchError, e) || is(sdk.IssuerMismatchError, e))) return STATUS.incompatible
+  if (any((e) => e instanceof TargetUnproven)) return STATUS.unproven
+  if (isUnknown(error)) return STATUS.refused
   if (any((e) => is(sdk.OAuthError, e) && REFUSED_OAUTH_ERRORS.includes(e.code))) return STATUS.refused
   if (any((e) => is(sdk.InsufficientScopeError, e) || is(sdk.UnauthorizedError, e))) return STATUS.refused
-  if (any((e) => is(sdk.SdkHttpError, e) && REFUSED_HTTP.includes(e.status))) return STATUS.refused
+  if (any((e) => is(sdk.SdkHttpError, e) && e.status === LINK.httpStatus.unauthorized)) return STATUS.refused
   return STATUS.unreachable
 }

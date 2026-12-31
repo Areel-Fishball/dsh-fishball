@@ -64,12 +64,33 @@ export const PATHS = Object.freeze({
   // Phone pairing's redemption (docs/design/connector-mcp-qr §5.3; amendment PHONE-QR, owner
   // decisions 2026-12-09): the token endpoint's pipeline, not an OAuth grant, not in the metadata.
   ticket: '/api/agent/oauth/ticket',
+  // The connector proves it knows a credential before a client on plain http sends it (CREDENTIAL_PROOF).
+  proof: '/api/agent/oauth/proof',
   // RFC 9728 §3.1 / RFC 8414 §3.1: the well-known segment is inserted before the path.
   protectedResourcePrefix: '/.well-known/oauth-protected-resource',
   authorizationServerPrefix: '/.well-known/oauth-authorization-server',
   // The approval listener serves exactly these two; every other path gets 404 (R-OA-20).
   authorize: '/authorize',
   decision: '/authorize/decision',
+})
+
+/**
+ * The proof a client asks for before it sends a credential over plain http (token-proof, 1.5.0): a
+ * form `{key_id, nonce, address}` posted to PATHS.proof, answered `{proof}`.
+ * - key K = SHA-256(SHA-256(credential)), each digest lowercase hex and hashed as that text;
+ *   `key_id` = SHA-256(K). The credential is a token value or a refresh token.
+ * - `nonce`: 32 random bytes of the client, base64url, new for every question.
+ * - `address`: the literal host and port the client dialled, `127.0.0.1:3080` or `[::1]:3080`, the
+ *   port always written. Refused unless the request arrived at that address.
+ * - `proof` = HMAC-SHA-256 with K's hex text as the key, over label, address and nonce joined by
+ *   `separator`, lowercase hex.
+ */
+export const CREDENTIAL_PROOF = Object.freeze({
+  algorithm: 'sha256',
+  label: 'dsh-agent-connector credential proof v1',
+  separator: '\n',
+  noncePattern: '^[A-Za-z0-9_-]{43}$',
+  fields: Object.freeze({ keyId: 'key_id', nonce: 'nonce', address: 'address', proof: 'proof' }),
 })
 
 /**
@@ -82,10 +103,47 @@ export const PATHS = Object.freeze({
  *   exists only so a rename can be pushed with the standard `notifications/resources/updated
  *   {uri}` over the existing `subscriptions/listen` stream: MCP 2026-07-28 has no
  *   server-name-changed notification, and `tools/list_changed` is not one.
+ * - record (SESSION-RECORD amendment, 2026-12-25): everything one managed session said and did, for
+ *   the owner's eyes (`RECORD`). `uri` is the template; `subscription(sessionId)` is the one URI
+ *   `resources/updated` names. It is a resource and never a tool, so no model is offered it and its
+ *   text cannot enter a model's context.
  */
 export const RESOURCE = Object.freeze({
   events: Object.freeze({ name: 'agent-events', uri: 'dsh-agent://events', mimeType: 'application/json' }),
   identity: Object.freeze({ name: 'dsh-identity', uri: 'dsh-agent://identity', mimeType: 'application/json' }),
+  // `{+view}` because the SDK's template matcher takes a query only when every parameter is present.
+  record: Object.freeze({
+    name: 'session-record', uri: 'dsh-agent://session/{sessionId}/{+view}', view: 'record', mimeType: 'application/json',
+    subscription: (sessionId) => `dsh-agent://session/${encodeURIComponent(sessionId)}/record`,
+  }),
+})
+
+/**
+ * The session record (SESSION-RECORD amendment): one list of entries per session, the same shape for
+ * every engine a session can run on. mcp-schema/README.md "Session record" is its prose.
+ * - `query`: the read's parameters. `after` = entries changed since that `seq`; `before` = entries
+ *   that stand before that `pos`; neither = the newest page; `entry` = that one entry, uncut up to
+ *   `limits.entryBytes`;
+ * - `type`, `role`, `kind`, `status`, `outcome`, `level`, `state`: the closed vocabularies;
+ * - `limits`: `pageEntries` and `pageBytes` bound one answer (at least one entry is always sent),
+ *   `textBytes` each text of an entry in a page; a cut entry says `truncated: true`;
+ * - `hintIntervalMs`: at most one `resources/updated` per session in that time.
+ */
+export const RECORD = Object.freeze({
+  query: Object.freeze({ after: 'after', before: 'before', entry: 'entry' }),
+  type: Object.freeze({
+    turn: 'turn', message: 'message', reasoning: 'reasoning', tool: 'tool', plan: 'plan', approval: 'approval', question: 'question', note: 'note',
+  }),
+  role: Object.freeze({ principal: 'principal', user: 'user', agent: 'agent', assistant: 'assistant', context: 'context' }),
+  kind: Object.freeze({ command: 'command', read: 'read', edit: 'edit', search: 'search', web: 'web', agent: 'agent', other: 'other' }),
+  status: Object.freeze({ running: 'running', done: 'done', failed: 'failed', stopped: 'stopped' }),
+  turnState: Object.freeze({ started: 'started', ended: 'ended' }),
+  outcome: Object.freeze({ completed: 'completed', stopped: 'stopped', failed: 'failed' }),
+  change: Object.freeze({ add: 'add', edit: 'edit' }),
+  level: Object.freeze({ info: 'info', warning: 'warning', error: 'error' }),
+  state: Object.freeze({ running: 'running', waiting: 'waiting', idle: 'idle' }),
+  limits: Object.freeze({ pageEntries: 100, pageBytes: 262_144, textBytes: 16_384, entryBytes: 1_048_576 }),
+  hintIntervalMs: 250,
 })
 
 /**
@@ -137,7 +195,7 @@ export const GRANT_DISPATCH = Object.freeze({
   formField: 'grant_type',
   builtIn: Object.freeze([GRANT.clientCredentials]),
 })
-export const CLIENT_AUTH = Object.freeze({ basic: 'client_secret_basic', post: 'client_secret_post', none: 'none' })
+export const CLIENT_AUTH = Object.freeze({ basic: 'client_secret_basic', post: 'client_secret_post', privateKeyJwt: 'private_key_jwt', none: 'none' })
 export const RESPONSE_TYPE = Object.freeze({ code: 'code' })
 export const PKCE = Object.freeze({ method: 'S256' })
 export const TOKEN_TYPE = 'Bearer'
@@ -233,7 +291,7 @@ export const OAUTH_METADATA = Object.freeze({
     grant_types_supported: Object.freeze([GRANT.clientCredentials, GRANT.authorizationCode, GRANT.refreshToken]),
     response_types_supported: Object.freeze([RESPONSE_TYPE.code]),
     code_challenge_methods_supported: Object.freeze([PKCE.method]),
-    token_endpoint_auth_methods_supported: Object.freeze([CLIENT_AUTH.basic, CLIENT_AUTH.post, CLIENT_AUTH.none]),
+    token_endpoint_auth_methods_supported: Object.freeze([CLIENT_AUTH.basic, CLIENT_AUTH.post, CLIENT_AUTH.privateKeyJwt, CLIENT_AUTH.none]),
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
     scopes_supported: Object.freeze([SCOPE.full, SCOPE.pair]),
@@ -405,7 +463,7 @@ export const ANSWER_DECISIONS = Object.freeze(Object.values(APPROVAL_DECISION).f
  * Model-facing: the tool descriptions and the `risk` / `reason` annotations.
  */
 export const APPROVAL_TOOL_TEXT = Object.freeze({
-  approvalAnswer: 'Answer a permission request by its current offer id. allow, grant and reject need a non-empty reason; allow and grant also need risk. A call with incomplete arguments never reaches you: the connector rejects it and tells the session to split the work into shorter calls. You may allow a high-risk request (risk "high") when you judge it right and your own policy permits it: the connector never refuses it, and the reason is recorded in DSH\'s log. A grant must be low risk (grant-needs-low-risk). You decide every request yourself with allow, grant or reject: it is never handed to the user, so when you need the user\'s view, ask the user in your own words first. Not answering leaves the request open.',
+  approvalAnswer: 'Answer a permission request by its current offer id. allow, grant and reject need a non-empty reason; allow and grant also need risk. A call with incomplete arguments never reaches you: the connector rejects it and tells the session to split the work into shorter calls. You may allow a high-risk request (risk "high") when you judge it right and your own policy permits it: the connector never refuses it, and the reason is recorded in DSH\'s log. The request\'s `assessment` is the connector\'s own judgement: it is what gets recorded, and a grant needs it to be low (grant-needs-low-risk). You decide every request yourself with allow, grant or reject: it is never handed to the user, so when you need the user\'s view, ask the user in your own words first. Not answering leaves the request open.',
   promptAnswer: 'Allow or reject a permission prompt the user is being shown, with a reason. allow also needs risk and the call\'s complete arguments (arguments-incomplete); a high-risk allow follows approval_answer\'s rules (your own policy decides; the connector logs it with its reason).',
 })
 export const APPROVAL_FIELD_TEXT = Object.freeze({
@@ -415,14 +473,30 @@ export const APPROVAL_FIELD_TEXT = Object.freeze({
 export const APPROVAL_KIND = Object.freeze({ approval: 'approval', question: 'question' })
 export const PLAN_REVIEW = 'plan-review'
 export const ARGUMENTS_STATUS = Object.freeze({ complete: 'complete', truncated: 'truncated', unavailable: 'unavailable' })
+/**
+ * The connector's own judgement of a permission request (`assessment`, APPROVAL-CARD amendment, README): never the
+ * answering agent's. `unknown` counts as high wherever risk decides something. `blocked`: why the call cannot be shown
+ * well enough to be approved from its description.
+ */
+export const ASSESSMENT = Object.freeze({
+  risk: Object.freeze({ ...RISK, unknown: 'unknown' }),
+  label: Object.freeze({
+    fullAccess: 'full-access', recursiveDelete: 'recursive-delete', delete: 'delete', overwrite: 'overwrite', publish: 'publish',
+    upload: 'upload', system: 'system', credential: 'credential', unknown: 'unknown',
+  }),
+  mark: Object.freeze({ danger: 'danger', masked: 'masked' }),
+  blocked: Object.freeze({ incomplete: 'incomplete', hidden: 'hidden' }),
+})
 export const IMAGE_MEDIA = Object.freeze({ prefix: 'image/', png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' })
 export const IMAGE_TYPES = Object.freeze([IMAGE_MEDIA.png, IMAGE_MEDIA.jpeg, IMAGE_MEDIA.webp, IMAGE_MEDIA.gif])
 
 /**
  * The payload bounds the core tools check in domain code (design §3.2: the schema subset cannot
- * express lengths, counts or bytes), V2's LIMITS of contract 1.2 §8 unchanged, minus the embed
- * broker's, the envelope's and the V2 attach's, which have no MCP meaning. A value over a bound is
- * `limit-exceeded`, never clamped. Character bounds count code points.
+ * express lengths, counts or bytes): V2's LIMITS of contract 1.2 §8 minus the embed broker's, the
+ * envelope's and the V2 attach's, which have no MCP meaning, and minus the ordinary answer's
+ * free-form `custom` bound (owner decision Q2, split task C08: free-form answers have no length
+ * limit). A value over a remaining bound is `limit-exceeded`, never clamped. Character bounds count
+ * code points. `question_answer`'s typed `feedback` is card-answer text too and has no length bound.
  */
 const MIB = KIB * KIB
 export const PAYLOAD_LIMITS = Object.freeze({
@@ -437,8 +511,6 @@ export const PAYLOAD_LIMITS = Object.freeze({
   chunkBytes: 512 * KIB,
   hostRefTtlMs: 10 * MINUTE_MS,
   reasonChars: 500,
-  feedbackChars: 500,
-  customChars: 500,
   labelChars: 200,
   titleChars: 200,
   quoteBytes: 2048,
@@ -551,6 +623,7 @@ export const REQUEST_GATE = Object.freeze({
     [GATE_SURFACE.token]: Object.freeze({
       [PATHS.token]: Object.freeze([HTTP_METHOD.post]),
       [PATHS.ticket]: Object.freeze([HTTP_METHOD.post]),
+      [PATHS.proof]: Object.freeze([HTTP_METHOD.post]),
       [PATHS.protectedResourcePrefix + PATHS.mcp]: Object.freeze([HTTP_METHOD.get]),
       [PATHS.authorizationServerPrefix + PATHS.issuer]: Object.freeze([HTTP_METHOD.get]),
     }),
@@ -796,20 +869,9 @@ export const RESYNC_REASON = Object.freeze({ staleCursor: 'stale-cursor' })
  * so it produces no settlement. (`escalate`, which handed a permission to the user and settled
  * nothing, was removed: NO-DIRECT-TO-USER amendment, part 2, README.) `by: principal` replaces
  * V2's `fishball`, since any principal may answer.
- * `by: delegate` (dshConnectorSessions delegates; the user, 2026-11-20: "yes send settlements"): a
- * main-DSH plugin decided the request before any offer was made, so the manager never saw the offer;
- * the settlement then carries `delegate` `{name, toolName, reason}` to say what was decided.
  */
 export const SETTLEMENT_OUTCOME = Object.freeze({ allowed: 'allowed', rejected: 'rejected', answered: 'answered' })
-export const SETTLED_BY = Object.freeze({ user: 'user', principal: 'principal', delegate: 'delegate' })
-/**
- * A permission offer's optional `delegate` `{name, outcome, reason?}` (the user, 2026-11-21, after
- * the Watchdog live test): a delegate claimed the request and did not decide it, so the manager can
- * tell a judged `passed` (its reason, when it gave one) from a `failed` delegate (a throw or an
- * invalid answer; reason = the failure's code). No field: no delegate claimed the request.
- */
-export const DELEGATE_OUTCOME = Object.freeze({ passed: 'passed', failed: 'failed' })
-
+export const SETTLED_BY = Object.freeze({ user: 'user', principal: 'principal' })
 /**
  * Who wrote one message `session_read` returns (K1 amendment at W4b, C-WIRE; requirements 1.41
  * Q-G8 = B, neutral names): V2's `fishball` role is `principal` here, since any principal may send
@@ -882,6 +944,7 @@ export const TARGET_CODE = Object.freeze({
   unreachable: 'TARGET_UNREACHABLE',
   refused: 'TOKEN_REFUSED',
   incompatible: 'TARGET_INCOMPATIBLE',
+  unproven: 'TARGET_UNPROVEN',
   revoked: 'token-revoked',
   insecure: 'target-insecure',
   invalid: 'target-invalid',

@@ -9,13 +9,13 @@
  *   `openLog(t)` gives one over a bare SessionStore, for the pure fold (src/turns.js).
  * - `labFor(t)`: the fake clock (MockTimers on setTimeout and Date; real time passes only in `settle`
  *   and `until`, which spin on setImmediate) and one home (fishball-test-helpers/temp-dirs) shared
- *   by every world of the lab, so a restart keeps the saved focus.
+ *   by every world of the lab, so a restart keeps the same files.
  * - `lab.open(options)`: a world whose root context carries `tools` (a recording GLOBAL registry,
  *   which must stay empty), `profileContext`, DSH's real SessionStore, optionally `appReady`, and per
  *   case the compaction seam (`tokenMeter`, `agentPresets.serviceFor(agent, 'compaction')`, a
  *   host-plane `compaction`). The fake core (`fishballInstance`, apiVersion 2 unless the case says
  *   otherwise) is provided by its own fiber; its X2 `manager.registerSetup(pluginId, fn)` runs fn as a
- *   fiber of the manager agent's context with a fiber-owned `tools.register`, and `manager.notify`
+ *   fiber of the manager agent's context with a fiber-owned `tools.register`, and `manager.enqueueWake`
  *   records each call and answers queued, rejects, or is held until `w.refuseHeld()`; with `autoTurn`
  *   it then runs the heartbeat turn real core starts. `w.load(config)` mounts index.js as one Loader
  *   row (fishball-test-helpers/bind rowModule), so a config change is a real Loader update.
@@ -58,7 +58,24 @@ export async function until(predicate, ms = WAIT.untilMs) {
 }
 
 /** The current DSH's modules every world needs, imported once. */
-const host = () => Promise.all([importDsh(DSH.cordis), importDsh(DSH.loader), importDsh(DSH.session), importDsh(DSH.llm)])
+const host = () => Promise.all([importDsh(DSH.cordis), importDsh(DSH.loader), importDsh(DSH.store), importDsh(DSH.llm)])
+
+// DSH 0.3 prepares a session over validated data before entering it in the live store.
+async function sessionFactory(ctx, SessionStore) {
+  const [{ checkSessionLog }, { ArraySessionData, SessionDataService }] = await Promise.all([
+    importDsh(DSH.session), importDsh(DSH.data),
+  ])
+  await ctx.plugin(SessionDataService)
+  await ctx.plugin(SessionStore)
+  return (seed) => {
+    const log = checkSessionLog(seed?.id ?? randomUUID(), undefined, seed?.events, undefined, 'snapshot')
+    const data = new ArraySessionData(log, ctx.sessionData)
+    const session = ctx.sessions.prepare(data, { mode: seed ? 'restore' : 'create' })
+    ctx.sessions.enter(session)
+    ctx.sessions.announce(session)
+    return session
+  }
+}
 
 /** dsh-agent-loop Inbox.claim: all of next-step, then one queued turn. */
 const CLAIM = Object.freeze([[DSH.inbox.nextStep, Infinity], [DSH.inbox.nextTurn, 1]])
@@ -87,8 +104,8 @@ export class SessionLog {
   }
 
   /** One user-role message from `source`. */
-  message(source) {
-    const text = source === SOURCE.heartbeat ? this.heartbeatText() : FIXTURE.ascii
+  message(source, userText = FIXTURE.ascii) {
+    const text = source === SOURCE.heartbeat ? this.heartbeatText() : userText
     return this.createUserMessage({ content: [{ type: DSH.textBlock, text }], source: { ...source } })
   }
 
@@ -167,19 +184,21 @@ export class SessionLog {
 export async function openLog(t) {
   const [{ Context }, , { SessionStore, appendPluginRecord }, { createUserMessage }] = await host()
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  const createSession = await sessionFactory(ctx, SessionStore)
   t.after(() => ctx.fiber.dispose())
-  return new SessionLog(ctx.sessions.create(), { createUserMessage, appendPluginRecord })
+  return new SessionLog(createSession(), { createUserMessage, appendPluginRecord })
 }
 
 /** A registry with DSH's `register(definition) → dispose` shape that keeps what is registered. */
 function recordingRegistry() {
   const tools = new Map()
+  const declarations = []
   const register = (definition) => {
+    declarations.push(definition.name)
     tools.set(definition.name, definition)
     return () => { if (tools.get(definition.name) === definition) tools.delete(definition.name) }
   }
-  return { tools, register }
+  return { tools, register, declarations }
 }
 
 /** The service names a row's `inject` declares (a list, or cordis' object form). */
@@ -281,7 +300,7 @@ async function openWorld(modules, home, options) {
   // An idle gate: while held, live.whenIdle() stays pending (the agent is not idle yet).
   let idleGate
   ctx.logger.exporter({ levels: { default: DSH.allLevels }, export: (m) => logs.push({ name: m.name, type: m.type, text: m.args.map((a) => (typeof a === 'string' ? a : json(a))).join(' ') }) })
-  await ctx.plugin(SessionStore)
+  const createSession = await sessionFactory(ctx, SessionStore)
   await ctx.plugin(Loader)
   const loader = ctx.loader
   const global = recordingRegistry()
@@ -290,7 +309,7 @@ async function openWorld(modules, home, options) {
   const notices = []
   /** The settle functions of notify calls left pending (NOTIFY_MODE.held), oldest first. */
   const heldSends = []
-  const logOf = (session) => new SessionLog(session, { createUserMessage, appendPluginRecord }, () => notices.at(-1)?.text ?? HEARTBEAT.name)
+  const logOf = (session) => new SessionLog(session, { createUserMessage, appendPluginRecord }, () => notices.at(-1)?.summary ?? HEARTBEAT.name)
   const seam = compactionSeam(ctx, options, logOf)
 
   const readyListeners = new Set()
@@ -309,7 +328,7 @@ async function openWorld(modules, home, options) {
   // listener hears the store's appends, as an agent scope in DSH does.
   let agentBase
   await ctx.plugin({ name: 'fbtest-manager-agent', apply: (c) => { agentBase = c } })
-  const scopeTools = new Map()
+  const scoped = recordingRegistry()
   const manager = { live: undefined, log: undefined, registrations: new Set(), setups: [] }
 
   /** One X2 setup fiber: fn(scope, live) with tools owned by the fiber. */
@@ -317,17 +336,14 @@ async function openWorld(modules, home, options) {
     const fiber = agentBase.plugin({
       name: 'fbtest-x2-' + registration.pluginId,
       apply(scope) {
-        const register = (definition) => scope.effect(() => {
-          scopeTools.set(definition.name, definition)
-          return () => { if (scopeTools.get(definition.name) === definition) scopeTools.delete(definition.name) }
-        })
+        const register = (definition) => scope.effect(() => scoped.register(definition))
         return registration.fn(scope.extend({ tools: { register } }), manager.live)
       },
     })
     registration.fibers.add(fiber)
   }
   function createManager() {
-    const session = seedFrom ? ctx.sessions.create(seedFrom.id, { seed: seedFrom.events }) : ctx.sessions.create()
+    const session = createSession(seedFrom)
     manager.live = { id: session.id, session, ctx: agentBase, whenIdle: () => idleGate?.promise ?? Promise.resolve() }
     manager.log = logOf(session)
   }
@@ -357,13 +373,13 @@ async function openWorld(modules, home, options) {
           registration.fibers.clear()
         }
       },
-      async notify(input) {
+      async enqueueWake(input) {
         notices.push({ ...structuredClone(input), at: Date.now(), generation: gen })
         if (notify === NOTIFY_MODE.reject) throw new Error(FIXTURE.rejectMessage)
         if (notify === NOTIFY_MODE.held) return new Promise((resolve, reject) => heldSends.push({ resolve, reject }))
         // Real core appends the notice as a user/message and starts a turn; here, after the answer.
         if (autoTurn) Promise.resolve().then(() => manager.log.turn([SOURCE.heartbeat]))
-        return { status: NOTIFY_MODE.queued }
+        return
       },
     },
   })
@@ -386,12 +402,12 @@ async function openWorld(modules, home, options) {
   /** A log write followed by a settle, as a live loop would pause. */
   const written = async (write) => { const result = write(); await settle(); return result }
   let rowId
-  let callSeq = 0
   // Every fiber state change (cordis 'internal/status'): a remount shows as states of the row's fiber, a live re-apply shows none.
   const statuses = []
   ctx.on('internal/status', (fiber) => { statuses.push({ fiber, state: fiber.state }) })
   const w = {
-    ctx, logs, global, notices, scopeTools, manager, seam,
+    ctx, logs, global, notices, manager, seam,
+    declarations: { global: global.declarations, manager: scoped.declarations },
     /** compactNow calls, in order: {provider, agent, signal, abortedAtCall, at}; and token measurements. */
     get compactions() { return seam.calls },
     get measures() { return seam.measures },
@@ -435,7 +451,7 @@ async function openWorld(modules, home, options) {
       return { end: (reason) => written(() => end(reason)) }
     },
     /** A SessionLog over another session of the store (a managed worker, say). */
-    otherLog: () => logOf(ctx.sessions.create()),
+    otherLog: () => logOf(createSession()),
     inject: (sources, target) => written(() => manager.log.inject(sources, target)),
     /** One splice of messages that already exist (the same ids again). */
     reinject: (messages, target) => written(() => manager.log.splice(messages, target)),
@@ -468,25 +484,13 @@ async function openWorld(modules, home, options) {
       readyListeners.clear()
       await settle()
     },
-    tool: () => scopeTools.get(HEARTBEAT.tool),
-    /** One heartbeat_focus call as DSH runs it; `agent` defaults to the manager's live agent. A throw fails the case. */
-    async call(args, agent = manager.live) {
-      const definition = scopeTools.get(HEARTBEAT.tool)
-      assert.ok(definition, `the manager scope has no ${HEARTBEAT.tool}`)
-      const exec = { callId: FIXTURE.callIdPrefix + ++callSeq, name: HEARTBEAT.tool, arguments: args, agent, signal: new AbortController().signal, deferContext() {}, concludeTurn() {} }
-      const result = await definition.execute(args, exec)
-      await settle()
-      return result
-    },
+    tool: () => scoped.tools.get(HEARTBEAT.tool),
     /** The manager session's id and log, for a later world to resume (`seedFrom`). */
     snapshot: () => ({ id: manager.live.id, events: manager.live.session.snapshotEvents() }),
-    /** An agent of another session (a managed worker, say). */
-    foreignAgent() { const session = ctx.sessions.create(); return { id: session.id, session } },
     linesWith: (needle) => logs.filter((l) => l.text.includes(needle)),
     warnings: () => logs.filter((l) => l.type === DSH.warn),
     /** Warning and error lines: what "logged as a failure" may be. */
     problems: () => logs.filter((l) => DSH.problemLevels.includes(l.type)),
-    files: () => fs.readdirSync(home, { recursive: true }).sort(),
     async close() {
       if (w.closed) return
       w.closed = true

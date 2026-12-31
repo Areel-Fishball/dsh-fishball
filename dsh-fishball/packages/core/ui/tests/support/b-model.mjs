@@ -16,7 +16,7 @@ export const MODEL = Object.freeze({
   click: 'click',
 })
 
-export const CATALOG = Object.freeze({
+const CATALOG = Object.freeze({
   wire: Object.freeze({
     default: Object.freeze({ provider: 'fishball-test', model: 'test-model' }), routableProviders: Object.freeze(['fishball-test']), failures: Object.freeze([]),
     groups: Object.freeze([Object.freeze({ id: 'fishball-test', name: 'Test Provider', models: Object.freeze([Object.freeze({ id: 'test-model', name: 'Wire Model Alpha' }), Object.freeze({ id: 'test-model-b', name: 'Wire Model Beta' })]) })]),
@@ -24,11 +24,11 @@ export const CATALOG = Object.freeze({
 })
 export const emptyCatalog = () => ({ ...CATALOG.wire, groups: [], routableProviders: [] })
 
-export async function modelPage(t, { catalog = CATALOG.wire, lang, modelCatalog } = {}) {
+export async function modelPage(t, { catalog = CATALOG.wire, lang } = {}) {
   let launcherPresses = 0
-  const session = { modelCatalog: modelCatalog ?? (async () => ({ ok: true, value: structuredClone(catalog) })), $on: () => () => {} }
+  const models = { catalog: async () => ({ ok: true, value: structuredClone(catalog) }) }
   const p = await uiPage(t, {
-    lang, modal: true, remoteSession: session, namespaces: { [MODEL.namespace]: {} },
+    lang, modal: true, remoteModels: models, namespaces: { [MODEL.namespace]: {} },
     prepareWorld(world) {
       world.onDocument = (_document, dom) => {
         const launcher = dom.createElement(MODEL.launcherTag)

@@ -89,7 +89,7 @@ export class AgentFacadeWorld extends FacadeWorld {
     this.onClose(() => ctx.fiber.dispose())
     ctx.logger.exporter({ levels: { default: DSH.allLevels }, export: (m) => this.logs.push({ name: m.name, type: m.type, text: textOf(m.args) }) })
     for (const n of DSH.sdkPlugins) await ctx.plugin(p[n].default).await()
-    if (typeof ctx.tools.setExecutor === 'function') await ctx.plugin(await importDsh(DSH.executor)).await()
+    if (typeof ctx.tools.setRoot === 'function') await ctx.plugin(await importDsh(DSH.executor)).await()
     await ctx.plugin(p[DSH.storageJson], { root: path.join(this.root, 'domain') }).await()
     await ctx.plugin(p[DSH.storageDomain], { backend: 'json', routes: {} }).await()
     await ctx.plugin(p[DSH.persistence], { root: path.join(this.root, 'sessions'), compression: 'none' }).await()
@@ -99,7 +99,7 @@ export class AgentFacadeWorld extends FacadeWorld {
     await ctx.plugin(p[DSH.agentLoop].default, { agents: [], maxParallelToolCalls: 1 }).await()
     const cwd = path.join(this.root, FIXTURE.cwdName)
     fs.mkdirSync(cwd)
-    const handle = await ctx.agentLoop.createAgent(ctx, { sessionId: FIXTURE.session, agentOptions: { provider: FIXTURE.provider, model: FIXTURE.model }, meta: { cwd } })
+    const handle = await ctx.agents.create({ sessionId: FIXTURE.session, agentOptions: { provider: FIXTURE.provider, model: FIXTURE.model }, meta: { cwd } })
     this.onClose(() => handle.dispose())
     this.agent = handle.agent
   }

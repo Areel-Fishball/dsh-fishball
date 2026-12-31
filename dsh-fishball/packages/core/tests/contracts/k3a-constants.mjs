@@ -46,7 +46,7 @@ export const MOVED_EXPORT = 'UI_SEAM'
 
 /** The relayed shape of `MCP` (keys only; values are checked against the connector). */
 export const MCP_SHAPE = Object.freeze({
-  paths: Object.freeze(['mcp', 'issuer', 'token', 'protectedResourcePrefix', 'authorizationServerPrefix', 'authorize']),
+  paths: Object.freeze(['mcp', 'issuer', 'token', 'proof', 'protectedResourcePrefix', 'authorizationServerPrefix', 'authorize']),
   events: Object.freeze(['name', 'uri', 'mimeType']),
   identity: Object.freeze(['name', 'uri', 'mimeType']),
   serverIdentity: Object.freeze(['suffix', 'discoverMetaKey', 'updatedNotification']),
@@ -140,12 +140,14 @@ export const UI = Object.freeze({
     targets: Object.freeze({
       list: Object.freeze({ params: 0 }),
       onChange: Object.freeze({ params: 1 }),
-      add: Object.freeze({ params: 1 }),
+      add: Object.freeze({ params: 2, optionalFrom: 1 }),
       remove: Object.freeze({ params: 2, optionalFrom: 1 }),
       setUrl: Object.freeze({ params: 3, optionalFrom: 2 }),
       begin: Object.freeze({ params: 1 }),
       cancel: Object.freeze({ params: 1 }),
       retry: Object.freeze({ params: 1 }),
+      open: Object.freeze({ params: 2 }),
+      close: Object.freeze({ params: 1 }),
       choose: Object.freeze({ params: 3, optionalFrom: 2 }),
     }),
   }),

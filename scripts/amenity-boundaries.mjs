@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { bareName, specifiers, stripComments } from './module-specifiers.mjs'
 
 const POLICY = Object.freeze({
-  fishball: Object.freeze(['amenities/heartbeat', 'amenities/taskboard', 'amenities/consultant']),
-  connector: Object.freeze(['dsh-connector/packages/dsh-connector-adapter', 'amenities/watchdog']),
-  environment: Object.freeze({ fishball: ['fishball-core', 'fishball-shared', 'fishball-ui', 'fishball-page', 'fishball-child-plugins', 'fishball-recommend-plugins'], connector: ['dsh-agent-connector', 'dsh-connector-shared'] }),
+  amenities: Object.freeze(['amenities/heartbeat', 'amenities/taskboard']),
+  /** The DSH side, which nothing of Fishball imports. */
+  foreign: Object.freeze(['dsh-agent-connector', 'dsh-instance']),
   manifest: 'package.json', installed: 'node_modules',
   dependencies: Object.freeze(['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']),
   bundled: Object.freeze(['bundleDependencies', 'bundledDependencies']),
@@ -30,15 +30,14 @@ function* sourceFiles(directory) {
 }
 
 /**
- * One-way boundary: an amenity must work without the other amenities. Its host (fishball-core or
- * dsh-agent-connector, which depends on and bundles it) is part of its side's environment.
+ * One-way boundary: an amenity must work without the other amenities. Its host (fishball-core, which
+ * depends on and bundles it) is part of its environment.
  */
 export function checkAmenity(root, directory) {
   const relative = path.relative(root, directory).split(path.sep).join('/')
-  const side = ['fishball', 'connector'].find((key) => POLICY[key].includes(relative))
-  if (!side) return []
-  const forbiddenDirectories = [...POLICY.fishball, ...POLICY.connector].filter((dir) => dir !== relative)
-  const forbiddenNames = new Set(Object.entries(POLICY.environment).flatMap(([key, names]) => key === side ? [] : names))
+  if (!POLICY.amenities.includes(relative)) return []
+  const forbiddenDirectories = POLICY.amenities.filter((dir) => dir !== relative)
+  const forbiddenNames = new Set(POLICY.foreign)
   for (const dir of forbiddenDirectories) {
     const file = path.join(root, dir, POLICY.manifest)
     if (fs.existsSync(file)) forbiddenNames.add(JSON.parse(fs.readFileSync(file, 'utf8')).name)

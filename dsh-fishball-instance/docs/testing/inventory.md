@@ -1,6 +1,8 @@
 # Behaviour inventory of the old suites
 
-> **Note (2026-11-30).** This record predates the monorepo merge. "Sibling repositories" and paths such as `/Volumes/SSD1/GitHub/dsh-fishball/packages/core` now mean the in-tree components (`dsh-connector/`, `dsh-fishball/packages/core`), and `scripts/test-package.mjs` now delegates to the root runner (`scripts/test-legacy.mjs`, `scripts/test-release.mjs`). `fishball-board` was removed from the repository on 2026-11-30 (the user); rows that name it are history.
+> **Note (2026-11-30).** This record predates the monorepo merge. "Sibling repositories" and paths such as `/Volumes/SSD1/GitHub/dsh-fishball/packages/core` meant the in-tree components (the connector, `dsh-fishball/packages/core`), and `scripts/test-package.mjs` now delegates to the root runner (`scripts/test-legacy.mjs`, `scripts/test-release.mjs`). `fishball-board` was removed from the repository on 2026-11-30 (the user); rows that name it are history.
+>
+> **Note (2026-12-26).** The connector is [its own repository](https://github.com/Arrosam/dsh-agent-connector) again. The instance no longer replaces its hosted token entry at a reinstall: it opens the same entry, so the 65 old cases on moving sessions to a new entry were removed from the list below (the totals still count them). [hosted-entry.test.mjs](<../../packages/dsh-instance/tests/hosted-entry/hosted-entry.test.mjs>) (`HENTRY-*`, `HOST-DT-02`, `RFI-F06`) and [reinstall.test.mjs](<../../integration/connector/tests/reinstall.test.mjs>) (`REINST-INT-01`) cover a reinstall now.
 
 Step 1 of the test restructure. Source: every case the old `test/v3/dsh-instance/*/sdk-*.test.mjs`
 entry files registered at `fab3837` (the last commit before the restructure), listed once (each was
@@ -9,7 +11,7 @@ registered twice, once per SDK: 0.2.1-rc.5 and 0.2.2-rc.1).
 How the status was measured (old code, old tests, this machine, 2026-11-22):
 
 - In the checkout itself the old suites mostly did not load: they import modules of packages that
-  moved to the sibling repositories `dsh-connector` and `dsh-fishball` (`packages/dsh-connector/mcp-schema`,
+  moved to the then sibling repositories `dsh-connector` and `dsh-fishball` (`packages/dsh-connector/mcp-schema`,
   `packages/core/contracts`, …): 360 pass, 10 file-level failures, 110 skipped, 6 todo.
 - So they were measured on a throwaway copy of `fab3837` with those folders linked to the sibling
   checkouts. **Status** is that run without the integration gate; **Integration** is a second run with
@@ -25,111 +27,18 @@ How the status was measured (old code, old tests, this machine, 2026-11-22):
 
 The coverage check (step 2) is `coverage.md` beside this file.
 
-Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
+Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail. On 2026-12-26 the rows of the 112 cases whose
+behaviour left dsh-instance were dropped here (coverage.md, "Since the slimming"); the totals still count them.
 
 ## child-plugins
 
 | # | Case | Status | Integration | New home |
 | --- | --- | --- | --- | --- |
-| child-plugins.1 | CPB-RESTART ready status {"state":"ready","code":null} → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.2 | CPB-RESTART failed status {"state":"failed","code":"NATIVE_CHILD_EXITED"} → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.3 | CPB-RESTART stopped status {"state":"stopped","code":null} → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.4 | CPB-RESTART starting status {"state":"starting","code":null} → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.5 | CPB-RESTART stopping status {"state":"stopping","code":null} → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.6 | CPB-RESTART disabled status {"state":"disabled","code":null} → Restart hidden | pass | pass | dsh-instance tests/pages |
-| child-plugins.7 | CPB-RESTART ready, plugin change running status {"state":"ready","code":null,"busy":true} → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.8 | CPB-CONFIRM en en: Restart asks first ("Restart Fishball? Running work in Fishball stops and the Fishball window reloads."), posts nothing until confirmed, then posts restart once | pass | pass | dsh-instance tests/pages |
-| child-plugins.9 | CPB-CONFIRM zh zh: Restart asks first (translated), posts nothing until confirmed, then posts restart once | pass | pass | dsh-instance tests/pages |
-| child-plugins.10 | CPB-DETAIL row 1 in Fishball, has source fbtest-dt-one: in Fishball true, official shipped false, source true → Uninstall from Fishball | pass | pass | dsh-instance tests/pages |
-| child-plugins.11 | CPB-DETAIL row 2 in Fishball, official shipped @deepseek-ai/dsh-experimental-session-search: in Fishball true, official shipped true, source false → Uninstall from Fishball | pass | pass | dsh-instance tests/pages |
-| child-plugins.12 | CPB-DETAIL row 3 official shipped @deepseek-ai/dsh-experimental-session-search: in Fishball false, official shipped true, source false → Use in Fishball | pass | pass | dsh-instance tests/pages |
-| child-plugins.13 | CPB-DETAIL row 4 has install source fbtest-dt-four: in Fishball false, official shipped false, source true → Install to Fishball | pass | pass | dsh-instance tests/pages |
-| child-plugins.14 | CPB-DETAIL row 5 official shipped and has source @deepseek-ai/dsh-experimental-tool-worktree: in Fishball false, official shipped true, source true → Use in Fishball | pass | pass | dsh-instance tests/pages |
-| child-plugins.15 | CPB-DETAIL row 6 none fbtest-dt-six: in Fishball false, official shipped false, source false → nothing | pass | pass | dsh-instance tests/pages |
-| child-plugins.16 | CPB-DETAIL row 7 dsh-instance dsh-instance: in Fishball false, official shipped false, source true → nothing | pass | pass | dsh-instance tests/pages |
-| child-plugins.17 | CPB-DETAIL row 8 fishball-core in Fishball fishball-core: in Fishball true, official shipped false, source true → nothing | pass | pass | dsh-instance tests/pages |
-| child-plugins.18 | CPB-DETAIL row 9 fishball-ui fishball-ui: in Fishball false, official shipped false, source true → nothing | pass | pass | dsh-instance tests/pages |
-| child-plugins.19 | CPB-DETAIL row 10 item subject an official-plugin (item) page → nothing | pass | pass | dsh-instance tests/pages |
-| child-plugins.20 | TR-PLACE top row ready: one Restart in the tab top row beside Install for Fishball | pass | pass | dsh-instance tests/pages |
-| child-plugins.21 | TR-STATE ready state ready, not busy → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.22 | TR-STATE failed state failed, not busy → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.23 | TR-STATE stopped state stopped, not busy → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.24 | TR-STATE starting state starting, not busy → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.25 | TR-STATE stopping state stopping, not busy → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.26 | TR-STATE disabled state disabled, not busy → Restart hidden | pass | pass | dsh-instance tests/pages |
-| child-plugins.27 | TR-STATE waiting state waiting, not busy → Restart hidden | pass | pass | dsh-instance tests/pages |
-| child-plugins.28 | TR-STATE unavailable state unavailable, not busy → Restart hidden | pass | pass | dsh-instance tests/pages |
-| child-plugins.29 | TR-STATE fbtest-unknown-state state fbtest-unknown-state, not busy → Restart hidden | pass | pass | dsh-instance tests/pages |
-| child-plugins.30 | TR-NOANSWER held before any status answer (status request never answered) → no Restart | pass | pass | dsh-instance tests/pages |
-| child-plugins.31 | TR-DT ready busy false state ready × busy false → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.32 | TR-DT ready busy true state ready × busy true → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.33 | TR-DT failed busy false state failed × busy false → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.34 | TR-DT failed busy true state failed × busy true → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.35 | TR-DT stopped busy false state stopped × busy false → Restart enabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.36 | TR-DT stopped busy true state stopped × busy true → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.37 | TR-DT starting busy false state starting × busy false → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.38 | TR-DT starting busy true state starting × busy true → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.39 | TR-DT stopping busy false state stopping × busy false → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.40 | TR-DT stopping busy true state stopping × busy true → Restart disabled | pass | pass | dsh-instance tests/pages |
-| child-plugins.41 | TR-DT disabled busy false state disabled × busy false → Restart hidden | pass | pass | dsh-instance tests/pages |
-| child-plugins.42 | TR-DT disabled busy true state disabled × busy true → Restart hidden | pass | pass | dsh-instance tests/pages |
-| child-plugins.43 | TR-BUSY absent ready, busy absent → Restart enabled (only busy === true disables) | pass | pass | dsh-instance tests/pages |
-| child-plugins.44 | TR-BUSY false ready, busy false → Restart enabled (only busy === true disables) | pass | pass | dsh-instance tests/pages |
-| child-plugins.45 | TR-BUSY true ready, busy true → Restart disabled (only busy === true disables) | pass | pass | dsh-instance tests/pages |
-| child-plugins.46 | TR-BUSY string true ready, busy string true → Restart enabled (only busy === true disables) | pass | pass | dsh-instance tests/pages |
-| child-plugins.47 | TR-BUSY number 1 ready, busy number 1 → Restart enabled (only busy === true disables) | pass | pass | dsh-instance tests/pages |
-| child-plugins.48 | TR-LIVE polled states the status answer alone moves Restart: ready → starting → disabled → failed → ready+busy → ready | pass | pass | dsh-instance tests/pages |
-| child-plugins.49 | TR-POLL visibility status polled while mounted and visible (≥ 2 GETs in 2500 ms); none while hidden or unmounted | pass | pass | dsh-instance tests/pages |
-| child-plugins.50 | TR-FLOW en en: click → confirm dialog (nothing posted) → Cancel (nothing) → click → confirm → "Restarting…" disabled until answered → Restart | pass | pass | dsh-instance tests/pages |
-| child-plugins.51 | TR-FLOW zh zh: click → confirm dialog (nothing posted) → Cancel (nothing) → click → confirm → "Restarting…" disabled until answered → Restart | pass | pass | dsh-instance tests/pages |
-| child-plugins.52 | TR-REFUSE instance-disabled restart answers refused instance-disabled → its refusal text in role=alert | pass | pass | dsh-instance tests/pages |
-| child-plugins.53 | TR-REFUSE busy restart answers refused busy → its refusal text in role=alert | pass | pass | dsh-instance tests/pages |
-| child-plugins.54 | TR-REFUSE other code restart answers refused fbtest-other-refusal → no refusal text | pass | pass | dsh-instance tests/pages |
-| child-plugins.55 | TR-REFUSE none restart answers without refused → no refusal text | pass | pass | dsh-instance tests/pages |
-| child-plugins.56 | TR-SAME rest of tab the tab without Restart renders the same whether Restart is hidden (disabled) or shown (ready) | pass | pass | dsh-instance tests/pages |
-| child-plugins.57 | CP-R10 baseline before any child operation: DSH's own pluginManager lists the MAIN profile; the main detail-file route answers [integration] | skip | pass | integration/hosted-child |
-| child-plugins.58 | CP-R9 malformed not JSON POST use with body {nope → HTTP 400 [integration] | skip | pass | integration/hosted-child |
-| child-plugins.59 | CP-R9 malformed JSON array POST use with body [] → HTTP 400 [integration] | skip | pass | integration/hosted-child |
-| child-plugins.60 | CP-R9 malformed JSON string POST use with body "x" → HTTP 400 [integration] | skip | pass | integration/hosted-child |
-| child-plugins.61 | CP-R9 malformed field missing POST use with body {} → HTTP 400 [integration] | skip | pass | integration/hosted-child |
-| child-plugins.62 | CP-R9 malformed wrong type POST use with body {"name":7} → HTTP 400 [integration] | skip | pass | integration/hosted-child |
-| child-plugins.63 | CP-R9 malformed empty name POST use with body {"name":""} → HTTP 400 [integration] | skip | pass | integration/hosted-child |
-| child-plugins.64 | CP-R9 cross-origin install POST install from https://evil.example → 403; nothing written [integration] | skip | pass | integration/hosted-child |
-| child-plugins.65 | CP-R9 cross-origin use POST use from https://evil.example → 403; nothing written [integration] | skip | pass | integration/hosted-child |
-| child-plugins.66 | CP-R9 no owner GET list without the owner cookie → not answered 200 [integration] | skip | pass | integration/hosted-child |
-| child-plugins.67 | CP-R9 size big POST use with a 1048576-byte body → refused (4xx) [integration] | skip | pass | integration/hosted-child |
-| child-plugins.68 | CP-R9 size small POST use with a valid body padded to 512 bytes → not refused for size (200) [integration] | skip | pass | integration/hosted-child |
-| child-plugins.69 | CP-R2 list GET list → ok; none of the protected bundles is listed [integration] | skip | pass | integration/hosted-child |
-| child-plugins.70 | CP-R1 install install a local tarball → child deps + bundles have it; MAIN profile untouched; applied restarting; the child restarts [integration] | skip | pass | integration/hosted-child |
-| child-plugins.71 | CP-R5 use shipped use @deepseek-ai/dsh-experimental-session-search → ok; added to the child bundles; no pnpm run (deps and lockfile unchanged) [integration] | skip | pass | integration/hosted-child |
-| child-plugins.72 | CP-R5 use not shipped fbtest-not-shipped-anywhere use fbtest-not-shipped-anywhere (not shipped by the installation) → refused; child bundles unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.73 | CP-R5 use not shipped fbtest-only use fbtest-only (not shipped by the installation) → refused; child bundles unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.74 | CP-R2 protected uninstall @deepseek-ai/dsh-base uninstall {name: @deepseek-ai/dsh-base} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.75 | CP-R2 protected use @deepseek-ai/dsh-base use {name: @deepseek-ai/dsh-base} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.76 | CP-R2 protected uninstall @deepseek-ai/dsh-web-app uninstall {name: @deepseek-ai/dsh-web-app} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.77 | CP-R2 protected use @deepseek-ai/dsh-web-app use {name: @deepseek-ai/dsh-web-app} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.78 | CP-R2 protected uninstall fishball-core uninstall {name: fishball-core} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.79 | CP-R2 protected use fishball-core use {name: fishball-core} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.80 | CP-R2 protected uninstall fishball-ui uninstall {name: fishball-ui} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.81 | CP-R2 protected use fishball-ui use {name: fishball-ui} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.82 | CP-R2 protected uninstall dsh-instance uninstall {name: dsh-instance} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.83 | CP-R2 protected use dsh-instance use {name: dsh-instance} → protected; child manifest unchanged [integration] | skip | pass | integration/hosted-child |
-| child-plugins.84 | CP-R6 uninstall uninstall the installed fixture → its dependency and its bundle are both gone [integration] | skip | pass | integration/hosted-child |
-| child-plugins.85 | CP-R6 remove fails pnpm remove fails (child manifest made unresolvable) → remove-failed; bundle list unchanged [integration] | skip | pass | integration/hosted-child |
 | child-plugins.86 | CP-R8 ready restart while ready → the status shape; the child is ready again on a new launch [integration] | skip | pass | integration/hosted-child |
 | child-plugins.87 | CP-R8 queued two restarts at once → both answer the status shape; ends ready with one live launch [integration] | skip | pass | integration/hosted-child |
 | child-plugins.88 | CP-R8 failed a failed child: restart is allowed (status shape, not instance-disabled); with the cause removed it comes back ready [integration] | skip | pass | integration/hosted-child |
 | child-plugins.89 | CP-R8 stopped restart while stopped (instance on) is allowed [integration] — TODO no public way to bring an enabled child to "stopped" without implementation details | todo | pass | integration/hosted-child |
-| child-plugins.90 | CP-R3 busy an install held on a registry that never answers; then install/use/uninstall → each busy [integration] | skip | pass | integration/hosted-child |
-| child-plugins.91 | CP-R3 cancel cancel {requestId}, registry drops its connection after 5000 ms → answers within 150000 ms (measured ~70 s after the drop) with one of DSH's cancel outcomes; the held install ends refused; the next operation is not busy [integration] | skip | pass | integration/hosted-child |
-| child-plugins.92 | CP-R3 cancel, connection open cancel answers while the registry keeps its connection open [integration] — TODO DSH's cancelInstall waits for the stuck pnpm run (measured: answer ~70 s after the registry closes) | todo | pass | integration/hosted-child |
 | child-plugins.93 | CP-R7 off restart instance switched off: restart → instance-disabled [integration] | skip | pass | integration/hosted-child |
-| child-plugins.94 | CP-R7 off use instance switched off: use {shipped official} → ok, applied next-start; written to the child bundles [integration] | skip | pass | integration/hosted-child |
-| child-plugins.95 | CP-R7 off uninstall instance switched off: uninstall {that bundle} → ok, applied next-start; dropped from the list [integration] | skip | pass | integration/hosted-child |
-| child-plugins.96 | CP-R10 after after child operations: DSH's own listBundles is still the MAIN profile's; detail-file answers as before [integration] | skip | pass | integration/hosted-child |
-| child-plugins.97 | CP-R4 not-ready install no child profile yet (runtime removed while DSH was down, instance off): install → not-ready; nothing created [integration] | skip | pass | integration/hosted-child |
-| child-plugins.98 | CP-R4 not-ready use no child profile yet (runtime removed while DSH was down, instance off): use → not-ready; nothing created [integration] | skip | pass | integration/hosted-child |
-| child-plugins.99 | CP-R4 not-ready uninstall no child profile yet (runtime removed while DSH was down, instance off): uninstall → not-ready; nothing created [integration] | skip | pass | integration/hosted-child |
 
 ## host
 
@@ -154,7 +63,7 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.17 | HOST-UC-04 main disabled then re-enabled → connected again, with the same entry (no replacement) | pass | pass | dsh-instance tests/host |
 | host.18 | HOST-UC-04 A1 deleted → no automatic createHosted; Retry creates none either (R6 = B) and records the notice hosted-entry-deleted | pass | pass | dsh-instance tests/host |
 | host.19 | HOST-UC-04 A1 after a delete, Reconnect (one click) creates exactly one new entry and imports it once; the notice clears | pass | pass | dsh-instance tests/host |
-| host.20 | HOST-UC-04 E1 a delete is never a reinstall: Retry and Reconnect call no retire (no succession) | pass | pass | dsh-instance tests/host |
+| host.20 | HOST-UC-04 E1 a delete is never a reinstall | pass | pass | dsh-instance tests/host |
 | host.21 | HOST-UC-05 post (MULTI-2) an extra remoteTarget field cannot suppress actual-parent first-start provisioning | pass | pass | dsh-instance tests/host |
 | host.22 | HOST-UC-05 E1 (MULTI-2) an extra remoteTarget field cannot replace the reserved actual-parent target status | pass | pass | dsh-instance tests/host |
 | host.23 | HOST-UC-05 main (MULTI-2) Reconnect always provisions actual parent; removed remote override cannot cause target-remote refusal | pass | pass | dsh-instance tests/host |
@@ -194,7 +103,7 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.57 | HOST-DT-01 row 8b blank, a connector with another apiVersion (unusable), no credential, start → nothing | pass | pass | dsh-instance tests/host |
 | host.58 | HOST-DT-01 row 9 MULTI-2 unrelated remote field, parent connector, no credential, start → one parent import | pass | pass | dsh-instance tests/host |
 | host.59 | HOST-DT-01 row 9b MULTI-2 unrelated remote field, reserved credential present, Retry → no replacement | pass | pass | dsh-instance tests/host |
-| host.60 | HOST-DT-01 row 6 child reinstalled with the old entry enabled → create, pair, then succession (I-SUCCEED, W5) | skip | skip | covered by succession (see note) |
+| host.60 | HOST-DT-01 row 6 child reinstalled with the old entry enabled | skip | skip | hosted-entry and integration/connector (see note) |
 | host.61 | HOST-DT-01 row 7 pair answers already-paired → create another new entry | skip | skip | integration/hosted-child |
 | host.62 | HOST-DT-01 probe a probe with no answer (the channel is unavailable) is not "absent": nothing is created | pass | pass | dsh-instance tests/host |
 | host.63 | HOST-DT-01 store the child cannot store the value → the entry key is not recorded | pass | pass | dsh-instance tests/host |
@@ -304,7 +213,6 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.167 | RECORD damaged a damaged record (another format) rejects INVALID_HOSTED_RECORD | pass | pass | dsh-instance tests/host |
 | host.168 | RECORD damaged a damaged record (entries not an array) rejects INVALID_HOSTED_RECORD | pass | pass | dsh-instance tests/host |
 | host.169 | ROUTES status GET /api/dsh-instance/status → 200 JSON no-store {state, code, detail, notice} | fail | fail | dsh-instance tests/host |
-| host.170 | ROUTES retry POST /api/dsh-instance/retry runs one retry and answers the status shape after it | fail | fail | dsh-instance tests/host |
 | host.171 | ROUTES reconnect POST /api/dsh-instance/reconnect answers reconnect()'s result as it is | pass | pass | dsh-instance tests/host |
 | host.172 | ROUTES open POST open {lang: zh} under Host 127.0.0.1:49321 → {ok: true, url}; open was asked for hostname 127.0.0.1 and lang zh | pass | pass | dsh-instance tests/host |
 | host.173 | ROUTES open POST open {lang: zh} under Host localhost:49321 → {ok: true, url}; open was asked for hostname localhost and lang zh | pass | pass | dsh-instance tests/host |
@@ -316,7 +224,6 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.179 | ROUTES open POST open with body {"lang":"zh","view":"settings"} → refused, no admission asked | pass | pass | dsh-instance tests/host |
 | host.180 | ROUTES open POST open with body "not json" → refused, no admission asked | pass | pass | dsh-instance tests/host |
 | host.181 | ROUTES open the locator behind Open uses view chat (Q7: Fishball's page) through one admission | pass | pass | dsh-instance tests/host |
-| host.182 | ROUTES models the models/check and models/add routes keep their V2 paths under /api/dsh-instance/ | pass | pass | dsh-instance tests/host |
 | host.183 | ROUTES secret no route answer carries a token: status, retry, reconnect, open | fail | fail | dsh-instance tests/host |
 | host.184 | ROUTES connector-ui dsh-connector-ui no longer registers child/models/* routes nor draws the instance card (no client.instance.js) | fail | fail | retired here: another repository's file layout |
 | host.185 | PLACE Q2 PLACEMENT.bundles is fishball-ui, fishball-core (core last), with no fishball-board entry; fishball-ui's directory is fishball-ui | fail | fail | dsh-instance tests/placement (+ integration/fishball-core with the real core) |
@@ -326,8 +233,6 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.189 | MOVED present dsh-instance/src/child/provider-sync-target.js exists | pass | pass | dsh-instance tests/manifest |
 | host.190 | MOVED present dsh-instance/child-row.js exists | pass | pass | dsh-instance tests/manifest |
 | host.191 | MOVED present dsh-instance/client.js exists | pass | pass | dsh-instance tests/manifest |
-| host.192 | MOVED present dsh-instance/client.status.js exists | pass | pass | dsh-instance tests/manifest |
-| host.193 | MOVED present dsh-instance/client.models.js exists | pass | pass | dsh-instance tests/manifest |
 | host.194 | MOVED present fishball-core/src/session/route.js exists | pass | pass | retired here: another repository's file layout |
 | host.195 | MOVED present dsh-agent-connector/host-services/ui.d.ts exists | pass | pass | retired here: another repository's file layout |
 | host.196 | MOVED absent fishball-core/src/slim/child/admin.js is gone | pass | pass | retired here: another repository's file layout |
@@ -353,26 +258,12 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | host.216 | BOUNDARY packed the packed instance ships child-row.js and the settings page, and no Fishball-side package copy | fail | fail | dsh-instance tests/manifest |
 | host.217 | SYNC names provider-sync-host uses the neutral names dsh-sync-default, dsh-sync-default-model and logger dsh-provider-sync | pass | pass | dsh-instance tests/host |
 | host.218 | SYNC Q-G7 the provider-sync target writes no default model and switches no session model (it names neither agent-default-model nor applyModel) | pass | pass | dsh-instance tests/host |
-| host.219 | SYNC Q-G7 K3 documents that model sync copies the provider and model lists only, never a default or session model | pass | pass | integration/connector |
 | host.220 | SYNC Q-G7 a check and add from the instance's page leave the child's default model and the running session's model unchanged | skip | skip | integration/hosted-child |
 | host.221 | K3-UI freeze host-services/ui.d.ts declares dshConnectorUi with apiVersion 1, its six routes and the snapshot {marks, targets, attention, notice, light} | pass | pass | retired here: the connector's own contract (dsh-connector repo) |
 | host.222 | K3-UI freeze README and index.d.ts list dshConnectorUi | pass | pass | retired here: the connector's own contract (dsh-connector repo) |
 | host.223 | K3-UI freeze child.d.ts retry() text says Retry never creates a token (R6 = B) | pass | pass | retired here: the connector's own contract (dsh-connector repo) |
 | host.224 | HOST-UC-01 wire the host asks over mcp-credential after each start's authenticated wire (host.js apply in a host DSH) | skip | skip | integration/hosted-child |
 | host.225 | HOST-UC-01 overlay a real start writes dsh-instance-child {targetUrl: <host origin>/api/agent/mcp} with a same-DSH connector | skip | skip | integration/hosted-child |
-| host.226 | UIPD-INST-SECTIONS en headings Fishball / Model for Fishball / Launch remain; MULTI-2 removes remote target editor entirely; Open Fishball has an icon | fail | fail | dsh-instance tests/pages |
-| host.227 | UIPD-INST-SECTIONS zh headings Fishball / Fishball 的模型 / 启动 remain; MULTI-2 removes remote target editor entirely; Open Fishball has an icon | fail | fail | dsh-instance tests/pages |
-| host.228 | UIPD-INST-RETRY disabled status disabled → no Retry; the status tag holds a StateDot | fail | fail | dsh-instance tests/pages |
-| host.229 | UIPD-INST-RETRY waiting status waiting → no Retry; the status tag holds a StateDot | fail | fail | dsh-instance tests/pages |
-| host.230 | UIPD-INST-RETRY starting status starting → no Retry; the status tag holds a StateDot | fail | fail | dsh-instance tests/pages |
-| host.231 | UIPD-INST-RETRY ready status ready → no Retry; the status tag holds a StateDot | fail | fail | dsh-instance tests/pages |
-| host.232 | UIPD-INST-RETRY stopping status stopping → no Retry; the status tag holds a StateDot | fail | fail | dsh-instance tests/pages |
-| host.233 | UIPD-INST-RETRY stopped status stopped → no Retry; the status tag holds a StateDot | fail | fail | dsh-instance tests/pages |
-| host.234 | UIPD-INST-RETRY failed status failed → Retry shown, variant primary; pressing it POSTs retry once; the status tag holds a StateDot | fail | fail | dsh-instance tests/pages |
-| host.235 | UIPD-INST-SYNC listed Check → each missing provider is a DSH Checkbox, ticked, labelled with its name in <strong> | fail | fail | dsh-instance tests/pages |
-| host.236 | UIPD-INST-SYNC untick one untick the second provider → Add posts {checkId, ids} with exactly the first and third | fail | fail | dsh-instance tests/pages |
-| host.237 | UIPD-INST-SYNC untick, tick untick then tick a provider again → Add posts all three ids | fail | fail | dsh-instance tests/pages |
-| host.238 | UIPD-INST-SYNC none ticked untick every provider → Add is disabled and nothing is posted | fail | fail | dsh-instance tests/pages |
 | host.239 | RFI-F01 remote, cleared (MULTI-2) extra remote field at launch/cleared live → actual-parent launch, first import and reconnect preserved | pass | pass | dsh-instance tests/host |
 | host.240 | RFI-F01 local, set remote F01 launched local, live setting set to remote → Reconnect still imports a local token ({ok:true}); targetStatus follows the local entry | pass | pass | dsh-instance tests/host |
 | host.241 | RFI-F01 next start (MULTI-2) off/on after extra remote field still launches/reconnects actual parent | pass | pass | dsh-instance tests/host |
@@ -769,76 +660,6 @@ Totals: 786 cases — 642 pass, 105 skip, 12 todo, 27 fail.
 | stderr-log.73 | RFI-F04 over F04 a synchronous burst of 256 lines (limit 1024): logging does not throw; the log ends with the newest line, holds "[dropped]\n" before the first line after the gap, and keeps order | pass | pass | dsh-instance tests/stderr-log |
 | stderr-log.74 | RFI-F04 huge F04 a synchronous burst of 60000 lines (limit 1024): logging does not throw; the log ends with the newest line, holds "[dropped]\n" before the first line after the gap, and keeps order | pass | pass | dsh-instance tests/stderr-log |
 | stderr-log.75 | RFI-F04 heap F04 retained heap after a 60000-line burst is within 524288 bytes of a 64-line burst's | pass | pass | dsh-instance tests/stderr-log |
-
-## succession
-
-| # | Case | Status | Integration | New home |
-| --- | --- | --- | --- | --- |
-| succession.1 | MULTI-2 host ST succession with extra credentials reinstall provisions actual parent and retires its predecessor while extra target credentials remain isolated | pass | pass | dsh-instance tests/succession |
-| succession.2 | ISUCC-DT-02 K3 the retire answers this suite scripts are exactly K3 RetireRefusalCode | pass | pass | dsh-instance tests/succession |
-| succession.3 | ISUCC-DT-01 row 1 (BVA 0) first-ever install: record empty, no credential → one new entry; no succession, retire never called | pass | pass | dsh-instance tests/succession |
-| succession.4 | ISUCC-DT-01 row 2 (BVA 1) reinstall: record lists E1, no credential → E2 created; retire(E1, E2) | pass | pass | dsh-instance tests/succession |
-| succession.5 | ISUCC-DT-01 row 3 (BVA 2) reinstall: record lists E1, E2 → E3 created; old = the newest listed before (E2): retire(E2, E3) | pass | pass | dsh-instance tests/succession |
-| succession.6 | ISUCC-DT-01 row 2 (record) the reinstall records the pending succession in hosted.json: the old entry until retire answers | pass | pass | dsh-instance tests/succession |
-| succession.7 | ISUCC-DT-01 row 4 restart (child holds its credential), nothing pending → creates nothing, retire not called (HOST-DT-02 row 5) | pass | pass | dsh-instance tests/succession |
-| succession.8 | ISUCC-DT-01 row 5 restart (child holds its credential), succession pending → creates nothing; retire(old, newest) retried | pass | pass | dsh-instance tests/succession |
-| succession.9 | ISUCC-DT-01 row 6 (MULTI-2) extra remote field cannot suppress actual-parent pending succession retry | pass | pass | dsh-instance tests/succession |
-| succession.10 | ISUCC-DT-01 row 7 a hand-edited record whose newest entry is the pending old one → the pending succession is dropped; retire not called | pass | pass | dsh-instance tests/succession |
-| succession.11 | ISUCC-DT-02 row 1 ok → pending cleared; never retried (a connector change and a restart call nothing) | pass | pass | dsh-instance tests/succession |
-| succession.12 | ISUCC-DT-02 row 2 successor-unpaired → stays pending; retried when the connector's onChange fires | pass | pass | dsh-instance tests/succession |
-| succession.13 | ISUCC-DT-02 row 3 operation-failed → stays pending; a pair change does NOT retry it (S4: only the next start / Reconnect, row 3b) | pass | pass | dsh-instance tests/succession |
-| succession.14 | ISUCC-DT-02 row 4 retire rejects → stays pending, like operation-failed: no retry on a pair change | pass | pass | dsh-instance tests/succession |
-| succession.15 | ISUCC-DT-02 row 5 unknown-entry (the user deleted an entry) → pending dropped; never retried | pass | pass | dsh-instance tests/succession |
-| succession.16 | ISUCC-DT-02 row 6 not-hosted (a user-made entry) → pending dropped; never retried | pass | pass | dsh-instance tests/succession |
-| succession.17 | ISUCC-DT-02 row 1b ok, then the next start → no retire | pass | pass | dsh-instance tests/succession |
-| succession.18 | ISUCC-DT-02 row 2b successor-unpaired, then the next start → retried (R-HOST-09 "at its next start") | pass | pass | dsh-instance tests/succession |
-| succession.19 | ISUCC-DT-02 row 3b operation-failed, then the next start → retried | pass | pass | dsh-instance tests/succession |
-| succession.20 | ISUCC-DT-02 row 4b a rejection, then the next start → retried | pass | pass | dsh-instance tests/succession |
-| succession.21 | ISUCC-DT-02 row 5b unknown-entry, then the next start → no retire, nothing created | pass | pass | dsh-instance tests/succession |
-| succession.22 | ISUCC-DT-02 row 6b not-hosted, then the next start → no retire, nothing created | pass | pass | dsh-instance tests/succession |
-| succession.23 | ISUCC-DT-02 row 2c successor-unpaired twice, then ok on the second onChange → cleared; a third change calls nothing | pass | pass | dsh-instance tests/succession |
-| succession.24 | HOST-ST-02 row 1–2 Old(E1) → reinstall → Old + New provisional → succession ok → New only (pending none) | pass | pass | dsh-instance tests/succession |
-| succession.25 | HOST-ST-02 row 3–4 succession fails → still pending (hosted.json) → host-row restart (record reopened) → retried at the next start → ok | pass | pass | dsh-instance tests/succession |
-| succession.26 | ISUCC-ST-01 reconnect, none nothing pending → Reconnect creates and imports one entry, moves nothing: retire never called, even after a connector change | pass | pass | dsh-instance tests/succession |
-| succession.27 | ISUCC-ST-01 reconnect, pending pending(E1 → E2) → Reconnect creates E3 → the succession retargets to the newest: retire(E1, E3); no retire(E1, E2) after it (Q2) | pass | pass | dsh-instance tests/succession |
-| succession.28 | ISUCC-ST-01 second reinstall pending(E1 → E2) → a second reinstall creates E3 → retire(E1, E3): the original old kept, the intermediate E2 left alone | pass | pass | dsh-instance tests/succession |
-| succession.29 | HOST-DT-02 row 4 user delete + Retry: Retry creates no token and starts no succession (R-HOST-10) | pass | pass | dsh-instance tests/succession |
-| succession.30 | HOST-DT-02 row 4 (Reconnect) user delete + Retry + Reconnect: a new entry, nothing pending, no retire (replacing moves nothing, Q-B1 B) | pass | pass | dsh-instance tests/succession |
-| succession.31 | ISUCC-ST-01 close close() disposes the onChange subscription: a connector change afterwards calls no retire | pass | pass | dsh-instance tests/succession |
-| succession.32 | ISUCC-ST-01 one listener host-row restarts (close, reopen) leave at most one onChange subscription: one change → one retire | pass | pass | dsh-instance tests/succession |
-| succession.33 | ISUCC-EP-01 row 1 through reinstall, a refused and a retried retire, Reconnect and a host restart: no token value in hosted.json, the warnings or the retire arguments | pass | pass | dsh-instance tests/succession |
-| succession.34 | ISUCC-EP-01 row 2 each value is passed once, to the child's import only (one import frame per created entry) | pass | pass | dsh-instance tests/succession |
-| succession.35 | ISUCC-EP-02 none no connector: first start, restart and Reconnect do not throw; nothing is retired | pass | pass | dsh-instance tests/succession |
-| succession.36 | ISUCC-EP-02 no retire a connector without retire (or onChange): the reinstall creates and imports, and nothing throws | pass | pass | dsh-instance tests/succession |
-| succession.37 | ISUCC-EP-02 no onChange a connector with retire but without onChange: successor-unpaired → retried at each start (no prompt retry) | pass | pass | dsh-instance tests/succession |
-| succession.38 | ISUCC-INT-01 HOST-UC-03 reinstall → retire refused successor-unpaired → the successor pairs → onChange → the retried retire moves the session and the name; the old entry is gone | fail | fail | integration/connector |
-| succession.39 | ISUCC-INT-01 restart a restart with the successor already paired: no new entry; the pending retire runs at the start | fail | fail | integration/connector |
-| succession.40 | ISUCC-DT-03 row 1 earlier R1, now R2 (uninstall / runtime reset) → succession: retire(E1, E2) | pass | pass | dsh-instance tests/succession |
-| succession.41 | ISUCC-DT-03 row 2 earlier R1, now R1 (core dropped its copy: a Connect in the child) → no succession (R-HOST-10: never a replace) | pass | pass | dsh-instance tests/succession |
-| succession.42 | ISUCC-DT-03 row 3 earlier runtime not recorded (a pre-I-SUCCEED record), now R2 → succession | pass | pass | dsh-instance tests/succession |
-| succession.43 | ISUCC-DT-03 row 4 earlier R1, runtimeId() now undefined → no succession | pass | pass | dsh-instance tests/succession |
-| succession.44 | ISUCC-DT-03 row 4b earlier runtime not recorded, runtimeId() now undefined → no succession | pass | pass | dsh-instance tests/succession |
-| succession.45 | ISUCC-DT-03 row 5 (record) the new entry's runtime is always recorded: the first install, a same-runtime first start and a reinstall each leave the runtime now in hosted.json | pass | pass | dsh-instance tests/succession |
-| succession.46 | ISUCC-DT-03 row 6 (Reconnect) Reconnect under a new runtime id records it and starts no succession; a first start under that runtime then starts none either | pass | pass | dsh-instance tests/succession |
-| succession.47 | ISUCC-DT-03 row 7 (no runtime id at install) runtimeId() undefined throughout: first install and a later first start → two entries, no succession | pass | pass | dsh-instance tests/succession |
-| succession.48 | ISUCC-ST-02 row 1 write fails → no retire while the successor is unrecorded, not even on a pair change; hosted.json still lists E1 only | pass | pass | dsh-instance tests/succession |
-| succession.49 | ISUCC-ST-02 row 2 (next start) writes recover → the next start replays the add (E2, its pending succession) before retire(E1, E2); nothing new is created | pass | pass | dsh-instance tests/succession |
-| succession.50 | ISUCC-ST-02 row 2 (pair change) writes recover → a pair change replays the add (E2, its pending succession) before retire(E1, E2); nothing new is created | pass | pass | dsh-instance tests/succession |
-| succession.51 | ISUCC-ST-02 row 2 (replay first) the replayed add reaches hosted.json before retire is called (the successor is recorded when retire runs) | pass | pass | dsh-instance tests/succession |
-| succession.52 | ISUCC-ST-02 row 3 (Reconnect) writes recover → Reconnect replays E2 first, then records its own E3, in creation order; the succession keeps old E1 and targets the newest E3 | pass | pass | dsh-instance tests/succession |
-| succession.53 | ISUCC-ST-02 row 4 (queue) two unrecorded entries (the reinstall's E2, then a Reconnect's E3 while writes still fail) → once writes succeed both are written in creation order; pending old E1, successor E3 | pass | pass | dsh-instance tests/succession |
-| succession.54 | ISUCC-ST-02 row 5 the settle write fails after retire ok → nothing is created then, nor at the next start (the child holds its credential, R-HOST-05) | pass | pass | dsh-instance tests/succession |
-| succession.55 | ISUCC-ST-03 row 1 close() while retire is in flight → when it answers ok, nothing more is written to hosted.json and no retire follows | pass | pass | dsh-instance tests/succession |
-| succession.56 | ISUCC-ST-03 row 2 close() with a pair-change retry queued behind an in-flight retire → the queued step calls no retire and writes nothing | pass | pass | dsh-instance tests/succession |
-| succession.57 | ISUCC-DT-02 row 3c (Reconnect) operation-failed → no retry on a pair change; the next Reconnect retries it, retargeted to its new entry: retire(E1, E3) | pass | pass | dsh-instance tests/succession |
-| succession.58 | ISUCC-DT-02 row 3d (then unpaired) operation-failed, then at the next start successor-unpaired → a pair change retries again | pass | pass | dsh-instance tests/succession |
-| succession.59 | ISUCC-ST-01 subscribe first the onChange subscription exists when retire is first called | pass | pass | dsh-instance tests/succession |
-| succession.60 | ISUCC-ST-01 pair during the call a pair change that lands while retire is in flight (answered successor-unpaired) is not missed: retire is called again | pass | pass | dsh-instance tests/succession |
-| succession.61 | ISUCC-DT-01 row 8 (no entries) a record with a pending succession but no entries → the pending one is dropped; no retire(old, undefined) | pass | pass | dsh-instance tests/succession |
-| succession.62 | RFI-F06 unanswered F06 pending(E1 → E2), old credential present, Reconnect's import: the wire closes while the store write hangs (no answer) → credentials-unwritable; E3 not recorded; no retire aimed at E3; the pending old entry kept | pass | pass | dsh-instance tests/succession |
-| succession.63 | RFI-F06 refused F06 pending(E1 → E2), old credential present, Reconnect's import: the child answers its own refusal → credentials-unwritable; E3 not recorded; no retire aimed at E3; the pending old entry kept | pass | pass | dsh-instance tests/succession |
-| succession.64 | HOST-UC-03 main 1 a real reinstalled child DSH pairs nameless (name-taken), then takes the old name in the succession — TODO E2E: needs a real hosted child DSH launch (HOST-UC-03 main 1) | todo | pass | integration/hosted-child |
-| succession.65 | HOST-DT-01 row 7 pair answers already-paired → create another new entry — TODO E2E: needs a real hosted child DSH launch (HOST-DT-01 rule 7: the pair answer comes from core in a running child) | todo | pass | integration/hosted-child |
 
 ## uninstall
 

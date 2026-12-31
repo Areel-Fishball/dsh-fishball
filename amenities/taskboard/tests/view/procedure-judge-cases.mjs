@@ -102,6 +102,20 @@ export function registerProcedureJudgeCases() {
     const b = await judgeField(tab, 1)
     assert.deepEqual([String(b?.props?.[H.invalid]), truthy(fieldOf(tab, 0)?.props?.[H.invalid])], ['true', false], show([b?.props, fieldOf(tab, 0)?.props?.[H.invalid]]))
   })
+  caseTest('TBJ-V-06', 'editor stale', 'a Save refused as stale keeps the edits and says that the procedure was changed; the next Save sends them over the version now on the board', async (c) => {
+    const tab = await editor(c)
+    const field = () => tab.byAttr(H.field, 'name')[0]
+    await tab.type(field(), 'fbtest my name')
+    const refusedCalls = routeCalls(tab, { status: 409, json: { ok: false, code: 'stale' } })
+    await save(tab)
+    await tab.deliver({ ...board([]), revision: 9, procedures: [{ ...LIBRARY, name: 'fbtest their name', version: 4 }] })
+    assert.deepEqual([refusedCalls.map((body) => body.expectedVersion), field().props.value], [[1], 'fbtest my name'])
+    const line = tab.lines('alert').map(norm).join()
+    assert.ok(/procedure was changed/i.test(line) && !/this task/i.test(line), line)
+    const calls = routeCalls(tab, saved(5))
+    await save(tab)
+    assert.deepEqual(calls.map((body) => [body.expectedVersion, body.name]), [[4, 'fbtest my name']])
+  })
   for (const lang of Object.keys(AJ.label)) {
     caseTest('TBJ-V-05', 'task flow ' + lang, '(' + lang + ') the task flow shows button[' + H.judge + '=<step>] "' + AJ.label[lang] + '" (aria-expanded false) for a step with autoJudge only; a press shows p[' + H.judgeText + '] with its text (true), a second press hides it', async (c) => {
       const tab = await boardTab(c, { lang })

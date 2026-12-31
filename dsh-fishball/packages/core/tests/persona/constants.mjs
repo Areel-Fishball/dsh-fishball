@@ -27,42 +27,6 @@ export const PERSONA_BOLD = Object.freeze({
   bad: '**还在进行中：**',
 })
 
-/**
- * DSH's own markdown renderer, run offline: the current DSH's web frontend bundle
- * (`dsh-web-frontend/dist/assets/index-*.js` plus its `vendor-*.js` chunk).
- */
-/**
- * The bundle's import keyword, kept apart from the quoted specifier pattern: written together in one
- * literal they read as an import statement to the repository's independence check.
- */
-const IMPORT_KEYWORD = 'from'
-const VENDOR_SPECIFIER = '"\\./vendor-[^"]*"'
-export const DSH_MARKDOWN = Object.freeze({
-  package: 'dsh-web-frontend',
-  assets: path.join('dist', 'assets'),
-  indexFile: /^index-.*\.js$/,
-  vendorFile: /^vendor-.*\.js$/,
-  /** The bundle is the chat's renderer when it holds DSH's own attention rule. */
-  marker: 'cjkFriendlyAttention',
-  /**
-   * A parser function: `function P(e){return POST(FROM(e,{extensions:[…],mdastExtensions:[…]}),e)}`.
-   * The bundle has more than one (0.2.2-rc.5: a plain one, and the chat's with the math extensions
-   * added); the chat's is the one with the most extensions. 0.2.1-rc.2/rc.3 had exactly four and two.
-   */
-  parserPattern: /function ([\w$]+)\(e\)\{return ([\w$]+)\(([\w$]+)\(e,\{extensions:\[([^\]]*)\],mdastExtensions:\[([^\]]*)\]\}\),e\)\}/g,
-  extensionSeparator: ',',
-  /** The one helper the post-processing calls that is not part of the extracted slice (image file types); unused for bold text. */
-  imageKindPattern: /([\w$]+)\([\w$]\[2\]\)==="image"/,
-  /** The index chunk's import clause of its vendor chunk, and the specifier part of it (built from parts: see IMPORT_KEYWORD). */
-  vendorImport: new RegExp('import\\{[^}]*\\}' + IMPORT_KEYWORD + VENDOR_SPECIFIER),
-  vendorFrom: new RegExp(IMPORT_KEYWORD + VENDOR_SPECIFIER),
-  /** What the bundle needs from a browser while it loads: only `document.compatMode` and an element for entity decoding. */
-  compatMode: 'CSS1Compat',
-  indexModule: 'dsh-renderer.mjs',
-  vendorModule: 'vendor.mjs',
-  /** The extracted modules are written to a temp folder removed once they are imported. */
-  tempPrefix: 'fbtest-dsh-markdown-',
-})
 
 /** The mdast node types the bold checks read. */
 export const MDAST = Object.freeze({ text: 'text', strong: 'strong' })
@@ -85,6 +49,66 @@ export const AFTER_NON_WORD = Object.freeze(['chinese', 'space', 'end', 'asciiPu
 
 /** Chinese (full-width and CJK) punctuation marks: the persona rule covers these. */
 export const CHINESE_PUNCT = Object.freeze(['，', '。', '！', '？', '；', '：', '、', '）', '」', '”', '…', '—', '（', '【', '》'])
+/**
+ * Required task start (2026-12-16): the start rule the persona and the fishball-task-dispatch skill
+ * both state. Names are the requirement's own words.
+ */
+export const TASK_START_RULE = Object.freeze({
+  skillFile: path.join(PACKAGE_DIR, 'src', 'skills', 'fishball-task-dispatch', 'SKILL.md'),
+  /** The skill's sections start at a level-2 heading. */
+  sectionBreak: '\n## ',
+  /** Watchdog's start left with dsh-connector-watchdog (owner decision, PS1-ADVISOR): session_start alone. */
+  startTools: Object.freeze(['session_start']),
+  /**
+   * PS1-WORKER C6 (the approved model, 2026-12-22): only a task's own Session starts work sessions, so the start rule is
+   * the Task persona's; main's and the Project persona state no part of it. The skill, for the Task, names only
+   * `session_start` and sends a manager to the task's session (`taskboard_task`).
+   */
+  taskRoleExport: 'TASK_PERSONA_ROLE',
+  managerRoleExports: Object.freeze(['PERSONA_ROLE', 'PROJECT_PERSONA_ROLE']),
+  taskStartTools: Object.freeze(['session_start']),
+  managerTool: 'taskboard_task',
+  askProject: 'taskboard_ask_project',
+  skillOnlyLead: /\btask session\b[^\n]*\bonly role that starts work sessions\b/i,
+  skillManagers: /\bmain or a Project session\b[^\n]*\bstart that task's session\b/i,
+  taskId: 'taskId',
+  attachTool: 'taskboard_attach',
+  genericLoader: /use the skill tool/i,
+  /** One rule per row: [row name, pattern a passage of the rule must match]. */
+  rules: Object.freeze([
+    ['taskId required', /\brequire[sd]?\b[^.]*\btaskId\b/i],
+    ['stepId optional', /\bstepId\b[^.]*\boptional\b/i],
+    ['unfinished procedure needs the step', /\bunfinished procedure\b[^.]*\bneeds?\b[^.]*\bstep/i],
+    ['the start attaches the new session', /\bstart itself attaches\b[^.]*\bnew session\b/i],
+    ['nothing to attach after the start', /\bstart itself attaches\b[^.]*\b(?:nothing to attach|no (?:second )?attach)\b/i],
+    ['board-not-loaded is retryable', /\bboard-not-loaded\b[^.]*\bretryable\b/i],
+    ['no replacement session in another folder', /\bnever start a replacement session in another folder\b/i],
+  ]),
+  /**
+   * Rules the change must keep (the Task persona since PS1-WORKER, then the skill). The Watchdog start line ("Pass the same
+   * arguments plus purpose and approvable scope.") is gone: no role is offered watchdog_session_start.
+   */
+  keptPersona: Object.freeze([
+    'Never substitute another folder or Ungrouped.',
+    'On workspaceError, report the failure and existing session ID; do not start a replacement.',
+  ]),
+  keptSkill: Object.freeze([
+    '(`STEP_ALREADY_STAFFED`)',
+    '**its own step**',
+    'Omit `stepId` when there is no unfinished procedure.',
+  ]),
+  /**
+   * Work sessions stay until the task closes (owner, 2026-12-30): per section of the skill, what it says; and what it no
+   * longer says anywhere.
+   */
+  staySkill: Object.freeze({
+    2: Object.freeze([/\bone unit at a time per session\b/i, /\bnew managed session for each new unit\b/i, /\bfurther unit only when what it already knows helps\b/i]),
+    3: Object.freeze([/\bstay with the task until it is done or dropped\b[^.]*\bonly then are they released\b[^.]*\byou release none\b/i, /`session_message` with your `taskId` and the next `stepId` gives it that step/]),
+    4: Object.freeze([/\bcheck fails\b[^.]*\bback to the session that did the work\b/i, /\bverify the unit again\b[^.]*\bin a new session told what was fixed\b/i]),
+  }),
+  goneSkill: Object.freeze([/session_release/, /\bsecond unit\b/i, /\brework in a fresh session\b/i]),
+})
+
 /** Texts for the sentence-level cases. */
 export const BOLD_SENTENCES = Object.freeze({
   midLine: Object.freeze({ text: '状态：**还在进行中**：dsh 继续', strong: Object.freeze(['还在进行中']) }),

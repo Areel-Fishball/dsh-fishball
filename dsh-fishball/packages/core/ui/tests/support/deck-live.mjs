@@ -31,6 +31,9 @@
  *   a composer came to show (`probe.timeline`); the editor keeps Lexical's undo history (@lexical/history as DSH
  *   registers it): the user's edits (`probe.setDraft`, chips) and insertText PUSH an undo step and clear the redo
  *   stack, `setDraft` MERGES (replaces the current entry, both stacks kept), an accepted send of DSH's own clears it;
+ *   with `mergeTyping: true` the user's typing also follows Lexical's merge rule (see makeInput's typing run): an edit of
+ *   the same typing kind as the update before it, less than `lexical.mergeMs` after it on the editor's clock, MERGES into
+ *   the current entry instead of pushing (`holdEditorClock` / `advanceEditorClock` make that clock a case's);
  *   with `history: true` Mod+Z / beforeinput historyUndo undo and Mod+Shift+Z / Ctrl+Y / beforeinput historyRedo redo
  *   when the event reaches the editor's own listener not default-prevented (the stand-in never prevents an undo keydown);
  *   `setDraft(text)` applies the text as a new revision and records every call (`probe.setDrafts`); a semantic document `{text, references, command?}`
@@ -52,7 +55,17 @@
  * - the locale service keeps the dictionaries a part registers and answers in LITE's active language;
  * - `fetch` of the answer route is answered by the case (`reply`: {status, json}; {hold: true} until `release()`;
  *   {network: true}: the fetch rejects, no answer at all), and every call is recorded with the URL as the page
- *   wrote it.
+ *   wrote it;
+ * - core's question round (core/contracts/ask-card.d.ts, core/src/asks/questions.js) is simulated per manager
+ *   session: a delivered frame that carries no `deckId` of its own gets the session's current round id and its
+ *   `queuedCount` (the replies held in that round; none without a manager: deckId null). A plain acceptance
+ *   (`{ok: true}` with no `queued`) is completed as core answers it, `{ok: true, queued: true, closed}`: the reply
+ *   is held, and `closed` is true when it leaves no open question of the round's last frame unanswered. The
+ *   deck-close route answers `{ok: true, closed}` (closed only with a reply held) and, when it closes, publishes the
+ *   next round as core does (the last frame without the held questions); every other frame core would publish is the
+ *   case's to deliver. A closed round is the only
+ *   transition: the next frame carries the next round id and a zero count. `posts()` answers each body with its
+ *   round and submission id checked and replaced by `DECK_LIVE.wire` (left as written when the check fails).
  * - the page's app root is DSH's `#root` (dsh-web-frontend's index.html): the conversation column and LITE's frame
  *   (sidebar, header, overlay) live in it; a case may portal a floating layer to document.body outside it, as DSH's
  *   composer menus are;
@@ -91,7 +104,14 @@ export const DECK_LIVE = Object.freeze({
   manager: 'fbtest-deck-manager', other: 'fbtest-deck-other',
   slot: Object.freeze({ dock: 'conversation.input.dock', composer: 'conversation.composer', row: 'fishball.waiting.row' }),
   phase: Object.freeze({ plain: 'plain', claimed: 'claimed', sending: 'sending', submitting: 'submitting', adjudicating: 'adjudicating', inert: 'inert' }),
-  stream: 'api/fishball/page/events', topic: 'asks', answerRoute: 'api/fishball/asks/answer',
+  stream: 'api/fishball/page/events', topic: 'asks', answerRoute: 'api/fishball/asks/answer', closeRoute: 'api/fishball/asks/deck-close',
+  /** The simulated round ids (`<prefix><session>.<n>`, n from 1) and core's reply to a closing request. */
+  round: Object.freeze({ prefix: 'fbtest-round-', separator: '.', first: 1 }),
+  /**
+   * What `posts()` puts in a body's place once checked: the round id the deck echoed (the round current when it posted)
+   * and its submission id (a non-blank string). answerBody (deck-cards.mjs) expects these.
+   */
+  wire: Object.freeze({ round: '<the live round>', submission: '<a submission id>' }),
   ids: Object.freeze({ app: 'root', scroll: 'fbtest-conversation', dock: 'fbtest-dock-seat', composer: 'fbtest-composer-seat', transcript: 'fbtest-transcript', other: 'fbtest-other-conversation' }),
   /** DSH's composer DOM (InputBar.tsx): the hooks the stand-in carries and the deck reads. */
   composer: Object.freeze({
@@ -103,6 +123,12 @@ export const DECK_LIVE = Object.freeze({
     /** An image preview of the attachments area (by attachment id) and its <img>. */
     preview: (id) => '[data-composer-card] [data-fbtest-preview="' + id + '"]',
   }),
+  /**
+   * DSH's editor history as shipped (dsh-client-ui-conversation 0.2.2-rc.5: registerHistory(editor, createEmptyHistoryState(),
+   * HISTORY_MERGE_DELAY_MS = 1000), the window `mergeTyping` models: consecutive typing of one kind merges into one undo entry
+   * while each update comes less than mergeMs after the previous one.
+   */
+  lexical: Object.freeze({ mergeMs: 1000 }),
   /** The column's default box (CSS px) and the tab's viewport. */
   width: 760, height: 720, viewport: Object.freeze({ width: 1200, height: 900 }),
   budgetMs: 3000, pollMs: 15,
@@ -199,7 +225,14 @@ async function loadDeck() {
   const Tooltip = ({ children }) => (Array.isArray(children) ? children[0] : children) ?? null
   const StateDot = ({ state }) => h('span', { 'data-state': state, 'aria-hidden': 'true' })
   const Icon = () => h('svg', { 'aria-hidden': 'true', width: 16, height: 16 })
-  const MarkdownText = ({ text, className }) => h('div', { 'data-fbtest-markdown': '', className }, String(text ?? ''))
+  // DSH's MarkdownText reads its required labels as its renderer does: a fenced code block reads labels.code and a
+  // footnote labels.footnotes, so a call without them throws here as it does in DSH (ui-primitives renderCode).
+  const MarkdownText = ({ text, className, labels }) => {
+    const source = String(text ?? '')
+    const fence = /^```/m.test(source) ? labels.code.toolbarLabels.codeLabel : null
+    const footnotes = /\[\^[^\]]+\]/.test(source) ? labels.footnotes : null
+    return h('div', { 'data-fbtest-markdown': '', 'data-fbtest-code-label': fence ?? undefined, 'data-fbtest-footnotes-label': footnotes ?? undefined, className }, source)
+  }
   const known = { Button, Tag, Tooltip, StateDot, MarkdownText }
   const wrappers = new Map()
   const primitives = new Proxy(known, { get(target, key) {
@@ -240,11 +273,38 @@ async function loadDeck() {
    * entry (replaces it; both stacks kept: setDraft is tagged HISTORY_MERGE) or, after a committed send, clears both.
    */
   const HISTORY = Object.freeze({ push: 'push', merge: 'merge', clear: 'clear' })
+  /**
+   * Lexical's change types as its merge rule reads them (@lexical/history getChangeType): inserting or deleting characters
+   * at a collapsed caret (typing), or anything else (a whole-draft rewrite that rebuilds the root, an inserted text, a chip).
+   */
+  const CHANGE = Object.freeze({ other: 'other', insert: 'insert', delete: 'delete' })
+  /**
+   * A user's edit (probe.setDraft) is one typing burst from `from` to `to`: [the type it may merge as, the type it leaves
+   * for the next update]. Appending is an insert run, cutting the tail a delete run; any other change replaces a selection
+   * (Lexical pushes it) and its last keystrokes insert. Lexical's own first-character entry of such a burst is folded into
+   * the push: the burst is one probe step.
+   */
+  const typingOf = (from, to) => {
+    if (to.length > from.length && to.startsWith(from)) return [CHANGE.insert, CHANGE.insert]
+    if (to.length < from.length && from.startsWith(to)) return [CHANGE.delete, CHANGE.delete]
+    return [CHANGE.other, to === from ? CHANGE.other : CHANGE.insert]
+  }
+  /** The editor's clock (Lexical's `now`): real time unless a case holds it, then moved only by advanceEditorClock. */
+  probe.clock = { held: null }
+  const editorNow = () => probe.clock.held ?? Date.now()
+  probe.holdClock = () => { probe.clock.held = Date.now() }
+  probe.advanceClock = (ms) => { if (probe.clock.held === null) throw new Error('fbtest: hold the editor clock first'); probe.clock.held += ms }
   /** One history entry: the editor content the stand-in shows. */
   const contentOf = (s) => ({ draft: s.draft, occurrences: s.occurrences, claim: s.claim })
   function makeInput(session) {
     const state = { draft: '', draftRev: 0, phase: spec.phase.plain, claim: undefined, occurrences: [], attachmentIds: [], queue: [] }
     const history = { undo: [], current: contentOf(state), redo: [] }
+    /**
+     * The typing run Lexical's merge getter keeps per editor: the change type and time of the last update. Every update
+     * records its own (also a merged one, the deck's history-merge setDraft as OTHER and an undo / redo, Lexical's
+     * 'historic', as OTHER), so only typing that directly continues typing of the same kind can merge.
+     */
+    const run = { type: CHANGE.other, at: -Infinity }
     const listeners = new Set()
     let snapshot = Object.freeze({ ...state })
     let shown = state.draft
@@ -254,13 +314,21 @@ async function loadDeck() {
       for (const fn of [...listeners]) fn()
       composerRoot?.rerender()
     }
-    /** A content update (a new revision, as DSH's draftRev moves only with content), entered in the history by `kind`. */
-    const edit = (apply, kind) => {
+    /**
+     * A content update (a new revision, as DSH's draftRev moves only with content), entered in the history by `kind`;
+     * `change` / `leaves`: its typing type (typingOf). With mergeTyping a push MERGES instead (Lexical's rule, its strict
+     * `now < previous + delay`) when its type is typing, equals the run's and comes inside the window; a merge keeps both stacks.
+     */
+    const edit = (apply, kind, change = CHANGE.other, leaves = change) => {
       const before = history.current
       apply()
       state.draftRev += 1
-      if (kind === HISTORY.push) { history.undo.push(before); history.redo = [] }
-      if (kind === HISTORY.clear) { history.undo = []; history.redo = [] }
+      const at = editorNow()
+      const merges = spec.mergeTyping && kind === HISTORY.push && change !== CHANGE.other && change === run.type && at < run.at + spec.lexical.mergeMs
+      const entered = merges ? HISTORY.merge : kind
+      if (entered === HISTORY.push) { history.undo.push(before); history.redo = [] }
+      if (entered === HISTORY.clear) { history.undo = []; history.redo = [] }
+      Object.assign(run, { type: leaves, at })
       history.current = contentOf(state)
       publish()
     }
@@ -271,6 +339,7 @@ async function loadDeck() {
       const entry = history[from].pop()
       Object.assign(state, entry)
       state.draftRev += 1
+      Object.assign(run, { type: CHANGE.other, at: editorNow() })
       history.current = entry
       publish()
       return true
@@ -321,8 +390,12 @@ async function loadDeck() {
   probe.input = (session) => ({ ...inputOf(session).state })
   /** The undo history's drafts: {undo: [oldest … newest], current, redo: [… next redo last]}. */
   probe.history = (session) => { const h = inputOf(session).history; return { undo: h.undo.map((e) => e.draft), current: h.current.draft, redo: h.redo.map((e) => e.draft) } }
-  /** The user types in DSH's composer: the whole draft becomes `text` (a new revision, an undo step). */
-  probe.setDraft = (text, session) => { const i = inputOf(session); i.edit(() => { i.state.draft = String(text) }, HISTORY.push) }
+  /** The user types in DSH's composer: the whole draft becomes `text` (a new revision, an undo step; with mergeTyping one typing burst). */
+  probe.setDraft = (text, session) => {
+    const i = inputOf(session)
+    const next = String(text)
+    i.edit(() => { i.state.draft = next }, HISTORY.push, ...typingOf(i.state.draft, next))
+  }
   probe.setPhase = (phase, session) => { const i = inputOf(session); i.state.phase = phase; i.publish() }
   /** A command chip leading the draft (its token, e.g. '/goal '), or none (null); a new revision. */
   probe.setClaim = (token) => { const i = inputOf(); i.edit(() => { i.state.claim = claimOf(token) }, HISTORY.push) }
@@ -433,6 +506,13 @@ async function loadDeck() {
         spec.slotBusy ? h('button', { type: 'button', 'data-fbtest-slot-busy': '', 'aria-busy': 'false', onClick: () => probe.slotClicks.push(own) }, 'fbtest slot') : null,
         h('button', { type: 'button', 'aria-label': 'fbtest send', 'aria-busy': String(shownState().phase === spec.phase.sending), 'data-sending': shownState().phase === spec.phase.sending ? '' : undefined, disabled: own && probe.sendDisabled, onClick: (e) => record.push(gestureOf('click', e)) }, '↑'))))
   probe.dockShown = () => !probe.dockHidden
+  // Which card is in front and since when (performance.now()): noted in the very task that drew it.
+  probe.front = { key: null, at: 0 }
+  const noteFront = () => {
+    const key = document.querySelector('[data-fishball-deck-front]')?.getAttribute('data-fishball-deck-card') ?? null
+    if (key !== probe.front.key) probe.front = { key, at: performance.now() }
+  }
+  new MutationObserver(noteFront).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-fishball-deck-front', 'data-fishball-deck-card'] })
   let composerRoot = null
   const dockRoot = R.createRootOf(dockSeat, renderDock)
   composerRoot = R.createRootOf(composerSeat, renderComposer)
@@ -471,20 +551,77 @@ async function loadDeck() {
     slots.register({ name: spec.slot.row, id: spec.rowProbe }, RowProbe)
   }
 
-  // --- the answer route ---------------------------------------------------------------------------
+  // --- core's question round (simulated; see the header) ---------------------------------------------
+  const rounds = new Map()
+  const roundOf = (session) => { if (!rounds.has(session)) rounds.set(session, { n: spec.round.first, held: [], live: null }); return rounds.get(session) }
+  const roundIdOf = (session) => spec.round.prefix + session + spec.round.separator + roundOf(session).n
+  const questionKey = (cardId, questionId) => JSON.stringify([cardId, questionId])
+  /** The open questions of a frame core would wait on: its manager's open question cards (contributed rows are no questions). */
+  const openKeys = (frame) => (Array.isArray(frame?.cards) ? frame.cards : [])
+    .filter((card) => card?.sessionId === frame.managerSessionId && (card.state ?? 'open') === 'open' && Array.isArray(card.questions))
+    .flatMap((card) => card.questions.map((q) => questionKey(card.cardId, q?.id)))
+  /** Core's round fields on a frame that has none of its own (a case's explicit deckId, even null, is kept). */
+  probe.stamp = (frame) => {
+    if (!frame || typeof frame !== 'object' || Array.isArray(frame) || Object.hasOwn(frame, 'deckId')) return frame
+    const session = frame.managerSessionId
+    if (session == null) return { ...frame, deckId: null, queuedCount: 0 }
+    const round = roundOf(session)
+    const stamped = { ...frame, deckId: roundIdOf(session), queuedCount: round.held.length }
+    round.live = stamped
+    return stamped
+  }
+  /** `frame` as core lists it once `held` replies are queued (pendingOf): those questions gone, a card with none left gone; no round fields. */
+  const withoutHeld = (frame, held) => {
+    const { deckId: _deck, queuedCount: _count, ...rest } = frame
+    const cards = (frame.cards ?? []).map((card) => ({ ...card, questions: (card.questions ?? []).filter((q) => !held.includes(questionKey(card.cardId, q?.id))) })).filter((card) => card.questions.length > 0)
+    return { ...rest, cards }
+  }
+  /** The round ends (core's rememberClose): its held replies leave with it, the next frame names the next round. */
+  const closeRound = (session) => { const round = roundOf(session); round.n += 1; round.held = []; round.live = null }
+  /** Core's answer to an accepted send: the replies held, and `closed` when the round has nothing open left. */
+  const acceptAnswer = (body) => {
+    const session = body?.sessionId
+    const round = roundOf(session)
+    for (const card of body?.cards ?? []) for (const answer of card?.answers ?? []) round.held.push(questionKey(card.cardId, answer?.id))
+    const closed = openKeys(round.live).every((key) => round.held.includes(key))
+    if (closed) closeRound(session)
+    return { queued: true, closed }
+  }
+  probe.closes = []
+
+  // --- the answer and deck-close routes -------------------------------------------------------------
   probe.reply = { status: 200, json: { ok: true } }
   const pageFetch = window.fetch
+  const bodyOf = (init) => { try { return JSON.parse(String(init.body)) } catch { return String(init.body) } }
+  const json = (status, value) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
   window.fetch = async (input, init = {}) => {
     const url = new URL(String(input), document.baseURI)
     if (url.pathname.endsWith('/' + spec.answerRoute)) {
-      let body = null
-      try { body = JSON.parse(String(init.body)) } catch { body = String(init.body) }
-      probe.posts.push({ written: String(input), method: String(init.method ?? 'GET').toUpperCase(), body })
+      const body = bodyOf(init)
+      // The round current when the deck posted: the one its deckId must echo (checked by posts()).
+      probe.posts.push({ written: String(input), method: String(init.method ?? 'GET').toUpperCase(), body, round: typeof body?.sessionId === 'string' ? roundIdOf(body.sessionId) : null })
       const reply = probe.reply
+      // A case's plain acceptance is completed as core answers it, when core answers (a held reply on release()).
+      const settled = () => (reply.status === 200 && reply.json?.ok === true && !Object.hasOwn(reply.json, 'queued') ? { ...reply.json, ...acceptAnswer(body) } : reply.json)
       // {network: true}: no answer at all (the fetch rejects), at once or on release() when held.
-      const respond = () => (reply.network ? Promise.reject(new TypeError('fbtest: no answer (network)')) : new Response(JSON.stringify(reply.json), { status: reply.status, headers: { 'content-type': 'application/json' } }))
+      const respond = () => (reply.network ? Promise.reject(new TypeError('fbtest: no answer (network)')) : json(reply.status, settled()))
       if (reply.hold) return new Promise((resolve) => { probe.release = () => resolve(respond()) })
       return respond()
+    }
+    if (url.pathname.endsWith('/' + spec.closeRoute)) {
+      const body = bodyOf(init)
+      probe.closes.push(body)
+      const session = body?.sessionId
+      // Core's closeDeck: only the current round with a reply held closes (an empty dismissal answers closed: false).
+      const round = typeof session === 'string' ? roundOf(session) : null
+      const closed = round !== null && body.deckId === roundIdOf(session) && round.held.length > 0
+      if (closed) {
+        // Core publishes the next round at once (commitRound): the last frame without the held questions.
+        const next = round.live && withoutHeld(round.live, round.held)
+        closeRound(session)
+        if (next) setTimeout(() => probe.deliver(next), 0)
+      }
+      return json(200, { ok: true, closed })
     }
     return pageFetch(input, init)
   }
@@ -493,7 +630,7 @@ async function loadDeck() {
   const { eventSourceClass } = await import(spec.routes.events)
   const sources = eventSourceClass()
   window.EventSource = sources.EventSource
-  probe.deliver = (frame) => { for (const s of sources.live(spec.stream)) s.deliver({ topic: spec.topic, frame }) }
+  probe.deliver = (frame) => { const stamped = probe.stamp(frame); for (const s of sources.live(spec.stream)) s.deliver({ topic: spec.topic, frame: stamped }) }
   probe.deliverRaw = (text) => { for (const s of sources.live(spec.stream)) s.deliverRaw('{"topic":' + JSON.stringify(spec.topic) + ',"frame":' + text + '}') }
   probe.fail = (closed) => { for (const s of sources.live(spec.stream)) s.fail({ closed }) }
   // Open streams: neither closed by the page nor left CLOSED by a terminal error.
@@ -555,8 +692,16 @@ async function loadDeck() {
 function deckState() {
   const q = (s, r = document) => r.querySelector(s)
   const qa = (s, r = document) => [...r.querySelectorAll(s)]
-  const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null)
-  const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
+  // Inert content is neither perceivable nor interactive: while the window is open the Sleeve keeps the closed bar mounted
+  // as its origin (aria-hidden, inert, transparent) for the close motion, and that bar, its text and its sent note are not
+  // shown (DESIGN "Show the deck": the bar's text hands over to the tab label).
+  const text = (el) => {
+    if (!el) return null
+    const copy = el.cloneNode(true)
+    for (const hidden of copy.querySelectorAll('[inert]')) hidden.remove()
+    return copy.textContent.replace(/\s+/g, ' ').trim()
+  }
+  const shown = (el) => !!el && !el.closest('[inert]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
   const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }
   const pileEl = q('[data-fishball-asks]')
   const toggle = pileEl && q('[data-fishball-asks-toggle]', pileEl)
@@ -586,9 +731,11 @@ function deckState() {
         // The removed answer field and its arrow (R1): every text field and the old hooks inside the front card.
         fields: qa('textarea, input:not([type=checkbox]):not([type=radio]), [contenteditable]:not([contenteditable=false])', front).length,
         notApproving: qa('[data-fishball-deck-not-approving]', front).filter(shown).map(text),
-        // D3 / D4: the refusal reason line and the too-long line.
+        // D3 / D4: the refusal reason line (the old too-long line is gone with the answer cap).
         refused: qa('[data-fishball-deck-refused]', front).filter(shown).map(text),
-        tooLong: qa('[data-fishball-deck-too-long]', front).filter(shown).map(text),
+        // v2 (2026-12-15): why a send is held back: a choice required (text with no option), a note needed (needsNote).
+        choiceNeeded: qa('[data-fishball-deck-choice-needed]', front).filter(shown).map(text),
+        noteNeeded: qa('[data-fishball-deck-note-needed]', front).filter(shown).map(text),
         // The removed footer status (.fb-deck-state, R3).
         status: (() => { const el = q('.fb-deck-state', front); return el ? { text: text(el), ok: el.hasAttribute('data-fishball-deck-ok') } : null })(),
         images: qa('figure.fb-deck-figure', front).map((f) => { const img = q('img', f); return { src: img?.getAttribute('src'), width: img?.getAttribute('width'), height: img?.getAttribute('height'), caption: text(q('figcaption', f)) } }),
@@ -621,13 +768,26 @@ function deckState() {
   }
 }
 
+/**
+ * A post with its round and submission id checked and replaced by DECK_LIVE.wire: the deckId must be the round current
+ * when it was posted, the submissionId a non-blank string. A failed check leaves the value as written, so the
+ * comparison with answerBody shows it.
+ */
+function wireChecked(post) {
+  const body = post.body
+  if (!body || typeof body !== 'object') return post
+  const round = post.round !== null && body.deckId === post.round ? { deckId: DECK_LIVE.wire.round } : {}
+  const submission = typeof body.submissionId === 'string' && body.submissionId.trim() ? { submissionId: DECK_LIVE.wire.submission } : {}
+  return { ...post, body: { ...body, ...round, ...submission } }
+}
+
 /** The DSH page styles and theme the deck is drawn on. */
 const dshCss = () => [...frontendStyles().sheets, ...themeSheets()].join('\n')
 const chunkFiles = () => readdirSync(UI.dir).filter((f) => DECK_LIVE.asksChunk.test(f))
 
 /**
  * Start (once per file) the LITE environment; null without Chromium (`open` then throws: guard with chromeBinary()).
- * `open(t, options)` opens a fresh tab: { width, height, viewport, lang, session, rowSlot, noInput, otherComposer, noBlocks, history (undo / redo gestures applied), beforeLoad (page source run before the entry) }.
+ * `open(t, options)` opens a fresh tab: { width, height, viewport, lang, session, rowSlot, noInput, otherComposer, noBlocks, history (undo / redo gestures applied), mergeTyping (the user's typing merges as DSH's Lexical merges it), beforeLoad (page source run before the entry) }.
  * LITE's start clears the origin's localStorage on a fresh tab (no case sees another's draft bindings); a reload keeps it.
  */
 export function deckLive() {
@@ -647,7 +807,7 @@ export function deckLive() {
     async open(t, options = {}) {
       const live = await env()
       if (!live) throw new Error('fbtest: no Chromium')
-      const spec = { ...DECK_LIVE, chunks: chunkFiles(), width: options.width ?? DECK_LIVE.width, height: options.height ?? DECK_LIVE.height, session: options.session ?? DECK_LIVE.manager, rowSlot: !!options.rowSlot, noInput: !!options.noInput, otherComposer: !!options.otherComposer, noBlocks: !!options.noBlocks, history: !!options.history, slotBusy: !!options.slotBusy }
+      const spec = { ...DECK_LIVE, chunks: chunkFiles(), width: options.width ?? DECK_LIVE.width, height: options.height ?? DECK_LIVE.height, session: options.session ?? DECK_LIVE.manager, rowSlot: !!options.rowSlot, noInput: !!options.noInput, otherComposer: !!options.otherComposer, noBlocks: !!options.noBlocks, history: !!options.history, mergeTyping: !!options.mergeTyping, slotBusy: !!options.slotBusy }
       const tab = await live.openChild()
       tabs.add(tab)
       t.after(() => closeTab(tab))
@@ -694,6 +854,10 @@ export function deckLive() {
           if (!at) throw new Error('fbtest: nothing to click at ' + selector + ': ' + JSON.stringify(await handle.state()))
           await handle.click(at.x, at.y)
         },
+        /** How long the card in front has been there (ms). */
+        frontAge: () => run('performance.now() - deckProbe.front.at'),
+        /** Wait until the card in front has been there for `ms`. */
+        frontAged: (ms) => run('new Promise((done) => { const tick = () => (performance.now() - deckProbe.front.at >= ' + Number(ms) + ' ? done(true) : setTimeout(tick, 4)); tick() })'),
         /** Focus DSH's composer editor (this conversation's, or the other one's with `other`). */
         focusEditor: (other = false) => run('(() => { const root = ' + (other ? 'document.getElementById(' + JSON.stringify(DECK_LIVE.ids.other) + ')' : 'document.getElementById(' + JSON.stringify(DECK_LIVE.ids.composer) + ')') + '; const e = root?.querySelector(' + JSON.stringify(DECK_LIVE.composer.input) + '); e?.focus(); return !!e })()'),
         /** A trusted Enter in DSH's composer editor with `modifiers` (alt, control, meta, shift). */
@@ -736,7 +900,9 @@ export function deckLive() {
           await tab.press({ ...keys[name], modifiers })
           await settle()
         },
-        posts: () => run('deckProbe.posts'),
+        posts: async () => (await run('deckProbe.posts')).map(wireChecked),
+        /** Every deck-close body posted, as written. */
+        closes: () => run('deckProbe.closes'),
         /** DSH's session input now: { draft, draftRev, phase, attachmentIds, … } (of `session`, the shown conversation by default). */
         input: (session) => run('deckProbe.input(' + (session === undefined ? '' : JSON.stringify(session)) + ')'),
         /** The undo history's drafts of `session` (the shown one by default): { undo, current, redo }. */
@@ -778,6 +944,10 @@ export function deckLive() {
         async setAttachments(ids, session) { await run('deckProbe.setAttachments(' + JSON.stringify(ids) + (session === undefined ? '' : ', ' + JSON.stringify(session)) + '), true'); await settle() },
         /** The user edits DSH's composer: the draft becomes `text`. */
         async setDraft(text, session) { await run('deckProbe.setDraft(' + JSON.stringify(text) + (session === undefined ? '' : ', ' + JSON.stringify(session)) + '), true'); await settle() },
+        /** The editor's clock stops now (mergeTyping): the merge window then depends on advanceEditorClock only, not on the machine's speed. */
+        holdEditorClock: () => run('deckProbe.holdClock(), true'),
+        /** The held editor clock moves `ms` on. */
+        advanceEditorClock: (ms) => run('deckProbe.advanceClock(' + Number(ms) + '), true'),
         /** DSH's submit phase (`sending` while a message is admitted). */
         /** Reference chips in the draft: [{ offset, length }] (filled to DSH's Occurrence shape). */
         async setOccurrences(list) { await run('deckProbe.setOccurrences(' + JSON.stringify(list.map((o, i) => ({ occurrenceId: i + 1, source: 'fbtest', ref: 'fbtest-' + i, label: 'fbtest chip', ...o }))) + '), true'); await settle() },

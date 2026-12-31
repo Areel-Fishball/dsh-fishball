@@ -39,9 +39,12 @@ export const LINE_KIND = Object.freeze(['connected', 'target-unset', 'needs-auth
 
 /** Requirement B: the frame's shape and its words. */
 export const FRAME = Object.freeze({
-  keys: Object.freeze(['on', 'title', 'empty', 'notices', 'targets', 'words', 'brandStyle']),
+  // Project icon (2026-12-20): the strip frame also carries main's self-drawn icon (mainIcon, null when none).
+  // A core that tells the board's word adds mainIconBoard (main-appearance/constants.mjs BOARD, 2026-12-23).
+  // The retired Logo theme (brandStyle) left the frame on 2026-12-22: nothing read it; core's snapshot still has `brand`.
+  keys: Object.freeze(['on', 'title', 'empty', 'notices', 'targets', 'words', 'mainIcon']),
   // `sessions`: the running managed sessions under the row (sessions rows), additive.
-  targetKeys: Object.freeze(['targetId', 'kind', 'name', 'placeholder', 'state', 'badge', 'url', 'lines', 'control', 'retry', 'pairing', 'sessions']),
+  targetKeys: Object.freeze(['targetId', 'endpointEpoch', 'kind', 'name', 'placeholder', 'state', 'badge', 'url', 'lines', 'control', 'retry', 'pairing', 'sessions']),
   notice: Object.freeze({ off: SEAM_STATUS.fishball.off, set: SEAM_STATUS.set.incomplete }),
   /** Review amendment (b): no `url` line; the URL is the view's `url` field, drawn in `[data-fishball-target-url]`. */
   lineOrder: Object.freeze(['why', 'contributed-tools', 'identity']),
@@ -54,9 +57,7 @@ export const FRAME = Object.freeze({
   emptyStart: Object.freeze({ en: 'No DSH target yet' }),
   /** The control labels: the strip's Connect / Cancel copy, unchanged (UI-POLISH-F SPEC §2). */
   control: Object.freeze({ connect: Object.freeze({ en: 'Connect', zh: '连接' }), cancel: Object.freeze({ en: 'Cancel', zh: '取消' }) }),
-  retryWord: 'Retry',
-  /** LOGO-BUTTON: the frame's normalized logo theme (ui-seam SEAM_BRAND). */
-  brand: Object.freeze({ fishball: 'fishball', deepseek: 'deepseek' }),
+  retryWord: 'Reconnect',
   langs: Object.freeze(['en', 'zh']),
 })
 
@@ -95,6 +96,9 @@ export const SIDEBAR = Object.freeze({
   overlaySlot: 'shell.overlay',
   ownerProps: Object.freeze({ wide: true }),
   rowExpanded: 'aria-expanded',
+  /** The list's one-line head, which opens and folds it (owner, 2026-12-25). */
+  foldHook: 'data-fishball-targets-fold',
+  foldedHook: 'data-fishball-targets-folded',
 })
 
 /** Requirement E and the follow-up: the ask card. */
@@ -148,8 +152,6 @@ export const FIXTURE = Object.freeze({
   unsafeScheme: 'javascript',
   unknownState: 'fbtest-unknown-state',
   unknownLine: 'fbtest-unknown-line',
-  unknownBrand: 'orca',
-  otherCaseBrand: 'DeepSeek',
   code: 'fbtest-code-17',
   many: 40,
   tools: 3,

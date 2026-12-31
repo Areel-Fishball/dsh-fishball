@@ -1,9 +1,8 @@
 /**
  * fishball-ui's `dsh.client` entry (requirements 1.38 Q-N2; R-FB-14): the browser half of the
  * fishball-ui row. DSH serves it once for the package, because fishball-ui's patch mounts exactly
- * one path row whose module has no manifest of its own (`fishball-ui`, index.js); the page, the
- * Recommended tab (standalone only) and the instance-run child's Plugins page changes are their own
- * small packages (fishball-page/, fishball-recommend-plugins/, fishball-child-plugins/; DESIGN §28).
+ * one path row whose module has no manifest of its own (`fishball-ui`, index.js); the page
+ * is its own small package (fishball-page/).
  *
  * The row is on only beside core (its patch's condition), so this runs only in a Fishball DSH and
  * never without core (Q-G2). It loads its parts, package-local chunks beside it (DSH serves only
@@ -14,12 +13,12 @@
  * - client.asks.js: the ask cards in Fishball's own conversation, over core's routes;
  * - client.strip.js: Fishball's DSH targets in the sidebar, each with its details, Connect / Cancel,
  *   Retry and pairing choices (MULTI-3; first the status strip, F-WIRE, and the pairing card, R-FIX-FUI);
+ * - client.work-session.js: the reader of one session Fishball manages on a connected DSH, a panel of the page's centre;
  * - client.brand.js: Fishball's logo, wordmark and state in DSH's sidebar brand row (LOGO-BUTTON).
  *
  * A chunk that fails to load loses only its part, logged once; a chunk that arrives after this row
- * stopped is not started (the same rule as core's client.js and dsh-connector-ui's parts, whose
- * `start` this restates: a browser package could share it only through a client library chunk both
- * load, and none exists; dsh-connector-ui is on the other side besides, R-ARCH-10).
+ * stopped is not started (the same rule as core's client.js, whose `start` this restates: a browser
+ * package could share it only through a client library chunk both load, and none exists).
  */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
@@ -34,6 +33,8 @@ window.__ModuleLoader__.load({
         Object.freeze({ chunk: './client.asks.js', factory: 'asksPart' }),
         Object.freeze({ chunk: './client.strip.js', factory: 'stripPart' }),
         Object.freeze({ chunk: './client.brand.js', factory: 'brandPart' }),
+        Object.freeze({ chunk: './client.work-session.js', factory: 'workSessionPart' }),
+        Object.freeze({ chunk: './client.guide.js', factory: 'guidePart' }),
       ]),
       unavailable: 'fishball-ui: part unavailable',
       base: 'fishball-ui-base-style',
@@ -69,6 +70,8 @@ window.__ModuleLoader__.load({
      */
     const HTTP = Object.freeze({ ok: 200, badRequest: 400, notFound: 404, conflict: 409, unavailable: 503 })
     const REFUSAL = Object.freeze({ badRequest: 'badRequest', notFound: 'notFound', conflict: 'conflict', expired: 'expired', unavailable: 'unavailable', failed: 'failed', configuration: 'configuration' })
+    /** Core's own `reason` of a refused card answer (QUESTION_CARD.sendRefusal restated): said instead of the general sentence. */
+    const SEND_REFUSAL = Object.freeze({ notClicked: 'approve-not-clicked', fileUnavailable: 'file-unavailable', filesNotTaken: 'files-not-taken' })
     /**
      * K3a `ConnectBegin`'s `needs-configuration` outcome: Connect answers it with 200 and no `ok`
      * (review P2-5), so it is read as a refusal here, with its configuration code after the sentence.
@@ -85,6 +88,9 @@ window.__ModuleLoader__.load({
         [REFUSAL.unavailable]: 'Fishball\'s core is not running, so nothing was done.',
         [REFUSAL.failed]: 'That did not go through. Try again.',
         [REFUSAL.configuration]: 'Connect needs configuration in Fishball settings first.',
+        [SEND_REFUSAL.notClicked]: 'Nothing was approved: click the approving option, then send again. If that does not help, refresh the page.',
+        [SEND_REFUSAL.fileUnavailable]: 'An attached file is not available here. Remove it, attach it again, then send.',
+        [SEND_REFUSAL.filesNotTaken]: 'Files cannot be sent with this answer. Send it as text only, or add the files in the task’s own view.',
         code: (text, code) => `${text} (${code})`,
         /** Two sentences as one line. */
         join: (first, second) => `${first} ${second}`,
@@ -97,6 +103,9 @@ window.__ModuleLoader__.load({
         [REFUSAL.unavailable]: 'Fishball 核心未运行，所以没有执行任何操作。',
         [REFUSAL.failed]: '操作没有完成，请重试。',
         [REFUSAL.configuration]: '请先在 Fishball 设置中完成连接配置。',
+        [SEND_REFUSAL.notClicked]: '没有批准任何操作：请先点选批准选项再发送；如仍不行，请刷新页面。',
+        [SEND_REFUSAL.fileUnavailable]: '附件在这里不可用，请移除后重新添加再发送。',
+        [SEND_REFUSAL.filesNotTaken]: '这个回答不能带附件。请只发送文字，或在任务自己的页面里添加附件。',
         code: (text, code) => `${text}（${code}）`,
         join: (first, second) => `${first}${second}`,
       },
@@ -195,11 +204,102 @@ window.__ModuleLoader__.load({
       langParameter: 'lang',
       zoneParameter: 'tz',
       field: Object.freeze({ topic: 'topic', frame: 'frame' }),
-      topic: Object.freeze({ asks: 'asks', strip: 'strip' }),
+      topic: Object.freeze({ asks: 'asks', strip: 'strip', workSession: 'work-session' }),
       /** The browser service this row provides, so an amenity reads its topic without a connection of its own. */
       client: 'fishballPageStream',
     })
     const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+    /**
+     * A live state's look replacement (rows 11 and 12, DESIGN §41.4 Q4; U08 brand light, U09 target
+     * labels), shared so both move as the ask cards do: the ask deck's chunks that own the card
+     * springs. Motion's part reads only resources' MOTION, ASKS_UI and LAYOUT, so it is composed over
+     * resources' part alone, not over client.asks.js's whole kit (revisit if it starts reading more).
+     * `allowedQuery` is the browser's no-preference motion query; `clearStyle` the inline transform
+     * a stopped replacement leaves; `markerValue` the value of a part's "replacement playing" marker.
+     */
+    const SWAP = Object.freeze({
+      parts: Object.freeze(['./client.asks-resources.js', './client.asks-motion.js']),
+      unavailable: 'fishball-ui: card motion unavailable',
+      allowedQuery: '(prefers-reduced-motion: no-preference)',
+      clearStyle: '',
+      markerValue: '',
+    })
+
+    /**
+     * The deck's motion for one part's replacements: `{current}`, null until both chunks have loaded
+     * and again once the part stops (`ctx.effect` named `name`), so a change before that shows its
+     * end state, as under reduced motion.
+     */
+    function cardMotion(ctx, name) {
+      const holder = { current: null }
+      ctx.effect(() => {
+        let live = true
+        Promise.all(SWAP.parts.map((chunk) => require.async(chunk)))
+          .then(([resources, motion]) => { if (live) holder.current = motion.part(resources.part()).motion })
+          .catch((error) => { ctx.logger?.warn?.(SWAP.unavailable, name, error) })
+        return () => { live = false; holder.current = null }
+      }, name)
+      return holder
+    }
+
+    /** The browser's motion preference, followed live; no matchMedia (a non-browser host) is static. */
+    function useMotionAllowed() {
+      const media = React.useMemo(() => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(SWAP.allowedQuery) : null), [])
+      const subscribe = React.useCallback((listener) => {
+        if (media === null) return () => {}
+        media.addEventListener('change', listener)
+        return () => media.removeEventListener('change', listener)
+      }, [media])
+      return React.useSyncExternalStore(subscribe, () => media?.matches ?? false, () => false)
+    }
+
+    /**
+     * Plays one replacement with the deck's drop-in spring (`pop`) on each of `moving` together;
+     * `marker` carries `attribute` until they have landed, so each replacement is countable. Returns
+     * the stopper, which leaves the end state at once, or null when there is nothing to move.
+     */
+    function swapLook(motion, marker, moving, attribute) {
+      const elements = moving.filter(Boolean)
+      if (!marker || elements.length === 0) return null
+      const settle = () => marker.removeAttribute(attribute)
+      marker.setAttribute(attribute, SWAP.markerValue)
+      let landed = 0
+      const stops = elements.map((element) => motion.pop(element, () => { landed += 1; if (landed === elements.length) settle() }))
+      return () => {
+        for (const stop of stops) stop()
+        for (const element of elements) element.style.transform = SWAP.clearStyle
+        settle()
+      }
+    }
+
+    /**
+     * One look replacement per live change of `value` (a state word, compared by identity). Nothing
+     * counts while `ready` is false: the first value once it is true is the baseline, and a value
+     * seen while not ready (a loading or stale placeholder) never becomes one. Each mounted component
+     * keeps its own baseline, so a remount (rail <-> wide column, drawer, a refresh) adopts what it
+     * finds instead of replaying a change it never showed. A newer change, `ready` turning false (a
+     * stale stream), `allowed` turning false (reduced motion) or the unmount stops the one playing. `marker` and `moving` are refs read when
+     * a change lands; `cardMotion` is `cardMotion(ctx, name)`'s holder.
+     */
+    function useStateSwap({ value, ready, allowed, cardMotion: motion, marker, moving, attribute }) {
+      const last = React.useRef(null)
+      const stop = React.useRef(null)
+      const halt = React.useCallback(() => { stop.current?.(); stop.current = null }, [])
+      React.useLayoutEffect(() => {
+        // A placeholder must not finish a live arrival's spring: whatever plays stops at its end.
+        if (!ready) { halt(); return }
+        const previous = last.current
+        last.current = value
+        if (previous === null || previous === value) return
+        halt()
+        if (allowed && motion.current !== null) stop.current = swapLook(motion.current, marker.current, moving.map((ref) => ref.current), attribute)
+        // Only a change of `value` (or the end of not being ready) may start one; `allowed`, the
+        // motion and the elements are read as they are now, never a reason to play.
+      }, [ready, value])
+      React.useLayoutEffect(() => { if (!allowed) halt() }, [allowed])
+      React.useLayoutEffect(() => halt, [])
+    }
 
     /**
      * The page stream's one EventSource and its topics' readers. A reader (`member`) is
@@ -348,6 +448,21 @@ window.__ModuleLoader__.load({
         health === HEALTH.closed ? h(Button, { type: 'button', size: 'sm', variant: 'outline', 'data-fishball-stream-retry': true, onClick: reopenAll }, text.retry) : null)
     }
 
+    /** The work session the reader shows (its key in the page stream's topic), or null: the reader sets it, and the sidebar marks that session's row by it. */
+    function openedSession() {
+      let key = null
+      const listeners = new Set()
+      return Object.freeze({
+        get: () => key,
+        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+        set(next) {
+          if (next === key) return
+          key = next
+          for (const listener of [...listeners]) listener()
+        },
+      })
+    }
+
     /**
      * What the parts share: `css`, the shared class names, and `mountStyle(id, cssText)`, which adds
      * one style sheet to the document and returns its disposer, for a part's `ctx.effect`; the id
@@ -358,7 +473,9 @@ window.__ModuleLoader__.load({
      * MULTI-3 `openCoreSettings`, and `press` / `refusalText` / `pressStore` / `usePress`, so every
      * press on core's target and answer routes reads `SEAM_TARGETS.http` the same way and keeps its
      * in-flight state across remounts; since LOGO-BUTTON also `pageRoot` / `whilePage`, the sidebar
-     * changes of the targets list and the brand take effect only on Fishball's page.
+     * changes of the targets list and the brand take effect only on Fishball's page; since U08/U09
+     * `cardMotion` / `useMotionAllowed` / `useStateSwap` (`SWAP`), the brand light's and the target
+     * labels' one replacement per live state change.
      */
     const kit = Object.freeze({
       /** The shared class names (`CSS`); their sheet is mounted once by this row. */
@@ -366,6 +483,7 @@ window.__ModuleLoader__.load({
       HEALTH,
       topic: PAGE_STREAM.topic,
       topicStream,
+      openedSession: openedSession(),
       useLang,
       StreamNotice,
       pressStore,
@@ -422,7 +540,8 @@ window.__ModuleLoader__.load({
         if (kind === null) return null
         const words = refusalWords[lang] ?? refusalWords[UI.lang.en]
         const code = typeof answer.body?.code === 'string' ? answer.body.code : null
-        return code === null ? words[kind] : words.code(words[kind], code)
+        const text = Object.values(SEND_REFUSAL).includes(answer.body?.reason) ? words[answer.body.reason] : words[kind]
+        return code === null ? text : words.code(text, code)
       },
       /** Opens core's settings page (`UI.coreSettings`); `ctx` needs `layout`. */
       openCoreSettings(ctx) {
@@ -430,6 +549,9 @@ window.__ModuleLoader__.load({
         if (navigation) navigation.openBundle(UI.coreSettings.bundle)
         else ctx.layout.selectPanel(UI.coreSettings.pluginsPanel)
       },
+      cardMotion,
+      useMotionAllowed,
+      useStateSwap,
       /** The badge word of a view shown while its stream is not live, in `lang`. */
       staleText: (lang) => (streamText[lang] ?? streamText[UI.lang.en]).staleBadge,
       mountStyle(id, cssText) {
@@ -462,5 +584,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): dfb10a3015908e5f */
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 58d699c9e8ad18bd */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 9086c886f8e46433 */

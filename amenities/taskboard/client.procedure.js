@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
       }
 
       /** One step of the flow; a step with auto-judge instructions has the scale mark, which shows the owner's text in place (procedure-loops mock). */
-      function FlowStep({ t, task, step }) {
+      function FlowStep({ t, task, step, open }) {
         const [shown, setShown] = React.useState(false)
         return h('div', { className: S.stepNode, [HOOK.step]: step.id, [HOOK.stepState]: step.status },
           h('div', { className: S.stepTop }, h('strong', null, step.name), step.review ? h(LoopMark, { t }) : null,
@@ -63,12 +63,12 @@ window.__ModuleLoader__.load({
               h(Glyph, { glyph: BOARD.judgeGlyph, size: BOARD.glyphPx.judge })) : null),
           h(StepBadge, { t, state: step.status }),
           step.autoJudge && shown ? h('p', { className: S.judgeText, [HOOK.judgeText]: true }, step.autoJudge) : null,
-          h(SessionList, { t, sessions: sessionsOfStep(task, step), title: step.name }))
+          h(SessionList, { t, sessions: sessionsOfStep(task, step), title: step.name, open }))
       }
       /** A task's own procedure, read-only: done steps ticked, the current stage outlined, pending muted, skipped struck through. */
-      function TaskFlow({ t, task, frame }) {
+      function TaskFlow({ t, task, open, frame }) {
         const { procedure } = task
-        const stepOf = (step) => h(FlowStep, { key: step.id, t, task, step })
+        const stepOf = (step) => h(FlowStep, { key: step.id, t, task, step, open })
         return h(Screen, { ...frame, title: task.title, extra: { [HOOK.procedure]: task.id } },
           h(ProcHead, { procedure, before: h(Chip, { t, status: task.status }) }),
           h(Flow, { t, stages: procedure.stages, current: procedure.complete ? undefined : procedure.stage, stepOf }))
@@ -158,26 +158,33 @@ window.__ModuleLoader__.load({
             button(t('save'), save, { variant: BOARD.variant.primary, disabled: busy, [HOOK.action]: BOARD.action.saveProcedure })))
       }
 
-      /** The editor's screen and its Delete confirmation; `done(result)` returns a finished write to the library. A refused field stays marked until the next edit. */
-      function ProcedureEditorScreen({ t, board, draft, setDraft, write, frame, titleId, done }) {
+      /** The editor's screen and its Delete confirmation; `done()` returns to the library once a write finished, unless the owner has left the editor by then. A refused field stays marked until the next edit. */
+      function ProcedureEditorScreen({ t, board, draft, setDraft, write, frame, visible, titleId, done }) {
         const [invalidField, setInvalidField] = React.useState(undefined)
         const [removing, setRemoving] = React.useState(false)
+        // As the Archive dialog (ProjectHeader): never behind a board out of sight.
+        React.useEffect(() => { if (!visible) setRemoving(false) }, [visible])
+        const alive = React.useRef(true)
+        React.useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+        const finish = () => { if (alive.current) done() }
         // The dialog names the saved procedure, not the draft's edited name.
         const saved = list(board.procedures).find((item) => item.id === draft.id)
         const savedName = saved?.name ?? draft.name
+        // Once told that the procedure changed elsewhere, the next Save replaces that change (its line says so).
+        const [replacing, setReplacing] = React.useState(false)
         const save = async () => {
           const fields = { name: draft.name, stages: stagesOut(draft.stages) }
           const payload = draft.id
-            ? { action: BOARD.procedure.action.update, id: draft.id, expectedVersion: draft.version, ...fields }
+            ? { action: BOARD.procedure.action.update, id: draft.id, expectedVersion: replacing && saved ? saved.version : draft.version, ...fields }
             : { action: BOARD.procedure.action.create, ...(draft.project_id === null ? {} : { project_id: draft.project_id }), ...fields }
           const result = await write.send(BOARD.route.procedure, payload, BOARD.owner.saveProcedure, { title: draft.name.trim() })
-          if (result.done) done(result)
-          else setInvalidField(result.field)
+          if (result.done) finish()
+          else { setInvalidField(result.field); if (result.stale) setReplacing(true) }
         }
         const remove = async () => {
           const result = await write.send(BOARD.route.procedure, { action: BOARD.procedure.action.delete, id: draft.id }, BOARD.owner.deleteProcedure, { title: savedName })
           setRemoving(false)
-          if (result.done) done(result)
+          if (result.done) finish()
         }
         return h(React.Fragment, null,
           // An edit clears the host's last refusal mark: it named the draft as it was saved.

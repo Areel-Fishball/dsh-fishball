@@ -1,23 +1,27 @@
 /**
- * The instance's own manifest, files and exports, and its boundary (README intro: "It imports no
- * Fishball-side code and has no dsh-connector peer"; R-ARCH-10; requirements 1.40; design §1.0b),
+ * The instance's own manifest, files and exports, and its boundary (one Fishball-side dependency and one
+ * import of it, no dsh-connector peer; R-ARCH-10; requirements 1.40; design §1.0b),
  * read through what the package publishes: its package.json, its files, its exports and what
  * `npm pack` would ship.
  *
  * - EP MOVED: the modules I-HOST moved in are present, what left is gone, the moved exports hold;
- * - EP BOUNDARY R-ARCH-10: no file imports a Fishball-side or connector package; no dependency
- *   field names one; the packed instance ships its page and child row and no Fishball-side copy;
- * - EP MANIFEST: every export and every files entry names a real file (bundled/ is pack output).
+ * - EP BOUNDARY R-ARCH-10: the only Fishball-side import is placement.js's fishball-core/host/profile, the
+ *   only such dependency fishball-core, bundled; no connector package; the pack holds the page and child row;
+ * - EP R-EMBED: ui/ is a component of its own, packed whole and never copied into the child;
+ * - EP MANIFEST: every export and every files entry names a real file.
+ * What of fishball-core the packed instance holds is the release integration's.
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
+import { cleanups, tempRoot } from '@dsh-instance/test-helpers/scratch'
 import { importInstance, PACKAGE_DIR, packageFile } from '../support/instance.mjs'
 import {
-  ABSENT, CHILD_ROW, CONNECTOR_SIDE, DEPENDENCY_FIELDS, FISHBALL_SIDE, GONE, INSTANCE, MANIFEST, NPM_PACK, PACK_OUTPUT, PAGE, PRESENT, SCAN,
-  PACKAGE_NAME, SESSION_ROUTE, SPECIFIERS, SYNC_TARGET,
+  ABSENT, CARRIED, CHILD_ROW, CONNECTOR_SIDE, DEPENDENCY_FIELDS, FISHBALL_SIDE, GONE, INSTANCE, MANIFEST, NPM_PACK, PAGE, PRESENT, SCAN,
+  PACKAGE_NAME, SESSION_ROUTE, SPECIFIERS, SYNC_TARGET, UI,
 } from './constants.mjs'
 
 const manifest = () => JSON.parse(fs.readFileSync(packageFile(MANIFEST), 'utf8'))
@@ -35,9 +39,9 @@ function sourceFiles(dir = PACKAGE_DIR, out = []) {
   }
   return out
 }
-/** [file, package] for every bare module specifier of the package's code. */
+/** [file, package, specifier] for every bare module specifier of the package's code. */
 const importedPackages = () => sourceFiles().flatMap((file) => [...fs.readFileSync(packageFile(file), 'utf8').matchAll(SPECIFIERS)]
-  .map((match) => match[2]).filter((specifier) => PACKAGE_NAME.test(specifier) && !specifier.startsWith('node:')).map((specifier) => [file, packageOf(specifier)]))
+  .map((match) => match[2]).filter((specifier) => PACKAGE_NAME.test(specifier) && !specifier.startsWith('node:')).map((specifier) => [file, packageOf(specifier), specifier]))
 /** Every package name the manifest's dependency fields name. */
 const declaredPackages = (m) => DEPENDENCY_FIELDS.flatMap((field) => (Array.isArray(m[field]) ? m[field] : Object.keys(m[field] ?? {})))
 
@@ -75,17 +79,19 @@ eachSdk((sdk) => {
   })
 
   // ============================================================== BOUNDARY R-ARCH-10
-  caseTest(sdk, 'BOUNDARY', 'R-ARCH-10', `no packages/dsh-instance file imports ${FISHBALL_SIDE.join(', ')}`, () => {
-    const imports = importedPackages()
-    assert.ok(imports.length > 0, 'precondition: the scan finds the package\'s imports')
-    assert.deepEqual(imports.filter(([, name]) => FISHBALL_SIDE.includes(name)).map(([file, name]) => file + ' → ' + name), [])
+  caseTest(sdk, 'BOUNDARY', 'R-ARCH-10', `the only import of a Fishball-side package is ${CARRIED.specifier}, in ${CARRIED.importedBy}`, () => {
+    const imports = importedPackages().filter(([, name]) => FISHBALL_SIDE.includes(name)).map(([file, , specifier]) => [file, specifier])
+    assert.deepEqual(imports, [[CARRIED.importedBy, CARRIED.specifier]])
   })
   caseTest(sdk, 'BOUNDARY', 'G5', `no packages/dsh-instance file imports a connector package (${CONNECTOR_SIDE.join(', ')}): its services are looked up at runtime`, () => {
     assert.deepEqual(importedPackages().filter(([, name]) => CONNECTOR_SIDE.includes(name)).map(([file, name]) => file + ' → ' + name), [])
   })
-  caseTest(sdk, 'BOUNDARY', 'R-ARCH-10', "the instance's manifest names no Fishball-side or connector package in any dependency field", () => {
-    const named = declaredPackages(manifest())
-    assert.deepEqual(named.filter((name) => FISHBALL_SIDE.includes(name) || CONNECTOR_SIDE.includes(name)), [])
+  caseTest(sdk, 'BOUNDARY', 'R-ARCH-10', `the manifest names one Fishball-side package, ${CARRIED.name}: a bundled dependency of the instance's own version; no connector package, and no Fishball bundle for the main DSH`, () => {
+    const m = manifest()
+    const named = DEPENDENCY_FIELDS.flatMap((field) => (Array.isArray(m[field]) ? m[field] : Object.keys(m[field] ?? {})).map((name) => [field, name]))
+    assert.deepEqual(named.filter(([, name]) => FISHBALL_SIDE.includes(name) || CONNECTOR_SIDE.includes(name)), [['dependencies', CARRIED.name], ['bundleDependencies', CARRIED.name]])
+    assert.equal(m.dependencies[CARRIED.name], m.version)
+    assert.deepEqual(FISHBALL_SIDE.filter((name) => JSON.stringify(m.dsh).includes(name)), [])
   })
   caseTest(sdk, 'BOUNDARY', 'imports declared', 'every package the instance\'s code imports is a node builtin, react (the page platform) or a declared peer of the running DSH', () => {
     const m = manifest()
@@ -93,12 +99,35 @@ eachSdk((sdk) => {
     const undeclared = importedPackages().filter(([, name]) => !declared.has(name) && name !== 'react' && !name.startsWith('@deepseek-ai/dsh-client-'))
     assert.deepEqual(undeclared.map(([file, name]) => file + ' → ' + name), [])
   })
-  // The old case read a packed release (REL-PACK output); `npm pack --dry-run` lists the same files from the manifest without one.
-  caseTest(sdk, 'BOUNDARY', 'packed', 'the packed instance ships child-row.js and the settings page with its chunks, and no Fishball-side package copy', () => {
+  // `npm pack --dry-run` lists a packed release's own files from the manifest without making one.
+  caseTest(sdk, 'BOUNDARY', 'packed', 'the packed instance ships child-row.js and the settings page with its chunks, and no tests', () => {
     const files = packedFiles()
     for (const file of [CHILD_ROW.file, PAGE.entry, ...PAGE.chunks]) assert.ok(files.includes(file), 'not packed: ' + file)
-    assert.deepEqual(files.filter((file) => FISHBALL_SIDE.some((name) => file.startsWith(NPM_PACK.modules + name + '/') || file.split('/').includes(name))), [])
-    assert.deepEqual(files.filter((file) => file.startsWith('tests/')), [], 'the package tests are packed')
+    assert.deepEqual(files.filter((file) => file.split('/').includes('tests')), [], 'the package tests are packed')
+  })
+
+  caseTest(sdk, 'R-EMBED', '(1)', 'ui/ is a component of its own inside the package: its name is its row, it is private, at this package\'s version and engines, with a web client DSH serves', () => {
+    const [m, ui] = [manifest(), JSON.parse(fs.readFileSync(packageFile(UI.manifest), 'utf8'))]
+    assert.deepEqual([ui.name, ui.private, ui.version, ui.engines], [UI.name, true, m.version, m.engines])
+    assert.equal(ui.dsh?.client?.platform, 'web')
+    assert.deepEqual([ui.dsh.client.external, declaredPackages(ui)], [undefined, []], 'it needs a package beside DSH\'s own')
+    for (const target of [ui.exports['.'], ui.exports['./client']]) assert.ok(fs.existsSync(packageFile(path.join(UI.dir, target))), target)
+  })
+  caseTest(sdk, 'R-EMBED', '(2)', 'the packed instance ships the component whole: its entry, manifest, host half, flat client chunks, locales, icon and notices, and not its tests', () => {
+    const files = packedFiles().filter((file) => file.startsWith(UI.dir + '/'))
+    const wanted = fs.readdirSync(packageFile(UI.dir), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+      .map((entry) => posix(path.relative(PACKAGE_DIR, path.join(entry.parentPath, entry.name)))).filter((file) => !file.startsWith(UI.dir + '/tests/'))
+    assert.deepEqual([...files].sort(), wanted.sort())
+  })
+  caseTest(sdk, 'R-EMBED', '(4)', 'the code a launch copies into the child holds nothing of ui/', async (t) => {
+    const scope = cleanups(t)
+    const profile = path.join(tempRoot(scope), 'profile')
+    fs.mkdirSync(profile, { mode: 0o700 })
+    const { copyChildCode } = await importInstance(sdk, path.join('src', 'native-runtime', 'installation.js'))
+    const entry = await copyChildCode({ profile }, { instanceId: randomUUID(), hostId: 'fbtest-manifest-host' })
+    const copied = fs.readdirSync(path.dirname(entry), { recursive: true }).map(posix)
+    assert.ok(copied.length > 0, 'precondition: a copy')
+    assert.deepEqual(copied.filter((file) => file.split('/').includes(UI.dir) || path.posix.basename(file).startsWith('client.')), [])
   })
 
   // ============================================================== MANIFEST
@@ -110,17 +139,15 @@ eachSdk((sdk) => {
     assert.deepEqual(targets.filter(([, target]) => !files.includes(target)).map(([key]) => key), [], 'exports not shipped')
     for (const lang of INSTANCE.locales) assert.ok(files.includes(`locale/${lang}.json`), lang + ' locale not shipped')
   })
-  caseTest(sdk, 'MANIFEST', 'files', 'every files entry names a path the checkout holds, except bundled/ (REL-PACK output, never committed)', () => {
-    const missing = (manifest().files ?? []).filter((entry) => entry !== PACK_OUTPUT && !entry.includes('*') && !fs.existsSync(packageFile(entry)))
-    assert.deepEqual(missing, [])
-    assert.equal(fs.existsSync(packageFile(PACK_OUTPUT)), false, PACK_OUTPUT + ' is committed in the checkout')
+  caseTest(sdk, 'MANIFEST', 'files', 'every files entry names a path the checkout holds', () => {
+    assert.deepEqual((manifest().files ?? []).filter((entry) => !entry.includes('*') && !entry.startsWith('!') && !fs.existsSync(packageFile(entry))), [])
   })
-  caseTest(sdk, 'MANIFEST', 'bundle', 'the instance is a DSH bundle whose patch inserts only its own row dsh-instance, with engines.dsh at the supported floor', () => {
+  caseTest(sdk, 'MANIFEST', 'bundle', 'the instance is a DSH bundle whose patch inserts only its own two rows (dsh-instance, dsh-instance-ui), with engines.dsh at the supported floor', () => {
     const m = manifest()
     assert.equal(m.name, INSTANCE.name)
     assert.equal(m.engines?.dsh, INSTANCE.engine)
     assert.equal(m.dsh?.bundle?.patch, './' + INSTANCE.patch)
     const ids = [...fs.readFileSync(packageFile(INSTANCE.patch), 'utf8').matchAll(/^\s*-?\s*id:\s*([\w-]+)/gm)].map((match) => match[1])
-    assert.deepEqual(ids, [INSTANCE.name])
+    assert.deepEqual(ids, [INSTANCE.name, UI.name])
   })
 })

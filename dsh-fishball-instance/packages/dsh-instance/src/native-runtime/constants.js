@@ -19,8 +19,7 @@ export const RUNTIME = Object.freeze({
   // the relative-import closure of its module. The plugin set is placed bundles (PLACEMENT), never
   // snapshot code. `src/lib/provider-sync-host.js` is an entry of its own because the child-side
   // row imports it lazily (src/child/provider-sync-target.js), and the closure reads static imports
-  // only (PLACEMENT.specifiers); it moved here from dsh-connector-shared (R-ARCH-08 strict: the
-  // instance is its only user), where it was placed as a library.
+  // only (PLACEMENT.specifiers).
   snapshot: Object.freeze({ lifecycle: 'native-child.js', childRow: 'child-row.js', entries: Object.freeze(['src/native-runtime/parent-watch.js', 'src/lib/provider-sync-host.js']) }),
   host: '127.0.0.1',
   // The child web's automatic port (`--port 0`, the OS picks a free one): the launch's port when
@@ -42,6 +41,9 @@ export const RUNTIME = Object.freeze({
   active: 'active.json',
   pid: 'pid.json',
   endpoint: 'endpoint.json',
+  // How the child's own plugin manager runs pnpm (installation.js mainPackageManager): private, in the
+  // launch directory, so it is gone when the child stops.
+  packageManager: 'package-manager.json',
   // The main process that wrote a launch record (index.js launch). A record whose child never
   // announced itself can only be retired once this process is provably gone, so an interrupted
   // launch no longer blocks every later start (files.js removeInterruptedLaunch, 2026-11-23).
@@ -152,7 +154,7 @@ export const UNINSTALL = Object.freeze({
   // Not LIFETIME's codes: those are the child process's own exit; these are the command's.
   exitCode: Object.freeze({ done: 0, refused: 1, usage: 2 }),
   message: Object.freeze({
-    usage: 'Usage: node uninstall.js [--home <DSH_HOME>]\nQuit DSH first, then run this before removing dsh-instance.\n',
+    usage: 'Usage: node uninstall.js [--home <DSH_HOME>]\nIt deletes all chats, Projects and tasks in Fishball, which cannot be undone. Quit DSH first, then run this before removing dsh-instance.\n',
     removed: 'Removed the Fishball instance data: {path}\n',
     absent: 'Nothing to remove: {path} does not exist.\n',
     // The codes are listed in the README ("Uninstall"); the most common is CHILD_RUNNING.
@@ -163,7 +165,7 @@ export const UNINSTALL = Object.freeze({
     refusedBy: Object.freeze({
       [CHILD_STATE_UNKNOWN]: Object.freeze({
         [STATE_UNKNOWN_CAUSE.probeFailed]: UNINSTALL_REFUSED + 'Could not check whether the Fishball child still runs: /bin/ps could not be run. If /bin/ps cannot be run here (in a sandbox, say), quit DSH and run this command where it works.\n',
-        [STATE_UNKNOWN_CAUSE.noPidRecord]: UNINSTALL_REFUSED + "The Fishball child's state cannot be confirmed: its launch record is missing. Stop DSH, check that no Fishball child process is left running, then delete {path} yourself.\n",
+        [STATE_UNKNOWN_CAUSE.noPidRecord]: UNINSTALL_REFUSED + "The Fishball child's state cannot be confirmed: its launch record is missing. Stop DSH, check that no Fishball child process is left running, then delete {path} yourself. This deletes all chats, Projects and tasks in Fishball.\n",
       }),
     }),
   }),
@@ -175,148 +177,71 @@ const FISHBALL_PACKAGES = `${FISHBALL_COMPONENT}/${CHECKOUT_PACKAGES}`
 const AMENITIES_COMPONENT = 'amenities'
 
 /**
- * Placement of the plugin set into the child profile (R-BND-01/02/03, R-HOST-01, design §8.1;
- * bundled-placement note `f71717e` P3 + 3a). The set's source is chosen at every child start:
- * - opt-in live development links the profile directly to the explicitly selected checkout;
- * - otherwise a packed instance (REL-PACK: `bundled/<name>-<version>.tgz` for every set member, at this
- *   instance's own version) installs the set with DSH's own plugin manager, by exact npm spec first
- *   and offline from those tarballs when the registry fails, and only when the profile lacks that
- *   exact version (the user's answers to REL-PACK Q2-Q4, 2026-11-17; placement.js installPackedSet);
- * - a checkout copies each member, at every start and before the profile loads, to
- *   `<profile>/vendor/<name>` and `<profile>/node_modules/<name>` with
- *   `dependencies[name] = file:./vendor/<name>`, so DSH resolves it as a profile package and a later
- *   pnpm operation in the child keeps it (I-PLACE probe, both SDKs).
- * The host never imports the set: its source packages are read as files (R-BND-01).
+ * How Fishball gets into the child profile (placement.js): `fishball-core`, which this package carries as
+ * a bundled dependency, is linked there, the last bundle, so its guard patch reaches every row the
+ * others insert (R-FB-12). It brings its own library and amenities. `directory` and `monorepoDirectory`
+ * are where a package sits in an old checkout and in the monorepo; 1.4.0 and earlier know a link by them.
  */
 export const PLACEMENT = Object.freeze({
-  /**
-   * The bundles, in the order they are appended to `dsh.profile.bundles` after every other bundle:
-   * fishball-core last, so its guard patch reaches every row the others insert (R-FB-12).
-   * `directory` names the legacy workspace folder; `monorepoDirectory` is relative to the monorepo
-   * root. A packed instance ships the member as `bundled/<tarball(name, version)>` instead
-   * (REL-PACK output, never committed; Q-22). The hosted set is `fishball-core` alone (which includes
-   * `fishball-ui`): it depends on and bundles `fishball-heartbeat`, `fishball-taskboard` and
-   * `fishball-consultant` and its patch inserts their rows (the owner, 2026-12-05,
-   * docs/design/packaging-bundle; before, the `fishball-amenities` umbrella carried them).
-   */
-  bundles: Object.freeze([
-    Object.freeze({ name: 'fishball-core', directory: 'core', monorepoDirectory: `${FISHBALL_PACKAGES}/core` }),
+  core: Object.freeze({ name: 'fishball-core', directory: 'core', monorepoDirectory: `${FISHBALL_PACKAGES}/core` }),
+  /** The core's own packages, which earlier checkout starts also declared in the profile. */
+  members: Object.freeze([
+    Object.freeze({ name: 'fishball-heartbeat', directory: 'fishball-heartbeat', monorepoDirectory: `${AMENITIES_COMPONENT}/heartbeat` }),
+    Object.freeze({ name: 'fishball-shared', directory: 'shared', monorepoDirectory: `${FISHBALL_PACKAGES}/shared` }),
+    Object.freeze({ name: 'fishball-taskboard', directory: 'fishball-taskboard', monorepoDirectory: `${AMENITIES_COMPONENT}/taskboard` }),
   ]),
-  /** The set's former UI bundle, still held by children an earlier instance set up (CHILD_OWN_BUNDLES). */
-  retiredBundle: 'fishball-ui',
   /**
-   * Former set bundles that placement withdraws from a child an earlier instance set up: their
-   * declaration (registry spec, vendored copy or live link) and their `dsh.profile.bundles` entry are
-   * removed before anything is installed, a managed live link is unlinked, and a copy or packed start
-   * deletes an owned copy (a live start leaves an inert one, as for a retired library).
-   * Unlike fishball-ui they cannot stay: fishball-amenities' patch inserts the rows fishball-core's
-   * patch now inserts (same ids, so their saved settings carry over), and DSH refuses to boot a
-   * profile in which two bundles insert one row id. The member rows then come from the newly installed
-   * fishball-core, so a packed release that withdraws the umbrella must carry a new version: an old
-   * core at the same version counts as installed and is kept (installPackedSet).
+   * Packages an earlier version placed that no longer exist. Their declaration, bundle entry and copies
+   * go at the next start: fishball-amenities inserts rows fishball-core now inserts, and DSH refuses a
+   * profile in which two bundles insert one row id.
    */
-  withdrawnBundles: Object.freeze([
+  withdrawn: Object.freeze([
     Object.freeze({ name: 'fishball-amenities', directory: 'fishball-amenities', monorepoDirectory: `${AMENITIES_COMPONENT}/fishball-amenities` }),
+    Object.freeze({ name: 'fishball-board', directory: 'fishball-board', monorepoDirectory: `${AMENITIES_COMPONENT}/board` }),
+    Object.freeze({ name: 'fishball-consultant', directory: 'fishball-consultant', monorepoDirectory: `${AMENITIES_COMPONENT}/consultant` }),
   ]),
+  /** The former UI bundle, still held by children an earlier instance set up (CHILD_OWN_BUNDLES). */
+  retiredBundle: 'fishball-ui',
+  /** The runtime's own copies of the carried core, one folder per content. */
+  copy: Object.freeze({ folder: 'core', digits: 12, temporaryInfix: '.placing-' }),
+  link: 'link:',
+  vendored: (name) => 'file:./vendor/' + name,
+  vendoredTarball: /^fishball-core-[\w.+-]+\.tgz$/,
+  checkout: Object.freeze({ overrideEnv: 'FISHBALL_REPO', packages: CHECKOUT_PACKAGES }),
   /**
-   * The library placed beside the bundles, never listed as a bundle (R-ARCH-08, one per side,
-   * requirements 1.40): dsh-connector-shared, the instance's bundled dependency that its placed
-   * lifecycle code and child-side row import, resolved through the instance's own dependency graph.
-   * A placed bundle's own libraries (its `bundleDependencies`, as core's fishball-shared) are
-   * resolved from the bundle's folder instead (placement.js bundledLibraries). The connector's V2
-   * `./contract` export is no longer placed (I-READY: V2 was never deployed, and no instance code
-   * imports it, R-ARCH-10).
-   */
-  shared: 'dsh-connector-shared',
-  bundledField: 'bundleDependencies',
-  // Node's code for a package that a resolver cannot find (createRequire().resolve).
-  unresolved: 'MODULE_NOT_FOUND',
-  // A packed instance's folder of set tarballs; its presence selects the install path.
-  packed: 'bundled',
-  // npm pack's file name for an unscoped package, as REL-PACK writes the set into `bundled/`.
-  tarball: (name, version) => name + '-' + version + '.tgz',
-  /**
-   * The packed set's install (REL-PACK item 5). `order` is the add's package list: fishball-core alone,
-   * whose tarball bundles its members; the bundle order above is separate.
-   * DSH's own plugin-manager operation runs pnpm in the child profile under the profile lock, with
-   * the plugin manager's default limits (PluginManager.Config) and the installation's own pnpm
-   * (profileContext.packageManager, when DSH supplies one). `activateNewBundles: false` because DSH
-   * would append new bundles in dependency-name order, putting core before fishball-ui;
-   * placeBundles writes the order itself. `noRetries` turns pnpm's fetch retries off through the
-   * run's environment: pnpm retries an unreachable registry for about 70 s per request (measured,
-   * pnpm 10.33), and the plugin manager first runs one `pnpm view` per spec, which ignores a
-   * `--config.fetch-retries` flag; three specs then took 211 s, past the 60 s start bound, so the
-   * tarball fallback would never run. With it a dead registry fails in about a second. The
-   * environment reaches both the lookups and the add (operations.js runProfilePnpm `options.env`).
-   * `fetchTimeout` bounds one registry request by the plugin manager's own lookup bound
-   * (PluginManager.Config inspectTimeoutMs), so a network that drops packets fails like a refused
-   * one instead of waiting pnpm's 60 s default; the run also takes the start's abort signal, so a
-   * start that times out or is stopped cancels it and frees the profile lock. The registry run uses
-   * the main DSH's scrubbed environment and so the user's own registry, proxy and mirror settings,
-   * as any DSH plugin install does; the offline fallback needs none of them.
+   * DSH's plugin manager: its pnpm command and environment, which the child's own one gets
+   * (installation.js), and its operation for the one offline install of forgetFormerCore.
    */
   install: Object.freeze({
-    order: Object.freeze(['fishball-core']),
-    operations: '@deepseek-ai/dsh-plugin-manager/operations',
     manager: '@deepseek-ai/dsh-plugin-manager',
-    command: 'add',
+    subprocess: '@deepseek-ai/dsh-subprocess',
+    operations: '@deepseek-ai/dsh-plugin-manager/operations',
+    command: Object.freeze(['install', '--offline']),
     execution: 'service',
-    spec: (name, version) => name + '@' + version,
-    noRetries: Object.freeze({ npm_config_fetch_retries: '0' }),
-    fetchTimeout: 'npm_config_fetch_timeout',
-    offline: '--offline',
-    succeeded: 0,
-  }),
-  parent: '..',
-  checkout: Object.freeze({
-    overrideEnv: 'FISHBALL_REPO',
-    packages: CHECKOUT_PACKAGES,
-    fishballComponent: FISHBALL_COMPONENT,
-    fishballPackages: FISHBALL_PACKAGES,
-    // The instance package sits at <root>/dsh-fishball-instance/packages/dsh-instance.
-    workspaceRoot: '../../..',
-    libraries: Object.freeze([
-      Object.freeze({ name: 'fishball-consultant', directory: 'fishball-consultant', monorepoDirectory: `${AMENITIES_COMPONENT}/consultant` }),
-      Object.freeze({ name: 'fishball-heartbeat', directory: 'fishball-heartbeat', monorepoDirectory: `${AMENITIES_COMPONENT}/heartbeat` }),
-      Object.freeze({ name: 'fishball-shared', directory: 'shared', monorepoDirectory: `${FISHBALL_PACKAGES}/shared` }),
-      Object.freeze({ name: 'fishball-taskboard', directory: 'fishball-taskboard', monorepoDirectory: `${AMENITIES_COMPONENT}/taskboard` }),
-    ]),
-    /**
-     * Former member libraries: fishball-board, deleted from the repository (the user, 2026-11-30). A
-     * child an earlier instance set up may still declare one, as a live link into a checkout that no
-     * longer has it or as a vendored copy. Placement recognises such a declaration, unlinks its live
-     * slot and drops it, so the start's preflight never meets the dangling link (a placed library is
-     * otherwise never removed). A copy start also deletes its copies under `vendor/` and
-     * `node_modules/` (placement.js removeRetiredCopies). Nothing is placed for these names any more.
-     */
-    retiredLibraries: Object.freeze([
-      Object.freeze({ name: 'fishball-board', directory: 'fishball-board', monorepoDirectory: `${AMENITIES_COMPONENT}/board` }),
-    ]),
+    lockfile: 'pnpm-lock.yaml',
+    /** The specifier pnpm's lockfile holds for the profile's dependency `name`; YAML may quote it. */
+    recorded: (name, lockfile) => {
+      const value = new RegExp('^ +' + name + ':\\r?\\n +specifier: (.+?)\\r?$', 'm').exec(lockfile)?.[1]
+      if (value?.startsWith("'")) return value.slice(1, -1).replaceAll("''", "'")
+      return value?.startsWith('"') ? JSON.parse(value) : value
+    },
   }),
   vendor: 'vendor',
   modules: 'node_modules',
+  // In `modules`: the first character of a scope folder, and of pnpm's own entries (.bin, .pnpm).
+  scope: '@',
+  hidden: '.',
   manifest: 'package.json',
-  dependency: (name) => 'file:./vendor/' + name,
   live: Object.freeze({
-    protocol: 'link:',
     invalid: 'INVALID_FISHBALL_LIVE_REPO',
     pathRequired: 'fishballLiveRepo must be an absolute path to a Fishball checkout.',
+    notInstalled: (name) => 'The Fishball checkout cannot resolve ' + name + '. Run npm ci at its root.',
     unavailable: (directory) => 'fishballLiveRepo does not provide the expected checkout directory: ' + directory,
   }),
   // The record of the names placed so far (3a): a name is switched on only at its first placement.
   // It lives in the child profile, so a profile deleted by hand starts over with the set on.
   record: 'fishball-placement.json',
   recordFormat: 1,
-  temporaryInfix: '.placing-',
-  retiredInfix: '.previous-',
-  // A `files` entry may hold `*` within its last path segment only (as the libraries' `*.js`).
-  wildcard: '*',
-  // A `files` entry starting with `!` excludes that path (file or folder), as npm pack does
-  // (fishball-core's `!ui/tests/`, e07228ff); it is never a source the package must hold.
-  negation: '!',
-  wildcardPattern: '[^/]*',
-  regexSpecial: /[.+?^${}()|[\]\\]/g,
-  regexEscape: '\\$&',
   script: '.js',
   // Relative static imports (`import … from './x.js'`, `export … from`, bare `import './x.js'`) whose
   // targets are copied with a module: a placed or snapshot module must find every relative import.
@@ -325,11 +250,9 @@ export const PLACEMENT = Object.freeze({
   // load in the child, loudly. The one relative dynamic import a copied module has
   // (src/child/provider-sync-target.js → src/lib/provider-sync-host.js) is a snapshot entry itself.
   specifiers: /^\s*(?:(?:import|export)\s[^'";]*?\sfrom\s*|import\s*)['"](\.{1,2}\/[^'"]+)['"]/gm,
-  code: Object.freeze({ missing: 'PLACEMENT_SOURCE_UNAVAILABLE', unsafe: 'UNSAFE_PLACEMENT_SOURCE', unsafeDirectory: 'UNSAFE_DIRECTORY', record: 'INVALID_PLACEMENT_RECORD', incompatible: 'PROFILE_INCOMPATIBLE', installFailed: 'PLACEMENT_INSTALL_FAILED' }),
+  code: Object.freeze({ missing: 'PLACEMENT_SOURCE_UNAVAILABLE', unsafe: 'UNSAFE_PLACEMENT_SOURCE', unsafeDirectory: 'UNSAFE_DIRECTORY', record: 'INVALID_PLACEMENT_RECORD', incompatible: 'PROFILE_INCOMPATIBLE' }),
   /** The NativeRuntimeError field naming the first skipped bundle of an `incompatible` refusal (K3 `ChildStatus.plugin`). */
   pluginField: 'plugin',
-  // installPackedSet's refusal detail: the missing tarball, or the plugin manager's diagnostic log of the failed offline add.
-  installFailed: (detail) => 'The Fishball plugins could not be installed from the registry or from the bundled tarballs (' + detail + ')',
   // R-BND-03: an enabled bundle that DSH skips blocks the start; the status names it and DSH's
   // reason. One line, because the host's launch detail keeps only the first line (launch-detail.js).
   incompatible: (skipped) => 'Enabled bundles cannot load: ' + skipped.map(({ packageName, reason }) => packageName + ' (' + String(reason).replace(/\s+/g, ' ').trim() + ')').join('; '),
@@ -351,60 +274,39 @@ export const REFUSAL = Object.freeze({
   invalid: 'invalid-request',
   // Restart (the settings page's Restart button) while the instance is switched off: nothing runs to restart.
   disabled: 'instance-disabled',
+  // Fishball's sidebar calls (src/child/ui-tools.js): no row here draws it, or no wire to the main DSH now.
+  unsupported: 'unsupported-operation',
+  disconnected: 'disconnected',
 })
 
 /**
- * The bundles of the child profile the instance itself owns, which the Fishball tab neither lists
- * nor uninstalls (design §28; lead, 2026-11-20: one constant for them): the child's base bundles
- * (RUNTIME.profile.bundles, restored by installation.js at every start), the placed Fishball set
- * (PLACEMENT.bundles, re-placed at every start by placement.js), the set's member libraries
- * (PLACEMENT.checkout.libraries) and dsh-instance itself. Removing a bundle from the child's bundle
- * list would be undone at the next start anyway.
- * The libraries are never in the bundle list, but placement declares them as profile packages (live
- * links or vendored copies), so the child's manager lists them as installed plugins. Uninstalling one
- * ran `pnpm remove`, which dropped its declaration but could leave its live link; the next start's
- * preflight then refused that undeclared external link at every start (the user's child,
- * 2026-11-28; the user chose protection over a removable member). A member's own row is still
- * switched off through its row settings, not here.
- * `fishball-ui` is no longer placed (it became fishball-core's own UI row), but earlier instances
- * installed and selected it as a bundle, and existing children still hold it (the user's child,
- * 2026-11-20); it stays protected so the tab neither lists that leftover nor offers to remove a part
- * of Fishball. The withdrawn bundles (PLACEMENT.withdrawnBundles) are protected for the same reason
- * until the next start removes them. The Fishball tab reads the list from the Host
- * (GET /api/dsh-instance/plugins `protected`), so the browser keeps no copy.
+ * The bundles of the child profile the instance itself owns, which the child's own Plugins page neither
+ * updates, uninstalls nor switches off (child.js protectOwnBundles) (design §28): the child's base bundles
+ * (RUNTIME.profile.bundles, restored by installation.js at every start), the linked fishball-core
+ * (placement.js links it again at every start), its member packages and dsh-instance itself. The members,
+ * `fishball-ui` and the withdrawn packages are still in children that an earlier version set up, and stay
+ * protected so that page offers no way to remove a part of Fishball.
  */
 export const CHILD_OWN_BUNDLES = Object.freeze([
   ...RUNTIME.profile.bundles,
-  ...PLACEMENT.bundles.map((bundle) => bundle.name),
-  ...PLACEMENT.checkout.libraries.map((library) => library.name),
+  PLACEMENT.core.name,
+  ...PLACEMENT.members.map(({ name }) => name),
   PLACEMENT.retiredBundle,
-  ...PLACEMENT.withdrawnBundles.map((bundle) => bundle.name),
+  ...PLACEMENT.withdrawn.map(({ name }) => name),
   INSTANCE_PACKAGE,
 ])
 
-/** HOSTED.retire's own word for a record with no successor (named once, used twice there). */
-const NO_SUCCESSOR = 'no-successor'
-
 /**
- * The hosted token's set-up (I-HOST; design §5.4; requirements 1.28 R1, 1.39, 1.41 Q-G6; K3a
- * `HOSTED_IMPORT` names, of which this is the instance's own copy: the two sides share no code,
- * and `test/v3/contract/k3a-core-seams` checks both copies are equal).
- * - `credentialRef`: the child credential reference the import writes (`DSH_AGENT_TOKEN`, the
- *   user's `dsh-agent-token` in DSH's reference grammar);
- * - `savedRecord`: the record core saves an accepted hosted token into; with the reference it
- *   answers "the child holds a credential", by DSH's own `credentials` service alone;
- * - `childRow`: the child-side row's id, which is also the settings namespace of `targetUrl`;
- * - `channel`: the lifecycle wire's payload channel for the probe and the one import;
- * - `op`: its two requests; `code`: the client's rejection and the record's refusal;
- * - `credentialLockWaitMs`: the import's extra bound: the child's `credentials.set` writes under
- *   DSH's credential document lock, so the import waits that long plus the lifecycle request
- *   bound (host.js); the probe keeps the lifecycle request bound;
- * - `record`: the host's non-secret list of the hosted entry keys it created, newest last, with
- *   the instance's stable id and the old entry of an unfinished succession (host/hosted-record.js);
- * - `retire`: the reinstall succession's K3 answers and log lines (I-SUCCEED);
- * - `notice`: the instance's status-page notices — `entryDeleted` after Retry found the hosted entry
- *   deleted (R6 = B), and `recordUnreadable` when `hosted.json` could not be opened or created;
- * - `reconnect`: its refusals (K3 `ReconnectRefusalCode`).
+ * The hosted token's names and words (src/host/hosted.js, credential.js). Core holds its own copy of the credential
+ * names (contracts/constants.js `HOSTED_IMPORT`): the two sides share no code.
+ * - `bindingRecord`: the child's one record of the entry, value and agent id in force, which core reads;
+ * - `credentialRef`, `savedRecord`: where the child may hold a value from an earlier version or a paste;
+ * - `childRow`: the child-side row's id, also the settings namespace of `targetUrl`;
+ * - `credentialLockWaitMs`: the binding's extra bound: the child writes under DSH's credential document lock;
+ * - `record`: the host's non-secret record (host/hosted-record.js);
+ * - `hostTokenRecordPrefix`: where versions before 1.5.0 kept a copy of the value in the main DSH; only deleted now;
+ * - `notice`: `entryDeleted` when the entry was deleted, `recordUnreadable` when `hosted.json` could not be opened;
+ * - `reconnect`: its outcomes and refusals.
  */
 export const HOSTED = Object.freeze({
   credentialRef: 'DSH_AGENT_TOKEN',
@@ -422,7 +324,7 @@ export const HOSTED = Object.freeze({
     settleMs: 5000, pollMs: 100,
   }),
   channel: 'mcp-credential',
-  op: Object.freeze({ probe: 'probe', import: 'import', bind: 'bind-hosted', recover: 'recover-hosted' }),
+  op: Object.freeze({ bind: 'bind-hosted', recover: 'recover-hosted' }),
   code: Object.freeze({
     unavailable: 'CREDENTIAL_CHANNEL_UNAVAILABLE',
     record: 'INVALID_HOSTED_RECORD',
@@ -434,31 +336,19 @@ export const HOSTED = Object.freeze({
     entryDeleted: 'hosted-entry-deleted',
     recordUnreadable: 'hosted-record-unreadable',
   }),
-  /** Logged (code only, never a value) when the record could not keep a key the child stored. */
+  /** Logged with a code only, never a value. */
   bindFailed: 'hosted binding not applied (%s)',
-  recordWriteFailed: 'hosted record not written (%s); the child holds the token',
+  recordWriteFailed: 'hosted record not written (%s); it is written again at the next start',
+  oldCopyFailed: 'an old copy of the hosted token was not deleted (%s)',
   /** The host's own connector endpoint the child links to (K1 `PATHS.mcp`, restated: the instance does not import the connector). */
   mcpPath: '/api/agent/mcp',
   tokensService: 'dshConnectorTokens',
-  apiVersion: 1,
+  apiVersion: 2,
+  /** The entry's name on the connector's Tokens tab. */
+  entryLabel: 'Fishball (hosted)',
+  /** The connector's refusal words (its host-services/tokens.d.ts `OpenRefusalCode`), restated: the instance does not import the connector. */
+  open: Object.freeze({ disabled: 'entry-disabled', deleted: 'entry-deleted', notOwned: 'not-owned', failed: 'operation-failed' }),
   entryState: Object.freeze({ enabled: 'enabled', disabled: 'disabled', deleted: 'deleted' }),
-  /**
-   * Reinstall succession (I-SUCCEED; hosted.js `attempt`): K3 `RetireRefusalCode` words, restated
-   * because the instance imports no connector module (as `entryState`), and one word of its own.
-   * - `unpaired` (`successor-unpaired`): waits for the connector's next pair change, and each start;
-   * - `final`: `unknown-entry` (an entry was deleted: never a reinstall, R-HOST-10) and `not-hosted`
-   *   (not this instance's, or already succeeded) end it; `operation-failed` is not final: K3
-   *   "the instance retries at its next start";
-   * - `noSuccessor`: the instance's own word, logged when the newest entry is the old one itself;
-   * - the logs carry a code only, never an entry key or a value.
-   */
-  retire: Object.freeze({
-    unpaired: 'successor-unpaired',
-    noSuccessor: NO_SUCCESSOR,
-    final: Object.freeze(['unknown-entry', 'not-hosted', NO_SUCCESSOR]),
-    droppedLog: 'hosted succession dropped (%s)',
-    pendingLog: 'hosted succession not finished (%s); it is retried at the next start',
-  }),
   /**
    * K3 `TargetStatus` answers (K1 `TARGET_STATE` / `TARGET_CODE` words, restated because the
    * instance imports no connector module; the K3 suite checks them): see hosted.js targetStatus.
@@ -486,37 +376,17 @@ export const INITIAL_SYNC = Object.freeze({
 })
 
 /**
- * The `child-model` channel of the lifecycle wire: lets the main host's onboarding wizard read
- * the child's model catalog and `fishball-core`'s `model` selection, and save a chosen model,
- * through generic DSH services in `child-row.js` (no Fishball code imported).
- */
-export const CHILD_MODEL = Object.freeze({
-  channel: 'child-model',
-  settingsNamespace: 'fishball-core',
-  path: Object.freeze(['model']),
-  mutateOp: 'set',
-  catalogService: 'sessionController',
-  op: Object.freeze({ read: 'read', set: 'set' }),
-  code: Object.freeze({
-    unavailable: 'CHILD_MODEL_CHANNEL_UNAVAILABLE',
-    notReady: REFUSAL.notReady,
-    namespaceMissing: 'namespace-missing',
-    invalidModel: 'invalid-model',
-    writeFailed: 'write-failed',
-  }),
-})
-
-/**
  * The hosted Fishball's port and public URL (settings redesign, IMPLEMENTATION.md "Instance";
  * Decision 2: its port may be published and bound; single sidebar URL: the URL is core's Quick access URL).
  * - The Fishball port is the instance's own setting (the owner, 2026-12-06: a DSH-level setting,
  *   not Fishball's): the row config field `childPortField` (host.js Config), read at each launch.
  * - The URL is core's: core owns the published setting name (`fishball-core` row,
  *   `quickAccessUrl`); this is the instance's own copy, as HOSTED is of core's HOSTED_IMPORT. The
- *   child-side row reads it through DSH's `settings` and reports `{exposedUrl}` to the host on the
+ *   child-side row reads it, and core's Name, through DSH's `settings` and reports `{exposedUrl, name}` to the host on the
  *   `child-exposure` channel, on which the child asks and the host answers (the reverse of the other
  *   channels); the host keeps it in `file` under the runtime root for the next launch
- *   (src/native-runtime/exposure.js).
+ *   (src/native-runtime/exposure.js). The same channel carries Fishball's sidebar tool calls (`op.ui`,
+ *   src/child/ui-tools.js), which the main DSH's Fishball sidebar entry answers (ui/).
  * - `port`: the fixed port's bounds (the owner, 2026-12-06: 1–65535), the one source for the schema and
  *   the launch read; a busy port fails the start with LIFECYCLE_CODE.portBusy (Decision 1, revised by
  *   the owner on 2026-12-08 after security finding I-01). A low port this user may not bind is not
@@ -529,11 +399,14 @@ export const CHILD_MODEL = Object.freeze({
  * - `route`: the child's own authenticated routes (child-row.js), `launchVersion` their answer's.
  */
 export const EXPOSURE = Object.freeze({
-  settingsNamespace: CHILD_MODEL.settingsNamespace,
+  // Core's own row settings hold Fishball's Quick access URL.
+  settingsNamespace: 'fishball-core',
   urlPath: Object.freeze(['quickAccessUrl']),
+  // Fishball's own Name setting, which its sidebar entry in the main DSH shows.
+  namePath: Object.freeze(['identity', 'name']),
   childPortField: 'childPort',
   channel: 'child-exposure',
-  op: Object.freeze({ report: 'report', restart: 'restart' }),
+  op: Object.freeze({ report: 'report', restart: 'restart', ui: 'ui' }),
   code: Object.freeze({ unavailable: 'EXPOSURE_CHANNEL_UNAVAILABLE' }),
   file: 'exposure.json',
   format: 1,
@@ -550,26 +423,11 @@ export const EXPOSURE = Object.freeze({
 })
 
 /**
- * First-run onboarding completion marker under `<home>/fishball/runtime`, so `uninstall.js`
- * removes it along with the runtime tree and a reinstall starts onboarding fresh.
- */
-export const ONBOARDING = Object.freeze({
-  file: 'onboarding.json',
-  format: 1,
-  outcome: Object.freeze({ inProgress: 'in_progress', completed: 'completed', skipped: 'skipped', preconfigured: 'preconfigured' }),
-  markerState: Object.freeze({ absent: 'absent', inProgress: 'in_progress', done: 'done' }),
-  timestamp: Object.freeze({ started: 'startedAt', completed: 'completedAt' }),
-  /** Outcomes accepted by `complete()` and `POST /api/dsh-instance/onboarding/complete`. */
-  completeOutcomes: Object.freeze(['completed', 'skipped']),
-  writeFailedLog: 'onboarding marker write failed (%s)',
-})
-
-/**
  * The frame's single-use admission ticket (design §4.1; spike V3-S4 `b9809b7` F1). An HMAC over
  * `{gen, aud, view, lang, exp, nonce}` with a key both ends derive from the lifecycle secret they
  * already hold (`control.secret`), so no key travels in a launch overlay. Valid while
  * `now < exp`. Redeemed once by the child-side row at `path`, which mints the child's own login
- * cookie through DSH's public `connection.authorizeIndex` and answers 303 to the page.
+ * cookie through DSH's web token exchange and answers 303 to the page.
  */
 export const TICKET = Object.freeze({
   ttlMs: 30000,

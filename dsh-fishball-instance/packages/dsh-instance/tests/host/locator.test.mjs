@@ -2,14 +2,21 @@
  * The child locator `dshInstanceChild` (K3 child.d.ts as I-HOST amended it; locator.js JSDoc):
  * lifecycle transitions as the locator reports them (HOST-UC-06 A1, HOST-ST-01 rows 4–9), the
  * loopback hostnames it serves (UIM-EP-02; Q5 = A), and `agentEntry()` (contract C, 2026-11-21:
- * the entry key of the hosted entry the child holds now, newest recorded, null before any).
- * Real locator + hosted-token rules over fakes (worlds.mjs hostedWorld).
+ * the entry key of the hosted entry this instance opened last, null before any).
+ * `generation()` (2026-12-22: a page that was hidden during a restart must tell the launches apart, also
+ * on a fixed Fishball port): the id of the launch that is ready now, null in every other state.
+ * Real locator + hosted-token rules over fakes (worlds.mjs hostedWorld); the GENERATION rows also over
+ * the real native runtime with a stand-in child (exposure/ready-child.mjs) and the real host row.
  */
 import assert from 'node:assert/strict'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { drain, settle } from '@dsh-instance/test-helpers/wait'
-import { FIXTURE, HOSTNAME, K3, TICKET } from './constants.mjs'
-import { hostedWorld, load, recordFile } from './worlds.mjs'
+import { freePort } from '../exposure/ports.mjs'
+import { readyChildWorld } from '../exposure/ready-child.mjs'
+import { HOLDS } from '../support/fakes.mjs'
+import { FIXTURE, HOSTNAME, K3, ROUTE, TICKET, UUID } from './constants.mjs'
+import { rowWorld } from './row-world.mjs'
+import { homeOf, hostedWorld, load, recordFile } from './worlds.mjs'
 
 const entry = (n) => FIXTURE.entryPrefix + n
 const codeOf = (outcome) => outcome?.error?.code
@@ -17,11 +24,11 @@ const admit = (w, over = {}) => settle(() => w.locator.admit({ view: K3.views[0]
 
 eachSdk((sdk) => {
   // ============================================================ the K3 service object
-  caseTest(sdk, 'HOST-ST-01', 'K', 'the real locator is the K3 service: apiVersion 1, every member a function, providerSync passed through', async (t) => {
+  caseTest(sdk, 'HOST-ST-01', 'K', 'the real locator is the K3 service: apiVersion 1, exactly its members, each a function', async (t) => {
     const w = await hostedWorld(t, sdk)
     assert.equal(w.locator.apiVersion, K3.apiVersion)
+    assert.deepEqual(Object.keys(w.locator).sort(), ['apiVersion', ...K3.members].sort())
     for (const m of K3.members) assert.equal(typeof w.locator[m], 'function', m)
-    assert.equal(w.locator.providerSync, w.providerSync)
   })
 
   // ============================================================ lifecycle transitions through the locator
@@ -162,28 +169,33 @@ eachSdk((sdk) => {
     assert.equal((await w.locator.reconnect()).ok, true)
     assert.equal(w.locator.agentEntry(), entry(2))
   })
-  caseTest(sdk, 'AGENT-ENTRY', 'seeded', 'a record from an earlier run [k-old, k-new] → agentEntry() is k-new, before and after a start that creates nothing', async (t) => {
-    const w = await hostedWorld(t, sdk, { record: ['fbtest-k-old', 'fbtest-k-new'], credentials: { ref: true } })
-    assert.equal(w.locator.agentEntry(), 'fbtest-k-new')
+  caseTest(sdk, 'AGENT-ENTRY', 'seeded', 'a record from an earlier run listing two entries → agentEntry() is the newest, before and after a start that creates nothing', async (t) => {
+    const w = await hostedWorld(t, sdk)
+    w.seedEntry(K3.entry.enabled)
+    w.seedEntry(K3.entry.enabled, [HOLDS.reference])
+    assert.equal(w.locator.agentEntry(), entry(2))
     await w.hosted.firstStart()
-    assert.equal(w.locator.agentEntry(), 'fbtest-k-new')
+    assert.deepEqual(w.tokens.calls.created, [])
+    assert.equal(w.locator.agentEntry(), entry(2))
   })
-  caseTest(sdk, 'AGENT-ENTRY', 'ST', 'null --first start--> e1 --Reconnect--> e1; after deletion a refused replacement keeps the recorded e1', async (t) => {
+  caseTest(sdk, 'AGENT-ENTRY', 'ST', 'null --first start--> e1 --Reconnect--> e1; after deletion a replacement the child refused is already the recorded entry: e2', async (t) => {
     const w = await hostedWorld(t, sdk)
     assert.equal(w.locator.agentEntry(), null)
     await w.hosted.firstStart()
     assert.equal(w.locator.agentEntry(), entry(1))
-    assert.equal((await w.locator.reconnect()).ok, false)
+    assert.equal((await w.locator.reconnect()).ok, true)
     assert.equal(w.locator.agentEntry(), entry(1))
     w.tokens.setState(entry(1), K3.entry.deleted)
-    w.credentials.failSet = true
+    w.credentials.failWrite = true
     assert.deepEqual(await w.locator.reconnect(), { ok: false, code: K3.refusal.unwritable })
-    assert.equal(w.locator.agentEntry(), entry(1))
+    assert.equal(w.locator.agentEntry(), entry(2))
   })
-  caseTest(sdk, 'AGENT-ENTRY', 'ST refused', 'a refused first start (the child cannot store the value) records nothing → null', async (t) => {
-    const w = await hostedWorld(t, sdk, { credentials: { failSet: true } })
-    await settle(() => w.hosted.firstStart())
-    assert.equal(w.locator.agentEntry(), null)
+  caseTest(sdk, 'AGENT-ENTRY', 'ST refused', 'a first start whose child cannot store the value → the entry made is recorded, announced and answered, so the next start reuses it', async (t) => {
+    const w = await hostedWorld(t, sdk, { credentials: { failWrite: true } })
+    const changes = w.changes
+    await w.hosted.firstStart()
+    assert.equal(w.locator.agentEntry(), entry(1))
+    assert.ok(w.changes > changes, 'no change was announced')
   })
   for (const [part, title, before] of [
     ['announce first', 'the first recorded entry (first start) is announced (changed) and agentEntry() answers it', async () => {}],
@@ -215,6 +227,87 @@ eachSdk((sdk) => {
     await w.hosted.firstStart()
     assert.equal(w.locator.agentEntry(), entry(1))
     const { openHostedRecord } = await load(sdk, 'record')
-    assert.equal((await openHostedRecord(recordFile(w.mainHome))).entries().at(-1), entry(1))
+    assert.equal((await openHostedRecord(recordFile(w.mainHome))).entryKey(), entry(1))
+  })
+
+  // ============================================================ GENERATION (K3 generation)
+  const { ready, ...notReady } = K3.state
+  const isId = (value) => typeof value === 'string' && value !== ''
+  /** `member()` of the locator or the runtime; an older one without it fails here by name, not as a TypeError. */
+  const idOf = (owner, member) => { assert.equal(typeof owner[member], 'function', member + '() is missing'); return owner[member]() }
+  const generationOf = (locator) => idOf(locator, 'generation')
+  const move = (w, state) => w.lifecycle.set({ state, code: null })
+  for (const state of Object.values(notReady)) {
+    caseTest(sdk, 'GENERATION', state, `a child that is ${state} (never ready before) → null, although a launch may be attached already`, async (t) => {
+      const w = await hostedWorld(t, sdk, { lifecycle: { state, code: null } })
+      assert.equal(generationOf(w.locator), null)
+    })
+  }
+  caseTest(sdk, 'GENERATION', ready, 'a ready child → its launch\'s id, a non-empty string, the same at each read and after onChange without a restart', async (t) => {
+    const w = await hostedWorld(t, sdk)
+    let seen = 0
+    w.locator.onChange(() => { seen += 1 })
+    const id = generationOf(w.locator)
+    assert.ok(isId(id), 'generation: ' + JSON.stringify(id))
+    assert.equal(id, w.lifecycle.generation())
+    assert.equal(generationOf(w.locator), id)
+    await w.hosted.firstStart()
+    move(w, ready)
+    assert.ok(seen > 0, 'fixture: no change was announced')
+    assert.equal(generationOf(w.locator), id, 'the id changed without a restart')
+  })
+  for (const [part, path] of [['ST restart', [notReady.stopping, notReady.stopped, notReady.starting]], ['ST crash, Retry', [notReady.failed, notReady.starting]]]) {
+    caseTest(sdk, 'GENERATION', part, `ready → ${path.join(' → ')} → ready on the same port: null at every step between, then another id`, async (t) => {
+      const w = await hostedWorld(t, sdk)
+      const [origin, before] = [w.locator.origin(HOSTNAME.ipv4), generationOf(w.locator)]
+      for (const state of path) {
+        move(w, state)
+        assert.equal(generationOf(w.locator), null, state)
+      }
+      move(w, ready)
+      assert.equal(w.locator.origin(HOSTNAME.ipv4), origin, 'fixture: the port changed')
+      assert.ok(isId(generationOf(w.locator)))
+      assert.notEqual(generationOf(w.locator), before)
+    })
+  }
+  caseTest(sdk, 'GENERATION', 'runtime', 'the real runtime on a fixed port: childGeneration() is undefined with no child, the launch\'s own id (its channels\' instanceId) while attached, another after a restart; a UUID, so no port, origin, ticket or secret', async (t) => {
+    const port = await freePort()
+    const { runtime } = await readyChildWorld(t, sdk, { childPort: () => port })
+    const announced = []
+    runtime.onCredentialTransport((_wire, { instanceId }) => announced.push(instanceId))
+    assert.equal(idOf(runtime, 'childGeneration'), undefined, 'before the first start')
+    const seen = []
+    for (let start = 0; start < 2; start++) {
+      await runtime.start()
+      const [id, origin] = [idOf(runtime, 'childGeneration'), runtime.childOrigin()]
+      // Its shape, not a search for the port in it: a random id may hold any few digits by chance.
+      assert.match(String(id), UUID, 'the id is not a UUID')
+      assert.equal(id, announced.at(-1))
+      const ticket = await runtime.mintTicket({ audience: new URL(origin).host, view: K3.views[0], lang: K3.langs[0] })
+      assert.ok(![String(port), new URL(origin).host, origin, ticket].includes(id), 'the id is the child\'s address or a credential')
+      seen.push(id)
+      await runtime.stop()
+      assert.equal(idOf(runtime, 'childGeneration'), undefined, 'after the stop')
+    }
+    assert.notEqual(seen[1], seen[0])
+  })
+  caseTest(sdk, 'GENERATION', 'host row', 'the service a host row provides: null until ready, one id per launch through every change it announces; a restart and a crash with Retry each give another', async (t) => {
+    const w = await rowWorld(t, sdk, { home: homeOf(t, 'canonical').home })
+    await w.apply()
+    const locator = w.locator()
+    assert.equal(generationOf(locator), null, 'before the first start')
+    const seen = []
+    locator.onChange(() => seen.push([locator.status().state, generationOf(locator)]))
+    const launched = async (starts) => { await w.until(() => w.ctl.calls.start === starts && w.status().state === ready); await drain() }
+    w.fireReady()
+    await launched(1)
+    await w.call('POST', ROUTE.restart, { body: {} })
+    await launched(2)
+    w.ctl.instances[0].options.onExit()
+    assert.equal(w.status().state, notReady.failed)
+    await locator.retry()
+    await launched(3)
+    for (const [state, id] of seen) assert.equal(state === ready ? isId(id) : id === null, true, `${state}: ${JSON.stringify(id)}`)
+    assert.equal(new Set(seen.filter(([state]) => state === ready).map(([, id]) => id)).size, w.ctl.calls.start, 'one id per launch: ' + JSON.stringify(seen))
   })
 })

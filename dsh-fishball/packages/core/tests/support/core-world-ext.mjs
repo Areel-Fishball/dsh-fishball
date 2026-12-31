@@ -20,9 +20,13 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { importRuntime, RUNTIME } from 'fishball-test-helpers/runtime'
 import { until } from 'fishball-test-helpers/wait'
+import { WAKE_ORIGIN, originOfProducer } from 'fishball-shared/wake-source'
+import { NOTICE_WORLD } from '../manager/notice-fixture.mjs'
+import { loadCaller, rootContext } from '../manager/traced-receiver.mjs'
 import { CORE_WORLD } from './core-world-names.mjs'
 
 const N = CORE_WORLD
+const SESSION_ROUTE = 'fishball-core/session-route'
 
 // Before DSH starts: the home patch the parent asked for (see the module comment).
 const homePatchFile = path.join(fs.realpathSync(process.env.DSH_HOME), N.patchFile)
@@ -54,21 +58,60 @@ export function ready({ ctx }) {
 export function ops({ ctx, model, world }) {
   const instance = () => ctx.get(N.services.instance)
   const managerId = () => instance()?.manager?.sessionId() ?? null
-  async function ensure() { await instance().manager.ensureSession(); return managerId() }
+  async function ensure() {
+    const route = [...ctx.loader.entries()].find(({ options }) => options.name === SESSION_ROUTE)
+    await route.fiber.ctx.get(N.services.instance).manager.ensureSession()
+    return managerId()
+  }
+  // Keep a live, manifest-backed Cordis producer for each fixture plugin.
+  const producers = new Map()
+  async function producer(pluginId) {
+    const { instance, ctx: caller } = await loadCaller(await rootContext(ctx), pluginId)
+    if (originOfProducer(pluginId) === WAKE_ORIGIN.heartbeat) {
+      caller.on('fishball/heartbeat-view', () => ({ isCurrent: (record) => record.source === pluginId }))
+    }
+    if (originOfProducer(pluginId) === WAKE_ORIGIN.board) {
+      instance.boardQueue.setSource({
+        isCurrent: (record) => record.source === pluginId, isObsolete: () => false,
+        present: ({ summary }) => [{ type: 'text', text: summary }], settle: async () => {},
+      })
+    }
+    return instance
+  }
+  async function registerProducer(pluginId) {
+    if (!producers.has(pluginId)) producers.set(pluginId, producer(pluginId))
+    return producers.get(pluginId)
+  }
+  /** The board's port as core needs it to know who holds a session: here no task holds any; answers after registering it. */
+  let withdrawBoard
+  function holdBoard({ held = true } = {}) {
+    withdrawBoard?.()
+    withdrawBoard = held ? instance().taskPort.register({ check: async () => ({ ok: true }), attach: async () => ({ ok: true, bindingId: 'fbtest-board' }), workOwner: () => null }) : undefined
+    return true
+  }
+  async function managerNotify(input) {
+    const { pluginId } = input
+    const instance = await registerProducer(pluginId)
+    return instance.manager.notify(input)
+  }
   const managerAgent = (sessionId) => ctx.agents.get(sessionId)
-  /** One manager turn; answers the raw request digests of that turn (tools with descriptions). */
+  /**
+   * One manager turn; answers the raw request digests of that turn (tools with descriptions). `world.turn` first waits for a
+   * turn under way, such as a wake's: its requests are not this turn's, so only as many as `world.turn` counted are taken.
+   */
   async function managerRequests(scripts = []) {
     const id = await ensure()
-    const before = model.requests.length
-    await world.turn(id, scripts)
-    return model.requests.slice(before).filter((r) => r.sessionId === id)
+    const { length } = await world.turn(id, scripts)
+    const requests = model.requests.filter((r) => r.sessionId === id)
+    return requests.slice(requests.length - length)
   }
   /** Rewrites the home patch and lets DSH reconcile the profile from disk (its config editor's path). */
   async function setHomePatch(patch, rowId) {
     fs.writeFileSync(homePatchFile, JSON.stringify(patch))
     const { loadProfileDirectory, readProfilePatches, reconcileProfilePatches } = await importRuntime(N.appBoot)
+    const { Context } = await importRuntime('cordis')
     const context = ctx.profileContext
-    await reconcileProfilePatches(ctx.root, readProfilePatches(N.dshName, context, loadProfileDirectory(N.dshName, context.dir, context.installAnchor)), N.dshName, [rowId])
+    await reconcileProfilePatches(ctx[Context.root], readProfilePatches(N.dshName, context, loadProfileDirectory(N.dshName, context.dir, context.installAnchor)), N.dshName, [rowId])
   }
   const setCore = (enabled) => ctx.pluginManager.setBundleEnabled(N.core, enabled)
   return {
@@ -87,12 +130,19 @@ export function ops({ ctx, model, world }) {
     /** ensureSession twice: the id after each, and every live session id. */
     async ensure() { const a = await ensure(); const b = await ensure(); return { a, b, id: managerId(), ids: ctx.agents.list().map((x) => x.session.id) } },
     managerId,
-    managerNotify: (input) => instance().manager.notify(input),
+    managerNotify,
+    holdBoard,
+    async registerBoardSource({ pluginId }) { await registerProducer(pluginId) },
+    stageLegacyNotice(input) {
+      const journal = path.join(ctx.profileContext.home, NOTICE_WORLD.journal)
+      const row = { ...input, wake: false, state: NOTICE_WORLD.state.pending, notificationId: crypto.randomUUID() }
+      fs.appendFileSync(journal, JSON.stringify(row) + '\n', { mode: NOTICE_WORLD.fileMode })
+    },
     snapshot: () => ctx.get(N.services.status)?.snapshot() ?? null,
     managerTeamMode({ sessionId }) {
       if (!ctx.agentTeams) return null
       const agent = managerAgent(sessionId)
-      return { enabled: ctx.agentTeams.isEnabled(agent), registered: ctx.tools.schemas(agent).map((t) => t.name) }
+      return { enabled: ctx.agentTeams.isEnabled(agent), registered: ctx.tools.getAll(agent).map((t) => t.name) }
     },
     async setManagerTeamMode({ sessionId, enabled }) {
       const agent = managerAgent(sessionId)
@@ -108,7 +158,7 @@ export function ops({ ctx, model, world }) {
       }))
     },
     /** The manager's tools as its model sees them in one turn, and DSH's global view (no scope key). */
-    async tools() { const [first] = await managerRequests(); return { local: first?.tools.map((t) => t.name) ?? [], global: ctx.tools.schemas().map((t) => t.name) } },
+    async tools() { const [first] = await managerRequests(); return { texts: first?.texts, local: first?.tools.map((t) => t.name) ?? [], global: ctx.tools.getAll().map((t) => t.name) } },
     async managerTools() { const [first] = await managerRequests(); return first?.tools.map((t) => ({ name: t.name, description: t.description })) ?? [] },
     async managerSystem() { const [first] = await managerRequests(); return first?.system ?? '' },
     /** The requests of one manager turn (digests), e.g. the system prompt and the model. */
@@ -124,7 +174,7 @@ export function ops({ ctx, model, world }) {
       const { userMessage } = N
       const events = await world.logEvents(await ensure())
       return events.flatMap(({ type, seq, time, data }) => {
-        if (type === userMessage) return [{ type, seq, time, id: data.id, source: data.source, text: data.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n') }]
+        if (type === userMessage) return [{ type, seq, time, id: data.id, source: data.source, content: data.content, text: data.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n') }]
         if (type === 'turn/end') return [{ type, seq, time, reason: data.reason }]
         return []
       })

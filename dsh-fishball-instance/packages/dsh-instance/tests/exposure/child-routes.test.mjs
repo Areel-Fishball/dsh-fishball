@@ -32,7 +32,7 @@ const LAUNCHES = Object.freeze([
   ['requested, other than the actual (busy is kept false for older readers)', PORT.fixed, URLS.withPortAuthority, false],
 ])
 /** Core's settings at the restart (with a stale exposure.url, never carried), and the value its request carries. */
-const CURRENT = Object.freeze({ core: Object.freeze({ url: URLS.token, staleUrl: URLS.plain }), kept: Object.freeze({ exposedUrl: URLS.token }) })
+const CURRENT = Object.freeze({ core: Object.freeze({ url: URLS.token, staleUrl: URLS.plain }), kept: Object.freeze({ exposedUrl: URLS.token, name: null }) })
 const restart = (child) => child.call(CHILD_ROUTE.post, CHILD_ROUTE.restart)
 /** A host end answering every report ok and each restart with `restartAnswer` (undefined: no answer). */
 const hostAnswering = (restartAnswer) => (request) => (request.op === CHANNEL.op.restart ? restartAnswer : CHANNEL.ok)

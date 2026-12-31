@@ -21,6 +21,8 @@ const routeDelete = (tb, body) => tb.post(PROJECT.route, body)
 async function scope(tb, label) {
   const [r, c, g] = await tb.chain([FIXTURE.name(label + ' R'), FIXTURE.name('C'), FIXTURE.name('G')])
   const x = await tb.createProject(FIXTURE.name(label + ' X'))
+  const listed = await tb.projects()
+  const projectSessionIds = [r, c, g].map((p) => listed.get(p.id).projectSessionId)
   const t = {
     blocked: await tb.addBlocked(FIXTURE.title(label + ' blocked'), {}, r.id),
     working: await openTask(tb, label + ' working', STATUS.inProgress, { project: r.id }),
@@ -35,12 +37,13 @@ async function scope(tb, label) {
   await tb.taskWhen(t.running, (task) => task.sessions[0]?.state === 'running', 'precondition: the G task\'s session runs')
   await tb.quiet()
   const members = [t.blocked, t.working, t.dropped, t.done, t.review, t.running]
-  return { r, c, g, x, t, members, projectIds: [r.id, c.id, g.id] }
+  return { r, c, g, x, t, members, projectIds: [r.id, c.id, g.id], projectSessionIds }
 }
 /** V3 delete preview: the exact subtree by ID, its counts, the distinct attached sessions, the destination, a token. */
 function assertPreview(preview, f) {
   assert.deepEqual([sortedKeys(preview), preview.id, preview.project_path, preview.projects, preview.tasks, preview.sessions, sorted(preview.project_ids), sorted(preview.task_ids), preview.destination, preview.confirm_token?.length > 0],
     [PROJECT.previewKeys, f.r.id, f.r.project_path, 3, f.members.length, 3, sorted(f.projectIds), sorted(f.members), DEFAULT_DESTINATION, true], json(preview))
+  assert.deepEqual([preview.project_sessions, sorted(preview.project_session_ids)], [3, sorted(f.projectSessionIds)], 'PS1: the bound Project sessions of the subtree: ' + json(preview))
 }
 /** Nothing was deleted: every folder listed, no session call since `bridge`, the member tasks' statuses as `before`. */
 async function assertNotDeleted(tb, f, before, bridge) {
@@ -148,7 +151,7 @@ row(world, 'TBP-DEL-ST-02', 'claimed', 'while the confirm\'s session stops are h
 })
 
 // R3 P2 (2026-12-06; C §3: writes to a claimed deletion's members are PROJECT_DELETING; TBP3 §2.6: its procedures are members).
-row(world, 'R3-P2-claim:', 'procedure delete while claimed', 'while the confirm\'s session stop is held: deleting the Project\'s own procedure (used by the claimed task) is PROJECT_DELETING with no revision and it stays listed; deleting an unrelated global procedure succeeds; once released the deletion completes and removes the Project\'s procedure', async (tb) => {
+row(world, 'R3-P2-claim:', 'procedure delete while claimed', 'while the confirm\'s session stop is held: deleting the Project\'s own procedure (used by the claimed task) is project-deleting with no revision and it stays listed; deleting an unrelated global procedure succeeds; once released the deletion completes and removes the Project\'s procedure', async (tb) => {
   const p = await tb.createProject(FIXTURE.name('claim procedures'))
   const local = await createProcedure(tb, procedureBody('claim local', [['A']]), p.id)
   const global = await createProcedure(tb, procedureBody('claim global', [['A']]))
@@ -189,7 +192,7 @@ row(world, 'TBP-DEL-DT-02', 'outcomes', 'one task with two sessions whose stop /
   assert.deepEqual([t.status, t.sessions, (await tb.projects()).has(p.id)], [STATUS.dropped, [], false])
 })
 
-row(world, 'TBP-DEL-EP-02', 'tool refusals', 'delete of Default (DEFAULT_PROJECT id), an unknown id (PROJECT_NOT_FOUND id), with an extra key (invalid-input) or a token never issued (stale confirm_token) changes nothing', async (tb) => {
+row(world, 'TBP-DEL-EP-02', 'tool refusals', 'delete of Default (default-project id), an unknown id (project-not-found id), with an extra key (invalid-input) or a token never issued (stale confirm_token) changes nothing', async (tb) => {
   const p = await tb.createProject(FIXTURE.name('refusals'))
   const revision = (await tb.read()).revision
   refusedWith(await del(tb, { id: PROJECT.defaultId }), code.isDefault, field.id)
@@ -201,12 +204,12 @@ row(world, 'TBP-DEL-EP-02', 'tool refusals', 'delete of Default (DEFAULT_PROJECT
 
 row(world, 'TBP-DEL-UC-01', 'owner route', 'POST project/delete previews like the tool; a tool token is stale on the route and a route token stale on the tool; the route confirm answers {ok, revision, deleted} and replays it; then the removed id is 404, Default and bad bodies 400; an empty folder deletes with zero tasks and sessions', async (tb) => {
   const f = await scope(tb, 'route')
-  const viaTool = (await tb.ok(TOOL.project, { action: action.delete, id: f.r.id })).preview
   const previewed = await routeDelete(tb, { id: f.r.id })
   assert.equal(previewed.status, ROUTE.status.ok, previewed.text)
   const routeToken = (previewed.json.preview ?? previewed.json).confirm_token
-  refusedRoute(await routeDelete(tb, { id: f.r.id, confirm_token: viaTool.confirm_token }), ROUTE.status.conflict, CODE.stale)
-  refusedWith(await del(tb, { id: f.r.id, confirm_token: routeToken }), CODE.stale, field.token)
+  // TB2a: tool delete is removed from main (project-not-allowed); the owner route owns preview/confirm/replay.
+  const removedTool = await tb.call('tool', { sessionId: tb.manager, name: TOOL.project, args: { action: action.delete, id: f.r.id } })
+  assert.deepEqual([removedTool.value?.ok, removedTool.value?.code, removedTool.value?.field], [false, PROJECT.code.notAllowed, field.action], json(removedTool))
   const confirmed = await routeDelete(tb, { id: f.r.id, confirm_token: routeToken })
   assert.deepEqual([confirmed.status, confirmed.json.ok, typeof confirmed.json.revision, sorted(confirmed.json.deleted.task_ids)], [ROUTE.status.ok, true, 'number', sorted(f.members)], confirmed.text)
   const replay = await routeDelete(tb, { id: f.r.id, confirm_token: routeToken })

@@ -5,8 +5,11 @@
  * `ToolsService`/`ToolRuntime`, `SystemPrompt`, and a `SandboxedFileSystem` in read-only mode as the
  * child's ordinary `ctx.fs`. It also has an approval service that only records requests. The manager
  * is one `createScope` generation keyed by its live agent object. The instance's public
- * `registerPrivateSkills(manager, { home })` (core's src/manager/skills.js) is the only entry point: the fake manager records the
- * setup and the harness replays it for each generation, which is how DSH calls manager setups.
+ * `registerPrivateSkills(manager, { home, guard, taskArgument })` (core's src/manager/skills.js) is the only entry point:
+ * the fake manager records the main setup (`registerSetup`) and the task setup (`registerTaskSetup`), and the harness
+ * replays them, with S03's frozen identity (core's roles.js `sessionIdentity`) as the third argument, for each manager
+ * generation and each task Session, which is how DSH/core call role setups (DESIGN §41.1 S03). `guard` is S02's real
+ * `createTaskTools({port}).register` over a binding map this harness holds (sessionId -> taskId, the preset board state).
  * Workers are other scope keys. The global view is a lookup with no scope.
  *
  * Observation points are public only: tool results, the registry views per scope, tool
@@ -18,16 +21,14 @@ import { chmod, lstat, mkdir, readdir, readFile, readlink } from 'node:fs/promis
 import path from 'node:path'
 import { importBound } from 'fishball-test-helpers/bind'
 import { importDsh } from 'fishball-test-helpers/dsh'
+import { TASK_TOOL } from '../../contracts/constants.js'
 import { CONTRACT, HARNESS, LAYOUT, SDK_PACKAGES } from './constants.mjs'
 import { freshTempDir, removeTempDir } from './fixtures.mjs'
 import { traced } from './fs-trace.mjs'
 
 const TOOL_NAMES = Object.freeze(Object.values(CONTRACT.tool))
 /** 0.2.2's ToolExecutor for prompt assembly only: declares each tool's schema, executes nothing. */
-const DESCRIBE_ONLY_EXECUTOR = Object.freeze({
-  describe: (definitions) => ({ schemas: definitions.map(({ name, description, parameters }) => ({ name, description, parameters })), knownNames: definitions.map((definition) => definition.name) }),
-  execute: () => Promise.reject(new Error('fbtest: prompt-assembly executor does not execute tools')),
-})
+const SESSION_PLUGINS = ['dsh-session-data-persisted', 'dsh-session-projection']
 /** Services an agent's scoped context can reach (the manager setup's needs plus the ordinary fs). */
 const HOST_INJECT = Object.freeze(['skills', 'tools', 'systemPrompt', 'fs', 'sandboxPolicy', 'approval'])
 
@@ -35,12 +36,13 @@ const HOST_INJECT = Object.freeze(['skills', 'tools', 'systemPrompt', 'fs', 'san
 let modules
 export function skModules() {
   modules ??= (async () => {
-    const [skills, store, cordis, scope, tools, systemPrompt, fsSandbox, registry] = await Promise.all([
+    const [skills, store, taskTools, roles, cordis, scope, tools, systemPrompt, fsSandbox, registry] = await Promise.all([
       importBound(CONTRACT.modules.skills), importBound(CONTRACT.modules.store),
+      importBound(CONTRACT.modules.taskTools), importBound(CONTRACT.modules.roles),
       importDsh(SDK_PACKAGES.cordis), importDsh(SDK_PACKAGES.scope), importDsh(SDK_PACKAGES.tools),
       importDsh(SDK_PACKAGES.systemPrompt), importDsh(SDK_PACKAGES.fsSandbox), importDsh(SDK_PACKAGES.registry),
     ])
-    return { skills, store, cordis, scope, tools, systemPrompt, fsSandbox, registry }
+    return { skills, store, taskTools, roles, cordis, scope, tools, systemPrompt, fsSandbox, registry }
   })()
   return modules
 }
@@ -89,13 +91,11 @@ export async function bootChild(t, dirs) {
   const root = new m.cordis.Context()
   const fibers = []
   const approvals = []
+  for (const name of SESSION_PLUGINS) fibers.push(await root.plugin((await importDsh(name)).default))
   fibers.push(await root.plugin(m.systemPrompt.SystemPrompt, {}))
   fibers.push(await root.plugin(m.registry.SkillRegistry))
   fibers.push(await root.plugin(m.tools.default))
-  // 0.2.2 assembles tool declarations through the selected executor. A pass-through describer lets
-  // `systemPrompt.assemble` run. Nothing is executed through it; 0.2.1-rc.5 has no executor seam.
-  const tools = root.get('tools')
-  if (typeof tools.setExecutor === 'function') fibers.push({ dispose: tools.setExecutor(DESCRIBE_ONLY_EXECUTOR) })
+  fibers.push(await root.plugin(await importDsh('dsh-tool-registry-native')))
   root.provide('approval')
   root.set('approval', { request: async (...request) => (approvals.push(request), 'rejected') })
   root.provide('sandboxPolicy')
@@ -107,6 +107,7 @@ export async function bootChild(t, dirs) {
   fibers.push(await root.plugin({ name: 'fbtest-agent-host', inject: [...HOST_INJECT], apply: (ctx) => { host = ctx } }))
 
   const setups = []
+  const taskSetups = []
   const releases = []
   const managerReads = []
   let current
@@ -119,12 +120,29 @@ export async function bootChild(t, dirs) {
       setups.push({ pluginId, fn })
       return () => releases.push(pluginId)
     },
+    registerTaskSetup(pluginId, fn) {
+      taskSetups.push({ pluginId, fn })
+      return () => releases.push(pluginId)
+    },
   }), { get: (target, key) => (managerReads.push(key), target[key]) })
-  const unregister = m.skills.registerPrivateSkills(manager, { home: dirs.home })
+  // The preset board binding (T03's pair) S02's guard reads on every call: task Session id -> task id.
+  const bindings = new Map()
+  const taskTools = m.taskTools.createTaskTools({ port: () => ({ taskIdForSession: (sessionId) => bindings.get(sessionId) ?? null }) })
+  const unregister = m.skills.registerPrivateSkills(manager, { home: dirs.home, guard: taskTools.register, taskArgument: TASK_TOOL.argument })
   const registry = root.get('skills')
   const toolsService = root.get('tools')
   const generations = []
   const workers = []
+  const tasks = []
+  // Catalog invalidation observers (K01: a refused reload must not invalidate). The registry's own
+  // invalidateCache is wrapped pass-through (it still runs), and its public skills/change notification counted.
+  const invalidations = { calls: 0, changes: 0 }
+  const invalidateCache = registry.invalidateCache
+  registry.invalidateCache = function observedInvalidateCache(...args) {
+    invalidations.calls += 1
+    return invalidateCache.apply(this, args)
+  }
+  root.on(HARNESS.catalogChange, () => { invalidations.changes += 1 })
 
   /**
    * One manager generation: a new live agent object (same session id) and a new scope.
@@ -148,7 +166,7 @@ export async function bootChild(t, dirs) {
     }
     current = generation
     generations.push(generation)
-    for (const setup of setups) await setup.fn(scope.ctx, live)
+    for (const setup of setups) await setup.fn(scope.ctx, live, m.roles.sessionIdentity(live))
     generation.tools = Object.fromEntries(TOOL_NAMES.map((name) => [name, toolsService.get(name, live)]))
     if (publish === HARNESS.publish.after) generation.publish()
     return generation
@@ -162,11 +180,45 @@ export async function bootChild(t, dirs) {
     return { live, scope }
   }
 
+  /**
+   * One task Session set up the S03 way: its own Agent scope (a new live agent object), the task setups replayed
+   * with `{role: 'task', sessionId, taskId}`. `bind` (default) records the board binding first, as
+   * taskSessions.create binds before its setup. `tools` holds the definitions the scope resolves after setup.
+   */
+  async function task(taskId, { id = HARNESS.taskSessionPrefix + taskId, bind = true } = {}) {
+    const live = Object.freeze({ id })
+    const scope = m.scope.createScope(host, live)
+    const session = {
+      live, scope, taskId, identity: m.roles.sessionIdentity(live, taskId), disposed: false, tools: {},
+      async dispose() {
+        if (session.disposed) return
+        session.disposed = true
+        await scope.dispose()
+      },
+    }
+    tasks.push(session)
+    if (bind) bindings.set(id, taskId)
+    for (const setup of taskSetups) await setup.fn(scope.ctx, live, session.identity)
+    session.tools = Object.fromEntries(TOOL_NAMES.map((name) => [name, toolsService.get(name, live)]).filter(([, definition]) => definition !== undefined))
+    return session
+  }
+
   const child = {
-    dirs, root, registry, toolsService, approvals, setups, releases, managerReads, modules: m, manager, closed: false,
+    dirs, root, registry, toolsService, approvals, setups, taskSetups, releases, managerReads, invalidations, bindings, modules: m, manager, closed: false,
     get current() { return current },
     mount,
     worker,
+    task,
+    /**
+     * Execute one of a task Session's own definitions (default: as that task's Agent). `definition` substitutes a
+     * held reference (e.g. another task's, or one captured before disposal); `agent` substitutes the exec's Agent.
+     */
+    async taskCall(session, op, args = {}, options = {}) {
+      const agent = 'agent' in options ? options.agent : session.live
+      const definition = options.definition ?? session.tools[CONTRACT.tool[op]]
+      assert.ok(definition, `${CONTRACT.tool[op]} is not registered for task ${session.taskId}`)
+      return definition.execute(args, { agent, signal: new AbortController().signal })
+    },
     /** Execute one dedicated operation of `generation` (default: the current one). */
     async call(op, args = {}, options = {}) {
       const { generation = current, signal = new AbortController().signal, extra = {} } = options
@@ -198,7 +250,7 @@ export async function bootChild(t, dirs) {
     },
     /** How many times each dedicated tool name occurs among a scope's schemas. */
     toolOccurrences(scope) {
-      const names = toolsService.schemas(scope).map((schema) => schema.name)
+      const names = toolsService.getAll(scope).map((schema) => schema.name)
       return Object.fromEntries(TOOL_NAMES.map((name) => [name, names.filter((each) => each === name).length]))
     },
     /**
@@ -223,6 +275,7 @@ export async function bootChild(t, dirs) {
       child.closed = true
       for (const generation of generations) await generation.dispose()
       for (const scope of workers) await scope.dispose()
+      for (const session of tasks) await session.dispose()
       unregister?.()
       for (const fiber of fibers.reverse()) await fiber.dispose()
     },

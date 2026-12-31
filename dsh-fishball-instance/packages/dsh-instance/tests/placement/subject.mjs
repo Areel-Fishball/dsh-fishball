@@ -1,35 +1,24 @@
 /**
  * How the placement cases reach the package and build their fixtures. Only public surfaces:
- * - shippedFiles, the export of src/native-runtime/placement.js whose contract is its JSDoc (the
- *   files a package ships); FBTEST_PLACEMENT_FROM names another dsh-instance folder to take it from,
- *   so the same cases can be run against the code before a fix (the fab3837 regression demo);
  * - composedProfile, the package export "./native-runtime": a start's layout, placement, profile
  *   load and launch overlay, with no child process;
- * - a fake dsh-fishball checkout that FISHBALL_REPO points at (never the real sibling checkout).
+ * - a fake Fishball checkout that FISHBALL_REPO points at (never the real one, but for LINK-DT-01).
+ * An installed instance with its own core is released.mjs.
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { bindRoot, importBound, importSdk, runtimeOf } from '@dsh-instance/test-helpers/sdk'
+import { importSdk, runtimeOf } from '@dsh-instance/test-helpers/sdk'
 import { tempRoot } from '@dsh-instance/test-helpers/scratch'
 import { importInstance } from '../support/instance.mjs'
-import { CHILD, FAKE_REPO, MANIFEST, MEMBER_PACKAGES, PLACEMENT_FROM, PLACEMENT_MODULE, RUNTIME_MODULE, SET, SHIPPED_PRESETS } from './constants.mjs'
+import { MODULE } from '../support/constants.mjs'
+import { CHILD, FAKE_REPO, LINK, MANIFEST, MEMBERS, SET, SHIPPED_PRESETS } from './constants.mjs'
 
-/** A POSIX fixture path in the platform's separator. */
-export const native = (posix) => posix.split('/').join(path.sep)
-const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null)
+export const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null)
 
 /** Write one file, creating its folders; objects are written as JSON. */
 export function writeFile(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content, null, 2))
-}
-
-/** The placement module under test: this package's, or the one in FBTEST_PLACEMENT_FROM. */
-export function placementModule(sdk) {
-  const from = process.env[PLACEMENT_FROM]
-  if (!from) return importInstance(sdk, PLACEMENT_MODULE)
-  bindRoot(from)
-  return importBound(sdk, path.join(from, PLACEMENT_MODULE))
 }
 
 /** The installed DSH package.json of one SDK: the installation the child runs. */
@@ -40,10 +29,11 @@ export const bootOf = (sdk) => importSdk(sdk, CHILD.bootPackage)
 export const childProfile = (mainHome) => path.join(mainHome, ...CHILD.profile)
 export const profileManifest = (mainHome) => readJson(path.join(childProfile(mainHome), MANIFEST))
 export const profileBundles = (mainHome) => profileManifest(mainHome)?.dsh?.profile?.bundles ?? []
-export const fishballBundles = (mainHome) => profileBundles(mainHome).filter((name) => name.startsWith(SET.prefix))
 export const placementRecordFile = (mainHome) => path.join(childProfile(mainHome), CHILD.record.file)
-export const placementRecord = (mainHome) => readJson(placementRecordFile(mainHome))
-export const placedCopy = (mainHome, name, dir) => path.join(childProfile(mainHome), dir, name)
+/** A package's place in the profile: `<profile>/node_modules/<name>`, or the older `<profile>/vendor/<name>`. */
+export const moduleSlot = (mainHome, name) => path.join(childProfile(mainHome), CHILD.modules, name)
+export const vendorSlot = (mainHome, name) => path.join(childProfile(mainHome), CHILD.vendor, name)
+export const present = (file) => fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined
 
 /** Write the child profile's bundle list as DSH's plugin manager does while the child is down (an owner switch). */
 export function setProfileBundles(mainHome, bundles) {
@@ -53,99 +43,77 @@ export function setProfileBundles(mainHome, bundles) {
   fs.writeFileSync(file, JSON.stringify(manifest, null, 2))
 }
 
-/**
- * Delete a placed package's copies while the child is down (both folders), leaving the profile's
- * bundle list as it is: whether it was on or off when deleted stays in that list.
- */
-export function deleteCopies(mainHome, name) {
-  const profile = childProfile(mainHome)
-  for (const dir of CHILD.copyDirs) {
-    const target = placedCopy(mainHome, name, dir)
-    // Guard the recursive delete: a placed package folder directly inside the child profile.
-    if (path.dirname(path.dirname(target)) !== profile || path.basename(target) !== name) throw new Error('unexpected placed copy ' + target)
-    fs.rmSync(target, { recursive: true, force: true })
-  }
+/** Add dependency specs to the child profile's manifest, as an earlier instance or the owner left them. */
+export function declareDependencies(mainHome, specs) {
+  const manifest = profileManifest(mainHome)
+  writeFile(path.join(childProfile(mainHome), MANIFEST), { ...manifest, dependencies: { ...manifest.dependencies, ...specs } })
 }
+/** The Fishball packages the profile declares, name → spec. */
+export const fishballDependencies = (mainHome) => Object.fromEntries(Object.entries(profileManifest(mainHome).dependencies ?? {}).filter(([name]) => name.startsWith(SET.prefix)))
+/** name → `link:` spec, and name → what its node_modules entry really is, for a Map or list of [name, folder]. */
+export const linkSpecs = (folders) => Object.fromEntries([...folders].map(([name, folder]) => [name, LINK + folder]))
+export const linkTargets = (mainHome, names) => Object.fromEntries(names.map((name) => [name, path.resolve(path.dirname(moduleSlot(mainHome, name)), fs.readlinkSync(moduleSlot(mainHome, name)))]))
 
-/**
- * Every trace of a package `name` in a child profile: a vendor/ or node_modules/ entry, a
- * dependency, a bundle, a placement-record entry or an install spec `name@…`.
- */
-export function tracesOf(mainHome, name) {
-  const profile = childProfile(mainHome)
-  const manifest = profileManifest(mainHome) ?? {}
-  const record = placementRecord(mainHome)
-  const copies = CHILD.copyDirs.flatMap((dir) => {
-    const at = path.join(profile, dir)
-    return fs.existsSync(at) ? fs.readdirSync(at).filter((entry) => entry.startsWith(name)).map((entry) => dir + '/' + entry) : []
-  })
-  return [
-    ...copies,
-    ...(Object.hasOwn(manifest.dependencies ?? {}, name) ? ['dependencies.' + name] : []),
-    ...(profileBundles(mainHome).includes(name) ? ['dsh.profile.bundles holds ' + name] : []),
-    ...(JSON.stringify(record ?? null).includes(name) ? [CHILD.record.file + ' names ' + name] : []),
-    ...(JSON.stringify(manifest).includes(name + '@') ? ['an install spec ' + name + '@…'] : []),
-  ]
-}
-
-/** A bundle whose patch inserts nothing, and a library (no dsh field): the fixture package kinds besides core. */
-export const EMPTY_BUNDLE = Object.freeze({ files: Object.freeze([FAKE_REPO.patch]), patch: '[]\n' })
-const LIBRARY_PACKAGE = Object.freeze({ files: FAKE_REPO.libraryFiles, tree: FAKE_REPO.libraryFiles })
-
+/** What makes a fixture package a bundle whose patch inserts nothing; without `patch` a fixture is a library. */
+export const EMPTY_BUNDLE = Object.freeze({ patch: '[]\n' })
 /** The fake core's guard patch: what K3 says core's patch does to the DSH-shipped presets (switches them off). */
-const corePatch = (presets) => presets.map((id) => `- { id: ${id}, disabled: true }`).join('\n') + '\n'
+const CORE = Object.freeze({ patch: SHIPPED_PRESETS.map((id) => `- { id: ${id}, disabled: true }`).join('\n') + '\n', engines: FAKE_REPO.engines })
 
-/** Write a fixture bundle or library with pinned bundled dependencies when supplied. */
-export function writePackage(root, name, { files, tree = [], patch, bundled = [], engines }) {
-  writeFile(path.join(root, MANIFEST), {
-    name, version: SET.version, type: 'module', files, engines,
-    ...(bundled.length ? { dependencies: Object.fromEntries(bundled.map((dep) => [dep, SET.version])), bundleDependencies: bundled } : {}),
-    ...(patch === undefined ? {} : { dsh: { bundle: { patch: './' + FAKE_REPO.patch } } }),
-  })
+/** Write a fixture package: its manifest, one source file and, for a bundle, its patch. */
+export function writePackage(root, name, { patch, ...fields } = {}) {
+  writeFile(path.join(root, MANIFEST), { name, version: SET.version, type: 'module', ...(patch === undefined ? {} : { dsh: { bundle: { patch: './' + FAKE_REPO.patch } } }), ...fields })
   if (patch !== undefined) writeFile(path.join(root, FAKE_REPO.patch), patch)
-  for (const rel of tree) writeFile(path.join(root, native(rel)), '// ' + rel + '\n')
+  writeFile(path.join(root, FAKE_REPO.source), '// ' + name + '\n')
+  return root
 }
+/** A fake fishball-core at `root`; `fields` are more of its manifest. */
+export const writeCore = (root, fields) => writePackage(root, SET.core, { ...CORE, ...fields })
 
 /**
- * A fake checkout: core lists its real file exclusions, resolves a hoisted shared library and its
- * member packages from sibling workspace folders, and bundles them all (2026-12-05). The retired
- * standalone UI is present as a source but stays out of a fresh child profile; the withdrawn
- * fishball-amenities is not in the checkout any more.
+ * A fake checkout below `root`, as npm links a workspace: core and its members in their own folders, and
+ * node_modules entries that link to them. `folders` is every package a start links, name → folder.
  */
-export function fakeFishball(root, { presets = SHIPPED_PRESETS, engines = FAKE_REPO.engines } = {}) {
+export function fakeFishball(root) {
   const repo = path.join(root, FAKE_REPO.root)
-  const packages = path.join(repo, FAKE_REPO.packages)
-  const core = path.join(packages, FAKE_REPO.coreFolder)
   writeFile(path.join(repo, MANIFEST), { name: FAKE_REPO.root, private: true })
-  writePackage(core, SET.core, {
-    files: FAKE_REPO.coreFiles, tree: FAKE_REPO.coreTree, patch: corePatch(presets), bundled: [...MEMBER_PACKAGES, SET.library], engines,
-  })
-  writePackage(path.join(packages, SET.retired), SET.retired, EMPTY_BUNDLE)
-
-  writePackage(path.join(repo, FAKE_REPO.modules, SET.library), SET.library, LIBRARY_PACKAGE)
-  for (const name of MEMBER_PACKAGES) writePackage(path.join(packages, name), name, LIBRARY_PACKAGE)
-  return { repo, core }
+  const core = writeCore(path.join(repo, ...FAKE_REPO.coreFolder))
+  const folders = new Map([[SET.core, core]])
+  fs.mkdirSync(path.join(repo, FAKE_REPO.modules))
+  for (const [name, folder] of MEMBERS) {
+    folders.set(name, writePackage(path.join(repo, ...folder), name))
+    fs.symlinkSync(folders.get(name), path.join(repo, FAKE_REPO.modules, name), 'dir')
+  }
+  return { repo, core, folders }
 }
 
-/** Point FISHBALL_REPO at `repo` for this case; the previous value comes back at its cleanup. */
+/** FISHBALL_REPO is `repo` for this case (undefined: not set); the previous value comes back at its cleanup. */
 export function useFishballRepo(scope, repo) {
+  const set = (value) => { if (value === undefined) delete process.env[FAKE_REPO.env]; else process.env[FAKE_REPO.env] = value }
   const before = process.env[FAKE_REPO.env]
-  process.env[FAKE_REPO.env] = repo
-  scope.defer(() => { if (before === undefined) delete process.env[FAKE_REPO.env]; else process.env[FAKE_REPO.env] = before })
+  set(repo)
+  scope.defer(() => set(before))
 }
 
 /**
- * One composition world: a fresh temp root with a fake dsh-fishball and a canonical main home.
+ * One composition world: a fresh temp root with a fake checkout (FISHBALL_REPO) and a canonical main home.
  * `compose(options)` runs the package's composedProfile on that home (as many times as a case needs).
  */
-export async function composeWorld(scope, sdk, fixture = {}) {
+export async function composeWorld(scope, sdk) {
   const root = tempRoot(scope)
-  const fake = fakeFishball(root, fixture)
+  const fake = fakeFishball(root)
   useFishballRepo(scope, fake.repo)
   const mainHome = path.join(root, 'main')
   fs.mkdirSync(mainHome)
-  const { composedProfile } = await importInstance(sdk, RUNTIME_MODULE)
+  const { composedProfile } = await importInstance(sdk, MODULE.runtime)
   return { root, ...fake, mainHome, compose: (options = {}) => composedProfile({ mainHome, installAnchor: installAnchor(sdk), ...options }) }
+}
+
+/** The owner's own packages, installed and declared in the child: a selected bundle and a package that is none. */
+export function installOwnerPackages(mainHome, { bundle, plugin }) {
+  writePackage(moduleSlot(mainHome, bundle), bundle, { ...EMPTY_BUNDLE, engines: FAKE_REPO.engines })
+  writePackage(moduleSlot(mainHome, plugin), plugin)
+  declareDependencies(mainHome, { [bundle]: SET.version, [plugin]: SET.version })
+  setProfileBundles(mainHome, [...profileBundles(mainHome).filter((name) => name !== SET.core), bundle, SET.core])
 }
 
 /**

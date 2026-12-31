@@ -1,35 +1,53 @@
 /**
  * HOST-EP-03 row 7 (which rows a hosted child holds from core) and the placed set, with the REAL
  * fishball-core of the sibling dsh-fishball checkout: its bundle patch as each SDK's own
- * dsh-app-boot parses it, and what the instance's `composedProfile` places in the child profile.
+ * dsh-app-boot parses it, and what the instance's `composedProfile` links into the child profile.
  *
  * Re-baselined for the unified bundle (this repo 8fdd0ef "place unified fishball-core bundle",
  * PLACEMENT.retiredBundle fishball-ui; dsh-fishball 117cb2a2 "Combine fishball-core + fishball-ui
- * components"): the Fishball page, Recommended tab and child-plugins rows are core's own rows now,
- * each a path row into its own ui/ sub-package. The hosted set places amenities before core.
+ * components"): the Fishball page's row is core's own now,
+ * a path row into its own ui/ sub-package.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { caseTest, eachSdk } from '@dsh-instance/test-helpers/cases'
 import { cleanups } from '@dsh-instance/test-helpers/scratch'
+import { cordisOf, importSdk } from '@dsh-instance/test-helpers/sdk'
 import { missingSibling } from '@dsh-instance/test-helpers/siblings'
-import { composeChild, coreDir, corePatch, insertedBy, nearestManifestDir, rowFile } from './support/compose.mjs'
-import { CORE_ROWS, SET } from './support/constants.mjs'
+import { composeChild, CORE, coreDir, corePatch, findRows, insertedBy, nearestManifestDir, rowFile } from './support/compose.mjs'
+import { CORE_ROWS, MODE, SET } from './support/constants.mjs'
 
 const skip = missingSibling('fishball')
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
 
 eachSdk((sdk) => {
+  caseTest(sdk, 'HOST-UC-08', 'mode', "the instance's own launch file makes the real core hosted: the Preview Notice version is set, and not without it; no fishball-child-plugins row exists (DESIGN §28)", async (t) => {
+    const c = await composeChild(sdk, cleanups(t))
+    const [Context, { interpolate }] = [await cordisOf(sdk), await importSdk(sdk, '@deepseek-ai/cordis-plugin-loader')]
+    const rowOf = (id) => findRows(c.entries, id)[0]
+    const modeOf = async (overlayPaths) => {
+      const ctx = new Context()
+      ctx.provide('profileContext', Object.freeze({ startedBundles: [], overlayPaths }))
+      const valueOf = (value) => interpolate(ctx, { value }).value
+      try {
+        return valueOf(rowOf(MODE.settings).config)[MODE.notice]
+      } finally { await ctx.fiber.dispose() }
+    }
+    assert.deepEqual(await modeOf([path.join(c.paths.launches, c.record.instanceId, MODE.launchFile)]), MODE.noticeVersion)
+    assert.deepEqual(await modeOf([]), undefined)
+    assert.deepEqual(findRows(c.entries, MODE.removed), [])
+  }, { skip })
+
   caseTest(sdk, 'HOST-EP-03', 7, "core's patch has no path row whose nearest package.json is fishball-core's, except its guards row fishball-core-guards", async () => {
     const own = fs.realpathSync(coreDir())
     const into = insertedBy(await corePatch(sdk)).filter((r) => rowFile(r.name) !== null && nearestManifestDir(rowFile(r.name)) === own).map((r) => r.id)
     assert.deepEqual(into, [CORE_ROWS.guardsRow])
   }, { skip })
 
-  // OUTDATED (8fdd0ef / dsh-fishball 117cb2a2): was "core's patch inserts neither fishball-page nor
-  // fishball-recommend-plugins (they are fishball-ui's since F-UI)". fishball-ui merged into core.
-  caseTest(sdk, 'HOST-EP-03', 7, "core's patch inserts the Fishball UI rows (fishball-page, fishball-recommend-plugins, fishball-child-plugins) as path rows into their own ui/ packages (unified bundle, 8fdd0ef)", async () => {
+  // OUTDATED (8fdd0ef / dsh-fishball 117cb2a2): was "core's patch does not insert fishball-page (it is
+  // fishball-ui's since F-UI)". fishball-ui merged into core.
+  caseTest(sdk, 'HOST-EP-03', 7, "core's patch inserts the Fishball page (fishball-page) as a path row into its own ui/ package (unified bundle, 8fdd0ef)", async () => {
     const rows = insertedBy(await corePatch(sdk))
     const own = fs.realpathSync(coreDir())
     for (const id of CORE_ROWS.uiPackageRows) {
@@ -49,7 +67,7 @@ eachSdk((sdk) => {
     assert.deepEqual(rows.filter((r) => r.id === CORE_ROWS.main.id).map((r) => r.name), [CORE_ROWS.main.name])
   }, { skip })
 
-  caseTest(sdk, 'HOST-EP-03', 7, 'a hosted child places core as its only Fishball bundle (last), with an amenity member core bundles copied as a dependency, not selected or recorded, and no standalone fishball-ui', async (t) => {
+  caseTest(sdk, 'HOST-EP-03', 7, 'a hosted child links the real core as its only Fishball bundle (last), with an amenity member of core linked beside it, not selected or recorded, and no standalone fishball-ui', async (t) => {
     const c = await composeChild(sdk, cleanups(t))
     const manifest = readJson(path.join(c.profile, 'package.json'))
     const bundles = manifest.dsh.profile.bundles
@@ -57,11 +75,10 @@ eachSdk((sdk) => {
     assert.equal(bundles.at(-1), SET.placed.at(-1), 'core is not last: ' + JSON.stringify(bundles))
     const record = readJson(path.join(c.profile, 'fishball-placement.json'))
     assert.deepEqual(record.placed, [...SET.placed])
-    for (const dir of ['vendor', 'node_modules']) {
-      assert.equal(fs.existsSync(path.join(c.profile, dir, SET.retired)), false, SET.retired + ' in ' + dir)
-      assert.ok(fs.existsSync(path.join(c.profile, dir, SET.member, 'package.json')), SET.member + ' missing in ' + dir)
-    }
-    assert.equal(Object.hasOwn(manifest.dependencies ?? {}, SET.retired), false, SET.retired + ' is a dependency')
-    assert.ok(Object.hasOwn(manifest.dependencies ?? {}, SET.member), SET.member + ' is not a dependency')
+    const slot = (name) => path.join(c.profile, 'node_modules', name)
+    assert.equal(fs.realpathSync(slot(CORE.name)), fs.realpathSync(coreDir()))
+    for (const name of [CORE.name, SET.member]) assert.equal(manifest.dependencies[name], 'link:' + fs.realpathSync(slot(name)))
+    assert.equal(fs.existsSync(slot(SET.retired)), false, SET.retired + ' in node_modules')
+    assert.equal(Object.hasOwn(manifest.dependencies, SET.retired), false, SET.retired + ' is a dependency')
   }, { skip })
 })

@@ -1,12 +1,9 @@
-/**
- * The manager's programmatic tool calling (registration-free; the entry registers them): Fishball's manager runs
- * scoped PTC (run_code) over the installed SDK's executors while ordinary sessions stay native; persisted ptc=false opts
- * only Fishball out; resume, adoption, row reapply and a native-to-PTC restart keep one session. MGR-PTC rows.
- */
+/** Native Fishball composition and lifecycle alongside ordinary native and PTC sessions. */
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { installLoader, loadCaller } from './traced-receiver.mjs'
 import { ManagerHostWorld, mountModel, replyOf, sdkMissing } from './ptc-host.mjs'
 
 const id = 'MGR-PTC'
@@ -39,7 +36,6 @@ const FIXTURE = Object.freeze({
   section: 'fishball-test-taskboard',
   webSurface: Object.freeze({ name: 'app:web-surface', text: 'Fixture host web surface instructions', order: 1 }),
   runtimeContext: Object.freeze({ name: 'app:runtime-context', text: 'Fixture host runtime context', order: 1 }),
-  nestedSandboxDenial: 'sandbox-exec: sandbox_apply: Operation not permitted',
   events: Object.freeze({ start: 'tool/ptc-dispatch-start', result: 'tool/ptc-dispatch' }),
 })
 
@@ -61,6 +57,7 @@ class PtcWorld extends ManagerHostWorld {
   save(config) { return writeFile(join(this.home, FIXTURE.patch), JSON.stringify([{ id: FIXTURE.row, config }]), FIXTURE.encoding) }
 
   async mount({ ctx }, { beforeMount }, scope) {
+    await installLoader(ctx)
     let row
     const reload = async () => {
       scope.disposeSetup?.()
@@ -68,7 +65,7 @@ class PtcWorld extends ManagerHostWorld {
       const config = JSON.parse(await readFile(join(this.home, FIXTURE.patch), FIXTURE.encoding)).find(({ id }) => id === FIXTURE.row).config
       row = ctx.plugin(this.main, config)
       await row.await()
-      const manager = ctx.get(FIXTURE.service).manager
+      const { instance: { manager } } = await loadCaller(ctx, FIXTURE.section)
       // The optional taskboard is external; emulate its use of the public manager setup port.
       scope.disposeSetup = manager.registerSetup(FIXTURE.section, (agentCtx) => {
         agentCtx.systemPrompt.section({ name: FIXTURE.section, order: 1, text: FIXTURE.guide })
@@ -114,28 +111,28 @@ async function managerAgent({ ctx, manager }) {
   return agent
 }
 
-function expectPtcPersona({ tools, sections }) {
-  assert.ok(tools.includes(FIXTURE.program), 'Fishball should be offered run_code')
+function expectManager({ tools, system, sections }) {
+  expectNative({ tools })
+  assert.ok(tools.includes(FIXTURE.message), 'the coordinator sends directly')
+  assert.ok(system.includes(FIXTURE.guide), 'manager contribution should still be in the prompt')
   // Use Fishball's prose rather than counting DSH's generic SDK instructions as its own guidance.
   const prose = sections.filter(({ name }) => !name.startsWith('tools:')).map(({ text }) => text).join('\n')
-  assert.match(prose, /run_code[^\n]*(?:batch|group)[^\n]*independent/i)
+  assert.ok(!prose.includes(FIXTURE.program), 'no program guidance')
   return prose
 }
 
-function expectPtc(prompt) {
-  const prose = expectPtcPersona(prompt)
-  const { tools, system } = prompt
-  assert.ok(!tools.includes(FIXTURE.message), 'the coordinator sends through PTC rather than calling a binding directly')
-  assert.ok(system.includes(FIXTURE.message), 'the PTC coordinator is instructed about its send tool')
-  assert.ok(system.includes(FIXTURE.guide), 'manager contribution should still be in the prompt')
-  return prose
-}
+// F04a (DESIGN §41.2 Q1): the Fishball main session keeps DSH's native ask_user_question beside its own
+// ask_user card tool; an ordinary native session has only the native one.
+const QUESTIONS = Object.freeze({
+  fishball: Object.freeze([FIXTURE.question, FIXTURE.legacyQuestion]),
+  ordinary: Object.freeze([FIXTURE.legacyQuestion]),
+})
 
-function expectNative({ tools }, question = FIXTURE.question) {
+function expectNative({ tools }, offered = QUESTIONS.fishball) {
   assert.ok(!tools.includes(FIXTURE.program), 'The native session should not be offered run_code')
-  assert.ok(tools.includes(question), 'The session should be offered ' + question)
-  const absent = question === FIXTURE.question ? FIXTURE.legacyQuestion : FIXTURE.question
-  assert.ok(!tools.includes(absent), 'The session should not be offered ' + absent)
+  for (const name of [FIXTURE.question, FIXTURE.legacyQuestion]) {
+    assert.equal(tools.includes(name), offered.includes(name), 'The session should ' + (offered.includes(name) ? '' : 'not ') + 'be offered ' + name)
+  }
 }
 
 const probeArgs = (sample) => ({ [FIXTURE.parameter]: sample })
@@ -162,32 +159,33 @@ function expectDispatches(agent, out, samples) {
 const OPTIONS = { skip: sdkMissing, timeout: FIXTURE.timeoutMs }
 
 export function registerPtcCases() {
-  caseTest(id, '', 'new Fishball manager uses real scoped PTC without changing a native session or losing prompt guidance', OPTIONS, (t) => withWorld(t, async (world) => {
+  caseTest(id, '', 'new Fishball manager uses native calls without changing a native session or losing prompt guidance', OPTIONS, (t) => withWorld(t, async (world) => {
     await world.save({})
     await world.boot(async (host) => {
       const { ctx } = host
       world.registerProbe(ctx)
       for (const section of [FIXTURE.webSurface, FIXTURE.runtimeContext]) ctx.systemPrompt.section(section)
-      const { agent: other } = await ctx.agents.create({ meta: { cwd: world.home } })
+      const { agent: other } = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: world.home } })
       const before = await world.inspect(other)
-      expectNative(before, FIXTURE.legacyQuestion)
+      expectNative(before, QUESTIONS.ordinary)
       assert.ok(before.system.includes(FIXTURE.webSurface.text), 'ordinary session should retain the host web surface')
       assert.ok(before.system.includes(FIXTURE.runtimeContext.text), 'ordinary session should have the host runtime context')
       const manager = await managerAgent(host)
       const prompt = await world.inspect(manager)
-      const prose = expectPtc(prompt)
+      const prose = expectManager(prompt)
       assert.ok(!prompt.system.includes(FIXTURE.webSurface.text), 'host web surface text reached the manager')
       assert.ok(prompt.system.includes(FIXTURE.runtimeContext.text), 'the manager should retain the host runtime context')
-      const refused = await world.call(manager, FIXTURE.probe, probeArgs(FIXTURE.samples[0]))
-      assert.equal(refused.error, true, 'rc.3 PTC must not dispatch a program-only tool directly')
       assert.deepEqual(await world.inspect(other), before)
-      const direct = await world.call(other, FIXTURE.probe, probeArgs(FIXTURE.samples[0]))
-      assert.equal(direct.error, false, direct.text)
-      assert.equal(direct.text, markerOf(FIXTURE.samples[0]))
-      assert.match(prose, /(?:check|inspect|review|verify).*results?.*(?:dependent|depend|next)/i)
-      assert.ok(!prose.includes(FIXTURE.legacyQuestion), 'Fishball should not teach the old blocking tool')
+      for (const agent of [manager, other]) {
+        const direct = await world.call(agent, FIXTURE.probe, probeArgs(FIXTURE.samples[0]))
+        assert.equal(direct.error, false, direct.text)
+        assert.equal(direct.text, markerOf(FIXTURE.samples[0]))
+      }
+      // P01-1 / DESIGN §41.2 Q1: main keeps native ask_user_question alongside Fishball ask_user cards.
+      assert.ok(prose.includes(FIXTURE.legacyQuestion), 'P01 main names native ask_user_question alongside Fishball cards')
+      assert.ok(!prose.includes(FIXTURE.program), 'Fishball should not teach PTC/run_code guidance')
       assert.ok(prose.includes(FIXTURE.question), 'Fishball should tell the model how to ask the user')
-      assert.match(prose, /\bawait\b[^.\n]*\bmessage_user\b/i, 'PTC awaits owner-facing sends rather than relying on program output')
+      assert.ok(prose.includes(FIXTURE.message), 'Fishball explains owner-facing sends')
     })
   }))
 
@@ -202,8 +200,10 @@ export function registerPtcCases() {
       assert.ok(release, 'missing session_release in the lifecycle rule')
       assert.match(release, /\b(?:done|complet\w*|finish\w*)\b/i)
       assert.match(release, /\bbackground job\b[^.\n]*\bstop\b[^.\n]*\brelease\b/i, 'a finished session must not be kept alive for a background job')
+      assert.match(lifecycle, /\bA session a task holds is not yours to release\b[^.\n]*\breleased when\b[^.\n]*\bdone or dropped\b/i, 'a session a task holds is not main\'s to release')
       assert.match(lifecycle, /\bManage only sessions whose target is still open\b/i, 'finished sessions must not stay managed')
-      assert.match(lifecycle, /\bnew target\b[^.\n]*\b(?:new|fresh|separate) session\b|\b(?:new|fresh|separate) session\b[^.\n]*\bnew target\b/i)
+      // PS1-WORKER (2026-12-22): main starts no work session, so new work is a new task; the one-target rule stands.
+      assert.match(lifecycle, /\bnew work\b[^.\n]*\bnew task\b[^.\n]*\bnot\b[^.\n]*\bnew session\b/i, 'new work is a new task, never a new session of main\'s')
       // The positive assertion lives in the skills suite, which mounts the optional provider.
       assert.doesNotMatch(role.text, /\bprivate_skill_\w+\b/i, 'private skill tool instructions do not belong in the role')
       assert.ok(!role.text.includes(FIXTURE.guide), 'taskboard upkeep does not belong in the role')
@@ -211,16 +211,17 @@ export function registerPtcCases() {
     })
   }))
 
-  // Use the same fixed program and assertions with either the real Node carrier or a
-  // deterministic carrier that interprets only this test case (never general JavaScript).
+  // Only the unrelated PTC session may submit this program to the test carrier.
   const PROBE_PROGRAM = 'console.log(await Promise.all(' + JSON.stringify(FIXTURE.samples)
     + '.map(sample => tools.' + FIXTURE.probe + '({ ' + FIXTURE.parameter + ': sample }))))'
+
+  const textOutput = lines => ({ output: lines.map(text => ({ type: 'text', text })) })
 
   async function scriptedRuntime({ program, bindings }) {
     assert.equal(program, PROBE_PROGRAM)
     const binding = bindings.find(({ global }) => global === FIXTURE.bindingNamespace)
     const results = await Promise.all(FIXTURE.samples.map((sample) => binding.functions[FIXTURE.probe](probeArgs(sample))))
-    return { logs: results }
+    return textOutput(results)
   }
 
   const programArgs = Object.freeze({ code: PROBE_PROGRAM, description: FIXTURE.programDescription })
@@ -234,97 +235,68 @@ export function registerPtcCases() {
       // Only the fake request port and carrier can grant this fixture authority: no actual escalation or file writes.
       t.mock.method(ctx.approval, 'request', async (request) => { approvals.push(request.agent.id); return FIXTURE.allowed })
       world.registerProbe(ctx)
-      const { agent: other } = await ctx.agents.create({ meta: { cwd: world.home } })
+      const { agent: other } = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: world.home } })
       const fishball = await managerAgent({ ctx, manager })
       const wider = { ...programArgs, ...FIXTURE.escalation }
       const denied = await world.call(fishball, FIXTURE.program, wider)
       assert.equal(denied.error, true, 'Fishball must not run under wider authority')
       assert.deepEqual(approvals, [], 'Fishball must not ask for outer approval')
       assert.deepEqual(programs, [], 'the denied Fishball program must not run')
-
-      expectDispatches(fishball, await world.call(fishball, FIXTURE.program, programArgs), FIXTURE.samples)
       // This is the same valid request; an unaffected DSH session reaches approval and runs it.
       expectDispatches(other, await world.call(other, FIXTURE.program, wider), FIXTURE.samples)
       assert.deepEqual(approvals, [other.id])
-      assert.deepEqual(programs, ['read-only', FIXTURE.escalation.sandbox_permissions])
+      assert.deepEqual(programs, [FIXTURE.escalation.sandbox_permissions])
     }, { executor: 'ptc', scriptedRuntime: carrier })
   }))
 
-  for (const [carrier, runtime] of [['scripted', scriptedRuntime], ['installed Node', undefined]]) {
-    caseTest(id, carrier, 'Fishball run_code dispatches multiple nested reads through the ' + carrier + ' PTC carrier', OPTIONS, (t) => withWorld(t, async (world) => {
-      await world.save({})
-      await world.boot(async (host) => {
-        const manager = await managerAgent(host)
-        world.registerProbe(host.ctx)
-        const out = await world.call(manager, FIXTURE.program, programArgs)
-        // An already-confined macOS test process cannot start another Seatbelt sandbox.
-        if (runtime === undefined && out.error && out.text.includes(FIXTURE.nestedSandboxDenial)) {
-          t.skip('The current sandbox denies nested Seatbelt; run from a regular terminal')
-          return
-        }
-        expectDispatches(manager, out, FIXTURE.samples)
-      }, { scriptedRuntime: runtime })
-    }))
-  }
-
-  caseTest(id, 'message_user', 'PTC settles each coordinator send with its own durable Markdown', OPTIONS, (t) => withWorld(t, async (world) => {
+  caseTest(id, 'message_user', 'native Fishball settles each coordinator send with its own durable Markdown', OPTIONS, (t) => withWorld(t, async (world) => {
     const { argument, metadata, description, markdown, count } = FIXTURE.send
     const args = { [argument]: markdown }
-    const invocation = FIXTURE.bindingNamespace + '.' + FIXTURE.message + '(' + JSON.stringify(args) + ')'
-    const code = Array.from({ length: count }, () => 'console.log(await ' + invocation + ')').join('; ')
-    const carrier = async ({ program, bindings }) => {
-      assert.equal(program, code)
-      const tools = bindings.find(({ global }) => global === FIXTURE.bindingNamespace).functions
-      assert.equal(typeof tools[FIXTURE.message], 'function', 'the coordinator receives the nested binding')
-      const logs = []
-      for (let i = 0; i < count; i++) logs.push(JSON.stringify(await tools[FIXTURE.message](args)))
-      return { logs }
-    }
     await world.save({})
     await world.boot(async (host) => {
+      const sends = Array.from({ length: count }, (_, i) => toolBlock(`${FIXTURE.message}-${i}`, FIXTURE.message, args))
+      const model = await mountReplayModel(host, [...sends, replyBlock()])
       const manager = await managerAgent(host)
-      const outcome = await world.call(manager, FIXTURE.program, { code, description })
-      assert.equal(outcome.error, false, outcome.text)
-      const settled = manager.session.snapshotEvents().filter(({ type, data }) =>
-        type === FIXTURE.events.result && data.parentCallId === outcome.id && data.name === FIXTURE.message)
-      assert.equal(new Set(settled.map(({ data }) => data.subCallId)).size, count, 'identical Markdown still comes from distinct calls')
+      await model.turn(manager, description)
+      const settled = manager.session.snapshotEvents().filter(({ type }) => type === 'tool/result')
+      assert.deepEqual(settled.map(({ data }) => data.message.source.callId), sends.map(({ id }) => id))
       for (const { data } of settled) {
-        assert.equal(data.isError, false)
+        assert.equal(data.message.isError, false)
         assert.equal(data.meta?.[metadata], markdown)
-        assert.equal(JSON.parse(data.content.map(({ text }) => text).join('')).shown, true)
+        assert.equal(JSON.parse(textOf(data.message)).shown, true)
       }
-    }, { executor: 'ptc', scriptedRuntime: carrier })
+    })
   }))
 
-  caseTest(id, '', 'the recorded Fishball session gets PTC on core resume, DSH resume and already-live adoption', OPTIONS, (t) => withWorld(t, async (world) => {
+  caseTest(id, '', 'the recorded Fishball session stays native on core resume, DSH resume and already-live adoption', OPTIONS, (t) => withWorld(t, async (world) => {
     await world.save({})
     const id = await world.boot(async (host) => (await managerAgent(host)).id)
     await world.boot(async (host) => {
       assert.equal(host.ctx.agents.get(id), undefined, 'Fishball has not been opened by DSH')
       const agent = await managerAgent(host)
       assert.equal(agent.id, id)
-      expectPtc(await world.inspect(agent))
+      expectManager(await world.inspect(agent))
     })
     await world.boot(async (host) => {
       const { agent } = await host.ctx.agents.resume({ resumeSessionId: id })
       assert.equal(host.manager.sessionId(), undefined, 'Fishball has not activated the DSH-resumed agent')
-      expectPtcPersona(await world.inspect(agent))
+      expectNative(await world.inspect(agent))
       assert.equal(await managerAgent(host), agent, 'later Fishball activation keeps the DSH-resumed agent')
-      expectPtc(await world.inspect(agent))
+      expectManager(await world.inspect(agent))
     })
     await world.boot(async (host) => {
       const agent = await managerAgent(host)
       assert.equal(agent, host.preexisting, 'Fishball must adopt the already-live DSH agent')
-      expectPtc(await world.inspect(agent))
+      expectManager(await world.inspect(agent))
     }, { beforeMount: async (ctx) => {
       const { agent } = await ctx.agents.resume({ resumeSessionId: id })
-      expectNative(await world.inspect(agent), FIXTURE.legacyQuestion)
+      expectNative(await world.inspect(agent), QUESTIONS.ordinary)
       return agent
     } })
   }))
 
-  caseTest(id, '', 'persisted ptc=false opts only Fishball out, including a resume under deployment-wide PTC', OPTIONS, (t) => withWorld(t, async (world) => {
-    await world.save({ ptc: false })
+  caseTest(id, '', 'only Fishball resumes natively under deployment-wide PTC', OPTIONS, (t) => withWorld(t, async (world) => {
+    await world.save({})
     const id = await world.boot(async (host) => {
       const agent = await managerAgent(host)
       const prompt = await world.inspect(agent)
@@ -339,10 +311,10 @@ export function registerPtcCases() {
       assert.equal(agent.id, id)
       expectNative(await world.inspect(agent))
       assert.deepEqual(await world.inspect(host.preexisting), before)
-    }, { executor: 'ptc', beforeMount: async (ctx) => (await ctx.agents.create({ meta: { cwd: world.home } })).agent })
+    }, { executor: 'ptc', beforeMount: async (ctx) => (await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: world.home } })).agent })
   }))
 
-  caseTest(id, '', 'reapplying the core row keeps the live executor; a newly opened agent reads saved ptc=false', OPTIONS, (t) => withWorld(t, async (world) => {
+  caseTest(id, '', 'reapplying the core row keeps live and reopened agents native', OPTIONS, (t) => withWorld(t, async (world) => {
     await world.save({})
     const id = await world.boot(async (host) => (await managerAgent(host)).id)
     await world.boot(async (host) => {
@@ -350,17 +322,17 @@ export function registerPtcCases() {
       const live = await host.ctx.agents.resume({ resumeSessionId: id })
       assert.equal(await managerAgent(host), live.agent)
       const before = await world.inspect(live.agent)
-      expectPtc(before)
+      expectManager(before)
 
-      await world.save({ ptc: false })
       const manager = await host.reload()
       assert.notEqual(manager, host.manager, 'the core row must have a new manager service')
       const adopted = await managerAgent({ ...host, manager })
       assert.equal(adopted, live.agent, 'row reapply must preserve the live agent')
       assert.deepEqual(await world.inspect(adopted), before, 'composition and executor are unchanged on the live agent')
       world.registerProbe(host.ctx)
-      const refused = await world.call(adopted, FIXTURE.probe, probeArgs(FIXTURE.samples[0]))
-      assert.equal(refused.error, true, 'a direct probe remains blocked by PTC after reapply')
+      const direct = await world.call(adopted, FIXTURE.probe, probeArgs(FIXTURE.samples[0]))
+      assert.equal(direct.error, false, direct.text)
+      assert.equal(direct.text, markerOf(FIXTURE.samples[0]))
 
       await live.dispose()
       assert.equal(host.ctx.agents.get(id), undefined)
@@ -368,18 +340,18 @@ export function registerPtcCases() {
       assert.notEqual(reopened, live.agent)
       assert.equal(reopened.id, id)
       expectNative(await world.inspect(reopened))
-    }, { scriptedRuntime })
+    })
   }))
 
   const REPLAY = Object.freeze({
     route: Object.freeze({ provider: 'history-fixture', model: 'scripted' }),
     oldCall: Object.freeze({ id: 'native-shadowed-call', sample: 'shadowed-native-read' }),
     retainedCall: Object.freeze({ id: 'native-retained-call', sample: 'retained-native-read' }),
-    batchId: 'fresh-ptc-batch',
+    freshCall: Object.freeze({ id: 'fresh-native-call', sample: 'fresh-native-read' }),
     firstPrompt: 'Describe this native fixture result for a future compacted conversation. ',
     firstPromptRepeats: 24,
     retainedPrompt: 'Run a second native fixture read that should remain in history.',
-    resumePrompt: 'Run two fresh fixture reads in one program.',
+    resumePrompt: 'Run a fresh fixture read.',
     summary: 'Compaction checkpoint: one native fixture read already finished.',
     reply: 'Fixture turn completed.',
   })
@@ -416,8 +388,8 @@ export function registerPtcCases() {
     assert.equal(textOf(messages[result]), markerOf(sample))
   }
 
-  caseTest(id, '', 'native-to-PTC restart gives the model the same session, compacted history, and a working fresh batch', OPTIONS, (t) => withWorld(t, async (world) => {
-    await world.save({ ptc: false })
+  caseTest(id, '', 'restart gives the model the same session, compacted history, and a working fresh native call', OPTIONS, (t) => withWorld(t, async (world) => {
+    await world.save({})
     const nativeReads = []
     const id = await world.boot(async (host) => {
       const model = await mountReplayModel(host, [nativeBlock(REPLAY.oldCall), replyBlock(), nativeBlock(REPLAY.retainedCall), replyBlock()])
@@ -438,24 +410,22 @@ export function registerPtcCases() {
     })
     assert.deepEqual(nativeReads, [REPLAY.oldCall.sample, REPLAY.retainedCall.sample])
 
-    await world.save({})
     await world.boot(async (host) => {
       const executions = []
-      const model = await mountReplayModel(host, [toolBlock(REPLAY.batchId, FIXTURE.program, programArgs), replyBlock()])
+      const model = await mountReplayModel(host, [nativeBlock(REPLAY.freshCall), replyBlock()])
       world.registerProbe(host.ctx, (sample) => executions.push(sample))
       const agent = await managerAgent(host)
       assert.equal(agent.id, id)
       await model.turn(agent, REPLAY.resumePrompt)
       const [first, second] = model.inputs
       assert.equal(first.sessionId, id)
-      assert.deepEqual(first.tools, [FIXTURE.program])
+      assert.ok(first.tools.includes(FIXTURE.probe))
+      assert.ok(!first.tools.includes(FIXTURE.program))
       assert.ok(first.messages.some((msg) => msg.source?.kind === 'compact-checkpoint' && textOf(msg).includes(REPLAY.summary)), 'the durable compaction summary should reach the model')
       assert.ok(!JSON.stringify(first.messages).includes(REPLAY.oldCall.id), 'the checkpoint should replace the shadowed native tool exchange')
       expectHistoricResult(first, REPLAY.retainedCall)
-      assert.deepEqual(executions, FIXTURE.samples, 'only the two fresh calls execute after reopening')
-      const result = second.messages.find((msg) => msg.role === 'tool' && msg.toolCallId === REPLAY.batchId)
-      assert.ok(result, 'the model should receive the fresh batch result')
-      expectDispatches(agent, { id: REPLAY.batchId, error: result.isError, text: textOf(result) }, FIXTURE.samples)
-    }, { scriptedRuntime })
+      assert.deepEqual(executions, [REPLAY.freshCall.sample], 'only the fresh call executes after reopening')
+      expectHistoricResult(second, REPLAY.freshCall)
+    })
   }))
 }

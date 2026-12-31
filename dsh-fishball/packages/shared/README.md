@@ -10,19 +10,19 @@ never appears on a Plugins page. It ships inside the tarball of every Fishball-s
 as a bundled dependency, so an install fetches nothing from a registry. You never install it by hand.
 
 It holds only modules that at least two Fishball-side packages use; a module with one user lives in that
-user. It imports no other package. The DSH side has its own library, `dsh-connector-shared`; no module is
-shared across the two sides.
+user. It imports no other package. No module is
+shared with the DSH side (`dsh-instance`, the connector).
 
 | module | what | users |
 |---|---|---|
 | `ui-seam` | the frozen fishball-core / fishball-ui contract: status words, the `fishballInstance.ui` seam, `SEAM_TARGETS` and its routes, `SEAM_BRAND`, `SEAM_PAIRING`, the page's one live connection `SEAM_PAGE_STREAM` | fishball-core, fishball-ui |
-| `instance-follower` | `FISHBALL_HOST` (the v2 `fishballInstance` host contract), `FOLLOWER_LOG`, `followCore` (bind and report in one call), `followInstance`, `reportCoreMissing` | the amenities (heartbeat, taskboard, consultant, mail-triage), fishball-ui's Node row and its view streams |
+| `instance-follower` | `FISHBALL_HOST` (the v2 `fishballInstance` host contract), `FOLLOWER_LOG`, `followCore` (bind and report in one call), `followInstance`, `reportCoreMissing` | the amenities (heartbeat, taskboard), fishball-ui's Node row and its view streams |
 | `session-running` | `sessionRunning`, `sessionWaiting`, `SESSION_RUNNING`: whether a `sessions_list` summary runs (DSH's spinner) or waits on the owner (DSH's warning dot, which beats running) | fishball-core's session sidebar, fishball-taskboard's session state |
-| `wall-clock` | calendar arithmetic over IANA zones: plain dates, local wall-clock instants (gap → none, overlap → earlier) | fishball-core's reminders, fishball-mail-triage's digests |
-| `notify-transport` | best-effort sidebar notices over embed-UI: parent or connected targets, epoch-bound, no retry, clipped to 4000 code points | fishball-core's asks, fishball-taskboard's notices |
-| `recommended` | Fishball's curated recommended plugins: `RECOMMENDED_PLUGINS`, `RECOMMENDED_CATEGORY`, `recommendedList()` | fishball-core's persona, fishball-ui's Recommended tab |
+| `wall-clock` | calendar arithmetic over IANA zones: plain dates, local wall-clock instants (gap → none, overlap → earlier) | none since F01 retired core's reminders; kept pending an owner decision |
+| `notify-transport` | best-effort sidebar notices (`embed-ui.notify`): parent or connected targets, epoch-bound, no retry, clipped to 4000 code points | fishball-core's asks, fishball-taskboard's notices |
+| `profile-language` | `CARD_LANGUAGE`, `languageOf`, `profileLanguage`: the language of the owner's cards, from DSH's Settings → Language | fishball-core's plugin cards, fishball-taskboard's review cards |
 | `wake-notice` | the one shape of a repeating wake (`wakeNotice`: headline, Why now, Clears when, items, lettered options, quiet exit), `letteredOptions`, `ageText`, `WAKE_NOTICE` labels | fishball-core's undecided-request reminder, fishball-taskboard's wakes, fishball-heartbeat's text |
-| `idle-wake` | the one trigger of every persistent wake (`createIdleWake`, `idleDueAt`, `IDLE_WAKE.gapMs`, 0): a requested wake fires as soon as Fishball is idle (no turn open since its latest turn end, and the caller's `isIdle()`, poked on the agent's idle edge); only a caller's own setting adds a gap (the heartbeat's interval) ([wake-unified](<../../../docs/design/wake-unified/README.md>), [wake-idle-trigger](<../../../docs/design/wake-idle-trigger/README.md>)) | fishball-core's undecided-request reminder, fishball-taskboard's stops, fishball-heartbeat |
+| `wake-source` | wake classes and origins, composite message sources, decoding of current and legacy inputs, and manager turn outcomes | fishball-core, fishball-taskboard, fishball-heartbeat |
 
 ### Binding an amenity to core
 

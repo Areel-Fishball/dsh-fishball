@@ -1,19 +1,18 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
+import { TEST_AREAS } from './test-area-map.mjs'
 import { owner } from './test-workspaces.mjs'
 
-const ROOT_FILES = /^(?:tests\/|assets\/|locale\/|index\.js$|client(?:\.amenities)?\.js$|cordis\.patch\.yml$|scripts\/(?:test[.-]|module-specifiers\.mjs$|amenity-boundaries\.mjs$|client-stamps\.mjs$))/
-// The vendored connector contract and its source: the root package's drift check compares them.
-const CONTRACT_PAIR = /^(?:dsh-fishball\/packages\/test-helpers\/connector-contract|dsh-connector\/packages\/dsh-connector)\/(?:mcp-schema|tools)\//
+const ROOT_FILES = /^(?:tests\/|assets\/|locale\/|index\.js$|client\.js$|cordis\.patch\.yml$|scripts\/(?:test[.-]|module-specifiers\.mjs$|amenity-boundaries\.mjs$|client-stamps\.mjs$))/
 const GLOBAL_FILES = new Set(['package.json', 'package-lock.json', '.npmrc', '.node-version', '.nvmrc', '.gitignore'])
-const COMPONENT_SCRIPTS = /^(dsh-fishball(?:-instance)?|dsh-connector)\/scripts\//
+const COMPONENT_SCRIPTS = /^(dsh-fishball(?:-instance)?)\/scripts\//
 
 export function git(root, args) {
   try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }
   catch (error) { throw new Error('git ' + args.join(' ') + ': ' + (error.stderr?.trim() || error.message)) }
 }
 
-function changedFiles(root, base) {
+export function changedFiles(root, base) {
   const ref = base === undefined
     ? git(root, ['merge-base', 'HEAD', 'refs/heads/staging']).trim()
     : git(root, ['rev-parse', '--verify', '--end-of-options', base + '^{commit}']).trim()
@@ -24,7 +23,7 @@ function changedFiles(root, base) {
   return [...new Set(args.flatMap((a) => git(root, a).split('\0')).filter(Boolean))].sort()
 }
 
-function consumers(catalog, pkg) {
+export function consumers(catalog, pkg) {
   const reached = new Set([pkg.name])
   for (let size; reached.size !== size;) {
     size = reached.size
@@ -41,13 +40,15 @@ export function changedPackages(root, catalog, base, report = console.error) {
   const impact = (file, affected) => report(file + ': affects ' + affected.join(', ') + ' (not automatically selected)')
   for (const file of changedFiles(root, base)) {
     const pkg = owner(catalog, path.join(root, file))
-    if (CONTRACT_PAIR.test(file)) selected.add(rootPackage)
     if (pkg && pkg !== rootPackage) {
       if (pkg.integration) report(file + ': release-only (' + pkg.name + ')')
       else {
         selected.add(pkg)
+        // A package that uses one nested in its folder holds tests of it.
+        for (const host of catalog) if (host !== rootPackage && host.uses.has(pkg.name) && host.excludes.includes(pkg.abs)) selected.add(host)
         if (pkg.helper) {
-          const dependents = consumers(catalog, pkg)
+          // test:changed selects the areas of the mapped ones (test-areas.mjs, selectAreas).
+          const dependents = consumers(catalog, pkg).filter((name) => !Object.hasOwn(TEST_AREAS, name))
           if (dependents.length) impact(file, dependents)
         }
       }

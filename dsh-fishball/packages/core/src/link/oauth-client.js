@@ -1,9 +1,7 @@
 /**
  * The Fishball side's OAuth browser client (the S7c K2 token manager; design §6.3a; requirements
- * 1.31, 1.40; R-OA-13/14/16, R-OA-22). Core's Connect (F-LINK-SAVE) runs on it. One copy per side
- * (requirements 1.40: "duplicated, one copy per side"): the DSH side keeps its own in
- * `dsh-connector-adapter/src/oauth-client.js`, and nothing here is imported across the
- * sides. This copy keeps only what core needs: no loopback proxy, no timer refresh (core's link
+ * 1.31, 1.40; R-OA-13/14/16, R-OA-22). Core's Connect (F-LINK-SAVE) runs on it. It keeps only what
+ * core needs: no loopback proxy, no timer refresh (core's link
  * refreshes when a token is due or refused), plus `authorizationParameters` (core passes its
  * `agent_id`, R-OA-22) and `grantId` (the grant's own random, non-secret identity, so a later
  * Connect is a new credential for core's pairing records).

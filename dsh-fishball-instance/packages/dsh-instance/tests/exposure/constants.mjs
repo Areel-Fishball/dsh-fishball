@@ -9,18 +9,27 @@ import { NO_PORT } from '../support/constants.mjs'
 export { NO_PORT }
 
 /**
- * Core's published setting the child-side row reads (row fishball-core, quickAccessUrl); exposure.url is the
+ * Core's published settings the child-side row reads (row fishball-core: quickAccessUrl, and identity.name, which Fishball's sidebar row in the main DSH shows); exposure.url is the
  * removed Exposed URL, a stale value the row must not read (nor a leftover exposure.port).
  */
-export const CORE = Object.freeze({ ns: 'fishball-core', urlPath: Object.freeze(['quickAccessUrl']), stalePath: Object.freeze(['exposure', 'url']), describeOptions: Object.freeze({ redactSecrets: true }) })
+export const CORE = Object.freeze({ ns: 'fishball-core', urlPath: Object.freeze(['quickAccessUrl']), namePath: Object.freeze(['identity', 'name']), stalePath: Object.freeze(['exposure', 'url']), describeOptions: Object.freeze({ redactSecrets: true }) })
 /** DSH's events after which a settings document may read differently (describe's update, a volatile change). */
 export const SETTINGS_EVENTS = Object.freeze({ document: 'settings/document-updated', volatile: 'loader/volatile-update' })
 
 /** The authenticated lifecycle wire channel: the child asks, the host answers. */
 export const CHANNEL = Object.freeze({
   name: 'child-exposure',
-  op: Object.freeze({ report: 'report', restart: 'restart' }),
+  op: Object.freeze({ report: 'report', restart: 'restart', ui: 'ui' }),
   ok: Object.freeze({ ok: true }),
+})
+
+/** The child's service for core: Fishball's sidebar calls, by the names core and its amenities use, and their refusals. */
+export const UI_CALLS = Object.freeze({
+  service: 'dshInstanceUiTools',
+  apiVersion: 1,
+  names: Object.freeze(['embed-ui.notify', 'embed-ui.attention.signal', 'embed-ui.attention.state', 'embed-ui.identity.set']),
+  notify: 'embed-ui.notify', signal: 'embed-ui.attention.signal', state: 'embed-ui.attention.state', identity: 'embed-ui.identity.set',
+  refusal: Object.freeze({ unsupported: 'unsupported-operation', disconnected: 'disconnected', invalid: 'invalid-arguments', failed: 'operation-failed' }),
 })
 
 /** The child's own routes (owner-only, on DSH's Connection fetch registry) and their answers. */
@@ -42,6 +51,7 @@ export const CHILD_ROW = Object.freeze({ file: 'child-row.js', name: 'dsh-instan
 /** What a launch passes: the child binds this host only, an automatic port is 0, a trusted host its own flag. */
 export const LAUNCH_ARGS = Object.freeze({
   host: '--host', loopback: '127.0.0.1', port: '--port', automatic: 0, trustedHost: '--trusted-host', patch: '--patch',
+  launches: Object.freeze(['fishball', 'runtime', 'launches']), launchFile: 'launch.patch.yml',
   /** Debugger flags the host may run with; none may reach the child (README "Hosted child permissions"). */
   debuggerPlants: Object.freeze(['--inspect=0', '--inspect-brk']),
   debugger: /^--(?:inspect|debug)/,
@@ -81,6 +91,9 @@ export const URLS = Object.freeze({
   }),
 })
 
+/** Names under the host's rule: any text that is not blank, kept as spelled; anything else counts as unset. */
+export const NAMES = Object.freeze({ kept: Object.freeze(['鱼丸', ' iFish ']), refused: Object.freeze([undefined, null, '', ' \u3000', 42, ['x']]) })
+
 /** Harness bound: a report that never comes fails instead of hanging (until() has no budget). */
 export const HARNESS = Object.freeze({ reportMs: 10000 })
 
@@ -95,7 +108,7 @@ export const FIXTURE = Object.freeze({
   launchToken: 'FBTEST-EXPOSURE-LAUNCH',
   invalidJson: '{',
   tempPrefix: 'dshi-test-exposure-',
-  /** The instance page's status route (README "Settings page"). */
+  /** The instance page's status route (README "Settings card"). */
   statusRoute: '/api/dsh-instance/status',
   /** The instance's state while switched off (README "Ready"). */
   disabled: 'disabled',

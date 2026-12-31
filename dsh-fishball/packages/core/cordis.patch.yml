@@ -12,25 +12,34 @@
 #
 # fishball-ui's UI guard rows are here too, and apply whenever this patch does (below, R-FIX-FUI).
 
-# Session-creating service rows (V2 LITE). schedule: scheduled prompts run as new sessions;
-# open-in-app: native launches off the page; terminal-controller: a shell outside read-only. Their
-# UI rows (ui-schedule, ui-open-in-app, ui-sidebar-terminal and the other ui-* rows) are UI-only and
-# are fishball-ui's guard rows (R-FB-14, F-UI), below. Each service these rows
-# provide is injected only by another row switched off here (checked in 0.2.1-rc.5 and
-# 0.2.2-rc.1), so boot is unaffected.
-- { id: schedule, disabled: true }
+# Keep the Web bundle’s native schedule service for delivery to existing sessions (§41.3).
+# Its global UI stays off below, and Fishball presets do not load DSH's unrestricted schedule tools.
+# Still block native launches off the page and a terminal outside the read-only sandbox.
 - { id: open-in-app, disabled: true }
 - { id: terminal-controller, disabled: true }
 # No nested hosted Fishball (UIM-DT-01 row 10b).
 - { id: dsh-instance, disabled: true }
+# No model call for a session title (the owner, 2026-12-27). DSH's row asks a DeepSeek model of any provider set up, not the session's
+# own. The title service (`session-title`) stays: DSH's session list reads it, and it takes the first words of a message by itself.
+# Fishball's pages show the names of its Projects and tasks, not titles.
+- { id: session-title-llm, disabled: true }
+# No computer use (DSH 0.3.0-rc.4 compatibility): Fishball's roots already deny `cua` and `cua_run_code`
+# (src/tool-registry.js), but rc.4 turns ui-cua's `enabled` on by default (rc.2: off), which mounts the
+# native helper and the `computer-use` skill in this read-only profile. `enabled` is ui-cua's own switch
+# (DSH's settings form writes it): while it is off, its runtime group leaves every row that injects
+# `cuaEnabled` unmounted, and the row itself (its platform `disabled` test, its settings) stays. The row
+# (dsh-web-app's cua.patch.yml, rc.2 and rc.4) ships no config, so this one key is all of it. A DSH
+# without the row only warns "entry not found" and skips this patch (cordis-plugin-include 1.2.1).
+- id: ui-cua
+  config: { enabled: false }
 
 # Agent presets (Q-S6-2 decided B, amended; requirements 1.24). The session-creating tools live inside
 # each shipped preset's `config.plugins`, which no patch can reach (S6 §3.2), so every DSH-shipped
-# preset is switched OFF here, never deleted. The ids are the same on both SDKs
+# preset is switched OFF here, never deleted. Use the Web bundle ids
 # (`dsh-web-app/presets/`). Core's own preset is the default and the only DSH-shipped choice left (design `9a531192`
-# §1.0, §7; requirements 1.37). An amenity may add its own preset (fishball-consultant's tool-less consultant preset;
-# accepted by the user, 2026-11-29), which DSH lists because presets have no hidden flag.
+# §1.0, §7; requirements 1.37).
 - { id: preset-standard, disabled: true }
+- { id: preset-chat, disabled: true }
 - { id: preset-ptc, disabled: true }
 - { id: preset-cordis, disabled: true }
 - { id: preset-minimal, disabled: true }
@@ -67,9 +76,9 @@
 # hidden, with no Fishball page in their place; the owner's profile patch can switch any of them back
 # on (Q20), and core does not change it back (R-FB-09).
 #
-# UI-only session-creating rows (V2 LITE; their service rows are the guards above). ui-subagent: header
-# lineage and catalogue tree items open other sessions; ui-schedule: scheduled prompts run as new
-# sessions; ui-permission/ui-agent-preset: permission and preset pickers (the preset creator also
+# UI-only guards. ui-subagent: header lineage and catalogue tree items open other sessions;
+# ui-schedule: global schedule management, including new-session targets;
+# ui-permission/ui-agent-preset: permission and preset pickers (the preset creator also
 # starts sessions); entry-customization: More-menu rows that start sessions; ui-open-in-app: native
 # launches off the page; ui-sidebar-terminal: a shell outside read-only. They are browser rows with
 # an empty Node half and no service another row injects (checked in 0.2.1-rc.5 and 0.2.2-rc.1).
@@ -83,22 +92,34 @@
 # The files plugin owns the Start card, the files tab and its shortcut/palette command.
 # Turn off the contribution at the source; individual document previews are a separate row.
 - { id: ui-sidebar-files, disabled: *ui-guard }
-# ui-model-selection: the composer's model seat and the /model popup (dsh-web-app, both SDKs). Only
-# core's settings choose Fishball's model (the user, 2026-11-16: "Hide it. Only core's settings
-# choose the model"); core's settings page (and dsh-instance's onboarding) write it. No other row
-# injects its `modelDirectories` service (checked in 0.2.1-rc.5 and 0.2.2-rc.1).
+# ui-model-selection: the composer's model seat and the /model popup (dsh-web-app, both SDKs).
+# Fishball follows the hosting DSH's default model (agentDefaultModel, row agent-default-model);
+# core's settings page edits that DSH default through DSH's settings form, and so does the
+# first-run guide. No other row injects its `modelDirectories` service (checked in
+# 0.2.1-rc.5 and 0.2.2-rc.1).
 - { id: ui-model-selection, disabled: *ui-guard }
 
 # DSH's Preview Notice, in a hosted child only (E-FIX-3 B7; the user: the framed window is "完全一样"
 # as the standalone page, where the user met the notice already). Not a guard row (it has a config).
+# Instance-run or standalone (DESIGN §28): the child is instance-run exactly while it was launched with the
+# instance's own launch file, <DSH home>/fishball/runtime/launches/<instance id>/launch.patch.yml. DSH's
+# profileContext names only the paths of the launch patches (`overlayPaths`, since 0.2.3-alpha.1), no longer
+# their rows. dsh-instance writes that file (src/native-runtime/index.js, files.js pathsFor and launchPath):
+# change the path there and here together. `[/]` stands for a slash, because this double-quoted YAML string
+# consumes a backslash.
 - id: ui-settings-general
   config:
-    welcomeNoticeVersion: !!js "((profile = ctx.get('profileContext')) => profile?.overlays?.some((patch) => patch.insert?.some((row) => row.id === 'dsh-instance-child')) === true ? '2026-09-28.1' : undefined)()"
+    welcomeNoticeVersion: !!js "((profile = ctx.get('profileContext')) => profile?.overlayPaths?.some((file) => /[/]fishball[/]runtime[/]launches[/][0-9a-f-]{36}[/]launch[.]patch[.]yml$/.test(file)) === true ? '2026-09-28.1' : undefined)()"
+
+# The first-run guide (ui/client.guide.js) has its own step for the provider, so DSH's provider dialog stays away.
+- id: ui-settings-models
+  config: { credentialOnboarding: false }
 
 - insert:
     # Core's own agent preset for the manager: `read` and `read_image` (tool-fs with no write or
-    # edit); `working_directory` is DSH's global tool (dsh-base). Keep DSH's native ask tool in
-    # the preset for other sessions. Core masks it on the singleton manager's own tool scope.
+    # edit); DSH provides the directory in required runtime context. DSH's native ask tool stays:
+    # main keeps it (DESIGN §41.2 Q1); the task and project roots (fishball-core/task-tool-registry,
+    # fishball-core/project-tool-registry) deny it.
     # No persona row: core composes the manager's persona in code on
     # create and on every resume (src/manager/persona.js).
     - id: preset-fishball
@@ -107,6 +128,11 @@
         id: *fishball
         order: 0
         plugins:
+          # Select once per preset revision so no Agent inherits the deployment root.
+          - id: tool-registry-native
+            name: fishball-core/tool-registry
+          # Main's file set only: the task preset below mounts its own row with `write` on (A03), so this row
+          # stays read-only for main (DESIGN §41.3).
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config: { read: true, readImage: true, write: false, edit: false }
@@ -118,7 +144,9 @@
           # 2026-12-09): with `auto: false` the manager's one session grew past every model window
           # and then could neither answer nor compact. fishball-heartbeat's compaction on cooling
           # (DESIGN §30) still runs beside it.
-          - id: compaction
+          # Anchored: the task preset below mounts this same built-in compaction (§41.3).
+          - &compaction
+            id: compaction
             name: cordis:group
             group: true
             isolate:
@@ -128,6 +156,108 @@
                 name: '@deepseek-ai/dsh-compaction-basic'
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
+    # Core's task preset (DESIGN §41.1, §41.3; S01): every task session (src/manager/task-session.js)
+    # is composed with it, never with `fishball`, whose root grants main's permissions (F04a). It
+    # mounts the task tool root (the main root's denials plus a denial of DSH's native ask_user_question)
+    # and the same built-in compaction as main, automatic compaction included. Nothing else compacts a task:
+    # fishball-heartbeat's keep-warm and cooling compaction attach through the manager's setup only.
+    # Not the default (agent-preset-registry above keeps `fishball`). Task-role tools attach through core's task
+    # role setup (registerTaskSetup, S03), not this preset.
+    # Its file tools keep main's `read`/`read_image` (T06): the owner's words a brief carries can hold file and
+    # image attachments, which DSH hands the model only as a handle with a readable path (dsh-llm projects every
+    # file block to text; an image omitted for request limits too), so without them a task could never open what
+    # the owner attached. Reads are not sandbox-gated.
+    # A03 (§41.3 External monitoring, owner decision): a task writes its own check script and runs it, so it
+    # also gets DSH's native `write` and command tool (`bash`; `pwsh` on Windows, as DSH's standard preset
+    # chooses). `edit`/`apply_patch` stay off. Both run under DSH's file sandbox and confined process
+    # execution (the Host plane's executor, shell environment and sandbox-policy); the task's Session alone is
+    # switched to workspace-write when it is created (src/manager/task-session.js), so the deployment default
+    # and main stay read-only and the task writes only under its own folder (plus DSH's platform temp areas);
+    # reads and network are not confined by DSH's file sandbox. Main's root denies these tools by name
+    # (src/tool-registry.js). Background runs are off (which also turns off DSH's timeout promotion): this
+    # preset mounts no `job_*` tools, so a background job could never be collected; a check runs in the
+    # foreground under the executor's own deadline.
+    - id: preset-fishball-task
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fishball-task
+        name: Fishball Task
+        description: A Fishball board task's own session.
+        order: 900
+        plugins:
+          - id: tool-registry-native
+            name: fishball-core/task-tool-registry
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config: { read: true, readImage: true, write: true, edit: false }
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+            config: &task-shell { enableRunInBackground: false }
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+            config: *task-shell
+          - *compaction
+    # Core's Project preset (PS1, design §3.1): every non-Default Project session
+    # (src/manager/project-session.js) is composed with it. It mounts the dedicated project tool root
+    # (the task denials plus LOCAL_EFFECTS: no write/edit/apply_patch/command/terminal and no native
+    # ask_user_question), read/read_image only (no write, edit or shell row) and the same built-in
+    # compaction as main and task. Project asks only with Fishball cards; it gets no own_schedule or
+    # private-skill preset row. Not the default; Default Project is main's root Project session and has
+    # no separate Project session.
+    - id: preset-fishball-project
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fishball-project
+        name: Fishball Project
+        description: A Fishball Project manager session.
+        order: 910
+        plugins:
+          - id: tool-registry-native
+            name: fishball-core/project-tool-registry
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config: { read: true, readImage: true, write: false, edit: false }
+          - *compaction
+    # One check of a board watch (src/manager/check-session.js): a Session of its own, read-only and never asking. Its root is an
+    # allowlist (src/tool-registry.js CHECK_ALLOWED), whatever a Host row or plugin adds; the connected MCP tools the owner named
+    # (`checkTools`) are added for the check alone.
+    - id: preset-fishball-check
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fishball-check
+        name: Fishball Check
+        description: One check of a Fishball watch.
+        order: 920
+        plugins:
+          - id: tool-registry-native
+            name: fishball-core/check-tool-registry
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config: { read: true, readImage: true, write: false, edit: false }
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+            config: *task-shell
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+            config: *task-shell
+          - *compaction
+    # The search for a plugin the owner described (src/plugins/find-session.js): a Session of its own with four tools, which read npm and
+    # hand in one name. Its root is an allowlist (src/tool-registry.js FINDER_ALLOWED); it has no file, no command and cannot install.
+    - id: preset-fishball-plugin-finder
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fishball-plugin-finder
+        name: Fishball Plugin Finder
+        description: Finds a DSH plugin for Fishball.
+        order: 930
+        plugins:
+          - id: tool-registry-native
+            name: fishball-core/plugin-tool-registry
+          - *compaction
     # Core's one-time bundle self-reorder (src/guards/).
     - id: fishball-core-guards
       name: ./src/guards/row.js
@@ -138,24 +268,14 @@
     - { id: fishball-core, name: fishball-core/main }
     # The Fishball page's manager-session route (src/session/route.js).
     - { id: fishball-core-session, name: fishball-core/session-route }
-    # Fishball UI component (sub-package under ./ui/): Fishball page, Recommended tab (standalone
-    # only), the instance-run child's Plugins page changes, sidebar targets, ask cards and brand
-    # row. Toggleable independently as a component row.
+    # Each Session's last message time, a DSH session projection the page's Project sessions list
+    # orders by, and whether its latest reply failed, for that list's red light
+    # (src/session/activity.js; docs/design/sidebar-project-sessions and sidebar-status-lights).
+    - { id: fishball-core-session-activity, name: fishball-core/session-activity }
+    # Fishball UI component (sub-package under ./ui/): Fishball page,
+    # sidebar targets, ask cards and brand row. Toggleable independently as a component row.
     - { id: fishball-ui, name: ./ui/index.js }
     - { id: fishball-page, name: ./ui/fishball-page/index.js }
-    # Instance-run or standalone (DESIGN §28): the child is instance-run exactly while the instance's
-    # launch overlay inserts its child-side row `dsh-instance-child` (the Preview Notice row's test
-    # above, spelled again: YAML cannot share one expression between two rows, and these two differ
-    # by their negation). Only the main DSH installs into an instance-run child, so there the
-    # Recommended tab is off (its list moves to the instance's UI in the main DSH) and
-    # fishball-child-plugins hides DSH's own install entries with its notice; a standalone Fishball
-    # keeps the tab and DSH's Plugins page unchanged.
-    - id: fishball-recommend-plugins
-      name: ./ui/fishball-recommend-plugins/index.js
-      disabled: !!js "((profile = ctx.get('profileContext')) => profile?.overlays?.some((patch) => patch.insert?.some((row) => row.id === 'dsh-instance-child')) === true)()"
-    - id: fishball-child-plugins
-      name: ./ui/fishball-child-plugins/index.js
-      disabled: !!js "((profile = ctx.get('profileContext')) => profile?.overlays?.some((patch) => patch.insert?.some((row) => row.id === 'dsh-instance-child')) !== true)()"
     # The plugins core depends on (package.json; docs/design/packaging-bundle), each its own package.
     # DSH makes only a profile's direct dependencies bundles, so core inserts their rows (as DSH's
     # dsh-cua-bundle does); each member installed alone uses its own patch instead. These rows repeat
@@ -169,18 +289,6 @@
     - id: fishball-taskboard
       name: 'fishball-taskboard'
       config: {}
-    - id: fishball-consultant
-      name: 'fishball-consultant'
-      config: {}
-    # The consultant subagent's own tool-less agent preset (fishball-consultant src/advisor.js);
-    # consultant_ask selects it by id, it is never the default, and a high order keeps it last.
-    - id: preset-fishball-consultant
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: fishball-consultant
-        name: Fishball Consultant
-        description: Advisory-only consultant subagent with no tools.
-        order: 1000
-        plugins:
-          - id: fishball-consultant-advisor
-            name: 'fishball-consultant/advisor'
+    # fishball-consultant and its preset-fishball-consultant rows were removed (the owner, 2026-12-22, PS1-ADVISOR;
+    # DESIGN.md "Fishball Consultant: removed"). A profile patch row that still names them only makes DSH warn "entry not
+    # found" and skip it (cordis-plugin-include), so an old profile still boots.

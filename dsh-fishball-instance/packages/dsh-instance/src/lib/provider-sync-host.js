@@ -9,11 +9,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { isVolatile } from '@deepseek-ai/cosmokit'
-import { Config, recordKeyFor } from '@deepseek-ai/dsh-llm-pi-ai'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import { Config } from '@deepseek-ai/dsh-llm-pi-ai'
 import { redact } from './redact.js'
 import { unsafeProfileReason } from './provider-sync.js'
 
 export const PROVIDER_SYNC_HOST = Object.freeze({
+  recordScope: 'llm-pi-ai',
   owner: '@deepseek-ai/dsh-llm-pi-ai', activeState: 2, minimumRevision: 0, uniqueCount: 1, firstIndex: 0,
   providers: 'providers', set: 'set', apiKey: 'api-key', grant: 'grant',
   imported: 'imported', exists: 'exists', empty: '',
@@ -32,8 +34,8 @@ export const PROVIDER_SYNC_HOST = Object.freeze({
   // stored or shown. Neutral since I-HOST (design §1.0c); V3 is a fresh install (1.38 Q-M1), so
   // nothing stored under the earlier Fishball-named route ids needs a migration.
   defaultRoute: 'dsh-sync-default', defaultModel: 'dsh-sync-default-model',
-  // The DSH service whose model catalog `verify` reads (dsh-web-app's session-controller row).
-  catalogService: 'sessionController',
+  // The DSH service whose model catalog `verify` reads.
+  catalogService: 'modelController',
   route: /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/,
   identifier: /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/,
   errorMessage: 'Provider sync host refused the operation.',
@@ -56,6 +58,8 @@ export const PROVIDER_SYNC_HOST = Object.freeze({
   }),
 })
 const H = PROVIDER_SYNC_HOST
+// pi-ai keeps the provider id in its own credential scope (dsh-llm-pi-ai/src/auth.ts).
+const recordKeyFor = id => credentialKey(H.recordScope, id)
 const E = H.code
 const ownerTokens = new WeakMap()
 const plain = (value) => value !== null && typeof value === 'object'
@@ -474,7 +478,7 @@ export function createProviderSyncHost(ctx, { identity } = {}) {
       findProvider(state, id)
       // Looked up, not injected: the child-side row that runs the target gates on no session
       // service (it only reads the catalog), and a missing controller reads as "not advertised".
-      const catalog = await ctx.get(H.catalogService)?.modelCatalog()
+      const catalog = await ctx.get(H.catalogService)?.catalog()
       if (!Array.isArray(catalog?.groups)) refuse(E.verify)
       return { catalogAdvertised: catalog.groups.some((group) => group.id === id && Array.isArray(group.models) && group.models.length > H.minimumRevision) }
     }),

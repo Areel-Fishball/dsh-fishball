@@ -48,7 +48,7 @@ export const REMOVED = Object.freeze({
   connectorImport: /(?:from\s*|import\s*\(|require\s*\()\s*['"](?:dsh-agent-connector|dsh-connector)(?:\/[^'"]*)?['"]/,
   hostText: Object.freeze(['storageDomain', 'settings-migration', '/api/fishball/native/status', '/api/fishball/native/admin/']),
   /** Folders that are not production code. */
-  skipDirs: Object.freeze(['tests', 'test', 'node_modules', 'bundled', '.git']),
+  skipDirs: Object.freeze(['tests', 'test', 'node_modules', '.git']),
 })
 
 /** The first-install model sync (README "Model sync"; initial-sync.js JSDoc). */

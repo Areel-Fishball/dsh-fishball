@@ -20,11 +20,16 @@ export const CARRIER = Object.freeze({
   retired: Object.freeze(['/api/fishball/strip', '/api/fishball/asks/events', '/api/fishball-taskboard/events']),
   fishballRoutes: /\/api\/fishball/,
 })
-/** R2: on the Fishball page, one Fishball connection plus DSH's own /plugins/events. */
-export const COUNT = Object.freeze({ fishball: SEAM_PAGE_STREAM.perPage, origin: 2, dshStream: /\/plugins\/events$/, topics: Object.freeze([0, 1, 5]) })
+/**
+ * R2: on the Fishball page, one Fishball connection beside DSH's own live channel. DSH 0.3 retired its
+ * /plugins/events EventSource; its channel is now the dsh-client-connection WebSocket, so the origin's
+ * only EventSource is the carrier and DSH's channel is counted among the page's WebSockets.
+ */
+export const COUNT = Object.freeze({ fishball: SEAM_PAGE_STREAM.perPage, origin: 1, dshSocketsMin: 1, topics: Object.freeze([0, 1, 5]) })
 export const TOPIC = Object.freeze({
   asks: SEAM_PAGE_STREAM.topic.asks,
   strip: SEAM_PAGE_STREAM.topic.strip,
+  workSession: SEAM_PAGE_STREAM.topic.workSession,
   taskboard: NAMES.taskboardTopic,
   fake: (i) => 'fbtest-topic-' + i,
   wireKeys: Object.freeze([SEAM_PAGE_STREAM.field.frame, SEAM_PAGE_STREAM.field.topic].sort()),
@@ -38,7 +43,7 @@ export const TOPIC = Object.freeze({
   typeError: 'TypeError',
 })
 /** The topic sets a carrier sends at open: core's built-ins, with the bound taskboard, with one fake amenity topic. */
-const BASE_TOPICS = Object.freeze([TOPIC.asks, TOPIC.strip].sort())
+const BASE_TOPICS = Object.freeze([TOPIC.asks, TOPIC.strip, TOPIC.workSession].sort())
 const BUILT_IN_TOPICS = Object.freeze([...BASE_TOPICS, TOPIC.taskboard].sort())
 export const TOPICS = Object.freeze({ base: BASE_TOPICS, builtIn: BUILT_IN_TOPICS, open: Object.freeze([...BUILT_IN_TOPICS, TOPIC.fake(0)].sort()) })
 /** The carrier languages the rows open (the strip is drawn in each). */

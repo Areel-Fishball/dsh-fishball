@@ -35,7 +35,13 @@ import {
   ATTENTION, CONTRIBUTED_TYPE_PREFIX, EVENT_TYPE, EXTERNAL, FIXTURE, GATE, K1, K2, MODEL_NAME, PRESENT, TOOL, TOOLS, OTHER_TYPES,
   modelName,
 } from './constants.mjs'
-import { bridgeExport, bridgeSources } from './subject.mjs'
+import { importDsh } from 'fishball-test-helpers/dsh'
+import { DSH } from './constants.mjs'
+import { SOURCE } from '../support/targets-oracle.mjs'
+import { TASK_START } from '../../contracts/constants.js'
+import { WAKE_CONTRACT } from '../events/constants.mjs'
+import { connectorDriver } from '../events/wake-driver.mjs'
+import { eventsModule, bridgeExport, bridgeSources } from './subject.mjs'
 import { AgentFacadeWorld, EventsFacadeWorld, FacadeWorld } from './world.mjs'
 import { registerRfixBridgeCases } from './rfix.mjs'
 
@@ -44,9 +50,37 @@ const names = (tools) => tools.map((t) => t.name).sort()
 /** No core tool name holds `__`; every mapped contributed name does (Fishball 2026-11-15). */
 const isContributed = (tool) => tool.name.includes(MODEL_NAME.to)
 /** What the target connector lists: K1's core tools, then the contributed ones (EXT-UC-01 step 3). */
+// Keep the façade's real presenter, but let the queue own activation and admission.
+class QueuedFacadeWorld extends EventsFacadeWorld {
+  async afterBridge() {
+    const { ctx, agent, link, bridge } = this
+    const storage = await importDsh(DSH.storageDomain)
+    const mod = await eventsModule()
+    const ledger = await mod.openLedger(ctx, storage)
+    this.onClose(() => ledger.close())
+    const logger = this.logger()
+    const driver = await connectorDriver({ ctx, agent, storage, logger, delaySeconds: () => WAKE_CONTRACT.immediate.quietWindowSeconds })
+    this.events = mod.createEvents({
+      table: ledger.table, logger,
+      link: {
+        ack: (receipts) => link.callTool(TOOL.inboxAck, { receipts }),
+        live: (s) => s?.targetId === SOURCE.a.targetId && s?.endpointEpoch === SOURCE.a.endpointEpoch,
+      },
+      fishball: { enqueueWake: driver.enqueueWake, present: (event) => bridge.present(event) },
+    })
+    this.onClose(async () => { await driver.close(); this.events.close() })
+    await driver.start(this.events.wakeSource, () => this.events.recover())
+  }
+}
+
 const listed = (...contributed) => [...TOOLS, ...contributed.flat()]
-/** The model sees neither link-owned tools nor the attention signal. */
-const NEVER_MODEL = new Set([...MODEL_NAME.withheld, ATTENTION.signal])
+/**
+ * The session starts (contracts TASK_START.tools). PS1-WORKER C3 (the approved model, 2026-12-22):
+ * only a task's own Session starts work sessions, so main's mount never offers them (required-task-start.mjs).
+ */
+const START_TOOLS = Object.values(TASK_START.tools)
+/** Main's model sees neither link-owned tools, nor the attention signal, nor a session start. */
+const NEVER_MODEL = new Set([...MODEL_NAME.withheld, ATTENTION.signal, ...START_TOOLS])
 const offerable = (tools) => tools.filter(({ name }) => !NEVER_MODEL.has(name))
 const CORE_OFFERED = offerable(TOOLS)
 /** The offered tool for a public name, found by its model-facing name. */
@@ -74,12 +108,19 @@ function strippedSchema(schema) {
   return out
 }
 
-/** Every offerable listed tool is offered under its model-facing name with the connector's input schema. */
+/**
+ * Every tool main is offered (no start, C1) keeps the connector's schema as listed (SEC-M1 stripped). `required` is
+ * compared as a set: its order carries no meaning.
+ */
+const requiredAsSet = (schema) => (Array.isArray(schema?.required) ? { ...schema, required: [...schema.required].sort() } : schema)
+const offeredSchema = (tool) => strippedSchema(tool.inputSchema)
+
+/** Every offerable listed tool is offered under its model-facing name with the connector's input schema (`offeredSchema`). */
 function assertOffersEvery(offered, tools) {
   for (const tool of offerable(tools)) {
     const found = offeredNamed(offered, tool.name)
     assert.ok(found, `${tool.name} is not offered to Fishball's model as ${modelName(tool.name)}; offered: ${json(names(offered))}`)
-    assert.deepEqual(found.parameters, strippedSchema(tool.inputSchema), `${tool.name} is offered with another input schema`)
+    assert.deepEqual(requiredAsSet(found.parameters), requiredAsSet(offeredSchema(tool)), `${tool.name} is offered with another input schema`)
   }
 }
 function assertNoRawMcp(offered) {
@@ -128,7 +169,7 @@ export function registerFacadeCases() {
   // One world for the use case's partitions: the uncaught event, another registration, the intercepted
   // type, and a second delivery of the same eventId (each partition with its own event).
   caseTest('EXT-UC-02', 'A3 + A3 (other registration) + A3 (intercepted partition) + post (one wake)', 'a contributed event nobody in the Fishball DSH intercepts reaches the Fishball agent through the façade\'s present, once: a second delivery of the same eventId wakes none, and a registration for other types (permission, settlement, retirement) never sees it (R-INT-07); an event of a type a plugin registered for goes to that plugin only and Fishball\'s model never sees it (R-EXT-20)', async (t) => {
-    const w = await EventsFacadeWorld.open(t, { tools: listed(FIXTURE.x) })
+    const w = await QueuedFacadeWorld.open(t, { tools: listed(FIXTURE.x) })
     const other = await w.interceptor(FIXTURE.pluginOther, OTHER_TYPES)
     const intercepted = contributedEvent('ci-watch', 'build.intercepted', 'FBTEST-A3-INTERCEPTED')
     const plugin = await w.interceptor(FIXTURE.plugin, [intercepted.type])
@@ -233,6 +274,21 @@ export function registerFacadeCases() {
     assert.equal(offeredNamed(offered, ATTENTION.signal), undefined)
     assert.equal(offeredNamed(offered, ATTENTION.state), undefined)
     assertNoRawMcp(offered)
+  })
+
+  // PS1-WORKER C3 (2026-12-22): main cannot start sessions. A real DSH offers main's model neither start, under any name,
+  // while every other listed tool stays offered as listed. The start's offered schema (listed + taskId required + stepId
+  // optional) is shown where a start is offered, on a task scope's mount (required-task-start.mjs R8).
+  caseTest('TASKSTART-BRIDGE F-FACADE EP', 'main offers no start (real DSH)', `${START_TOOLS.join(' and ')} are not offered to main's model (C1); every other listed tool is, exactly as listed`, async (t) => {
+    const tools = listed(FIXTURE.remote)
+    assert.ok(START_TOOLS.every((name) => tools.some((tool) => tool.name === name)), 'harness: the target lists the start')
+    const w = await AgentFacadeWorld.open(t, { tools })
+    const offered = await w.offered()
+    assertOffersEvery(offered, tools)
+    for (const name of START_TOOLS) {
+      assert.equal(offeredNamed(offered, name), undefined, `${name} is offered to main's model`)
+      assert.deepEqual(names(offered).filter((offeredName) => offeredName === name || offeredName.endsWith(modelName(name))), [], `${name} reaches main's model under another name`)
+    }
   })
 
   // EXT-DT-03 E6/E8 (end to end) needed the real connector DSH with its contributors, which left this

@@ -5,7 +5,7 @@
  * - DSH's plugin manager as the 'remote.pluginManager' service (dsh-plugin-manager: listBundles rows carry
  *   {rowId, entryId}, listPlugins entries {entryId, enabled}, setPluginEnabled(entryId, on) answers
  *   {application}); every call is recorded in world.manager.calls, the answer is world.manager.application;
- * - DSH's model catalog (remote.session.modelCatalog) answering world.catalog;
+ * - DSH's model catalog (remote.models.catalog) answering world.catalog;
  * - the host page's slot props {registry, hosted, requestRestart} for an add-on slot entry: registry.report
  *   calls are recorded in world.reports, requestRestart() calls counted in world.restarts;
  * - queries over one rendered card: its shown text (outside aria-hidden collapses), fields by their label,
@@ -14,6 +14,7 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from './cases.mjs'
+import { remoteMethod } from './remote-method.mjs'
 import { createWorld, loadPage } from './scripted-page.mjs'
 import { findAll, textOf, walk } from './react-shim.mjs'
 
@@ -48,13 +49,13 @@ export const ADDON_PAGE = Object.freeze({
 function pluginManager(world) {
   const record = (name, args, value) => { world.manager.calls.push({ name, args }); return { ok: true, value } }
   return {
-    listBundles: async () => record('listBundles', [], [{ name: world.manager.bundle, rows: world.manager.rows.map(({ rowId, entryId }) => ({ rowId, entryId })) }]),
-    listPlugins: async () => record('listPlugins', [], world.manager.rows.map(({ entryId, enabled }) => ({ entryId, enabled }))),
-    async setPluginEnabled(entryId, on) {
+    listBundles: remoteMethod('listBundles', 1, () => record('listBundles', [], [{ name: world.manager.bundle, rows: world.manager.rows.map(({ rowId, entryId }) => ({ rowId, entryId })) }])),
+    listPlugins: remoteMethod('listPlugins', 0, () => record('listPlugins', [], world.manager.rows.map(({ entryId, enabled }) => ({ entryId, enabled })))),
+    setPluginEnabled: remoteMethod('setPluginEnabled', 2, (entryId, on) => {
       const row = world.manager.rows.find((r) => r.entryId === entryId)
       if (row) row.enabled = on
       return record('setPluginEnabled', [entryId, on], { application: world.manager.application })
-    },
+    }),
   }
 }
 
@@ -69,7 +70,7 @@ function pluginManager(world) {
 export function addonWorld({ client, rows = [], namespaces = {}, catalog = { groups: [] }, ...options }) {
   const world = createWorld({
     base: ADDON_PAGE.base, hostRefs: true, ...options, clients: [client],
-    remoteSession: { modelCatalog: async () => ({ ok: true, value: world.catalog }) },
+    remoteModels: { catalog: async () => ({ ok: true, value: world.catalog }) },
     services: { [ADDON_PAGE.pluginManager]: {} },
   })
   world.catalog = catalog
@@ -204,7 +205,7 @@ function cardView(page, tree) {
  * @param spec.open - (t, {served, enabled, configure, ...stored}) → {page, view, card()}.
  * @param spec.stored - what open() serves for EP-02 (a configured card).
  * @param spec.rowSwitch - the card carries its plugin row's switch (default true): ST-01 and DT-01 apply. A card
- *   whose design has no switch (mail triage: its Mode Off is its off state) passes false.
+ *   whose design has no switch passes false.
  */
 export function registerAddonCases({ id, card, open, stored = {}, rowSwitch = true }) {
   const test = (suffix, part, title, fn) => caseTest(id + '-' + suffix, part, title, { timeout: ADDON_PAGE.testMs }, fn)

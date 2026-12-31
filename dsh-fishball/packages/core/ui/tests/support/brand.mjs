@@ -5,8 +5,9 @@
  *
  * The stable hooks are the requirement's list:
  * - `data-fishball-logo-mark` / `-name` / `-badge` / `-status` on the occupants and the badge/status;
- * - `data-fishball-logo-state` and `data-fishball-logo-theme` on the mark;
- * - `data-fishball-brand-style` on the settings control (fishball-core.settings rows).
+ * - `data-fishball-logo-state` on the mark (`data-fishball-logo-theme` is retired with the Logo theme by the
+ *   main-session appearance, 2026-12-21: rows assert it is no longer set);
+ * - `data-fishball-brand-style` on the settings control (fishball-core.settings rows; retired the same day).
  */
 import { CLIENT } from '../package/constants.mjs'
 import { PAGE_STREAM } from './page-stream.mjs'
@@ -46,7 +47,11 @@ export const HOOK = Object.freeze({
   setting: 'data-fishball-brand-style',
 })
 
-/** The theme words the strip frame carries (and the settings option values). */
+/**
+ * The legacy theme words core's brandStyle and the strip frame may still carry. Since the main-session appearance
+ * (2026-12-21) neither decides the brand's art: 'deepseek' stored in core's form only seeds the legacy colour
+ * #4D6BFE, and the strip frame's brandStyle is ignored.
+ */
 export const THEME = Object.freeze({ fishball: 'fishball', deepseek: 'deepseek' })
 
 /**
@@ -84,7 +89,7 @@ export const SHELL = Object.freeze({
 })
 
 /** The wordmark and its tag. */
-export const WORDMARK = Object.freeze({ text: 'FISHBALL', tag: 'Deepseek Harness' })
+export const WORDMARK = Object.freeze({ text: 'FISHBALL', tag: 'DSH' })
 
 /** Fixture data only. */
 export const BRAND_FIXTURE = Object.freeze({
@@ -126,8 +131,8 @@ export const AVATAR = Object.freeze({
   /**
    * MSG-USER re-baseline (the lead, 2026-11-21): the avatar, the "Fishball" label and the bubble are on
    * Fishball's message row, `[data-chat-flow-kind="fishball-message"]` (row > conversation.chat.node >
-   * div[data-fishball-message], the bubble > the Markdown block); an expanded assistant reply
-   * (`assistant-step` / `response`) keeps DSH's plain look.
+   * div[data-fishball-message], the bubble > the Markdown block); a native assistant reply
+   * (`assistant-step` / `response`) stays unbranded and, since U01, out of layout.
    */
   row: Object.freeze({
     conversation: 'main.conversation', node: 'conversation.chat.node',
@@ -176,9 +181,9 @@ export const DSH_MARK = Object.freeze({
 })
 
 /**
- * The themes' accent (the user, 2026-11-20): the tag's text shadow and the count pill. Fishball's is
- * magenta with the pill at #D40063 (unchanged); DeepSeek's is DeepSeek blue #4D6BFE, and its pill is a
- * darkened blue whose fill reaches WCAG 1.4.3's 4.5:1 against the pill's white text.
+ * The accent (the user, 2026-11-20; re-baselined by the main-session appearance, 2026-12-21): the tag's shadow is the
+ * accent — magenta by default, #4D6BFE (`deepseek`) for the legacy brandStyle 'deepseek' — and the count pill stays
+ * #D40063 with white text whatever the accent (the DeepSeek blue pill is gone).
  */
 export const ACCENT = Object.freeze({
   deepseek: 'rgb(77, 107, 254)',
@@ -188,15 +193,21 @@ export const ACCENT = Object.freeze({
 })
 
 /**
- * FOOTER-LOGO (the lead's relayed requirement, 2026-12-09): fishball-page's "Fishball" entry in DSH's sidebar
- * foot (slot sidebar.footer.action, registration id fishball-page.return, the button carrying
- * data-fishball-nav="fishball") draws the logo theme's mark: Fishball's fish (AVATAR.fish, its body path
- * filled currentColor, its eye filled #EC0A6E) or DSH's FishLogo primitive (DSH_MARK). Its size follows the
- * slot's owner prop `wide` (SidebarFooterActionOwnerProps): 16 in the wide row, 18 in the rail / bar.
+ * FOOTER-LOGO (the lead's relayed requirement, 2026-12-09): fishball-page's return-to-main control draws the logo
+ * theme's mark: Fishball's fish (AVATAR.fish, its body path filled currentColor, its eye filled #EC0A6E) or DSH's
+ * FishLogo primitive (DSH_MARK). Its size follows the slot's owner prop `wide`: 16 in the wide row, 18 in the rail.
+ * Sidebar Project sessions (2026-12-20): the "Fishball" footer entry (id fishball-page.return) is removed; the
+ * control is the main row of the page's Project sessions list (the button [data-fishball-session-kind="main"] that
+ * still carries data-fishball-nav="fishball"). Lower half (2026-12-20): that list is the page's own entry
+ * 'fishball-page.sessions' of DSH's sidebar.footer.action list (owner props {wide}), no longer in sidebar.workspaces.
  */
 export const FOOTER_LOGO = Object.freeze({
   slot: 'sidebar.footer.action',
-  id: 'fishball-page.return',
+  entryId: 'fishball-page.sessions',
+  retiredEntryId: 'fishball-page.return',
+  retiredSlot: 'sidebar.workspaces',
+  kindHook: 'data-fishball-session-kind',
+  kind: 'main',
   hook: 'data-fishball-nav',
   value: 'fishball',
   bodyFill: 'currentColor',

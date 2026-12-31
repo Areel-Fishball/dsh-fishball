@@ -2,26 +2,34 @@
  * The Node half of core's settings, unchanged by the redesign and kept from the old page suite: core's row
  * Config (src/main/config.js, imported with fishball-test-helpers/bind so its schemastery is the current DSH's)
  * reads approvals.highRiskNeedsUser (default on; a malformed value reads on: the safety switch fails closed) and
- * the WAKE-BATCH fields (volatile; an unusable stored value reads as the default), and core's status snapshot
+ * the wake delay (volatile; an unusable stored value reads as the default), and core's status snapshot
  * carries the logo theme brand.style (fishball / deepseek, anything else fishball), live.
  *
- * Techniques: EP (stored partitions → the value read), BVA (quiet window 0 / 1.5, largest batch 0 / 1), ST (the
+ * Techniques: EP (stored partitions → the value read), BVA (whole seconds, timeout ceiling), ST (the
  * stored logo theme changes → recomposed snapshots follow).
+ *
+ * Main-session appearance (2026-12-21): the Config accepts `appearance: {icon, color}` (icon a preset key or
+ * 'drawing'; color a preset key or a hex text exactly as typed) and keeps it as stored; a malformed stored
+ * appearance never throws (loose) and leaves the other settings read as before (APPEARANCE-CFG-*).
+ *
+ * First-run guide (R1): `guideDone` is a live boolean, off by default, a malformed stored value reads off and stops nothing
+ * (GUIDE-CFG-*); core's patch switches off DSH's own provider dialog, which the guide replaces (GUIDE-PATCH-UC-01).
+ *
+ * CORE-WRITE-DT-01 (2026-12-22): the scripted page's form for core follows DSH's rule for the real Config, so a page that
+ * writes a path DSH refuses fails here as it does in DSH.
  */
 import assert from 'node:assert/strict'
 import { importBound } from 'fishball-test-helpers/bind'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { importDsh } from 'fishball-test-helpers/dsh'
 import { worldFor } from '../status/world.mjs'
-import { PATH, SUBJECT, WAKE_DEFAULT } from './constants.mjs'
-import { show } from './page.mjs'
+import { composedWith, corePatchRows, findRows } from '../support/core-static.mjs'
+import { APPEARANCE, CORE, GUIDE, PATH, SUBJECT, DELAY } from './constants.mjs'
+import { set, settingsWorld, show } from './page.mjs'
 
 const BRAND = Object.freeze({ default: 'fishball', other: 'deepseek', unknown: 'orca' })
 const config = () => importBound(SUBJECT.config)
-/** A path read through Config; a volatile map (wake.classes) is read as one reference, then indexed. */
-const read = (mod, raw, at) => {
-  const [field, ...inside] = at.length > 2 ? [at.slice(0, 2), ...at.slice(2)] : [at]
-  return inside.reduce((node, key) => node?.[key], mod.valueAt(mod.Config(raw), field))
-}
+const read = (mod, raw, at) => mod.valueAt(mod.Config(raw), at)
 const nested = (path, value) => path.reduceRight((inner, key) => ({ [key]: inner }), value)
 
 export function registerConfigCases() {
@@ -35,26 +43,86 @@ export function registerConfigCases() {
       assert.equal(read(await config(), raw, [...PATH.highRisk]), expected)
     })
   }
-  caseTest('WAKE-SET-CFG-01', 'volatile', 'the three wake fields are volatile in core\'s Config (a change applies without a restart)', async () => {
-    const wake = (await config()).Config.dict?.wake
-    assert.ok(wake, 'Config has no wake field')
-    for (const field of ['quietWindowSeconds', 'maxBatch', 'classes']) {
-      const node = wake.dict?.[field]
-      assert.ok(node, 'Config.wake has no ' + field)
-      const members = Object.values(node.dict ?? {})
-      assert.ok(node.meta?.volatile === true || wake.meta?.volatile === true || (members.length > 0 && members.every((m) => m.meta?.volatile === true)), 'wake.' + field + ' is not volatile')
-    }
+  caseTest('WAKE-SET-CFG-01', 'volatile', 'the only wake setting is a live delay', async () => {
+    const wake = (await config()).Config.dict.wake
+    const field = PATH.wakeWindow.at(-1)
+    assert.deepEqual(Object.keys(wake.dict), [field])
+    assert.ok(wake.meta?.volatile || wake.dict[field].meta?.volatile)
   })
-  for (const [part, at, value, expected] of [
-    ['window 0', PATH.wakeWindow, 0, 0],
-    ['window 1.5', PATH.wakeWindow, 1.5, WAKE_DEFAULT.quietWindowSeconds],
-    ['max batch 1', PATH.wakeBatch, 1, 1],
-    ['max batch 0', PATH.wakeBatch, 0, WAKE_DEFAULT.maxBatch],
-    ['class silent', PATH.wakeClass('message'), 'silent', 'silent'],
-    ['class unknown word', PATH.wakeClass('message'), 'loud', 'wake'],
+  const obsolete = { maxBatch: 1, classes: { message: 'silent' } }
+  for (const [value, expected] of [
+    ...[undefined, -1, 1.5, '1', DELAY.max + 1].map((value) => [value, DELAY.default]),
+    ...[0, 1, DELAY.default, DELAY.max].map((value) => [value, value]),
   ]) {
-    caseTest('WAKE-SET-CFG-02', part, 'Config with ' + at.join('.') + ' = ' + show(value) + ' reads ' + show(expected), async () => {
-      assert.strictEqual(read(await config(), nested(at, value), [...at]), expected)
+    caseTest('WAKE-SET-CFG-02', typeof value + ':' + value, 'stored delay ' + show(value) + ' reads ' + expected + ' despite obsolete settings', async () => {
+      const wake = value === undefined ? obsolete : { ...obsolete, quietWindowSeconds: value }
+      assert.equal(read(await config(), { wake }, [...PATH.wakeWindow]), expected)
+    })
+  }
+
+  for (const appearance of [
+    ...APPEARANCE.icons.map((icon, at) => ({ icon, color: Object.keys(APPEARANCE.colors)[at] })),
+    { icon: APPEARANCE.drawing, color: '#0af' },
+    { icon: 'rocket', color: '#0891B2' },
+    { icon: 'flask', color: '#0AF' },
+  ]) {
+    caseTest('APPEARANCE-CFG-EP-01', appearance.icon + ' ' + appearance.color, 'Config keeps the stored appearance ' + show(appearance) + ' as stored', async () => {
+      const mod = await config()
+      assert.deepEqual(Object.fromEntries(Object.keys(appearance).map((key) => [key, read(mod, { appearance }, [...PATH.appearance, key])])), appearance)
+    })
+  }
+  for (const [part, appearance] of [
+    ['null', null], ['a string', 'rocket'], ['a number', 7], ['an array', ['rocket', 'violet']], ['an unknown icon', { icon: 'whale', color: 'violet' }],
+    ['a numeric icon', { icon: 7, color: 'violet' }], ['an unknown colour', { icon: 'rocket', color: 'red' }], ['an 8-digit hex', { icon: 'rocket', color: '#0891B2FF' }],
+    ['a hex with a space', { icon: 'rocket', color: ' #0af' }], ['an object colour', { icon: 'rocket', color: {} }], ['an extra member', { icon: 'rocket', color: 'violet', brand: 'deepseek' }],
+  ]) {
+    caseTest('APPEARANCE-CFG-EP-02', part, 'a stored appearance that is ' + part + ' does not throw in Config, and approvals.highRiskNeedsUser false and the wake delay 3 still read as stored', async () => {
+      const mod = await config()
+      const raw = { appearance, ...nested(PATH.highRisk, false), ...nested(PATH.wakeWindow, 3) }
+      let parsed
+      assert.doesNotThrow(() => { parsed = mod.Config(raw) })
+      assert.equal(mod.valueAt(parsed, [...PATH.highRisk]), false)
+      assert.equal(mod.valueAt(parsed, [...PATH.wakeWindow]), 3)
+    })
+  }
+
+  for (const [part, raw, expected] of [
+    ['absent', {}, false], ['true', nested(PATH.guideDone, true), true], ['false', nested(PATH.guideDone, false), false],
+    ...[null, 'true', '', 1, 0, {}, [true]].map((value) => ['malformed ' + show(value), nested(PATH.guideDone, value), false]),
+  ]) {
+    caseTest('GUIDE-CFG-EP-01', part, 'a stored guideDone that is ' + part + ' reads ' + expected + '; Config does not throw and approvals.highRiskNeedsUser false still reads as stored', async () => {
+      const mod = await config()
+      let parsed
+      assert.doesNotThrow(() => { parsed = mod.Config({ ...raw, ...nested(PATH.highRisk, false) }) })
+      assert.equal(mod.valueAt(parsed, [...PATH.guideDone]), expected)
+      assert.equal(mod.valueAt(parsed, [...PATH.highRisk]), false)
+    })
+  }
+  caseTest('GUIDE-PATCH-UC-01', 'provider dialog', 'composed with DSH\'s own layers, the one ' + GUIDE.dialog.row + ' row is DSH\'s, with ' + GUIDE.dialog.field + ' false, which that package\'s Config takes', async () => {
+    const rows = findRows(await composedWith(await corePatchRows()), GUIDE.dialog.row)
+    assert.deepEqual(rows.map(({ name, disabled }) => [name, disabled ?? false]), [['@deepseek-ai/' + GUIDE.dialog.package, false]])
+    assert.equal(rows[0].config[GUIDE.dialog.field], false)
+    const { Config } = await importDsh(GUIDE.dialog.package)
+    assert.equal(Config(rows[0].config)[GUIDE.dialog.field].get(), false)
+    assert.equal(Config({})[GUIDE.dialog.field].get(), true, 'DSH shows its dialog unless it is told not to')
+  })
+
+  const identity = { name: 'Ada', id: 'fb-one' }
+  for (const [part, ops, accepted] of [
+    ['a live leaf', [set(PATH.name, 'Bo')], true],
+    ['the two appearance members', [set(PATH.appearanceIcon, 'rocket'), set(PATH.appearanceColor, '#0af')], true],
+    ['guideDone, as the guide saves it', [set(PATH.guideDone, true)], true],
+    ['the identity object', [set(['identity'], { name: 'Bo' })], false],
+    ['the wake object', [set(['wake'], { quietWindowSeconds: 1 })], false],
+    ['the connect object', [set(['connect'], {})], false],
+    ['an unknown field', [set(['nowhere'], 1)], false],
+    ['a live leaf and an unknown field', [set(PATH.name, 'Bo'), set(['nowhere'], 1)], false],
+  ]) {
+    caseTest('CORE-WRITE-DT-01', part, 'saving ' + part + ' to core\'s form is ' + (accepted ? 'accepted' : 'refused: false, nothing written'), async () => {
+      const world = settingsWorld({ core: { identity } })
+      assert.equal(await world.services.configForms.get(CORE.namespace).mutate(ops), accepted)
+      if (!accepted) assert.deepEqual(world.valueOf(CORE.namespace), { identity })
+      else for (const { path, value } of ops) assert.deepEqual(path.reduce((node, key) => node[key], world.valueOf(CORE.namespace)), value)
     })
   }
 

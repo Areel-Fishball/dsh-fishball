@@ -19,7 +19,7 @@ import { createChannelClient, createChannelReceiver, isRecord } from './channel-
 
 const { op: OP } = EXPOSURE
 /** No URL: no extra trusted host, as before. */
-export const NO_EXPOSURE = Object.freeze({ exposedUrl: null })
+export const NO_EXPOSURE = Object.freeze({ exposedUrl: null, name: null })
 
 /**
  * The instance's configured Fishball port (row config `childPort`): an integer within EXPOSURE.port,
@@ -34,12 +34,14 @@ function validUrl(value) {
   return EXPOSURE.url.schemes.includes(url.protocol) && !url.username && !url.password ? url.href : null
 }
 /**
- * `{exposedUrl}` from a report, a kept file or core's settings, an absent or invalid URL as null.
+ * `{exposedUrl, name}` from a report, a kept file or core's settings, an absent or invalid value as null.
  * Other fields are dropped, among them the `port` an older child reported and an older file kept:
  * the port is the instance's own setting now.
  */
 export function normalizeExposure(value) {
-  return isRecord(value) ? Object.freeze({ exposedUrl: validUrl(value.exposedUrl) }) : NO_EXPOSURE
+  if (!isRecord(value)) return NO_EXPOSURE
+  const name = typeof value.name === 'string' && value.name.trim() !== '' ? value.name : null
+  return Object.freeze({ exposedUrl: validUrl(value.exposedUrl), name })
 }
 
 const exposureFile = (root) => path.join(root, EXPOSURE.file)
@@ -110,15 +112,16 @@ export function childLaunch(requestedPort, trustedHost, origin) {
   return { version: EXPOSURE.launchVersion, requestedPort, port: originPort(origin), busy: false, trustedHost }
 }
 
-/** Core's Quick access URL setting, normalized as the host keeps it, from its `settings.describe()` row. */
+/** Core's Quick access URL and Name settings, normalized as the host keeps them, from its `settings.describe()` row. */
 export function exposureOf(descriptor) {
-  const exposedUrl = EXPOSURE.urlPath.reduce((value, key) => (isRecord(value) ? value[key] : undefined), descriptor?.value)
-  return normalizeExposure({ exposedUrl })
+  const at = (path) => path.reduce((value, key) => (isRecord(value) ? value[key] : undefined), descriptor?.value)
+  return normalizeExposure({ exposedUrl: at(EXPOSURE.urlPath), name: at(EXPOSURE.namePath) })
 }
 
 /**
  * The asking end (the child): `report(exposure)` and `restart()`, each `{ok: true}` or
- * `{ok: false, code}`; rejects with EXPOSURE.code.unavailable when the wire cannot answer.
+ * `{ok: false, code}`, and `ui(name, args)`, one sidebar tool call with its own answer
+ * `{ok, code?, data?}`; rejects with EXPOSURE.code.unavailable when the wire cannot answer.
  */
 export function createExposureClient(transport, { timeoutMs }) {
   const rpc = createChannelClient(transport, EXPOSURE.code.unavailable)
@@ -127,17 +130,21 @@ export function createExposureClient(transport, { timeoutMs }) {
     return reply.ok === true ? { ok: true } : { ok: false, code: typeof reply.code === 'string' ? reply.code : REFUSAL.failed }
   }
   return Object.freeze({
-    report: (exposure) => ask({ op: OP.report, exposedUrl: exposure.exposedUrl }),
+    report: (exposure) => ask({ op: OP.report, ...exposure }),
     /** Carries the current value: the host keeps it before restarting (createExposureReceiver). */
-    restart: (exposure) => ask({ op: OP.restart, exposedUrl: exposure.exposedUrl }),
+    restart: (exposure) => ask({ op: OP.restart, ...exposure }),
+    async ui(name, args) {
+      const { id: _id, ...answer } = await rpc.request({ op: OP.ui, name, args }, timeoutMs)
+      return answer
+    },
     close: () => rpc.close(),
   })
 }
 
 /**
  * The answering end (the host).
- * @param {{save(exposure): Promise<void>, restart(): {ok: boolean, code?: string}}} deps - `save`
- *   keeps a report; `restart` answers at once and restarts after the reply is sent.
+ * @param {{save(exposure): Promise<void>, restart(): {ok: boolean, code?: string}, ui(name, args): object}} deps - `save`
+ *   keeps a report; `restart` answers at once and restarts after the reply is sent; `ui` answers one sidebar tool call.
  * @returns {{attach(transport): void, close(): void}}
  *
  * A restart frame carries the URL and it is saved before the restart: the receiver answers
@@ -146,7 +153,7 @@ export function createExposureClient(transport, { timeoutMs }) {
  * another in arrival order, so a slow earlier report never overwrites the restart's newer value.
  * A failed save refuses the restart rather than launching on a stale value.
  */
-export function createExposureReceiver({ save, restart }) {
+export function createExposureReceiver({ save, restart, ui }) {
   let saving = Promise.resolve()
   /** Saves after every earlier save settled; this save's own failure rejects only its caller. */
   const keep = (request) => {
@@ -163,6 +170,7 @@ export function createExposureReceiver({ save, restart }) {
       await keep(request)
       return restart()
     }
+    if (request.op === OP.ui) return ui(request.name, request.args)
     return { ok: false, code: REFUSAL.invalid }
   }
   return createChannelReceiver(answer, () => ({ ok: false, code: REFUSAL.failed }))

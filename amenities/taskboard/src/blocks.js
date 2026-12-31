@@ -1,34 +1,76 @@
 /** Authored blocks are additive task data; old waiting/routine blocks have no explicit hook. */
 import { isWatching, STATUS, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
-import { explicitInstant, extraKey, invalid, isRecord, refusal, taskText } from './input.js'
+import { isHidden, isTaskHidden } from './project-handoff.js'
+import { explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, taskText } from './input.js'
 import { revisedUnit, unitOf, unitsOf, withTask } from './tasks.js'
-import { firedWatch } from './watches.js'
+import { PROMPT_WATCH } from './constants/prompt-watch.js'
+import { SCRIPT_WATCH } from './constants/script-watch.js'
+import { firedWatch, isScheduledWatch, retiredWatch, watchReplied } from './watches.js'
 
 export const HOOK = Object.freeze({ time: 'time', dependency: 'dependency', feedback: 'userFeedback' })
+/**
+ * The hooks a task may set on its own card: a future time or an unmet dependency (split task B03), each a condition the
+ * board resolves by itself, and (split task C04) the owner's decision, only as a link to a question card the task's own
+ * Session already filed (linkedFeedback), never as a question the board projects into main's deck: one decision, one card.
+ */
+export const OWN_HOOKS = Object.freeze([HOOK.time, HOOK.dependency, HOOK.feedback])
 export const BLOCK = Object.freeze({
   idPrefix: 'block:', reasonChars: Object.freeze({ min: 1, max: 500 }),
   fields: Object.freeze(['reason', 'hook']),
-  hookFields: Object.freeze({ [HOOK.time]: ['kind', 'at'], [HOOK.dependency]: ['kind', 'taskId'], [HOOK.feedback]: ['kind', 'question'] }),
+  /** Where a task's own block (B03) names its hook in a refusal. */
+  ownHookField: 'block.hook',
+  hint: Object.freeze({ dropped: 'That task was dropped, so it is never done. Wait for another task, or ask for it to be reopened first.' }),
+  /** The fields of the hooks the board resolves by itself; a userFeedback hook's are its way's (projectedFeedback, linkedFeedback). */
+  hookFields: Object.freeze({ [HOOK.time]: ['kind', 'at'], [HOOK.dependency]: ['kind', 'taskId'] }),
 })
 
 const FEEDBACK = Object.freeze({
   fields: Object.freeze(['question', 'header', 'options', 'multi_select']),
   optionFields: Object.freeze(['label', 'description']),
   field: '.hook.question',
+  hookField: '.hook',
+  projectedHook: Object.freeze(['kind', 'question']),
+  linkedHook: Object.freeze(['kind', 'cardId', 'questionId']),
+  /** Where a linked hook keeps the card question it waits on: `{cardId, questionId}`. */
+  cardField: 'card',
 })
 /**
  * What a dependency hook waits for (Task Board v4): a work task being done, or a watching task's watch firing (the
  * event happening is the dependency being met; a watching task is never done).
  */
-export const dependencyMet = (task) => task !== undefined && (isWatching(task) ? firedWatch(task) !== undefined : task.status === STATUS.done)
+const watchingMet = (task) => (isScheduledWatch(task) ? watchReplied(task) : firedWatch(task) !== undefined)
+export const dependencyMet = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done)
 /** A dependency's state as the board tracks and shows it: a work task's status, or "fired" for a fired watching task. */
-export const dependencyStatus = (task) => (task === undefined ? null : isWatching(task) && firedWatch(task) ? WATCH_STATE.fired : task.status)
+export const dependencyStatus = (task) => (task === undefined ? null : isWatching(task) && watchingMet(task) ? WATCH_STATE.fired : task.status)
 /** The resolution evidence of a met dependency. */
 const metDetails = (task) => ({ taskId: task.id, ...(isWatching(task) ? { fired: true } : {}) })
 
-const nonblank = (value) => typeof value === 'string' && value.trim() !== ''
 const optional = (value, predicate) => value === undefined || predicate(value)
+
+/**
+ * A task's own move away from its block (B03's re-block, L02's submission) must not replace a pending userFeedback hook
+ * on its card: that is the board's projected question, a card in the owner's (viewer-scoped) deck, and replacing the
+ * block would withdraw it (the owner, 2026-12-18: OWNER_QUESTION_PENDING). A task's own linked question (C04) is held
+ * the same way: a task cannot give up a wait for the owner's decision itself; only the owner's admitted answer resolves it.
+ */
+export function checkNoOwnerQuestion(task) {
+  if (pendingHook(task)?.kind === HOOK.feedback) throw refusal(CODE.ownerQuestionPending, 'taskId')
+}
+
+/**
+ * What a task's own block (B03) must pass beyond normalizeBlock, checked on its open card in the same write:
+ * - no pending owner question (checkNoOwnerQuestion);
+ * - a hook record of a kind outside OWN_HOOKS, or (C04) a userFeedback hook in another form than a card link (the
+ *   projected question above all), is refused on `block.hook`, before the status table as B03 orders it.
+ * Every other check (shape, reason, the one hook's own fields, time, dependency) stays normalizeBlock's, so both roles
+ * share them; a task's userFeedback hook is taken there only as linkedFeedback (service.js blockOwn).
+ */
+export function checkOwnBlock(task, input) {
+  checkNoOwnerQuestion(task)
+  const hook = isRecord(input) && isRecord(input.hook) ? input.hook : undefined
+  if (hook && (!OWN_HOOKS.includes(hook.kind) || (hook.kind === HOOK.feedback && extraKey(hook, FEEDBACK.linkedHook)))) invalid(BLOCK.ownHookField)
+}
 
 /** Question data only: a task block cannot grant permissions or supply its own card identity. */
 function normalizeFeedbackQuestion(input, field) {
@@ -52,12 +94,48 @@ function normalizeFeedbackQuestion(input, field) {
   }
 }
 
-/** A block {reason, hook} checked and stamped; `field` names it in a refusal (`tasks[i].block` in taskboard_add). */
-export function normalizeBlock(doc, task, input, at, newId, field = 'block') {
+/**
+ * One way to wait for the owner's decision: `fields`, the hook's only fields; `hook(input, field, id)`, the stored hook
+ * (`id`: the block's, which is also its request id; `field`: the block's path in a refusal).
+ * Board-projected (projectedFeedback): a question the board projects as a card into the owner's scoped deck (panels.js)
+ * and resolves there.
+ */
+export const projectedFeedback = Object.freeze({
+  fields: FEEDBACK.projectedHook,
+  hook: (input, field, id) => ({ kind: HOOK.feedback, requestId: id, question: normalizeFeedbackQuestion(input.question, field + FEEDBACK.field) }),
+})
+/**
+ * A task's own wait for the owner's decision (split task C04): its request id linked to one question of a card the
+ * task's own Session filed with ask_user (`{cardId, questionId}`). `isOpen(card)` is core's answer for that question
+ * now (core main/index.js `taskCards.isOpen`): it must still wait in the owner's deck (not answered, withdrawn, settled
+ * or with an answer already queued), else nothing could ever resolve the wait; QUESTION_NOT_OPEN otherwise. The card is
+ * core's, so the board projects no second one for it (panels.js) and resolves it only on core's report of the admitted
+ * answer (service.js feedbackAnswered).
+ */
+export const linkedFeedback = (isOpen) => Object.freeze({
+  fields: FEEDBACK.linkedHook,
+  hook({ cardId, questionId }, field, id) {
+    if (!nonblank(cardId) || !nonblank(questionId)) invalid(field + FEEDBACK.hookField)
+    if (!isOpen({ cardId, questionId })) throw refusal(CODE.questionNotOpen, field + FEEDBACK.hookField)
+    return { kind: HOOK.feedback, requestId: id, [FEEDBACK.cardField]: { cardId, questionId } }
+  },
+})
+/** Whether a card question belongs to `task`'s own Session and still waits in core's task cards (may be absent). */
+export const openQuestionFor = (task, cards) => (card) => cards()?.isOpen?.({ sessionId: task.taskSessionId, taskId: task.id, ...card }) === true
+/** The card question `hook` waits on when it is a task's linked userFeedback hook (linkedFeedback), else undefined. */
+export const linkedCard = (hook) => (hook?.kind === HOOK.feedback ? hook[FEEDBACK.cardField] : undefined)
+
+/**
+ * A block {reason, hook} checked and stamped; `field` names it in a refusal (`tasks[i].block` in taskboard_add).
+ * `feedback`: how a userFeedback hook is taken, projectedFeedback unless the caller passes another way (a task's own
+ * block: linkedFeedback).
+ */
+export function normalizeBlock(doc, task, input, at, newId, field = 'block', feedback = projectedFeedback) {
   if (!isRecord(input) || extraKey(input, BLOCK.fields) || !isRecord(input.hook)) invalid(field)
   const reason = taskText(input.reason, BLOCK.reasonChars, field + '.reason')
   const { hook } = input
-  if (!Object.hasOwn(BLOCK.hookFields, hook.kind) || extraKey(hook, BLOCK.hookFields[hook.kind])) invalid(field + '.hook')
+  const fields = hook.kind === HOOK.feedback ? feedback.fields : Object.hasOwn(BLOCK.hookFields, hook.kind) ? BLOCK.hookFields[hook.kind] : undefined
+  if (fields === undefined || extraKey(hook, fields)) invalid(field + FEEDBACK.hookField)
   const id = newId(BLOCK.idPrefix)
   if (hook.kind === HOOK.time) {
     const due = explicitInstant(hook.at)
@@ -68,7 +146,11 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block') {
     const tasks = new Map(doc.tasks.map((item) => [item.id, item]))
     const dependency = tasks.get(hook.taskId)
     // Already met: a done task, or a watching task whose watch fired and was not re-armed.
-    if (!dependency || dependencyMet(dependency)) invalid(field + '.hook.taskId')
+    if (!dependency || isTaskHidden(doc, dependency, task.project_id) || dependencyMet(dependency)) invalid(field + '.hook.taskId')
+    // Never met: a dropped task, whose block nobody would hear of again.
+    if (dependency.status === STATUS.dropped) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: BLOCK.hint.dropped })
+    if (isScheduledWatch(dependency)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROMPT_WATCH.hint.inactive })
+    if (retiredWatch(dependency)) throw refusal(CODE.scriptWatchRetired, field + '.hook.taskId', undefined, { hint: SCRIPT_WATCH.hint })
     // `task` is the blocked unit's task: a step waiting on its own task, or on a task that waits on it, never ends.
     const seen = new Set()
     for (const stack = [dependency]; stack.length > 0;) {
@@ -83,7 +165,16 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block') {
     }
     return { id, reason, hook: { kind: hook.kind, taskId: dependency.id } }
   }
-  return { id, reason, createdAt: at, hook: { kind: HOOK.feedback, requestId: id, question: normalizeFeedbackQuestion(hook.question, field + FEEDBACK.field) } }
+  return { id, reason, createdAt: at, hook: feedback.hook(hook, field, id) }
+}
+
+/**
+ * The status of each task as a live snapshot of `own`'s session gives it for what waits on it. One in an archived Project has none, as
+ * if it did not exist (the owner, 2026-12-26); the wait stays, and ends as usual once the Project is restored.
+ */
+export function awaitedStatuses(doc, own) {
+  const hidden = new Set(doc.projects.filter((project) => isHidden(doc, project, own)).map(({ id }) => id))
+  return new Map(doc.tasks.filter((task) => !hidden.has(task.project_id) && task.fromArchive !== true).map((task) => [task.id, dependencyStatus(task)]))
 }
 
 export const pendingHook = (task) => task.status === STATUS.blocked && task.block?.unlockedAt === undefined ? task.block?.hook : undefined

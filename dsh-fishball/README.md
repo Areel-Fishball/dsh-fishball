@@ -4,11 +4,12 @@
 > This component documents the Fishball-side packages (`fishball-core`, its amenities, etc.) for **advanced users and developers**. For the one-click embedded bundle (`dsh-fishball-bundle`), standalone setup, and MCP integration guide, see **[`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main)**.
 
 Fishball is an always-on personal assistant for DeepSeek Harness (DSH). It keeps one long-lived
-session that gathers information from your other sessions, from plugins and from you. It reads,
-sorts, decides and delegates, but does no work itself and never writes local files (its own
-private Skills are the one exception).
+main session plus one read-only Project session for each non-Default Project (and, unless
+switched off, one task session per work task) that gather information from your other
+sessions, from plugins and from you. It reads, sorts, decides and delegates, but does no work itself
+and never writes local files (its own private Skills are the one exception).
 
-Fishball is an ordinary MCP agent. A DSH exposes its sessions over MCP through `dsh-connector`, and
+Fishball is an ordinary MCP agent. A DSH exposes its sessions over MCP through `dsh-agent-connector`, and
 Fishball is a set of plugins that turns another DSH into a single-session assistant that uses that
 endpoint. The two sides never import each other; the connector's public MCP surface is the only
 link between them, and it serves any agent, not only Fishball.
@@ -21,17 +22,17 @@ force ([DESIGN.md](DESIGN.md)) and [testing](<docs/testing/README.md>). The orig
 
 ## Status
 
-Release **1.3.0** (V3). The Fishball tarballs carry this version. An update or a
+Release **1.5.0** (V3). The Fishball tarballs carry this version. An update or a
 reinstall keeps your chats, Projects and tasks. Nothing is taken over from the previews before 1.0. The older "dsh-fishball (df)"
 preview is archived at tag `archive/df-preview-2026-10-23`.
 
-`npm run pack:v3` from the monorepo root builds the five release tarballs (`fishball-shared`,
-`fishball-heartbeat`, `fishball-taskboard`, `fishball-consultant`, `fishball-core`)
-into `dsh-fishball/.runtime/release/1.3.0/`, with `SHA256SUMS`, an offline pnpm store, `INSTALL.md`
+`npm run pack:v3` from the monorepo root builds the four release tarballs (`fishball-shared`,
+`fishball-heartbeat`, `fishball-taskboard`, `fishball-core`)
+into `dsh-fishball/.runtime/release/1.5.0/`, with `SHA256SUMS`, an offline pnpm store, `INSTALL.md`
 (install and uninstall, from npm or offline) and `PUBLISH.md` (the publish commands). When published,
-packages go to npm under the `latest` tag by the maintainer only. The connector's npm name is
-**`dsh-agent-connector`** (`dsh-connector` is taken on npm); its folder, plugin row id and settings
-stay `dsh-connector`.
+packages go to npm under the `latest` tag by the maintainer only. The connector,
+**`dsh-agent-connector`**, is released from [its own repository](https://github.com/Arrosam/dsh-agent-connector); its plugin row id
+in DSH is `dsh-connector`.
 
 ## Packages
 
@@ -39,38 +40,41 @@ These are the **Fishball-side** packages (installed in a Fishball DSH: either a 
 
 | Package | What it does |
 | --- | --- |
-| [`fishball-core`](packages/core) | One plugin with 2 components: **`fishball-core`** (manager session, preset, persona, reminders, private Skills, MCP link, Connect, interception, status, ask cards, guard rows, bundle settings page) and **`fishball-ui`** (`./ui/`, Fishball page, Recommended tab (standalone only), the instance-run child's Plugins page notice, sidebar targets & pairing views, ask cards, brand row). |
+| [`fishball-core`](packages/core) | One plugin with 2 components: **`fishball-core`** (manager session, Project/task session roles and handoff, presets, persona, private Skills, creator-only own schedules, MCP link, Connect, interception, status, viewer-scoped ask cards, guard rows, bundle settings page) and **`fishball-ui`** (`./ui/`, Fishball page with main and Project conversations, sidebar targets & pairing views, ask cards, brand row). |
 | [`fishball-heartbeat`](../amenities/heartbeat/README.md) | Amenity: keeps Fishball's prompt cache warm with useful heartbeat turns while it is idle; its own settings page. Its own bundle; installed with `fishball-core`. |
-| [`fishball-taskboard`](../amenities/taskboard/README.md) | Amenity: Fishball's task board and memo pad, with the right sidebar's **Task board** tab. Its own bundle; installed with `fishball-core`. |
-| [`fishball-consultant`](../amenities/consultant/README.md) | Amenity: advisory-only second opinions from a tool-less subagent of Fishball's own session. Its own bundle; installed with `fishball-core`. |
+| [`fishball-taskboard`](../amenities/taskboard/README.md) | Amenity: Fishball's task board, Projects with their own Project sessions, task moves and review panels, and main-only memo pad, with the right sidebar's **Task board** tab. Its own bundle; installed with `fishball-core`. |
 | [`fishball-shared`](packages/shared) | A library inside the Fishball-side tarballs (the core/ui seam and the amenities' instance follower). Not a plugin. |
 
 ### Related projects
 
-The DSH-side connector and hosted runner are in this [monorepo](../README.md); the user-facing bundle is at the monorepo root.
+The hosted runner is in this [monorepo](../README.md), and the user-facing bundle is at its root. The connector is a repository of its own.
 
 - **[`dsh-fishball-bundle`](https://github.com/Arrosam/dsh-fishball/tree/main)** — All-in-one embedded Fishball bundle (`dsh-fishball-bundle`) and main user-facing project page.
-- **[`dsh-connector`](../dsh-connector/README.md)** — Generic DSH MCP connector plugins (`dsh-agent-connector`, which ships `dsh-connector` and `dsh-connector-ui`, which also bundles `dsh-connector-adapter` and `dsh-connector-watchdog`, plus `dsh-connector-shared`).
+- **[`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector)**: the connector. It exposes a DSH's sessions over MCP to any agent, and does nothing else.
 - **[`dsh-fishball-instance`](../dsh-fishball-instance/README.md)** — Hosted Fishball bridge plugin (`dsh-instance`) that installs and runs a Fishball child (`fishball-core`, with its amenities) inside a main DSH with `dsh-agent-connector`.
 
-Not in this release: fold-notify (its notify function is `dsh-connector-ui`'s `notify` tool) and the
-hosted settings bundle. Watchdog now ships as `dsh-connector-watchdog` in [`dsh-connector`](../dsh-connector/README.md) (installed with `dsh-agent-connector`, which bundles it). The amenities (`fishball-heartbeat`,
-`fishball-taskboard`, `fishball-consultant`) ship in this release inside `fishball-core`, which
+Not in this release: fold-notify (Fishball's sidebar notices come from `dsh-instance`) and the
+hosted settings bundle. Watchdog (`dsh-connector-watchdog`) was removed (the owner, 2026-12-22, PS1-ADVISOR):
+the session hierarchy supervises (a task's own session its workers; a Project its tasks through reports and run events,
+never transcripts; [DESIGN.md](DESIGN.md), "Watchdog: removed"). The amenities (`fishball-heartbeat`,
+`fishball-taskboard`) ship in this release inside `fishball-core`, which
 depends on and bundles them (the owner, 2026-12-05), and come into the hosted child with it. The repository root is not a
-plugin. See [docs/package-layout.md](<docs/package-layout.md>).
+plugin. The Consultant (`fishball-consultant`) was removed (the owner, 2026-12-22, PS1-ADVISOR): engineering
+decisions belong to the responsible Task, business decisions to the owner ([DESIGN.md](<DESIGN.md#fishball-consultant-removed-2026-12-22>)).
+See [docs/package-layout.md](<docs/package-layout.md>).
 
 ## Supported DSH versions
 
-- DSH **0.2.2-rc.3** up to the end of the 0.2.2 line (`>=0.2.2-rc.3 <0.2.3-0`), either the DSH Web build or the one bundled with DSH-X.
+- DSH **0.4.0-rc.1** up to the end of the 0.4.0 line (`>=0.4.0-rc.1 <0.4.1-0`), either the DSH Web build or the one bundled with DSH-X.
   Before a release the tests also run on the DSH this machine's launcher runs (`npm run test:release -- --component=dsh-fishball`
   from the monorepo root; the list is `SUPPORTED` in `packages/test-helpers/dsh.mjs`).
 - Node: whichever one runs your DSH. The instance starts its child with DSH's own executable and
-  arguments. The connector and release packing need Node 22.14 or later; DSH itself needs Node 24.9 or later.
+  arguments. Release packing needs Node 22.14 or later; DSH itself needs Node 24.22.3 or a later 24.x, or 26.13.1 or later.
 
 ## Install (hosted: Fishball runs inside your DSH)
 
 This is the usual set-up. The commands use the profile `web`; use your own profile after
-`--profile`. Quit DSH first.
+`--profile`. Quit DSH before you use the terminal.
 
 1. **Only when you come from a preview from before 1.0** (pre-V3: `dsh-fishball`, `fishball-connector`,
    `fishball-instance`, `fishball-embed-ui`, or standalone `fishball-ui` / `dsh-connector-ui`): remove those
@@ -79,12 +83,12 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
    **Never delete that folder if you have had any 1.x version, alphas included.** It holds all of Fishball's
    chats, Projects and tasks, and they cannot be recovered. Go straight to step 2.
 
-2. **Install Fishball into your main DSH profile.** You do not install `fishball-core` or its amenities separately: `dsh-agent-connector` includes its UI component (`dsh-connector-ui`), and `dsh-instance` automatically installs `fishball-core` (including `fishball-ui`, and bundling `fishball-heartbeat`, `fishball-taskboard`, `fishball-consultant`) into its private child DSH.
+2. **Install Fishball into your main DSH profile.** You do not install `fishball-core` or its amenities separately: `dsh-instance` automatically installs `fishball-core` (including `fishball-ui`, and bundling `fishball-heartbeat`, `fishball-taskboard`) into its private child DSH.
 
    - **Option A — From npm (the usual way):** install the bundle `dsh-fishball-bundle`, as the
      [root README's install step](../README.md#1-install) shows. That page is the one source for the
-     command and the version. The bundle already holds `dsh-agent-connector`, `dsh-instance`,
-     `dsh-connector-adapter` and `dsh-connector-watchdog`. Do not install those packages separately
+     command and the version. The bundle already holds `dsh-agent-connector` and `dsh-instance`.
+     Do not install those packages separately
      beside it: that creates duplicate plugin entries.
 
      When offline from npm, `dsh-instance` embeds `fishball-core` (with its amenities) in
@@ -94,28 +98,23 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
    - **Option B — From GitHub source (pack & install offline when needed):**
 
      Use a checkout of this monorepo and run the following from its root (pack Fishball before
-     `dsh-fishball-instance` so `dsh-instance` automatically embeds `fishball-core-1.3.0.tgz`
+     `dsh-fishball-instance` so `dsh-instance` automatically embeds `fishball-core-1.5.0.tgz`
      into `bundled/`):
 
      ```bash
      npm run pack:v3
-     (cd dsh-connector && npm run pack)
      (cd dsh-fishball-instance && npm run pack)
      ```
 
-     Install `dsh-agent-connector` and `dsh-instance` from their generated release folders using the
-     offline store helper. Each packer prints its folder: the connector's is named after the
-     `dsh-agent-connector` manifest version (`scripts/pack.mjs`), the instance's after its release
-     version. Use these source installs instead of the bundle, never beside it:
+     Install `dsh-agent-connector` 1.5.0 or later first, from npm or packed in
+     [its own repository](https://github.com/Arrosam/dsh-agent-connector). Then install `dsh-instance` from its
+     generated release folder (named after its version; the packer prints it) using the
+     offline store helper. Use these installs instead of the bundle, never beside it:
 
      ```bash
-     (cd dsh-connector/.runtime/release/1.3.0 &&
-       DSH_CONNECTOR_STORE="$(node "$PWD/offline-store.mjs" "$PWD/pnpm-store" "$(dsh plugin --profile web root --silent)" "$(dsh plugin --profile web store path --silent)")" &&
-       dsh plugin --profile web add "$PWD/dsh-agent-connector-1.3.0.tgz" --offline --store-dir="$DSH_CONNECTOR_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
-
-     (cd dsh-fishball-instance/.runtime/release/1.3.0 &&
+     (cd dsh-fishball-instance/.runtime/release/1.5.0 &&
        FISHBALL_INSTANCE_STORE="$(node "$PWD/offline-store.mjs" "$PWD/pnpm-store" "$(dsh plugin --profile web root --silent)" "$(dsh plugin --profile web store path --silent)")" &&
-       dsh plugin --profile web add "$PWD/dsh-instance-1.3.0.tgz" --offline --store-dir="$FISHBALL_INSTANCE_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
+       dsh plugin --profile web add "$PWD/dsh-instance-1.5.0.tgz" --offline --store-dir="$FISHBALL_INSTANCE_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
      ```
 
 3. **Start DSH.** The instance starts Fishball once DSH is ready. On its first start it creates the
@@ -127,29 +126,30 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
 
 4. **Open Fishball** with the fish in the sidebar, or with **Open Fishball** on the instance's
    settings page (DSH → Plugins → **Fishball instance**, the `dsh-instance` plugin). Open DSH at `127.0.0.1` or `localhost`: the
-   window refuses other host names. With no model set, Fishball asks you to choose one.
+   window refuses other host names. The first-run guide opens there: it lets you choose the
+   default model Fishball's DSH follows, connect a DSH and add plugins. Every step can be skipped.
 
 ## Install (standalone: Fishball in its own DSH)
 
 Use a separate DSH (on this machine or another one) as Fishball, and link it to the DSH you want it
 to manage:
 
-1. In the **managed DSH**, install `dsh-agent-connector` (from `dsh-connector`'s release folder as
-   shown above, or `dsh plugin --profile web add dsh-agent-connector@1.3.0`).
+1. In the **managed DSH**, install `dsh-agent-connector`
+   (`dsh plugin --profile web add dsh-agent-connector@1.5.0`).
 2. In the **Fishball DSH**, install `fishball-core` (which already includes `fishball-ui`):
 
    - **From source release folder** (`npm run pack:v3` at the monorepo root):
 
      ```bash
-     (cd dsh-fishball/.runtime/release/1.3.0 &&
+     (cd dsh-fishball/.runtime/release/1.5.0 &&
        FISHBALL_STORE="$(node "$PWD/offline-store.mjs" "$PWD/pnpm-store" "$(dsh plugin --profile web root --silent)" "$(dsh plugin --profile web store path --silent)")" &&
-       dsh plugin --profile web add "$PWD/fishball-core-1.3.0.tgz" --offline --store-dir="$FISHBALL_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
+       dsh plugin --profile web add "$PWD/fishball-core-1.5.0.tgz" --offline --store-dir="$FISHBALL_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
      ```
 
    - **From npm (published under `alpha`):**
 
      ```bash
-     dsh plugin --profile web add fishball-core@1.3.0
+     dsh plugin --profile web add fishball-core@1.5.0
      ```
 
    As in the hosted install, remove any earlier Fishball packages first, and expect pnpm's missing-peer warning.
@@ -170,21 +170,20 @@ served over https.
 
 ## Amenities (standalone installs)
 
-Each host installs and loads its amenities: `dsh-agent-connector` depends on and bundles
-`dsh-connector-adapter` and `dsh-connector-watchdog`, and `fishball-core` depends on and bundles
-`fishball-heartbeat`, `fishball-taskboard` and `fishball-consultant`; each host's patch inserts its
-members' rows. `fishball-mail-triage` is a private, opt-in pilot and is not installed by core.
+`fishball-core` depends on and bundles `fishball-heartbeat` and `fishball-taskboard`, and its patch
+inserts their rows. The connector has no amenities.
 
-- **All-in-one embedded bundle (`dsh-fishball-bundle`):** already includes `dsh-agent-connector` (with its adapter and Watchdog) and `dsh-instance` (which installs `fishball-core`, with its amenities, in its child DSH)—do not install any of those packages separately alongside it.
+- **All-in-one embedded bundle (`dsh-fishball-bundle`):** already includes `dsh-agent-connector` and `dsh-instance` (which installs `fishball-core`, with its amenities, in its child DSH)—do not install any of those packages separately alongside it.
 - **Manual hosted mode (`dsh-instance` + `dsh-agent-connector`):** nothing more to install on either side.
-- **Standalone Fishball DSH (`fishball-core`) or managed DSH (`dsh-agent-connector`):** the host
-  brings its amenities. Do not also install a member directly beside its host: both would insert the
-  same rows. A member can still be installed alone, without its host. See
-  `dsh-fishball/.runtime/release/1.3.0/INSTALL.md` after packing for exact offline/online commands.
-- **Upgrading a standalone install:** remove an older `dsh-connector-amenities` or `fishball-amenities`
-  **before** upgrading (`dsh plugin --profile <profile> remove dsh-connector-amenities` /
-  `fishball-amenities`); otherwise both patches insert the same rows and DSH does not start. The row
-  ids are unchanged, so saved settings carry over. Embedded installs need nothing: `dsh-instance`
+- **Standalone Fishball DSH (`fishball-core`):** core
+  brings its amenities. Do not also install a member directly beside core: both would insert the
+  same rows. A member can still be installed alone, without core. See
+  `dsh-fishball/.runtime/release/1.5.0/INSTALL.md` after packing for exact offline/online commands.
+- **Upgrading a standalone install:** remove an older `fishball-amenities`
+  **before** upgrading (`dsh plugin --profile <profile> remove fishball-amenities`);
+  otherwise both patches insert the same rows and DSH does not start. The row
+  ids are unchanged, so saved settings carry over. On a managed DSH, remove an older
+  `dsh-connector-amenities` too: its plugins have no successor. Embedded installs need nothing: `dsh-instance`
   withdraws `fishball-amenities` from an existing child.
 
 ## Fishball's model
@@ -195,32 +194,16 @@ members' rows. `fishball-mail-triage` is a private, opt-in pilot and is not inst
   the child lacks, and **Add selected** adds what you tick. OAuth/login providers, providers with
   custom headers and non-https endpoints are not offered; log in to those inside Fishball. Keys
   never reach the page, the logs or the chat. Providers Fishball already has are kept.
-- **The choice:** sync only copies the list. The model Fishball uses is chosen during
-  `dsh-instance`'s first-run onboarding wizard or in **fishball-core's settings** (Fishball's
-  model). Until one is chosen, Fishball uses that DSH's default model.
+- **The choice:** sync only copies the list. Fishball has no model setting of its own: it always
+  follows its hosting DSH's current default model (startup/restart and every change included).
+  Fishball's first-run guide or **fishball-core's settings** (DSH default model)
+  sets that DSH default model; task-board model choices stay independent.
 
-## Use a connector from another DSH
-
-`dsh-connector-adapter` lets any DSH use another DSH's connector through DSH's own MCP client:
-
-1. Install it in the DSH that uses the connector (not in the connector's DSH).
-2. In its settings, set **clientMetadataUrl** (required, no default) to the https URL of your
-   Client ID Metadata Document, and add each connector under **servers** as `{serverName, url}`.
-   `url` is the connector's MCP endpoint ending in `/api/agent/mcp`; it must be **https**, except on
-   a loopback host (`127.0.0.1`, `[::1]`, `localhost`), where `http` is allowed. Any other `http`
-   URL refuses the adapter's start (`insecure-server-url`).
-3. Ask the agent to call `dsh_connector_sign_in` with the server name. It answers `authorized`
-   (nothing to do), `approval-url` (open the URL in your browser and enter a connector token there;
-   never paste a token into the chat), `needs-authorization` (the attempt ended before a URL was
-   ready: call it again), `needs-configuration`, `failed` or `unknown-server`. Once signed in, the
-   server's tools appear as `mcp__<serverName>__<tool>`.
-
-Before any authorization request the adapter checks that the server is a DSH connector (its
-metadata names `/api/agent/mcp`, the `/api/agent/oauth` issuer and the `agent` scope).
+## Connecting without pasting a token
 
 ### The Client ID Metadata Document
 
-Connect (fishball-core) and the adapter are browser OAuth clients without a secret. You host their
+Connect (fishball-core) is a browser OAuth client without a secret. You host its
 client document yourself on a public https URL with a path (not `/`). The connector fetches it with
 no redirects, at most 5 KiB, and refuses private and loopback addresses. A template:
 
@@ -242,7 +225,7 @@ host). For Connect from a browser on another machine, also register
 
 The specification asks for https on every authorization-server URL. DSH's listener and the
 connector's approval page are plain http on loopback, so on loopback the connector serves them
-over http. Every non-loopback host must be https. The connector has no tunnel feature; to reach it
+over http. Every non-loopback host must be https. The connector's own tunnel is for phones only; to reach it
 from outside, put both listeners (DSH's port and the approval port, default 47615) behind your own
 tunnel and start DSH with `--trusted-host`. Hosted MCP clients (for example Claude's hosted
 connectors) call from their provider's servers and need such a tunnel.
@@ -267,11 +250,12 @@ Disable does, and `dsh plugin remove` only runs pnpm. So the instance ships a cl
    installed that. You can also start DSH and remove it on the Plugins page.
 
 **What it removes:** the whole `<DSH_HOME>/fishball/runtime` tree and nothing else: the child's
-DSH home (its profile, Fishball's session, settings, model keys, private Skills and
+DSH home (its profile, every chat, Project and task, settings, model keys, private Skills and
 placed plugins), its workspace and other folders, the owner marker, secret and logs. It keeps
-`<DSH_HOME>/fishball/hosted.json` (the keys of the token entries the instance created, so a
-reinstall can retire them) and never touches the connector's token entries: delete a dead hosted
-entry yourself on the connector's settings page. A symbolic link inside the tree is removed as a
+`<DSH_HOME>/fishball/hosted.json` (the instance's id and the key of its token entry), so a
+reinstalled Fishball is the same agent with the same sessions. It never touches the connector's token
+entry; an entry you switched off stays off. If you will not reinstall, delete the entry yourself on the
+connector's settings page. A symbolic link inside the tree is removed as a
 link; what it points to is never touched.
 
 **When it refuses**, it removes nothing and prints a code (exit code 1):
@@ -290,10 +274,11 @@ link; what it points to is never touched.
 `<DSH_HOME>/fishball/runtime` yourself. All chats, Projects and tasks are lost, and this cannot be undone. To keep them for a
 later install, leave the folder where it is.
 
-### `dsh-agent-connector`, `dsh-connector-adapter`, `dsh-connector-watchdog`
+### `dsh-agent-connector`
 
-Remove them like any plugin (the adapter and Watchdog go with the connector) (`dsh plugin --profile web remove <name>`, or on the Plugins page).
-Their data is kept, as for any DSH plugin. Agents using a removed connector lose their access.
+Remove it like any plugin (`dsh plugin --profile web remove dsh-agent-connector`, or on the Plugins page).
+Its data is kept, as for any DSH plugin. Agents using a removed connector lose their access. An older
+`dsh-connector-adapter` or `dsh-connector-watchdog` that you added on its own is removed the same way.
 
 ### Fishball plugins in a standalone DSH
 
@@ -303,7 +288,7 @@ Remove `fishball-core` (its amenities go with it; remove an amenity installed on
 
 Do step 2 of [Install (hosted)](#install-hosted-fishball-runs-inside-your-dsh) again and start DSH. Delete no folder. Without
 the cleanup command, every chat, Project, task and setting is there again. After it, the instance starts with a fresh child and
-syncs the model list once more.
+syncs the model list once more. Fishball keeps its agent in the connector and the sessions it managed.
 
 ## Testing
 

@@ -9,12 +9,106 @@
  * `ask_user({offer_id})` filing tool and the automatic and turn-end escalations are removed.
  */
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
+import { APPROVAL, PROJECT_CARD, PROJECT_SESSION } from '../../contracts/constants.js'
 
 /** A listed card's state (`FishballQuestionCard.state`): only pending questions are listed. */
 export const CARD_STATE = Object.freeze({ open: 'open' })
 
 /** Fishball's own question tools (unprefixed, manager-only). */
 export const ASK_TOOL = Object.freeze({ fileCard: 'ask_user', withdrawQuestions: 'ask_user_withdraw' })
+
+/**
+ * An approval card (the owner, 2026-12-23): the system makes all of it from the live request (approval-requests.js); the
+ * session gives only which request and why. `unavailable`: why a card can no longer allow its request, also the `reason`
+ * of a refused send.
+ */
+const UNAVAILABLE = Object.freeze({
+  ended: 'request-ended', changed: 'request-changed', moved: 'request-moved', unreadable: 'request-unreadable',
+  incomplete: 'request-incomplete', hidden: 'request-hidden', unsupported: 'request-unsupported', asked: 'request-asked',
+  /** On a card of its own: the owner's rejection did not reach the request's DSH, which may still be waiting. */
+  undelivered: 'rejection-undelivered',
+  /** Fishball answered the request itself while the card was open (the owner, 2026-12-27: with high-risk operations allowed, it may). */
+  allowed: 'request-allowed-by-fishball', rejected: 'request-rejected-by-fishball',
+})
+export const APPROVAL_CARD = Object.freeze({
+  /** ask_user's argument and its two fields; the record and list field has the same name. */
+  field: 'approval', requestRef: 'requestRef', reason: 'reason',
+  questionId: 'approval',
+  question: (toolName) => `Allow ${JSON.stringify(toolName)} once?`,
+  allow: 'Allow once',
+  reject: 'Reject',
+  unavailable: UNAVAILABLE,
+  /** The reasons that also end a rejection: the request is not there, or not the card's issuer's, any more. */
+  over: Object.freeze([UNAVAILABLE.ended, UNAVAILABLE.changed, UNAVAILABLE.moved, UNAVAILABLE.undelivered, UNAVAILABLE.allowed, UNAVAILABLE.rejected]),
+  /** By Fishball's own decision; and what a task's block that waits for the card hears in the owner's place. */
+  answeredBy: Object.freeze({ [APPROVAL.decision.allow]: UNAVAILABLE.allowed, [APPROVAL.decision.grant]: UNAVAILABLE.allowed, [APPROVAL.decision.reject]: UNAVAILABLE.rejected }),
+  notOwners: 'Not the owner\'s answer: this request was answered with your own answer tool while its card was open, so nothing waits for the card any more.',
+  /** How long core waits for a DSH's live list before an answer to a card, in ms: then the request counts as unreadable. */
+  readMs: 8_000,
+  /** An assessment's `blocked` words as reasons, and its risks and mask mark (the connector's mcp-schema ASSESSMENT, restated). */
+  blocked: Object.freeze({ incomplete: UNAVAILABLE.incomplete, hidden: UNAVAILABLE.hidden }),
+  risks: Object.freeze(['low', 'high', 'unknown']),
+  masked: 'masked',
+  /** The session's reason, in code points; the characters that could hide or reorder text are refused, not removed. */
+  reasonChars: 160,
+  reasonRefused: /[^\P{Cc}\t\n\r]|\p{Cf}|[\u034F\u115F\u1160\u17B4\u17B5\u3164\uFFA0]/u,
+  /** The connector's bound on an answer's reason (PAYLOAD_LIMITS.reasonChars). */
+  rejectChars: 500,
+  rejectFailed: 'the rejection could not be sent',
+  invalid: 'ask_user: for a permission request give only {"approval": {"requestRef": "<its offerId, or a prompt\'s promptId>", "reason": "<why it is needed, one line, at most 160 characters>"}}. The system writes the rest of the card, so no other field is taken, and plain text without control or invisible characters only.',
+  notFiled: 'No card was filed. ',
+  notSent: ' Nothing was sent.',
+  /** Why, for the session: when a card is refused and when an answer is (high-risk.js). */
+  why: Object.freeze({
+    [UNAVAILABLE.ended]: 'No open request of yours has that reference. Read the live requests again.',
+    [UNAVAILABLE.changed]: 'That request was offered again. Use its current offerId.',
+    [UNAVAILABLE.moved]: 'That request is not yours to decide. A task session decides its own workers\' requests, main those no task owns; a Project session decides none.',
+    [UNAVAILABLE.unreadable]: 'The request cannot be read from its DSH now. Try again later.',
+    [UNAVAILABLE.incomplete]: 'The request\'s arguments are incomplete, so nobody can allow it. Reject it and have the session send shorter calls.',
+    [UNAVAILABLE.hidden]: 'A credential in the request may be what it runs or acts on, so nobody can allow it. Reject it and have the session pass the credential another way, such as a variable or a file it names.',
+    [UNAVAILABLE.unsupported]: 'That DSH\'s connector cannot say what the request does (it needs an update). Reject it, or release the session so its own DSH asks the owner.',
+    [UNAVAILABLE.asked]: 'This request already has an open card, or the owner rejected it.',
+  }),
+  /** Shown once in main's deck where cards of an earlier build are stored (DESIGN §42.11). */
+  upgrade: Object.freeze({ cardId: 'question-approvals-upgrade', question: '旧批准与自动放行规则已停用\nPrevious approvals and automatic rules are disabled' }),
+})
+
+/** The card source of a task session's own permission requests, which 1.4.0 had. */
+export const RETIRED_CARDS = 'fishball-core-task-permission'
+
+/**
+ * One ask_user description builder for both roles: the card's wire/envelope rules are shared, only
+ * the audience wording and the high-risk/about sentence differ. Main asks the user beside native
+ * ask_user_question; a task asks the owner only through this card.
+ */
+function cardDescription(role) {
+  const task = role === 'task'
+  const project = role === 'project'
+  const actor = task || project ? 'owner' : 'user'
+  return [
+    task
+      ? "Show one card in Fishball's main deck and return its cardId immediately. As a task session this is your only way to ask the owner; you have no native question tool."
+      : project
+        ? "Show one card in Fishball and return its cardId immediately. As a Project session this is your only way to ask the owner; you have no native question tool."
+        : 'Show one card in Fishball and return its cardId immediately.',
+    `Make the card self-contained: the ${actor} answers from the card alone, so state what is decided and why, and the facts by name (session, task, file, error, numbers); put each option's consequence in its description, recommended option first.`,
+    `Long material goes in context (card-level Markdown) or a question's detail (Markdown), not in the question line. Images the ${actor} needs (e.g. screenshots) go in images [{path, caption?}] (absolute local file paths: PNG, JPEG, GIF or WebP); place image n in context with ![caption](image:n). Do not wait or poll. Answers and skips are held until the user finishes or dismisses the deck, then arrive together in one wake ${task ? 'to this task session' : 'alongside other work'}: each readable summary is followed by the envelope {cards: [{cardId, answers}]} naming the card, each answer naming its question id with selected (the chosen option labels) and custom (the user's own text); an empty selection without text means skipped. Other questions may still be pending.`,
+    'A user message without that envelope answers no question: it is an ordinary message, and your questions stay pending.',
+    project
+      ? "A Project card is never proof of the owner's high-risk approval (C06); only a main-manager card or a bound task's own card can approve a high-risk permission request."
+      : `To ask the ${actor} to approve a permission request${task ? ' of your worker' : ''}, give only approval {requestRef, reason} and no questions: requestRef is the request's offerId${task ? '' : " (or a prompt's promptId)"}, reason one plain line of at most 160 characters. The system writes the card from the real request, with "Allow once" and "Reject". Once the ${actor} allowed it, cite that cardId and question id "approval" as userApproval in the allow of that very request. A rejection is sent for you; do not ask again.`,
+    task
+      ? "When a question asks the owner about a worker's request, set about {sessionId, requestId} (requestId: the request's approvalId): that request is then named as already asked in your undecided-request reminder while the question is open."
+      : project
+        ? "When a question asks the owner about a managed session's request, set about {sessionId, requestId} (requestId: the request's approvalId): that request is then not reminded while the question is open."
+        : "When a question asks the user about a managed session's request, set about {sessionId, requestId} (requestId: the request's approvalId): that request is then not reminded while the question is open.",
+    'For a multi-choice question set multi_select: true (snake_case): the user may tick several options, and the answer lists them all.',
+    // No needsNote advice (FIX-CARDERR): a plain question card takes a needsNote option without text (question-shape.js
+    // takesAnswer), so the flag would promise the model a note it does not get; an approval's rejecting options get it from core.
+    "An answer may carry a chosen option and the user's note (custom) together.",
+    'For information that needs no reply, file a notice question: set notice: true and give no options (never invent acknowledgement or OK options); the card shows only Skip. A notice takes no options, multi_select or request.',
+  ].join(' ')
+}
 
 export const QUESTION_CARD = Object.freeze({
   kind: 'question',
@@ -23,11 +117,48 @@ export const QUESTION_CARD = Object.freeze({
   domain: 'fishball_core_questions',
   table: 'questions',
   version: 1,
-  replySource: Object.freeze({ kind: 'user' }),
+  replySource: Object.freeze({ kind: 'user' }), // Pre-queue outboxes only.
+  deck: Object.freeze({
+    source: 'fishball-core:asks', receiptPrefix: 'deck-close:',
+    hash: 'sha256', encoding: 'hex', markerSummary: '', textBlock: 'text',
+    /** The stored record of main's silent copies of a task round's answers (C05, answer-copies.js): key prefix and field. */
+    copiesPrefix: 'answer-copies:', copies: 'copies',
+  }),
   event: Object.freeze({ session: 'session/event', admitted: 'user/message' }),
   services: Object.freeze({ sessions: 'sessions', agents: 'agents' }),
   /** The option field that marks a question's approving choice (src/asks/high-risk.js). */
   approveFlag: 'approve',
+  /**
+   * Two general answer rules, set by whoever asks (the owner, 2026-12-15, review-card-reply design v2): one
+   * option plus an optional note is a valid single-choice answer. `choiceRequired` (question): an answer with
+   * text but no option is refused (a skip stays a skip); every approval question sets it. `needsNote`
+   * (option): that option is refused without text (a Task Board review's Send back; every rejecting option of an
+   * approval question, as core reads it: question-shape.js approvalRead). Both hold on an approval or a review only
+   * (the owner, 2026-12-16): a plain question card takes text alone and a needsNote option alone (takesAnswer).
+   */
+  choiceRequiredFlag: 'choiceRequired',
+  needsNoteFlag: 'needsNote',
+  /** ask_user's words for that option field: what it does and where it does nothing. */
+  needsNoteDescription: 'true: this option is answered only with the user\'s own text beside it. Enforced on an approval question only, where every option without approve has it anyway; on any other question the user may pick the option alone.',
+  /**
+   * The answer field stating that the user clicked the selected approving option. A high-risk approval may only come
+   * from that click, and `selected` alone cannot tell one from a client that read typed text as the option (it did, on
+   * an approval whose only option was both `approve` and `needsNote`), so core takes no approving answer without it
+   * (questions.js checkCards). Evidence for core only: never part of the delivered answer.
+   */
+  clickedFlag: 'clicked',
+  /** Why a send was refused `invalid-arguments`, where the code alone would not tell the user what to do (`reason`). */
+  sendRefusal: Object.freeze({ notClicked: 'approve-not-clicked', fileUnavailable: 'file-unavailable' }),
+  /**
+   * The invisible mark fishball-ui's deck puts in DSH's composer while a single-choice option is selected (the
+   * owner's ruling, 2026-12-15): it makes the draft non-blank, so DSH's own Send button takes an answer with no
+   * text. Only an option that needs no note puts it there (the owner's second ruling, 2026-12-15: accepting a review
+   * or an approval is a bare choice, rejecting needs text). U+2060 WORD JOINER, not U+200B: DSH's editor (Lexical) uses U+200B itself as its IME composition
+   * sentinel on Chromium and strips a trailing one when a composition ends. The deck strips the mark before it
+   * builds an answer; core strips it from a note too, so it never reaches Fishball's message even from a client
+   * that did not.
+   */
+  composerMark: '\u2060',
   /**
    * The question field naming the one request its approve option authorises (the user, 2026-11-30:
    * an approval is bound to that exact request): `{sessionId, requestId}`, the request id being the
@@ -55,13 +186,17 @@ export const QUESTION_CARD = Object.freeze({
    * (questionsOf stores an empty list), so it never invents acknowledgement wording.
    */
   notice: Object.freeze({ flag: 'notice' }),
-  description: 'Show one card in Fishball and return its cardId immediately. Make the card self-contained: the user answers from the card alone, so state what is decided and why, and the facts by name (session, task, file, error, numbers); put each option\'s consequence in its description, recommended option first. '
-    + 'Long material goes in context (card-level Markdown) or a question\'s detail (Markdown), not in the question line. Images the user needs (e.g. screenshots) go in images [{path, caption?}] (absolute local file paths: PNG, JPEG, GIF or WebP); place image n in context with ![caption](image:n). Do not wait or poll. Each answer arrives later as its own user message as soon as the user answers or skips one question: '
-    + 'readable summary lines, then the envelope {cards: [{cardId, answers}]} naming the card, each answer naming its question id with selected (the chosen option labels) and custom (the user\'s own text); an empty selection without text means skipped. Other questions may still be pending. '
-    + 'A user message without that envelope answers no question: it is an ordinary message, and your questions stay pending. To ask the user to approve a high-risk permission request, use one single-choice question with request {sessionId, requestId} (the request\'s approvalId, or a prompt\'s promptId) whose approving option has approve: true; then cite that cardId and question id as userApproval in the allow of that very request.'
-    + ' When a question asks the user about a managed session\'s request, set about {sessionId, requestId} (requestId: the request\'s approvalId): that request is then not reminded while the question is open.'
-    + ' For a multi-choice question set multi_select: true (snake_case): the user may tick several options, and the answer lists them all.'
-    + ' For information that needs no reply, file a notice question: set notice: true and give no options (never invent acknowledgement or OK options); the card shows only Skip. A notice takes no options, multi_select or request.',
+  description: cardDescription('main'),
+  /** A task session's ask_user: its only owner channel (C01/C02/C06), with the task role's wording. */
+  taskDescription: cardDescription('task'),
+  /** A Project session's ask_user: its only owner channel, scoped to its Project and never approval proof (C06). */
+  projectDescription: cardDescription('project'),
+  /** Project card invariants shared with the contracts (PS1). */
+  project: Object.freeze({ defaultProjectId: PROJECT_SESSION.defaultProjectId, approvalProof: PROJECT_CARD.approvalProof }),
+  /** A Project card tool's trusted identity comes from its role setup, never from a tool argument. */
+  projectTools: Object.freeze({ identity: 'a Project card tool requires a non-blank sessionId and projectId other than p_default' }),
+  /** Viewer scope vocabulary of the asks deck/waiting rows (contracts ProjectCardViewerScope; task = none). */
+  viewerScope: Object.freeze({ kind: 'kind', all: PROJECT_CARD.scope.all, subtree: PROJECT_CARD.scope.subtree, none: 'none', projectId: 'projectId', projectIds: 'projectIds' }),
   answerPrefix: 'Fishball question card answer: ',
   /** The readable lines above the envelope (questions.js replyText): "Answered: 测试 1 → 能看到". */
   answerSummary: Object.freeze({
@@ -80,6 +215,10 @@ export const QUESTION_CARD = Object.freeze({
    * back instead of showing it again silently; a refusal without one is given back without a reason.
    */
   refusedReason: 'reason',
+  /** The `seq` of a receipt whose answer went to its provider at once (`direct`): no queue record has it. */
+  directReceipt: -1,
+  /** Why an answer with files to a `direct` question is refused. */
+  filesNotTaken: Object.freeze({ reason: 'files-not-taken', message: 'Files cannot be sent with this answer. Send it as text, or add the files in the task\'s own view.' }),
   /** Log line (printf) when DSH did not deliver a reply and its questions went back to the pile (questions.js `release`). */
   answerReturned: 'question answer did not reach Fishball; %d card(s) back in the pile',
   /**
@@ -110,7 +249,7 @@ export const QUESTION_CARD = Object.freeze({
     detailField: 'detail',
     rule: Object.freeze({
       questions: 'required, a non-empty array of question objects',
-      question: 'must be an object {id, question, header?, detail?, options?, multi_select?, notice?, request?, about?}',
+      question: 'must be an object {id, question, header?, detail?, options?, multi_select?, choiceRequired?, notice?, about?}',
       tooLong: (limit) => `at most ${limit} characters`,
       images: 'must be an array of image objects {path, caption?} when given',
       tooManyImages: (limit) => `at most ${limit} images`,
@@ -127,18 +266,15 @@ export const QUESTION_CARD = Object.freeze({
       optionalText: 'must be a string when given',
       options: 'must be an array of option objects when given',
       bareOption: 'must be an object {label, description?}, not a bare string',
-      option: 'must be an object {label, description?, approve?}',
+      option: 'must be an object {label, description?, needsNote?}',
       distinctLabel: (index) => `must be distinct within the question; already used by options[${index}].label`,
       composerLabel: (index) => `must differ from options[${index}].label by more than outer spaces`,
       composerCharacter: 'must not contain U+FFFC or U+E100-U+E11D (characters DSH\'s composer removes from text it is given)',
       flag: 'must be true or false when given',
       misnamed: (field) => `not a field; use ${field}`,
-      oneApprove: 'at most one option may have approve: true',
-      approveSingle: 'must not be true on a question with an approve option',
-      request: 'must be {sessionId, requestId}, both non-empty strings',
       about: 'must be {sessionId, requestId}, both non-empty strings',
-      requestNeeded: 'required on a question with an approve option: {sessionId, requestId} of the request it approves',
-      approveNeeded: 'needs exactly one option with approve: true',
+      approvalOnly: 'not taken on a question: to ask about a permission request call ask_user with only approval {requestRef, reason}',
+      choiceOptions: 'needs options to choose from',
       noticeOptions: 'must be omitted on a notice: a notice has no options; its card shows only Skip',
       noticeOnly: 'must not be given on a notice: a notice has no options; its card shows only Skip',
     }),
@@ -159,6 +295,19 @@ export const QUESTION_CARD = Object.freeze({
     invalid: 'Provide a cardId and, optionally, a list of question IDs.',
     unknownCard: 'unknown-card',
   }),
+})
+
+/**
+ * PS1 W10: the global asks frame's Project mapping vocabulary (client.asks-model.js viewerOf reads
+ * the same field names): the Project tree, the Project Session -> Project map and each viewing
+ * Project Session's own-plus-descendants subtree scope.
+ */
+export const ASK_FRAME = Object.freeze({
+  projects: 'projects', projectSessions: 'projectSessions', viewers: 'viewers',
+  id: 'id', parentProjectId: 'parent_project_id', projectSessionId: 'projectSessionId',
+  /** PS1-WORKER: each Project's display name, icon id, whether its session is active, and whether DSH archived it. */
+  name: 'name', icon: 'icon', projectSessionStatus: 'projectSessionStatus', archived: 'archived',
+  kind: 'kind', subtree: PROJECT_CARD.scope.subtree, projectId: 'projectId', projectIds: 'projectIds',
 })
 
 /**
@@ -192,6 +341,7 @@ const IMAGE_PATH = '/api/fishball/asks/image'
 export const ASK_ROUTE = Object.freeze({
   events: '/api/fishball/asks/events',
   answer: '/api/fishball/asks/answer',
+  deckClose: '/api/fishball/asks/deck-close',
   /** GET `?card=<cardId>&n=<n>` (n 1-based): core's stored copy of a pending card's image n. */
   image: IMAGE_PATH,
   imageQuery: Object.freeze({ card: 'card', n: 'n' }),
@@ -206,12 +356,6 @@ export const ASK_ROUTE = Object.freeze({
    * sniffed itself.
    */
   imageHeaders: (type) => ({ 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=86400' }),
-  /** One send of Fishball's own question cards: `{cards: [{cardId, answers}]}` (questions.js `answer`). */
-  cardsField: 'cards',
-  /** The older one-card body `{cardId, answers}`, a send of that one card; `cards` wins when a body has both. */
-  cardIdField: 'cardId',
-  /** The send's attachments from DSH's composer (attachments.js), optional: absent means none. */
-  attachmentsField: 'attachments',
 })
 
 /**
@@ -237,13 +381,13 @@ export const ASK_HTTP = Object.freeze({
 
 /**
  * A card's images (the owner, 2026-12-10): Fishball names absolute local files, core keeps a copy of
- * each with the card, in its private directory under the profile home (as reminders.js keeps its
- * store), one directory per card, so a later change of the original never reaches the card.
+ * each with the card, in its private directory under the profile home, one directory per card, so
+ * a later change of the original never reaches the card.
  */
 export const QUESTION_IMAGE = Object.freeze({
   field: 'images',
   profileService: 'profileContext',
-  /** Under the profile home: core's own directory (reminders.js STORE.directory), then the cards'. */
+  /** Under the profile home: core's own directory, then the cards'. */
   directory: Object.freeze(['fishball', 'question-images']),
   directoryMode: 0o700,
   fileMode: 0o600,
@@ -285,6 +429,7 @@ export const QUESTION_IMAGE = Object.freeze({
 
 /** Background log lines (printf format); never a question, reason or token. */
 export const ASK_LOG = Object.freeze({
+  answeredFailed: 'an answered permission request could not be recorded (%s)',
   commitFailed: 'ask card %s: the answer could not be sent (%s)',
   noticeFailed: 'Fishball notice for new asks failed (%s)',
   imageCleanupFailed: 'ask card images could not be removed (%s)',

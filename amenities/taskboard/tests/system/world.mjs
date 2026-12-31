@@ -4,11 +4,12 @@
  * Waits are harness timing only.
  */
 import assert from 'node:assert/strict'
+import { WORK_BRIEF } from '../work-brief.mjs'
 import path from 'node:path'
 import { after } from 'node:test'
 import { bootWorld, newHome, removeHome } from 'fishball-test-helpers/dsh-world'
 import { sleep, until } from 'fishball-test-helpers/wait'
-import { AUTHORED, FAKE_CORE, PROJECT, ROUTE, STATUS, STORE, SUBJECT, TARGET, TOOL, TURN_END, WAIT, WATCH } from './constants.mjs'
+import { AUTHORED, FAKE_CORE, KIND, PROJECT, ROUTE, STATUS, STORE, SUBJECT, TARGET, TOOL, TURN_END, WAIT, WATCH } from './constants.mjs'
 
 export const json = (value) => JSON.stringify(value)
 export const pick = (value, keys) => Object.fromEntries(keys.filter((k) => Object.hasOwn(value ?? {}, k)).map((k) => [k, value[k]]))
@@ -19,9 +20,13 @@ export const isWake = (n) => n.wake === true
 const LOG = Object.freeze({ info: 'info', tail: 8, chars: 400 })
 const opt = (key, value) => (value === undefined ? {} : { [key]: value })
 
-export function worldOptions({ core = true, packages = [SUBJECT.dir], env = {} } = {}) {
+export function worldOptions({ core = true, packages = [SUBJECT.dir], env = {}, taskSessions = true, config = { taskSessions }, extension = path.join(import.meta.dirname, 'ext.mjs'), rows = [] } = {}) {
   const overlay = core ? [{ insert: [{ id: FAKE_CORE.row, name: path.join(import.meta.dirname, 'fake-core.mjs') }] }] : []
-  return { packages, extension: path.join(import.meta.dirname, 'ext.mjs'), env, overlay }
+  // Rows about the automatic task-session split say so explicitly, whatever the default is. A row about the stored
+  // config itself passes `config` (null: nothing stored).
+  if (config !== null) overlay.push({ id: SUBJECT.name, config })
+  // `extension`: a feature's own world ops over ext.mjs; `rows`: its own overlay entries.
+  return { packages, extension, env, overlay: [...overlay, ...rows] }
 }
 export function sharedWorld(label, options = {}) {
   let world
@@ -59,12 +64,77 @@ export class Taskboard {
   }
   sessions(t, sessions) { return this.call('coreSessions', { targetId: t.targetId, sessions }) }
 
-  /** A tool in an agent's own scope (C §3: the tools never throw). */
+  /**
+   * A tool in an agent's own scope (C §3: the tools never throw).
+   * TB2a authority: the main manager only writes Default-Project tasks and its own procedure scope. A legacy row
+   * that calls a main board write on a task/selector of a non-Default Project is routed to that Project's real
+   * Project-role session (as the core's Project session would act), so the row keeps testing the board mechanics.
+   */
   async tool(name, args, sessionId = this.manager) {
-    const out = await this.w.call('tool', { sessionId, name, args })
+    // TB2a: main's taskboard_project has only create/start; legacy rows that call its removed list/rename/delete
+    // actions are answered through the new equivalent surface (read index for list; owner routes for rename/delete).
+    if (sessionId === this.manager && name === TOOL.project && args && typeof args === 'object' && ['rename', 'list', 'delete'].includes(args.action)) {
+      if (args.action === 'list') {
+        const out = await this.w.call('tool', { sessionId: this.manager, name: TOOL.read, args: {} })
+        assert.ok(!out.missing && !out.threw, 'main read index for project list: ' + json(out))
+        return out.value
+      }
+      const { action, ...body } = args
+      const route = action === 'rename' ? PROJECT.routes.rename : PROJECT.route
+      const response = await this.post(route, body)
+      return response.json ?? { ok: false, code: 'http-' + response.status }
+    }
+    let target = sessionId
+    if (sessionId === this.manager) {
+      const projectId = await this.projectScopeFor(name, args)
+      if (projectId) target = await this.projectSession(projectId)
+    }
+    const out = await this.w.call('tool', { sessionId: target, name, args })
     assert.ok(!out.missing, name + ' is not visible in the manager scope')
     assert.ok(!out.threw, name + ' threw instead of returning a refusal: ' + json(out.threw))
     return out.value
+  }
+  /** The non-Default owning Project a legacy manager-scope board write belongs to, or null for main itself. */
+  async projectScopeFor(name, args) {
+    if (!args || typeof args !== 'object') return null
+    const writesTask = [TOOL.update, TOOL.append, TOOL.attach, TOOL.detach, TOOL.step].includes(name)
+    const needsBoard = writesTask || name === TOOL.add || name === TOOL.procedure
+    if (!needsBoard) return null
+    const board = await this.storedBoard()
+    if (!board) return null
+    const pathOf = (project) => {
+      const names = []
+      for (let p = project; p; p = board.projects.find((x) => x.id === p.parent_project_id)) names.unshift(p.name)
+      return names.join(PROJECT.separator)
+    }
+    const findProject = (value) => typeof value === 'string'
+      ? board.projects.find((p) => p.id === value || p.name === value || pathOf(p) === value) ?? null
+      : null
+    if (writesTask) {
+      const taskId = [TOOL.update, TOOL.append].includes(name) ? args.id : args.taskId
+      if (typeof taskId !== 'string') return null
+      const task = board.tasks.find((t) => t.id === taskId)
+      return task && task.project_id !== PROJECT.defaultId ? task.project_id : null
+    }
+    if (name === TOOL.add) {
+      const project = findProject(args.project)
+      return project && project.id !== PROJECT.defaultId ? project.id : null
+    }
+    if (name === TOOL.procedure) {
+      if (args.action === 'list' && typeof args.project === 'string') {
+        const project = findProject(args.project)
+        return project && project.id !== PROJECT.defaultId ? project.id : null
+      }
+      if (args.action === 'create' && typeof args.project_id === 'string') {
+        const project = findProject(args.project_id)
+        return project && project.id !== PROJECT.defaultId ? project.id : null
+      }
+      if ((args.action === 'update' || args.action === 'delete') && typeof args.id === 'string') {
+        const procedure = board.procedures.find((item) => item.id === args.id)
+        return procedure?.project_id && procedure.project_id !== PROJECT.defaultId ? procedure.project_id : null
+      }
+    }
+    return null
   }
   async ok(name, args) {
     const value = await this.tool(name, args)
@@ -80,22 +150,44 @@ export class Taskboard {
    * taskboard_add of one task into `project` (an ID or exact path; omitted: Default). v4: a status is required; this
    * helper sends in_progress (work started now, which wakes Fishball while no session runs) unless `extra.status` is given.
    */
-  async addOne(title, extra = {}, project) { return (await this.ok(TOOL.add, { ...opt('project', project), tasks: [{ title, status: STATUS.inProgress, ...extra }] })).created[0].id }
+  async addOne(title, extra = {}, project) {
+    // docs/design/simple-watch: legacy trigger watching cards can no longer be created by taskboard_add; tests of the
+    // existing armed legacy engine seed the card as a stored-board fixture instead.
+    if (extra.kind === KIND.watching) return this.seedLegacyWatching({ ...extra, title, ...opt('project', project) })
+    return (await this.ok(TOOL.add, { ...opt('project', project), tasks: [{ ...WORK_BRIEF, title, status: STATUS.inProgress, ...extra }] })).created[0].id
+  }
+  /** Seeds one legacy schema-less watching card in the stored board (fixture precondition; no tool creates one). */
+  async seedLegacyWatching(fields) {
+    const out = await this.call('boardSeedLegacyWatching', fields)
+    assert.equal(out?.ok, true, 'precondition: seeded legacy watching card: ' + json(out))
+    await until(async () => Boolean(await this.task(out.task.id)), WAIT.untilMs, WAIT.pollMs)
+    return out.task.id
+  }
   /** v4: a quiet work task: created blocked on a pending time hook (AUTHORED.block; `extra.block` replaces it). */
   addBlocked(title, extra = {}, project) { return this.addOne(title, { status: STATUS.blocked, block: AUTHORED.block, ...extra }, project) }
   /**
-   * v4 §2.2: taskboard_write_watch_hook {instruction, task, sourceTaskId?}; the scripted subagent answers `output`
-   * (default WATCH.armedOutput: a far timer that stays armed). Answers the result {ok, revision, hook, task} and `id`.
+   * An armed watching task. Updated, A01 (create the watching task before its trigger): the card (fields `task`: title, note?, procedure?, project?) is created by taskboard_add
+   * with kind and status watching (unarmed). Updated, A02: only the card's own task Session may arm it (main's
+   * update is refused), so the arm of `output` (default WATCH.armedOutput: a far timer
+   * that stays armed; `sourceTaskId`: a taskDone source) is seeded in the stored board (rearmByHook). Answers the
+   * seed's result {ok, revision, hook, task} (task: the armed card) and `id`.
    */
-  async watchTask(task, { output = WATCH.armedOutput(task.title + ' hook'), sourceTaskId, instruction = WATCH.instruction } = {}) {
-    await this.call('fakeWatchOutput', { output })
-    const out = await this.ok(TOOL.writeWatchHook, { instruction, task, ...opt('sourceTaskId', sourceTaskId) })
-    return { ...out, id: out.task?.id }
+  async watchTask(task, { output = WATCH.armedOutput(task.title + ' hook'), sourceTaskId } = {}) {
+    const { project, ...fields } = task
+    const out = await this.call('boardSeedLegacyWatching', { ...fields, ...opt('project', project), output, ...opt('sourceTaskId', sourceTaskId) })
+    assert.equal(out?.ok, true, 'precondition: seeded legacy watching card and arm: ' + json(out))
+    await until(async () => Boolean(await this.task(out.task.id)), WAIT.untilMs, WAIT.pollMs)
+    return { ...out, id: out.task.id }
   }
-  /** v4: taskboard_write_watch_hook {instruction, taskId} re-arming the watching task `taskId` with a new hook. */
-  async rearmByHook(taskId, { output = WATCH.armedOutput('rearm hook ' + taskId), sourceTaskId, instruction = WATCH.instruction } = {}) {
-    await this.call('fakeWatchOutput', { output })
-    return this.ok(TOOL.writeWatchHook, { instruction, taskId, ...opt('sourceTaskId', sourceTaskId) })
+  /**
+   * v4: the watching task `taskId` re-armed with a new hook from `output`, or with the saved `hookId`. Updated, A02:
+   * seeded in the stored board (ext boardSeedArm, ../watch-seed.mjs), a precondition only; the arming rule itself is
+   * a02-watch-own's.
+   */
+  async rearmByHook(taskId, { output = WATCH.armedOutput('rearm hook ' + taskId), hookId, sourceTaskId } = {}) {
+    const out = await this.call('boardSeedArm', { taskId, ...(hookId === undefined ? { output } : { hookId }), ...opt('sourceTaskId', sourceTaskId) })
+    assert.equal(out?.ok, true, 'precondition: the seeded arm: ' + json(out))
+    return out
   }
   /**
    * v4: a watching task (fields `task`) whose taskDone watch fires: a new in_progress source task is marked done, and
@@ -108,23 +200,58 @@ export class Taskboard {
     const fired = await this.taskWhen(made.id, (t) => t.watch?.state === WATCH.state.fired, 'the watch fired on its source\'s done')
     return { id: made.id, source, hook: made.hook, task: fired }
   }
-  async read(taskIds) { return this.ok(TOOL.read, opt('taskIds', taskIds)) }
-  async task(id) { return (await this.read([id])).tasks.find((t) => t.id === id) }
+  /** Whole cards: a read without ids is only an index of the board, so its ids are read in turn. */
+  async read(taskIds) { return this.ok(TOOL.read, { taskIds: taskIds ?? (await this.ok(TOOL.read, {})).tasks.map(({ id }) => id) }) }
+  /** The card wherever it is: a deletion archives its Projects first, and only the owner's page shows a card there. */
+  async task(id) {
+    const [seen] = (await this.read([id])).tasks
+    return seen ?? (await this.board()).tasks.find((task) => task.id === id)
+  }
   async attach(taskId, sessionId, target) { return this.ok(TOOL.attach, { taskId, sessionId, ...opt('target', target) }) }
   project(args) { return this.tool(TOOL.project, args) }
-  async createProject(name, parent) { return (await this.ok(TOOL.project, { action: PROJECT.action.create, name, ...opt('parent_project_id', parent) })).project }
+  /** PS1: a valid Project brief (required nonblank goal/criteria/background; test data). */
+  async createProject(name, parent, extra = {}) {
+    return (await this.ok(TOOL.project, {
+      action: PROJECT.action.create, name, ...opt('parent_project_id', parent),
+      goal: 'fbtest project goal', criteria: 'fbtest project criteria', background: 'fbtest project background', ...extra,
+    })).project
+  }
   async chain(names, parent) {
     const made = []
     for (const name of names) made.push(await this.createProject(name, made.at(-1)?.id ?? parent))
     return made
   }
-  async projects() { return new Map((await this.ok(TOOL.project, { action: PROJECT.action.list })).projects.map((p) => [p.id, p])) }
+  /** PS1/TB2a: a real DSH session with the board's Project-role tools for `projectId`, cached per Project. */
+  async projectSession(projectId) {
+    this._projectSessions ??= new Map()
+    let sessionId = this._projectSessions.get(projectId)
+    if (!sessionId) {
+      sessionId = await this.session()
+      await this.call('coreProjectSession', { sessionId, projectId })
+      this._projectSessions.set(projectId, sessionId)
+    }
+    return sessionId
+  }
+  /** A Project-role tool call (same assertion shape as tool/ok), never the main manager. */
+  async projectTool(projectId, name, args) {
+    const out = await this.tool(name, args, await this.projectSession(projectId))
+    return out
+  }
+  async projectOk(projectId, name, args) {
+    const value = await this.projectTool(projectId, name, args)
+    if (value?.ok !== true) assert.fail(name + ' succeeds in Project ' + projectId + ': ' + json(value) + '\nrow log: ' + json(await this.rowProblems()))
+    return value
+  }
+  /** TB2a: listing Projects is part of main's read-only index; taskboard_project has only create/start. */
+  async projects() { return new Map((await this.ok(TOOL.read, {})).projects.map((p) => [p.id, p])) }
   move(id, projectId, extra = {}) { return this.tool(TOOL.update, { id, project_id: projectId, ...extra }) }
 
   async storedBoard() {
     const raw = await this.call('storageUnit', { domain: STORE.domain })
     return raw === null ? null : JSON.parse(raw).global
   }
+  /** The card as the board's file holds it; of an old watch the view shows only what a person needs (its arm and hook ids are not on it). */
+  async storedTask(id) { return (await this.storedBoard()).tasks.find((t) => t.id === id) }
   async storedBindings() { return (await this.storedBoard())?.bindings ?? [] }
   async endedBinding(bindingId) {
     let found
@@ -162,6 +289,17 @@ export class Taskboard {
     await until(async () => { found = await this.wakesOf(taskId, from); return found.length >= count }, WAIT.untilMs, WAIT.pollMs)
     return found
   }
+  // Observe DSH user/message, not the queue's preview of each eligible record.
+  async boardInput({ hold = false } = {}) {
+    const from = (await this.call('coreInputs')).length
+    const sessionId = this.manager
+    await this.call('dispatchBoard', { sessionId, hold })
+    if (hold) assert.ok(await until(() => this.call('held', { sessionId }), WAIT.untilMs, WAIT.pollMs), 'board turn reached the model')
+    else await this.quiet()
+    const inputs = (await this.call('coreInputs')).slice(from)
+    assert.equal(inputs.length, 1, 'one coordinator input: ' + json(inputs))
+    return inputs[0]
+  }
   async heldTurn() {
     await this.w.call('startTurn', { sessionId: this.manager, holdAt: 1 })
     assert.ok(await until(() => this.w.call('held', { sessionId: this.manager }), WAIT.untilMs, WAIT.pollMs), 'precondition: the manager turn is running')
@@ -184,6 +322,13 @@ export class Taskboard {
   notices(from = 0) { return this.call('coreNotices', { from }) }
   async noticesOf(taskId, from = 0) { return (await this.notices(from)).filter((n) => String(n.text).includes(taskId)) }
   async wakes(from = 0) { return (await this.notices(from)).filter(isWake) }
+  /** Each array passed to enqueueWake is one atomic follow-up, with one live block per task. */
+  async wakeBatches(from) {
+    const groups = Map.groupBy(await this.wakes(from), (n) => n.batch ?? n)
+    return Array.from(groups.values(), (items) => ({
+      ...items[0], items, text: items.map((n) => n.text).join(FAKE_CORE.separator),
+    }))
+  }
   async wakesOf(taskId, from = 0) { return (await this.noticesOf(taskId, from)).filter(isWake) }
   async heldOf(taskId, from = 0) { return (await this.noticesOf(taskId, from)).filter((n) => !isWake(n)) }
   /** Waits until the manager is idle and nothing (notices, judge calls) changes for WAIT.quietMs. */

@@ -11,12 +11,14 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { ASK as ASK_CARD, askCard, askFrame, removedPermissionCard } from '../support/ask-card.mjs'
+import { ASK as ASK_CARD, askCard, askFrame, inRound, removedPermissionCard } from '../support/ask-card.mjs'
 import { HEALTH_HOOK } from '../support/page-stream.mjs'
 import { CHOICE, STATE as PAIR_STATE, coreView } from '../support/pairing.mjs'
 import { isRow, sidebarPage } from '../support/b-sidebar.mjs'
 import { ANSWERS, ASK_SOURCE, DOCK_GONE, FIXTURE, FRAME, KNOWN_LINE, SEAM_STATUS, SEAM_TARGETS, SIDEBAR, answerOf, plain, snapshotOf, targetView, viewModule } from '../support/b-targets.mjs'
 import { browserZone } from '../support/page-stream.mjs'
+import { SEAM_BRAND } from '../support/seam.mjs'
+import { BOARD } from '../main-appearance/constants.mjs'
 
 const [EN, ZH] = FRAME.langs
 const show = (v) => JSON.stringify(v)
@@ -41,7 +43,6 @@ export function registerTargetsCases() {
     const v = plain(targetsView(snapshotOf([targetView(0), targetView(1)]), EN, zone))
     assert.deepEqual(Object.keys(v).sort(), [...FRAME.keys].sort())
     assert.equal(v.on, true)
-    assert.equal(v.brandStyle, 'fishball', 'an absent brand reads the default')
     assert.ok(Array.isArray(v.notices) && Array.isArray(v.targets))
     assert.equal(v.targets.length, 2)
     for (const target of v.targets) assert.deepEqual(Object.keys(target).sort(), [...FRAME.targetKeys].sort())
@@ -52,15 +53,25 @@ export function registerTargetsCases() {
     const v = targetsView(snapshotOf(list), EN, zone)
     assert.deepEqual(v.targets.map((x) => [x.targetId, x.kind, x.url]), list.map((x) => [x.targetId, x.kind, x.url]))
   })
-  t('TGT-VIEW-EP-03', 'brand', 'a carrier frame accepts deepseek and defaults absent, noncanonical and off settings to fishball', async () => {
+  t('TGT-VIEW-EP-03', 'brand', 'core\'s snapshot brand (absent, fishball, deepseek) never reaches the frame, core on or off: the same keys and the same frame', async () => {
     const { targetsView } = await viewModule()
-    const style = (brand, fishball) => targetsView(snapshotOf([], { brand, fishball }), EN, zone).brandStyle
-    assert.deepEqual([
-      style({ style: 'deepseek' }, SEAM_STATUS.fishball.on),
-      style(undefined, SEAM_STATUS.fishball.on),
-      style({ style: 'DeepSeek' }, SEAM_STATUS.fishball.on),
-      style({ style: 'deepseek' }, SEAM_STATUS.fishball.off),
-    ], ['deepseek', 'fishball', 'fishball', 'fishball'])
+    for (const fishball of [SEAM_STATUS.fishball.on, SEAM_STATUS.fishball.off]) {
+      const frame = (brand) => plain(targetsView(snapshotOf([targetView(0)], { brand, fishball }), EN, zone))
+      const without = frame(undefined)
+      // An off core's frame says so for the board too; this snapshot, without the board's word, is an older core's.
+      assert.deepEqual(Object.keys(without).sort(), [...FRAME.keys, ...(fishball === SEAM_STATUS.fishball.off ? [BOARD.field] : [])].sort(), fishball)
+      for (const style of Object.values(SEAM_BRAND.style)) assert.deepEqual(frame({ style }), without, fishball + ', ' + style)
+    }
+  })
+  t('TGT-VIEW-EP-04', 'unproven', 'a target that did not prove itself has a sentence of its own, en and zh, that says to update the connector', async () => {
+    const line = { kind: SEAM_STATUS.link.unreachable, code: SEAM_STATUS.unproven }
+    for (const [lang, words] of [[EN, /did not send the token\. Update the connector/], [ZH, /没有发送令牌。请把那边的 connector 更新/]]) assert.match(show(await oneFrame({ state: ST.failed, line }, lang)), words)
+  })
+  t('TGT-VIEW-EP-05', 'local', 'this computer\'s coding agents are named in the page\'s language, with one sentence on what they are and nothing about a DSH: no identity, no placeholder, no address', async () => {
+    for (const [lang, name] of [[EN, 'Coding agents'], [ZH, '本机编程助手']]) {
+      const [target] = (await oneFrame({ kind: SEAM_TARGETS.kind.local, name: 'fbtest', url: '', state: ST.connected, identity: SEAM_TARGETS.identity.pending, contributedTools: undefined }, lang)).targets
+      assert.deepEqual([target.kind, target.name, target.placeholder, target.url, target.lines.length], [SEAM_TARGETS.kind.local, name, null, '', 1], show(target))
+    }
   })
   t('TGT-VIEW-DT-01', 'off and absent', 'an off core cannot expose even a supplied target; an absent snapshot also projects off', async () => {
     const { targetsView } = await viewModule()
@@ -503,14 +514,13 @@ export function registerTargetsCases() {
     const a = targetView(0, { control: 'connect', state: ST.notSet })
     const b = targetView(1, { control: 'connect', state: ST.notSet })
     await p.deliver((await viewModule()).targetsView(snapshotOf([a, b]), EN, zone))
-    // Rows may open one at a time (an accordion keeps every other row visible), so each is opened in turn.
-    const open = async (name) => { if (String(p.row(name).props['aria-expanded']) !== 'true') await p.toggle(name) }
-    await open(a.name)
+    await p.toggle(a.name)
     await p.press(p.control(p.item(a.name), FRAME.control.connect.en)[0])
     assert.equal(enabled(p.control(p.item(a.name), FRAME.control.connect.en)[0]), false, 'A\'s Connect not locked while sending')
-    await open(b.name)
+    await p.toggle(b.name)
     assert.equal(enabled(p.control(p.item(b.name), FRAME.control.connect.en)[0]), true, 'B\'s Connect locked by A\'s press')
-    await open(a.name)
+    await p.toggle(a.name)
+    await p.toggle(a.name)
     assert.equal(enabled(p.control(p.item(a.name), FRAME.control.connect.en)[0]), false, 'A\'s lock was lost by closing and reopening it')
     release()
     await p.settle()
@@ -607,7 +617,7 @@ export function registerTargetsCases() {
   const askPage = async (c, cards, { lang = EN } = {}) => {
     const p = await sidebarPage(c, { lang, dock: true })
     p.world.fetchOther = async (call) => { const at = new URL(call.url).pathname; p.posts.push({ ...call, path: at, json: JSON.parse(call.body ?? 'null') }); return { status: SEAM_TARGETS.http.ok, json: { ok: true } } }
-    for (const s of p.askStreams()) s.deliver(askFrame(cards, FIXTURE.managerSession))
+    for (const s of p.askStreams()) s.deliver(inRound(askFrame(cards, FIXTURE.managerSession)))
     await p.settle()
     // The question deck (design v9, 2026-12-10): an own card is an entry of the closed pile, counted by
     // [data-fishball-asks-count]; a card that is not drawn adds no entry (no pile at all when it is alone).

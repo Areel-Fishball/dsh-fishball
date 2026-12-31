@@ -3,7 +3,7 @@
   "scripts": {
     "test": "node ../../../scripts/test.mjs fishball-ui"
   },
-  "version": "1.3.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "files": [
@@ -19,13 +19,16 @@
     "client.brand.js",
     "client.entries.js",
     "client.strip.js",
+    "client.work-session.js",
     "fishball-page/",
-    "fishball-recommend-plugins/",
-    "fishball-child-plugins/",
+    "!fishball-page/tests/",
     "src/",
     "assets/fishball-ui-icon.svg",
     "LICENSE"
   ],
+  "engines": {
+    "dsh": ">=0.4.0-rc.1 <0.4.1-0"
+  },
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
@@ -34,10 +37,9 @@
     "./package.json": "./package.json"
   },
   "devDependencies": {
-    "fishball-page": "1.3.0",
-    "fishball-recommend-plugins": "1.3.0",
-    "fishball-shared": "1.3.0",
-    "fishball-test-helpers": "1.3.0"
+    "fishball-page": "1.5.0",
+    "fishball-shared": "1.5.0",
+    "fishball-test-helpers": "1.5.0"
   },
   "dsh": {
     "client": {

@@ -1,18 +1,18 @@
+import { WAKE_SOURCE, decodeWakeSource, originOfProducer } from 'fishball-shared/wake-source'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { FAKE, FAKE_MODELS } from 'fishball-test-helpers/fake-llm'
 import { until } from 'fishball-test-helpers/wait'
-import { FISHBALL_MODEL } from '../contracts/constants.js'
-import { MAIL_WORLD } from './manager/mail-wake-fixture.mjs'
+import { EVENT_TYPE } from 'fishball-test-helpers/connector-contract/mcp-schema'
+import { FIX, fixture, mailboxEvent } from './pending-request-wake-fixture.mjs'
 import { CORE_WORLD, NATIVE_MANAGER, bootCore, post } from './support/core-world.mjs'
+import { admitScripted, eventsOf, selectedReplies, step } from './support/direct-reply-oracle.mjs'
 
 // docs/design/direct-reply.md: the model is scripted, but DSH admits the inputs, runs the
 // real tool executor, and persists the same events that drive the manager's chat.
 const F = {
   route: '/api/fishball/session', version: 1,
   marker: 'plugin:fishball/direct-reply', start: 'turn/start', end: 'turn/end', assistant: 'assistant/message',
-  messageTool: 'message_user', unknownTool: 'fbtest_unknown_tool', cardTool: 'ask_user', listTool: 'schedule_list',
+  messageTool: 'message_user', unknownTool: 'fbtest_unknown_tool', cardTool: 'ask_user', listTool: 'private_skill_list',
   welcome: /\b(?:greet|introduce)\w*\b[^.\n]*\b(?:owner|Fishball)\b/i,
   sendMarkdown: /\bmessage_user\b[^.\n]*\bMarkdown\b/i,
   // A model failure DSH's owner continuation accepts but its automatic retry policy does not retry: one error finish
@@ -20,13 +20,6 @@ const F = {
   retryId: 'owner-continue', continuableError: 'STREAM_CLOSED',
   connector: { kind: 'fishball-event', events: [{ key: 'worker-finished', eventId: 'worker-finished', type: 'turn-finished', targetId: 'fixture-target' }] },
   routine: { kind: 'fishball-notice', form: 'plugin', pluginId: 'fishball-heartbeat' },
-  mail: Object.freeze({
-    extension: fileURLToPath(new URL('./manager/mail-wake-world.mjs', import.meta.url)),
-    key: MAIL_WORLD.pluginId + ':direct-reply', raw: 'FBTEST raw mail notice: synthetic header',
-    report: '**One email needs your review.**', chatOnly: /report them to the owner in this chat only/i,
-    held: { status: 'held', delivery: 'pending' }, queued: { status: 'queued', delivery: 'pending' },
-    admitted: 'admitted',
-  }),
   scheduleChange: { kind: 'schedule' },
   background: Object.freeze({
     pending: 'fishball-core-pending-requests',
@@ -60,15 +53,12 @@ const F = {
   cancelBudgetMs: 10_000, pollMs: 25,
 }
 const OPTIONS = { timeout: 120_000 }
-const step = (...texts) => texts.map((text) => ({ text }))
-const eventsOf = (journal, type) => journal.filter((event) => event.type === type)
 const hasWelcome = ({ system, last }) => [system, ...last.map(({ text }) => text)].some((text) => F.welcome.test(text))
 const welcomeAdmissions = (journal) => eventsOf(journal, CORE_WORLD.userMessage).filter(({ data }) => data.content.some(({ text }) => typeof text === 'string' && F.welcome.test(text))).map(({ seq }) => seq)
 
 async function manager(t, extension) {
-  const h = await bootCore(undefined, { profileConfig: NATIVE_MANAGER, extension })
+  const h = await bootCore(undefined, { profileConfig: { ...NATIVE_MANAGER, wake: { quietWindowSeconds: 0 } }, extension })
   t.after(() => h.stop())
-  await h.call('mutate', { ns: CORE_WORLD.core, ops: [{ op: 'set', path: FISHBALL_MODEL.path, value: { provider: FAKE.provider, model: FAKE_MODELS.b } }] })
   const opened = await post(h, F.route)
   assert.ok(opened.status >= 200 && opened.status < 300, opened.text)
   const { sessionId, directReply } = opened.json
@@ -88,26 +78,15 @@ async function restartManager(t, { h, sessionId, directReply }) {
 
 const journalOf = ({ h, sessionId }) => h.call('logEvents', { sessionId })
 const send = ({ h, sessionId }, scripts, text = F.input) => h.call('turn', { sessionId, scripts, text })
+const messageTool = (message) => ({ tool: F.messageTool, args: { [F.delivery.arg]: message } })
 const noticeSource = (pluginId) => ({ kind: F.background.noticeKind, form: F.background.noticeForm, pluginId })
 
-async function admit({ h, sessionId }, source, text, scripts) {
-  const before = (await h.call('requests', { sessionId })).length
-  await h.call('queue', { sessionId, scripts })
-  await h.call('steerFrom', { sessionId, source, text })
-  await h.call('idle', { sessionId })
-  const requests = await h.call('requests', { sessionId, from: before })
-  assert.ok(requests.length, 'the scripted input must reach a model turn')
-  return requests
-}
+const admit = ({ h, sessionId }, source, text, scripts) => admitScripted(h, sessionId, scripts, () => h.call('steerFrom', { sessionId, source, text }))
 
-function selectedReplies(journal) {
-  return eventsOf(journal, F.marker).map(({ seq, data: { turn, assistantSeq } }) => {
-    const ended = eventsOf(journal, F.end).find((event) => event.data.turn === turn)
-    assert.equal(ended?.data.reason.kind, 'completed', 'only completed turns have a selection')
-    const terminal = eventsOf(journal, F.assistant).filter((event) => event.data.turn === turn).at(-1)
-    assert.ok(assistantSeq === terminal?.seq && assistantSeq < ended.seq && ended.seq < seq, 'selection follows completion and refers to its terminal step')
-    return terminal.data.message.content.filter(({ type }) => type === 'text').map(({ text }) => text)
-  })
+async function stopBeforeReply({ h, sessionId }, scripts = []) {
+  await h.call('startTurn', { sessionId, text: F.input, scripts, holdAt: scripts.length + 1 })
+  assert.ok(await until(() => h.call('held', { sessionId }), F.cancelBudgetMs, F.pollMs), 'turn never reached the held model request')
+  await h.call('stopTurn', { sessionId })
 }
 
 test('direct reply: preparing a manager is silent and only a completed owner reply consumes the welcome', OPTIONS, async (t) => {
@@ -120,9 +99,7 @@ test('direct reply: preparing a manager is silent and only a completed owner rep
   const [event] = await admit(world, F.connector, F.worker, [step(F.worker)])
   assert.equal(hasWelcome(event), false, 'an event can report its outcome, not introduce Fishball')
 
-  await h.call('startTurn', { sessionId, text: F.input, holdAt: 1 })
-  assert.ok(await until(() => h.call('held', { sessionId }), F.cancelBudgetMs, F.pollMs), 'first owner turn never reached the model')
-  await h.call('stopTurn', { sessionId })
+  await stopBeforeReply(world)
   assert.deepEqual(selectedReplies(await journalOf(world)), [[F.worker]])
 
   const [first] = await send(world, [step(F.intro)])
@@ -192,25 +169,44 @@ test('direct reply: coordinator selects short and long Markdown after tool activ
   assert.deepEqual(selectedReplies(journal), [[short], [long]], 'exactly the two completed replies qualify, in turn order')
 })
 
+test('U01-3: Stop after tool execution preserves delivery and native history without selecting a draft', OPTIONS, async (t) => {
+  const world = await manager(t)
+  const { first, duplicate, meta } = F.delivery
+  await send(world, [[messageTool(first)], step(duplicate)])
+  await stopBeforeReply(world, [[...step(F.draft), { tool: F.listTool, args: {} }]])
+
+  const journal = await journalOf(world)
+  const ended = eventsOf(journal, F.end).at(-1)
+  assert.deepEqual(ended.data.reason, { kind: 'aborted', reason: { kind: 'user' } })
+  const interrupted = journal.filter(({ data }) => data?.turn === ended.data.turn)
+  const draft = eventsOf(interrupted, F.assistant).find(({ data }) => data.message.content.some(({ text }) => text === F.draft))
+  const call = eventsOf(interrupted, F.grouping.call).find(({ data }) => data.name === F.listTool)
+  assert.ok(call, 'the interrupted turn must include the native lookup')
+  const results = eventsOf(journal, F.grouping.result)
+  const result = results.find(({ data }) => data.message.source.callId === call.data.callId)
+  assert.ok(draft?.seq < result?.seq && result.seq < ended.seq && !result.data.message.isError, 'the owner stopped after a draft and successful tool result')
+  assert.deepEqual(results.flatMap(({ data }) => data.meta?.[meta] ?? []), [first])
+  assert.deepEqual(selectedReplies(journal), [], 'neither the already answered turn nor the stopped turn earns a fallback')
+})
+
 test('message_user: coordinator calls persist separately and suppress only their own finals', OPTIONS, async (t) => {
   const world = await manager(t)
   const { h, sessionId } = world
   const D = F.delivery
-  const tool = (message) => ({ tool: F.messageTool, args: { [D.arg]: message } })
   const finish = step(D.duplicate)
-  await send(world, [[tool(D.first)], [tool(D.image)], finish])
-  await send(world, [[tool(D.image)], finish])
+  await send(world, [[messageTool(D.first)], [messageTool(D.image)], finish])
+  await send(world, [[messageTool(D.image)], finish])
 
   const schema = await h.call('toolSpec', { sessionId, name: F.messageTool })
   assert.equal(schema?.parameters?.properties?.[D.arg]?.type, 'string', 'the native coordinator receives a text argument')
   assert.ok(schema.parameters.required.includes(D.arg), 'the Markdown argument is required')
 
-  await h.call('queue', { sessionId, scripts: [[tool(D.wake)], finish] })
+  await h.call('queue', { sessionId, scripts: [[messageTool(D.wake)], finish] })
   const receipt = await h.call('managerNotify', { pluginId: D.taskboard, dedupeKey: D.taskboardKey, text: D.taskboardInput, wake: true })
   assert.equal(receipt.status, F.background.queued)
-  await h.call('idle', { sessionId })
+  await waitForInput(world, D.taskboardInput)
   await send(world, [step(D.fallback)])
-  await send(world, [[tool(F.blank)], step(D.blankFallback)])
+  await send(world, [[messageTool(F.blank)], step(D.blankFallback)])
 
   const ordinary = await h.call('create')
   const [ordinaryRequest] = await send({ h, ...ordinary }, [step(D.fallback)])
@@ -218,7 +214,7 @@ test('message_user: coordinator calls persist separately and suppress only their
 
   const journal = await journalOf(world)
   const wakeInput = eventsOf(journal, CORE_WORLD.userMessage).find(({ data }) => data.content.some(({ text }) => text === D.taskboardInput))
-  assert.equal(wakeInput?.data.source?.pluginId, D.taskboard, 'the task-board wake must be admitted as non-owner input')
+  assertWake(wakeInput?.data, D.taskboard, 'the task-board wake must be admitted as non-owner input')
   const { call, result } = F.grouping
   const calls = eventsOf(journal, call).filter(({ data }) => data.name === F.messageTool)
   const expected = [[1, D.first], [1, D.image], [2, D.image], [3, D.wake]]
@@ -247,6 +243,17 @@ test('message_user: coordinator calls persist separately and suppress only their
   assert.deepEqual(selectedReplies(restored), [[D.fallback], [D.blankFallback]])
 })
 
+async function waitForInput(world, text, after = 0) {
+  assert.ok(await until(async () => eventsOf(await journalOf(world), CORE_WORLD.userMessage)
+    .some(({ seq, data }) => seq > after && data.content.some((part) => part.text === text)), F.cancelBudgetMs, F.pollMs), 'wake input not admitted: ' + text)
+  await world.h.call('idle', { sessionId: world.sessionId })
+}
+
+function assertWake(message, pluginId, description) {
+  assert.equal(message?.source?.kind, WAKE_SOURCE.kind, description)
+  assert.deepEqual(decodeWakeSource(message).map(({ source, origin }) => [source, origin]), [[pluginId, originOfProducer(pluginId)]], description)
+}
+
 async function wakeWithTool(world, pluginId) {
   const { h, sessionId } = world
   const B = F.background
@@ -254,13 +261,17 @@ async function wakeWithTool(world, pluginId) {
   await h.call('queue', { sessionId, scripts: [[{ tool: F.listTool, args: {} }], step(B.final)] })
   const receipt = await h.call('managerNotify', { pluginId, dedupeKey: pluginId + ':direct-reply', text: B.raw, wake: true })
   assert.equal(receipt.status, B.queued, 'the manager must accept the wake')
-  await h.call('idle', { sessionId })
+  await waitForInput(world, B.raw, before)
 
   const events = (await journalOf(world)).filter(({ seq }) => seq > before)
-  const origins = eventsOf(events, CORE_WORLD.userMessage).filter(({ data }) => data.content.some(({ text }) => text === B.raw))
+  return toolReplies(events, pluginId, B.raw)
+}
+
+function toolReplies(events, pluginId, expected) {
+  const B = F.background
+  const origins = eventsOf(events, CORE_WORLD.userMessage).filter(({ data }) => data.content.some(({ text }) => pluginId === B.pending ? text?.includes(expected) : text === expected))
   assert.equal(origins.length, 1, 'this background notice must have reached the model')
-  const { kind, form, pluginId: admittedPlugin } = origins[0].data.source ?? {}
-  assert.deepEqual({ kind, form, pluginId: admittedPlugin }, noticeSource(pluginId))
+  assertWake(origins[0].data, pluginId)
   assert.equal(eventsOf(events, CORE_WORLD.userMessage).some(({ data }) => data.source?.kind === 'user'), false, 'an owner input must not make this wake eligible')
   const [call, ...more] = eventsOf(events, F.grouping.call)
   assert.equal(call?.data.name, F.listTool)
@@ -277,7 +288,8 @@ async function wakeWithTool(world, pluginId) {
 
 test('direct reply: a pending-request reminder publishes its short final Markdown after a tool call; restarting keeps older untagged permission reminders private and preserves the new reply', OPTIONS, async (t) => {
   const B = F.background
-  const world = await manager(t)
+  const world = await fixture(t)
+  world.directReply = (await post(world.h, F.route)).json.directReply
   const legacy = noticeSource(B.pending)
   // Admit the historical source shape through DSH; today's manager.notify only generates new notices.
   await admit(world, legacy, B.raw, [step(B.final)])
@@ -288,7 +300,15 @@ test('direct reply: a pending-request reminder publishes its short final Markdow
   assert.equal(eventsOf(history, F.end).at(-1)?.data.reason.kind, 'completed')
   assert.deepEqual(selectedReplies(history), [], 'a matching plugin id alone cannot publish a final')
 
-  assert.deepEqual(await wakeWithTool(world, B.pending), [[B.final]], 'the pending permission report must be selected for a bubble')
+  // Even a traced extension named after the internal producer cannot submit its reminders.
+  await assert.rejects(world.h.call('managerNotify', { pluginId: B.pending, dedupeKey: B.pending, text: B.raw, wake: true }), (error) => error.info?.code === 'wake-invalid')
+  await world.manager('queue', { scripts: [step(F.blank), [{ tool: F.listTool, args: {} }], step(B.final)] })
+  await world.remote.enqueue(mailboxEvent(EVENT_TYPE.message, { text: FIX.eventText, images: [] }))
+  assert.ok(await until(async () => (await journalOf(world)).some(({ data }) => data?.content?.some?.((part) => part.text?.includes(FIX.approvalId))), FIX.waitMs, FIX.pollMs))
+  await world.manager('idle')
+  const journal = await journalOf(world)
+  const trigger = eventsOf(journal, F.start)[eventsOf(history, F.start).length + 1]
+  assert.deepEqual(toolReplies(journal.filter(({ seq }) => seq >= trigger.seq), B.pending, FIX.approvalId), [[B.final]], 'the pending permission report must be selected for a bubble')
   const replay = await restartManager(t, world)
   const restored = await journalOf(replay)
   const oldFinalSeq = eventsOf(history, F.assistant).at(-1).seq
@@ -308,35 +328,20 @@ test('direct reply: a heartbeat, taskboard wake and generic notice cannot publis
   }
 })
 
-test('direct reply: only an admitted Mail wake selects a chat report', OPTIONS, async (t) => {
-  const world = await manager(t, F.mail.extension)
+test('message_user: the owner\'s own sentence and its message id go into the log; an invented quote is sent without one', OPTIONS, async (t) => {
+  const world = await manager(t)
   const { h, sessionId } = world
-  const notice = { pluginId: MAIL_WORLD.pluginId, dedupeKey: F.mail.key, text: F.mail.raw, wake: true }
-  const policy = (value) => h.call('mailPolicy', { value })
-  const submit = (input = notice) => h.call('managerNotify', input)
-  const idle = () => h.call('idle', { sessionId })
-  const requests = () => h.call('requests', { sessionId })
+  const D = F.delivery
+  const asked = 'Do not delete the old folder yet.'
+  const bubbles = [['Kept.', 'delete the old folder'], ['Deleted.', 'Yes, delete the old folder.'], ['Plain.']]
+  await send(world, [...bubbles.map(([message, quote]) => [{ tool: F.messageTool, args: { message, ...(quote === undefined ? {} : { quote }) } }]), step(D.duplicate)], asked)
 
-  await policy(MAIL_WORLD.modes.handoffOnly)
-  assert.deepEqual(await submit(), F.mail.held)
-  await idle()
-  assert.deepEqual(await requests(), [], 'revoked mail must not reach the model')
-  assert.deepEqual(selectedReplies(await journalOf(world)), [], 'held mail must not select output')
-
-  await policy(MAIL_WORLD.modes.allow)
-  await h.call('queue', { sessionId, scripts: [step(F.mail.report)] })
-  assert.deepEqual(await submit(), F.mail.queued)
-  await idle()
-  assert.equal(await h.call('mailDelivery', { dedupeKey: notice.dedupeKey }), F.mail.admitted)
-  const [mailRequest] = await requests()
-  assert.match(mailRequest.system, F.mail.chatOnly, 'mail keeps its chat-only guard')
-  const expected = [[F.mail.report]]
-  assert.deepEqual(selectedReplies(await journalOf(world)), expected, 'select the final report, not the raw notice')
-
-  // Identical text, even after real Mail admission, does not qualify an unrelated plugin turn.
-  await h.call('queue', { sessionId, scripts: [step(F.mail.report)] })
-  assert.equal((await submit({ ...notice, pluginId: MAIL_WORLD.legacyId, dedupeKey: MAIL_WORLD.legacyId })).status, F.mail.queued.status)
-  await idle()
-  assert.equal((await requests()).length, 2, 'the unrelated notice must actually get a model turn')
-  assert.deepEqual(selectedReplies(await journalOf(world)), expected, 'no new chat selection for the unrelated plugin')
+  const schema = await h.call('toolSpec', { sessionId, name: F.messageTool })
+  assert.equal(schema?.parameters?.properties?.quote?.type, 'string')
+  assert.deepEqual(schema.parameters.required, [D.arg])
+  const journal = await journalOf(world)
+  const owner = eventsOf(journal, CORE_WORLD.userMessage).find(({ data }) => data.source.kind === 'user')
+  const metas = eventsOf(journal, F.grouping.result).map(({ data }) => data.meta).filter((meta) => meta?.[D.meta] !== undefined)
+  assert.deepEqual(metas, [{ [D.meta]: 'Kept.', fishballMessageQuote: { quote: asked, messageId: owner.data.id } }, { [D.meta]: 'Deleted.' }, { [D.meta]: 'Plain.' }])
+  assert.deepEqual(selectedReplies(journal), [], 'successful sends still suppress the final reply bubble')
 })

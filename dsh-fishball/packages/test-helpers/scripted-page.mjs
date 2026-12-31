@@ -16,12 +16,14 @@
  *   snapshot is `{status, value, base, user, revision, writable}`, `subscribe`, `mutate(ops, rev)`
  *   (plus `set`/`unset`); `whileServed(namespaces, register)` runs `register(served)` while one of
  *   them is served and its disposer when none is; `describe()`. The case serves and withdraws
- *   namespaces (`world.serve`, `world.unserve`) and decides each mutate's answer (`mutateAnswer`);
+ *   namespaces (`world.serve`, `world.unserve`) and decides each mutate's answer (`mutateAnswer`); a namespace
+ *   whose Config the case gives (`configs`) also refuses what DSH's own settings service refuses (./settings
+ *   `settingsWrite`: one path that is not volatile refuses the whole write);
  * - `remote`: `credentials.set(ref, value)` and `credentials.describe(refs)` as DSH Results
  *   (`{ok, value}`), `$on` (`world.emitRemote`); every other access is recorded in `remoteOther` and
  *   answers `{ok: false}`; also provided as the `remote.credentials` service, as DSH's gateway
- *   installs each namespace. With `remoteSession`, `remote` meets Cordis as DSH's Remote service
- *   does (`cordisRemote`): `ctx.remote.session` follows Cordis's inject rule;
+ *   installs each namespace. With `remoteModels`, `remote` meets Cordis as DSH's Remote service
+ *   does (`cordisRemote`): `ctx.remote.models` follows Cordis's inject rule;
  * - `locale` (register / bind / getSnapshot / getLocale / subscribe / resolveText; `world.setLang`),
  *   `layout` (panelInfo, selectPanel; `world.setActivePanel`), the optional `pluginNavigation`
  *   (openBundle, which selects the Plugins panel as DSH's does; openList);
@@ -36,10 +38,12 @@
  */
 import { PageServices } from 'dsh-test-support/page-services'
 import { DSH_VERSION, importDsh } from './dsh.mjs'
-import { applyPlugins, loadClients } from 'dsh-test-support/client-graph'
+export { clientId, pageRequire } from 'dsh-test-support/client-graph'
+import { applyPlugins, loadClients, pageRequire } from 'dsh-test-support/client-graph'
 import { createBrowserSandbox } from './browser-sandbox.mjs'
 import { createDom } from './fake-dom.mjs'
 import { STAND_IN, primitivesFor } from './dsh-primitives.mjs'
+import { settingsWrite } from './settings.mjs'
 import { createReactShim, edit, effectDisposer, findAll, idempotent, jsxRuntime, press, reactDomModules, textOf } from './react-shim.mjs'
 import { settle as settleRounds } from './wait.mjs'
 
@@ -60,13 +64,13 @@ export const DSH_PAGE = Object.freeze({
   /** The credentials Remote namespace as its own service (dsh-api-gateway `remote.<namespace>`). */
   remoteCredentials: 'remote.credentials',
   /**
-   * The session Remote namespace as its own service, the Remote service's own name and namespace
+   * The models Remote namespace as its own service, the Remote service's own name and namespace
    * member, and the `property` of the tracker Cordis's `Service` gives every service
    * (`{associate: name, property: 'ctx'}`).
    */
-  remoteSession: 'remote.session',
+  remoteModels: 'remote.models',
   remoteName: 'remote',
-  sessionNamespace: 'session',
+  modelsNamespace: 'models',
   trackerProperty: 'ctx',
   /** ConfigFormSnapshot.status. */
   status: Object.freeze({ ready: 'ready', unavailable: 'unavailable', loading: 'loading' }),
@@ -124,15 +128,19 @@ function namespaceForm(world, ns) {
     for (const fn of [...listeners]) fn()
   }
   refresh()
-  // `mutateAnswer`: true applies the ops; false answers false (a conflict); 'reject' throws (transport).
+  // `mutateAnswer`: true applies the ops DSH accepts; false answers false (a conflict); 'reject' throws (transport).
   const mutate = async (ops, expectedRevision) => {
-    world.mutations.push({ ns, ops: structuredClone(ops), expectedRevision })
+    // Cloned out of the page's realm, as the wire does: DSH takes only plain objects.
+    const sent = structuredClone(ops)
+    world.mutations.push({ ns, ops: sent, expectedRevision })
     world.sequence.push('mutate')
     const answer = world.mutateAnswer
     if (answer === SCRIPTED.answer.reject) throw new Error('scripted transport failure')
     if (answer !== true) return false
     const served = world.namespaces.get(ns)
     if (!served) return false
+    const Config = world.configs[ns]
+    if (Config && !(await settingsWrite({ id: ns, Config, raw: served.user, ops: sent, version: world.version })).ok) return false
     served.user = applyOps(served.user, ops)
     served.value = applyOps(served.value, ops)
     served.revision += 1
@@ -193,15 +201,17 @@ class ScriptedServices extends PageServices {
  * @param options.hash - the location fragment, or ''.
  * @param options.namespaces - `{ns: value}` or `{ns: {value, user?, base?, writable?, revision?}}` served at start
  *   (use `world.serve` for the long form; a plain value is served with `user` = value).
+ * @param options.configs - `{ns: Config}`: a namespace's real schemastery Config (./bind `importBound` of the package's
+ *   own module), which makes its writes follow DSH's rule; a namespace without one accepts any path.
  * @param options.credentials - `{ref: configured}`: what `credentials.describe` answers at start.
  * @param options.navigation - provide `pluginNavigation` (default true).
  * @param options.omit - service names this page does not provide.
  * @param options.services - more services by name (`{sessions, uiWorkspace, …}`), provided after DSH's.
  * @param options.activePanel - the layout's active panel at load (default null).
  * @param options.routes - the page's route table (see `world.route`).
- * @param options.remoteSession - `undefined`: the plain scripted `remote`. Otherwise `remote` meets
+ * @param options.remoteModels - `undefined`: the plain scripted `remote`. Otherwise `remote` meets
  *   Cordis as DSH's Remote service does, and this face (or nothing, for `null`) is provided as
- *   `remote.session` by its own plugin fiber, as DSH's gateway provides every namespace: a service
+ *   `remote.models` by its own plugin fiber, as DSH's gateway provides every namespace: a service
  *   on the root would be readable without inject and hide Cordis's rule.
  * @param options.chunkFiles - `{'<file>' | '<id>/<file>': absPath}` loads that file in place of a chunk.
  * @param options.platform - more page modules by specifier (they win over the defaults).
@@ -212,12 +222,12 @@ class ScriptedServices extends PageServices {
  * @param options.version - the DSH whose Cordis and form logic run (default the current one).
  */
 export function createWorld({
-  clients = [], lang = 'en', locales = DSH_PAGE.locales, base = SCRIPTED.base, hash = '', namespaces = {}, credentials = {},
-  navigation = true, omit = [], services: extraServices = {}, activePanel = null, routes = [], remoteSession, chunkFiles = {},
+  clients = [], lang = 'en', locales = DSH_PAGE.locales, base = SCRIPTED.base, hash = '', namespaces = {}, configs = {}, credentials = {},
+  navigation = true, omit = [], services: extraServices = {}, activePanel = null, routes = [], remoteModels, chunkFiles = {},
   platform = {}, modal = false, hostRefs = false, shimOptions = {}, version = DSH_VERSION,
 } = {}) {
   const world = {
-    version, lang, base, hash, clients: [...clients], remoteSession, chunkFiles, platform, modal,
+    version, lang, base, hash, clients: [...clients], remoteModels, chunkFiles, platform, modal, configs,
     namespaces: new Map(),
     forms: new Map(),
     watchers: [],
@@ -456,11 +466,11 @@ export async function loadPage(t, world) {
   const { Context, Service } = await importDsh('cordis', undefined, world.version)
   const root = new Context()
   root.on(DSH_PAGE.statusEvent, (fiber) => { if (fiber.state === DSH_PAGE.fiberFailed) world.failedFibers.push(fiber.runtime?.name ?? fiber.name ?? '?') })
-  if (world.remoteSession !== undefined) world.services.remote = cordisRemote(world.services.remote, Service.tracker)
+  if (world.remoteModels !== undefined) world.services.remote = cordisRemote(world.services.remote, Service.tracker)
   for (const name of world.provided) root.provide(name, world.services[name])
   const owned = []
-  if (world.remoteSession) {
-    const fiber = root.plugin({ name: DSH_PAGE.remoteSession, apply: (ctx) => { ctx.provide(DSH_PAGE.remoteSession, world.remoteSession) } })
+  if (world.remoteModels) {
+    const fiber = root.plugin({ name: DSH_PAGE.remoteModels, apply: (ctx) => { ctx.provide(DSH_PAGE.remoteModels, world.remoteModels) } })
     await fiber
     owned.push(fiber)
   }
@@ -480,15 +490,15 @@ export async function loadPage(t, world) {
 
 /**
  * The scripted `remote` as DSH's Remote service meets Cordis: Cordis's own tracker for a service
- * named `remote`, and no `session` member of its own, so `ctx.remote.session` is either the
- * `remote.session` service under Cordis's inject rule or absent.
+ * named `remote`, and no `models` member of its own, so `ctx.remote.models` is either the
+ * `remote.models` service under Cordis's inject rule or absent.
  */
 export function cordisRemote(remote, trackerKey) {
   const tracker = Object.freeze({ associate: DSH_PAGE.remoteName, property: DSH_PAGE.trackerProperty })
   return new Proxy(remote, {
     get(target, name, receiver) {
       if (name === trackerKey) return tracker
-      if (name === DSH_PAGE.sessionNamespace) return undefined
+      if (name === DSH_PAGE.modelsNamespace) return undefined
       return Reflect.get(target, name, receiver)
     },
   })
@@ -558,7 +568,7 @@ export function loadChunkAlone(file, { version = DSH_VERSION, platform = {} } = 
   const shim = createReactShim()
   const modules = pageModules({ React: shim.React, version, modal: false, platform })
   const required = []
-  const require = Object.assign((name) => { required.push(name); if (!(name in modules)) throw new Error('unexpected require ' + name); return modules[name] }, { async: async () => ({}), asset: (r) => r })
+  const require = Object.assign(pageRequire(modules, required), { async: async () => ({}), asset: (r) => r })
   const { registrations } = page
   const exports = registrations.length === 1 ? registrations[0].factory(require) : undefined
   return { registrations, exports, required }

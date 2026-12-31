@@ -1,52 +1,46 @@
 /**
- * Drift check for fishball-test-helpers' vendored connector contract. Fishball's tests may not import the
- * connector's source, so `dsh-fishball/packages/test-helpers/connector-contract/{mcp-schema,tools}` holds
- * copies. They must stay byte-equal to `dsh-connector/packages/dsh-connector/{mcp-schema,tools}`.
- * It lives in the root package because only the root may read both sides; scripts/test-changes.mjs selects
- * the root package when either folder changes. Techniques: EP over the two folders and file kinds (code vs
- * README), decision table on the file-set and content comparison, BVA on a single differing line.
- * README.md files are compared too, except lines that are relative markdown links: their targets differ
- * because the copy sits at another depth.
+ * Drift check for fishball-test-helpers' vendored connector contract
+ * (dsh-fishball/packages/test-helpers/connector-contract/mcp-schema). Fishball talks to a connector over MCP and to
+ * connectors of other DSHs, older ones included, so its tests keep the contract of 1.4.0 as a fixture; the connector itself
+ * is its own repository and an npm dependency here. Everything the installed connector still publishes must have the
+ * fixture's value, apart from the 1.5.0 changes listed below. Techniques: EP over the shared exports; DT over
+ * (removed, changed, same).
  */
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { pathToFileURL } from 'node:url'
+import * as installed from 'dsh-agent-connector/mcp-schema'
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const SOURCE = join(ROOT, 'dsh-connector', 'packages', 'dsh-connector')
-const COPY = join(ROOT, 'dsh-fishball', 'packages', 'test-helpers', 'connector-contract')
-const MODULES = Object.freeze(['mcp-schema', 'tools'])
-const README = 'README.md'
-// A README line carrying a relative markdown link target `](<../…>)` or `](../…)`.
-const LINK_LINE = /\]\(<?\.{1,2}\//
+/** Read by its path: the bundle does not depend on the test helpers. */
+const fixture = await import(pathToFileURL(path.join(import.meta.dirname, '..', 'dsh-fishball', 'packages', 'test-helpers', 'connector-contract', 'mcp-schema', 'index.js')))
 
-export const withoutLinkLines = (text) => text.split('\n').filter((line) => !LINK_LINE.test(line)).join('\n')
+/** What 1.5.0 withdrew: the tools and events other plugins could add, and the names only the DSH side's own client used. */
+const REMOVED = Object.freeze(['CONTRIBUTED_PAYLOAD_SCHEMA', 'CONTRIBUTED_TYPE_PREFIX', 'LINK_REFUSAL', 'TARGET_CODE', 'TARGET_STATE'])
+/** The exports 1.5.0 narrowed, each with the members it lost or changed. */
+const CHANGED = Object.freeze({
+  EVENT_PAYLOAD_SCHEMA: ['retirement'], QUEUE: ['contributedRefused'], REFUSAL: ['noAgent', 'successorUnpaired'], RESOURCE: ['record'],
+  RETIREMENT_REASON: ['contributorWithdrawn', 'reissued'], TOOL: ['setAccessUrl'],
+})
+const WITHDRAWN_TOOL = 'set_access_url'
+const TOOL_LISTS = Object.freeze(['TOOLS', 'TOOL_NAMES'])
+const same = (a, b) => { try { assert.deepEqual(a, b); return true } catch { return false } }
 
-const list = (dir) => readdirSync(dir).sort()
+test('CC-DRIFT-DT-01 the installed connector publishes every export of the fixture except the withdrawn ones, and no other', () => {
+  assert.deepEqual(Object.keys(fixture).filter((name) => !(name in installed)).sort(), [...REMOVED])
+  assert.deepEqual(Object.keys(installed).filter((name) => !(name in fixture)), [])
+})
 
-for (const name of MODULES) {
-  test(`CC-DRIFT-EP-01 ${name}: the copy holds exactly the source's files`, () => {
-    assert.deepEqual(list(join(COPY, name)), list(join(SOURCE, name)))
-  })
-
-  test(`CC-DRIFT-EP-02 ${name}: every code file equals its source`, () => {
-    for (const file of list(join(SOURCE, name)).filter((f) => f !== README)) {
-      assert.equal(readFileSync(join(COPY, name, file), 'utf8'), readFileSync(join(SOURCE, name, file), 'utf8'),
-        `${name}/${file} drifted: copy the connector's module again (see connector-contract/README.md)`)
-    }
-  })
-
-  test(`CC-DRIFT-EP-03 ${name}: the README equals its source apart from relative link lines`, () => {
-    assert.equal(withoutLinkLines(readFileSync(join(COPY, name, README), 'utf8')),
-      withoutLinkLines(readFileSync(join(SOURCE, name, README), 'utf8')), `${name}/${README} drifted`)
+for (const [name, value] of Object.entries(installed)) {
+  if (typeof value === 'function' || TOOL_LISTS.includes(name)) continue
+  test('CC-DRIFT-EP-01 ' + name + (CHANGED[name] ? ' differs only in ' + CHANGED[name].join(', ') : ' equals the fixture'), () => {
+    if (!CHANGED[name]) return assert.deepEqual(value, fixture[name])
+    const members = new Set([...Object.keys(value), ...Object.keys(fixture[name])])
+    assert.deepEqual([...members].filter((key) => !same(value[key], fixture[name][key])).sort(), CHANGED[name])
   })
 }
 
-test('CC-DRIFT-BVA-01 the link-line exemption drops only lines with a relative link and nothing else', () => {
-  assert.equal(withoutLinkLines('a\nsee [x](<../../y.md>) z\nb'), 'a\nb')
-  assert.equal(withoutLinkLines('a\nsee [x](../y.md)\nb'), 'a\nb')
-  assert.equal(withoutLinkLines('a\nsee [x](https://e.org/y)\nb'), 'a\nsee [x](https://e.org/y)\nb')
-  assert.notEqual(withoutLinkLines('a\nb'), withoutLinkLines('a\nc'))
+test('CC-DRIFT-EP-02 the installed connector lists the fixture\'s tools without ' + WITHDRAWN_TOOL, () => {
+  assert.deepEqual([...installed.TOOL_NAMES], fixture.TOOL_NAMES.filter((name) => name !== WITHDRAWN_TOOL))
+  assert.deepEqual(installed.TOOLS, fixture.TOOLS.filter(({ name }) => name !== WITHDRAWN_TOOL))
 })

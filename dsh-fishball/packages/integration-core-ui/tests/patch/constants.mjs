@@ -8,7 +8,7 @@
  */
 import path from 'node:path'
 
-const COMPONENT = Object.freeze({ 'fishball-ui': 'index.js', 'fishball-page': path.join('fishball-page', 'index.js'), 'fishball-recommend-plugins': path.join('fishball-recommend-plugins', 'index.js') })
+const COMPONENT = Object.freeze({ 'fishball-ui': 'index.js', 'fishball-page': path.join('fishball-page', 'index.js') })
 export const ROWS = Object.freeze({
   /** The UI-only guard rows, in this order, each a bare {id, disabled: true}. */
   guards: Object.freeze(['ui-subagent', 'ui-schedule', 'ui-permission', 'ui-agent-preset', 'entry-customization', 'ui-open-in-app', 'ui-sidebar-terminal', 'ui-model-selection']),
@@ -18,10 +18,10 @@ export const ROWS = Object.freeze({
   /** The withdrawn row (117cb2a2: the client logs core-missing; no row). */
   coreMissing: 'fishball-ui-core-missing',
   /** fishball-ui's own sub-packages, folder → package name, each with its own ./client. */
-  subPackages: Object.freeze({ 'fishball-page': 'fishball-page', 'fishball-recommend-plugins': 'fishball-recommend-plugins' }),
+  subPackages: Object.freeze({ 'fishball-page': 'fishball-page' }),
 })
 export const CORE_SPLIT = Object.freeze({
-  guards: Object.freeze(['schedule', 'open-in-app', 'terminal-controller', 'dsh-instance']),
+  guards: Object.freeze(['open-in-app', 'terminal-controller', 'dsh-instance']),
   shippedPresets: Object.freeze(['preset-standard', 'preset-ptc', 'preset-cordis', 'preset-minimal']),
   ownPreset: 'preset-fishball',
   reorderRow: Object.freeze({ id: 'fishball-core-guards', file: path.join('src', 'guards', 'row.js') }),

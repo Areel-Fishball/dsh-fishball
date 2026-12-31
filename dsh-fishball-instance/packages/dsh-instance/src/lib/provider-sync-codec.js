@@ -1,8 +1,5 @@
 /**
- * The provider-sync wire codec (§10, §15 T16). The instance's own module since C-WIRE-2 moved it
- * out of dsh-connector-shared (R-ARCH-08 strict: a library module needs two users on its side).
- *
- * Moved unchanged from dsh-instance's src/slim/child/provider-sync-target.js: the main host's
+ * The provider-sync wire codec (§10, §15 T16): the main host's
  * source end (dsh-instance src/provider-sync-service.js) builds, bounds and checks frames and
  * describes itself with it, and so does the child's target end (dsh-instance
  * src/child/provider-sync-target.js, moved there from fishball-core by I-HOST). The endpoint and the child row stay with the target; the preview/confirm engine is ./provider-sync.js.

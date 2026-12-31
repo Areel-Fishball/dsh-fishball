@@ -154,7 +154,7 @@ export const RELAYED = Object.freeze({
 /** Harness waits and polls only (the link area's, ../link/constants.mjs WAITS); never a product oracle. */
 export const HARNESS = Object.freeze({
   ...WAITS,
-  loopback: K1.HOSTS.loopbackNames[0],
+  loopback: K1.HOSTS.loopbackNames[1],
   tempPrefix: 'fbtest-f-pair-',
 })
 

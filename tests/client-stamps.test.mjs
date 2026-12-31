@@ -6,6 +6,7 @@ import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { STAMP, chunksOf, clientFiles, digestOf, staleMessage, staleStamps, stamped, writeStamps } from '../scripts/client-stamps.mjs';
+import { regionOf } from './support/region.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPTS = Object.freeze({
@@ -37,6 +38,15 @@ const C = Object.freeze({
   skippedFolders: Object.freeze(['node_modules', 'tests', 'spikes', '.hidden']),
   timeoutMs: 60_000,
 });
+/** Fishball's regions main's look is told and drawn with outside fishball-ui, each with a text only that region holds, and the files that carry both. */
+const REGIONS = Object.freeze([
+  Object.freeze({ name: 'drawn-icon', source: 'dsh-fishball/packages/core/ui/src/drawn-icon.js', own: '#d8e7ff' }),
+  Object.freeze({ name: 'main-appearance', source: 'dsh-fishball/packages/core/ui/src/main-appearance.js', own: 'magenta' }),
+]);
+const CARRIERS = Object.freeze({
+  'the instance shell': 'dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js',
+  'fishball-core': 'dsh-fishball/packages/core/src/main-icon/appearance.js',
+});
 const RUNNER = Object.freeze({
   workspaces: Object.freeze(['packages/*']),
   app: Object.freeze({ name: '@fixture/stamped-app', dir: 'packages/app' }),
@@ -46,8 +56,8 @@ const RUNNER = Object.freeze({
   marker: 'ran.txt',
 });
 const DSH = Object.freeze({
-  // Supported DSH (>=0.2.2-rc.3 <0.2.3-0; the user, 2026-12-01) and the newer release checked with it.
-  versions: Object.freeze(['0.2.2-rc.3', '0.2.2-rc.5']),
+  // Supported DSH (>=0.4.0-rc.1 <0.4.1-0, the bundle's engines.dsh).
+  versions: Object.freeze(['0.4.0-rc.1', '0.4.0-rc.2']),
   // Prefer the runner's SDK selection; use the installed compatibility matrix for ordinary runs.
   versionEnv: 'FBTEST_DSH_VERSION',
   versionsEnv: 'FBTEST_DSH_VERSIONS',
@@ -232,6 +242,22 @@ test('node scripts/client-stamps.mjs stamps the repository it lives in, from any
   assert.deepEqual(clientFiles(elsewhere), []);
 });
 
+for (const [carrier, file] of Object.entries(CARRIERS)) test('node scripts/client-stamps.mjs copies both Fishball regions into ' + carrier + ': a drifted copy of either is rewritten', (t) => {
+  const sources = REGIONS.map(({ source }) => source);
+  const original = read(join(REPO, file));
+  for (const { name, own } of REGIONS) {
+    const repo = scratch(t);
+    for (const needed of [relative(REPO, SCRIPTS.stamps), ...sources]) put(repo, needed, read(join(REPO, needed)));
+    const { text, begin, finish } = regionOf(join(REPO, file), name);
+    const drifted = text.slice(begin, finish).replace(own, '');
+    assert.notEqual(drifted, text.slice(begin, finish), 'control: ' + own + ' is in the region ' + name);
+    const copy = put(repo, file, text.slice(0, begin) + drifted + text.slice(finish));
+    const { status, output } = spawnNode([join(repo, relative(REPO, SCRIPTS.stamps))], repo);
+    assert.equal(status, 0, output);
+    assert.equal(read(copy), original, name);
+  }
+});
+
 function runnerWorkspace(t) {
   const root = scratch(t);
   put(root, C.manifest, json({ name: '@fixture/root', private: true, workspaces: RUNNER.workspaces }));
@@ -282,7 +308,10 @@ async function dshRegistry(version) {
   const [{ Context }, { ClientModuleRegistry }] = await Promise.all([load(DSH.cordis), load(DSH.clientModules)]);
   return (base) => {
     const ctx = new Context();
-    const entry = { options: { name: DSH.pkg }, fiber: {}, disabled: false,
+    // DSH 0.3's registry reads a started entry's fiber (entry.fiber.ctx.fiber, the plugin's root fiber, for
+    // its synced config): a real Cordis fiber of a no-op plugin, so the entry is started and has no Config.
+    const fiber = ctx.plugin({ name: DSH.pkg, apply() {} });
+    const entry = { options: { name: DSH.pkg }, fiber, disabled: false,
       parent: { tree: { ctx: { baseUrl: pathToFileURL(join(base, DSH.baseFile)).href } } } };
     ctx.provide(DSH.loaderService, { entries: () => [entry], internal: undefined });
     const registry = new ClientModuleRegistry(ctx);

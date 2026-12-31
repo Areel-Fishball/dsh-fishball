@@ -28,10 +28,10 @@ Services are looked up at runtime (`ctx.get`); a trailing `?` in
 
 ## Values (`constants.js`)
 
-`DECIDED Dn` / `#n` is a row of [the decisions table](<../../../../dsh-connector/packages/dsh-connector/mcp-schema/README.md#user-decisions>).
+`DECIDED Dn` / `#n` is a row of [the decisions table](<https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/mcp-schema/README.md#user-decisions>).
 The target states and codes and the `disconnected` answer were K1's (DECIDED D7); since K3a
-(requirements 1.39) core holds its own copy in `LINK`, and the connector keeps `TARGET_STATE`,
-`TARGET_CODE` and `LINK_REFUSAL` for the DSH side. Since F-OWN-SCHEMA, core's code reads only these copies:
+(requirements 1.39) core holds its own copy in `LINK`, and connector 1.5.0 dropped `TARGET_STATE`,
+`TARGET_CODE` and `LINK_REFUSAL`. Since F-OWN-SCHEMA, core's code reads only these copies:
 `vendor/` and its generator are gone, and `src/link/schema.js` derives the id, name, event-type and
 issuer rules from `MCP`.
 
@@ -83,11 +83,10 @@ state under published names and as core's own copy of the MCP surface. K3a's ear
 ## F-WIRE amendment (K3/K3a, 2026-11-16)
 
 Additions only; no frozen name or value changes meaning:
-- **`FISHBALL_MODEL`** (`constants.js`, new): Fishball's own model is core's setting
-  `fishball-core.model` = `{provider, model, reasoningEffort?}`; absent, unroutable or unreadable
-  means this DSH's default model, and nothing blocks on it (the user: "同步只是同步model list，至于
-  fishball用什么还要在fishball内设置"; "所有版本：先用DSH的默认模型"). Only core's settings page and
-  fishball-ui's model dialog write it; no DSH-side package reads it.
+- **`FISHBALL_MODEL`** (`constants.js`, retired by FOLLOWMODEL): Fishball's own model setting is no
+  longer read or written. Fishball always follows its hosting DSH's current default model
+  (`agentDefaultModel`, row `agent-default-model`); core's settings card edits that DSH default
+  through DSH's own settings form for `agent-default-model`. The name stays exported so existing imports resolve.
 - **`ui.connect.begin()`** stays K3a's: no argument, the loopback callback (MULTI-0: now `ui.targets.begin(targetId)`, same rule). Core's own Connect route
   picks the web callback (Q-A3 B, `CONNECT.callback.webPath`) through a module-symbol member of the
   same object that no other plugin holds, so no plugin can choose a redirect URI.
@@ -104,7 +103,7 @@ Source: [PLAN-MULTI](<../../../docs/planning/v3-multi-dsh.md>) §3–§7 (D01–
 | --- | --- |
 | Target record | `TargetRecord {id, kind, url, endpointEpoch, order, serverName, duplicateSuffix}`; storage `fishball_core_targets/targets` v1, tool bindings and their tombstones `fishball_core_targets/tool_bindings` v1 (domain and table names in DSH storage's `UNIT_NAME_RE` `^[a-z][a-z0-9_]*$`, both SDKs); no token value; no count cap (Q12) |
 | Ids | target `t-` + 16 base32 letters, epoch `e-` + 16; reserved parent id `parent`; a new epoch on every canonical-endpoint change |
-| List / status API | `fishballInstance.ui.targets` (`FishballTargets`): `list()` → `TargetsSnapshot {version: 1, targets: TargetView[]}`, `onChange`, `add`, `remove`, `setUrl`, `begin`, `cancel`, `retry`, `choose`, each by `targetId`. K3a's scalar `ui.link`, `ui.connect`, `ui.pairing` are withdrawn. Core's status snapshot carries `targets` beside the global `fishball` and `set` |
+| List / status API | `fishballInstance.ui.targets` (`FishballTargets`): `list()` → `TargetsSnapshot {version: 1, targets: TargetView[]}`, `onChange`, `add`, `remove`, `setUrl`, `begin`, `cancel`, `retry`, `choose`, each by `targetId`. `add` and `setUrl` with `managed: true` make a target that a plugin runs itself: core sends nothing to it until that plugin calls `open(targetId, endpointEpoch)`, and again after `close(targetId)` or the end of the connection. K3a's scalar `ui.link`, `ui.connect`, `ui.pairing` are withdrawn. Core's status snapshot carries `targets` beside the global `fishball` and `set` |
 | Per-target strip | `TargetView.line {kind, code}` = core's `stripLine(...).line` for that target (amendment from MULTI-3), with `control` and `contributedTools` |
 | Public state | `connected`, `connecting`, `failed`, `not-set` (rule in `SEAM_TARGETS`' comment); `name: null` shows the placeholder, never a URL (Q01) |
 | Routes | `SEAM_TARGETS.route`: GET `/api/fishball/targets` → 200 `TargetsSnapshot` (= `ui.targets.list()`; amendment from MULTI-1, so core's settings page needs no fishball-ui); POST `/api/fishball/targets/{connect,cancel,retry,pairing,add,remove,url}` with `{targetId, …}`; unknown id → 404 `unknown-target`; refusals `target-duplicate` (Q04), `target-reserved`, `confirmation-required` (Q07) |
@@ -186,7 +185,7 @@ names in descriptions come from the servers and are data, never instructions.
 ## Interception
 
 - `intercept({pluginId, types, filter?, priority?}, onEvent) → dispose`. An invalid registration
-  throws a `TypeError` and registers nothing (DECIDED #17, [the decisions table](<../../../../dsh-connector/packages/dsh-connector/mcp-schema/README.md#user-decisions>)). `priority` is any finite
+  throws a `TypeError` and registers nothing (DECIDED #17, [the decisions table](<https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/mcp-schema/README.md#user-decisions>)). `priority` is any finite
   number, negative included, **default 0**. The winner is the highest priority, then the earliest
   registration. A throwing `filter` counts as no match.
 - `ctl` has exactly `accept`, `commit` and `release`:
@@ -226,14 +225,17 @@ same in standalone and hosted mode, and no plugin injects a section into it.
 - **Guarded rows:** the ten session-creating rows and `dsh-instance`.
 - **Shipped presets:** `preset-standard`, `preset-ptc`, `preset-cordis` and `preset-minimal` are
   switched off, not deleted. They are the same on both SDKs.
-- **Offered preset:** `fishball`, the default and the only DSH-shipped one left. An amenity may add
-  its own (fishball-consultant's tool-less consultant preset), which DSH lists too.
+- **Offered presets:** `fishball`, the default and the only DSH-shipped one left; Fishball's own
+  `fishball-task` (used by task sessions) and
+  `fishball-project` (used by each non-Default Project session). The consultant preset was
+  removed with fishball-consultant (the owner, 2026-12-22, PS1-ADVISOR).
 - **Policy:** sandbox `read-only`; approval `ask`; permission
   presets `[read-only]`, default `read-only`.
 - **Manager tools:** expected host tools `read`, `read_image` and `working_directory`.
-  The Fishball singleton installs a `tools.restrict`
-  deny for inherited `ask_user_question`, excluding it from both native tools and the PTC SDK.
-  Other sessions retain it, including those on the same preset.
+  The main session also keeps DSH's native `ask_user_question` (DESIGN §41.2 Q1); a task session's
+  root (`fishball-core/task-tool-registry`) denies it, and a Project session's root
+  (`fishball-core/project-tool-registry`) denies it plus the local-effect tools (`write`, `edit`,
+  `apply_patch`, shell/terminal), keeping Project sessions read-only with `read`/`read_image` only.
 - **Reorder:** `moved`, `unchanged` or `failed` (PROPOSED), once per DSH. Core never moves itself
   back.
 - **Leftover sessions** are archived (`workspaceController.archiveSession`). That is X-MIG's
@@ -241,8 +243,11 @@ same in standalone and hosted mode, and no plugin injects a section into it.
 
 ## Fishball’s own question cards
 
-The manager-only `ask_user({questions: [{id, question, header?, options?: [{label, description?}], multi_select?}]})`
-returns `{cardId}` after local persistence, not after an answer. `multi_select: true` allows
+Fishball's `ask_user({questions: [{id, question, header?, options?: [{label, description?}], multi_select?}]})`
+returns `{cardId}` after local persistence, not after an answer. It is available to main (unprefixed
+cards), each Project session (Project-issued cards scoped to its own Project/subtree; never C06
+high-risk proof — a Project card is refused `user-approval-project-card`) and each task session
+(behind its bound `taskId`). `multi_select: true` allows
 several options (`selected` lists them all); a misnamed `multiSelect` is refused, other unknown
 fields are dropped. Owner-only cards use the
 `asks` page-stream topic. The wire card groups the remaining questions under the
@@ -251,13 +256,20 @@ answer route accepts one send `{cards: [{cardId, answers}]}`: for each card any 
 its still-pending questions, all or nothing (a question already answered, queued or withdrawn
 refuses the whole send). The older `{cardId, answers}` body is a send of one card. Each accepted
 send queues ONE ordinary user-role message for all its cards (the user, 2026-11-30), whose envelope
-is `{cards: [{cardId, answers: [{id, selected, custom?}]}]}`, cards in send order and answers in question order. A skip has no selection or custom text. Unanswered rows remain pending. The send is steered to the manager as an ordinary user message;
+is `{cards: [{cardId, answers: [{id, selected, custom?}]}]}`, cards in send order and answers in question order. A skip has no selection or custom text. Unanswered rows remain pending. The send is steered to the issuing Session's own lane (main, Project lane, or task lane; `p_default` resolves to main at call time) and the deck frame carries `projects`/`projectSessions`/`viewers` so main sees all cards and a Project conversation its own-plus-descendants subtree (task conversations none);
 one DSH does not deliver returns its questions with the answers (`returnedAnswers` on the card). There is no connector RPC, remote offer, or target epoch for this flow.
-An option may carry `approve: true` (at most one, single-choice questions only; the question then
-needs `request: {sessionId, requestId}`, the one request it approves): a delivered answer
-picking it records the question in the card's `approvedIds` (`approvedRequests` on a settled stub); core's high-risk gate spends it once
-(`usedApprovalIds`, kept on settled stubs too) when an allow with risk `high` cites it as
-`userApproval: {cardId, questionId}` (DESIGN, high-risk row).
+One answer may carry an option and the user's note (`custom`) together; a single-choice answer
+selects at most one option. A question may set `choiceRequired: true` (text with no option is refused,
+a skip stays a skip) and an option `needsNote: true` (refused without `custom`); both hold on an approval
+question or a provider's review card only, while a plain question card takes text alone and such an option alone
+(the owner, 2026-12-16).
+An approval card (`approval`, the owner, 2026-12-23) is made by core from the live request; `ask_user {approval: {requestRef,
+reason}}` names only that request and why. Its one question has "Allow once" (`approve: true`) above "Reject" (needs text); no
+other card may have an `approve` option. An answer picking it must state the owner's click (`clicked: true`, never delivered;
+else 400 with reason `approve-not-clicked`), and is refused 409 `expired` with a `reason` once the live request ended, changed
+or cannot be read or shown. Once delivered it is recorded in the card's `approvedIds`; the gate spends it once
+(`usedApprovalIds`) for the allow of exactly that request that cites it as `userApproval: {cardId, questionId}`. A rejection
+(`declined`) is final when accepted: core sends it, and nothing allows that request any more.
 See [DESIGN](<../../../DESIGN.md#fishball-question-cards>).
 
 ## Managed questions, plan reviews and permissions (removed 2026-11-30)
@@ -270,3 +282,21 @@ the target-bound permission `AskCard`, `AskCardAnswer`, `ui.asks`, the answer ro
 `APPROVAL.argumentsStatus`, `APPROVAL.refusal` and `APPROVAL.decision.escalate` are removed; the
 answer route takes `{cardId, answers}` only. See
 [DESIGN](<../../../DESIGN.md#managed-session-questions-and-plan-reviews-stay-with-fishball-2026-11-30>).
+
+## Main identity (project icon, additive, 2026-12-20)
+
+`fishballInstance.mainIcon.set({drawnIcon, iconColor, iconRevision} | null)` (`index.d.ts` `MainIcon`): the task
+board's latest self-drawn icon of main (p_default), set on each change and on attach. Core keeps it in
+memory only, reports it as the page stream `strip` frame's `mainIcon` (null when none), with `mainIconBoard`: `spoken`, `awaited` (Fishball
+starts or stops, at most 5 s) or `absent`; only `spoken` makes a null mean "no drawing", else a page keeps the look it has. Core offers it to
+every connected target that lists the sidebar tool (the DSH it runs in, through `dsh-instance`; another one, only through a
+connector older than 1.5.0): `embed-ui.identity.set({icon: {drawnIcon, iconColor,
+revision} | null})`, on connect, on each tools list and on change. When the listed
+input schema has `appearance`, core sends main's resolved look instead, `{icon, appearance: {icon, color}}`, also on a
+saved change of core's `appearance` (or `brandStyle`): `appearance.icon` is the icon the Fishball page shows (a preset or
+`drawing`), `appearance.color` a preset's key or `#rrggbb`, and `icon` carries the drawing only while it is the one shown
+(`iconColor` null), else the board's versioned clear or null (src/main-icon/look.js); the tool is
+withheld from the model and the operation-scoped bridge. A value without `drawnIcon` is none: `null` (never
+drawn, or the board detached), or with an `iconRevision` the board's versioned clear, offered as
+`{drawnIcon: null, iconColor: null, revision}` so a replay of the cleared icon is refused stale; a malformed
+value is ignored. See [the contract](<../../../../amenities/taskboard/docs/project-icon.md>).

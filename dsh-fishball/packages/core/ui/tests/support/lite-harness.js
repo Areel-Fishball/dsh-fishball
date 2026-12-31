@@ -15,9 +15,10 @@
     sdkPrefix: '/sdk/',
     sessionRoute: '/api/fishball/session',
     pageScriptMarker: '/page/client.js',
-    // MULTI-3 (PLAN-MULTI §6.4): the page draws no navigation of its own; its Fishball entry, status
-    // and Retry are its `sidebar.footer.action` occupant, beside DSH's Settings.
-    pageStatusSeat: '[data-fbtest-slot="sidebar.footer.action"]',
+    // MULTI-3 (PLAN-MULTI §6.4): the page draws no navigation of its own. Sidebar Project sessions
+    // (2026-12-20): the footer entry is gone; its return-to-main control, status and Retry are the main
+    // row of the page's Project sessions list (its `sidebar.workspaces` occupant, [data-fishball-sessions]).
+    pageStatusSeat: '[data-fishball-sessions]',
     statusRole: '[role="status"]',
     primitivesModule: '@deepseek-ai/dsh-client-ui-primitives',
     buttonType: 'button',
@@ -132,10 +133,10 @@
   }
   // UI-POLISH-F: the page also takes DSH's Tooltip, StateDot and icons. The stand-ins render what the
   // real ones render where a case looks: Tooltip its one child (the bubble is hover-only), StateDot an
-  // aria-hidden dot, an icon one aria-hidden <svg>.
+  // aria-hidden dot, an icon one aria-hidden <svg> of the size it is given (an unsized one lays out at 300 x 150).
   const PrimitiveTooltip = ({ children }) => (Array.isArray(children) ? children[0] : children) ?? null
   const PrimitiveStateDot = ({ state }) => createElement('span', { 'data-state': state, 'aria-hidden': 'true' })
-  const PrimitiveIcon = () => createElement('svg', { 'aria-hidden': 'true' })
+  const PrimitiveIcon = ({ size }) => createElement('svg', { width: size, height: size, 'aria-hidden': 'true' })
   const pagePrimitives = new Proxy({ Button: PrimitiveButton, Tooltip: PrimitiveTooltip, StateDot: PrimitiveStateDot, FISH_LOGO_PATH: 'M0 0h18v18H0z', FISH_LOGO_VIEWBOX: { width: 18, height: 18 }, modalSelector: '[role="dialog"][aria-modal="true"]' }, {
     get: (target, key) => (key in target ? target[key] : typeof key === 'string' && /^(Icon|FishLogo)/.test(key) ? PrimitiveIcon : undefined),
   })
@@ -243,7 +244,8 @@
   // --- SDK service dependencies (cordis Service base, client store, ui primitives) ---------------
   class Service { constructor(ctx, name) { this.ctx = ctx; this.name = name } }
   function createSnapshotStore(initial) { return store(initial) }
-  const sdkRequire = (name) => {
+  const sdkRequire = (spec) => {
+    const name = spec.replace(/\/client$/, '')
     if (name === '@deepseek-ai/cordis') return { Service }
     if (name === '@deepseek-ai/dsh-client-store') return { createSnapshotStore }
     if (name === '@deepseek-ai/dsh-client-ui-primitives') return { modalSelector: '[role="dialog"][aria-modal="true"]', observeComposition: () => ({ guards: (event) => event.isComposing, dispose() {} }) }
@@ -411,7 +413,7 @@
       const ShortcutsService = entry.factory(sdkRequire)
       const localeStore = store({ active: o.locale, locales: [{ id: 'en', label: 'English' }, { id: 'zh', label: '中文' }], revision: 0 })
       const serviceEffects = []
-      const service = new ShortcutsService({ effect(fn) { serviceEffects.push(fn()) }, locale: { subscribe: localeStore.subscribe } })
+      const service = new ShortcutsService({ effect(fn) { serviceEffects.push(fn()) }, locale: { subscribe: localeStore.subscribe } }, { stopSequenceMs: { get: () => undefined } })
       disposers.push(() => { for (const dispose of serviceEffects) dispose?.() })
       api.service = service
       const registered = new Map()
@@ -501,6 +503,9 @@
       const formSnapshot = ({ active, revision }) => ({ status: 'ready', writable: true, value: { preference: active }, user: { preference: active }, base: {}, revision })
       const localeForm = store(formSnapshot(localeStore.getSnapshot()))
       disposers.push(localeStore.subscribe(() => localeForm.set(formSnapshot(localeStore.getSnapshot()))))
+      // Main's look is saved, so the page never waits for the strip's drawing (its one timer): any timer is the shortcuts'.
+      const coreForm = store({ status: 'ready', writable: true, value: { appearance: { icon: 'fishball', color: 'magenta' } }, base: {}, revision: 1 })
+      const forms = { locale: localeForm, 'fishball-core': coreForm }
       const locale = recorder('locale', {
         bind: (ns) => (key) => dictFor(ns)[localeStore.getSnapshot().active]?.[key] ?? dictFor(ns).en?.[key] ?? key,
         subscribe: localeStore.subscribe,
@@ -536,8 +541,9 @@
       const pageEffects = []
       const ctx = {
         effect(fn) { const out = fn(); pageEffects.push(out); return out },
-        slots, layout, uiWorkspace, locale, configForms: { get: (ns) => ns === 'locale' ? localeForm : undefined },
-        uiSession: { adapter: { current } },
+        slots, layout, uiWorkspace, locale, configForms: { get: (ns) => forms[ns] },
+        // Sidebar Project tree (2026-12-21): DSH's Session status table (the page injects 'uiSession.sessionStatus'), empty here.
+        uiSession: { adapter: { current }, sessionStatus: { ...store(new Map()), async mark() {} } },
         // MSG-USER: DSH's dsh-client-ui-conversation service, recorded no-op (the page now requires it).
         uiConversation: {
           events: { register(definition) { (api.conversationDefinitions ??= []).push(definition?.kind); return () => {} } },
@@ -607,7 +613,7 @@
         retry: [...document.querySelectorAll('button')].some((node) => nameOf(node) === 'Retry' && shown(node)),
       }
     },
-    /** Status nodes and buttons inside the page's own entry (its sidebar footer action). */
+    /** Status nodes and buttons inside the page's own entry (its Project sessions list, whose main row holds them). */
     navStatus() {
       const nav = document.querySelector(H.pageStatusSeat)
       if (!nav) return null

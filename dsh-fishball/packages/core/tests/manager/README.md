@@ -1,8 +1,8 @@
 # fishball-core tests: manager
 
-Core's one manager session (F-WIRE, DESIGN §20): reminders in the manager (MGR-REM), the singleton and
+Core's one manager session (F-WIRE, DESIGN §20): the retired reminder tools stay absent (MGR-REM, F01), the singleton and
 its setup (MGR-SET), the generated identity (MGR-ID, RFIX-F09), Fishball's model (MGR-MOD), the
-R-FIX-CORE review fixes (RFIX-F05…F18, RFIX2, R3-CORE), the persona (MGR-SET-EP-04, WD-PERSONA,
+R-FIX-CORE review fixes (RFIX-F05, F06, F09, F18), the persona (MGR-SET-EP-04, WD-PERSONA,
 PRESETS-PERSONA), PTC (MGR-PTC), question cards (MGR-QUESTION, MGR-QBATCH, MGR-MERGED, MGR-QVAL,
 MGR-QSUM, MGR-QMULTI, MGR-QABOUT) and the pending-request reminder (PEND, PEND-WN, PEND-IDLE). Row index: [USE-CASES.md](<USE-CASES.md>);
 entry [../manager.test.mjs](<../manager.test.mjs>).
@@ -18,32 +18,25 @@ entry imports and registers each one explicitly, in this order:
 | [question-delivery.mjs](<question-delivery.mjs>) | held delivery and restart (R1–R4) | MGR-MERGED ST-03…05, DT-02…10; MGR-QUESTION partial restart |
 | [question-composer.mjs](<question-composer.mjs>) | owner chat messages through the real manager after the native-composer change (R7, 2026-12-11): none settles a card | CARD-COMPOSER-SYS-DT-01 (owner / non-owner × closed block / open header / [skip] block / plain) |
 | [manager-session.mjs](<manager-session.mjs>) | the manager session over DSH's agents | RFIX-F05, F06, F18 |
-| [reminder-store.mjs](<reminder-store.mjs>) | the reminder store and its bounds | R3-CORE-REM-STORE-BVA-01, RFIX-F07, RFIX2 CREATE/UPDATE/ABOVE-DT/FULL |
-| [reminder-delivery.mjs](<reminder-delivery.mjs>) | a reminder coming due | RFIX-F08, RFIX2 DELIVER/ABOVE-ST, RFIX-F15 |
-| [cases.mjs](<cases.mjs>) | the booted manager (one scenario: boot A, then boot B after a downtime) | MGR-REM, MGR-SET, MGR-ID, RFIX-F09, MGR-MOD, WD-PERSONA-SYS-01 |
+| [cases.mjs](<cases.mjs>) | the booted manager (one scenario: boot A, then boot B) | MGR-REM, MGR-SET, MGR-ID, RFIX-F09, MGR-MOD, WD-PERSONA-SYS-01 |
 | [persona.mjs](<persona.mjs>) | the persona text | MGR-SET-EP-04, WD-PERSONA, PRESETS-PERSONA, RELAY-PERSONA |
 | [question-validation.mjs](<question-validation.mjs>) | what ask_user accepts; the answer summary | MGR-QVAL, MGR-QSUM, MGR-QMULTI, MGR-QABOUT |
 | [pending-requests.mjs](<pending-requests.mjs>) | the turn-end reminder of undecided requests (unit) | PEND |
 | [pending-notice.mjs](<pending-notice.mjs>) | the reminder's wake notice, its D1 rules and counters (unit) | PEND-WN |
 | [clear-session.mjs](<clear-session.mjs>) | clear: Fishball starts over in a fresh session (owner, 2026-12-10); session.clear() in inproc over a fake workspace registry, the service's manager.clearSession() over a bound fake port | CLR-ST-01…07, CLR-DT-01…03, CLR-BVA-01, CLR-SVC-ST-01/02, -EP-01, -DT-01 |
+| [pending-requests-scope.mjs](<pending-requests-scope.mjs>) | W04: the reminder's scope — main lists unowned requests, a task only its own (ownerOf before counts, summary, asked and left-out entries; reads limited; re-checks after the reads; task answer call and options) (unit; system rows in ../w04-reminders.test.mjs) | W04-1, W04-2-DT-01…05/BVA-01/ST-01, W04-3-ST-01, W04-4-ST-01/02, W04-5-ST-01, W04-6-EP-01/DT-01, W04-7-EP-01/02 |
 | [pending-idle.mjs](<pending-idle.mjs>) | when the reminder goes: as soon as the manager agent is idle after the latest turn (next tick; the 'agent/status' idle edge of that agent; unit, wake idle trigger) | PEND-IDLE-BVA-01/02, -DT-01/02, -ST-01..05 |
 
 Fixtures (no cases): [ptc-host.mjs](<ptc-host.mjs>) (the in-process host over the installed SDK and the
 `ManagerHostWorld` base; `PtcWorld` and `QuestionWorld` override its mount, call and inspect),
 [question-fixture.mjs](<question-fixture.mjs>) (`QuestionWorld` and the question oracles),
-[inproc.mjs](<inproc.mjs>) and [reminder-fixture.mjs](<reminder-fixture.mjs>) (the reminder words, sizing and
-delivery helpers), [pending-world.mjs](<pending-world.mjs>) (the pending-request reminder's unit world under MockTimers, shared by PEND, PEND-WN and PEND-IDLE; wake idle trigger: the fake agent has a `status` and emits 'agent/status'; `settle()` first runs the zero-delay tick, so the older rows keep their facts), [constants.mjs](<constants.mjs>), and the mail-wake world of the sibling entries
-([mail-wake-world.mjs](<mail-wake-world.mjs>), [mail-wake-fixture.mjs](<mail-wake-fixture.mjs>)).
-
-[sec-mailmark.mjs](<sec-mailmark.mjs>) is registered by its own entry, [../mail-guard-sec.test.mjs](<../mail-guard-sec.test.mjs>): SEC-M-1-EP-01 (MAIL_EXPOSURE and
-holdsMailExposure), -DT-01 (seven logs × denied / permitted tools / another agent), -DT-02 (mark and notice denied alike),
--ST-01 (the guard turns on when the mark or a notice is appended), -DT-03 (no guard registry: the mark or a notice throws
-the incompatible error, a clean log does not). Ported from the removed history/sec-mailmark.mjs without its history fixtures.
+[inproc.mjs](<inproc.mjs>), [pending-world.mjs](<pending-world.mjs>) (the pending-request reminder's unit world under MockTimers, shared by PEND, PEND-WN and PEND-IDLE; wake idle trigger: the fake agent has a `status` and emits 'agent/status'; `settle()` first runs the zero-delay tick, so the older rows keep their facts), [constants.mjs](<constants.mjs>), and the notice journal world of the sibling entries
+([notice-world.mjs](<notice-world.mjs>), [notice-fixture.mjs](<notice-fixture.mjs>)).
 
 ## Clear (2026-12-10)
 
 From the owner's decision only, and its update (2d1ff891: hook cancel, joins while opening, folder
-first, serialised with notices), in [clear-session.mjs](<clear-session.mjs>) (28 rows). [inproc.mjs](<inproc.mjs>) takes a
+first), in [clear-session.mjs](<clear-session.mjs>). [inproc.mjs](<inproc.mjs>) takes a
 `workspaceRegistry` option and a `service` option (core's manager service composed around the session as the main row does); the rows provide a fake of dsh-workspace's public API (`create(path)` → `{sessionIds,
 attachSession}`, `archiveSession(id, options)`) that logs each call with the id `chat.json` names at that moment, and spy on
 the live agent's `cancel` / `whenIdle`.
@@ -61,9 +54,13 @@ the live agent's `cancel` / `whenIdle`.
   undefined then the new id, never the old; -ST-07 after close → ManagerSessionError `chat-unavailable`.
 - CLR-SVC: clearSession waits for markReady, resolves to the id of the agent clear returned; after close, or pending at
   close (before ready or in clear), it rejects ExtensionError `closed` naming `manager.clearSession` (a pending
-  ensureSession still names `manager.ensureSession`). -ST-02 (in-process, real service): a waking notice holds the serial
-  section (its flush held); clearSession queues behind it; a second notify activates the old manager and queues behind the
-  clear → it is accepted into the new session, never the old one.
+  ensureSession still names `manager.ensureSession`). -ST-02 uses a loader-traced producer. The old untraced
+  fixture failed with an unhandled `manager.notify: wake-invalid` before the race could run. The first queued
+  notice starts a turn. Private clear unbinds the driver and waits at the old agent's stop/idle barrier.
+  A second notice returns `queued` while that barrier is held; after release only the fresh session receives it.
+  The test holds no persistence flush, and notify does not activate a manager directly.
+  -ST-03 holds archive after retirement; a late setup mounts only on the fresh agent. -ST-04 holds workspace
+  attachment; clear waits for the original ensure to finish before switching the durable and public id.
 
 ## How it is observed
 
@@ -72,8 +69,8 @@ the live agent's `cancel` / `whenIdle`.
   default. Facts: DSH's session controller and persistence, settings, agent presets, the scripted
   model's requests, the owner routes, core's guard report. The generated id is seen as the `agent_id`
   core's Connect passes to a metadata-only target (fishball-test-helpers/fake-connector `startFakeTarget`).
-  The first case that reads the facts (MGR-REM-EP-01) carries the scenario's whole cost (two DSH boots and
-  the downtime the missed reminder needs); every other system case reads the same facts at no cost.
+  The first case that reads the facts (MGR-REM-EP-01) carries the scenario's whole cost (two DSH boots);
+  every other system case reads the same facts at no cost.
 - **In-process rows** ([inproc.mjs](<inproc.mjs>), [ptc-host.mjs](<ptc-host.mjs>)): the current DSH's real
   parts by name; core's manager modules imported bound to that DSH. Fakes: the model adapter only.
 - **Persona rows**: PERSONA_ROLE as published.
@@ -90,13 +87,9 @@ Merged rows keep every requirement id in their name, so `--test-name-pattern=<ID
   MGR-MERGED-ST-01 (now 3 cards); busy 2 → MGR-MERGED-ST-04 (its {B, C} send).
 - MGR-QSUM-DT-01 one question and MGR-QMULTI-BVA-02 answers share one table (every label count, custom,
   skip on single and multi choice); MGR-QVAL-DT-01 / MGR-QMULTI-DT-02 "through DSH" share one world.
-- RFIX-F07-EP-01 "over the byte limit" → R3-CORE-REM-STORE-BVA-01 row 2 (maxBytes + 1 is its boundary);
-  "missing file" → row 4 (which now also creates). RFIX-F08-ST-01 "idle → admitted" → RFIX2-DELIVER-ST-01
-  one-shot (also: admitted as source kind "schedule"); RFIX-F08-ST-02 "recurring" → RFIX2-DELIVER-ST-01
-  recurring. RFIX2-ABOVE-DT-01's five rows are subtests of one store above 90%.
+- The reminder-store and reminder-delivery rows (R3-CORE-REM-STORE, RFIX-F07, RFIX-F08, RFIX-F15, RFIX2) were
+  retired with Fishball's reminder engine (F01, DESIGN §41.3); ../retire-reminders.test.mjs proves its absence.
 - PEND-EP-01 plan and PEND-ST-01 "no answers sent" → PEND-UC-01; PEND-DT-02 completed → PEND-DT-01 work user.
-- Fixed sleeps in RFIX-F08 replaced by positive anchors (pending recorded, one-shot removed) plus a quiet
-  window; the scenario polls every 250 ms and waits only the missed reminder's delay while DSH is down.
 
 ## UX-POLISH rows (2026-11-29)
 
@@ -201,12 +194,9 @@ patterns are ../asks/constants.mjs's ANSWER_PROSE; the store-level rows are ../a
 
 ## Regression rows
 
-RFIX2 (the 90% create/update bound, fix 9c1a2057): `node scripts/test.mjs fishball-core --against=08c81c9f --
---test-name-pattern=RFIX2` fails the over-the-bound rows (CREATE-BVA-01 boundary+1 and 91%,
-UPDATE-BVA-01 boundary+1 and 91%, ABOVE-DT-01 "grow by one byte" and "create": "was not refused
-schedule-store-full") and passes the at-or-under rows. constants.mjs imports core's contracts and
-fishball-shared's ui-seam as namespaces so these rows still load on a commit older than WATCHDOG and
-SEAM_TARGETS.
+RFIX2 (the reminder store's 90% bound) was retired with the reminder engine (F01). constants.mjs imports
+core's contracts and fishball-shared's ui-seam as namespaces so the remaining rows still load on a commit
+older than SEAM_TARGETS.
 
 ## Not ported
 

@@ -7,6 +7,7 @@
  * - a declined record says the user chose a new token instead of this one (AUTH-UC-05 A2).
  * No record holds a token value.
  */
+import { beforeRename } from '../link/index.js'
 import { MISUSE, RECORDS } from './constants.js'
 
 const isText = (value) => typeof value === 'string'
@@ -62,9 +63,14 @@ export function createRecords(table, { targetId, endpointEpoch } = {}) {
   if (typeof targetId !== 'string' || typeof endpointEpoch !== 'string') throw new TypeError(MISUSE.scope)
   const keyOf = (kind, origin, ref) => JSON.stringify([kind, targetId, endpointEpoch, origin, ref])
   const { paired, declined } = RECORDS.kind
+  /** Also what was written before 1.5.0 for the same target as `http://localhost` (link/target.js). */
+  const read = (kind, origin, ref) => {
+    const former = beforeRename(origin)
+    return table.get(keyOf(kind, origin, ref)) ?? (former === undefined ? undefined : table.get(keyOf(kind, former, ref)))
+  }
   return Object.freeze({
     /** The paired record of (origin, ref), or `undefined`. */
-    get: (origin, ref) => table.get(keyOf(paired, origin, ref)),
+    get: (origin, ref) => read(paired, origin, ref),
     /**
      * Writes the paired record of `{origin, ref}`: `{origin, ref, id, name, pairedAt, asked?}`, no
      * secret. `name` is the connector's name for the pair; `asked` is `{name, source, refused}`,
@@ -75,7 +81,7 @@ export function createRecords(table, { targetId, endpointEpoch } = {}) {
       ...(record.asked === undefined ? {} : { asked: record.asked }),
     })),
     /** Whether the user declined the token of (origin, ref). */
-    declined: (origin, ref) => table.get(keyOf(declined, origin, ref)) !== undefined,
+    declined: (origin, ref) => read(declined, origin, ref) !== undefined,
     /** Marks the token of (origin, ref) declined, at `declinedAt` (epoch ms). */
     decline: (origin, ref, declinedAt) => table.put(keyOf(declined, origin, ref), Object.freeze({ kind: declined, origin, ref, declinedAt })),
   })

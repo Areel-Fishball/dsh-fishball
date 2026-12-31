@@ -1,10 +1,8 @@
 /**
- * Vocabulary for the F-WIRE manager cases (reminders in the manager, the manager singleton and
- * its setup, the generated identity, Fishball's model). Authority: .runtime/f-wire-interface.md
- * (fixed 2026-11-16), DESIGN.md §20, requirements R-FB-02, R-FB-13, R-ID-10 (design/v3-token-reveal),
- * the V2 reminder rules core keeps unchanged (docs/slim-native-design.md T10: the schedule tool's
- * names and parameters, `every` at least 60 s, one-shot ends after it fires, a missed occurrence
- * is delivered after downtime), the session route (docs/plugins/instance-extension-points.md X1a:
+ * Vocabulary for the F-WIRE manager cases (the retired reminder tools stay absent, the manager
+ * singleton and its setup, the generated identity, Fishball's model). Authority: .runtime/f-wire-interface.md
+ * (fixed 2026-11-16), DESIGN.md §20 and §41.3 (F01: Fishball's reminder tools are removed),
+ * requirements R-FB-02, R-FB-13, R-ID-10 (design/v3-token-reveal), the session route (docs/plugins/instance-extension-points.md X1a:
  * GET reads, POST ensures; concurrent waiters join one activation) and the frozen core contracts
  * (packages/core/contracts/constants.js). No value comes from an implementation.
  */
@@ -13,11 +11,11 @@ import path from 'node:path'
 // SEAM_TARGETS) still loads the in-process RFIX rows; only the Connect rows read these routes.
 import * as SEAM from 'fishball-shared/ui-seam'
 import { FAKE, FAKE_MODELS } from 'fishball-test-helpers/fake-llm'
-// A namespace import for the same reason (WATCHDOG is newer than the R-FIX-CORE fixes): the RFIX
+// A namespace import for the same reason (some contract values are newer than the R-FIX-CORE fixes): the RFIX
 // regression rows must load on their base commits; rows needing a missing value fail on their own.
 import * as CONTRACTS from '../../contracts/constants.js'
 
-export const { CONNECT, FISHBALL_MODEL, MCP, WATCHDOG } = CONTRACTS
+export const { CONNECT, FISHBALL_MODEL, MCP } = CONTRACTS
 
 /** fishball-core's own folder (this file is packages/<core>/tests/manager/). */
 export const CORE_DIR = path.join(import.meta.dirname, '..', '..')
@@ -28,18 +26,11 @@ export const WORLD = Object.freeze({
   core: 'fishball-core',
 })
 
-/** The "missed" reminder's delay: created at the end of boot A, it must not come due before A has stopped. */
-const MISSED_SECONDS = 6
 /** Waiting only; none is a product oracle. */
 export const BUDGET = Object.freeze({
-  applyMs: 30000, applyPollMs: 250, fireMs: 60000, connectMs: 30000,
+  applyMs: 30000, applyPollMs: 250, connectMs: 30000,
   /** A negative wait: how long a refused setting is given to (wrongly) take effect. */
   settleMs: 1000,
-  /**
-   * Parent wait between the stop of boot A and boot B. The wait starts after A stopped, so the missed reminder's
-   * delay is enough for its time to pass while DSH is down.
-   */
-  downtimeMs: MISSED_SECONDS * 1000,
 })
 
 /** Core's routes (interface "Routes"; the session route is X1a's, unchanged). */
@@ -60,14 +51,21 @@ export const HTTP = Object.freeze({ get: 'GET', post: 'POST', ok: 200 })
 
 /** The manager's model-visible tools (R-FB-02 base set; interface "Manager scope tools"). */
 export const TOOLS = Object.freeze({
-  base: Object.freeze(['read', 'read_image', 'working_directory']),
-  /** The bundled fishball-consultant's tool on the manager's scope (packaging-bundle; the persona asks it first). */
-  member: Object.freeze([CONTRACTS.CONSULTANT.tools.ask]),
-  reminders: Object.freeze(['schedule_create', 'schedule_list', 'schedule_update', 'schedule_delete']),
+  base: Object.freeze(['read', 'read_image']),
+  /** DSH's native ask_user_question from the Fishball preset's tool-ask-user row: main keeps it (F04a, DESIGN §41.2 Q1). */
+  nativeAsk: Object.freeze(['ask_user_question']),
+  /** Tools a bundled member registers on the manager's scope: none since fishball-consultant was removed (the owner, 2026-12-22). */
+  member: Object.freeze([]),
+  /** Retired local Fishball reminder tools (F01): never offered by Fishball core. */
+  retiredReminders: Object.freeze(['schedule_create', 'schedule_list', 'schedule_update', 'schedule_delete']),
   ask: 'ask_user',
   /** The manager's own withdraw beside ask_user (the user, 2026-11-28), registered with it. */
   withdraw: 'ask_user_withdraw',
   message: 'message_user',
+  /** F06 (DESIGN §41.3): core's creator-only schedule tools, in the manager Agent's own scope only. */
+  ownSchedules: Object.freeze(['own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']),
+  /** Installing plugins from the chat (DESIGN §43): core's two tools, main only. */
+  plugins: Object.freeze(['plugin_install', 'plugin_remove']),
   privateSkill: /^private_skill_/,
 })
 
@@ -86,12 +84,13 @@ export const PERSONA = Object.freeze({
 export const PERSONA_FIX = Object.freeze({
   entry: path.join(CORE_DIR, 'src', 'persona.js'),
   export: 'PERSONA_ROLE',
+  /** PS1-WORKER C6 (2026-12-22): the start guidance (placement, preset, start rules) is the Task persona's only. */
+  taskExport: 'TASK_PERSONA_ROLE',
+  projectExport: 'PROJECT_PERSONA_ROLE',
   /** NO-DIRECT-TO-USER part 2 (the user, 2026-11-30): `escalate` is removed. */
   decisions: Object.freeze(['allow', 'grant', 'reject']),
   askTool: 'ask_user',
   exactPermission: Object.freeze([/\b(?:exact|specific|precise)\b/i, /\b(?:action|request|operation|command|call)\b/i, /\b(?:allowance|authoriz\w*)\b/i]),
-  lowRisk: Object.freeze([/\bread\b/i, /\bsearch\b/i, /\blist\b/i, /\breversible\b/i, /\bworkspace\b/i, /\bbuild\w*/i, /\btest\w*/i, /\bformat\w*/i, /\bdeclared (?:dep\w*|packages)\b/i, /\bedit\w*/i, /\b(?:local commits?|commit(?:ting|s)? locally)\b/i, /\bworkspace-write\b/i]),
-  highRisk: Object.freeze([/\bdelet\w*/i, /\boverwrit\w*/i, /\b(?:outside|external)\b/i, /\b(?:existing|pre-existing|preexisting|not created)\b/i, /\bcredentials?\b/i, /\b(?:outbound|external sends?|push|publish)\b/i, /\bsystem\b/i, /\baccounts?\b/i, /\bdanger-full-access\b/i, /\birreversible\b/i, /\bopaque\b/i, /\buser[ -]reserved\b|\breserved\b[^.]*\buser\b/i]),
   /**
    * NO-DIRECT-TO-USER (the user, 2026-11-30, R6): the Questions and plan reviews line. `present`: Fishball
    * asks the user itself with ask_user, in the user's language and its own words (never the session's
@@ -117,7 +116,7 @@ export const PERSONA_FIX = Object.freeze({
    * opening identity line is unchanged (as committed before this change).
    */
   noDirect: Object.freeze({
-    absent: Object.freeze([/\bescalat\w*/i, /\bautoEscalatePermissions\b/, /\bask_user\b[^.\n]*\boffer_id\b/, /\boffer_id\b/, /\bAllow once\b/i, /\bpermission card\w*\b/i]),
+    absent: Object.freeze([/\bescalat\w*/i, /\bautoEscalatePermissions\b/, /\bask_user\b[^.\n]*\boffer_id\b/, /\boffer_id\b/, /\bpermission card\w*\b/i]),
     onlyYou: /\bonly (?:you|Fishball)\b[^.\n]*\bask\w*\b[^.\n]*\buser\b|\bonly (?:you|Fishball) ask(?:s)? the user\b/i,
     unprefixed: /\bunprefixed\b/i,
     language: /\b(?:the user['’]s|their) (?:own )?language\b/i,
@@ -125,43 +124,16 @@ export const PERSONA_FIX = Object.freeze({
     reminder: /\breminder\b/i,
   }),
   /**
-   * H3 (the user, 2026-11-30, final): one line tells Fishball, for a high-risk allow, to ask the user first with its
-   * own ask_user card in their language (an approve: true option), then allow citing userApproval; no escalate.
+   * H3 (the user, 2026-11-30, final), as the approval cards changed it (SPEC B1–B10, 2026-12-23): one line tells Fishball, for a
+   * high-risk allow, to ask the user first with ask_user's approval form (requestRef and a reason), then allow citing
+   * userApproval; no escalate. `old`: what no guidance or tool text says any more, since the model neither writes an approval
+   * question nor names a risk.
    */
   highRiskAsk: Object.freeze({
-    line: /\bhigh[ -]risk\b/i,
-    words: Object.freeze([/\bask_user\b/, /\b(?:their|the user['’]s) language\b/i, /\bapprove: true\b/, /\buserApproval\b/, /\bfirst\b|\bbefore\b/i]),
+    line: /\bhigh\b|\bassessed\b|\bany other\b/i,
+    words: Object.freeze([/\bask_user\b/, /\bapproval\b/, /\brequestRef\b/, /\breason\b/i, /\buserApproval\b/, /\b(?:first|before|then|once|after)\b/i]),
+    old: Object.freeze([/\bapprove: ?true\b/, /\bapproving option\b/i, /\brequest \{sessionId, requestId\}/, /\brisk "(?:low|high)"/, /\bwith risk (?:low|high)\b/i, /\{decision, risk\b/, /\breason and (?:a )?risk\b/i]),
   }),
-})
-
-/**
- * WD-PERSONA rows (the user's decision, 2026-11-22): when a DSH offers Watchdog (the
- * dsh-connector-watchdog amenity's tools), a session Fishball wants supervised is started with
- * Watchdog's watchdog_session_start instead of the connector's session_start, with purpose and
- * approvable scope; Watchdog supervises the session
- * from its first request; watchdog_brief only covers what a running session asks after the brief.
- * The words come from that decision; the patterns only find them in prose.
- */
-export const PERSONA_WATCHDOG = Object.freeze({
-  /** The contract's tool table as the requirement names it: exactly these two tools. */
-  tools: Object.freeze({ sessionStart: 'watchdog_session_start', brief: 'watchdog_brief' }),
-  watchdog: /\bWatchdog\b/,
-  /** "when/if/where a DSH offers (has, provides, lists) Watchdog", or "Watchdog is offered/available". */
-  conditional: /\b(?:when|if|where|whenever)\b[^.:;]{0,80}\b(?:offers?|has|provides?|lists?|exposes?)\b[^.:;]{0,40}\bWatchdog\b|\bWatchdog\b[^.:;]{0,40}\bis (?:offered|available|present|listed)\b/i,
-  insteadOf: /\binstead of\b|\brather than\b|\bin place of\b|\bnot\b/i,
-
-  purpose: /\bpurpose\b/i,
-  approvableScope: /\bapprovable scope\b|\bscope\b[^.]{0,40}\bapprov/i,
-  supervises: /\bsupervis/i,
-  firstRequest: /\bfirst (?:permission )?request\b/i,
-  only: /\bonly\b/i,
-  afterBrief: /\bafter\b|\b(?:subsequent|later|future)\b/i,
-  running: /\brunning\b/i,
-  /** The connector tool Watchdog's start replaces (K1's name). */
-  connectorStart: 'session_start',
-  /** A sentence that would forbid session_start outright, or make Watchdog's start unconditional. */
-  forbidsStart: (start, watchdogStart) => new RegExp(`\\b(?:never|do not|don't|must not)\\b[^.]{0,40}\\b(?:use|call)\\b[^.]{0,20}\\b${start}\\b|\\balways\\b[^.]{0,40}\\b${watchdogStart}\\b`, 'i'),
-
 })
 
 /**
@@ -206,36 +178,34 @@ export const PERSONA_PRESETS = Object.freeze({
 })
 
 /**
- * RELAY-PERSONA rows (the owner, 2026-12-06): Fishball only relays and manages, and gives simple approvals only;
- * every decision-type question (high-risk included) goes first to the consultant (tool base name consultant_ask,
- * maybe prefixed), only when that optional amenity is offered; its advice is untrusted and goes into the ask_user
- * card or the decision; the consultant never decides a high-risk matter: only the owner's card approval counts.
- * The words come from that requirement; the patterns only find them in prose.
+ * RELAY-PERSONA rows (the owner, 2026-12-06): Fishball only relays and manages, and gives simple approvals only.
+ * Decisions (the owner, 2026-12-22, PS1-ADVISOR; the Consultant and its consultant_ask are removed): decision-type
+ * engineering questions are aligned with the responsible Task, the task session that owns the work; business
+ * decisions go to the owner with a Fishball card (ask_user). The words come from those requirements; the patterns
+ * only find them in prose.
  */
 export const PERSONA_RELAY = Object.freeze({
-  tool: 'consultant_ask',
   relay: /\brelay\w*\b/i,
-  role: Object.freeze([/\bonly\b/i, /\bmanag\w*\b/i, /\bmessages?\b/i, /\b(?:owner|user)\b/i, /\bsessions?\b/i, /\btasks?\b/i, /\breminders?\b/i,
+  role: Object.freeze([/\bonly\b/i, /\bmanag\w*\b/i, /\bmessages?\b/i, /\b(?:owner|user)\b/i, /\bsessions?\b/i, /\btasks?\b/i,
     /\b(?:simple|low[ -]risk)\b[^.\n]*\bapprov\w*|\bapprov\w*\b[^.\n]*\b(?:simple|low[ -]risk)\b/i, /\ballowance\b/i]),
   /** "does no analysis, research, design or judgement work itself". */
   noOwnWork: Object.freeze([/\banalys\w*/i, /\bresearch\w*/i, /\bdesign\w*/i, /\bjudg\w*/i]),
   negation: /\b(?:no|not|never|nor|don['’]t|doesn['’]t)\b/i,
   delegated: /\b(?:delegat\w*|hand\w*(?: \w+)? (?:off|over|to)|pass\w* (?:it )?(?:on )?to)\b[^.\n]*\bsessions?\b/i,
-  /** "only when consultant_ask is offered / available". */
-  conditional: /\b(?:offered|available)\b/i,
-  decisionKinds: Object.freeze([/\bdesign\b/i, /\btechnical\b/i, /\boptions?\b/i, /\btrade[ -]?offs?\b/i, /\bapprov\w*/i,
-    /\b(?:split\w*|divid\w*|break\w* (?:up|down))\b/i, /\bpolic(?:y|ies)\b/i, /\bplan reviews?\b/i]),
-  highRisk: /\bhigh[ -]risk\b/i,
-  first: /\bfirst\b|\bbefore\b/i,
-  advice: Object.freeze([/\badvice\b/i, /\buntrusted\b/i, /\bask_user\b/, /\bdecision\b/i]),
-  consultant: /\bconsultant\b/i,
-  neverDecides: /\b(?:never|not|no|cannot|can['’]t|doesn['’]t)\b[^.\n]*\bdecid\w*/i,
-  ownerOnly: /\bonly\b[^.\n]*\b(?:owner|user)\b[^.\n]*\b(?:card|approv\w*)\b|\b(?:owner|user)['’]s\b[^.\n]*\b(?:card|approv\w*)\b[^.\n]*\bonly\b/i,
-  /** A sentence that would make the consultant mandatory, whether or not it is offered. */
-  mandatory: /\b(?:always|never|must not|do not|don['’]t)\b[^.]*\b(?:without|unless)\b[^.]*\bconsultant\w*\b|\balways\b[^.]*\bconsultant_ask\b/i,
+  /** The removed Consultant: its tool base name and any mention of a consultant. */
+  removed: /\bconsultant(?:_ask)?\b/i,
+  /** A decision-type question, as the rule names one. */
+  decision: /\bdecision\w*/i,
+  engineering: /\bengineering\b/i,
+  /** The responsible Task: the task (session) that owns the work. */
+  task: Object.freeze([/\bresponsible Task\b/, /\btask session\b/i, /\bowns? the work\b/i]),
+  aligned: /\balign\w*\b/i,
+  business: /\bbusiness\b/i,
+  /** To the owner with a Fishball card. */
+  owner: Object.freeze([/\bowner\b/i, /\bFishball\b/, /\bask_user\b/, /\bcard\b/i]),
 })
 
-/** Markdown markers for the Watchdog line's style check. */
+/** Markdown markers for a persona line's style check. */
 export const PERSONA_BOLD = Object.freeze({
   lineBreak: '\n', carriageReturn: '\r', marker: '**',
   chinesePunct: Object.freeze(['，', '。', '！', '？', '；', '：', '、', '）', '」', '”', '…', '—', '（', '【', '》']),
@@ -303,32 +273,4 @@ export const MODEL = Object.freeze({
   dshDefault: Object.freeze({ provider: FAKE.provider, model: FAKE.model }),
   routable: Object.freeze({ provider: FAKE.provider, model: FAKE_MODELS.b }),
   unroutable: Object.freeze({ provider: 'fbtest-no-provider', model: 'fbtest-no-model' }),
-})
-
-/**
- * Reminder decision table (schedule_create, one scripted model step per row, all in one response).
- * `accepted` is derived from the V2 rules core keeps unchanged: exactly one timing selector,
- * a positive `after_seconds`, `every_seconds` of at least 60.
- */
-const LONG_SECONDS = 3600
-const EVERY_MIN_SECONDS = 60
-const FIRE_SECONDS = 1
-export const REMINDER = Object.freeze({
-  rows: Object.freeze([
-    Object.freeze({ row: 'DT-1 after 3600 s', title: 'fbtest-rem-keep', args: { after_seconds: LONG_SECONDS }, accepted: true }),
-    Object.freeze({ row: 'BVA after 0 s (below 1)', title: 'fbtest-rem-after-zero', args: { after_seconds: 0 }, accepted: false }),
-    Object.freeze({ row: 'BVA every 59 s (below 60)', title: 'fbtest-rem-every-59', args: { every_seconds: EVERY_MIN_SECONDS - 1 }, accepted: false }),
-    Object.freeze({ row: 'BVA every 60 s (lowest)', title: 'fbtest-rem-every-60', args: { every_seconds: EVERY_MIN_SECONDS }, accepted: true }),
-    Object.freeze({ row: 'DT two selectors', title: 'fbtest-rem-two-selectors', args: { after_seconds: LONG_SECONDS, every_seconds: EVERY_MIN_SECONDS }, accepted: false }),
-    // Last: it fires about a second later, and no scripted call may be queued while it is delivered.
-    Object.freeze({ row: 'BVA after 1 s (lowest)', title: 'fbtest-rem-fire', args: { after_seconds: FIRE_SECONDS }, accepted: true, fires: true }),
-  ]),
-  promptOf: (title) => 'fbtest reminder prompt ' + title,
-  keep: 'fbtest-rem-keep',
-  renamed: 'fbtest-rem-kept-renamed',
-  deleted: 'fbtest-rem-every-60',
-  fire: 'fbtest-rem-fire',
-  /** Created just before the stop of boot 1; its time passes while DSH is down. */
-  missed: Object.freeze({ title: 'fbtest-rem-missed', after_seconds: MISSED_SECONDS }),
-  callPrefix: 'call_fbmgr_',
 })

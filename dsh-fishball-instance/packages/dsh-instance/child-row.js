@@ -9,7 +9,7 @@
  * - the hosted token's probe and one import (`mcp-credential`, src/native-runtime/credential.js),
  *   written to the child's credential reference only;
  * - the frame's admission route (design §4.1; spike V3-S4 F1): redeems a single-use ticket and
- *   mints the child's own login cookie through DSH's public `connection.authorizeIndex`; once it is
+ *   mints the child's own login cookie through DSH's web token exchange; once it is
  *   registered the row publishes the child's web server to the lifecycle row, which is the last of
  *   the child's readiness signals (I-READY, src/native-runtime/child.js childReadiness);
  * - the child half of model sync (src/child/provider-sync-target.js), moved from core;
@@ -20,9 +20,8 @@
  * caller was core's V2 settings page.
  */
 import Schema from '@deepseek-ai/schemastery'
-import { CHILD_MODEL, EXPOSURE, HOSTED, LOOPBACK, TICKET } from './src/native-runtime/constants.js'
+import { EXPOSURE, HOSTED, LOOPBACK, TICKET } from './src/native-runtime/constants.js'
 import { createCredentialReceiver } from './src/native-runtime/credential.js'
-import { createChildModelReceiver } from './src/native-runtime/child-model.js'
 import { mountProviderSyncTarget } from './src/child/provider-sync-target.js'
 import { mountExposureTarget } from './src/child/exposure-target.js'
 
@@ -51,7 +50,8 @@ export const inject = ['nativeRuntime', 'settings', 'llm', 'credentials', 'confi
 
 const ADMIT = Object.freeze({
   method: 'GET',
-  kind: 'exact',
+  kind: 'exact', auth: 'anonymous', token: 'token',
+  entryEvent: 'webserver/entry-url', requestEvent: 'webserver/request',
   hostHeader: 'host',
   cookieHeader: 'set-cookie',
   seeOther: 303,
@@ -81,7 +81,8 @@ export function registerAdmission(ctx) {
   return ctx.webServer.register({
     kind: ADMIT.kind,
     path: TICKET.path,
-    handler(req, res) {
+    auth: ADMIT.auth,
+    async handler(req, res) {
       if (req.method !== ADMIT.method) return refuse(res, ADMIT.methodNotAllowed)
       const origin = ctx.webServer.getOrigin()
       const host = req.headers[ADMIT.hostHeader]
@@ -89,14 +90,20 @@ export function registerAdmission(ctx) {
       const ticket = new URL(req.url, origin).searchParams.get(TICKET.param)
       const claims = ctx.nativeRuntime.redeemTicket(ticket, host)
       if (claims === null) return refuse(res, ADMIT.forbidden)
-      const login = new URL(ctx.connection.authenticatedUrl(origin + ADMIT.rootPath))
+      // Use the token provider's HTTP exchange internally: never redirect the frame to its secret URL.
+      const entries = []
+      ctx.emit(ctx.webServer, ADMIT.entryEvent, origin + ADMIT.rootPath, entries)
+      const login = entries.filter(entry => entry.open).map(entry => URL.parse(entry.url))
+        .find(url => url?.origin === origin && url.pathname === ADMIT.rootPath && url.searchParams.has(ADMIT.token))
+      if (!login) return refuse(res, ADMIT.forbidden)
       const captured = { headers: {} }
       const sink = {
         writeHead(status, headers) { captured.status = status; Object.assign(captured.headers, headers) },
         setHeader(key, value) { captured.headers[key.toLowerCase()] = value },
         end() {},
       }
-      ctx.connection.authorizeIndex({ method: ADMIT.method, url: ADMIT.rootPath + login.search, headers: { host } }, sink)
+      const request = { method: ADMIT.method, url: login.pathname + login.search, headers: { host } }
+      await ctx.waterfall(ctx.webServer, ADMIT.requestEvent, request, sink, async () => {})
       const cookie = captured.headers[ADMIT.cookieHeader]
       if (captured.status !== ADMIT.seeOther || !cookie) return refuse(res, ADMIT.forbidden)
       const fragment = new URLSearchParams({ [TICKET.fragment.view]: claims.view, [TICKET.fragment.lang]: claims.lang })
@@ -118,10 +125,9 @@ export function admitAndPublish(ctx) {
   return () => { unpublish(); unregister() }
 }
 
-/** The row's six parts. Each is its own effect, and a part that fails is logged with its code only. */
+/** The row's five parts. Each is its own effect, and a part that fails is logged with its code only. */
 const PART = Object.freeze({
   credential: HOSTED.childRow + ': credential receiver',
-  childModel: HOSTED.childRow + ': child model receiver',
   admission: ADMIT.label,
   sync: HOSTED.childRow + ': provider sync',
   target: HOSTED.childRow + ': target announcement',
@@ -147,14 +153,6 @@ export function apply(ctx, config) {
   part(PART.credential, () => {
     const receiver = createCredentialReceiver({ credentials: ctx.credentials, targetUrl: () => ctx.settings.describe().find((row) => row.ns === HOSTED.childRow)?.value?.[HOSTED.targetField] ?? config?.[HOSTED.targetField] })
     const off = ctx.nativeRuntime.onCredentialTransport((transport) => receiver.attach(transport))
-    return () => { off(); receiver.close() }
-  })
-  part(PART.childModel, () => {
-    const receiver = createChildModelReceiver({
-      settings: ctx.settings,
-      getCatalog: () => ctx.get(CHILD_MODEL.catalogService)?.modelCatalog?.(),
-    })
-    const off = ctx.nativeRuntime.onChildModelTransport((transport) => receiver.attach(transport))
     return () => { off(); receiver.close() }
   })
   part(PART.admission, () => admitAndPublish(ctx))

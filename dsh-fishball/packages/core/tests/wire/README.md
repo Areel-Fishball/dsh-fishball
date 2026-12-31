@@ -20,6 +20,7 @@ record); entry [../wire.test.mjs](<../wire.test.mjs>).
 | [retirement.mjs](<retirement.mjs>) | MULTI-1-FIX (with its sub-cases "replacement probe…", "live retry…") |
 | [running-sessions.mjs](<running-sessions.mjs>), [running-sessions-watch.mjs](<running-sessions-watch.mjs>), [running-sessions-subagents.mjs](<running-sessions-subagents.mjs>) | SESSIONS, SESSIONS-WATCH, SESSIONS-SUBAGENTS (unit and createTargets levels) |
 | [brand-config.mjs](<brand-config.mjs>) | BRAND-CONFIG-DT-01 (every stored value through core's Config and status, unit; one malformed cold start), -ST-01 |
+| [appearance-config.mjs](<appearance-config.mjs>) | APPEARANCE-CONFIG-ST-01 (malformed persisted appearance: cold start and live edits keep core answering); APPEARANCE-SAVE-ST-01 (the settings card's own ops through DSH's settings service: preset and Custom colour read back, also after a restart); APPEARANCE-SAVE-DT-01 (a hand-written `'rocket'`, `7`, `null`, `['x']`, `{icon: 7, color: ['x']}`: identity.name still saves and survives a restart, one appearance save repairs the value for good; the rows share one home) |
 | [batch.mjs](<batch.mjs>) | WAKE-SYS-TOOL-01, -EP-01, -EP-02, -ST-01 |
 | [permission-handoff.mjs](<permission-handoff.mjs>) | PERMISSION-NODIRECT, MANAGED-WITHDRAW-DT-01, NOTICE-SYS-01 |
 | [guard-admission.mjs](<guard-admission.mjs>), [guard-override-silence.mjs](<guard-override-silence.mjs>) | CORE-WIRE-B1, GUARD-SILENT, GUARD-UPGRADE |
@@ -76,10 +77,9 @@ WIRE-SYS fishball-ui+fishball-core (needs fishball-ui installed beside core); SE
 fishball-ui's strip topic on the page stream).
 ## Regression rows
 
-CORE-WIRE-B1: the admission transition checks that registered Team tools do not override idle or
-Team-off guards, then holds a Team-on model step and checks that its admitted tools do count. A
-reachable unconditional extra remains an override with or without a step. On DSH 0.2.2-rc.3, the
-regression failed against `80fdc2e7` at the startup assertion and passed with the fix.
+CORE-WIRE-B1: Team off → on → off never offers Team tools to the Fishball manager. A late
+external probe stays visible across the transition. The ordinary native Team-on control and
+both execution paths are covered by [scoped-tools.test.mjs](../scoped-tools.test.mjs).
 
 MULTI-1-FIX (fixes ae05cc96 and 9dd1bcec, base 8421cfee): `node scripts/test.mjs fishball-core
 --against=8421cfee -- --test-name-pattern=MULTI-1-FIX` fails "parent renewal clears the last writable

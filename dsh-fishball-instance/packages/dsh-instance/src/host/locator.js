@@ -1,8 +1,8 @@
 /**
  * The instance's child locator `dshInstanceChild` (K3 `host-services/child.d.ts`, as I-HOST
  * amended it; design §4.1; R-HOST-06). It is built from explicit parts, so every rule here runs
- * without a child: the host row passes its lifecycle, the runtime's origin and ticket mint, the
- * hosted-token rules (hosted.js) and model sync.
+ * without a child: the host row passes its lifecycle, the runtime's origin and ticket mint, and
+ * the hosted-token rules (hosted.js).
  */
 import { CHILD_STATE, LOCATOR, LOOPBACK, REFUSAL, TICKET, NativeRuntimeError } from '../native-runtime/constants.js'
 const reject = (code) => Promise.reject(new NativeRuntimeError(code))
@@ -12,13 +12,13 @@ const reject = (code) => Promise.reject(new NativeRuntimeError(code))
  * @param deps.lifecycle - `{status() → {state, code, plugin?}, onChange(fn) → dispose, retry() → Promise}`
  *   (`retry` restarts a `failed` child, and nothing else)
  * @param deps.origin - `() => string | undefined`, the ready child's `http://127.0.0.1:<port>`
+ * @param deps.generation - `() => string | undefined`, the attached child launch's id
  * @param deps.ticket - `({audience, view, lang}) => Promise<string>` for the current generation
  * @param deps.hosted - the hosted-token rules (hosted.js); `agentEntry()` is the entry the child holds
- * @param deps.providerSync - `{status, check, add}`
- * @param deps.admitRemote - optional `(request, {view, lang})` returning the opt-in relay URL or undefined
+ * @param deps.ui - Fishball's sidebar calls and reports (ui-port.js)
  * @returns {object} the K3 `DshInstanceChild`
  */
-export function createChildLocator({ lifecycle, origin, ticket, hosted, providerSync, admitRemote }) {
+export function createChildLocator({ lifecycle, origin, generation, ticket, hosted, ui }) {
   const ready = () => lifecycle.status().state === CHILD_STATE.ready
   /** The child's origin under a served hostname, or null. */
   function originUnder(hostname) {
@@ -33,6 +33,7 @@ export function createChildLocator({ lifecycle, origin, ticket, hosted, provider
     status: () => lifecycle.status(),
     onChange: (fn) => lifecycle.onChange(fn),
     origin: originUnder,
+    generation: () => (ready() ? generation() : undefined) ?? null,
     async admit({ view, lang, hostname } = {}) {
       if (!LOOPBACK.all.includes(hostname)) return reject(REFUSAL.hostnameRefused)
       // An untyped caller's view or language outside K3's is its own bug, not the child being down.
@@ -45,14 +46,6 @@ export function createChildLocator({ lifecycle, origin, ticket, hosted, provider
       url.searchParams.set(TICKET.param, minted)
       return { url: url.href }
     },
-    ...admitRemote && {
-      async admitRemote(request, { view, lang } = {}) {
-        if (!LOOPBACK.views.includes(view) || !LOOPBACK.langs.includes(lang)) return reject(REFUSAL.invalid)
-        const admitted = admitRemote(request, { view, lang })
-        if (admitted !== undefined && !ready()) return reject(REFUSAL.notReady)
-        return admitted
-      },
-    },
     async retry() {
       if (lifecycle.status().state === CHILD_STATE.failed) { await lifecycle.retry(); return }
       // Never a token (R6 = B): a deleted hosted entry only gets the notice.
@@ -63,10 +56,11 @@ export function createChildLocator({ lifecycle, origin, ticket, hosted, provider
       return hosted.reconnect()
     },
     targetStatus: () => hosted.targetStatus(),
-    // The connector token entry of the agent whose page this locator admits: the hosted child's.
-    // dsh-connector-ui offers it to the connector, which then gives that agent its sidebar entry
-    // while it is online (K3 child.d.ts `agentEntry`; the user, 2026-11-21: by capability).
+    // The connector token entry the embedded Fishball holds (its key, never its value), or null.
     agentEntry: () => hosted.agentEntry(),
-    providerSync,
+    // Answers Fishball's sidebar calls (src/child/ui-tools.js) until the returned disposer runs.
+    serveUi: (handler) => ui.serve(handler),
+    // `{exposedUrl, name}`: the page Fishball published for itself and its Name setting, as last reported.
+    exposure: () => ui.exposure(),
   })
 }

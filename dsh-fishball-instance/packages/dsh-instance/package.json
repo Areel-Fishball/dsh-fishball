@@ -1,7 +1,7 @@
 {
   "name": "dsh-instance",
-  "version": "1.3.0",
-  "description": "The built-in Fishball instance: runs Fishball in its own private DSH profile attached to the main DSH. It places and launches the Fishball plugins in the child, sets up the hosted token once, and has its own plugin settings page; it imports no Fishball-side code.",
+  "version": "1.5.0",
+  "description": "The built-in Fishball instance: runs Fishball in its own private DSH profile attached to the main DSH. It carries Fishball, links it into the child, sets up the hosted token once, and has one settings card.",
   "icon": "./assets/instance-icon.svg",
   "license": "MIT",
   "repository": {
@@ -18,7 +18,7 @@
     "test": "node ../../scripts/test-package.mjs"
   },
   "//locale": "The Plugins page card title (design §0.7): DSH reads meta.title from the exported ./locale/*.json without loading this package, and shows the package name when that file is absent.",
-  "//exports": "./client is the instance's own settings page (I-HOST; requirements 1.33 Q-D1 = B, R-ARCH-05), with its chunks client.status.js, client.models.js, client.fishball.js (the Fishball tab, design §28) and client.onboarding.js (first-run portal onboarding) beside it. ./child-row is the child-side row the launch overlay inserts from the lifecycle snapshot (a path there, so this export is for readers and tests). The status-line export moved with the page: dsh-connector-ui draws no instance card any more.",
+  "//exports": "./client is the instance's own settings page (I-HOST; requirements 1.33 Q-D1 = B, R-ARCH-05), with its chunks client.card.js and client.install.js (Install to Fishball) beside it. ./child-row is the child-side row the launch overlay inserts from the lifecycle snapshot (a path there, so this export is for readers and tests). ui/ is a component of its own with its own row (dsh-instance-ui) and manifest: Fishball in the main DSH's sidebar.",
   "exports": {
     ".": "./host.js",
     "./client": "./client.js",
@@ -27,20 +27,18 @@
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
-  "//files": "bundled/ holds the plugin set's sources in a packed instance (design §8.1); it is REL-PACK output, never committed (Q-22): in a checkout, placement reads the sibling workspace folders (src/native-runtime/placement.js).",
   "files": [
     "host.js",
     "client.js",
-    "client.status.js",
-    "client.models.js",
+    "client.card.js",
+    "client.install.js",
     "client.fishball-settings.js",
-    "client.fishball.js",
-    "client.onboarding.js",
     "child-row.js",
     "native-child.js",
     "uninstall.js",
     "src/",
-    "bundled/",
+    "ui/",
+    "!ui/tests/",
     "assets/instance-icon.svg",
     "locale/*.json",
     "cordis.patch.yml",
@@ -49,17 +47,25 @@
   ],
   "engines": {
     "node": ">=22.14",
-    "dsh": ">=0.2.2-rc.3 <0.2.3-0"
+    "dsh": ">=0.4.0-rc.1 <0.4.1-0"
   },
   "//peerDependencies": "Host packages are resolved from the running DSH installation (verified in spike S8). '*' because engines.dsh is the real compatibility gate. There is no dsh-connector peer (I-READY, design §1.0b; G5): the instance imports no connector module and looks the connector's services up at runtime (dshConnectorTokens).",
+  "//dependencies": "fishball-core is what the hosted child runs. It ships inside this package (bundleDependencies), so installing the instance installs Fishball with no second download, and placement.js links it into the child's profile. The main DSH loads one file of it: host/profile, the link rule shared with the desktop app.",
+  "dependencies": {
+    "fishball-core": "1.5.0"
+  },
+  "bundleDependencies": [
+    "fishball-core"
+  ],
   "devDependencies": {
     "@dsh-instance/test-helpers": "0.0.0",
-    "dsh-test-support": "1.3.0"
+    "dsh-test-support": "1.5.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cosmokit": "*",
     "@deepseek-ai/dsh-agent": "*",
     "@deepseek-ai/dsh-app-boot": "*",
+    "@deepseek-ai/dsh-credentials": "*",
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-llm-pi-ai": "*",
     "@deepseek-ai/dsh-sandbox-policy": "*",

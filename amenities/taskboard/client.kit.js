@@ -50,23 +50,31 @@ window.__ModuleLoader__.load({
           return { text: list(body?.sessions).length > 0 ? joinText(changed, t('staleCleanup')) : changed, error: true, stale: true }
         }
         if (code === BOARD.code.unavailable) return { text: t('unavailable'), error: true }
+        if (code === BOARD.code.reopenFailed && body.reason === BOARD.reopenStillRunning) return { text: t('reopenStillRunning'), error: true }
         if (typeof code === 'string') return { text: t('refused', { code, hint: body.hint ?? '' }), error: true, field: body.field }
         return { text: t('failed'), error: true }
       }
 
-      /** One write at a time for a screen; its line stays until the next write or screen. `say` shows a line no write's (the quote's answer). */
+      /**
+       * One write at a time for a screen; its line stays until the next write or screen. `say` shows a line no write's (the quote's
+       * answer), given as a function: the line is read at each draw, so a shown one follows the language.
+       */
       function useWrite(t) {
         const [busy, setBusy] = React.useState(false)
-        const [outcome, setOutcome] = React.useState(undefined)
+        const [line, setLine] = React.useState(undefined)
+        // A function given to a React setter is called as an update, hence the wrap.
+        const say = (read) => setLine(() => read)
+        const clear = () => setLine(undefined)
         const send = async (path, payload, copy, vars) => {
           setBusy(true)
-          setOutcome(undefined)
-          const result = outcomeOf(t, await request(path, payload), copy, vars)
+          clear()
+          const answer = await request(path, payload)
+          const read = () => outcomeOf(t, answer, copy, vars)
           setBusy(false)
-          setOutcome(result)
-          return result
+          say(read)
+          return read()
         }
-        return { busy, outcome, send, say: setOutcome, clear: () => setOutcome(undefined) }
+        return { busy, outcome: line?.(), send, say, clear }
       }
 
       const isOpen = (task) => BOARD.open.includes(task.status)
@@ -90,10 +98,111 @@ window.__ModuleLoader__.load({
       /** Class names joined, the empty ones left out. */
       const classes = (...names) => names.filter(Boolean).join(BOARD.classSeparator)
       const joinText = (...parts) => parts.filter(Boolean).join(BOARD.textSeparator)
-      /** A label and its number as one phrase ("Needs you · 2"). */
-      const countLabel = (label, n) => joinText(label, String(n))
-      /** A control that opens a Project: its hook and the jump by ID (a folder row, a tile). */
-      const projectTarget = (view, project) => ({ [HOOK.project]: project.id, onClick: () => view.navigate(project.id) })
+      /** The resolved built-in icon id of a Project (missing/unknown old records resolve to folder like the host). */
+      const projectIconOf = (icon) => (BOARD.projectIcons.ids.includes(icon) ? icon : BOARD.projectIcons.default)
+      const DRAWN = BOARD.drawnIcon
+      const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value)
+      /** Whether the attribute value of a drawn shape is allowed: a paint keyword of its set, else only number (or path-data) characters. */
+      const drawnValueOk = (name, value) => typeof value === 'string' && (Object.hasOwn(DRAWN.paint, name)
+        ? DRAWN.paint[name].includes(value)
+        : (name === DRAWN.pathData ? DRAWN.pathChars : DRAWN.numberChars).test(value))
+      /** One canonical shape as `{tag, props}` for React.createElement, or null when its tag, any attribute name or value is not whitelisted. */
+      function drawnShapeOf(shape) {
+        const geometry = Object.hasOwn(DRAWN.geometry, shape?.tag) ? DRAWN.geometry[shape.tag] : null
+        const attrs = shape?.attrs
+        if (!geometry || attrs === null || typeof attrs !== 'object') return null
+        const props = {}
+        for (const [name, value] of Object.entries(attrs)) {
+          const known = geometry.includes(name) || Object.hasOwn(DRAWN.paint, name) || name === DRAWN.strokeWidth
+          if (!known || !drawnValueOk(name, value)) return null
+          props[DRAWN.reactProp[name] ?? name] = value
+        }
+        return { tag: shape.tag, props }
+      }
+      /**
+       * The self-drawn icon of a Project as `{viewBox, shapes}` ready to draw, or null (none, or not entirely whitelisted:
+       * one bad part rejects the whole icon, so the built-in icon is drawn rather than a partial drawing).
+       */
+      function drawnIconOf(project) {
+        const drawn = project?.drawnIcon
+        const box = drawn?.viewBox
+        if (!Array.isArray(box) || box.length !== DRAWN.viewBoxLength || !box.every(isFiniteNumber) || !Array.isArray(drawn.shapes) || drawn.shapes.length === 0) return null
+        const shapes = drawn.shapes.map(drawnShapeOf)
+        return shapes.includes(null) ? null : { viewBox: box.join(DRAWN.viewBoxSeparator), shapes }
+      }
+      /** The palette key of the drawn icon colour of a Project (the colour belongs to the drawn icon), else undefined. */
+      const iconColorOf = (project) => (drawnIconOf(project) && Object.hasOwn(DRAWN.palette, project.iconColor) ? project.iconColor : undefined)
+      /** The current icon key of a Project: `drawn` while its drawn icon shows, else its built-in id (picker state, labels). */
+      const projectIconKey = (project) => (drawnIconOf(project) ? BOARD.projectIcons.drawn : projectIconOf(project?.icon))
+      /** The name of the current icon, for an accessible label. */
+      const projectIconLabel = (t, project) => t('projectIcon.' + projectIconKey(project))
+      /** The colour attributes of a seat: with a palette key the CSS paints its surface and ink (client.style.js). */
+      const seatAttrs = (project) => ({ [HOOK.iconColor]: iconColorOf(project) })
+      /**
+       * A Project's icon, decorative beside its accessible name (avatar button, row path, picker):
+       * `project`'s self-drawn icon while it has a valid one, else the built-in `icon` (default: the project's).
+       */
+      const ProjectIcon = ({ project, icon = project?.icon, size = BOARD.projectIcons.size }) => {
+        const drawn = drawnIconOf(project)
+        if (drawn) {
+          const revision = Number.isSafeInteger(project.iconRevision) ? project.iconRevision : 0
+          return h('svg', { className: S.projectIcon, width: size, height: size, viewBox: drawn.viewBox, 'aria-hidden': true, [HOOK.drawnIcon]: revision },
+            drawn.shapes.map(({ tag, props }, index) => h(tag, { key: index, ...props })))
+        }
+        const id = projectIconOf(icon)
+        return h('svg', { className: S.projectIcon, width: size, height: size, viewBox: `0 0 ${BOARD.projectIcons.box} ${BOARD.projectIcons.box}`, fill: 'currentColor', 'aria-hidden': true, [HOOK.projectGlyph]: id },
+          h('path', { d: BOARD.projectIcons.shapes[id] }))
+      }
+      /**
+       * A non-Default Project's header chip state: archived wins (reflects DSH's archive list), then start status
+       * (Starting / Start failed), then an active session is Running/Idle (Active if an older frame omits `running`);
+       * a legacy Project with no session group is Unavailable. Default has no separate session (null).
+       */
+      function projectStateOf(project, defaultProjectId) {
+        if (!project || project.id === defaultProjectId) return null
+        if (project.archived === true) return BOARD.projectState.archived
+        if (project.projectSessionStatus === BOARD.projectState.starting) return BOARD.projectState.starting
+        if (project.projectSessionStatus === BOARD.projectState.startFailed) return BOARD.projectState.startFailed
+        if (project.projectSessionStatus === BOARD.projectState.active) {
+          if (project.running === true) return BOARD.projectState.running
+          if (project.running === false) return BOARD.projectState.idle
+          return BOARD.projectState.active
+        }
+        return BOARD.projectState.unavailable
+      }
+      /** Whether a Project has a bound active Project session that can be opened (never Default, archived or legacy). */
+      const canOpenProjectSession = (project, defaultProjectId) => Boolean(project) && project.id !== defaultProjectId && project.archived !== true && project.projectSessionStatus === BOARD.projectState.active
+      /** Whether `value` is a usable id: a string with something besides whitespace (null, undefined and "" are not). */
+      const nonblank = (value) => typeof value === 'string' && value.trim() !== ''
+      /**
+       * Verified Project-session lookup then page open: GET the owner route by Project id, validate its answer names
+       * the same Project and a non-blank session id, then hand only that approved target to fishballPageView.
+       * Never opens an id from model text or falls back to main. Returns `{ ok, code?, hint? }` for the caller's line.
+       * `isCurrent` is asked once the lookup answers and before the page is asked to switch: the owner may have
+       * moved on during the wait (the page's own selection generation only starts at the switch), and a superseded
+       * lookup then switches nothing and answers `{ ok: false, stale: true }`.
+       */
+      async function openProjectSessionOf(project, page, isCurrent = () => true) {
+        const path = BOARD.route.projectSession + BOARD.projectSessionQuery + encodeURIComponent(project.id)
+        const { status, body } = await request(path)
+        if (!isCurrent()) return { ok: false, stale: true }
+        const sessionId = body?.sessionId
+        const valid = status === BOARD.http.ok && body?.ok === true && body.projectId === project.id && nonblank(sessionId)
+        if (!valid) return { ok: false, ...(typeof body?.code === 'string' ? { code: body.code, hint: body.hint } : {}) }
+        let opened
+        try { opened = page?.get?.(BOARD.pageView.client)?.openProjectSession?.({ projectId: project.id, sessionId, name: project.name, icon: project.icon }) } catch { opened = false }
+        const done = await Promise.resolve(opened).catch(() => false)
+        return done === true ? { ok: true } : { ok: false }
+      }
+      /** The failure line (copy key and values) for an unavailable/refused Project-session open, canonical lowercase code shown as returned. */
+      const projectOpenError = (result) => (typeof result?.code === 'string' && result.code !== ''
+        ? { copy: 'refused', vars: { code: result.code.toLowerCase(), hint: result.hint ?? '' } }
+        : { copy: 'openProjectUnavailable' })
+      /** Open a Project's session (`openProjectSessionOf`); answers its failure line, or undefined once it opened or was superseded. Never rejects. */
+      const projectOpenLine = async (project, page, isCurrent) => {
+        const result = await openProjectSessionOf(project, page, isCurrent).catch(() => ({ ok: false }))
+        return result.ok || result.stale ? undefined : { ...projectOpenError(result), error: true }
+      }
       const button = (label, onClick, props) => h(Button, { ...BOARD.button, onClick, ...props }, label)
       const iconButton = (label, Icon, onClick, extra) => h(Tooltip, { ...BOARD.tooltip, label }, h(Button, { ...BOARD.button, 'aria-label': label, onClick, ...extra }, h(Icon, { size: BOARD.icon })))
       /** One of the view's own native buttons (DSH's Button is `button`). */
@@ -139,36 +248,55 @@ window.__ModuleLoader__.load({
       const Empty = ({ t }) => h('p', { className: S.empty, [HOOK.empty]: true }, t('empty'))
       /** A titled block of a screen. */
       const Section = ({ title, extra, children }) => h('section', { className: S.section, ...extra }, h('h3', { className: S.subheading }, title), children)
-      /** The smiling fish of Fishball's onboarding welcome (BOARD.fish). */
-      const Fish = ({ size } = {}) => h('svg', { className: size ? undefined : S.fish, width: size, height: size, viewBox: BOARD.fish.viewBox, 'aria-hidden': true, [HOOK.fish]: true },
+      /** Fishball's smiling fish (BOARD.fish). */
+      const Fish = ({ size }) => h('svg', { width: size, height: size, viewBox: BOARD.fish.viewBox, 'aria-hidden': true, [HOOK.fish]: true },
         h('path', { d: BOARD.fish.body, fill: BOARD.fish.fill }), h('path', { d: BOARD.fish.smileEye, fill: BOARD.accent.fishball }))
+
+      /**
+       * The main session's mark, for its board's header and the way back to it: the look the owner chose, as the tile
+       * fishball-page publishes (client.style.js paints it over an unseen fish, so it follows a save by itself; the seat is
+       * empty until the look is known). The fish shows only where no page is there to publish one.
+       */
+      const MainMark = ({ size, className }) => h('span', { className: classes(S.mainMark, className), 'aria-hidden': true }, h(Fish, { size }))
+      /** A Project's own icon in the same seat, for the header of that Project's own board. */
+      const ProjectMark = ({ project }) => h('span', { className: classes(S.headingIcon, S.projectMark), 'aria-hidden': true, ...seatAttrs(project) }, h(ProjectIcon, { project, size: BOARD.headingIconPx }))
 
       const codePoints = (text) => [...text].length
       /**
        * Past the host's bound for an owner's required text, counted as the host counts it: trimmed, in code
        * points. Never HTML maxlength: it counts UTF-16 units, so a line the host accepts could not be typed whole.
        */
+      /** Whether `event` presses `key` itself: the Enter or Escape an input method takes for its candidate is not the field's (Safari tells only by keyCode). */
+      const pressed = (event, key) => event.key === key && !event.nativeEvent?.isComposing && event.keyCode !== BOARD.imeKeyCode
       const overChars = (text, maxChars) => codePoints(text.trim()) > maxChars
       /** An owner's required text the host takes: not blank and within its bound. */
       const sendable = (text, maxChars) => text.trim() !== '' && !overChars(text, maxChars)
 
-      /** One attached (or unassigned) session: short id, its title (untrusted: plain text) and state. */
-      const SessionRow = ({ t, session }) => h('li', { className: S.session, [HOOK.sessionRow]: session.sessionId },
-        h('code', { className: S.shortId }, shortIdOf(session.sessionId)), h('span', null, session.title || t('untitledSession')),
-        h('span', { className: S.badge, [HOOK.sessionState]: session.state }, vocabText(t, BOARD.vocab.session, session.state)))
+      /**
+       * One attached (or unassigned) session: short id, its title (untrusted: plain text) and state. With
+       * `open` (the page has a work session reader), its name opens it there; the press is not the card's quote.
+       */
+      const SessionRow = ({ t, session, open }) => {
+        const name = [h('code', { key: 'id', className: S.shortId }, shortIdOf(session.sessionId)), h('span', { key: 'title' }, session.title || t('untitledSession'))]
+        return h('li', { className: S.session, [HOOK.sessionRow]: session.sessionId },
+          open === undefined ? name : native({ className: S.sessionOpen, [HOOK.action]: BOARD.action.openSession, onClick: (event) => { event.stopPropagation(); open(session) } }, name, chevron()),
+          h('span', { className: S.badge, [HOOK.sessionState]: session.state }, vocabText(t, BOARD.vocab.session, session.state)))
+      }
       /** Sessions on the connector line, labelled as `title`'s (or by `label`). */
-      const SessionList = ({ t, sessions, title, label = t('sessionsOf', { title }) }) => (sessions.length > 0
-        ? h('ul', { className: S.sessions, 'aria-label': label }, sessions.map((session) => h(SessionRow, { key: session.bindingId ?? session.sessionId, t, session })))
+      const SessionList = ({ t, sessions, title, label = t('sessionsOf', { title }), open }) => (sessions.length > 0
+        ? h('ul', { className: S.sessions, 'aria-label': label }, sessions.map((session) => h(SessionRow, { key: session.bindingId ?? session.sessionId, t, session, open })))
         : null)
 
-      /** A task's wake line; nothing for a state without copy (running, not-actionable). */
-      const wakeText = (t, wake, clock) => (wake?.state === BOARD.wakeState.waiting && Number.isFinite(wake.nextAt)
-        ? t('wake.next', { time: clock(wake.nextAt) })
-        : vocabText(t, BOARD.vocab.wake, wake?.state, null))
+      /** The wake line of a task or step; nothing for a state without copy (running, not-actionable). */
+      const wakeText = (t, { wake, block }, clock) => {
+        if (wake?.state === BOARD.wakeState.waiting && Number.isFinite(wake.nextAt)) return t('wake.next', { time: clock(wake.nextAt) })
+        if (wake?.state === BOARD.wakeState.waiting && block?.hook?.kind === BOARD.feedbackHook) return t('wake.answer')
+        return vocabText(t, BOARD.vocab.wake, wake?.state, null)
+      }
       /** The attached sessions this snapshot confirms running (idle and unknown never count). */
       const runningOf = (task) => list(task.sessions).filter((session) => session.state === BOARD.running).length
       /** What keeps an open task going, or what it waits on, in one phrase. */
-      const liveState = (t, task, clock) => (runningOf(task) > 0 ? plural(t, 'running', runningOf(task)) : wakeText(t, task.wake, clock))
+      const liveState = (t, task, clock) => (runningOf(task) > 0 ? plural(t, 'running', runningOf(task)) : wakeText(t, task, clock))
       const countText = (t, status, n) => t('statusSection', { status: statusText(t, status), n })
       const tallyText = (t, counts) => plural(t, 'tally', sumOf(statuses, counts), { open: openOf(counts) })
 
@@ -177,24 +305,71 @@ window.__ModuleLoader__.load({
         glyph.paths.map((d) => h('path', { key: d, d, stroke: 'currentColor', strokeWidth: glyph.stroke, strokeLinecap: 'round', strokeLinejoin: 'round' })))
       /** A glyph as an Icon component (`{size}`), for iconButton. */
       const glyphIcon = (glyph) => ({ size }) => h(Glyph, { glyph, size })
-      /** A row's icon box: a glyph at the folder icon's size (a folder or procedure row, a Home tile). */
+      /** A row's icon box: a glyph at the folder icon's size (a procedure row). */
       const FolderIcon = ({ glyph }) => h('span', { className: S.folderIcon }, h(Glyph, { glyph, size: BOARD.folderGlyph.size }))
-      /** A titled list of rows (a Project's child Projects, one scope of the procedure library), `tools` beside its title. */
+      /** A titled list of rows (one scope of the procedure library), `tools` beside its title. */
       const FolderSection = ({ title, tools, children }) => h('div', { className: S.folders }, h('div', { className: S.sectionBar }, h('h3', null, title), tools), children)
       /** One row that opens what it names: its glyph, its name over `line`, then the chevron; `attrs` are its hooks and press. */
       const FolderRow = ({ glyph, name, line, attrs }) => h('li', null, native({ className: S.folder, ...attrs },
-        h(FolderIcon, { glyph }), h('span', { className: S.grow }, h('strong', null, name), h('span', { className: S.tally }, line)),
+        h('span', { className: S.folderIcon }, h(Glyph, { glyph })),
+        h('span', { className: S.grow }, h('strong', null, name), h('span', { className: S.tally }, line)),
         h('span', { className: S.ahead, 'aria-hidden': true }, h(IconChevronRightOutlineRegular, { size: BOARD.smallIcon }))))
+
+      /** Whether the page has the keyboard: not while the owner is in another window, or in the main DSH whose frame this page is. */
+      const pageFocused = () => document.hasFocus?.() !== false
+      /** Whether the focus has no place of its own: on nothing, on the board's heading (its fallback) or on a control `going` (a selector) names. */
+      const focusLost = (going) => {
+        const focused = document.activeElement
+        return !focused || focused === document.body || focused.classList?.contains(S.heading) === true || Boolean(going && focused.closest?.(going))
+      }
+      let callOffMove = () => {}
+      /**
+       * The board's one way to move the focus after a write, a live frame or a move between places: a lost focus (focusLost) goes to
+       * what `target` answers, now or once the owner is back in the page. It never takes the keyboard from where they are meanwhile,
+       * and where they come back to stands, so `going` (the controls that may lose the focus) counts only now. A newer move replaces
+       * one that still waits.
+       */
+      const moveFocus = (target, going) => {
+        callOffMove()
+        const losing = pageFocused() ? going : undefined
+        let timer
+        const attempt = () => {
+          if (!pageFocused()) document.defaultView.addEventListener('focus', later, { once: true })
+          else if (focusLost(losing)) target()?.focus?.({ preventScroll: true })
+        }
+        // The press that brings the owner back puts the focus where it landed only after this event.
+        const later = () => { timer = setTimeout(attempt) }
+        callOffMove = () => { clearTimeout(timer); document.defaultView?.removeEventListener('focus', later) }
+        attempt()
+      }
+      /** `going` of a move the owner made: whatever has the focus gives it up. */
+      const ANY_CONTROL = '*'
+      /**
+       * Shared modal dialog shell: showModal where offered, focus its first action, and on unmount return a lost focus to the
+       * trigger, or to the screen's heading when the trigger is gone or still disabled by a running write.
+       */
+      function useDialogFocus(ref) {
+        const previousFocus = React.useRef(null)
+        React.useLayoutEffect(() => {
+          const dialog = ref.current
+          const root = dialog?.closest(marked(HOOK.root))
+          previousFocus.current = document.activeElement
+          // Modal where the browser offers it (focus stays inside, the board stays put underneath).
+          if (typeof dialog?.showModal === 'function') { if (!dialog.open) dialog.showModal() } else dialog?.setAttribute('open', '')
+          dialog?.querySelector(marked(HOOK.action))?.focus({ preventScroll: true })
+          return () => {
+            const previous = previousFocus.current
+            // Once React is done: until then the open modal keeps the rest of the page from taking focus, and the trigger may still
+            // be disabled by the write that just ended.
+            queueMicrotask(() => moveFocus(() => (previous?.isConnected && previous !== document.body && !previous.disabled ? previous : root?.querySelector('.' + S.heading))))
+          }
+        }, [ref])
+      }
 
       /** A deletion's modal confirmation: its title, the facts confirmed (label key, value) and the destructive button. Cancel and Escape change nothing. */
       function DeleteDialog({ t, titleId, title, facts, confirm, onConfirm, onCancel, busy, hook }) {
         const ref = React.useRef(null)
-        React.useLayoutEffect(() => {
-          const dialog = ref.current
-          // Modal where the browser offers it (focus stays inside, the board stays put underneath).
-          if (typeof dialog?.showModal === 'function') { if (!dialog.open) dialog.showModal() } else dialog?.setAttribute('open', '')
-          dialog?.querySelector(marked(HOOK.action))?.focus({ preventScroll: true })
-        }, [])
+        useDialogFocus(ref)
         return h('dialog', { ref, className: classes(S.dialog, S.enter), ...hook, 'aria-labelledby': titleId, onCancel: (event) => { event.preventDefault(); onCancel() } },
           h('div', { className: S.dialogHead }, h(IconTrashOutlineRegular, { size: BOARD.icon }), h('h3', { id: titleId }, title)),
           h('dl', null, facts.map(([label, value]) => h(React.Fragment, { key: label }, h('dt', null, t(label)), h('dd', null, value)))),
@@ -205,7 +380,7 @@ window.__ModuleLoader__.load({
 
       const marked = (hook) => '[' + hook + ']'
       const attr = (node, hook) => node?.getAttribute(hook)
-      /** The board's root, wearing its mode for the page's own parts and tests. */
+      /** The board's root, wearing its mode for the page's own parts and tests (Main's theme colour comes from the page, client.style.js). */
       const Root = ({ mode, rootRef, children }) => h('div', { ref: rootRef, className: S.root, [HOOK.root]: mode }, children)
 
       /** The browser's IANA zone, sent on each read so the board's day is the owner's (§6). */
@@ -226,11 +401,20 @@ window.__ModuleLoader__.load({
         let state = FEED_START
         const listeners = new Set()
         let leave
-        const set = (next) => { state = { ...state, ...next }; listeners.forEach((listener) => listener()) }
+        // Other topics can restore transport health before the board catches up. Only an accepted
+        // board ends this gap; the first such frame is a baseline, even for batched notifications.
+        let recovering = false
+        const set = (next) => {
+          if (next.lost) recovering = true
+          state = { ...state, ...next }
+          listeners.forEach((listener) => listener())
+        }
         // `false` refuses the frame on the page connection, so its health does not clear the tab's notice.
         const take = (board) => {
           if (!isBoard(board)) return false
-          set({ ...FEED_START, board })
+          const recovered = recovering
+          recovering = false
+          set({ ...FEED_START, board, recovered })
           return true
         }
         function ownSource(takeFrame) {
@@ -284,10 +468,12 @@ window.__ModuleLoader__.load({
       }
       const useFeed = (feed) => React.useSyncExternalStore(feed.subscribe, feed.get)
       return {
-        statuses, list, request, useLanguage, outcomeOf, useWrite, isOpen, openOf, isCompleted, openStatusesOf, vocabText,
-        statusText, plural, reducedMotion, classes, joinText, countLabel, projectTarget, button, iconButton, native, chevron, disclosure,
-        Chip, QuoteGlyph, PRESENCE, usePresence, presenceClass, Collapse, Notice, Empty, Section, Fish, codePoints, overChars, sendable,
-        SessionList, wakeText, runningOf, liveState, countText, tallyText, Glyph, glyphIcon, DeleteDialog, marked, attr, Root,
+        statuses, list, nonblank, request, useLanguage, outcomeOf, useWrite, isOpen, openOf, isCompleted, openStatusesOf, vocabText,
+        statusText, plural, reducedMotion, classes, joinText, projectIconOf, ProjectIcon, projectStateOf,
+        projectIconKey, projectIconLabel, seatAttrs,
+        canOpenProjectSession, openProjectSessionOf, projectOpenError, projectOpenLine, button, iconButton, native, chevron, disclosure,
+        Chip, QuoteGlyph, PRESENCE, usePresence, presenceClass, Collapse, Notice, Empty, Section, MainMark, ProjectMark, codePoints, overChars, sendable, pressed,
+        SessionList, wakeText, runningOf, liveState, countText, tallyText, Glyph, glyphIcon, DeleteDialog, pageFocused, moveFocus, ANY_CONTROL, useDialogFocus, marked, attr, Root,
         FolderIcon, FolderSection, FolderRow, createFeed, useFeed,
       }
     }

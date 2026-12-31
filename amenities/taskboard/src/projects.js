@@ -1,22 +1,34 @@
 /**
- * Projects (docs/design/taskboard-v3): nested board folders; every task lives in exactly one. One
- * projection per snapshot answers paths and counts for the tools, the board and the deletion preview
- * alike, so they never disagree. Pure: the caller passes ids and clocks.
+ * Projects (docs/design/taskboard-v3, docs/design/project-session): nested board folders; every task lives
+ * in exactly one. One projection per snapshot answers paths and counts for the tools, the board and the
+ * deletion preview alike, so they never disagree. Pure: the caller passes ids and clocks.
+ *
+ * PS1 Project records also carry their built-in icon, reserved Project Session id/status, immutable brief
+ * and single handoff record (validated here and in project-handoff.js). Default Project is sessionless.
  */
 import { createHash } from 'node:crypto'
 import { ID, LIMITS } from './constants/persistence.js'
 import { PROJECT } from './constants/projects.js'
 import { STATUSES } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
+import { VISIBLE, looksLike, withoutUnseen } from './constants/unseen.js'
 import { activeBindings, sessionKey } from './tasks.js'
-import { actionArgs, invalid, isRecord, refusal, taskText } from './input.js'
+import { actionArgs, invalid, isRecord, nonblank, refusal, taskText } from './input.js'
+import {
+  boundProjectSessionId, buildProjectBrief, isHidden, isTaskHidden, projectIconId, projectIconOf, projectSessionArchived,
+  projectSessionRunning, validProjectBrief, validProjectHandoff, validSessionStatus,
+} from './project-handoff.js'
+import { drawnFieldsOf, validDrawnFields, withoutDrawnIcon } from './project-icon.js'
 
 const zero = () => Object.fromEntries(STATUSES.map((status) => [status, 0]))
 const add = (into, counts) => { for (const status of STATUSES) into[status] += counts[status] }
 const corrupt = () => { throw refusal(CODE.unavailable) }
 
-/** The snapshot's forest (null = Home), built once; counts fold up in reversed preorder, so no recursion or depth limit. */
-export function projection(doc) {
+/**
+ * The snapshot's forest (null = Home), built once; counts fold up in reversed preorder, so no recursion or depth limit.
+ * `counted(task)`: which tasks the counts hold; all unless given.
+ */
+export function projection(doc, counted = () => true) {
   const byId = new Map(doc.projects.map((project) => [project.id, project]))
   const children = new Map([[null, []]])
   for (const project of doc.projects) {
@@ -26,7 +38,7 @@ export function projection(doc) {
     siblings.push(project)
   }
   const direct = new Map(doc.projects.map((project) => [project.id, zero()]))
-  for (const task of doc.tasks) direct.get(task.project_id)[task.status] += 1
+  for (const task of doc.tasks) if (counted(task)) direct.get(task.project_id)[task.status] += 1
   const order = []
   const paths = new Map()
   for (const stack = [...children.get(null)].reverse(); stack.length > 0;) {
@@ -49,10 +61,23 @@ export function projection(doc) {
     }
     return ids
   }
-  const entry = (project) => ({
-    id: project.id, name: project.name, parent_project_id: project.parent_project_id, project_path: paths.get(project.id),
-    direct: direct.get(project.id), subtree: subtree.get(project.id),
-  })
+  /** One Project entry for the board/frame and Project answers: live icon/session/archive/running state. */
+  const entry = (project) => {
+    const sessionless = project.id === PROJECT.defaultId
+    return {
+      id: project.id, name: project.name, parent_project_id: project.parent_project_id, project_path: paths.get(project.id),
+      icon: projectIconOf(project),
+      // The self-drawn icon (docs/project-icon.md) beside the built-in one, which stays for older readers.
+      ...drawnFieldsOf(project),
+      projectSessionId: sessionless ? null : (project.projectSessionId ?? null),
+      projectSessionStatus: sessionless ? null : (project.projectSessionStatus ?? null),
+      // Why its start or its first turn failed (project-start.js): a code, for the page beside Retry start.
+      ...(project.projectSessionStatus === PROJECT.session.status.startFailed && project.projectHandoff?.lastError !== undefined ? { startError: project.projectHandoff.lastError } : {}),
+      archived: projectSessionArchived(project),
+      running: projectSessionRunning(project),
+      direct: direct.get(project.id), subtree: subtree.get(project.id),
+    }
+  }
   return Object.freeze({
     byId, children: (id) => children.get(id) ?? [], path: (id) => paths.get(id), descendants, home,
     order, entry, entries: () => order.map(entry),
@@ -60,7 +85,20 @@ export function projection(doc) {
   })
 }
 
-/** Structural integrity at every write: Default at Home, unique IDs, existing parents, no cycle (unreachable), every task in a live Project. */
+/** The Projects Home shows: neither archived themselves nor under an archived one (`view`: their projection; `archived`: the test of one). */
+export function visibleProjectIds(view, archived = projectSessionArchived) {
+  const shown = new Set()
+  // Preorder: a parent is decided before its children.
+  for (const project of view.order) {
+    if ((project.parent_project_id === null || shown.has(project.parent_project_id)) && !archived(project)) shown.add(project.id)
+  }
+  return shown
+}
+
+/**
+ * Structural integrity at every write: Default at Home, unique IDs, existing parents, no cycle (unreachable),
+ * every task in a live Project, and valid optional PS1 Project fields (legacy records without them stay valid).
+ */
 export function assertForest(doc) {
   if (!doc.projects.every((project) => isRecord(project) && typeof project.id === 'string' && typeof project.name === 'string'
     && (project.parent_project_id === null || typeof project.parent_project_id === 'string'))) corrupt()
@@ -68,6 +106,29 @@ export function assertForest(doc) {
   if (ids.size !== doc.projects.length || doc.projects.find((project) => project.id === PROJECT.defaultId)?.parent_project_id !== null) corrupt()
   if (doc.projects.some((project) => project.parent_project_id !== null && !ids.has(project.parent_project_id))) corrupt()
   if (doc.tasks.some((task) => !ids.has(task.project_id))) corrupt()
+  const sessions = new Set()
+  for (const project of doc.projects) {
+    if (project.icon != null && (typeof project.icon !== 'string' || !PROJECT.icons.includes(project.icon))) corrupt()
+    if (!validDrawnFields(project)) corrupt()
+    if (project.archiveRequest !== undefined && !(isRecord(project.archiveRequest) && nonblank(project.archiveRequest.id) && Number.isFinite(project.archiveRequest.at))) corrupt()
+    if (project.id === PROJECT.defaultId) {
+      // Default Project never stores a separate Project session, brief or handoff (main is its root session).
+      if (project.projectSessionId != null || project.projectSessionStatus != null
+        || project.brief != null || project.projectHandoff != null) corrupt()
+      continue
+    }
+    if (project.projectSessionId == null) {
+      // A legacy non-default Project has no session group; a partial/corrupt group is refused.
+      if (project.projectSessionStatus != null || project.brief != null || project.projectHandoff != null) corrupt()
+      continue
+    }
+    if (!nonblank(project.projectSessionId) || !project.projectSessionId.startsWith(PROJECT.session.prefix)) corrupt()
+    if (sessions.has(project.projectSessionId)) corrupt()
+    sessions.add(project.projectSessionId)
+    if (!validSessionStatus(project.projectSessionStatus)) corrupt()
+    if (!validProjectHandoff(project.projectHandoff)) corrupt()
+    if (!validProjectBrief(project, project.brief)) corrupt()
+  }
   if (projection(doc).order.length !== doc.projects.length) corrupt()
 }
 
@@ -75,6 +136,13 @@ export function assertForest(doc) {
 export function projectName(value, field) {
   const name = taskText(typeof value === 'string' ? value.normalize(PROJECT.normalForm) : value, LIMITS.titleChars, field)
   if (name.includes(PROJECT.separator) || PROJECT.dotSegments.includes(name) || PROJECT.idSpelling.test(name)) invalid(field)
+  return name
+}
+
+/** A name being given now, unlike one a Project already has: it shows something, and holds nothing that nobody sees (bidi, zero-width, tags) and that does not belong. A refusal says which. */
+function newName(name) {
+  const hint = !VISIBLE.test(name) ? PROJECT.nameHint.blank : withoutUnseen(name) !== name ? PROJECT.nameHint.unseen : undefined
+  if (hint !== undefined) throw refusal(CODE.invalidInput, 'name', undefined, { hint })
   return name
 }
 
@@ -101,32 +169,125 @@ export function resolveProject(doc, value, field, view = projection(doc)) {
   return view.byId.get(parent)
 }
 
-const takenUnder = (doc, parent, name, except) => doc.projects.some((project) => project.parent_project_id === parent && project.name === name && project.id !== except)
+/** `project` as one a tool of `own`'s session sees (isHidden): an archived one is not found, like one that never was (the owner, 2026-12-26). */
+export function requireSeen(doc, project, field, own, archived) {
+  if (isHidden(doc, project, own, archived)) throw notFound(field)
+  return project
+}
+/** The Project such a tool names by ID or exact path; an archived one of the same path never stands in the way. */
+export function seenProject(doc, value, field, own, archived) {
+  const view = projection(doc)
+  const seen = view.order.filter((project) => !isHidden(doc, project, own, archived))
+  const named = typeof value === 'string' ? value.normalize(PROJECT.normalForm) : undefined
+  // The whole path first: an own Project below an archived one is not found level by level.
+  return seen.find((project) => view.path(project.id) === named)
+    ?? resolveProject(doc, value, field, { ...view, byId: new Map(seen.map((project) => [project.id, project])), children: (id) => view.children(id).filter((project) => seen.includes(project)) })
+}
+/** `task` as one a tool of `own`'s session sees: a task of an archived Project is not found either. */
+export function requireSeenTask(doc, taskId, field, own, archived) {
+  const task = doc.tasks.find(({ id }) => id === taskId)
+  if (task !== undefined && isTaskHidden(doc, task, own, archived)) throw refusal(CODE.notFound, field)
+}
+
+/** The name is taken by a sibling that is not archived: an archived one keeps its name and gives way when it is restored (withFreeNames). */
+const takenUnder = (doc, parent, name, except, archived = projectSessionArchived) => doc.projects
+  .some((project) => project.parent_project_id === parent && looksLike(project.name) === looksLike(name) && project.id !== except && !archived(project))
+/** `doc` with each of `restored`, coming out of the archive, under another name where a Project beside it took its own meanwhile. */
+export const withFreeNames = (doc, restored, archived) => restored.reduce((next, { id }) => {
+  const project = next.projects.find((item) => item.id === id)
+  if (project === undefined || !takenUnder(next, project.parent_project_id, project.name, id, archived)) return next
+  const named = (count) => {
+    const tail = [...PROJECT.restoredName('', count)]
+    return [...project.name].slice(0, LIMITS.titleChars.max - tail.length).join('').trimEnd() + tail.join('')
+  }
+  let count = 2
+  while (takenUnder(next, project.parent_project_id, named(count), id, archived)) count += 1
+  return { ...next, projects: next.projects.with(next.projects.indexOf(project), { ...project, name: named(count) }) }
+}, doc)
 const ARGS = Object.freeze({
-  [PROJECT.action.create]: Object.freeze(['action', 'name', 'parent_project_id']),
+  [PROJECT.action.create]: Object.freeze(['action', 'name', 'parent_project_id', 'icon', 'goal', 'criteria', 'background']),
+  [PROJECT.action.start]: Object.freeze(['action', 'id', 'icon', 'goal', 'criteria', 'background']),
   [PROJECT.action.rename]: Object.freeze(['action', 'id', 'name']),
   [PROJECT.action.list]: Object.freeze(['action']),
   [PROJECT.action.delete]: Object.freeze(['action', 'id', 'confirm_token']),
+  [PROJECT.action.archive]: Object.freeze(['action', 'id']),
 })
 export const projectArgs = (args) => actionArgs(args, ARGS)
-export function createProject(doc, args, newId) {
-  const name = projectName(args.name, 'name')
-  const parent = args.parent_project_id ?? null
-  if (parent !== null) projectById(doc, parent, 'parent_project_id')
-  if (takenUnder(doc, parent, name)) throw refusal(CODE.projectNameTaken, 'name')
-  const project = { id: newId(ID.project), name, parent_project_id: parent }
-  return { doc: { ...doc, projects: [...doc.projects, project] }, id: project.id }
+/** What a create takes; a Project session's refusal-only entry still declares them (project-tools.js). */
+export const CREATE_ARGS = ARGS[PROJECT.action.create]
+/** The refusal of a create by anyone but main, with what the session does instead. */
+export const createMainOnly = () => refusal(CODE.projectCreateMainOnly, undefined, undefined, { hint: PROJECT.createHint })
+
+/** Refuses a new Project under `parent` (null: Home) deeper than PROJECT.maxDepth. Archived ancestors count: they are still there. */
+function checkDepth(doc, parent) {
+  let attemptedDepth = PROJECT.rootDepth + 1
+  for (let id = parent; id !== null && id !== PROJECT.defaultId; id = projectById(doc, id, PROJECT.parentField).parent_project_id) attemptedDepth += 1
+  if (attemptedDepth > PROJECT.maxDepth) throw refusal(CODE.projectDepthLimit, PROJECT.parentField, undefined, { maxDepth: PROJECT.maxDepth, attemptedDepth, hint: PROJECT.depthHint })
 }
 
-export function renameProject(doc, args) {
-  const project = projectById(doc, args.id, 'id')
+/**
+ * Create one Project record atomically with its reserved Project Session id, immutable brief and single
+ * handoff record. `options.reserve` is core's pure reserve called only after forest/icon/brief validation
+ * passes; `options.sessionId` is accepted for direct callers. No Session is created or brief sent here.
+ */
+export function createProject(doc, args, newId, options = {}) {
+  const { at = Date.now(), ownerWords = [], attachments, requestId: givenRequestId, reserve, sessionId: givenSessionId } = options
+  const name = newName(projectName(args.name, 'name'))
+  const parent = args.parent_project_id ?? null
+  if (parent !== null) projectById(doc, parent, PROJECT.parentField)
+  checkDepth(doc, parent)
+  if (takenUnder(doc, parent, name, undefined, options.archived)) throw refusal(CODE.projectNameTaken, 'name')
+  const icon = args.icon === undefined ? PROJECT.defaultIcon : projectIconId(args.icon, 'icon')
+  const id = newId(ID.project)
+  // Validates all three brief fields atomically before any reservation or write.
+  const brief = buildProjectBrief(args, { projectId: id, at, ownerWords, attachments })
+  const requestId = nonblank(givenRequestId) ? givenRequestId : newId(ID.handoffRequest)
+  let sessionId = givenSessionId
+  if (sessionId === undefined) {
+    if (typeof reserve !== 'function') throw refusal(CODE.projectSessionUnavailable)
+    const reserved = reserve({ requestId, position: PROJECT.session.position })
+    sessionId = isRecord(reserved) ? reserved.sessionId : undefined
+  }
+  if (!nonblank(sessionId) || !sessionId.startsWith(PROJECT.session.prefix)) throw refusal(CODE.projectSessionUnavailable)
+  const project = {
+    id, name, parent_project_id: parent, icon,
+    projectSessionId: sessionId,
+    projectSessionStatus: PROJECT.session.status.starting,
+    brief,
+    projectHandoff: { requestId, state: PROJECT.session.handoff.reserved },
+    firstTurn: PROJECT.firstTurn.awaited,
+  }
+  return { doc: { ...doc, projects: [...doc.projects, project] }, id: project.id, project }
+}
+
+export function renameProject(doc, args, field = 'id', archived = undefined) {
+  const project = projectById(doc, args.id, field)
   const name = projectName(args.name, 'name')
   if (project.name === name) return { doc, id: project.id }
-  if (takenUnder(doc, project.parent_project_id, name, project.id)) throw refusal(CODE.projectNameTaken, 'name')
+  newName(name)
+  if (takenUnder(doc, project.parent_project_id, name, project.id, archived)) throw refusal(CODE.projectNameTaken, 'name')
   return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(project), { ...project, name }) }, id: project.id }
 }
 
-/** The deletion's exact scope; its confirm token binds the caller and every member, so a changed scope is stale even at equal counts. */
+/**
+ * Choose a Project's built-in icon (the caller checks deletion claim/project existence first). Choosing one also
+ * clears a self-drawn icon and its colour (owner decision, docs/project-icon.md), even when the built-in id is unchanged.
+ */
+export function changeProjectIcon(doc, id, icon, field = 'projectId') {
+  const project = projectById(doc, id, field)
+  const next = withBuiltInIcon(project, icon)
+  if (next === project) return { doc, id: project.id }
+  return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(project), next) }, id: project.id }
+}
+
+/** `project` on built-in `icon` with any self-drawn icon and colour cleared (changeProjectIcon), or `project` itself when nothing changes. */
+export function withBuiltInIcon(project, icon) {
+  const nextIcon = projectIconId(icon, 'icon')
+  if (projectIconOf(project) === nextIcon && project.drawnIcon == null && project.iconColor == null) return project
+  return { ...withoutDrawnIcon(project), icon: nextIcon }
+}
+
+/** The deletion's exact scope; its confirm token binds the caller and every member and Project session, so a changed scope is stale even at equal counts. */
 export function deletionScope(doc, id, caller) {
   if (id === PROJECT.defaultId) throw refusal(CODE.defaultProject, 'id')
   projectById(doc, id, 'id')
@@ -137,18 +298,33 @@ export function deletionScope(doc, id, caller) {
   const taskIds = new Set(tasks.map((task) => task.id))
   const bindings = activeBindings(doc).filter((binding) => taskIds.has(binding.taskId))
   const sessions = new Set(bindings.map(sessionKey))
+  // PS1: removed Projects' bound Project Sessions are archived before finalizing; snapshot their ids in the claim.
+  const projectSessionIds = projectIds.map((projectId) => boundProjectSessionId(view.byId.get(projectId))).filter((sessionId) => sessionId !== null)
   // The subtree's own procedures go with it; tasks keep their copies (docs/design/taskboard-procedure §2.6).
   const procedureIds = doc.procedures.filter((item) => inside.has(item.project_id)).map((item) => item.id)
   const path = view.path(id)
   // Every member's path is reviewed in the preview, so a renamed descendant is a changed scope too.
   const token = createHash(PROJECT.token.algorithm).update(JSON.stringify([
-    caller, id, projectIds.map((projectId) => [projectId, view.path(projectId)]), tasks.map((task) => [task.id, task.version]), bindings.map((binding) => binding.bindingId), procedureIds,
+    caller, id, projectIds.map((projectId) => [projectId, view.path(projectId)]), tasks.map((task) => [task.id, task.version]), bindings.map((binding) => binding.bindingId), procedureIds, projectSessionIds,
   ])).digest(PROJECT.token.encoding)
   return {
     id, project_path: path, project_ids: projectIds, projects: projectIds.length, task_ids: [...taskIds], tasks: taskIds.size,
     procedure_ids: procedureIds, procedures: procedureIds.length,
+    project_session_ids: projectSessionIds, project_sessions: projectSessionIds.length,
     sessions: sessions.size, destination: view.ref(PROJECT.defaultId), confirm_token: token,
   }
+}
+
+/**
+ * Main's identity icon: Default Project's self-drawn icon with its colour and revision; after a clear, the clear
+ * with its revision (`drawnIcon` and `iconColor` null), so a replay of the cleared drawing is stale downstream;
+ * null when main never had a drawing.
+ */
+export function mainIconOf(doc) {
+  const project = doc.projects.find((item) => item.id === PROJECT.defaultId)
+  if (project?.drawnIcon == null && project?.iconRevision == null) return null
+  const { drawnIcon, iconColor, iconRevision } = drawnFieldsOf(project)
+  return { drawnIcon, iconColor, iconRevision }
 }
 
 export const claimOf = (doc) => doc.deletion && { projects: new Set(doc.deletion.project_ids), tasks: new Set(doc.deletion.task_ids) }

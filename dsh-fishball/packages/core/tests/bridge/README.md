@@ -10,6 +10,8 @@ Entry [../bridge.test.mjs](<../bridge.test.mjs>).
 | file | rows |
 |---|---|
 | [cases.mjs](<cases.mjs>) | EXT-UC-02 A3, EXT-UC-04 A1, EXT-DT-03 E6/E8 (Fishball side), F-FACADE EP/DT/ST/BVA, K2-AMEND-1 |
+| [project-work.mjs](<project-work.mjs>) | PROJWORK-BRIDGE: a Project scope's session_stop and sessions_list (PS1-WORKER C1) |
+| [role-tools.mjs](<role-tools.mjs>) | PS1W-BRIDGE: a Task scope's tools (C2), main's offer, order gate (C3) and release gate (REL), the unchanged X12 client |
 | [rfix.mjs](<rfix.mjs>) | RFIX-F13-EP-01, -BVA-01, -DT-01 |
 
 ## How it is observed
@@ -27,7 +29,7 @@ row (K2-AMEND-1 static) reads core's own `src/bridge/*.js` for a restated `'__'`
 ## Not ported
 
 - EXT-DT-03 E6 / E8 (end to end): `todo` for X-REMOTE, two DSH processes with the real connector and its
-  contributors; the connector left this repository in 6b7c53bf.
+  contributors. Connector 1.5.0 has no contributed tools any more; only older ones do.
 - F-FACADE BVA 'count in status': a `todo` for F-STATUS; the status area checks the forwarded
   `contributedTools` (MULTI-STATUS-EP-01).
 - MODEL 'browser page reload…' was attributed to this suite by the baseline's ambiguous matcher; it is

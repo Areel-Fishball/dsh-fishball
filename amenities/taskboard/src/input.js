@@ -17,6 +17,7 @@ export function refusalValue(error) {
 }
 
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+export const nonblank = (value) => typeof value === 'string' && value.trim() !== ''
 export const extraKey = (record, keys) => Object.keys(record).find((key) => !keys.includes(key))
 
 /** A record with only `keys`; a stray key is refused by name (under `field` when given) before any value is read. */
@@ -35,11 +36,15 @@ export function actionArgs(args, keysByAction) {
 
 // Bounds count Unicode code points, not UTF-16 units.
 export const codePoints = (text) => [...text].length
-export function taskText(value, bounds, field) {
+export function trimmedText(value, field) {
   if (typeof value !== 'string') invalid(field)
-  const trimmed = value.trim()
+  return value.trim()
+}
+export function taskText(value, bounds, field) {
+  const trimmed = trimmedText(value, field)
   const length = codePoints(trimmed)
-  if (length < bounds.min || length > bounds.max) invalid(field)
+  // A bound may omit `max`: card answers have no per-field cap, only overall transport/storage bounds.
+  if (length < bounds.min || (bounds.max !== undefined && length > bounds.max)) invalid(field)
   return trimmed
 }
 

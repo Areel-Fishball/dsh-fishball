@@ -29,7 +29,7 @@ export type TargetId = string
 export type EndpointEpoch = string
 
 /** `SEAM_TARGETS.kind`: the hosted child's reserved parent, or a target the user added. */
-export type TargetKind = 'parent' | 'remote'
+export type TargetKind = 'parent' | 'remote' | 'local'
 
 /** `SEAM_TARGETS.state`, the four public states (PLAN-MULTI D03); details keep the codes. */
 export type TargetState = 'connected' | 'connecting' | 'failed' | 'not-set'
@@ -93,6 +93,8 @@ export interface TargetRecord {
   readonly order: number
   readonly serverName: string | null
   readonly duplicateSuffix: number | null
+  /** A plugin runs its DSH itself: see `FishballTargets.open`. */
+  readonly managed?: true
 }
 
 /**
@@ -208,12 +210,21 @@ export type TargetActionResult = { readonly ok: true; readonly targetId?: Target
 export interface FishballTargets {
   list(): TargetsSnapshot
   onChange(fn: (snapshot: TargetsSnapshot) => void): () => void
-  add(url: string): Promise<TargetActionResult>
+  add(url: string, options?: { readonly managed?: boolean }): Promise<TargetActionResult>
   remove(targetId: TargetId, options?: { readonly confirmed?: boolean }): Promise<TargetActionResult>
-  setUrl(targetId: TargetId, url: string, options?: { readonly confirmed?: boolean }): Promise<TargetActionResult>
+  setUrl(targetId: TargetId, url: string, options?: { readonly confirmed?: boolean; readonly managed?: boolean }): Promise<TargetActionResult>
   begin(targetId: TargetId): Promise<ConnectBegin | { readonly ok: false; readonly code: string }>
   cancel(targetId: TargetId): Promise<TargetActionResult>
   retry(targetId: TargetId): Promise<TargetActionResult>
+  /**
+   * For the plugin that runs a managed target's DSH itself. Core sends nothing to such a target, no token above all, until
+   * this call, which allows one attempt and the connection it makes. When either ends, core does not try again by itself:
+   * the plugin looks whether its DSH still runs, and opens again. Nothing stays open over a new start of core.
+   * `unknown-target` for a target that is not managed, or whose epoch is another one by now.
+   */
+  open(targetId: TargetId, endpointEpoch: EndpointEpoch): Promise<TargetActionResult>
+  /** Shuts it at once, before that DSH ends. */
+  close(targetId: TargetId): void
   choose(targetId: TargetId, choice: string, options?: { readonly confirmed?: boolean }): Promise<TargetActionResult>
 }
 

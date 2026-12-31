@@ -1,5 +1,5 @@
 /**
- * Requirement 2 tests (client UI side): `packages/dsh-instance/client.status.js`.
+ * Requirement 2 tests (client UI side): `packages/dsh-instance/client.card.js`.
  * - Defines both English (`en`) and Chinese (`zh`) strings for `'notice.hosted-record-unreadable'`.
  * - Renders `data-fishball-instance-notice="hosted-record-unreadable"` when the status payload
  *   includes `notice: 'hosted-record-unreadable'`.
@@ -25,9 +25,9 @@ function findDictForKey(registeredDicts, key) {
 }
 
 eachSdk((sdk) => {
-  describe(`dsh-instance client.status.js notice strings & rendering (SDK ${sdk})`, () => {
+  describe(`dsh-instance client.card.js notice strings & rendering (SDK ${sdk})`, () => {
     // ------------------------------------------------------------------ Locale strings (EP)
-    caseTest(sdk, 'DIR-UI-EP-01', 'main', `EP: client.status.js defines distinct non-empty en and zh strings for "${LOCALE_KEYS.recordUnreadable}"`, async (t) => {
+    caseTest(sdk, 'DIR-UI-EP-01', 'main', `EP: client.card.js defines distinct non-empty en and zh strings for "${LOCALE_KEYS.recordUnreadable}"`, async (t) => {
       const page = await openStatusPage(t, sdk, {
         state: STATES.ready,
         notice: NOTICE.recordUnreadable,

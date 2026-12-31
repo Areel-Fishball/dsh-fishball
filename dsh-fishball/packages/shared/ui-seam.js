@@ -84,6 +84,8 @@ export const SEAM_STATUS = Object.freeze({
   control: Object.freeze({ connect: 'connect', cancel: 'cancel' }),
   /** Core's `LINK.state` (K3a). */
   link: Object.freeze({ connected: 'connected', unreachable: 'target-unreachable', refused: 'token-refused', unset: 'target-unset' }),
+  /** The one link code with words of its own: the target did not prove itself (core's `src/link/proof.js`). */
+  unproven: 'TARGET_UNPROVEN',
   /** Core's `CONNECT.state` (K3a). */
   connect: Object.freeze({
     needsConfiguration: 'needs-configuration',
@@ -97,13 +99,9 @@ export const SEAM_STATUS = Object.freeze({
 })
 
 /**
- * The sidebar logo's theme (LOGO-BUTTON): one choice, owned by core's settings page, drawn by
- * fishball-ui's brand part. Both packages read the words and the default from here; core stores it
- * in its own config as `setting`, fishball-ui receives it in the strip frame as `brandStyle`.
- *
- * The two artwork themes are Fishball's own (the DeepSeek theme uses Fishball's whale drawing, not
- * DeepSeek's official artwork). An absent or unknown stored value means `default`; the settings
- * control offers exactly the two values.
+ * The retired sidebar logo theme (LOGO-BUTTON), superseded by core's `appearance` setting: core still keeps
+ * a stored `setting`, which only seeds the look of an owner who has not saved an appearance (fishball-ui's
+ * src/main-appearance.js), and reports it in its status snapshot. An absent or unknown stored value means `default`.
  */
 export const SEAM_BRAND = Object.freeze({
   setting: 'brandStyle',
@@ -153,7 +151,7 @@ export const SEAM_TARGETS = Object.freeze({
   snapshotVersion: 1,
   member: 'targets',
   state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
-  kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
+  kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
   identity: Object.freeze({ pending: 'pending', live: 'live', unsupported: 'unsupported', stale: 'stale' }),
   placeholder: Object.freeze({ unnamed: 'name-unavailable', unset: 'not-set' }),
   /**
@@ -184,6 +182,15 @@ export const SEAM_TARGETS = Object.freeze({
     targetReserved: 'target-reserved',
     confirmationRequired: 'confirmation-required',
   }),
+})
+
+/**
+ * This computer's coding agents as the page asks for them: `GET route` answers `{engines: [{engine, name, enabled, ready, version?,
+ * reason?, newer?}]}`, `reason` why one cannot be used now, `newer` that it can only because its full access is on. The owner's switches are core's settings `engines.<engine>.enabled`.
+ */
+export const SEAM_ENGINES = Object.freeze({
+  route: '/api/fishball/engines',
+  reason: Object.freeze({ notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', newer: 'newer', notSignedIn: 'not-signed-in', failed: 'failed' }),
 })
 
 /**
@@ -224,6 +231,31 @@ export const SEAM_PAGE_STREAM = Object.freeze({
   zoneParameter: 'tz',
   field: Object.freeze({ topic: 'topic', frame: 'frame' }),
   member: 'page',
-  topic: Object.freeze({ asks: 'asks', strip: 'strip' }),
+  topic: Object.freeze({ asks: 'asks', strip: 'strip', workSession: 'work-session' }),
   client: 'fishballPageStream',
+})
+
+/**
+ * The work session reader: the owner opens a session this Fishball manages on a connected DSH and
+ * reads everything it said and did (core's src/work-session/, fishball-ui's client.work-session.js).
+ *
+ * - `route`: core's owner-only GET. `query` names the session, and optionally one part of its record:
+ *   `before` an older page, `after` what changed, `entry` one entry uncut (the connector's `RECORD.query`);
+ *   none of them is the newest page. The answer is the connector's `RecordPage`; a refusal is
+ *   `{ok: false, code}`: a connector code, `disconnected`, or one of `refusal`;
+ * - a `newest` or `after` read names its page as `reader` (any id of its own) and keeps the session followed
+ *   for it, for `leaseMs`. A reader follows one session: reading the next one ends the last, and a POST with
+ *   `reader` alone ends it when the page leaves. While a reader follows, the topic
+ *   `SEAM_PAGE_STREAM.topic.workSession` then carries `{'<endpointEpoch>/<sessionId>': <count>}`, a new count each time
+ *   something changed, and never a word of the session. The page renews within `renewMs`;
+ * - `client`: the browser service, `{open({targetId, endpointEpoch, sessionId, title, task?})}`, with `task` =
+ *   `{title, open()}` when the opener knows whose session it is.
+ */
+export const SEAM_WORK_SESSION = Object.freeze({
+  route: '/api/fishball/work-session',
+  query: Object.freeze({ targetId: 'targetId', endpointEpoch: 'endpointEpoch', sessionId: 'sessionId', before: 'before', after: 'after', entry: 'entry', reader: 'reader' }),
+  refusal: Object.freeze({ unknownTarget: 'unknown-target', unsupported: 'record-unsupported', failed: 'record-failed' }),
+  leaseMs: 60_000,
+  renewMs: 25_000,
+  client: 'fishballWorkSession',
 })

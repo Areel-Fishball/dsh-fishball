@@ -5,9 +5,11 @@
  * modules, registered by the entry. Compositions with fishball-ui or the board stand-in moved to the
  * integration packages.
  */
+import { assertManagerDirectory } from '../support/core-world.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { after } from 'node:test'
+import { importBound } from 'fishball-test-helpers/bind'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { until } from 'fishball-test-helpers/wait'
 import { coreImports, coreManifest as manifest, corePatchRows as patches } from '../support/core-static.mjs'
@@ -100,10 +102,11 @@ export function registerWireCases() {
   })
   sys('manager tool scope holds', async () => {
     const h = await get(); await h.call('ensure'); const f = await h.call('tools')
+    assertManagerDirectory(f)
     for (const name of C.coreTools) { assert.ok(f.local.includes(name), name); assert.equal(f.global.includes(name), false, name) }
     assert.ok(f.local.some((n) => C.privateSkill.test(n)))
     assert.equal(f.global.some((n) => C.privateSkill.test(n)), false)
-    assert.deepEqual(f.local.filter((n) => !C.coreTools.includes(n) && !C.privateSkill.test(n)).sort(), [...C.baseTools, ...C.memberTools].sort())
+    assert.deepEqual(f.local.filter((n) => !C.coreTools.includes(n) && !C.privateSkill.test(n)).sort(), [...C.baseTools, ...C.nativeAskTools, ...C.memberTools].sort())
   })
   sys('persona has only V3 tool names', async () => {
     const h = await get(); await h.call('ensure'); const requests = await h.call('managerTurn')
@@ -116,11 +119,21 @@ export function registerWireCases() {
     // Both directives must appear in one passage; each must name its object in the same sentence.
     const clarify = /\b(?:ask|request|confirm|clarify)\b[^.!?;]{0,65}(?:\buser\b[^.!?;]{0,110}|\bfor\s+)\b(?:workspace[\s_-]*(?:id|identifier)|(?:its|the|registered) (?:id|identifier)|(?:registered|absolute) (?:directory |folder )?path)\b/i
     const noSubstitution = /(?:\b(?:never|do not|must not|instead of|rather than|avoid)\b|don['’]t)[^.!?;]{0,100}\b(?:another|different|unrelated|alternate|alternative|arbitrary|fallback|substitute)\s+(?:(?:existing|absolute|workspace|directory)\s+)?(?:workspace|folder|directory|path)\b/i
-    assert.ok(workspacePassages.some((part) => clarify.test(part) && noSubstitution.test(part)), 'the workspace guidance must ask the user for an ID or path instead of substituting a different folder')
-    // Naming a possible wake category does not tell the manager that the board is installed.
+    // PS1-WORKER C6 (2026-12-22: only a task's own Session starts work sessions): the start's workspace placement guidance
+    // left main's prompt for the Task persona, the text every task session is given.
+    assert.equal(workspacePassages.some((part) => clarify.test(part) && noSubstitution.test(part)), false, 'main, which cannot start sessions, still carries the start\'s workspace placement guidance')
+    const { TASK_PERSONA_ROLE } = await importBound(path.join(C.coreDir, 'src', 'persona.js'))
+    const taskPassages = TASK_PERSONA_ROLE.split(/\n/).filter((part) => /\bworkspace\b/i.test(part))
+    assert.ok(taskPassages.some((part) => clarify.test(part) && noSubstitution.test(part)), 'the Task persona\'s workspace guidance must ask the user for an ID or path instead of substituting a different folder')
+    // Naming a possible wake category, the required task start, or the fixed P01 persona's board-handoff wording does not tell the manager that the board plugin is installed.
     const board = C.shelved
-    assert.doesNotMatch(system.replace(board.wakeCategory, C.empty), board.mention, 'the standalone prompt must not assume a board is installed')
+    const standalone = system.replace(board.wakeCategory, C.empty).replace(board.requiredTaskStart, C.empty).replace(board.p01Persona, C.empty)
+    assert.doesNotMatch(standalone, board.mention, 'the standalone prompt must not assume a board is installed beyond the fixed P01 persona')
+    assert.equal(system.includes('**Task board.**'), false, 'no taskboard guide section is offered when the board plugin is absent')
     assert.deepEqual(requests.flatMap(({ tools }) => tools.filter((tool) => board.mention.test(tool))), [], 'no board tools are offered')
+    const surface = await h.call('tools')
+    const surfaceText = (surface.texts ?? '').replace(board.wakeCategory, C.empty).replace(board.requiredTaskStart, C.empty).replace(board.p01Persona, C.empty)
+    assert.equal(board.mention.test(surfaceText), false, 'no dynamic board context is carried by the standalone request beyond the fixed P01 persona')
     assert.equal(JSON.stringify(requests).includes(C.opaqueSecret), false)
   })
   // MULTI-0 withdrew GET/POST /api/fishball/connect and /connect/cancel for the per-target
@@ -149,19 +162,21 @@ export function registerWireCases() {
     assert.equal((await h.request(C.routes.callback, { cookie: false })).status, C.status.missing)
     await h.call('targetAction', { op: 'remove', args: [added.targetId, { confirmed: true }] })
   })
-  sys('ST model unset/default → live set → unroutable/default', async () => {
+  sys('ST Fishball follows DSH\'s default model: a live DSH default change reaches the manager', async () => {
     const h = await get(); await h.call('ensure')
-    // The live selection is the model of the manager's next request (interface: "applied to the live
-    // manager session on activation and on every `model` change"); Agent.options is create-time.
+    // The live selection is the model of the manager's next request; Fishball has no model setting of its own.
     const requestModel = async () => (await h.call('managerTurn'))[0]?.model ?? null
-    const mutate = (ops) => h.call('mutate', { ns: C.core, ops })
     const waitModel = async (want) => { let last; await until(async () => (last = await requestModel()) === want, C.budget.call, C.budget.poll); return last }
+    const setDefault = async (selection) => {
+      const live = await h.call('setDshDefaultModel', { selection })
+      assert.equal(live.provider, selection.provider, 'DSH took provider: ' + JSON.stringify(live))
+      assert.equal(live.model, selection.model, 'DSH took model: ' + JSON.stringify(live))
+    }
     assert.equal(await requestModel(), C.defaultModel)
-    await mutate([{ op: 'set', path: C.modelSeam.path, value: C.selection }])
-    assert.equal(await waitModel(C.selection.model), C.selection.model)
-    await mutate([{ op: 'set', path: C.modelSeam.path, value: C.unroutable }])
-    assert.equal(await waitModel(C.defaultModel), C.defaultModel)
-    await mutate([{ op: 'unset', path: C.modelSeam.path }])
+    await setDefault(C.selection)
+    assert.equal(await waitModel(C.selection.model), C.selection.model, 'DSH default change reaches the live manager')
+    await setDefault({ provider: C.selection.provider, model: C.defaultModel })
+    assert.equal(await waitModel(C.defaultModel), C.defaultModel, 'DSH default change back reaches the live manager')
   })
   // MULTI-0 withdrew the `target.url` setting: a target added through ui.targets moves the status.
   sys('ST an added target appears in the status snapshot and leaves on removal', async () => {

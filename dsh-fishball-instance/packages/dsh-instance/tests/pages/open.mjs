@@ -1,42 +1,27 @@
 /**
- * The two surfaces the pages area mounts: the instance's settings page (its plugins.bundle.config
- * entry keyed by the package name, DSH plugin-manager README "Configuration pages"; view 'page') and
- * the Fishball tab (its plugins.tab entry, README "Plugins for Fishball"; DSH's owner props).
+ * The settings card mounted in each place it is drawn (README "Settings card"): DSH's Plugins page
+ * (its plugins.bundle.config entry keyed by the package name, DSH plugin-manager README
+ * "Configuration pages"; view 'page') and the Fishball section of DSH's Settings (fishball.settings.editor).
  */
 import assert from 'node:assert/strict'
-import { PAGE_UI, SLOT } from './constants.mjs'
-import { scriptedInstance } from './fakes.mjs'
+import { HOOK, PAGE_UI, SLOT } from './constants.mjs'
+import { hooked, scriptedInstance } from './fakes.mjs'
 import { openInstancePage } from './page.mjs'
 
-/** The settings page entry, or a failure naming what was registered instead. */
-export function settingsEntry(page) {
-  const entry = page.entriesOf(SLOT.bundleConfig).find((e) => e.options.key === PAGE_UI.id)
-  assert.ok(entry, 'no ' + SLOT.bundleConfig + ' entry keyed ' + PAGE_UI.id + '; slots ' + JSON.stringify(page.slotNames()) + '; errors ' + page.errors.join('; '))
-  return entry
+/** The places: [name, the entry's slot, the owner's props]. */
+export const PLACES = Object.freeze([['Plugins page', SLOT.bundleConfig, { view: 'page' }], ['Fishball section', SLOT.fishballEditor, {}]])
+
+/** Mount the card of an open page at `place`; returns the reader of its tree. */
+export function mountCard(page, [name, slot, props] = PLACES[0]) {
+  const entry = page.entriesOf(slot).find(({ options }) => (options.key ?? options.id) === PAGE_UI.id)
+  assert.ok(entry, 'no ' + slot + ' entry of ' + PAGE_UI.id + '; slots ' + JSON.stringify(page.slotNames()) + '; errors ' + page.errors.join('; '))
+  return page.mount(name, entry, props)
 }
 
-/** Open the page over a scripted instance and mount the settings page. */
-export async function openSettings(t, sdk, { lang, world = scriptedInstance(), mainBundles, config } = {}) {
-  const page = await openInstancePage(t, { sdk, lang, respond: world.respond, mainBundles, config })
-  const tree = await page.mount('settings', settingsEntry(page), { view: 'page', t: page.services.locale.bind(PAGE_UI.id) })
-  return { page, world, tree }
-}
-
-/** Open the page over a scripted instance and mount the Fishball tab. */
-export async function openTab(t, sdk, { lang, world = scriptedInstance(), mainBundles } = {}) {
-  const page = await openInstancePage(t, { sdk, lang, respond: world.respond, mainBundles })
-  const entries = page.entriesOf(SLOT.tab)
-  assert.equal(entries.length, 1, 'plugins.tab entries: ' + entries.length + '; errors ' + page.errors.join('; '))
-  const [entry] = entries
-  const tree = await page.mount('tab', entry, { t: page.services.locale.bind(entry.options.locale), install() {}, update() {}, openPackage() {} })
-  return { page, world, tree, entry }
-}
-
-/** Mount the per-bundle action entry (plugins.detail.actions) with `subject`. */
-export async function openDetail(t, sdk, { world = scriptedInstance(), mainBundles, subject }) {
-  const page = await openInstancePage(t, { sdk, respond: world.respond, mainBundles })
-  const [entry] = page.entriesOf(SLOT.detailActions)
-  assert.ok(entry, 'no ' + SLOT.detailActions + ' entry; errors ' + page.errors.join('; '))
-  const tree = await page.mount('detail', entry, { subject, t: page.services.locale.bind(entry.options.locale) })
+/** Open the page over a scripted instance and mount the card, once it shows the scripted state (if any). */
+export async function openSettings(t, sdk, { lang, world = scriptedInstance(), place, config, portal } = {}) {
+  const page = await openInstancePage(t, { sdk, lang, respond: world.respond, config, portal })
+  const tree = await mountCard(page, place)
+  if (world.status) await page.until(() => hooked(tree(), HOOK.state, world.status.state).length > 0)
   return { page, world, tree }
 }

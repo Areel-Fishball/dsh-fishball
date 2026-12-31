@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { chromeBinary } from 'fishball-test-helpers/browser'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { BROWSER, DECK_LIVE } from './deck-live.mjs'
-import { HOOK } from './deck-cards.mjs'
+import { HOOK, WORDS } from './deck-cards.mjs'
 
 /** How long a step polls the page, and how often (ms). */
 const POLL = Object.freeze({ budgetMs: 3000, everyMs: 30 })
@@ -49,13 +49,46 @@ export const frontKey = async (d) => (await d.state()).deck?.front?.key ?? null
 export const order = (s) => [s.deck.front.key, ...s.deck.backs.map((b) => b.key)]
 /** The front's options whose aria-checked is "true", in option order. */
 export const pickedLabels = (s) => s.deck.front.options.filter((o) => o.checked === 'true').map((o) => o.label)
+/** Allow once takes no press for this long after its card came to the front (ms); a step waits a little longer. */
+export const ALLOW_GUARD_MS = 500
+const GUARD_MARGIN_MS = 100
+/** On an approval card: wait until Allow once takes a press. Any other card answers at once. */
+export async function allowReady(d) {
+  if (await d.run('document.querySelector(' + show(HOOK.front + ' [data-fishball-deck-approval]') + ') !== null')) await d.frontAged(ALLOW_GUARD_MS + GUARD_MARGIN_MS)
+}
 /** Click each option label in turn on the front card. */
-export async function pick(d, clicks) { for (const label of clicks) await d.clickOn(HOOK.option(label)) }
+export async function pick(d, clicks) { for (const label of clicks) { await allowReady(d); await d.clickOn(HOOK.option(label)) } }
+/**
+ * Skip over typed text (the owner's confirmed decision, 2026-12-13): the first click only asks. Asserted before the
+ * second click: exactly the Skip confirmation tooltip shows, the same card is still in front and nothing more was posted
+ * (each a failure, never a timed-out poll's last state). Then the second click, while it shows, skips.
+ */
+export async function skipWithText(d) {
+  const front = await frontKey(d)
+  const posts = (await d.posts()).length
+  await d.clickOn(HOOK.skip)
+  const s = await until(d, (x) => x.tooltips.length > 0)
+  assert.deepEqual(s.tooltips.map((tip) => tip.text), [WORDS.skipTooltip], 'the first Skip click shows its confirmation: ' + show(s.tooltips))
+  assert.equal(s.deck?.front?.key ?? null, front, 'the first Skip click leaves the same card in front')
+  assert.equal((await d.posts()).length, posts, 'the first Skip click posts nothing')
+  await d.clickOn(HOOK.skip)
+}
 /** Act by 'press' and wait until the deck has moved on: the front is another card or the window is gone. */
 export async function confirmBy(d, press) {
   const before = await frontKey(d)
   await press()
   return until(d, (s) => s.deck === null || (s.deck.front?.key ?? null) !== before)
+}
+/**
+ * Send the refused card's answer again. A refusal (core answered no) is sent again by Enter. An uncertain result (no
+ * answer, a 5xx: core may have stored it) is replayed with the identical body through the deck's Retry, which must
+ * be offered (DESIGN "Round and retries", the wake-queue rewrite 32d4929de); wait until the deck has moved on.
+ */
+export async function sendAgain(d, uncertain) {
+  if (!uncertain) return confirmBy(d, () => d.enter())
+  const offered = await untilValue(() => d.run('document.querySelector(' + show(HOOK.answerRetry) + ') !== null'), Boolean)
+  assert.equal(offered, true, 'an uncertain answer offers a Retry')
+  return confirmBy(d, () => d.clickOn(HOOK.answerRetry))
 }
 /** The ways to send from DSH's composer (R2): a trusted Enter in its editor, or a click on its send button. */
 export const SEND_WAYS = Object.freeze([['Enter', (d) => d.enter()], ['the send button', (d) => d.clickSend()]])
@@ -207,6 +240,18 @@ export const GESTURE = String(function gesture(seat, selector, type, init) {
   editor.removeEventListener(type, seen)
   return { prevented: event.defaultPrevented, reached }
 })
+/** Page-side: a paste or a drop carrying `flavours` ({type: data}) and maybe a file, on DSH's editor; answers whether it was default-prevented. */
+const TRANSFER = String(function transfer(selector, type, flavours, withFile) {
+  const data = new DataTransfer()
+  for (const [flavour, value] of Object.entries(flavours)) data.setData(flavour, value)
+  if (withFile) data.items.add(new File(['fbtest'], 'fbtest.txt', { type: 'text/plain' }))
+  const init = { bubbles: true, cancelable: true }
+  const event = type === 'paste' ? new ClipboardEvent(type, { ...init, clipboardData: data }) : new DragEvent(type, { ...init, dataTransfer: data })
+  document.querySelector(selector).dispatchEvent(event)
+  return event.defaultPrevented
+})
+/** `type`: 'paste' or 'drop'. The stand-in editor inserts nothing itself: false means DSH's own editor would take it. */
+export const transferTo = (d, type, flavours, withFile = false) => d.run('(' + TRANSFER + ')(' + [HOOK.dshInput, type, flavours, withFile].map(show).join(', ') + ')')
 /** The undo and redo gestures [name, type, init], and a plain key that is neither. */
 export const UNDO = Object.freeze([
   ['Mod+Z', 'keydown', { key: 'z', code: 'KeyZ', mod: true }],

@@ -2,10 +2,12 @@
  * Core's settings page in fishball-test-helpers' scripted DSH page: core's real client.js (which loads the
  * page chunk client.settings.js and the settings kit client.settings-kit.js) alone, applied by the current
  * DSH's own Cordis. This file adds what the page reads from DSH and from core's routes:
- * - core's namespace (core: null serves nothing) and, for a hosted child, the instance's child-side row
+ * - core's namespace (core: null serves nothing), DSH's default-model namespace (`agent-default-model`,
+ *   served with `dshDefault` as its value/base/user; the model control reads and writes it), and, for a
+ *   hosted child, the instance's child-side row
  *   namespace (dsh-instance-child), listed in configForms.describe() as DSH 0.2.2-rc.3 lists namespaces
  *   (rows {ns, ...});
- * - remote.session.modelCatalog (CATALOG) and DSH's plugin manager (remote.pluginManager: listBundles,
+ * - remote.models.catalog (CATALOG) and DSH's plugin manager (remote.pluginManager: listBundles,
  *   listPlugins, setBundleEnabled, setPluginEnabled; every call recorded in world.manager.calls);
  * - core's routes: the target list (world.targets: a list of views, or a function answering
  *   {status, json} or a promise of one), every target POST (world.answers[route](body), default {ok: true}),
@@ -16,6 +18,8 @@
  * Handles: openPlugin() (Plugins → fishball-core), openWindow() (Settings → Fishball), and finders over the
  * rendered tree (tabs, cards, fields by their label, visibility under the kit's collapses).
  */
+import { importBound } from 'fishball-test-helpers/bind'
+import { remoteMethod } from 'fishball-test-helpers/remote-method'
 import { createWorld, loadPage, settle } from 'fishball-test-helpers/scripted-page'
 import { findAll, textOf, walk } from 'fishball-test-helpers/react-shim'
 import { until } from 'fishball-test-helpers/wait'
@@ -26,16 +30,18 @@ export { settle, textOf }
 /** A value as the oracles' messages print it. */
 export const show = (v) => JSON.stringify(v)
 export const CORE_CLIENT = Object.freeze({ id: CORE.moduleId, file: SUBJECT.coreClient })
+/** Core's real row Config: every write to core's namespace meets DSH's own rule for it (scripted-page `configs`). */
+const CORE_CONFIGS = Object.freeze({ [CORE.namespace]: (await importBound(SUBJECT.config)).Config })
 const ok = (json) => ({ status: ROUTE.ok, json })
 
 /** DSH's plugin manager face (dsh-plugin-manager BundleInfo / PluginInfo records), answering the world's lists. */
 function pluginManager(world) {
   const record = (name, args, value = {}) => { world.manager.calls.push({ name, args }); return { ok: true, value } }
   return {
-    listBundles: async () => record('listBundles', [], world.manager.bundles),
-    listPlugins: async () => record('listPlugins', [], world.manager.plugins),
-    setBundleEnabled: async (...args) => record('setBundleEnabled', args),
-    setPluginEnabled: async (...args) => record('setPluginEnabled', args, { application: 'applied' }),
+    listBundles: remoteMethod('listBundles', 1, () => record('listBundles', [], world.manager.bundles)),
+    listPlugins: remoteMethod('listPlugins', 0, () => record('listPlugins', [], world.manager.plugins)),
+    setBundleEnabled: remoteMethod('setBundleEnabled', 2, (...args) => record('setBundleEnabled', args)),
+    setPluginEnabled: remoteMethod('setPluginEnabled', 2, (...args) => record('setPluginEnabled', args, { application: 'applied' })),
   }
 }
 
@@ -93,13 +99,17 @@ function coreRoutes(world) {
  * One page world (not loaded yet).
  * @param options.core core's namespace value, or null for "not served" (default {}).
  * @param options.hosted serve the instance's child-side row (a hosted child) when true.
+ * @param options.services more page services by name (fishball-ui's `fishballPageStream`, …), provided after DSH's.
  * @param options.* anything createWorld takes (lang, navigation, …).
  */
-export function settingsWorld({ core = {}, hosted = false, ...options } = {}) {
+const DEFAULT_MODEL = Object.freeze({ provider: CATALOG.groups[0].id, model: CATALOG.groups[0].models[0].id })
+
+export function settingsWorld({ core = {}, hosted = false, dshDefault = DEFAULT_MODEL, services = {}, ...options } = {}) {
   const world = createWorld({
-    base: FIXTURE.base, modal: true, hostRefs: true, ...options, clients: [CORE_CLIENT],
-    remoteSession: { async modelCatalog() { return { ok: true, value: CATALOG } } },
-    services: { [DSH.pluginManager]: {} },
+    base: FIXTURE.base, modal: true, hostRefs: true,
+    remoteModels: { async catalog() { return { ok: true, value: CATALOG } } },
+    configs: CORE_CONFIGS, ...options, clients: [CORE_CLIENT],
+    services: { [DSH.pluginManager]: {}, ...services },
   })
   completeReact(world.React)
   world.manager = { bundles: [], plugins: [], calls: [] }
@@ -116,6 +126,7 @@ export function settingsWorld({ core = {}, hosted = false, ...options } = {}) {
   coreRoutes(world)
   if (core !== null) world.serve(CORE.namespace, core, { revision: FIXTURE.revision })
   if (hosted) world.serve(DSH.hostedNamespace, { targetUrl: FIXTURE.parentUrl })
+  if (dshDefault !== null) world.serve(DSH.defaultModelNamespace, dshDefault, { base: dshDefault, user: dshDefault, revision: FIXTURE.revision })
   return world
 }
 
@@ -145,6 +156,8 @@ export async function loadSettings(t, world) {
       await page.mount(DSH.settingsSection, () => world.renderEntry(entry, { close: () => { world.closed += 1 } }))
     },
     coreValue: () => world.valueOf(CORE.namespace),
+    /** DSH's default-model namespace value now (what the model/effort control read or wrote). */
+    defaultModel: () => world.valueOf(DSH.defaultModelNamespace),
     tabs: () => page.byAttr(MARK.tab, undefined, all()),
     tab: (id) => one(page.byAttr(MARK.tab, id, all()), 'tab ' + id),
     async selectTab(id) { await page.press(handle.tab(id)) },

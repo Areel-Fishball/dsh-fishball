@@ -9,10 +9,14 @@
  *   over its own folder (user decision 7.A): native ui-conversation keeps a blank session's
  *   composer inert until its workspace resolves. Only the page path requires the attach
  *   (activateAttached); background activations (activate) log a failed attach and proceed;
- * - resolveAgent is the activation owner the reminder scheduler needs: after a restart only this
+ * - resolveAgent is the activation owner the question cards need: after a restart only this
  *   module can resume Fishball's Session;
- * - the model is core's own Fishball setting when it is routable in this DSH, else DSH's default
- *   (the user's decision "所有版本：先用DSH的默认模型"); nothing else chooses Fishball's model.
+ * - the model is the hosting DSH's current default model (its `agentDefaultModel` service), read
+ *   live on each open and effective-model read; main keeps no model setting of its own, so a
+ *   change of the DSH default reaches main and, through task-model.js, every open Project Session and
+ *   every open task Session unless the owner set a task-session model (`taskModel`).
+ *   An effort the default's model does not support is dropped, so that model runs on its own
+ *   default effort (S07), while an unroutable default is kept as DSH reports it.
  */
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -20,21 +24,22 @@ import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
-import { QUESTION_CARD } from '../asks/constants.js'
+import { apply as installNativeRoot } from '../tool-registry.js'
 import { applyPersona } from './persona.js'
 import { installDirectReplies } from './direct-reply.js'
-import { installManagerPtc, MANAGER_PTC } from './ptc.js'
-import { installManagerMailGuard } from './mail-guard.js'
 import { mcpSettled } from './mcp-ready.js'
 import { emitIsolated, subscribe } from '../link/listeners.js'
+import { NO_COMMIT_GATE } from './commit-gate.js'
+import { defaultModelOf, sameSelection, selectionOf } from '../model/selection.js'
 
 const MANAGER_SESSION = Object.freeze({
+  preset: 'fishball',
   /** The one sandbox and approval policy Fishball's session is hard-wired to (8.4, D8). */
   policy: Object.freeze({ sandbox: 'read-only', approval: 'ask' }),
   /** The legacy Fishball session-id prefix, kept so the log is recognisable beside older ones. */
   sessionPrefix: 'session-fishball-',
   /** The durable record and the session's own folder, both under `<home>/fishball/`. */
-  record: Object.freeze({ directory: 'fishball', file: 'chat.json', cwd: 'assistant', tempSuffix: '.tmp', encoding: 'utf8' }),
+  record: Object.freeze({ directory: 'fishball', file: 'chat.json', cwd: 'assistant', tempSuffix: '.tmp', encoding: 'utf8', retiring: 'retiring' }),
   limits: Object.freeze({
     // A writer that still holds the log (a restart racing the old process) is waited for briefly,
     // as the legacy lifecycle does: 4 attempts 200 ms apart.
@@ -42,15 +47,16 @@ const MANAGER_SESSION = Object.freeze({
     resumeRetryMs: 200,
     directoryMode: 0o700,
     recordFileMode: 0o600,
-    // The record holds one session id; anything larger is not ours.
+    // The record holds main's id and a short list of earlier main ids still to archive; anything larger is not ours.
     recordChars: 4096,
     // Bounds the unexpected-error detail a failed workspace attach or model apply logs.
     detailChars: 300,
+    // DSH's own providers give up a model listing after 5 s; any other may never answer, and main waits for the check.
+    routeCheckMs: 8000,
   }),
   services: Object.freeze({
     agents: 'agents',
     profileContext: 'profileContext',
-    defaultModel: 'agentDefaultModel',
     agentPresets: 'agentPresets',
     llm: 'llm',
     // dsh-workspace's registry, composed by the dsh-web-app bundle in both SDKs.
@@ -63,10 +69,9 @@ const MANAGER_SESSION = Object.freeze({
   /**
    * Clear (owner, 2026-12-10): the running turn is cancelled without keepInbox, as DSH's own archive
    * stop does (dsh-agent `workspace/session-stop`), so queued input is discarded rather than waking
-   * the archived session later. The cause is a hook's, not the user's: a user cancel is what mail
-   * wake reads as the owner's Stop (mail-wake.js nextStop), which would hold every later mail wake,
-   * a side effect nobody asked of a clear. Every earlier session is archived with DSH's
-   * stopActivity, which also stops its jobs and subagents.
+   * the archived session later. The cause is a hook's, not the user's: a user cancel reads as the
+   * owner's Stop (fishball-shared turnOutcomeOf), which a clear is not. Every earlier main session
+   * is archived with DSH's stopActivity, which also stops that session's own jobs and subagents.
    */
   clear: Object.freeze({
     status: 'running',
@@ -84,14 +89,14 @@ const MANAGER_SESSION = Object.freeze({
   modelEvent: Object.freeze({ selection: 'model/selection', header: 'request/header' }),
   /** Typed refusals of the activation entries; the session route maps any refusal to 503. */
   error: Object.freeze({ unavailable: 'chat-unavailable', session: 'chat-session' }),
-  /** The one log code for a Fishball model setting this DSH cannot route (never the setting's text). */
-  modelUnroutable: 'model-unavailable',
+  /** The one log code for a configured model whose effort it does not support (S07: the model is kept). */
+  effortDropped: 'effort-unsupported',
   unknownErrorName: 'Error',
   ellipsis: '…',
-  /** Background log lines (printf format); never a setting's text, a token or a message. */
+  /** Background log lines (printf format); never a model selection's text, a token or a message. */
   log: Object.freeze({
-    modelUnroutable: 'Fishball\'s model setting is not routable here; DSH\'s default is used (%s)',
-    settingUnreadable: 'Fishball\'s model setting could not be read (%s)',
+    routeCheckLate: 'a provider did not answer its model lookup within %d ms; Fishball goes on without the answer',
+    effortDropped: 'a configured model names an effort it does not support; the model\'s default effort is used (%s)',
     recordUnreadable: 'the manager session record could not be read (%s)',
     recordTooLarge: 'the manager session record is too large; it is ignored',
     recordNotJson: 'the manager session record is not JSON; it is ignored',
@@ -103,12 +108,14 @@ const MANAGER_SESSION = Object.freeze({
     modelFailed: 'Fishball session %s could not apply its model (%s: %s)',
     restartRequired: 'Fishball session %s needs a quiescent restart before changing its presentation',
     archiveFailed: 'Fishball session %s could not be archived (%s: %s); the next clear tries again',
+    retiringUnsaved: 'the manager session record could not drop archived sessions (%s: %s); the next clear archives them again',
+    retiringDropped: 'Fishball session %s will not be retried for archive after a restart: the record has no room for it',
   }),
   message: Object.freeze({
     prefix: 'fishball manager session: ',
     context: 'a Cordis context with get() is required',
     home: 'the profile home is required',
-    options: 'setup, published and model functions are required',
+    options: 'setup and published functions are required',
     next: 'resolveAgent needs the delegation continuation',
     unavailable: 'Fishball\'s manager session is not available.',
     session: 'Fishball could not open its session.',
@@ -144,17 +151,6 @@ function effortsOf(info) {
   return efforts.filter((effort) => typeof effort?.id === 'string' && effort.id !== '')
 }
 
-function selectionOf(value) {
-  if (!isRecord(value)) return undefined
-  const { provider, model, reasoningEffort } = value
-  if (typeof provider !== 'string' || provider === '' || typeof model !== 'string' || model === '') return undefined
-  return { provider, model, ...(typeof reasoningEffort === 'string' && reasoningEffort !== '' ? { reasoningEffort } : {}) }
-}
-
-function sameSelection(a, b) {
-  return a?.provider === b?.provider && a?.model === b?.model && a?.reasoningEffort === b?.reasoningEffort
-}
-
 /**
  * The last model choice DSH recorded in this Session's log, or undefined. 0.2.1 has no
  * Agent-owned selector, so a restart restores the choice from the same durable events the 0.2.2
@@ -177,28 +173,40 @@ function failureDetail(error) {
   return { name, ...(code === undefined ? {} : { code }), message: clamp(message, MANAGER_SESSION.limits.detailChars) }
 }
 
-// The executor and persona live with the Agent, which can outlive a core-row reload.
-// The replacement row rebinds its contributions, but must not register a second executor.
+// The registry and persona live with the Agent, which can outlive a core-row reload.
+// The replacement row rebinds its contributions, but must not register a second registry.
 const agentPresentations = new WeakMap()
 
-function composePresentation(agentCtx, live, ptc, logger, options) {
+function composePresentation(agentCtx, live, logger, options) {
   let presentation = agentPresentations.get(live)
   if (presentation === undefined) {
     presentation = { ready: (async () => {
       const direct = await installDirectReplies(agentCtx, live, logger, options)
-      // The preset stays unchanged for other sessions. Both executors read this inherited-tool mask.
-      const tools = agentCtx.get(MANAGER_PTC.tools)
-      const nativeAsk = QUESTION_CARD.nativeTool
-      if (tools?.get?.(nativeAsk, live) !== undefined) tools.restrict({ deny: [nativeAsk] })
-      const programmatic = await installManagerPtc(agentCtx, ptc())
-      applyPersona(agentCtx.systemPrompt, programmatic, direct.welcome)
-      installManagerMailGuard(agentCtx, live)
+      // The Fishball preset already owns its root. A manager adopted without that
+      // preset needs an Agent-local root, never a change to the deployment default.
+      // Main keeps DSH's native ask-user (§41.2 Q1); only the task root denies it.
+      const tools = agentCtx.tools
+      const presets = agentCtx.get(MANAGER_SESSION.services.agentPresets)
+      if (tools?.setRoot && presets?.composedPreset(agentCtx) !== MANAGER_SESSION.preset) {
+        installNativeRoot(agentCtx)
+      }
+      applyPersona(agentCtx.systemPrompt, direct.welcome)
       return direct.cutover
     })() }
     agentPresentations.set(live, presentation)
     void presentation.ready.then((cutover) => { presentation.cutover = cutover }, () => {})
   }
   return presentation.ready
+}
+
+/**
+ * Fishball's own folder under DSH's profile home, `<home>/fishball` (the manager's record and folder, and each task's
+ * folder, task-handoff.js), or undefined while the profile has no absolute home.
+ * @param {object} ctx - a Cordis context; `profileContext` is read now.
+ */
+export function fishballDirectoryOf(ctx) {
+  const home = ctx.get(MANAGER_SESSION.services.profileContext)?.home
+  return typeof home === 'string' && path.isAbsolute(home) ? path.join(home, MANAGER_SESSION.record.directory) : undefined
 }
 
 /**
@@ -211,48 +219,58 @@ function composePresentation(agentCtx, live, ptc, logger, options) {
  *   in the agent's own scope, after the persona, on create and on every resume.
  * @param {(live: object) => Promise<void>} options.published - awaited once the session is opened
  *   and composed; recovery that may drive the agent belongs here, never in setup.
- * @param {() => ({provider: string, model: string, reasoningEffort?: string}|undefined)} options.model
- *   - core's own Fishball model setting, or undefined when unset.
- * @param {() => (boolean|undefined)} [options.ptc] - Fishball's stored PTC setting.
+ * @param {(live: object) => void} [options.prepareWake] - the wake queue driver's restored-input
+ *   housekeeping (wake-queue/driver.js `prepare`), run in the agent-created hook before DSH releases
+ *   queued input, so a composite copy an earlier process left is never admitted on its own.
+ * @param {(live: object) => Promise<void>} [options.prepareRestored] - awaited in the same hook,
+ *   after prepareWake and before DSH releases queued input: core's import of pre-queue notices still
+ *   parked in the restored inbox (main/index.js), so DSH never admits such a copy on its own.
+ * @param {(live: object) => void} [options.unpublished] - told synchronously that `live` stops being
+ *   the manager, before a clear stops its turn and archives it and on close (the wake driver's
+ *   `unbind`), so nothing is handed to a session that is being archived.
+ * @param {{run(work: Function): Promise<any>}} [options.commitGate] - serializes this switch's durable main-id
+ *   commit with a task card round's formal send (C05a; main/index.js passes one shared gate to both), so the
+ *   main recorded at the send and the Clear that changes it have a decidable order; defaults to no gate.
  * @param {object} [options.logger] - defaults to `ctx.logger(MANAGER_SESSION.logger)`.
  * @returns {Readonly<{start(): Promise<void>, close(): void, activate(): Promise<object>,
  *   activateAttached(): Promise<object>, clear(): Promise<object>, sessionId(): string|undefined,
  *   onChange(fn: (sessionId: string|undefined) => void): () => void,
- *   resolveAgent(id: string, next: Function): any, applyModel(): Promise<void>}>}
+ *   resolveAgent(id: string, next: Function): any, applyModel(): Promise<void>,
+ *   effectiveModelOf(source: () => object|undefined, strict?: () => boolean): () => Promise<{provider: string, model: string, reasoningEffort?: string}|undefined>,
+ *   syncModel(live: object, selection: object|undefined): void}>}
  *   start reads the durable record (never creates a Session by itself); activate and
- *   activateAttached reject with ManagerSessionError.
+ *   activateAttached reject with ManagerSessionError. effectiveModelOf and syncModel are the shared
+ *   selection rule and its apply step, for the task and Project Sessions (task-model.js).
  */
 export function createManagerSession(ctx, options) {
   if (!ctx || typeof ctx.get !== 'function') throw usage(MANAGER_SESSION.message.context)
-  const { setup, published, prepareMailWake, model, ptc = () => MANAGER_PTC.default } = options ?? {}
-  if (typeof setup !== 'function' || typeof published !== 'function' || typeof model !== 'function') {
+  const { setup, published, prepareRestored, prepareWake, unpublished, commitGate = NO_COMMIT_GATE } = options ?? {}
+  if (typeof setup !== 'function' || typeof published !== 'function') {
     throw usage(MANAGER_SESSION.message.options)
   }
-  const profile = ctx.get(MANAGER_SESSION.services.profileContext)
-  if (typeof profile?.home !== 'string' || !path.isAbsolute(profile.home)) throw usage(MANAGER_SESSION.message.home)
+  const directory = fishballDirectoryOf(ctx)
+  if (directory === undefined) throw usage(MANAGER_SESSION.message.home)
   const logger = options.logger ?? (typeof ctx.logger === 'function' ? ctx.logger(MANAGER_SESSION.logger) : undefined)
   const { limits, services } = MANAGER_SESSION
-  const directory = path.join(profile.home, MANAGER_SESSION.record.directory)
   const recordPath = path.join(directory, MANAGER_SESSION.record.file)
   const cwd = path.join(directory, MANAGER_SESSION.record.cwd)
   const listeners = new Set()
-  // Distinct unroutable settings already logged, so a setting is reported once, not per activation.
+  // Distinct configured selections whose effort was dropped already logged, so one selection is reported once,
+  // not per activation or per following task.
   const reported = new Set()
   let sessionId
   // The live agent this module composed and published. Publication does not wait for the workspace
   // attach: notices refuse an unpublished manager (manager-not-ready), and background work must
   // not stop on a workspace problem (Fishball's decision, 2026-11-11).
   let agent
-  // The live agent whose workspace attach finished, and the one attempt in flight (attach()).
+  // Native opens need only preparation; a requested activation also owns attachment.
   let attached
-  let attaching
+  let preparation
   let activation
   // The sessionId() value listeners last heard, so they hear each change exactly once.
   let announced
-  // The newest read of the model setting, `{read, promise}`: a validation overtaken by a newer read
-  // never applies its older choice (R-FIX F06: last write wins).
-  let modelReads = 0
-  let latestRead
+  // Main's reads of the DSH default.
+  const mainModel = modelReader(defaultSelection)
   let started = false
   let closed = false
   let stopWatchingAgents
@@ -265,6 +283,12 @@ export function createManagerSession(ctx, options) {
   // The id a clear recorded and no Session has yet: its open creates rather than resumes, so a
   // fresh session is not reported as a lost log (resumeSession's `recreated`).
   let unborn
+  // Earlier main ids whose archive is not yet confirmed (S06): each clear's old id until its archive
+  // succeeds. The record is the one proof that a Session is main's (no id prefix classifies one,
+  // task-session.js), so these are the only ids a clear stops, archives or retries; a task Session
+  // in the same workspace is never among them. Durable in the record, so a crash before the archive
+  // or a failed archive is retried by the next clear, after a restart too.
+  let retiring = []
 
   /**
    * X1 (manager.sessionId(), GET api/fishball/session) names the manager only once it is
@@ -274,7 +298,7 @@ export function createManagerSession(ctx, options) {
    * against X1 refuse during a turn queued while the attach is failing.
    */
   function managerId() {
-    return agent !== undefined && attached === agent && liveAgent() === agent ? agent.id : undefined
+    return !closed && agent !== undefined && attached === agent && liveAgent() === agent ? agent.id : undefined
   }
 
   /** Every assignment of `agent` or `attached` ends here: listeners hear a changed managerId() once. */
@@ -292,13 +316,13 @@ export function createManagerSession(ctx, options) {
   }
 
   function defaultSelection() {
-    return selectionOf(ctx.get(services.defaultModel)?.currentSelection?.())
+    return defaultModelOf(ctx)
   }
 
   /**
    * Whether this DSH routes `selection` exactly: provider listed, model listed, effort advertised
    * when given, and the prepared call is the same route (an adapter that silently substitutes its
-   * default would change Fishball's model without the setting). Any failure reads as not routable.
+   * default would change Fishball's model). Any failure reads as not routable.
    */
   async function routable(selection) {
     const llm = ctx.get(services.llm)
@@ -319,50 +343,81 @@ export function createManagerSession(ctx, options) {
     }
   }
 
-  function reportUnroutable(selection) {
-    const key = JSON.stringify([selection.provider, selection.model, selection.reasoningEffort ?? null])
+  /** The answer of `check`, or `otherwise` when a provider does not answer in time: main waits for it. */
+  async function inTime(check, otherwise) {
+    const late = Promise.withResolvers()
+    const timer = setTimeout(() => {
+      logger?.warn(MANAGER_SESSION.log.routeCheckLate, limits.routeCheckMs)
+      late.resolve(otherwise)
+    }, limits.routeCheckMs)
+    try { return await Promise.race([check, late.promise]) } finally { clearTimeout(timer) }
+  }
+
+  /** Log `code` (with its `line`) once per distinct selection; never the selection's text. */
+  function reportOnce(selection, line, code) {
+    const key = JSON.stringify([code, selection.provider, selection.model, selection.reasoningEffort ?? null])
     if (reported.has(key)) return
     reported.add(key)
-    logger?.warn(MANAGER_SESSION.log.modelUnroutable, MANAGER_SESSION.modelUnroutable)
+    logger?.warn(line, code)
   }
 
   /**
-   * Core's setting when it is routable here, else `undefined`: DSH's own default then applies, as it
-   * does for any session that selects nothing, and follows a later change of that default. An unset
-   * or unreadable setting is not an error.
+   * A configured selection in the form this DSH can run: when it names an effort its model does not support,
+   * the effort is dropped and the same model is kept on its own default effort (S07, task book step 1),
+   * as a session that chose none does. No effort level is assumed here; the model's catalog entry and
+   * DSH's prepared call decide. A provider or model DSH does not currently route is returned untouched:
+   * Fishball never invents a fallback model, so a turn on it ends in DSH's own model error.
    */
-  async function chosenSelection() {
-    let chosen
-    // A failing settings read must not block the session either: it reads as unset.
-    try { chosen = selectionOf(model()) } catch (error) { logger?.warn(MANAGER_SESSION.log.settingUnreadable, failureDetail(error).name) }
-    if (chosen === undefined) return undefined
-    if (await routable(chosen)) return chosen
-    reportUnroutable(chosen)
-    return undefined
+  async function effectiveSelection(selection) {
+    if (selection === undefined || selection.reasoningEffort === undefined) return selection
+    if (await routable(selection)) return selection
+    const route = { provider: selection.provider, model: selection.model }
+    return await routable(route) ? route : selection
   }
 
   /**
-   * The routable setting (`chosen`) and the selection the live manager should run on (`selection`:
-   * `chosen`, or DSH's current default when the setting is unset or unroutable; a session that once
-   * ran on the setting goes back to the default when the setting is cleared; `undefined` when DSH
-   * reports no default), for the newest setting. Routability is asynchronous, so the setting may
-   * change while it is checked: an answer overtaken by a newer read is not used, and that newer
-   * read's own promise is awaited instead. No caller starts another read for being overtaken, so
-   * overlapping callers never leapfrog each other: each read is started by one caller only.
-   * @param {Promise<object>} [start] a read already begun (`readSelection`); by default a new one
+   * The ordered reads of one configured selection (`source`, e.g. the DSH default) in effective form. The effort
+   * check is asynchronous, so the source may change while it runs: an answer overtaken by a newer read is never
+   * used (R-FIX F06: last write wins), and that newer read's own promise is awaited instead. No caller starts
+   * another read for being overtaken, so overlapping callers never leapfrog each other.
+   * @param {() => object|undefined} source - the configured selection now; undefined when there is none
+   * @param {() => boolean} [strict] - whether that selection is used as it is, an unsupported effort included
    */
-  async function latestSelection(start = readSelection()) {
-    let answer = await start
-    while (answer.read !== latestRead.read) answer = await latestRead.promise
-    return answer
+  function modelReader(source, strict = () => false) {
+    let reads = 0
+    let newest
+
+    /** Begins one read of the source and its effort; it becomes the newest read. */
+    function begin() {
+      const read = ++reads
+      const chosen = source()
+      // One limit for the whole check: an effort is dropped only on an answer, never because the answer is late.
+      const promise = (strict() ? Promise.resolve(chosen) : inTime(effectiveSelection(chosen), chosen)).then((selection) => {
+        // Said here, of the choice in use: an answer that comes too late drops nothing.
+        if (selection !== chosen) reportOnce(chosen, MANAGER_SESSION.log.effortDropped, MANAGER_SESSION.effortDropped)
+        return { read, selection }
+      })
+      newest = { read, promise }
+      return promise
+    }
+
+    /** The newest read's `{read, selection}`, starting from `start`: a read already begun, by default a new one. */
+    async function latest(start = begin()) {
+      let answer = await start
+      while (answer.read !== newest.read) answer = await newest.promise
+      return answer
+    }
+
+    return { latest, newest: () => newest }
   }
 
-  /** Begins one read of the setting and its routability; it becomes the newest read. */
-  function readSelection() {
-    const read = ++modelReads
-    const promise = chosenSelection().then((chosen) => ({ read, chosen, selection: chosen ?? defaultSelection() }))
-    latestRead = { read, promise }
-    return promise
+  /**
+   * An effective-selection function over `source`, for Sessions other than main (task-model.js): each call starts
+   * one read, and a read overtaken meanwhile resolves to the newer read's answer. Never rejects.
+   */
+  function effectiveModelOf(source, strict) {
+    const reader = modelReader(source, strict)
+    return async () => (await reader.latest()).selection
   }
 
   function agentOptions(selection) {
@@ -373,12 +428,25 @@ export function createManagerSession(ctx, options) {
    * Write the record before the Session exists, as the legacy lifecycle does: a crash between
    * the two must not make the next start create a second Session.
    */
-  async function record(id) {
+  async function record(id, retired = []) {
     await mkdir(directory, { recursive: true, mode: limits.directoryMode })
     const temp = recordPath + MANAGER_SESSION.record.tempSuffix
-    await writeFile(temp, JSON.stringify({ sessionId: id }) + '\n', { mode: limits.recordFileMode })
+    await writeFile(temp, recordText(id, retired), { mode: limits.recordFileMode })
     await rename(temp, recordPath)
-    sessionId = id
+  }
+
+  /**
+   * The record's text: the main id, plus the earlier main ids still to archive when there are any
+   * (the record keeps its legacy `{sessionId}` shape otherwise). readRecord ignores a record over
+   * limits.recordChars, which would lose the main id itself, so the oldest retiring ids are dropped,
+   * logged, until it fits: losing a retry is recoverable by hand, losing the main id is not.
+   */
+  function recordText(id, retired) {
+    for (let kept = retired; ; kept = kept.slice(1)) {
+      const text = JSON.stringify(kept.length === 0 ? { sessionId: id } : { sessionId: id, [MANAGER_SESSION.record.retiring]: kept }) + '\n'
+      if (kept.length === 0 || text.length <= limits.recordChars) return text
+      logger?.warn(MANAGER_SESSION.log.retiringDropped, kept[0])
+    }
   }
 
   async function readRecord() {
@@ -400,7 +468,10 @@ export function createManagerSession(ctx, options) {
       logger?.warn(MANAGER_SESSION.log.recordNoSession)
       return
     }
-    sessionId = parsed.sessionId
+    // A legacy record has no retiring list; a malformed one only loses its retries, never the main id.
+    const listed = parsed[MANAGER_SESSION.record.retiring]
+    const retired = Array.isArray(listed) ? listed.filter((id) => typeof id === 'string' && id !== '' && id !== parsed.sessionId) : []
+    return { sessionId: parsed.sessionId, retiring: [...new Set(retired)] }
   }
 
   /**
@@ -416,15 +487,33 @@ export function createManagerSession(ctx, options) {
   }
 
   /**
-   * Add Fishball's executor, persona and contributions without remounting the preset of an Agent
+   * Add Fishball's registry, persona and contributions without remounting the preset of an Agent
    * another owner, such as DSH's controller, has already composed.
    */
+  let candidate
+  let composing
+  let setupStarted = Promise.withResolvers()
+  async function contribute(agentCtx, live) {
+    if (closed || live.id !== sessionId) unavailable()
+    candidate = live
+    composing = live
+    setupStarted.resolve()
+    try { await setup(agentCtx, live) }
+    finally {
+      composing = undefined
+      setupStarted = Promise.withResolvers()
+    }
+    if (closed || live.id !== sessionId) unavailable()
+  }
   const compositions = new WeakMap()
   function composeOwn(agentCtx, live, options) {
     let composition = compositions.get(live)
     if (composition === undefined) {
-      composition = composePresentation(agentCtx, live, ptc, logger, options).then(() => setup(agentCtx, live))
+      composition = composePresentation(agentCtx, live, logger, options).then(() => contribute(agentCtx, live))
       compositions.set(live, composition)
+      composition.catch(() => {
+        if (compositions.get(live) === composition) compositions.delete(live)
+      })
     }
     return composition
   }
@@ -460,6 +549,7 @@ export function createManagerSession(ctx, options) {
   async function createSession(agents, selection) {
     const id = newSessionId()
     await record(id)
+    sessionId = id
     return createWithId(agents, id, selection)
   }
 
@@ -544,6 +634,7 @@ export function createManagerSession(ctx, options) {
     } else {
       await workspace.attachSession(live.id)
     }
+    requireCurrent(live)
     attached = live
     announce()
   }
@@ -563,14 +654,8 @@ export function createManagerSession(ctx, options) {
     return registry.create(cwd)
   }
 
-  /** One attach attempt per live agent at a time: concurrent activations share it. */
-  function attach(live) {
-    if (attached === live) return Promise.resolve()
-    if (attaching?.live !== live) {
-      const attempt = { live, promise: attachWorkspace(live).finally(() => { if (attaching === attempt) attaching = undefined }) }
-      attaching = attempt
-    }
-    return attaching.promise
+  function requireCurrent(live) {
+    if (closed || liveAgent() !== live) unavailable()
   }
 
   function attachFailed(live, error) {
@@ -626,24 +711,24 @@ export function createManagerSession(ctx, options) {
   /**
    * Create or resume the Session, compose, apply the model and publish it. The model is applied
    * here too, not only through agentOptions: a resumed Session's log may record an older choice,
-   * and it must run on the current setting before recovery can drive a turn. Publication does not
+   * and it must run on the current DSH default before recovery can drive a turn. Publication does not
    * wait for the workspace attach (the activation entries below own it).
    */
   async function open() {
     if (closed) unavailable()
     const agents = requireAgents()
-    // Read once per open: routability lists providers and models, and the resume retries and the
-    // apply below must all use the same choice. Create and resume get the setting alone (none when
-    // unset, so DSH applies its own default as for any session); the sync below then moves a session
-    // that still runs on an earlier setting back to the default, and selects nothing when it already
-    // runs on it (on 0.2.1 every select appends a log event).
-    let read = await latestSelection()
-    const { chosen } = read
+    // Read once per open: an effort check lists providers and models, and the resume retries and the
+    // apply below must all use the same choice. Create and resume get the DSH default alone (none
+    // when DSH reports none, so DSH applies its own default as for any session); the sync below then
+    // moves a session that still runs on an earlier default to the current one, and selects nothing
+    // when it already runs on it (on 0.2.1 every select appends a log event).
+    let read = await mainModel.latest()
+    const { selection } = read
     await resolvePreset()
     if (closed) unavailable()
     const existing = sessionId === undefined ? undefined : agents.get(sessionId)
-    const live = existing ?? await (sessionId === undefined ? createSession(agents, chosen)
-      : sessionId === unborn ? createWithId(agents, sessionId, chosen) : resumeSession(agents, sessionId, chosen))
+    const live = existing ?? await (sessionId === undefined ? createSession(agents, selection)
+      : sessionId === unborn ? createWithId(agents, sessionId, selection) : resumeSession(agents, sessionId, selection))
     if (live.id === unborn) unborn = undefined
     if (closed) unavailable()
     // A live Agent missed by this generation's creation hook may carry old presentation. Only
@@ -658,10 +743,10 @@ export function createManagerSession(ctx, options) {
     }
     await composeOwn(live.ctx, live)
     if (closed) unavailable()
-    // A read of the setting made while the Session opened (`applyModel`) is newer: the latest is
+    // A read of the default made while the Session opened (`applyModel`) is newer: the latest is
     // applied, never the choice this open started with.
-    if (read.read !== latestRead.read) read = await latestSelection(latestRead.promise)
-    if (closed) unavailable()
+    if (read.read !== mainModel.newest().read) read = await mainModel.latest(mainModel.newest().promise)
+    if (closed || live.id !== sessionId) unavailable()
     syncModel(live, read.selection)
     agent = live
     announce()
@@ -671,14 +756,32 @@ export function createManagerSession(ctx, options) {
     return live
   }
 
+  /** Tells `unpublished` that the published agent stops being the manager. */
+  function unpublish() {
+    const outgoing = candidate ?? agent
+    candidate = agent = attached = undefined
+    if (outgoing) unpublished?.(outgoing)
+  }
+
   /** One preparation owner: concurrent activations share it. */
   function prepare() {
     if (switching !== undefined) return switching.then(prepare, prepare)
     const live = liveAgent()
+    if (preparation) return preparation
     if (live !== undefined) return Promise.resolve(live)
-    if (activation === undefined) {
-      activation = open().finally(() => { activation = undefined })
-    }
+    preparation ??= open().finally(() => { preparation = undefined })
+    return preparation
+  }
+
+  /** Claim both steps before yielding, even when the agent is already prepared.
+   * A caller arriving during clear must not join the outgoing activation. */
+  function joinWorkspace() {
+    if (switching !== undefined) return switching.then(joinWorkspace, joinWorkspace)
+    activation ??= prepare().then(async (live) => {
+      const joined = await tryAttach(live)
+      requireCurrent(live)
+      return { live, joined }
+    }).finally(() => { activation = undefined })
     return activation
   }
 
@@ -690,26 +793,23 @@ export function createManagerSession(ctx, options) {
   async function tryAttach(live) {
     let joined = true
     try {
-      await attach(live)
+      if (attached !== live) await attachWorkspace(live)
     } catch (error) {
-      if (closed) unavailable()
+      requireCurrent(live)
       attachFailed(live, error)
       joined = false
     }
-    if (closed) unavailable()
     return joined
   }
 
   /**
-   * The background activation (notices, reminders and their recovery): the Session is prepared
+   * The background activation (notices and their recovery): the Session is prepared
    * and one attach attempt is made, but a failed attach never stops the work (Fishball's
    * decision, 2026-11-11). The manager stays unattached, so X1 keeps reading absent and the
    * page's next open retries through activateAttached.
    */
   async function activate() {
-    const live = await prepare()
-    await tryAttach(live)
-    return live
+    return (await joinWorkspace()).live
   }
 
   /**
@@ -720,8 +820,8 @@ export function createManagerSession(ctx, options) {
    * callers differ in failure policy only, and the steps are shared through tryAttach.
    */
   async function activateAttached() {
-    const live = await prepare()
-    if (!await tryAttach(live)) sessionFailed()
+    const { live, joined } = await joinWorkspace()
+    if (!joined) sessionFailed()
     return live
   }
 
@@ -739,80 +839,127 @@ export function createManagerSession(ctx, options) {
 
   /**
    * Archive `id` with DSH's own archive (meow-memory's dream sweep and DSH's schedules skip
-   * archived sessions, so nothing wakes it again). An id DSH never stored is not an error: the
-   * record can name a Session whose first create failed. Any other failure is logged and does not
-   * undo the clear; a workspace member is tried again by the next clear, a Session outside the
-   * workspace (its attach failed, or its home moved) is not.
+   * archived sessions, so nothing wakes it again) and report whether it is done. An id DSH never
+   * stored is done: the record can name a Session whose first create failed. Any other failure is
+   * logged and does not undo the clear; the id stays retiring, so the next clear tries it again.
+   * DSH resolves an id already archived without writing or stopping anything, so a retry is safe.
    */
   async function archive(registry, id) {
     try {
       await registry[MANAGER_SESSION.registryArchive](id, MANAGER_SESSION.clear.archive)
     } catch (error) {
-      if (error?.name === MANAGER_SESSION.clear.unknownSession) return
+      if (error?.name === MANAGER_SESSION.clear.unknownSession) return true
       const detail = failureDetail(error)
       logger?.warn(MANAGER_SESSION.log.archiveFailed, id, detail.name, detail.message)
+      return false
     }
+    return true
   }
 
   /**
-   * The switch of a clear, in this order (owner, 2026-12-10: "强行停掉当前回合再清空"): stop the
-   * current turn, then point the durable record at a new id, then archive every earlier session.
+   * Stop and await idle, commit the new id, fence the outgoing composition, then archive.
    * The record moves before the archive: a crash in between leaves the record on the new id and the
-   * old Session unarchived in the manager's workspace (the next clear archives it), never a record
-   * that names an archived Session. "Every earlier session" is the old record's Session plus every
-   * member of the workspace over the manager's folder (earlier builds' history-trim sessions were
-   * attached there too); the new Session does not exist yet, so it is never among them.
+   * old Session unarchived but still listed as retiring (the next clear archives it), never a record
+   * that names an archived Session. Only main's identity rotates (S06): the turn stopped, the
+   * publication withdrawn and the Sessions archived are the old main id and earlier main ids still
+   * retiring, never another member of the manager's workspace. That workspace can hold Sessions
+   * Fishball cannot prove are main's (a task's, or one the owner opened there), and archiving one
+   * would stop a task that must go on running. The new Session does not exist yet, so it is never
+   * among them.
    */
   async function switchSession() {
     const registry = requireRegistry(MANAGER_SESSION.registryArchive)
     const old = sessionId
     if (closed) unavailable()
     await stopTurn(old)
-    if (closed) unavailable()
-    unborn = newSessionId()
-    await record(unborn)
-    announce()
-    const workspace = await managerWorkspace(registry)
-    for (const id of new Set([old, ...workspace.sessionIds])) {
-      if (id !== undefined && id !== sessionId) await archive(registry, id)
+    if (closed || old !== sessionId) unavailable()
+    // I0: no mutation of the old publication or ledger until rename succeeds.
+    const next = newSessionId()
+    const retired = [...new Set([...retiring, old])].filter((id) => id !== undefined)
+    let writeFailure
+    // C05a: the record rename and the in-memory id change are the switch's commit point. Holding the shared gate
+    // across them keeps a task round's formal send from deciding its main while this switch is half committed:
+    // whichever durable commit runs first is the earlier one for the copies' ownership.
+    await commitGate.run(async () => {
+      if (closed || old !== sessionId) unavailable()
+      try { await record(next, retired) } catch (error) {
+        // A lost rename acknowledgement is still a commit. Only a confirmed
+        // new id permits retirement; preserve the reported error for the caller.
+        if ((await readRecord())?.sessionId !== next) throw error
+        writeFailure = error
+      }
+      sessionId = unborn = next
+      unpublish()
+      announce()
+    })
+    const failed = []
+    for (const id of retired) {
+      if (!await archive(registry, id)) failed.push(id)
     }
+    retiring = failed
+    // Shrink the durable list to what is still unarchived, so a settled clear leaves the plain
+    // `{sessionId}` record. A failed rewrite only keeps archived ids listed: DSH resolves their
+    // repeated archive without stopping anything, unless the owner unarchived one meanwhile.
+    if (failed.length < retired.length) {
+      try {
+        await record(next, failed)
+      } catch (error) {
+        const detail = failureDetail(error)
+        logger?.warn(MANAGER_SESSION.log.retiringUnsaved, detail.name, detail.message)
+      }
+    }
+    if (writeFailure) throw writeFailure
   }
 
   /**
    * Clear (owner, 2026-12-10): Fishball starts over in a fresh Session, opened the way the page
    * opens it (activateAttached), and resolves to it. `switching` is claimed at once, so no
-   * activation starts on the old Session; one already in flight finishes first (its open may join
-   * the caller's serial queue, so it is awaited before `around`). `around` runs the switch
-   * itself: the manager service passes its notice queue's serial section, so no notice is
-   * accepted into the old Session after the record moves. A clear in flight, open included, is
+   * activation starts on the old Session; an existing attach finishes first, but setup is cancellable.
+   * The service wraps the switch to pause wake dispatch. The old binding is fenced at commit;
+   * new notices queue independently. A clear in flight, open included, is
    * joined rather than repeated: requests at once give one fresh Session.
    * @param {{around?: (work: () => Promise<void>) => Promise<void>}} [options]
    */
   async function clear({ around = (work) => work() } = {}) {
     if (closed) unavailable()
-    clearing ??= (async () => {
+    // Simultaneous resets share one switch. Once the replacement enters caller
+    // setup it too must be interruptible; a later reset can supersede its open.
+    if (clearing && (switching || !composing)) return clearing
+    const request = (async () => {
       switching = (async () => {
-        while (activation !== undefined) await activation.catch(() => {})
-        await around(switchSession)
+        while (!composing && (activation || preparation)) {
+          await Promise.race([activation ?? preparation, setupStarted.promise]).catch(() => {})
+        }
+        // The wrapper receives a single-use writer for this reset generation only.
+        let writable = true
+        try {
+          await around(async () => {
+            if (!writable) unavailable()
+            writable = false
+            await switchSession()
+          })
+        } finally { writable = false }
+        await (activation ?? preparation)?.catch(() => {})
       })().finally(() => { switching = undefined })
       await switching
       return activateAttached()
-    })().finally(() => { clearing = undefined })
-    return clearing
+    })().finally(() => { if (clearing === request) clearing = undefined })
+    clearing = request
+    return request
   }
 
   /**
    * Re-read the effective selection and apply it to the live agent, if one exists. Never
-   * activates the Session: one not yet open gets the setting when it opens. Never rejects.
+   * activates the Session: one not yet open gets the default when it opens. Never rejects.
    */
   async function applyModel() {
     if (liveAgent() === undefined) {
-      // No live manager to apply to. An open in flight read the setting before this change: a
-      // newer read makes it apply the newest setting (`open`). Without one nothing is read.
-      if (activation !== undefined) await latestSelection()
+      // No live manager to apply to. An open in flight read the default before this change: a
+      // newer read makes it apply the newest default (`open`). Without one nothing is read.
+      if (preparation !== undefined) await mainModel.latest()
       return
     }
-    const { selection } = await latestSelection()
+    const { selection } = await mainModel.latest()
     // The agent may have closed or been replaced while the catalog was read.
     const live = liveAgent()
     if (live !== undefined) syncModel(live, selection)
@@ -829,7 +976,7 @@ export function createManagerSession(ctx, options) {
   }
 
   /**
-   * The reminder scheduler's activation owner. A Session this module does not own is
+   * The question cards' activation owner. A Session this module does not own is
    * delegated to next(); Fishball's own is returned live or resumed here.
    */
   function resolveAgent(id, next) {
@@ -840,14 +987,17 @@ export function createManagerSession(ctx, options) {
 
   async function start() {
     if (started) return
-    await readRecord()
+    const saved = await readRecord()
     if (closed || started) return
+    if (saved !== undefined) ({ sessionId, retiring } = saved)
     // DSH releases queued work after this hook, so mount every Fishball contribution here, not
     // just the persona. Recovery can wake the agent and must stay outside factory maintenance.
     stopWatchingAgents = ctx.on?.(MANAGER_SESSION.agentCreated, async ({ agent: live, signal }) => {
       if (closed || live.id !== sessionId) return
-      // Reconcile restored mail before DSH can admit queued work, including native opens.
-      await prepareMailWake?.(live)
+      // Remove restored composite wake copies (their members are still queued) before DSH releases them.
+      prepareWake?.(live)
+      // Import restored pre-queue notices before DSH can admit queued work, including native opens.
+      await prepareRestored?.(live)
       // DSH admits no queued input until this hook settles, whatever wakes the manager (page, notice, reminder,
       // native resume), so the first turn is held here until every MCP server has finished connecting and its
       // tools are in the first request (mcp-ready.js).
@@ -855,7 +1005,7 @@ export function createManagerSession(ctx, options) {
       if (closed || signal?.aborted) return
       if (compositions.has(live)) return
       await composeOwn(live.ctx, live)
-      void live.whenIdle().then(() => { if (!closed && ctx.get(services.agents)?.get(live.id) === live) return prepare() })
+      void live.whenIdle().then(() => { if (!closed && ctx.get(services.agents)?.get(live.id) === live) return activate() })
         .catch((error) => logger?.warn(MANAGER_SESSION.log.resumeFailed, live.id, String(error?.code ?? error?.name ?? error)))
     })
     started = true
@@ -864,6 +1014,7 @@ export function createManagerSession(ctx, options) {
   function close() {
     if (closed) return
     closed = true
+    unpublish()
     lifetime.abort()
     stopWatchingAgents?.()
     listeners.clear()
@@ -884,5 +1035,7 @@ export function createManagerSession(ctx, options) {
     resolveAgent,
     applyModel,
     currentModel,
+    effectiveModelOf,
+    syncModel,
   })
 }

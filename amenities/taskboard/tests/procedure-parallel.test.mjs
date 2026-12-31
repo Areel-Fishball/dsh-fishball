@@ -74,7 +74,7 @@ row(world, 'TBPS-DT-01', 'one stop, per step', '§0 at one settled stop over ' +
   await tb.quiet()
   const mark = await tb.noticeMark()
   await tb.ownerTurn()
-  const wakes = await tb.wakes(mark)
+  const wakes = await tb.wakeBatches(mark)
   assert.equal(wakes.length, 1, 'one merged wake: ' + json(wakes.map((n) => n.text)))
   const [notice] = wakes
   assertHeading(notice, rows.filter((x) => x.r.due.length > 0).length)
@@ -86,7 +86,7 @@ row(world, 'TBPS-DT-01', 'one stop, per step', '§0 at one settled stop over ' +
 })
 
 // ---------------------------------------------------------------- persistence, handoff, the owner's Stop
-row(world, 'TBPS-ST-01', '(a) persists until running', '§0 with A done (released by taskboard_step) and B unstaffed (in_progress, no session): a stop wakes B (one entry, the Needs a session options); (updated, wake idle trigger) the next stop wakes B again as soon as Fishball is idle after that turn (a new key, well inside the old ' + OLD_GAP_MS + ' ms gap, the same entry); B attached idle (in_progress): the next stop wakes B with its session and the unattended instruction; B running: the next stop wakes nothing', async (tb) => {
+row(world, 'TBPS-ST-01', '(a) persists until running', '§0 with A done (its session kept by taskboard_step) and B unstaffed (in_progress, no session): a stop wakes B (one entry, the Needs a session options); (updated, wake idle trigger) the next stop wakes B again as soon as Fishball is idle after that turn (a new key, well inside the old ' + OLD_GAP_MS + ' ms gap, the same entry); B attached idle (in_progress): the next stop wakes B with its session and the unattended instruction; B running: the next stop wakes nothing', async (tb) => {
   const { id } = await built(tb, 'persist', SPEC, [PREP, ['A', 'done']])
   const gate = await tb.task(id)
   await tb.quiet()
@@ -156,9 +156,13 @@ row(world, 'TBPS-ST-03', '(k) owner Stop', '§0 in a three-way stage (A running,
   assert.equal((await tb.post(ROUTE.settings, { resume: true })).status, ROUTE.status.ok)
   const t = await tb.task(id)
   await tb.quiet()
+  const resumed = await tb.wakesOf(id, mark)
+  assert.equal(resumed.length, 1, 'only the newly idle step wakes on Resume')
+  assertStepEntry(resumed[0], t, 'A', [staffed.A.s])
+  const stop = await tb.noticeMark()
   await tb.ownerTurn()
-  const wakes = await tb.wakesOf(id, mark)
-  assert.equal(wakes.length, 1, 'one wake after Resume: ' + json(wakes.map((n) => n.text)))
+  const wakes = await tb.wakesOf(id, stop)
+  assert.equal(wakes.length, 1, 'one wake at the next stop after Resume: ' + json(wakes.map((n) => n.text)))
   assertHeading(wakes[0], 1)
   assertStepEntry(wakes[0], t, 'A', [staffed.A.s])
   assertStepEntry(wakes[0], t, 'B')

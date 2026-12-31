@@ -10,9 +10,10 @@ window.__ModuleLoader__.load({
   factory() {
     function part({
       React, h, ui, BOARD, S, HOOK, statuses, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
-      vocabText, statusText, plural, reducedMotion, classes, projectTarget, button, iconButton, native, chevron, disclosure, Chip, Notice,
-      codePoints, overChars, sendable, SessionList, wakeText, runningOf, countText, tallyText, DeleteDialog, marked,
-      FolderSection, FolderRow, StepBadge, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
+      vocabText, statusText, plural, reducedMotion, classes, joinText, button, iconButton, native, chevron, disclosure, Chip, Notice,
+      codePoints, overChars, sendable, pressed, SessionList, wakeText, runningOf, countText, tallyText, DeleteDialog, pageFocused, marked,
+      StepBadge, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
+      WatchCard, WatchBox,
     }) {
       const {
         IconArchiveOutlineRegular, IconCheckCircleFillRegular, IconCloseCircleFillRegular, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconEyeOutlineRegular,
@@ -61,22 +62,57 @@ window.__ModuleLoader__.load({
           long ? disclosure({ className: S.link, open, onClick: () => view.flip(BOARD.flip.note + id) }, view.t(open ? 'showLess' : 'showMore')) : null)
       }
 
-      /** What keeps a task going: its running sessions, else the wake line; "Waiting for you" (a waiting session blocks the task) and an unconfirmed delivery stay beside running work. */
+      /** What keeps a task going: its running sessions, else the wake line; "Waiting for you" stays beside running work. */
       const BESIDE_RUNNING = Object.freeze([BOARD.wakeState.waitingForOwner])
       /** A task's or a procedure step's wake line (`text`: its wake's copy, if any). */
       const WakeLine = ({ wake, text }) => (text ? h('span', { [HOOK.wake]: wake.state }, text) : null)
       function WakeMeta({ t, task, clock }) {
         const running = runningOf(task)
-        const wake = running === 0 || BESIDE_RUNNING.includes(task.wake?.state) ? wakeText(t, task.wake, clock) : null
-        if (running === 0 && !wake && !task.wake?.delivery) return null
+        const wake = running === 0 || BESIDE_RUNNING.includes(task.wake?.state) ? wakeText(t, task, clock) : null
+        const failure = task.leadFailure
+        // A failed turn's code is not always known, so it comes in its own brackets.
+        const code = failure?.kind === 'turn' && failure.code ? ' (' + failure.code + ')' : failure?.code ?? ''
+        if (running === 0 && !wake && !failure) return null
         return h('div', { className: S.meta },
           running > 0 ? h('span', { className: S.running, [HOOK.running]: running }, plural(t, 'running', running)) : null,
           h(WakeLine, { wake: task.wake, text: wake }),
-          task.wake?.delivery ? h('span', { [HOOK.delivery]: task.wake.delivery }, t('deliveryUnconfirmed')) : null)
+          // Nobody leads the task now (view.js leadFailure): why, and how to retry.
+          failure ? h('span', { className: S.leadFailure, [HOOK.leadFailure]: failure.kind }, t('leadFailure.' + failure.kind, { code, reason: failure.reason ?? '', n: failure.count ?? '' })) : null)
       }
 
-      /** The quote the board puts in Fishball's composer: one JSON object, the full id and the title as shown. */
-      const quoteTextOf = ({ id, title }) => JSON.stringify({ id, title })
+      /** Again until nothing goes: what one leaves behind may no longer belong (src/constants/unseen.js withoutUnseen). */
+      const withoutUnseen = (text) => {
+        const cleaned = text.replace(BOARD.quote.unseen, (_match, belongs) => belongs ?? '')
+        return cleaned === text ? text : withoutUnseen(cleaned)
+      }
+      const quoteLineOf = (line) => withoutUnseen(line.replace(BOARD.quote.lineBreaks, ' '))
+      /**
+       * What the board quotes into Fishball's composer, as DSH shows it once sent (the message's own text, never a summary):
+       * `words` (a title or name) on the first line, on the second its source, the kind in the page's language and last the
+       * id. One line each whatever they hold, without what nobody sees, so neither can add a line, hide words or pose as the source: the id that ends the quote is
+       * the board's own (src/prompt.js tells main so).
+       */
+      const quoteTextOf = (words, ...source) => [words, BOARD.quote.sourceMark + joinText(...source)].map(quoteLineOf).join('\n')
+      /**
+       * DSH's user-text rule for a sent quote of quoteTextOf's form: DSH draws a quote as one cut line, so after a short name
+       * the start of an id would show (2026-12-24). The message keeps its text; any other quote stays DSH's.
+       */
+      const sentQuoteRule = Object.freeze({
+        id: BOARD.quote.sent.id,
+        order: BOARD.quote.sent.order,
+        match(text, from) {
+          const { block, mark, source: ending, id } = BOARD.quote.sent
+          for (const { index: start, 0: found } of text.matchAll(block)) {
+            const quoted = found.replace(/\n$/, '')
+            const [words, source, ...more] = quoted.split('\n').map((line) => line.replace(mark, ''))
+            if (start < from || !words || more.length > 0 || !source?.startsWith(BOARD.quote.sourceMark) || !ending.test(source)) continue
+            return { id, start, end: start + quoted.length, data: { text: words + '\n' + source, words, source: source.slice(BOARD.quote.sourceMark.length) } }
+          }
+          return undefined
+        },
+      })
+      /** Its chip: the words alone, with the source below them on hover, as in the composer. */
+      const SentQuote = ({ node: { data } }) => h(ui.QuotePreview, { text: data.text, summary: { label: data.words, title: data.words, detail: data.source, body: '' } })
       /** Whether a click on a card's plain parts quotes it: not on one of its own controls, nor when it ends a text selection. */
       function quotesOnClick(event) {
         if (event.target?.closest?.(BOARD.interactive)) return false
@@ -122,22 +158,34 @@ window.__ModuleLoader__.load({
           const timer = setTimeout(() => setAt(leave ? { ...at, leaving: true } : undefined), at.leaving ? BOARD.motion.exit.ms : BOARD.quoteTip.ms)
           return () => clearTimeout(timer)
         }, [at])
-        /** One quote of `{ id, title }`; `kind` is the chip's label, if any. */
-        const insert = (subject, kind, event) => {
-          const text = quoteTextOf(subject)
+        const refuse = () => write.say(() => ({ text: t('quoteRefused'), error: true }))
+        /** One quote of `text`; `chip` is what the composer shows of it: its title (the body too), detail and label if any. */
+        const insert = (text, chip, event) => {
           let accepted = false
-          try { accepted = inputActions?.insertQuote?.(text, { ...kind, title: subject.title, detail: subject.id, body: text }) === true } catch { accepted = false }
+          try { accepted = inputActions?.insertQuote?.(text, { ...chip, body: chip.title }) === true } catch { accepted = false }
           // An accepted quote says so beside the pointer (the owner, 2026-12-05: the outcome line was easy to miss); a refusal stays an outcome line.
-          if (accepted) { write.clear(); setAt(tipAt(rootRef.current, event)) } else write.say({ text: t('quoteRefused'), error: true })
+          if (accepted) { write.clear(); setAt(tipAt(rootRef.current, event)) } else refuse()
         }
-        const quote = (task, event) => insert(task, { label: t('quoteLabel') }, event)
-        // A Project's quote carries no label: its p_… id tells Fishball what it is (the owner, 2026-12-06: no new copy).
-        const quoteProject = (project, event) => insert({ id: project.id, title: project.name }, {}, event)
+        const quote = ({ id, title }, event) => {
+          const label = t('quoteLabel')
+          insert(quoteTextOf(title, label, id), { label, title, detail: id }, event)
+        }
+        // Labelled like a task's: DSH refuses to restore a draft whose quote has no label, and lost all of it on a reload.
+        const quoteProject = ({ id, name }, event) => {
+          const label = t('quoteProjectLabel')
+          insert(quoteTextOf(name, label, id), { label, title: name, detail: id }, event)
+        }
+        /** A next step; `detail` names its source: a Project's name, or Memo. Without it (a Project's own page) its words alone. */
+        const quoteSuggestion = ({ title, source }, detail, event) => {
+          const label = t('nextSteps')
+          if (detail === undefined) insert(quoteLineOf(title), { label, title }, event)
+          else insert(quoteTextOf(title, label, detail, source.id), { label, title, detail }, event)
+        }
         // Keyed by its place, so a new quote's tip enters afresh.
         const tip = at ? h('div', {
           key: at.x + BOARD.classSeparator + at.y, className: classes(S.quoteTip, at.below && S.tipBelow, at.leaving ? S.exit : S.enter), role: 'status', [HOOK.quoteTip]: true, style: { left: at.x, top: at.y },
         }, t('quotedTip')) : null
-        return { quote, quoteProject, tip }
+        return { quote, quoteProject, quoteSuggestion, refuseQuote: refuse, tip }
       }
 
       /** Reopen's glyph, the approved "Reverse loop" (docs/proposals/reopen-icon/, B): DSH's own Refresh artwork mirrored, keeping DSH's size and stroke. */
@@ -157,12 +205,10 @@ window.__ModuleLoader__.load({
       }
 
       /** Escape closes an open confirmation, as its Cancel does. */
-      const closeOnEscape = (view) => (event) => { if (event.key === BOARD.key.escape) { event.preventDefault(); view.setPending(undefined) } }
+      const closeOnEscape = (view) => (event) => { if (pressed(event, BOARD.key.escape)) { event.preventDefault(); view.setPending(undefined) } }
       /** Drop's short confirmation under the card's facts; its button takes the focus. */
       function DropConfirm({ task, view }) {
-        const ref = React.useRef(null)
-        React.useLayoutEffect(() => { ref.current?.querySelector(marked(HOOK.action))?.focus({ preventScroll: true }) }, [])
-        return h('div', { ref, className: classes(S.confirm, S.enter), [HOOK.confirm]: BOARD.owner.drop.name, onKeyDown: closeOnEscape(view) },
+        return h('div', { className: classes(S.confirm, S.enter), [HOOK.confirm]: BOARD.owner.drop.name, onKeyDown: closeOnEscape(view) },
           h('span', { className: S.note }, view.t('dropConfirm')),
           button(view.t('confirmDrop'), () => view.act(BOARD.owner.drop, task), { variant: BOARD.variant.primary, disabled: view.busy, [HOOK.action]: BOARD.action.confirmDrop }))
       }
@@ -173,10 +219,10 @@ window.__ModuleLoader__.load({
         const ready = sendable(text, BOARD.instructionChars)
         const over = overChars(text, BOARD.instructionChars)
         const confirm = () => { if (ready) view.act(BOARD.owner.reopen, task, { instruction: text }) }
-        const onKeyDown = (event) => { if (event.key === BOARD.key.enter) { event.preventDefault(); confirm() } else closeOnEscape(view)(event) }
+        const onKeyDown = (event) => { if (pressed(event, BOARD.key.enter)) { event.preventDefault(); confirm() } else closeOnEscape(view)(event) }
         return h('div', { className: classes(S.confirm, S.enter), [HOOK.confirm]: BOARD.owner.reopen.name },
           h('input', {
-            type: BOARD.native.text, className: classes(S.input, over && S.invalid), 'aria-invalid': over || undefined, [HOOK.reopenInput]: true, value: text, autoFocus: true,
+            type: BOARD.native.text, className: classes(S.input, over && S.invalid), 'aria-invalid': over || undefined, [HOOK.reopenInput]: true, value: text,
             placeholder: view.t('reopenPlaceholder'), 'aria-label': view.t('reopenPlaceholder'), disabled: view.busy,
             onChange: (event) => setText(event.target.value), onKeyDown,
           }),
@@ -188,31 +234,39 @@ window.__ModuleLoader__.load({
         ? h('span', { className: S.owners }, h(Approve, { view, decision: REVIEW_DECISION.task(view, task) }), h(OwnerSlot, { task, kind, view }))
         : h(OwnerSlot, { task, kind, view }))
 
-      /** A watching task (its own kind, Task Board v4) and whether its watch fired: then its chip reads Fired. */
+      /** A watching task (its own kind, Task Board v4) and whether its watch found what it waits for (an old one fired): those sort first in Watching. */
       const isWatchingTask = (task) => task.kind === BOARD.watching
       const isFired = (task) => isWatchingTask(task) && task.status === BOARD.watching && task.watch?.state === BOARD.fired
       const chipOf = (task) => (isFired(task) ? BOARD.fired : task.status)
-      /** A task's chip, and a watching task's eye badge beside it. */
+      /** A task's chip, and a watching task's eye badge beside it (condensed rows keep the closed status chip and the badge). */
       const StatusMarks = ({ t, task }) => h(React.Fragment, null, h(Chip, { t, status: chipOf(task) }),
         isWatchingTask(task) ? h('span', { className: classes(S.badge, S.watchBadge) }, h(IconEyeOutlineRegular, { size: BOARD.smallIcon }), t('watchBadge')) : null)
-      /** What an open watching task watches for (its hook's title): when it fired, or when it is next checked. */
-      function WatchLine({ t, task, clock }) {
-        if (!isWatchingTask(task) || task.status !== BOARD.watching) return null
-        const watch = task.watch
-        const text = !watch ? t('watchUnarmed')
-          : isFired(task) ? t('watchFired', { time: clock(watch.firedAt), title: watch.title })
-            : Number.isFinite(watch.dueAt) ? t('watchNext', { title: watch.title, time: clock(watch.dueAt) }) : watch.title
-        return h('div', { className: S.meta, [HOOK.watch]: watch?.state ?? BOARD.unarmed }, h('span', null, text))
+      /** Shared card facts (full card, expanded condensed row); a procedure step's sessions are listed under their step. */
+      const taskFacts = (task, view, sessions, { note = true } = {}) => [
+        h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title, open: view.readerOf(task) }), h(Report, { task, view }),
+        ...(note ? [h(Note, { id: task.id, text: task.note, view })] : []),
+      ]
+      /** A task's latest published report, or undefined: the host stores only the latest and never fabricates one. */
+      const reportOf = (task) => (typeof task.latestReport?.text === 'string' && task.latestReport.text.trim() !== '' ? task.latestReport : undefined)
+      /**
+       * The latest report as its own native button (U13): keyboard activation opens the card's current task
+       * session through the page's view service, after the board has verified the binding by task id. It is a
+       * native button, so the card's plain-click quote never fires (and its click stops at the entry itself).
+       */
+      function Report({ task, view }) {
+        const report = reportOf(task)
+        if (!report) return null
+        return native({
+          className: S.reportBox, [HOOK.report]: true, [HOOK.reportTask]: task.id,
+          onClick: (event) => { event.stopPropagation(); view.openReport(task) },
+        },
+          h('span', { className: S.reportLabel }, view.t('reportLabel')),
+          h('span', { className: S.report }, report.text))
       }
 
-      /** Shared card facts (full card, expanded condensed row); a procedure step's sessions are listed under their step. */
-      const taskFacts = (task, view, sessions) => [
-        h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title }), h(Note, { id: task.id, text: task.note, view }),
-      ]
-
       /** A step's sessions, or "No session". */
-      const StepSessions = ({ t, sessions, step }) => (sessions.length > 0
-        ? h(SessionList, { t, sessions, title: step.name })
+      const StepSessions = ({ t, sessions, step, open }) => (sessions.length > 0
+        ? h(SessionList, { t, sessions, title: step.name, open })
         : h('ul', { className: S.sessions }, h('li', { className: classes(S.session, S.noSession) }, t('noSession'))))
 
       /** A procedure task's card: the procedure, its stage and the way to its flow, then its current stage's steps (status, wake, sessions, Approve); no bar. */
@@ -227,30 +281,43 @@ window.__ModuleLoader__.load({
           steps.length > 0 ? h('ul', { className: S.cardSteps }, steps.map((step) => h('li', { key: step.id, className: S.cardStep, [HOOK.step]: step.id, [HOOK.stepState]: step.status },
             h('div', { className: S.cardStepHead },
               h('span', { className: S.stepName }, step.name), step.review ? h(LoopMark, { t }) : null, h(StepBadge, { t, state: step.status }),
-              // Each step is woken like a task (the owner, m06860): its own wake line.
-              step.wake ? h(WakeLine, { wake: step.wake, text: wakeText(t, step.wake, view.clock) }) : null,
-              isStepReview(step) ? h(Approve, { view, decision: REVIEW_DECISION.step(view, task, step) }) : null),
-            h(StepSessions, { t, sessions: sessionsOfStep(task, step), step })))) : null)
+              // Each step keeps its own wake line even when the task has a single follow-up.
+              step.wake ? h(WakeLine, { wake: step.wake, text: wakeText(t, step, view.clock) }) : null,
+              isStepReview(step) && !view.readOnly ? h(Approve, { view, decision: REVIEW_DECISION.step(view, task, step) }) : null),
+            h(StepSessions, { t, sessions: sessionsOfStep(task, step), step, open: view.readerOf(task) })))) : null)
       }
 
       /** A task as the view draws it: a full card while open, condensed to one line once closed. */
       const TaskNode = ({ task, view }) => h(isOpen(task) ? FullRow : CondensedRow, { task, view })
 
-      /** A full card: title (quoting it), status and Drop (with Approve while awaiting review); what keeps it going; its procedure, sessions and note. */
-      const FullRow = ({ task, view, view: { t } }) => h('li', { [HOOK.task]: task.id, [HOOK.status]: task.status },
-        h('div', { className: S.card, onClick: cardClick(task, view) },
-          h('div', { className: S.head }, h(QuoteButton, { task, view })),
-          h('div', { className: S.meta }, h(StatusMarks, { t, task }), h(OwnerActions, { task, kind: BOARD.owner.drop, view })),
-          isPending(view, task, BOARD.owner.drop) ? h(DropConfirm, { task, view }) : null,
-          h(WatchLine, { t, task, clock: view.clock }),
-          h(WakeMeta, { t, task, clock: view.clock }),
-          task.procedure ? h(CardProcedure, { task, view }) : null,
-          ...taskFacts(task, view, list(task.sessions))))
+      /** A watching task's wake line would only repeat its countdown. */
+      const WatchMeta = ({ view, task }) => h(WakeMeta, { t: view.t, clock: view.clock, task: task.wake?.state === BOARD.wakeState.waiting ? { ...task, wake: undefined } : task })
+      /** A full card: a watching task's is its watch; a work task's shows the watch it may carry. */
+      function FullRow({ task, view, view: { t } }) {
+        if (isWatchingTask(task) && task.watch) {
+          return h('li', { [HOOK.task]: task.id, [HOOK.status]: task.status },
+            h(WatchCard, {
+              task, view, title: h(QuoteButton, { task, view }), onCardClick: cardClick(task, view),
+              extras: h(React.Fragment, null, h(WatchMeta, { view, task }), task.procedure ? h(CardProcedure, { task, view }) : null, ...taskFacts(task, view, list(task.sessions))),
+              dropSlot: h(OwnerSlot, { task, kind: BOARD.owner.drop, view }),
+              dropConfirm: isPending(view, task, BOARD.owner.drop) ? h(DropConfirm, { task, view }) : null,
+            }))
+        }
+        return h('li', { [HOOK.task]: task.id, [HOOK.status]: task.status },
+          h('div', { className: S.card, onClick: cardClick(task, view) },
+            h('div', { className: S.head }, h(QuoteButton, { task, view })),
+            h('div', { className: S.meta }, h(StatusMarks, { t, task }), view.readOnly ? null : h(OwnerActions, { task, kind: BOARD.owner.drop, view })),
+            !view.readOnly && isPending(view, task, BOARD.owner.drop) ? h(DropConfirm, { task, view }) : null,
+            h(WakeMeta, { t, task, clock: view.clock }),
+            h(WatchBox, { task, view }),
+            task.procedure ? h(CardProcedure, { task, view }) : null,
+            ...taskFacts(task, view, list(task.sessions))))
+      }
 
       /** A closed task condensed to one line: mark, title (quoting it), status, details disclosure (its note and sessions) and Reopen. */
       function CondensedRow({ task, view, view: { t } }) {
         const sessions = list(task.sessions)
-        const hasDetails = Boolean(task.note) || sessions.length > 0
+        const hasDetails = Boolean(task.note) || sessions.length > 0 || Boolean(reportOf(task))
         const open = view.flipped(BOARD.flip.details + task.id)
         const Mark = task.status === BOARD.done ? IconCheckCircleFillRegular : IconCloseCircleFillRegular
         return h('li', { className: S.condensed, [HOOK.task]: task.id, [HOOK.status]: task.status, [HOOK.condensed]: true },
@@ -259,8 +326,8 @@ window.__ModuleLoader__.load({
             h(QuoteButton, { task, view }),
             h(StatusMarks, { t, task }),
             hasDetails ? disclosure({ className: S.toggle, open, label: t('showDetails'), onClick: () => view.flip(BOARD.flip.details + task.id) }, chevron()) : null,
-            h(OwnerSlot, { task, kind: BOARD.owner.reopen, view })),
-          isPending(view, task, BOARD.owner.reopen) ? h('div', { className: S.details }, h(ReopenConfirm, { task, view })) : null,
+            view.readOnly ? null : h(OwnerSlot, { task, kind: BOARD.owner.reopen, view })),
+          !view.readOnly && isPending(view, task, BOARD.owner.reopen) ? h('div', { className: S.details }, h(ReopenConfirm, { task, view })) : null,
           hasDetails ? h(Collapse, { open, attrs: { className: S.details, [HOOK.details]: true } }, ...taskFacts(task, view, sessions)) : null)
       }
 
@@ -297,13 +364,6 @@ window.__ModuleLoader__.load({
           h(Collapse, { open: controls.open, attrs: { id: view.sectionId(status) } }, h('ul', { className: S.list }, rows.map((task) => h(TaskNode, { key: task.id, task, view })))))
       })
 
-      /** A Project page's child Projects as rows, each with its subtree's counts (Home shows tiles instead). */
-      const FolderRows = ({ view, view: { t }, children }) => (children.length === 0 ? null : h(FolderSection, { title: t('projects') },
-        h('ul', { className: S.list }, children.map((project) => h(FolderRow, {
-          key: project.id, glyph: BOARD.folderGlyph, name: project.name, line: tallyText(t, project.subtree),
-          attrs: { 'aria-label': project.name + BOARD.listSeparator + tallyText(t, project.subtree), ...projectTarget(view, project) },
-        })))))
-
       /** Delete project's confirmation with the server preview's facts (the manager tool's); procedures only when there are any. */
       const ProjectDeleteDialog = ({ view, deletion: { preview, titleId, confirm, cancel } }) => h(DeleteDialog, {
         t: view.t, titleId, title: view.t('deleteTitle', { path: preview.project_path }), busy: view.busy,
@@ -315,7 +375,8 @@ window.__ModuleLoader__.load({
 
       /**
        * Delete project here: `ask` reads the server's preview, whose dialog confirms with its token. An answer asked
-       * for at one place is dropped once the owner moved on (even back), so a slow preview never opens at another folder.
+       * for at one place is dropped once the owner moved on (even back) or is outside the page, so a slow preview never opens
+       * at another folder nor under what they do next: they press Delete again.
        */
       function useProjectDelete({ t, write, forest, places, titleId }) {
         const [preview, setPreview] = React.useState(undefined)
@@ -323,7 +384,7 @@ window.__ModuleLoader__.load({
           const asked = places.moves.current
           const { status, body } = await request(BOARD.route.projectDelete, { id: places.here })
           if (places.moves.current !== asked) return
-          if (status === BOARD.http.ok && body?.ok === true) { write.clear(); setPreview(body.preview) } else write.say(outcomeOf(t, { status, body }, BOARD.owner.deleteProject, {}))
+          if (status === BOARD.http.ok && body?.ok === true) { write.clear(); if (pageFocused()) setPreview(body.preview) } else write.say(() => outcomeOf(t, { status, body }, BOARD.owner.deleteProject, {}))
         }
         const confirm = async () => {
           const shown = preview
@@ -333,7 +394,7 @@ window.__ModuleLoader__.load({
         }
         return { preview, titleId, ask, confirm, cancel: () => setPreview(undefined) }
       }
-      return { needsOf, taskDecision, useQuote, Summary, StatusSections, FolderRows, ProjectDeleteDialog, useProjectDelete }
+      return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, ProjectDeleteDialog, useProjectDelete }
     }
     return { part }
   },

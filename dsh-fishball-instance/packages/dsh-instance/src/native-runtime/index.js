@@ -6,12 +6,19 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { RUNTIME, RUNTIME_LIMITS, READY_CAPABILITIES, LIFETIME, UNINSTALL, EXPOSURE, LIFECYCLE_CODE, NativeRuntimeError, fail, runtimeLimits, loopbackOrigin } from './constants.js'
 import { childPortOf, launchPort, originPort, readExposure, trustedAuthority, writeExposure } from './exposure.js'
 import { pathsFor, prepareLayout, existingLayout, removeRuntime, exists, jsonPrivate, writePrivate, privateDirectory, launchPath, removeLaunch, removeInterruptedLaunch, lifecycleLog, validId } from './files.js'
-import { resolveInstallation, isolatedEnvironment, childExecArgv, initializeProfile, copyChildCode, runProbe } from './installation.js'
+import { resolveInstallation, isolatedEnvironment, childExecArgv, initializeProfile, copyChildCode, mainPackageManager, runProbe } from './installation.js'
 import { connectWire, ChannelPublisher } from './wire.js'
 import { admissionKey, mintTicket } from './ticket.js'
 import { launchOverlay } from './overlay.js'
 import { captureChildStderr } from './stderr-log.js'
 import { preflight as defaultPreflight } from '../native-preflight.js'
+
+/** The `ps` question: the number and, unabridged (`-ww`), the command line of one process. */
+const PROCESS_PROBE = Object.freeze({
+  args: (pid) => ['-ww', '-p', String(pid), '-o', 'pid=', '-o', 'args='],
+  /** Splits the answer after its first column only. */
+  columns: /\s+(.*)/s,
+})
 
 // launchOverlay is public so a reader can compute a start's overlay operations from the same
 // arguments the start uses (paths, record, childModule, limits, control, composed entries, the
@@ -46,7 +53,7 @@ class NativeRuntime {
     this.host = dependencies.host ?? process
     this.limits = runtimeLimits(options.limits)
     // The attached wire's payload channels (wire.js), offered to the host row's parts.
-    this.channels = Object.freeze({ providerSync: new ChannelPublisher(), credential: new ChannelPublisher(), childModel: new ChannelPublisher(), exposure: new ChannelPublisher() })
+    this.channels = Object.freeze({ providerSync: new ChannelPublisher(), credential: new ChannelPublisher(), exposure: new ChannelPublisher() })
     // The last launch's port (exposure.js launchPort): `{requestedPort, busy}`, automatic until one
     // launched. `busy` is always false now (a busy fixed port fails the start) and stays for older readers.
     this.ports = { requestedPort: null, busy: false }
@@ -63,8 +70,6 @@ class NativeRuntime {
   onProviderSyncTransport(listener) { return this.channels.providerSync.subscribe(listener) }
   /** The `mcp-credential` transport of the attached wire; same authentication as every channel. */
   onCredentialTransport(listener) { return this.channels.credential.subscribe(listener) }
-  /** The `child-model` transport of the attached wire; same authentication as every channel. */
-  onChildModelTransport(listener) { return this.channels.childModel.subscribe(listener) }
   /** The `child-exposure` transport of the attached wire, on which the child asks (exposure.js). */
   onExposureTransport(listener) { return this.channels.exposure.subscribe(listener) }
   /** The last launch's requested port and `busy` (always false, Decision 1 as revised), for the instance page. */
@@ -83,7 +88,11 @@ class NativeRuntime {
    * The ready child's own web origin (`http://127.0.0.1:<port>`), from the attached generation's
    * health answer, or undefined. It is not a secret: the port alone admits nobody.
    */
-  childOrigin() { return this.attached && !this.attached.wire.closed ? this.attached.origin : undefined }
+  childOrigin() { return this.liveAttached()?.origin }
+  /** The attached generation's id (new for every launch, the one its tickets are bound to), or undefined. Not a secret. */
+  childGeneration() { return this.liveAttached()?.metadata.instanceId }
+  /** The attached generation while its wire is open, else undefined. */
+  liveAttached() { return this.attached && !this.attached.wire.closed ? this.attached : undefined }
   /**
    * A single-use admission ticket for the attached generation (design §4.1; ticket.js). Rejects
    * when no child is attached. The key is derived from the lifecycle secret, as the child does.
@@ -98,7 +107,8 @@ class NativeRuntime {
     this.pending = next.catch(() => {})
     return next
   }
-  start() { return this.serial(this.beginStartup(signal => this.startInternal(signal))) }
+  /** @param {{withoutPlugins?: boolean}} [options] - `withoutPlugins`: leave the user's plugins out of this one launch. */
+  start(options) { return this.serial(this.beginStartup(signal => this.startInternal(signal, options))) }
   /** One start's abort signal; a later start, stop or parentExit aborts it. */
   beginStartup(action) {
     const startup = new AbortController()
@@ -172,7 +182,7 @@ class NativeRuntime {
     if (record) {
       const pid = await this.pid(record)
       if (pid === undefined) fail(UNINSTALL.childStateUnknown, UNINSTALL.stateUnknownCause.noPidRecord)
-      const alive = await this.alive(pid)
+      const alive = await this.alive(pid, record.instanceId)
       if (alive === true) fail(UNINSTALL.childRunning)
       if (alive !== false) fail(UNINSTALL.childStateUnknown, UNINSTALL.stateUnknownCause.probeFailed)
     }
@@ -201,11 +211,19 @@ class NativeRuntime {
   }
   /** The main process that writes this record: the injected host when it names one, else this process. */
   writerPid() { return Number.isSafeInteger(this.host.pid) ? this.host.pid : process.pid }
-  async alive(pid) {
+  /**
+   * Whether the process is alive; undefined when that is unknown.
+   * @param instanceId - given for a recorded child. The system hands a dead child's number to
+   *   another program after a crash or restart, so a process whose command line does not name this
+   *   launch counts as that child being dead: every child is started with `--patch <launch
+   *   directory>/launch.patch.yml`. A line without a command proves nothing, so it stays alive.
+   */
+  async alive(pid, instanceId) {
     if (!pid) return undefined
     try {
-      const result = await runProbe(this.spawn, '/bin/ps', ['-p', String(pid), '-o', 'pid='], { env: {}, cwd: this.paths.workspace }, this.limits.requestTimeoutMs, this.limits.maxMetadataBytes)
-      if (result.code === 0 && result.output.trim() === String(pid)) return true
+      const result = await runProbe(this.spawn, '/bin/ps', PROCESS_PROBE.args(pid), { env: {}, cwd: this.paths.workspace }, this.limits.requestTimeoutMs, this.limits.maxMetadataBytes)
+      const [listed, command] = result.output.trim().split(PROCESS_PROBE.columns)
+      if (result.code === 0 && listed === String(pid)) return instanceId === undefined || !command || command.includes(instanceId)
       if (result.code === 1 && !result.output.trim()) return false
     } catch { /* Unknown is not dead. */ }
     return undefined
@@ -260,14 +278,12 @@ class NativeRuntime {
       const metadata = await wire.request(RUNTIME.operation.attach)
       const providerSync = wire.providerSyncTransport()
       const credential = wire.credentialTransport()
-      const childModel = wire.childModelTransport()
       const exposure = wire.exposureTransport()
       this.attached = { wire, metadata, origin: status.origin }
       wire.once('closed', () => { if (this.attached?.wire === wire) this.dropAttached() })
       const channelMetadata = { instanceId: metadata.instanceId }
       this.channels.providerSync.publish(wire, providerSync, channelMetadata)
       this.channels.credential.publish(wire, credential, channelMetadata)
-      this.channels.childModel.publish(wire, childModel, channelMetadata)
       this.channels.exposure.publish(wire, exposure, channelMetadata)
     } catch (error) { wire.close(); throw error }
   }
@@ -279,16 +295,16 @@ class NativeRuntime {
    * so it is thrown before the logged region; the row still reports it (host.js). The message
    * is not logged: the row publishes it only through its own sanitizer.
    */
-  async startInternal(signal) {
+  async startInternal(signal, options) {
     if (signal?.aborted) fail('START_INTERRUPTED')
     await this.prepare()
-    try { return await this.launch(signal) } catch (error) {
+    try { return await this.launch(signal, options) } catch (error) {
       const failure = error instanceof NativeRuntimeError ? error : new NativeRuntimeError(error?.code ?? RUNTIME.startFailedCode, String(error?.message ?? ''))
       await this.log('FAILED', failure.code).catch(() => {})
       throw failure
     }
   }
-  async launch(signal) {
+  async launch(signal, { withoutPlugins = false } = {}) {
     this.installation = { ...await resolveInstallation(this.options.installAnchor), packageManager: this.options.packageManager }
     let record = await this.active()
     if (record) {
@@ -323,7 +339,7 @@ class NativeRuntime {
     try {
       await privateDirectory(directory)
       await writePrivate(path.join(directory, RUNTIME.marker), record, true)
-      const profile = await initializeProfile(this.paths, this.installation, this.options.preflight ?? defaultPreflight, this.options.mainWorkspaces ?? [], signal, this.options.fishballLiveRepo)
+      const profile = await initializeProfile(this.paths, this.installation, this.options.preflight ?? defaultPreflight, this.options.mainWorkspaces ?? [], signal, this.options.fishballLiveRepo, { withoutPlugins })
       this.warnings = profile.warnings
       const childModule = await copyChildCode(this.paths, record)
       // The instance's configured Fishball port, read live at each launch as `enabled` is
@@ -339,8 +355,11 @@ class NativeRuntime {
       this.ports = { requestedPort, busy: false }
       const ports = await launchPort(requestedPort)
       const trusted = trustedAuthority(exposure.exposedUrl)
+      // fishball-core tells an instance-run child from a standalone one by this file's path (its
+      // cordis.patch.yml, the `overlayPaths` test): change the path there and here together.
       const overlay = path.join(directory, 'launch.patch.yml')
-      await writePrivate(overlay, launchOverlay(this.paths, record, childModule, this.limits, this.options.control ?? {}, profile.entries, this.options.child?.() ?? undefined, profile.hmrRoots, { ...ports, trustedHost: trusted ?? null }), true)
+      await writePrivate(overlay, [...profile.pluginsOff, ...launchOverlay(this.paths, record, childModule, this.limits, this.options.control ?? {}, profile.entries, this.options.child?.() ?? undefined, profile.hmrRoots, { ...ports, trustedHost: trusted ?? null })], true)
+      await writePrivate(path.join(directory, RUNTIME.packageManager), await mainPackageManager(this.installation, env), true)
       const preload = pathToFileURL(path.join(path.dirname(childModule), 'src/native-runtime/parent-watch.js')).href
       const args = [...childExecArgv(this.host.execArgv), '--import', preload, this.installation.bin, '--profile', RUNTIME.profileName, '--patch', overlay, '--host', RUNTIME.host, '--port', String(ports.port), '--no-open', ...(trusted === undefined ? [] : ['--trusted-host', trusted])]
       if (signal?.aborted) fail('START_INTERRUPTED')
@@ -414,7 +433,7 @@ class NativeRuntime {
       }
       fail('OWNERSHIP_UNCERTAIN', 'An interrupted launch has no process identity; refusing automatic takeover.')
     }
-    if (await this.alive(pid) !== false) {
+    if (await this.alive(pid, record.instanceId) !== false) {
       try { await this.query(record, RUNTIME.operation.stop) } catch { /* already closing its endpoint: wait below */ }
       try { await this.waitDead(record, Math.max(this.limits.stopTimeoutMs, LIFETIME.childExitTimeoutMs)) } catch {
         fail('CHILD_UNREACHABLE', 'An existing instance did not exit; refusing a duplicate writer.')
@@ -442,7 +461,7 @@ class NativeRuntime {
     do {
       if (this.owns(record, pid)) {
         if (this.child.exitCode !== null || this.child.signalCode !== null) return
-      } else if (await this.alive(pid) === false) return
+      } else if (await this.alive(pid, record.instanceId) === false) return
       await delay(this.limits.pollIntervalMs)
     } while (Date.now() < deadline)
     fail('STOP_TIMEOUT', 'Private process exit is not confirmed; its ownership record is retained.')
@@ -486,7 +505,7 @@ class NativeRuntime {
         await this.log('STOP')
         return this.stopped()
       }
-      if (await this.alive(await this.pid(record)) !== false) fail('CHILD_UNREACHABLE', 'No authenticated stop endpoint or owned ChildProcess; refusing PID-only signals.')
+      if (await this.alive(await this.pid(record), record.instanceId) !== false) fail('CHILD_UNREACHABLE', 'No authenticated stop endpoint or owned ChildProcess; refusing PID-only signals.')
     }
     try { await this.waitDead(record) } catch (error) {
       if (!this.owns(record, this.childIdentity?.pid)) throw error

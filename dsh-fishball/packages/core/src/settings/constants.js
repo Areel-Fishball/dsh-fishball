@@ -18,6 +18,24 @@ import { CONNECT } from '../../contracts/constants.js'
  *   (R-ID-10 `identity.id`, R12 `connect.clientMetadataUrl`, one global URL, Q06).
  */
 export const QUICK_ACCESS_FIELD = 'quickAccessUrl'
+/** Whether the owner finished or skipped the first-run guide (ui/client.guide.js GUIDE.settings.done). */
+export const GUIDE_DONE_FIELD = 'guideDone'
+
+/**
+ * The main session's appearance (docs/design/main-session-appearance): one nested field, both members written in
+ * one save by the settings card. The browser parts restate it as MAIN_APPEARANCE `setting` / `field` (ui/src/main-appearance.js).
+ */
+export const APPEARANCE = Object.freeze({ setting: 'appearance', field: Object.freeze({ icon: 'icon', color: 'color' }) })
+
+/**
+ * The owner's model for task Sessions (`taskModel.{provider, model, reasoningEffort}`, DESIGN §41.1). Unset, or
+ * without both a provider and a model, task Sessions follow main's model. Main, Project Sessions and workers never
+ * read it, and the retired consultant and Watchdog model settings are never migrated into it.
+ */
+export const TASK_MODEL_SETTING = Object.freeze({
+  name: 'taskModel',
+  fields: Object.freeze(['provider', 'model', 'reasoningEffort']),
+})
 
 export const SETTINGS = Object.freeze({
   namespace: 'fishball-core',

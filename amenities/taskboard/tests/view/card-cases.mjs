@@ -1,12 +1,12 @@
 /**
  * The cards and summary in a Project (TBQ-*; the lead's requirements of 2026-11-30 A–C, C §4 card, HOME Q1, BAR): counts
- * (the bar is status-bar-cases'), Home's clean board with no bar, the read-only board, the quote button, running and wake
+ * (the bar is status-bar-cases'), Home's empty board with no bar, the read-only board, the quote button, running and wake
  * lines, a closed task's details disclosure (DISCLOSE), other conversations.
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
-import { AP, DISCLOSE, FIXTURE, HOOK, MOTION, Q } from './constants.mjs'
+import { AP, DISCLOSE, FIXTURE, HOME, HOOK, MOTION, Q } from './constants.mjs'
 import { session } from './page.mjs'
 import { P, assertCloses, assertOpens, id, norm, onBoard, openCompleted, ownBy, ownText, reducedMotion, rowOf, show } from './board-readers.mjs'
 
@@ -26,11 +26,11 @@ export function registerCardCases() {
     }
   })
   for (const [label, tasks] of [['an empty board', []], ['only done and dropped tasks', [P(1, 'done'), P(2, 'dropped')]]]) {
-    caseTest('TBQ-EP-02', label, '(updated, HOME Q1) no open task: at Home [data-fishball-board-clean] with the svg fish and "' + Q.copy.clean + '"; no status bar or segment', async (c) => {
+    caseTest('TBQ-EP-02', label, '(updated, next steps, 2026-12-22) no open task: Home has no [' + H.clean + '], no fish outside its title band and none of ' + show(Q.copy.clean) + '; no status bar or segment', async (c) => {
       const tab = await onBoard(c, tasks, { open: null })
-      assert.ok(tab.byAttr(H.clean)[0], 'no [' + H.clean + ']: ' + tab.text().slice(0, 300))
-      assert.equal(tab.byAttr(H.fish)[0]?.tag, HOOK.svg, 'an svg [' + H.fish + ']')
-      assert.ok(norm(tab.text()).includes(Q.copy.clean), 'the text "' + Q.copy.clean + '"')
+      const band = tab.byAttr(HOME.hook.sticky)
+      assert.deepEqual([tab.byAttr(H.clean).length, tab.byAttr(H.fish).length], [0, tab.byAttr(H.fish, undefined, band).length], 'no clean board, no fish of its own')
+      for (const text of Q.copy.clean) assert.ok(!tab.text().includes(text), 'shows "' + text + '"')
       assert.deepEqual(noBar(tab), [0, 0], 'no status bar, no segment')
     })
   }
@@ -89,6 +89,27 @@ export function registerCardCases() {
       assert.ok(line, 'wake line ' + wake.state + ': ' + ownText(row))
       if (text) assert.ok(norm(textOf(line)).includes(text), show(textOf(line)))
       assert.deepEqual(ownBy(row, H.running), [])
+    })
+  }
+  // N4 (the owner, 2026-12-22): why nobody leads the task now, on its card, beside or without running sessions.
+  const LEAD_FAILURE = 'data-fishball-lead-failure'
+  for (const lang of ['en', 'zh']) for (const running of [false, true]) {
+    caseTest('TBQ-DT-03', 'lead failure ' + lang + (running ? ', running' : ', nothing running'), 'a task view with leadFailure shows one [' + LEAD_FAILURE + '=<kind>] line in ' + lang + ': the start and turn failures with their code when they have one, a give-up with its reason, reminders in vain with their count; a task without leadFailure shows none', async (c) => {
+      const code = 'fbtest-lead-code'
+      const reason = 'fbtest gave up because'
+      const sessions = running ? [session(FIXTURE.sessionId(1), { state: 'running' })] : []
+      const tab = await onBoard(c, [P(1, 'in_progress', { sessions, leadFailure: { kind: 'start', code } }), P(2, 'blocked', { leadFailure: { kind: 'turn' } }), P(3, 'in_progress', { sessions }), P(4, 'in_progress', { leadFailure: { kind: 'turn', code } }), P(5, 'in_progress', { leadFailure: { kind: 'give-up', reason } }), P(6, 'in_progress', { leadFailure: { kind: 'unhandled', count: 3 } })], { lang })
+      const texts = [[1, 'start'], [2, 'turn'], [4, 'turn'], [5, 'give-up'], [6, 'unhandled']].map(([n, kind]) => {
+        const lines = ownBy(rowOf(tab, n), LEAD_FAILURE)
+        assert.deepEqual(lines.map((x) => x.props[LEAD_FAILURE]), [kind], 'row ' + n)
+        const text = norm(textOf(lines[0]))
+        assert.ok(text.length > 0 && !/\{|undefined|leadFailure/.test(text), show(text))
+        assert.equal(/\p{Script=Han}/u.test(text), lang === 'zh', show(text))
+        return text
+      })
+      assert.deepEqual([texts[0].includes(code), texts[1].includes(code), texts[2].includes(code), texts[3].includes(reason), texts[4].includes('3')], [true, false, true, true, true], show(texts))
+      assert.equal(ownBy(rowOf(tab, 1), H.running).length, running ? 1 : 0, 'the running count stays beside it')
+      assert.deepEqual(ownBy(rowOf(tab, 3), LEAD_FAILURE), [])
     })
   }
   // DISCLOSE: a closed task's details disclosure (test data: a done task with a note).

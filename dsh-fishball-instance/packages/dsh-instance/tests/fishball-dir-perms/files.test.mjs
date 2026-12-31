@@ -227,7 +227,7 @@ eachSdk((sdk) => {
 
         const recordPath = path.join(dir, FILES.hostedRecord)
         const record = await openHostedRecord(recordPath)
-        assert.deepEqual(record.entries(), [])
+        assert.equal(record.entryKey(), undefined)
         assert.equal(modeOf(recordPath), MODES.privateFile)
       })
 
@@ -244,7 +244,7 @@ eachSdk((sdk) => {
 
         const recordPath = path.join(ensured, FILES.hostedRecord)
         const record = await openHostedRecord(recordPath)
-        assert.deepEqual(record.entries(), [])
+        assert.equal(record.entryKey(), undefined)
         assert.equal(modeOf(recordPath), MODES.privateFile)
 
         await prepareLayout(home)

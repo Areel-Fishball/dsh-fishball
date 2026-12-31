@@ -1,10 +1,13 @@
 /**
- * Core's status (F-STATUS): target views, plugin-set completeness and the sidebar brand theme.
+ * Core's status (F-STATUS): target views, plugin-set completeness, the sidebar brand theme and
+ * main's self-drawn icon (`mainIcon`, null when none; amenities/taskboard/docs/project-icon.md), with the board
+ * behind it (`mainIconBoard`, MAIN_ICON.board): a null means "no drawing" only once a board has spoken.
  * fishball-ui draws the snapshot through the status service. Core reports nothing about a missing
  * fishball-ui (Q-G1).
  */
 import { codeOf } from '../events/diagnostics.js'
 import { emitIsolated, subscribe } from '../link/index.js'
+import { MAIN_ICON } from '../main-icon/constants.js'
 import { STATUS_MODEL } from './constants.js'
 import { checkSet } from './set.js'
 
@@ -13,7 +16,7 @@ const { services: SERVICE, events: EVENT, text: TEXT } = STATUS_MODEL
 /** What a reader sees without core's status service: Fishball is off in this DSH (R-FB-10). */
 const OFF = Object.freeze({ fishball: STATUS_MODEL.fishball.off })
 
-/** The logo themes the strip can draw (`SEAM_BRAND.style`); any other stored word is the default. */
+/** The retired logo setting's words (`SEAM_BRAND.style`); any other stored word is the default. */
 const BRAND_STYLES = Object.freeze(Object.values(STATUS_MODEL.brand.style))
 const brandStyleOf = (word) => (BRAND_STYLES.includes(word) ? word : STATUS_MODEL.brand.default)
 
@@ -29,8 +32,10 @@ const follow = (port, method, fn) => (typeof port?.[method] === 'function' ? por
  * @param {{list(): object, onChange(fn: Function): Function}} ports.targets the target collection (`ui.targets`)
  * @param {() => unknown} [ports.brand] LOGO-BUTTON: core's stored logo theme (config `brandStyle`);
  *   absent, or an unknown word, reports `SEAM_BRAND.default`
+ * @param {{value(): object | null, board(): string, onChange(fn: Function): Function}} [ports.mainIcon] main's self-drawn icon
+ *   (main-icon/index.js); absent reports null
  */
-export function createStatus(ctx, { targets, brand }) {
+export function createStatus(ctx, { targets, brand, mainIcon }) {
   const logger = ctx.logger?.(STATUS_MODEL.logger)
   const listeners = new Set()
   let closed = false
@@ -46,6 +51,8 @@ export function createStatus(ctx, { targets, brand }) {
       targets: targets.list(),
       // Always one offered word, so the strip never has to guess from an old/hand-written value.
       brand: Object.freeze({ style: brandStyleOf(brand?.()) }),
+      mainIcon: mainIcon?.value() ?? null,
+      mainIconBoard: mainIcon?.board() ?? MAIN_ICON.board.spoken,
     })
   }
 
@@ -78,6 +85,7 @@ export function createStatus(ctx, { targets, brand }) {
   let ready = false
   const disposers = [
     follow(targets, 'onChange', refresh),
+    follow(mainIcon, 'onChange', refresh),
     // The set is DSH state that is partial before app ready: read after it only.
     ctx.on(EVENT.pluginsChanged, () => { if (ready) void recheckSet() }),
     // A settings change may change the parent's URL (the instance's setting), which its line reads.

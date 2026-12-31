@@ -17,7 +17,7 @@ import assert from 'node:assert/strict'
 import { after } from 'node:test'
 import { deckLive } from './support/deck-live.mjs'
 import { answerBody, deckFrame, entryKey, freeCards } from './support/deck-cards.mjs'
-import { QUIET_MS, SEND_WAYS, assertNoPost, assertPosts, closeDeck, confirmBy, deckCase, dshSaw, openedWith, show, sleep, until, untilValue } from './support/deck-steps.mjs'
+import { QUIET_MS, SEND_WAYS, assertNoPost, assertPosts, closeDeck, confirmBy, deckCase, dshSaw, openedWith, sendAgain, show, sleep, until, untilValue } from './support/deck-steps.mjs'
 
 const live = deckLive()
 after(() => live.stop())
@@ -100,9 +100,12 @@ for (const [way, press, kind] of [['Enter', (d) => d.keydown(), 'key'], ['the se
     })
   }
 }
-deckCase('DECK-ATTACH-EP-01', 'no card expanded', 'UI-5: the window closed (a click outside), text and an image in DSH\'s composer, Enter and the send button → DSH\'s own: its handlers see both, nothing serialized by the deck, nothing posted, nothing removed or released', async (t) => {
-  const x = await attachedWith(t)
+deckCase('DECK-ATTACH-EP-01', 'no card expanded', 'UI-5: the window closed (a click outside; the owner\'s empty chat draft in the composer), then chat text and an image in DSH\'s composer, Enter and the send button → DSH\'s own: its handlers see both, nothing serialized by the deck, nothing posted, nothing removed or released', async (t) => {
+  // Chat and question drafts are separate (the owner's confirmed decision): the chat draft is composed after the close.
+  const x = await attachedWith(t, { draft: '', list: [] })
   await closeDeck(x.d)
+  await x.d.setDraft(ATT.words)
+  await x.d.setAttachments([ATT.png.id])
   await x.d.enter()
   await x.d.clickSend()
   assert.equal(await dshSaw(x.d, 'key'), 1)
@@ -113,13 +116,14 @@ deckCase('DECK-ATTACH-EP-01', 'no card expanded', 'UI-5: the window closed (a cl
 })
 
 // ============================================================================ ST: refusals, serialization, late changes
+/** [row, reply, uncertain: no answer, so it is sent again by the deck's Retry with the identical body (sendAgain)]. */
 const REFUSALS = Object.freeze([
-  ['409 images-unsupported', { status: 409, json: { ok: false, code: 'images-unsupported' } }],
-  ['400 invalid-arguments', { status: 400, json: { ok: false, code: 'invalid-arguments' } }],
-  ['no answer (network)', { network: true }],
+  ['409 images-unsupported', { status: 409, json: { ok: false, code: 'images-unsupported' } }, false],
+  ['400 invalid-arguments', { status: 400, json: { ok: false, code: 'invalid-arguments' } }, false],
+  ['no answer (network)', { network: true }, true],
 ])
-for (const [row, reply] of REFUSALS) {
-  deckCase('DECK-ATTACH-ST-01', row, 'UI-5: text and two attachments sent; the route refuses (' + row + ') → the card comes back in front with a refusal line; nothing removed or released, no setDraft, draft and attachments stay; sent again once the route accepts → the same body again, then the attachments leave', async (t) => {
+for (const [row, reply, uncertain] of REFUSALS) {
+  deckCase('DECK-ATTACH-ST-01', row, 'UI-5: text and two attachments sent; the route refuses (' + row + ') → the card comes back in front with a refusal line; nothing removed or released, no setDraft, draft and attachments stay; sent again' + (uncertain ? ' (by the offered Retry)' : '') + ' once the route accepts → the same body again, then the attachments leave', async (t) => {
     const list = [ATT.png, ATT.file]
     const x = await attachedWith(t, { list })
     await x.d.reply(reply)
@@ -133,7 +137,7 @@ for (const [row, reply] of REFUSALS) {
     assert.deepEqual(await x.d.setDrafts(), [], 'nothing cleared')
     assert.equal((await x.d.input()).draft, ATT.words)
     await x.d.reply({ status: 200, json: { ok: true } })
-    await confirmBy(x.d, () => x.d.enter())
+    await sendAgain(x.d, uncertain)
     await assertPosts(x.d, [body, body], 'resent')
     await assertLeft(x.d, list.map((a) => a.id), 'accepted')
   })
@@ -180,3 +184,27 @@ deckCase('DECK-ATTACH-ST-04', 'draft edited meanwhile', 'UI-5: text and an image
   assert.deepEqual(await x.d.setDrafts(), [], 'the edited draft was cleared')
   assert.equal((await x.d.input()).draft, 'FBTEST typed meanwhile')
 })
+
+// ============================================================================ C-R5: an answer that takes no files
+/** Core refuses a direct answer with files: `reason: 'files-not-taken'` beside the code (the review of f08cff6b0, R5). */
+const NOT_TAKEN = Object.freeze({ status: 400, json: { ok: false, code: 'invalid-arguments', reason: 'files-not-taken' } })
+const SAYS = Object.freeze({
+  en: [/\bfiles?\b[^.]*\bcannot be sent\b/i, /\btext only\b/i, /\btask\W+s own view\b/i],
+  zh: [/不能带附件/, /只发送文字/, /任务自己的页面/],
+})
+for (const [lang, words] of Object.entries(SAYS)) {
+  deckCase('C-R5-DT-01', lang, 'text and a file sent, refused as files-not-taken → the card is back in front and says that files cannot be sent with this answer, to send text only or to add them in the task\'s own view; draft and file stay; the file removed, the text alone is accepted', async (t) => {
+    const x = await attachedWith(t, { list: [ATT.file], lang })
+    await x.d.reply(NOT_TAKEN)
+    await x.d.enter()
+    const s = await until(x.d, (y) => y.deck?.front?.key === entryKey(x.card) && (y.deck?.front?.refused ?? []).length > 0)
+    assert.equal(s.deck.front.refused.length, 1, 'one refusal line')
+    for (const word of words) assert.match(show(s.deck.front.refused[0]), word)
+    await assertNoneLeft(x.d, [ATT.file.id], lang)
+    assert.equal((await x.d.input()).draft, ATT.words, 'the draft is kept')
+    await x.d.setAttachments([])
+    await x.d.reply({ status: 200, json: { ok: true } })
+    await x.d.enter()
+    await assertPosts(x.d, [answerBody(x.card, x.q, [], ATT.words, [ATT.file.part]), answerBody(x.card, x.q, [], ATT.words)], lang)
+  })
+}

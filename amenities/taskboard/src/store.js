@@ -6,17 +6,20 @@ import { rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { HOST } from './constants/host.js'
 import { STORE } from './constants/persistence.js'
+import { CLOSING, TASK_ARCHIVE } from './constants/closes.js'
 import { PROJECT } from './constants/projects.js'
 import { CODE } from './constants/transitions.js'
-import { isRecord, refusal } from './input.js'
+import { isRecord, nonblank, refusal } from './input.js'
 import { KIND_STATUSES, taskKind } from './constants/statuses.js'
+import { SUGGESTION } from './constants/suggestions.js'
 import { latchDependencyChanges } from './blocks.js'
 import { assertForest, fenceDeletion } from './projects.js'
 import { pruneClosedTasks } from './prune.js'
 import { defaultLimits } from './limits.js'
+import { validWatch } from './prompt-watch.js'
 
 const CONTENT = Object.freeze(['projects', 'procedures', 'tasks', 'memos', 'bindings', 'watchHooks'])
-const LISTS = Object.freeze(['projects', 'procedures', 'tasks', 'memos', 'bindings', 'receipts', 'outbox', 'watchHooks', 'deletions'])
+const LISTS = Object.freeze(['projects', 'procedures', 'tasks', 'memos', 'bindings', 'receipts', 'watchHooks', 'deletions'])
 const MAPS = Object.freeze(['wakes', 'activity'])
 const broken = () => { throw refusal(CODE.unavailable) }
 /** A schema object in zod's shape (defineDomain probes `safeParse(null)` on a global). */
@@ -24,22 +27,83 @@ const schemaOf = (parse) => ({ parse, safeParse: (value) => { try { return { suc
 export const emptyDoc = () => ({
   revision: STORE.emptyRevision, projects: [{ id: PROJECT.defaultId, name: PROJECT.defaultName, parent_project_id: null }],
   procedures: [], tasks: [], memos: [], bindings: [], wakes: {}, activity: {}, watchHooks: [], receipts: [], outbox: [],
-  stops: null, heldStop: null, paused: null, updater: { model: null }, timeZone: null, deletion: null, closing: null, deletions: [], reset: null,
+  paused: null, updater: { model: null }, timeZone: null, deletion: null, closing: null, deletions: [], reset: null,
   /** The one-time v3.2 → v4 migration's stamp (migration.js); null until the first v4 start settles it. */
   migration: null,
 })
 /** A task the v4 reader accepts: a known kind in one of that kind's statuses (no todo, no watching work task). */
+/** L09: one close journal (early marker or effective journal) or a displaced one in `closings`. */
+const validClosing = (closing) => isRecord(closing) && Array.isArray(closing.sessions)
+  && (closing.phase === undefined || Object.values(CLOSING.phase).includes(closing.phase))
+  && (closing.taskSessionId === undefined || closing.taskSessionId === null || typeof closing.taskSessionId === 'string')
+  && (closing.generation === undefined || Number.isSafeInteger(closing.generation))
+  && (closing.archive === undefined || (isRecord(closing.archive) && typeof closing.archive.sessionId === 'string'
+    && Object.values(TASK_ARCHIVE.outcome).includes(closing.archive.outcome)))
 const validTask = (task) => isRecord(task) && typeof task.id === 'string' && Number.isSafeInteger(task.version)
   && Object.hasOwn(KIND_STATUSES, taskKind(task)) && KIND_STATUSES[taskKind(task)].includes(task.status)
+  && validWatch(task)
+
+/** One record of next-step suggestions, the board's or one Project's: its round, its phase and, once ready, the picks (src/suggestions.js). */
+const validSuggestions = (value) => isRecord(value) && Number.isSafeInteger(value.epoch) && SUGGESTION.phases.includes(value.phase)
+  && (value.picks === undefined || (Array.isArray(value.picks) && value.picks.every((pick) => isRecord(pick) && nonblank(pick.title) && nonblank(pick.sourceId))))
 
 /** Structural checks only, so corrupt data is refused (never repaired) and a later, smaller field bound never makes a board unreadable. */
 function assertDoc(value) {
   if (!isRecord(value) || !Number.isSafeInteger(value.revision)) broken()
   if (!LISTS.every((name) => Array.isArray(value[name])) || !MAPS.every((name) => isRecord(value[name]))) broken()
-  if (!value.tasks.every(validTask)) broken()
+  // The old board remains readable until its notices are durably imported. Never run both formats.
+  if (value.facts === undefined) {
+    if (!Array.isArray(value.outbox)) broken()
+  } else if (value.outbox !== undefined || !isRecord(value.facts) || !Object.entries(value.facts).every(([key, item]) =>
+    isRecord(item) && key === item.noticeId && key.length && typeof item.wake === 'boolean' && Array.isArray(item.taskIds)
+    && (typeof item.text === 'string' || Array.isArray(item.units)))) broken()
+  // Ownership lookups must never resolve an ambiguous ID by array order, even on a cold read.
+  const taskIds = new Set()
+  const taskSessions = new Set()
+  for (const task of value.tasks) {
+    if (!validTask(task) || taskIds.has(task.id)) broken()
+    taskIds.add(task.id)
+    if (task.taskSessionId == null) continue
+    if (!nonblank(task.taskSessionId) || taskSessions.has(task.taskSessionId)) broken()
+    taskSessions.add(task.taskSessionId)
+  }
   if (!isRecord(value.updater) || !(value.paused === null || isRecord(value.paused)) || !(value.deletion === null || isRecord(value.deletion))) broken()
-  // A board saved before the close journal existed has no `closing` (undefined): no close in flight.
-  if (!(value.closing == null || (isRecord(value.closing) && Array.isArray(value.closing.sessions)))) broken()
+  // Handoff journal (S04a) is optional: a board saved before it has none, and it holds no content revision.
+  if (value.handoffs !== undefined) {
+    if (!Array.isArray(value.handoffs)) broken()
+    const requests = new Set()
+    for (const record of value.handoffs) {
+      if (!isRecord(record) || !nonblank(record.requestId) || requests.has(record.requestId) || !Array.isArray(record.items) || !Array.isArray(record.created)) broken()
+      requests.add(record.requestId)
+      const positions = new Set()
+      for (const item of record.items) {
+        if (!isRecord(item) || !Number.isSafeInteger(item.position) || item.position < 0 || positions.has(item.position)) broken()
+        if (!nonblank(item.taskId) || !nonblank(item.sessionId) || !nonblank(item.messageId) || !Array.isArray(item.brief) || !nonblank(item.state)) broken()
+        positions.add(item.position)
+      }
+    }
+  }
+  // U13a: owner first-message reopen receipts are optional for boards saved before them. Each is keyed by its
+  // submission id and names the closed task/session/version it opened; a replay answers without reopening.
+  if (value.ownerReopens !== undefined) {
+    if (!Array.isArray(value.ownerReopens)) broken()
+    const submissions = new Set()
+    for (const record of value.ownerReopens) {
+      if (!isRecord(record) || !nonblank(record.submissionId) || submissions.has(record.submissionId)
+        || !nonblank(record.taskId) || !nonblank(record.sessionId) || !Number.isSafeInteger(record.expectedVersion)
+        || typeof record.instruction !== 'string' || !nonblank(record.noticeId)) broken()
+      submissions.add(record.submissionId)
+    }
+  }
+  // A board saved before the close journal existed has no `closing` (undefined): no close in flight. An L00 early marker
+  // names its phase, the covered binding and generation; a journal (phase absent) only needs its sessions. L09 displaced
+  // unfinished journals live in the optional `closings` list with the same shape.
+  if (!(value.closing == null || validClosing(value.closing))) broken()
+  if (value.closings !== undefined && !(Array.isArray(value.closings) && value.closings.every(validClosing))) broken()
+  // Optional on boards saved before suggestions existed; a board without them never emptied under this version.
+  if (value.suggestions !== undefined && !validSuggestions(value.suggestions)) broken()
+  // Each other Project's own record, by Project id; absent until one of them has had an open task or suggestions.
+  if (value.projectSuggestions !== undefined && !(isRecord(value.projectSuggestions) && Object.values(value.projectSuggestions).every(validSuggestions))) broken()
   assertForest(value)
   // A procedure belongs to the board (null) or to a live Project; a Project deletion removes its own.
   const projects = new Set(value.projects.map((project) => project.id))
@@ -62,7 +126,7 @@ export function serialQueue() {
 }
 
 const SPEC = Object.freeze({
-  name: STORE.domain, version: STORE.version, tables: {},
+  name: STORE.domain, version: STORE.version, compatibleVersions: STORE.compatibleVersions, tables: {},
   global: { schema: schemaOf(assertDoc), initial: emptyDoc() },
 })
 
@@ -72,6 +136,26 @@ export async function openStore(ctx, { defineDomain, limits = defaultLimits }) {
   const listeners = new Set()
   const queue = serialQueue()
   let writesUncertain = false
+  let deriveFacts
+  let trackClearing
+
+  // Like the dependency latch: record edges in the SAME commit, including direct updater/close
+  // writes that bypass boardStore. Only the current binding can supply worker observations.
+  function bindFacts(derive) {
+    if (deriveFacts || !domain.global.get().facts) broken()
+    deriveFacts = derive
+    return () => { if (deriveFacts === derive) deriveFacts = undefined }
+  }
+
+  /**
+   * `track(doc)` keeps the records of the board and its Projects emptying (src/suggestions.js) in the SAME commit as whatever emptied or
+   * filled it, so no close, drop, move or deletion can pass it by. It holds no content: the revision stays.
+   */
+  function bindClearing(track) {
+    if (trackClearing) broken()
+    trackClearing = track
+    return () => { if (trackClearing === track) trackClearing = undefined }
+  }
 
   /**
    * Run `fn(doc)` in the queue; it returns `{doc?, ...result}` (an omitted or identical `doc` writes
@@ -85,8 +169,11 @@ export async function openStore(ctx, { defineDomain, limits = defaultLimits }) {
       const { doc: changed = before, ownerApprovedTaskId, operationId, ...rest } = await fn(before)
       if (changed !== before) fenceDeletion(before, changed, operationId)
       const latched = latchDependencyChanges(before, changed)
-      // Derived like the latch, after the fence: a no-op stays a no-op, and a Project deletion's claimed tasks are never pruned (prune.js).
-      const proposed = latched === before ? before : pruneClosedTasks(latched, limits().closedTasks, before)
+      const sourced = deriveFacts && (latched.tasks !== before.tasks || latched.bindings !== before.bindings)
+        ? deriveFacts(latched) : latched
+      // A new approval must already protect its task by the time pruning runs.
+      const pruned = sourced === before ? before : pruneClosedTasks(sourced, limits().closedTasks, before)
+      const proposed = trackClearing ? trackClearing(pruned) : pruned
       const content = CONTENT.some((name) => proposed[name] !== before[name])
       const after = proposed === before ? before : { ...proposed, revision: before.revision + (content ? 1 : 0) }
       if (after !== before) {
@@ -102,9 +189,22 @@ export async function openStore(ctx, { defineDomain, limits = defaultLimits }) {
     })
   }
 
+  /** Rewrite the current document under the current domain version without content changes (watch/migration.js). */
+  function restamp() {
+    return queue(async () => {
+      if (writesUncertain) throw refusal(CODE.unavailable)
+      const current = domain.global.get()
+      try { await domain.global.set(assertDoc(current)) } catch (error) {
+        writesUncertain = true
+        throw refusal(CODE.unavailable, undefined, error)
+      }
+      return current
+    })
+  }
+
   return Object.freeze({
     read: () => domain.global.get(),
-    change,
+    change, restamp, bindFacts, bindClearing,
     canWrite: () => !writesUncertain,
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     close: () => domain.close(),

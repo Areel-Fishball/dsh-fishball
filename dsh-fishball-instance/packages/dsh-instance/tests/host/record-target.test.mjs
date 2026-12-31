@@ -1,8 +1,8 @@
 /**
  * The host's own files and handoffs, read through their exports:
  * - the hosted record (hosted-record.js JSDoc; README): `<mainHome>/fishball/hosted.json`, private,
- *   `{format: 1, instanceId, entries}`, newest last, written at once when missing, durable across a
- *   reopen; a damaged one rejects INVALID_HOSTED_RECORD;
+ *   `{format: 1, instanceId, entries: [the entry's key]}`, written at once when missing, durable across
+ *   a reopen; an older version's list is read, newest last; a damaged one rejects INVALID_HOSTED_RECORD;
  * - fishballDirectory (files.js JSDoc, R-FIX-INSTANCE F08): `<home>/fishball`, proven, creates nothing;
  * - childTargetUrl (hosted.js JSDoc, MULTI-2): the reserved parent's URL, or '' without a usable
  *   connector; no remote override exists;
@@ -19,7 +19,7 @@ import { textOf } from '@dsh-instance/test-helpers/json'
 import { modeOf } from '@dsh-instance/test-helpers/scratch'
 import { settle } from '@dsh-instance/test-helpers/wait'
 import { packageFile } from '../support/instance.mjs'
-import { CONNECTOR_MCP, FIXTURE, HEX64, IMPORT, K3, MODULE, RECORD, ROW, SECRET_LIKE, SESSION_LIKE, SYNC } from './constants.mjs'
+import { CONNECTOR_MCP, FIXTURE, HEX64, IMPORT, K3, MODULE, RECORD, ROW, SECRET_LIKE, SESSION_LIKE, SYNC, UUID } from './constants.mjs'
 import { homeOf, load, recordFile, scratch } from './worlds.mjs'
 
 const tree = (dir) => fs.readdirSync(dir, { recursive: true }).map(String).sort()
@@ -29,23 +29,52 @@ const PROFILE_ROWS = ['hmr', 'sandbox-policy', 'approval', 'webserver', 'web-run
 
 eachSdk((sdk) => {
   // ============================================================ the hosted record
-  caseTest(sdk, 'RECORD', 'missing', 'a missing file: no entries, written at once with a new instanceId; add() keeps {format: 1, instanceId, entries} mode 0600, newest last; a reopen keeps both', async (t) => {
+  caseTest(sdk, 'RECORD', 'missing', 'a missing file: no entry, written at once with a new instanceId; setEntry() keeps {format: 1, instanceId, entries: [key]} mode 0600, the last one set; a reopen keeps both', async (t) => {
+    const { openHostedRecord } = await load(sdk, 'record')
+    const file = recordFile(scratch(t))
+    const onDisk = () => JSON.parse(fs.readFileSync(file, 'utf8'))
+    const record = await openHostedRecord(file)
+    const id = record.instanceId
+    assert.equal(record.entryKey(), undefined)
+    assert.deepEqual(record.earlier(), [])
+    assert.match(id, UUID)
+    assert.deepEqual(onDisk(), { format: RECORD.format, instanceId: id, entries: [] })
+    await Promise.all([record.setEntry('a'), record.setEntry('b')])
+    assert.equal(record.entryKey(), 'b')
+    assert.deepEqual(onDisk(), { format: RECORD.format, instanceId: id, entries: ['b'] })
+    assert.equal(modeOf(file), RECORD.mode)
+    const again = await openHostedRecord(file)
+    assert.deepEqual([again.entryKey(), again.earlier(), again.instanceId], ['b', ['b'], id])
+  })
+  caseTest(sdk, 'RECORD', '1.4.0', "an older version's record (several entries, runtime, succession): its id and newest entry; earlier() lists them all; opening writes nothing; the next write leaves the one entry", async (t) => {
+    const { openHostedRecord } = await load(sdk, 'record')
+    const file = recordFile(scratch(t))
+    const text = JSON.stringify({ format: RECORD.format, instanceId: FIXTURE.recordId, entries: ['a', 'b', 'c'], runtime: FIXTURE.runtimeId, succession: 'a' })
+    fs.writeFileSync(file, text, { mode: RECORD.mode })
+    const record = await openHostedRecord(file)
+    assert.deepEqual([record.instanceId, record.entryKey(), record.earlier()], [FIXTURE.recordId, 'c', ['a', 'b', 'c']])
+    assert.equal(fs.readFileSync(file, 'utf8'), text)
+    await record.setEntry('d')
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { format: RECORD.format, instanceId: FIXTURE.recordId, entries: ['d'] })
+    assert.deepEqual([record.entryKey(), record.earlier()], ['d', ['a', 'b', 'c']])
+  })
+  caseTest(sdk, 'RECORD', 'write fails', 'a write that fails rejects and changes neither the entry in memory nor the file; the next write works', async (t) => {
     const { openHostedRecord } = await load(sdk, 'record')
     const file = recordFile(scratch(t))
     const record = await openHostedRecord(file)
-    assert.deepEqual(record.entries(), [])
-    assert.ok(fs.existsSync(file))
-    const id = record.instanceId
-    assert.equal(typeof id, 'string')
-    await record.add('a')
-    await record.add('b')
-    assert.deepEqual(record.entries(), ['a', 'b'])
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { format: RECORD.format, instanceId: id, entries: ['a', 'b'] })
-    assert.equal(modeOf(file), RECORD.mode)
-    const again = await openHostedRecord(file)
-    assert.deepEqual([again.entries(), again.instanceId], [['a', 'b'], id])
+    await record.setEntry('a')
+    // A folder in the file's place refuses the write for every user.
+    fs.renameSync(file, file + '.kept')
+    fs.mkdirSync(file)
+    assert.ok((await settle(() => record.setEntry('b'))).error)
+    assert.equal(record.entryKey(), 'a')
+    fs.rmdirSync(file)
+    fs.renameSync(file + '.kept', file)
+    assert.equal((await openHostedRecord(file)).entryKey(), 'a')
+    await record.setEntry('c')
+    assert.equal((await openHostedRecord(file)).entryKey(), 'c')
   })
-  for (const [title, text] of [['not JSON', '{'], ['another format', JSON.stringify({ format: 2, entries: [] })], ['entries not an array', JSON.stringify({ format: 1, entries: 'a' })]]) {
+  for (const [title, text] of [['not JSON', '{'], ['another format', JSON.stringify({ format: 2, entries: [] })], ['entries not an array', JSON.stringify({ format: 1, entries: 'a' })], ['an entry that is not a key', JSON.stringify({ format: 1, instanceId: FIXTURE.recordId, entries: ['a', ''] })], ['no instance id', JSON.stringify({ format: 1, entries: [] })]]) {
     caseTest(sdk, 'RECORD', 'damaged', `a damaged record (${title}) rejects INVALID_HOSTED_RECORD`, async (t) => {
       const { openHostedRecord } = await load(sdk, 'record')
       const file = recordFile(scratch(t))

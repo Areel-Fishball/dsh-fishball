@@ -4,11 +4,11 @@
 // keeps the card pending. The routes' own decision tables are owner-approve and send-back (TBSB-*); the feedback provider is
 // acceptance-block-hooks (TBPICK-FEEDBACK-ST). Techniques: equivalence classes of the reply (selection × custom), the
 // boundaries of "exactly [label]" and of a blank custom, the card's transitions (filed → refreshed → decided / replaced).
-// Item C (the owner reads Chinese only, 2026-12-11): the card's question, labels (接受 / 批准) and detail headings
-// (验收内容 / 如何验证 / 关联会话) are Chinese; the former English labels are no options any more.
+// The card's words follow DSH's language preference (the owner, 2026-12-16); this world leaves it unset, so they are
+// English here (review-locale.test.mjs covers the preference itself).
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
-import { APPROVE, FAKE_CORE, FIXTURE, PROCEDURE, REVIEW_CARD, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
+import { APPROVE, CARD_ANSWER, FAKE_CORE, FIXTURE, PROCEDURE, REVIEW_CARD, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAIT, codePoints } from './system/constants.mjs'
 import { inputs, row, sessionOf, setWorker, worker } from './system/cases.mjs'
 import { activityHas, openTask, reviewTask, sessionOps } from './system/owner.mjs'
 import { inReview, reviewStep, staff, startedTask, STEP_REVIEW, stepOk, stepsOf, taskWith, assertStatuses } from './system/procedures.mjs'
@@ -24,12 +24,22 @@ const changes = (tb) => tb.call('coreWatchCount', watch)
 const TITLE = Object.freeze({ a: 'fbtest step A worker', b: 'fbtest step B worker', untitled: '' })
 /** Test data: the feedback typed on a card (surrounding blanks are trimmed by the decision). */
 const typed = (label) => '  ' + SEND_BACK.feedback(label) + ' \n'
+/** Test data: a multibyte/astral card answer of exactly `length` code points, trimmed and complete. */
+const longFeedback = (label, length = CARD_ANSWER.long) => {
+  const text = CARD_ANSWER.make(label, length)
+  assert.equal(codePoints(text), length, 'harness: ' + length + ' code points')
+  return text
+}
 const cardById = async (tb, cardId) => (await reviewCards(tb)).find((c) => c.cardId === cardId)
 
-/** T1: the card's identity, header, question, single option and the Markdown detail's review fields in order (C: Chinese headings). */
+/**
+ * T1: the card's identity, header, question, its two options (the accept label, then send back marked needsNote; v2
+ * 2026-12-15), choiceRequired and the Markdown detail's review fields in order (the world's language: English, the preference unset).
+ */
 function assertCard(card, task, review, question, option) {
-  assert.deepEqual([card?.cardId, card?.askedAt, card?.question?.id, card?.question?.header, card?.question?.question, card?.question?.options, card?.question?.maxLength],
-    [review.id, task.updatedAt, review.id, task.title, question, [{ label: option }], REVIEW_CARD.maxLength], 'the card (D2: maxLength ' + REVIEW_CARD.maxLength + '): ' + json(card))
+  assert.deepEqual([card?.cardId, card?.askedAt, card?.question?.id, card?.question?.header, card?.question?.question, card?.question?.options, card?.question?.choiceRequired],
+    [review.id, task.updatedAt, review.id, task.title, question, [{ label: option }, { label: OPTION.sendBack, needsNote: true }], true], 'the card: ' + json(card))
+  assert.equal(Object.hasOwn(card?.question ?? {}, 'maxLength'), false, 'the review card question carries no maxLength bound: ' + json(card))
   const detail = String(card.question.detail ?? '')
   const at = [REVIEW_CARD.heading.what, review.whatToReview, REVIEW_CARD.heading.how, review.howToVerify].map((s) => detail.indexOf(s))
   assert.ok(at.every((i, n) => i >= 0 && (n === 0 || i > at[n - 1])), REVIEW_CARD.heading.what + ', then ' + REVIEW_CARD.heading.how + ', each with its text: ' + json(detail))
@@ -67,7 +77,7 @@ async function staffFree(tb, id, title) {
 const idleLine = (name) => REVIEW_CARD.sessionLine(name, SESSION_STATE.idle)
 
 // ================================================================ T1: the cards
-row(world, 'RC-T1-01', 'final review card', 'T1: an awaiting_review task with an idle titled session and an idle untitled one has one card: cardId and question.id the review id, askedAt its updatedAt, header its title, the final question ' + QUESTION.final + ', options exactly [' + OPTION.final + '], detail ' + REVIEW_CARD.heading.what + ' / ' + REVIEW_CARD.heading.how + ' with the review\'s texts and ' + REVIEW_CARD.heading.sessions + ' "- <title or sessionId> (idle)" lines; the source lists no rows; the old row source is gone and the feedback source stays', async (tb) => {
+row(world, 'RC-T1-01', 'final review card', 'T1: an awaiting_review task with an idle titled session and an idle untitled one has one card: cardId and question.id the review id, askedAt its updatedAt, header its title, the final question ' + QUESTION.final + ', options exactly [' + OPTION.final + ', ' + OPTION.sendBack + ' (needsNote)], choiceRequired, detail ' + REVIEW_CARD.heading.what + ' / ' + REVIEW_CARD.heading.how + ' with the review\'s texts and ' + REVIEW_CARD.heading.sessions + ' "- <title or sessionId> (idle)" lines; the source lists no rows; the old row source is gone and the feedback source stays', async (tb) => {
   const id = await tb.addOne(FIXTURE.title('review card final'))
   await staffFree(tb, id, FIXTURE.remoteTitle)
   const untitled = await staffFree(tb, id, TITLE.untitled)
@@ -92,7 +102,7 @@ row(world, 'RC-T1-02', 'no roster', 'T1: an awaiting_review task without a sessi
   await tb.quiet()
   for (const other of others) assert.equal(await reviewCard(tb, other), undefined, 'no card for ' + json((await tb.task(other)).status))
 })
-row(world, 'RC-T1-03', 'step review cards', 'T1: a running procedure [Prep] → [A ‖ B] → [Z] with both review steps A and B done with a review: one card per step review (cardId its record id), header the task title, "' + QUESTION.step(2, 3, '<step>') + '", options exactly [' + OPTION.step + '], each roster only that step\'s own worker; a task\'s final review of the same procedure reads the final question with [Accept]', async (tb) => {
+row(world, 'RC-T1-03', 'step review cards', 'T1: a running procedure [Prep] → [A ‖ B] → [Z] with both review steps A and B done with a review: one card per step review (cardId its record id), header the task title, "' + QUESTION.step(2, 3, '<step>') + '", options exactly [' + OPTION.step + ', ' + OPTION.sendBack + '], each roster only that step\'s own worker; a task\'s final review of the same procedure reads the final question with [Accept]', async (tb) => {
   const id = await startedTask(tb, 'review card steps', [['Prep'], [reviewStep('A'), reviewStep('B')], ['Z']])
   await staff(tb, id, 'A', { title: TITLE.a })
   await staff(tb, id, 'B', { title: TITLE.b })
@@ -137,24 +147,35 @@ row(world, 'RC-T2-01', 'changes only', 'T2: onChange stays silent for a board ch
 })
 
 // ================================================================ T3: the reply
-row(world, 'RC-T3-01', 'no effect', 'T3: on a pending final review a reply whose cardId ≠ questionId, an unknown cardId, no selection with a blank / missing custom, or a selection other than exactly [' + OPTION.final + '] ([' + OPTION.step + '], the former English label [' + REVIEW_CARD.formerOption.final + '], [' + OPTION.final + ', ' + OPTION.final + ']) without custom resolves and changes nothing', async (tb) => {
+row(world, 'RC-T3-01', 'no effect', 'T3: on a pending final review a reply whose cardId ≠ questionId or an unknown cardId resolves and changes nothing', async (tb) => {
   const f = await filed(tb, 'no effect')
   const cases = [
     ['cardId ≠ questionId', f.reviewId, { questionId: f.reviewId + '_other', selected: [OPTION.final] }],
     ['questionId ≠ cardId', 'r_fbtest_unknown_card', { questionId: f.reviewId, selected: [OPTION.final] }],
     ['unknown review', 'r_fbtest_unknown_card', { selected: [OPTION.final], custom: 'fbtest unknown' }],
-    ['blank custom', f.reviewId, { selected: [], custom: ' \t\n ' }],
-    ['empty custom', f.reviewId, { selected: [], custom: '' }],
-    ['no custom', f.reviewId, { selected: [] }],
-    ['the step label', f.reviewId, { selected: [OPTION.step] }],
-    ['the former English label', f.reviewId, { selected: [REVIEW_CARD.formerOption.final] }],
-    ['the label twice', f.reviewId, { selected: [OPTION.final, OPTION.final] }],
   ]
   await inputs(cases, (label, cardId, answer) => assertNoOp(tb, f.id, cardId, answer, label))
   assert.equal((await reviewCard(tb, f.id))?.cardId, f.reviewId, 'still pending')
 })
-row(world, 'RC-T3-02', 'accept', 'T3: selected exactly [' + OPTION.final + '] approves at the current version (after a title edit raised it), with or without a custom text: done with the owner\'s approve line, the custom not recorded, the card gone, onChange told; the same reply again is a no-op', async (tb) => {
-  await inputs([['no custom', undefined], ['with custom', 'fbtest custom ignored ' + Date.now()]], async (label, custom) => {
+// v2 (the owner, 2026-12-15): accept → approve, send back → send back; anything else is refused (it used to resolve silently, or
+// send back on typed text alone): the reply rejects, nothing changes and the card stays.
+row(world, 'RC-T3-07', 'other answers refused', 'T3 (v2): on a pending final review no selection (with a typed text, a blank / missing custom), ' + OPTION.sendBack + ' without a text or with a blank one, or a selection other than exactly [' + OPTION.final + '] or [' + OPTION.sendBack + '] ([' + OPTION.step + '], a label no copy has [' + REVIEW_CARD.unknownLabel + '], [' + OPTION.final + ', ' + OPTION.final + '], [' + OPTION.final + ', ' + OPTION.sendBack + ']) → the reply is refused, nothing changes and the card stays', async (tb) => {
+  const f = await filed(tb, 'refused answers')
+  const cases = [
+    ['typed text alone', { selected: [], custom: typed('alone') }],
+    ['blank custom', { selected: [], custom: ' \t\n ' }],
+    ['no custom', { selected: [] }],
+    [OPTION.sendBack + ' without text', { selected: [OPTION.sendBack] }],
+    [OPTION.sendBack + ' with a blank text', { selected: [OPTION.sendBack], custom: ' \n ' }],
+    ['the step label', { selected: [OPTION.step], custom: typed('step label') }],
+    ['a label no copy has', { selected: [REVIEW_CARD.unknownLabel] }],
+    ['the label twice', { selected: [OPTION.final, OPTION.final] }],
+    ['both options', { selected: [OPTION.final, OPTION.sendBack], custom: typed('both') }],
+  ]
+  await inputs(cases, (label, answer) => assertPropagated(tb, f.id, f.reviewId, answer, label))
+})
+row(world, 'RC-T3-02', 'accept', 'T3: selected exactly [' + OPTION.final + '] approves at the current version (after a title edit raised it), with or without a custom text, including a >500-character multibyte/astral note: done with the owner\'s approve line, the complete custom recorded as the approval\'s feedback (v2, 2026-12-15), the card gone, onChange told; the same reply again is a no-op', async (tb) => {
+  await inputs([['no custom', undefined], ['with custom', 'fbtest accept note ' + Date.now()], ['with >500-character multibyte/astral feedback', longFeedback('accept long')]], async (label, custom) => {
     const f = await filed(tb, 'accept ' + label)
     await tb.ok(TOOL.update, { id: f.id, title: FIXTURE.title('review card accept edited ' + label) })
     assert.ok((await tb.task(f.id)).version > f.task.version, 'precondition: the version rose')
@@ -162,13 +183,16 @@ row(world, 'RC-T3-02', 'accept', 'T3: selected exactly [' + OPTION.final + '] ap
     await answerReview(tb, f.reviewId, answer)
     const done = await tb.taskWhen(f.id, (t) => t.status === STATUS.done, OPTION.final + ' approves (done)')
     assert.ok(activityHas(done, APPROVE.ownerText), 'the Approve route\'s owner line: ' + json(done.activity))
-    if (custom !== undefined) assert.equal(activityHas(done, custom), false, 'a selection wins over the custom text')
+    if (custom !== undefined) {
+      assert.equal(activityHas(done, custom), true, 'the note rides with the approval as its feedback: ' + json(done.activity))
+      assert.ok((done.activity ?? []).some((a) => a.kind === 'review' && a.text === 'Review approved: ' + custom), 'the complete note is stored in one review activity line: ' + json(done.activity))
+    }
     assert.equal(await reviewCard(tb, f.id), undefined, 'the card leaves')
     await assertNoOp(tb, f.id, f.reviewId, answer, 'replay')
   })
 })
-row(world, 'RC-T3-03', 'send back', 'T3: a non-blank custom without exactly [' + OPTION.final + '] (no selection, [' + OPTION.step + '], [' + OPTION.final + ', ' + OPTION.final + ']) sends back with the trimmed text: in_progress, the review closed, the feedback recorded, one wake keyed owner:<reviewId> quoting it, the idle session kept, nothing stopped, the card gone; the same reply again is a no-op', async (tb) => {
-  await inputs([['no selection', []], ['another label', [OPTION.step]], ['the label twice', [OPTION.final, OPTION.final]]], async (label, selected) => {
+row(world, 'RC-T3-03', 'send back', 'T3: selected exactly [' + OPTION.sendBack + '] with a non-blank custom sends back with the trimmed text: in_progress, the review closed, the feedback recorded, one wake keyed owner:<reviewId> quoting it, the idle session kept, nothing stopped, the card gone; the same reply again is a no-op', async (tb) => {
+  await inputs([[OPTION.sendBack, [OPTION.sendBack]]], async (label, selected) => {
     const f = await filed(tb, 'send back ' + label)
     const custom = typed(label)
     const [mark, bridge] = [await tb.noticeMark(), await tb.call('coreBridgeCount')]
@@ -185,7 +209,7 @@ row(world, 'RC-T3-03', 'send back', 'T3: a non-blank custom without exactly [' +
   })
 })
 row(world, 'RC-T3-04', 'refusals propagate', 'T3: ' + OPTION.final + ' and a typed send back while the attached session runs or waits (seen only by a fresh read) or its target is unreachable: the reply rejects, nothing changes and the card stays; once the target is back the same ' + OPTION.final + ' approves', async (tb) => {
-  const replies = [[OPTION.final, { selected: [OPTION.final] }], ['send back', { selected: [], custom: typed('refused') }]]
+  const replies = [[OPTION.final, { selected: [OPTION.final] }], ['send back', { selected: [OPTION.sendBack], custom: typed('refused') }]]
   for (const [state, flags] of [[SESSION_STATE.running, { running: true }], [SESSION_STATE.waiting, { running: false, pendingInteraction: true }]]) {
     await inputs(replies.map(([label, answer]) => [state + ' / ' + label, answer]), async (label, answer) => {
       const f = await filed(tb, label)
@@ -213,25 +237,25 @@ row(world, 'RC-T3-05', 'replaced review', 'T3: after the worker ran and Fishball
   await tb.ok(TOOL.update, { id: f.id, status: STATUS.awaitingReview, review: { whatToReview: 'fbtest revised', howToVerify: 'fbtest compare again' } })
   const now = await tb.task(f.id)
   assert.notEqual(now.review.id, f.reviewId, 'precondition: a new review')
-  await inputs([[OPTION.final, { selected: [OPTION.final] }], ['send back', { custom: typed('old card') }]], (label, answer) => assertNoOp(tb, f.id, f.reviewId, answer, label))
+  await inputs([[OPTION.final, { selected: [OPTION.final] }], ['send back', { selected: [OPTION.sendBack], custom: typed('old card') }]], (label, answer) => assertNoOp(tb, f.id, f.reviewId, answer, label))
   assert.deepEqual([(await reviewCard(tb, f.id))?.cardId, await cardById(tb, f.reviewId)], [now.review.id, undefined])
 })
-row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: [' + OPTION.final + '] without custom does nothing; [' + OPTION.step + '] approves the step (done, decision approved; the task advances to B, its worker no longer attached); a typed reply sends the step back (in_progress, no record, the session kept, one wake keyed owner:<recordId>); either way the card leaves', async (tb) => {
+row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: [' + OPTION.final + '] is refused (not this card\'s option; v2) and changes nothing; [' + OPTION.step + '] approves the step (done, decision approved; the task advances to B, its worker kept on no step); [' + OPTION.sendBack + '] with a typed text sends the step back (in_progress, no record, the session kept, one wake keyed owner:<recordId>); either way the card leaves', async (tb) => {
   const spec = [[reviewStep('R')], ['B']]
   const id = await taskWith(tb, 'review card step approve', spec)
   const { s, recordId } = await inReview(tb, id, 'R')
-  await assertNoOp(tb, id, recordId, { selected: [OPTION.final] }, 'the final label on a step')
+  await assertPropagated(tb, id, recordId, { selected: [OPTION.final] }, 'the final label on a step')
   const version = (await tb.task(id)).version
   await answerReview(tb, recordId, { selected: [OPTION.step] })
   const approved = await tb.taskWhen(id, (t) => stepsOf(t).R?.status === STEP_STATUS.done, 'the step is approved')
   assert.ok(approved.version > version)
   assertStatuses(approved, { R: STEP_STATUS.done, B: STEP_STATUS.inProgress })
-  assert.deepEqual([stepsOf(approved).R.decision, Boolean(sessionOf(approved, s)), await cardById(tb, recordId)], [PROCEDURE.decision.approved, false, undefined], json(approved))
+  assert.deepEqual([stepsOf(approved).R.decision, sessionOf(approved, s)?.kept, sessionOf(approved, s)?.stepId, await cardById(tb, recordId)], [PROCEDURE.decision.approved, true, null, undefined], json(approved))
   const back = await taskWith(tb, 'review card step send back', spec)
   const review = await inReview(tb, back, 'R')
   await tb.quiet()
   const mark = await tb.noticeMark()
-  await answerReview(tb, review.recordId, { custom: typed('step') })
+  await answerReview(tb, review.recordId, { selected: [OPTION.sendBack], custom: typed('step') })
   const sent = await tb.taskWhen(back, (t) => stepsOf(t).R?.status === STEP_STATUS.inProgress && !stepsOf(t).R.review_record, 'the step is sent back')
   assert.deepEqual([Boolean(sessionOf(sent, review.s)), await cardById(tb, review.recordId)], [true, undefined], json(sent))
   await tb.quiet()
@@ -249,7 +273,7 @@ async function assertRefused(tb, id, cardId, answer, reason, why) {
   assert.deepEqual([after.status, after.version, after.review?.id], [before.status, before.version, before.review?.id], why + ': nothing changed')
   assert.ok(await cardById(tb, cardId), why + ': the card stays pending')
 }
-const replies = (label) => [[OPTION.final, { selected: [OPTION.final] }], ['send back', { selected: [], custom: typed(label) }]]
+const replies = (label) => [[OPTION.final, { selected: [OPTION.final] }], ['send back', { selected: [OPTION.sendBack], custom: typed(label) }]]
 row(world, 'RC-D2-01', 'busy and unreachable reasons', 'D2: ' + OPTION.final + ' and a typed send back while the attached session (titled, or untitled: its id) runs or waits → refused with "' + REVIEW_CARD.refused.busy('<session>', '<state>') + '"; its target unreachable → "' + REVIEW_CARD.refused.unreachable('<session>') + '"; nothing changes, the card stays', async (tb) => {
   for (const [state, flags] of [[SESSION_STATE.running, { running: true }], [SESSION_STATE.waiting, { running: false, pendingInteraction: true }]]) {
     await inputs(replies(state).map(([label, answer]) => [state + ' / ' + label, answer]), async (label, answer) => {
@@ -272,22 +296,45 @@ row(world, 'RC-D2-01', 'busy and unreachable reasons', 'D2: ' + OPTION.final + '
     await inputs(replies('unreachable'), (label, answer) => assertRefused(tb, f.id, f.reviewId, answer, REVIEW_CARD.refused.unreachable(FIXTURE.remoteTitle), 'unreachable / ' + label))
   } finally { await tb.call('coreTargets', { targets: [connected(TARGET.a)] }) }
 })
-/** D2 BVA: the Send back reason's length in code points after trimming (500 accepted, 501 refused). */
+/** D2 (the owner removed the 500-code-point bound): Send back accepts every non-blank answer, kept complete. */
 const ASTRAL = '\u{1F600}'
 const FEEDBACK = Object.freeze([
-  ['500 characters', 'x'.repeat(SEND_BACK.feedbackMax), true],
-  ['501 characters', 'x'.repeat(SEND_BACK.feedbackMax + 1), false],
-  ['500 astral characters (1000 UTF-16 units)', ASTRAL.repeat(SEND_BACK.feedbackMax), true],
-  ['501 astral characters', ASTRAL.repeat(SEND_BACK.feedbackMax + 1), false],
-  ['500 characters padded with blanks (trimmed)', '  ' + 'x'.repeat(SEND_BACK.feedbackMax) + ' \n', true],
+  ['500 characters', 'x'.repeat(CARD_ANSWER.legacyMax)],
+  ['501 characters', 'x'.repeat(CARD_ANSWER.legacyMax + 1)],
+  ['500 astral characters (1000 UTF-16 units)', ASTRAL.repeat(CARD_ANSWER.legacyMax)],
+  ['501 astral characters', ASTRAL.repeat(CARD_ANSWER.legacyMax + 1)],
+  ['620 mixed multibyte/astral characters', longFeedback('send back mixed')],
+  ['500 characters padded with blanks (trimmed)', '  ' + 'x'.repeat(CARD_ANSWER.legacyMax) + ' \n'],
 ])
-row(world, 'RC-D2-02', 'send back length', 'D2: a typed send back of ' + FEEDBACK.map(([label, , ok]) => label + (ok ? ' → sent back' : ' → refused "' + REVIEW_CARD.refused.tooLong(SEND_BACK.feedbackMax) + '"')).join('; '), async (tb) => {
-  await inputs(FEEDBACK, async (label, custom, ok) => {
+row(world, 'RC-D2-02', 'send back long answers', 'D2 (no length cap): a typed send back of ' + FEEDBACK.map(([label]) => label).join('; ') + ' → accepted; the complete trimmed text is stored in the activity and quoted in the owner wake, nothing truncated', async (tb) => {
+  await inputs(FEEDBACK, async (label, custom) => {
     const f = await filed(tb, 'length ' + label)
-    if (!ok) return assertRefused(tb, f.id, f.reviewId, { selected: [], custom }, REVIEW_CARD.refused.tooLong(SEND_BACK.feedbackMax), label)
-    assert.deepEqual(await answerOutcome(tb, f.reviewId, { selected: [], custom }), { taken: true }, label)
-    await tb.taskWhen(f.id, (t) => t.status === STATUS.inProgress, label + ': sent back')
+    await tb.quiet()
+    const mark = await tb.noticeMark()
+    assert.deepEqual(await answerOutcome(tb, f.reviewId, { selected: [OPTION.sendBack], custom }), { taken: true }, label)
+    const after = await tb.taskWhen(f.id, (t) => t.status === STATUS.inProgress, label + ': sent back')
+    await tb.quiet()
+    const trimmed = custom.trim()
+    assert.ok((after.activity ?? []).some((a) => a.kind === 'review' && a.text === 'Review sent back: ' + trimmed), label + ': the complete trimmed feedback is stored in the activity: ' + json(after.activity))
+    const wakes = (await tb.wakes(mark)).filter((n) => String(n.dedupeKey).endsWith(SEND_BACK.dedupeEnd(f.reviewId)))
+    assert.equal(wakes.length, 1, label + ': one owner wake: ' + json(wakes))
+    assert.ok(String(wakes[0].text).includes(JSON.stringify(trimmed)), label + ': the wake quotes the complete feedback: ' + wakes[0].text)
   })
+})
+row(world, 'RC-T3-08', 'step approve long feedback', 'T3 on a step review of [R] → [B]: [' + OPTION.step + '] with a >500-character multibyte/astral note approves the step, stores the complete note in the activity, and the step-approval notice quotes it complete', async (tb) => {
+  const spec = [[reviewStep('R')], ['B']]
+  const id = await taskWith(tb, 'review card step long approve', spec)
+  const { recordId } = await inReview(tb, id, 'R')
+  await tb.quiet()
+  const mark = await tb.noticeMark()
+  const feedback = longFeedback('step approve')
+  await answerReview(tb, recordId, { selected: [OPTION.step], custom: feedback })
+  const approved = await tb.taskWhen(id, (t) => stepsOf(t).R?.status === STEP_STATUS.done, 'the step is approved with the long note')
+  await tb.quiet()
+  assert.ok((approved.activity ?? []).some((a) => a.kind === 'review' && a.text === 'Step review approved: ' + feedback), 'the complete note is stored in one review activity line: ' + json(approved.activity))
+  const quoted = 'Owner’s reason or question (quoted): ' + JSON.stringify(feedback)
+  const named = await tb.noticesOf(id, mark)
+  assert.ok(named.some((n) => String(n.text).includes(quoted)), 'the step-approval notice quotes the complete note: ' + json(named.map((n) => n.text)))
 })
 row(world, 'RC-D2-03', 'gone review', 'D2: a reply to a review no longer listed (decided) stays a silent no-op: onAnswer resolves (no refusal, no reason)', async (tb) => {
   const f = await filed(tb, 'gone')

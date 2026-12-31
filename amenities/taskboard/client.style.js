@@ -8,26 +8,61 @@ window.__ModuleLoader__.load({
       const layer = 'var(--dsw-alias-bg-layer-1)'
       /** The pane's own background (DSH paints the sidebar pane with it): darker than `layer` in the dark theme. */
       const page = 'var(--dsw-alias-bg-base)'
-      /** A custom property read as a CSS value: each built `var(...)` comes from here. */
-      const cssVar = (name) => `var(${name})`
+      /** A custom property read as a CSS value (with `fallback` while it is unset): each built `var(...)` comes from here. */
+      const cssVar = (name, fallback) => (fallback === undefined ? `var(${name})` : `var(${name},${fallback})`)
       const accentVar = cssVar(BOARD.cssVar.accent)
       const accentTextVar = cssVar(BOARD.cssVar.accentText)
       const toneVar = cssVar(BOARD.cssVar.tone)
+      // Main's theme colour: the root takes the one fishball-page publishes on <html> (the owner's choice in core's
+      // settings, docs/project-icon.md "Main theme colour"); Fishball magenta stands in where no page publishes one, and
+      // DSH's neutral label grey while the page still waits for the owner's saved look, so no default colour flashes.
+      const themeVar = cssVar(BOARD.cssVar.theme, BOARD.accent.fishball)
+      /**
+       * The hover rule (docs/project-icon.md): a hovered button draws no new element, border, outline, ring, shadow or
+       * image layer; Main's theme colour at 30% is mixed into its own background colour, so it keeps its radius and
+       * border and therefore its exact shape. One rule for a next step and the Project page avatar.
+       */
+      const themeHoverOn = (background) => mix(themeVar, BOARD.mix.themeHover, background)
+      /** The Project page avatar's own background: its accent tint (a coloured seat paints its seat surface instead). */
+      const avatarFace = mix(accentVar, BOARD.mix.headingIcon)
+      const SEAT = BOARD.projectIcons.seatPx
+      const DRAWN = BOARD.drawnIcon
+      /**
+       * The seat of a coloured drawn icon: each palette key sets its surface and ink for the light and dark theme with
+       * `light-dark()`, which follows the root `color-scheme` DSH's theme presenter sets (as DSH's own styles do).
+       */
+      const paletteRules = Object.entries(DRAWN.palette).map(([key, tone]) => `.${S.root} [${HOOK.iconColor}="${key}"]{`
+        + `${BOARD.cssVar.seatSurface}:light-dark(${tone.light.surface},${tone.dark.surface});${BOARD.cssVar.seatInk}:light-dark(${tone.light.ink},${tone.dark.ink})}`)
+      /** A coloured drawn icon's seat (paletteRules): its surface and ink. */
+      const colouredSeat = `border-color:transparent;background-color:${cssVar(BOARD.cssVar.seatSurface)};color:${cssVar(BOARD.cssVar.seatInk)}`
+      /** With a colour the glyph sits at the share of its seat the contract names. */
+      const seatGlyph = (seat) => `width:${seat * DRAWN.glyphShare}px;height:${seat * DRAWN.glyphShare}px`
       const warnVar = cssVar(BOARD.token.warn)
       const reviewVar = cssVar(BOARD.token.review)
       const secondaryVar = cssVar(BOARD.token.secondary)
       const successVar = cssVar(BOARD.token.success)
+      const errorVar = cssVar(BOARD.token.error)
+      /** A watch's chip and card tones: running in the Watching tone, found green, what does not check amber, an old one muted. */
+      const WATCH_TONE = Object.freeze({
+        armed: cssVar(BOARD.token.watching), paused: warnVar, held: warnVar, fired: successVar, old: cssVar(BOARD.token.tertiary), retired: warnVar,
+      })
       /** Each status's colour, for its chip's dot and tint, its counts and numerals and a condensed row's mark. */
       const TONE = Object.freeze({
         in_progress: accentVar, blocked: warnVar, awaiting_review: reviewVar,
         watching: cssVar(BOARD.token.watching), done: successVar, dropped: cssVar(BOARD.token.tertiary),
-        // A watching task's Fired chip (the owner, 2026-12-09): the accent, as work that needs Fishball now.
-        [BOARD.fired]: accentVar,
+        // A watch that found what it waited for has stopped and asks for nothing.
+        [BOARD.fired]: successVar,
       })
       /** Each session state's colour, for its badge: running is the accent, unknown a warning. */
       const SESSION_TONE = Object.freeze({ running: accentVar, waiting: warnVar, idle: secondaryVar, unknown: warnVar })
       /** Each procedure step status's colour, for its badge and its card row's edge: a task status's, or its own pending and skipped. */
       const STEP_TONE = Object.freeze({ ...TONE, pending: cssVar(BOARD.token.tertiary), skipped: cssVar(BOARD.token.tertiary) })
+      /** Each Project session chip state's colour (text always names the state too). */
+      const PROJECT_TONE = Object.freeze({
+        [BOARD.projectState.starting]: warnVar, [BOARD.projectState.startFailed]: cssVar(BOARD.token.error),
+        [BOARD.projectState.running]: accentVar, [BOARD.projectState.active]: accentVar, [BOARD.projectState.idle]: secondaryVar,
+        [BOARD.projectState.archived]: cssVar(BOARD.token.tertiary), [BOARD.projectState.unavailable]: warnVar,
+      })
 
       /** Each value's tone for the elements wearing it under `hooks`. A chip carries its own tone, so it reads right outside a task's row too. */
       const toneRules = (hooks, table) => Object.entries(table).map(([value, tone]) => hooks.map((hook) => `.${S.root} [${hook}="${value}"]`).join(',') + `{${BOARD.cssVar.tone}:${tone}}`)
@@ -41,8 +76,8 @@ window.__ModuleLoader__.load({
        * hovered control, a chevron turning) transition over the change token. Reduced motion turns all off.
        */
       const CHANGING = [
-        ...[HOOK.status, HOOK.chip, HOOK.count, HOOK.sessionState, HOOK.stepState].map((hook) => `.${S.root} [${hook}]`),
-        ...[S.card, S.line, S.homeRow, S.tile, S.pulseTile, S.folder, S.crumb, S.ancestor, S.reveal, S.zoneToggle, S.toggle, S.chevron, S.quote, S.quoteMark, S.quoteBox, S.count, S.rowTitle, S.rowPath, S.currentQuote, S.link, S.groupToggle].map((name) => '.' + name),
+        ...[HOOK.status, HOOK.chip, HOOK.count, HOOK.sessionState, HOOK.stepState, HOOK.watchTone].map((hook) => `.${S.root} [${hook}]`),
+        ...[S.card, S.line, S.homeRow, S.pulseTile, S.folder, S.crumb, S.ancestor, S.zoneToggle, S.toggle, S.chevron, S.quote, S.quoteMark, S.quoteBox, S.count, S.rowTitle, S.rowPath, S.currentQuote, S.link, S.groupToggle].map((name) => '.' + name),
       ]
       const motionCss = [
         `@property ${BOARD.cssVar.tone}{syntax:'<color>';inherits:true;initial-value:transparent}`,
@@ -59,25 +94,31 @@ window.__ModuleLoader__.load({
         `.${S.root} details::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size ${M.exit.ms}ms ${M.exit.easing},opacity ${M.exit.ms}ms ${M.exit.easing},content-visibility ${M.exit.ms}ms ${M.exit.easing} allow-discrete}`,
         `.${S.root} details[open]::details-content{block-size:auto;opacity:1;transition-duration:${M.enter.ms}ms;transition-timing-function:${M.enter.easing}}`,
         `@keyframes ${S.move}{from{transform:translateY(var(${M.fromY}))}}`,
-        `@keyframes ${S.recolor}{from{${BOARD.cssVar.tone}:var(${M.fromTone})}}`,
+        // One timeline even when React replaced the row. The chip normally declares its own tone.
+        `@keyframes ${S.recolor}{from{transform:translateY(var(${M.fromY}));${BOARD.cssVar.tone}:var(${M.fromTone})}}`,
+        `.${S.root} .${S.recolor} [${HOOK.chip}]{${BOARD.cssVar.tone}:inherit;transition:none}`,
         `.${S.enter}{animation:${S.enter} ${M.enter.ms}ms ${M.enter.easing} backwards}`,
         `.${S.exit}{animation:${S.exit} ${M.exit.ms}ms ${M.exit.easing} forwards}`,
+        `li.${S.exit}:not(.${S.homeRow}){animation-duration:${M.surface.ms}ms;animation-timing-function:${M.surface.easing}}`,
         `.${S.move}{animation:${S.move} ${M.move.ms}ms ${M.move.easing}}`,
         `.${S.recolor}{animation:${S.recolor} ${M.change.ms}ms}`,
-        `.${S.move}.${S.recolor}{animation:${S.move} ${M.move.ms}ms ${M.move.easing},${S.recolor} ${M.change.ms}ms}`,
+        `:is([${HOOK.task}], [${HOOK.sectionToggle}]).${S.recolor}{animation-duration:${M.surface.ms}ms;animation-timing-function:${M.surface.easing}}`,
+        `.${S.groupToggle}.${S.recolor}{${BOARD.cssVar.tone}:var(--dsw-alias-label-secondary);color:${toneVar};transition:none}`,
         `:is(${CHANGING.join(',')}){transition-property:${BOARD.cssVar.tone},background-color,border-color,color,opacity,box-shadow,transform;transition-duration:${M.change.ms}ms}`,
         // Important: the reduced-motion choice beats every motion rule above, whatever its specificity.
         `@media ${M.query}{.${S.root},.${S.root} *{animation:none!important;transition:none!important}}`,
       ]
       const focusRing = 'outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px'
       const css = [
-        `.${S.root}{${BOARD.cssVar.accent}:${BOARD.accent.fishball};${BOARD.cssVar.accentText}:${mix(accentVar, BOARD.mix.accentText, 'var(--dsw-alias-label-primary)')};position:relative;display:flex;flex-direction:column;gap:12px;padding:${BOARD.panePx}px;height:100%;box-sizing:border-box;overflow:auto;overflow-x:hidden;overflow-anchor:none;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary)}`,
-        `[${BOARD.accent.brandAttribute}="${BOARD.accent.deepseek}"] .${S.root}{${BOARD.cssVar.accent}:${cssVar(BOARD.accent.business)}}`,
+        `.${S.root}{${BOARD.cssVar.theme}:${cssVar(BOARD.cssVar.pageTheme)};${BOARD.cssVar.accent}:${BOARD.accent.fishball};${BOARD.cssVar.accentText}:${mix(accentVar, BOARD.mix.accentText, 'var(--dsw-alias-label-primary)')};position:relative;display:flex;flex-direction:column;gap:12px;padding:${BOARD.panePx}px;height:100%;box-sizing:border-box;overflow:auto;overflow-x:hidden;overflow-anchor:none;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary)}`,
+        `[${BOARD.pageHook.root}]:not([${BOARD.pageHook.look}]) .${S.root}{${BOARD.cssVar.theme}:${cssVar(BOARD.token.tertiary)}}`,
         ...toneRules([HOOK.status, HOOK.count, HOOK.segment, HOOK.chip], Object.fromEntries([...statuses, BOARD.fired].map((status) => [status, TONE[status]]))),
         ...toneRules([HOOK.sessionState], SESSION_TONE),
         ...toneRules([HOOK.stepState], STEP_TONE),
+        ...toneRules([HOOK.projectState], PROJECT_TONE),
+        ...toneRules([HOOK.watchTone], WATCH_TONE),
         // Only the tab's own native controls: DSH's Buttons keep their own focus style.
-        `${[S.toggle, S.link, S.groupToggle, S.select, S.quote, S.input, S.segment, S.count, S.pulseTile, S.zoneToggle, S.rowTitle, S.rowPath, S.currentQuote, S.tile, S.crumb, S.ancestor, S.folder, S.reveal, S.judgeMark].map((name) => `.${name}:focus-visible`).join(',')},.${S.root} summary:focus-visible{${focusRing}}`,
+        `${[S.toggle, S.link, S.groupToggle, S.select, S.quote, S.input, S.segment, S.count, S.pulseTile, S.zoneToggle, S.rowTitle, S.rowPath, S.currentQuote, S.crumb, S.ancestor, S.folder, S.judgeMark, S.projectAvatar, S.projectName, S.projectOption, S.menuItem, S.suggestion].map((name) => `.${name}:focus-visible`).join(',')},.${S.root} summary:focus-visible{${focusRing}}`,
         `.${S.screen}{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere}`,
         `.${S.screen} :is(h3,p){margin:0}`,
         `.${S.heading}{margin:0;font:var(--dsw-font-s-strong-14);flex:1;min-width:0}`,
@@ -106,9 +147,7 @@ window.__ModuleLoader__.load({
         `.${S.summary} :is(span.${S.count},span.${S.segment}){cursor:default}`,
         `.${S.scope},.${S.sectionBar}{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}`,
         `.${S.scope} strong,.${S.sectionBar} h3{font:var(--dsw-font-xs-strong-13)}`,
-        `:is(.${S.scope} small,.${S.tally},.${S.reveal}){font:var(--dsw-font-xxs-12);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}`,
-        `.${S.clean}{display:flex;align-items:center;gap:10px;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13)}`,
-        `.${S.fish}{flex:none;width:${BOARD.fishPx}px;height:${BOARD.fishPx}px}`,
+        `:is(.${S.scope} small,.${S.tally}){font:var(--dsw-font-xxs-12);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}`,
         `.${S.list}{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none;min-width:0}`,
         `.${S.list}>li{display:flex;flex-direction:column;gap:6px;min-width:0}`,
         // The "Quoted" tip: a small label just above where the quote was asked for; it never takes a click.
@@ -122,7 +161,7 @@ window.__ModuleLoader__.load({
         // In a narrow bar an ancestor gives way first (the "…" toggle and its list size to their content).
         `.${S.crumbs}>.${S.crumb}{flex:0 ${BOARD.crumbGive} auto;min-width:${BOARD.crumbMinEm}em;max-width:${BOARD.crumbShare}}`,
         `.${S.crumbs} .${S.current}{flex:1 1 auto;min-width:${BOARD.currentShare};font:var(--dsw-font-s-strong-14)}`,
-        `:is(.${S.crumb},.${S.ancestor},.${S.folder},.${S.reveal}){border:0;background:none;font:inherit;color:inherit;cursor:pointer}`,
+        `:is(.${S.crumb},.${S.ancestor},.${S.folder}){border:0;background:none;font:inherit;color:inherit;cursor:pointer}`,
         `.${S.crumb},.${S.separator}{color:var(--dsw-alias-label-secondary)}`,
         // Home's crumb is the Fishball mark, as Home's title bar is: it reads as the way back to the overview.
         `.${S.crumbs} .${S.homeCrumb}{flex:none;display:inline-grid;place-items:center;color:${accentVar}}`,
@@ -133,13 +172,12 @@ window.__ModuleLoader__.load({
         `.${S.root} [hidden]{display:none}`,
         `.${S.ancestors}{position:absolute;top:100%;left:0;z-index:3;display:grid;min-width:145px;max-height:45vh;overflow:auto;margin:0;padding:4px;list-style:none;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:${layer};box-shadow:0 4px 16px rgba(0,0,0,.14)}`,
         `.${S.ancestor}{display:flex;width:100%;padding:6px 8px;text-align:start;border-radius:var(--dsw-radius-xs)}`,
-        `:is(.${S.crumb},.${S.ancestor},.${S.folder},.${S.reveal}):hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}`,
-        `.${S.headingIcon}{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:var(--dsw-radius-sm);background:${mix(accentVar, BOARD.mix.headingIcon)};color:${accentVar}}`,
+        `:is(.${S.crumb},.${S.ancestor},.${S.folder}):hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}`,
+        `.${S.headingIcon}{flex:none;display:grid;place-items:center;width:${SEAT.heading}px;height:${SEAT.heading}px;border-radius:var(--dsw-radius-sm);background:${mix(accentVar, BOARD.mix.headingIcon)};color:${accentVar}}`,
         `.${S.folders}{display:grid;gap:6px}`,
-        `.${S.reveal}{padding:3px 6px;border-radius:var(--dsw-radius-xs)}`,
-        `:is(.${S.reveal},.${S.zoneToggle})[aria-pressed="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}`,
+        `.${S.zoneToggle}[aria-pressed="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}`,
         `.${S.folder}{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:start;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:${layer}}`,
-        `.${S.folderIcon}{flex:none;display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);color:var(--dsw-alias-label-secondary)}`,
+        `.${S.folderIcon}{flex:none;display:grid;place-items:center;box-sizing:border-box;width:${SEAT.folder}px;height:${SEAT.folder}px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);color:var(--dsw-alias-label-secondary)}`,
         `.${S.grow}{flex:1;min-width:0;display:grid;gap:1px}`,
         `.${S.grow} strong{font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}`,
         `.${S.ahead}{flex:none;display:inline-flex;color:var(--dsw-alias-label-secondary)}`,
@@ -175,9 +213,15 @@ window.__ModuleLoader__.load({
         `.${S.mirror}{display:inline-flex;transform:scaleX(-1)}`,
         `.${S.running}{font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-primary)}`,
         `.${S.running}::before{content:"";display:inline-block;width:6px;height:6px;margin-inline-end:6px;border-radius:50%;background:${accentVar}}`,
+        `.${S.leadFailure}{color:${errorVar}}`,
         `.${S.noteBox}{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}`,
         `.${S.note}{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary)}`,
         `.${S.clamp}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}`,
+        // The latest published report: distinct from the note, shown even when there is no note.
+        `.${S.reportBox}{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:100%;padding:0;border:0;border-radius:var(--dsw-radius-xs);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}`,
+        `.${S.reportBox}:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
+        `.${S.reportLabel}{font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-secondary)}`,
+        `.${S.report}{display:block;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-primary)}`,
         `.${S.link}{padding:0;border:0;background:none;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-primary);cursor:pointer}`,
         `.${S.toggle}{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--dsw-radius-xs);background:none;color:var(--dsw-alias-label-tertiary);cursor:pointer}`,
         `.${S.toggle}:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
@@ -205,6 +249,10 @@ window.__ModuleLoader__.load({
         // Attached sessions hang off the title on a connector line (the approved mock).
         `.${S.sessions}{display:flex;flex-direction:column;gap:3px;margin:0 0 0 5px;padding:0 0 0 12px;list-style:none;border-inline-start:1px solid var(--dsw-alias-border-l3)}`,
         `.${S.session}{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary)}`,
+        `.${S.sessionOpen}{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:24px;padding:0 6px;margin-inline-start:-6px;border-radius:var(--dsw-radius-xs);color:var(--dsw-alias-label-primary);transition:background .15s}`,
+        `.${S.sessionOpen}:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
+        `.${S.sessionOpen}:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}`,
+        `.${S.sessionOpen} .${S.chevron}{transform:rotate(-90deg)}`,
         `.${S.shortId}{font-family:var(--dsw-font-mono);color:var(--dsw-alias-label-tertiary)}`,
         `.${S.badge}{display:inline-flex;align-items:center;height:18px;padding:0 6px;border:1px solid ${mix(toneVar, BOARD.mix.badge, 'var(--dsw-alias-border-l3)')};border-radius:var(--dsw-radius-xs);font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary);white-space:nowrap}`,
         `.${S.notice}{margin:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary)}`,
@@ -256,11 +304,20 @@ window.__ModuleLoader__.load({
         `.${S.endNode}{display:flex;justify-content:center}`,
         `.${S.field}{display:grid;gap:4px;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-secondary)}`,
         `.${S.grid}{display:grid;gap:8px;min-width:0}`,
-        // Home: the cockpit band (sticky, as a Project's breadcrumb unit is), its pulse numerals (no bar), the zones and the Project tiles.
+        // Home: the cockpit band (sticky, as a Project's breadcrumb unit is), its pulse numerals (no bar), and the zones.
         `.${S.root}{container-type:inline-size}`,
         `.${S.cockpit}{gap:12px;padding-bottom:14px;background:${page}}`,
         `.${S.cockpit} .${S.heading}{font:var(--dsw-font-s-strong-14);font-size:${BOARD.homePx.title}px}`,
         `.${S.cockpit} .${S.headingIcon}{background:${accentVar};color:${BOARD.cockpit.ink}}`,
+        // Main's mark while fishball-page is there: its published tile, light or dark, or an empty seat until the look is
+        // known; the fish keeps its size but stays unseen (kit MainMark).
+        `.${S.mainMark}{flex:none;display:grid;place-items:center}`,
+        `[${BOARD.pageHook.root}] .${S.root} .${S.mainMark}{background:none}`,
+        `[${BOARD.pageHook.root}] .${S.root} .${S.mainMark}>svg{visibility:hidden}`,
+        `[${BOARD.pageHook.root}][${BOARD.pageHook.look}] .${S.root} .${S.mainMark}{background:${cssVar(BOARD.pageTile.light)} center/contain no-repeat}`,
+        `[${BOARD.pageHook.root}][${BOARD.pageHook.look}] ${BOARD.pageTile.darkMode} .${S.root} .${S.mainMark}{background-image:${cssVar(BOARD.pageTile.dark)}}`,
+        // A Project's own icon there: bare, or on its colour (the coloured seat rule below).
+        `.${S.cockpit} .${S.projectMark}:not([${HOOK.iconColor}]){background:none;color:var(--dsw-alias-label-secondary)}`,
         `.${S.pulse}{display:grid;grid-template-columns:repeat(${BOARD.open.length},minmax(0,1fr));gap:6px}`,
         `.${S.pulseTile}{display:grid;align-content:start;justify-items:start;gap:2px;min-width:0;padding:8px 8px 7px;text-align:start;border-radius:var(--dsw-radius-sm);border:1px solid var(--dsw-alias-border-l2);border-top:3px solid ${toneVar};background:none;color:inherit;font:inherit;cursor:pointer}`,
         `.${S.pulseTile} strong{font:var(--dsw-font-s-strong-14);font-size:${BOARD.homePx.numeral}px;line-height:${BOARD.homePx.numeralLine}px;font-variant-numeric:tabular-nums}`,
@@ -270,11 +327,9 @@ window.__ModuleLoader__.load({
         `.${S.zone}{display:grid;gap:6px;min-width:0}`,
         `.${S.zoneHead}{display:flex;align-items:center;gap:6px;min-width:0}`,
         `.${S.zoneHead} h3{margin:0;font:var(--dsw-font-xs-strong-13)}`,
-        // The heading's tools (Show completed, the filter's ×) sit at its far end.
+        // The heading's tools (the filter's ×) sit at its far end.
         `.${S.zoneHead}>:not(h3):not(.${S.zoneCount}){margin-inline-start:auto}`,
-        `:is(.${S.zoneCount},.${S.needBadge}){display:inline-grid;place-items:center;box-sizing:border-box;font:var(--dsw-font-xxs-strong-12)}`,
-        `.${S.zoneCount}{min-width:${BOARD.homePx.zoneCount}px;height:${BOARD.homePx.zoneCount}px;padding:0 5px;border-radius:${BOARD.homePx.zoneCount / 2}px;background:var(--dsw-alias-interactive-bg-hover)}`,
-        `.${S.needBadge}{min-width:${BOARD.homePx.needBadge}px;height:${BOARD.homePx.needBadge}px;padding:0 6px;border-radius:${BOARD.homePx.needBadge / 2}px;background:${reviewVar};color:${BOARD.cockpit.ink}}`,
+        `.${S.zoneCount}{display:inline-grid;place-items:center;box-sizing:border-box;font:var(--dsw-font-xxs-strong-12);min-width:${BOARD.homePx.zoneCount}px;height:${BOARD.homePx.zoneCount}px;padding:0 5px;border-radius:${BOARD.homePx.zoneCount / 2}px;background:var(--dsw-alias-interactive-bg-hover)}`,
         `.${S.zone}[${HOOK.zone}="${BOARD.zone.needs}"]{padding:10px;border-radius:var(--dsw-radius-md);border:1px solid ${mix(reviewVar, BOARD.mix.reviewBorder)};background:${mix(reviewVar, BOARD.mix.reviewFill, layer)}}`,
         `.${S.zone}[${HOOK.zone}="${BOARD.zone.needs}"] .${S.zoneCount}{background:${reviewVar};color:${BOARD.cockpit.ink}}`,
         `.${S.homeList}{display:grid;gap:4px;margin:0;padding:0;list-style:none}`,
@@ -300,16 +355,89 @@ window.__ModuleLoader__.load({
         `.${S.zone}:has(>.${S.zoneHead} .${S.zoneToggle}[aria-pressed="false"]){cursor:pointer}`,
         `.${S.zoneToggle}{display:inline-flex;align-items:center;gap:4px;margin:-2px -6px;padding:2px 6px;border:0;border-radius:var(--dsw-radius-xs);background:none;color:inherit;font:inherit;cursor:pointer}`,
         `.${S.rowState}{flex:none;max-width:${BOARD.rowStateShare};overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-primary)}`,
-        `.${S.tiles}{display:grid;grid-template-columns:repeat(${BOARD.grid.tiles},minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}`,
-        `.${S.tile}{width:100%;height:100%;box-sizing:border-box;display:grid;align-content:start;gap:6px;padding:10px;text-align:start;border-radius:var(--dsw-radius-md);border:1px solid var(--dsw-alias-border-l2);background:${layer};color:inherit;font:inherit;cursor:pointer}`,
-        `.${S.tile}:hover{border-color:${mix(accentVar, BOARD.mix.glowBorder, 'var(--dsw-alias-border-l2)')}}`,
-        `.${S.tile}[${HOOK.completed}]{opacity:.6}`,
-        `.${S.tileHead}{display:flex;align-items:center;gap:8px;min-width:0}`,
-        `.${S.tileHead} strong{flex:1;min-width:0;font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}`,
-        `.${S.tileCounts}{display:flex;flex-wrap:wrap;gap:2px 8px}`,
-        `.${S.tileSub}{font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
+        // The emptied board's next steps: each is one whole-row quote button in the Home row's frame; its title wraps, never cut.
+        `.${S.suggestion}{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:36px;padding:6px 8px;text-align:start;overflow-wrap:anywhere;border-radius:var(--dsw-radius-sm);border:1px solid var(--dsw-alias-border-l2);background-color:${layer};color:inherit;font:inherit;cursor:pointer}`,
+        `.${S.suggestion}:hover{background-color:${themeHoverOn(layer)}}`,
+        `.${S.suggestion} .${S.quoteMark}{color:${accentTextVar}}`,
+        `.${S.source}{flex:none;max-width:32%;box-sizing:border-box;padding:1px 6px;border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-interactive-bg-hover);font:var(--dsw-font-xxs-strong-12)}`,
+        `.${S.nextStatus}{display:flex;align-items:center;gap:8px;padding-block:4px;color:var(--dsw-alias-label-secondary)}`,
+        `.${S.nextStatus} span{flex:none;display:inline-flex}`,
+        `.${S.failedMark}{color:${errorVar}}`,
+        `@keyframes ${S.spin}{to{rotate:1turn}}`,
+        `.${S.spin}{animation:${S.spin} ${M.spin.ms}ms ${M.spin.easing} infinite}`,
+        // PS1 Project header: icon avatar + live name + state chip + session/lifecycle actions, the icon picker, archived banner.
+        `.${S.projectHeader}{display:grid;gap:8px;min-width:0}`,
+        `.${S.projectStrip},.${S.projectMeta}{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:${layer}}`,
+        `.${S.projectAvatar}{flex:none;display:inline-grid;place-items:center;box-sizing:border-box;width:${SEAT.avatar}px;height:${SEAT.avatar}px;padding:0;border:1px solid ${mix(accentVar, BOARD.mix.glowBorder)};border-radius:50%;background:${avatarFace};color:${accentTextVar};cursor:pointer}`,
+        // The avatar's hover face is the theme mix over its own background: the accent tint, or a coloured seat's
+        // surface (the [iconColor] rule below sets that colour, so its hover names it and outranks it).
+        `.${S.projectAvatar}:hover{background-color:${themeHoverOn(avatarFace)}}`,
+        `.${S.projectAvatar}[${HOOK.iconColor}]:hover{background-color:${themeHoverOn(cssVar(BOARD.cssVar.seatSurface))}}`,
+        ...paletteRules,
+        `.${S.projectAvatar}[${HOOK.iconColor}]{${colouredSeat}}`,
+        `.${S.cockpit} .${S.projectMark}[${HOOK.iconColor}]{${colouredSeat}}`,
+        `.${S.projectMark}[${HOOK.iconColor}]>.${S.projectIcon}{${seatGlyph(SEAT.heading)}}`,
+        `.${S.projectAvatar}[${HOOK.iconColor}]>.${S.projectIcon}{${seatGlyph(SEAT.avatar)}}`,
+        `.${S.projectIcon}{display:block;flex:none}`,
+        // A name's own width before the actions share its row: where both do not fit, the actions wrap under it whole.
+        `.${S.projectIdentity}{flex:1 1 ${BOARD.projectNamePx}px;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}`,
+        `.${S.projectName}{max-width:100%;padding:0;border:0;background:none;font:var(--dsw-font-xs-strong-13);color:inherit;text-align:start;overflow-wrap:anywhere;cursor:pointer}`,
+        `.${S.projectName}:hover{text-decoration:underline}`,
+        `.${S.projectState}{flex:none;display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:var(--dsw-radius-xl);background:${mix(toneVar, BOARD.mix.chip)};font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary);white-space:nowrap}`,
+        `.${S.projectState}::before{content:"";width:6px;height:6px;border-radius:50%;background:${toneVar}}`,
+        `.${S.projectActions}{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-inline-start:auto;min-width:0}`,
+        `.${S.sessionSlot}{flex:none;box-sizing:border-box;width:${BOARD.sessionSlotPx}px;overflow:hidden;white-space:nowrap}`,
+        `.${S.sessionSlot}>svg{flex:none}`,
+        // A Project session's root heads its strip with the browsing page's gap, not Home's: the strip keeps its height on the page.
+        `.${S.cockpit}:has(>.${S.projectHeader}){gap:8px}`,
+        // Likewise its title stays one line, as the directory's is; the strip under it shows the whole name.
+        `.${S.cockpit}:has(>.${S.projectHeader}) .${S.heading}{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
+        `.${S.projectMore}{position:relative;display:inline-flex}`,
+        `.${S.projectMenu}{position:absolute;top:100%;inset-inline-end:0;z-index:4;display:grid;gap:2px;min-width:150px;margin:2px 0 0;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:${layer};box-shadow:0 4px 16px rgba(0,0,0,.14)}`,
+        `.${S.menuItem}{display:flex;align-items:center;gap:6px;width:100%;padding:6px 8px;border:0;border-radius:var(--dsw-radius-xs);background:none;font:inherit;color:var(--dsw-alias-state-error-primary);text-align:start;cursor:pointer}`,
+        `.${S.menuItem}:hover{background:${mix(cssVar(BOARD.token.error), BOARD.mix.error)}}`,
+        `.${S.projectRename}{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;max-width:100%}`,
+        `.${S.projectRename} .${S.input}{min-width:110px;max-width:100%}`,
+        `.${S.projectPicker}{flex:1 0 100%;display:grid;gap:6px;min-width:0;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l2)}`,
+        `.${S.projectOptions}{display:flex;flex-wrap:wrap;gap:4px}`,
+        `.${S.projectOption}{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:${layer};color:inherit;font:var(--dsw-font-xxs-12);cursor:pointer}`,
+        `.${S.projectOption}:not([aria-current]):hover{background:var(--dsw-alias-interactive-bg-hover)}`,
+        // The current self-drawn icon reads as the pressed choice but is no button.
+        `.${S.projectOption}[aria-current]{cursor:default}`,
+        `.${S.projectOption}:is([aria-pressed="true"],[aria-current]){border-color:${accentVar};background:${mix(accentVar, BOARD.mix.headingIcon)};color:${accentTextVar}}`,
+        `.${S.projectLine}{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;flex:1 0 100%}`,
+        `.${S.projectLine} .${S.notice},.${S.projectLine} .${S.error}{flex:1;min-width:0}`,
+        `.${S.archivedBanner}{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px 12px;border:1px solid ${mix(warnVar, BOARD.mix.reviewBorder)};border-radius:var(--dsw-radius-md);background:${mix(warnVar, BOARD.mix.summary, layer)}}`,
+        `.${S.archivedText}{margin:0;font:var(--dsw-font-xs-strong-13)}`,
+        `.${S.unarchiveForm}{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}`,
+        `.${S.unarchiveForm} .${S.input}{min-width:140px}`,
+        `.${S.dialogText}{margin:0;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-secondary)}`,
+        `.${S.archivedDanger}{display:flex;justify-content:flex-end}`,
+        `.${S.archivedDanger} button{color:var(--dsw-alias-state-error-primary)}`,
+        `.${S.briefForm}{flex:1 0 100%;display:grid;gap:6px;min-width:0;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l2)}`,
+        `.${S.briefField}{display:grid;gap:3px;min-width:0;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-secondary)}`,
+        `.${S.briefField} .${S.input}{min-width:0;width:100%}`,
+        `.${S.briefArea}{box-sizing:border-box;width:100%;min-height:56px;padding:6px 8px;resize:vertical;font:var(--dsw-font-xxs-12);color:inherit;background:${layer};border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm)}`,
+        `.${S.archiveHead}{color:var(--dsw-alias-label-secondary)}`,
+        // Watches (docs/design/simple-watch): the card, the box on a work task's card and the form.
+        `.${S.watchCard}[${HOOK.watchTone}="paused"]{background:${mix(toneVar, BOARD.mix.memo, layer)}}`,
+        `:is(.${S.watchCard},.${S.watchBox}){display:grid;gap:6px;min-width:0}`,
+        `.${S.watchTop}{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;min-width:0}`,
+        `.${S.watchTitleRow}{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;flex:1}`,
+        `.${S.watchTitleRow} .${S.quote}{flex:0 1 auto}`,
+        `.${S.watchChip}{flex:none}`,
+        `.${S.watchActions}{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-inline-start:auto}`,
+        `.${S.watchPrompt}{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}`,
+        `.${S.watchLine}{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}`,
+        `.${S.watchLine} time{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-primary)}`,
+        `.${S.watchHeld}{color:${mix(warnVar, BOARD.mix.warnText, 'var(--dsw-alias-label-primary)')}}`,
+        `.${S.watchForm}{display:grid;gap:12px;min-width:0;padding:12px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:${mix(accentVar, BOARD.mix.reviewFill, layer)};cursor:auto}`,
+        `.${S.watchForm} h3{margin:0;font:var(--dsw-font-s-strong-14)}`,
+        `.${S.watchLabel}{font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-secondary)}`,
+        `.${S.watchForm} .${S.area}{height:auto}`,
+        `.${S.watchMinutes}{flex:none;width:88px;min-width:0}`,
         ...motionCss,
-        `@container (max-width:${BOARD.grid.narrowPx}px){.${S.tiles}{grid-template-columns:1fr}.${S.pulse}{grid-template-columns:repeat(${BOARD.grid.narrowPulse},minmax(0,1fr))}}`,
+        `@container (max-width:${BOARD.grid.narrowPx}px){.${S.pulse}{grid-template-columns:repeat(${BOARD.grid.narrowPulse},minmax(0,1fr))}}`,
       ].join('')
       return { css }
     }

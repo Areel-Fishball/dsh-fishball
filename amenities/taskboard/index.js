@@ -4,31 +4,39 @@
  * scheduler only while a compatible `fishballInstance` is bound. Its browser half is client.js.
  */
 import { defineDomain } from '@deepseek-ai/dsh-storage-domain'
-import { agentIdle, createIdleWake, onAgentIdle } from 'fishball-shared/idle-wake'
-import { followInstance, reportCoreMissing } from 'fishball-shared/instance-follower'
+import { decodeWakeSource, WAKE_ORIGIN } from 'fishball-shared/wake-source'
+import { followInstance, reportCoreMissing, sameInstance } from 'fishball-shared/instance-follower'
 import { END_REASON } from './src/constants/closes.js'
 import { HOST, NAMESPACE } from './src/constants/host.js'
-import { LOG, TEXT } from './src/constants/presentation.js'
-import { PAUSE_REASON, SCHEDULE } from './src/constants/scheduling.js'
+import { LOG } from './src/constants/presentation.js'
+import { BOARD_QUEUE, SCHEDULE } from './src/constants/scheduling.js'
 import { CODE } from './src/constants/transitions.js'
 import { openStore, resetRetiredBoards } from './src/store.js'
-import { migrateBoard } from './src/migration.js'
+import { nonblank, refusal } from './src/input.js'
+import { importBoardFacts, migrateBoard } from './src/migration.js'
 import { boardLimits } from './src/limits.js'
+import { taskSessionsEnabled } from './src/config.js'
 import { createModelPort } from './src/model.js'
 import { createSessions } from './src/sessions.js'
+import { createSuggestions } from './src/suggestions.js'
 import { createScheduler } from './src/scheduler.js'
 import { createService } from './src/service.js'
-import { newId, unpaused } from './src/board-context.js'
+import { newId, taskResumed, unpaused } from './src/board-context.js'
 import { registerPanels } from './src/panels.js'
+import { profileLanguage } from './src/language.js'
 import { createTools } from './src/tools.js'
-import { createWatchAuthor, createWatchRunner } from './src/watch-runner.js'
-import { createReturns } from './src/updater.js'
+import { taskEntries } from './src/task-entries.js'
+import { projectEntries, projectScopeOf } from './src/project-entries.js'
+import { registerProjectPrompt } from './src/project-prompt.js'
+import { ownerWordsOf } from './src/owner-words.js'
+import { createReturns, returnRegistration } from './src/updater.js'
 import { registerRoutes } from './src/routes.js'
+import { migrateWatchBoard } from './src/watch/migration.js'
+import { retireScriptWatches } from './src/watch/retirement.js'
 import { registerPrompt } from './src/prompt.js'
 import { activeBindings, closeBindings } from './src/tasks.js'
-import { claimOf } from './src/projects.js'
+import { claimOf, mainIconOf } from './src/projects.js'
 
-const INITIAL_CYCLE = 'initial'
 /**
  * Close the active bindings `match` selects, as `reason`; a failed write leaves them for the next
  * inventory. A Project deletion's claimed bindings are left to that deletion's own close.
@@ -37,12 +45,24 @@ const closeUnclaimed = (store, match, reason, at) => store.change((doc) => {
   const next = closeBindings(doc, (item) => !claimOf(doc)?.tasks.has(item.taskId) && match(item), reason, at)
   return next === doc ? {} : { doc: next }
 }).catch(() => {})
-const canRepeatAfter = (event) => event?.data?.reason?.kind === undefined || event.data.reason.kind === HOST.outcomeCompleted
-/** A turn the host cut (restart, crash) settles the manager at setup like a completed one, keyed by its seq so a reload finds it spent. */
-const cutByHost = (event) => event?.data?.reason?.kind === HOST.interrupted
-  || (event?.data?.reason?.kind === HOST.aborted && event.data.reason.reason?.kind === HOST.hostCancel)
+
+/** Only the owner's admitted prompt or an admitted card answer lifts Stop, never a direct channel. */
+function resumesBoard(message) {
+  const items = decodeWakeSource(message)
+  if (message?.source?.kind === HOST.humanSource) return items.some((item) => item.origin === WAKE_ORIGIN.owner)
+  if (!Array.isArray(message?.content) || items.length !== message.source?.items?.length) return false
+  return items.some(({ origin, blocks }) => origin === WAKE_ORIGIN.cardAnswer && blocks
+    && blocks[0] < blocks[1] && blocks[1] <= message.content.length)
+}
+
+/** Calls `resume()` for each message admitted in `agent`'s own Session that lifts an owner's Stop (resumesBoard). */
+const onResume = (agentCtx, agent, resume) => agentCtx.on(HOST.sessionEvent, (session, event) => {
+  if (event.type === HOST.userMessage && session === agent.session && resumesBoard(event.data)) resume()
+})
 
 export const name = NAMESPACE
+/** Additive page-frame fields for the Project conversation/UI (same vocabulary as core's asks frame viewer scope). */
+const FRAME_FIELDS = Object.freeze({ projects: 'projects', projectSessions: 'projectSessions', taskSessions: 'taskSessions' })
 export { Config } from './src/config.js'
 // `fishballInstance` and `llm` are looked up, never injected, so the row loads without core (R-FB-06).
 export const inject = ['storage', 'storageDomain', 'connection']
@@ -52,6 +72,9 @@ export async function apply(ctx, config) {
   const logger = ctx.logger(NAMESPACE)
   // The owner's caps, read at each check: a settings change applies at the next write (src/config.js).
   const limits = () => boardLimits(config)
+  // The service reads taskSessions live at each add/recovery; prompt and tool copy is built at agent setup,
+  // so a runtime toggle reaches the service immediately and the copy on the next setup/remount.
+  const taskSessions = () => taskSessionsEnabled(config)
   const store = await openStore(ctx, { defineDomain, limits })
   ctx.effect(() => () => store.close())
   let ready = false
@@ -59,6 +82,8 @@ export async function apply(ctx, config) {
     await resetRetiredBoards(ctx, store, now)
     // Then the board-preserving v3.2 → v4 migration (backup first); a failure leaves the board unavailable.
     await migrateBoard(ctx, store, now, newId)
+    // Then the board domain's step to version 2, with a backup of the version 1 file.
+    await migrateWatchBoard({ ctx, store, now, logger })
     ready = true
   } catch (error) { logger.warn(LOG.resetFailed, error?.code ?? error?.message ?? error?.name) }
   const model = createModelPort(ctx)
@@ -74,50 +99,162 @@ export async function apply(ctx, config) {
   const notifyChanged = () => { for (const fn of changed) { try { fn() } catch { /* a listener never fails another */ } } }
   ctx.effect(() => store.onChange(notifyChanged))
   ctx.effect(() => registerRoutes(ctx, { service: () => bound, models: modelList, onBoard }))
+  // The owner's DSH language preference, which words the review cards (src/language.js).
+  const language = profileLanguage(ctx)
 
-  // Never mount writers, reconciliation or schedulers before the earlier boards are retired.
   if (!ready) return
   const binding = followInstance(ctx, HOST, (instance) => {
-    const current = () => (ctx.get(HOST.service) === instance ? instance : undefined)
-    const disposers = []
     let disposed = false
-    let live
-    let pollContext
-    /** Raised by every manager turn start: a setup's refresh begun before it is void. */
-    let turnGeneration = 0
-    /**
-     * Each completed turn's stop reaches the scheduler only through fishball-shared's idle wake, the one
-     * trigger every persistent wake uses (the owner, 2026-12-09; docs/design/wake-unified): as soon as
-     * Fishball is idle after its latest turn, with no fixed wait (the owner, 2026-12-10; docs/design/wake-idle-trigger).
-     */
-    const idleWake = createIdleWake({ now, isIdle: () => agentIdle(live), onDue: (due) => void stopped(due).catch((error) => logger.warn(LOG.notifyFailed, error?.code ?? error?.message)) })
-    disposers.push(() => { disposed = true; idleWake.dispose() })
-    const deliverable = (doc) => doc.paused === null && live?.status === HOST.idle
+    const current = () => (!disposed && sameInstance(ctx.get(HOST.service), instance) ? instance : undefined)
+    const disposers = []
+    const dispose = () => {
+      disposed = true
+      for (const release of disposers.splice(0).reverse()) { try { release() } catch { /* each disposer runs */ } }
+    }
+    // followInstance detaches synchronously, even while the journal or import is outstanding.
+    void attach(instance, current, disposers).catch((error) => {
+      if (!current()) return
+      dispose()
+      logger.warn(LOG.resetFailed, error?.code ?? error?.message ?? error?.name)
+    })
+    return dispose
+  })
+  reportCoreMissing(ctx, HOST, binding, () => logger.warn(LOG.coreMissing))
+
+  async function attach(instance, current, disposers) {
+    const { manager } = instance
+    if (typeof manager?.enqueueWake !== 'function' || typeof manager.onTurnEnd !== 'function') throw refusal(CODE.unavailable)
+    /** The setup of main's present Agent; a setup of an earlier one no longer speaks for main. */
+    let mainScope
+    const managerScope = () => current() && mainScope && manager.sessionId?.() === mainScope.agent.session.id ? mainScope : undefined
+    const sessionsChanged = () => {
+      if (!current()) return
+      notifyChanged()
+      void scheduler.evaluate()
+    }
     const sessions = createSessions({
-      instance: current, logger, onIdle: (...session) => returns.awaitReturn(...session),
-      onChange: () => { notifyChanged(); void scheduler.evaluate() },
-      onGone: (targetId, endpointEpoch, listed) => void closeUnclaimed(store, (item) => item.targetId === targetId && item.endpointEpoch === endpointEpoch && !listed.has(item.sessionId), END_REASON.released, now()),
+      instance: current, logger, onIdle: (...session) => current() && returns.awaitReturn(...session),
+      onChange: sessionsChanged,
+      onGone: (targetId, endpointEpoch, listed) => {
+        if (!current()) return
+        void closeUnclaimed(store, (item) => item.targetId === targetId && item.endpointEpoch === endpointEpoch && !listed.has(item.sessionId), END_REASON.released, now())
+      },
     })
     const stateOf = (item) => sessions.stateOf(item.targetId, item.endpointEpoch, item.sessionId)
-    disposers.push(...registerPanels({ instance, current, store, onBoard, stateOf, now, logger, owner: () => bound }))
+    // The registration barrier (audit M3): the return interceptor is registered here, synchronously on
+    // attach, before the first await. Attach runs when core publishes its instance, and core runs its
+    // connector recovery (events.recover) only at app ready, so a persisted task-session return is
+    // re-offered to this plugin instead of being redirected to Fishball as an unavailable plugin's.
+    // Its handler waits until the board's wake migration below is done and the returns exist; a
+    // binding that ends first rejects that wait, so the held event falls back to Fishball once.
+    const returnsReady = Promise.withResolvers()
+    returnsReady.promise.catch(() => {})
+    disposers.push(instance.events.intercept(returnRegistration(store), async (event, ctl) => (await returnsReady.promise).intercept(event, ctl)))
+    disposers.push(() => returnsReady.reject(refusal(CODE.unavailable)))
+    // No writers, publication or recovery before the old notices have durable queue identities.
+    // Core authenticates this call as the board producer; the traced instance carries our context.
+    const ports = await instance[BOARD_QUEUE.member]?.open?.()
+    if (!current()) return
+    if (!ports) throw refusal(CODE.unavailable)
+    await importBoardFacts(store, { ...ports, stateOf })
+    if (!current()) return
+    // Before anything can be scheduled: a stored script watch is never run again. A failure leaves the board unbound.
+    await retireScriptWatches({ ctx, store, now, logger })
+    if (!current()) return
+
+    const sourceChanged = (view) => instance[BOARD_QUEUE.member].setSource(view)
+    const boardQueue = instance[BOARD_QUEUE.member]
+    // Called on the traced member, so core authenticates this plugin as the board producer (split task L02).
+    const enqueueForTask = (taskId, event) => boardQueue.enqueueForTask(taskId, event)
+    // PS1: Project-lane manager facts and move withdrawal through core's board-only queue capability; an older
+    // core without them still binds main/task behavior (the scheduler treats absent callbacks as unavailable).
+    const enqueueForProject = typeof boardQueue.enqueueForProject === 'function'
+      ? (projectId, events, taskId) => boardQueue.enqueueForProject(projectId, events, taskId) : undefined
+    const withdrawProjectTask = typeof boardQueue.withdrawProjectTask === 'function'
+      ? (projectId, taskId) => boardQueue.withdrawProjectTask(projectId, taskId) : undefined
     const scheduler = createScheduler({
-      store, stateOf, deliverable, now, newId, logger, settled: () => idleWake.quiet(),
-      notify: async (input) => {
-        const receipt = await instance.manager.notify(input)
-        // A wake core accepted starts a Fishball turn: until it ends Fishball is not idle, so an earlier stop is
-        // superseded (that turn's end brings its own), as a turn start does; also before its turn/start arrives.
-        if (input.wake) { idleWake.turnStarted(); idleWake.cancel() }
-        return receipt
-      },
-      runPoll: createWatchRunner({ newId, context: () => !disposed && current() && live?.status === HOST.idle && pollContext
-        && instance.manager.sessionId?.() === pollContext.agent.session.id ? pollContext : undefined }),
+      store, stateOf, manager, enqueueForTask, enqueueForProject, withdrawProjectTask, changed: sourceChanged, runCheck: instance.taskSessions?.runCheck && ((request) => instance.taskSessions.runCheck(request)), now, newId, logger,
+      taskRecovery: typeof ports.taskRecoverable === 'function' ? (taskId) => ports.taskRecoverable(taskId) : undefined,
+      // The wake-loop guard's owner question card is worded in the owner's language (FIX-WAKELOOP, src/stall.js).
+      language,
     })
-    disposers.push(() => scheduler.dispose())
-    const service = createService({ store, sessions, stateOf, scheduler, instance: current, model, now, limits })
+    disposers.push(() => sourceChanged(undefined), () => scheduler.dispose())
+    disposers.push(manager.onTurnEnd((fact) => { if (current()) void scheduler.evaluate(fact) }))
+    // Split task B05: each task Session's own turn ends (core's board-only member), for that task's follow-ups and Stop.
+    // A core without the member gives neither: its tasks are told once per edge (B04) and never re-nudged.
+    // Only a fact naming its task is a task's (board-context.js tells main's by the absent taskId).
+    if (typeof boardQueue.onTaskTurnEnd === 'function') {
+      disposers.push(boardQueue.onTaskTurnEnd((fact) => {
+        if (current() && typeof fact?.taskId === 'string') void scheduler.evaluate(fact)
+      }))
+    }
+    // PS1: each Project session's own turn ends tagged with its projectId, for that Project lane's follow-ups.
+    if (typeof boardQueue.onProjectTurnEnd === 'function') {
+      disposers.push(boardQueue.onProjectTurnEnd((fact) => {
+        if (current() && typeof fact?.projectId === 'string') void scheduler.evaluate(fact)
+      }))
+    }
+    /** One Stop latch lifted by `change` (a board write); a lifted latch lets the board re-derive at once. */
+    const lift = (change) => void store.change(change).then(({ before, after }) => {
+      if (before !== after) void scheduler.evaluate()
+    }).catch((error) => logger.warn(SCHEDULE.factFailed, error?.code ?? error?.name))
+    disposers.push(...registerPanels({ instance, current, store, onBoard, stateOf, now, logger, owner: () => bound, language }))
+    // Next steps for an emptied board (src/suggestions.js), on the model main runs on now: its live Agent's own choice,
+    // else the DSH default core opens main on. Read only; main's Session, log and prompt are never touched.
+    const mainModel = () => {
+      const { provider, model: id } = managerScope()?.agent.model?.current?.() ?? ctx.get(HOST.defaultModel)?.currentSelection?.() ?? {}
+      return nonblank(provider) && nonblank(id) ? { provider, model: id } : undefined
+    }
+    const suggestions = createSuggestions({
+      store, model, mainModel, managerSessionId: () => current()?.manager.sessionId?.(), language, logger,
+      changed: notifyChanged, on: (event, fn) => ctx.on(event, fn),
+    })
+    disposers.push(suggestions.dispose)
+    // C04: a task's own block on its question card asks core's task cards whether that question is still open.
+    const service = createService({ store, sessions, stateOf, scheduler, instance: current, model, now, limits, cards: () => current()?.taskCards, taskSessions, notify: notifyChanged, logger, suggestions })
     // First on the close queue, before any route or tool can start a close over its journal.
     void service.recoverClose().catch(() => {})
     bound = service
     disposers.push(() => { if (bound === service) bound = undefined })
+    disposers.push(
+      ctx.on(HOST.sessionArchived, ({ sessionId }) => { if (bound === service) service.sessionArchived(sessionId) }),
+      ctx.on(HOST.sessionUnarchiving, ({ sessionId }) => { if (bound === service) service.sessionUnarchiving(sessionId) }),
+    )
+    // Main's identity icon (docs/project-icon.md): Default Project's self-drawn icon goes to core, which shows it in
+    // Fishball's brand and offers it to connected DSHs. Sent at attach (the board persists it, so a restart sends it
+    // again) and on every change of it; an older core without the member is skipped. Leaving the board clears it
+    // (unversioned null: core and the connectors forget main's icon until the board attaches and sends it again).
+    if (typeof instance.mainIcon?.set === 'function') {
+      let sent
+      const send = (value) => {
+        const key = JSON.stringify(value)
+        if (key === sent) return
+        sent = key
+        try { instance.mainIcon.set(value) } catch (error) {
+          sent = undefined
+          logger.warn(LOG.mainIconFailed, error?.code ?? error?.name)
+        }
+      }
+      const publishMainIcon = () => { if (current()) send(mainIconOf(store.read())) }
+      publishMainIcon()
+      disposers.push(onBoard(publishMainIcon), () => { if (sent !== undefined) send(null) })
+    }
+    // Required task start (core contracts index.d.ts `taskPort`): core refuses every guarded start
+    // until the board's port is held, so it is registered once per binding, as soon as the service is
+    // bound, and withdrawn on unbind. A core without the member still binds: it has no guard to serve.
+    if (typeof instance.taskPort?.register === 'function') disposers.push(instance.taskPort.register(service.taskPort))
+    // S04a: retry card handoffs a restart interrupted (board already committed, bound or briefed partially), in
+    // item order per request; core decides every step from actual Session store and history evidence.
+    // Finishes interrupted task-session starts only; a recorded failure is told to its manager, never retried here.
+    void service.recoverHandoffs()
+      .catch((error) => logger.warn(LOG.handoffRecoveryFailed, error?.code ?? error?.name ?? error))
+      .then(() => { if (current()) return scheduler.evaluate() })
+    // PS1: finish every Project handoff an interruption left open, from its committed record under the same reserved
+    // id (reentrant ensure; concurrent coalescing makes the later deletion sweep's recovery call a no-op). A start
+    // recorded as failed is never retried here (owner, 2026-12-22; project-service.js recoverProjects).
+    void service.recoverProjects()
+      .catch((error) => logger.warn(LOG.handoffRecoveryFailed, error?.code ?? error?.name ?? error))
+      .then(() => { if (current()) return scheduler.evaluate() })
 
     /**
      * Re-read every connected target (so unassigned sessions are listed too). A binding closes as retired
@@ -125,121 +262,113 @@ export async function apply(ctx, config) {
      * nothing: its bindings stay, unknown.
      */
     async function refresh() {
-      if (disposed) return
+      if (!current()) return
       const targets = sessions.targets()
       const retired = (item) => targets.some((each) => each.targetId === item.targetId && each.endpointEpoch !== item.endpointEpoch && each.state === HOST.targetConnected)
       await closeUnclaimed(store, retired, END_REASON.retired, now())
-      await sessions.refreshAll(sessions.targets().filter((target) => target.state === HOST.targetConnected))
+      if (current()) await sessions.refreshAll(sessions.targets().filter((target) => target.state === HOST.targetConnected))
     }
     // Polled only while something is attached: unattached sessions need no timer of their own.
     const poll = setInterval(() => { if (activeBindings(store.read()).length > 0) void refresh() }, SCHEDULE.pollMs)
     poll.unref?.()
     disposers.push(() => clearInterval(poll))
     // At startup and on target changes: refresh, then finish a Project deletion a restart interrupted.
-    const refreshAndSweep = () => { void refresh().then(service.recoverDeletion).catch(() => {}).then(() => scheduler.evaluate()) }
-    // A target's connection is part of each of its sessions' observed state (sessions.js: not connected reads
-    // unknown), and a target that went away is not read again: republish the board and review rows now. They
-    // used to ride on the scheduler's rewrite of an unchanged board, which no longer happens (review 2026-12-08 F3).
-    const targetsChanged = () => { notifyChanged(); refreshAndSweep() }
+    const refreshAndSweep = () => { void refresh().then(() => current() && service.recoverDeletion()).catch(() => {}) }
+    // A disconnected target reads unknown and is no longer polled: recheck without waiting for inventory.
+    const targetsChanged = () => { sessionsChanged(); refreshAndSweep() }
     disposers.push(instance.ui?.targets?.onChange?.(targetsChanged) ?? (() => {}))
 
     // Returns: attached sessions' turn-finished belong to the board (no competing core wake).
     const returns = createReturns({ store, sessions, scheduler, model, judgeStep: service.judged, instance: current, now, logger })
-    disposers.push(instance.events.intercept(returns.registration, (event, ctl) => returns.intercept(event, ctl)))
+    returnsReady.resolve(returns)
     disposers.push(instance.events.observeTurnFinished((event) => returns.observe(event)))
 
-    /**
-     * Fishball is idle after a turn: evaluate its stop (`payload`; undefined after a failed turn, which is
-     * no stop but may still hand off a wake reserved before it). Not idle any more after the refresh: ask again,
-     * unless a turn start withdrew it.
-     */
-    async function stopped({ payload: stopKey, still, again }) {
-      if (disposed) return
-      await refresh()
-      if (!still()) return again()
-      await scheduler.evaluate(stopKey)
-    }
-    disposers.push(instance.manager.registerSetup(NAMESPACE, (agentCtx, agent) => {
-      live = agent
-      // Frames carry the manager's session id; nothing on the board changes with it (no scheduler rewrite since F3).
+    // Every frame names main's session, and the tab recognises main by it. Core names it once main is attached, after
+    // the setup below has run, so a page opened first (any restart) holds a frame without it and refuses main until
+    // this sends the next one. An older core without the member gives only the setup's own notice.
+    if (typeof manager.onSessionChange === 'function') disposers.push(manager.onSessionChange(() => { if (current()) notifyChanged() }))
+
+    // Board authority by role (split task B01, PS1): the role is the identity core initialised the Session with, never a
+    // tool argument. Main gets the coordinator surface plus Default-pinned own-Project entries; a callback for any other
+    // identity mounts nothing (Project has its own setup below; task has the guarded setup below that).
+    disposers.push(manager.registerSetup(NAMESPACE, (agentCtx, agent, identity) => {
+      // Fail closed: mounting is refused rather than guessed, and logged so an outdated core is visible.
+      if (identity?.role !== HOST.role.main) return void logger.warn(LOG.roleSetupMissing)
+      // Frames carry the manager session id (above); the board itself is instance-scoped.
       notifyChanged()
-      const pollLifetime = new AbortController()
-      const pollScope = { ctx: agentCtx, agent, signal: pollLifetime.signal }
-      pollContext = pollScope
-      const isManager = (exec) => !disposed && current() && exec?.agent === agent && instance.manager.sessionId?.() === agent.session.id
-      const writeWatchHook = createWatchAuthor({ ctx: agentCtx, board: service, isManager })
-      for (const tool of createTools({ service, isManager, notManager: { ok: false, code: CODE.notManager }, writeWatchHook })) agentCtx.tools.register(tool)
-      registerPrompt(agentCtx, agent, store)
-      agentCtx.on(HOST.sessionEvent, (session, event) => {
-        if (session !== agent.session) return
-        if (event.type === HOST.userMessage && event.data?.source?.kind === HOST.humanSource) {
-          // The owner's own next message lifts the Stop latch.
-          void store.change(unpaused).catch(() => {})
-          return
-        }
-        // A new turn supersedes any stop held so far: only this turn's own end may wake Fishball next,
-        // so a failed turn is still no stop.
-        if (event.type === HOST.turnStart) {
-          turnGeneration += 1
-          idleWake.turnStarted()
-          idleWake.cancel()
-          void scheduler.evaluate(null)
-          return
-        }
-        if (event.type !== HOST.turnEnd) return
-        // Every turn end arms the idle trigger again, a failed or stopped one too.
-        idleWake.turnEnded(event.time)
-        const reason = event.data?.reason
-        if (reason?.kind === HOST.aborted && reason.reason?.kind === HOST.humanCancel) {
-          // The owner's Stop pauses automatic delivery until they speak or resume, and is no stop that continues work.
-          void store.change((doc) => ({ doc: { ...doc, heldStop: null, paused: { reason: PAUSE_REASON.ownerStop, at: now() } } })).catch(() => {})
-          return
-        }
-        // Every completed turn is a stop (a notice-only one too); a failed turn is not (the owner, 2026-12-05), but the
-        // idle after it still ends in an evaluation, so a wake reserved before it is handed off (mayHandOff, scheduler.js).
-        idleWake.request(canRepeatAfter(event) ? agent.session.id + TEXT.keySeparator + event.seq : undefined)
-      })
-      onAgentIdle(agentCtx, agent, () => {
-        // The agent still reads running at turn/end: a stop already due goes on this idle edge.
-        idleWake.poke()
-        void scheduler.evaluate()
-      })
+      const scope = { agent }
+      mainScope = scope
+      const isManager = (exec) => exec?.agent === agent && managerScope() === scope
+      const ownerWords = (exec) => ownerWordsOf(manager, exec)
+      // Main's coordinator tools (read index, Project create/start, project message, memos) plus its own-Project
+      // entries pinned to Default Project p_default (the same guarded operations a Project session gets for its own
+      // Project). No Project list/rename/delete tool: those are removed or owner routes.
+      const splitTaskSessions = taskSessions()
+      const caller = Object.freeze({ scope: projectScopeOf(identity), sessionId: agent.session?.id })
+      for (const tool of createTools({ service, isManager, notManager: { ok: false, code: CODE.notManager }, ownerWords, caller })) agentCtx.tools.register(tool)
+      for (const tool of projectEntries({ service, agent, identity, ownerWords, taskSessions: splitTaskSessions })) agentCtx.tools.register(tool)
+      registerPrompt(agentCtx, agent, store, splitTaskSessions)
+      onResume(agentCtx, agent, () => { if (managerScope() === scope) lift(unpaused) })
       agentCtx.effect(() => () => {
-        // A stop belongs to the agent whose turn ended: the next manager agent starts from its own.
-        idleWake.cancel()
-        pollLifetime.abort()
-        if (pollContext === pollScope) pollContext = undefined
-        if (live === agent) live = undefined
+        if (mainScope === scope) mainScope = undefined
         notifyChanged()
       })
-      // A restart cuts the running turn; dropping that end left an idle Fishball unwoken after the restart.
-      const lastStop = agent.session.snapshotEvents?.().findLast((event) => event.type === HOST.turnEnd)
-      const bootstrap = canRepeatAfter(lastStop) || cutByHost(lastStop) ? agent.session.id + TEXT.keySeparator + (lastStop?.seq ?? INITIAL_CYCLE) : undefined
-      const generation = turnGeneration
-      void refresh().then(() => {
-        // A turn running at setup settles by its own end; one started during this refresh superseded the setup's stop.
-        if (disposed || generation !== turnGeneration) return
-        if (agent.status === HOST.idle) {
-          // Idle at setup, as after any turn: the stop goes at once.
-          idleWake.turnEnded(lastStop?.time ?? now())
-          idleWake.request(bootstrap)
-        }
-        return scheduler.evaluate(null)
-      })
     }))
+    // A task Session gets only its own operations (task-entries.js), each registered through core's guarded
+    // registration (S02), which requires and checks the caller's bound taskId. Without the guard no task entry is
+    // registered, since a task entry is never registered unguarded; the board still binds for main.
+    // Dynamic context is split by role too (split task B02): registerPrompt stays in main's setup only, because its
+    // live board (every card's watch, dependencies and owner answers) and post-compaction memo reminder are
+    // board-wide. A task gets no board context, so neither a request nor its first one after a compaction carries
+    // another card; what it knows of the board is taskboard_read_own's answer about its own card.
+    const { taskTools } = instance
+    const guarded = typeof taskTools?.register === 'function'
+    if (typeof manager.registerTaskSetup === 'function') {
+      disposers.push(manager.registerTaskSetup(NAMESPACE, (agentCtx, agent, identity) => {
+        if (identity?.role !== HOST.role.task) return
+        if (guarded) for (const definition of taskEntries({ service, agent, identity })) taskTools.register(agentCtx.tools, definition)
+        // B05: the owner's own message or card answer admitted in this task's Session lifts that task's Stop latch only
+        // (main's rule, per Session): nothing in main's Session or another task's lifts it, nor does this lift main's.
+        onResume(agentCtx, agent, () => { if (current()) lift((doc) => taskResumed(doc, identity.taskId, identity.sessionId)) })
+      }))
+    }
+    // PS1: a Project session gets its own-Project manager entries (the trusted identity.projectId pins every write)
+    // and its filtered Project prompt/live context (no memos, no other Projects). Fail closed without a valid
+    // Project identity: mounting is skipped and logged rather than guessed. Cards, message_user, persona and model
+    // following are core's own Project role contributions.
+    if (typeof manager.registerProjectSetup === 'function') {
+      disposers.push(manager.registerProjectSetup(NAMESPACE, (agentCtx, agent, identity) => {
+        const scope = projectScopeOf(identity)
+        if (scope?.role !== HOST.role.project) return void logger.warn(LOG.roleSetupMissing)
+        notifyChanged()
+        const ownerWords = (exec) => ownerWordsOf(manager, exec)
+        const splitTaskSessions = taskSessions()
+        for (const tool of projectEntries({ service, agent, identity, ownerWords, taskSessions: splitTaskSessions })) agentCtx.tools.register(tool)
+        registerProjectPrompt(agentCtx, service, scope, splitTaskSessions, store)
+        agentCtx.effect(() => () => notifyChanged())
+      }))
+    }
 
     // The board on core's one page stream; the page tells the owner's zone in its query.
     const topic = instance[HOST.pageMember]?.register?.(HOST.pageTopic, {
       frame: (url) => {
         const zone = url ? new URL(url, HOST.urlBase).searchParams.get(HOST.zoneParam) : null
         if (zone) service.setZone(zone)
-        return { managerSessionId: instance.manager.sessionId?.() ?? null, board: service.view() }
+        const board = service.view()
+        const projectSessions = Object.fromEntries(board.projects
+          .filter((project) => nonblank(project.projectSessionId))
+          .map((project) => [project.projectSessionId, project.id]))
+        return {
+          managerSessionId: instance.manager.sessionId?.() ?? null, board,
+          [FRAME_FIELDS.projects]: board.projects, [FRAME_FIELDS.projectSessions]: projectSessions,
+          [FRAME_FIELDS.taskSessions]: service.taskSessionRows(),
+        }
       },
       onChange: onBoard,
     })
     if (topic) disposers.push(topic)
+    // Bootstrap never reconstructs turn ends. A slow target must not stall unrelated deadlines.
+    void scheduler.evaluate()
     refreshAndSweep()
-    return () => { for (const dispose of disposers.splice(0).reverse()) { try { dispose?.() } catch { /* each disposer runs */ } } }
-  })
-  reportCoreMissing(ctx, HOST, binding, () => logger.warn(LOG.coreMissing))
+  }
 }

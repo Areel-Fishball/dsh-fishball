@@ -3,9 +3,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 export const LIMIT = Object.freeze({
   // A case may restart several generations (each can spend 30 s on the SDK credential lock).
-  // The held pnpm install/cancel and the failed offline removal also legitimately take over 70 s.
   caseMs: 180_000, cleanupMs: 20_000, stopMs: 10_000, commandMs: 30_000,
-  heldInstallMs: 360_000, forceMs: 3_000, parentWatchMs: 3_100, pollMs: 100,
+  forceMs: 3_000, parentWatchMs: 3_100, pollMs: 100,
 })
 
 const current = new AsyncLocalStorage()

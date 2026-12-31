@@ -7,6 +7,9 @@ import { registerOwnSchemaCases } from './contracts/own-schema-cases.mjs'
 import { registerK3aTargetCases } from './contracts/targets-cases.mjs'
 import { registerManagedAskContractCases } from './contracts/managed-ask-cases.mjs'
 import { registerWorkspaceCreateContractCases } from './contracts/workspace-create-cases.mjs'
+import { registerTaskStartContractCases } from './contracts/task-start-cases.mjs'
+import { registerTaskToolContractCases } from './contracts/task-tool-cases.mjs'
+import { registerProjectWorkContractCases } from './contracts/project-work-cases.mjs'
 
 registerK3aCases()
 registerK3aTargetCases()
@@ -14,3 +17,7 @@ registerMultiSecurityCases()
 registerOwnSchemaCases()
 registerManagedAskContractCases()
 registerWorkspaceCreateContractCases()
+registerTaskStartContractCases()
+registerTaskToolContractCases()
+registerProjectWorkContractCases()
+;(await import('./contracts/sandbox-mode-cases.mjs')).registerSandboxModeCases()

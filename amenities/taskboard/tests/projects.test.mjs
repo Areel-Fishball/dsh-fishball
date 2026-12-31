@@ -1,8 +1,9 @@
 // V3 Projects through the manager tools (docs/design/taskboard-v3/README.md; the lead's contract of 2026-12-04): create,
 // rename, list, add by project, the removed task-tree language, moves, the read filter, the board view and the guide.
 import assert from 'node:assert/strict'
+import { WORK_BRIEF } from './work-brief.mjs'
 import { until } from 'fishball-test-helpers/wait'
-import { CODE, DEFAULT_DESTINATION, FAKE_CORE, FIXTURE, GUIDE_V3, OWNER, PROJECT, REMOVED, SESSION_STATE, STATUS, TOOL, WAIT, WATCH } from './system/constants.mjs'
+import { CODE, DEFAULT_DESTINATION, FAKE_CORE, FIXTURE, GUIDE_V3, OWNER, PROJECT, REMOVED, ROUTE, SESSION_STATE, STATUS, TOOL, WAIT, WATCH } from './system/constants.mjs'
 import { inProgressUnattached, inputs, keysDeep, refusedWith, row, sessionOf, setWorker, sortedKeys } from './system/cases.mjs'
 import { closedTask, openTask, sessionOps, unchanged } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
@@ -12,9 +13,11 @@ const { action, code, field } = PROJECT
 const pathOf = (...names) => names.join(PROJECT.separator)
 /** Every status count (v4: six, watching included and no todo), `byStatus` over zero. */
 const counts = (byStatus = {}) => ({ ...Object.fromEntries(Object.values(STATUS).map((s) => [s, 0])), ...byStatus })
-const create = (tb, args) => tb.project({ action: action.create, ...args })
-const rename = (tb, args) => tb.project({ action: action.rename, ...args })
-const titled = (label) => [{ title: FIXTURE.title(label), status: STATUS.inProgress }]
+const BRIEF = Object.freeze({ goal: 'fbtest project goal', criteria: 'fbtest project criteria', background: 'fbtest project background' })
+const create = (tb, args) => tb.project({ action: action.create, ...BRIEF, ...args })
+const rename = (tb, body) => tb.post(PROJECT.routes.rename, body)
+const projectFields = (p) => ({ id: p.id, name: p.name, parent_project_id: p.parent_project_id, project_path: p.project_path })
+const titled = (label) => [{ ...WORK_BRIEF, title: FIXTURE.title(label), status: STATUS.inProgress }]
 const snapshot = async (tb) => ({ ...(await tb.read()), projectCount: (await tb.projects()).size, mark: await tb.noticeMark() })
 /** A refused call changed nothing: the same revision, project and task counts, and no new notice. */
 async function nothingChanged(tb, before, why) {
@@ -22,7 +25,7 @@ async function nothingChanged(tb, before, why) {
   assert.deepEqual([(await tb.read()).tasks.length, (await tb.projects()).size, await tb.noticeMark()], [before.tasks.length, before.projectCount, before.mark], why)
 }
 
-row(world, 'TBP-BVA-01', 'Default and a deep chain', 'the list starts with the reserved Default Project (an add without project lands there); a chain of ' + PROJECT.deepLevels + ' levels (beyond the old depth five) is created empty and listed in preorder; a task added by exact path counts directly at the deepest level and in every subtree, the same in the board view', async (tb) => {
+row(world, 'TBP-BVA-01', 'Default and a deep chain', 'the list starts with the reserved Default Project (an add without project lands there); a chain of ' + PROJECT.deepLevels + ' levels (the deepest from Home) is created empty and listed in preorder; a task added by exact path counts directly at the deepest level and in every subtree, the same in the board view', async (tb) => {
   const [first] = (await tb.ok(TOOL.project, { action: action.list })).projects
   assert.deepEqual([first.id, first.name, first.parent_project_id, first.project_path, sortedKeys(first), sortedKeys(first.subtree)], [PROJECT.defaultId, PROJECT.defaultName, null, PROJECT.defaultName, PROJECT.entryKeys, sortedKeys(counts())])
   assert.deepEqual((await tb.ok(TOOL.add, { tasks: titled('omitted project') })).project, DEFAULT_DESTINATION)
@@ -38,7 +41,9 @@ row(world, 'TBP-BVA-01', 'Default and a deep chain', 'the list starts with the r
   const order = [...list.keys()]
   const board = await tb.board()
   chain.forEach((p, i) => {
-    const e = list.get(p.id)
+    // Main's read alone also has the goal (2026-12-24, project-look-first INDEX-GOAL-BVA-01); the page's view is the entry without it.
+    const { goal, ...e } = list.get(p.id)
+    assert.ok(goal && !Object.hasOwn(board.projects.find((x) => x.id === p.id), 'goal'), 'the goal is in main\'s read only')
     assert.deepEqual([e.subtree, e.direct, board.projects.find((x) => x.id === p.id)], [counts({ in_progress: 1 }), i === chain.length - 1 ? counts({ in_progress: 1 }) : counts(), e], p.project_path)
     if (i) assert.ok(order.indexOf(p.id) > order.indexOf(chain[i - 1].id), 'preorder')
   })
@@ -46,7 +51,7 @@ row(world, 'TBP-BVA-01', 'Default and a deep chain', 'the list starts with the r
 })
 
 // One refusal per code; accepted variants; a name bound pair (200 / 201 code points) and one refusal per name rule.
-row(world, 'TBP-DT-01', 'create and names', 'create: a missing parent is PROJECT_NOT_FOUND, an NFD spelling of an NFC sibling PROJECT_NAME_TAKEN (no partial write); the same name in another branch and a case variant are accepted; a name that is blank, 201 code points, has a slash, is "..", a p_<uuid> id or a number is invalid-input on create and rename; 1 code point, 200 emoji (400 UTF-16 units) and a padded name (stored trimmed) are accepted', async (tb) => {
+row(world, 'TBP-DT-01', 'create and names', 'create: a missing parent is project-not-found, an NFD spelling of an NFC sibling project-name-taken (no partial write); the same name in another branch and a case variant are accepted; a name that is blank, 201 code points, has a slash, is "..", a p_<uuid> id or a number is invalid-input on create and rename; 1 code point, 200 emoji (400 UTF-16 units) and a padded name (stored trimmed) are accepted', async (tb) => {
   const p = await tb.createProject(FIXTURE.name('names'))
   const [nfc, shared, work] = [FIXTURE.name(PROJECT.nfc), FIXTURE.name('shared'), FIXTURE.name('Work')]
   for (const name of [nfc, shared, work]) await tb.createProject(name, p.id)
@@ -59,7 +64,10 @@ row(world, 'TBP-DT-01', 'create and names', 'create: a missing parent is PROJECT
   ], async (label, args, refusal) => {
     const before = await snapshot(tb)
     refusedWith(await create(tb, args), ...refusal)
-    if (refusal[0] === CODE.invalidInput) refusedWith(await rename(tb, { id: p.id, name: args.name }), ...refusal)
+    if (refusal[0] === CODE.invalidInput) {
+      const r = await rename(tb, { projectId: p.id, name: args.name })
+      assert.deepEqual([r.status, r.json?.ok, r.json?.code, r.json?.field], [ROUTE.status.badRequest, false, CODE.invalidInput, field.name], 'rename refusal: ' + r.text)
+    }
     await nothingChanged(tb, before, label)
   })
   await inputs([
@@ -71,28 +79,33 @@ row(world, 'TBP-DT-01', 'create and names', 'create: a missing parent is PROJECT
   })
 })
 
-row(world, 'TBP-ST-01', 'rename', 'renaming a middle folder changes only its name: descendant paths follow, the task keeps id, version and project_id; the old path misses with near matches and creates nothing; the ID still works; the same name again is a no-op; an unknown id, a parent_project_id, a sibling\'s name or an unknown action are refused', async (tb) => {
+row(world, 'TBP-ST-01', 'rename', 'the owner rename route renames a middle folder: descendant paths follow, the task keeps id, version and project_id; the old path misses with near matches and creates nothing; the ID still works; the same name again is a no-op; an unknown id, a sibling\'s name, a parent_project_id on the compatibility tool path and an unknown action are refused in canonical lowercase', async (tb) => {
   const names = [FIXTURE.name('top'), FIXTURE.name('middle'), FIXTURE.name('leaf')]
   const [a, b, c] = await tb.chain(names)
   const sibling = await tb.createProject(FIXTURE.name('rename sibling'), a.id)
   const id = await tb.addOne(FIXTURE.title('renamed path'), {}, c.id)
   const [before, revision, renamed] = [await tb.task(id), (await tb.read()).revision, FIXTURE.name('middle renamed')]
-  const out = await rename(tb, { id: b.id, name: renamed })
-  assert.deepEqual([out?.project, out?.revision > revision], [{ id: b.id, name: renamed, parent_project_id: a.id, project_path: pathOf(names[0], renamed) }, true], json(out))
+  const renamedRoute = await rename(tb, { projectId: b.id, name: renamed })
+  const out = renamedRoute.json
+  assert.deepEqual([renamedRoute.status, out?.ok, projectFields(out?.project ?? {}), out?.revision > revision], [ROUTE.status.ok, true, { id: b.id, name: renamed, parent_project_id: a.id, project_path: pathOf(names[0], renamed) }, true], json(out ?? renamedRoute.text))
   const after = await tb.task(id)
   assert.deepEqual([after.id, after.version, after.project_id, after.project_path], [id, before.version, c.id, pathOf(names[0], renamed, names[2])])
   const snap = await snapshot(tb)
+  // TB2a: main is pinned to Default, so a stale/foreign Project path on main's add is project-not-owned (no near matches).
   const miss = await tb.tool(TOOL.add, { project: pathOf(...names), tasks: titled('old path') })
-  refusedWith(miss, code.notFound, field.project)
-  assert.ok((miss.near_matches ?? []).some((m) => m.id === b.id), 'near matches: the children of the longest exact prefix: ' + json(miss.near_matches))
-  refusedWith(await rename(tb, { id: PROJECT.missingId, name: FIXTURE.name('x') }), code.notFound, field.id)
-  refusedWith(await rename(tb, { id: c.id, name: FIXTURE.name('x'), parent_project_id: a.id }), CODE.invalidInput, field.parent)
-  refusedWith(await rename(tb, { id: b.id, name: sibling.name }), code.nameTaken, field.name)
+  refusedWith(miss, code.notOwned, field.project)
+  assert.equal(miss.near_matches, undefined, 'no near-match hint for a foreign Project selector')
+  const unknown = await rename(tb, { projectId: PROJECT.missingId, name: FIXTURE.name('x') })
+  assert.deepEqual([unknown.status, unknown.json?.ok, unknown.json?.code, unknown.json?.field], [ROUTE.status.notFound, false, code.notFound, field.routeProjectId], unknown.text)
+  refusedWith(await tb.project({ action: action.rename, id: c.id, name: FIXTURE.name('x'), parent_project_id: a.id }), CODE.invalidInput, field.parent)
+  const taken = await rename(tb, { projectId: b.id, name: sibling.name })
+  assert.deepEqual([taken.status, taken.json?.ok, taken.json?.code, taken.json?.field], [ROUTE.status.conflict, false, code.nameTaken, field.name], taken.text)
   refusedWith(await tb.project({ action: 'fbtest-move' }), CODE.invalidInput, field.action)
   await nothingChanged(tb, snap, 'refusals')
   assert.ok(await tb.addOne(FIXTURE.title('by id'), {}, c.id), 'the ID still selects the folder')
   const now = (await tb.read()).revision
-  assert.deepEqual((({ ok, revision }) => [ok, revision])(await rename(tb, { id: b.id, name: renamed })), [true, now], 'the same name is a no-op')
+  const same = await rename(tb, { projectId: b.id, name: renamed })
+  assert.deepEqual([same.status, same.json?.ok, same.json?.revision], [ROUTE.status.ok, true, now], 'the same name is a no-op: ' + same.text)
 })
 
 row(world, 'TBP-EP-03', 'add selectors', 'add by Project ID or exact path; null is invalid-input field project; a miss is PROJECT_NOT_FOUND with the children of the longest exact prefix (Home when none); a batch with one bad item is refused whole; nothing is written', async (tb) => {
@@ -100,12 +113,12 @@ row(world, 'TBP-EP-03', 'add selectors', 'add by Project ID or exact path; null 
   for (const project of [fishball.id, fishball.project_path]) assert.equal((await tb.ok(TOOL.add, { project, tasks: titled('selector') })).created[0].project_id, fishball.id)
   const before = await snapshot(tb)
   refusedWith(await tb.tool(TOOL.add, { project: null, tasks: titled('bad selector') }), CODE.invalidInput, field.project)
+  // TB2a: main is pinned to Default; any foreign/missing Project selector on main's add is project-not-owned (no near matches).
   const typo = await tb.tool(TOOL.add, { project: fishball.project_path.slice(0, -1), tasks: titled('typo') })
-  refusedWith(typo, code.notFound, field.project)
-  assert.deepEqual(typo.near_matches, [{ id: fishball.id, project_path: fishball.project_path }])
-  const root = (await tb.tool(TOOL.add, { project: FIXTURE.name('nowhere'), tasks: titled('root miss') })).near_matches ?? []
-  assert.ok(root.some((m) => m.id === PROJECT.defaultId) && root.some((m) => m.id === work.id) && root.every((m) => m.id !== fishball.id), 'Home\'s children: ' + json(root))
-  refusedWith(await tb.tool(TOOL.add, { project: work.id, tasks: [...titled('batch ok'), { title: FIXTURE.title('batch done'), status: STATUS.done }] }), CODE.initialNotAllowed)
+  refusedWith(typo, code.notOwned, field.project)
+  assert.equal(typo.near_matches, undefined, 'no near-match hint for a foreign selector')
+  refusedWith(await tb.tool(TOOL.add, { project: FIXTURE.name('nowhere'), tasks: titled('root miss') }), code.notOwned, field.project)
+  refusedWith(await tb.tool(TOOL.add, { project: work.id, tasks: [...titled('batch ok'), { ...WORK_BRIEF, title: FIXTURE.title('batch done'), status: STATUS.done }] }), CODE.initialNotAllowed)
   await nothingChanged(tb, before, 'refused adds')
 })
 
@@ -118,7 +131,7 @@ row(world, 'TBP-DT-02', 'removed keys', 'taskboard_add (top and tasks[1]), taskb
     const value = REMOVED.values[key]
     return [
       ['add ' + key, () => tb.tool(TOOL.add, { project, [key]: value, tasks: titled(key) }), key],
-      ['add tasks[1].' + key, () => tb.tool(TOOL.add, { project, tasks: [...titled(key), { title: FIXTURE.title(key), [key]: value }] }), REMOVED.itemField(1, key)],
+      ['add tasks[1].' + key, () => tb.tool(TOOL.add, { project, tasks: [...titled(key), { ...WORK_BRIEF, title: FIXTURE.title(key), [key]: value }] }), REMOVED.itemField(1, key)],
       ['update ' + key, () => tb.tool(TOOL.update, { id, title, [key]: value }), key],
       ['update of an unknown task ' + key, () => tb.tool(TOOL.update, { id: FIXTURE.oldId(998), [key]: value }), key],
       ['read ' + key, () => tb.tool(TOOL.read, { [key]: value }), key],
@@ -128,7 +141,7 @@ row(world, 'TBP-DT-02', 'removed keys', 'taskboard_add (top and tasks[1]), taskb
   await nothingChanged(tb, before, 'removed keys')
 })
 
-/** v4: a watching task in `project`, created by taskboard_write_watch_hook armed with a taskDone hook on an open source task. */
+/** v4: a watching task in `project`, seeded armed with a taskDone hook on an open source task. */
 async function watchingTask(tb, project) {
   const source = await inProgressUnattached(tb, 'move watch source')
   const { id } = await tb.watchTask({ title: FIXTURE.title('move watching'), project }, { output: WATCH.doneOutput('fbtest move watch'), sourceTaskId: source })

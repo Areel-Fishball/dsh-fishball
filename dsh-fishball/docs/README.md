@@ -10,7 +10,6 @@ This is the Fishball component’s documentation index. See the [monorepo README
 | fishball-ui | `packages/core/ui` | [README](<../packages/core/ui/README.md>) | [tests](<../packages/core/ui/tests/README.md>) |
 | fishball-heartbeat | `amenities/heartbeat` | [README](<../../amenities/heartbeat/README.md>) | [tests](<../../amenities/heartbeat/tests/README.md>) |
 | fishball-taskboard | `amenities/taskboard` | [README](<../../amenities/taskboard/README.md>) | [tests](<../../amenities/taskboard/tests/README.md>) |
-| fishball-consultant | `amenities/consultant` | [README](<../../amenities/consultant/README.md>) | [tests](<../../amenities/consultant/tests/README.md>) |
 | fishball-shared | `packages/shared` | [README](<../packages/shared/README.md>) | [tests](<../packages/shared/tests/README.md>) |
 | fishball-test-helpers | `packages/test-helpers` | [README](<../packages/test-helpers/README.md>) | its own `tests/` |
 | fishball-integration-core-ui | `packages/integration-core-ui` | [README](<../packages/integration-core-ui/README.md>) | its own `tests/` (release only) |
@@ -25,7 +24,8 @@ This is the Fishball component’s documentation index. See the [monorepo README
 - [planning/v3-multi-dsh.md](<planning/v3-multi-dsh.md>): PLAN-MULTI, several DSH targets.
 - [planning/v3-tasks.md](<planning/v3-tasks.md>): the V3 task table.
 - [package-layout.md](<package-layout.md>): the packages, their folders and the rules between them.
-- [plugins/fishball-taskboard.md](<plugins/fishball-taskboard.md>): the task board's design.
+- [plugins/fishball-taskboard.md](<plugins/fishball-taskboard.md>): the task board's contract (v4, PS1 Project sessions, task/Project tools, wakes, Project UI).
+- [../../docs/design/project-session/README.md](<../../docs/design/project-session/README.md>): PS1 Project sessions design and implementation status (Main → Project session → Task session).
 - [spikes/](<spikes/>): the V3 spikes S6, S7b and S7c.
 - [../SMART-PROMPT.md](<../SMART-PROMPT.md>): the original brief.
 
@@ -38,4 +38,4 @@ This is the Fishball component’s documentation index. See the [monorepo README
 
 ## History
 
-[history/](<history/README.md>): the V1/V2 design documents and evidence from before the connector and instance were split out and brought back into one repository.
+[history/](<history/README.md>): the V1/V2 design documents and evidence from before the connector and instance were split out.

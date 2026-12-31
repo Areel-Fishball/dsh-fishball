@@ -1,6 +1,6 @@
-/** The settings page fed by the instance's real status and model-sync routes. */
+/** The settings card fed by the instance's real routes. */
 import assert from 'node:assert/strict'
-import { configForm, openPage, trackLocale } from '@dsh-instance/test-helpers/page'
+import { configForm, openPage, remoteMethod, trackLocale } from '@dsh-instance/test-helpers/page'
 import { primitivesFor } from '@dsh-instance/test-helpers/primitives'
 import { fetchRegistry } from '@dsh-instance/test-helpers/routes'
 import { instanceServiceDefaults } from '../support/fakes.mjs'
@@ -9,10 +9,9 @@ import { HARNESS, MODULES, STATES, UI } from './constants.mjs'
 
 export async function openStatusPage(t, sdk, { state = STATES.ready, code = null, detail = null, notice = null, lang = UI.langs[0] } = {}) {
   const { registerInstanceRoutes } = await importInstance(sdk, MODULES.routes)
-  const { registerProviderSyncRoutes } = await importInstance(sdk, MODULES.syncRoutes)
   const { routes, fetch } = fetchRegistry()
   const ctx = {
-    connection: { fetch, requestRejection: () => undefined },
+    connection: { fetch, admit: () => ({ peer: {} }) },
     effect: (fn) => fn(),
     on: () => () => {},
     logger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
@@ -22,17 +21,10 @@ export async function openStatusPage(t, sdk, { state = STATES.ready, code = null
     ...instanceServiceDefaults(),
     status: () => ({ ...world.status }),
     notice: () => world.notice,
-    async retry() {},
     async reconnect() { return { ok: true } },
     async open() { return { ok: false, code: 'not-ready' } },
-    providerSync: {
-      status: () => ({ state: STATES.ready }),
-      async check() { return { ok: true, result: { checkId: 'fbtest', missing: [], notOffered: [], present: 0 } } },
-      async add() { return { ok: true, result: { items: [] } } },
-    },
   }
   registerInstanceRoutes(ctx, service)
-  registerProviderSyncRoutes(ctx, service)
 
   const { registeredDicts, missingKeys, decorateLocale } = trackLocale()
   const page = await openPage(t, {
@@ -49,7 +41,7 @@ export async function openStatusPage(t, sdk, { state = STATES.ready, code = null
       const form = configForm({ enabled: true })
       return {
         configForms: { get: () => form, whileServed: (namespaces, register) => register(new Set(namespaces)) },
-        remote: { $on: () => () => {}, pluginManager: { listBundles: async () => ({ ok: true, value: [] }) } },
+        remote: { $on: () => () => {}, pluginManager: { listBundles: remoteMethod('listBundles', 1, () => ({ ok: true, value: [] })) } },
       }
     },
   })

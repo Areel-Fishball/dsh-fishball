@@ -2,11 +2,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CLI, DIST_TAG, FISHBALL_RELEASE_DIR, HOSTED_SET, ISOLATION, LAYOUT, MANIFEST, PACKAGES, RELEASE_DIR, REPO, SCRATCH, SET_CARRIER, VERSION } from './release/constants.mjs'
+import { CLI, CORE, DIST_TAG, FISHBALL_RELEASE_DIR, ISOLATION, LAYOUT, MANIFEST, PACKAGES, RELEASE_DIR, REPO, SCRATCH, VERSION } from './release/constants.mjs'
 import { isolate } from './release/tools.mjs'
 import { stagePackage } from './release/stage.mjs'
 import { writeDocuments } from './release/documents.mjs'
-import { packTools, readJson, readPackArgs, reportPack } from '../../dsh-connector/scripts/release/pack-tools.mjs'
+import { packTools, readJson, readPackArgs, reportPack } from '../../scripts/release/pack-tools.mjs'
 
 const { sha256, tar, tarballsIn, pack, replaceable, writeSums, missingArtifacts } = packTools({ LAYOUT, ISOLATION })
 
@@ -25,6 +25,7 @@ function releaseManifest(entry) {
   if (manifest.publishConfig?.tag !== DIST_TAG) problems.push('publishConfig.tag')
   if (manifest.engines?.node !== MANIFEST.engines.node) problems.push('engines.node')
   if (manifest.engines?.dsh !== MANIFEST.engines.dsh) problems.push('engines.dsh')
+  if (manifest.dependencies?.[CORE] !== VERSION || !manifest[MANIFEST.bundled]?.includes(CORE)) problems.push('bundled ' + CORE + '@' + VERSION)
   if (problems.length) throw new Error(entry.folder + '/package.json is not release-ready: ' + problems.join(', '))
   return manifest
 }
@@ -32,10 +33,27 @@ function releaseManifest(entry) {
 function resolveFishballRelease(flagValue) {
   if (flagValue) return path.resolve(flagValue)
   if (process.env.FISHBALL_RELEASE_DIR) return path.resolve(process.env.FISHBALL_RELEASE_DIR)
-  return fs.existsSync(FISHBALL_RELEASE_DIR) ? FISHBALL_RELEASE_DIR : null
+  return FISHBALL_RELEASE_DIR
+}
+
+/** The released core's tarball. Asked for first, so a pack that cannot succeed leaves the last release in place. */
+function coreTarball(fishballRelease) {
+  const tarball = path.join(fishballRelease, LAYOUT.tarball(CORE, VERSION))
+  if (!fs.existsSync(tarball)) throw new Error(CLI.missingCore(tarball))
+  return tarball
+}
+
+/** Unpack the released core into the stage's node_modules, where npm pack takes a bundled dependency from. */
+function bundleCore(stage, tarball, scratch) {
+  const unpacked = path.join(scratch, SCRATCH.core)
+  fs.mkdirSync(unpacked)
+  tar(['-xzf', tarball, '-C', unpacked])
+  fs.mkdirSync(path.join(stage, SCRATCH.modules), { recursive: true })
+  fs.renameSync(path.join(unpacked, LAYOUT.packageRoot), path.join(stage, SCRATCH.modules, CORE))
 }
 
 function build(out, fishballRelease) {
+  const core = coreTarball(fishballRelease)
   const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), SCRATCH.prefix))
   try {
     const env = isolate(scratch)
@@ -48,16 +66,7 @@ function build(out, fishballRelease) {
     const manifest = releaseManifest(entry)
     const stage = path.join(scratch, SCRATCH.stage, entry.key)
     stagePackage(entry.root, stage, manifest, env)
-    if (fishballRelease) {
-      const carrier = path.join(stage, SET_CARRIER.folder)
-      fs.mkdirSync(carrier, { recursive: true })
-      for (const name of HOSTED_SET) {
-        const tgz = LAYOUT.tarball(name, VERSION)
-        const src = path.join(fishballRelease, tgz)
-        if (!fs.existsSync(src)) throw new Error('missing Fishball tarball: ' + src)
-        fs.copyFileSync(src, path.join(carrier, tgz))
-      }
-    }
+    bundleCore(stage, core, scratch)
     const tarball = pack(stage, out, env)
     writeSums(out)
     writeDocuments(out, packages)
@@ -100,6 +109,8 @@ function check(out) {
       listing = tar(['-tvzf', file]).toString('utf8')
     } catch { problems.push('unreadable ' + name); continue }
     for (const line of listing.split('\n').filter((row) => LAYOUT.linkEntry.test(row))) problems.push('link in ' + name + ': ' + line)
+    const core = path.posix.join(LAYOUT.packageRoot, SCRATCH.modules, CORE, SCRATCH.manifest)
+    if (expected.includes(name) && !listing.split('\n').some((row) => row.endsWith(' ' + core))) problems.push('no ' + CORE + ' in ' + name)
   }
   return problems
 }

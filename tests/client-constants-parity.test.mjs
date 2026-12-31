@@ -6,27 +6,50 @@
  * nothing public and a package's tests may not import another workspace's source.
  * Table: dsh-fishball/.runtime/reviews/2026-12-08/handoff/host.md (the builder's hand-off).
  */
-import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assertRows, constantOf, sourceOf, stringKeyOf } from './support/source-constants.mjs'
+import { assertRows, constantOf, expressionOf, sourceOf, stringKeyOf } from './support/source-constants.mjs'
 
 const PKG = 'dsh-fishball/packages/'
 const read = {
   page: () => sourceOf(PKG + 'core/ui/fishball-page/client.js'),
   uiClient: () => sourceOf(PKG + 'core/ui/client.js'),
   brand: () => sourceOf(PKG + 'core/ui/client.brand.js'),
+  appearance: () => sourceOf(PKG + 'core/ui/src/main-appearance.js'),
   seam: () => sourceOf(PKG + 'shared/ui-seam.js'),
   asks: () => sourceOf(PKG + 'core/src/asks/constants.js'),
+  activity: () => sourceOf(PKG + 'core/src/session/activity.js'),
+  messageTool: () => sourceOf(PKG + 'core/src/manager/message-tools.js'),
   contracts: () => sourceOf(PKG + 'core/contracts/constants.js'),
   notice: () => sourceOf(PKG + 'core/src/manager/notice-source.js'),
-  pending: () => sourceOf(PKG + 'core/src/manager/pending-requests.js'),
-  heartbeat: () => sourceOf('amenities/heartbeat/src/constants.js'),
   taskboard: () => sourceOf('amenities/taskboard/src/constants/host.js'),
-  mailTriage: () => sourceOf('amenities/mail-triage/src/config-values.js'),
-  shell: () => sourceOf('dsh-connector/packages/dsh-connector/ui/src/client/client.shell.js'),
+  settings: () => sourceOf(PKG + 'core/client.settings.js'),
+  settingNames: () => sourceOf(PKG + 'core/src/settings/constants.js'),
+  guide: () => sourceOf(PKG + 'core/ui/client.guide.js'),
+  guideModel: () => sourceOf(PKG + 'core/ui/client.guide-model.js'),
+  wakeSource: () => sourceOf(PKG + 'shared/wake-source.js'),
+  shell: () => sourceOf('dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js'),
+  instanceUi: () => sourceOf('dsh-fishball-instance/packages/dsh-instance/ui/src/host/constants.js'),
+}
+/** One literal `Object.freeze([...])` / `Object.freeze({...})` member of MAIN_APPEARANCE, which as a whole names the module's functions. */
+function appearanceMember(name) {
+  const text = new RegExp(`\\b${name}:\\s*(Object\\.freeze\\((?:\\[[^\\]]*\\]|\\{[^}]*\\})\\))`).exec(expressionOf(read.appearance(), 'MAIN_APPEARANCE'))?.[1]
+  return constantOf('const MEMBER = ' + text, 'MEMBER')
 }
 /** `const NAME = 'literal'` (a bare string constant). */
 const bare = (source, name) => new RegExp(`\\bconst ${name} = '([^']*)'`).exec(source)?.[1]
+/**
+ * The producer (plugin) id fishball-shared's WAKE_PRODUCER maps to `WAKE_ORIGIN[origin]`: the owner of
+ * core's pending-request id and fishball-heartbeat's NAMESPACE (both read it from there). Exactly one
+ * producer is expected; otherwise every match is returned, so the row fails. WAKE_PRODUCER names the
+ * origins through a local alias of WAKE_ORIGIN, read from the same file.
+ */
+function producerOf(source, origin) {
+  const origins = constantOf(source, 'WAKE_ORIGIN')
+  const alias = /\bconst (\w+) = WAKE_ORIGIN\b/.exec(source)?.[1]
+  const producers = constantOf(source, 'WAKE_PRODUCER', alias ? { [alias]: origins } : {})
+  const matches = Object.keys(producers).filter((producer) => producers[producer] === origins[origin])
+  return matches.length === 1 ? matches[0] : matches
+}
 
 test('HOST-PARITY-01 fishball-ui restates fishball-page\'s PAGE.root and PAGE.brandControl', () => {
   const page = read.page()
@@ -36,30 +59,31 @@ test('HOST-PARITY-01 fishball-ui restates fishball-page\'s PAGE.root and PAGE.br
   ])
 })
 
-test('HOST-PARITY-02 fishball-page\'s AVATAR.fish equals the brand chunk\'s BRAND.fish and eye colour', () => {
+// Re-baselined (main-session appearance, 2026-12-21): the fish's paths and eye colour now live once in the
+// main-appearance region every client copies (tests/main-appearance-region.test.mjs pins the copies); what fishball-page
+// still restates beside it is the avatar's grid, which must be the appearance glyphs' grid.
+test('HOST-PARITY-02 fishball-page\'s AVATAR.fish box equals the main-appearance glyph grid (MAIN_APPEARANCE.viewBox, tilePx)', () => {
   const avatar = constantOf(read.page(), 'AVATAR')
-  const brand = constantOf(read.brand(), 'BRAND')
+  const model = expressionOf(read.appearance(), 'MAIN_APPEARANCE')
+  const viewBox = JSON.parse(/\bviewBox:\s*Object\.freeze\((\[[^\]]*\])\)/.exec(model)?.[1] ?? 'null')
+  const tilePx = Number(/\btilePx:\s*(\d+)/.exec(model)?.[1])
   assertRows([
-    { label: 'viewBox', got: `0 0 ${avatar.fish.box.width} ${avatar.fish.box.height}`, expected: brand.fish.viewBox },
-    { label: 'body', got: avatar.fish.body, expected: brand.fish.body },
-    { label: 'eye', got: avatar.fish.eye, expected: brand.fish.eye },
-    { label: 'eyeColor', got: avatar.fish.eyeColor, expected: brand.accent.fishball.color },
+    { label: 'viewBox', got: [0, 0, avatar.fish.box.width, avatar.fish.box.height], expected: viewBox },
+    { label: 'tilePx', got: avatar.fish.box.width, expected: tilePx },
   ])
 })
 
-test('HOST-PARITY-03 AVATAR.brand, BRAND.theme(s) equal ui-seam\'s SEAM_BRAND; the namespace is core\'s package name', () => {
+// Re-baselined (main-session appearance, 2026-12-21): the Logo theme (AVATAR.brand, BRAND.theme(s)) is gone; core's
+// legacy brandStyle is now only read by the main-appearance model's legacy default, whose words must be the seam's.
+test('HOST-PARITY-03 MAIN_APPEARANCE.legacy equals ui-seam\'s SEAM_BRAND words; AVATAR.settings and BRAND.settings are core\'s package name', () => {
   const seam = constantOf(read.seam(), 'SEAM_BRAND')
-  const avatar = constantOf(read.page(), 'AVATAR').brand
-  const brand = constantOf(read.brand(), 'BRAND')
+  const legacy = appearanceMember('legacy')
   const core = JSON.parse(sourceOf(PKG + 'core/package.json')).name
   assertRows([
-    { label: 'AVATAR.brand.field', got: avatar.field, expected: seam.setting },
-    { label: 'AVATAR.brand.style', got: avatar.style, expected: seam.style },
-    { label: 'AVATAR.brand.default', got: avatar.default, expected: seam.default },
-    { label: 'AVATAR.brand.namespace', got: avatar.namespace, expected: core },
-    { label: 'BRAND.theme styles', got: { fishball: brand.theme.fishball, deepseek: brand.theme.deepseek }, expected: seam.style },
-    { label: 'BRAND.theme.default', got: brand.theme.default, expected: seam.default },
-    { label: 'BRAND.themes', got: brand.themes, expected: Object.values(seam.style) },
+    { label: 'MAIN_APPEARANCE.legacy.setting', got: legacy.setting, expected: seam.setting },
+    { label: 'MAIN_APPEARANCE.legacy.deepseek', got: legacy.deepseek, expected: seam.style.deepseek },
+    { label: 'AVATAR.settings', got: constantOf(read.page(), 'AVATAR').settings, expected: core },
+    { label: 'BRAND.settings', got: stringKeyOf(read.brand(), 'BRAND', 'settings'), expected: core },
   ])
 })
 
@@ -88,24 +112,87 @@ test('HOST-PARITY-05 ANSWER_ENVELOPE separator and prefix equal core\'s QUESTION
 
 test('HOST-PARITY-06 HIDDEN_INPUT sources equal their owners', () => {
   const sources = constantOf(read.page(), 'HIDDEN_INPUT').sources
-  const notice = constantOf(read.notice(), 'PLUGIN_NOTICE_SOURCE')
+  // Core's PLUGIN_NOTICE_SOURCE spells its words through fishball-shared's WAKE_SOURCE.legacy, their one record.
+  const notice = constantOf(read.notice(), 'PLUGIN_NOTICE_SOURCE', { WAKE_SOURCE: constantOf(read.wakeSource(), 'WAKE_SOURCE') })
   const ids = {
-    pending: stringKeyOf(read.pending(), 'PENDING_REQUESTS', 'pluginId'),
-    heartbeat: bare(read.heartbeat(), 'NAMESPACE'),
+    pending: producerOf(read.wakeSource(), 'pendingRequest'),
+    heartbeat: producerOf(read.wakeSource(), 'heartbeat'),
     taskboard: bare(read.taskboard(), 'NAMESPACE'),
-    mail: bare(read.mailTriage(), 'PLUGIN_ID'),
   }
   const expected = [
     { kind: stringKeyOf(read.contracts(), 'MESSAGE', 'sourceKind') },
     { kind: notice.kind, pluginId: ids.pending },
     { kind: notice.kind, pluginId: ids.heartbeat },
     { kind: notice.kind, pluginId: ids.taskboard },
-    { kind: notice.kind, form: notice.form, pluginId: ids.mail },
   ]
   assertRows(expected.map((want, i) => ({ label: `source ${i}`, got: sources[i], expected: want })).concat(
     [{ label: 'source count', got: sources.length, expected: expected.length }]))
 })
 
-test('HOST-PARITY-07 FRAME_READY equals the connector shell\'s copy of the contract', () => {
+test('HOST-PARITY-07 FRAME_READY equals the instance shell\'s copy of the contract', () => {
   assertRows([{ label: 'FRAME_READY', got: constantOf(read.page(), 'FRAME_READY'), expected: constantOf(read.shell(), 'FRAME_READY') }])
+})
+
+test('HOST-PARITY-08 the instance\'s UI_APPEARANCE takes exactly the main-session look\'s names: MAIN_APPEARANCE.icons, drawing and the keys of colors', () => {
+  const accepted = constantOf(read.instanceUi(), 'UI_APPEARANCE')
+  assertRows([
+    { label: 'icons', got: accepted.icons, expected: appearanceMember('icons') },
+    { label: 'drawing', got: accepted.drawing, expected: stringKeyOf(read.appearance(), 'MAIN_APPEARANCE', 'drawing') },
+    { label: 'colors', got: accepted.colors, expected: Object.keys(appearanceMember('colors')) },
+  ])
+})
+
+test('HOST-PARITY-09 the sidebar\'s projection keys equal core\'s, and its cards topic equals ui-seam\'s', () => {
+  const sidebar = constantOf(read.page(), 'SIDEBAR')
+  const activity = read.activity()
+  assertRows([
+    { label: 'SIDEBAR.activityKey', got: sidebar.activityKey, expected: stringKeyOf(activity, 'SESSION_ACTIVITY', 'key') },
+    { label: 'SIDEBAR.failedKey', got: sidebar.failedKey, expected: stringKeyOf(activity, 'REPLY_FAILED', 'key') },
+    { label: 'SIDEBAR.asks.topic', got: sidebar.asks.topic, expected: constantOf(read.seam(), 'SEAM_PAGE_STREAM').topic.asks },
+  ])
+})
+
+test('HOST-PARITY-10 the Task board\'s pageHook, pageTheme and pageTile equal fishball-page\'s PAGE.root, AVATAR (iconAttr, themeVar, avatarVar) and DRAWN_ICON.dark', () => {
+  const avatar = constantOf(read.page(), 'AVATAR')
+  const board = sourceOf('amenities/taskboard/client.resources.js')
+  const restated = (pattern) => pattern.exec(board)?.[1]
+  assertRows([
+    { label: 'root', got: restated(/\bpageHook: Object\.freeze\(\{ root: '([^']+)'/), expected: stringKeyOf(read.page(), 'PAGE', 'root') },
+    { label: 'look', got: restated(/\bpageHook: Object\.freeze\(\{ [^}]*look: '([^']+)'/), expected: avatar.iconAttr },
+    { label: 'theme', got: restated(/\bpageTheme: '([^']+)'/), expected: avatar.themeVar },
+    ...['light', 'dark', 'darkMode'].map((key) => ({ label: 'tile ' + key, got: restated(new RegExp('\\bpageTile: Object\\.freeze\\(\\{[^}]*\\b' + key + ": '([^']+)'")), expected: key === 'darkMode' ? stringKeyOf(read.page(), 'DRAWN_ICON', 'dark') : avatar.avatarVar[key] })),
+  ])
+})
+
+test('HOST-PARITY-09 the first-run guide has one name and one event in its three files: the settings page sends it, fishball-page hears it and opens the step the guide registers', () => {
+  const guide = constantOf(read.guide(), 'GUIDE')
+  const launcher = constantOf(read.page(), 'GUIDE')
+  assertRows([
+    { label: 'fishball-page GUIDE.step', got: launcher.step, expected: guide.id },
+    { label: 'fishball-page GUIDE.event', got: launcher.event, expected: guide.open },
+    { label: 'client.settings.js PAGE.guide', got: stringKeyOf(read.settings(), 'PAGE', 'guide'), expected: guide.open },
+    { label: 'client.guide.js GUIDE.settings.done', got: guide.settings.done, expected: bare(read.settingNames(), 'GUIDE_DONE_FIELD') },
+    { label: 'client.guide.js GUIDE.settings.form', got: guide.settings.form, expected: JSON.parse(sourceOf(PKG + 'core/package.json')).name },
+  ])
+})
+
+test('HOST-PARITY-10 what the guide restates of core\'s targets equals ui-seam\'s SEAM_TARGETS and core\'s TARGETS.credentials and LINK', () => {
+  const copy = constantOf(read.guideModel(), 'TARGETS')
+  const seam = constantOf(read.seam(), 'SEAM_TARGETS')
+  const link = constantOf(read.contracts(), 'LINK')
+  const own = { route: (name) => seam.route[name].replace(/^\//, '') }
+  assertRows([
+    ...Object.keys(copy.route).map((name) => ({ label: 'route.' + name, got: copy.route[name], expected: own.route(name) })),
+    ...Object.keys(copy.state).map((name) => ({ label: 'state.' + name, got: copy.state[name], expected: seam.state[name] })),
+    { label: 'parent', got: copy.parent, expected: seam.kind.parent },
+    { label: 'token.prefix', got: copy.token.prefix, expected: stringKeyOf(read.contracts(), 'TARGETS', 'tokenRefPrefix') },
+    { label: 'token.separator', got: copy.token.separator, expected: stringKeyOf(read.contracts(), 'TARGETS', 'tokenRefSeparator') },
+    { label: 'refused', got: copy.refused, expected: link.state.refused },
+    { label: 'incompatible', got: copy.incompatible, expected: link.code.incompatible },
+    { label: 'refusals', got: [...copy.refusals].sort(), expected: [seam.refusal.targetDuplicate, link.code.insecure, link.code.invalid].sort() },
+  ])
+})
+
+test('HOST-PARITY-12 fishball-page finds the quoted sentence where core puts it (MESSAGE.quoteMeta)', () => {
+  assertRows([{ label: 'quoteMeta', got: constantOf(read.page(), 'MESSAGE').quoteMeta, expected: stringKeyOf(read.messageTool(), 'MESSAGE_TOOL', 'quoteMeta') }])
 })

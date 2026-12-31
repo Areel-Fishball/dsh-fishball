@@ -43,7 +43,7 @@ export function createNotifyTransport({ targets, onFailure }) {
     try {
       const views = targets.list()?.targets ?? []
       const parent = views.find((view) => view.kind === SEAM_TARGETS.kind.parent)
-      const destinations = parent === undefined ? views.filter((view) => view.state === SEAM_TARGETS.state.connected) : [parent]
+      const destinations = parent === undefined ? views.filter((view) => view.state === SEAM_TARGETS.state.connected && view.kind !== SEAM_TARGETS.kind.local) : [parent]
       // Built on the first eligible destination only, then shared: no clipping work without a send.
       let args
       for (const { targetId, endpointEpoch } of destinations) {

@@ -38,19 +38,19 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 - **Fewer interruptions.** Hand a session to Fishball and it settles routine permission requests, questions and plan reviews within what you asked for.
 - **One place to answer.** Whatever needs you arrives as question cards above the composer of Fishball's chat: questions are yellow, notices blue, approvals red. Pick an option or type your answer.
 - **A Task Board.** Fishball keeps work and watching tasks in Projects, together with the sessions working on them, so you see what is running, blocked or waiting for you.
-- **Project sessions (1.4.0).** Every Project has a session of its own that you can talk to, and each task is led by its own session.
-- **Reach it from other agents and your phone.** Claude Code, your own scripts or another DSH connect over MCP with OAuth 2.1, and a phone pairs by scanning a QR code.
+- **Project sessions.** Every Project has a session of its own that you can talk to, and each task is led by its own session.
+- **Reach it from other agents and your phone.** Claude Code, your own scripts or a Fishball in another DSH connect over MCP with OAuth 2.1, and a phone pairs by scanning a QR code.
 
 **Install in three steps** (macOS or Linux for now; on Windows, please use the [desktop app](https://github.com/Arrosam/fishball-desktop/releases/latest))
 
-1. Quit DSH, then add the bundle version for your DSH release:
+1. Add the bundle version for your DSH release. With DSH quit, in the terminal:
    - **DSH 0.2.2 line (from `0.2.2-rc.3`):** `dsh plugin --profile web add dsh-fishball-bundle@1.3.0`
    - **DSH 0.3.0 line (from `0.3.0-rc.2`):** `dsh plugin --profile web add dsh-fishball-bundle@1.4.0`
    - **DSH 0.4.0 line (from `0.4.0-rc.1`):** `dsh plugin --profile web add dsh-fishball-bundle@1.5.0`
 
-   In **Plugins → Add plugin**, enter the same `package@version` from the matching row.
-2. Start DSH and click **Fishball** in the sidebar.
-3. Pick Fishball's model in the first-run wizard, then hand a session over from its menu (**Hand over to Fishball**).
+   Or with DSH running, open **Plugins → Add plugin** and enter the same `package@version`.
+2. Start DSH if it is not running, and click **Fishball** in the sidebar.
+3. Choose the model in Fishball's first-run guide, then hand a session over from its menu (**Hand over to Fishball**).
 
 **Safety**
 
@@ -64,7 +64,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 | You want | Install | Catalog entry |
 | --- | --- | --- |
 | Fishball on the DSH you work in (most people) | [`dsh-fishball-bundle`](https://www.npmjs.com/package/dsh-fishball-bundle) only. It already contains the connector and places `fishball-core` in its child DSH, so do not install those two as well. | `dsh-fishball` |
-| Other agents (Claude Code, scripts, a phone, another DSH) to drive this DSH, without Fishball | [`dsh-agent-connector`](dsh-connector/packages/dsh-connector/README.md) only | `dsh-fishball#dsh-connector` |
+| Other agents (Claude Code, scripts, a phone) to drive this DSH, without Fishball | [`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/README.md) only | None: install `dsh-agent-connector` from npm |
 | Fishball in its own dedicated DSH that manages one or more other DSHs (advanced) | [`fishball-core`](dsh-fishball/packages/core/README.md) on the dedicated DSH, and `dsh-agent-connector` on each managed DSH. Never install `fishball-core` on the DSH you work in. | `dsh-fishball#core` |
 
 ### Screenshots
@@ -73,6 +73,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 ![Screenshot: Fishball's wrap-up of the sessions it looked after, and the two things that still need you](assets/screenshots/a2-fishball-chat.png)
 ![Screenshot: the Task Board home with its four counts and the shop-api release and docs Projects](assets/screenshots/a3-task-board.png)
 ![Screenshot: a session menu open on Hand over to Fishball or Claude Code, beside a session managed by Fishball with Take back](assets/screenshots/a4-hand-over.png)
+![Screenshot: the first-run guide on its model step](assets/screenshots/a5-first-run.png)
 ![Screenshot: the question deck in dark theme](assets/screenshots/a7-question-deck-dark.png)
 
 ---
@@ -90,7 +91,7 @@ Fishball is a personal agent for DeepSeek Harness (DSH). It looks after your oth
 - **Fishball handles the small stuff.** A dedicated assistant session watches your other DSH sessions. It sums up their progress, passes on or answers routine permission requests, questions and plan reviews, and starts work for you. Your attention goes only where it is needed.
 - **A highly extensible framework that connects to what you want.**
   - **Open to DSH plugins:** Fishball is built from DeepSeek Harness (DSH) plugins and can use the wide range of DSH plugins already out there.
-  - **Open through MCP:** sessions are exposed over MCP with OAuth 2.1, so almost any agent can manage them: Claude Code, your own bots, scripts, or another DSH.
+  - **Open through MCP:** sessions are exposed over MCP with OAuth 2.1, so almost any agent can manage them: Claude Code, your own bots, scripts, or a Fishball in another DSH.
   - **Plugin-based all the way down:** every part, from the core to each amenity, is a separate plugin. You can add, swap or write your own, so there's no fixed limit on what it can do.
 
 ### Make your personal agent truly personal
@@ -105,12 +106,11 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 | --- | --- |
 | **Hand over / Take back** | Hand any DSH session to Fishball from the session menu, and take it back whenever you want. |
 | **Approvals and questions** | Permission requests, questions and plan reviews go from the session to Fishball, and on to you only when they need you. |
-| **Watchdog (1.3.0 only)** | `dsh-connector-watchdog` checks a managed session against its goal with its own model, and approves permission requests that fall within the allowed scope. |
+| **Supervision** | The session hierarchy supervises: a task’s own session supervises its workers, and the Project session supervises its Project’s tasks through their reports and run events, never their transcripts. |
 | **Progress updates** | Fishball’s final replies and useful worker updates appear directly in chat. The sidebar calls attention to key task changes and new Fishball cards. |
 | **Task board and memo pad** | `fishball-taskboard` keeps Fishball's tasks in Projects (folders), with the sessions working on them, in a sidebar tab. You approve, send back, drop or reopen tasks there; Fishball edits the rest. |
-| **Second opinions (1.3.0 only)** | `fishball-consultant` gives Fishball advice only (no actions) when a decision needs a second look. |
 | **Always warm** | `fishball-heartbeat` keeps Fishball's prompt cache warm with useful turns while it is idle. |
-| **Persona, reminders, private Skills** | Shape how your assistant behaves and what it remembers. |
+| **Persona, schedules, private Skills** | Shape how your assistant behaves, what it does at set times and what it remembers. |
 | **Many DSH instances** | Manage several DSH targets, on this computer or on remote servers. |
 | **Any agent, any platform** | The same MCP + OAuth 2.1 endpoint works for external agents as well as Fishball. |
 
@@ -133,7 +133,7 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 | Requirement | Detail |
 | --- | --- |
 | **System** | The plugin version supports macOS and Linux for now. On Windows, please use the [desktop app](https://github.com/Arrosam/fishball-desktop/releases/latest). |
-| **DSH** | DSH Web or DSH-X on one of the supported release lines below. |
+| **DSH** | DSH Web or DSH-X on one of the supported release lines below. Older DSH, 0.2.3, 0.3.1 and 0.4.1 builds are not supported. |
 | **Node.js** | DSH 0.3.0 and 0.4.0 lines: `24.22.3` or a later 24.x, or `26.13.1+`. DSH 0.2.2 line: `24.9+`. Package tooling: `22.14+`. |
 | **`$DSH_HOME`** | Default `~/.dsh` must be a **real, non-symlink** directory (otherwise `dsh-instance` refuses with `INVALID_MAIN_HOME`). |
 
@@ -143,17 +143,20 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 | 0.3.0 | `>=0.3.0-rc.2 <0.3.1-0` | `1.4.0` |
 | 0.4.0 | `>=0.4.0-rc.1 <0.4.1-0` | `1.5.0` |
 
+This page describes Fishball 1.5.0. For an older version, read the README of [1.4.0](https://github.com/Arrosam/dsh-fishball/blob/v1.4.0/README.md) or [1.3.0](https://github.com/Arrosam/dsh-fishball/blob/v1.3.0/README.md).
+
 **Upgrading from 1.3.1?** Back up the whole DSH profile and data folder and read the [1.4.0 upgrade notes](https://github.com/Arrosam/dsh-fishball/blob/v1.4.0/docs/releases/1.4.0.md#upgrade-notes) first: without a full backup there is no way back.
 
 **Moving to DSH 0.4 or Fishball 1.5.0?** Read the [1.5.0 upgrade notes](https://github.com/Arrosam/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03) first. The same holds: no way back without a full backup.
 
 ### 1. Install
 
-Quit DSH first. Choose one command for your DSH release (replace `web` with your profile name), or enter the matching `dsh-fishball-bundle@version` in **Plugins → Add plugin**. Keep the version pin so the install does not resolve to a release for another DSH line.
+In DSH, open **Plugins → Add plugin**, enter the `dsh-fishball-bundle@version` for your DSH release and switch it on. Or quit DSH and run one of these commands in your terminal (replace `web` with your DSH profile name). Keep the version, so that you don't get a release for another DSH line.
 
 ```bash
 # DSH 0.2.2 line, from 0.2.2-rc.3
 dsh plugin --profile web add dsh-fishball-bundle@1.3.0
+
 # DSH 0.3.0 line, from 0.3.0-rc.2
 dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 
@@ -163,6 +166,8 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 
 *(pnpm may print missing-peer warnings for `@deepseek-ai/*` packages. DSH provides those at runtime, so the warnings are expected.)*
 
+> **Updating Fishball?** With DSH quit, use the terminal command above, or open **Plugins → Fishball** in DSH and press **Update to 1.5.0**. **Add plugin** refuses a plugin that is already installed. Do not run the first command under **Uninstall** below: it deletes your chats, Projects and tasks. From DSH 0.3, read [Still on DSH 0.3?](https://github.com/Arrosam/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03) first.
+
 > **Upgrading from an old preview?** Only for previews from before 1.0 (pre-V3: `dsh-fishball`, `fishball-connector`, `fishball-instance`, `fishball-embed-ui`): remove those packages and delete `<DSH_HOME>/fishball/`. **Never delete that folder if you have had any 1.x version, alphas included: it holds all of Fishball's chats, Projects and tasks, and they cannot be recovered.**
 
 > **Installed the parts one by one?** Remove `dsh-agent-connector`, `dsh-connector-amenities` and `dsh-instance` first, and delete no folder. The bundle already contains them, so installing them separately creates duplicate plugin entries. Fishball's child needs nothing: `dsh-instance` withdraws an old `fishball-amenities` there by itself.
@@ -171,14 +176,13 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 
 1. Start DSH and open it at `http://127.0.0.1:<port>` or `http://localhost:<port>` (non-loopback hostnames are restricted for local security).
 2. Click the **Fishball** icon in the sidebar (or **Plugins → Fishball → Open Fishball**).
-3. Follow the first-run wizard:
-   - **Fishball model:** your API-key model providers are synced once and you pick Fishball's model. In 1.4.0 this is the default model of Fishball's own DSH, which Fishball always follows. OAuth/login providers and non-HTTPS endpoints (such as a local model server) are not copied automatically. Add them inside Fishball.
-   - **Watchdog model (1.3.0 only):** optionally pick a dedicated model for the Watchdog. It stays off until configured.
-   - **Recommended plugins:** optionally install recommended plugins into Fishball.
+3. Follow Fishball's first-run guide (you can skip it):
+   - **Model:** your API-key model providers are synced once and you pick the default model and reasoning effort for Fishball's DSH; Fishball always follows that DSH's current default model. OAuth/login providers and non-HTTPS endpoints (such as a local model server) are not copied automatically. Add them inside Fishball.
+   - **Coding agents:** this DSH is connected by itself. Switch on Codex, Claude Code or Antigravity if they are installed. More DSHs can be added later in Fishball's settings, under **Connections**.
+   - **First message:** tell Fishball what to do.
 4. Manage everything later from **Plugins → Fishball**:
-   - **Fishball** tab: runtime status, **Open Fishball**, **Reconnect**, model sync and auto-launch.
-   - **Connector** tab: MCP tokens (`dsht_...`), approval page port (default `47615`), display name and safety limits.
-   - **Components:** settings for `dsh-connector-adapter` (cross-DSH servers) and, in 1.3.0, `dsh-connector-watchdog` (model and patrol limits).
+   - **Fishball** tab: runtime status, **Open Fishball**, **Restart** (also with third-party plugins disabled), **Reconnect**, the port and auto-launch.
+   - **MCP connector** tab: MCP tokens (`dsht_...`), phone pairing, approval page port (default `47615`), this DSH's name and safety limits. The same page is under **Settings → MCP connector**.
 
 <details>
 <summary><b>Uninstall</b></summary>
@@ -207,24 +211,26 @@ Run Fishball in its own DSH and point it at one or more DSH instances you want i
 **1. On each managed DSH:** quit it, then install the connector:
 
 ```bash
-# DSH 0.2.2 line, from 0.2.2-rc.3
+# Managed by Fishball 1.3.0 (DSH 0.2.2 line)
 dsh plugin --profile web add dsh-agent-connector@1.3.0
-# DSH 0.3.0 line, from 0.3.0-rc.2
+
+# Managed by Fishball 1.4.0 (DSH 0.3.0 line)
 dsh plugin --profile web add dsh-agent-connector@1.4.0
 
-# DSH 0.4.0 line, from 0.4.0-rc.1
+# Managed by Fishball 1.5.0 (DSH 0.3.0 or 0.4.0 line)
 dsh plugin --profile web add dsh-agent-connector@1.5.0
 ```
 
-The connector brings and loads `dsh-connector-adapter` and, in 1.3.0, `dsh-connector-watchdog`; their settings are on its plugin page. If you added `dsh-connector-watchdog` on its own, remove it before you upgrade to 1.4.0.
+The connector is a plugin of its own, with [its own repository](https://github.com/Arrosam/dsh-agent-connector). It only lets other agents drive this DSH. Since 1.5.0 it no longer brings `dsh-connector-adapter`, with which one DSH signed in to another DSH's connector, and since 1.4.0 no `dsh-connector-watchdog`. If you added one of them on its own, it keeps loading until you remove it (`dsh plugin --profile web remove <name>`). Neither is maintained any more.
 
-Start it, open **Plugins → Fishball connector**, and click **New token** under **Tokens**. Enter a label and click **Save**. Copy the `dsht_...` token now, because it is shown only once.
+Start it, open **Settings → MCP connector**, and click **New token** under **Access tokens**. Enter a name and click **Create**. Copy the `dsht_...` token now, because it is shown only once.
 
 **2. On the Fishball DSH:** quit it, then install Fishball:
 
 ```bash
 # DSH 0.2.2 line, from 0.2.2-rc.3
 dsh plugin --profile fishball add fishball-core@1.3.0
+
 # DSH 0.3.0 line, from 0.3.0-rc.2
 dsh plugin --profile fishball add fishball-core@1.4.0
 
@@ -232,9 +238,11 @@ dsh plugin --profile fishball add fishball-core@1.4.0
 dsh plugin --profile fishball add fishball-core@1.5.0
 ```
 
-`fishball-core` brings and loads `fishball-heartbeat`, `fishball-taskboard` and, in 1.3.0, `fishball-consultant`. If you added `fishball-consultant` on its own, remove it before you upgrade to 1.4.0.
+`fishball-core` brings and loads `fishball-heartbeat` and `fishball-taskboard`.
 
-> **Upgrading?** If you installed `dsh-connector-amenities` or `fishball-amenities`, remove them **before** upgrading (`dsh plugin --profile <profile> remove dsh-connector-amenities` / `fishball-amenities`). The connector and `fishball-core` now insert the same plugin rows, so DSH would not start with both. Saved settings carry over.
+> **Consultant removed.** Since 1.4.0, `fishball-consultant` is no longer part of Fishball. If you installed `fishball-consultant` on its own, remove it (`dsh plugin --profile <profile> remove fishball-consultant`); a stale saved setting of it is ignored.
+
+> **Upgrading?** If you installed `dsh-connector-amenities` or `fishball-amenities`, remove them **before** upgrading (`dsh plugin --profile <profile> remove dsh-connector-amenities` / `fishball-amenities`). `fishball-core` inserts the same plugin rows as `fishball-amenities`, so DSH would not start with both; saved settings carry over. The plugins in `dsh-connector-amenities` have no successor.
 
 **3. Link them:** open **Plugins → fishball-core** on the Fishball DSH:
 
@@ -252,35 +260,29 @@ dsh plugin --profile fishball add fishball-core@1.5.0
 ```
 Main DSH (your workspace & sessions)
   │
-  ├── dsh-agent-connector        MCP (/api/agent/mcp) + OAuth 2.1 (/api/agent/oauth)
-  │     ├── dsh-connector-ui     Sidebar Fishball entry, portal window, Hand over / Take back
-  │     ├── dsh-connector-watchdog  Supervises managed sessions (1.3.0 only)
-  │     └── dsh-connector-adapter   Signs this DSH in to other DSH connectors (OAuth PKCE + CIMD)
-  └── dsh-instance               Launches & bridges the isolated child DSH
+  ├── dsh-agent-connector        MCP (/api/agent/mcp) + OAuth 2.1 (/api/agent/oauth), Hand over / Take back
+  └── dsh-instance               Launches & bridges the isolated child DSH; sidebar Fishball entry and window
         │
         └── Child DSH (~/.dsh/fishball/runtime)
-              └── fishball-core        Assistant runtime, persona, reminders, private Skills
+              └── fishball-core        Assistant runtime, persona, schedules, private Skills
                     ├── fishball-heartbeat    Keeps the prompt cache warm while idle
-                    ├── fishball-taskboard    Task board tab
-                    └── fishball-consultant   Advice-only second opinions (1.3.0 only)
+                    └── fishball-taskboard    Task board tab
 ```
 
 Requests flow **session → its managing agent → you**. Fishball never imports the connector's code. It talks to your DSH only through the public MCP surface, which is the same one any other agent uses.
 
 | Package | Role |
 | --- | --- |
-| `dsh-instance` | Runs Fishball in its own private DSH profile attached to the main DSH, syncs API-key model providers, and sets up the hosted token. |
-| `dsh-agent-connector` | Exposes this DSH's sessions over MCP with OAuth, and renders the Fishball portal and **Hand over / Take back** controls. |
-| `dsh-connector-adapter` | Lets this DSH sign in to other DSH connectors through DSH's stock MCP client. Installed with the connector. |
-| `dsh-connector-watchdog` | Supervises a managed session and answers permission requests within the allowed scope. Installed with the connector in 1.3.0; removed in 1.4.0. |
-| `fishball-core` | The Fishball manager session: preset, persona, reminders, private Skills, linking and the ask cards. |
-| `fishball-heartbeat`, `fishball-taskboard`, `fishball-consultant` | Fishball's amenities, each its own package, installed with `fishball-core`. 1.4.0 has no `fishball-consultant`. |
+| `dsh-instance` | Runs Fishball in its own private DSH profile attached to the main DSH, syncs API-key model providers, sets up the hosted token, and draws Fishball's sidebar entry and window. |
+| `dsh-agent-connector` | Exposes this DSH's sessions over MCP with OAuth, and adds the **Hand over / Take back** controls. [Its own repository](https://github.com/Arrosam/dsh-agent-connector), released separately; the bundle needs 1.5.0 or later. |
+| `fishball-core` | The Fishball manager session: preset, persona, schedules, private Skills, linking and the ask cards. |
+| `fishball-heartbeat`, `fishball-taskboard` | Fishball's amenities, each its own package, installed with `fishball-core`. |
 
 ---
 
 ## For integrators: MCP + OAuth 2.1
 
-Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connector`. Create a dedicated `dsht_...` token in **Plugins → Fishball → Connector** (embedded) or **Plugins → Fishball connector** (standalone).
+Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connector`. Create a dedicated `dsht_...` token in **Plugins → Fishball → MCP connector** (embedded) or **Settings → MCP connector** (standalone).
 
 | Purpose | Path |
 | --- | --- |
@@ -311,13 +313,12 @@ Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connect
 
    `client_id` must match the document URL. `http://127.0.0.1/callback` allows any loopback port.
 2. Run OAuth 2.1 Authorization Code + PKCE (`S256`) with your CIMD URL as `client_id`, and approve with your `dsht_...` token. Refresh tokens rotate on use.
-3. From another DSH with `dsh-connector-adapter`, set `clientMetadataUrl` and `servers` (`{ serverName, url }`), then ask the agent to call `dsh_connector_sign_in`.
 
 ### Sessions and events
 
 - **Scoped access:** an agent sees only sessions it started (`session_start`) or that you handed over.
 - **Mailbox:** subscribe to `dsh-agent://events` for change hints, read with `inbox_poll`, acknowledge with `inbox_ack`.
-- **Control:** `session_message`, `session_read`, `session_stop`, `session_redirect`, `session_release`, `permission_decide`, `question_answer`, `plan_review_decide`. Subscribe to `dsh-agent://identity` for live DSH name updates.
+- **Control:** `session_message`, `session_read`, `session_stop`, `session_redirect`, `session_release`, `approval_answer`, `question_answer`, `prompt_answer`. Subscribe to `dsh-agent://identity` for live DSH name updates.
 - **Remote exposure:** route both DSH's web port and the approval port (`47615`) over `https://` behind your reverse proxy or tunnel, and pass `--trusted-host` to DSH.
 
 ---
@@ -333,7 +334,7 @@ Any MCP-compatible agent can manage sessions on a DSH running `dsh-agent-connect
 
 ## Status
 
-Fishball 1.3.0 is the first release published without a prerelease tag. Expect changes between releases. Please report problems on [GitHub](https://github.com/Arrosam/dsh-fishball).
+The current release is Fishball 1.5.0. Expect changes between releases. Please report problems on [GitHub](https://github.com/Arrosam/dsh-fishball).
 
 ## Repository
 
@@ -342,9 +343,10 @@ This repository holds the bundle at its root and the components below. The npm p
 | Directory | What lives there |
 | --- | --- |
 | [`dsh-fishball/`](dsh-fishball) | Fishball core, UI and shared library |
-| [`dsh-connector/`](dsh-connector) | DSH-side connector, adapter and shared package |
 | [`dsh-fishball-instance/`](dsh-fishball-instance) | Hosted Fishball child runtime |
 | [`amenities/`](amenities) | Amenities for the parent and child profiles |
+
+The connector, `dsh-agent-connector`, is in [its own repository](https://github.com/Arrosam/dsh-agent-connector) and comes from npm.
 
 See the [workspace and release guide](docs/layout.md) and [Testing](TESTING.md) for development.
 

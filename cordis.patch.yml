@@ -1,29 +1,20 @@
+# The connector's row, as dsh-agent-connector's own patch inserts it (its cordis.patch.yml says why it empties the group first).
+- id: dsh-connector-group
+  config: []
 - insert:
     - id: dsh-fishball-bundle
       name: 'dsh-fishball-bundle'
       config: {}
-    - id: dsh-connector
-      name: 'dsh-agent-connector'
-      config: {}
-    - id: dsh-connector-ui
-      name: ../dsh-agent-connector/ui/index.js
-      config: {}
-    - id: dsh-connector-adapter
-      name: 'dsh-connector-adapter'
-      config: {}
-    - id: preset-watchdog
-      name: '@deepseek-ai/dsh-agent-preset'
+    - id: dsh-connector-group
+      name: cordis:group
+      group: true
       config:
-        id: watchdog
-        name: Watchdog
-        description: Supervises a managed session for its manager (dsh-connector-watchdog).
-        order: 90
-        plugins:
-          - id: tool-executor-native
-            name: '@deepseek-ai/dsh-tool-executor-native'
-    - id: dsh-connector-watchdog
-      name: 'dsh-connector-watchdog'
-      config: {}
+        - id: dsh-connector
+          name: 'dsh-agent-connector'
+          config: {}
     - id: dsh-instance
       name: 'dsh-instance'
+      config: {}
+    - id: dsh-instance-ui
+      name: ../dsh-instance/ui/index.js
       config: {}

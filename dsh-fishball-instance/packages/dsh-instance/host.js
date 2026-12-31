@@ -3,35 +3,28 @@
  * after main appReady; failure never aborts main boot.
  *
  * I-HOST (requirements 1.28 R1, 1.33 Q-D1, 1.39, 1.41 Q-G3/Q-G6/Q-G7): it also provides the K3
- * child locator `dshInstanceChild` (src/host/locator.js), sets up the hosted token once at the
- * child's first start and on Reconnect, and finishes a reinstall's succession (src/host/hosted.js,
- * I-SUCCEED), supplies the child its target URL
+ * child locator `dshInstanceChild` (src/host/locator.js), keeps the child's hosted token working at
+ * each start and on Reconnect (src/host/hosted.js), supplies the child its target URL
  * (the child-side row's `targetUrl`), and serves its own settings page's routes (src/host/routes.js).
- * It keeps the child's reported Fishball port and Quick access URL for the next launch, and restarts
- * Fishball when the child asks (src/native-runtime/exposure.js).
- * It imports no Fishball-side code (R-ARCH-10).
+ * It keeps the child's reported Fishball port and Quick access URL for the next launch, restarts Fishball when the
+ * child asks (src/native-runtime/exposure.js), and passes Fishball's sidebar calls to the row that draws it (ui/).
+ * The one Fishball module this package imports is the link rule of placement.js (R-ARCH-10).
  */
 import path from 'node:path'
 import Schema from '@deepseek-ai/schemastery'
 import { createNativeRuntime, RUNTIME_LIMITS } from './src/native-runtime/index.js'
 import { INSTANCE_PACKAGE, LIFETIME, HOSTED, LOCATOR, LOOPBACK, CHILD_STATE, LIFECYCLE_CODE, PLACEMENT, REFUSAL, RUNTIME, EXPOSURE } from './src/native-runtime/constants.js'
-import { ensureFishballDirectory, existingLayout, pathsFor, privateDirectory } from './src/native-runtime/files.js'
+import { ensureFishballDirectory, pathsFor } from './src/native-runtime/files.js'
 import { createCredentialClient } from './src/native-runtime/credential.js'
-import { createChildModelClient } from './src/native-runtime/child-model.js'
 import { childPortOf, createExposureReceiver, originPort } from './src/native-runtime/exposure.js'
 import { openHostedRecord } from './src/host/hosted-record.js'
 import { childTargetUrl, createHostedToken, usableTokens } from './src/host/hosted.js'
 import { createChildLocator } from './src/host/locator.js'
-import { parseRemoteEmbedUrl, registerRemoteEmbed, remoteEmbedAdmission } from './src/host/remote-embed.js'
+import { createUiPort } from './src/host/ui-port.js'
 import { registerInstanceRoutes } from './src/host/routes.js'
-import { registerProviderSyncRoutes } from './src/host/provider-sync-routes.js'
-import { CHILD_PLUGINS, createChildPlugins } from './src/host/child-plugins.js'
-import { CHILD_UPDATES } from './src/host/child-plugin-updates.js'
-import { registerChildPluginRoutes } from './src/host/child-plugin-routes.js'
+import { createFishballInstalls, installAdmission, registerFishballInstalls } from './src/host/fishball-installs.js'
 import { createChildProviderSync, CHILD_SYNC } from './src/provider-sync-service.js'
 import { createInitialSync } from './src/host/initial-sync.js'
-import { createOnboarding } from './src/host/onboarding.js'
-import { registerOnboardingRoutes } from './src/host/onboarding-routes.js'
 import { launchDetail, launchStatus } from './src/host/launch-detail.js'
 
 const PLUGIN = Object.freeze({
@@ -55,7 +48,6 @@ const PLUGIN = Object.freeze({
     // V3 is a fresh install, so I-READY removed the migration).
   ],
   cleanup: 'fishball native host: stop owned child and retain private data',
-  remoteEmbedEffect: 'dsh-instance: authenticated remote Fishball relay',
   // The loader's event after a volatile-only config change (cordis-plugin-loader, both versions).
   volatileUpdate: 'loader/volatile-update',
   // Bound request/exit waits well inside rc.3's whole-app five-second grace.
@@ -94,16 +86,14 @@ export const inject = [...PLUGIN.dependencies]
  * inst-OQ-04): `enabled`, the one field needed before the child exists, and `childPort`, the
  * Fishball port (the owner, 2026-12-06: a DSH-level setting the instance owns; Fishball only shows
  * it). Both volatile so DSH's Plugins form can write them (§0.7); `childPort` applies at the next
- * start, as the instance page's port row says; model sync is the "Model for Fishball" button I6 adds, an action
- * rather than a field, and there is no `providerSync` switch (D26). There is no launch field: the
+ * start, as the instance page says. There is no launch field: the
  * child is started as the main DSH is (D28, src/native-runtime/constants.js HOST_LAUNCH), and an
- * old stored `nodeExecutable` or `executableSearchPath` is ignored. `remoteEmbedUrl` is an
- * ordinary instance-patch field, not part of the editable form or the child's launch config.
+ * old stored `nodeExecutable` or `executableSearchPath` is ignored. So is a stored
+ * `remoteEmbedUrl`, whose relay left in 1.5.0.
  * `fishballLiveRepo` is also patch-only: a trusted development checkout, resolved at child start.
  */
 export const Config = Schema.object({
   fishballLiveRepo: Schema.string().description('Opt in to live Fishball development from an absolute path to a trusted Fishball checkout.'),
-  remoteEmbedUrl: Schema.string().description('Opt in to owner-only Fishball embedding through the main DSH public HTTPS URL.'),
   enabled: Schema.boolean().default(true).volatile().description('Start the private native child after main appReady. Turning it off stops the child at once and turning it on starts it, as the row switch does; private data is retained.'),
   [EXPOSURE.childPortField]: Schema.natural().min(EXPOSURE.port.min).max(EXPOSURE.port.max).volatile().description('A fixed loopback port for the hosted Fishball, so a tunnel can point straight at it. Absent: an automatic port. Applies at the next start; a busy port fails the start.'),
 })
@@ -142,7 +132,6 @@ function bounded(promise, milliseconds) {
 const registry = globalThis[Symbol.for(LIFETIME.registryKey)] ??= new Map()
 
 export async function apply(ctx, config) {
-  const remoteEmbedUrl = parseRemoteEmbedUrl(config.remoteEmbedUrl)
   let enabled = fieldValue(config.enabled) !== false
   const logger = typeof ctx.logger === 'function' ? ctx.logger(PLUGIN.name) : undefined
   let state = enabled ? PLUGIN.state.waiting : PLUGIN.state.disabled
@@ -168,24 +157,22 @@ export async function apply(ctx, config) {
   let disposal
   let cancelReady = () => {}
   let unsubscribeProviderSync = () => {}
-  /** T16's source side: syncs the main profile's API-key providers into the child's own target. */
+  /** T16's source side: copies the main profile's API-key providers into a new child (initialSync). */
   let providerSync
   /** The one automatic model-list sync of a new child (src/host/initial-sync.js). */
   let initialSync
   /** The current wire's hosted-token channel (credential.js), or undefined. */
   let credentialClient
   let unsubscribeCredential = () => {}
-  /** The current wire's onboarding child-model channel (child-model.js), or undefined. */
-  let childModelClient
-  let unsubscribeChildModel = () => {}
-  let unsubscribeChildModelClose = () => {}
   /** The child's port and Quick access URL reports and restart requests (exposure.js), for every wire. */
   let exposureReceiver
   let unsubscribeExposure = () => {}
   /** Listeners of the locator's onChange (K3: status, origin or target status changed). */
   const changeListeners = new Set()
   const changed = () => { for (const listener of [...changeListeners]) { try { listener() } catch { /* one listener never stops the others */ } } }
-  /** The connector's hosted-token service, looked up per call (K3: never through inject). */
+  /** Fishball's sidebar calls and what it reports about itself, for the row that draws it (locator `serveUi`, `exposure`). */
+  const uiPort = createUiPort(changed)
+  /** The connector's token service, looked up per call (K3: never through inject). */
   const connectorTokens = () => ctx.get(HOSTED.tokensService)
   /**
    * This DSH's own web origin as the child on this machine reaches it: the loopback host with the
@@ -240,14 +227,11 @@ export async function apply(ctx, config) {
       credentials: () => credentialClient,
       credentialStore: ctx.credentials,
       targetUrl: parentTargetUrl,
-      instanceId: () => record.instanceId,
-      // The child runtime folder's id (its owner marker, read at each start): new after a reinstall.
-      runtimeId: () => owner?.hostId,
       changed: () => changed(),
       warn: (format, value) => logger?.warn(format, value),
     })
     // The locator's `agentEntry` reads the record from now on: announce it (K3 `onChange`), so
-    // dsh-connector-ui re-reads which agent has a window here.
+    // the connector re-reads which agent is the one running here.
     changed()
     return hostedNow
   }, (error) => {
@@ -271,6 +255,8 @@ export async function apply(ctx, config) {
    * Kept beside the code, so it is cleared with it.
    */
   let plugin
+  /** Whether the last start left the user's plugins out (for that one launch, runtime `start`). */
+  let withoutPlugins = false
   /** The locator's K3 `ChildStatus`: the state and code, and the blocking bundle with `PROFILE_INCOMPATIBLE`. */
   const locatorStatus = () => (plugin === undefined ? { state, code } : { state, code, plugin })
   const set = (next, nextCode = null, nextDetail = null, nextPlugin = undefined) => { state = next; code = nextCode; detail = nextDetail; plugin = nextPlugin; changed(); return status() }
@@ -293,9 +279,13 @@ export async function apply(ctx, config) {
     })
     owner = createNativeRuntime({
       mainHome: key, installAnchor: ctx.profileContext.installAnchor, fishballLiveRepo: config.fishballLiveRepo,
-      // A packaged DSH supplies its own pnpm; the packed set's install runs it (placement.js installPackedSet).
+      // A packaged DSH supplies its own pnpm; the child's plugin installs run it (mainPackageManager).
       packageManager: ctx.profileContext.packageManager,
-      get mainWorkspaces() { return ctx.workspaceRegistry.list().map(workspace => workspace.path) },
+      // Every folder of the main DSH's workspaces: a workspace owns an environment that lists them.
+      get mainWorkspaces() {
+        const { environments } = ctx.workspaceRegistry
+        return ctx.workspaceRegistry.list().flatMap(({ defaultEnvironmentId }) => environments.require(defaultEnvironmentId).resources.map(({ path }) => path))
+      },
       limits: LIFECYCLE_LIMITS,
       // MULTI-2: only the actual parent is handed off here. Core reserves it first/read-only;
       // additional targets are configured inside Fishball and never affect parent credentials.
@@ -314,29 +304,23 @@ export async function apply(ctx, config) {
       if (closed) return
       try { providerSync.attach(transport, metadata) } catch { /* the next wire replaces it */ }
     })
-    // The hosted token's channel comes up with each authenticated wire; the first-start rule runs
-    // once per wire (a restart is a new wire, and then the child holds its credential already).
+    // The hosted token's channel comes up with each authenticated wire; the token rule runs once per wire.
     // A connector that arrives after the child started is used at the next start or on Reconnect:
     // the child's `targetUrl` was written at launch (R-HOST-05: "applies at the next start").
     unsubscribeCredential = owner.onCredentialTransport((transport) => {
       if (closed) return
       credentialClient?.close()
-      credentialClient = createCredentialClient(transport, { timeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs, importTimeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs + HOSTED.credentialLockWaitMs })
+      credentialClient = createCredentialClient(transport, { timeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs, bindTimeoutMs: LIFECYCLE_LIMITS.requestTimeoutMs + HOSTED.credentialLockWaitMs })
       changed()
       void hostedReady.then((hosted) => hosted?.firstStart()).catch((error) => logger?.warn(HOSTED.bindFailed, error?.code ?? error?.name ?? REFUSAL.failed))
     })
-    unsubscribeChildModel = owner.onChildModelTransport((transport) => {
-      if (closed) return
-      unsubscribeChildModelClose()
-      childModelClient?.close()
-      // Model catalog reads can touch provider verification; give them the full runtime request bound.
-      const next = createChildModelClient(transport, { timeoutMs: RUNTIME_LIMITS.requestTimeoutMs })
-      childModelClient = next
-      unsubscribeChildModelClose = transport.onClose(() => { if (childModelClient === next) childModelClient = undefined })
+    // The child reports its Quick access URL (kept for the next launch, index.js) and its name, asks for a restart
+    // (core's Restart needed bar) and makes its sidebar calls on its own channel of each wire.
+    exposureReceiver = createExposureReceiver({
+      save: (exposure) => { uiPort.report(exposure); return owner.saveExposure(exposure) },
+      restart: () => restartFromChild(),
+      ui: uiPort.call,
     })
-    // The child reports its Quick access URL (kept for the next launch, index.js) and asks for a restart
-    // (core's Restart needed bar) on its own channel of each wire.
-    exposureReceiver = createExposureReceiver({ save: (exposure) => owner.saveExposure(exposure), restart: () => restartFromChild() })
     unsubscribeExposure = owner.onExposureTransport((transport) => { if (!closed) exposureReceiver.attach(transport) })
   } catch (error) { failStart(error, PLUGIN.code.failed) }
 
@@ -345,11 +329,11 @@ export async function apply(ctx, config) {
   /**
    * The code a failed start keeps: a non-canonical main home (D2), an incompatible enabled bundle
    * (R-BND-03) and a busy fixed Fishball port (security finding I-01) are the failures the user can
-   * act on, each with its own reason on the page (client.status.js `reason.<code>`); every other
+   * act on, each with its own reason on the page (client.card.js `reason.<code>`); every other
    * one is the generic code.
    */
   const startFailureCode = (error) => ([PLUGIN.code.invalidMainHome, PLUGIN.code.incompatible, PLUGIN.code.portBusy].includes(error?.code) ? error.code : PLUGIN.code.failed)
-  async function start() {
+  async function start(options = {}) {
     if (closed || !owner) return status()
     if (!enabled) return set(PLUGIN.state.disabled)
     // The child starts after main appReady (R-HOST-02), even without a parent connector:
@@ -361,18 +345,15 @@ export async function apply(ctx, config) {
       // Then this start waits for it to settle and starts afresh, rather than end with its outcome.
       if (startupStops === stops) return startup
       await startup.catch(() => {})
-      return start()
+      return start(options)
     }
     const current = (async () => {
-      /** childPlugins.beginStart()'s mark once this start reads the child's profile. */
-      let updateMark
+      withoutPlugins = options.withoutPlugins === true
       set(PLUGIN.state.starting)
       try {
         await awaitBarrier()
         if (closed) return status()
-        // Updates staged before this point are what this start reads (child-plugin-updates.js).
-        updateMark = await childPlugins.beginStart()
-        await bounded(owner.start(), owner.limits.startupTimeoutMs)
+        await bounded(owner.start({ withoutPlugins }), owner.limits.startupTimeoutMs)
         if (!closed && state === PLUGIN.state.starting) {
           set(PLUGIN.state.ready)
           // The child's provider-sync transport is attached by now (index.js attach). Not awaited:
@@ -394,9 +375,6 @@ export async function apply(ctx, config) {
           failStart(error, PLUGIN.code.exited)
         }
       }
-      // Ready or failed, the start loaded the updates staged before it: they no longer hold other
-      // package changes back, so the owner can switch off or remove a plugin that broke the start.
-      if (updateMark !== undefined) childPlugins.started(updateMark)
       return status()
     })().finally(() => { if (startup === current) startup = undefined })
     startup = current
@@ -414,9 +392,9 @@ export async function apply(ctx, config) {
     } catch { return set(PLUGIN.state.failed, PLUGIN.code.stop) }
   }
   // The lifecycle's own restart: a stop, then a start unless the stop failed.
-  async function restart() {
+  async function restart(options) {
     const result = await stop()
-    return result.state === PLUGIN.state.failed ? result : start()
+    return result.state === PLUGIN.state.failed ? result : start(options)
   }
   /**
    * Queue one start or stop behind the earlier ones; a closed row runs nothing more.
@@ -428,8 +406,8 @@ export async function apply(ctx, config) {
     return run
   }
   /**
-   * Retry, for the instance's settings page: a restart, only from `failed` (design §0.5: Retry only
-   * with `failed`; inst-OQ-09: failed until Retry). Queued like the switch, so it never races it; in
+   * Retry, for the locator (the connector's own frame): a restart, only from `failed` (design §0.5:
+   * Retry only with `failed`; inst-OQ-09: failed until Retry). Queued like the switch, so it never races it; in
    * any other state it changes nothing. The locator adds the hosted-entry notice rule (locator.js).
    * @returns {Promise<object>} the status once the retry has run.
    */
@@ -437,24 +415,14 @@ export async function apply(ctx, config) {
     return follow(() => (state === PLUGIN.state.failed ? restart() : status()))
   }
   /**
-   * Restart, for the settings page's Restart button and after a Fishball plugin change (design
-   * §28): queued like the switch, so it never races a start or stop. A switched-off instance runs
-   * nothing to restart: refused with REFUSAL.disabled, and a plugin change then applies at its next start.
+   * Restart, for the settings card (its Retry too) and the child's own request: queued like the
+   * switch, so it never races a start or stop. `withoutPlugins` leaves the user's plugins out of this
+   * one start; every other start, a later restart included, loads them. A switched-off instance runs nothing to restart:
+   * refused with REFUSAL.disabled.
    * @returns {Promise<object>} the status once the restart has run, with `refused` when refused.
    */
-  function requestRestart() {
-    return follow(() => (enabled ? restart() : { ...status(), refused: REFUSAL.disabled }))
-  }
-  /**
-   * Why the page's Restart is refused now, or undefined: while a Fishball plugin change (or the
-   * restart it queued) runs, and while a failed update left the child's plugin files unverified
-   * (design: freeze the restart affordance until reconciled). That change's own restart goes
-   * straight to requestRestart, so it is never refused this way.
-   */
-  function restartRefusal() {
-    if (childPlugins.busy()) return CHILD_PLUGINS.code.busy
-    if (childPlugins.recoveryRequired()) return CHILD_UPDATES.code.recovery
-    return undefined
+  function requestRestart({ withoutPlugins: without = false } = {}) {
+    return follow(() => (enabled ? restart({ withoutPlugins: without }) : { ...status(), refused: REFUSAL.disabled }))
   }
   /**
    * Restart asked by the child itself (`POST api/dsh-instance-child/restart`): the page's Restart,
@@ -462,8 +430,6 @@ export async function apply(ctx, config) {
    * the wire that carries it.
    */
   function restartFromChild() {
-    const refused = restartRefusal()
-    if (refused !== undefined) return { ok: false, code: refused }
     setImmediate(() => { void requestRestart() })
     return { ok: true }
   }
@@ -477,11 +443,6 @@ export async function apply(ctx, config) {
       cancelReady()
       unsubscribeCredential()
       credentialClient?.close()
-      unsubscribeChildModel()
-      unsubscribeChildModelClose()
-      unsubscribeChildModelClose = () => {}
-      childModelClient?.close()
-      childModelClient = undefined
       unsubscribeExposure()
       exposureReceiver?.close()
       // Its steps still running end here (the credential channel just closed, so none waits long);
@@ -507,8 +468,8 @@ export async function apply(ctx, config) {
         process.off('exit', onProcessExit)
         // Whatever the child's stop did: the record's open (a new record writes at once) and the
         // hosted steps still running finish before a successor opens its copy (F05). Neither rejects.
-        // Not bounded: a step may be inside the connector's own createHosted or retire, in-process
-        // calls with no wait of their own, and giving up on one would reopen F05's lost write.
+        // Not bounded: a step may be inside the connector's own `open`, an in-process
+        // call with no wait of its own, and giving up on one would reopen F05's lost write.
         await hostedReady
         await hostedDrained
         if (!stopped && disposal === current) disposal = undefined
@@ -528,15 +489,6 @@ export async function apply(ctx, config) {
   ctx.effect(() => shutdown, PLUGIN.cleanup)
   const service = Object.freeze({
     status, start, stop, restart, retry,
-    // The "Model for Fishball" API (§10, D26): status, Check and Add. Main-process only: its one
-    // caller is the main card's owner routes (registerProviderSyncRoutes below); nothing from the
-    // child reaches it. The bridge's attach/request stay private to this row, so no other row can
-    // talk to the child target.
-    providerSync: Object.freeze({
-      status: () => providerSync.status(),
-      check: () => providerSync.check(),
-      add: (payload) => providerSync.add(payload),
-    }),
     async health() {
       if (closed || !owner || state !== PLUGIN.state.ready) return status()
       try {
@@ -547,44 +499,26 @@ export async function apply(ctx, config) {
     },
   })
   ctx.provide(PLUGIN.service, service)
-  // Both the relay and the existing loopback admission must track the currently ready child.
   const onChange = (fn) => { changeListeners.add(fn); return () => changeListeners.delete(fn) }
   const childOrigin = () => owner?.childOrigin()
   const ticket = (claims) => owner.mintTicket(claims)
-  const admitRemote = remoteEmbedUrl && ((request, args) => remoteEmbedAdmission(remoteEmbedUrl, request, args))
-  if (remoteEmbedUrl) ctx.effect(() => registerRemoteEmbed(ctx, {
-    publicUrl: remoteEmbedUrl, childOrigin: () => !closed && state === CHILD_STATE.ready ? childOrigin() : undefined, onChange, ticket,
-  }), PLUGIN.remoteEmbedEffect)
   const locator = createChildLocator({
     lifecycle: { status: locatorStatus, onChange, retry: () => retry() },
     origin: childOrigin,
+    generation: () => owner?.childGeneration(),
     ticket,
-    admitRemote,
     hosted: hostedProxy,
-    providerSync: service.providerSync,
+    ui: uiPort,
   })
   ctx.provide(LOCATOR.service, locator)
-  // The child's plugins, managed from here (design §28): DSH's plugin manager for the child
-  // profile, mounted on first use, and the Fishball tab's routes.
-  const childPlugins = createChildPlugins({ ctx, restart: requestRestart, enabled: () => enabled, warn: (format, ...values) => logger?.warn(format, ...values) })
-  registerChildPluginRoutes(ctx, childPlugins)
   registerInstanceRoutes(ctx, {
     status,
     // Surface an unreadable hosted record whenever the instance itself is not already failed
     // (otherwise the instance reports "running" while never pairing or appearing in the sidebar).
     notice: () => hostedNow?.notice() ?? (hostedFailed && state !== PLUGIN.state.failed ? HOSTED.notice.recordUnreadable : null),
-    busy: () => childPlugins.busy(),
-    // Retry and Restart wait while a failed update left the child's plugin files unverified (design:
-    // freeze the restart affordance until reconciled); the Fishball tab's Check repairs them.
-    retry: async () => {
-      if (childPlugins.recoveryRequired()) return { ...status(), refused: CHILD_UPDATES.code.recovery }
-      await locator.retry()
-      return status()
-    },
-    restart: () => {
-      const refused = restartRefusal()
-      return refused === undefined ? requestRestart() : { ...status(), refused }
-    },
+    withoutPlugins: () => withoutPlugins && (state === PLUGIN.state.ready || state === PLUGIN.state.starting),
+    linked: () => hostedNow?.linked(),
+    restart: requestRestart,
     // The Fishball port row (Decision 1): the last launch's requested port and `busy` (always false now),
     // the port the ready child listens on (its origin), and the configured port the next start uses
     // (the page shows Restart needed while it differs from the running launch's).
@@ -594,34 +528,14 @@ export async function apply(ctx, config) {
       configuredPort: childPortOf(fieldValue(config[EXPOSURE.childPortField])),
     }),
     reconnect: () => locator.reconnect(),
-    open: async ({ hostname, lang, request }) => {
+    open: async ({ hostname, lang }) => {
       try {
-        const args = { view: LOOPBACK.openView, lang }
-        const admitted = await locator.admitRemote?.(request, args) ?? await locator.admit({ ...args, hostname })
-        return { ok: true, url: admitted.url }
+        return { ok: true, url: (await locator.admit({ view: LOOPBACK.openView, lang, hostname })).url }
       } catch (error) { return { ok: false, code: error?.code ?? REFUSAL.failed } }
     },
   })
-  // The model-sync routes (models/check, models/add) sit beside the page's routes, on the same
-  // owner-only Fetch registry, with their own same-origin fence (§10).
-  registerProviderSyncRoutes(ctx, service)
-  // First-run onboarding routes (state, Fishball model selection, completion marker).
-  // The runtime root is resolved through the layout proofs (F08) so an aliased mainHome or symlink
-  // runtime folder is refused before onboarding.json is read or written.
-  const onboarding = createOnboarding({
-    childModel: () => (state === PLUGIN.state.ready ? childModelClient : undefined),
-    root: async (create = false) => {
-      const existing = await existingLayout(key)
-      if (existing) return existing.root
-      if (!create) return undefined
-      await ensureFishballDirectory(key)
-      const root = pathsFor(key).root
-      await privateDirectory(root)
-      return root
-    },
-    warn: (format, value) => logger?.warn(format, value),
-  })
-  registerOnboardingRoutes(ctx, onboarding)
+  // Looked up per call: DSH's plugin manager is no service this row waits for.
+  registerFishballInstalls(ctx, createFishballInstalls({ main: () => ctx.get('pluginManager'), admit: () => locator.admit(installAdmission) }))
   // R-HOST-02: the child starts after the main DSH's app ready signal.
   cancelReady = ctx.appReady.onReady(() => {
     appReady = true

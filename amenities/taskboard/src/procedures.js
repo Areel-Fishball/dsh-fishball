@@ -8,6 +8,7 @@ import { PROCEDURE } from './constants/procedures.js'
 import { STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { actionArgs, checkFields, checkVersion, invalid, refusal, revisedTask, taskText } from './input.js'
+import { isHidden } from './project-handoff.js'
 import { projectById, projectName } from './projects.js'
 
 const { pending: PENDING, skipped: SKIPPED } = PROCEDURE.status
@@ -101,11 +102,11 @@ export function deleteProcedure(doc, args) {
   return { doc: { ...doc, procedures: doc.procedures.toSpliced(index, 1) }, deleted: args.id, tasks_using: tasksUsing(doc, args.id) }
 }
 
-/** The procedures a task in `projectId` may use (the owner, Q2: subprojects inherit): its Project's, each ancestor's nearest first, the global ones. */
+/** The procedures a task in `projectId` may use (the owner, Q2: subprojects inherit): its Project's, each ancestor's nearest first but an archived one's, the global ones. */
 export function availableTo(doc, projectId) {
   const byId = new Map(doc.projects.map((project) => [project.id, project]))
   const scopes = []
-  for (let project = byId.get(projectId); project; project = byId.get(project.parent_project_id)) scopes.push(project.id)
+  for (let project = byId.get(projectId); project; project = byId.get(project.parent_project_id)) if (!isHidden(doc, project, projectId)) scopes.push(project.id)
   scopes.push(null)
   return scopes.flatMap((scope) => doc.procedures.filter((item) => item.project_id === scope))
 }
@@ -253,12 +254,13 @@ export function stepped(procedure, change, { at, newId }) {
     }
     case PROCEDURE.stepAction.redo: {
       // Any step of the current or an earlier stage; an earlier one rewinds the procedure there and
-      // every later step is pending again. Redo means a new session: the step's own ones end too.
+      // every later step is pending again. The step's own sessions stop too and leave it (they stay on the
+      // task), so its new run is given to one of them again or to a new one.
       const { stage, step } = locate(procedure, stepId)
       if (stage > procedure.stage) throw refusal(CODE.stepNotOpen, 'stepId')
       const note = optionalText(change.note, PROCEDURE.noteChars, 'note')
-      // A complete procedure's rework bindings name no step (null): reopening it ends them too, so
-      // every live binding of an incomplete procedure names a step again.
+      // A complete procedure's rework bindings name no step (null): reopening it ends their work too, so
+      // every session at work for an incomplete procedure names a step again.
       const closing = [stepId, ...(isComplete(procedure) ? [null] : []),
         ...procedure.stages.slice(stage + 1).flatMap(({ steps }) => steps.filter((item) => item.status !== PENDING && !isEnded(item)).map((item) => item.id))]
       const steps = mapSteps(procedure, (item, index) => (item.id === stepId ? reopened(item, note)

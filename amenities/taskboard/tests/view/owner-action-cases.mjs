@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
-import { AP, BOUND, FIXTURE, GLYPH, HARNESS, HOOK, Q, R3, REVIEW_COPY, THEME, V4 } from './constants.mjs'
+import { AP, BOUND, FIXTURE, GLYPH, HARNESS, HOME, HOOK, Q, R3, REVIEW_COPY, THEME, V4 } from './constants.mjs'
 import { board, inChromium, session, watchOf } from './page.mjs'
 import { P, actionIn, browserValue, clickBubbling, completedCount, evidence, hasClass, id, inputOf, labelled, norm, onBoard, openCompleted, ownBy, ownText, parentsOf, quoteOf, rowOf, show, tr, truthy } from './board-readers.mjs'
 
@@ -214,6 +214,23 @@ export function registerOwnerActionCases() {
       assert.ok(![...alerts(tab), ...tab.lines(Q.role.status)].some((l) => l.includes(Q.copy.dropped)), 'not Drop\'s wording')
     })
   }
+  // Kept sessions (the owner, 2026-12-30): the Approve of a step stops its sessions and keeps them on the task.
+  const STEP_REVIEW = Object.freeze({ id: 'r_fbtest_step_kept', kind: 'step', whatToReview: 'fbtest check it', howToVerify: 'fbtest compare', createdAt: 1 })
+  /** A step's Approve is confirmed by the step's name. */
+  const STEP_NAME = 'fbtest step'
+  const inStepReview = (sessions) => P(1, 'awaiting_review', { sessions, procedure: { source: null, name: 'fbtest flow', stage: 0, complete: false, stages: [{ steps: [{ id: 'ps_fbtest_kept', name: STEP_NAME, instruction: '', review: true, status: 'awaiting_review', sessions: [], review_record: STEP_REVIEW }] }] } })
+  for (const [label, outcomes, lang] of [['one unstopped, one kept', [O.unstopped, O.kept], 'en'], ['two unstopped, zh', [O.unstopped, O.unstopped], 'zh'], ['all kept', [O.kept, O.kept], 'en'], ['all kept, zh', [O.kept], 'zh']]) {
+    caseTest('TBA-V-ST-06', label, '(' + lang + ') the Approve of a step review whose sessions have outcomes ' + show(outcomes) + ': ' + (outcomes.includes(O.unstopped) ? 'the alert line "' + AP.approvedStepUnstopped[lang]('<step name>', ['<ids>']) + '" with the unstopped sessions\' S-<6> ids only, in order' : 'the plain success line, no alert'), async (c) => {
+      const t1 = inStepReview(withSessions(outcomes))
+      const tab = await onBoard(c, [t1], { lang })
+      const calls = route(tab, AP.route, closed(t1, 'in_progress', outcomes))
+      await tab.press(control(tab, 1, HOME.action.approveStep)[0], HOME.action.approveStep)
+      assert.deepEqual(calls.map((x) => x.json().reviewId), [STEP_REVIEW.id], 'one POST for the step\'s review')
+      const ids = t1.sessions.filter((_, i) => outcomes[i] === O.unstopped).map((s) => Q.copy.shortId(s.sessionId))
+      const expected = ids.length ? [[], [norm(AP.approvedStepUnstopped[lang](STEP_NAME, ids))]] : [[AP.approved[lang](STEP_NAME)], []]
+      assert.deepEqual([notices(tab), alerts(tab)], expected)
+    })
+  }
   const HINT = 'fbtest hint: check the task on the board.'
   const REVIEWED = 'session-428cd497-fbtest-view'
   const busy = (code, state) => ({ status: 409, json: { ok: false, code, sessionId: REVIEWED, targetId: FIXTURE.targetId, ...(state ? { state } : {}) } })
@@ -231,6 +248,24 @@ export function registerOwnerActionCases() {
     ['drop, unavailable', Q.action.drop, R3.unavailable, null],
     ['reopen, bad instruction', Q.action.reopen, { status: 400, json: { ok: false, code: 'invalid-input', field: 'instruction' } }, null],
   ]
+  // B-R4 (2026-12-23): the task's turn from before the close has not ended: said so, with "try again later"; other reasons are not.
+  const STILL_SAYS = Object.freeze({ en: [/\bnot (?:yet )?(?:ended|finished)\b/i, /\bagain\b/i], zh: [/没有?结束|未结束/, /再试/] })
+  for (const lang of ['en', 'zh']) {
+    caseTest('TBQ-EP-13', 'reopen, still running (' + lang + ')', '(' + lang + ') a Reopen refused TASK_REOPEN_FAILED with reason task-reopen-still-running reads that the task\'s earlier work has not ended and to try again later; another reason and none read the same as each other and do not say that', async (c) => {
+      const lineOf = async (reason) => {
+        const tab = await onBoard(c, [P(1, 'done'), P(2, 'in_progress')], { lang })
+        route(tab, Q.route.reopen, () => ({ status: 503, json: { ok: false, code: 'TASK_REOPEN_FAILED', sessionId: REVIEWED, ...(reason === undefined ? {} : { reason }) } }))
+        await perform(tab, Q.action.reopen)
+        assert.equal(alerts(tab).length, 1, show(alerts(tab)))
+        return alerts(tab)[0]
+      }
+      const still = await lineOf('task-reopen-still-running')
+      for (const words of STILL_SAYS[lang]) assert.match(still, words)
+      const [other, none] = [await lineOf('task-reopen-resume-failed'), await lineOf(undefined)]
+      assert.equal(other, none)
+      assert.doesNotMatch(other, STILL_SAYS[lang][0])
+    })
+  }
   const SUCCESS = Object.freeze({ [AP.action]: AP.approved.en(FIXTURE.title(1)), [Q.action.drop]: Q.copy.dropped, [Q.action.reopen]: Q.copy.reopened })
   for (const [label, action, answer, line] of REFUSALS) {
     caseTest('TBQ-EP-13', label, 'a refused ' + label + ': the error line (role alert) reads ' + (line ? '"' + line + '"' : 'something') + '; no success line, no quote', async (c) => {

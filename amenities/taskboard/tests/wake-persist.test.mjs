@@ -2,7 +2,10 @@
 // standing work once, never while Fishball is busy. Wake-unified (2026-12-09), the wake idle trigger (2026-12-10): no gap
 // here or anywhere; the shared idle wake evaluates the stop as soon as Fishball is idle after its latest turn. Injected clock.
 // v4 (the owner, 2026-12-09): a fired watching task stays watching and wakes after each settled turn until Fishball
-// re-arms or drops it; it is the standing unit of most rows here (an in_progress work task of TBWP-ST-02).
+// re-arms or drops it; it is the standing unit of most rows here (an in_progress work task of TBWP-ST-02). Updated,
+// A04 (2026-12-19): a watch fire notice now goes ONLY to the card's own task Session's lane, never to main, and main
+// does not wake for a fired watching task; the generic standing-wake rows below use an in_progress work task (main's
+// lane), while TBWP-ST-03 proves the fired watching task's routed notice, re-arm quietness and second fire.
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
@@ -14,30 +17,37 @@ import { WATCH as WATCH_TEXT, WATCH_WAKE } from './system/constants.mjs'
 const SEAM = Object.freeze({ yields: 10, hookMs: 1_000, mockApis: Object.freeze(['setTimeout']) })
 /** v4 Fired wake: an entry of a fired watching task (its head and its watch's Why). */
 const fired = (text) => WAKE_ENTRY.has(text, STATUS.watching) && text.includes(WATCH_WAKE.firedStart(WATCH.title, WATCH.kind))
-/** The wake prompt optimization: an unattended in_progress entry (no session line; it offers taskboard_attach). */
+/** The wake prompt optimization: an unattended in_progress entry (no session line; it offers its task session start). */
 const unattended = (text) => WAKE_ENTRY.unattended(text)
 const json = (value) => JSON.stringify(value)
 
 async function settle() { for (let i = 0; i < SEAM.yields; i += 1) await setImmediate() }
+/**
+ * (updated, FIX-WAKELOOP) Fishball's turn handled task id (its note edited) before the next stop: a manager-lane wake
+ * answered by a completed turn that changes nothing about the task is an ineffective answer and backs off instead of
+ * waking at the next stop (docs/design/wake-loop-guard). Rows about stop timing, hand-off and retries therefore answer
+ * each wake with a handled turn.
+ */
+let handledNotes = 0
+const handled = (fixture, id) => fixture.update(undefined, id, { note: 'fbtest handled ' + ++handledNotes })
 
 /**
- * The fixture's watching tasks (created armed at START) fired by their poll watches at stop 's1' (the first wake); they
- * stay watching with watch.state fired. `gate.idle`: Fishball idle, not paused.
+ * The fixture's standing unit (A04: an in_progress work task on main's lane, created at START), first woken at stop
+ * 's1' and staying due until handled. gate.idle: Fishball idle, not paused.
  */
-async function firedTask(t, { gate = { idle: true }, ...options } = {}) {
+async function standingTask(t, { gate = { idle: true }, ...options } = {}) {
   t.mock.timers.enable({ apis: SEAM.mockApis })
-  const fixture = schedulerFixture(t, { run: async () => true, deliverable: () => gate.idle, ...options })
-  fixture.advance(WATCH.intervalMs)
+  const fixture = schedulerFixture(t, { kind: FIXTURE_KIND.work, deliverable: () => gate.idle, ...options })
   await fixture.evaluate('s1')
   await settle()
-  for (const id of fixture.taskIds) assert.deepEqual([fixture.read(id).status, fixture.read(id).watch?.state], [STATUS.watching, WATCH_TEXT.state.fired], 'the fired watch keeps the task watching')
-  assert.equal(fixture.notices.length, 1, 'the watch wake: ' + json(fixture.notices))
+  assert.equal(fixture.read().status, STATUS.inProgress, 'precondition: the standing in_progress work task')
+  assert.ok(fixture.notices.length === 1 && unattended(fixture.notices[0].text), 'the unattended wake: ' + json(fixture.notices))
   return { fixture, gate }
 }
 /** An in_progress work task (v4: created so, no session) woken at stop 's1'. */
 async function workTask(t) {
   t.mock.timers.enable({ apis: SEAM.mockApis })
-  const fixture = schedulerFixture(t, { kind: FIXTURE_KIND.work, run: async () => false })
+  const fixture = schedulerFixture(t, { kind: FIXTURE_KIND.work })
   await fixture.evaluate('s1')
   await settle()
   assert.equal(fixture.read().status, STATUS.inProgress, 'precondition: created in_progress')
@@ -56,11 +66,13 @@ function wakesSoFar(fixture, count, label) {
 // stop is evaluated as soon as Fishball is idle after its latest turn, on the shared idle wake (fishball-shared IW-*;
 // the system rows); so at this seam a stop wakes at once however soon after the last wake it comes.
 test('TBWP-BVA-01 / DT-01: (updated, wake-unified) a stop 1 ms or 29 999 ms after the last wake wakes at once (no gap from the last wake); one wake per stop; time alone is no stop; none while Fishball is busy', async (t) => {
-  const { fixture, gate } = await firedTask(t)
+  const { fixture, gate } = await standingTask(t)
   fixture.advance(1)
+  await handled(fixture) // (updated, FIX-WAKELOOP) each stop below follows a handled turn
   await fixture.evaluate('s2')
-  assert.ok(fired(wakesSoFar(fixture, 2, 'a stop 1 ms after the last wake wakes').text))
+  assert.ok(unattended(wakesSoFar(fixture, 2, 'a stop 1 ms after the last wake wakes').text))
   fixture.advance(TEST_INTERVAL_MS - 1)
+  await handled(fixture)
   await fixture.evaluate('s3')
   wakesSoFar(fixture, 3, 'a stop 29 999 ms after the last wake wakes')
   await fixture.evaluate('s3')
@@ -70,9 +82,11 @@ test('TBWP-BVA-01 / DT-01: (updated, wake-unified) a stop 1 ms or 29 999 ms afte
   await fixture.evaluate()
   wakesSoFar(fixture, 3, 'at most one wake per stop; time alone is no stop')
   gate.idle = false
+  await handled(fixture)
   await fixture.evaluate('s4')
   wakesSoFar(fixture, 3, 'never while Fishball is busy')
   gate.idle = true
+  await handled(fixture)
   await fixture.evaluate('s5')
   wakesSoFar(fixture, 4, 'the next idle stop wakes')
 })
@@ -81,13 +95,14 @@ test('TBWP-BVA-01 / DT-01: (updated, wake-unified) a stop 1 ms or 29 999 ms afte
 // evaluation once it holds again hands it off, under the same key.
 test('TBWP-DT-02: (wake-unified) a stop while not settled reserves no hand-off: nothing reaches core until an evaluation finds Fishball settled, then one wake', async (t) => {
   const gate = { settled: true }
-  const { fixture } = await firedTask(t, { settled: () => gate.settled })
+  const { fixture } = await standingTask(t, { settled: () => gate.settled })
   gate.settled = false
+  await handled(fixture) // (updated, FIX-WAKELOOP) the stop follows a handled turn
   await fixture.evaluate('s2')
   wakesSoFar(fixture, 1, 'not handed off while not settled')
   gate.settled = true
   await fixture.evaluate()
-  assert.ok(fired(wakesSoFar(fixture, 2, 'handed off once settled').text))
+  assert.ok(unattended(wakesSoFar(fixture, 2, 'handed off once settled').text))
   await fixture.evaluate()
   wakesSoFar(fixture, 2, 'once')
 })
@@ -96,16 +111,18 @@ test('TBWP-DT-02: (wake-unified) a stop while not settled reserves no hand-off: 
 // (a new key), none after an error or the owner's Stop (no key; paused: not deliverable), and a used stop ('s1') wakes no
 // more. Wake-unified: the setup stop's timing (lastTurnEnd + 30 s on the shared idle wake) is not this seam's; here the
 // stop is evaluated 1 ms after the last wake and must wake at once. Which stored ends count: wake-restart.
+// Updated, A04: the standing unit is an in_progress work task on main's lane; a restart recovers its admitted, still-due
+// follow-up once at the setup evaluation (the second notice), so the used and error stops also end at 2 wakes.
 const RESTARTS = Object.freeze([
   ['R2 a: a cut turn', 'cut', true, [2, 2, 2]],
-  ['R2 c: the used stop', 's1', true, [1, 1, 1]],
-  ['R2 b: an error turn', undefined, true, [1, 1, 1]],
+  ['R2 c: the used stop', 's1', true, [2, 2, 2]],
+  ['R2 b: an error turn', undefined, true, [2, 2, 2]],
   ['R2 b: the owner\'s Stop, paused', undefined, false, [1, 1, 1]],
 ])
 test('TBWP-BVA-02: (updated, wake-unified) a restart\'s setup stop 1 ms after the last wake, then 1 ms and a gap later: ' + RESTARTS.map(([l, , , c]) => l + ' ' + c.join('/')).join('; ') + ' wakes in all; the paused one wakes at the owner\'s next turn', async (t) => {
   for (const [label, key, idle, counts] of RESTARTS) {
     await t.test(label, async (t) => {
-      const { fixture, gate } = await firedTask(t)
+      const { fixture, gate } = await standingTask(t)
       fixture.restart()
       gate.idle = idle
       fixture.advance(1)
@@ -116,7 +133,7 @@ test('TBWP-BVA-02: (updated, wake-unified) a restart\'s setup stop 1 ms after th
         await settle()
         await fixture.evaluate()
         const last = wakesSoFar(fixture, counts[i], 'step ' + i)
-        if (counts[i] > 1) assert.ok(fired(last.text), last.text)
+        if (counts[i] > 1) assert.ok(unattended(last.text), last.text)
       }
       if (idle) return
       gate.idle = true
@@ -133,6 +150,7 @@ test('TBWP-ST-02: R1 b, R5: a blocked task whose time hook resolved wakes on its
   for (const [stop, count] of [['s2', 2], ['s3', 3]]) {
     fixture.advance(TEST_INTERVAL_MS)
     t.mock.timers.tick(TEST_INTERVAL_MS)
+    if (stop === 's3') await handled(fixture) // (updated, FIX-WAKELOOP) the unlocked wake was answered by a handled turn
     await fixture.evaluate(stop)
     const task = fixture.read()
     assert.ok(task.status === STATUS.blocked && task.block?.unlockedAt, 'the hook resolved in place')
@@ -155,72 +173,111 @@ async function runClock(t, fixture, done) {
     await settle()
   }
 }
-test('R3-P1-2: a repeat wake of a fired watching task whose first notify core rejects is retried by the clock alone (no evaluation, no stop, no owner action) under the same key, accepted once, and its reservation retired', async (t) => {
-  // Attempt 1 is the watch wake; attempt 2, the fired task's repeat at stop s2, is the one core rejects once.
-  const { fixture } = await firedTask(t, { refuse: (attempt) => attempt === 2 })
-  fixture.advance(TEST_INTERVAL_MS)
-  await fixture.evaluateOnce('s2')
-  const rejected = fixture.attempts.at(-1)
-  assert.ok(fixture.attempts.length === 2 && fired(rejected.text), 'precondition: the repeat wake rejected once')
-  await runClock(t, fixture, () => fixture.notices.length > 1)
-  const accepted = wakesSoFar(fixture, 2, 'accepted on a retry')
-  assert.deepEqual([accepted.dedupeKey, accepted.text], [rejected.dedupeKey, rejected.text], 'the reserved key and payload')
-  assert.deepEqual(fixture.doc().outbox.filter((item) => accepted.dedupeKey.endsWith(item.noticeId)), [], 'the reservation is retired')
-  const settled = fixture.attempts.length
-  await runClock(t, fixture, () => false)
-  assert.equal(fixture.attempts.length, settled, 'no further attempt')
+test('TBWP-FACT-RETRY: a refused repeat retries by timer with one identity and retires once admitted', async (t) => {
+  const { fixture: f } = await standingTask(t, { refuse: attempt => attempt === 2 })
+  f.advance(TEST_INTERVAL_MS)
+  await handled(f) // (updated, FIX-WAKELOOP) the repeat follows a handled turn
+  await f.evaluateOnce('s2')
+  await settle()
+  assert.equal(f.attempts.length, 2)
+  const rejected = structuredClone(f.attempts.at(-1))
+  const [{ key, payloadRef }] = rejected
+  assert.deepEqual(payloadRef.taskIds, f.taskIds)
+  assert.ok(f.doc().facts[key])
+  assert.equal(f.notices.length, 1)
+  await runClock(t, f, () => f.notices.length > 1)
+  const accepted = wakesSoFar(f, 2, 'one repeat after rejection')
+  assert.ok(accepted.dedupeKey.endsWith(key) && unattended(accepted.text))
+  assert.equal(f.doc().facts[key], undefined)
+  await runClock(t, f, () => false)
+  assert.deepEqual(f.attempts.slice(1), [rejected, rejected])
+  assert.equal(f.notices.length, 2)
 })
-test('R3-P2-cause: a reserved two-task wake not yet handed off is not sent while one task is held; that task closed, the wake carries only its sibling under the reserved key, and a rejected handoff is retried with that same payload', async (t) => {
-  const gate = { idle: true }
-  // From `first` on: Fishball turns busy right after the commit that reserves a wake of every task (nothing handed off).
-  const trap = { first: Number.POSITIVE_INFINITY, armed: false }
-  const batchOf = (doc, ids) => doc.outbox.find((item) => item.wake && ids.every((id) => item.taskIds?.includes(id)))
-  let ids = []
-  const onCommit = (doc) => { if (trap.armed && batchOf(doc, ids)) { trap.armed = false; gate.idle = false } }
-  const { fixture } = await firedTask(t, { titles: ['Closing sibling', 'Valid sibling'], gate, onCommit, refuse: (attempt) => attempt === trap.first })
-  ids = fixture.taskIds
-  const [closing, valid] = ids
-  // s2 spends the second watch cause; s3 reserves the plain repeat batch of both fired tasks.
-  fixture.advance(TEST_INTERVAL_MS)
-  await fixture.evaluate('s2')
-  fixture.advance(TEST_INTERVAL_MS)
-  const before = fixture.attempts.length
-  Object.assign(trap, { first: before + 1, armed: true })
-  await fixture.evaluate('s3')
-  const reserved = batchOf(fixture.doc(), ids)
-  assert.ok(reserved && fixture.attempts.length === before, 'precondition: reserved, not handed off')
-  const heads = Object.fromEntries(ids.map((id) => [id, ENTRY_HEAD(id, fixture.read(id).title, STATUS.watching)]))
-  const release = fixture.hold(closing)
-  gate.idle = true
-  await fixture.evaluate()
-  assert.ok(fixture.attempts.slice(before).every((n) => !n.text.includes(heads[closing])), 'a held task\'s entry is not sent')
-  await fixture.update(STATUS.dropped, closing)
+
+test('TBWP-FACT-SIBLING: retry after hold and close admits only the surviving sibling', async (t) => {
+  t.mock.timers.enable({ apis: SEAM.mockApis })
+  const titles = ['Closing sibling', 'Valid sibling']
+  let rejectNext = false
+  const f = schedulerFixture(t, { titles, kind: FIXTURE_KIND.work, refuse: () => {
+    const reject = rejectNext
+    rejectNext = false
+    return reject
+  } })
+  const [closing, valid] = f.taskIds
+  await f.evaluate('s1')
+  await settle()
+  for (const id of f.taskIds) assert.equal(f.read(id).status, STATUS.inProgress, 'precondition: the standing work tasks')
+  const before = f.notices.length
+  rejectNext = true
+  for (const id of f.taskIds) await handled(f, id) // (updated, FIX-WAKELOOP) both repeats follow a handled turn
+  await f.evaluate('s2')
+  const batch = structuredClone(f.attempts.at(-1))
+  assert.deepEqual(batch.flatMap(event => event.payloadRef.taskIds), f.taskIds)
+  const survivor = batch.find(event => event.payloadRef.taskIds.includes(valid))
+  const release = f.hold(closing)
+  await settle()
+  assert.equal(f.notices.length, before)
+  await f.update(STATUS.dropped, closing)
   release()
-  await fixture.evaluate()
-  await fixture.evaluate()
-  const sent = fixture.attempts.slice(before)
-  assert.ok(sent.length >= 2 && fixture.notices.at(-1) === sent.at(-1), 'precondition: rejected, then accepted on a retry')
-  for (const n of sent) assert.ok(n.dedupeKey.endsWith(reserved.noticeId) && !n.text.includes(heads[closing]) && n.text.includes(heads[valid]) && fired(n.text), n.text)
-  assert.equal(new Set(sent.map((n) => n.text)).size, 1, 'one payload once handed off')
+  await settle()
+  await runClock(t, f, () => f.notices.length > before)
+  await runClock(t, f, () => false)
+  assert.equal(f.notices.length, before + 1)
+  const { text, dedupeKey } = f.notices.at(-1)
+  assert.ok(unattended(text) && text.includes(valid) && text.includes(titles[1]), text)
+  assert.ok(!text.includes(closing) && !text.includes(titles[0]), text)
+  assert.ok(dedupeKey.endsWith(survivor.key))
+  assert.deepEqual(f.attempts.flat().filter(event => event.key === survivor.key), [survivor, survivor])
 })
-// v4 §1.2, "Decisions taken in the build": a fired watching task wakes after each settled turn until Fishball re-arms it
-// (quiet until it fires again, then one new watch wake) or drops it (quiet for good).
-test('TBWP-ST-03: a fired watching task repeats at the next stop; re-armed it is quiet (armed, no wake) until its watch fires again; dropped it never wakes', async (t) => {
-  const { fixture } = await firedTask(t)
+
+// Updated, A04 (2026-12-19): a fired watching task stays watching and its fire notice goes only to the card's own
+// task Session's lane, never to main; main's settled turns do not wake for it; re-armed it is quiet until its watch
+// fires again (a new trigger notice on the same Session's lane), and dropped it never fires again.
+test('TBWP-ST-03 (updated, A04): a bound fired watching task\'s notice goes to its own task Session lane only; main is not woken at the fire or at later stops; re-armed it is quiet (armed, old notice stale) until its watch fires again (a new arm\'s notice on the same lane), and dropped it never fires again', async (t) => {
+  t.mock.timers.enable({ apis: SEAM.mockApis })
+  const fixture = schedulerFixture(t)
+  const taskId = fixture.taskIds[0]
+  const SESSION = 'session-fbtest-wp-watch'
+  await fixture.bind(taskId, SESSION)
+  fixture.advance(WATCH.delayMs)
+  await fixture.evaluate('s1')
+  await settle()
+  const firstTask = fixture.read(taskId)
+  assert.deepEqual([firstTask.status, firstTask.watch?.state], [STATUS.watching, WATCH_TEXT.state.fired], 'precondition: the watch fired: ' + json(firstTask))
+  assert.equal(fixture.notices.length, 0, 'main is not woken at the fire: ' + json(fixture.notices))
+  let lane = fixture.laneOf(taskId)
+  assert.equal(lane.length, 1, 'one fire notice on the card\'s lane: ' + json(lane))
+  const firstNotice = lane[0]
+  assert.deepEqual([firstNotice.wake, firstNotice.target.sessionId, firstNotice.delivery.taskId, fixture.isCurrent(firstNotice), fixture.isObsolete(firstNotice)], [true, SESSION, taskId, true, false])
+  assert.ok(fixture.present(firstNotice).includes(WATCH_TEXT.evidence.timer) && fixture.present(firstNotice).includes('React as its title says.'), fixture.present(firstNotice))
+  // Main's next settled stop adds nothing for the bound fired task.
   fixture.advance(TEST_INTERVAL_MS)
   await fixture.evaluate('s2')
-  assert.ok(fired(wakesSoFar(fixture, 2, 'the fired task repeats').text))
-  const rearmed = await fixture.arm()
+  assert.equal(fixture.notices.length, 0, 'main\'s settled turn does not wake for the fired watching task')
+  assert.equal(fixture.laneOf(taskId).length, 1, 'no extra lane record beside the fire notice')
+  // Re-armed (precondition seed, A02): quiet, and the old fire notice is stale.
+  const rearmed = await fixture.arm(taskId)
   assert.deepEqual([rearmed.status, rearmed.watch?.state], [STATUS.watching, WATCH_TEXT.state.armed], 'the re-arm: ' + json(rearmed))
+  assert.deepEqual([fixture.isCurrent(firstNotice), fixture.isObsolete(firstNotice)], [false, true], 'the old fire notice is not current after the re-arm')
   fixture.advance(TEST_INTERVAL_MS)
   await fixture.evaluate('s3')
-  wakesSoFar(fixture, 2, 'an armed watching task is quiet')
-  fixture.advance(WATCH.intervalMs)
+  assert.equal(fixture.notices.length, 0, 'an armed watching task is quiet on main')
+  assert.equal(fixture.laneOf(taskId).length, 1, 'an armed watching task gets no new notice')
+  fixture.advance(WATCH.delayMs)
   await fixture.evaluate('s4')
-  assert.equal(fixture.read().watch?.state, WATCH_TEXT.state.fired, 'the re-armed watch fired again')
-  assert.ok(fired(wakesSoFar(fixture, 3, 'the second fire wakes').text))
+  const task = fixture.read(taskId)
+  assert.equal(task.watch?.state, WATCH_TEXT.state.fired, 'the re-armed watch fired again')
+  assert.notEqual(task.watch.id, firstTask.watch.id, 'a new arm id fired')
+  lane = fixture.laneOf(taskId)
+  assert.equal(lane.length, 2, 'the second fire adds one new notice on the same task lane: ' + json(lane))
+  const secondNotice = lane[1]
+  assert.deepEqual([secondNotice.wake, secondNotice.target.sessionId, secondNotice.delivery.taskId, fixture.isCurrent(secondNotice), secondNotice.key !== firstNotice.key], [true, SESSION, taskId, true, true])
+  assert.ok(fixture.present(secondNotice).includes(WATCH_TEXT.evidence.timer) && fixture.present(secondNotice).includes('React as its title says.'), fixture.present(secondNotice))
+  assert.equal(fixture.notices.length, 0, 'the second fire wakes main not at all')
   assert.equal((await fixture.update(STATUS.dropped)).status, STATUS.dropped)
   fixture.advance(TEST_INTERVAL_MS)
   await fixture.evaluate('s5')
-  wakesSoFar(fixture, 3, 'a dropped watching task never wakes')
+  assert.equal(fixture.notices.length, 0, 'a dropped watching task never wakes main')
+  assert.equal(fixture.laneOf(taskId).length, 2, 'a dropped watching task fires no new trigger')
+  assert.deepEqual([fixture.isCurrent(secondNotice), fixture.isObsolete(secondNotice)], [false, true], 'the dropped watch\'s notice is stale')
 })

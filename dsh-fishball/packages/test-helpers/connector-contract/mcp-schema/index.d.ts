@@ -150,6 +150,8 @@ export interface TokenRegistry {
    * unique.
    */
   match(value: string): TokenEntry | undefined
+  /** The stored digests of the usable entries: the credential proof's keys are made from them. */
+  digests(): readonly string[]
   get(entryKey: EntryKey): TokenEntry | undefined
   list(): readonly TokenEntry[]
   /** Fires synchronously when an entry is disabled or deleted (R-TOK-05). */
@@ -438,6 +440,8 @@ export interface RefreshRecord {
   readonly generation: number
   /** Set once spent; within LIFETIME.refreshGraceMs a repeat gets `successor` (R-OA-16 (4a)). */
   readonly spentAt?: EpochMs
+  /** Only a private_key_jwt client's refresh record carries it; public records keep the original shape. */
+  readonly authMethod?: typeof CLIENT_AUTH.privateKeyJwt
 }
 export interface CodeRecord {
   readonly entryKey: EntryKey
@@ -446,6 +450,8 @@ export interface CodeRecord {
   readonly codeChallenge: string
   readonly audience: string
   readonly issuedAt: EpochMs
+  /** The CIMD document's declared method at issuance; absent on legacy/fake public records. */
+  readonly clientAuthMethod?: typeof CLIENT_AUTH.privateKeyJwt | typeof CLIENT_AUTH.none
 }
 /**
  * The OAuth token store (R-OA-05, R-OA-14, R-OA-16).
@@ -467,6 +473,8 @@ export interface OAuthTokenStore {
    */
   putRefresh(digest: string, record: RefreshRecord): Promise<void>
   getRefresh(digest: string): RefreshRecord | undefined
+  /** The digest of the digest of every refresh token still known: the credential proof's keys of them. */
+  refreshKeys(): readonly string[]
   /** Revokes every access and refresh token of a chain (reuse, replayed code). */
   revokeChain(chainId: string): Promise<void>
   /** Revokes every token derived from an entry below `generation` (R-OA-06). */
@@ -762,6 +770,10 @@ export interface ClientAuthentication {
   readonly method: typeof CLIENT_AUTH[keyof typeof CLIENT_AUTH]
   readonly clientId?: string
   readonly secret?: string
+  /** The compact JWT client assertion (private_key_jwt). Token material: never logged, never in a FailureKey. */
+  readonly assertion?: string
+  /** The client_assertion_type form value, when present. */
+  readonly assertionType?: string
 }
 
 /** What C-OAUTH hands a handler with one request. */
@@ -771,6 +783,8 @@ export interface GrantContext {
   readonly client: ClientAuthentication
   /** The request's FailureLimiter key; C-OAUTH has already checked it is not limited. */
   readonly failureKey: FailureKey
+  /** The literal address and port the request arrived at, `127.0.0.1:3080`; undefined for a socket already gone. */
+  readonly arrivedAt: string | undefined
   readonly now: EpochMs
 }
 
@@ -835,10 +849,19 @@ export declare const APPROVAL_DECISION: { readonly allow: "allow"; readonly gran
 export declare const APPROVAL_KIND: { readonly approval: "approval"; readonly question: "question" }
 export declare const APPROVAL_LISTENER: { readonly defaultPort: number; readonly retryMs: number; readonly decisionBodyBytes: number; readonly pendingRequestsMax: number; readonly headers: { readonly "cache-control": "no-store"; readonly "referrer-policy": "same-origin"; readonly "content-security-policy": "default-src 'none'; style-src 'sha256-wkX+PGd3j5mohFYHazp5lMQO5mPsM8loy17wNal+3SA='; frame-ancestors 'none'" }; readonly redirectStatus: 303 }
 export declare const ARGUMENTS_STATUS: { readonly complete: "complete"; readonly truncated: "truncated"; readonly unavailable: "unavailable" }
+export declare const ASSESSMENT: {
+  readonly risk: { readonly low: "low"; readonly high: "high"; readonly unknown: "unknown" }
+  readonly label: {
+    readonly fullAccess: "full-access"; readonly recursiveDelete: "recursive-delete"; readonly delete: "delete"; readonly overwrite: "overwrite"
+    readonly publish: "publish"; readonly upload: "upload"; readonly system: "system"; readonly credential: "credential"; readonly unknown: "unknown"
+  }
+  readonly mark: { readonly danger: "danger"; readonly masked: "masked" }
+  readonly blocked: { readonly incomplete: "incomplete"; readonly hidden: "hidden" }
+}
 export declare const AUTHORIZE_EXTENSION: { readonly agentIdParam: "agent_id" }
 export declare const BEARER_CHALLENGE: { readonly scheme: "Bearer"; readonly basicScheme: "Basic"; readonly params: readonly ["error", "error_description", "scope", "resource_metadata"]; readonly queryParameter: "access_token"; readonly queryClientSecret: "client_secret" }
 export declare const CIMD_LIMITS: { readonly maxBytes: 5120; readonly timeoutMs: number; readonly maxCacheMs: number; readonly cacheEntriesMax: number; readonly scheme: "https:"; readonly forbiddenAuthFields: readonly ["client_secret", "client_secret_expires_at"] }
-export declare const CLIENT_AUTH: { readonly basic: "client_secret_basic"; readonly post: "client_secret_post"; readonly none: "none" }
+export declare const CLIENT_AUTH: { readonly basic: "client_secret_basic"; readonly post: "client_secret_post"; readonly privateKeyJwt: "private_key_jwt"; readonly none: "none" }
 export declare const CONNECTED: { readonly listenResource: "dsh-agent://events" }
 export declare const CONNECTOR_STATUS: { readonly approvalPortInUse: "approval-port-in-use" }
 export declare const CONTRIBUTED_TYPE_PREFIX: "contributed:"
@@ -872,7 +895,7 @@ export declare const OAUTH_METADATA: {
     readonly grant_types_supported: readonly ["client_credentials", "authorization_code", "refresh_token"]
     readonly response_types_supported: readonly ["code"]
     readonly code_challenge_methods_supported: readonly ["S256"]
-    readonly token_endpoint_auth_methods_supported: readonly ["client_secret_basic", "client_secret_post", "none"]
+    readonly token_endpoint_auth_methods_supported: readonly ["client_secret_basic", "client_secret_post", "private_key_jwt", "none"]
     readonly client_id_metadata_document_supported: true
     readonly authorization_response_iss_parameter_supported: true
     readonly scopes_supported: readonly ["agent", "agent:pair"]
@@ -893,8 +916,8 @@ export declare const PAIR_ADVICE: { readonly idMatches: "continue with this toke
 export declare const PAIR_ONLY: { readonly methods: readonly ["server/discover", "tools/list"]; readonly tools: readonly ["pair"] }
 export declare const PAIR_STATE: { readonly paired: "paired"; readonly unpaired: "unpaired" }
 export declare const PAIR_TIMING: { readonly lastSeenWriteIntervalMs: 60000 }
-export declare const PATHS: { readonly mcp: "/api/agent/mcp"; readonly issuer: "/api/agent/oauth"; readonly token: "/api/agent/oauth/token"; readonly ticket: "/api/agent/oauth/ticket"; readonly protectedResourcePrefix: "/.well-known/oauth-protected-resource"; readonly authorizationServerPrefix: "/.well-known/oauth-authorization-server"; readonly authorize: "/authorize"; readonly decision: "/authorize/decision" }
-export declare const PAYLOAD_LIMITS: { readonly sessionsListed: 100; readonly attachmentEnvelopeBytes: number; readonly imageBytes: number; readonly imagePixels: 4194304; readonly imagesPerMessage: 20; readonly attachmentsPerMessage: 20; readonly chunkBytes: number; readonly hostRefTtlMs: number; readonly reasonChars: 500; readonly feedbackChars: 500; readonly customChars: 500; readonly labelChars: 200; readonly titleChars: 200; readonly quoteBytes: 2048; readonly grantPrefixChars: 512; readonly questionsPerRequest: 32; readonly selectedLabelsPerAnswer: 32 }
+export declare const PATHS: { readonly mcp: "/api/agent/mcp"; readonly issuer: "/api/agent/oauth"; readonly token: "/api/agent/oauth/token"; readonly ticket: "/api/agent/oauth/ticket"; readonly proof: "/api/agent/oauth/proof"; readonly protectedResourcePrefix: "/.well-known/oauth-protected-resource"; readonly authorizationServerPrefix: "/.well-known/oauth-authorization-server"; readonly authorize: "/authorize"; readonly decision: "/authorize/decision" }
+export declare const PAYLOAD_LIMITS: { readonly sessionsListed: 100; readonly attachmentEnvelopeBytes: number; readonly imageBytes: number; readonly imagePixels: 4194304; readonly imagesPerMessage: 20; readonly attachmentsPerMessage: 20; readonly chunkBytes: number; readonly hostRefTtlMs: number; readonly reasonChars: 500; readonly labelChars: 200; readonly titleChars: 200; readonly quoteBytes: 2048; readonly grantPrefixChars: 512; readonly questionsPerRequest: 32; readonly selectedLabelsPerAnswer: 32 }
 export declare const PKCE: { readonly method: "S256" }
 export declare const PLAN_REVIEW: "plan-review"
 export declare const PROMPT_DECISIONS: readonly ["allow", "reject"]
@@ -911,6 +934,7 @@ export declare const REQUEST_GATE: {
     readonly token: {
       readonly "/api/agent/oauth/token": readonly ["POST"]
       readonly "/api/agent/oauth/ticket": readonly ["POST"]
+      readonly "/api/agent/oauth/proof": readonly ["POST"]
       readonly "/.well-known/oauth-protected-resource/api/agent/mcp": readonly ["GET"]
       readonly "/.well-known/oauth-authorization-server/api/agent/oauth": readonly ["GET"]
     }
@@ -924,7 +948,61 @@ export declare const REQUEST_GATE: {
 export declare const RESOURCE: {
   readonly events: { readonly name: "agent-events"; readonly uri: "dsh-agent://events"; readonly mimeType: "application/json" }
   readonly identity: { readonly name: "dsh-identity"; readonly uri: "dsh-agent://identity"; readonly mimeType: "application/json" }
+  readonly record: {
+    readonly name: "session-record"; readonly uri: "dsh-agent://session/{sessionId}/{+view}"; readonly view: "record"; readonly mimeType: "application/json"
+    readonly subscription: (sessionId: string) => string
+  }
 }
+/** SESSION-RECORD: the session record's vocabularies and bounds (constants.js `RECORD`). */
+export declare const RECORD: {
+  readonly query: { readonly after: "after"; readonly before: "before"; readonly entry: "entry" }
+  readonly type: { readonly turn: "turn"; readonly message: "message"; readonly reasoning: "reasoning"; readonly tool: "tool"; readonly plan: "plan"; readonly approval: "approval"; readonly question: "question"; readonly note: "note" }
+  readonly role: { readonly principal: "principal"; readonly user: "user"; readonly agent: "agent"; readonly assistant: "assistant"; readonly context: "context" }
+  readonly kind: { readonly command: "command"; readonly read: "read"; readonly edit: "edit"; readonly search: "search"; readonly web: "web"; readonly agent: "agent"; readonly other: "other" }
+  readonly status: { readonly running: "running"; readonly done: "done"; readonly failed: "failed"; readonly stopped: "stopped" }
+  readonly turnState: { readonly started: "started"; readonly ended: "ended" }
+  readonly outcome: { readonly completed: "completed"; readonly stopped: "stopped"; readonly failed: "failed" }
+  readonly change: { readonly add: "add"; readonly edit: "edit" }
+  readonly level: { readonly info: "info"; readonly warning: "warning"; readonly error: "error" }
+  readonly state: { readonly running: "running"; readonly waiting: "waiting"; readonly idle: "idle" }
+  readonly limits: { readonly pageEntries: number; readonly pageBytes: number; readonly textBytes: number; readonly entryBytes: number }
+  readonly hintIntervalMs: number
+}
+/**
+ * One entry of a session record. `id` is stable: an entry with the same `id` and a higher `seq`
+ * replaces the earlier one (a call that finishes). `pos` is where it stands and never changes.
+ * `parent` is the `id` of the call it belongs to (a subagent's or a run-code program's), absent for
+ * the session itself. Every text is masked before it leaves the device.
+ */
+export type RecordEntry = {
+  readonly id: string; readonly pos: number; readonly seq: number; readonly at: number; readonly turn: number
+  readonly status?: "running" | "done" | "failed" | "stopped"; readonly parent?: string; readonly truncated?: true
+} & (
+  | { readonly type: "turn"; readonly state: "started" | "ended"; readonly outcome?: "completed" | "stopped" | "failed"; readonly reason?: string }
+  | { readonly type: "message"; readonly role: "principal" | "user" | "agent" | "assistant" | "context"; readonly text: string; readonly images?: number }
+  | { readonly type: "reasoning"; readonly text: string }
+  | {
+    readonly type: "tool"; readonly name: string; readonly kind: "command" | "read" | "edit" | "search" | "web" | "agent" | "other"; readonly title: string
+    readonly input?: string; readonly output?: string; readonly cwd?: string; readonly exitCode?: number; readonly signal?: string; readonly startLine?: number
+    readonly diffs?: readonly { readonly path: string; readonly change: "add" | "edit"; readonly old: string | null; readonly new: string }[]
+  }
+  | { readonly type: "plan"; readonly steps: readonly { readonly text: string; readonly status: string }[] }
+  | { readonly type: "approval"; readonly requestId: string; readonly summary: string; readonly reason?: string; readonly decision?: string }
+  | { readonly type: "question"; readonly questions: readonly string[]; readonly answer?: string }
+  | { readonly type: "note"; readonly level: "info" | "warning" | "error"; readonly code: string; readonly text: string }
+)
+/** The one JSON text content of a record read; a refusal is `{ok: false, code}`. */
+export type RecordPage =
+  | { readonly ok: false; readonly code: string }
+  | {
+    readonly ok: true; readonly title: string; readonly state: "running" | "waiting" | "idle"
+    /** In `pos` order. */
+    readonly entries: readonly RecordEntry[]
+    /** Pass it as `after` for what changes next; absent on a `before` or `entry` read. */
+    readonly next?: number
+    /** With `after`: more changes wait after `next`. Else: entries stand before the first one. */
+    readonly more: boolean
+  }
 /** MULTI-0: the advertised server identity (constants.js `SERVER_IDENTITY`). */
 export declare const SERVER_IDENTITY: { readonly suffix: "-DSH"; readonly discoverMetaKey: "io.modelcontextprotocol/serverInfo"; readonly updatedNotification: "notifications/resources/updated" }
 /**
@@ -942,13 +1020,14 @@ export declare const RETIREMENT_REASON: { readonly withdrawn: "withdrawn"; reado
 export declare const REVOCATION_KIND: { readonly disabled: "disabled"; readonly deleted: "deleted" }
 export declare const RISK: { readonly low: "low"; readonly high: "high" }
 export declare const SCOPE: { readonly full: "agent"; readonly pair: "agent:pair" }
+/** The credential proof (constants.js): what a client on plain http asks before it sends a credential. */
+export declare const CREDENTIAL_PROOF: { readonly algorithm: "sha256"; readonly label: string; readonly separator: "\n"; readonly noncePattern: string; readonly fields: { readonly keyId: "key_id"; readonly nonce: "nonce"; readonly address: "address"; readonly proof: "proof" } }
 export declare const SDK_PINS: { readonly "@modelcontextprotocol/server": "2.4.0"; readonly "@modelcontextprotocol/node": "2.1.2" }
 export declare const SETTINGS_REFUSAL: { readonly tokenDuplicate: "token-duplicate" }
-export declare const SETTLED_BY: { readonly user: "user"; readonly principal: "principal"; readonly delegate: "delegate" }
-export declare const DELEGATE_OUTCOME: { readonly passed: "passed"; readonly failed: "failed" }
+export declare const SETTLED_BY: { readonly user: "user"; readonly principal: "principal" }
 export declare const READ_ROLE: { readonly user: "user"; readonly assistant: "assistant"; readonly principal: "principal"; readonly agent: "agent"; readonly context: "context" }
 export declare const SETTLEMENT_OUTCOME: { readonly allowed: "allowed"; readonly rejected: "rejected"; readonly answered: "answered" }
-export declare const TARGET_CODE: { readonly unreachable: "TARGET_UNREACHABLE"; readonly refused: "TOKEN_REFUSED"; readonly incompatible: "TARGET_INCOMPATIBLE"; readonly revoked: "token-revoked"; readonly insecure: "target-insecure"; readonly invalid: "target-invalid" }
+export declare const TARGET_CODE: { readonly unreachable: "TARGET_UNREACHABLE"; readonly refused: "TOKEN_REFUSED"; readonly incompatible: "TARGET_INCOMPATIBLE"; readonly unproven: "TARGET_UNPROVEN"; readonly revoked: "token-revoked"; readonly insecure: "target-insecure"; readonly invalid: "target-invalid" }
 export declare const TARGET_STATE: { readonly connected: "connected"; readonly unreachable: "target-unreachable"; readonly refused: "token-refused"; readonly unset: "target-unset" }
 export declare const TIME_UNIT: { readonly msPerSecond: 1000 }
 export declare const TOKEN_ENDPOINT_LIMITS: { readonly formBodyBytes: number }

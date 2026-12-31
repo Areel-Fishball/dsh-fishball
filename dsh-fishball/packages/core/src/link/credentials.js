@@ -56,7 +56,8 @@ import { LINK_SAVE } from './constants.js'
 import { createConnect } from './connect.js'
 import { importMcpClient } from './link.js'
 import { emitIsolated, subscribe } from './listeners.js'
-import { checkTarget } from './target.js'
+import { provenFetch } from './proof.js'
+import { checkTarget, isOriginOf } from './target.js'
 
 const PENDING = LINK_SAVE.pendingOrigin
 const CRED = TARGETS.credentials
@@ -66,11 +67,13 @@ const BINDING = CRED.bindingField
  * The binding of a credential payload to one target epoch (MULTI-0 `TargetCredentialBinding`,
  * security amendment): every core-private saved, pending and grant payload carries it under
  * `TARGETS.credentials.bindingField`, and it is used only while all four members are the current
- * ones. An origin match alone is never enough: the fixed parent names serve every parent epoch.
+ * ones (the origin also in its form before 1.5.0, `isOriginOf`). An origin match alone is never
+ * enough: the fixed parent names serve every parent epoch. A Connect grant stays with its own URL
+ * (`isGrantFor`): the connector bound it to the address it was approved for, so it is approved again.
  */
 const bindingOf = (names, origin, agentId) => Object.freeze({ targetId: names.targetId, endpointEpoch: names.endpointEpoch, origin, agentId })
 const isBinding = (binding, expected) => binding !== null && typeof binding === 'object'
-  && binding.targetId === expected.targetId && binding.endpointEpoch === expected.endpointEpoch && binding.origin === expected.origin && binding.agentId === expected.agentId
+  && binding.targetId === expected.targetId && binding.endpointEpoch === expected.endpointEpoch && isOriginOf(binding.origin, expected.origin) && binding.agentId === expected.agentId
 /** Whether a payload's binding names this target epoch (whatever its origin or agent): another epoch's is never touched. */
 const ofEpoch = (payload, names) => payload?.[BINDING]?.targetId === names.targetId && payload[BINDING].endpointEpoch === names.endpointEpoch
 
@@ -233,7 +236,7 @@ function createSavedStore(credentials, { names, sdk, fetch, now, clientId, fence
     binding,
     async managerFor(origin) {
       const key = grantRecordKey(origin)
-      if (!managers.has(key)) managers.set(key, createTokenManager({ sdk: await sdk(), credentials, key, now, refreshLeadMs: LINK_SAVE.refreshLeadMs, fetchFn: fetch }))
+      if (!managers.has(key)) managers.set(key, createTokenManager({ sdk: await sdk(), credentials, key, now, refreshLeadMs: LINK_SAVE.refreshLeadMs, fetchFn: provenFetch(fetch) }))
       return managers.get(key)
     },
     /** Resolves once no refresh of this epoch's grants is in flight (review m7: before its grant is deleted). */
@@ -302,8 +305,10 @@ function grantAuthProvider(manager, initial) {
  * @property {string} [secret] the token (kind `token`)
  * @property {object} [authProvider] the SDK `AuthProvider` (kind `grant`)
  * @property {() => string | undefined} [scope] the grant's scope (kind `grant`)
- * @property {() => Promise<void>} [accepted] the target accepted the token: save it (never rejects)
- * @property {() => Promise<void>} refused the target refused this credential (never rejects)
+ * @property {() => Promise<string | undefined>} [proofOf] what a plain http target must know (kind `grant`; proof.js)
+ * @property {() => Promise<void>} [accepted] the target accepted the credential: save a token (never rejects)
+ * @property {(options?: {unproven?: boolean}) => Promise<void>} refused the target refused this credential
+ *   (never rejects); `unproven`: it only said that it does not know it, which any program can say
  */
 
 /**
@@ -411,7 +416,7 @@ export function createLinkCredentials(ctx, { target, clientId, clientMetadataUrl
   const tokenCredentials = (origin, value, source) => {
     const ref = tokenCredentialId(value)
     // The binding this attempt captured: a save after the epoch or the id changed is not this attempt's.
-    const bound = store.binding(origin)
+    const bound = source.agentId === undefined ? store.binding(origin) : Object.freeze({ ...store.binding(origin), agentId: source.agentId })
     return Object.freeze({
       kind: CREDENTIAL_KIND.token, clientId: bound.agentId, ref, secret: value, hosted: source.hosted === true,
       async accepted() {
@@ -442,8 +447,17 @@ export function createLinkCredentials(ctx, { target, clientId, clientMetadataUrl
     const ref = grantCredentialId(grant)
     return Object.freeze({
       kind: CREDENTIAL_KIND.grant, clientId: clientId(), ref, authProvider: auth.provider, scope: auth.scope,
-      async refused() {
+      // Read each time: another core process may have rotated it.
+      proofOf: async () => (await manager.read())?.tokens?.refresh_token,
+      async accepted() {
+        if (fenced() || refusedSaved !== ref) return
+        refusedSaved = undefined
+        connect.refresh()
+      },
+      async refused({ unproven = false } = {}) {
         if (fenced()) return
+        // Kept: the program that holds the port of a DSH that is off must not end the sign-in there.
+        if (unproven) { refusedSaved = ref; return connect.refresh() }
         // A token refused after its refresh: the grant is dropped (Connect again, once, no loop).
         refusedSaved = ref
         await manager.dropTokens({ failedAccessToken: auth.accessToken() }).catch(warn(LINK_SAVE.text.forget))
@@ -462,7 +476,11 @@ export function createLinkCredentials(ctx, { target, clientId, clientMetadataUrl
     if (names.targetId === TARGETS.parentId) {
       const { payload } = await ctx.credentials.readRecord(HOSTED_IMPORT.bindingRecord) ?? {}
       if (payload?.url === serverUrl && typeof payload.entryKey === 'string' && payload.entryKey
-        && typeof payload.value === 'string' && payload.value) return tokenCredentials(origin, payload.value, { hosted: true, saved, serverUrl })
+        && typeof payload.value === 'string' && payload.value) {
+        // The entry's own agent id, kept across a reinstall of this Fishball: the connector admits its token under no other.
+        const agentId = typeof payload.agentId === 'string' && payload.agentId ? payload.agentId : undefined
+        return tokenCredentials(origin, payload.value, { hosted: true, agentId, saved, serverUrl })
+      }
     }
     const value = reference?.value
     if (value && !(store.hasSaved(saved, serverUrl) && tokenCredentialId(value) === refusedReference)

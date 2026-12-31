@@ -32,7 +32,6 @@ export const filesModule = (sdk) => requireModule(sdk, MODULES.files, EXPORTS.fi
 export const constantsModule = (sdk) => requireModule(sdk, MODULES.constants, EXPORTS.constants)
 export const hostedRecordModule = (sdk) => requireModule(sdk, MODULES.hostedRecord, EXPORTS.hostedRecord)
 export const routesModule = (sdk) => requireModule(sdk, MODULES.routes, EXPORTS.routes)
-export const syncRoutesModule = (sdk) => requireModule(sdk, MODULES.syncRoutes, EXPORTS.syncRoutes)
 
 /**
  * Restores owner rwx on directories under `root` (without following symlinks)
@@ -92,7 +91,7 @@ export function createFileWithMode(filePath, content, mode) {
 /**
  * Boots the real `packages/dsh-instance/host.js` over a fake DSH ctx + fake native runtime,
  * while capturing real registered Fetch routes so tests can query `GET /api/dsh-instance/status`
- * and `POST /api/dsh-instance/retry` end-to-end against real disk state under `home`.
+ * and `POST /api/dsh-instance/restart` end-to-end against real disk state under `home`.
  */
 export async function hostRowWorld(scope, sdk, { home, enabled = true, startError = null } = {}) {
   const { RUNTIME_LIMITS } = await constantsModule(sdk)
@@ -157,7 +156,7 @@ export async function hostRowWorld(scope, sdk, { home, enabled = true, startErro
     fireReady: () => contexts.at(-1).fireReady(),
     setStartError(error) { ctl.startError = error },
     getStatus: () => callRoute(contexts.at(-1).routes, 'GET', ROUTES.status, { origin: HARNESS.hostOrigin }),
-    postRetry: () => callRoute(contexts.at(-1).routes, 'POST', ROUTES.retry, { origin: HARNESS.hostOrigin }),
+    postRetry: () => callRoute(contexts.at(-1).routes, 'POST', ROUTES.restart, { origin: HARNESS.hostOrigin, body: {} }),
     warns: () => logs.filter((entry) => entry.level === 'warn'),
     async until(predicate) { await until(predicate); return true },
   }

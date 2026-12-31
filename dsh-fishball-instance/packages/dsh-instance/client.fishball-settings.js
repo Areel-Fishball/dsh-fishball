@@ -2,7 +2,7 @@
  * Profile-local Settings shell: one section of DSH's Settings window holding a title, Plugin details and the
  * editors registered in its editor slot. Generated siblings in fishball-core and dsh-agent-connector; no
  * runtime package imports. The defaults are the Fishball section; the connector passes its own id, title,
- * order and editor slot (its "Fishball connector" section, docs/design/settings-redesign Decision 5).
+ * order and editor slot (its "MCP connector" section, docs/design/settings-redesign Decision 5).
  */
 window.__ModuleLoader__.load({
   id: 'dsh-instance',
@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
                   const requested = ++generation
                   let bundle
                   try {
-                    const result = await scope.remote.pluginManager.listBundles()
+                    const result = await scope.remote.pluginManager.listBundles({})
                     if (result.ok) bundle = bundles.find((name) =>
                       (name !== bundledDetails || ctx.slots.entries(PAGE.bundleConfigSlot).some(({ options }) => options?.key === name))
                       && result.value.some((item) => item.name === name && item.installed && item.availability !== PAGE.missing

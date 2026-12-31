@@ -3,19 +3,21 @@
  * 2026-12-09). The v3.2 file is first copied to a byte-checked .bak beside it; it is never deleted or written, so a
  * downgrade reopens the pre-v4 board. A failure leaves the board unavailable and migrates nothing.
  */
-import { copyFile, readFile, stat } from 'node:fs/promises'
-import { constants as fsConstants } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { HOST } from './constants/host.js'
 import { ID, LIMITS, MIGRATION, STORE } from './constants/persistence.js'
 import { ACTIVITY } from './constants/presentation.js'
-import { STATUS, TASK_KIND, WATCH_STATE } from './constants/statuses.js'
+import { isClosed, STATUS, TASK_KIND, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { isRecord, refusal } from './input.js'
-import { isActive, withActivity } from './tasks.js'
+import { isActive, rememberNotice, sessionsOf, unitOf, unitSessions, withActivity } from './tasks.js'
+import { answered, boardEvent, boardEventKey } from './board-context.js'
+import { awaitsFishball } from './wake.js'
 import { BLOCK, HOOK } from './blocks.js'
 import { rearmed } from './procedures.js'
-import { WATCH_KIND } from './watches.js'
+import { WATCH_KIND, watchNoticeCurrent } from './watches.js'
+import { copyVerified } from './watch/migration.js'
 const { todo: TODO, watching: WATCHING } = MIGRATION.legacy
 
 /** A v3.2 procedure without todo: every todo step is in_progress (run, note and workers kept). */
@@ -27,8 +29,6 @@ function withoutTodo(procedure, count) {
   return { ...procedure, stages }
 }
 
-/** An arm as v4 keeps it: the same arm, minus an in-flight poll attempt (its check is not resumed). */
-const keptArm = ({ attemptId: _attempt, ...watch }) => watch
 /** A title bounded like any task title (code points), for the split's new watching task. */
 const bounded = (text, max) => [...text].slice(0, max).join('')
 /** The task an armed taskDone watch waits to see done. */
@@ -57,7 +57,7 @@ export function migrateV32(old, at, newId) {
       // No live session and no watch waiting for it to be done: it becomes the watching task, with the same arm (pending watch notices keep their identity).
       report.watching += 1
       // Its procedure, the reaction, is made ready for the next fire as a re-arm makes it.
-      tasks.push({ ...task, kind: TASK_KIND.watching, ...(task.procedure ? { procedure: rearmed(task.procedure) } : {}), ...(watch ? { watch: keptArm(watch) } : {}) })
+      tasks.push({ ...task, kind: TASK_KIND.watching, ...(task.procedure ? { procedure: rearmed(task.procedure) } : {}), ...(watch ? { watch } : {}) })
       lines.push([task.id, WATCHING, TASK_KIND.watching + ' task'])
     } else if (original.status === WATCHING) {
       // A live session or an awaiting taskDone watch: the work stays here, blocked on a new watching task that takes over
@@ -66,7 +66,7 @@ export function migrateV32(old, at, newId) {
       const watcher = {
         id: newId(ID.task), kind: TASK_KIND.watching, project_id: task.project_id,
         title: bounded(MIGRATION.splitTitle + (watch?.title ?? task.title), LIMITS.titleChars.max), note: '', status: STATUS.watching,
-        ...(watch ? { watch: keptArm(watch) } : {}), version: LIMITS.firstVersion, createdAt: at, updatedAt: at,
+        ...(watch ? { watch } : {}), version: LIMITS.firstVersion, createdAt: at, updatedAt: at,
       }
       if (watch) arms.set(watch.id, watcher.id)
       const block = { id: newId(BLOCK.idPrefix), reason: bounded(MIGRATION.splitReason(watch?.title ?? task.title), BLOCK.reasonChars.max), hook: { kind: HOOK.dependency, taskId: watcher.id } }
@@ -80,7 +80,8 @@ export function migrateV32(old, at, newId) {
     }
   }
   // A notice of an arm that moved to a split's watching task names that task.
-  const outbox = old.outbox.map((item) => (arms.has(item.watchId) ? { ...item, taskIds: [arms.get(item.watchId)] } : item))
+  const remap = (item) => arms.has(item.watchId) ? { ...item, taskIds: [arms.get(item.watchId)] } : item
+  const outbox = old.outbox.map((item) => item.causes ? { ...item, causes: item.causes.map(remap) } : remap(item))
   // Wake streaks count from one again; the last wake and a standing owner instruction are kept.
   const wakes = Object.fromEntries(Object.entries(old.wakes).map(([id, { streak: _streak, ...wake }]) => [id, wake]))
   let doc = { ...old, tasks, outbox, wakes }
@@ -110,12 +111,101 @@ export async function migrateBoard(ctx, store, now, newId) {
   }
   const at = now()
   const backup = path.join(root, MIGRATION.backup(STORE.previous, at))
-  // Never over an earlier backup; a copy that does not read back identical stops the migration.
-  await copyFile(source, backup, fsConstants.COPYFILE_EXCL)
-  if (!(await readFile(backup)).equals(bytes)) throw refusal(CODE.unavailable)
+  await copyVerified(source, backup, bytes)
   const old = JSON.parse(bytes.toString())?.global
   if (!isRecord(old) || !Array.isArray(old.tasks)) throw refusal(CODE.unavailable)
   const { doc, report } = migrateV32(old, at, newId)
   // The store's strict v4 reader validates the result before it is written (store.js assertDoc).
   await store.change(() => ({ doc: { ...doc, migration: { from: MIGRATION.from, at, report, backup: path.basename(backup) } } }))
+}
+
+const LEGACY = Object.freeze({
+  member: (key, index) => JSON.stringify([key, index]),
+  uncertain: 'board-notice-ownership-unknown',
+})
+
+/** Split even frozen batches by original position, never by the subset still standing today. */
+function causesOf(item, key) {
+  if (typeof item.noticeId !== 'string' || !item.noticeId || typeof item.wake !== 'boolean') throw refusal(CODE.unavailable)
+  return (item.causes ?? [item]).map((cause, index) => {
+    const { text, taskIds = [], stepId, watchId, closed, instruction, entry, context } = cause
+    if (typeof text !== 'string' || !Array.isArray(taskIds)) throw refusal(CODE.unavailable)
+    const noticeId = item.causes ? LEGACY.member(key, index) : key
+    const wake = item.wake && !context
+    return { noticeId, taskIds, text, wake, ...(stepId ? { stepId } : {}), ...(watchId ? { watchId } : {}),
+      ...(closed ? { closed } : {}), ...(instruction ? { instruction } : {}),
+      ...(entry && wake ? { entry, units: [{ id: stepId ?? taskIds[0], edge: noticeId }] } : {}) }
+  })
+}
+
+/** Unknown workers defer to the bound source; only a known withdrawal is dropped here. */
+function standing(doc, cause, stateOf) {
+  if (!cause.wake || !cause.taskIds.length) return true
+  return cause.taskIds.some((id) => {
+    const task = doc.tasks.find((item) => item.id === id)
+    if (!task || !watchNoticeCurrent(cause, task)) return false
+    if (cause.closed) return task.status === STATUS.done
+    if (isClosed(task)) return false
+    if (!cause.entry && !cause.instruction) return true
+    const unit = unitOf(task, cause.stepId)
+    return unit && awaitsFishball(task, unit) && !answered(unitSessions(task, unit, sessionsOf(doc, id, stateOf)))
+  })
+}
+
+/**
+ * Run after migrateBoard and the journal import, before any binding or board write. journal(key)
+ * reports true (already owned), false (definitely unsent), or null (quarantine). pendingOwned
+ * distinguishes a still-unsettled journal copy from a terminal one. Only the queue coordinator
+ * may authorize cleanup, including after a crash between its commit and the board's.
+ */
+export async function importBoardFacts(store, { migration, journal, pendingOwned, stateOf }) {
+  const original = store.read()
+  if (original.facts) return
+  const notices = original.outbox.map((item) => {
+    const key = boardEventKey(item.noticeId)
+    return { key, causes: causesOf(item, key) }
+  })
+  async function collect() {
+    const events = []
+    const quarantined = []
+    for (const { key, causes } of notices) {
+      const owned = await journal(key)
+      if (owned === true) continue
+      if (owned !== false) {
+        quarantined.push({ legacyId: key, reason: LEGACY.uncertain })
+        continue
+      }
+      for (const cause of causes) if (standing(original, cause, stateOf)) {
+        // The board's own input: core derives its origin and records the import under its own name.
+        events.push({ legacyId: key, event: boardEvent(cause) })
+      }
+    }
+    return { events, quarantined }
+  }
+  async function cleanup({ mapping, quarantined }) {
+    const imported = new Set(mapping.map(({ key }) => key))
+    const split = new Set(mapping.map(({ legacyId }) => legacyId))
+    const uncertain = new Set(quarantined.map(({ legacyId }) => legacyId))
+    const { outbox: _retired, stops: _stops, heldStop: _held, ...board } = original
+    let doc = { ...board, facts: {}, legacy: {}, quarantine: {} }
+    for (const { key, causes } of notices) {
+      // Journal-owned copies already have one identity, not one per cause. Keep only their
+      // source references for the final validity check; never enqueue their text again.
+      const pending = !split.has(key) && !uncertain.has(key) && await pendingOwned(key)
+      if (uncertain.has(key)) doc.quarantine[key] = causes
+      if (pending) doc.legacy[key] = causes.map(({ noticeId, ...ref }) => ref.units
+        ? { ...ref, units: ref.units.map(({ id }) => ({ id, edge: key })) } : ref)
+      for (const cause of causes) {
+        if (!imported.has(cause.noticeId) && !standing(original, cause, stateOf)) continue
+        if (!pending && !imported.has(cause.noticeId) && cause.closed) continue
+        doc = rememberNotice(doc, pending ? { ...cause, noticeId: key } : cause)
+      }
+    }
+    await store.change((current) => {
+      if (current.facts) return {}
+      if (current.revision !== original.revision) throw refusal(CODE.unavailable)
+      return { doc }
+    })
+  }
+  return migration.importSource({ collect, cleanup })
 }

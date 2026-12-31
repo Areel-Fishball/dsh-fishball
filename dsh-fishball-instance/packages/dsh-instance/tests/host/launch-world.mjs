@@ -17,7 +17,7 @@ export const LAUNCH = Object.freeze({
   row: 'dsh-instance',
   startWarn: 'start failed (%s)',
   startFailed: 'NATIVE_START_FAILED',
-  preflightManifest: 'PREFLIGHT_MANIFEST',
+  preflightGit: 'PREFLIGHT_GIT_ANCESTOR',
   childExited: 'CHILD_EXITED',
   lifecycleDir: 'runtime',
   lifecycleLog: 'lifecycle.log',
@@ -30,10 +30,10 @@ const worlds = swapWorlds(LAUNCH_WORLD, {
   replace: { 'node:child_process': path.join(import.meta.dirname, 'launch-runtime.mjs') },
 })
 
-/** The endpoint shape shared by GET status and POST Retry. */
+/** The endpoint shape shared by GET status and POST restart, which the card's Retry sends as `{}`. */
 export function statusRoutes(call) {
-  const invoke = async (method, route) => {
-    const answer = await call(method, route)
+  const invoke = async (method, route, body) => {
+    const answer = await call(method, route, { body })
     assert.equal(answer.status, ROUTE.ok)
     assert.match(answer.headers.get('content-type') ?? '', ROUTE.json)
     assert.deepEqual(Object.keys(answer.json).sort(), [...ROUTE.statusKeys].sort())
@@ -41,7 +41,8 @@ export function statusRoutes(call) {
   }
   return {
     status: () => invoke(LAUNCH.methods.get, ROUTE.status),
-    retry: () => invoke(LAUNCH.methods.post, ROUTE.retry),
+    retry: () => invoke(LAUNCH.methods.post, ROUTE.restart, {}),
+    safeStart: () => invoke(LAUNCH.methods.post, ROUTE.restart, { withoutPlugins: true }),
   }
 }
 
@@ -99,7 +100,7 @@ export async function nativeLaunchWorld(t, sdk, home, { onSpawn = () => {}, conf
   const dispose = async () => { for (const fn of effects.splice(0).reverse()) await fn() }
   scope.defer(dispose)
   await host.apply(ctx, { [ROW.enabled]: { get: () => true }, ...config })
-  const routes = statusRoutes((method, route) => callRoute(registry.routes, method, route, { origin: ROUTE_ORIGIN }))
+  const routes = statusRoutes((method, route, options) => callRoute(registry.routes, method, route, { origin: ROUTE_ORIGIN, ...options }))
   return {
     ...routes, dispose, spawns, logs,
     async start() {

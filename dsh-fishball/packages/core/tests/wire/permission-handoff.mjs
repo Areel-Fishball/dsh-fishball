@@ -10,6 +10,7 @@
  *   ask_user is announced once per target.
  * The implementation was not read; only public surfaces (routes, the manager's tools, the fakes' calls).
  */
+import { submission } from '../asks/submission.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { caseTest } from 'fishball-test-helpers/cases'
@@ -89,6 +90,8 @@ function mailbox() {
 /** `answersQuestions`: question_answer is accepted (K1 `{accepted: true}`). */
 async function openTarget(world, name, { answersQuestions = false } = {}) {
   const remote = await world.fake({ name, tools, onTool(tool) {
+    // Main answers only a session the connector lists as managed, and only while a board says no task holds it.
+    if (tool === TOOL.sessionsList) return { sessions: [{ sessionId: MULTI.event.session, title: MULTI.event.prompt, workspaceId: null, running: false, runningSubagents: 0, pendingInteraction: true }] }
     if (answersQuestions && tool === TOOL.questionAnswer) return { accepted: true }
     if (tool === TOOL.approvalAnswer) return { accepted: true }
   } })
@@ -136,11 +139,12 @@ async function deferredWorld() {
   const world = await standalone()
   await setWake(world, HANDOFF.wake.window, HANDOFF.wake.deferredSeconds)
   await world.h.call('ensure')
+  await world.h.call('holdBoard')
   return world
 }
 
 // One world: DT-01's turn end over every kind (the permission flag-true offer is EP-01's), then EP-02's notice.
-const handoffRow = () => caseTest(id, 'DT-01 turn end over every kind', 'one turn end over permissions (flag true / false / absent), a question and a plan review → every offer reaches the manager turn and no target ask_user is offered (EP-01 flag true); nothing sent to the target (no approval_answer, no question_answer, no notice), no card; then a polled notice with the removed code permission-escalated, correlated to a live permission → no card, no notice on either target, and Fishball\'s own approval_answer reaches the target unchanged (EP-02 permission-escalated notice)', testOptions, async () => {
+const handoffRow = () => caseTest(id, 'DT-01 turn end over every kind', 'one turn end over permissions (flag true / false / absent), a question and a plan review → every offer reaches the manager turn and no target ask_user is offered (EP-01 flag true); nothing sent to the target (no approval_answer, no question_answer, no notice), no card; then a polled notice with the removed code permission-escalated, correlated to a live permission → no card, no notice on either target, and Fishball\'s own approval_answer reaches the target, without a risk (EP-02 permission-escalated notice)', testOptions, async () => {
   const world = await deferredWorld()
   const box = mailbox()
   const office = await openTarget(world, HANDOFF.office)
@@ -164,7 +168,9 @@ const handoffRow = () => caseTest(id, 'DT-01 turn end over every kind', 'one tur
   await assertNothingToUser(world, lab)
   const result = await runTool(world, toolNameOf(office.source, TOOL.approvalAnswer), answerArgs(offer))
   assert.equal(result.ok, true, JSON.stringify(result))
-  assert.deepEqual(calls(office.remote, TOOL.approvalAnswer), [answerArgs(offer)])
+  // A risk the model still names is ignored: a reject carries none (SPEC B10, 2026-12-23).
+  const { risk: _named, ...rejected } = answerArgs(offer).answer
+  assert.deepEqual(calls(office.remote, TOOL.approvalAnswer), [{ ...answerArgs(offer), answer: rejected }])
   assert.deepEqual(calls(lab.remote, TOOL.approvalAnswer), [])
   assert.deepEqual(await cards(world), [])
 })
@@ -226,7 +232,8 @@ const noticeRow = () => caseTest(OWN_NOTICE.id, 'standalone, three questions', "
   await sleep(MULTI.budget.quietMs)
   for (const target of [office, lab]) assert.deepEqual(calls(target.remote, HANDOFF.notify), [expected], target.source.name)
   const answer = [{ id: OWN_NOTICE.questions[1].id, selected: [], custom: 'FBTEST-C ok' }]
-  const result = await world.route(MULTI.askAnswerRoute, { cardId: filed.cardId, answers: answer })
+  const { frame } = await world.firstFrame(MULTI.askEventsRoute)
+  const result = await world.route(MULTI.askAnswerRoute, submission(frame, [{ cardId: filed.cardId, answers: answer }]))
   assert.equal(result.json?.ok, true, result.text)
   const [request] = await endTurn(world)
   assert.ok(request, 'the normal chat turn must reach the model')

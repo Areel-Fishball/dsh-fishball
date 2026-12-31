@@ -18,23 +18,25 @@ packages `dsh-connector-amenities` and `fishball-amenities` (and the private int
 
 ```
 dsh-fishball-bundle (embedded, parent)  -> dsh-agent-connector, dsh-instance   (patch: every parent row)
-dsh-agent-connector (managed DSH)       -> dsh-connector-adapter, dsh-connector-watchdog, dsh-connector-shared
+dsh-agent-connector (managed DSH)       -> dsh-connector-adapter, dsh-connector-shared
+                                           (dsh-connector-watchdog until its removal, the owner, 2026-12-22, PS1-ADVISOR)
                                            (+ @modelcontextprotocol/client for the adapter: declared, not bundled,
                                             so no zod copy shadows the profile's; owner, 2026-12-06)
-dsh-instance (parent)                   -> places fishball-core in the child (bundled/ tarball)
-fishball-core (Fishball DSH / child)    -> fishball-heartbeat, fishball-taskboard, fishball-consultant, fishball-shared
+dsh-instance (parent)                   -> fishball-core, linked into the child (a bundled/ tarball
+                                           until 1.5.0, a bundled dependency since)
+fishball-core (Fishball DSH / child)    -> fishball-heartbeat, fishball-taskboard, fishball-shared
+                                           (fishball-consultant until its removal, the owner, 2026-12-22)
 ```
 
 - Members are `dependencies` **and** `bundleDependencies` of their host, as the umbrellas bundled
   them: one tarball installs offline, and the instance's offline fallback keeps working. Third-party
   packages are not bundled into the connector (its own code imports zod).
 - Host patches insert the member rows with **unchanged row ids** (`dsh-connector-adapter`,
-  `preset-watchdog`, `dsh-connector-watchdog`, `fishball-heartbeat`, `fishball-taskboard`,
+  `preset-watchdog` and `dsh-connector-watchdog` until Watchdog's removal, `fishball-heartbeat`, `fishball-taskboard`,
   `fishball-consultant`, `preset-fishball-consultant`), so saved row config survives the move.
   Each member keeps its own patch for a standalone install; host and member rows change together.
 - The root bundle drops its direct pins on adapter and watchdog (they come with the connector);
   its patch keeps inserting every parent row (the connector's patch is not applied transitively).
-- `fishball-mail-triage` stays out (see Q2).
 
 ## Settings pages (previously the umbrellas' browser code)
 
@@ -59,9 +61,9 @@ Published names are unchanged; 13 published packages become 11. Versions stay `1
 this branch; the next release bumps all 11 together (docs/RELEASING.md step 1). The two umbrellas
 keep their published versions; npm deprecation is the owner's call.
 
-Publish order: dsh-connector-shared, fishball-shared, dsh-connector-adapter, dsh-connector-watchdog,
-dsh-agent-connector, fishball-heartbeat, fishball-taskboard, fishball-consultant, fishball-core,
-dsh-instance, dsh-fishball-bundle (members before their hosts).
+Publish order: dsh-connector-shared, fishball-shared, dsh-connector-adapter,
+dsh-agent-connector, fishball-heartbeat, fishball-taskboard, fishball-core,
+dsh-instance, dsh-fishball-bundle (members before their hosts; fishball-consultant and dsh-connector-watchdog were removed on 2026-12-22).
 
 ## Migration for installed users
 
@@ -87,10 +89,8 @@ dsh-instance, dsh-fishball-bundle (members before their hosts).
 ## Open questions (recommended answer applied)
 
 1. Consultant: fishball side (a subagent of Fishball's session), not the connector. **Applied.**
-2. Mail triage: stays private and opt-in. Adding it would publish a new package name and switch on
-   an experimental mail pilot for everyone. **Owner, 2026-12-06: not included for now; it still needs testing.**
-3. Bundle or plain dependency: bundle (offline install, instance fallback, same bytes as before).
-4. Adapter/Watchdog installed alone still have no settings page (unchanged known limit).
+2. Bundle or plain dependency: bundle (offline install, instance fallback, same bytes as before).
+3. Adapter/Watchdog installed alone still have no settings page (unchanged known limit).
 5. Deprecate the two umbrellas on npm. **Owner, 2026-12-06: at the first release without them**, a
    release-time step with the users' upgrade steps (docs/RELEASING.md step 6); never run from a branch.
 6. Lab controller: the branch updates `tools/local-test-envs`; the installed controller is updated

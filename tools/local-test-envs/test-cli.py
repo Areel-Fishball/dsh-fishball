@@ -37,7 +37,7 @@ class Contract:
     }
     MONOREPO_PACKAGES = {
         "fishball": "dsh-fishball",
-        "connector": "dsh-connector/packages/dsh-connector",
+        "connector": "node_modules/dsh-agent-connector",
         "instance": "dsh-fishball-instance/packages/dsh-instance",
     }
     INSTALL_COMMANDS = ("create", "wipe", "reinstall")
@@ -46,11 +46,11 @@ class Contract:
     SDK_YAML = Path("/Users/samuel/Library/Application Support/DSH/data/versions/0.2.2-rc.3/node_modules/yaml")
     BASE_BUNDLES = ("@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "dsh-agent-connector", "dsh-instance")
     PLUGIN_LINKS = {  # package name -> checkout subdirectory
-        "dsh-agent-connector": "dsh-connector/packages/dsh-connector",
+        "dsh-agent-connector": "node_modules/dsh-agent-connector",
         "dsh-instance": "dsh-fishball-instance/packages/dsh-instance",
     }
     CONNECTOR = "dsh-agent-connector"
-    # Deleted umbrellas (owner decision 2026-12-05): the connector bundles its amenities instead.
+    # Deleted umbrellas (owner decision 2026-12-05).
     WITHDRAWN_PACKAGE = "dsh-connector-amenities"
     WITHDRAWN_DIRS = ("amenities/connector-amenities", "amenities/fishball-amenities")
     # plan_source requires these folders (with a package.json) besides the two plugins.
@@ -992,182 +992,6 @@ class SlotVerifySourceTest(LabHarness):
                         link.rmdir()
         self.provision_slot(self.env, self.origin)
         self.assertEqual(self.verify(), self.origin)
-
-
-class ProvisionBundledMembersTest(unittest.TestCase):
-    """R5: the connector's bundled packages are found through the source's node_modules and stay inside it."""
-
-    # Owner, 2026-12-06: the connector no longer bundles @modelcontextprotocol/client (a plain dependency).
-    REAL_MEMBERS = {"dsh-connector-adapter", "dsh-connector-watchdog", "dsh-connector-shared"}
-
-    def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.source = self.root / "source"
-        self.host = self.source / Contract.PLUGIN_LINKS[Contract.CONNECTOR]
-        self.host.mkdir(parents=True)
-        (self.source / "node_modules").mkdir()
-
-    def host_manifest(self, *names, field=True):
-        manifest = {"name": Contract.CONNECTOR, **({"bundleDependencies": list(names)} if field else {})}
-        (self.host / "package.json").write_text(json.dumps(manifest))
-
-    def linked_member(self, name, target):
-        target.mkdir(parents=True, exist_ok=True)
-        link = self.source / "node_modules" / name
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(os.path.relpath(target, link.parent), target_is_directory=True)
-        return target
-
-    def plain_member(self, name):
-        folder = self.source / "node_modules" / name
-        folder.mkdir(parents=True)
-        return folder
-
-    def test_missing_or_empty_field_means_no_members(self):
-        for field, names in ((False, ()), (True, ())):
-            with self.subTest(field=field):
-                self.host_manifest(*names, field=field)
-                self.assertEqual(provision.bundled_members(self.source, self.host), {})
-
-    def test_members_resolve_to_their_real_folders(self):
-        expected = {
-            "dsh-connector-watchdog": self.linked_member("dsh-connector-watchdog", self.source / "amenities/watchdog"),
-            "dsh-connector-shared": self.linked_member("dsh-connector-shared", self.source / "pkgs/shared"),
-            "@scope/pkg": self.plain_member("@scope/pkg"),
-            "@scope/linked": self.linked_member("@scope/linked", self.source / "pkgs/scoped-linked"),
-        }
-        self.host_manifest(*expected)
-        result = provision.bundled_members(self.source, self.host)
-        self.assertEqual(result, expected)
-        self.assertEqual(list(result), list(expected))
-        for name, folder in result.items():
-            with self.subTest(name=name):
-                self.assertIsInstance(folder, Path)
-                self.assertTrue(folder.is_relative_to(self.source))
-
-    def test_member_resolving_outside_the_source_is_refused(self):
-        outside = (self.root / "elsewhere", self.root / "sourcex" / "pkg", self.root)  # incl. shared prefix
-        for index, target in enumerate(outside):
-            with self.subTest(target=target):
-                name = f"escape-{index}"
-                self.linked_member(name, target)
-                self.host_manifest(name)
-                with self.assertRaises(ValueError):
-                    provision.bundled_members(self.source, self.host)
-
-    def test_missing_member_is_an_os_error(self):
-        self.linked_member("present", self.source / "pkgs/present")
-        dangling = self.source / "node_modules" / "dangling"
-        dangling.symlink_to(self.source / "pkgs/never", target_is_directory=True)
-        for names in (("absent",), ("present", "absent"), ("@scope/absent",), ("dangling",)):
-            with self.subTest(names=names):
-                self.host_manifest(*names)
-                with self.assertRaises(FileNotFoundError):
-                    provision.bundled_members(self.source, self.host)
-
-    def test_this_checkout_bundles_the_connector_members(self):
-        # Read-only: only package manifests and node_modules links are resolved. The checkout these
-        # tests ship in; the primary checkout may still carry the umbrella layout.
-        host = Contract.WORKTREE / Contract.PLUGIN_LINKS[Contract.CONNECTOR]
-        declared = json.loads((host / "package.json").read_text()).get("bundleDependencies", [])
-        self.assertEqual(set(declared), self.REAL_MEMBERS)
-        missing = [name for name in declared if not (Contract.WORKTREE / "node_modules" / name).exists()]
-        if missing:
-            self.skipTest(f"{Contract.WORKTREE} node_modules lacks {missing}")
-        members = provision.bundled_members(Contract.WORKTREE, host)
-        self.assertEqual(set(members), self.REAL_MEMBERS)
-        for name, folder in members.items():
-            self.assertTrue(folder.is_relative_to(Contract.WORKTREE), name)
-            self.assertTrue((folder / "package.json").is_file(), name)
-
-
-class ProvisionBundledLinksTest(LabHarness):
-    """R5: provision links the connector's bundled packages into the profile without declaring them."""
-
-    MEMBERS = {"dsh-connector-watchdog": "amenities/watchdog",
-               "dsh-connector-shared": "dsh-connector/packages/dsh-connector-shared",
-               "@scope/client": None}  # None: a real folder inside node_modules
-
-    def setUp(self):
-        super().setUp()
-        self.env = self.slot_env("dev-1")
-        self.env.mkdir(mode=0o700)
-        self.source = self.build_checkout(self.env / "checkout")
-        self.modules = self.env / Contract.PROFILE / "node_modules"
-        self.folders = {}
-        for name, sub in self.MEMBERS.items():
-            link = self.source / "node_modules" / name
-            link.parent.mkdir(parents=True, exist_ok=True)
-            if sub is None:
-                link.mkdir()
-                self.folders[name] = link
-            else:
-                (self.source / sub).mkdir(parents=True, exist_ok=True)
-                link.symlink_to(os.path.relpath(self.source / sub, link.parent), target_is_directory=True)
-                self.folders[name] = self.source / sub
-        self.write_connector(bundleDependencies=list(self.MEMBERS))
-
-    def write_connector(self, **fields):
-        (self.source / Contract.PLUGIN_LINKS[Contract.CONNECTOR] / "package.json").write_text(
-            json.dumps({"name": Contract.CONNECTOR, **fields}))
-
-    def provision(self):
-        self.provision_slot(self.env, self.source)
-
-    def assert_member_links(self):
-        for name, folder in self.folders.items():
-            with self.subTest(member=name):
-                link = self.modules / name
-                self.assertTrue(link.is_symlink(), name)
-                self.assertEqual(link.resolve(strict=True), folder)
-
-    def test_members_are_linked_beside_the_declared_plugins(self):
-        self.provision()
-        self.assert_member_links()
-        for name, sub in Contract.PLUGIN_LINKS.items():
-            self.assertEqual((self.modules / name).resolve(strict=True), self.source / sub, name)
-
-    def test_members_are_not_declared_in_the_profile_manifest(self):
-        self.provision()
-        manifest = json.loads((self.env / Contract.PROFILE / "package.json").read_text())
-        self.assertEqual(set(manifest["dependencies"]), set(Contract.PLUGIN_LINKS))
-        self.assertEqual(manifest["dsh"]["profile"]["bundles"], list(Contract.BASE_BUNDLES))
-
-    def test_withdrawn_umbrella_is_neither_declared_nor_linked(self):
-        self.provision()
-        manifest = json.loads((self.env / Contract.PROFILE / "package.json").read_text())
-        self.assertNotIn(Contract.WITHDRAWN_PACKAGE, manifest["dependencies"])
-        self.assertNotIn(Contract.WITHDRAWN_PACKAGE, manifest["dsh"]["profile"]["bundles"])
-        self.assertFalse((self.modules / Contract.WITHDRAWN_PACKAGE).exists(follow_symlinks=False))
-
-    def test_reprovision_replaces_existing_member_links(self):
-        self.provision()
-        stale = self.build_checkout(self.root / "stale")
-        for name in self.MEMBERS:  # point every member link elsewhere, as an older install might
-            link = self.modules / name
-            link.unlink()
-            link.symlink_to(stale, target_is_directory=True)
-        self.provision()
-        self.assert_member_links()
-        self.provision()
-        self.assert_member_links()
-
-    def test_connector_without_bundled_packages_adds_no_extra_links(self):
-        for fields in ({}, {"bundleDependencies": []}):
-            with self.subTest(fields=fields):
-                shutil.rmtree(self.modules, ignore_errors=True)
-                self.write_connector(**fields)
-                self.provision()
-                self.assertEqual({p.name for p in self.modules.iterdir()}, set(Contract.PLUGIN_LINKS))
-
-    def test_installed_slot_with_members_still_verifies(self):
-        env = self.slot_env("dev-1")
-        state = {"token": "test-dev-1", "generation": 1, "source": str(self.source), "head": "h",
-                 "installed": True, "provider": "qwen", "model_initialized": False}
-        (self.control / "dev-1.json").write_text(json.dumps(state))
-        (env / ".slot").write_text(state["token"])
-        self.provision()
-        self.assertEqual(self.cli.Slot("dev-1").verify_source(), self.source)
 
 
 class PlanSourceTest(unittest.TestCase):

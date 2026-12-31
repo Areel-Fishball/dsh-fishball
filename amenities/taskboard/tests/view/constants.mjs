@@ -3,7 +3,9 @@ import { SEAM_PAGE_STREAM } from 'fishball-shared/ui-seam'
 
 export const TASKBOARD = Object.freeze({
   package: 'fishball-taskboard', clientExport: './client', moduleId: 'fishball-taskboard', bodySlot: 'sidebar.right.pane.tab',
-  topic: 'fishball-taskboard', models: '/api/fishball-taskboard/models',
+  topic: 'fishball-taskboard', models: '/api/fishball-taskboard/models', headerSlot: 'conversation.session.header.actions', service: 'fishballTaskboardView',
+  /** What a session that is neither main nor a bound Project session shows instead of the board. */
+  foreign: 'The task board belongs to Fishball.',
 })
 export const PAGE_STREAM = Object.freeze({ client: SEAM_PAGE_STREAM.client })
 export const RIGHT_SIDEBAR = Object.freeze({ controller: 'sidebarRight', tabs: 'sidebarRightTabs' })
@@ -53,16 +55,17 @@ export const Q = Object.freeze({
   action: Object.freeze({ drop: 'drop', confirmDrop: 'confirm-drop', cancel: 'cancel', reopen: 'reopen', confirmReopen: 'confirm-reopen' }),
   role: Object.freeze({ status: 'status', alert: 'alert' }),
   copy: Object.freeze({
-    clean: 'Well done, board clean',
+    // The removed celebration of an empty board (next steps, 2026-12-22): its hook above and these words must not appear.
+    clean: Object.freeze(['Well done, board clean', '干得好，任务板清空了']),
     quoted: (title) => 'Quoted task: ' + title,
     quoteRefused: "Can't add a quote to this composer right now.",
-    taskLabel: Object.freeze({ en: 'Task', zh: '任务' }),
+    taskLabel: Object.freeze({ en: 'Task', zh: '任务' }), projectLabel: Object.freeze({ en: 'Project', zh: '项目' }),
     dropLabel: 'Drop task', reopenLabel: 'Reopen task', dropped: 'Task dropped', reopened: 'Task reopened',
     reopenPlaceholder: 'Why reopen / how to continue (required)',
     blank: Object.freeze(['', '   ']),
     instruction: 'fbtest keep going',
     running: (n) => (n === 1 ? '1 session running' : n + ' sessions running'),
-    wake: Object.freeze({ due: 'Wakes Fishball', waiting: 'Next wake', unknown: 'State unknown' }),
+    wake: Object.freeze({ due: 'Wakes Fishball', waiting: 'Next check', unknown: 'State unknown' }),
     waitingForOwner: Object.freeze({ state: 'waiting-for-owner', session: 'waiting', text: 'Waiting for you' }),
     gone: Object.freeze(['No limit', 'Waiting: session running']),
     sessionState: Object.freeze({ running: 'running', idle: 'idle', unknown: 'unknown' }),
@@ -86,10 +89,15 @@ export const AP = Object.freeze({
   aria: (title) => 'Accept ' + title,
   approved: Object.freeze({ en: (title) => 'Approved: ' + title + '.', zh: (title) => '已批准：' + title + '。' }),
   approvedUnstopped: Object.freeze({
-    en: (title, ids) => 'Approved: ' + title + '. These sessions could not be stopped and were only detached: ' + ids.join(', ') + '. Fishball has been told.',
-    zh: (title, ids) => '已批准：' + title + '。以下会话无法停止，仅已解除关联：' + ids.join(', ') + '。已告知 Fishball。',
+    en: (title, ids) => 'Approved: ' + title + '. These sessions could not be stopped and were only detached: ' + ids.join(', ') + '. A notice is queued for Fishball.',
+    zh: (title, ids) => '已批准：' + title + '。以下会话无法停止，仅已解除关联：' + ids.join(', ') + '。给 Fishball 的通知已排队。',
   }),
-  outcome: Object.freeze({ released: 'released', stopped: 'stopped', detached: 'detached', failed: 'failed' }),
+  /** Kept sessions (the owner, 2026-12-30): a step's end detaches nothing, so its Approve says so of a session it could not stop. */
+  approvedStepUnstopped: Object.freeze({
+    en: (title, ids) => 'Approved: ' + title + '. These sessions could not be stopped and may still be running: ' + ids.join(', ') + '. A notice is queued for Fishball.',
+    zh: (title, ids) => '已批准：' + title + '。以下会话无法停止，可能仍在运行：' + ids.join(', ') + '。给 Fishball 的通知已排队。',
+  }),
+  outcome: Object.freeze({ released: 'released', stopped: 'stopped', detached: 'detached', failed: 'failed', kept: 'kept', unstopped: 'unstopped' }),
   refused: (code, hint) => 'Refused (' + code + '). ' + hint,
   network: 'Not done: the board could not be written. Try again.',
   forbidden: /approve all|undo/i,
@@ -104,17 +112,16 @@ export const REVIEW_COPY = Object.freeze({
 export const V3 = Object.freeze({
   defaultId: 'p_default', defaultName: 'Default Project', separator: '/', home: 'home',
   hook: Object.freeze({
-    project: 'data-fishball-project', crumb: 'data-fishball-crumb', breadcrumb: 'data-fishball-breadcrumb', deleteDialog: 'data-fishball-delete-dialog',
+    crumb: 'data-fishball-crumb', breadcrumb: 'data-fishball-breadcrumb', deleteDialog: 'data-fishball-delete-dialog',
     section: 'data-fishball-status-section', sectionToggle: 'data-fishball-section-toggle', current: 'aria-current', pressed: 'aria-pressed', expanded: 'aria-expanded',
   }),
-  action: Object.freeze({ toggleCompleted: 'toggle-completed', ancestors: 'ancestors', deleteProject: 'delete-project', confirmDelete: 'confirm-delete-project', cancel: 'cancel' }),
+  action: Object.freeze({ ancestors: 'ancestors', deleteProject: 'delete-project', confirmDelete: 'confirm-delete-project', cancel: 'cancel' }),
   copy: Object.freeze({
     scope: 'Project + subprojects',
     tally: (n, m) => n + ' task' + (n === 1 ? '' : 's') + ' · ' + m + ' unfinished',
-    toggle: (shown, n) => (shown ? 'Hide' : 'Show') + ' completed (' + n + ')',
     deleteTitle: 'Delete ',
     deleted: (name) => 'Project deleted: ' + name + '.',
-    deletedUnstopped: (name, ids) => 'Project deleted: ' + name + '. These sessions could not be stopped or released and were only detached: ' + ids.join(', ') + '. Fishball has been told.',
+    deletedUnstopped: (name, ids) => 'Project deleted: ' + name + '. These sessions could not be stopped or released and were only detached: ' + ids.join(', ') + '. A notice is queued for Fishball.',
     unstopped: Object.freeze(['failed', 'unknown']),
     rows: Object.freeze({ projects: 'Projects to delete', tasks: 'Tasks to drop', sessions: 'Sessions to stop and release', destination: 'Task destination' }),
     gone: /average|\d\s*%/i,
@@ -127,11 +134,11 @@ export const V3 = Object.freeze({
 export const HOME = Object.freeze({
   hook: Object.freeze({
     sticky: 'data-fishball-sticky', pulse: 'data-fishball-pulse', zone: 'data-fishball-zone', row: 'data-fishball-home-row',
-    completed: 'data-fishball-completed', needs: 'data-fishball-needs', memo: 'data-fishball-memo', unassigned: 'data-fishball-unassigned',
+    memo: 'data-fishball-memo', unassigned: 'data-fishball-unassigned',
     count: 'data-fishball-count', pressed: 'aria-pressed', disabled: 'aria-disabled', strong: 'strong',
   }),
-  zone: Object.freeze({ needs: 'needs', running: 'running', blocked: 'blocked', projects: 'projects', memos: 'memos', filter: 'filter' }),
-  zoneOrder: Object.freeze(['needs', 'running', 'blocked', 'projects', 'memos']),
+  zone: Object.freeze({ needs: 'needs', running: 'running', blocked: 'blocked', memos: 'memos', filter: 'filter' }),
+  zoneOrder: Object.freeze(['needs', 'running', 'blocked', 'memos']),
   // ZONE: proceduresTile is the removed Global procedures tile (none may be drawn); procedures is Home's corner button.
   action: Object.freeze({ clearFilter: 'clear-filter', approveStep: 'approve-step', proceduresTile: 'procedures-tile', procedures: 'procedures', expandZone: 'expand-zone' }),
   // v4: four numerals, Watching last (a number only); the To do numeral is gone.
@@ -255,16 +262,14 @@ export const PROCEDURE_COPY = Object.freeze({
   stepHook: 'data-fishball-step',
 })
 // Task Board v4 (docs/design/taskboard-v4, the owner's final answers of 2026-12-09): the watching kind's card (an eye "Watch"
-// badge, a chip "Watching" or "Fired", a watch line), no To do anywhere (`todo`: the removed copy). Send back's field hint
+// badge, a chip of its watch's state, a watch line), no To do anywhere (`todo`: the removed copy). Send back's field hint
 // left with the waiting-panel review row (REVIEW_ROW).
 export const V4 = Object.freeze({
   kind: Object.freeze({ work: 'work', watching: 'watching' }),
   state: Object.freeze({ armed: 'armed', fired: 'fired' }),
   hook: Object.freeze({ chip: 'data-fishball-status', watch: 'data-fishball-watch', condensed: 'data-condensed', placeholder: 'placeholder' }),
-  chip: Object.freeze({ en: Object.freeze({ watching: 'Watching', fired: 'Fired' }), zh: Object.freeze({ watching: '观察中', fired: '已触发' }) }),
+  chip: Object.freeze({ en: Object.freeze({ armed: 'Active', fired: 'Found' }), zh: Object.freeze({ armed: '活跃', fired: '已找到' }) }),
   badge: Object.freeze({ cls: 'fb-tb-watch-badge', text: 'Watch', icon: 'IconEyeOutlineRegular' }),
-  // The watch line: "Fired <time> · <hook title>" once fired, "<hook title> · next <time>" while armed (time: the board's clock).
-  line: Object.freeze({ fired: Object.freeze({ head: 'Fired ', tail: (title) => ' · ' + title }), armed: Object.freeze({ head: (title) => title + ' · next ' }) }),
   todo: Object.freeze({ status: 'todo', en: 'To do', zh: '待办' }),
 })
 // The owner's decision of 2026-12-11: a pending review is core's question card (the system rows of review-cards), so the

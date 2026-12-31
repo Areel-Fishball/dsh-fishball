@@ -3,7 +3,7 @@
 // (REVIEW_CARD, the owner 2026-12-11) refreshes on binding and session-state changes.
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
-import { APPROVE, CODE, FAKE_CORE, FIXTURE, REVIEW_CARD, ROUTE, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAIT, codePoints } from './system/constants.mjs'
+import { APPROVE, CARD_ANSWER, CODE, FAKE_CORE, FIXTURE, REVIEW_CARD, ROUTE, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAIT, codePoints } from './system/constants.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
 import { inputs, row, sessionOf, setWorker, worker } from './system/cases.mjs'
 import { activityHas, openTask, refusedRoute, sessionOps } from './system/owner.mjs'
@@ -27,12 +27,14 @@ function assertRow(r, task, states) {
   assertRoster(r, states.map((state) => REVIEW_CARD.sessionLine(FIXTURE.remoteTitle, state)))
 }
 /**
- * Accept: 200 in_progress (v4), the review closed, the feedback in the activity, one wake keyed owner:<reviewId> naming the task,
- * idle bindings kept, no session started, stopped or released, the card gone; a repeat is refused and sends nothing.
+ * Accept: 200 in_progress (v4), the review closed, the feedback in the activity, idle bindings kept, no session
+ * started, stopped or released, the card gone; a repeat is refused and sends nothing. The owner instruction goes to
+ * the coordinator (main) for a Default task (or through p_default's resolution), or to the owning Project lane for
+ * `projectId` after a move to a non-Default Project - never main.
  */
-async function assertAccepted(tb, f, body) {
+async function assertAccepted(tb, f, body, { projectId = null } = {}) {
   const before = await tb.task(f.id)
-  const [mark, bridge] = [await tb.noticeMark(), await tb.call('coreBridgeCount')]
+  const [mark, projectMark, bridge] = [await tb.noticeMark(), await tb.call('coreProjectQueueCount'), await tb.call('coreBridgeCount')]
   const r = await sendBack(tb, body)
   assert.deepEqual([r.status, r.json?.ok, r.json?.task?.status], [ROUTE.status.ok, true, STATUS.inProgress], r.text)
   await tb.quiet()
@@ -40,9 +42,23 @@ async function assertAccepted(tb, f, body) {
   assert.deepEqual([after.status, after.review ?? null, activityHas(after, body.feedback.trim())], [STATUS.inProgress, null, true], 'in_progress, review closed, feedback recorded: ' + json(after))
   assert.deepEqual(after.sessions.map((s) => s.bindingId), before.sessions.map((s) => s.bindingId), 'idle bindings stay attached')
   const wakes = await tb.wakes(mark)
-  assert.equal(wakes.length, 1, 'one coordinator wake: ' + json(wakes.map((n) => [n.dedupeKey, n.text])))
-  assert.ok(String(wakes[0].dedupeKey).endsWith(SEND_BACK.dedupeEnd(f.reviewId)) && String(wakes[0].text).includes(f.id), 'keyed by the review, naming the task')
-  assert.ok(String(wakes[0].text).includes(JSON.stringify(body.feedback.trim())), 'the wake quotes the feedback: ' + wakes[0].text)
+  if (projectId === null) {
+    assert.equal(wakes.length, 1, 'one coordinator wake: ' + json(wakes.map((n) => [n.dedupeKey, n.text])))
+    assert.ok(String(wakes[0].dedupeKey).endsWith(SEND_BACK.dedupeEnd(f.reviewId)) && String(wakes[0].text).includes(f.id), 'keyed by the review, naming the task')
+    assert.ok(String(wakes[0].text).includes(JSON.stringify(body.feedback.trim())), 'the wake quotes the feedback: ' + wakes[0].text)
+  } else {
+    assert.deepEqual(wakes, [], 'no coordinator/main wake for a non-Default Project instruction: ' + json(wakes.map((n) => [n.dedupeKey, n.text])))
+    const calls = await tb.call('coreProjectQueue', { from: projectMark })
+    const sent = calls.filter((call) => call.projectId === projectId && (call.events ?? []).some((event) => String(event.key).endsWith(SEND_BACK.dedupeEnd(f.reviewId))))
+    assert.equal(sent.length, 1, 'one Project-lane instruction on ' + projectId + ': ' + json(calls))
+    const [call] = sent
+    const [event] = call.events.filter((item) => String(item.key).endsWith(SEND_BACK.dedupeEnd(f.reviewId)))
+    assert.equal(call.taskId, f.id, 'instruction carries the open task id stamp: ' + json(call))
+    assert.equal(event.wake, true, 'instruction wakes the owning Project manager: ' + json(event))
+    assert.equal(event.payloadRef?.projectId, projectId, 'instruction addressed to the owning Project: ' + json(event))
+    assert.ok(String(event.summary).includes(f.id), 'the instruction names the task: ' + event.summary)
+    assert.ok(String(event.summary).includes(JSON.stringify(body.feedback.trim())), 'the instruction quotes the feedback: ' + event.summary)
+  }
   assert.deepEqual(await sessionOps(tb, bridge), [], 'no session stopped or released')
   assert.ok((await tb.call('coreBridgeCalls', { from: bridge })).every((c) => c.op === FAKE_CORE.sessionsList), 'no session started or prompted')
   assert.equal(await waitingRow(tb, f.id), undefined, 'the decided card leaves the panel')
@@ -52,17 +68,17 @@ async function assertAccepted(tb, f, body) {
 async function assertRefused(tb, f, body, code) {
   await tb.quiet()
   const before = await tb.task(f.id)
-  const [mark, bridge] = [await tb.noticeMark(), await tb.call('coreBridgeCount')]
+  const [mark, projectMark, bridge] = [await tb.noticeMark(), await tb.call('coreProjectQueueCount'), await tb.call('coreBridgeCount')]
   const r = await sendBack(tb, body)
   refusedRoute(r, ROUTE.status.conflict, code)
   await tb.quiet()
   const after = await tb.task(f.id)
-  assert.deepEqual([after.status, after.version, after.review?.id, await tb.noticeMark(), await sessionOps(tb, bridge)], [before.status, before.version, before.review?.id, mark, []], 'nothing changed, told or stopped')
+  assert.deepEqual([after.status, after.version, after.review?.id, await tb.noticeMark(), await tb.call('coreProjectQueueCount'), await sessionOps(tb, bridge)], [before.status, before.version, before.review?.id, mark, projectMark, []], 'nothing changed, told, queued or stopped')
   return r
 }
 const bodyOf = (f, feedback = SEND_BACK.feedback('ok')) => ({ taskId: f.id, reviewId: f.reviewId, feedback })
 
-row(world, 'TBSB-DT-01', 'roster changes', 'the review\'s last session detaches: the card refreshes in place (same id, no Sessions section); after Fishball\'s stop is spent a different idle session is attached: the card refreshes with the new roster under the same id and the review stays pending; Send back (500 code points of feedback, a stale expectedVersion ignored) accepts with one wake and keeps the new idle binding', async (tb) => {
+row(world, 'TBSB-DT-01', 'roster changes', 'the review\'s last session detaches: the card refreshes in place (same id, no Sessions section); after Fishball\'s stop is spent a different idle session is attached: the card refreshes with the new roster under the same id and the review stays pending; Send back (a 620-code-point multibyte/astral feedback, a stale expectedVersion ignored) accepts with one wake quoting it complete and keeps the new idle binding', async (tb) => {
   const f = await filed(tb, 'roster')
   assertRow(await waitingRow(tb, f.id), f.task, [SESSION_STATE.idle])
   assert.ok(await tb.call('coreWatch', watch), 'the review provider offers onChange')
@@ -78,8 +94,9 @@ row(world, 'TBSB-DT-01', 'roster changes', 'the review\'s last session detaches:
   const now = await tb.task(f.id)
   assert.deepEqual([now.status, now.review?.id], [STATUS.awaitingReview, f.reviewId], 'an idle attach keeps the review pending')
   assertRow(await waitingRow(tb, f.id), now, [SESSION_STATE.idle])
-  const feedback = '  ' + 'f'.repeat(SEND_BACK.feedbackMax) + '  '
-  assert.equal(codePoints(feedback.trim()), SEND_BACK.feedbackMax, 'test data at the bound')
+  const feedback = '  ' + CARD_ANSWER.make('roster') + '  '
+  assert.equal(codePoints(feedback.trim()), CARD_ANSWER.long, 'test data beyond the removed bound')
+  assert.ok(CARD_ANSWER.long > CARD_ANSWER.legacyMax, 'test data over 500 code points')
   await assertAccepted(tb, f, { ...bodyOf(f, feedback), expectedVersion: 0 })
   assert.ok(sessionOf(await tb.task(f.id), next), 'the new idle session stays attached')
 })
@@ -134,10 +151,10 @@ row(world, 'TBSB-DT-01', 'unknown', 'the attached session\'s target is unreachab
   await tb.taskWhen(f.id, (t) => sessionOf(t, f.session.sessionId)?.state === SESSION_STATE.idle, 'the target is back')
   await assertAccepted(tb, f, body)
 })
-row(world, 'TBSB-ST-01', 'body, move and edit', 'feedback missing, empty, blank or 501 code points is 400 invalid-input field feedback and an unknown task 404 not-found, changing nothing; a Project move and a title edit of the reviewed task keep the card id and do not make Send back refuse', async (tb) => {
+row(world, 'TBSB-ST-01', 'body, move and edit', 'feedback missing, empty or blank is 400 invalid-input field feedback and an unknown task 404 not-found, changing nothing; a 501-code-point and a 620-code-point multibyte/astral feedback are accepted and quoted complete; a Project move and a title edit of the reviewed task keep the card id and do not make Send back refuse', async (tb) => {
   const f = await filed(tb, 'moved')
   const [before, mark] = [await tb.task(f.id), await tb.noticeMark()]
-  for (const feedback of [undefined, '', ' \t\n ', 'f'.repeat(SEND_BACK.feedbackMax + 1)]) {
+  for (const feedback of [undefined, '', ' \t\n ']) {
     refusedRoute(await sendBack(tb, { taskId: f.id, reviewId: f.reviewId, ...(feedback === undefined ? {} : { feedback }) }), ROUTE.status.badRequest, CODE.invalidInput, SEND_BACK.field)
   }
   refusedRoute(await sendBack(tb, { ...bodyOf(f), taskId: FIXTURE.oldId(997) }), ROUTE.status.notFound, CODE.notFound)
@@ -146,6 +163,13 @@ row(world, 'TBSB-ST-01', 'body, move and edit', 'feedback missing, empty, blank 
   await tb.ok(TOOL.update, { id: f.id, project_id: p.id })
   await tb.ok(TOOL.update, { id: f.id, title: FIXTURE.title('send back retitled') })
   assert.equal((await waitingRow(tb, f.id))?.cardId, f.reviewId, 'the same card')
-  await assertAccepted(tb, f, bodyOf(f))
+  const atBoundary = '  ' + '退'.repeat(CARD_ANSWER.legacyMax + 1) + '  '
+  await assertAccepted(tb, f, bodyOf(f, atBoundary), { projectId: p.id })
   assert.equal((await tb.task(f.id)).project_id, p.id, 'the decision keeps the folder')
+  const g = await filed(tb, 'long moved')
+  const p2 = await tb.createProject(FIXTURE.name('send back long destination'))
+  await tb.ok(TOOL.update, { id: g.id, project_id: p2.id })
+  const long = CARD_ANSWER.make('send back route')
+  await assertAccepted(tb, g, bodyOf(g, long), { projectId: p2.id })
+  assert.equal((await tb.task(g.id)).project_id, p2.id, 'the decision keeps the folder')
 })

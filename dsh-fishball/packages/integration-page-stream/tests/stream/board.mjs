@@ -58,7 +58,7 @@ export class BoardArea extends StreamArea {
       assert.ok(hasTopics(f.atOpen, [TOPIC.taskboard]), 'missing taskboard topic: ' + show(topicsOf(f.atOpen)))
       assert.deepEqual(comparable(framesOf(f.atOpen, TOPIC.taskboard)[0]), expected(f.manager, f.board))
     })
-    this.test('PS-TB-ST-01', 'row off → on', "controlled world: fishball-taskboard's row off → a new carrier has only asks and strip; on again → the taskboard topic returns", async () => {
+    this.test('PS-TB-ST-01', 'row off → on', "controlled world: fishball-taskboard's row off → a new carrier has only core's own topics; on again → the taskboard topic returns", async () => {
       const f = await this.read('whenOff', 'whenOn', 'offRows')
       assert.equal(f.offRows[0].disabled, true, 'precondition: the row is off ' + show(f.offRows))
       assert.deepEqual(topicsOf(f.whenOff.messages), TOPICS.base, 'row off')

@@ -94,7 +94,7 @@ for (const d of [
   { part: 9, label: 'a board wake with the user\'s message', sources: TURN.boardAndUser, outcome: OUTCOME.real },
   { part: 10, label: 'a board wake with a fishball-event batch', sources: TURN.boardAndEvent, outcome: OUTCOME.real },
   { part: 11, label: 'a reminder with a schedule reminder', sources: TURN.reminderAndSchedule, outcome: OUTCOME.real },
-  { part: 12, label: 'a heartbeat notice alone with a tool call (heartbeat_focus)', sources: TURN.heartbeat, toolCall: HEARTBEAT.tool, outcome: OUTCOME.heartbeat },
+  { part: 12, label: 'a heartbeat notice alone with a historical tool call (heartbeat_focus)', sources: TURN.heartbeat, toolCall: HEARTBEAT.tool, outcome: OUTCOME.heartbeat },
   { part: 13, label: 'a board wake alone, no tool call, turn aborted', sources: TURN.boardWake, reason: DSH.endReason.aborted, outcome: OUTCOME.warm },
 ]) {
   row(ID.d4, d.part, `${d.label} → ${d.outcome === OUTCOME.warm ? 'count unchanged, anchored at its end' : d.outcome + ' turn'}`, (t) => assertVerdict(t, { ...d, before: (log) => { log.turn(TURN.real); log.turn(TURN.heartbeat) } }))
@@ -246,10 +246,10 @@ row(ID.st02, 7, 'X2 create after the row loaded (resume): the count and anchor a
   assert.equal(s.w.tool(), undefined, 'no manager yet: no tool')
   await s.advance(HALF_MS)
   await s.w.startManager()
-  assert.ok(s.w.tool(), 'the tool arrives with the manager')
+  assert.equal(s.w.tool(), undefined, 'no legacy tool on delayed manager arrival')
   await s.expectFire(HALF_MS, 'remaining time from the rebuilt anchor')
 })
-row(ID.st02, 8, 'a config reload inside the interval re-arms the same gap with the same dedupeKey', async (t) => {
+row(ID.st02, 8, 'a config reload inside the interval re-arms the same gap with the same key', async (t) => {
   const s = await HeartbeatScenarioHelper.open(t, config(ROOMY))
   const reference = s.w
   await reference.turn(TURN.real)
@@ -260,5 +260,5 @@ row(ID.st02, 8, 'a config reload inside the interval re-arms the same gap with t
   await s.advance(HALF_MS)
   assert.equal(reference.notices.length, ONE, 'the reference fired once')
   assert.equal(reloaded.notices.length, ONE, 'the reloaded row fired once, at the same moment')
-  assert.equal(reloaded.notices[0].dedupeKey, reference.notices[0].dedupeKey, 'same gap → same dedupeKey')
+  assert.equal(reloaded.notices[0].key, reference.notices[0].key, 'same gap → same key')
 })

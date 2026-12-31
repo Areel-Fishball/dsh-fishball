@@ -32,7 +32,7 @@ export const UI_STATUS = Object.freeze({ service: 'fishballStatus' })
 export const UI_INSTANCE = Object.freeze({ service: 'fishballInstance', keys: Object.freeze(['service', 'apiVersion']) })
 
 export const SEAM_STATUS = Object.freeze({
-  keys: Object.freeze(['fishball', 'set', 'reason', 'control', 'link', 'connect', 'guards']),
+  keys: Object.freeze(['fishball', 'set', 'reason', 'control', 'link', 'connect', 'guards', 'unproven']),
   words: Object.freeze({
     fishball: Object.freeze({ on: 'on', off: 'fishball-off' }),
     set: Object.freeze({ ok: 'ok', incomplete: 'plugin-set-incomplete' }),
@@ -43,6 +43,7 @@ export const SEAM_STATUS = Object.freeze({
       needsConfiguration: 'needs-configuration', needsAuthorization: 'needs-authorization', authorizing: 'authorizing', authorized: 'authorized', failed: 'failed',
     }),
     guards: Object.freeze({ ok: 'ok', overridden: 'guards-overridden' }),
+    unproven: 'TARGET_UNPROVEN',
   }),
 })
 
@@ -65,7 +66,7 @@ export const SEAM_TARGETS = Object.freeze({
   snapshotVersion: 1,
   member: 'targets',
   state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
-  kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
+  kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
   identity: Object.freeze({ pending: 'pending', live: 'live', unsupported: 'unsupported', stale: 'stale' }),
   placeholder: Object.freeze({ unnamed: 'name-unavailable', unset: 'not-set' }),
   /** W-B (the lead's relay, 2026-11-30): a listed managed session's state, running or waiting. */
@@ -99,7 +100,7 @@ export const SEAM_PAGE_STREAM = Object.freeze({
   zoneParameter: 'tz',
   field: Object.freeze({ topic: 'topic', frame: 'frame' }),
   member: 'page',
-  topic: Object.freeze({ asks: 'asks', strip: 'strip' }),
+  topic: Object.freeze({ asks: 'asks', strip: 'strip', workSession: 'work-session' }),
   client: 'fishballPageStream',
 })
 

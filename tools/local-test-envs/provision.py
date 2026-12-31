@@ -10,28 +10,24 @@ from runtime import json_write
 
 GIT = '/usr/bin/git'
 PLUGIN_PATHS = {
-    # Brings dsh-connector-watchdog (and the adapter), so onboarding's Watchdog step is testable.
-    'connector': 'dsh-connector/packages/dsh-connector',
+    # The connector as this repository installs it (npm, its own repository).
+    'connector': 'node_modules/dsh-agent-connector',
     'instance': 'dsh-fishball-instance/packages/dsh-instance',
 }
 FISHBALL = 'dsh-fishball'
 AMENITIES = 'amenities'
 BASE_BUNDLES = ('@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app')
 PLUGIN_NAMES = {'connector': 'dsh-agent-connector', 'instance': 'dsh-instance'}
-# Plugins whose patch inserts rows for their bundled member packages (the connector: its adapter and
-# watchdog, docs/design/packaging-bundle). DSH resolves every row's module from the profile root, and
-# a packed install brings the members along, but a bare link: does not, so the members are linked
-# beside it (never declared, so they are not extra bundles).
-UMBRELLAS = ('connector',)
-BUNDLED_FIELD = 'bundleDependencies'
 # Slots installed before a plugin was added keep working until their next reinstall/relink/wipe.
-# None today (the connector carries what dsh-connector-amenities was optional for); fb-env keeps the check.
+# None today; fb-env keeps the check.
 OPTIONAL_PLUGINS = ()
 # Plugins a slot provisioned from an older source may still declare (the deleted
-# dsh-connector-amenities umbrella, whose rows the connector now inserts). Such a slot needs a
-# reinstall or relink: both would insert the same rows and DSH would refuse to start.
+# dsh-connector-amenities umbrella). Such a slot needs a reinstall or relink.
 RETIRED_PLUGINS = ('dsh-connector-amenities',)
-COPY_DIRS = (FISHBALL, AMENITIES, 'dsh-connector', 'dsh-fishball-instance')
+# test-support is the root workspace's test-only package (node_modules/dsh-test-support links to it).
+# Copying it makes that link resolve inside the copy, so the dependency check below accepts it as an
+# ordinary workspace root; links outside these roots are still refused.
+COPY_DIRS = (FISHBALL, AMENITIES, 'dsh-fishball-instance', 'test-support')
 PROFILE = 'dsh-home/profiles/web'
 WORKSPACE_REGISTRY = 'dsh-home/storages/workspace.json'
 WORKSPACE_ROW = 'workspace-controller'
@@ -123,8 +119,6 @@ def provision(root, env, source, live, approval, provider):
     modules = profile / 'node_modules'
     modules.mkdir(exist_ok=True)
     links = {PLUGIN_NAMES[key]: path for key, path in paths.items()}
-    for key in UMBRELLAS:
-        links.update(bundled_members(source, paths[key]))
     for name, path in links.items():
         link = modules / name
         if link.is_symlink():
@@ -135,18 +129,6 @@ def provision(root, env, source, live, approval, provider):
     merge_patch(root, env, [{'id': 'dsh-connector', 'config': {'approval': {'port': approval}}},
                             {'id': 'dsh-instance', 'config': instance}, workspace_row(env),
                             *provider_patch(provider)])
-
-
-def bundled_members(source, umbrella):
-    """The umbrella's bundled packages as the source workspace resolves them (name -> real folder)."""
-    names = json.loads((umbrella / 'package.json').read_text()).get(BUNDLED_FIELD, [])
-    members = {}
-    for name in names:
-        target = (source / 'node_modules' / name).resolve(strict=True)
-        if not target.is_relative_to(source):
-            raise ValueError('Bundled package escapes the source workspace: ' + name)
-        members[name] = target
-    return members
 
 
 def merge_patch(root, env, patch):

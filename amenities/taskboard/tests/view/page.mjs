@@ -2,11 +2,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { BROWSER, documentOf, sharedBrowser } from 'fishball-test-helpers/browser'
-import { STAND_IN, frontendAssets } from 'fishball-test-helpers/dsh-primitives'
+import { STAND_IN, iconProps } from 'fishball-test-helpers/dsh-primitives'
 import { exportPath } from 'fishball-test-helpers/packages'
-import { findAll, textOf, walk } from 'fishball-test-helpers/react-shim'
+import { findAll, snapshotStore, textOf, walk } from 'fishball-test-helpers/react-shim'
 import { createWorld, loadPage } from 'fishball-test-helpers/scripted-page'
-import { BOUND, FIXTURE, HARNESS, HOOK, MOTION, PAGE_STREAM, RIGHT_SIDEBAR, TASKBOARD, V3, V4 } from './constants.mjs'
+import { BOUND, FIXTURE, HARNESS, HOME, HOOK, MOTION, PAGE_STREAM, RIGHT_SIDEBAR, TASKBOARD, V3, V4 } from './constants.mjs'
 
 export const project = (id, name, parent = null) => Object.freeze({ id, name, parent })
 export const DEFAULT_PROJECT = project(V3.defaultId, V3.defaultName)
@@ -24,10 +24,13 @@ export function task(n, { title = FIXTURE.title(n), status = 'in_progress', kind
     ...(routine === undefined ? {} : { routine: { maxWakesPerDay: null, minIntervalSeconds: null, durationSeconds: null, startAt: 1, expiresAt: null, period: 1, today: { date: FIXTURE.today, used: 0, limit: routine.maxWakesPerDay ?? null }, ...routine } }),
   }
 }
-/** A watching task's arm (C §2 Task.watch; test data): armed with a due time, or fired with its evidence. */
+/** A watching task's old watch as the board's view gives it (docs/design/simple-watch; test data): armed with a due time, or fired. */
 export function watchOf(n, { state = V4.state.armed, title = FIXTURE.hookTitle(n), at = FIXTURE.watchAt } = {}) {
-  const base = { id: 'wa_fbtest_' + n, hookId: 'wh_fbtest_' + n, title, kind: 'timer', state, armedAt: at - 1 }
-  return state === V4.state.fired ? { ...base, firedAt: at, evidence: 'the timer reached its deadline' } : { ...base, dueAt: at }
+  return { model: 'old', state, title, kind: 'timer', ...(state === V4.state.fired ? { firedAt: at } : { dueAt: at }) }
+}
+/** A watch with a prompt as the board's view gives it (test data): running, or `state` fired. */
+export function promptWatchOf({ state = V4.state.armed, at = FIXTURE.watchAt } = {}) {
+  return { model: 'prompt', id: 'wa_fbtest', prompt: 'fbtest look at the page', everyMinutes: 60, state, turnsPerDay: 24, ...(state === V4.state.fired ? { firedAt: at, lastCheck: { at }, found: { text: 'fbtest it is there', at } } : { nextCheckAt: at, lastCheck: null, found: null }) }
 }
 export function session(sessionId, { state = 'idle', title = FIXTURE.sessionTitle(sessionId) } = {}) {
   return { bindingId: 'b-' + sessionId, targetId: FIXTURE.targetId, endpointEpoch: FIXTURE.epoch, sessionId, title, state }
@@ -39,6 +42,7 @@ function projectEntries(projects, tasks) {
   const tally = (keep) => Object.fromEntries(V3.order.map((s) => [s, tasks.filter((t) => t.status === s && keep(t)).length]))
   return all.map((p) => ({
     id: p.id, name: p.name, parent_project_id: p.parent?.id ?? null, project_path: pathOf(p),
+    ...(p.projectSessionId ? { projectSessionId: p.projectSessionId, projectSessionStatus: p.projectSessionStatus ?? null } : {}),
     direct: tally((t) => t.project_id === p.id), subtree: tally((t) => within(p, byId.get(t.project_id))),
   }))
 }
@@ -47,16 +51,25 @@ export function board(tasks, projects = []) {
   return { ok: true, revision: 1, timeZone: FIXTURE.timeZone, paused: null, targets: [], tasks, memos: [], updater: { model: null }, defaultProjectId: V3.defaultId, projects: projectEntries(projects, tasks), home, procedures: [] }
 }
 const has = (n, name, value) => n.props?.[name] !== undefined && n.props[name] !== false && (value === undefined || String(n.props[name]) === String(value))
-function tabInfo(React) {
+/**
+ * Where the tab bodies are: `of(sessionId)` answers a session's {onScreen, expanded} (DSH's `tab.visible` needs both), and
+ * `subscribe` tells of a change. By default every body is displayed.
+ */
+const FOREGROUND = Object.freeze({ onScreen: true, expanded: true })
+const DISPLAYED = Object.freeze({ of: () => FOREGROUND, subscribe: () => () => {} })
+function tabInfo(React, place, sessionId) {
   const [id, content] = [FIXTURE.tabId, FIXTURE.tabId + '-content']
-  const info = {
-    sidebar: { expanded: true, fullscreen: false }, panel: { id: id + '-pane', isFloating: false },
+  const signal = new AbortController().signal
+  const infoAt = (expanded, visible) => ({
+    sidebar: { expanded, fullscreen: false }, panel: { id: id + '-pane', isFloating: false },
     tab: {
-      id, kind: TASKBOARD.moduleId, contentId: content, visible: true, navigation: { address: content, params: undefined, revision: 0 },
-      signal: new AbortController().signal, actions: { bindCommands: () => () => {}, openResource() {}, openTab() {}, close() {} },
+      id, kind: TASKBOARD.moduleId, contentId: content, visible, navigation: { address: content, params: undefined, revision: 0 },
+      signal, actions: { bindCommands: () => () => {}, openResource() {}, openTab() {}, close() {} },
     },
-  }
-  return () => React.useSyncExternalStore(() => () => {}, () => info)
+  })
+  // One stable snapshot per state, as useSyncExternalStore requires.
+  const infos = new Map([true, false].flatMap((expanded) => [true, false].map((visible) => [expanded + '/' + visible, infoAt(expanded, visible)])))
+  return () => React.useSyncExternalStore(place.subscribe, () => { const { onScreen, expanded } = place.of(sessionId); return infos.get(expanded + '/' + (onScreen && expanded)) })
 }
 export function quoteSpy(answer = true) {
   const spy = { calls: [], answer }
@@ -82,7 +95,8 @@ function pageDom(w) {
   const connected = (el) => { for (let at = el; at; at = at.parentElement) if (at === w.dom.html) return !el.removed; return false }
   const hiddenUp = (el) => { for (let at = el; at; at = at.parentElement) if (at.hasAttribute(HOOK.hidden)) return true; return false }
   Object.assign(w.dom.Element.prototype, {
-    focus() { if (active) active.focused = false; active = this; this.focused = true },
+    // As in a browser, an element inside [hidden] (a kept session off screen) takes no focus.
+    focus() { if (hiddenUp(this)) return; if (active) active.focused = false; active = this; this.focused = true },
     blur() { this.focused = false; if (active === this) active = null },
     getClientRects() { return connected(this) && !hiddenUp(this) ? [this.getBoundingClientRect()] : [] },
   })
@@ -114,8 +128,11 @@ function pageDom(w) {
 }
 // MOTION: `media` is what the page's matchMedia answers ((query) => boolean; the reduced-motion rows), when given.
 // SHARE R6: `dom` gives every drawn node a page element (pageDom) for the focus rows.
-export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteSpy(), lang = 'en', open = V3.defaultId, media, dom = false } = {}) {
+// `sidebarRight`, `sidebarTabs`: the right-sidebar controller and tab registry DSH offers the page (default: bare
+// stand-ins, the session on screen being the mounted body's); `place`: where the bodies are drawn (DISPLAYED). DSH's own three: ./dsh-sidebar.mjs.
+export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteSpy(), lang = 'en', open = V3.defaultId, media, dom = false, sidebarRight, sidebarTabs = { register() { return () => {} } }, place = DISPLAYED } = {}) {
   let mirror = null
+  const onScreen = snapshotStore(sessionId)
   const w = createWorld({ lang, hostRefs: true, clients: [{ id: TASKBOARD.moduleId, file: exportPath(TASKBOARD.package, TASKBOARD.clientExport) }], ...(dom ? { shimOptions: { commit: (tree, slotOf) => mirror.commit(tree, slotOf) } } : {}) })
   if (dom) mirror = pageDom(w)
   if (media) w.media = media
@@ -139,47 +156,86 @@ export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteS
   const answers = new Map([[TASKBOARD.models, () => ({ status: HARNESS.ok, json: { ok: true, models: FIXTURE.models } })]])
   const subscribers = []
   Object.assign(w.services, {
-    [RIGHT_SIDEBAR.controller]: { openTab() {}, openResource() {} },
-    [RIGHT_SIDEBAR.tabs]: { register() { return () => {} } },
+    [RIGHT_SIDEBAR.controller]: sidebarRight ?? { openTab() {}, openResource() {}, mounted: onScreen },
+    [RIGHT_SIDEBAR.tabs]: sidebarTabs,
     [PAGE_STREAM.client]: { subscribe(topic, sink) { const s = { topic, sink }; subscribers.push(s); return () => { s.gone = true } } },
   })
-  w.provided.push(RIGHT_SIDEBAR.controller, RIGHT_SIDEBAR.tabs, PAGE_STREAM.client)
+  // DSH's conversation, as far as the board uses it: the registry of user-text rules.
+  const userTextRules = []
+  w.services.uiConversation = { userText: { register(rule) { userTextRules.push(rule); return () => {} } } }
+  w.provided.push(RIGHT_SIDEBAR.controller, RIGHT_SIDEBAR.tabs, PAGE_STREAM.client, 'uiConversation')
   w.fetchOther = (call) => (answers.get(call.path) ?? (() => ({ status: HARNESS.notFound, text: '' })))(call)
   const page = await loadPage(t, w)
   const body = w.entries(TASKBOARD.bodySlot).find((e) => e.options.key === TASKBOARD.moduleId)
   if (!body) throw new Error(TASKBOARD.moduleId + ' registered no ' + TASKBOARD.bodySlot + ' body: ' + JSON.stringify({ errors: w.errors, failedFibers: w.failedFibers }))
-  const owner = { useTabInfo: tabInfo(w.React), sessionId, ...(quotes ? { inputActions: quotes.actions } : {}) }
-  await page.mount(FIXTURE.mountKey, () => w.renderEntry(body, owner))
-  const tree = () => w.shim.treeOf(FIXTURE.mountKey)
+  /** One session's board body, as an element; `more`: owner props over the harness's own (its useTabInfo). */
+  const renderBody = (id, more) => w.renderEntry(body, { sessionId: id, ...(quotes ? { inputActions: quotes.actions } : {}), ...more })
+  /** Mounts the one body of FIXTURE.mountKey for session `id`: another session's is another body, as in DSH. */
+  async function mountBody(id) {
+    onScreen.set(id)
+    const [useTabInfo, before, replacing] = [tabInfo(w.React, place, id), subscribers.length, w.shim.roots().includes(FIXTURE.mountKey)]
+    await page.mount(FIXTURE.mountKey, () => w.React.createElement(w.React.Fragment, { key: id }, renderBody(id, { useTabInfo })))
+    // Session after session on one page: the stream answers the new body's subscription with the topic's current frame. (A
+    // case that unmounts first delivers its own frames.)
+    if (replacing && tab?.view && subscribers.slice(before).some((s) => !s.gone && s.topic === TASKBOARD.topic)) await tab.deliver(tab.view)
+  }
+  let tab
+  await mountBody(sessionId)
+  /** The nodes the tab's readers look at (keepSession and readFrom move them). */
+  let tree = () => w.shim.treeOf(FIXTURE.mountKey)
   const all = () => findAll(tree(), () => true)
-  const tab = {
-    world: w, tree, all,
+  tab = {
+    world: w, tree: () => tree(), all, renderBody, userTextRules,
     text: (nodes = tree()) => nodes.map(textOf).join(' '),
     sheets: () => w.page.styleTexts(),
-    async deliver(view) {
+    /** One page-stream frame of `view`, naming `manager` as main (null: core does not know main yet). */
+    async deliver(view, { manager = FIXTURE.manager } = {}) {
       const live = subscribers.filter((s) => !s.gone && s.topic === TASKBOARD.topic)
       if (live.length === 0) throw new Error('the tab subscribed to no ' + PAGE_STREAM.client + ' topic ' + TASKBOARD.topic + '; topics: ' + JSON.stringify(subscribers.map((s) => s.topic)))
-      for (const s of live) s.sink.frame?.({ managerSessionId: FIXTURE.manager, board: view })
+      for (const s of live) s.sink.frame?.({ managerSessionId: manager, board: view })
       await page.settled()
       tab.view = view
       if (open !== null && !tab.opened && sessionId === FIXTURE.manager) { tab.opened = true; await tab.openProject(open) }
     },
     async unmount() { await page.unmount(FIXTURE.mountKey) },
-    async remount(id = sessionId) { await page.mount(FIXTURE.mountKey, () => w.renderEntry(body, { ...owner, sessionId: id })) },
+    remount: (id = sessionId) => mountBody(id),
+    /** Point the tab's readers at the nodes `read()` answers. */
+    readFrom(read) { tree = read },
+    /**
+     * DSH's keepMounted (dsh-client-ui-sidebar-right tab-registry, RightbarRoot): each session has its own right column,
+     * and its visited tab body stays mounted, state kept, under a [hidden] wrapper while another session is on screen.
+     * Mounts session `id`'s own body on its first visit only and points the tab's readers at it. Start from
+     * `unmount()`, which removes boardTab's own single body.
+     */
+    async keepSession(id) {
+      const seat = FIXTURE.mountKey + '-' + id
+      tree = () => w.shim.treeOf(seat)
+      if (w.shim.roots().includes(seat)) { w.shim.rerender(); return page.settled() }
+      const useTabInfo = tabInfo(w.React, place, id)
+      return page.mount(seat, () => w.React.createElement('div', { hidden: !place.of(id).onScreen }, renderBody(id, { useTabInfo })))
+    },
     async lateFrame(view) {
       for (const s of subscribers.filter((x) => x.gone && x.topic === TASKBOARD.topic)) s.sink.frame?.({ managerSessionId: FIXTURE.manager, board: view })
       await page.settled()
     },
-    folder: (id) => tab.byAttr(V3.hook.project, id)[0],
+    /**
+     * Open Project `id`'s place on main's board as DSH's sidebar does, through the board's client service. The entry is
+     * served by main's conversation header, mounted here for the time of it.
+     */
     async openProject(id) {
-      const byId = new Map((tab.view?.projects ?? []).map((p) => [p.id, p]))
-      const chain = []
-      for (let at = byId.get(id); at; at = byId.get(at.parent_project_id)) chain.unshift(at.id)
-      if (chain.length === 0) throw new Error('no Project ' + id + ' in the last frame')
+      if (!(tab.view?.projects ?? []).some((p) => p.id === id)) throw new Error('no Project ' + id + ' in the last frame')
+      const main = FIXTURE.manager
+      if (w.shim.roots().includes(FIXTURE.mountKey) && onScreen.getSnapshot() !== main) await mountBody(main)
+      w.root.get(TASKBOARD.service).openProject({ sessionId: main, projectId: id })
+      const header = mountHeader(tab, main)
+      await page.settled()
+      await header.unmount()
+    },
+    /** Back to main's Home: its crumb on main, else (a Project session's board has no Home) the tab remounted on main. */
+    async goHome() {
       const home = tab.byAttr(V3.hook.crumb, V3.home)[0]
-      if (home) await tab.press(home, 'Home')
-      if (!tab.folder(chain[0])) await tab.press(tab.action(V3.action.toggleCompleted)[0], 'Show completed')
-      for (const step of chain) await tab.press(tab.folder(step), 'folder ' + step)
+      if (home) return tab.press(home, 'Home')
+      return tab.byAttr(HOME.hook.pulse).length > 0 ? undefined : tab.remount(FIXTURE.manager)
     },
     byAttr: (name, value, nodes = tree()) => findAll(nodes, (n) => has(n, name, value)),
     action: (name, nodes = tree()) => tab.byAttr(HOOK.action, name, nodes),
@@ -191,11 +247,12 @@ export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteS
       await page.settled()
     },
     async hover(node) { node.props.onMouseEnter?.({ currentTarget: node, target: node }); await page.settled() },
-    async keyBubbling(node, key) {
+    /** `more`: what else the event carries (an input method's `keyCode`, `nativeEvent`). */
+    async keyBubbling(node, key, more = {}) {
       if (!node) throw new Error('no node for key ' + key)
       const parents = new Map(tab.walk().map(({ node: n, parent }) => [n, parent]))
       let stopped = false
-      const event = { key, code: key, preventDefault() {}, stopPropagation() { stopped = true }, target: node, nativeEvent: { isComposing: false } }
+      const event = { key, code: key, preventDefault() {}, stopPropagation() { stopped = true }, target: node, nativeEvent: { isComposing: false }, ...more }
       for (let at = node; at && !stopped; at = parents.get(at)) at.props.onKeyDown?.({ ...event, currentTarget: at })
       await page.settled()
     },
@@ -223,6 +280,17 @@ export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteS
   }
   return tab
 }
+/** The board's entry in the conversation header of `sessionId`, mounted beside the tab in the same page. */
+export function mountHeader(tab, sessionId) {
+  const entry = tab.world.entries(TASKBOARD.headerSlot).find((e) => [e.options.id, e.options.key].includes(TASKBOARD.moduleId))
+  if (!entry) throw new Error('the task board registers no header entry: ' + JSON.stringify(tab.world.entries(TASKBOARD.headerSlot).map((e) => e.options)))
+  const key = TASKBOARD.headerSlot + ':' + sessionId
+  tab.world.shim.mount(key, () => tab.world.renderEntry(entry, { sessionId }))
+  return {
+    nodes: () => tab.world.shim.treeOf(key) ?? [],
+    async unmount() { tab.world.shim.unmountRoot(key); await tab.settle() },
+  }
+}
 export function layoutRoot(tab, width = BOUND.tabPx, origin = { left: 0, top: 0 }) {
   const [root, ...more] = tab.world.dom.hosted().filter((e) => e.getAttribute(HOOK.root) !== null)
   if (!root || more.length) throw new Error('expected one page element for the tab root')
@@ -237,19 +305,12 @@ export function layoutRoot(tab, width = BOUND.tabPx, origin = { left: 0, top: 0 
   return root
 }
 // DSH's default icon size from its frontend bundle (local=M("<key>") sized by "<key>":{size, aspect?}); a bare svg would lay out at 300×150.
-const ICON = Object.freeze({ prefix: 'Icon', bundle: /^index-[\w-]+\.js$/, exported: (name) => new RegExp('[{,]' + name + ':([\\w$]+)[,}]') })
+const ICON = Object.freeze({ prefix: 'Icon' })
 const iconCache = new Map()
 function dshIconSize(name) {
   if (iconCache.has(name)) return iconCache.get(name)
-  const dir = frontendAssets()
-  const source = fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => ICON.bundle.test(f))), 'utf8')
-  const local = source.match(ICON.exported(name))?.[1]
-  if (!local) throw new Error('the current DSH bundle exports no ' + name)
-  const key = source.slice(source.search(new RegExp('[,;\\s]' + local.replace(/\$/g, '\\$') + '='))).slice(0, 200).match(/=M\("([^"]+)"/)?.[1]
-  const entry = key ? source.slice(source.indexOf('"' + key + '":{')).slice(0, 300) : ''
-  const n = Number(entry.match(/size:(\d+)/)?.[1])
-  const aspect = entry.match(/^[^}]*?aspect:\[(\d+),(\d+)\]/)
-  const size = { width: aspect ? (n * aspect[1]) / aspect[2] : n, height: n }
+  const { width, height } = iconProps(name)
+  const size = { width, height }
   if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) throw new Error('no default size for ' + name + ' in the current DSH bundle')
   iconCache.set(name, size)
   return size
@@ -306,3 +367,7 @@ export async function inChromium(tab, { theme, width, reducedMotion = false }, s
     await devtools.send('Target.closeTarget', { targetId }).catch(() => {})
   }
 }
+// DSH's theme plugin writes :root{color-scheme:dark} for its dark theme (dsh-client-ui-theme); documentOf only sets the
+// body dark attribute, so light-dark() would never resolve dark. `themed` adds the same root rule for dark renders.
+const DARK_ROOT = ':root{color-scheme:dark}'
+export const themed = (tab, theme) => (theme.dark ? { tree: tab.tree, sheets: () => [...tab.sheets(), DARK_ROOT] } : tab)

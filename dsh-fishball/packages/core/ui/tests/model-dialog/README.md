@@ -13,7 +13,7 @@ Entry: [`../model-dialog.test.mjs`](<../model-dialog.test.mjs>). Ported from `te
   what core would serve is scripted — the page connection's frames (`/api/fishball/page/events`, topics
   `strip` and `asks`, through the helpers' EventSource stand-in), core's owner-only target routes and the ask
   answer route (the page's fetch), core's settings namespace `fishball-core` (DSH's configForms), and DSH's
-  `remote.session.modelCatalog()`.
+  `remote.models.catalog()`.
 - Support: [`../support/b-model.mjs`](<../support/b-model.mjs>) (the dialog's page: `<html data-fishball-page>`,
   the catalog read, DSH's Modal stand-in, DSH's native Settings launcher), [`../support/b-sidebar.mjs`](<../support/b-sidebar.mjs>)
   (the `sidebar.workspaces` winner, row / item finders), [`../support/b-targets.mjs`](<../support/b-targets.mjs>)
@@ -28,10 +28,10 @@ Entry: [`../model-dialog.test.mjs`](<../model-dialog.test.mjs>). Ported from `te
 
 | Id | Technique | Expected outcome |
 | --- | --- | --- |
-| MODEL-REMOVED-01 en/zh | ST | With core model unset, there is no picker slot entry or dialog, no catalog read and no settings mutation; reopening the page still shows no dialog |
+| MODEL-REMOVED-01 en/zh | ST | The removed page picker stays away: with core model unset there is no picker slot entry, no picker dialog or hook and no settings mutation, also after the page is reopened. Who reads the model catalog is not its concern: the first-run guide does |
 | MODEL-REMOVED-02 en/zh | BVA | With core model unset and no catalog models, there is no dialog, Settings launcher click or settings mutation |
-| TGT-VIEW-EP-01 shape / order | EP | Frame keys exactly on, title, empty, notices, targets, words, brandStyle; target keys exactly the 12 of the frame; snapshot order kept |
-| TGT-VIEW-EP-03 brandStyle (5) / off | EP | absent, unknown, other case → fishball; deepseek → deepseek; core off → fishball |
+| TGT-VIEW-EP-01 shape / order | EP | Frame keys exactly on, title, empty, notices, targets, words, mainIcon; target keys exactly the 12 of the frame; snapshot order kept |
+| TGT-VIEW-EP-03 brand | EP | core's snapshot `brand` (absent, fishball, deepseek) × core on / off never reaches the frame: same keys (off adds `mainIconBoard`), same frame (`brandStyle` removed 2026-12-22) |
 | TGT-VIEW-DT-01 core absent / off / undefined × en/zh | DT | on false, notices `[fishball-off]`, targets [], empty null |
 | TGT-VIEW-DT-02 guards × set | DT | ok/ok → none; overridden; incomplete; both, each with text |
 | TGT-VIEW-BVA-01 0 × en/zh / 1 / 40 | BVA | 0 → the empty text ("No DSH target yet…" in en, another in zh); 1 and 40 → that many views (no cap) |
@@ -71,8 +71,8 @@ Entry: [`../model-dialog.test.mjs`](<../model-dialog.test.mjs>). Ported from `te
 | SES-VIEW-EP-01 null / absent / not an array | EP | `sessions` [] |
 | SES-VIEW-EP-02 connecting / failed / not-set / unknown | EP | `sessions` [] even with a list |
 | SES-VIEW-EP-03 en/zh; SES-VIEW-EP-04 | EP | Untitled → "Untitled session" / "未命名会话"; heading word; titles verbatim |
-| SES-SB-EP-01 en/zh; -EP-02 | EP | The list `[data-fishball-target-sessions]` inside the target's item without a press, items with an ongoing dot and the title; no control; markup as text |
-| SES-SB-DT-01 (3) / SES-SB-ST-01..03 | DT / ST | No list without sessions, unknown or not connected; the list goes when sessions end, hides while the stream is not live; details disclosure unaffected |
+| SES-SB-EP-01 en/zh; -EP-02 | EP | The list `[data-fishball-target-sessions]` inside the target's item once its row is pressed, items with an ongoing dot and the title; no control; markup as text |
+| SES-SB-DT-01 (3) / SES-SB-ST-01..03 | DT / ST | No list without sessions, unknown or not connected; the list goes when sessions end, hides while the stream is not live; every row is collapsed at first (no list, no details), no frame expands one, and an expanded one stays so, also while another is opened, until pressed again |
 
 ## Not here
 

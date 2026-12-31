@@ -26,21 +26,25 @@ node dsh-fishball/scripts/test.mjs fishball-taskboard --file=projects
   wake / held notices, a held manager turn), [system/cases.mjs](<system/cases.mjs>) (`inputs`: a table inside one case,
   each input labelled in its failure),
   [system/owner.mjs](<system/owner.mjs>), [system/waiting.mjs](<system/waiting.mjs>), [system/judge.mjs](<system/judge.mjs>) (the step judge;
-  ext.mjs scripts its model call).
+  ext.mjs scripts its model call), [suggestions/world.mjs](<suggestions/world.mjs>) (the empty-board next steps).
   Each row retires its tasks afterwards (dropping them before targets reconnect or the pause lifts, so retiring never
   wakes Fishball and delays the next row's owner turn); Projects keep unique names. `fresh-install.test.mjs` uses scenario homes seeded
   with old domain files (the fail-closed row needs macOS `chflags` and skips elsewhere).
 - **Unit**: the pure `rules.js` and `wake.js` ([unit/subject.mjs](<unit/subject.mjs>)) against an oracle derived from C §3.1.
 - **View**: the published `./client` alone in `fishball-test-helpers/scripted-page` ([view/page.mjs](<view/page.mjs>)), fed
   page-stream frames `{managerSessionId, board}`; the card rows' readers are [view/board-readers.mjs](<view/board-readers.mjs>). Home draws no task card, so `boardTab` opens the Default Project (or
-  `open`) through its folder rows after the first frame; the v3 rows find folders, breadcrumb, toggle and delete dialog by
-  the hooks in `view/constants.mjs` `V3`. Rendered rows skip without Chromium.
+  `open`) through the board's client service, as DSH's sidebar does, after the first frame; the v3 rows find breadcrumb, section toggles and delete dialog by
+  the hooks in `view/constants.mjs` `V3`. Rendered rows skip without Chromium. Where the board's tab stands in the right
+  column matters (`taskboard-entry-sidebar`), the page gets DSH's own served sidebar client instead of the double
+  ([view/dsh-sidebar.mjs](<view/dsh-sidebar.mjs>), which also says what it does not prove).
+- **Stored boards**: [script-watch/world.mjs](<script-watch/world.mjs>) starts the row of `ps1-worker/world.mjs` on a board
+  file in a profile home of its own, to restart on it, make it unwritable or fail its write.
 
 Waits are harness timing only (`WAIT`); no oracle depends on them. There is no wait derived from an oracle any more:
 the wake idle trigger (the owner, 2026-12-10) evaluates a stop as soon as Fishball is idle after its latest turn, so
 `tb.ownerTurn` is the turn and its quiet spell (the wake rows in USE-CASES.md); `OLD_GAP_MS` (the retired 30 s gap) is
 only a bound proving no fixed wait is left, and `TEST_INTERVAL_MS` only spaces stops on a fake clock. The trigger's
-timing is fishball-shared's idle-wake rows (IW-*); the scheduler seam has no gap of its own
+timing is fishball-core's wake-queue driver rows (card C; the shared timer IW-* rows are retired); the scheduler seam has no gap of its own
 ([unit/scheduler.mjs](<unit/scheduler.mjs>), wake-persist). Not covered: the composer's own quote serialization,
 native keyboard activation in the scripted page, concurrent overlapping deletes and crash recovery mid-delete (no
 harness hook to crash between a stop and its release). A crash between a close's commit and its releases is

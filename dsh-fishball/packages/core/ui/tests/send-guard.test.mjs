@@ -4,7 +4,9 @@
  * held with {hold: true} until release()):
  * - while an answer POST is pending, every further send from THAT conversation's composer (Enter and the send button)
  *   is swallowed: no chat message (DSH's own handlers never see it), nothing new posted, also after the last card has
- *   left and the window has closed, and also when the draft was changed meanwhile;
+ *   left, and also when the draft was changed meanwhile;
+ * - the wake-queue rewrite (32d4929de) keeps the window open, empty, until the last card's POST settles (an answer is
+ *   never taken as accepted before core confirms it); taken → the window then closes; refused → the card comes back;
  * - the guard belongs to the composer of the session that posted (another conversation's composer, or this composer
  *   showing another session, sends as usual) and is released when the POST settles:
  *   taken → the draft is cleared if unchanged (kept when changed); refused → the card returns, the draft is kept, and
@@ -30,9 +32,10 @@
  *       the open window of the manager's conversation, a send (Enter, the Send button) is swallowed: no POST and no DSH
  *       chat message; with the window closed sends stay DSH's own even when stale (SEND-GUARD-STALE-DT-01, -ST-01);
  * R3-M1 a frame refreshing the same card / question ids while the send's attachments serialize: an answer-relevant change
- *       (options' labels or approve flag, multi_select, maxLength, the approve request, the card's session, the card no
+ *       (options' labels or approve flag, multi_select, the approve request, the card's session, the card no
  *       longer answerable) posts nothing and keeps the card and the draft; a display-only change (question text, header,
- *       detail, an option's description, the card's context) still posts (SEND-GUARD-M1-DT-01, -DT-02);
+ *       detail, an option's description, the card's context, a legacy maxLength field) still posts
+ *       (SEND-GUARD-M1-DT-01, -DT-02);
  * R3-L1 blocks.set throwing synchronously at a post's start leaves no stuck post: a later valid send answers, the guard
  *       released (SEND-GUARD-L1-ST-01).
  *
@@ -43,16 +46,18 @@
  */
 import assert from 'node:assert/strict'
 import { after } from 'node:test'
+import { approvalCard, changedCard } from './support/approval-card.mjs'
 import { deckLive } from './support/deck-live.mjs'
 import { HOOK, MANAGER, OTHER, WORDS, answerBody, deckFrame, entryKey, freeCards, qCard, single } from './support/deck-cards.mjs'
-import { QUIET_MS, SEND_WAYS, assertNoPost, assertPosts, bodiesOf, closeDeck, confirmBy, deckCase, dshSaw, frontKey, openedWith, show, sleep, until, untilValue } from './support/deck-steps.mjs'
+import { QUIET_MS, SEND_WAYS, assertDraft, assertNoPost, assertPosts, bodiesOf, closeDeck, confirmBy, deckCase, dshSaw, frontKey, openedWith, show, skipWithText, sleep, until, untilValue } from './support/deck-steps.mjs'
 
 const live = deckLive()
 after(() => live.stop())
 const opened = openedWith(live)
 
 /** Test data and harness waits: the drafts; how long the last card's exit and the window's close may take (ms). */
-const G = Object.freeze({ words: 'FBTEST-GUARD the answer', changed: 'FBTEST-GUARD changed meanwhile', after: 'FBTEST-GUARD a chat message', closeMs: 5000 })
+/** heldMs: longer than the last card's exit plus the automatic close that followed it before the rewrite. */
+const G = Object.freeze({ words: 'FBTEST-GUARD the answer', changed: 'FBTEST-GUARD changed meanwhile', after: 'FBTEST-GUARD a chat message', own: 'FBTEST-GUARD the second card\'s own', closeMs: 5000, heldMs: 1500 })
 const TAKEN = Object.freeze({ hold: true, status: 200, json: { ok: true } })
 const REFUSED = Object.freeze({ hold: true, status: 409, json: { ok: false, code: 'FBTEST_CODE' } })
 const FAILED = Object.freeze({ hold: true, network: true })
@@ -60,7 +65,8 @@ const FAILED = Object.freeze({ hold: true, network: true })
 const STARTS = Object.freeze([
   ['Enter', (d) => d.enter(), (card) => answerBody(card, card.questions[0], [], G.words)],
   ['the send button', (d) => d.clickSend(), (card) => answerBody(card, card.questions[0], [], G.words)],
-  ['Skip', (d) => d.clickOn(HOOK.skip), (card) => answerBody(card, card.questions[0], [])],
+  // The draft holds text, so Skip asks first (the owner's confirmed decision): the confirmed second click starts the post.
+  ['Skip', skipWithText, (card) => answerBody(card, card.questions[0], [])],
 ])
 const [BY_ENTER] = STARTS
 
@@ -94,21 +100,29 @@ async function assertDshOwn(d, posts, note) {
   assert.equal(await dshSaw(d, 'click'), 1, note + ': DSH\'s handler saw the send button')
   assert.equal((await bodiesOf(d)).length, posts, note + ': posted')
 }
-/** Wait until the window has closed (the last card's exit ended). */
+/** Wait until the window has closed (the last card's POST settled as taken, its exit ended). */
 async function closed(d, note) {
   const s = await until(d, (x) => x.deck === null, G.closeMs)
-  assert.equal(s.deck, null, note + ': precondition: the window closed after the last card left: ' + show(s.deck?.front?.key))
+  assert.equal(s.deck, null, note + ': the window closed after the last card left and its POST was taken: ' + show(s.deck?.front?.key))
+}
+/** While the last card's POST is pending: the card has left, yet the window stays open (empty) past its old close. */
+async function heldOpen(d, note) {
+  await sleep(G.heldMs)
+  const s = await d.state()
+  assert.notEqual(s.deck, null, note + ': the window closed before the last card\'s POST settled')
+  assert.equal(s.deck.front, null, note + ': precondition: the last card left as its POST started: ' + show(s.deck.front?.key))
 }
 
 // ============================================================================ one card: the last card's post
 for (const [row, gone] of [['the frame keeps the card', false], ['core\'s frame drops the card meanwhile', true]]) {
-  deckCase('SEND-GUARD-ST-01', 'one card, ' + row, 'Issue 7: one card answered, the POST pending (' + row + '); the card leaves and the window closes; Enter and the send button are then swallowed (no chat message, no second POST); the POST taken (200) → the unchanged draft is cleared; afterwards (no card) a send is DSH\'s own again', async (t) => {
+  deckCase('SEND-GUARD-ST-01', 'one card, ' + row, 'Issue 7: one card answered, the POST pending (' + row + '); the card leaves, the window stays open until the POST settles; Enter and the send button are then swallowed (no chat message, no second POST); the POST taken (200) → the unchanged draft is cleared and the window closes; afterwards (no card) a send is DSH\'s own again', async (t) => {
     const { d } = await pendingWith(t, 1, TAKEN)
     if (gone) await d.deliver(deckFrame([]))
-    await closed(d, row)
-    await assertSwallowed(d, 1, 'pending, window closed')
+    await heldOpen(d, row)
+    await assertSwallowed(d, 1, 'pending, the last card gone')
     await d.release()
     assert.deepEqual(await untilValue(() => d.setDrafts(), (v) => v.length > 0), [''], 'the unchanged draft cleared once taken')
+    await closed(d, row)
     if (!gone) await d.deliver(deckFrame([]))
     await assertDshOwn(d, 1, 'after the POST settled')
   })
@@ -130,50 +144,55 @@ deckCase('SEND-GUARD-ST-02', 'two cards', 'Issue 7: two cards; the first answere
 })
 
 // ============================================================================ refused after the close
-deckCase('SEND-GUARD-ST-03', 'refusal after the close', 'Issue 7: one card; its POST refused only after the closing animation (the window closed); meanwhile Enter and the send button are swallowed; refused → the card returns, the draft kept (nothing cleared), no chat message; from then on a send follows the existing rules: the card expanded → it answers it (the same body again); not expanded → DSH\'s own message, and opened again it answers it', async (t) => {
+deckCase('SEND-GUARD-ST-03', 'refusal after the close', 'Issue 7: one card; its POST refused only after the old closing time (the window held open, empty, while pending); meanwhile Enter and the send button are swallowed; refused → the card returns, its draft never lost, no chat message; from then on a send follows the existing rules: the card expanded → its draft still in the composer (nothing cleared) and it answers it (the same body again); not expanded → the owner\'s chat draft in the composer (R8), a send is DSH\'s own message, and opened again the card\'s draft comes back and answers it', async (t) => {
   const { d, cards } = await pendingWith(t, 1, REFUSED)
   const card = cards[0]
   const body = answerBody(card, card.questions[0], [], G.words)
-  await closed(d, 'refusal')
+  await heldOpen(d, 'refusal')
   await sleep(QUIET_MS)
-  await assertSwallowed(d, 1, 'pending, window closed')
+  await assertSwallowed(d, 1, 'pending, the last card gone')
   await d.release()
   const back = await until(d, (x) => x.pile?.count === '1' || x.deck?.front?.key === entryKey(card))
   assert.ok(back.pile?.count === '1' || back.deck?.front?.key === entryKey(card), 'the card returns: ' + show({ pile: back.pile, front: back.deck?.front?.key }))
-  assert.equal((await d.input()).draft, G.words, 'the draft kept')
-  assert.deepEqual(await d.setDrafts(), [], 'nothing cleared')
   await d.reply({ status: 200, json: { ok: true } })
   if (back.deck?.front?.key === entryKey(card)) {
+    assert.equal((await d.input()).draft, G.words, 'the draft kept')
+    assert.deepEqual(await d.setDrafts(), [], 'nothing cleared')
     await confirmBy(d, () => d.enter())
     await assertPosts(d, [body, body], 'answered again')
     assert.equal(await dshSaw(d, 'key'), 0)
     return
   }
+  // The window closed (R8, the owner's confirmed decision): the composer holds the owner's chat draft (empty); the refused
+  // card's draft is kept under the card, never lost, and comes back when it is expanded again.
+  await assertDraft(d, '', 'the owner\'s (empty) chat draft while the window is closed')
   await d.enter()
   await sleep(QUIET_MS)
   assert.equal(await dshSaw(d, 'key'), 1, 'no card expanded: DSH\'s own message')
   assert.equal((await bodiesOf(d)).length, 1)
   await d.openDeck()
   await until(d, (x) => x.deck?.front?.key === entryKey(card))
+  await assertDraft(d, G.words, 'the refused card\'s draft back on reopening')
   await confirmBy(d, () => d.enter())
   await assertPosts(d, [body, body], 'answered again from the reopened card')
 })
 
 // ============================================================================ a draft changed while pending
-deckCase('SEND-GUARD-ST-04', 'draft changed, one card', 'Issue 7: one card; while its POST is pending DSH\'s draft is changed; Enter and the send button → still swallowed (before and after the window closed); taken → the changed draft is NOT cleared; afterwards (no card) a send is DSH\'s own', async (t) => {
+deckCase('SEND-GUARD-ST-04', 'draft changed, one card', 'Issue 7: one card; while its POST is pending DSH\'s draft is changed; Enter and the send button → still swallowed (before and after the last card left); taken → the changed draft is NOT cleared and the window closes; afterwards (no card) a send is DSH\'s own', async (t) => {
   const { d } = await pendingWith(t, 1, TAKEN)
   await d.setDraft(G.changed)
   await assertSwallowed(d, 1, 'pending, the draft changed')
-  await closed(d, 'draft changed')
-  await assertSwallowed(d, 1, 'pending, the draft changed, window closed')
+  await heldOpen(d, 'draft changed')
+  await assertSwallowed(d, 1, 'pending, the draft changed, the last card gone')
   await d.release()
   await sleep(QUIET_MS)
   assert.equal((await d.input()).draft, G.changed, 'the changed draft kept')
   assert.equal((await d.setDrafts()).includes(''), false, 'the changed draft was cleared')
+  await closed(d, 'draft changed')
   await d.deliver(deckFrame([]))
   await assertDshOwn(d, 1, 'after the POST settled')
 })
-deckCase('SEND-GUARD-ST-05', 'draft changed, two cards', 'Issue 7: two cards; the first\'s POST pending; the draft changed and sent → swallowed (the second card not answered); taken → the changed draft kept; sent again → the second card is answered with it', async (t) => {
+deckCase('SEND-GUARD-ST-05', 'draft changed, two cards', 'Issue 7 / late edits stay unbound (the owner\'s confirmed decision): two cards; the first\'s POST pending; the draft changed and sent → swallowed (the second card not answered); taken → the changed draft kept, visible and bound to no card: sent again → still nothing posted, never the second card\'s answer; the owner empties the composer and types for the second card → it is answered with that', async (t) => {
   const { d, cards } = await pendingWith(t, 2, TAKEN)
   await until(d, (x) => x.deck?.front?.key === entryKey(cards[1]))
   await d.setDraft(G.changed)
@@ -182,14 +201,22 @@ deckCase('SEND-GUARD-ST-05', 'draft changed, two cards', 'Issue 7: two cards; th
   await sleep(QUIET_MS)
   assert.equal((await d.input()).draft, G.changed, 'the changed draft kept')
   await d.deliver(deckFrame([cards[1]]))
+  await d.reply({ status: 200, json: { ok: true } })
+  await d.enter()
+  await sleep(QUIET_MS)
+  assert.equal((await bodiesOf(d)).length, 1, 'the late edit never answers the second card: ' + show(await bodiesOf(d)))
+  assert.equal((await d.input()).draft, G.changed, 'the late edit still visible')
+  await d.setDraft('')
+  await sleep(QUIET_MS)
+  await d.setDraft(G.own)
   await confirmBy(d, () => d.enter())
-  await assertPosts(d, [answerBody(cards[0], cards[0].questions[0], [], G.words), answerBody(cards[1], cards[1].questions[0], [], G.changed)], 'the second card answered with the changed draft')
+  await assertPosts(d, [answerBody(cards[0], cards[0].questions[0], [], G.words), answerBody(cards[1], cards[1].questions[0], [], G.own)], 'the second card answered with its own draft')
 })
 
 // ============================================================================ whose composer is guarded
-deckCase('SEND-GUARD-DT-01', 'another conversation\'s composer', 'Issue 7: the POST pending (one card, window closed); another conversation\'s composer sends as usual (its own handlers see Enter and the send button, nothing posted); this conversation\'s composer is still swallowed', async (t) => {
+deckCase('SEND-GUARD-DT-01', 'another conversation\'s composer', 'Issue 7: the POST pending (one card, its card gone, the window held open); another conversation\'s composer sends as usual (its own handlers see Enter and the send button, nothing posted); this conversation\'s composer is still swallowed; taken → the window closes', async (t) => {
   const { d } = await pendingWith(t, 1, TAKEN, { otherComposer: true })
-  await closed(d, 'other composer')
+  await heldOpen(d, 'other composer')
   await d.enter([], true)
   await d.clickSend(true)
   await sleep(QUIET_MS)
@@ -197,10 +224,11 @@ deckCase('SEND-GUARD-DT-01', 'another conversation\'s composer', 'Issue 7: the P
   assert.equal(await dshSaw(d, 'click', true), 1, 'the other conversation\'s send button reached its handler')
   await assertSwallowed(d, 1, 'this conversation, pending')
   await d.release()
+  await closed(d, 'other composer')
 })
-deckCase('SEND-GUARD-DT-01', 'this composer showing another session', 'Issue 7: the POST pending (one card, window closed); the page switched to another session → a send from the composer is that session\'s own message (DSH sees it, nothing posted); switched back while still pending → swallowed again; settled → DSH\'s own again', async (t) => {
+deckCase('SEND-GUARD-DT-01', 'this composer showing another session', 'Issue 7: the POST pending (one card, its card gone, the window held open); the page switched to another session → a send from the composer is that session\'s own message (DSH sees it, nothing posted); switched back while still pending → swallowed again; settled → DSH\'s own again', async (t) => {
   const { d } = await pendingWith(t, 1, TAKEN)
-  await closed(d, 'session switch')
+  await heldOpen(d, 'session switch')
   await d.switchSession(OTHER)
   await d.enter()
   await sleep(QUIET_MS)
@@ -215,6 +243,7 @@ deckCase('SEND-GUARD-DT-01', 'this composer showing another session', 'Issue 7: 
   assert.equal((await bodiesOf(d)).length, 1)
   await d.release()
   await untilValue(() => d.setDrafts(), (v) => v.length > 0)
+  await closed(d, 'session switch')
   await d.deliver(deckFrame([]))
   await d.enter()
   await sleep(QUIET_MS)
@@ -294,7 +323,11 @@ async function serializing(t, options) {
   await untilValue(() => d.attachCalls(), (c) => c.serialized.length === 1)
   return { d, A, B }
 }
-/** A's answer Lint with the attachment parts 'parts' (none: no attachments field). */
+/**
+ * A's answer to the typed draft "Lint" with the attachment parts 'parts' (none: no attachments field). A plain
+ * single-choice question is read from its text (the owner's ruling, 2026-12-15): "Lint" IS that option's label, so it is
+ * selected.
+ */
 const lintBody = (A, parts) => answerBody(A, A.questions[0], [LINT], undefined, parts)
 /** The draft and attachment ids now. */
 const contentNow = (d) => d.input().then((i) => [i.draft, i.attachmentIds])
@@ -313,6 +346,7 @@ deckCase('SEND-GUARD-NM1-ST-01', 'while serializing', 'N-M1: A answered by Enter
   await d.clickOn(HOOK.option(DOCS))
   await sleep(QUIET_MS)
   assert.deepEqual((await d.setDrafts()).slice(writes), [], 'an option click writes nothing while serializing')
+  assert.deepEqual(await d.inserts(), [], 'an option click inserts nothing while serializing')
   assert.deepEqual(await contentNow(d), [LINT, [NM1.att.id]], 'the draft as sent')
   assert.equal(await frontKey(d), entryKey(A), 'A stays in front')
   await d.settleSerialize(true)
@@ -494,22 +528,17 @@ deckCase('SEND-GUARD-STALE-ST-01', 'stale → fresh', 'R3-H2 (ST): the stream st
  * serialization held; a live frame refreshes A with the same card and question ids; then the serialization resolves.
  */
 const M1 = Object.freeze({
-  request: Object.freeze({ sessionId: 'fbtest-m1-session', requestId: 'apr_' + '1'.repeat(32) }),
-  other: Object.freeze({ sessionId: 'fbtest-m1-session', requestId: 'apr_' + '2'.repeat(32) }),
+  /** A legacy field a provider might still send: card answers have no length cap, so it is display-only. */
   maxLength: 100,
 })
 const opt = (label, extra = {}) => ({ label, ...extra })
-/** A's question 'q' and card fields as filed, then refreshed: [row, the question as filed, the refresh (card → card)]. */
+/** A's question 'q' and card fields as filed, then refreshed: [row, A when it is not the plain card, the refresh (card → card)]. */
 const withQ = (card, change) => ({ ...card, questions: [change(card.questions[0])] })
 const RELEVANT = Object.freeze([
-  ['an option relabelled', {}, (A) => withQ(A, (q) => ({ ...q, options: [opt(LINT), opt(DOCS + ' v2')] }))],
-  ['an option added', {}, (A) => withQ(A, (q) => ({ ...q, options: [...q.options, opt('FBTEST-M1 Extra')] }))],
-  ['the approve flag set on the picked option', { request: M1.request }, (A) => withQ(A, (q) => ({ ...q, options: [opt(LINT, { approve: true }), opt(DOCS)] }))],
-  ['the approve flag moved to the other option', { approveOn: LINT, request: M1.request }, (A) => withQ(A, (q) => ({ ...q, options: [opt(LINT), opt(DOCS, { approve: true })] }))],
-  ['multi_select turned on', {}, (A) => withQ(A, (q) => ({ ...q, multi_select: true }))],
-  ['maxLength lowered by one', { maxLength: M1.maxLength }, (A) => withQ(A, (q) => ({ ...q, maxLength: M1.maxLength - 1 }))],
-  ['maxLength set', {}, (A) => withQ(A, (q) => ({ ...q, maxLength: M1.maxLength }))],
-  ['the approve request changed', { approveOn: LINT, request: M1.request }, (A) => withQ(A, (q) => ({ ...q, request: M1.other }))],
+  ['an option relabelled', undefined, (A) => withQ(A, (q) => ({ ...q, options: [opt(LINT), opt(DOCS + ' v2')] }))],
+  ['an option added', undefined, (A) => withQ(A, (q) => ({ ...q, options: [...q.options, opt('FBTEST-M1 Extra')] }))],
+  ['multi_select turned on', undefined, (A) => withQ(A, (q) => ({ ...q, multi_select: true }))],
+  ['an approval\'s call changed', approvalCard, (A) => changedCard(A, { workdir: '/fbtest/m1' })],
 ])
 const LEAVES = Object.freeze([
   ['the card\'s session changed', (A) => ({ ...A, sessionId: OTHER })],
@@ -521,11 +550,12 @@ const DISPLAY = Object.freeze([
   ['the detail', (A) => withQ(A, (q) => ({ ...q, detail: 'FBTEST-M1 detail' }))],
   ['an option\'s description', (A) => withQ(A, (q) => ({ ...q, options: q.options.map((o) => (o.label === LINT ? { ...o, description: 'FBTEST-M1 what Lint does' } : o)) }))],
   ['the card\'s context', (A) => ({ ...A, context: 'FBTEST-M1 context' })],
+  ['a legacy maxLength field set (answers have no length cap)', (A) => withQ(A, (q) => ({ ...q, maxLength: M1.maxLength }))],
 ])
-/** A filed with 'extra' ({approveOn, request, maxLength}); answered by Enter with "Lint" and the image, serialization held. */
-async function serializingA(t, { approveOn, request, maxLength } = {}) {
-  const options = NM1.labels.map((l) => opt(l, l === approveOn ? { approve: true } : {}))
-  const A = qCard([single('q', 'FBTEST-M1 which?', options, { ...(request ? { request } : {}), ...(maxLength ? { maxLength } : {}) })])
+const plainA = () => qCard([single('q', 'FBTEST-M1 which?', NM1.labels.map((l) => opt(l)))])
+/** A made by `make`; answered by Enter with "Lint" (on an approval: its rejection) and the image, serialization held. */
+async function serializingA(t, make = plainA) {
+  const A = make()
   const [B] = freeCards(1, 'FBTEST-M1 next')
   const d = await opened(t, deckFrame([A, B]))
   await d.setAttachmentParts({ [NM1.att.id]: NM1.att.part })
@@ -543,9 +573,9 @@ async function refreshedWhileSerializing(d, A, B, change) {
   await d.settleSerialize(true)
   await sleep(QUIET_MS)
 }
-for (const [row, extra, change] of RELEVANT) {
+for (const [row, make, change] of RELEVANT) {
   deckCase('SEND-GUARD-M1-DT-01', row, 'R3-M1: A answered by Enter with "Lint" and an image, serialization held; a frame refreshes A (same ids) with ' + row + '; serialized → nothing posted, A stays in front, the draft and the image kept', async (t) => {
-    const { d, A, B } = await serializingA(t, extra)
+    const { d, A, B } = await serializingA(t, make)
     await refreshedWhileSerializing(d, A, B, change)
     assert.deepEqual(await bodiesOf(d), [], row + ': nothing posted')
     assert.equal(await frontKey(d), entryKey(A), row + ': A stays in front')

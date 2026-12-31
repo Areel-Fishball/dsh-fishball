@@ -3,3 +3,6 @@
 import { registerFacadeCases } from './bridge/cases.mjs'
 
 registerFacadeCases()
+;(await import('./bridge/required-task-start.mjs')).registerRequiredTaskStartCases()
+;(await import('./bridge/project-work.mjs')).registerProjectWorkBridgeCases()
+;(await import('./bridge/role-tools.mjs')).registerRoleToolsBridgeCases()

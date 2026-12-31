@@ -1,14 +1,15 @@
 /** Boot with an owner's manager-tool override and observe the real manager conversation. */
+import { WAKE_SOURCE } from 'fishball-shared/wake-source'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { until } from 'fishball-test-helpers/wait'
-import { NATIVE_MANAGER } from '../support/core-world.mjs'
+import { assertManagerDirectory, NATIVE_MANAGER } from '../support/core-world.mjs'
 import { C } from './constants.mjs'
 import { bootWire, wireHome } from './world.mjs'
 
 const PRESET = Object.freeze({ row: 'preset-fishball', id: 'fishball', fileToolsRow: 'tool-fs', fileToolsPlugin: '@deepseek-ai/dsh-tool-fs' })
-const NOTICE = Object.freeze({ source: 'fishball-notice', guard: /guards are overridden|tools available beyond its defaults/i })
+const NOTICE = Object.freeze({ source: WAKE_SOURCE.kind, guard: /guards are overridden|tools available beyond its defaults/i })
 const OBSERVE_MS = 1000
 const TEST = Object.freeze({ timeout: C.budget.boot + C.budget.call * 4 })
 const CASES = Object.freeze([
@@ -28,10 +29,12 @@ for (const { label, readImage, write, offered } of CASES) {
     const { id: sessionId } = await h.call('ensure')
     assert.ok(sessionId, 'Fishball did not open its manager session')
     // Saving settings after opening the manager exercises the running profile as well as boot.
-    assert.deepEqual(await h.call('mutate', { ns: C.core, ops: [{ op: 'set', path: C.modelSeam.path, value: C.selection }] }), { ok: true })
+    // A live volatile fishball-core setting (not the retired model field): saving it reconciles the running profile.
+    assert.deepEqual(await h.call('mutate', { ns: C.core, ops: [{ op: 'set', path: ['approvals', 'highRiskNeedsUser'], value: false }] }), { ok: true })
     const probe = async () => {
       const [request] = await h.call('turn', { sessionId })
       assert.ok(request, 'the manager did not complete a scripted turn')
+      assertManagerDirectory(request)
       const native = request.tools.filter((name) => !C.coreTools.includes(name) && !C.privateSkill.test(name))
       assert.deepEqual(native.sort(), [...offered].sort(), 'the owner override must actually take effect')
       const { messages } = await h.call('userMessages', { sessionId, kind: NOTICE.source })
@@ -45,6 +48,7 @@ for (const { label, readImage, write, offered } of CASES) {
 }
 
 const LEGACY = Object.freeze({
+  context: 'Fishball notice: the next item was recorded without waking you (no action is needed for it by itself):\n',
   guardKey: 'fishball-status:guards:', toolsKey: 'fishball-status:manager-tools:', hash: 'sha256', encoding: 'hex', held: 'held',
   guardText: "Fishball notice: some of Fishball's guards are overridden in this DSH (manager-tools). Its guarantees are weaker until the owner restores them.",
   toolsText: 'Fishball notice: the manager now has tools available beyond its defaults: write. This is for information; nothing needs to be done.',
@@ -62,15 +66,16 @@ caseTest('GUARD-UPGRADE', 'held notices', 'on restart skip unconsumed legacy gua
   const queue = async (dedupeKey, text, pluginId = C.core) => {
     assert.deepEqual(await older.call('managerNotify', { pluginId, dedupeKey, text }), { status: LEGACY.held })
   }
-  // Build the older version's durable state via the public API, without depending on its JSONL layout.
+  // Delivered history uses the live API. Undelivered legacy rows predate the wake queue.
   await queue(LEGACY.guardKey + randomUUID(), LEGACY.historicalText)
   await turn(older)
   const history = await messages(older)
-  assert.deepEqual(history.map(({ text }) => text), [LEGACY.historicalText])
-  await queue(LEGACY.guardKey + randomUUID(), LEGACY.guardText)
+  assert.deepEqual(history.map(({ text }) => text), [LEGACY.context + LEGACY.historicalText])
+  const stage = (dedupeKey, text, pluginId = C.core) => older.call('stageLegacyNotice', { pluginId, dedupeKey, text })
+  await stage(LEGACY.guardKey + randomUUID(), LEGACY.guardText)
   const digest = createHash(LEGACY.hash).update(JSON.stringify(['write'])).digest(LEGACY.encoding)
-  await queue(LEGACY.toolsKey + digest, LEGACY.toolsText)
-  await queue(LEGACY.guardKey + randomUUID(), LEGACY.unrelated, LEGACY.foreign)
+  await stage(LEGACY.toolsKey + digest, LEGACY.toolsText)
+  await stage(LEGACY.guardKey + randomUUID(), LEGACY.unrelated, LEGACY.foreign)
   assert.deepEqual(await messages(older), history, 'held notices made it into the session before restart')
   await older.stop()
 
@@ -79,6 +84,6 @@ caseTest('GUARD-UPGRADE', 'held notices', 'on restart skip unconsumed legacy gua
   await turn(current)
   const after = await messages(current)
   assert.deepEqual(after.slice(0, history.length), history, 'delivered history was rewritten')
-  assert.deepEqual(after.slice(history.length).map(({ text }) => text), [LEGACY.unrelated], 'only the unrelated notice should be delivered')
+  assert.deepEqual(after.slice(history.length).map(({ text }) => text), [LEGACY.context + LEGACY.unrelated], 'only the unrelated notice should be delivered')
 })
 }

@@ -42,11 +42,11 @@ export const FORBIDDEN = Object.freeze({
   core: 'fishball-core',
 })
 
-/** The page and Recommended-tab packages inside fishball-ui (interface item 10), folder → own package name. */
-export const UI_PACKAGES = Object.freeze({ 'fishball-page': 'fishball-page', 'fishball-recommend-plugins': 'fishball-recommend-plugins' })
+/** The page package inside fishball-ui (interface item 10), folder → own package name. */
+export const UI_PACKAGES = Object.freeze({ 'fishball-page': 'fishball-page' })
 export const NESTED_CLIENT = './client'
 
-/** Interface item 8 (as amended by F-WIRE, R-FIX-FUI F1, LOGO-BUTTON, MULTI-3 D and the removal of the legacy model dialog): the browser entry and its four parts. */
+/** Interface item 8 (as amended by F-WIRE, R-FIX-FUI F1, LOGO-BUTTON, MULTI-3 D and the removal of the legacy model dialog; the first-run guide added): the browser entry and its parts. */
 export const CLIENT = Object.freeze({
   moduleId: 'fishball-ui',
   entry: 'client.js',
@@ -55,10 +55,12 @@ export const CLIENT = Object.freeze({
     asks: Object.freeze({ file: 'client.asks.js', export: 'asksPart', plugin: 'fishball-ui: asks' }),
     // F-WIRE lead, 2026-11-17: the strip part's plugin name is not specified (null: a non-empty name).
     strip: Object.freeze({ file: 'client.strip.js', export: 'stripPart', plugin: null }),
+    workSession: Object.freeze({ file: 'client.work-session.js', export: 'workSessionPart', plugin: null }),
     brand: Object.freeze({ file: 'client.brand.js', export: 'brandPart', plugin: null }),
+    guide: Object.freeze({ file: 'client.guide.js', export: 'guidePart', plugin: null }),
   }),
   /** The order client.js loads its parts in. */
-  partOrder: Object.freeze(['client.entries.js', 'client.asks.js', 'client.strip.js', 'client.brand.js']),
+  partOrder: Object.freeze(['client.entries.js', 'client.asks.js', 'client.strip.js', 'client.brand.js', 'client.work-session.js', 'client.guide.js']),
   /** The legacy page picker was superseded by dsh-instance onboarding. */
   removedParts: Object.freeze(['client.model.js']),
   localPrefix: './',
@@ -79,8 +81,6 @@ export const MOVED = Object.freeze({
   pairing: Object.freeze({ before: UI_PACKAGE.folder + '/pairing/text.js', after: path.join('src', 'pairing', 'text.js'), export: 'PAIRING_TEXT', added: Object.freeze(['title', 'chooseFailed', 'locale']) }),
   // MULTI-3 requirement B: the per-target frame.
   status: Object.freeze({ after: path.join('src', 'status', 'index.js'), exports: Object.freeze(['targetsView', 'TARGET_LINE', 'STATUS_TEXT']) }),
-  // Moved on to fishball-shared (2026-12-05): core's persona reads the list too, and core never imports fishball-ui.
-  recommended: Object.freeze({ after: 'fishball-shared/recommended', exports: Object.freeze(['recommendedList']), prefix: 'RECOMMENDED_' }),
   /** Sample arguments for the pairing copy's formatters (fixtures). */
   args: Object.freeze(['fbtest-name', 'fbtest-when']),
   tempPrefix: 'fbtest-f-ui-base-',

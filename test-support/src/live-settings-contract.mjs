@@ -1,12 +1,8 @@
 /**
  * The behaviour contract of a row's live settings (`settingsSnapshot`, `runWithSettings`), run against
- * any implementation handed in. Two packages keep a sanctioned copy of that module because the Fishball
- * and the DSH sides share no module (amenities/heartbeat/src/live-settings.js and
- * dsh-connector-shared/live-settings.js). Each side's test calls `registerLiveSettingsContract` with its
- * own copy, so both run this one table and a drift in either fails that side's own suite. Behaviour is
- * compared, never source text.
+ * any implementation handed in (amenities/heartbeat/src/live-settings.js). Behaviour is compared, never source text.
  *
- * The oracle is the contract the module documents, not either copy: a volatile field is a reference
+ * The oracle is the contract the module documents, not the implementation: a volatile field is a reference
  * with `.get()`, a plain value passes through, the snapshot is frozen, and the body runs as a child of
  * the row which a `loader/volatile-update` restarts (falling back to the row's own fiber when the child
  * cannot restart). The row context is a stand-in, so no installed DSH is needed.

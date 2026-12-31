@@ -14,29 +14,45 @@
  * rather than ending the turn; ending it changes nothing). The old fixed per-status instruction sentences are gone, so
  * rows tell an entry's kind by its head's status and, for unattended in_progress work, by its offer to attach a session.
  */
+/*
+ * Superseded in part by the owner's mixed presentation (2026-12-15): one turn is one notice. A turn only one task woke
+ * keeps that task's own notice unchanged (its follow-up "Task board: 1 task needs your follow-up." notice, or a watch's
+ * fire as its one sentence); from two woken tasks on, one summary heading "Task board: <n> tasks need your follow-up."
+ * leads one entry per task (never numbered), each head carrying "; woken <w>×" only when w ≥ 2 and "; unprocessed for
+ * <age>" (since its first queued wake of the unhandled run). The old "the longest-standing has woken you <k>× over
+ * <age>" headline and the per-entry "woken <w>× since <age> ago" are gone.
+ */
 const LABEL = Object.freeze({ why: 'Why now: ', clears: 'Clears when: ', options: 'Options:', quiet: 'If nothing applies yet: ', entryWhy: 'Why:' })
 export const BOARD_WAKE = Object.freeze({
   label: LABEL,
-  /** The headline: [whole, n, task(s) need(s), k, age]. */
-  headline: /^Task board: (\d+) (task needs|tasks need) you; the longest-standing has woken you (\d+)× over (\d+[smhd](?: \d+[smhd])?)\.$/,
-  /** The headline's start for `n` tasks. */
-  headlineStart: (n) => 'Task board: ' + n + (n === 1 ? ' task needs you;' : ' tasks need you;'),
-  /** Clears when: ending the turn does NOT stop the wake. */
-  notStopped: /\bnot stop/i,
-  /** The wake idle trigger (the owner, 2026-12-10; the lead's wording): Clears when says it comes back as soon as Fishball is idle. */
-  idleRule: 'the board wakes you again as soon as you are idle after each of your turns',
+  /** The heading line of a follow-up (one task) or of a grouped turn (n tasks). */
+  heading: (n) => 'Task board: ' + n + (n === 1 ? ' task needs your' : ' tasks need your') + ' follow-up.',
+  /** Any such heading line. */
+  headingLine: /^Task board: \d+ tasks? needs? your follow-up\.$/,
+  /** A grouped entry's tally pieces in its head; the count is written only from `countFrom` on. */
+  tally: Object.freeze({ countFrom: 2, count: (w) => '; woken ' + w + '×', unprocessed: (age) => '; unprocessed for ' + age, anyCount: '; woken ', anyAge: '; unprocessed for ' }),
+  /** A numbered entry ("1. ", "1) ", "#1 ") at a line start: entries are never numbered. */
+  numbered: /^\s*(?:\d+[.)]|#\d+)\s/m,
+  /**
+   * Ending the turn does NOT stop the wake. Since the wake queue (card H, 53d84c888) the Clears-when line says it as the
+   * idle rule below and the quiet exit says it outright; the old "does NOT stop it" wording is gone from Clears when.
+   */
+  notStopped: 'ending it changes nothing',
+  /**
+   * The board requests follow-up; core owns the idle handoff. (updated, FIX-WAKELOOP) A manager lane's follow-ups back
+   * off after a turn that ends without acting (docs/design/wake-loop-guard); a task's own lane (clearsOwn) is unchanged.
+   */
+  idleRule: 'The board requests follow-up after completed turns until the work is handled (less often after a turn that ends without acting).',
   /** The prompt guide's wording of the same rule. */
-  guideIdle: 'it comes back as soon as you are idle after each of your turns',
+  guideIdle: 'Ending a turn without acting does not clear the work.',
   /** The retired fixed-wait wordings (PW R3 "at least 30s apart", wake-unified "once you have been idle for 30s"): never shown. */
   oldGaps: Object.freeze(['at least 30s apart', 'once you have been idle for', /\b30 ?s\b/]),
   /** The quiet exit names the non-waking choices (v4 §5.2: "choose blocked with a hook"; watching and todo are gone from it). */
   quietChoices: Object.freeze(['blocked']),
-  /** "woken <w>× since <age> ago" on an entry. */
-  woken: (w, age) => 'woken ' + w + '× since ' + age + ' ago',
   /** An option line (lettered, possibly indented). */
   option: /^\s*[A-Z]\. /,
   /** The tool an unattended in_progress task (no session) or an unstaffed step offers first. */
-  attachTool: 'taskboard_attach',
+  leadTool: 'taskboard_task {action: "start"',
   stepTool: 'taskboard_step',
   /** "repeat <k>" on an owner instruction's wake after its first delivery (k = 1 on its second wake). */
   repeat: (k) => 'repeat ' + k,
@@ -50,12 +66,12 @@ export const BOARD_WAKE = Object.freeze({
 export const NTW = Object.freeze({
   wakeState: Object.freeze({ notActionable: 'not-actionable', due: 'due' }),
   guide: Object.freeze({
-    /** v4 rewrote the sentence's subjects (a fired watching task joins them); its persistent part stays. */
-    persistent: 'wake you again after each of your turns until you resolve them',
+    /** v4/P01: the main guide's persistent-follow-up and idle-rule sentence. */
+    persistent: 'After a completed turn, the board normally queues one ordinary follow-up per unhandled task, including all its due steps and outstanding instructions (the persistent wake). The one exception is backoff: when a turn after the wake of a task ends with nothing about that task changed, its next follow-up waits for a growing delay instead, and if that keeps happening the board blocks it itself on a question card to the owner (a task it cannot block stops being followed up until it changes). Ending a turn without acting does not clear the work.',
     /** v4 §5.2: what the guide must say ("Create as in_progress only what you staff in this turn. Create everything else blocked with a hook…"). */
     names: Object.freeze([
-      ['taskboard_write_watch_hook', /taskboard_write_watch_hook/],
-      ['in_progress only for what is staffed now', /in_progress only what you staff in this turn/],
+      ['taskboard_project_message', /taskboard_project_message/],
+      ['in_progress only for work that should start now', /in_progress only work that should start now|in_progress only what you staff/i],
       ['everything else blocked with a hook', /everything else blocked with a hook/],
     ]),
     /** The v3.2 sentences now gone. */
@@ -98,7 +114,7 @@ const optionLines = (lines) => lines.filter((line) => BOARD_WAKE.option.test(lin
 /**
  * V3 "Wakes": a wake entry's head starts "- Task <id> <JSON title> (<status>" (the wake prompt optimization adds the age in
  * that status and the wake count inside the parentheses, design §8.2), and carries no percent. Predicates over a wake text:
- * `has` an entry of that status; `unattended` an in_progress entry with no session line that offers taskboard_attach;
+ * `has` an entry of that status; `unattended` an in_progress entry with no session line that offers its task session's start;
  * `attached` an in_progress entry with a session line.
  */
 export const WAKE_ENTRY = Object.freeze({
@@ -110,7 +126,7 @@ export const WAKE_ENTRY = Object.freeze({
   optionLines,
   why: (lines) => lines.find((line) => line.trim().startsWith(LABEL.entryWhy)),
   has: (text, status) => entries(text).some(([head]) => head.includes(statusOf(status))),
-  unattended: (text) => entries(text).some((lines) => lines[0].includes(statusOf('in_progress')) && !lines.some((l) => l.trim().startsWith(SESSION_LINE)) && optionLines(lines).some((l) => l.includes(BOARD_WAKE.attachTool))),
+  unattended: (text) => entries(text).some((lines) => lines[0].includes(statusOf('in_progress')) && !lines.some((l) => l.trim().startsWith(SESSION_LINE)) && optionLines(lines).some((l) => l.includes(BOARD_WAKE.leadTool))),
   attached: (text) => entries(text).some((lines) => lines[0].includes(statusOf('in_progress')) && lines.some((l) => l.trim().startsWith(SESSION_LINE))),
 })/**
  * Task Board v4 ("Decisions taken in the build" and the lead's precise requirements, 2026-12-09): the exact pieces of a
@@ -126,22 +142,29 @@ export const WATCH_WAKE = Object.freeze({
   reaction: (note) => ' Your reaction when it fires (quoted): ' + JSON.stringify(note),
   noNote: ' It has no reaction note: react as its title says.',
   option: Object.freeze({
-    react: 'React now → attach a session with taskboard_attach (with stepId on its procedure) and brief it with the reaction.',
-    reactPrompt: (sessionIds) => 'React → prompt session ' + sessionIds.join(', '),
+    /** The required task start (2026-12-16): PS1-WORKER (2026-12-22): its manager gives the task its own session, which carries out the reaction. */
+    react: 'React now → start its task session with taskboard_task {action: "start", taskId}',
     keep: 'Reacted, keep watching → status "watching" with watch {hookId',
     drop: 'No longer wanted → status "dropped".',
   }),
-  /** A reopened watching task (no arm). */
-  unarmed: 'it has no armed watch (the owner reopened it).',
+  /** A watching task without an arm. Updated, A01 (the lead, 2026-12-19): new (created unarmed by taskboard_add) or reopened. */
+  unarmed: 'it has no armed watch (it is new, or the owner reopened it).',
   /** A work task (or step) unlocked by the fire of watching task <id>. */
   lifted: 'the constraint you set was lifted',
   liftedBy: (id) => '(watching task ' + id + ' fired), but it is still blocked.',
-  /** A work task's option for an outside event (it replaced the watching option). */
-  workWaitOption: 'Must wait for an outside event → taskboard_write_watch_hook {instruction, task} for a watching task, then status "blocked" with a "dependency" hook on it',
+  /**
+   * A work task's option for an outside event (it replaced the watching option). Updated 2026-12-24:
+   * no watching option; the wait is a "time" hook.
+   */
+  workWaitOption: 'Must wait for an outside event → create a watching task for it, then status "blocked" with a "dependency" hook on that task (quiet until it finds the event).',
   /** The Why of a task migrated from todo begins with this. */
   migratedTodo: 'it was To do before Task Board v4 (no backlog status): start it, block it with a hook, or drop it; ',
   /** The owner's instruction repeated after each settled stop while its unit awaits Fishball. */
   ownerRepeat: (k) => 'Task board: repeat ' + k + " of the owner's instruction below",
+  /** A fired watch notice to the card's own task Session: the watch, how it fired, its task, and P01's task callable follow-up. */
+  notice: ({ hookTitle, hookKind, evidence, id, title, note }) => 'Task board: watch ' + JSON.stringify(hookTitle) + ' fired for watching task ' + id + ' '
+    + JSON.stringify(title) + ' (' + hookKind + '): ' + evidence + '.' + (note ? ' Reaction (quoted): ' + JSON.stringify(note) : ' React as its title says.')
+    + ' Check the external state yourself, carry out the reaction, then re-arm with taskboard_watch_own.',
   /** The watch notice's wake-cause prefix (one cause per fire: watch:<armId>). */
   cause: (armId) => 'watch:' + armId,
 })

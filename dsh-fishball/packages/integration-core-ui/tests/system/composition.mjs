@@ -1,7 +1,7 @@
 /**
  * Core + its UI component in a real standalone DSH (old fishball-ui/package UI-UC-01 + EFIX3-UI-SYS-01,
  * fishball-ui/model-dialog MODEL-SYS-01, fishball-core/wire WIRE-SYS for the ui+core composition,
- * fishball-core/status PLAT-DT-02's integration row): rows, boot graph, the Recommended route, the
+ * fishball-core/status PLAT-DT-02's integration row): rows, boot graph, the
  * services' shape, the status snapshot and the manager's tools.
  *
  * Techniques: UC (UI-UC-01 composition and E1), EP (the ui+core composition). Level: system.
@@ -11,7 +11,7 @@ import { SEAM_PAGE_STREAM, SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { NOTICE } from '../notice/constants.mjs'
 import { ROWS } from '../patch/constants.mjs'
 import { show, timedCase } from '../support/cases.mjs'
-import { NAMES } from '../support/names.mjs'
+import { DIRECTORY_CONTEXT, NAMES } from '../support/names.mjs'
 import { ROW_STATE, assertRows } from '../support/rows.mjs'
 import { SYS } from './constants.mjs'
 
@@ -22,16 +22,15 @@ export function registerCompositionCases(facts) {
     assert.ok(f.started.includes(NAMES.core), show(f.started))
     assert.equal(f.started.includes(NAMES.ui), false, show(f.started))
   })
-  t('UI-UC-01', 'main 2', `core + fishball-ui: the ${ROWS.guards.length} UI guard rows (DSH's composer model picker ${SYS.modelRow} included: MODEL-SYS-01) are present and off; fishball-ui, fishball-page and fishball-recommend-plugins run; there is no core-missing row`, async () => {
+  t('UI-UC-01', 'main 2', `core + fishball-ui: the ${ROWS.guards.length} UI guard rows (DSH's composer model picker ${SYS.modelRow} included: MODEL-SYS-01) are present and off; fishball-ui and fishball-page run; there is no core-missing row`, async () => {
     const { rows } = await facts('rows')
     assertRows(rows, ROWS.guards, ROW_STATE.off)
     assertRows(rows, ROWS.componentIds, ROW_STATE.running)
     assertRows(rows, [ROWS.coreMissing], ROW_STATE.absent)
   })
-  t('UI-UC-01', 'main 5', "core + fishball-ui: the page serves fishball-ui's client entry, the page and the tab; the tab's route answers", async () => {
-    const f = await facts('graph', 'tab')
+  t('UI-UC-01', 'main 5', "core + fishball-ui: the page serves fishball-ui's client entry and the page", async () => {
+    const f = await facts('graph')
     for (const id of [NAMES.ui, ...Object.values(ROWS.subPackages)]) assert.ok(f.graph.includes(id), id + ' not in ' + show(f.graph))
-    assert.equal(f.tab, SYS.ok)
   })
   t('UI-UC-01', 'E1', 'core + fishball-ui: no fishball-core-missing line', async () => {
     assert.deepEqual((await facts('logs')).logs.filter((l) => l.text.includes(SYS.coreMissingLine)), [])
@@ -53,7 +52,8 @@ export function registerCompositionCases(facts) {
     for (const key of SYS.uiMembers) assert.ok(shape.shape.ui[key], 'ui.' + key)
   })
   t('WIRE-SYS', 'ui+core tools', `the manager's model tools are exactly the preset's (${SYS.managerTools.join(', ')}) plus core's own and its bundled members' (${SYS.memberTools.join(', ')})`, async () => {
-    const { tools } = await facts('tools')
+    const { tools, prompt } = (await facts('manager')).manager
+    assert.match(prompt, DIRECTORY_CONTEXT.manager, 'the manager states its directory as DSH runtime context')
     const own = (n) => SYS.coreTools.includes(n) || SYS.privateSkill.test(n)
     for (const name of SYS.coreTools) assert.ok(tools.includes(name), name)
     assert.deepEqual(tools.filter((n) => !own(n)).sort(), [...SYS.managerTools, ...SYS.memberTools].sort())

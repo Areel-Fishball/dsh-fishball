@@ -1,26 +1,46 @@
 /** Manager transcript selection and its log-owned rollout boundary. Neither appends chat text. */
-import { appendPluginRecord, isAppendSurfaceEvent, pluginRecordOf } from '@deepseek-ai/dsh-session'
-import { MESSAGE } from '../../contracts/constants.js'
+import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
+import { decodeWakeSource, isWorkItem, WAKE_ORIGIN as O, WAKE_SOURCE } from 'fishball-shared/wake-source'
 import { HOST } from '../events/constants.js'
-import { isMailNoticeMessage } from './mail-wake.js'
 import { MESSAGE_TOOL } from './message-tools.js'
-import { isOwnerSource } from './owner-source.js'
+import { isLegacyScheduleItem } from './legacy-schedule.js'
+import { isOwnerSource, isProjectMessageSource } from './owner-source.js'
 import { isPendingRequestReplyNotice } from './pending-requests.js'
-import { REMINDER_OCCURRENCE } from './reminder-tools.js'
 
 const DIRECT = Object.freeze({
   version: 1,
   cutover: 'plugin:fishball/direct-reply-cutover',
   reply: 'plugin:fishball/direct-reply',
   stepStart: 'step/start', stepEnd: 'step/end', assistant: 'assistant/message', attempt: 'assistant/attempt',
-  text: 'text', tool: 'tool-call', completed: 'completed', retry: 'retry',
+  text: 'text', paragraph: '\n\n', tool: 'tool-call', completed: 'completed', retry: 'retry',
   sessions: 'sessions',
   invalidLog: 'Fishball direct replies require a compatible session log and a quiescent restart.',
   flushFailed: 'Fishball could not checkpoint its direct reply boundary.',
   replyFailed: 'Fishball could not checkpoint a selected reply (%s)',
 })
 
-const ownerMessage = (message) => isOwnerSource(message) && Array.isArray(message.content) && message.content.length > 0
+// The host carries the owner's real prompt separately. Only an admitted card answer with
+// its own blocks can contribute owner provenance from inside the non-owner composite.
+function ownerMessage(message, items = decodeWakeSource(message)) {
+  if (isProjectMessageSource(message)) return false
+  if (!Array.isArray(message.content) || !message.content.length) return false
+  if (isOwnerSource(message)) return true
+  if (message.source?.kind !== WAKE_SOURCE.kind || items.length !== message.source.items?.length) return false
+  let previousSeq
+  let end = 0
+  let answer = false
+  for (const item of items) {
+    if (previousSeq !== undefined && item.seq <= previousSeq) return false
+    previousSeq = item.seq
+    if (!item.blocks) continue
+    const [start, next] = item.blocks
+    if (start < end || next > message.content.length) return false
+    if (item.origin === O.cardAnswer && next > start) answer = true
+    end = next
+  }
+  return answer
+}
 
 // rc.3 records a native owner Retry/Continue as empty content with an rpcId and absent principal.
 // Provider retry is an assistant/attempt event, not an append-surface user message.
@@ -29,12 +49,22 @@ function ownerRetry(message) {
   return isOwnerSource(message, DIRECT.retry) && typeof source.rpcId === 'string' && source.rpcId.length > 0 && message.content?.length === 0
 }
 
-function eligible(message) {
-  const source = message?.source
-  return ownerMessage(message) || ownerRetry(message) || source?.kind === MESSAGE.sourceKind
-    || REMINDER_OCCURRENCE.matches(message) || isMailNoticeMessage(message)
-    // The reminder payload stays hidden, but Fishball can report its handling of the request.
-    || isPendingRequestReplyNotice(message)
+// Direct channels are work, not permission to reply to the owner. Keep legacy occurrence
+// and reminder stamps: replay must not promote native schedules, schedule changes or older
+// private notices.
+function reportable(message, items) {
+  if (isProjectMessageSource(message)) return false
+  if (message.source?.kind === WAKE_SOURCE.legacy.eventBatch) return true
+  return items.some((item) => {
+    switch (item.origin) {
+      case O.connector: return isWorkItem(item)
+      case O.pluginInstall: return true
+      case O.schedule: return !item.legacy || isLegacyScheduleItem(item)
+      case O.pendingRequest: return !item.legacy || isPendingRequestReplyNotice(message)
+      case O.projectMessage: return false
+      default: return false
+    }
+  })
 }
 
 function hasReply(event) {
@@ -51,6 +81,37 @@ function deliveredMessage(event, turn) {
   if (typeof text !== 'string' || text.trim() === '') return false
   return (type === MESSAGE_TOOL.event.native && isAppendSurfaceEvent(event) && data.turn === turn && data.message?.isError !== true)
     || (type === MESSAGE_TOOL.event.program && data.name === MESSAGE_TOOL.send && data.isError === false)
+}
+
+/** Who said a visible message (contracts `VisibleMessage`). */
+export const VISIBLE_SPEAKER = Object.freeze({ owner: 'owner', project: 'project' })
+
+const textOf = (content) => (Array.isArray(content) ? content : []).filter((block) => block.type === DIRECT.text).map((block) => block.text).join(DIRECT.paragraph)
+
+const isOwnerMessage = (event) => event.type === HOST.userMessage && isAppendSurfaceEvent(event) && isOwnerSource(event.data)
+/** What the owner wrote in a Fishball session's log, oldest first. */
+export const ownerMessages = (events) => events.filter(isOwnerMessage).map(({ data }) => ({ id: data.id, text: textOf(data.content) }))
+
+/**
+ * The conversation the owner sees in a Fishball session's log (contracts `VisibleMessage`): the owner's own messages and
+ * the bubbles, which are sent messages and marked final replies. Thinking, tool output, attachments, wakes and card
+ * answers are no text of either, so they are never in it.
+ */
+export function visibleMessages(events) {
+  const messages = []
+  const drafts = new Map()
+  const add = ({ seq, time }, speaker, text) => { if (text.trim() !== '') messages.push(Object.freeze({ seq, at: time, speaker, text })) }
+  for (const event of events) {
+    const { type, data } = event
+    if (isOwnerMessage(event)) add(event, VISIBLE_SPEAKER.owner, textOf(data.content))
+    else if (deliveredMessage(event, data?.turn)) add(event, VISIBLE_SPEAKER.project, data.meta[MESSAGE_TOOL.meta])
+    else if (type === DIRECT.assistant) drafts.set(event.seq, event)
+    else if (type === DIRECT.reply) {
+      const reply = drafts.get(pluginRecordOf(event)?.data.assistantSeq)
+      if (reply !== undefined) add(reply, VISIBLE_SPEAKER.project, textOf(reply.data.message.content))
+    }
+  }
+  return messages
 }
 
 /** The same reducer gates live selection, cold reconciliation and welcome completion. */
@@ -70,12 +131,13 @@ function turnReducer() {
         return
       }
       if (event.type === HOST.userMessage && isAppendSurfaceEvent(event)) {
-        const owner = ownerMessage(data)
+        const items = decodeWakeSource(data)
+        const owner = ownerMessage(data, items)
         hasOwner ||= owner
         if (current) {
           current.owner ||= owner
           current.retry ||= ownerRetry(data)
-          current.eligible ||= eligible(data)
+          current.eligible ||= owner || current.retry || reportable(data, items)
         }
         return
       }

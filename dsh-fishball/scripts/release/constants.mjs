@@ -10,7 +10,7 @@ export const REPO = fileURLToPath(new URL('../../', import.meta.url))
 export const WORKSPACE_ROOT = path.dirname(REPO)
 
 /** The one release version every package carries (requirements Q-G10; the user, REL-PACK item 1). */
-export const VERSION = '1.3.0'
+export const VERSION = '1.5.0'
 
 /** The npm dist-tag every publish uses (the owner, 2026-12-13: 1.3.0 is published under `latest`; it was `alpha` before). */
 export const DIST_TAG = 'latest'
@@ -29,14 +29,14 @@ export const RELEASE_DIR = path.join(REPO, '.runtime', 'release', VERSION)
  * The amenities ship inside fishball-core, which depends on and bundles them, and each is also its
  * own published package (the user, 2026-11-21; the owner, 2026-12-05: the fishball-amenities
  * umbrella was deleted, docs/design/packaging-bundle). fishball-board was deleted from the
- * repository (the user, 2026-11-30), so it is neither packed nor published.
+ * repository (the user, 2026-11-30), and fishball-consultant was removed (the owner, 2026-12-22,
+ * PS1-ADVISOR), so neither is packed nor published.
  */
 export const PACKAGES = Object.freeze([
   Object.freeze({ key: 'fishballShared', folder: 'dsh-fishball/packages/shared', library: true }),
   // The amenities, each its own package (the user, 2026-11-21), before core, which bundles them.
   Object.freeze({ key: 'heartbeat', folder: 'amenities/heartbeat' }),
   Object.freeze({ key: 'taskboard', folder: 'amenities/taskboard' }),
-  Object.freeze({ key: 'consultant', folder: 'amenities/consultant' }),
   Object.freeze({ key: 'core', folder: 'dsh-fishball/packages/core' }),
 ])
 
@@ -50,14 +50,13 @@ export const INSTALL_SETS = Object.freeze({
   standalone: Object.freeze(['core']),
   heartbeat: Object.freeze(['heartbeat']),
   taskboard: Object.freeze(['taskboard']),
-  consultant: Object.freeze(['consultant']),
 })
 
 /** The profile the documents and checks use, DSH's own Web template (dsh-app-boot PROFILE_TEMPLATES.web). */
 export const PROFILE = 'web'
 
-/** The DSH runtimes this release supports (the user, 2026-12-01: DSH older than 0.2.2-rc.3 is no longer supported). */
-export const SDKS = Object.freeze(['0.2.2-rc.3'])
+/** The DSH runtimes this release supports (engines.dsh below admits only the 0.4.0 line). */
+export const SDKS = Object.freeze(['0.4.0-rc.1', '0.4.0-rc.2'])
 
 /** Release folder layout (packages/integration-release pins the same names). */
 export const LAYOUT = Object.freeze({
@@ -107,7 +106,7 @@ export const JUNK = Object.freeze({
 
 /** The manifest fields REL-PACK sets in every package (REL-PACK item 1; the user's 2026-11-17 list). */
 export const MANIFEST = Object.freeze({
-  engines: Object.freeze({ node: '>=22.14', dsh: '>=0.2.2-rc.3 <0.2.3-0' }),
+  engines: Object.freeze({ node: '>=22.14', dsh: '>=0.4.0-rc.1 <0.4.1-0' }),
   repository: Object.freeze({ type: 'git', url: 'git+https://github.com/Arrosam/dsh-fishball.git' }),
   license: 'MIT',
   bundled: 'bundleDependencies',

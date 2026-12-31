@@ -5,7 +5,7 @@
  * the frozen contracts (../support/targets-oracle.mjs), never from the implementation.
  */
 import path from 'node:path'
-import { CONSULTANT } from 'fishball-core/contracts'
+import { OTHER_ORIGIN } from 'fishball-test-helpers/fake-connector'
 import { FAKE } from 'fishball-test-helpers/fake-llm'
 
 export const C = Object.freeze({
@@ -20,14 +20,18 @@ export const C = Object.freeze({
   // The scan reads core's own folder only (../support/core-static.mjs): fishball-shared's no-connector
   // rule is fishball-shared's own test; fishball-ui under ui/ is its own package.
   // The bare ask_user, ask_user_withdraw and message_user belong to the manager; target asks remain qualified.
-  coreTools: ['schedule_create', 'schedule_list', 'schedule_update', 'schedule_delete', 'ask_user', 'ask_user_withdraw', 'message_user'],
+  // F06 (DESIGN §41.3): core's creator-only schedule tools, registered in the manager Agent's own scope only.
+  // DESIGN §43: core's two tools for installing plugins from the chat, main only.
+  coreTools: ['ask_user', 'ask_user_withdraw', 'message_user', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit', 'plugin_install', 'plugin_remove'],
   privateSkill: /^private_skill_/,
-  baseTools: ['read', 'read_image', 'working_directory'],
+  baseTools: ['read', 'read_image'],
+  /** DSH's native ask_user_question from the Fishball preset's tool-ask-user row: main keeps it (F04a, DESIGN §41.2 Q1). */
+  nativeAskTools: ['ask_user_question'],
   /**
-   * Tools a member core bundles registers on the manager's scope (docs/design/packaging-bundle): fishball-consultant's
-   * consultant_ask (fishballInstance.manager.registerSetup), which the persona tells the manager to ask first.
+   * Tools a member core bundles registers on the manager's scope (docs/design/packaging-bundle): none since
+   * fishball-consultant and its consultant_ask were removed (the owner, 2026-12-22, PS1-ADVISOR).
    */
-  memberTools: [CONSULTANT.tools.ask],
+  memberTools: [],
   /**
    * SHELVE-BOARD: fishball-board is shelved, not in 1.0.0-alpha.1. The user, 2026-11-18:
    * "fishball-board先从这次release中移除，我要改的地方太多了。先封存，留到下一批再说。所以不要预留在子实例的Fishball内。"
@@ -38,11 +42,16 @@ export const C = Object.freeze({
    */
   shelved: Object.freeze({
     set: Object.freeze({ status: 'ok', missing: Object.freeze([]) }),
-    wakeCategory: /\bTask Board wakes\b/gi,
+   wakeCategory: /\bTask Board wakes\b/gi,
+    // PS1-WORKER (2026-12-22): main starts no work session; its rule names the bundled board's tools that reach the task's
+    // own session or its Project instead. The start rule itself is the Task persona's.
+    requiredTaskStart: /- You start no work sessions\b[^\n]*\btaskboard_task\b[^\n]*/,
+    // P01-1: the fixed main persona deliberately names the board handoff tools (taskboard_add/read/update/project/memo and board tasks) even before the board plugin is present.
+    p01Persona: /(?:\*\*Your role\.\*\*[^\n]*|^- Read, check, remember and summarize information\.[^\n]*$|^- Hand work off by creating a board task with taskboard_add:[^\n]*$|^- Manage the board with taskboard_read[^\n]*$|manage its task through the board)/gm,
     mention: /fishball-board|taskboard_|(?<![a-z])board(?![a-z])/i,
   }),
   members: ['manager', 'events', 'ui', 'bridge', 'attention'],
-  managerMembers: ['sessionId', 'ensureSession', 'registerSetup', 'registerMailWakePolicy', 'refreshMailWakePolicy', 'mailWakeStatus', 'resumeMailWakeAfterOwnerStop', 'notify', 'userTexts'],
+  managerMembers: ['sessionId', 'ensureSession', 'registerSetup', 'notify', 'userTexts'],
   modelSeam: { settingsNamespace: 'fishball-core', path: ['model'] },
   /** R-ID-10 / R1 (the user, 2026-12-09): the generated id's form, saved into core's identity.id once the app is ready. */
   identity: Object.freeze({ group: 'identity', key: 'id', generated: /^fb-[a-z2-7]{16}$/ }),
@@ -70,7 +79,7 @@ export const C = Object.freeze({
 })
 
 /** Loopback names of one fake target (fishball-test-helpers/fake-connector HARNESS): two names, two origins (R9). */
-export const FAKE_HOST = Object.freeze({ first: '127.0.0.1', other: 'localhost' })
+export const FAKE_HOST = Object.freeze({ first: '127.0.0.1', other: OTHER_ORIGIN })
 
 /** The MULTI-1 system world's ops and fixtures (world.mjs worker; cases in multi.mjs). */
 export const MULTI = Object.freeze({
@@ -79,8 +88,9 @@ export const MULTI = Object.freeze({
   uiMembers: Object.freeze(['managerSessionId', 'targets']),
   /** NO-DIRECT-TO-USER part 2 (the user, 2026-11-30): `asks` (the permission cards) is withdrawn too. */
   withdrawnUiMembers: Object.freeze(['link', 'connect', 'pairing', 'guards', 'asks']),
-  targetsMembers: Object.freeze(['list', 'onChange', 'add', 'remove', 'setUrl', 'begin', 'cancel', 'retry', 'choose']),
-  statusMembers: Object.freeze(['fishball', 'set', 'targets', 'brand']),
+  targetsMembers: Object.freeze(['list', 'onChange', 'add', 'remove', 'setUrl', 'begin', 'cancel', 'retry', 'open', 'close', 'choose']),
+  // Project icon (2026-12-20): main's self-drawn icon (null when none) joins the snapshot.
+  statusMembers: Object.freeze(['fishball', 'set', 'targets', 'brand', 'mainIcon', 'mainIconBoard']),
   withdrawnStatusMembers: Object.freeze(['link', 'connect', 'line', 'control', 'contributedTools', 'guards']),
   withdrawnRoutes: Object.freeze(['/api/fishball/connect', '/api/fishball/connect/cancel']),
   /** Server names (test data): two equal names, a later rename, and a literal that looks like an alias. */
@@ -107,7 +117,7 @@ export const MULTI = Object.freeze({
   /** How many targets the no-cap BVA row adds (Q12: no cap; a count beyond any small limit). */
   manyTargets: 12,
   ask: 'ask_user',
-  reminderTools: Object.freeze(['schedule_create', 'schedule_list', 'schedule_update', 'schedule_delete']),
+  retiredReminderTools: Object.freeze(['schedule_create', 'schedule_list', 'schedule_update', 'schedule_delete']),
   metadataUrl: 'https://agent.example/fishball-core.json',
   /** `connect.clientMetadataUrl` → its settings path. */
   pathDot: '.',
@@ -142,7 +152,7 @@ export const LIFE = Object.freeze({
   /** The hosted world's boot default; every row passes its own parent URL. */
   placeholderUrl: 'https://parent.example/api/agent/mcp',
   /** Three loopback names of one fake: three origins, so three endpoints (R9). */
-  host: Object.freeze({ first: '127.0.0.1', other: 'localhost', v6: '[::1]' }),
+  host: Object.freeze({ first: '127.0.0.1', other: OTHER_ORIGIN, v6: '[::1]' }),
   /** DSH's storage folder under the home (dsh-storage-json), core's target store among its files. */
   storages: 'storages',
   mode: Object.freeze({ readOnly: 0o444, readOnlyDir: 0o555, file: 0o644, dir: 0o755 }),

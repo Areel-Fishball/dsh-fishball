@@ -16,7 +16,8 @@
  *   `sessions`: its running and waiting managed sessions (`sessionsOf`), drawn under the row without a press.
  * There is no chat-top card any more (D03): the old `card` and the scalar `line`/`control` are gone.
  */
-import { SEAM_BRAND, SEAM_STATUS, SEAM_TARGETS } from 'fishball-shared/ui-seam'
+import { SEAM_STATUS, SEAM_TARGETS } from 'fishball-shared/ui-seam'
+import { APPEARANCE_BOARD } from '../main-appearance.js'
 import { pairingView } from '../pairing/index.js'
 import { viewLine } from '../view-line.js'
 import { STATUS_DEFAULT_LANG, STATUS_TEXT } from './text.js'
@@ -43,7 +44,7 @@ const stateOf = (word) => (STATES.includes(word) ? word : SEAM_TARGETS.state.fai
 function whyLine(target, text) {
   const line = target.line
   if (typeof line?.kind !== 'string') return null
-  const word = text.line[line.kind] ?? line.kind
+  const word = text.line[line.code] ?? text.line[line.kind] ?? line.kind
   return viewLine(TARGET_LINE.why, line.code == null ? word : text.code(word, line.code))
 }
 
@@ -69,19 +70,23 @@ function targetView(target, text, lang, timeZone) {
   const state = stateOf(target.state)
   const named = typeof target.name === 'string' && target.name !== ''
   const hasUrl = typeof target.url === 'string' && target.url !== ''
-  const lines = [whyLine(target, text)]
+  // This computer's coding agents have no name of their own, no address and nothing to connect.
+  const local = target.kind === SEAM_TARGETS.kind.local
+  const lines = [local ? viewLine(TARGET_LINE.why, text.local.line) : whyLine(target, text)]
   if (Number.isInteger(target.contributedTools)) lines.push(viewLine(TARGET_LINE.tools, text.tools(target.contributedTools)))
   const identity = text.identity[target.identity]
-  if (identity !== undefined) lines.push(viewLine(TARGET_LINE.identity, identity))
+  if (identity !== undefined && !local) lines.push(viewLine(TARGET_LINE.identity, identity))
   const control = Object.hasOwn(text.control, target.control) ? Object.freeze({ action: target.control, label: text.control[target.control] }) : null
   return Object.freeze({
     targetId: target.targetId,
+    // Names the session a row opens in the work session reader, with its id.
+    endpointEpoch: target.endpointEpoch,
     kind: target.kind,
-    name: named ? target.name : null,
+    name: local ? text.local.name : named ? target.name : null,
     // Q01 by the seam's rule: no address yet reads "Not set"; an address no discovery has named yet
     // reads "Name unavailable". The state does not choose it (a target needing authorization is
     // `not-set` but has an address).
-    placeholder: named ? null : text.placeholder[hasUrl ? SEAM_TARGETS.placeholder.unnamed : SEAM_TARGETS.placeholder.unset],
+    placeholder: named || local ? null : text.placeholder[hasUrl ? SEAM_TARGETS.placeholder.unnamed : SEAM_TARGETS.placeholder.unset],
     state,
     badge: text.state[state],
     url: target.url ?? '',
@@ -98,8 +103,9 @@ function targetView(target, text, lang, timeZone) {
  * @param {string} [lang] `en` or `zh`; any other value draws `en`
  * @param {string} [timeZone] the reader's IANA time zone (pairing last-seen times)
  * @returns {{on: boolean, title: string, empty: string | null, notices: ReadonlyArray<{kind: string, text: string}>,
- *   targets: ReadonlyArray<object>, words: object, brandStyle: string}} `words` holds the sidebar's own
- *   labels in `lang`; `brandStyle` is `SEAM_BRAND`'s normalized logo theme for the brand part
+ *   targets: ReadonlyArray<object>, words: object, mainIcon: object | null, mainIconBoard: string | undefined}} `words` holds the
+ *   sidebar's own labels in `lang`; `mainIcon` is core's `{drawnIcon, iconColor, iconRevision}` of main, or null;
+ *   `mainIconBoard` core's word for the board behind it (undefined from a core that has none)
  */
 export function targetsView(snapshot, lang = STATUS_DEFAULT_LANG, timeZone = undefined) {
   const text = STATUS_TEXT[lang] ?? STATUS_TEXT[STATUS_DEFAULT_LANG]
@@ -119,9 +125,10 @@ export function targetsView(snapshot, lang = STATUS_DEFAULT_LANG, timeZone = und
     notices: Object.freeze(notices),
     targets: Object.freeze(targets),
     words: text.words,
-    // LOGO-BUTTON: core's normalized logo theme (`SEAM_BRAND`), read by the brand part from this
-    // same strip stream. With Fishball off there is no core setting to report, so the view draws the
-    // default; an absent/unknown stored word does too, and the seam's words are the only accepted ones.
-    brandStyle: on && Object.values(SEAM_BRAND.style).includes(snapshot?.brand?.style) ? snapshot.brand.style : SEAM_BRAND.default,
+    // Main's self-drawn icon as core reports it (amenities/taskboard/docs/project-icon.md), null when
+    // none or with Fishball off. Passed on as is: every drawer whitelists it before creating SVG nodes.
+    mainIcon: on ? snapshot.mainIcon ?? null : null,
+    // With core off no board tells anything, and none is waited for.
+    mainIconBoard: on ? snapshot.mainIconBoard : APPEARANCE_BOARD.absent,
   })
 }

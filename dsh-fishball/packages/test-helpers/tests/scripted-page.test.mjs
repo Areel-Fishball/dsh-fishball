@@ -2,15 +2,16 @@
  * fishball-test-helpers ./scripted-page and ./dsh-primitives: a probe client (fixtures/clients) run
  * unread in the scripted DSH page on the current DSH's Cordis.
  * Techniques: UC for the settings flow (open → edit → save), DT for the write answer (applied /
- * refused / transport failure) and the fetch routing (route × method × fallback), ST for
+ * refused / transport failure), a write against the namespace's Config (paths × Config given) and the
+ * fetch routing (route × method × fallback), ST for
  * `whileServed` (none → one → both → one → none → one served), EP for the locale lookup
- * (active, fallback, missing), the page's error kinds and Cordis's inject rule on `remote.session`,
+ * (active, fallback, missing), the page's error kinds and Cordis's inject rule on `remote.models`,
  * BVA for settingsTextField's parse at the blank edge.
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
-import { DSH_VERSION } from '../dsh.mjs'
+import { DSH_VERSION, importDsh } from '../dsh.mjs'
 import { DESIGN, STAND_IN, primitivesFor, realFormLogic } from '../dsh-primitives.mjs'
 import { createReactShim, findAll, snapshotStore, textOf } from '../react-shim.mjs'
 import { DSH_PAGE, SCRIPTED, createWorld, loadChunkAlone, loadPage, settle } from '../scripted-page.mjs'
@@ -72,6 +73,31 @@ for (const r of WRITE_ROWS) {
     assert.equal(page.byAttr(STAND_IN.saveFailed).length > 0, r.failed)
   })
 }
+
+const setOp = (path, value) => ({ op: DSH_PAGE.op.set, path, value })
+const CONFIG_ROWS = Object.freeze([
+  { row: 1, ops: [setOp(['group', 'leaf'], 'new')], ok: true, value: { group: { leaf: 'new', other: 'kept' } }, why: 'a live leaf' },
+  { row: 2, ops: [setOp(['group'], { leaf: 'new' })], ok: false, why: 'the object above it' },
+  { row: 3, ops: [setOp(['group', 'leaf'], 'new'), setOp(['group'], {})], ok: false, why: 'a live leaf and one refused path' },
+  { row: 4, ops: [setOp(['nowhere'], 1)], ok: false, why: 'an unknown field' },
+  { row: 5, ops: [setOp(['nowhere'], 1)], ok: true, bare: true, value: { group: { leaf: 'old', other: 'kept' }, nowhere: 1 }, why: 'an unknown field, no Config given' },
+])
+test(`HLP-PAGE-DT-04 [DSH ${DSH_VERSION}] a namespace with its Config refuses a write DSH refuses, whole and with false; without one it takes any path`, async () => {
+  const { default: Schema } = await importDsh('schemastery')
+  const Config = Schema.object({ group: Schema.object({ leaf: Schema.string().volatile(), other: Schema.string().volatile() }) })
+  const stored = { group: { leaf: 'old', other: 'kept' } }
+  for (const r of CONFIG_ROWS) {
+    const world = createWorld({ namespaces: { [PROBE.ns]: stored }, configs: r.bare ? {} : { [PROBE.ns]: Config } })
+    const form = world.services.configForms.get(PROBE.ns)
+    let told = 0
+    form.subscribe(() => { told += 1 })
+    assert.equal(await form.mutate(r.ops), r.ok, r.why)
+    assert.deepEqual(world.valueOf(PROBE.ns), r.ok ? r.value : stored, r.why)
+    assert.equal(form.getSnapshot().revision, SCRIPTED.revision + (r.ok ? 1 : 0), r.why)
+    assert.equal(told, r.ok ? 1 : 0, r.why + ': the form is told of a change only')
+    assert.deepEqual(world.mutations.map(({ ops }) => ops), [r.ops], 'the attempt is recorded')
+  }
+})
 
 test(`HLP-PAGE-ST-01 [DSH ${DSH_VERSION}] whileServed: registers when one namespace is served, keeps through a second, disposes when none is, registers again`, async (t) => {
   const world = createWorld({ clients: [PROBE.client] })
@@ -214,16 +240,16 @@ test(`HLP-PAGE-DT-03 [DSH ${DSH_VERSION}] page services are on by default, can b
   }
 })
 
-test(`HLP-PAGE-EP-06 [DSH ${DSH_VERSION}] remoteSession: Cordis's rule holds — without remote.session in inject ctx.remote.session throws, with it the face; ctx.get answers the face`, async (t) => {
-  const face = { modelCatalog: async () => ({ ok: true, value: { groups: [] } }) }
-  const world = createWorld({ remoteSession: face })
+test(`HLP-PAGE-EP-06 [DSH ${DSH_VERSION}] remoteModels: Cordis's rule holds — without remote.models in inject ctx.remote.models throws, with it the face; ctx.get answers the face`, async (t) => {
+  const face = { catalog: async () => ({ ok: true, value: { groups: [] } }) }
+  const world = createWorld({ remoteModels: face })
   await loadPage(t, world)
   const seen = {}
   const probe = (key, inject) => world.root.plugin({ name: 'fbtest-probe-' + key, inject, apply(ctx) {
-    try { seen[key] = { value: ctx.remote.session } } catch (error) { seen[key] = { error: String(error?.message ?? error) } }
-    seen[key].get = ctx.get(DSH_PAGE.remoteSession)
+    try { seen[key] = { value: ctx.remote.models } } catch (error) { seen[key] = { error: String(error?.message ?? error) } }
+    seen[key].get = ctx.get(DSH_PAGE.remoteModels)
   } })
-  const fibers = [probe('without', [DSH_PAGE.remoteName]), probe('with', [DSH_PAGE.remoteName, DSH_PAGE.remoteSession])]
+  const fibers = [probe('without', [DSH_PAGE.remoteName]), probe('with', [DSH_PAGE.remoteName, DSH_PAGE.remoteModels])]
   await Promise.all(fibers)
   t.after(async () => { for (const f of fibers) await f.dispose?.() })
   assert.ok(seen.without?.error, 'without inject: no throw ' + JSON.stringify(seen.without))

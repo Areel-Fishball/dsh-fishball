@@ -13,8 +13,8 @@
  * its back tab, the window closed by a click outside the cards: support/deck-steps.mjs clickBackTab / stepNext /
  * closeDeck), and the window is at most 720px tall (UI-4, DECK-HEIGHT-BVA-03/04, -ST-07); the window's own rows are
  * deck-window.test.mjs, the composer's attachments deck-attachments.test.mjs.
- * The owner's rework (2026-12-12): per-card drafts (item 1: a skip keeps the skipped card's draft and the next card
- * gets its own, DECK-FLASH-ST-03 and DECK-FOCUS-ST-01; the rows of R1–R11 are deck-drafts.test.mjs), the cap raised to
+ * The owner's rework (2026-12-12): per-card drafts (item 1, revised by the owner's confirmed decisions 2026-12-13: a skip
+ * over text asks first and discards the skipped card's draft, the next card gets its own, DECK-FLASH-ST-03 and DECK-FOCUS-ST-01; the rows of R1–R11 are deck-drafts.test.mjs), the cap raised to
  * 1080px (item 2), and the front card 6px wider on each side to reach under DSH's composer (item 3, DECK-GEOM-BVA-01; its
  * own rows are deck-under.test.mjs; since M3 of the audit fixes the 6px are measured from DSH's composer card).
  * Black-box rows written from the requirements alone (client.asks*.js is not read: hooks and words come from the
@@ -26,8 +26,9 @@
  * composition × menu × phase), the interception's conditions (window × front × session × live frame), the draft text
  * → wire answer, and the route's answer → what the card shows; equivalence partitions (EP) for titles, image
  * markers, storage, refusals and host faces; boundary values (BVA) for the pile count (0, 1, 99, 100), the pairing
- * width (471/472 for the 440px content rule, 599/600 for narrow), the behind-card caps, blank drafts and maxLength
- * (499 / 500 / 501, astral, padded); state transitions (ST) for open/close, arrivals, a send in flight, refusal →
+ * width (471/472 for the 440px content rule, 599/600 for narrow), the behind-card caps, blank drafts and long card
+ * answers (legacy maxLength ignored: 499 / 500 / 501 / 620, astral, padded); state transitions (ST) for open/close,
+ * arrivals, a send in flight, refusal →
  * resend, the pick tooltip (shown → second click / gone → shown again / moved), staleness and given-back answers; for
  * the window height, EP of its re-measure triggers, BVA of the distance around the clamp at 0 and the rounding, a
  * DT of the reference top, and ST of open → move → event and close → reopen. The hit-area rows probe Chromium's
@@ -35,10 +36,11 @@
  */
 import assert from 'node:assert/strict'
 import { after } from 'node:test'
+import { FACE_WORDS, approvalCard } from './support/approval-card.mjs'
 import { removedPermissionCard } from './support/ask-card.mjs'
 import { DECK_LIVE, deckLive } from './support/deck-live.mjs'
 import { HOOK, LIST_SEPARATOR, MANAGER, MAX_SHEET_PX, OLD_MAX_SHEET_PX, OTHER, REVIEW, STORE, WORDS, answerBody, contributedRow, deckFrame, entryKey, free, freeCards, multi, projectedCard, qCard, reviewCard, single } from './support/deck-cards.mjs'
-import { QUIET_MS, SEND_WAYS, answer, assertDraft, assertNoPost, assertPosts, bodiesOf, clickBackTab, closeDeck, confirmBy, deckCase, dshSaw, frontKey, openedWith, order, outsideSpot, pick, pickedLabels, show, sleep, stepNext, switchTo, tabSpot, until, untilValue } from './support/deck-steps.mjs'
+import { QUIET_MS, SEND_WAYS, answer, assertDraft, assertNoPost, assertPosts, bodiesOf, clickBackTab, closeDeck, confirmBy, deckCase, sendAgain, sendDraft, dshSaw, frontKey, openedWith, order, outsideSpot, pick, pickedLabels, show, skipWithText, sleep, stepNext, switchTo, tabSpot, until, untilValue } from './support/deck-steps.mjs'
 
 const live = deckLive()
 after(() => live.stop())
@@ -192,19 +194,18 @@ deckCase('DECK-ENTRY-ST-01', 'arrival order', 'R2/R8: entries follow askedAt (wh
 })
 
 /**
- * R8 kinds (DT): source × an approve:true option → tag, the High risk chip, the Task review chip. A review is
- * a card of source 'fishball-taskboard:review'; any other projected or own card is Approval with an
- * approve:true option, else Question.
+ * R8 kinds (DT): source × core's approval request → tag, the "Approval needed" chip, the Task review chip. A review is a
+ * card of source 'fishball-taskboard:review'; a card with core's `approval` is Approval (approval-card-face.test.mjs has its
+ * face); any other projected or own card is a Question.
  */
 const KINDS = Object.freeze([
-  ['own, approve option', () => qCard([single('q', 'FBTEST-K deploy to prod?', ['Hold', { label: 'Deploy', approve: true }])]), 'approval'],
+  ['core\'s approval', () => approvalCard(), 'approval'],
   ['own, options without approve', () => qCard([single('q', 'FBTEST-K which mirror?', ['North', 'South'])]), 'question'],
   ['own, free text', () => qCard([free('q', 'FBTEST-K any notes?')]), 'question'],
   ['review source', () => reviewCard('fbtest-kind-review', 'FBTEST-K review'), 'review'],
-  ['other projected source, approve option', () => projectedCard([single('q', 'FBTEST-K projected approve?', ['No', { label: 'Yes', approve: true }])], 'fishball-taskboard:feedback'), 'approval'],
   ['other projected source, no approve', () => projectedCard([single('q', 'FBTEST-K projected plain?', ['Fine', 'Not fine'])], 'fishball-taskboard:feedback'), 'question'],
 ])
-deckCase('DECK-ENTRY-DT-01', 'kinds', 'R8: ' + KINDS.map(([row, , kind]) => row + ' → ' + kind).join('; ') + '; Approval shows the High risk chip and "Approves the high-risk action" on the approve option only; only a review shows the Task review chip', async (t) => {
+deckCase('DECK-ENTRY-DT-01', 'kinds', 'R8: ' + KINDS.map(([row, , kind]) => row + ' → ' + kind).join('; ') + '; only an approval shows the "Approval needed" chip; only a review shows the Task review chip', async (t) => {
   const cards = KINDS.map(([, make]) => make())
   const d = await opened(t, deckFrame(cards))
   for (const [i, [row, , kind]] of KINDS.entries()) {
@@ -212,8 +213,7 @@ deckCase('DECK-ENTRY-DT-01', 'kinds', 'R8: ' + KINDS.map(([row, , kind]) => row 
     const tag = { approval: WORDS.tag.approval, question: WORDS.tag.question, review: WORDS.tag.review }[kind]
     assert.equal(front.tag, tag, row)
     assert.equal(front.text.includes(WORDS.taskReview.en), kind === 'review', row + ': the Task review chip: ' + front.text)
-    assert.equal(front.text.includes(WORDS.highRisk), kind === 'approval', row + ': the High risk chip: ' + front.text)
-    if (kind === 'approval') assert.deepEqual(front.options.map((o) => o.text.includes(WORDS.approves)), cards[i].questions[0].options.map((o) => o.approve === true), row)
+    assert.equal(front.text.includes(FACE_WORDS.en.chip), kind === 'approval', row + ': the Approval needed chip: ' + front.text)
   }
 })
 
@@ -842,15 +842,16 @@ for (const [way, press] of SEND_WAYS) {
   })
 }
 
-deckCase('DECK-FLASH-ST-03', 'Skip slides at once', 'R6: Skip on the front → no flash anywhere; its drop copy starts at once; the next card surfaces; the skip is posted at once as {id, selected: []}; rework R7 (2026-12-12): the skip does not consume the draft: the next card gets its own (none: setDraft(\'\')), the skipped card\'s text kept under it', async (t) => {
+deckCase('DECK-FLASH-ST-03', 'Skip slides at once', 'R6: Skip on the front (with text: confirmed by the second click while "click again to skip" shows, the owner\'s confirmed decision) → no flash anywhere; its drop copy starts at once; the next card surfaces; the skip is posted at once as {id, selected: []}; once taken the skipped card\'s draft is discarded (setDraft(\'\') once, nothing kept under it) and the next card has its own (empty) draft', async (t) => {
   const cards = freeCards(2, 'FBTEST-SK')
   const [c0, c1] = cards
   const d = await flashDeck(t, deckFrame(cards))
   await d.setDraft('FBTEST my own words')
-  await d.clickOn(HOOK.skip)
+  await skipWithText(d)
   await sleep(FLASH.watchMs)
   const { samples, acts, ghosts, removed } = await flashRead(d)
-  const at = acts.find((a) => a.kind === 'skip')?.t
+  // The confirming (last) Skip click starts the skip; the first only asked.
+  const at = acts.filter((a) => a.kind === 'skip').at(-1)?.t
   assert.ok(at !== undefined, 'precondition: the Skip was seen')
   assert.deepEqual(samples.filter((s) => s.anyFlash && s.t >= at).slice(0, 2), [], 'no flash on a Skip')
   const drops = ghosts.filter((g) => g.key === entryKey(c0))
@@ -860,8 +861,8 @@ deckCase('DECK-FLASH-ST-03', 'Skip slides at once', 'R6: Skip on the front → n
   assert.equal(samples.at(-1).front, entryKey(c1))
   await assertPosts(d, [answerBody(c0, c0.questions[0], [])], 'skip')
   assert.equal((await d.input()).draft, '', 'the next card has its own (empty) draft')
-  assert.deepEqual(await d.setDrafts(), [''], 'the next card\'s draft written once: setDraft(\'\')')
-  assert.equal(JSON.parse(await d.local(STORE.drafts(MANAGER)) ?? '{}').drafts?.[entryKey(c0)]?.text, 'FBTEST my own words', 'the skipped card\'s text kept under it (M2: localStorage, per manager session)')
+  assert.deepEqual(await d.setDrafts(), [''], 'the skipped card\'s draft discarded once: setDraft(\'\')')
+  assert.equal(JSON.parse(await d.local(STORE.drafts(MANAGER)) ?? '{}').drafts?.[entryKey(c0)], undefined, 'nothing kept under the skipped card (M2: localStorage, per manager session)')
 })
 
 for (const [row, act] of [['an answer', async (d) => { await d.setDraft('FBTEST reduced'); await d.enter() }], ['a Skip', (d) => d.clickOn(HOOK.skip)]]) {
@@ -926,16 +927,19 @@ for (const [mode, width, n, behind] of [['paired', GEOM.wide, 1, 0], ['paired', 
   })
 }
 
-deckCase('DECK-GEOM-01', 'sheet height', 'R5: section.fb-deck-sheet is as tall as the distance from the closest [data-conversation-scroll] ancestor\'s top to the seat\'s top', async (t) => {
+deckCase('DECK-GEOM-01', 'sheet height', 'R5: section.fb-deck-sheet is as tall as the distance from the closest [data-conversation-scroll] ancestor\'s top to the seat\'s base (the deck root\'s bottom)', async (t) => {
   const d = await opened(t, deckFrame(freeCards(3, 'FBTEST-SHEET')))
   const g = await geometry(d)
   assert.ok(g.sheet && g.scroll, 'sheet and scroll ancestor: ' + show(g))
-  const expected = g.root.top - g.scroll.top
+  const expected = g.root.bottom - g.scroll.top
   assert.ok(Math.abs(g.sheet.height - expected) <= GEOM.epsilon, 'sheet ' + g.sheet.height + ' vs ' + expected)
 })
 
 // ============================================================================ R5 the window height (design v5 ①, v4 ④)
-// Contract: while open, the <section> sheet's inline height is min(1080, max(0, round(root.top − scrollArea.top))) px
+// Contract: while open, the <section> sheet's inline height is min(1080, max(0, round(root.bottom − scrollArea.top))) px
+// (the seat's base: while open the deck root keeps only the Sleeve's hidden origin bar in flow (3f4bc8f27, DESIGN "Show
+// the deck": the real bar grows into the card), so the window reaches down past it to where DSH's composer stack begins;
+// before the Sleeve the open root held nothing in flow, and its top and bottom were one line)
 // (UI-4, the owner 2026-12-11: a cap of 720 CSS px, raised by 50% to 1080 by the rework item 2, 2026-12-12), the
 // scroll area being the root's closest [data-conversation-scroll] ancestor (reference top 0 without one).
 // Measured on mount; re-measured on a root resize, a scroll-area resize, window 'resize' and a scroll event on
@@ -993,14 +997,14 @@ const HEIGHT_PROBE = String(function installHeightProbe(spec, hooks, step, cap) 
     const r = root()
     if (!r) return null
     const ref = r.closest('[data-conversation-scroll]')
-    const raw = r.getBoundingClientRect().top - (ref ? ref.getBoundingClientRect().top : 0)
+    const raw = r.getBoundingClientRect().bottom - (ref ? ref.getBoundingClientRect().top : 0)
     return { inline: r.querySelector(hooks.sheet)?.style.height ?? null, raw, expected: Math.min(cap, Math.max(0, Math.round(raw))) + 'px', box: r.querySelector(hooks.sheet)?.getBoundingClientRect().height ?? null }
   }
   const grow = (el, prop) => { el.style[prop] = (el.getBoundingClientRect().height + step) + 'px' }
   window.heightProbe = {
     measure,
     listeners: () => listeners.length,
-    /** Move the seat (no size change, no event) so that root.top − reference top = distance; answers the new distance. */
+    /** Move the seat (no size change, no event) so that root.bottom − reference top = distance; answers the new distance. */
     place(distance) {
       const now = measure().raw
       seat.style.position = 'relative'
@@ -1060,7 +1064,7 @@ async function assertStays(d, inline, note) {
   return m
 }
 
-deckCase('DECK-HEIGHT-ST-01', 'open', 'R5 height: on open the sheet\'s inline height is round(root.top − scroll area top) px', async (t) => {
+deckCase('DECK-HEIGHT-ST-01', 'open', 'R5 height: on open the sheet\'s inline height is round(root.bottom − scroll area top) px', async (t) => {
   const d = await heightDeck(t)
   const m = await assertMeasured(d, 'measured on mount')
   assert.ok(m.raw > 0, 'precondition: the seat is below the scroll area top: ' + show(m))
@@ -1101,7 +1105,7 @@ deckCase('DECK-HEIGHT-ST-03', 'no move', 'R5 height: a scroll event without any 
 // BVA of the distance around the clamp at 0 and the rounding: distance → px.
 const DISTANCES = Object.freeze([[-HEIGHT.move, 0], [-1, 0], [-0.25, 0], [0, 0], [0.25, 0], [0.75, 1], [1, 1], [HEIGHT.move + 0.25, HEIGHT.move], [HEIGHT.move + 0.75, HEIGHT.move + 1]])
 for (const [distance, px] of DISTANCES) {
-  deckCase('DECK-HEIGHT-BVA-01', 'distance ' + distance, 'R5 height: root.top − scroll area top = ' + distance + 'px, then a scroll event → ' + px + 'px (rounded, never negative)', async (t) => {
+  deckCase('DECK-HEIGHT-BVA-01', 'distance ' + distance, 'R5 height: root.bottom − scroll area top = ' + distance + 'px, then a scroll event → ' + px + 'px (rounded, never negative)', async (t) => {
     const d = await heightDeck(t)
     await assertMeasured(d, 'on open')
     const raw = await place(d, distance)
@@ -1126,7 +1130,7 @@ for (const [row, ancestor] of [['scroll ancestor', true], ['no scroll ancestor',
   deckCase('DECK-HEIGHT-DT-01', row, 'R5 height: with the column ' + HEIGHT.pageOffset + 'px down the page and ' + (ancestor ? 'a' : 'no') + ' [data-conversation-scroll] ancestor, the reference top is ' + (ancestor ? 'that ancestor\'s top' : '0'), async (t) => {
     const d = await heightDeck(t, { before: (x) => x.run('(() => { document.body.style.paddingTop = ' + show(HEIGHT.pageOffset + 'px') + '; ' + (ancestor ? '' : 'document.querySelector("[data-conversation-scroll]").removeAttribute("data-conversation-scroll"); ') + 'return true })()') })
     const m = await assertMeasured(d, 'on open')
-    const top = await d.run('document.querySelector(' + show(HOOK.deck) + ').getBoundingClientRect().top')
+    const top = await d.run('document.querySelector(' + show(HOOK.deck) + ').getBoundingClientRect().bottom')
     const scrollTop = await d.run('document.getElementById(' + show(d.spec.ids.scroll) + ').getBoundingClientRect().top')
     assert.equal(scrollTop, HEIGHT.pageOffset, 'precondition: the column starts ' + HEIGHT.pageOffset + 'px down')
     assert.equal(m.inline, Math.max(0, Math.round(ancestor ? top - scrollTop : top)) + 'px')
@@ -1188,7 +1192,7 @@ deckCase('DECK-HEIGHT-ST-06', 'unmount', 'R5 height: open adds a scroll listener
 /** A column taller than the cap (CSS px): the measured distance on open is far above 1080. */
 const TALL = Object.freeze({ column: 2000 })
 for (const [distance, px] of [[OLD_MAX_SHEET_PX + 1, OLD_MAX_SHEET_PX + 1], [MAX_SHEET_PX - 1, MAX_SHEET_PX - 1], [MAX_SHEET_PX, MAX_SHEET_PX], [MAX_SHEET_PX + 1, MAX_SHEET_PX], [2400, MAX_SHEET_PX]]) {
-  deckCase('DECK-HEIGHT-BVA-03', 'measured ' + distance, 'UI-4: root.top − scroll area top = ' + distance + 'px, then a scroll event → the sheet is ' + px + 'px tall (inline height and its box; never more than ' + MAX_SHEET_PX + 'px)', async (t) => {
+  deckCase('DECK-HEIGHT-BVA-03', 'measured ' + distance, 'UI-4: root.bottom − scroll area top = ' + distance + 'px, then a scroll event → the sheet is ' + px + 'px tall (inline height and its box; never more than ' + MAX_SHEET_PX + 'px)', async (t) => {
     const d = await heightDeck(t, { height: TALL.column, scriptOpen: true })
     await assertMeasured(d, 'on open')
     const raw = await place(d, distance)
@@ -1404,22 +1408,22 @@ deckCase('DECK-HIT-ST-03', 'tab to body keeps the lift', 'R6: from a back card\'
 
 
 // ============================================================================ R1 no answer field on the card
-/** EP of the card kinds: [row, make, whether Skip shows (only on a card that does not require an answer)]. */
+/** EP of the card kinds: [row, make, whether Skip shows (only on a card that does not require an answer), whether the question's sentence shows (not on an approval: the system names it)]. */
 const FIELDLESS = Object.freeze([
   ['a free-text question', () => qCard([free('q', 'FBTEST-R1 notes?')]), true],
   ['a single-choice question', () => qCard([single('q', 'FBTEST-R1 which?', ['North', 'South'])]), true],
   ['a multi-choice question', () => qCard([multi('q', 'FBTEST-R1 checks?', ['Lint', 'Docs'])]), true],
-  ['an approval card', () => qCard([single('q', 'FBTEST-R1 deploy?', ['Hold', { label: 'Deploy', approve: true }])]), true],
+  ['an approval card', () => approvalCard(), true, false],
   ['a task review (requiresAnswer)', () => reviewCard('fbtest-r1-review', 'FBTEST-R1 review'), false],
 ])
 for (const lang of ['en', 'zh']) {
-  for (const [row, make, skip] of FIELDLESS) {
-    deckCase('DECK-FIELD-EP-01', row + ' ' + lang, 'R1 (' + lang + '): ' + row + ' in front → the card shows its question and options' + (skip ? ' and Skip' : ', no Skip') + ', and no text field, no send arrow, no second input; the hooks data-fishball-deck-composer / -send appear nowhere in the deck; DSH\'s composer stays editable, its send button enabled', async (t) => {
+  for (const [row, make, skip, asks = true] of FIELDLESS) {
+    deckCase('DECK-FIELD-EP-01', row + ' ' + lang, 'R1 (' + lang + '): ' + row + ' in front → the card shows its ' + (asks ? 'question and ' : '') + 'options' + (skip ? ' and Skip' : ', no Skip') + ', and no text field, no send arrow, no second input; the hooks data-fishball-deck-composer / -send appear nowhere in the deck; DSH\'s composer stays editable, its send button enabled', async (t) => {
       const card = make()
       const d = await opened(t, deckFrame([card, qCard([free('q', 'FBTEST-R1 other?')])]), { lang })
       const s = await d.state()
       assert.equal(s.deck.front.key, entryKey(card), 'precondition: the card in front')
-      assert.equal(s.deck.front.question, card.questions[0].question)
+      assert.equal(s.deck.front.text.includes(card.questions[0].question), asks, 'the question\'s sentence: ' + s.deck.front.text)
       assert.deepEqual(s.deck.front.options.map((o) => o.label), (card.questions[0].options ?? []).map((o) => o.label))
       assert.equal(s.deck.front.skip !== null, skip, 'Skip ' + (skip ? 'shows' : 'is absent') + ': ' + show(s.deck.front.skip))
       assert.equal(s.deck.front.fields, 0, 'no text field on the card')
@@ -1648,13 +1652,16 @@ deckCase('DECK-SEND-ST-01', 'accepted', 'R2: three cards, the first expanded; a 
   assert.deepEqual(s.sent, [], 'no sent note in the open window')
 })
 
-/** EP of the route's refusals (R2/R5): [row, reply, the refusal line (en) or null when only its presence is given]. */
+/**
+ * EP of the route's refusals (R2/R5): [row, reply, the refusal line (en) or null when only its presence is given,
+ * uncertain: core may have stored it (no answer, a 5xx), so it is sent again by the deck's Retry with the identical body].
+ */
 const REFUSALS = Object.freeze([
-  ['409, an unknown code', { status: 409, json: { ok: false, code: 'FBTEST_CODE' } }, WORDS.refusedCode.en('FBTEST_CODE')],
-  ['200 ok:false', { status: 200, json: { ok: false } }, null],
-  ['409 expired', { status: 409, json: { ok: false, code: 'expired' } }, null],
-  ['500', { status: 500, json: { error: 'fbtest' } }, null],
-  ['no answer (status 0)', { network: true }, null],
+  ['409, an unknown code', { status: 409, json: { ok: false, code: 'FBTEST_CODE' } }, WORDS.refusedCode.en('FBTEST_CODE'), false],
+  ['200 ok:false', { status: 200, json: { ok: false } }, null, false],
+  ['409 expired', { status: 409, json: { ok: false, code: 'expired' } }, null, false],
+  ['500', { status: 500, json: { error: 'fbtest' } }, null, true],
+  ['no answer (status 0)', { network: true }, null, true],
 ])
 /**
  * The optimistic leave (after review, the lead 2026-12-11): the route holds the answer; Enter → the card leaves at once
@@ -1670,8 +1677,8 @@ async function refusedAfterLeave(x, reply) {
   await x.d.release()
   return until(x.d, (y) => y.deck?.front?.key === entryKey(x.card) && (y.deck?.front?.refused ?? []).length > 0)
 }
-for (const [row, reply, line] of REFUSALS) {
-  deckCase('DECK-SEND-ST-02', row, 'R2/R5: the card leaves as the post starts (no sent note in the open window); the route refuses (' + row + ') → the card comes back as the expanded front with the refusal' + (line ? ' "' + line + '"' : '') + ' on its face, still no sent note, nothing cleared (no setDraft, the draft kept), nothing reaches DSH; sent again after the route accepts → the same body again, the card leaves and the line is gone', async (t) => {
+for (const [row, reply, line, uncertain] of REFUSALS) {
+  deckCase('DECK-SEND-ST-02', row, 'R2/R5: the card leaves as the post starts (no sent note in the open window); the route refuses (' + row + ') → the card comes back as the expanded front with the refusal' + (line ? ' "' + line + '"' : '') + ' on its face, still no sent note, nothing cleared (no setDraft, the draft kept), nothing reaches DSH; sent again' + (uncertain ? ' (by the offered Retry)' : '') + ' after the route accepts → the same body again, the card leaves and the line is gone', async (t) => {
     const x = await expandedWith(t)
     const s = await refusedAfterLeave(x, reply)
     const body = answerBody(x.card, x.q, [], DRAFT.words)
@@ -1685,7 +1692,7 @@ for (const [row, reply, line] of REFUSALS) {
     assert.deepEqual(await x.d.setDrafts(), [], 'nothing cleared')
     assert.equal(await dshSaw(x.d, 'key'), 0, 'not delivered as a message')
     await x.d.reply({ status: 200, json: { ok: true } })
-    const after_ = await confirmBy(x.d, () => x.d.enter())
+    const after_ = await sendAgain(x.d, uncertain)
     await assertPosts(x.d, [body, body], 'resent')
     assert.notEqual(after_.deck?.front?.key, entryKey(x.card), 'the card left')
     assert.deepEqual(await x.d.setDrafts(), [''])
@@ -1743,50 +1750,46 @@ for (const [row, draft] of [['empty', ''], ['spaces', '   '], ['blank lines and 
   })
 }
 
-/** R2 maxLength (BVA on code points of the trimmed draft; review cards carry 500). */
-const LIMIT = Object.freeze({ max: 500, plain: 'x', astral: '\u{1F600}', pad: '  ' })
+/** R2 long card answers (the owner removed the cap): a legacy maxLength 500 field is ignored, never holds the send. */
+const LIMIT = Object.freeze({ legacyMax: 500, plain: 'x', astral: '\u{1F600}', pad: '  ', mixed: '退回 🚀'.repeat(155) })
 const LENGTHS = Object.freeze([
-  ['499', LIMIT.plain.repeat(LIMIT.max - 1), true],
-  ['500', LIMIT.plain.repeat(LIMIT.max), true],
-  ['501', LIMIT.plain.repeat(LIMIT.max + 1), false],
-  ['500 astral (1000 UTF-16 units)', LIMIT.astral.repeat(LIMIT.max), true],
-  ['501 astral', LIMIT.astral.repeat(LIMIT.max + 1), false],
-  ['500 padded with blanks (trimmed)', LIMIT.pad + LIMIT.plain.repeat(LIMIT.max) + LIMIT.pad, true],
+  ['499', LIMIT.plain.repeat(LIMIT.legacyMax - 1), true],
+  ['500', LIMIT.plain.repeat(LIMIT.legacyMax), true],
+  ['501', LIMIT.plain.repeat(LIMIT.legacyMax + 1), true],
+  ['500 astral (1000 UTF-16 units)', LIMIT.astral.repeat(LIMIT.legacyMax), true],
+  ['501 astral', LIMIT.astral.repeat(LIMIT.legacyMax + 1), true],
+  ['620 mixed multibyte/astral', LIMIT.mixed, true],
+  ['500 padded with blanks (trimmed)', LIMIT.pad + LIMIT.plain.repeat(LIMIT.legacyMax) + LIMIT.pad, true],
 ])
-for (const [row, text, ok] of LENGTHS) {
-  deckCase('DECK-LONG-BVA-01', row, 'R2: maxLength ' + LIMIT.max + ', a draft of ' + row + ' code points sent → ' + (ok ? 'posted (trimmed), no length hint' : 'held: the hint "' + WORDS.tooLong.en(LIMIT.max) + '", nothing posted, nothing reaches DSH, the text kept'), async (t) => {
-    const cards = [qCard([free('q', 'FBTEST-L bounded?', { maxLength: LIMIT.max })]), qCard([free('q', 'FBTEST-L other?')])]
+const noTooLongHook = (d) => d.run('document.querySelector(' + JSON.stringify(HOOK.removedTooLong) + ') === null')
+for (const [row, text] of LENGTHS) {
+  deckCase('DECK-LONG-BVA-01', row, 'R2: a card carrying the old maxLength ' + LIMIT.legacyMax + ', a draft of ' + row + ' code points sent → posted (trimmed), no length hint or too-long hook', async (t) => {
+    const cards = [qCard([free('q', 'FBTEST-L bounded?', { maxLength: LIMIT.legacyMax })]), qCard([free('q', 'FBTEST-L other?')])]
     const d = await opened(t, deckFrame(cards))
     await d.setDraft(text)
+    assert.equal(await noTooLongHook(d), true, row + ': no too-long hook')
     await d.enter()
     assert.equal(await dshSaw(d, 'key'), 0, 'DSH saw it')
-    if (ok) {
-      await assertPosts(d, [answerBody(cards[0], cards[0].questions[0], [], text.trim())], row)
-      return
-    }
-    const s = await until(d, (x) => (x.deck?.front?.tooLong ?? []).length > 0)
-    assert.deepEqual(s.deck.front.tooLong, [WORDS.tooLong.en(LIMIT.max)])
-    await assertNoPost(d, row)
-    assert.equal((await d.input()).draft, text, 'the text kept')
-    assert.equal(s.deck.front.key, entryKey(cards[0]))
+    await assertPosts(d, [answerBody(cards[0], cards[0].questions[0], [], text.trim())], row)
   })
 }
-deckCase('DECK-LONG-ST-01', 'cut back, zh, review', 'R2 (zh): a task review (maxLength 500): 501 characters sent → "' + WORDS.tooLong.zh(LIMIT.max) + '", nothing posted; cut to 500 and sent → posted; a question without maxLength takes 600 characters', async (t) => {
+deckCase('DECK-LONG-ST-01', 'long review reason and plain answer, zh', 'R2 (zh): a task review carrying the old maxLength 500: Send back (退回) selected and a 501-character reason sent → posted complete, no length hint or hook; then a question takes a 620-character multibyte/astral answer → posted complete', async (t) => {
   const review = reviewCard('fbtest-long-review', 'FBTEST-L review', { question: REVIEW.question.final })
-  review.questions[0].maxLength = LIMIT.max
+  review.questions[0].maxLength = LIMIT.legacyMax
   const plain = qCard([free('q', 'FBTEST-L unbounded?')])
   const d = await opened(t, deckFrame([review, plain]), { lang: 'zh' })
-  await d.setDraft('退'.repeat(LIMIT.max + 1))
-  await d.enter()
-  const s = await until(d, (x) => (x.deck?.front?.tooLong ?? []).length > 0)
-  assert.deepEqual(s.deck.front.tooLong, [WORDS.tooLong.zh(LIMIT.max)])
-  await assertNoPost(d, '501')
-  await d.setDraft('退'.repeat(LIMIT.max))
+  // v2 (2026-12-15): the review requires a choice; Send back (退回) selected, its reason typed. The owner's second ruling
+  // (the same day): Send back puts no mark in the draft, so the reason is the draft alone.
+  await pick(d, [REVIEW.option.sendBack])
+  await until(d, (x) => pickedLabels(x).includes(REVIEW.option.sendBack))
+  const longReason = '退'.repeat(LIMIT.legacyMax + 1)
+  await d.setDraft(longReason)
+  assert.equal(await noTooLongHook(d), true, 'no too-long hook on the review reason')
   await confirmBy(d, () => d.enter())
-  const long = LIMIT.plain.repeat(600)
+  const long = LIMIT.mixed
   await d.setDraft(long)
-  await d.enter()
-  await assertPosts(d, [answerBody(review, review.questions[0], [], '退'.repeat(LIMIT.max)), answerBody(plain, plain.questions[0], [], long)])
+  await confirmBy(d, () => d.enter())
+  await assertPosts(d, [answerBody(review, review.questions[0], [REVIEW.option.sendBack], longReason), answerBody(plain, plain.questions[0], [], long)])
 })
 
 // ------------------------------------------------------------------ R2 the draft's text → the wire answer (DT)
@@ -1797,6 +1800,7 @@ deckCase('DECK-LONG-ST-01', 'cut back, zh, review', 'R2 (zh): a task review (max
  * labels listed out of option order is not given).
  */
 const WIRE = Object.freeze([
+  // A plain single-choice question is read from its text (the owner's ruling, 2026-12-15): text that IS one label selects it.
   ['single, a label', single('q', 'FBTEST-WI branch?', ['Preview', 'Stable']), 'Stable', ['Stable']],
   ['single, a label padded', single('q', 'FBTEST-WI padded?', ['Preview', 'Stable']), '  Stable  ', ['Stable']],
   ['single, another case', single('q', 'FBTEST-WI case?', ['Preview', 'Stable']), 'stable', [], 'stable'],
@@ -1833,7 +1837,10 @@ deckCase('DECK-WIRE-ST-01', 'one card, one question', 'R2/R5: a two-question car
   assert.equal(await frontKey(d), entryKey(card, card.questions[0]))
   await answer(d, 'FBTEST first answer')
   assert.equal(await frontKey(d), entryKey(card, card.questions[1]))
-  await answer(d, 'Yes')
+  // v2: the option is clicked (selected), then sent.
+  await pick(d, ['Yes'])
+  await until(d, (s) => pickedLabels(s).includes('Yes'))
+  await sendDraft(d)
   await assertPosts(d, [answerBody(card, card.questions[0], [], 'FBTEST first answer'), answerBody(card, card.questions[1], ['Yes'])])
 })
 
@@ -1854,7 +1861,7 @@ const orders = (items) => (items.length <= 1 ? [items] : items.flatMap((x, i) =>
 /** Whether 'draft' is exactly the ", " list of 'labels' in some order (R4 does not give the order of a toggled-in label). */
 const isListOf = (draft, labels) => orders(labels).some((o) => o.join(LIST_SEPARATOR) === draft)
 
-/** DT: DSH's draft → the checked options (single: the text IS the label; multi: the list names it). */
+/** DT: DSH's draft → the checked options (single, a plain question: the text IS the label; multi: the list names it). */
 const CHECKED = Object.freeze([
   ['single, empty', single, '', []],
   ['single, a label', single, SMOKE, [SMOKE]],
@@ -1877,7 +1884,9 @@ for (const [row, make, draft, checked] of CHECKED) {
 }
 
 /** ST of clicks over a blank or labels-only draft: each click writes at once through setDraft (no tooltip). */
-deckCase('DECK-PICK-ST-01', 'single writes at once', 'R4: single choice, DSH\'s draft blank: click Lint → setDraft("Lint"), Lint checked; click Smoke tests (the draft only a label) → setDraft("Smoke tests"); spaces only, click Docs → setDraft("Docs"); no tooltip, nothing posted', async (t) => {
+// A plain single-choice question (no approve option, no review source) writes the clicked label (the owner's ruling,
+// 2026-12-15, correcting the reading that marked every question); approval and review clicks: accept-only-mark.test.mjs.
+deckCase('DECK-PICK-ST-01', 'single writes at once', 'R4: single choice, DSH\'s draft blank: click Lint → setDraft("Lint"), Lint checked; click Smoke tests (the draft only a label) → setDraft("Smoke tests"); spaces only, click Docs → setDraft("Docs"); no tooltip, nothing posted, no selection mark inserted', async (t) => {
   const d = await opened(t, deckFrame([qCard([single('q', 'FBTEST-P1 which?', CHOICE.labels)])]))
   await pick(d, [LINT])
   let s = await until(d, (x) => x.draft === LINT)
@@ -1890,6 +1899,7 @@ deckCase('DECK-PICK-ST-01', 'single writes at once', 'R4: single choice, DSH\'s 
   s = await until(d, (x) => x.draft === DOCS)
   assert.deepEqual(await d.setDrafts(), [LINT, SMOKE, DOCS])
   assert.deepEqual(s.tooltips, [], 'no tooltip')
+  assert.deepEqual(await d.inserts(), [], 'no selection mark inserted')
   await assertNoPost(d, 'picks')
 })
 const TOGGLES = Object.freeze([
@@ -1928,7 +1938,7 @@ for (const phase of Object.values(DECK_LIVE.phase)) {
 }
 
 // ------------------------------------------------------------------ R4 focus stays in DSH's composer
-deckCase('DECK-FOCUS-ST-01', 'option and Skip keep the focus', 'R4/R2 (after review): the focus in DSH\'s editor; a click on an option writes it and the focus stays in the editor, so the next Enter there (no refocus) answers with it; then text in the draft and a click on Skip → skipped, the focus still in the editor; rework R7 (2026-12-12): the next card has its own (empty) draft, so an Enter there now is swallowed (never the skipped card\'s text); text typed for it and the next Enter there (no refocus) answers it', async (t) => {
+deckCase('DECK-FOCUS-ST-01', 'option and Skip keep the focus', 'R4/R2 (after review): the focus in DSH\'s editor; a click on an option writes it and the focus stays in the editor, so the next Enter there (no refocus) answers with it; then text in the draft and Skip confirmed (two clicks, the owner\'s confirmed decision) → skipped, the focus still in the editor; the skipped draft discarded and the next card has its own (empty) draft, so an Enter there now is swallowed (never the skipped card\'s text); text typed for it and the next Enter there (no refocus) answers it', async (t) => {
   const pickCard = qCard([single('q', 'FBTEST-FOCUS which?', CHOICE.labels)])
   const skipCard = qCard([free('q', 'FBTEST-FOCUS skip me?')])
   const last = qCard([free('q', 'FBTEST-FOCUS last?')])
@@ -1939,7 +1949,7 @@ deckCase('DECK-FOCUS-ST-01', 'option and Skip keep the focus', 'R4/R2 (after rev
   assert.equal(await d.focusInEditor(), true, 'the option click kept the focus in DSH\'s editor')
   await confirmBy(d, () => d.enterHere())
   await d.setDraft('FBTEST typed on')
-  await confirmBy(d, () => d.clickOn(HOOK.skip))
+  await confirmBy(d, () => skipWithText(d))
   assert.equal(await d.focusInEditor(), true, 'the Skip click kept the focus in DSH\'s editor')
   await assertDraft(d, '', 'the next card\'s own draft (none) in the composer')
   await d.enterHere()
@@ -2078,6 +2088,8 @@ async function tooltipGone(d) {
   return s
 }
 /** The typed-text rows: [row, make, the typed draft, what a confirmed overwrite of LINT leaves: draft check]. */
+// A plain single-choice click writes its label (the owner's ruling, 2026-12-15), so it asks before dropping typed text as
+// a multi-select one does; an approval's or a review's click never changes typed text (accept-only-mark.test.mjs).
 const TYPED = Object.freeze([
   ['single, free text', single, CHOICE.typed, (draft) => draft === LINT],
   ['single, a label plus words', single, LINT + ' please', (draft) => draft === LINT],
@@ -2101,8 +2113,19 @@ for (const lang of ['en', 'zh']) {
     })
   }
 }
-deckCase('DECK-PICK-ST-04', 'another option moves it', 'R4: typed text; click Lint → tooltip next to Lint; click Smoke tests → the tooltip moves next to Smoke tests (one tooltip), nothing written; click Smoke tests again → overwritten with Smoke tests', async (t) => {
-  const d = await opened(t, deckFrame([qCard([single('q', 'FBTEST-MOVE which?', CHOICE.labels)])]))
+deckCase('DECK-PICK-ST-06', 'single keeps typed text until confirmed', 'The owner\'s ruling (2026-12-15): a plain single-choice question, typed text (also a label plus words) in DSH\'s draft; click Lint → the overwrite tooltip, nothing checked, the typed text unchanged, no selection mark inserted, nothing posted, no setDraft', async (t) => {
+  for (const typed of [CHOICE.typed, LINT + ' please']) {
+    const d = await opened(t, deckFrame([qCard([single('q', 'FBTEST-KEEP which?', CHOICE.labels)])]))
+    await d.setDraft(typed)
+    await pick(d, [LINT])
+    const s = await until(d, (x) => x.tooltips.length > 0)
+    assert.deepEqual([pickedLabels(s), s.draft, s.tooltips.map((x) => x.text)], [[], typed, [WORDS.pickTooltip]], show(typed))
+    assert.deepEqual([await d.setDrafts(), await d.inserts()], [[], []], 'nothing written, no mark inserted')
+    await assertNoPost(d, typed)
+  }
+})
+deckCase('DECK-PICK-ST-04', 'another option moves it', 'R4: multi choice, typed text; click Lint → tooltip next to Lint; click Smoke tests → the tooltip moves next to Smoke tests (one tooltip), nothing written; click Smoke tests again → overwritten with Smoke tests', async (t) => {
+  const d = await opened(t, deckFrame([qCard([multi('q', 'FBTEST-MOVE which?', CHOICE.labels)])]))
   await d.setDraft(CHOICE.typed)
   const first = await clickForTooltip(d, LINT, 'Lint')
   await clickForTooltip(d, SMOKE, 'moved to Smoke tests', { state: first, label: LINT })
@@ -2111,8 +2134,8 @@ deckCase('DECK-PICK-ST-04', 'another option moves it', 'R4: typed text; click Li
   await until(d, (x) => x.draft === SMOKE)
   assert.deepEqual(await d.setDrafts(), [SMOKE])
 })
-deckCase('DECK-PICK-ST-05', 'after it has gone', 'R4: typed text; click Lint → tooltip; it fades out; click Lint again (no tooltip visible) → the tooltip shows again and nothing is written; a further click while it shows → overwritten', async (t) => {
-  const d = await opened(t, deckFrame([qCard([single('q', 'FBTEST-GONE which?', CHOICE.labels)])]))
+deckCase('DECK-PICK-ST-05', 'after it has gone', 'R4: multi choice, typed text; click Lint → tooltip; it fades out; click Lint again (no tooltip visible) → the tooltip shows again and nothing is written; a further click while it shows → overwritten', async (t) => {
+  const d = await opened(t, deckFrame([qCard([multi('q', 'FBTEST-GONE which?', CHOICE.labels)])]))
   await d.setDraft(CHOICE.typed)
   await clickForTooltip(d, LINT, 'first')
   await tooltipGone(d)
@@ -2153,7 +2176,7 @@ function fades(samples, visible) {
   return { max, fadeIn: firstFull.t - appear.t, fadeOut: gone ? gone.t - lastFull.t : null }
 }
 deckCase('DECK-PICK-BVA-01', 'fades', 'R4: the tooltip fades in, holds and fades out, the fade-in and fade-out durations equal (within ' + TOOLTIP.fadeToleranceMs + 'ms of frame sampling)', async (t) => {
-  const d = await opened(t, deckFrame([qCard([single('q', 'FBTEST-FADE which?', CHOICE.labels)])]))
+  const d = await opened(t, deckFrame([qCard([multi('q', 'FBTEST-FADE which?', CHOICE.labels)])]))
   await d.setDraft(CHOICE.typed)
   await d.run('(' + FADE_PROBE + ')(' + show(HOOK.tooltip) + ',' + TOOLTIP.sampleMs + '), true')
   await pick(d, [LINT])
@@ -2178,7 +2201,7 @@ const CLICK_WHILE_FADING = String(async function clickWhileFading(tipSelector, o
   return 0
 })
 deckCase('DECK-PICK-BVA-02', 'during the fade-out', 'R4 (the boundary): a second click on the same option while the tooltip is fading out (below full, still visible) → overwritten', async (t) => {
-  const d = await opened(t, deckFrame([qCard([single('q', 'FBTEST-EDGE which?', CHOICE.labels)])]))
+  const d = await opened(t, deckFrame([qCard([multi('q', 'FBTEST-EDGE which?', CHOICE.labels)])]))
   await d.setDraft(CHOICE.typed)
   await clickForTooltip(d, LINT, 'first')
   const at = await d.run('(' + CLICK_WHILE_FADING + ')(' + show(HOOK.tooltip) + ',' + show(HOOK.option(LINT)) + ',' + TOOLTIP.visible + ',' + TOOLTIP.goneMs + ')')
@@ -2430,7 +2453,7 @@ for (const [row, image, close, natural] of VIEW_FIT.rows) {
 
 // ============================================================================ R5 review cards
 for (const lang of ['en', 'zh']) {
-  deckCase('DECK-REV-ST-01', 'task review ' + lang, 'R5/R8 (' + lang + '): a card of source fishball-taskboard:review is a Review — tag "' + WORDS.reviewTag[lang] + '", the "' + WORDS.taskReview[lang] + '" chip, its Chinese option ' + REVIEW.option.final + ', no Skip (requiresAnswer), no field; its option written into DSH\'s draft and sent → {selected: [' + REVIEW.option.final + ']}; the next card in front', async (t) => {
+  deckCase('DECK-REV-ST-01', 'task review ' + lang, 'R5/R8 (' + lang + '): a card of source fishball-taskboard:review is a Review — tag "' + WORDS.reviewTag[lang] + '", the "' + WORDS.taskReview[lang] + '" chip, its Chinese options ' + REVIEW.option.final + ' and ' + REVIEW.option.sendBack + ', no Skip (requiresAnswer), no field; its option clicked (v2: selected, only the invisible mark in DSH\'s draft) and sent → {selected: [' + REVIEW.option.final + ']}; the next card in front', async (t) => {
     const review = reviewCard('fbtest-rev-' + lang, 'FBTEST review task')
     const question = qCard([free('q', 'FBTEST-REV question?')])
     const d = await opened(t, deckFrame([review, question]), { lang })
@@ -2440,21 +2463,24 @@ for (const lang of ['en', 'zh']) {
     assert.equal(s.deck.front.tag, WORDS.reviewTag[lang])
     assert.ok(s.deck.front.text.includes(WORDS.taskReview[lang]), 'the chip: ' + s.deck.front.text)
     assert.equal(s.deck.front.question, REVIEW.question.final)
-    assert.deepEqual(s.deck.front.options.map((o) => o.label), [REVIEW.option.final])
+    assert.deepEqual(s.deck.front.options.map((o) => o.label), [REVIEW.option.final, REVIEW.option.sendBack])
     assert.equal(s.deck.front.skip, null, 'no Skip on a requiresAnswer card')
     assert.equal(s.deck.front.fields, 0, 'no field')
     await pick(d, [REVIEW.option.final])
-    await assertDraft(d, REVIEW.option.final, 'the option written into DSH\'s draft')
+    await assertDraft(d, WORDS.mark, 'v2: the option selected, only the mark in DSH\'s draft')
     s = await confirmBy(d, () => d.enter())
     assert.equal(s.deck.front.key, entryKey(question), 'the next card')
     await assertPosts(d, [answerBody(review, q, [REVIEW.option.final])])
   })
 }
-deckCase('DECK-REV-ST-03', 'send back', 'R5: a review answered with typed words (a send-back reason) → posted as custom text, nothing selected', async (t) => {
+deckCase('DECK-REV-ST-03', 'send back', 'R5 / v2 (2026-12-15): a review answered with ' + REVIEW.option.sendBack + ' clicked and typed words (the send-back reason) → ONE post selecting ' + REVIEW.option.sendBack + ' with the words as custom', async (t) => {
   const review = reviewCard('fbtest-rev-back', 'FBTEST review back')
   const d = await opened(t, deckFrame([review, qCard([free('q', 'FBTEST-REV other?')])]), { lang: 'zh' })
-  await answer(d, 'FBTEST 先修文档')
-  await assertPosts(d, [answerBody(review, review.questions[0], [], 'FBTEST 先修文档')])
+  await pick(d, [REVIEW.option.sendBack])
+  await until(d, (s) => pickedLabels(s).includes(REVIEW.option.sendBack))
+  await d.setDraft((await d.input()).draft + 'FBTEST 先修文档')
+  await sendDraft(d)
+  await assertPosts(d, [answerBody(review, review.questions[0], [REVIEW.option.sendBack], 'FBTEST 先修文档')])
 })
 deckCase('DECK-REV-ST-02', 'stale and withdrawn', 'R8: with a question and a review: the review is after the question (askedAt); while stale its option locks like any card\'s; a frame without the review withdraws it and the question stays', async (t) => {
   const card = qCard([free('q', 'FBTEST-REV question?')])

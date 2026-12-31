@@ -46,7 +46,7 @@ export async function runFiles(files, sdkEnv, { cwd = ROOT, concurrency, args = 
     const reporters = customReporter ? [] : [RUN.reporter]
     if (names && !customReporter) {
       fs.writeFileSync(names, '')
-      reporters.push('--test-reporter-destination=stdout', '--test-reporter=' + pathToFileURL(path.join(ROOT, 'dsh-connector/packages/dsh-connector-test-helpers/src/runner/names-reporter.mjs')).href, '--test-reporter-destination=' + names)
+      reporters.push('--test-reporter-destination=stdout', '--test-reporter=' + pathToFileURL(path.join(ROOT, 'scripts/names-reporter.mjs')).href, '--test-reporter-destination=' + names)
     }
     const nodeArgs = ['--test', RUN.isolation, ...(concurrency ? [RUN.concurrencyFlag + concurrency] : []), ...reporters, ...args, ...files]
     const env = isolatedEnv(base, sdkEnv)

@@ -7,6 +7,9 @@ for each fix, which cases those are and how the before/after run was shown.
 
 ## fab3837: `!` entries of a manifest's `files` list are exclusions
 
+History: since 1.5.0 a start links `fishball-core` and copies no file list, so this code and its cases (`shipped-files.test.mjs`,
+`before-fix.mjs`) are gone.
+
 **Fix.** `shippedFiles` (packages/dsh-instance/src/native-runtime/placement.js) read fishball-core's
 `"!ui/tests/"` as a file name, found no such path, and refused the source with
 `PLACEMENT_SOURCE_UNAVAILABLE`, so the Fishball child could not start from a dsh-fishball checkout.
@@ -53,41 +56,15 @@ with the file selector given as an absolute path (or relative to the package). W
 place, the original checker reported the timestamp-altered archive intact; Node reported 0 pass,
 5 fail (four subtests plus their parent). After the fix: 5 pass, 0 fail.
 
-## The Fishball set's member libraries are protected
+## The Fishball set's own bundles are protected
 
-**Fix.** The child profile holds the members the instance places with the Fishball set at every
-start (fishball-board, fishball-consultant, fishball-heartbeat, fishball-shared,
-fishball-taskboard). The Fishball tab listed them, and its Uninstall ran `pnpm remove` on them in
-the child profile, which left the child unable to start. They are now in `CHILD_OWN_BUNDLES` (the
-list's `protected` names): never listed, and uninstall, use and either switch answer
-`{ok: false, code: 'protected'}` with no pnpm run, no package.json change and no restart.
+**Fix.** The Fishball tab listed the members the instance places with the set, and its Uninstall ran
+`pnpm remove` on them in the child profile, which left the child unable to start. They are in
+`CHILD_OWN_BUNDLES`. The tab went on 2026-12-26, and with it its cases (`child-plugins-protected`,
+`child-plugins`) and those of its updater (fba008e6: `updates-race`, `child-install-race`); plugins are now
+changed on Fishball's own Plugins page only.
 
-**Cases.** [child-plugins-protected.test.mjs](<../../packages/dsh-instance/tests/host/child-plugins-protected.test.mjs>),
-12 per SDK, on the SDK's real plugin manager with a recording pnpm stand-in:
-
-- CP-EP-PROTECT: the protected set is the earlier set plus exactly the five members; every library
-  a set bundle of this checkout (fishball-amenities, fishball-core) bundles at its own version is in it;
-- CP-DT-PROTECT-LIST: one row per state the manager reports (declared on / off, enabled but missing,
-  placed beside and enabled): neither the members nor the placed set are listed, while a third-party
-  bundle and a near-miss name in the same state are;
-- CP-DT-PROTECT: name class × operation (uninstall, use, switch on, switch off): members and the
-  earlier protected names are refused `protected`; near misses get the ordinary unknown-name refusals;
-  a third-party bundle is uninstalled as before (`pnpm remove` for it alone, instance on and off);
-- CP-ST-PROTECT: a refused member operation neither sets nor clears the busy state; allowed
-  operations before and after it still work.
-
-[child-plugins.test.mjs](<../../packages/dsh-instance/tests/host/child-plugins.test.mjs>)
-`CP-EP-TOGGLE refused names` covers the members through the shared `PROTECTED` list.
-
-**Shown.** The two files were run with a module hook that served `src/native-runtime/constants.js` and
-`src/host/child-plugins.js` from the commit before the fix, then against this checkout. Run on
-2026-11-28, both SDKs:
-
-| Code | Cases | Pass | Fail |
-| --- | --- | --- | --- |
-| before the fix | 30 | 12 | 18 |
-| this checkout | 30 | 30 | 0 |
-
-Before the fix, uninstalling fishball-board answered `{ok: true, applied: 'restarting'}` after
-running `pnpm remove`. The cases that pass on both are the two CP-ST-TOGGLE cases, earlier
-protected, near misses and the two third-party rows, which the fix must not change.
+**Cases now.** [own-bundles.test.mjs](<../../packages/dsh-instance/tests/package-manager/own-bundles.test.mjs>)
+(OB-*, the SDK's real plugin manager) and
+[child-installs.test.mjs](<../../integration/hosted-child/tests/child-installs.test.mjs>) (CI-EP-01, CI-DT-04,
+CI-ST-03, a real child): these bundles are listed read-only and cannot be updated, uninstalled or switched off there.

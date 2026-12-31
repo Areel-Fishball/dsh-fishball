@@ -2,10 +2,10 @@
  * The hosted token and the child's lifecycle in a real host DSH with the real connector (README
  * "The hosted token", "The child", "Ready", "Model sync", "Uninstall"): the host suite's rows that
  * needed a hosted child (HOST-UC-01 main 4–5, wire, overlay; HOST-UC-06 main and A2; HOST-EP-02
- * rows 2, 4, 5; HOST-ST-01 row 10; SYNC Q-G7), the ready suite's SYSTEM rows and the succession rows
+ * rows 2, 4, 5; HOST-ST-01 row 10; SYNC Q-G7), the ready suite's SYSTEM rows and the reinstall rows
  * (HOST-UC-03 main 1, HOST-DT-01 rule 7).
  *
- * Observed only through routes (the instance's status, reconnect and model sync; the connector's
+ * Observed only through routes (the instance's status and reconnect; the connector's
  * settings-page state), the files the instance writes under the throwaway home (hosted.json, the
  * launch overlay, lifecycle.log, the child's own credential store and profile) and processes by pid.
  * The lifecycle rows share one home per SDK and run in order. Each HOST-UC-02 case uses its own home.
@@ -176,31 +176,22 @@ eachSdk((sdk) => {
       // agentToken entirely"); what replaces it is the locator's agentEntry, the newest recorded key.
       assert.equal(entry.key, w.child.hosted().entries.at(-1))
     })
-    // Right after the first pairing, so the record's newest entry is the paired one named Fishball: the
-    // succession's old entry is always the newest the record holds (README "Reinstall").
-    row('HOST-UC-03', 'main 1', 'a real reinstalled child DSH pairs nameless (name-taken), then takes the old name in the succession', async () => {
+    row('HOST-UC-03', 'main 1', 'a real reinstalled child DSH gets the same entry with a new value and connects as the same agent', async () => {
       await ready()
-      const before = w.child.hosted().entries
-      const old = before.at(-1)
+      const { entry: before } = await paired()
       const s = await w.restart((home) => {
         const r = runUninstall(home)
         assert.equal(r.status, 0, 'uninstall refused: ' + r.stdout + r.stderr)
       })
       assert.equal(s?.state, STATE.ready, show(s))
-      // The reinstalled child has no credential: the first start creates one new entry (its successor).
-      const record = await untilValue(() => { const h = w.child.hosted(); return h?.entries?.length === before.length + 1 && h })
-      assert.deepEqual(record.entries.slice(0, -1), before, show(record))
-      const successor = record.entries.at(-1)
-      // The succession ends with the old entry deleted and the successor paired, holding the old name
-      // (it paired nameless first, since the old entry held "Fishball").
-      const entries = await untilValue(async () => {
-        const list = await connectorEntries(w.host)
-        return !list.some((e) => e.key === old) && list.find((e) => e.key === successor)?.paired === true && list
-      })
-      assert.equal(entries.find((e) => e.key === successor).name, CORE_NAME, show(entries))
-      // The rows after this one run on the reinstalled child: its entry is the one a restart must keep.
-      memo.firstKey = successor
-      memo.value = /token:\s*(dsht_\S+)/.exec(readText(path.join(w.child.dshHome, CHILD.credentials)) ?? '')?.[1]
+      const { entry, entries } = await paired()
+      assert.deepEqual({ ...pairingOf(entry), name: entry.name }, { ...pairingOf(before), name: before.name })
+      assert.deepEqual(hostedKeys(entries), [before.key])
+      assert.deepEqual(w.child.hosted().entries, [before.key])
+      // The rows after this one run on the reinstalled child.
+      const value = await untilValue(() => /token:\s*(dsht_\S+)/.exec(readText(path.join(w.child.dshHome, CHILD.credentials)) ?? '')?.[1])
+      assert.notEqual(value, memo.value, 'the reinstalled child was given the old value')
+      memo.value = value
     })
 
     row('HOST-DT-01', 2, 'a child restart (credential present) creates nothing: the newest entry is the same key and the connector lists one hosted entry', async () => {
@@ -245,24 +236,29 @@ eachSdk((sdk) => {
       await admitChild(w.host)
       assert.equal(fs.statSync(marker).mtimeMs, before, 'a restart wrote the marker again')
     })
-    row('SYNC', 'Q-G7', "a check and add from the instance's page add the provider to the child and leave the child's default-model setting unchanged; the key never reaches the page", async () => {
+    row('SYNC', 'Q-G7', "a provider the main DSH gets later reaches the child only with a reinstall's own first copy, not at a restart; the child's default-model setting stays unwritten and the key reaches no log", async () => {
       const child = await ready()
       const set = await w.host.call('settingsUpdate', { ns: FIXTURE.provider.ns, patch: { providers: { [FIXTURE.provider.id]: FIXTURE.provider.profile } } })
       assert.equal(set?.ok, true, 'precondition: the main provider could not be written: ' + show(set))
-      const patchFile = path.join(child.profile, CHILD.patch)
-      // The child's model choice is fishball-core's / DSH's default-model setting (README "Model sync": it syncs the list only).
-      const modelLines = (text) => (text ?? '').split('\n').filter((l) => /defaultModel|agent-default-model/.test(l))
-      const before = modelLines(readText(patchFile))
-      const check = await w.host.post(ROUTE.modelsCheck, {})
-      assert.equal(check.json?.ok, true, show(check.json))
-      const missing = (check.json.result?.missing ?? []).map((m) => m.id)
-      assert.ok(missing.includes(FIXTURE.provider.id), 'the provider is not offered: ' + show(check.json))
-      const add = await w.host.post(ROUTE.modelsAdd, { checkId: check.json.result.checkId, ids: [FIXTURE.provider.id] })
-      assert.equal(add.json?.ok, true, show(add.json))
-      for (const text of [check.text, add.text]) assert.equal(text.includes(FIXTURE.providerKey), false, 'the key reached the page')
-      const after = readText(patchFile)
-      assert.ok(after.includes(FIXTURE.provider.id), 'the provider was not added to the child: ' + after)
-      assert.deepEqual(modelLines(after), before, 'the child\'s default-model settings changed')
+      const patchOf = () => readText(path.join(child.profile, CHILD.patch)) ?? ''
+      // The child's model choice is fishball-core's / DSH's default-model setting (README "Model sync": it copies the list only).
+      const modelLines = () => patchOf().split('\n').filter((l) => /defaultModel|agent-default-model/.test(l))
+      const before = modelLines()
+
+      assert.equal((await w.restart())?.state, STATE.ready)
+      await admitChild(w.host)
+      assert.equal(patchOf().includes(FIXTURE.provider.id), false, 'a restart copied the provider')
+
+      const again = await w.restart((home) => {
+        const result = runUninstall(home)
+        assert.equal(result.status, 0, 'uninstall refused: ' + result.stdout + result.stderr)
+      })
+      assert.equal(again?.state, STATE.ready, show(again))
+      await untilValue(() => fs.existsSync(path.join(child.runtime, CHILD.initialSync)))
+      assert.ok(patchOf().includes(FIXTURE.provider.id), 'the provider was not added to the child: ' + patchOf())
+      assert.deepEqual(modelLines(), before, 'the child\'s default-model settings changed')
+      const logs = fs.readdirSync(child.runtime).filter((name) => name.endsWith('.log')).map((name) => readText(path.join(child.runtime, name)))
+      for (const text of [w.host.output, ...logs]) assert.equal(text.includes(FIXTURE.providerKey), false, 'the key reached a log')
     })
 
     // ============================================================== IREADY-SYSTEM
@@ -305,7 +301,7 @@ eachSdk((sdk) => {
         assert.equal((await w.restart())?.state, STATE.ready, 'the child did not start again with the service back')
       }
     })
-    row('IREADY-SYSTEM', 'operations', 'removed native-access/control operations return lifecycle error; attach publishes retained transports', () => {}, { todo: 'not observable from outside: the lifecycle wire is an authenticated socket whose secret is the instance\'s; a test that speaks it would imitate the implementation. Its outcome (provider-sync and mcp-credential work) is covered by SYNC Q-G7 and HOST-UC-01 wire' })
+    row('IREADY-SYSTEM', 'operations', 'removed native-access/control operations return lifecycle error; attach publishes retained transports', () => {}, { todo: 'not observable from outside: the lifecycle wire is an authenticated socket whose secret is the instance\'s; a test that speaks it would imitate the implementation. Its outcome (the model copy and mcp-credential work) is covered by SYNC Q-G7 and HOST-UC-01 wire' })
     row('IREADY-SYSTEM', 'publish-dispose', 'nativeRuntime.publishWeb dispose withdraws lifecycle health readiness', () => {}, { todo: 'not observable from outside: no public action disposes the child-side row\'s web publication without stopping the child' })
 
     // ============================================================== HOST-DT-01 rule 7, HOST-UC-03 main 1 (reinstall)
@@ -313,7 +309,7 @@ eachSdk((sdk) => {
     // ============================================================== HOST-UC-06 A2, HOST-ST-01 row 10, HOST-UC-06 main (last: they stop the host)
     row('HOST-UC-06', 'A2', "uninstall removes the child runtime and never touches the connector's hosted entries (Q-B3 B)", async () => {
       await ready()
-      // Observed while DSH is down, before the next start's succession runs: the connector's entries
+      // Observed while DSH is down, before the next start: the connector's entries
       // are its own settings (the main profile's patch) and its storage, neither of which the command touches.
       const connectorFiles = (home) => [path.join(home, 'profiles', 'dshi', CHILD.patch), ...filesUnder(path.join(home, 'storages')).map(([f]) => f)].map((f) => [f, readText(f)])
       let result

@@ -15,11 +15,17 @@ code, and the view keeps one case per control and flow.
 | owner Drop / Reopen / Approve | owner-drop, owner-reopen, owner-approve, owner-waiting | TBO-*, TBA-*, TBOW-* | versioned refusals, commits, the Reopen instruction bound, Approve's review id, Drop of a task waiting on the owner |
 | owner delivery | owner-action-delivery, send-back, review-findings, sidebar-notice | TB-OWNER-DELIVERY-*, TBO-ST, TBSB-*, TBR-ST, TB-SIDEBAR | Reopen held / delivered / re-sent; Send back decisions and refusals (the review card's roster refresh); idle-cycle findings; sidebar status notices |
 | waiting | waiting | TBW8-* | a session waiting on the owner forces blocked; wait ends |
-| review cards | review-cards, review-refusals | RC-T1-*, RC-T2-*, RC-T3-*, RC-D2-*, RC-X1-DT-01 | the owner's decision of 2026-12-11: each pending review (final, or a running procedure's step review) is a question card from source `fishball-taskboard:review` (no rows; the old `fishball-taskboard` row source gone): ids, askedAt, header, question and option by kind — Chinese only since item C (the owner, 2026-12-11): 接受此任务？或填写退回理由 / 接受, 复核第 n/N 阶段：<step>。批准此步骤？或填写退回理由 / 批准 — the Markdown detail (**验收内容**, **如何验证**) and its roster under **关联会话** (a step's own workers; omitted when none); the former English label is no option; onChange only when the cards change; a reply's decision table (exactly [label] → Approve at the current version, else non-blank custom → trimmed Send back, else nothing; mismatched / unknown / replaced card a no-op; replay safe) and service refusals propagating; D2 (item D): the question's maxLength 500, the refusal's Chinese reason (busy running / waiting with the title or id, unreachable, a send back over 500 code points incl. astral and trimmed, 500 accepted), a decided review a silent no-op; X1 (review-refusals, the provider through registerPanels with a stand-in owner): unbound board, approve refused stale, a known and an unknown other code → the reason; approve resolving → approved at the task's version; a gone review silent |
-| wakes | wake (unit), wake-persist (scheduler seam), wake-eligibility, wake-delivery, wake-restart, wake-idle | WK-*, TBWP-*, TBW-*, TBW-RS-*, TBWI-* | eligibility (WK-EP-04, the fixed entry texts, retired by the wake prompt optimization); Stop / Resume; delivery per completed stop; restart keyed by the last stored turn end. The wake idle trigger (the owner, 2026-12-10, replacing wake-unified's 30 s gap): a stop is evaluated as soon as Fishball is idle after its latest turn (the manager agent's idle state and 'agent/status' idle edge, fishball-shared idle-wake: IW-*), no fixed wait and no gap from the last wake; the scheduler seam has no gap (TBWP-BVA-01/02, TBPS-BVA-01) and hands a stop's wake off only while settled (TBWP-DT-02); over a real host TBWI-BVA-01 (none mid-turn, at once when idle, the Clears-when and guide wording, no stored wokeAt), TBWI-ST-01 (a long turn), TBWI-ST-02 (back-to-back turns: no gap between wakes), TBWI-ST-03 (an accepted wake waits for a manager turn, 87126df8), TBWI-UC-01 (the board wakes through fishball-shared/idle-wake and names no gap of its own), TBW-ST-06 (an error turn is no stop), R3-P2-stop (a turn withdraws a stop whose evaluation is in flight) |
+| review cards | review-cards, review-refusals | RC-T1-*, RC-T2-*, RC-T3-*, RC-D2-*, RC-X1-DT-01 | the owner's decision of 2026-12-11: each pending review (final, or a running procedure's step review) is a question card from source `fishball-taskboard:review` (no rows; the old `fishball-taskboard` row source gone): ids, askedAt, header, question and option by kind — in this world's language, English (DSH's language preference unset; review-locale covers it): Accept this task? / Accept, Review stage n/N: <step>. Approve this step? / Approve — the Markdown detail (**What to accept**, **How to verify**) and its roster under **Attached sessions** (a step's own workers; omitted when none); a label no copy has is refused; onChange only when the cards change; a reply's decision table (exactly [label] → Approve at the current version, else non-blank custom → trimmed Send back, else nothing; mismatched / unknown / replaced card a no-op; replay safe) and service refusals propagating; D2 (item D): the question carries no maxLength bound, the refusal's reason in the card's language (busy running / waiting with the title or id, unreachable), card answers of any non-blank length accepted (500, 501 and 620+ code points, astral and trimmed, complete in activity and wakes), a decided review a silent no-op; X1 (review-refusals, the provider through registerPanels with a stand-in owner): unbound board, approve refused stale, a known and an unknown other code → the reason; approve resolving → approved at the task's version; a gone review silent |
+| review card language | review-locale | RL-01 … RL-05 | the owner, 2026-12-16: the card's fixed words follow DSH's Settings → Language preference (profile entry `locale`, field `preference`): Chinese (接受 / 批准 / 退回, 接受此任务？, 复核第 n/N 阶段：<step>。批准此步骤？, **验收内容** / **如何验证**) only for zh; unset, en or another language (ja) English (Accept / Approve / Send back); the review's own texts as written; a card open across a change is reworded (onChange) and the label it showed still decides; every known label of either language decides by kind (accept / send back), an unknown one is refused; an unbound board's refusal reason in the language |
+| wakes | wake (unit), wake-persist (scheduler seam), wake-eligibility, wake-delivery, wake-restart, wake-idle | WK-*, TBWP-*, TBW-*, TBW-RS-*, TBWI-* | eligibility (WK-EP-04, the fixed entry texts, retired by the wake prompt optimization); Stop / Resume; delivery per completed stop; restart keyed by the last stored turn end. Core's wake-queue driver owns idle timing; the board scheduler has no separate gap (TBWP-BVA-01/02, TBPS-BVA-01) and hands a stop's wake off only while settled (TBWP-DT-02); over a real host TBWI-BVA-01 (none mid-turn, at once when idle, the Clears-when and guide wording, no stored wokeAt), TBWI-ST-01 (a long turn), TBWI-ST-02 (back-to-back turns: no gap between wakes), TBWI-ST-03 (an accepted wake waits for a manager turn, 87126df8), TBWI-UC-01 (no board-specific gap; the shared timer import assertion is retired), TBW-ST-06 (an error turn is no stop), R3-P2-stop (a turn withdraws a stop whose evaluation is in flight) |
 | wake notice | wake-notice (scheduler seam) | TBWN-* | the wake prompt optimization (2026-12-08): headline, Why now, Clears when, quiet exit, per-entry facts and options; the streak (see below) |
-| watches and hooks | poll-watch, poll-watch-examples, acceptance-watching, acceptance-block-hooks | TBPICK-WATCH-ST, TBPICK-BLOCK-*, TBPICK-FEEDBACK-ST | poll definitions and polling; the shipped examples; structured-child watches; resolved blocks wake in place |
+| watches and hooks | acceptance-watching, acceptance-block-hooks, v4-watch-hook | TBPICK-WATCH-ST, TBPICK-BLOCK-*, TBPICK-FEEDBACK-ST, TB4-WH-* | legacy timer, time and taskDone watches; caps; resolved blocks wake in place |
+| script watches removed (docs/design/remove-script-watch) | script-watch-retired (upgrade, notices, dependencies, taskHeld; a real DSH started twice), script-watch-removed (roles, refusals, package), script-watch/world.mjs, simple-watch-ui | SW-U*, SW-N*, SW-C*, SW-H*, SW-SYS-1, SR-1 … SR-7, SWU-OLD-EP-01 | a stored script watch is backed up, removed and shown as retired; whoever waits is told once and stays blocked; nothing creates, arms or runs one |
+| watches with a prompt (docs/design/simple-watch) | simple-watch-*, simple-watch/world.mjs; the page: simple-watch-ui; old cards' view and leftovers of the scheduled watches: old-watch-cards; the store's step from version 1 to 2: board-v2-migration | SWU-*, OLD-VIEW, OLD-STORE | a prompt and a countdown on one task: form limits and cost, requests, states and holds, old cards read as they are |
+| own watch (A02) | a02-watch-own (unit: v4-support + src/task-entries.js; system: the fake core's task roles), watch-seed.mjs | A02-U1 … A02-U10, A02-1 … A02-3 | only a watching card's own task Session arms it (taskboard_watch_own {taskId, hook {title, kind timer/time, delayMs/at}, expectedVersion?}): one commit saves the definition and arms; main's update {watching, watch {hookId}} is task-not-owned; a binding that differs is task-not-owned; refusals write nothing. Rows whose subject is not arming seed the arm in the stored board (watch-seed.mjs, system ext boardSeedArm) |
 | Projects | projects, project-delete | TBP-*, TBP-DEL-* | create, rename, move, names, removed keys; deletion preview, stale confirm, commit as Drop, owner route |
+| task handoff (S04) | s04-handoff (s04/fake-core-sessions.mjs, s04/ext.mjs) | S04-TB-* | after the commit, `taskSessions.create({taskId, brief})` per created card, concurrently; the brief (header block, then the owner's background line (TASK_OWNER_LINE) and the stored owner words only when non-empty); `handoff` {ok, taskSessionId} or {ok: false, code} (code passed through, else handoff-failed; no create → task-session-unavailable); the tool awaits every handoff; an invalid batch hands off nothing |
+| owner attachments (T06) | t06-owner-attachments (t06/ext.mjs over s04/ext.mjs and s04/fake-core-sessions.mjs) | T06-R5-EP-1/2, T06-R5-ST-1/2/3, T06-R5-DT-1, T06-R5-BVA-1 | the host's owner words with text, image and file blocks (sha256 refs, a zero-byte file, an unnamed image) stored deep-equal on every card of a three-card batch, live, in the store and after a reload (second boot); independent copies (the answered arrays changed deep inside afterwards reach no card); another card renamed, blocked and a memo appended leave every card's blocks; each brief [the card body text, the owner's background line (TASK_OWNER_LINE), ...the blocks]; empty words (an owner turn answering [] and an add outside a turn) → ownerWords [] and the body block only; words read from a real owner prompt carrying image/file refs; no receiptId in a card or brief |
 | procedures | procedure-library, procedure-flow, procedure-history | TBPR-*, TBPF-* | library bounds and scopes (autoJudge too); step flow, gates, step reviews; redo notes, run counts, the rewind fix; PROCEDURE_STARTED after any binding |
 | step judge | step-judge, step-judge-rr2, view/procedure-judge-cases | TBJ-* | the Auto-update model judges a returning step with autoJudge (below); the note-append auto-update (TBU-*) is gone |
 | upgrade | fresh-install | TBV3-UP-* | first start keeps only Default and deletes old domains; an undeletable file keeps the board unavailable |
@@ -61,7 +67,7 @@ Failing-first rows from the lead's requirements, over the board's own services (
 | TBRR-B-DT-01 | review-regressions-migration | migrateV32 (taskDone-referenced × staffed): referenced unstaffed → split (work ID kept, blocked on a new watching task holding the arm); unreferenced unstaffed → watching; staffed → split; both → split once; the referencing arm still names the work ID; report split 3, watching 3, unchanged 1 |
 | TBRR-B-ST-01 | review-regressions-migration | after migration A's timer fire unlocks A only: B stays armed, no watch notice, C pending |
 | TBRR-B-ST-02 | review-regressions-migration | marking A done (before or after its timer fired) fires B once ("task A was marked done", one notice delivered once) and releases C (dependency, taskId B, fired) |
-| TBRR-C-DT-01 | review-regressions-reaction | re-armed (taskboard_update watching + watch / taskboard_write_watch_hook {taskId}) while the reaction is in flight (kept), then finished by step done / skip / the owner's Approve of a review step: the next fire reopens the first stage at run 2 and a first-stage attach is accepted |
+| TBRR-C-DT-01 | review-regressions-reaction | re-armed (updated, A02: by its own task Session's taskboard_watch_own) while the reaction is in flight (kept), then finished by step done / skip / the owner's Approve of a review step: the next fire reopens the first stage at run 2 and a first-stage attach is accepted |
 | TBRR-C-ST-01 | review-regressions-reaction | finished before the re-arm, then fired → run 2 (the already-working path) |
 | TBRR-C-ST-02 | review-regressions-reaction | a reaction still in flight at the fire is preserved (run 1, its session bound); finished and fired after the next re-arm → run 2 |
 
@@ -76,7 +82,7 @@ in the scripted rows, Chromium's emulated media in the rendered ones.
 | TBH-BVA-02, BVA-03 | view/home-cases | ZONE: 1 / 2 / 3 / 4 rows in Needs you, Running, Blocked: at most 2 rows, the heading counts all; from 3 one inert, aria-hidden peek li (no row hook, last) and the expand button (aria-expanded false, the title); expanded: every row in the zone's order; rendered, the peek is 0.3–0.7 of a row's height |
 | (TBH-ST-02, DT-02) | view/home-cases | ZONE's expand and click rows, superseded by SHARE below (the heading is no longer a disclosure; since 2026-12-09 a zone's click presses its numeral) |
 | TBH-EP-01, DT-01, TBD-ST-04 | view/home-cases, directory-cases | (updated, ZONE) no Global procedures tile, Home's corner Procedures opens the library titled "Global procedures"; (updated, 2026-12-09) a zone lists no rows of its own, so TBH-DT-01 reads each open task alone on Home for its zone and Approve / Approve step, then approves in a two-row Needs you |
-| TBD-UC-01, ST-06, DT-03, EP-03 | view/directory-cases | PQ: the current h2's native button quotes the Project (JSON {id, title}, no label) with the Quoted tip and its lifetime; insertQuote false / throws → the alert line, no tip; only the current level quotes (crumbs, the "…" list and child screens never) |
+| TBD-UC-01, ST-06, DT-03, EP-03 | view/directory-cases | PQ: the current h2's native button quotes the Project (its name, then "— Project · id"; labelled Project) with the Quoted tip and its lifetime; insertQuote false / throws → the alert line, no tip; only the current level quotes (crumbs, the "…" list and child screens never) |
 | TBM-EP-01..03, DT-01, DT-02 | view/motion-cases | MOTION: one style element with fb-tb-enter / exit / move / recolor / expand / collapse on the owner's tokens and a reduced-motion rule; Home's controls transition over 120 ms; nothing runs under reduced motion; the expand / collapse keyframes from / to height 0 and opacity 0 |
 | TBQT-BVA-01, ST-01, ST-02 | view/quote-cases | (updated, MOTION) the tip is there at 1.4 s and gone by 1.7 s, entering with fb-tb-enter and leaving with fb-tb-exit; reduced motion: just removed by 1.6 s |
 | TBM-ST-01..04 | view/project-cases, card-cases, directory-cases, home-cases | DISCLOSE: a status section (toggle or summary count), a done row's details and the "…" list (toggle, Escape, press outside) open wearing fb-tb-expand and close at once while kept wearing fb-tb-collapse, then settle closed; reduced motion closes at once; (updated, SHARE R8, 2026-12-09) Home listed by a numeral or by a zone heading pressing its numeral, then × or the numeral again, redraws its sections wearing fb-tb-enter |
@@ -131,7 +137,8 @@ Oracle in system/constants/parallel.mjs and procedures.mjs (`status`, `reviewKin
 view/constants.mjs `PROCEDURE_COPY`. Superseded and deleted: the step gate (next_step), step_review, a hook on the gate,
 a review beside an unstaffed step and the parallel-stage gate rows (TBPF-ST-02, DT-04, ST-13, R3-P2-step-review). The owner's
 correction (2026-12-06): a todo step of a started task wakes under the ordinary persistent rule, with no wake limit and no
-host block (`unstaffed` is gone).
+host block (`unstaffed` is gone). FIX-WAKELOOP (2026-12-20): a wake answered by a completed manager turn that changed
+nothing backs off and is then blocked on an owner card (tests/wake-loop-guard.test.mjs), so these rows hold while the task is handled.
 
 | id | file | case |
 |---|---|---|
@@ -188,7 +195,7 @@ view (system/procedures.mjs `assertStepEntry`).
 | TBJ-EP-02, EP-03 | step-judge | EP | invalid-output: reply shapes (text only, two calls, wrong name, bad JSON, max-tokens, finish stop, unknown chunk) and arguments (extra key, verdict, redoStepId rules, note bounds and type) |
 | TBJ-EP-04 | step-judge | EP | model-failed, rate-limited (RATE_LIMIT / 429), input-budget with no stream; a 20 KB report fits whole |
 | TBJ-BVA-01 | step-judge | BVA | input bytes exactly 32768 → sent; 32769 → no stream, input-budget |
-| TBJ-ST-01 | step-judge | ST | done applied: stopped then released, the next stage todo and woken, the judged step not named; the last step completes the procedure and Fishball is woken to file the review |
+| TBJ-ST-01 | step-judge | ST | done applied: stopped and kept on the task, the next stage todo and woken, the judged step not named; the last step completes the procedure and Fishball is woken to file the review |
 | TBJ-DT-03 | step-judge | DT | done on an owner-review step → handoff (removed by a later status change); redo applied to an earlier step (run 2, note, sessions closed, wake suffixes) or to itself; redo beside a step review → handoff |
 | TBJ-DT-04 | step-judge | DT | fences at apply: the step skipped meanwhile / binding detached → stale, current work refused → not-current, an unrelated add → applied |
 | TBJ-BVA-02 | step-judge | BVA, ST | a request that never answers holds the wake through a settled stop, is handed off {unsure, timeout} by the ≈30 s deadline, then wakes with " · step judge: unsure \"timeout\"" |
@@ -244,10 +251,153 @@ oracle now ends "…need(s) you;" (the headline goes on with the streak); the en
 
 | id | file | technique | case |
 |---|---|---|---|
-| TBWN-UC-01 | wake-notice | UC | one stop, two in_progress tasks (no session / idle session): headline "2 tasks need you; … woken you 1× over 0s.", Why now, Clears when (does NOT stop; the board wakes you again as soon as you are idle after each of your turns, no 30 s wording), quiet exit (blocked, watching); each entry: head, age in status (5m), "woken 1× since 0s ago", Why, lettered options with every allowed move, taskboard_attach / the idle session |
-| TBWN-DT-01 | wake-notice | DT | unlocked blocked task: options = the table's blocked targets, never watching; fired watch: the watch named, in_progress moves and taskboard_attach |
+| TBWN-UC-01 | wake-notice | UC | one stop, two in_progress tasks (no session / idle session), one notice grouped (the owner's mixed presentation, 2026-12-15): one heading "Task board: 2 tasks need your follow-up.", Why now, Clears when (follow-up after completed turns, less often after one that ends without acting (FIX-WAKELOOP), no 30 s wording), quiet exit (blocked; ending the turn changes nothing), once each; no numbered entries; each entry: head, age in status (5m), no count on a first wake, "unprocessed for 0s", Why, lettered options with every allowed move, taskboard_attach / the idle session |
+| TBWN-DT-01 | wake-notice | DT | one task alone keeps its unchanged notice (no tally): unlocked blocked task: options = the table's blocked targets, never watching; fired watch: the fire is its one sentence, then its follow-up entry names the watch, its moves and taskboard_attach |
 | TBWN-EP-01 | wake-notice | EP | a hostile title is JSON-quoted and never starts a line |
-| TBWN-ST-01 | wake-notice | ST | streak {since, count}: 1, 2, (restart) 3 with since kept; a second task's own 1; headline k = highest, age = earliest; no longer due → removed; due again → 1 |
+| TBWN-ST-01 | wake-notice | ST | streak {since, count} per admitted wake: 1, 2 (alone: no tally shown), (restart) 3 with since kept; grouped with a second task: "woken 3×; unprocessed for 1m" beside its own first (no count, 0s); no longer due → removed; due again → 1 |
 | TB-OWNER-DELIVERY-01 | owner-action-delivery | ST | (updated) the owner instruction's second wake (its first repeat) carries "repeat 1" |
 | TBPF-ST-03 | procedure-flow | UC | (updated) the completed procedure's wake entry has a Why line and an option filing the review (awaiting_review), no fixed sentence |
 | TBO-BVA-13 / TBO-ST-12 (assertOneReopenWake) | owner-reopen, owner-action-delivery | EP | (updated) the reopen entry's options name taskboard_attach, watching and dropped, never awaiting_review |
+
+## The restart board refusal (the lead's requirements of 2026-12-22, R2–R4)
+
+After a restart main's conversation kept saying "The task board belongs to Fishball.": main's id is known only after the
+board's main setup, and no later frame named it. The board now follows `manager.onSessionChange`. The real restart is
+fishball-core's restart-board-frame-system.
+
+| id | file | technique | case |
+|---|---|---|---|
+| RBR-ST-01 | main-session-change | ST | main's id absent → known, known → absent → another: after each change the page topic and the fallback event stream both get a fresh frame naming it (both ids of the topic's frame); no board write |
+| RBR-ST-02 | main-session-change | ST | core gone, row disposed, core replaced: the old core keeps no listener and its later change reaches no reader; the replacement's does |
+| RBR-EP-01 | main-session-change | EP | a core without the member: bound once, no warning, frames name main |
+| RBR-V-ST-01 | view/feed-cases | ST | one tab and header entry, never remounted, over frames naming no main / main / another main: main (before core names it, across a clear), the session a clear makes main, another session: the board and one header button, else only the refusal note |
+
+## Main-session appearance (the lead's requirements of 2026-12-21; design docs/design/main-session-appearance)
+
+The board's theme colour is the one fishball-page publishes on `<html>` as `--fishball-theme` (the main session's accent).
+The root's CSS binds `--fb-tb-theme: var(--fishball-theme)`; hover rules overlay `color-mix(in srgb, var(--fb-tb-theme,
+#EC0A6E) 30%, …)` on the button's own background. Retired: the theme from the Default Project's drawing colour (root
+`data-fishball-theme` and inline `--fb-tb-theme`) and the DeepSeek accent rule `[data-fishball-page-brand="deepseek"]`.
+Rendered rows publish the theme inline on `<html>` in Chromium ([view/theme-readers.mjs](<view/theme-readers.mjs>) `publishTheme`).
+
+| id | file | technique | case |
+|---|---|---|---|
+| MT-CSS-01 | main-theme | EP | the root's own rule declares `--fb-tb-theme: var(--fishball-theme)`, the only declaration of it |
+| MT-CSS-02 | main-theme | EP | every use of the theme is the 30% color-mix with the #EC0A6E fallback, in :hover rules declaring no content/border/outline/box-shadow and no pseudo-element; the Project page avatar's hover mixes it into its background |
+| MT-CSS-03 | main-theme | EP | every `--fb-tb-accent` is #EC0A6E; no page-brand / theme-attribute / DeepSeek rule in the sheets |
+| MT-ROOT-DT-01 | main-theme | DT | Default drawn mint / drawn without colour / undrawn, main and a Project session: no root theme attribute or inline theme/accent property |
+| MT-AVATAR-ST-01 (updated, D3) | main-theme | EP, BVA, ST | the same sequence on the header avatar, a coloured seat (Alpha violet) and a plain one (Kid): its hovered background-color is the theme mixed 30% into its resting background; no background-image at rest or on hover |
+| MT-REST-EP-01 | main-theme | EP | a published theme (and the retired deepseek page brand) recolours nothing at rest on Home or a Project page; `--fb-tb-accent` stays #EC0A6E |
+| MT-WAIT-ST-01 | main-theme | ST | light/dark: the page there without a look → the avatars hover with DSH's neutral grey, never magenta; the look published → its colour |
+| MM-MAIN-ST-01 | main-theme | ST | light/dark × header (26px) / way back (14px): no page → the fish; waiting → an empty seat; three looks in turn → exactly the published tile of that mode; the page gone → the fish; one box throughout, no request |
+| MM-PROJECT-EP-01 | main-theme | EP | light/dark × a coloured and a plain Project's own board: its icon in the header's seat, unchanged by main's look, never the fish |
+| TBUI-ICON-THEME-DT-01 (rewritten) | tbui-project-icon | DT, ST | was the Default colour seed on the root; now no root theme attribute or inline property for any Default colour, live frames included |
+| TBUI-ICON-HOVER-CSS-01 / -04 (rewritten, D3) | tbui-project-icon | EP | the generated sheets: `.fb-tb-project-avatar` :hover rules carry no background-image or gradient; the plain avatar mixes `color-mix(in srgb, var(--fb-tb-theme, #EC0A6E) 30%, <its resting background>)`, the coloured seat (`[data-fishball-icon-color]`) mixes into `var(--fb-tb-seat-surface)`; rendered (coloured and plain seat, a published custom theme while Default is drawn mint): only the avatar's background-color changes, to that mix |
+
+## Empty-board next steps (the lead's requirements of 2026-12-22, SUG n; design docs/design/empty-board-suggestions)
+
+Oracle values: [suggestions/names.mjs](<suggestions/names.mjs>). The world ([suggestions/world.mjs](<suggestions/world.mjs>)) counts
+every session-less model request; a scripted answer cites a source by `{{type:title}}`, filled with the id the request gave it.
+[suggestions/ext.mjs](<suggestions/ext.mjs>) tells of an archive change with DSH's own workspace events, which the fake core lacks.
+TBQ-EP-02 (view/card-cases) now asserts that the empty board's fish and words are gone.
+
+| id | file | technique | case |
+|---|---|---|---|
+| TBNS-ST-01 | suggestions-state | ST | a fresh empty board: none, no request |
+| TBNS-DT-01 | suggestions-state | DT | each open status alone keeps the board non-empty; closing it: epoch + 1, loading |
+| TBNS-DT-02 | suggestions-state | DT, ST | done, dropped, a memo and an unassigned session do not count; zero → zero starts nothing |
+| TBNS-BVA-01 | suggestions-state | BVA | the one request comes 3000 ms after the board emptied; reads in both languages never ask |
+| TBNS-ST-02, ST-03 | suggestions-state | ST | 1 → 0 → 1 → 0 asks once, for the last round; new work ends the round, aborts the request and drops its late answer |
+| TBNS-ST-04, ST-09 | suggestions-state | ST | archiving the last open Project empties the board, by route or in DSH's list, read or unread; archived content is never sent; restoring aborts |
+| TBNS-EP-01 | suggestions-state | EP | the source is {kind, id, project} for a task and a Project, {kind, id} for a memo, from the record, never from the model; no `name` |
+| TBNS-G-EP-01, EP-02 | suggestions-guide | EP | main's guide has the quoted next step's bullet word for word, right before the quoted task's and Project's, task sessions on and off, empty and full board; Project and task sessions do not |
+| TBNS-G-UC-01 | suggestions-guide | UC | en, zh: the source line the bullet shows, filled in, is what a press quotes for a task and a memo |
+| TBNS-G-UC-02 | suggestions-guide | UC | en, zh: the source lines the quoted task's bullet shows, filled in, are what quoting a task and a Project puts under the title and the name |
+| TBNS-G-ST-01 | suggestions-guide | ST | in a real DSH the guide and the start of main's request stay byte-identical after a suggestion and its quote |
+| TBNS-DT-03, ST-05 | suggestions-state | DT, ST | a source edited, deleted, renamed, dropped or archived after / before the answer lands is withdrawn; none left reads none |
+| TBNS-DT-04, EP-02 | suggestions-state | DT | not-manager (409) for any session but main and a Project's own; a Project session reads its own Project alone; 503 without a core |
+| TBNS-UC-01 | suggestions-state | UC | revision, tasks, sessions, main's log, prompt and notices untouched; the record in no other view |
+| TBNS-RS-01..03 | suggestions-restart | ST | a waiting round asks once after a restart (DSH's default model while main has no Agent); one in flight reads failed; ready, failed and none are kept |
+| TBNS-ST-06, ST-07 | suggestions-restart | ST | a board saved without the record, empty and open; a failing write sends no request |
+| TBNS-DT-05 | suggestions-model | DT | no done task and no memo: none without a request; one memo is enough |
+| TBNS-ST-08 | suggestions-model | ST | each title in its own source's language, one language named only for a source without any: latest page, else DSH's setting, else English; a switch asks nothing and changes no title |
+| TBNS-EP-17 | suggestions-model | EP | en, zh page: a Chinese task, an English memo and a Chinese Project are sent in their own words; titles in both languages come back unchanged, one request |
+| TBNS-UC-02, EP-03 | suggestions-model | UC, EP | the request's shape, sources and order; hostile text stays data |
+| TBNS-BVA-02 | suggestions-model | BVA | exactly 4096 bytes / one more / one huge memo: whole sources only |
+| TBNS-DT-06, EP-04 | suggestions-model | DT, EP | main's current route; anthropic none, unlisted or unknown failed, without a request; an error and a rate limit failed after one |
+| TBNS-BVA-03 | suggestions-model | BVA | the request's own 120 s deadline (the step judge keeps 30 s): waited for past 30 s and at 118 s, an answer then is shown; at 120 s failed, aborted, never asked again, a late answer dropped (two boards wait side by side in real time) |
+| TBNS-EP-05, EP-06 | suggestions-model | EP, BVA | items kept or dropped (1 / 120 / 121 code points, …); the JSON structure and its fence |
+| TBNS-V-EP-01, UC-01, UC-02 | suggestions-view | EP, UC | the section's texts and place, the suggestion buttons (en, zh), the read |
+| TBNS-V-DT-01, ST-01 | suggestions-view | DT, ST | on main's unfiltered Default Home with all four counts 0 and on the root of a Project session's own board, not on a page browsed there; work appearing |
+| TBNS-P-UC-01 | suggestions-project | UC | a Project's round: its own and its sub-Projects' briefs, done tasks and report alone, one request after 3 s, kept over a restart |
+| TBNS-P-ST-01..03 | suggestions-project | ST | work in a sub-Project ends the round; no stored record: asked only when its own page reads; one task emptying three boards: three requests, one at a time |
+| TBNS-P-EP-01, EP-02 | suggestions-project | EP | nothing finished: none, never asked; archived: active, never asked |
+| TBNS-P-V-UC-01, ST-01, ST-02 | suggestions-project | UC, ST | the section on a Project's own board above sub-Projects and tasks; gone while a task is open in it or below; a press quotes the words alone |
+| TBNS-V-ST-02, ST-03, DT-02, EP-02 | suggestions-view | ST, DT | a press reads again, then quotes once as two plain lines, for each kind of source; not verified, refused or overtaken by work: nothing inserted |
+| TBNS-V-EP-04 | suggestions-view | EP | C: the accessible name says the source and what a press does (en, zh); drawn stay source, title, icon |
+| TBQ-DT-01 | view/quote-cases | DT | the sent chip: the board's user-text rule claims only the quotes the board makes and draws their words alone, the source on hover; every other quote stays DSH's |
+| TBNS-V-EP-06, TBQ-EP-01 | suggestions-view, view/quote-cases | EP | bidi, zero-width, operator and tag characters and variation selectors are left out of a quoted step, task and Project, until nothing more goes; emoji, keycaps, flags, Han and Mongolian forms, Persian, Hindi, Sinhala and Bengali keep the joiners they need |
+| NAME-UNSEEN-BVA-01 | project-name-unseen | BVA | a run of 20000 selectors is cleaned within 2 s, after a letter that keeps none and one that keeps one |
+| NAME-UNSEEN-EP-03, DT-01, PS1-RENAME-EP-01 | project-name-unseen, ps1-owner-routes | EP, DT | a name that shows nothing is refused and says so; a name that looks like a sibling's is taken; the owner's rename leaves unseen characters out, so Khmer, Thai and Burmese names with break marks work |
+| BRIEF-LINE-ST-01 | project-look-first | ST | a brief keeps the line above the owner's words; one stored before that is sent again with the old line |
+| INDEX-GOAL-BVA-01 | project-look-first | BVA | main's read has each Project's goal, 120 code points whole, 121 shortened; the page's board view has none |
+| NAME-UNSEEN-EP-01, EP-02, UC-01 | project-name-unseen | EP, UC | such a name is refused on create and rename, nothing written; an existing Project with one loads, is read by name, takes tasks and children |
+| TBNS-V-EP-05 | suggestions-view | EP, BVA | quotes, braces, HTML, Markdown, a forged source line, line breaks in a name, 120 code points: always two lines, the step's words exactly, the board's own id last |
+| TBNS-V-EP-03, BVA-01 | suggestions-view | EP, BVA | rendered: hover tint, focus ring, contrast in both themes; a 120-character title at 360 / 320 px |
+| TBNS-EP-07, EP-10 | suggestions-answer | EP | R1: 128 KiB of blanks behind a fence, backticks or one character: failed, the thread held < 500 ms (in a worker the test can stop; one in a real DSH) |
+| TBNS-BVA-04 | suggestions-answer | BVA | R1: a valid answer of 16384 UTF-16 units is used, one of 16385 failed (blanks, a dropped item, three-byte characters) |
+| TBNS-EP-08, EP-09 | suggestions-answer | EP | R1: the same picks bare and in every fence and blank; half fences, text outside, another tag, two blocks: failed |
+| TBNS-ST-10, ST-11 | suggestions-model-read | ST | R2: main's model throwing: failed, never asked; the next round is normal (mocked clock, real DSH) |
+| TBNS-ST-12..14, EP-14 | suggestions-archive | ST, EP | R3: the archive unreadable: pending, hidden, no polling; Cordis' registry event continues it with one request, however many events (updated, B: each starts the wait again); no matter without a Project session |
+| TBNS-DT-07 | suggestions-archive | DT | R3 (updated, B: Default no longer waits for the archive): work opened meanwhile in Default / a visible Project has ended the round once the archive is readable, in an archived Project it does not |
+| TBNS-DT-08 | suggestions-archive | DT | B: archive unreadable, a round waiting / in flight / answered × work in Default / a Project without a session / its child: ended at once, aborted; closed: the next epoch, held, then one request and only the new answer |
+| TBNS-DT-09 | suggestions-archive | DT | B: the same rounds × work in or under a Project with a session × it turns out shown / archived: nothing decided until the archive is readable |
+| TBNS-DT-10 | suggestions-archive | DT | B: no open task anywhere empties the board without the archive; several emptyings ask once, for the last |
+| TBNS-BVA-05 | suggestions-archive | BVA | B: the registry announced during a wait starts it again (at 2000 / 2999 ms, unreadable for a part); another service does not |
+| TBNS-ST-15, ST-16 | suggestions-archive | ST | D: the round gone when its running record is durable (unloaded during that write; open work turned visible during the wait): nothing sent; unloading aborts a request in flight |
+| TBNS-RS-04, RS-05 | suggestions-archive | ST | R3: a restart with a pending round and an unreadable archive (mocked clock, real DSH) |
+| TBNS-EP-11, EP-12 | suggestions-title | EP | R4: invisible-only titles and any bidi control are dropped alone |
+| TBNS-EP-13 | suggestions-title | EP | A, R4: flags, joined and toned emoji, keycaps, Persian, Indic scripts with joiners, Thai, Arabic, Hebrew, CJK are kept as written |
+| TBNS-EP-15 | suggestions-title | EP | A: tag characters, invisible characters, misplaced selectors and joiners, private-use characters and lone surrogates inside a readable title drop it |
+| TBNS-EP-16 | suggestions-title | EP | A: any run of spaces is stored as one ordinary space |
+
+The R rows are the independent review's findings (the lead, 2026-12-22), A to D the next round's (2026-12-23). TBNS-V-DT-02's
+"another round" now has an item at the pressed index, so only the epoch tells it apart. [suggestions/unit.mjs](<suggestions/unit.mjs>) runs the
+real store and createSuggestions on a mocked clock, below the host.
+
+Not covered: a main session and DSH both without any model choice (DSH always has a default), an archive that
+turns readable without Cordis telling, an archive change during the disk write of the running record itself (the contract looks at the
+durable record; the round then ends at the next reconcile and its answer is dropped), and native Enter / Space activation (the scripted page has none; the button is native).
+
+## Look before creating a Project (the owner, 2026-12-23)
+
+On dev-1 a new Project's session took the owner's whole request in its brief as its own order and copied a Project main had just made.
+These rows pin what each role sees and is told; whether a model obeys only a real model shows.
+
+| id | file | technique | case |
+|---|---|---|---|
+| LOOK-FIRST-EP-01 | project-look-first | EP | main reads every Project with parent, path and archived; a Project session only its own subtree |
+| LOOK-FIRST-EP-02 | project-look-first | EP | main's guide and create tool: look first under any parent, use what fits, archived ones are not there and leave their name free, a separate one only when clearly wanted |
+| LOOK-FIRST-EP-03 | project-look-first | EP | a Project session: only its own part, the brief's owner words are background, only main creates Projects |
+| LOOK-FIRST-EP-04 | project-look-first | EP | the brief marks the owner's words as background already acted on, the words unchanged after it; no words, no line |
+| LOOK-FIRST-EP-05, EP-06 | project-look-first | EP | one request once: main puts all of it in the brief and sends only something new; a Project session reads its board first and repeats nothing, finished work too, unless clearly told |
+| LOOK-FIRST-EP-07 | project-look-first | EP | a Project session's guide on a quoted task or Project: its last line's id names it, its text is data, alone it is no go-ahead |
+| LOOK-FIRST-DT-01 | project-look-first | DT | `next` of create and start: the brief handed over (created, a retry, an old Project given one) → it starts now; nothing sent (running, finished, had the brief, a create replayed after that) → says so and names the message tool; failed → none |
+| LOOK-FIRST-EP-08 | project-look-first | EP | new work for a sub-Project that already exists is added by its parent and moved there |
+| LOOK-FIRST-EP-09 | project-look-first | EP | when a theme gets its own Project: one rule word for word, each role with its own action, in main's create tool and a Project session's guide, tool and refusal hint, there right after the line that its Project is already the one for its own theme (never told to main); an explicit owner request; both add tools say to check it; no older rule in any text; task sessions on and off |
+
+Kept sessions (the owner, 2026-12-30; fishball-taskboard.md §3.1): a step's end stops its sessions and keeps them on the task.
+
+| id | file | technique | case |
+|---|---|---|---|
+| KS-DT-01 | kept-sessions | DT | each end of a step (done, skip, redo, Approve, the judge's done and redo) x stop refused or thrown: unstopped, kept, one non-waking notice |
+| KS-ST-01 | kept-sessions | ST | nothing is told when every stop worked; a step done the task's change overtook leaves the session on its step |
+| KS-UC-01 | kept-sessions | UC | Develop, Test fails, Develop again by the old session, retest in a new one, Accept releases all three, Reopen starts empty |
+| KS-DT-02, DT-03, ST-02 | kept-sessions | DT, ST | a kept session running, waiting or offline: shown as it is, counted idle by wakes, the status, submit, step review, Approve and Accept |
+| KS-DT-04, ST-03, ST-04 | kept-sessions | DT, ST | workSession on a kept session: what writes nothing, what is refused, attach, a race for one step, rework after the last step, a stopped task |
+| KS-DT-05 | kept-sessions | DT | a late judge verdict of the session's earlier step never applies |
+| KS-DT-06 | kept-sessions | DT | Fishball's drop, the owner's Drop and a Project deletion release kept sessions too; offline ones do not stop the close |
+| KS-BVA-01, ST-05 | kept-sessions | BVA, ST | room at 89 / 90 / 91 / 99 / 100 listed sessions: how many leave, their order, which never do; ended before released |
+| KS-RS-01, RS-02 | kept-sessions | ST | a restart at every commit of a step's close and of a whole-task close |
+| KS-RS-03 | kept-sessions | ST | a restart whose DSH connects only later: the recovered close waits for it, then stops and releases |
+| TBA-V-ST-06 | view (owner-action-cases) | EP | a step's Approve names the sessions it could not stop, en and zh |

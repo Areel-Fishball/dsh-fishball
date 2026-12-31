@@ -1,9 +1,10 @@
 import net from 'node:net'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { realpath, readFile, chmod, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { RUNTIME, READY_CAPABILITIES, runtimeLimits, fail, loopbackOrigin } from './constants.js'
+import { CHILD_OWN_BUNDLES, PLACEMENT, RUNTIME, READY_CAPABILITIES, runtimeLimits, fail, loopbackOrigin } from './constants.js'
 import { jsonPrivate, readPrivate, writePrivate, privateDirectory, launchPath, snapshotPath, pathsFor, lifecycleLog } from './files.js'
 import { inside } from '../lib/files.js'
 import { Wire, ChannelPublisher, proof, sameProof } from './wire.js'
@@ -38,6 +39,34 @@ export function childReadiness({ ctx, appReady, web, stopped }) {
     requireBaseServices(ctx)
     return { origin: loopbackOrigin(web()), capabilities: READY_CAPABILITIES }
   } catch { return null }
+}
+
+/**
+ * Give this child's DSH the main DSH's pnpm (installation.js mainPackageManager; DESIGN §28), as a
+ * packaged DSH gives its own: every package operation reads `profileContext.packageManager` when it
+ * runs. DSH takes it only from the launcher that calls its `runCli`; the child is started through
+ * DSH's own command, so it is set here, before the child is ready. The file has no size limit: it
+ * holds the main process's environment.
+ */
+async function usePackageManager(ctx, directory) {
+  const { command, args, env } = JSON.parse(await readPrivate(path.join(directory, RUNTIME.packageManager), Infinity))
+  // null: unset for pnpm, whatever this child's private environment holds.
+  ctx.profileContext.packageManager = { command, args, env: Object.fromEntries(Object.entries(env).map(([name, value]) => [name, value ?? undefined])) }
+}
+
+/**
+ * Protect the bundles the instance owns (CHILD_OWN_BUNDLES) in this child's own plugin manager
+ * (DESIGN §28). DSH's PluginManager asks its `protectsManager` whether a
+ * bundle carries plugin management; it then lists that bundle read-only and refuses to update, uninstall
+ * or switch it off (`management-required`). DSH offers no setting for it, so its class is extended here,
+ * in the child process only. `protectsManager` is private to DSH: tests/package-manager checks it at each
+ * DSH version.
+ */
+async function protectOwnBundles(installAnchor) {
+  const { PluginManager } = await import(pathToFileURL(createRequire(installAnchor).resolve(PLACEMENT.install.manager)).href)
+  const own = new Set(CHILD_OWN_BUNDLES)
+  const { protectsManager } = PluginManager.prototype
+  PluginManager.prototype.protectsManager = function (name) { return own.has(name) || protectsManager.call(this, name) }
 }
 
 /** Mounted only by the explicit private CLI overlay, not the legacy Fishball entrypoint. */
@@ -78,11 +107,12 @@ export async function applyNativeChild(ctx, config) {
       core.set(entry.name, physical)
     } else if (core.has(entry.name) && core.get(entry.name) !== physical) fail('CHILD_RESOLUTION_MISMATCH')
   }
+  await usePackageManager(ctx, directory)
+  await protectOwnBundles(record.installAnchor)
   const secret = await readPrivate(path.join(paths.root, RUNTIME.secret))
-  // T16's provider-sync target, the hosted token's channel (credential.js), onboarding's
-  // child-model channel (child-model.js) and the exposure channel (exposure.js), each on its own
-  // payload channel of the host's attached wire.
-  const channels = Object.freeze({ providerSync: new ChannelPublisher(), credential: new ChannelPublisher(), childModel: new ChannelPublisher(), exposure: new ChannelPublisher() })
+  // T16's provider-sync target, the hosted token's channel (credential.js) and the exposure channel
+  // (exposure.js), each on its own payload channel of the host's attached wire.
+  const channels = Object.freeze({ providerSync: new ChannelPublisher(), credential: new ChannelPublisher(), exposure: new ChannelPublisher() })
   // The host's one attached connection (operation `attach`).
   let current
   // The readiness signals (childReadiness): appReady fired, and the web published by the child-side row.
@@ -110,8 +140,6 @@ export async function applyNativeChild(ctx, config) {
     onProviderSyncTransport: (listener) => channels.providerSync.subscribe(listener),
     /** The `mcp-credential` transport of the current authenticated connection; same rules as above. */
     onCredentialTransport: (listener) => channels.credential.subscribe(listener),
-    /** The `child-model` transport of the current authenticated connection; same rules as above. */
-    onChildModelTransport: (listener) => channels.childModel.subscribe(listener),
     /** The `child-exposure` transport of the current authenticated connection; here the child asks. */
     onExposureTransport: (listener) => channels.exposure.subscribe(listener),
     /** Redeems one admission ticket for this generation (design §4.1; ticket.js createTicketRedeemer). */
@@ -164,7 +192,6 @@ export async function applyNativeChild(ctx, config) {
           // publishing here, before the reply lets the host send one, is enough.
           channels.providerSync.publish(wire, wire.providerSyncTransport())
           channels.credential.publish(wire, wire.credentialTransport())
-          channels.childModel.publish(wire, wire.childModelTransport())
           channels.exposure.publish(wire, wire.exposureTransport())
           payload = metadata
         } else if (message.operation === RUNTIME.operation.stop) {

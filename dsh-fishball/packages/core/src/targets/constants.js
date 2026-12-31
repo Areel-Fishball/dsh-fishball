@@ -18,6 +18,8 @@ export const TARGET_LOG = Object.freeze({
   page: 'taking a polled page',
   parentDuplicate: 'the instance points the parent at an endpoint an added target already has; both connect to it',
   sessions: 'listing a target\'s running managed sessions',
+  refused: 'the connector refused core\'s %s offer (%s)',
+  shut: 'nothing is sent to this target now',
 })
 
 /**
@@ -66,9 +68,15 @@ export const TARGET_SESSIONS = Object.freeze({
 })
 
 /**
- * A volatile offer to a target (offer.js): the tool's one argument (K1 `set_access_url({url})`).
+ * A volatile offer to a target (offer.js) by its kind (`runtime.offers`): main's identity (embed-UI
+ * `identity.set({icon, appearance?})`: its self-drawn icon, amenities/taskboard/docs/project-icon.md, and its look,
+ * docs/design/connected-look; the arguments are main-icon/look.js's).
  */
-export const OFFER = Object.freeze({ argument: 'url' })
+export const OFFER = Object.freeze({
+  kind: Object.freeze({ mainIcon: 'mainIcon' }),
+  /** A refusal without a string code, as `refused` reports it (offer.js). */
+  unknownCode: 'unknown',
+})
 
 /** The target routes' own HTTP words (the statuses and the unavailable code are `SEAM_TARGETS.http`). */
 export const TARGET_HTTP = Object.freeze({

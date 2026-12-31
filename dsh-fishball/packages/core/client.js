@@ -11,7 +11,7 @@
  * standalone DSH.
  *
  * A chunk that fails to load loses only the settings page, logged once; a chunk that arrives after
- * this row stopped is not started (the same rule as dsh-connector-ui's parts).
+ * this row stopped is not started.
  */
 window.__ModuleLoader__.load({
   id: 'fishball-core',
@@ -32,9 +32,6 @@ window.__ModuleLoader__.load({
       unavailable: 'fishball core: settings page unavailable',
     })
 
-    // The same load-then-start shape as dsh-connector-ui's parts (its client.js `start`). It is
-    // copied, not shared: two browser packages could share it only through a library chunk both
-    // load, and no such client library exists in the set.
 
     function apply(ctx) {
       ctx.effect(() => {
@@ -52,4 +49,4 @@ window.__ModuleLoader__.load({
     return { name: CORE.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 3b3af675c97faefa */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): b4c0de88349bc494 */

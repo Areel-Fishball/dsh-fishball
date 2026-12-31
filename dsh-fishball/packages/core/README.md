@@ -1,6 +1,6 @@
 # fishball-core
 
-**The Fishball coordinator for a dedicated DSH.** One long-lived Fishball manager session watches the DeepSeek Harness (DSH) instances you link to it and brings you only what needs you.
+**The Fishball coordinator for a dedicated DSH.** A long-lived Fishball manager session — with one Project session for each non-Default Project and, unless switched off, one task session per work task — watches the DeepSeek Harness (DSH) instances you link to it and brings you only what needs you.
 
 > **Do not install this on the DSH you work in.** fishball-core turns its whole DSH into Fishball: it switches off that DSH's other agent presets and its session-creating rows. For Fishball on your own DSH, install [`dsh-fishball-bundle`](../../../README.md) (catalog entry `dsh-fishball`) instead; it runs fishball-core for you in a private child DSH.
 
@@ -8,24 +8,26 @@
 
 - **Coordinates many DSHs from one place.** Link each DSH by its MCP endpoint; Fishball sees their sessions side by side, named after each DSH.
 - **Asks you only when it must.** Managed sessions' permission requests, questions and plan reviews come to Fishball first. What it cannot settle within your words reaches you as question cards above the composer of Fishball's chat.
-- **Keeps a Task Board.** Work and watching tasks in Projects, with the sessions attached to them.
-- **Remembers how you like it.** A persona, reminders and private Skills.
+- **Keeps a Task Board.** Work and watching tasks in Projects, each Project's own Project session (Project sessions are read-only for files and talk to the owner in Fishball's conversation style), with the sessions attached to them; each new work task gets its own session, which leads the work (`taskSessions`, on by default). Each check of a watch runs in a new session that is closed again and shown in no sidebar (`src/manager/check-session.js`); it can read files, run commands and reach the web, but change no file and ask for no permission.
+- **Installs plugins for you.** Name an npm package, a folder with a plugin you made, or what you need; it installs only after you agree on a card (DESIGN §43).
+- **Remembers how you like it.** A persona, private Skills and creator-only own schedules.
+- **Can hand work to a coding agent on the same computer.** Codex, Claude Code and Antigravity, if they are installed and signed in there, each behind its own switch (**Connections → Coding agents on this computer**), off by default. Fishball runs the program with its own sign-in and never reads, keeps or passes a key. What it asks permission for is judged by the same rules as a DSH's request, and high risk comes to you on a card; reads, tests, builds and local commits in its folder count as low risk, though no sandbox holds them. A second switch, **Full access**, lets the sessions started while it is on run without asking. Codex and Antigravity ask only in versions that were tested on that system; a newer one is used for sessions with full access alone, and none on a system where no version was tested.
 - **Stays outside your files.** It reaches a managed DSH only through that DSH's public MCP endpoint (`dsh-agent-connector`), never through its files.
 
 ## Install (Standalone edition)
 
-1. On a DSH profile set aside for Fishball, quit DSH, then run `dsh plugin --profile fishball add fishball-core` (replace `fishball` with that profile's name). It brings fishball-heartbeat, fishball-taskboard and fishball-consultant with it.
-2. On each DSH you want managed, install `dsh-agent-connector` and create a token: **Plugins → Fishball connector → Access tokens → New token**. Copy the `dsht_...` value; it is shown once.
+1. On a DSH profile set aside for Fishball, quit DSH, then run `dsh plugin --profile fishball add fishball-core` (replace `fishball` with that profile's name). It brings fishball-heartbeat and fishball-taskboard with it.
+2. On each DSH you want managed, install `dsh-agent-connector` and create a token: **Settings → MCP connector → Access tokens → New token**. Copy the `dsht_...` value; it is shown once.
 3. Back on the Fishball DSH, open **Plugins → fishball-core → Connections**, click **Add DSH**, enter that DSH's MCP URL (for example `http://127.0.0.1:<port>/api/agent/mcp`), paste the token and click **Save**.
 
-Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS.
+Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS. Over plain HTTP Fishball sends each request only after that DSH proved that it knows the token or browser sign-in, so another program that took the port of a DSH that is off gets neither the credential nor any text of a task. The other DSH needs connector 1.5.0 or later for this; `localhost` is dialled as `127.0.0.1`, and an SSH tunnel must use the same port number on both ends.
 
 ## Which package do I need?
 
 | You want | Install |
 | --- | --- |
 | Fishball on the DSH you work in (most people) | [`dsh-fishball-bundle`](../../../README.md) only (catalog entry `dsh-fishball`) |
-| Other agents or a phone to drive a DSH, without Fishball | [`dsh-agent-connector`](../../../dsh-connector/packages/dsh-connector/README.md) only (catalog entry `dsh-fishball#dsh-connector`) |
+| Other agents or a phone to drive a DSH, without Fishball | [`dsh-agent-connector`](https://github.com/Arrosam/dsh-agent-connector/blob/main/packages/dsh-connector/README.md) only, from npm |
 | Fishball in its own DSH that manages other DSHs (advanced) | **fishball-core** on the dedicated DSH, plus `dsh-agent-connector` on each managed DSH |
 
 ## Screenshots
@@ -42,11 +44,11 @@ Plain HTTP is accepted only on loopback addresses; a remote DSH needs HTTPS.
 
 The backend of the Fishball plugin set (`fishball-core`, `fishball-ui`), on the Fishball side. It turns a
 DSH into Fishball: one long-lived manager session that reaches each DSH it manages only through that DSH's
-`dsh-connector` MCP endpoint, as any agent does. It imports nothing from the DSH-side packages; its copy of
+`dsh-agent-connector` MCP endpoint, as any agent does. It imports nothing from the DSH-side packages; its copy of
 the connector's public MCP surface is its own (`contracts/constants.js`, `MCP` and `LINK`), checked
-against the connector's published contract by its contract tests.
+against a copy of the connector's published contract by its contract tests.
 
-Version `1.3.0`. Requires DSH `>=0.2.2-rc.3 <0.2.3-0`. In hosted mode `dsh-instance` (the
+Version `1.5.0`. Requires DSH `>=0.4.0-rc.1 <0.4.1-0`. In hosted mode `dsh-instance` (the
 [hosted instance component](../../../dsh-fishball-instance/README.md)) places it in Fishball's child, last, so its guard patch reaches every
 row; in a standalone DSH you install it yourself, last (see the [Fishball installation guide](<../../README.md>)).
 [fishball-ui](<ui/README.md>) is its own package in `./ui/`, shipped inside this package's tarball.
@@ -58,40 +60,61 @@ row; in a standalone DSH you install it yourself, last (see the [Fishball instal
 - `fishball-core` (`fishball-core/main`, `src/main/`): the target list (`src/targets/`: one link,
   Connect, pairing, bridge façade and running-sessions list per DSH target), the interception service,
   the ask cards, status, the Fishball page's one live connection (`/api/fishball/page/events`, DESIGN
-  §34), and the one manager session with its persona, reminders (`schedule_*`), `message_user` (its one
-  way to speak to the user on the Fishball page, §32), `ask_user` (question cards) and private Skills. It provides `fishballInstance`
-  (apiVersion 2) and `fishballStatus`.
+  §34), and the one manager session with its persona, creator-only `own_schedule_*` tools, `message_user`
+  (its one way to speak to the user on the Fishball page, §32), `ask_user` (question cards) and private
+  Skills, plus the Project-session capability `fishballInstance.projectSessions`
+  (reserve/ensure/bind/brief, archive/unarchive, standing/archived, guarded coordinator message; on a
+  real archived → unarchived transition unarchive queues one durable Project-lane record — the exact
+  nonblank owner instruction as a plugin-origin waking wake item, or with none one non-waking
+  `Project unarchived` notice) and the three role-setup ledgers (main, task, project). It provides `fishballInstance` (apiVersion 2) and
+  `fishballStatus`.
 - `fishball-core-session` (`src/session/route.js`): `GET|POST /api/fishball/session`, the manager
-  session the Fishball page opens.
+  session the Fishball page opens; `GET /api/fishball/session?sessionId=<id>` is the read-only
+  per-session direct-reply boundary lookup used by a Project conversation (main's manager or a live
+  composed Project Agent; null fail-closed).
 - `fishball-core-guards` (`src/guards/`): the one-time self-reorder to the end of `dsh.profile.bundles`.
 - `preset-fishball`: core's agent preset. It includes `read`, `read_image` and DSH's
-  `ask_user_question`. Only the Fishball singleton denies the inherited question tool with
-  `tools.restrict`: it is absent from both native tools and the PTC SDK. Other sessions, including
-  those using `preset-fishball`, retain it. It uses DSH's `compaction-basic` with automatic compaction on and DSH's
-  `/compact` command (2026-12-09); fishball-heartbeat's `compactNow` on cooling (DESIGN §30)
-  runs beside them.
+  `ask_user_question`, which the main session keeps (DESIGN §41.2 Q1). Its native root is
+  `fishball-core/tool-registry`; a task session's composition mounts `fishball-core/task-tool-registry`
+  instead, which also denies `ask_user_question` in declaration and execution, and a Project session's
+  composition mounts `fishball-core/project-tool-registry`, which denies the task denials plus native
+  `ask_user_question` and `LOCAL_EFFECTS`. Main's root also denies local writes and command lines
+  (`write`, `edit`, `apply_patch`, `str_replace_editor`, `bash`, `pwsh`, `terminal_*`); task sessions use
+  `preset-fishball-task` (root above; `read`/`read_image` plus `write` and DSH's `bash` on POSIX or `pwsh`
+  on Windows), and each task Session alone runs in `workspace-write`, writing only under its own folder
+  (plus DSH's temp areas), so a task can write and run its own external-state check (DESIGN §41.3 A03). It never asks for wider access:
+  the tools don't offer it, and a call that asks is refused at once.
+  Project sessions use `preset-fishball-project` (`id: fishball-project`): the project tool root, file
+  tools `read`/`read_image` only, no write/edit/shell row, the same built-in compaction, and the
+  deployment read-only sandbox (no sandbox override), so Project sessions stay read-only (DESIGN §42).
+  All three roots deny DSH's Host-wide `schedule_*`, PTC `run_code`, CUA, session-control/subagent/team,
+  generic skill mutation and stock subagent controls; main and each task manage only their own
+  session's schedules with `own_schedule_*` (`src/schedule/`, DESIGN §41.3 F06). Every Fishball preset
+  uses DSH's `compaction-basic` with automatic compaction on and DSH's `/compact` command (2026-12-09);
+  fishball-heartbeat's `compactNow` on cooling (DESIGN §30) runs beside them (heartbeat attaches only to
+  main's setup).
+- `preset-fishball-plugin-finder`: the hidden Session that looks for a plugin on npm (`src/plugins/find-session.js`). Its
+  root, `fishball-core/plugin-tool-registry`, allows only its four tools; main has `plugin_install` and `plugin_remove`,
+  which only ask the owner (DESIGN §43).
 - Guard rows: the session-creating service rows (`schedule`, `open-in-app`, `terminal-controller`),
-  `dsh-instance` (no nested hosted Fishball), every DSH-shipped agent preset (switched off, never
+  `dsh-instance` (no nested hosted Fishball), `ui-cua` with `enabled: false` (no computer use, which DSH
+  0.3.0-rc.4 turns on by default), `session-title-llm` (no model call for a session title), every DSH-shipped agent preset (switched off, never
   deleted), and the read-only sandbox, `ask` approval and read-only permission preset. fishball-ui's UI
   guard rows (`ui-*`, `entry-customization`) and the hosted child's Preview Notice acknowledgement are
   here too, and apply whenever core does: fishball-ui ships inside this package and its row is inserted
   by the same patch. Switching the `fishball-ui` row off leaves those DSH UI pieces hidden (DESIGN §25).
   The owner may override any guard; core does not change it back.
-- fishball-ui's rows (`./ui/`): `fishball-ui`, `fishball-page`, and one of two rows by mode (DESIGN
-  §28). The child is instance-run while the instance's launch overlay inserts its row
-  `dsh-instance-child`; only the main DSH installs plugins into it then. Standalone:
-  `fishball-recommend-plugins`, the **Fishball Recommended** tab on DSH's Plugins page. Instance-run:
-  `fishball-child-plugins`, which hides DSH's own install entries on the child's Plugins page with a
-  style rule (Add plugin and its menu, the Discover tab, every Uninstall and Update) and shows "Plugins
-  for this Fishball are installed from the main DSH: Plugins → Fishball tab." where Add plugin was.
-  Nothing is refused on the Host; the rule reads DSH's markup and words, so a later DSH can bring a
-  control back.
-- The amenities' rows: `fishball-heartbeat`, `fishball-taskboard`, `fishball-consultant` and
-  `preset-fishball-consultant`. Core depends on and bundles these packages (DSH makes only a
+- fishball-ui's rows (`./ui/`): `fishball-ui` and `fishball-page`. DSH's own Plugins page is
+  unchanged, also in an instance-run child (DESIGN §28).
+- The amenities' rows: `fishball-heartbeat` and `fishball-taskboard`. Core depends on and bundles these packages (DSH makes only a
   profile's direct dependencies bundles, so core's patch inserts their rows); the ids are each
   member's own, so a member's saved settings carry over. Installing core installs and loads them; do
   not also install a member directly beside core. An older `fishball-amenities` must be removed first
-  (in a hosted child `dsh-instance` withdraws it).
+  (in a hosted child `dsh-instance` withdraws it). The Consultant (`fishball-consultant`,
+  `preset-fishball-consultant`) was removed (the owner, 2026-12-22, PS1-ADVISOR): decisions belong to the
+  responsible Task, Project or the owner. A profile row that still names it is skipped by DSH with an
+  "entry not found" warning; an old separately installed `fishball-consultant` can be removed from
+  Plugins (DESIGN.md "Fishball Consultant: removed").
 
 Core's rows are not `required`: a failure is that row's alone, and the DSH still boots.
 
@@ -111,7 +134,7 @@ Core's own page on DSH's Plugins page (`client.js` with `client.settings.js`, in
   `http://127.0.0.1:<port>/api/agent/mcp`. There is no count limit, and an endpoint already in the list
   is refused. Each target shows its name (the DSH's advertised `<name>-DSH`, with ` (2)`, ` (3)` … for
   a later equal name) and its state (connected, connecting, failed, not set). A name follows a rename at
-  once. Per target: its URL, its own write-only token field, **Connect** / Cancel / Retry and
+  once. Per target: its URL, its own write-only token field, **Connect** / Cancel / Reconnect and
   **Remove**. Removing a target, or pointing it at another endpoint, asks first; its waiting cards are
   voided, its saved token is deleted and its history stays read-only. Nothing is sent to the DSH. In a
   hosted child the DSH it runs in comes first, with the URL the instance supplies; it cannot be removed
@@ -128,105 +151,186 @@ Core's own page on DSH's Plugins page (`client.js` with `client.settings.js`, in
 - **Connect**: browser OAuth through the connector's approval page. A loopback target may be plain
   http; any other target must be https. From a browser on another machine, Fishball's page must be
   served over https (callback `/api/fishball/connect/callback`), else `web-callback-insecure`.
-- **Fishball's model** (`model`: provider, model, reasoning effort): the model the manager session
-  uses. Unset means this DSH's default model; nothing blocks. Written from this page or from
-  `dsh-instance`'s first-run onboarding wizard. The instance's model sync copies providers and model lists only and never sets it.
-- **Sidebar logo** (`brandStyle`): Fishball's fish or DeepSeek's whale in fishball-ui's sidebar brand
-  row; absent or unknown reads as Fishball.
-- **Waking Fishball** (`wake.quietWindowSeconds`, default 10, ≥ 0; `wake.maxBatch`, default 20, ≥ 1;
-  `wake.classes`, each event type wakes or is recorded quietly): connector events are handed to
-  Fishball in batches, one turn per batch (DESIGN §29). A save applies from the next event. A message
-  you send is never delayed.
+- **DSH default model** (provider, model, reasoning effort): main has no model setting of its
+  own; the manager session and open Project sessions always follow, and open task sessions follow unless **Task session model** is set, this DSH's current default model
+  (`agentDefaultModel`), synced on startup/restart and on every change (a busy session keeps its current turn and catches up after its turn ends; an unsupported effort falls back to the model's default). This card reads and edits
+  DSH's own `agent-default-model` settings form, and Fishball follows the save through DSH's loader. The
+  first-run guide writes the same default. The instance's
+  model sync copies providers and model lists only and never sets the default; task-board
+  model choices are independent.
+- **Connected tools for watch checks** (`checkTools`): the connected MCP tools that the checks of all watches may use, by exact public
+  name (`mcp__<server>__<tool>`, no wildcards), none by default. The card lists what is connected now, so names are picked, and marks a
+  named tool that is not connected; checks then run without it. **A tool that is on runs without asking you**, because DSH's sandbox does not
+  reach MCP tools. Only this page writes the list; no agent tool does.
+- **Task session model** (`taskModel.provider`, `.model`, `.reasoningEffort`): the model of Fishball's task
+  sessions only; main, Project sessions and workers never use it. Unset (**Follow Fishball**), tasks run on main's
+  model and effort. With a model and no effort (**Model default**), or an effort the model does not support, the
+  model's own default effort is used. A save reaches idle tasks at once without waking them, a running task after
+  its turn, and a reopened task when it resumes. A chosen model that is unavailable is never replaced by main's:
+  task turns end in DSH's model error, and the card says so, until it is back, another is chosen or it is reset.
+- **Fishball appearance** (`appearance.icon`, `appearance.color`): the icon (a preset, or `drawing`
+  for main's own drawing) and the theme colour (a preset, or a `#RGB` / `#RRGGBB`), saved together. An
+  invalid value reads as unset. DESIGN "Fishball appearance".
+- **Wake delay (seconds)** (`wake.quietWindowSeconds`, default 10, whole numbers 0–2,147,483):
+  a save applies to the next ordinary event, not to a pending deadline. Zero still waits for idle.
+  Old class overrides and batch limits have no effect.
 - **Notice journal** (`noticeJournal.keys`, default 10000, ≥ 1; `noticeJournal.slackPercent`, default 25,
   ≥ 1; `noticeJournal.maxMiB`, default 128, ≥ 1): how many delivered notices `notify-keys.jsonl` keeps
   to recognise a repeat, how far past that it may grow before one compaction trims it back, and the
   largest file start-up reads (a larger one is left untouched and logged; notices are refused until a
   restart reads a smaller file, the rest of core runs). DESIGN §20.
 
-### Programmatic tool calling
+### Wake queue (DESIGN §29)
 
-On DSH 0.2.2, Fishball uses the built-in PTC executor by default. Only its manager session
-changes: it keeps the restricted Fishball preset and calls its existing tools from `run_code`.
-Other sessions keep their own executor. Fishball rejects requests to widen the program's sandbox.
-DSH 0.2.1 keeps its existing tool mode.
+One durable queue serves Fishball's lanes: main's lane, each Project session's project lane
+(`{kind:'project', sessionId}`; `p_default` resolves to main's current session at call time) and each
+task session's task lane (`{kind:'task', sessionId}`, only while a task has its bound Session). A
+taskboard manager fact for a non-Default task is queued on that Project's lane with a
+`delivery: {projectId, taskId}` stamp (`taskId: null` for terminal project-level records) and never
+falls back to main; Default task facts resolve to main. A Project-session coordinator message
+(`origin: 'project-message'`, source `fishball-project-message`) wakes only that Project lane and is
+never treated as owner words or direct-reply/reportable input. Core's unarchive input uses the same
+Project lane (source `fishball-core-project-sessions`, delivery `{projectId, taskId: null}`): a nonblank
+instruction is a waking plugin-origin record (`origin: 'plugin'`, `wake: true`, summary the exact text)
+delivered once after resume even with no live Agent — not a raw owner-sourced message or owner words —
+while a missing/blank instruction queues one non-waking context notice (`wake: false`, summary
+`Project unarchived`) that rides the next natural step; repeats while already unarchived queue nothing
+and the queue write is best effort. Core derives each item's **origin** from the producer,
+not the text, role or a caller-supplied class. There are three fixed behaviors:
 
-To opt out, set `ptc: false` in the `fishball-core` row of the Fishball profile's
-`cordis.patch.yml`, preserving any other `config` keys on that row. In a hosted child this is
-`~/.dsh/fishball/runtime/dsh-home/profiles/fishball/cordis.patch.yml` with the default DSH home:
+- **Ordinary** connector events, board follow-ups, reminders and plugin wakes
+  restart one shared delay. There is no count-based flush.
+- **Immediate (0 s)** owner and other direct messages (including QQ), valid heartbeat ticks and
+  nonempty deck closes end the delay. Later ordinary events join without postponing the handoff.
+  Direct input takes eligible context into its own step; otherwise the driver waits for exclusive idle.
+- **Context** such as settlement, retirement and non-waking notices neither starts nor resets the
+  timer. It accompanies the next wake. Open-round answers and skips wait specifically for close.
+
+Plugins call `fishballInstance.manager.enqueueWake({source, key, wake, summary, payloadRef?})` or pass
+an array for one atomic write. Use your package ID as `source` and a stable occurrence key. The
+`Promise<void>` confirms storage only. Retry the same occurrence unchanged after uncertain I/O;
+conflicting reuse rejects with `wake-conflict`. Invalid, closed and unavailable inputs reject with
+`wake-invalid`, `wake-closed` and `wake-unavailable` respectively. `manager.onTurnEnd(listener)` returns
+an unsubscribe function. Legacy `manager.notify` results (`queued`, `held`, `duplicate`) are not delivery receipts.
+
+**Waking one task.** `manager.enqueueWake({taskId, key})` tells one task that something changed outside. It carries nothing else:
+the notice says which plugin reports and that it is not the user's instruction or approval, and the task checks for itself.
+`key` is your stable id of the change (1–128 of `A-Z a-z 0-9 . _ : -`); retry with the same one. It goes to the task's own
+Session, or to its Project's while it has none (main for Default Project); whichever it is when the notice is delivered. Nothing is granted by default: the operator lists each
+plugin, Project and task in core's row config, exactly (no wildcards):
 
 ```yaml
-- id: fishball-core
-  config:
-    ptc: false
+pluginWakes:
+  - { package: mail-check, projectId: p_default, taskId: t_1234 }
 ```
 
-Restart the Fishball host process after changing the setting; an open Agent does not switch
-executors mid-turn. Keep the existing session and profile: DSH replays old direct calls and results
-as history, and the new executor governs only future calls. Previously compacted context stays
-compacted; no migration or extra compaction is needed. Fishball’s own `ask_user` returns as soon as
-it files the card, so PTC programs do not wait for user input.
+A resolved call means recorded, or already known: stop retrying. `wake-invalid` (malformed or not granted), `not-found` and
+`TASK_CLOSED` are final; `wake-conflict` means the key was used while the task was in another Project. `wake-unavailable` (stopped,
+paused, closing, archived, not started, or your previous notice for this task still waits) and `wake-closed` may be retried later with the same key.
+One notice per plugin and task waits at a time. It waits while the task is stopped, paused or closing, or its session is just starting; a call made
+while that session has not taken in its brief yet gets `wake-unavailable`.
+It is lost, though the call had resolved, when the grant is removed, the task moves to another Project or is closed, or the
+turn that took it is stopped or ends in an error before reading it. The same key then still resolves without sending anything, so
+keep your own record of what you have to report, and use a new event's own key for a new change. An older core refuses this form
+`wake-invalid`; do not fall back to waking main. Keys starting with `fishball-task-wake:` are reserved.
+
+`manager.onSessionChange(listener)` calls `listener` with main's session id once main is attached, and with
+`undefined` when a clear replaces it; it returns an unsubscribe function. `manager.sessionId()` names main only
+after every `registerSetup` callback has run, so a view that shows the id must follow this member instead of
+its setup callback.
+
+A mixed input has non-owner source `{kind: 'fishball-wake', version: 1, items}`. Use
+`decodeWakeSource` from `fishball-shared/wake-source` for ordered origins and content ranges,
+including legacy history.
+
+### Programmatic tool calling
+
+Programmatic tool calling is off. Fishball's three roots (`src/tool-registry.js`,
+`task-tool-registry.js`, `project-tool-registry.js`) deny `run_code`, `cua` and `cua_run_code`, the
+`preset-ptc` preset is disabled, and the manager uses DSH's native tool registry. There is no `ptc`
+configuration switch on the `fishball-core` row. Fishball's own `ask_user` returns as soon as it files
+the card.
 
 ### Model tools
 
 Every tool of a target is offered to the manager as `mcp__<target>__<tool>_<id>` (at most 64
 characters), so two DSHs' `sessions_list` never collide. A tool's description names its target. A renamed
 target's tools are renamed together; an old name is never reused for another target. Fishball's own
-`ask_user`, `ask_user_withdraw`, `message_user`, reminder and private Skill tools are unprefixed and exist once.
+`ask_user`, `ask_user_withdraw`, `message_user`, `own_schedule_*` and private Skill tools are unprefixed and exist once per role scope that receives them (main, Project session, task session).
 
 ### Fishball’s own question cards
 
-For its own clarifications, Fishball calls
-`ask_user({questions: [{id, question, header?, options?: [{label, description?}], multi_select?}]})`.
+Fishball calls `ask_user({questions: [{id, question, header?, options?: [{label, description?}], multi_select?}]})`.
 `multi_select: true` makes a question multi-choice: the card shows checkboxes and the answer's
 `selected` lists every ticked label. A camelCase `multiSelect` is refused with a pointer to
 `multi_select`; other unknown fields are dropped.
-The tool persists one local card for the batch and returns `{cardId}` without waiting. These
-cards are the question deck above the composer of Fishball's own chat (core's `asks` page-stream
-topic). Only the Fishball owner can see and answer them. The answer is typed in DSH's own composer:
-while a card is expanded, a send from the composer (an option click writes its label there) is that
-question's answer and is posted at once, never sent as a chat message; Skip posts a skip. With no card
-expanded every message is an ordinary message and answers nothing.
+The tool persists one local card for the batch and returns `{cardId}` without waiting. Main has
+unprefixed cards (`toolFor`), a Project session gets Project-issued cards behind its trusted
+`{sessionId, projectId}` identity (`projectToolDefinitions`; never high-risk approval proof) and a task
+Session gets cards behind its bound `taskId` (DESIGN §41, C01; DESIGN §42). A card's issuer is its
+calling Session (plus taskId or projectId); only its issuer can withdraw it, and its card stays
+listed while the issuer is current (a Project's session is still bound to that Project; archive
+state does not withdraw it). The answer is typed in DSH's own composer: while a card is expanded, a
+send from the composer (an option click writes its label there) is that question's answer and is
+posted at once, never sent as a chat message; Skip posts a skip. With no card expanded every message
+is an ordinary message and answers nothing.
 `ask_user_withdraw({cardId, questionIds?})` removes still-pending questions from one of these cards
 at once (omitted `questionIds`: all pending); it reports which were withdrawn, already answered,
 skipped or unknown, and nothing is ever delivered for a withdrawn question.
 
-Each answer queues one user-role follow-up: its readable line, then the envelope `{cards: [{cardId, answers}]}` with each answer's `id`, `selected` and optional
-`custom`. The send is an ordinary user message: it starts a turn when Fishball is idle and is read at the
-running turn's next step when it is busy. If DSH does not deliver it, the questions come back to
-the pile with the user's answers still marked, and a Fishball notice says so.
-Nothing is sent to a connector.
+The asks stream and the page's asks topic share one frame:
+`{managerSessionId, deckId, queuedCount, cards, rows?, decks, projects, projectSessions, viewers}`.
+`decks` carries each current issuer's round `{sessionId, taskId?, projectId?, deckId, queuedCount}`.
+`projects:[{id, parent_project_id, projectSessionId}]`, `projectSessions:{sessionId: projectId}` and
+`viewers:{sessionId: {kind:'subtree', projectId, projectIds}}` are read from the held taskboard port
+(empty fail-closed when unavailable). The deck dock is drawn in main and Project conversations:
+`viewerOf` gives main `{kind:'all'}` (every card/row across Projects including Default), a Project
+session its own-plus-descendants subtree (cards/rows/rounds whose live Project is in that subtree;
+main-issued/unscoped and Default rows excluded), and task/unknown/Default-id sessions `{kind:'none'}`.
+Each answer is posted under the card's issuer round (`sessionId`, `deckId`), not the viewing
+session, and is queued on that issuer's lane (main queue, task lane, or Project lane with a
+`{projectId, taskId:null}` stamp); first accepted answer settles the card in every scope. Send
+`{sessionId, deckId, submissionId, cards, attachments?, uploadSessionId?}` to `POST /api/fishball/asks/answer`
+(`uploadSessionId`: the conversation whose composer uploaded the files, when not the card's own; its deck must show the card),
+echoing each card's version; retry uncertain results with the identical body; success
+`{ok: true, queued: true, closed}` means stored, not admitted. Answers and permitted skips remain
+private to the round, with no timeout; completing the last question closes the round atomically;
+dismissing early posts `{sessionId, deckId}` to `POST /api/fishball/asks/deck-close`; only a nonempty
+round wakes its issuer lane once; unanswered questions stay open; reloading does not close. Only
+verified admission can grant a one-use approval or apply a provider's answer; refused replies return
+for correction. Task-card Q&A copies are pinned at round send to the owning Project session's log
+(Default → main; non-Default → bound Project session; missing binding writes no copy), never to the
+viewing deck. Nothing goes directly to a connector.
 
 ### Managed sessions' questions, plan reviews and permission requests
 
 They stay with Fishball (the user, 2026-11-30: only Fishball asks the user). Nothing of them is
-shown to the user here: no panel row, no Allow once / Reject card, no notice, and no hand-off at
-turn end. The connector events that carry them (and every other connector event) reach Fishball's
+shown to the user by itself: no panel row, no notice, and no hand-off at turn end. The connector events that carry them (and every other connector event) reach Fishball's
 context only; fishball-page hides their rows from the chat. Fishball answers a question with
 `question_answer` and a permission request with `approval_answer` (`allow`, `grant` or
 `reject`; there is no `escalate`) when the user's own words cover it; otherwise it asks the user
-with its own `ask_user` card, in the user's language and its own words, and answers from the
-reply. A request stays open until someone answers. The session's own card or prompt in the main
+with `ask_user` and answers from the reply: a question in the user's language and its own words, a
+permission request with the approval card core writes (next paragraph). A request stays open until someone answers. The session's own card or prompt in the main
 DSH is DSH's own UI: a question's card opens there as DSH always does, and the first answer wins;
 a permission prompt shows there only when the session leaves management or the connector stops.
 
-**High-risk approvals.** Core's setting `approvals.highRiskNeedsUser` (on by default; "High-risk
-approvals need your answer" on core's settings page) refuses Fishball's `approval_answer` with
-`allow` and risk `high` unless it cites, as `userApproval: {cardId, questionId}`, a question of
-Fishball's own `ask_user` card that the user answered by picking the option marked `approve: true`,
-on a question naming that very request (`request: {sessionId, requestId}`). One such answer
-approves that one request, once; the card shows the approving option with a shield and a hint. Off: Fishball decides high-risk requests itself. The
-connector has no high-risk switch of its own; grants stay low risk only. Requests with incomplete
+**High-risk approvals.** The connector judges each request (`assessment`: low, high or unknown, which counts as high); the
+session names no risk (DESIGN §42.11). Core's setting `approvals.highRiskNeedsUser` (on by default; "High-risk
+approvals need your answer" on core's settings page) refuses an allow of anything not low unless it cites, as
+`userApproval: {cardId, questionId}`, an approval card on which the user chose "Allow once". Core writes that card from the
+live request (`ask_user {approval: {requestRef, reason}}`); it approves that one request, once, and only while the request is
+still the one shown. Off: Fishball decides high-risk requests itself. The
+connector has no high-risk switch of its own; a grant is made and used only for a call assessed low. A Project-issued card
+(`projectId` without `taskId`) is never proof: `useApproval` refuses it with
+`user-approval-project-card`. Requests with incomplete
 or truncated arguments never reach Fishball: the connector always rejects them.
 
-**Reminder.** When a Fishball turn that did work ends while a managed session still has an
-undecided question, plan review or permission request, core reads the live requests from every
-connected target (`sessions_list`, `approvals_list`) and sends Fishball one reminder listing them
-(target, session, kind, request id) as its own turn (`manager.notify`, plugin
-`fishball-core-pending-requests`). A turn woken only by plugin notices (this reminder, a heartbeat,
-the task board) sends none, so an idle period gets at most one reminder; a turn the owner stopped
-sends none either. Like every persistent wake it goes as soon as Fishball is idle after its latest turn (no turn open and
-the agent reads idle; `fishball-shared/idle-wake`): a turn that starts first postpones it until Fishball is idle after that turn.
-The user never sees it.
+**Reminder.** After a work turn, core checks connected targets for undecided questions, plan reviews
+and permission requests. It omits new arrivals and requests already covered by a pending card. If
+anything remains, it enqueues one ordinary reminder keyed by the owning session (main's manager
+session, or a task Session for its own workers' requests, W04) and turn-end sequence. Stop suppresses
+it. A reminder, heartbeat or board notice alone cannot start a reminder loop. Project sessions do
+not register this reminder.
 
 While a Fishball page holds the page stream, core re-reads each connected target's running managed
 sessions every 15 s for the sidebar (DESIGN §35); with no page open it sends no such call.
@@ -236,36 +340,32 @@ sessions every 15 s for the sidebar (DESIGN §35); with no page open it sends no
 Core runs normally without `fishball-ui` (no page, no strip) and reports nothing about it. Core's
 status's set check has no member (its one member, fishball-board, was removed on 2026-11-30), so it
 always reports the set `ok`. Core's code and fishball-ui name the amenities nowhere: core only depends on and bundles
-`fishball-heartbeat`, `fishball-taskboard` and `fishball-consultant` and its patch inserts their rows;
-they bind to `fishballInstance` themselves, and none of them imports core. `fishball-mail-triage` is a
-private, opt-in pilot that core does not install.
-
-### Known limits
-
-- Reminders: creates and growing updates may fill 90% of the 4 MiB store, and the rest is kept for
-  delivery. Roughly 10k+ tiny recurring reminders (their delivery receipts), or thousands falling due at
-  once, can still use up that reserve; the failed delivery is then logged, and the reminder stays due
-  and is retried until space frees up.
+`fishball-heartbeat` and `fishball-taskboard` and its patch inserts their rows;
+they bind to `fishballInstance` themselves, and none of them imports core.
 
 ## Structure
 
 | path | what |
 |---|---|
-| `package.json`, `cordis.patch.yml` | the manifest (exports `./client`, `./link`, `./contracts`, `./main`, `./session-route`; depends on and bundles the three amenities) and the bundle patch: guard rows, `preset-fishball`, core's and fishball-ui's rows, the amenities' rows |
+| `package.json`, `cordis.patch.yml` | the manifest (exports `./client`, `./link`, `./contracts`, `./main`, `./tool-registry`, `./task-tool-registry`, `./project-tool-registry`, `./plugin-tool-registry`, `./session-route`; depends on and bundles the three amenities) and the bundle patch: guard rows, `preset-fishball`, `preset-fishball-task`, `preset-fishball-project`, `preset-fishball-plugin-finder`, core's and fishball-ui's rows, the amenities' rows |
 | `client.js`, `client.settings.js` | core's own settings page (browser half; the chunk holds the page) |
 | `contracts/` | K3/K3a declarations (`*.d.ts`, not shipped) and `constants.js`, their runtime values and core's copy of the connector's MCP surface ([README](<contracts/README.md>)) |
-| `src/main/` | the main row: composes every module, its settings `Config`, the generated identity, service followers |
+| `src/main/` | the main row: composes every module, its settings `Config`, the generated identity, service followers; task/Project session factories and ledgers, main and Project setup wiring (Default-pinned board tools, persona, direct replies, cards, message_user), wake lanes, asks/viewer mapping |
 | `src/targets/` | the target collection: records and tool bindings, one runtime per target epoch, names, keys, routes `/api/fishball/targets/*`, running sessions |
 | `src/link/` | the MCP link to one connector, the target URL rule, status, saved credentials, Connect (OAuth client, web callback) |
 | `src/identity/` | `identity.id` / `identity.name` rules, pairing and its records |
-| `src/events/` | the interception service, the acceptance ledger, the delivery list and wake batching |
-| `src/asks/` | the ask cards: `ask_user` per target, the card store, `/api/fishball/asks/*` |
+| `src/events/` | interception, the acceptance ledger and the connector wake source |
+| `src/wake-queue/` | durable queue, migration, source adapters, composite messages, main/project/task recipients and the sole automatic driver |
+| `src/asks/` | the ask cards: `ask_user` per role scope, issuer rounds/decks, viewer-scope filtering (main all / Project subtree / task none), answer routing to issuer lanes, silent task-card answer copies pinned to owning Project log, high-risk proof (Project cards rejected), card store and `/api/fishball/asks/*` |
 | `src/bridge/` | the façade that offers a target's tools to the model (names, gates, `attachment_read` as an image) |
-| `src/manager/` | the manager session, `fishballInstance.manager`, persona registration, reminders, `message_user`, private Skills |
+| `src/manager/` | the manager/project/task session roles and setup ledgers, handoff/brief gates (`task-handoff`, `project-handoff`, `project-session`, `project-brief-gate`), guard message and Project sessions member, persona registration, private Skills, creator-only own schedules, `message_user`, pending-request reminders, direct replies |
+| `src/plugins/` | plugins installed and removed from the chat: main's two tools, the request and its states, the owner's cards, the npm search and its hidden Session, packed folders (DESIGN §43) |
 | `src/status/` | the status snapshot, the per-target strip line, the set check, the once-per-start notices |
 | `src/guards/` | the guard row: what the patch intends, the check, the standalone self-reorder |
 | `src/page/stream.js` | the Fishball page's one SSE connection and its topic registry |
-| `src/session/route.js` | `/api/fishball/session` |
+| `src/session/route.js` | `/api/fishball/session` (manager ensure/read and read-only per-session direct-reply boundary lookup `?sessionId=`) |
+| `src/tool-registry.js`, `task-tool-registry.js`, `project-tool-registry.js`, `plugin-tool-registry.js` | Fishball's role roots: main denials + local effects, task denials, Project denials (task denials + native ask + local effects), and the plugin search's allowlist |
+| `src/schedule/` | creator-only `own_schedule_*` tools and owner store |
 | `src/settings/` | the settings page's Node half (names) |
 | `src/persona.js`, `src/tool-output.js` | Fishball's persona text; how core's tools render a JSON result |
 | `assets/` | the plugin icon |
@@ -290,14 +390,14 @@ Entry files (the [test index](<tests/README.md>) has the case-id prefixes and co
 |---|---|
 | `asks.test.mjs` | ask cards: `ask_user` per target, the card store, answers, routes, failed writes |
 | `bridge.test.mjs` | the façade: offered tools and names, call gates, attention, `attachment_read` |
-| `child-plugins.test.mjs` | which of the two mode rows core's patch turns on (DESIGN §28) |
+| `child-plugins.test.mjs` | no row of Fishball's on DSH's Plugins page, and the scheduler rows of a hosted child (DESIGN §28, §41) |
 | `contracts.test.mjs` | `contracts/` against the connector's published K1/K2 and DSH's grammars |
-| `events.test.mjs` | interception, ledger, one wake per event, crash recovery, wake batching |
+| `events.test.mjs` | interception, ledger, connector wake intake and recovery |
 | `icons.test.mjs` | the package icons of core (the family reference) and the amenities it bundles |
 | `identity.test.mjs` | identity and pairing against a fake connector |
 | `link-save.test.mjs` | saved credentials and Connect against DSH's real credential store |
 | `link.test.mjs` | the MCP link: target rule, status, drop and return, client-import failures |
-| `manager.test.mjs` | the manager session: reminders, singleton, identity, model, review fixes, persona |
+| `manager.test.mjs` | the manager session: persona, singleton, identity, model, retired reminder tools, review fixes |
 | `members.test.mjs` | the bundled amenities: manifests, patches, DSH's bundle inspection, pack listing, members' shipped imports |
 | `message-user.test.mjs` | `message_user` and the persona's rules for it |
 | `package.test.mjs` | core's manifest, patch and shipped source (static) |

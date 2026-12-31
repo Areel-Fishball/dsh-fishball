@@ -23,8 +23,16 @@ export const KIND_STATUSES = Object.freeze({
   [TASK_KIND.work]: Object.freeze([STATUS.inProgress, STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
   [TASK_KIND.watching]: Object.freeze([STATUS.watching, STATUS.dropped]),
 })
-/** What taskboard_add may create (there is no backlog status): work started now, or work waiting on a hook. */
+/** The work statuses taskboard_add may create (there is no backlog status): work started now, or work waiting on a hook. */
 export const INITIAL_STATUSES = Object.freeze([STATUS.inProgress, STATUS.blocked])
+/**
+ * taskboard_add's statuses per kind (split task A01): a watching task is created watching with no trigger yet, so its
+ * own task Session can be briefed before anything decides how it fires.
+ */
+export const INITIAL_STATUSES_BY_KIND = Object.freeze({
+  [TASK_KIND.work]: INITIAL_STATUSES,
+  [TASK_KIND.watching]: Object.freeze([STATUS.watching]),
+})
 
 /** Closed: attached sessions never move them (the user, 2026-11-30); the owner's Reopen opens them again. */
 export const CLOSED_STATUSES = Object.freeze([STATUS.done, STATUS.dropped])
@@ -33,8 +41,12 @@ export const isClosed = (task) => CLOSED_STATUSES.includes(task.status)
 /** An attached session's observed state (sessions.js); never a task status. */
 export const SESSION_STATE = Object.freeze({ running: 'running', waiting: 'waiting', idle: 'idle', unknown: 'unknown' })
 
-/** A watching task's arm: armed (quiet) or fired (wakes Fishball until it re-arms or drops the task). */
-export const WATCH_STATE = Object.freeze({ armed: 'armed', fired: 'fired' })
+/**
+ * A watching task's arm: armed (quiet), fired (wakes Fishball until it re-arms or drops the task), or retired: a script
+ * arm that had not matched when script watches were removed (watch/retirement.js). A retired one is only shown.
+ * A watch with a prompt (prompt-watch.js) is armed, paused or fired (found), and wakes nobody by its state.
+ */
+export const WATCH_STATE = Object.freeze({ armed: 'armed', paused: 'paused', fired: 'fired', retired: 'retired' })
 
 export const TASK_DEFAULTS = Object.freeze({ note: '' })
 

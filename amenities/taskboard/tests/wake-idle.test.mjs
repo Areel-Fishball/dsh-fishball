@@ -2,10 +2,13 @@
 // 发出"; wake-unified before it, 2026-12-09: "所有的持续唤醒功能应该都走同一套逻辑"): a board stop is evaluated as soon as
 // Fishball is idle after its latest turn (no turn open and the manager agent reads idle; its 'agent/status' idle edge
 // when it still reads running at turn/end) — no fixed wait, and no gap from the last wake. Nothing fires mid-turn. Over a
-// real host; the timing boundaries are fishball-shared's IW-* rows (next tick, poke on the idle edge, turnStarted
-// withdrawing), a stop withdrawn by a turn while its evaluation is in flight is R3-P2-stop (wake-delivery). OLD_GAP_MS
+// real host; the idle gate's timing boundaries are fishball-core's wake-queue rows (card C; the retired
+// fishball-shared IW-* rows held them before), a stop withdrawn by a turn while its evaluation is in flight is R3-P2-stop (wake-delivery). OLD_GAP_MS
 // (the retired 30 s) is only the bound that proves no fixed wait is left.
-// TBWI-UC-01: every wake path routes through fishball-shared/idle-wake, and the board defines no gap of its own.
+// TBWI-UC-01 (updated, wake queue): the board defines no gap of its own. Its former half, "every wake path routes
+// through the shared timer", is retired: the wake queue's core driver is the one place that decides when
+// Fishball is idle (card C), and the board only publishes
+// facts (cards G-I).
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -84,24 +87,21 @@ row(world, 'TBWI-ST-02', 'back-to-back turns', '(new, wake idle trigger) three c
 // The lead, 2026-12-10 (87126df8): a board wake core accepted (a stop's wake or the owner's first Reopen / Send back
 // delivery) makes Fishball busy for the board: no further board wake until a manager turn ends, however much time goes by
 // (in production core's followup starts that turn at once).
-row(world, 'TBWI-ST-03', 'an accepted wake waits for a turn', '(updated, wake idle trigger) a Reopen\'s first delivery is accepted at once while Fishball is idle: no further board wake with no manager turn (a quiet spell and a margin later); the next completed turn wakes once as soon as Fishball is idle after it, repeating the instruction', async (tb) => {
-  const reopened = await closedTask(tb, 'accepted reopen', STATUS.done)
+row(world, 'TBWI-ST-03', 'an accepted wake waits for a turn', '(updated, wake idle trigger) an unattended in_progress task\'s first wake is accepted at once while Fishball is idle: no further board wake with no manager turn (a quiet spell and a margin later); the next completed turn wakes once as soon as Fishball is idle after it', async (tb) => {
+  const id = await inProgressUnattached(tb, 'accepted wake')
   await tb.quiet()
   const mark = await tb.noticeMark()
-  const instruction = OWNER.instruction('waits for a turn')
-  const r = await reopen(tb, await reopenBodyOf(tb, reopened, { instruction }))
-  assert.equal(r.status, ROUTE.status.ok, r.text)
-  await tb.quiet()
-  await assertWakes(tb, reopened, mark, 1)
+  await tb.ownerTurn()
+  await assertWakes(tb, id, mark, 1)
   await sleep(WAIT.gapMarginMs)
   await tb.quiet()
-  await assertWakes(tb, reopened, mark, 1)
+  await assertWakes(tb, id, mark, 1)
   await tb.ownerTurn()
-  const wakes = await assertWakes(tb, reopened, mark, 2)
-  assert.ok(wakes[1].text.includes(JSON.stringify(instruction)) && wakes[1].at - tb.endedAt < OLD_GAP_MS, wakes[1].text)
+  const wakes = await assertWakes(tb, id, mark, 2)
+  assert.ok(wakes[1].at - tb.endedAt < OLD_GAP_MS, 'the next wake follows the completed turn immediately: ' + wakes[1].at + ' vs ' + tb.endedAt)
 })
 
-// ---------------------------------------------------------------- the one shared trigger (static, this package's source)
+// ---------------------------------------------------------------- no gap of its own (static, this package's source)
 const PACKAGE = path.join(import.meta.dirname, '..')
 /** The package's own source files: index.js and src/**. */
 function sources() {
@@ -117,14 +117,11 @@ function sources() {
   return out.map((file) => ({ file: path.relative(PACKAGE, file), code: stripComments(readFileSync(file, 'utf8')) }))
 }
 const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
-const SHARED = Object.freeze({ module: 'fishball-shared/idle-wake', names: Object.freeze(['createIdleWake', 'onAgentIdle']) })
-const importsFrom = (code, name) => new RegExp('import\\s*\\{[^}]*\\b' + name + '\\b[^}]*\\}\\s*from\\s*[\'"]' + SHARED.module + '[\'"]').test(code)
 /** A gap of the board's own: a *gapMs / *GapMs name (the retired SCHEDULE.wakeGapMs) in code. */
 const OWN_GAP = /\b\w*[gG]apMs\b/
 
-test('TBWI-UC-01: (new, wake idle trigger) the board wakes through fishball-shared/idle-wake: its source imports createIdleWake and onAgentIdle from \'fishball-shared/idle-wake\' (the manager agent\'s idle state and idle edge); no source names a gap of its own (no *gapMs) and SCHEDULE has no wakeGapMs', () => {
+test('TBWI-UC-01: (updated, wake queue) no board source names a gap of its own (no *gapMs) and SCHEDULE has no wakeGapMs', () => {
   const files = sources()
-  for (const name of SHARED.names) assert.ok(files.some(({ code }) => importsFrom(code, name)), name + ' is not imported from ' + SHARED.module)
   assert.deepEqual(files.filter(({ code }) => OWN_GAP.test(code)).map(({ file, code }) => file + ': ' + code.match(OWN_GAP)[0]), [], 'a gap of its own')
   assert.equal(Object.hasOwn(SCHEDULE, 'wakeGapMs'), false, 'SCHEDULE.wakeGapMs: ' + json(SCHEDULE))
 })

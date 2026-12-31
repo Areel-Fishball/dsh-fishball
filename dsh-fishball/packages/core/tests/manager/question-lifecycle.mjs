@@ -1,6 +1,6 @@
 /**
  * The manager's own question cards, card by card (registration-free; the entry registers them): ask_user is offered to
- * Fishball only, returns a cardId at once (also inside a PTC program), cards survive a reload and a restart and
+ * Fishball only, returns a cardId at once, cards survive a reload and a restart and
  * settle once as ordinary user input; a refused steer leaves a question pending (R4); ask_user_withdraw (the user,
  * 2026-11-28) withdraws pending questions and reports answered / skipped / unknown ones. MGR-QUESTION rows.
  */
@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { caseTest } from 'fishball-test-helpers/cases'
 import {
   CODE, FORM, LONG, WITHDRAW_TOOL, arrived, answerMessages, batch, batchAnswers, busy, call, cardIdOf, expectPending, expectRefused,
-  expectUserAnswer, freeAnswers, freeBatch, holdUntilAbort, ids, options, refuseSteer, report, textOf, userInputs, userMessages, withWorld, withdraw,
+  expectUserAnswer, freeAnswers, freeBatch, holdUntilAbort, ids, options, report, textOf, userInputs, userMessages, withWorld, withdraw,
 } from './question-fixture.mjs'
 
 const id = 'MGR-QUESTION'
@@ -19,8 +19,9 @@ const WITHDRAW = Object.freeze({
   immediate: /\breturns? (?:\w+ )?immediately\b/i,
   // "ask_user cards" or "question cards": since NO-DIRECT-TO-USER part 2 (2026-11-30) they are the only cards.
   ownOnly: /\bonly\b[^.]*\b(?:own|Fishball['’]s)\b[^.]*\b(?:question|ask_user) cards?\b/i,
-  carrierDescription: 'Open a question card without waiting', namespace: 'tools',
 })
+/** DSH's native question waterfall, where a human end answers ask_user_question (F04a). FORM is the shared card data. */
+const NATIVE_ASK = Object.freeze({ request: 'user-questions/request' })
 const toolNames = async (inspect, agent) => (await inspect(agent)).tools.map(({ name }) => name)
 const expectExpired = async (answer, cardId, answers) => expectRefused(await answer(cardId, answers), CODE.expired, 'a late answer for a withdrawn question')
 
@@ -37,55 +38,46 @@ async function withdrawLive(withAsksStream, agent, args, remaining) {
 }
 
 export function registerQuestionLifecycleCases() {
-  caseTest(id, '', 'native Fishball offers only its own ask_user; an ordinary DSH session retains its native question tool', options, (t) => withWorld(t, async ({ boot, home, inspect }) => {
+  // F04a (DESIGN §41.2 Q1): main keeps DSH's native ask_user_question beside its own ask_user cards; the native
+  // call reaches DSH's user-questions service for the manager and files no Fishball card.
+  caseTest(id, '', 'native Fishball offers its own ask_user and DSH\'s ask_user_question; an ordinary DSH session retains only its native question tool', options, (t) => withWorld(t, async ({ boot, home, inspect }) => {
     await boot(async ({ ctx, manager, snapshot }) => {
-      const { agent: other } = await ctx.agents.create({ meta: { cwd: home } })
+      const { agent: other } = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: home } })
       const otherTools = await toolNames(inspect, other)
       assert.ok(otherTools.includes(FORM.legacy), 'ordinary DSH sessions must retain ask_user_question')
       assert.ok(!otherTools.includes(FORM.ask), 'ask_user must not leak to ordinary DSH sessions')
       assert.equal((await call(other, FORM.ask, { questions: freeBatch })).isError, true, 'ordinary direct invocation must be refused')
       const fishballTools = await toolNames(inspect, manager)
       assert.ok(fishballTools.includes(FORM.ask), 'native Fishball must advertise ask_user')
-      assert.ok(!fishballTools.includes(FORM.legacy), 'Fishball must not advertise the blocking question tool')
-      assert.equal((await call(manager, FORM.legacy, { questions: freeBatch })).isError, true, 'Fishball must reject invocation of the legacy tool')
+      assert.ok(fishballTools.includes(FORM.legacy), 'native Fishball must advertise DSH\'s ask_user_question')
+      // The human end of DSH's own waterfall answers; the answer is the manager's tool result.
+      const asked = []
+      const answer = { answers: [{ id: FORM.free.id, selected: [], custom: FORM.text }] }
+      t.after(ctx.on(NATIVE_ASK.request, (request) => { asked.push(request.agent?.id); return answer }, { prepend: true }))
+      const native = await call(manager, FORM.legacy, { questions: freeBatch })
+      assert.equal(native.isError, false, textOf(native))
+      assert.deepEqual(JSON.parse(textOf(native)), answer, 'the native answer returns to the manager')
+      assert.deepEqual(asked, [manager.id], 'one native request, owned by the manager')
       expectPending(await snapshot(), manager.id, [])
     })
   }))
 
-  caseTest(id, '', 'PTC ask_user returns a cardId inside the program before any user answer', options, (t) => withWorld(t, async ({ boot, inspect }) => {
-    // Run the installed executor and its SDK dispatch, substituting only the process carrier
-    // because a sandboxed macOS test cannot always start the Node carrier's nested Seatbelt.
-    const program = 'console.log(JSON.stringify(await tools.' + FORM.ask + '(' + JSON.stringify({ questions: freeBatch }) + ')))'
-    let sdkValue
-    const scriptedRuntime = async ({ program: received, bindings }) => {
-      assert.equal(received, program)
-      const binding = bindings.find(({ global }) => global === WITHDRAW.namespace)
-      assert.equal(typeof binding.functions[FORM.legacy], 'undefined', 'PTC must not bind the blocking question tool')
-      assert.equal(typeof binding.functions[FORM.ask], 'function', 'PTC should expose tools.ask_user')
-      sdkValue = await binding.functions[FORM.ask]({ questions: freeBatch })
-      return { logs: [JSON.stringify(sdkValue)] }
-    }
+  caseTest(id, '', 'native ask_user returns a cardId before any user answer', options, (t) => withWorld(t, async ({ boot }) => {
     await boot(async ({ ctx, manager, snapshot, answer }) => {
-      const tools = await toolNames(inspect, manager)
-      assert.ok(tools.includes(FORM.program), 'manager must offer the program runner')
-      assert.ok(!tools.includes(FORM.legacy), 'manager must not offer the blocking tool directly')
-      const out = await call(manager, FORM.program, { code: program, description: WITHDRAW.carrierDescription })
-      assert.equal(out.isError, false, textOf(out))
-      assert.ok(sdkValue?.cardId, 'the program did not get a card id before submission')
-      assert.deepEqual(sdkValue, { cardId: sdkValue.cardId })
-      expectPending(await snapshot(), manager.id, [{ cardId: sdkValue.cardId, questions: freeBatch }])
+      const cardId = cardIdOf(await call(manager, FORM.ask, { questions: freeBatch }))
+      expectPending(await snapshot(), manager.id, [{ cardId, questions: freeBatch }])
       assert.deepEqual(userMessages(manager), [], 'filing a question must not fabricate user input')
 
       const skip = [{ id: FORM.free.id, selected: [] }]
       const logs = []
       ctx.logger.exporter({ export: ({ name, type, args }) => logs.push({ name, type, args }) })
-      const response = await answer(sdkValue.cardId, skip)
+      const response = await answer(cardId, skip)
       assert.equal(response.ok, true, 'native empty selection means skipped, not malformed: HTTP ' + response.status + ' ' + await response.text() + '\n' + JSON.stringify(logs))
       await manager.whenIdle()
       expectPending(await snapshot(), manager.id, [])
       assert.equal(userMessages(manager).length, 1, 'one normal user message, excluding DSH context events')
-      expectUserAnswer(userMessages(manager)[0], { cardId: sdkValue.cardId, answers: skip }, freeBatch)
-    }, { ptc: true, scriptedRuntime })
+      expectUserAnswer(userMessages(manager)[0], { cardId, answers: skip }, freeBatch)
+    })
   }))
 
   caseTest(id, '', 'native cards survive reload and restart, and settle once through ordinary user input in the original session', options, (t) => withWorld(t, async ({ boot, home }) => {
@@ -108,7 +100,7 @@ export function registerQuestionLifecycleCases() {
     })
 
     await boot(async ({ ctx, manager, requests: modelInputs, snapshot, answer, withAsksStream }) => {
-      const { agent: other } = await ctx.agents.create({ meta: { cwd: home } })
+      const { agent: other } = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: home } })
       const initialUserMessageCount = userMessages(manager).length
       assert.equal(manager.id, sessionId)
       expectPending(await snapshot(), sessionId, [multi, free])
@@ -159,19 +151,17 @@ export function registerQuestionLifecycleCases() {
     })
   }))
 
-  // The final delivery rule (the user, 2026-11-30, R4): the answer is steered like the composer; a steer DSH refuses
-  // refuses the POST (409 operation-failed) and leaves the question pending, so a sibling still answers.
-  caseTest(id, '', 'a refused steer leaves that question pending (409 operation-failed) when a sibling is answered', options, (t) => withWorld(t, async ({ boot }) => {
-    await boot(async ({ manager, answer, snapshot }) => {
+  caseTest(id, '', 'a refused queue write leaves that question pending (409 operation-failed) when a sibling is answered', options, (t) => withWorld(t, async ({ boot }) => {
+    await boot(async ({ manager, answer, snapshot, refuseWrite }) => {
       const cardId = cardIdOf(await call(manager, FORM.ask, { questions: batch }))
       const [first, second] = batchAnswers
-      const steer = refuseSteer(t, manager)
+      const write = refuseWrite()
       try {
-        await expectRefused(await answer(cardId, [first]), CODE.failed, 'the refused steer')
-        assert.ok(steer.mock.callCount() >= 1, 'the valid answer must have reached the steer')
-      } finally { steer.mock.restore() }
+        await expectRefused(await answer(cardId, [first]), CODE.failed, 'the refused queue write')
+        assert.ok(write.mock.callCount() >= 1, 'the valid answer must have reached the queue write')
+      } finally { write.mock.restore() }
       expectPending(await snapshot(), manager.id, [{ cardId, questions: batch }])
-      assert.deepEqual(userMessages(manager), [], 'the refused steer did not admit a message')
+      assert.deepEqual(userMessages(manager), [], 'the refused queue write did not admit a message')
 
       const response = await answer(cardId, [second])
       assert.ok(response.ok, 'sibling should still be sent: HTTP ' + response.status + ' ' + await response.text())
@@ -185,13 +175,13 @@ export function registerQuestionLifecycleCases() {
       await arrived(manager, 2, answerMessages)
       assert.equal(userMessages(manager).length, 2)
       expectUserAnswer(userMessages(manager)[1], { cardId, answers: [first] }, batch)
-    })
+    }, { faultQueue: true })
   }))
 
   // ===================================================== ask_user_withdraw (the user, 2026-11-28)
   caseTest(id, 'withdraw tool', 'ask_user_withdraw is offered to Fishball beside ask_user, never to an ordinary session; it says it returns immediately and touches only Fishball\'s own question cards', options, (t) => withWorld(t, async ({ boot, home, inspect }) => {
     await boot(async ({ ctx, manager }) => {
-      const { agent: other } = await ctx.agents.create({ meta: { cwd: home } })
+      const { agent: other } = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: home } })
       const fishball = (await inspect(manager)).tools
       const tool = fishball.find(({ name }) => name === WITHDRAW_TOOL)
       assert.ok(tool, 'Fishball must offer ' + WITHDRAW_TOOL)
@@ -201,12 +191,12 @@ export function registerQuestionLifecycleCases() {
     })
   }))
 
-  caseTest(id, 'withdraw prompt', 'the PTC manager prompt names ask_user_withdraw in Fishball\'s own guidance', options, (t) => withWorld(t, async ({ boot, inspect }) => {
+  caseTest(id, 'withdraw prompt', 'the native manager prompt names ask_user_withdraw in Fishball\'s own guidance', options, (t) => withWorld(t, async ({ boot, inspect }) => {
     await boot(async ({ manager }) => {
       const { sections } = await inspect(manager)
       const prose = sections.filter(({ name }) => !name.startsWith('tools:')).map(({ text }) => text)
       assert.equal(prose.filter((text) => text.includes(WITHDRAW_TOOL)).length > 0, true, 'no guidance line names ' + WITHDRAW_TOOL)
-    }, { ptc: true, scriptedRuntime: async () => ({ logs: [] }) })
+    })
   }))
 
   caseTest(id, 'withdraw all', 'omitted questionIds withdraw every pending question: the card leaves the list at once, a repeat is idempotent, nothing reaches the manager, a late answer is expired', options, (t) => withWorld(t, async ({ boot }) => {

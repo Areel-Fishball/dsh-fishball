@@ -21,7 +21,18 @@ import { until } from 'fishball-test-helpers/wait'
 import { dshParts } from '../support/events-dsh.mjs'
 import { TARGETS } from '../support/targets-oracle.mjs'
 import { CONTRIBUTED_TYPE_PREFIX, CORE, DSH, EVENT_TYPE, FIXTURE, PROCESS_EVENT, TOOL, WAIT, keyOf } from './constants.mjs'
+import { connectorRefs } from './wake-driver.mjs'
 import { makeSubject } from './subject.mjs'
+
+import { decodeWakeSource } from 'fishball-shared/wake-source'
+
+// Automatic inbox handoffs are identified by ordered queue sequences, not target-local ids.
+const DIGEST_CHARS = 24
+export function assertWakeId(message) {
+  const seqs = decodeWakeSource(message).map(({ seq }) => seq)
+  assert.ok(seqs.length)
+  assert.equal(message.id, 'fbw_' + createHash('sha256').update(seqs.join(',')).digest('hex').slice(0, DIGEST_CHARS))
+}
 
 const json = (value) => JSON.stringify(value)
 const durableWrite = (file, text, append = false) => {
@@ -40,7 +51,7 @@ export const removeRoot = (root) => ROOTS.remove(root)
 export const ledgerRecord = (world, source, event) =>
   world.ctx.storageDomain.get(CORE.ledger.domain)?.table(CORE.ledger.table)?.get(keyOf(TARGETS.key.kind.event, source, event.eventId))
 /** Core's deliveries: durable user messages of the Fishball session whose source is core's event kind. */
-export const deliveries = async (world) => (await world.sessionLog()).filter((e) => e.type === DSH.userMessage && e.data?.source?.kind === DSH.eventSource)
+export const deliveries = async (world) => (await world.sessionLog()).filter((e) => e.type === DSH.userMessage && connectorRefs(e.data).length > 0)
 /** The turns the Fishball session started (durable `turn/start`). */
 export const turns = async (world) => (await world.sessionLog()).filter((e) => e.type === DSH.turnStart).length
 
@@ -204,7 +215,7 @@ export async function openWorld(root, { linkHooks, onRequest, otherSession = fal
   const logs = []
   ctx.logger.exporter({ levels: { default: DSH.allLevels }, export: (m) => logs.push({ name: m.name, type: m.type, text: m.args.map((a) => (typeof a === 'string' ? a : json(a))).join(' ') }) })
   for (const n of DSH.sdkPlugins) await ctx.plugin(p[n].default).await()
-  if (typeof ctx.tools.setExecutor === 'function') await ctx.plugin((await importDsh(DSH.executor))).await()
+  if (typeof ctx.tools.setRoot === 'function') await ctx.plugin((await importDsh(DSH.executor))).await()
   const file = (key) => path.join(root, FIXTURE.files[key])
   await ctx.plugin(p[DSH.storageJson], { root: file('domain') }).await()
   await ctx.plugin(p[DSH.storageDomain], { backend: 'json', routes: {} }).await()
@@ -233,8 +244,8 @@ export async function openWorld(root, { linkHooks, onRequest, otherSession = fal
   async function sessionAgent(sessionId) {
     const created = file('created') + '.' + sessionId
     const handle = fs.existsSync(created)
-      ? await ctx.agentLoop.resume(ctx, { resumeSessionId: sessionId, agentOptions })
-      : await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions, meta: { cwd: root } })
+      ? await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions })
+      : await ctx.agents.create({ sessionId, agentOptions, meta: { cwd: root } })
     await ctx.sessions.flush(handle.agent.session)
     durableWrite(created, sessionId)
     handles.set(sessionId, handle)
@@ -368,6 +379,7 @@ export function fakeClock() {
   }
   return {
     timers: Object.freeze({
+      now: () => now,
       setTimeout(fn, ms = 0) {
         const id = ++seq
         pending.set(id, { fn, due: now + Math.max(0, Number(ms) || 0) })

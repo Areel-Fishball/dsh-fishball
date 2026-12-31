@@ -14,6 +14,8 @@
  *   UIPF-NAV-ST-02 pending → released: the status and Retry go;
  * - Use case UIPF-NAV-UC-01: each control does what it did (Settings opens DSH Settings, Retry retries).
  *
+ * - State transition GUIDE-NAV-ST-01 (the first-run guide, R3): the launcher hears the guide's window event while it is mounted.
+ *
  * Re-baselined (MULTI-3 requirement F, PLAN-MULTI §6.4): the tray and its Fishball / Plugins buttons
  * are removed (those rows are retired); the Settings launcher, the status and Retry are
  * looked up page-wide. New: MULTI-NAV-EP-01 (no tray), MULTI-NAV-EP-02 (status visible at 390 / 1280px),
@@ -23,7 +25,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
 import { NAV_PAGE, navPage } from '../support/nav-page.mjs'
-import { NAV } from './polish-constants.mjs'
+import { GUIDE, NAV } from './polish-constants.mjs'
 
 const show = (v) => JSON.stringify(v)
 const LANGS = NAV_PAGE.langs
@@ -155,6 +157,19 @@ export function registerNavCases() {
     await page.press(launcher(page))
     assert.equal(page.log.openSettings, 1)
   })
+  t('GUIDE-NAV-ST-01', 'asked for', `the window event ${GUIDE.event} has DSH show the step ${GUIDE.step} (the launcher owner prop openOnboarding), once for each event, also with new owner props, and no more once the page is gone`, async (c) => {
+    const [first, second] = [[], []]
+    let sandbox
+    const page = await navPage(c, { launcher: { openOnboarding: (id) => first.push(id) }, prepare: (made) => { sandbox = made } })
+    assert.deepEqual(first, [], 'opened without being asked')
+    sandbox.dispatchWindow(GUIDE.event)
+    await page.setLauncher({ openOnboarding: (id) => second.push(id) })
+    sandbox.dispatchWindow(GUIDE.event)
+    assert.deepEqual([first, second, page.log.openSettings], [[GUIDE.step], [GUIDE.step], 0])
+    await page.unmount()
+    sandbox.dispatchWindow(GUIDE.event)
+    assert.deepEqual([first.length, second.length], [1, 1])
+  })
 
   // ---- the status and Retry stay visible and actionable (a small status control)
   for (const [word, options] of Object.entries(STATUSES)) {
@@ -204,11 +219,18 @@ export function registerNavCases() {
 
   // ---- requirement A: fishball-page keeps its fail-closed Empty occupant of sidebar.workspaces at -1
   // (so with fishball-ui's target list unloaded, DSH's workspace browser still never shows).
-  t('MULTI-NAV-EP-03', 'empty shadow', `fishball-page registers ${NAV_PAGE.workspacesSlot} at priority ${NAV_PAGE.emptyShadowPriority}, below DSH's 0, and draws no workspace or session control there`, async (c) => {
+  // Re-baselined (sidebar Project sessions, lower half, 2026-12-20): the page's Project sessions list moved out of this
+  // slot (it was at -1.5) into DSH's footer action list (entry fishball-page.sessions); the Empty shadow at -1 is again
+  // the page's only occupant here and still draws nothing.
+  t('MULTI-NAV-EP-03', 'empty shadow', `fishball-page registers ${NAV_PAGE.workspacesSlot} only at priority ${NAV_PAGE.emptyShadowPriority} (no sessions list at ${NAV_PAGE.retiredSessionsListPriority}; the list is its ${NAV_PAGE.footerSlot} entry ${NAV_PAGE.sessionsEntryId}), below DSH's 0, and the ${NAV_PAGE.emptyShadowPriority} occupant draws no workspace or session control`, async (c) => {
     const page = await navPage(c)
     const mine = page.log.registrations.filter((r) => r.name === NAV_PAGE.workspacesSlot)
     assert.deepEqual(mine.map((r) => r.priority), [NAV_PAGE.emptyShadowPriority])
-    const drawn = page.shim.treeOf(NAV_PAGE.workspacesSlot + ':0')
+    assert.deepEqual(page.log.registrations.filter((r) => r.name === NAV_PAGE.footerSlot).map((r) => r.id), [NAV_PAGE.sessionsEntryId])
+    // nav-page.mjs keys each mounted root name:(id ?? mounts so far); chat node registrations are not mounted.
+    const at = page.log.registrations.filter((r) => r.name !== NAV_PAGE.slot.chatNode)
+    const shadow = at.findIndex((r) => r.name === NAV_PAGE.workspacesSlot && r.priority === NAV_PAGE.emptyShadowPriority)
+    const drawn = page.shim.treeOf(NAV_PAGE.workspacesSlot + ':' + (at[shadow].id ?? shadow))
     assert.deepEqual(below({ children: drawn }).filter((n) => n.tag === 'button' || n.props?.role === 'tree' || n.props?.role === 'treeitem').map((n) => n.tag), [])
   })
 

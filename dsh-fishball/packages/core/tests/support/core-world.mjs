@@ -15,6 +15,7 @@
  *
  * Shared by the wire, manager and direct-reply cases.
  */
+import assert from 'node:assert/strict'
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -34,7 +35,16 @@ export const corePackages = (more = []) => [{ dir: SHARED_DIR, name: CORE_WORLD.
 /** A home-level config row for cases that exercise home patch reconciliation. */
 export const corePatch = (config) => [{ id: CORE_WORLD.core, name: CORE_WORLD.main, config }]
 /** The direct native tool fixture, instead of a model script that calls run_code. */
-export const NATIVE_MANAGER = Object.freeze({ ptc: false })
+/**
+ * DSH 0.3 supplies the manager directory as required runtime context (dsh-working-directory-context),
+ * not as a callable tool and not in the system prompt: dsh-agent-loop delivers the context snapshot as
+ * a user message in the conversation, so the guarantee is read from the request's message texts.
+ */
+export function assertManagerDirectory(request) {
+  assert.match(request?.texts ?? '', /Current working directory: "[^"\n]+\/fishball\/assistant"\./)
+}
+
+export const NATIVE_MANAGER = Object.freeze({})
 
 const HTTP = Object.freeze({ get: 'GET', post: 'POST', json: 'application/json', cookieEnd: ';', cookieSeparator: '; ', tokenParam: 'token', encoding: 'utf8' })
 
@@ -47,8 +57,8 @@ export const coreEnv = ({ homePatch, profileConfig, handoff, env = {} } = {}) =>
 })
 
 /** One DSH process with core on `home` (a newHome when omitted). */
-export function bootCore(home, { packages = [], overlay = [], homePatch, profileConfig, handoff, env, extension = CORE_EXTENSION } = {}) {
-  return bootWorld(home ?? newHome(CORE_WORLD.core), { packages: corePackages(packages), overlay, extension, env: coreEnv({ homePatch, profileConfig, handoff, env }) })
+export function bootCore(home, { packages = [], overlay = [], homePatch, profileConfig, handoff, env, extension = CORE_EXTENSION, packageManager } = {}) {
+  return bootWorld(home ?? newHome(CORE_WORLD.core), { packages: corePackages(packages), overlay, extension, packageManager, env: coreEnv({ homePatch, profileConfig, handoff, env }) })
 }
 
 /** One request over the listener's socket with an explicit Host. */

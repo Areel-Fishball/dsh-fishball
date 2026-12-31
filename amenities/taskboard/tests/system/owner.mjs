@@ -16,9 +16,18 @@ export async function approveBodyOf(tb, id, extra = {}) {
   const { version, review } = await tb.task(id)
   return { taskId: id, expectedVersion: version, reviewId: review?.id ?? APPROVE.noReview, ...extra }
 }
-/** v4: a task reopened by the owner (to in_progress): done by hand if open, then the owner's Reopen. Answers its answer. */
+/** L07: a task gets its committed original task Session before it is closed or reopened (test precondition). */
+export async function ensureTaskSession(tb, id, taskSessionId) {
+  const out = await tb.call('boardEnsureTaskSession', { taskId: id, ...(taskSessionId === undefined ? {} : { taskSessionId }) })
+  assert.equal(out?.ok, true, 'precondition: task ' + id + ' has its committed task Session: ' + json(out))
+  return out.taskSessionId
+}
+/** v4/L07: a task reopened by the owner (to in_progress): ensure its original Session, done by hand if open, then reopen. */
 export async function reopenTask(tb, id) {
-  if (![STATUS.done, STATUS.dropped].includes((await tb.task(id)).status)) await tb.ok(TOOL.update, { id, status: STATUS.done })
+  if (![STATUS.done, STATUS.dropped].includes((await tb.task(id)).status)) {
+    await ensureTaskSession(tb, id)
+    await tb.ok(TOOL.update, { id, status: STATUS.done })
+  } else await ensureTaskSession(tb, id)
   const r = await reopen(tb, await reopenBodyOf(tb, id))
   assert.equal(r.status, ROUTE.status.ok, 'precondition: the owner reopens the task: ' + r.text)
   return r
@@ -56,6 +65,8 @@ export const activityHas = (task, text, kind) => (task?.activity ?? []).some((a)
  */
 export async function closedTask(tb, label, status, { project } = {}) {
   const id = await tb.addBlocked(FIXTURE.title(label), {}, project)
+  // L07: a closed card carries its own committed task Session; Reopen resumes it by id (bind while still open).
+  await ensureTaskSession(tb, id)
   await tb.ok(TOOL.update, { id, status: STATUS.dropped })
   if (status !== STATUS.dropped) await tb.ok(TOOL.update, statusChange(id, status))
   return id
@@ -99,12 +110,35 @@ export function assertStopThenRelease(ops, sessionId) {
   assert.ok(typeof ops[1].args?.reason === 'string' && ops[1].args.reason.trim() !== '', 'session_release carries a non-empty reason: ' + json(ops[1].args))
   if (ops[0].args?.reason !== undefined) assert.equal(typeof ops[0].args.reason, 'string', 'session_stop reason is a string when given')
 }
-/** E 4: exactly one notice naming the task since `mark`, wake false, naming the title and every session. */
+/**
+ * Kept sessions (the owner, 2026-12-30): since bridge index `from` the end of its step sent `sessionId` one session_stop and
+ * no session_release, and its binding `bindingId` (omitted: its one active binding) is still active, on no step, with keptAt.
+ */
+export async function assertStoppedAndKept(tb, from, sessionId, bindingId) {
+  const ops = await sessionOps(tb, from, sessionId)
+  assert.deepEqual(ops.map((c) => [c.op, c.target?.targetId, c.target?.endpointEpoch]), [[STOP, TARGET.a.targetId, TARGET.a.endpointEpoch]], 'one stop, no release of ' + sessionId + ': ' + json(ops))
+  const active = (await tb.storedBindings()).filter((b) => b.sessionId === sessionId && b.endedAt === null)
+  assert.deepEqual(active.map((b) => [b.stepId, typeof b.keptAt, b.endReason]), [[null, 'number', null]], 'kept, on no step: ' + json(active))
+  if (bindingId !== undefined) assert.equal(active[0].bindingId, bindingId, 'the same binding is kept')
+}
+/** The card's kept sessions' ids, and the ids of those at work (not kept), each in the card's order. */
+export const keptOf = (task) => (task?.sessions ?? []).filter((s) => s.kept === true).map((s) => s.sessionId)
+export const workingOf = (task) => (task?.sessions ?? []).filter((s) => s.kept !== true).map((s) => s.sessionId)
+/**
+ * L11: exactly one notice naming the task since `mark`; a successful owner Drop is a waking owner-drop notice
+ * (OWNER_TEXT.dropNotice), naming the task id, title and every session, under its committed close key. It is not an
+ * approval/completion fact or an instruction.
+ */
 export async function assertDropNotice(tb, { id, title }, mark, sessionIds) {
   await tb.quiet()
   const named = await tb.noticesOf(id, mark)
-  assert.deepEqual(named.map((n) => n.wake), [false], 'one wake:false notice naming the dropped task: ' + json(named.map((n) => n.text)))
-  for (const part of [title, ...sessionIds]) assert.ok(String(named[0].text).includes(part), 'the notice names ' + part + ': ' + named[0].text)
+  assert.deepEqual(named.map((n) => n.wake), [true], 'one wake:true owner-drop notice naming the dropped task: ' + json(named.map((n) => [n.wake, n.text])))
+  const notice = named[0]
+  const text = String(notice.text)
+  assert.ok(text.includes('Task board: the owner dropped task ' + id + ' ' + JSON.stringify(title)), 'the notice is OWNER_TEXT.dropNotice for the dropped task: ' + text)
+  for (const part of [title, ...sessionIds]) assert.ok(text.includes(part), 'the notice names ' + part + ': ' + text)
+  assert.ok(typeof notice.dedupeKey === 'string' && notice.dedupeKey.length > 0, 'the drop notice carries its committed close key: ' + json(notice))
+  for (const phrase of ['Review approved', 'Task is done', 'information only']) assert.ok(!text.includes(phrase), 'the drop notice is not an approval/completion fact (' + phrase + '): ' + text)
 }
 
 /**
@@ -153,7 +187,7 @@ export async function reopenWakes(tb, id, mark) { await tb.quiet(); return tb.wa
 /**
  * F: exactly one reopen wake naming `id` since `mark`: the in_progress entry (v4: Reopen → in_progress) and (when
  * given) the instruction on its own line. The entry is unattended in_progress work: its lettered options attach a
- * session (taskboard_attach) and offer the table's moves (blocked, dropped).
+ * task session (its start) and offer the table's moves (blocked, dropped).
  */
 export async function assertOneReopenWake(tb, id, mark, instruction) {
   const wakes = await reopenWakes(tb, id, mark)
@@ -163,7 +197,7 @@ export async function assertOneReopenWake(tb, id, mark, instruction) {
   for (const part of [task.id, JSON.stringify(task.title), WAKE_ENTRY.head(task.id, task.title, STATUS.inProgress)]) assert.ok(text.includes(part), 'the wake has ' + part + ': ' + text)
   assert.ok(!text.includes(WAKE_ENTRY.percent), 'the wake has no percent: ' + text)
   const options = WAKE_ENTRY.optionLines(WAKE_ENTRY.ofTask(text, task.id).flat()).join('\n')
-  for (const part of [BOARD_WAKE.attachTool, STATUS.blocked, STATUS.dropped]) assert.ok(options.includes(part), 'the in_progress options name ' + part + ': ' + text)
+  for (const part of [BOARD_WAKE.leadTool, STATUS.blocked, STATUS.dropped]) assert.ok(options.includes(part), 'the in_progress options name ' + part + ': ' + text)
   if (instruction === undefined) return
   const lines = text.split('\n').filter((l) => l.includes(JSON.stringify(instruction)))
   assert.ok(lines.some((l) => !l.includes(task.id) && !BOARD_WAKE.option.test(l)), 'the instruction JSON-quoted on its own line: ' + text)

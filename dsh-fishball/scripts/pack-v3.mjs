@@ -28,7 +28,7 @@ import { isolate } from './release/tools.mjs'
 import { bundledNames } from './release/stage.mjs'
 import * as config from './release/constants.mjs'
 import { writeDocuments } from './release/documents.mjs'
-import { buildRelease, packTools, readJson, readPackArgs, reportPack } from '../../dsh-connector/scripts/release/pack-tools.mjs'
+import { buildRelease, packTools, readJson, readPackArgs, reportPack } from '../../scripts/release/pack-tools.mjs'
 
 const { verifyTarballs, verifyHosted, tarballsIn, replaceable, missingArtifacts } = packTools({ LAYOUT, ISOLATION })
 

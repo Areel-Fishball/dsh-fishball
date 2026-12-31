@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { newHome, removeHome } from 'fishball-test-helpers/dsh-world'
-import { MAIL_WORLD as F } from './manager/mail-wake-fixture.mjs'
+import { NOTICE_WORLD as F } from './manager/notice-fixture.mjs'
 import { bootCore, NATIVE_MANAGER } from './support/core-world.mjs'
 
 // Requirement R2: the notify journal (notify-keys.jsonl) is not rewritten on every accepted notice once it holds more
@@ -42,7 +42,7 @@ async function fixture(t) {
   let child
   t.after(async () => { try { await child?.stop() } finally { removeHome(home, NOTIFY.home) } })
   const boot = async () => {
-    child = await bootCore(home, { extension: path.join(import.meta.dirname, 'manager', 'mail-owner-world.mjs'), profileConfig: NATIVE_MANAGER })
+    child = await bootCore(home, { extension: path.join(import.meta.dirname, 'manager', 'notice-world.mjs'), profileConfig: NATIVE_MANAGER })
     await child.call('ensure')
   }
   await boot()
@@ -51,7 +51,7 @@ async function fixture(t) {
     file,
     notify: (notice) => child.call('managerNotify', notice),
     notifyBatch: (notices) => child.call('notifyBatch', { notices }),
-    idle: async () => { const { id } = await child.call('ensure'); return child.call('mailWaitIdle', { sessionId: id }) },
+    idle: async () => { const { id } = await child.call('ensure'); return child.call('noticeWaitIdle', { sessionId: id }) },
     journal: () => readJournal(file),
     /** Replace the journal with `lines` while DSH is stopped, then boot again. */
     async reseed(lines) {

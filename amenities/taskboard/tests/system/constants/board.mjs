@@ -11,10 +11,21 @@ export const SUBJECT = Object.freeze({ dir: PACKAGE_DIR, name: 'fishball-taskboa
 /** C §3; V3: taskboard_project. */
 export const TOOL = Object.freeze({
   read: 'taskboard_read', add: 'taskboard_add', update: 'taskboard_update', memo: 'taskboard_memo',
-  attach: 'taskboard_attach', detach: 'taskboard_detach', writeWatchHook: 'taskboard_write_watch_hook', project: 'taskboard_project',
+  attach: 'taskboard_attach', detach: 'taskboard_detach', project: 'taskboard_project',
+  /** PS1/TB2a: main's guarded coordinator message to a non-Default Project session. */
+  projectMessage: 'taskboard_project_message',
   /** TBP3 (the lead's implementation decisions, 2026-12-05): the procedure library and the step tool. */
   procedure: 'taskboard_procedure', step: 'taskboard_step',
+  /** B06 (the lead's requirements, 2026-12-19): one ordered requirement addition appended to a card's brief. */
+  append: 'taskboard_append',
+  /** PS1-WORKER (the owner, 2026-12-22): the manager's one tool on a task's own session (start, message, answer, escalate, stop, resume). */
+  task: 'taskboard_task',
+  /** docs/design/simple-watch: a manager's pause, resume or found of a watch, mounted for main and Project sessions. */
+  watch: 'taskboard_watch',
+  /** Main's and a Project session's questions to related Projects and the search of those (2026-12-24). */
+  projectExchange: 'taskboard_project_exchange', projectSearch: 'taskboard_project_search',
 })
+/** Main's mounted tools (TB2a + the watch tool). */
 export const TOOLS = Object.freeze(Object.values(TOOL))
 export const AUTHORED = Object.freeze({
   block: Object.freeze({ reason: 'Wait for the fixture deadline', hook: Object.freeze({ kind: 'time', at: '2099-01-01T00:00:00Z' }) }),
@@ -39,7 +50,6 @@ export const INITIAL = Object.freeze({
   kind: (i) => 'tasks[' + i + '].kind',
   /** A batch-local dependency's item must name an earlier item. */
   item: (i) => 'tasks[' + i + '].block.hook.item',
-  writeWatchHook: 'taskboard_write_watch_hook',
 })
 /** C §3, §3.1, §4. */
 export const CODE = Object.freeze({
@@ -54,6 +64,10 @@ export const CODE = Object.freeze({
   notFound: 'not-found',
   /** ST31 (the user, 2026-11-30; C §3.1): taskboard_attach to a done or dropped task. */
   taskClosed: 'TASK_CLOSED', alreadyBound: 'SESSION_ALREADY_BOUND',
+  /** A02 (the lead, 2026-12-19): only a watching card's own task Session may arm it; main's arming paths are refused. */
+  taskNotOwned: 'task-not-owned',
+  /** TB2a: scoped own-Project management refusals. */
+  taskNotInProject: 'task-not-in-project', projectNotOwned: 'project-not-owned', projectNotAllowed: 'project-not-allowed',
 })
 /** TBP3 §0 (the owner, 2026-12-06): next_step and step_review are gone, and no host value replaces them. */
 export const BLOCKED_REASON = Object.freeze({ routineExpired: 'routine_expired', waitingForOwner: 'waiting_for_owner' })
@@ -119,8 +133,7 @@ export const STORE = Object.freeze({
 })
 export const PLUGIN_ID = 'fishball-taskboard'
 /**
- * v4 §2 and the lead's precise requirements: taskboard_write_watch_hook's subagent outputs (test data, one per hook
- * kind, admitted by ext.mjs fakeWatchOutput), the arm and hook id prefixes, the arm states and the fire evidence.
+ * v4 §2 and the lead's precise requirements: hook definitions (test data, seeded by ext.mjs), the arm and hook id prefixes, the arm states and the fire evidence.
  */
 export const WATCH = Object.freeze({
   hookPrefix: 'wh_', armPrefix: 'wa_',
@@ -131,6 +144,5 @@ export const WATCH = Object.freeze({
   soonOutput: (title, delayMs = 1000) => ({ title, kind: 'timer', delayMs }),
   /** Test data: fires when its sourceTaskId is marked done. */
   doneOutput: (title) => ({ title, kind: 'taskDone' }),
-  instruction: 'fbtest write a watch hook for the fixture',
-  evidence: Object.freeze({ timer: 'the timer reached its deadline', done: (id) => 'task ' + id + ' was marked done', poll: 'the script check matched' }),
+  evidence: Object.freeze({ timer: 'the timer reached its deadline', done: (id) => 'task ' + id + ' was marked done' }),
 })

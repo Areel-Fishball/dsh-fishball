@@ -9,18 +9,36 @@
  * There are no permission cards to store first any more (the user, 2026-11-30: a managed session's
  * request never reaches the user from Fishball's side), so nothing else takes the page.
  */
+import { SEAM_PAIRING, SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { TARGETS } from '../../contracts/constants.js'
 import { createBridge } from '../bridge/index.js'
 import { codeOf } from '../events/diagnostics.js'
 import { createPairing, createRecords } from '../identity/index.js'
 import { LINK_SAVE, createLinkCredentials, emitIsolated, subscribe } from '../link/index.js'
+import { BEGIN_VIA } from '../link/connect.js'
 import { credentialNames } from '../link/credentials.js'
+import { STATUS } from '../link/status.js'
 import { TARGET_LOG } from './constants.js'
+import { withHostTools } from './host-tools.js'
 import { toolNameOf } from './names.js'
 import { createOffer } from './offer.js'
 import { createRunningSessions } from './sessions.js'
 
 const ORIGIN = TARGETS.toolName.origin
+const RESERVED = Object.freeze({ ok: false, code: SEAM_TARGETS.refusal.targetReserved })
+const NOTHING = () => {}
+
+/** The pairing and credentials of a target that has neither: nothing to pair, to connect or to refuse. */
+const localParts = ({ link }) => Object.freeze({
+  pairing: Object.freeze({
+    link, state: () => Object.freeze({ state: SEAM_PAIRING.state.paired, warning: null, choices: Object.freeze([]), nameIssue: null }),
+    onChange: () => NOTHING, choose: async () => RESERVED, nameChanged: async () => {},
+  }),
+  credentials: Object.freeze({
+    connect: Object.freeze({ status: () => null, onChange: () => NOTHING, begin: async () => RESERVED, [BEGIN_VIA]: async () => RESERVED, cancel: NOTHING }),
+    onChange: () => NOTHING, dispose: async () => {},
+  }),
+})
 
 /**
  * @param {object} ctx core's main row context (`credentials`, `authorization`, `on`, `logger`)
@@ -36,12 +54,15 @@ const ORIGIN = TARGETS.toolName.origin
  * @param {Promise<void>} options.recovered settles once the ledger's recovery ran
  * @param {object} options.bridgeOptions the façade's shared options (logger, attachments, imagesSupported, toolText, guard, markerKey)
  * @param {(serverName: string) => void} options.onServerName the link discovered a (new) server name
- * @param {Object<string, {tool: string, value: () => string | null}>} [options.offers] this epoch's volatile
- *   offers by kind (offer.js): `quickAccess` to every target
+ * @param {object} [options.local] this computer's coding agents (engines/index.js) in place of a DSH: their `link`; there is then
+ *   no address, credential, pairing or offer
+ * @param {Object<string, {tool: string, args: (listed: object) => object | undefined}>} [options.offers] this epoch's
+ *   volatile offers by kind (offer.js, `OFFER.kind`)
+ * @param {object} [options.hostTools] the main DSH's sidebar tools (host-tools.js), for the hosted parent only
  * @param {object} [options.watch] whether a Fishball page watches (targets/index.js `deps.watch`)
  */
 export function createTargetRuntime(ctx, options) {
-  const { record, names, url, clientId, clientMetadataUrl, name, offers: offerSpecs = {}, identityRecords, events, bindings, recovered, bridgeOptions, onServerName, watch, logger } = options
+  const { record, names, url, clientId, clientMetadataUrl, name, offers: offerSpecs = {}, identityRecords, events, bindings, recovered, bridgeOptions, onServerName, hostTools, watch, local, logger } = options
   const targetId = record.id
   const endpointEpoch = record.endpointEpoch
   const listeners = new Set()
@@ -53,19 +74,30 @@ export function createTargetRuntime(ctx, options) {
   const isRetired = () => disposed || options.isClosing()
 
   const credentialNamesOf = credentialNames({ targetId, endpointEpoch })
-  const credentials = createLinkCredentials(ctx, { target: url, clientId, clientMetadataUrl, names: credentialNamesOf })
-  const pairing = createPairing({
-    records: createRecords(identityRecords, { targetId, endpointEpoch }),
-    isRetired, name, target: url, credentials: credentials.credentials, logger: ctx.logger?.(LINK_SAVE.logger),
-  })
-  const { link } = pairing
+  const remoteParts = () => {
+    const credentials = createLinkCredentials(ctx, { target: url, clientId, clientMetadataUrl, names: credentialNamesOf })
+    const pairing = createPairing({
+      records: createRecords(identityRecords, { targetId, endpointEpoch }),
+      isRetired, name, target: url, credentials: credentials.credentials, logger: ctx.logger?.(LINK_SAVE.logger),
+      // Also for what an old connection still sends while it ends (targets/index.js, managed targets).
+      fetch: (...args) => (url() === '' ? Promise.reject(new TypeError(TARGET_LOG.shut)) : globalThis.fetch(...args)),
+    })
+    return { credentials, pairing }
+  }
+  const { credentials, pairing } = local === undefined ? remoteParts() : localParts(local)
+  const hosted = hostTools === undefined ? undefined : withHostTools(pairing.link, hostTools)
+  if (hosted !== undefined) disposers.push(hosted.dispose)
+  const link = hosted?.link ?? pairing.link
+  const downs = new Set()
   const reconnect = () => { if (!isRetired()) link.reconnect() }
   disposers.push(credentials.onChange(reconnect))
 
   // The volatile offers of this epoch (offer.js), each sent on connect, on a tools list and on its
   // setting's change (`announce`).
   const offers = Object.freeze(Object.fromEntries(Object.entries(offerSpecs)
-    .map(([kind, { tool, value }]) => [kind, createOffer(link, { tool, value, isRetired })])))
+    .map(([kind, { tool, args }]) => [kind, createOffer(link, {
+      tool, args, isRetired, refused: (code) => logger?.warn(TARGET_LOG.refused, kind, code),
+    })])))
   for (const offer of Object.values(offers)) disposers.push(offer.dispose)
 
   /** The naming of this epoch's façade (bridge/index.js header): target-qualified, binding-checked. */
@@ -86,8 +118,16 @@ export function createTargetRuntime(ctx, options) {
   const sessions = createRunningSessions(link, { onChange: changed, watch, logger })
   disposers.push(sessions.dispose)
 
-  const bridge = createBridge({ link, naming, called: (toolName) => sessions.called(toolName), ...bridgeOptions })
+  // `target` is this epoch's own, so a required task start (`bridgeOptions.taskStart`, kept as given) attaches
+  // its session to the target and epoch that started it; set after the spread so no shared option replaces it.
+  const bridge = createBridge({ link, naming, called: (toolName) => sessions.called(toolName), ...bridgeOptions, target: Object.freeze({ targetId, endpointEpoch }) })
   disposers.push(bridge.onChange(changed))
+
+  // `onDown`: an attempt that did not connect, or a connection that ended; the latter before anything more is sent.
+  const isDown = () => link.status() !== STATUS.connected && !link.detail().connecting
+  disposers.push(link.onStatus(() => { if (link.status() !== STATUS.connected) emitIsolated(downs, undefined) }))
+  // An attempt that fails like the one before it changes no status. The status follows the detail in the same step, hence the wait.
+  disposers.push(link.onDetail(() => { if (isDown()) queueMicrotask(() => { if (isDown()) emitIsolated(downs, undefined) }) }))
 
   let listed = false
   disposers.push(link.onTools(() => { listed = true }))
@@ -136,6 +176,8 @@ export function createTargetRuntime(ctx, options) {
     offers,
     /** Calls `fn()` after any change of what this epoch's view shows. Returns its disposer. */
     onChange: (fn) => subscribe(listeners, fn),
+    /** Calls `fn()` whenever an attempt has failed or a connection has ended. Returns its disposer. */
+    onDown: (fn) => subscribe(downs, fn),
     /** Stops everything of this epoch: no request, status or registration after it. */
     dispose() {
       if (disposed) return disposal
@@ -144,6 +186,7 @@ export function createTargetRuntime(ctx, options) {
       disposal = (async () => {
         for (const dispose of disposers.splice(0)) { try { dispose() } catch { /* one disposer's fault never stops the rest */ } }
         listeners.clear()
+        downs.clear()
         bridge.close()
         await Promise.all([link.stop(), credentials.dispose()])
       })()
