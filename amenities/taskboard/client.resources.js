@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
           settings: 'api/fishball-taskboard/settings', models: 'api/fishball-taskboard/models',
           drop: 'api/fishball-taskboard/drop', approve: 'api/fishball-taskboard/approve', reopen: 'api/fishball-taskboard/reopen',
           projectDelete: 'api/fishball-taskboard/project/delete',
-          projectIcon: 'api/fishball-taskboard/project-icon', projectRename: 'api/fishball-taskboard/project/rename',
+          projectRename: 'api/fishball-taskboard/project/rename',
           projectArchive: 'api/fishball-taskboard/project/archive', projectUnarchive: 'api/fishball-taskboard/project/unarchive',
           projectSession: 'api/fishball-taskboard/project-session', projectStart: 'api/fishball-taskboard/project/start',
           procedure: 'api/fishball-taskboard/procedure',
@@ -202,10 +202,10 @@ window.__ModuleLoader__.load({
         projectIcons: Object.freeze({
           ids: Object.freeze(['folder', 'flag', 'rocket', 'book', 'wrench', 'flask']),
           default: 'folder',
-          box: 24, size: 19, avatarPx: 28, pickerPx: 20,
+          box: 24, size: 19, avatarPx: 28,
           /** The seats a Project icon sits in (CSS px): the rounded box of a procedure row, the round avatar of the header. */
           seatPx: Object.freeze({ folder: 30, avatar: 36, heading: 26 }),
-          /** The picker/label key of a Project whose self-drawn icon is shown (no built-in option is pressed then). */
+          /** The label key of a Project whose self-drawn icon is shown. */
           drawn: 'drawn',
           shapes: Object.freeze({
             folder: 'M3 6h6l2 2h10v10H3z',
@@ -341,12 +341,11 @@ window.__ModuleLoader__.load({
           bar: 'data-fishball-status-bar', segment: 'data-fishball-segment', segmentCount: 'data-count', watch: 'data-fishball-watch',
           projectStrip: 'data-fishball-project-strip', projectStartError: 'data-fishball-project-start-error', projectMeta: 'data-fishball-project-meta', projectState: 'data-fishball-project-state',
           projectName: 'data-fishball-project-name', projectNameInput: 'data-fishball-project-name-input', projectAvatar: 'data-fishball-project-avatar',
-          projectGlyph: 'data-fishball-project-glyph', projectPicker: 'data-fishball-project-picker', iconOption: 'data-fishball-icon-option',
+          projectGlyph: 'data-fishball-project-glyph',
           projectLine: 'data-fishball-project-line', archiveDialog: 'data-fishball-archive-dialog', archivedBanner: 'data-fishball-archived-banner',
           unarchiveInput: 'data-fishball-unarchive-input', projectMenu: 'data-fishball-project-menu', startBrief: 'data-fishball-start-brief',
-          // Self-drawn icons: the palette key, the drawn SVG (its revision) and the picker's current drawn entry.
+          // A Project's icon colour (the palette key) and its drawn SVG (its revision).
           iconColor: 'data-fishball-icon-color', drawnIcon: 'data-fishball-drawn-icon',
-          iconCurrent: 'data-fishball-icon-current',
         }),
         /** The board's root wears its mode: the board is read-only, so always `view`. */
         mode: Object.freeze({ view: 'view' }),
@@ -354,7 +353,7 @@ window.__ModuleLoader__.load({
         action: Object.freeze({
           resume: 'resume', settings: 'settings', back: 'back',
           ancestors: 'ancestors', deleteProject: 'delete-project', confirmDelete: 'confirm-delete-project',
-          openProjectSession: 'open-project-session', changeIcon: 'change-icon', selectIcon: 'select-icon', renameProject: 'rename-project',
+          openProjectSession: 'open-project-session', editProject: 'edit-project', renameProject: 'rename-project',
           saveProjectName: 'save-project-name', cancelProjectName: 'cancel-project-name', archiveProject: 'archive-project',
           confirmArchive: 'confirm-archive-project', unarchiveProject: 'unarchive-project', moreProject: 'more-project',
           startWithBrief: 'start-with-brief', confirmStartBrief: 'confirm-start-brief', retryStart: 'retry-start', retryProject: 'retry-project',
@@ -408,8 +407,8 @@ window.__ModuleLoader__.load({
           stageTools: 'fb-tb-stage-tools', connector: 'fb-tb-connector', endNode: 'fb-tb-end-node', field: 'fb-tb-field', area: 'fb-tb-area', check: 'fb-tb-check', invalid: 'fb-tb-invalid', grid: 'fb-tb-grid',
           projectStrip: 'fb-tb-project-strip', projectMeta: 'fb-tb-project-meta', projectAvatar: 'fb-tb-project-avatar', projectIdentity: 'fb-tb-project-identity',
           projectName: 'fb-tb-project-name', projectState: 'fb-tb-project-state', projectActions: 'fb-tb-project-actions', projectMore: 'fb-tb-project-more',
-          projectMenu: 'fb-tb-project-menu', menuItem: 'fb-tb-menu-item', projectPicker: 'fb-tb-project-picker', projectOptions: 'fb-tb-project-options',
-          projectOption: 'fb-tb-project-option', projectIcon: 'fb-tb-project-icon', projectRename: 'fb-tb-project-rename', projectLine: 'fb-tb-project-line',
+          projectMenu: 'fb-tb-project-menu', menuItem: 'fb-tb-menu-item',
+          projectIcon: 'fb-tb-project-icon', projectRename: 'fb-tb-project-rename', projectLine: 'fb-tb-project-line',
           archivedBanner: 'fb-tb-archived-banner', archivedText: 'fb-tb-archived-text', unarchiveForm: 'fb-tb-unarchive-form', archivedDanger: 'fb-tb-archived-danger',
           briefForm: 'fb-tb-brief-form', briefField: 'fb-tb-brief-field', briefArea: 'fb-tb-brief-area', dialogText: 'fb-tb-dialog-text',
           sessionSlot: 'fb-tb-session-slot',
@@ -432,7 +431,7 @@ window.__ModuleLoader__.load({
         projectDeleted: 'Project deleted: {title}.', projectDeletedUnstopped: 'Project deleted: {title}. These sessions could not be stopped or released and were only detached: {sessions}. A notice is queued for Fishball.', projectChanged: 'Not done: this project changed meanwhile. Check it and try again.',
         // PS1 Project header, icons and lifecycle.
         projectSession: 'Project session', openProjectSession: 'Open Project session',
-        changeProjectIcon: 'Change Project icon (current: {icon})', projectIconPicker: 'Project icon', projectIconOption: '{name} icon',
+        editProject: 'Edit Project (icon: {icon})',
         'projectIcon.folder': 'Folder', 'projectIcon.flag': 'Flag', 'projectIcon.rocket': 'Rocket', 'projectIcon.book': 'Book', 'projectIcon.wrench': 'Wrench', 'projectIcon.flask': 'Flask', 'projectIcon.drawn': 'Self-drawn',
         projectStartError: 'Reason: {code}.',
         'projectState.starting': 'Starting', 'projectState.active': 'Active', 'projectState.start-failed': 'Start failed', 'projectState.running': 'Running', 'projectState.idle': 'Idle', 'projectState.archived': 'Archived', 'projectState.unavailable': 'Unavailable',
@@ -525,7 +524,7 @@ window.__ModuleLoader__.load({
         sessionsToStop: '要停止并交还的会话', taskDestination: '任务去向',
         projectDeleted: '项目已删除：{title}。', projectDeletedUnstopped: '项目已删除：{title}。以下会话无法停止或交还，仅已解除关联：{sessions}。给 Fishball 的通知已排队。', projectChanged: '未完成：此项目已发生变化。请核对后重试。',
         projectSession: '项目会话', openProjectSession: '打开项目会话',
-        changeProjectIcon: '更改项目图标（当前：{icon}）', projectIconPicker: '项目图标', projectIconOption: '{name}图标',
+        editProject: '编辑项目（图标：{icon}）',
         'projectIcon.folder': '文件夹', 'projectIcon.flag': '旗帜', 'projectIcon.rocket': '火箭', 'projectIcon.book': '书本', 'projectIcon.wrench': '扳手', 'projectIcon.flask': '烧瓶', 'projectIcon.drawn': '自绘',
         projectStartError: '原因：{code}。',
         'projectState.starting': '启动中', 'projectState.active': '活跃', 'projectState.start-failed': '启动失败', 'projectState.running': '运行中', 'projectState.idle': '空闲', 'projectState.archived': '已归档', 'projectState.unavailable': '不可用',

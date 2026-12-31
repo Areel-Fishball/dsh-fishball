@@ -28,12 +28,12 @@ window.__ModuleLoader__.load({
       const SEAT = BOARD.projectIcons.seatPx
       const DRAWN = BOARD.drawnIcon
       /**
-       * The seat of a coloured drawn icon: each palette key sets its surface and ink for the light and dark theme with
+       * The seat of a coloured icon: each palette key sets its surface and ink for the light and dark theme with
        * `light-dark()`, which follows the root `color-scheme` DSH's theme presenter sets (as DSH's own styles do).
        */
       const paletteRules = Object.entries(DRAWN.palette).map(([key, tone]) => `.${S.root} [${HOOK.iconColor}="${key}"]{`
         + `${BOARD.cssVar.seatSurface}:light-dark(${tone.light.surface},${tone.dark.surface});${BOARD.cssVar.seatInk}:light-dark(${tone.light.ink},${tone.dark.ink})}`)
-      /** A coloured drawn icon's seat (paletteRules): its surface and ink. */
+      /** A coloured icon's seat (paletteRules): its surface and ink. */
       const colouredSeat = `border-color:transparent;background-color:${cssVar(BOARD.cssVar.seatSurface)};color:${cssVar(BOARD.cssVar.seatInk)}`
       /** With a colour the glyph sits at the share of its seat the contract names. */
       const seatGlyph = (seat) => `width:${seat * DRAWN.glyphShare}px;height:${seat * DRAWN.glyphShare}px`
@@ -118,7 +118,7 @@ window.__ModuleLoader__.load({
         ...toneRules([HOOK.projectState], PROJECT_TONE),
         ...toneRules([HOOK.watchTone], WATCH_TONE),
         // Only the tab's own native controls: DSH's Buttons keep their own focus style.
-        `${[S.toggle, S.link, S.groupToggle, S.select, S.quote, S.input, S.segment, S.count, S.pulseTile, S.zoneToggle, S.rowTitle, S.rowPath, S.currentQuote, S.crumb, S.ancestor, S.folder, S.judgeMark, S.projectAvatar, S.projectName, S.projectOption, S.menuItem, S.suggestion].map((name) => `.${name}:focus-visible`).join(',')},.${S.root} summary:focus-visible{${focusRing}}`,
+        `${[S.toggle, S.link, S.groupToggle, S.select, S.quote, S.input, S.segment, S.count, S.pulseTile, S.zoneToggle, S.rowTitle, S.rowPath, S.currentQuote, S.crumb, S.ancestor, S.folder, S.judgeMark, S.projectAvatar, S.projectName, S.menuItem, S.suggestion].map((name) => `.${name}:focus-visible`).join(',')},.${S.root} summary:focus-visible{${focusRing}}`,
         `.${S.screen}{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere}`,
         `.${S.screen} :is(h3,p){margin:0}`,
         `.${S.heading}{margin:0;font:var(--dsw-font-s-strong-14);flex:1;min-width:0}`,
@@ -365,14 +365,14 @@ window.__ModuleLoader__.load({
         `.${S.failedMark}{color:${errorVar}}`,
         `@keyframes ${S.spin}{to{rotate:1turn}}`,
         `.${S.spin}{animation:${S.spin} ${M.spin.ms}ms ${M.spin.easing} infinite}`,
-        // PS1 Project header: icon avatar + live name + state chip + session/lifecycle actions, the icon picker, archived banner.
+        // PS1 Project header: icon avatar + live name + state chip + session/lifecycle actions, archived banner.
         `.${S.projectHeader}{display:grid;gap:8px;min-width:0}`,
         `.${S.projectStrip},.${S.projectMeta}{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:${layer}}`,
-        `.${S.projectAvatar}{flex:none;display:inline-grid;place-items:center;box-sizing:border-box;width:${SEAT.avatar}px;height:${SEAT.avatar}px;padding:0;border:1px solid ${mix(accentVar, BOARD.mix.glowBorder)};border-radius:50%;background:${avatarFace};color:${accentTextVar};cursor:pointer}`,
-        // The avatar's hover face is the theme mix over its own background: the accent tint, or a coloured seat's
+        `.${S.projectAvatar}{flex:none;display:inline-grid;place-items:center;box-sizing:border-box;width:${SEAT.avatar}px;height:${SEAT.avatar}px;padding:0;border:1px solid ${mix(accentVar, BOARD.mix.glowBorder)};border-radius:50%;background:${avatarFace};color:${accentTextVar}}button.${S.projectAvatar}{cursor:pointer}`,
+        // The avatar's hover face, where it opens the edit form, is the theme mix over its own background: the accent tint, or a coloured seat's
         // surface (the [iconColor] rule below sets that colour, so its hover names it and outranks it).
-        `.${S.projectAvatar}:hover{background-color:${themeHoverOn(avatarFace)}}`,
-        `.${S.projectAvatar}[${HOOK.iconColor}]:hover{background-color:${themeHoverOn(cssVar(BOARD.cssVar.seatSurface))}}`,
+        `button.${S.projectAvatar}:hover{background-color:${themeHoverOn(avatarFace)}}`,
+        `button.${S.projectAvatar}[${HOOK.iconColor}]:hover{background-color:${themeHoverOn(cssVar(BOARD.cssVar.seatSurface))}}`,
         ...paletteRules,
         `.${S.projectAvatar}[${HOOK.iconColor}]{${colouredSeat}}`,
         `.${S.cockpit} .${S.projectMark}[${HOOK.iconColor}]{${colouredSeat}}`,
@@ -398,13 +398,6 @@ window.__ModuleLoader__.load({
         `.${S.menuItem}:hover{background:${mix(cssVar(BOARD.token.error), BOARD.mix.error)}}`,
         `.${S.projectRename}{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;max-width:100%}`,
         `.${S.projectRename} .${S.input}{min-width:110px;max-width:100%}`,
-        `.${S.projectPicker}{flex:1 0 100%;display:grid;gap:6px;min-width:0;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l2)}`,
-        `.${S.projectOptions}{display:flex;flex-wrap:wrap;gap:4px}`,
-        `.${S.projectOption}{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:${layer};color:inherit;font:var(--dsw-font-xxs-12);cursor:pointer}`,
-        `.${S.projectOption}:not([aria-current]):hover{background:var(--dsw-alias-interactive-bg-hover)}`,
-        // The current self-drawn icon reads as the pressed choice but is no button.
-        `.${S.projectOption}[aria-current]{cursor:default}`,
-        `.${S.projectOption}:is([aria-pressed="true"],[aria-current]){border-color:${accentVar};background:${mix(accentVar, BOARD.mix.headingIcon)};color:${accentTextVar}}`,
         `.${S.projectLine}{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;flex:1 0 100%}`,
         `.${S.projectLine} .${S.notice},.${S.projectLine} .${S.error}{flex:1;min-width:0}`,
         `.${S.archivedBanner}{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px 12px;border:1px solid ${mix(warnVar, BOARD.mix.reviewBorder)};border-radius:var(--dsw-radius-md);background:${mix(warnVar, BOARD.mix.summary, layer)}}`,

@@ -132,14 +132,14 @@ window.__ModuleLoader__.load({
       }
       /** The palette key of a Project's icon colour, under its drawn icon or its built-in one alike, else undefined. */
       const iconColorOf = (project) => (Object.hasOwn(DRAWN.palette, project?.iconColor ?? '') ? project.iconColor : undefined)
-      /** The current icon key of a Project: `drawn` while its drawn icon shows, else its built-in id (picker state, labels). */
+      /** The current icon key of a Project: `drawn` while its drawn icon shows, else its built-in id (labels). */
       const projectIconKey = (project) => (drawnIconOf(project) ? BOARD.projectIcons.drawn : projectIconOf(project?.icon))
       /** The name of the current icon, for an accessible label. */
       const projectIconLabel = (t, project) => t('projectIcon.' + projectIconKey(project))
       /** The colour attributes of a seat: with a palette key the CSS paints its surface and ink (client.style.js). */
       const seatAttrs = (project) => ({ [HOOK.iconColor]: iconColorOf(project) })
       /**
-       * A Project's icon, decorative beside its accessible name (avatar button, row path, picker):
+       * A Project's icon, decorative beside its accessible name (avatar, row path):
        * `project`'s self-drawn icon while it has a valid one, else the built-in `icon` (default: the project's).
        */
       const ProjectIcon = ({ project, icon = project?.icon, size = BOARD.projectIcons.size }) => {
@@ -470,7 +470,7 @@ window.__ModuleLoader__.load({
       return {
         statuses, list, nonblank, request, useLanguage, outcomeOf, useWrite, isOpen, openOf, isCompleted, openStatusesOf, vocabText,
         statusText, plural, reducedMotion, classes, joinText, projectIconOf, ProjectIcon, projectStateOf,
-        projectIconKey, projectIconLabel, seatAttrs,
+        projectIconLabel, seatAttrs,
         canOpenProjectSession, openProjectSessionOf, projectOpenError, projectOpenLine, button, iconButton, native, chevron, disclosure,
         Chip, QuoteGlyph, PRESENCE, usePresence, presenceClass, Collapse, Notice, Empty, Section, MainMark, ProjectMark, codePoints, overChars, sendable, pressed,
         SessionList, wakeText, runningOf, liveState, countText, tallyText, Glyph, glyphIcon, DeleteDialog, pageFocused, moveFocus, ANY_CONTROL, useDialogFocus, marked, attr, Root,
