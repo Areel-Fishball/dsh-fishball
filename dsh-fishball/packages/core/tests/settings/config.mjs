@@ -8,8 +8,8 @@
  * Techniques: EP (stored partitions → the value read), BVA (whole seconds, timeout ceiling), ST (the
  * stored logo theme changes → recomposed snapshots follow).
  *
- * Main-session appearance (2026-12-21): the Config accepts `appearance: {icon, color}` (icon a preset key or
- * 'drawing'; color a preset key or a hex text exactly as typed) and keeps it as stored; a malformed stored
+ * Main-session appearance (2026-12-21): the Config accepts `appearance: {icon, color, before?}` (icon a preset key or
+ * 'drawing'; color a preset key or a hex text exactly as typed; before, 2026-12-31, the icon worn until the drawing) and keeps it as stored; a malformed stored
  * appearance never throws (loose) and leaves the other settings read as before (APPEARANCE-CFG-*).
  *
  * First-run guide (R1): `guideDone` is a live boolean, off by default, a malformed stored value reads off and stops nothing
@@ -65,8 +65,10 @@ export function registerConfigCases() {
     { icon: APPEARANCE.drawing, color: '#0af' },
     { icon: 'rocket', color: '#0891B2' },
     { icon: 'flask', color: '#0AF' },
+    // The icon worn before the drawing (2026-12-31): a preset, or another drawing.
+    { icon: APPEARANCE.drawing, color: 'leaf', before: 'rocket' }, { icon: APPEARANCE.drawing, color: 'leaf', before: APPEARANCE.drawing },
   ]) {
-    caseTest('APPEARANCE-CFG-EP-01', appearance.icon + ' ' + appearance.color, 'Config keeps the stored appearance ' + show(appearance) + ' as stored', async () => {
+    caseTest('APPEARANCE-CFG-EP-01', Object.values(appearance).join(' '), 'Config keeps the stored appearance ' + show(appearance) + ' as stored', async () => {
       const mod = await config()
       assert.deepEqual(Object.fromEntries(Object.keys(appearance).map((key) => [key, read(mod, { appearance }, [...PATH.appearance, key])])), appearance)
     })
@@ -75,6 +77,7 @@ export function registerConfigCases() {
     ['null', null], ['a string', 'rocket'], ['a number', 7], ['an array', ['rocket', 'violet']], ['an unknown icon', { icon: 'whale', color: 'violet' }],
     ['a numeric icon', { icon: 7, color: 'violet' }], ['an unknown colour', { icon: 'rocket', color: 'red' }], ['an 8-digit hex', { icon: 'rocket', color: '#0891B2FF' }],
     ['a hex with a space', { icon: 'rocket', color: ' #0af' }], ['an object colour', { icon: 'rocket', color: {} }], ['an extra member', { icon: 'rocket', color: 'violet', brand: 'deepseek' }],
+    ['an unknown icon before', { icon: 'drawing', color: 'violet', before: 'whale' }], ['a numeric icon before', { icon: 'drawing', color: 'violet', before: 7 }],
   ]) {
     caseTest('APPEARANCE-CFG-EP-02', part, 'a stored appearance that is ' + part + ' does not throw in Config, and approvals.highRiskNeedsUser false and the wake delay 3 still read as stored', async () => {
       const mod = await config()

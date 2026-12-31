@@ -86,6 +86,6 @@ export function transcriptDom(browser, { lang, mainSlot, slotAttr }) {
       disconnect() { this.records.length = 0; observers.delete(this) }
     },
   })
-  browser.window.matchMedia = () => ({ matches: false })
+  browser.window.matchMedia = (media) => ({ media, matches: false, addEventListener() {}, removeEventListener() {} })
   return { main, element: (tag, attrs, text) => new Element(tag, attrs, text) }
 }
