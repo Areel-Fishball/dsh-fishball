@@ -1,6 +1,6 @@
 # Testing Fishball
 
-Run commands from the monorepo root using Node 24 and the installed DSH SDKs. Install dependencies with `npm ci --ignore-scripts --legacy-peer-deps`; until `dsh-agent-connector` 1.5.0 is on npm this needs its tarball in `vendor/` ([how](docs/RELEASING.md#the-connector-comes-first)). Use a separate worktree for test changes; never point tests at a live DSH home.
+Run commands from the monorepo root using Node 24 and the installed DSH SDKs. Install dependencies with `npm ci --ignore-scripts --legacy-peer-deps`; while the lockfile takes a `dsh-agent-connector` that is not on npm yet, this needs its tarball in `vendor/` ([how](docs/RELEASING.md#the-connector-comes-first)). Use a separate worktree for test changes; never point tests at a live DSH home.
 
 ## Develop with one package
 

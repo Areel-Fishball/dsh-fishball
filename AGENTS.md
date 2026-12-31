@@ -1,9 +1,9 @@
 # Fishball development rules
 
 ## Git and the GitHub repo
-- Commit logical units on local branches. Pushing branches to `origin` (the GitHub repo) is allowed.
+- Commit logical units on local branches. Pushing branches to `origin` (the GitHub repo) is allowed, except `main` and `staging`: each push to them needs the owner's own yes.
 - The repository has gone public on GitHub (the user confirmed this on 2026-11-02): anything pushed is visible to everyone. Never add another remote or open remote issues.
-- Never publish to npm or any registry yourself. V3 is published by the user from their own terminal, with the commands `dsh-fishball/scripts/pack-v3.mjs` writes to `dsh-fishball/.runtime/release/<version>/PUBLISH.md`.
+- A push to `main` publishes to npm when the version is new ([Releasing](docs/RELEASING.md)). What needs testing goes to `staging` first, and is merged to `main` in one go after the owner has accepted it there. Never publish by any other way.
 - Never rewrite, reset or delete existing branch history or tags. The old preview is kept at tag `archive/df-preview-2026-10-23`.
 
 ## Workspace and boundaries

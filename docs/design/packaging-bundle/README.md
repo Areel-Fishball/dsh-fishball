@@ -58,7 +58,7 @@ sets, publish-order and trust entries, lab links, README rows. Their tests move 
 ## Names and versions
 
 Published names are unchanged; 13 published packages become 11. Versions stay `1.1.0-alpha.1` in
-this branch; the next release bumps all 11 together (docs/RELEASING.md step 1). The two umbrellas
+this branch; the next release bumps all 11 together (docs/RELEASING.md, Raising the version). The two umbrellas
 keep their published versions; npm deprecation is the owner's call.
 
 Publish order: dsh-connector-shared, fishball-shared, dsh-connector-adapter,
@@ -92,6 +92,6 @@ dsh-instance, dsh-fishball-bundle (members before their hosts; fishball-consulta
 2. Bundle or plain dependency: bundle (offline install, instance fallback, same bytes as before).
 3. Adapter/Watchdog installed alone still have no settings page (unchanged known limit).
 5. Deprecate the two umbrellas on npm. **Owner, 2026-12-06: at the first release without them**, a
-   release-time step with the users' upgrade steps (docs/RELEASING.md step 6); never run from a branch.
+   release-time step with the users' upgrade steps (docs/RELEASING.md, The old umbrella package); never run from a branch.
 6. Lab controller: the branch updates `tools/local-test-envs`; the installed controller is updated
    only after merge (skill rule). The dev-2 check uses this branch's copy of the controller.
