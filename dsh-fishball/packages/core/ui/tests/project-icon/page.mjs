@@ -29,6 +29,8 @@ const NONE = Object.freeze({ mode: null, color: null, revision: null })
 const MODE = Object.freeze({ tile: 'tile', glyph: 'glyph' })
 const rootOf = (value) => (value.iconColor ? { mode: MODE.tile, color: value.iconColor, revision: String(value.iconRevision) } : { mode: MODE.glyph, color: null, revision: String(value.iconRevision) })
 const root = (p) => ({ mode: p.html.getAttribute(ROOT), color: p.html.getAttribute(ROOT_COLOR), revision: p.html.getAttribute(ROOT_REVISION) })
+/** A colour only the owner gives a Project. */
+const PROJECT_COLOR = 'coral'
 const nodesOf = (node) => findAll([node], () => true)
 /** Stored settings under which main's candidate shows, and one under which it never does. */
 const SHOWING = Object.freeze([['nothing stored', {}], ['drawing chosen', stored(DRAWING, 'slate')]])
@@ -136,17 +138,37 @@ export function registerPageIconCases() {
     await p.page.press(p.mainRow())
     assert.deepEqual(root(p), NONE, 'back to main')
   })
+  caseTest('PI-PAGE-PROJ-03', 'colour on a built-in icon', 'a Project without a drawing whose record gets a colour → its conversation\'s avatar is the tile of that colour; another built-in icon or colour changes it; without a colour the plain look is back', async (c) => {
+    const p = await appearancePage(c)
+    await openProject(p, {})
+    const worn = async (fields) => { await p.view().syncProjects([record(fields)]); await p.page.settle(); return JSON.stringify([...p.rootStyle.values]) }
+    const plain = await worn({})
+    assert.deepEqual(root(p), NONE, 'plain')
+    const looks = []
+    for (const [icon, iconColor] of [['rocket', 'coral'], ['book', 'coral'], ['book', 'slate']]) {
+      looks.push(await worn({ icon, iconColor }))
+      assert.deepEqual([root(p).mode, root(p).color], [MODE.tile, iconColor], icon + ', ' + iconColor)
+    }
+    assert.equal(new Set([plain, ...looks]).size, 4, 'each look is another one')
+    assert.equal(await worn({}), plain, 'plain again')
+    assert.deepEqual(root(p), NONE, 'plain again')
+  })
   caseTest('PI-PAGE-PROJ-02', 'Project without icon, main with', 'a Project whose record has no drawn icon never shows main\'s icon in its conversation (no drawn hooks)', async (c) => {
     const p = await appearancePage(c, { mainIcon: ICON.colored('amber', 2) })
     await openProject(p, {})
     assert.deepEqual(root(p), NONE)
   })
   for (const [label, value] of MALICIOUS.slice(0, 8)) {
-    caseTest('PI-PAGE-PROJ-SEC-01', label, 'a Project record with ' + label + ' → no drawn hooks in its conversation and no injected text on the root', async (c) => {
+    caseTest('PI-PAGE-PROJ-SEC-01', label, 'a Project record with ' + label + ' → its conversation looks as without a drawing: no drawn hooks, with a colour the built-in icon on its tile; no injected text on the root', async (c) => {
       const p = await appearancePage(c)
-      await openProject(p, value)
-      assert.deepEqual(root(p), NONE)
+      await openProject(p, { ...value, iconColor: null })
+      assert.deepEqual(root(p), NONE, 'no colour')
       assertCleanStyles(p, label)
+      const worn = async (fields) => { await p.view().syncProjects([record(fields)]); await p.page.settle(); return { ...root(p), styles: [...p.rootStyle.values] } }
+      const plain = await worn({ drawnIcon: null, iconColor: PROJECT_COLOR })
+      assert.deepEqual([plain.mode, plain.color], [MODE.tile, PROJECT_COLOR], 'the built-in icon with its colour')
+      assert.deepEqual(await worn({ ...value, iconColor: PROJECT_COLOR }), plain, 'the refused drawing with that colour')
+      assertCleanStyles(p, label + ' with a colour')
     })
   }
   caseTest('PI-PAGE-EP-01', 'nav-drawn gone', 'across candidates and settings the page never writes ' + HOOK.navDrawn + ' or ' + HOOK.pageBrand + ' (removed hooks)', async (c) => {

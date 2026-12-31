@@ -9,7 +9,7 @@
  * - decision table: drawnIcon (valid / none / invalid) x iconColor (palette key / none / not a key) -> drawn-color
  *   (20px tile, glyph in the palette ink) | drawn (16px glyph, no tile) | color (20px tile, preset glyph at 2/3) |
  *   preset (16px glyph);
- * - EP: preset keys (six, unknown, missing, not a string); colour keys (four, unknown, upper case, empty, null,
+ * - EP: preset keys (six, unknown, missing, not a string); colour keys (eight, unknown, upper case, empty, null,
  *   number); hostile drawn icons (every MALICIOUS payload, with and without a colour); light and dark inks; rail;
  * - state transitions: preset -> drawn-color -> another colour -> drawn -> changed shapes -> colour only -> cleared;
  *   the regression: clearing drawnIcon and iconColor (null or absent) falls back to the preset glyph.
@@ -31,8 +31,8 @@ const PRESETS = Object.freeze(['folder', 'flag', 'rocket', 'book', 'wrench', 'fl
 const FALLBACK_PRESET = 'folder'
 /** The palette's inks (light, dark) by colour key (project-icon.md Palette). */
 const INK = Object.freeze({
-  light: Object.freeze({ mint: '#006452', blue: '#2253b6', amber: '#924700', violet: '#7136af' }),
-  dark: Object.freeze({ mint: '#7fe4c6', blue: '#a7caff', amber: '#ffce82', violet: '#dcb3ff' }),
+  light: Object.freeze({ mint: '#006452', blue: '#2253b6', amber: '#924700', violet: '#7136af', magenta: '#6f1744', coral: '#6a3734', leaf: '#344f2e', slate: '#3b4452' }),
+  dark: Object.freeze({ mint: '#7fe4c6', blue: '#a7caff', amber: '#ffce82', violet: '#dcb3ff', magenta: '#f096c2', coral: '#eab6b2', leaf: '#b4ceac', slate: '#bbc3d0' }),
 })
 /** The SVG attribute names a drawn shape carries (the contract's whitelist). */
 const SHAPE_TAGS = Object.freeze(['path', 'circle', 'rect', 'line', 'polyline', 'polygon'])
