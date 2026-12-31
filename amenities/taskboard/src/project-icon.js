@@ -9,7 +9,7 @@
  * re-checked by the same functions at every board write (assertForest), so a hand-edited board cannot smuggle a
  * value either.
  */
-import { PROJECT_DRAWN as DRAWN } from './constants/projects.js'
+import { PROJECT, PROJECT_DRAWN as DRAWN } from './constants/projects.js'
 import { CODE } from './constants/transitions.js'
 import { isRecord, refusal } from './input.js'
 
@@ -161,6 +161,10 @@ function shapeOf(tag, attrs, inherited = {}) {
   return { shape: { tag, attrs: ordered }, segments }
 }
 
+/** Whether a canonical shape paints anything: a line has no inside to fill, and a stroke needs a width. */
+const paints = ({ tag, attrs }) => (attrs.fill === DRAWN.defaults.fill && tag !== DRAWN.unfilled)
+  || (attrs.stroke === DRAWN.defaults.fill && attrs[DRAWN.strokeWidth] !== canonical(0))
+
 /** The scanner: one element's name, attributes (no duplicates) and whether it closed itself. */
 function elementAt(text, at) {
   const open = matchAt(OPEN, text, at)
@@ -222,7 +226,8 @@ export function parseProjectSvg(text) {
     at = skipSpace(text, at)
   }
   at = skipSpace(text, closeAt(text, at, DRAWN.root))
-  if (at !== text.length || shapes.length === 0) badSvg()
+  // One that paints nothing would be saved as an empty tile.
+  if (at !== text.length || !shapes.some(paints)) badSvg()
   return { viewBox, shapes }
 }
 
@@ -253,10 +258,11 @@ export function validDrawnIcon(value) {
 /** The optional icon fields of a Project record are all absent or a valid drawing, colour and revision. */
 export function validDrawnFields(project) {
   if (project.drawnIcon != null && !validDrawnIcon(project.drawnIcon)) return false
-  if (project.iconColor != null && !DRAWN.colors.includes(project.iconColor)) return false
   if (project.iconRevision != null && !(Number.isSafeInteger(project.iconRevision) && project.iconRevision >= DRAWN.revision.first)) return false
-  // A colour is only ever stored with a drawing (a built-in icon choice clears both).
-  return !(project.iconColor != null && project.drawnIcon == null)
+  if (project.id !== PROJECT.defaultId) return project.iconColor == null || PROJECT.colors.includes(project.iconColor)
+  // Default Project's drawing is main's own icon: its colour goes to every connected DSH, whose palette is the four, and only with a drawing.
+  const worn = ({ drawnIcon, iconColor }) => iconColor == null || (drawnIcon != null && DRAWN.colors.includes(iconColor))
+  return worn(project) && (project.iconBefore === undefined || (isRecord(project.iconBefore) && validDrawnIcon(project.iconBefore.drawnIcon) && worn(project.iconBefore)))
 }
 
 /** The live icon fields of an entry: the drawing, its colour and its revision (`revision.none` before the first drawing). */
@@ -276,6 +282,19 @@ export function withDrawnIcon(project, drawnIcon, color) {
   if (iconColor === undefined || iconColor === null) delete next.iconColor
   else next.iconColor = iconColor
   return next
+}
+
+/** Main on another drawing of its own, the one it had kept as `iconBefore` for the owner who wants it back (`withIconBefore`). */
+export function withMainDrawing(project, drawnIcon, color) {
+  const { iconBefore: _older, ...rest } = withDrawnIcon(project, drawnIcon, color)
+  const { drawnIcon: before, iconColor } = project
+  return before == null ? rest : { ...rest, iconBefore: { drawnIcon: before, ...(iconColor == null ? {} : { iconColor }) } }
+}
+/** Main back on the drawing it had before its last one, or on none. */
+export function withIconBefore(project) {
+  const { iconBefore, ...rest } = project
+  if (iconBefore === undefined) return withoutDrawnIcon(project)
+  return { ...withDrawnIcon(withoutDrawnIcon(rest), iconBefore.drawnIcon, iconBefore.iconColor), iconRevision: nextRevision(project) }
 }
 
 /**

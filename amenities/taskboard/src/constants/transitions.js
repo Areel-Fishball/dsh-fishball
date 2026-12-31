@@ -118,6 +118,7 @@ export const CODE = Object.freeze({
   invalidColor: 'invalid_color',
   iconForbidden: 'forbidden',
   iconWriteFailed: 'write_failed',
+  iconsFull: 'icons_full',
   /**
    * A task-role entry called by another Agent than the one it was set up for, or for another task than that
    * Session's own (task-entries.js); the same word as core's guard refusal, so a task reads one meaning either way.

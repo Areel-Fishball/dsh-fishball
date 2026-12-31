@@ -6,10 +6,10 @@
 import { PROMPT_WATCH, WATCH_ACTION } from './constants/prompt-watch.js'
 import { TASK_ACTION } from './constants/exchanges.js'
 import { TASK_SESSIONS_SETTING } from './config.js'
-import { TOOL } from './constants/host.js'
+import { HOST, TOOL } from './constants/host.js'
 import { LIMITS } from './constants/persistence.js'
 import { PROCEDURE } from './constants/procedures.js'
-import { PROJECT, PROJECT_DRAWN } from './constants/projects.js'
+import { PROJECT, PROJECT_DRAWN, SAVED_ICONS } from './constants/projects.js'
 import { INITIAL_STATUSES_BY_KIND, STATUS, TASK_KIND } from './constants/statuses.js'
 import { TASK_START_TEXT } from './constants/transitions.js'
 import { CREATE_ARGS } from './projects.js'
@@ -79,14 +79,29 @@ export const OWN_PROJECT_TEXT = Object.freeze({
   project_id: 'Move only: the destination active Project ID (p_…) that is not archived; it may be Default Project. Not a path.',
 })
 
-/** The self-drawn icon tool (docs/project-icon.md): main sets Default Project's (its own identity), a Project session its own. */
-export const SET_ICON_TEXT = Object.freeze({
-  description: `Draw, replace or clear your own Project's icon (main: ${PROJECT.defaultName}, which is also your own identity icon in Fishball and in connected DSHs; a Project session: its own Project). Send one complete monochrome outline SVG: a single <svg> root with a square viewBox (side ${PROJECT_DRAWN.side.min}–${PROJECT_DRAWN.side.max}), at most ${PROJECT_DRAWN.maxShapes} flat path/circle/rect/line/polyline/polygon children and ${PROJECT_DRAWN.maxSegments} path segments and polyline/polygon points in total, at most ${PROJECT_DRAWN.maxBytes} bytes (and no attribute longer than ${PROJECT_DRAWN.maxValueChars} characters once its numbers are written out in full); fill/stroke only currentColor or none; no style, class, transform, script, event attributes, links, href, url(), data: or foreignObject. Each call replaces the previous drawing. Optional color picks the tile colour: ${PROJECT_DRAWN.colors.join(' | ')}; omitted, the existing colour stays (none on the first drawing). To go back to the built-in icon, send svg null without color: the drawing and its colour are removed (as picking a built-in icon on the Project page does). Refusals: invalid_svg, too_large, invalid_color, forbidden, write_failed, and the board's invalid-input for an argument other than svg and color; a refusal changes nothing.`,
-  fields: Object.freeze({
-    svg: 'The whole SVG text (a string), or null to remove the drawing and its colour.',
-    color: `Optional: ${PROJECT_DRAWN.colors.join(' | ')}. Not with svg null.`,
+/** What the tool's drawings are held to, for main and a Project session alike. */
+const DRAWING_RULES = `Send one complete monochrome outline SVG: a single <svg> root with a square viewBox (side ${PROJECT_DRAWN.side.min}–${PROJECT_DRAWN.side.max}), at most ${PROJECT_DRAWN.maxShapes} flat path/circle/rect/line/polyline/polygon children and ${PROJECT_DRAWN.maxSegments} path segments and polyline/polygon points in total, at most ${PROJECT_DRAWN.maxBytes} bytes (and no attribute longer than ${PROJECT_DRAWN.maxValueChars} characters once its numbers are written out in full); fill/stroke only currentColor or none, and something of it painted; no style, class, transform, script, event attributes, links, href, url(), data: or foreignObject.`
+const SAVED_RULES = `Every drawing is also saved with the owner's icons, at most ${SAVED_ICONS.max}, for picking again; the answer's id names it, and redraw with that id replaces it instead of saving another.`
+const REFUSALS = "Refusals: invalid_svg, too_large, invalid_color, icons_full, forbidden, write_failed, and the board's invalid-input for any other argument; a refusal changes nothing."
+const COLOR_RULE = `Optional color picks the tile colour: ${PROJECT_DRAWN.colors.join(' | ')}; omitted, the existing colour stays (none on the first drawing).`
+const ICON_FIELDS = Object.freeze({
+  svg: 'The whole SVG text (a string), or null to take the drawing off.',
+  color: `Optional: ${PROJECT_DRAWN.colors.join(' | ')}. Not with svg null.`,
+  name: `A few words in the owner's language that name the drawing, at most ${SAVED_ICONS.nameChars} characters; shown with it where the owner picks an icon.`,
+  redraw: 'Optional: the id (ic_…) of the saved icon this drawing replaces.',
+})
+const SET_ICON_TEXT = Object.freeze({
+  main: Object.freeze({
+    description: `Draw an icon when the owner asks for one: for: "${PROJECT_DRAWN.for.fishball}" (the default) is your own identity icon in Fishball and in connected DSHs, shown at once; for: "${PROJECT_DRAWN.for.project}" is one for a Project, which waits in the owner's form until they save it there. ${DRAWING_RULES} ${SAVED_RULES} ${COLOR_RULE} To go back to the icon you had before, send svg null without color. ${REFUSALS}`,
+    fields: Object.freeze({ ...ICON_FIELDS, color: `${ICON_FIELDS.color} Not with for: "${PROJECT_DRAWN.for.project}".`, for: `Optional: ${Object.values(PROJECT_DRAWN.for).join(' | ')}. Whom the icon is for.` }),
+  }),
+  project: Object.freeze({
+    description: `Draw, replace or clear your own Project's icon, only when the owner asks you to: they choose it themselves on the page. ${DRAWING_RULES} Each call replaces the previous drawing. ${SAVED_RULES} ${COLOR_RULE} To go back to the built-in icon, send svg null without color: the drawing and its colour are removed. ${REFUSALS}`,
+    fields: ICON_FIELDS,
   }),
 })
+/** The self-drawn icon tool (docs/project-icon.md): main draws its own identity icon, or one for a Project's form; a Project session its own Project's. */
+export const setIconText = (role) => (role === HOST.role.main ? SET_ICON_TEXT.main : SET_ICON_TEXT.project)
 
 /** The own-Project tools' copy while automatic task sessions are switched off. */
 const TASK_SESSIONS_OFF_TEXT = Object.freeze({

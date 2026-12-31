@@ -62,7 +62,7 @@ const onResume = (agentCtx, agent, resume) => agentCtx.on(HOST.sessionEvent, (se
 
 export const name = NAMESPACE
 /** Additive page-frame fields for the Project conversation/UI (same vocabulary as core's asks frame viewer scope). */
-const FRAME_FIELDS = Object.freeze({ projects: 'projects', projectSessions: 'projectSessions', taskSessions: 'taskSessions' })
+const FRAME_FIELDS = Object.freeze({ projects: 'projects', projectSessions: 'projectSessions', taskSessions: 'taskSessions', icons: 'icons' })
 export { Config } from './src/config.js'
 // `fishballInstance` and `llm` are looked up, never injected, so the row loads without core (R-FB-06).
 export const inject = ['storage', 'storageDomain', 'connection']
@@ -361,7 +361,7 @@ export async function apply(ctx, config) {
         return {
           managerSessionId: instance.manager.sessionId?.() ?? null, board,
           [FRAME_FIELDS.projects]: board.projects, [FRAME_FIELDS.projectSessions]: projectSessions,
-          [FRAME_FIELDS.taskSessions]: service.taskSessionRows(),
+          [FRAME_FIELDS.taskSessions]: service.taskSessionRows(), [FRAME_FIELDS.icons]: service.savedIcons(),
         }
       },
       onChange: onBoard,

@@ -110,6 +110,7 @@ export function assertForest(doc) {
   for (const project of doc.projects) {
     if (project.icon != null && (typeof project.icon !== 'string' || !PROJECT.icons.includes(project.icon))) corrupt()
     if (!validDrawnFields(project)) corrupt()
+    if (project.goal !== undefined && !nonblank(project.goal)) corrupt()
     if (project.archiveRequest !== undefined && !(isRecord(project.archiveRequest) && nonblank(project.archiveRequest.id) && Number.isFinite(project.archiveRequest.at))) corrupt()
     if (project.id === PROJECT.defaultId) {
       // Default Project never stores a separate Project session, brief or handoff (main is its root session).

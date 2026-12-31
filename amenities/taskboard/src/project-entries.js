@@ -11,7 +11,7 @@ import { CODE } from './constants/transitions.js'
 import { extraKey, refusal } from './input.js'
 import { createMainOnly } from './projects.js'
 import { boardIndex, boardTool, fieldsOf, hostRequestId } from './tools.js'
-import { OWN_PROJECT_TEXT, PROJECT_REFUSED_TOOLS, SET_ICON_TEXT, ownProjectText } from './project-tools.js'
+import { OWN_PROJECT_TEXT, PROJECT_REFUSED_TOOLS, ownProjectText, setIconText } from './project-tools.js'
 
 const FIELD_TEXT = Object.freeze({
   read: Object.freeze({ taskIds: OWN_PROJECT_TEXT.taskIds, project: OWN_PROJECT_TEXT.project }),
@@ -114,7 +114,8 @@ export function projectEntries({ service, agent, identity, ownerWords = () => []
     })
   })
   // The self-drawn icon (docs/project-icon.md): any other caller is forbidden, the tool's own code, before any check.
-  tools.push(boardTool(TOOL.setProjectIcon, SET_ICON_TEXT.description, fieldsOf(SET_ICON_TEXT.fields), async (args, exec) => {
+  const icon = setIconText(scope.role)
+  tools.push(boardTool(TOOL.setProjectIcon, icon.description, fieldsOf(icon.fields), async (args, exec) => {
     if (exec?.agent !== agent) throw refusal(CODE.iconForbidden)
     return service.setDrawnProjectIcon(args, scope, agent.session?.id)
   }))

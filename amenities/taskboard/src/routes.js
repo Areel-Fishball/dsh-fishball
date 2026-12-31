@@ -14,6 +14,7 @@ const OWNER_WRITES = Object.freeze({
   settings: 'settings', projectDelete: 'deleteProject', procedure: 'ownerProcedure',
   projectIcon: 'setProjectIcon', projectRename: 'renameProject', projectArchive: 'archiveProject', projectUnarchive: 'unarchiveProject',
   projectStart: 'startProjectRoute', projectCreate: 'createProjectRoute', taskAdd: 'addOwnerTask',
+  projectEdit: 'editProject', iconRemove: 'removeSavedIcon', iconWear: 'wearSavedIcon',
 })
 const statusOf = (status, codes) => codes.map((code) => [code, status])
 const STATUS_OF = Object.freeze(Object.fromEntries([
@@ -105,6 +106,7 @@ export function registerRoutes(ctx, { service, models, onBoard }) {
       { path: ROUTE.models, methods: [ROUTE.get], fetch: route(async () => ({ ok: true, models: await models() })) },
       { path: ROUTE.taskSession, methods: [ROUTE.get], fetch: route(async (request, current) => current.taskSession({ taskId: new URL(request.url).searchParams.get(ROUTE.taskIdParam) })) },
       { path: ROUTE.projectSession, methods: [ROUTE.get], fetch: route(async (request, current) => current.projectSession({ projectId: new URL(request.url).searchParams.get(ROUTE.projectIdParam) })) },
+      { path: ROUTE.projectGoal, methods: [ROUTE.get], fetch: route(async (request, current) => current.projectGoal({ projectId: new URL(request.url).searchParams.get(ROUTE.projectIdParam) })) },
       { path: ROUTE.projectExchange, methods: [ROUTE.get], fetch: route(async (request, current) => current.readExchange(new URL(request.url).searchParams.get(ROUTE.exchangeIdParam))) },
     ]) disposers.push(ctx.connection.fetch.register({ ...entry, requestBody: ROUTE.requestBody }))
   } catch (error) {

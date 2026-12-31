@@ -63,6 +63,12 @@ export const ROUTE = Object.freeze({
   /** PS1 owner Project lifecycle routes (project-icon and project-session use the design's names). */
   projectIcon: '/api/fishball-taskboard/project-icon',
   projectRename: '/api/fishball-taskboard/project/rename',
+  /** The owner's edit of a Project, everything in one save, and the whole text of what it is for, which no frame carries. */
+  projectEdit: '/api/fishball-taskboard/project/edit',
+  projectGoal: '/api/fishball-taskboard/project/goal',
+  /** The drawn icons the owner keeps: one taken off the choices, and one put on Fishball itself. */
+  iconRemove: '/api/fishball-taskboard/icon/remove',
+  iconWear: '/api/fishball-taskboard/icon/wear',
   projectArchive: '/api/fishball-taskboard/project/archive',
   projectUnarchive: '/api/fishball-taskboard/project/unarchive',
   projectStart: '/api/fishball-taskboard/project/start',
@@ -132,6 +138,8 @@ export const HOST = Object.freeze({
   taskCards: 'taskCards',
   /** fishball-core's board-only task-session member (core src/manager/task-sessions-member.js TASK_SESSIONS.member): L00 input suspension. */
   taskSessions: 'taskSessions',
+  /** Main's icon in core: the drawing it is given (`set`) and the owner's saved choice of icon (`choice`, `choose`). */
+  mainIcon: 'mainIcon',
   /** PS1 core fishballInstance board-only Project-session capability and DSH agent/archive lookups. */
   projectSessions: 'projectSessions',
   workspaceRegistry: 'workspaceRegistry',

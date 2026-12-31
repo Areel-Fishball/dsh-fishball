@@ -75,8 +75,9 @@ const taskSummary = (task, statusOf) => ({
 /**
  * Render the live snapshot from the scoped board read; never touches memos or other Projects' tasks. `statusOf(taskId)`: the
  * status of a task that one of its own waits on, in whichever Project; null for one in an archived Project, as for one that does not exist.
+ * `goal`: what the Project is for since the owner edited it (project-edit.js), which stands over its brief.
  */
-export function renderProjectBoard(view, scope, statusOf) {
+export function renderProjectBoard(view, scope, statusOf, goal) {
   if (view === undefined) return PROJECT_PROMPT.absent
   const own = view.projects.find((item) => item.id === scope.projectId)
   if (own === undefined) return PROJECT_PROMPT.absent
@@ -93,6 +94,8 @@ export function renderProjectBoard(view, scope, statusOf) {
     project: {
       id: own.id, name: own.name, parent_project_id: own.parent_project_id, project_path: own.project_path, icon: own.icon,
       projectSessionId: own.projectSessionId, projectSessionStatus: own.projectSessionStatus, archived: own.archived, running: own.running,
+      // Only one the owner edited: the notice of it may be compacted away, and the brief says the old one.
+      ...(goal === undefined ? {} : { goalEditedByOwner: goal }),
     },
     counts: { direct: view.scope?.direct, subtree: view.scope?.subtree },
     projects: view.projects.map(({ id, name, parent_project_id, project_path, icon, direct, subtree }) => ({ id, name, parent_project_id, project_path, icon, direct, subtree })),
@@ -120,8 +123,9 @@ export function registerProjectPrompt(agentCtx, service, scope, taskSessions, st
     interpolate: false,
     text: () => {
       try {
-        const statuses = awaitedStatuses(store.read(), scope.projectId)
-        return renderProjectBoard(service.read({}, scope), scope, (taskId) => statuses.get(taskId) ?? null)
+        const doc = store.read()
+        const statuses = awaitedStatuses(doc, scope.projectId)
+        return renderProjectBoard(service.read({}, scope), scope, (taskId) => statuses.get(taskId) ?? null, doc.projects.find(({ id }) => id === scope.projectId)?.goal)
       } catch { return PROJECT_PROMPT.absent }
     },
   })

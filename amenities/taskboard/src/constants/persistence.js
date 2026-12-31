@@ -34,6 +34,8 @@ export const ID = Object.freeze({
   /** One question to the owner whether a Project may be archived (project-reclaim.js); also its card. */
   archiveRequest: 'pa_',
   handoffRequest: 'hr_',
+  /** A drawn icon the owner can pick again (saved-icons.js). */
+  icon: 'ic_',
   memo: 'm_',
   binding: 'b_',
   procedure: 'pr_',
