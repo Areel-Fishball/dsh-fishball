@@ -696,7 +696,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     const target = archiveTarget({ id: args.id }, false)
     const { project, doc } = target
     if (scope?.projectId !== parentIdOf(project) || (scope.role === HOST.role.main && !isLiveMain(scope, sessionId))) throw refusal(CODE.projectNotOwned, target.field)
-    if (archivedOrUnderway(project)) throw refusal(CODE.projectArchived, target.field)
+    const caller = projectById(doc, scope.projectId, 'id')
+    if (archivedOrUnderway(project) || (caller.id !== DEFAULT_PROJECT && archivedOrUnderway(caller))) throw refusal(CODE.projectArchived, target.field)
     if (args.takeTasks !== undefined && typeof args.takeTasks !== 'boolean') invalid('takeTasks')
     if (args.takeTasks === true) {
       await Promise.all(openTasksOf(doc, withBelow(doc, project)).map(({ id }) => stopsSettled(id)))

@@ -251,6 +251,20 @@ for (const [who, adder] of [['the Project\'s session', P.own], ['its sub-Project
   })
 }
 
+test('OPEN-RACE-EG-04 a call of the Project\'s session that was still running in its cut turn takes its sub-Project back once DSH\'s sidebar has archived it: refused project-archived with nothing moved; after the restore it goes through', async (t) => {
+  const w = await openWorld(t, [open(91, P.child)])
+  w.runningProject(P.own)
+  await natively(w, P.own, true)
+  for (const takeTasks of [true, false]) {
+    refused(await w.manage(P.own, TOOL, { action: 'archive', id: P.child, takeTasks }), C.archived)
+    assert.deepEqual([w.task(tid(91)).project_id, w.archived(P.child)], [P.child, false])
+  }
+  w.runningProject(P.own, false)
+  accepted(await w.restore(P.own))
+  accepted(await w.manage(P.own, TOOL, { action: 'archive', id: P.child, takeTasks: true }))
+  assert.deepEqual([w.task(tid(91)).project_id, w.archived(P.child)], [P.own, true])
+})
+
 // ------------------------------------------------------------------------------------------------ DSH's own sidebar
 test('OPEN-DSH-ST-01 DSH\'s own sidebar archives a Project with open tasks: it stands, its tasks are at rest and those of the Project below go on, no card, and its parent is told once how many are unfinished; restored there, each is told once to go on', async (t) => {
   const w = await openWorld(t, [open(91), open(92), open(93, P.child)])
