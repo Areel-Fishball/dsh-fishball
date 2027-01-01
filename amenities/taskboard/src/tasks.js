@@ -140,6 +140,12 @@ export function withTasks(doc, next, { at, blockedReason }) {
 }
 
 export const withTask = (doc, task, next) => ({ ...doc, tasks: doc.tasks.with(doc.tasks.indexOf(task), next) })
+/** `doc` once the owner decided on a result of `taskId` that leaves it open: its next one is its Project session's to accept again (withTasks). */
+export function decided(doc, taskId) {
+  const task = doc.tasks.find((item) => item.id === taskId)
+  const { ownerDecides: _asked, ...rest } = task
+  return withTask(doc, task, rest)
+}
 /** `doc` with `changes` on one manager ↔ Task exchange entry (exchanges.js). Conversation bookkeeping: it raises no task version. */
 export function withExchange(doc, taskId, exchangeId, changes) {
   const task = doc.tasks.find((item) => item.id === taskId)

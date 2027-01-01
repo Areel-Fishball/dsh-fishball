@@ -248,6 +248,12 @@ function storeOf(home, name) {
   return { records: rows }
 }
 
+/** `text` is the manager's first message `message` with core's note about the task's worktree after it (../bridge/task-worktree.mjs), and nothing else. */
+export function assertFirstMessage(text, message) {
+  assert.equal(text.slice(0, message.length), message)
+  assert.match(text.slice(message.length), /^\s*\(From Fishball: [^()]*worktree[^()]*\)$/)
+}
+
 /** Every file under `dir` that holds `needle`, with a little of what is around it. */
 export function filesWith(dir, needle) {
   const found = []

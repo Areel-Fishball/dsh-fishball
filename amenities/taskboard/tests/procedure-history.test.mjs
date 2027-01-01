@@ -4,7 +4,7 @@
 // world, so the staffed binding is the board's first, the oldest one pruned. BVA (200 / 201 closed), ST, EP.
 import assert from 'node:assert/strict'
 import { BINDING_HISTORY, FIXTURE, PROCEDURE, ROUTE, STATUS, TARGET, TOOL } from './system/constants.mjs'
-import { refusedWith, row, worker } from './system/cases.mjs'
+import { letGo, refusedWith, row, worker } from './system/cases.mjs'
 import { bodyOf as ownerBodyOf, drop, ensureTaskSession, reopen, reopenBodyOf } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 import { bodyOf, createProcedure, procedureTask, staff } from './system/procedures.mjs'
@@ -15,10 +15,11 @@ const CHECKPOINTS = Object.freeze([BINDING_HISTORY.closedBindings, BINDING_HISTO
 /** Test data: the library procedure a task starts from and the one it would be replaced with (one step each). */
 const SPEC = Object.freeze({ start: Object.freeze([['A']]), other: Object.freeze([['B']]) })
 
-/** Closes one more binding: attaches `s` to `filler` and detaches it. */
-async function closeOne(tb, filler, s) {
-  const { bindingId } = await tb.attach(filler, s, TARGET.a.targetId)
-  await tb.ok(TOOL.detach, { taskId: filler, bindingId })
+/** Closes one more binding: attaches a session to `filler`, which its DSH then lists no more. */
+async function closeOne(tb, filler) {
+  const s = await worker(tb)
+  await tb.attach(filler, s, TARGET.a.targetId)
+  await letGo(tb, filler, s)
 }
 /** taskboard_update of the task's procedure: `next` a library ID, or null to remove it. */
 const setProcedure = (tb, id, next) => tb.tool(TOOL.update, { id, procedure: next })
@@ -34,9 +35,9 @@ row(world, 'R3-P2-never-attached:', 'once staffed', 'a procedure task staffed on
   assert.equal((await reopen(tb, await reopenBodyOf(tb, id))).status, ROUTE.status.ok, 'precondition: the owner reopens it')
   let closed = (await tb.storedBindings()).filter((b) => b.endedAt).length
   assert.deepEqual([closed, (await tb.task(id)).status], [1, STATUS.inProgress], 'precondition: its one closed binding is the board\'s first')
-  const [filler, s] = [await tb.addOne(FIXTURE.title('history filler')), await worker(tb)]
+  const filler = await tb.addOne(FIXTURE.title('history filler'))
   for (const checkpoint of CHECKPOINTS) {
-    for (; closed < checkpoint; closed += 1) await closeOne(tb, filler, s)
+    for (; closed < checkpoint; closed += 1) await closeOne(tb, filler)
     const kept = (await tb.storedBindings()).some((b) => b.bindingId === bindingId)
     assert.equal(kept, checkpoint <= BINDING_HISTORY.closedBindings, 'precondition at ' + checkpoint + ': the history ' + (kept ? 'keeps' : 'pruned') + ' the staffed binding')
     for (const next of [lib.other.id, null]) {

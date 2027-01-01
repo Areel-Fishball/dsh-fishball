@@ -38,7 +38,7 @@ const TS = Object.freeze({
     alreadyBound: 'SESSION_ALREADY_BOUND',
   }),
   cleanup: Object.freeze(['session_stop', 'session_release']),
-  attachFields: Object.freeze(['taskId', 'stepId', 'projectId', 'targetId', 'endpointEpoch', 'sessionId']),
+  attachFields: Object.freeze(['taskId', 'stepId', 'projectId', 'targetId', 'endpointEpoch', 'sessionId', 'worktree']),
   /** PROJECT_WORK (owner, 2026-12-21): a Project session's check and attach also name its own Project, optional. */
   projectArg: 'projectId',
 })
@@ -110,11 +110,13 @@ export function registerTaskStartContractCases() {
     assert.equal(members.get(TS.projectArg).optional, true, 'projectId is absent on main\'s and a task\'s calls')
     for (const name of [...Object.values(args), TS.projectArg]) assert.equal(members.get(name).type, 'string')
   })
-  caseTest('K3a-TASKSTART-DECL-04', TS.attachArgs, `${TS.attachArgs} carries the checked task and step plus the started session's target, epoch and id`, () => {
+  caseTest('K3a-TASKSTART-DECL-04', TS.attachArgs, `${TS.attachArgs} carries the checked task and step, the started session's target, epoch and id, and the task's worktree when it got one (DESIGN §47)`, () => {
     const members = core().m.members(TS.attachArgs)
     sameSet([...members.keys()], TS.attachFields, TS.attachArgs)
     for (const name of ['targetId', 'endpointEpoch', 'sessionId']) assert.equal(members.get(name).optional, false, name)
     assert.equal(members.get(TS.projectArg).optional, true, 'the attach names a Project only on a Project session\'s start')
+    assert.equal(members.get('worktree').optional, true, 'no worktree without a repository')
+    sameSet([...core().m.members('TaskWorktree').keys()], ['name', 'repository', 'branch', 'path'], 'TaskWorktree')
   })
   caseTest('K3a-TASKSTART-DECL-05', 'check', `the pre-check is check(args: ${TS.args}) resolving ${TS.checkResult}`, () => {
     assert.deepEqual(portMethod('check'), { param: TS.args, result: TS.checkResult })

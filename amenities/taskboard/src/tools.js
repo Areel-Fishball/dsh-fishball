@@ -1,7 +1,7 @@
 /**
  * Fishball's main coordinator tools (contract §3, PS1 design §3.2): the all-Project read-only index,
  * Project create/start, the guarded project-message tool and main's memo pad. Main's Default-Project
- * manager entries (add/update/append/attach/detach/procedure/step) are mounted from project-entries.js
+ * manager entries (add/update/append/task/watch/procedure/step) are mounted from project-entries.js
  * beside these. A refusal is the returned value, never a throw. `boardTool` and `fieldsOf` are shared
  * with the task and Project role entries, so every role decodes and answers alike.
  */
@@ -78,8 +78,8 @@ const written = (value) => {
       ...(watch ? { watch: { state: watch.state, everyMinutes: watch.everyMinutes, nextCheckAt: watch.nextCheckAt, hold: watch.hold, ...(watch.state === WATCH_STATE.fired && watch.found ? { found: watch.found } : {}) } } : {}),
       ...(procedure ? {
         procedure: {
-          stage: procedure.stage, complete: procedure.complete,
-          steps: (procedure.stages[procedure.stage]?.steps ?? []).map((step) => ({ id: step.id, name: step.name, status: step.status, ...(step.review === true ? { review: true } : {}) })),
+          stage: procedure.stage, complete: procedure.complete, ...(procedure.accepted === true ? { accepted: true } : {}),
+          steps: (procedure.complete ? [] : procedure.stages[procedure.stage]?.steps ?? []).map((step) => ({ id: step.id, name: step.name, status: step.status, ...(step.review === true ? { review: true } : {}) })),
         },
       } : {}),
     },
@@ -88,7 +88,7 @@ const written = (value) => {
 
 /** The arguments a tool cannot do without in any use of it. */
 const REQUIRED = Object.freeze({
-  [TOOL.add]: ['tasks'], [TOOL.update]: ['id'], [TOOL.append]: ['id', 'text'], [TOOL.attach]: ['taskId', 'sessionId'], [TOOL.detach]: ['taskId', 'bindingId'],
+  [TOOL.add]: ['tasks'], [TOOL.update]: ['id'], [TOOL.append]: ['id', 'text'],
   [TOOL.task]: ['action', 'taskId'], [TOOL.watch]: ['action', 'id'], [TOOL.procedure]: ['action'], [TOOL.step]: ['taskId', 'action'],
   [TOOL.project]: ['action'], [PROJECT_MESSAGE_TOOL.name]: ['project', 'text'], [TOOL.projectExchange]: ['action', 'text'],
   [TOOL.blockOwn]: ['block'], [TOOL.submitOwn]: ['review'], [TOOL.appendOwn]: ['text'], [TOOL.reportOwn]: ['text'], [TOOL.askProject]: ['question'], [TOOL.giveUpOwn]: ['reason', 'progress'],

@@ -13,7 +13,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { importBound } from 'fishball-test-helpers/bind'
 import { P4, briefEvents, eventsOfType, readLog, waitFor, waitIdle } from './p4-world.mjs'
-import { PS1, waitProjectSettled, withPs1Restart } from './ps1-world.mjs'
+import { PS1, waitProjectSettled, withPs1Restart, withPs1World } from './ps1-world.mjs'
 
 const SRC = path.join(import.meta.dirname, '..', '..', 'src')
 const persona = await importBound(path.join(SRC, 'persona.js'))
@@ -24,8 +24,8 @@ const DIRECT_REPLY = 'plugin:fishball/direct-reply'
 const HISTORY_EVENTS = new Set(['user/message', 'assistant/message', 'assistant/attempt', 'turn/start', 'turn/end', 'step/start', 'step/end'])
 const PROJECT_TOOLS = Object.freeze([
   'ask_user', 'ask_user_withdraw', 'message_user',
-  'taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_append', 'taskboard_attach',
-  'taskboard_detach', 'taskboard_procedure', 'taskboard_step', 'taskboard_project',
+  'taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_append',
+  'taskboard_procedure', 'taskboard_step', 'taskboard_project',
   'taskboard_project_exchange', 'taskboard_project_search',
   'read', 'read_image',
 ])
@@ -37,6 +37,8 @@ const FORBIDDEN_TOOLS = Object.freeze([
   'private_skill_list', 'private_skill_read', 'private_skill_create', 'private_skill_update',
   'private_skill_remove', 'private_skill_reload',
 ])
+/** Tools nobody is offered: a work session comes to a task by its start alone. */
+const ABSENT_TOOLS = Object.freeze(['taskboard_attach', 'taskboard_detach'])
 const textOf = (event) => (event?.data?.content ?? []).filter((block) => block?.type === P4.textBlock).map((block) => block.text).join('\n')
 const requestsOf = (raw, sessionId) => raw.requests.filter((request) => request.sessionId === sessionId)
 
@@ -179,5 +181,17 @@ test('PS1-CORE-RESUME-NO-DOUBLE-SETUP-01 normal core-resumed Project session aft
     const replies = eventsOfType(after, DIRECT_REPLY)
     assert.equal(replies.length, 1, 'exactly one direct-reply marker for the single follow-up turn: ' + JSON.stringify(replies))
     assert.equal(eventsOfType(after, DIRECT_CUTOVER).length, 1, 'still one cutover after the follow-up')
+  })
+})
+
+test('PS1-NO-ATTACH-TOOL-01 neither main nor a Project session is offered a tool that attaches or detaches a work session, and no text of its tools or its system prompt names one', { timeout: 180000 }, async (t) => {
+  await withPs1World(t, { taskSessions: false }, async (w) => {
+    const project = await w.createProject('fbtest no attach')
+    for (const [role, agent] of Object.entries({ main: w.mainAgent, Project: project.agent })) {
+      const definitions = w.raw.ctx.tools.getAll(agent)
+      assert.ok(definitions.some(({ name }) => name === 'taskboard_task'), 'harness: ' + role + ' has its board tools')
+      const given = [await w.raw.systemOf(agent), ...definitions.flatMap(({ name, description, parameters }) => [name, description, JSON.stringify(parameters)])].join('\n')
+      assert.deepEqual(ABSENT_TOOLS.filter((name) => given.includes(name)), [], role)
+    }
   })
 })

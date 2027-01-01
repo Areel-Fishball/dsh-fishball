@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
 import { APPROVE, CARD_ANSWER, FAKE_CORE, FIXTURE, PROCEDURE, REVIEW_CARD, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAIT, codePoints } from './system/constants.mjs'
-import { inputs, row, sessionOf, setWorker, worker } from './system/cases.mjs'
+import { inputs, letGo, row, sessionOf, setWorker, worker } from './system/cases.mjs'
 import { activityHas, openTask, reviewTask, sessionOps } from './system/owner.mjs'
 import { inReview, reviewStep, staff, startedTask, STEP_REVIEW, stepOk, stepsOf, taskWith, assertStatuses } from './system/procedures.mjs'
 import { answerOutcome, answerReview, assertRoster, reviewCard, reviewCards } from './system/waiting.mjs'
@@ -125,7 +125,7 @@ row(world, 'RC-T1-03', 'step review cards', 'T1: a running procedure [Prep] → 
 })
 
 // ================================================================ T2: onChange
-row(world, 'RC-T2-01', 'changes only', 'T2: onChange stays silent for a board change that leaves the cards as they were (another task added and edited) and fires when they change: a title edit (header), the last session detached (roster), the card decided (gone)', async (tb) => {
+row(world, 'RC-T2-01', 'changes only', 'T2: onChange stays silent for a board change that leaves the cards as they were (another task added and edited) and fires when they change: a title edit (header), the last session ended (roster), the card decided (gone)', async (tb) => {
   const f = await filed(tb, 'onChange')
   assert.ok(await tb.call('coreWatch', watch), 'the review provider offers onChange')
   const silent = await changes(tb)
@@ -135,7 +135,7 @@ row(world, 'RC-T2-01', 'changes only', 'T2: onChange stays silent for a board ch
   assert.equal(await changes(tb), silent, 'cards unchanged → no onChange')
   const steps = [
     ['a title edit', () => tb.ok(TOOL.update, { id: f.id, title: FIXTURE.title('review card retitled') })],
-    ['the last session detached', () => tb.ok(TOOL.detach, { taskId: f.id, bindingId: f.session.bindingId })],
+    ['the last session ended', () => letGo(tb, f.id, f.session.sessionId)],
     ['the card decided', () => answerReview(tb, f.reviewId, { selected: [OPTION.final] })],
   ]
   await inputs(steps, async (label, act) => {

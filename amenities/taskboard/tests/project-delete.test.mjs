@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { sleep, until } from 'fishball-test-helpers/wait'
 import { CODE, DEFAULT_DESTINATION, FAKE_CORE, FIXTURE, OWNER, PROCEDURE, PROJECT, ROUTE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
-import { inputs, refusedWith, row, setWorker, sortedKeys, worker } from './system/cases.mjs'
+import { inputs, letGo, refusedWith, row, setWorker, sortedKeys, worker } from './system/cases.mjs'
 import { assertStopThenRelease, closedTask, openTask, refusedRoute, reopen, reopenBodyOf, sessionOps } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 import { bodyOf as procedureBody, createProcedure, idsOf, listed, procedureTask, procedureTool, staff } from './system/procedures.mjs'
@@ -60,8 +60,8 @@ const STALE = Object.freeze([
     f.members = f.members.map((id) => (id === f.t.blocked ? f.t.outside : id))
   }],
   ['a member\'s binding swapped', async (tb, f) => {
-    const [{ bindingId }] = (await tb.task(f.t.working)).sessions
-    await tb.ok(TOOL.detach, { taskId: f.t.working, bindingId })
+    const [{ sessionId }] = (await tb.task(f.t.working)).sessions
+    await letGo(tb, f.t.working, sessionId)
     await tb.attach(f.t.working, await worker(tb), TARGET.a.targetId)
   }],
 ])

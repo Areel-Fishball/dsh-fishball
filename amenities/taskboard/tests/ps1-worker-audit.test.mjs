@@ -30,40 +30,18 @@ async function heldStop(t) {
   const w = await led(t, {
     member: (core) => ({ ...core, taskSessions: { ...core.taskSessions, async stopActivity(id) { const out = await core.taskSessions.stopActivity(id); entered.resolve(); await gate.promise; return out } } }),
   })
-  const bindingId = await w.worker(T1.own, WORKER, 'running')
+  await w.worker(T1.own, WORKER, 'running')
   const stopping = w.act(P.own, A.stop, { taskId: T1.own })
   await entered.promise
   assert.equal(stops(w).length, 0, 'precondition: no worker stopped yet')
-  return { w, bindingId, stopping, release: gate.resolve }
+  return { w, stopping, release: gate.resolve }
 }
 const rowOf = (out) => out.sessions.find((x) => x.sessionId === WORKER)
-const attachToSibling = (w) => w.manage(P.sib, TB2A.tool.attach, { taskId: T1.sib, sessionId: WORKER, target: TARGET.targetId })
-
-test('AUD-P1-01a a detach during the stop waits for it: another Project can take the worker only after the stop call landed, and no call comes later', async (t) => {
-  const { w, bindingId, stopping, release } = await heldStop(t)
-  const detach = watched(w.manage(P.own, TB2A.tool.detach, { taskId: T1.own, bindingId }))
-  // Longer than one tool call of this world takes.
-  await w.settle(20)
-  assert.equal(detach.settled, false, 'the detach waits')
-  assert.equal(ownerOf(w)?.taskId, T1.own, 'still bound here')
-  assert.equal((await attachToSibling(w)).ok, false, 'not to be taken yet')
-  release()
-  assert.equal(rowOf(accepted(await stopping)).stopped, true)
-  accepted(await detach.promise)
-  const count = stops(w).length
-  assert.equal(count, 1)
-  accepted(await attachToSibling(w))
-  await w.setWorker(WORKER, 'running')
-  assert.deepEqual([stops(w).length, ownerOf(w).taskId], [count, T1.sib], 'nothing reaches the worker under its new task')
-})
-
 test('AUD-P1-01b a worker whose binding ended during the stop (its DSH no longer listed it) and that another Project holds now is not stopped: no call, its row says transferred', async (t) => {
   const { w, stopping, release } = await heldStop(t)
-  w.io.workers.delete(WORKER)
-  await w.observe()
+  await w.letGo(WORKER)
   assert.equal(ownerOf(w), null, 'precondition: the binding ended')
-  w.io.workers.set(WORKER, 'running')
-  accepted(await attachToSibling(w))
+  await w.worker(T1.sib, WORKER, 'running')
   release()
   const row = rowOf(accepted(await stopping))
   assert.deepEqual([row.stopped, row.transferred], [false, true], json(row))
@@ -96,7 +74,7 @@ for (const [label, stop, lift] of [
   ['the manager\'s stop', (w) => w.act(P.own, A.stop, { taskId: T1.own }), (w) => w.act(P.own, A.resume, { taskId: T1.own })],
   ['the owner\'s Stop', (w) => w.taskTurn(T1.own, O.stopped), (w) => w.ownerSays(T1.own)],
 ]) {
-  test('AUD-P1-02 under ' + label + ' the port\'s check and guarded attach are refused TASK_STOPPED with no binding, for that task alone; taskboard_attach keeps its rules; both pass again once it is lifted', async (t) => {
+  test('AUD-P1-02 under ' + label + ' the port\'s check and guarded attach are refused TASK_STOPPED with no binding, for that task alone; both pass again once it is lifted', async (t) => {
     const w = await led(t)
     w.io.workers.set(WORKER, 'idle')
     const start = (taskId) => ({ taskId, targetId: TARGET.targetId, endpointEpoch: TARGET.endpointEpoch, sessionId: WORKER })
@@ -107,8 +85,6 @@ for (const [label, stop, lift] of [
     refused(await w.port().attach(start(T1.own)), 'TASK_STOPPED')
     assert.equal(json(w.doc()), before, 'nothing written')
     accepted(await w.port().check({ taskId: T1.own2 }), 'another task')
-    w.io.workers.set(WORKER + '-manual', 'idle')
-    accepted(await w.manage(P.own, TB2A.tool.attach, { taskId: T1.own, sessionId: WORKER + '-manual', target: TARGET.targetId }), 'the manual attach')
     await lift(w)
     accepted(await w.port().check({ taskId: T1.own }), 'lifted')
     accepted(await w.port().attach(start(T1.own)), 'lifted')

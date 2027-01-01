@@ -258,12 +258,12 @@ row(world, 'KS-DT-04', 'port, other calls', 'on a kept session while the procedu
     refusedWith(await writesNothing(tb, () => workSession(tb, id, b.s, more)), NOT_BOUND, FIELD.stepId)
   })
 })
-row(world, 'KS-ST-03', 'attach and rework', 'taskboard_attach of a kept session with an open step claims it as the message does (a new binding, no keptAt, staffed); two orders racing for one open step staff it once (the other STEP_ALREADY_STAFFED); once every step is done, an order without stepId clears keptAt: the session works on the task again and counts, so its running takes the task out of awaiting_review', async (tb) => {
+row(world, 'KS-ST-03', 'attach and rework', 'the attach of a kept session with an open step claims it as the message does (a new binding, no keptAt, staffed); two orders racing for one open step staff it once (the other STEP_ALREADY_STAFFED); once every step is done, an order without stepId clears keptAt: the session works on the task again and counts, so its running takes the task out of awaiting_review', async (tb) => {
   const id = await taskWith(tb, 'attach kept', [['A'], ['B', 'C']])
   const a = await finish(tb, id, 'A')
   const stepB = stepIdOf(await tb.task(id), 'B')
-  const attached = await tb.ok(TOOL.attach, { taskId: id, sessionId: a.s, target: TARGET.a.targetId, stepId: stepB })
-  assert.deepEqual([attached.stepId, attached.bindingId === a.bindingId], [stepB, false], json(attached))
+  const attached = await tb.attach(id, a.s, TARGET.a.targetId, stepB)
+  assert.notEqual(attached.bindingId, a.bindingId, json(attached))
   assert.deepEqual((await activeOf(tb, a.s)).map((b) => [b.bindingId, b.stepId, b.keptAt]), [[attached.bindingId, stepB, undefined]])
   await stepOk(tb, id, 'B', step.done)
   await stepOk(tb, id, 'A', step.redo)

@@ -9,8 +9,8 @@
 import { EXCHANGE_LIMIT, EXCHANGE_TEXT, TASK_ACTION } from './constants/exchanges.js'
 import { HOST } from './constants/host.js'
 import { ID, TASK_SESSION } from './constants/persistence.js'
-import { isClosed } from './constants/statuses.js'
-import { ACTIVITY } from './constants/presentation.js'
+import { isClosed, STATUS } from './constants/statuses.js'
+import { ACTIVITY, WORKTREE } from './constants/presentation.js'
 import { CODE } from './constants/transitions.js'
 import { taskInScope } from './board.js'
 import { managerResumed, managerStopped, newId } from './board-context.js'
@@ -24,6 +24,7 @@ import { activeBindings, hasTaskSession, withActivity } from './tasks.js'
 import { isManagerStopped } from './wake.js'
 import { passFinishes } from './rules.js'
 import { isOnlyWatch } from './watch/classification.js'
+import { failedMerge, goWithoutMerge, holdsMerge, holdsMergeOf, retryMerge } from './merge-requests.js'
 
 const FIELD = Object.freeze({ taskId: 'taskId' })
 /** Each action's fields; any other is refused by name. */
@@ -35,14 +36,15 @@ const ACTION_FIELDS = Object.freeze({
   [TASK_ACTION.sendBack]: ['action', 'taskId', 'reviewId', 'text'],
   [TASK_ACTION.approveBlock]: ['action', 'taskId', 'requestId', 'taskIds', 'text'], [TASK_ACTION.refuseBlock]: ['action', 'taskId', 'requestId', 'text'],
   [TASK_ACTION.block]: ['action', 'taskId', 'stepId', 'taskIds', 'reason'],
+  [TASK_ACTION.merge]: ['action', 'taskId'], [TASK_ACTION.withoutMerge]: ['action', 'taskId'],
 })
 const STOP_REASON = "Stopped by the task's Project manager"
 
 /**
- * @param {{store: object, board: object, handoffs: {run(requestId: string): Promise<object[]>}, instance: () => object|undefined, taskOut: (id: string) => object, sessionsFor: (doc: object) => (taskId: string) => object[], closeByPass(args: object, projectId: string, apply: Function): Promise<object>}} options
+ * @param {{store: object, board: object, handoffs: {run(requestId: string): Promise<object[]>}, instance: () => object|undefined, taskOut: (id: string) => object, sessionsFor: (doc: object) => (taskId: string) => object[], closeByPass(args: object, projectId: string, apply: Function): Promise<object>, worktrees: {merge(taskId: string): Promise<object[]>}}} options
  * @returns {{manage(args: object, scope: {projectId: string}): Promise<object>, ask(args: {taskId: string, question: string, stepId?: string}): Promise<object>}}
  */
-export function createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor, closeByPass }) {
+export function createTaskLead({ store, board, handoffs, worktrees, instance, taskOut, sessionsFor, closeByPass }) {
   /** The open direct task the caller manages, as committed in this write. */
   function managed(doc, taskId, scope) {
     const task = taskInScope(doc, taskId, FIELD.taskId, scope)
@@ -67,9 +69,10 @@ export function createTaskLead({ store, board, handoffs, instance, taskOut, sess
     return change(doc, task, ...rest)
   }
   /** One exchange (exchanges.js, acceptance.js) written on the managed task. */
-  const exchange = (change) => async ({ taskId, ...args }, scope) => {
+  const exchange = (change, holds = () => false) => async ({ taskId, ...args }, scope) => {
     const done = await board.write((doc, at) => {
-      const task = managedOrRaised(doc, taskId, args, scope)
+      const held = doc.tasks.find((item) => item.id === taskId)
+      const task = held !== undefined && holds(held, scope.projectId) ? held : managedOrRaised(doc, taskId, args, scope)
       const { doc: next, exchange: entry, blockId, raisedTo } = change(doc, task, args, at, newId, { projectId: scope.projectId, sessions: sessionsFor(doc)(taskId) })
       return {
         doc: next, own: task.project_id === scope.projectId, ...(entry === undefined ? {} : { exchangeId: entry.id }),
@@ -195,12 +198,33 @@ export function createTaskLead({ store, board, handoffs, instance, taskOut, sess
       : askOwner(args, scope)
   }
 
+  /**
+   * Brings the finished task's work into the branch it was started from (worktrees.js), the one action on a closed task; or has the board
+   * try an accepted task's failed merge step again. Also for another Project's task, while this one holds a request about that merge.
+   */
+  async function merge({ taskId }, scope) {
+    const merged = (doc) => (holdsMergeOf(doc, scope.projectId, taskId) ? doc.tasks.find(({ id }) => id === taskId) : taskInScope(doc, taskId, FIELD.taskId, scope))
+    const task = merged(store.read())
+    const own = () => (task.project_id === scope.projectId ? { task: taskOut(taskId) } : {})
+    if (failedMerge(task) !== undefined) {
+      const { revision } = await board.write((doc, at) => {
+        if (failedMerge(merged(doc)) === undefined) throw refusal(CODE.stale, FIELD.taskId)
+        return retryMerge(doc, merged(doc), at, newId)
+      })
+      return { ok: true, revision, trying: true, ...own() }
+    }
+    if (task.status !== STATUS.done) throw refusal(CODE.notAllowed, FIELD.taskId, undefined, { hint: WORKTREE.hint.nothing })
+    const results = await worktrees.merge(taskId)
+    return { ok: true, revision: store.read().revision, merged: results.every((result) => result.merged), worktrees: results, ...own() }
+  }
+
   const RUN = Object.freeze({
     [TASK_ACTION.start]: start, [TASK_ACTION.message]: exchange(unlessOwnerStopped(sendMessage)), [TASK_ACTION.answer]: exchange(unlessOwnerStopped(answerRequest)),
     [TASK_ACTION.escalate]: exchange(escalateRequest), [TASK_ACTION.stop]: stop, [TASK_ACTION.resume]: resume,
     [TASK_ACTION.pass]: pass, [TASK_ACTION.askOwner]: askOwner, [TASK_ACTION.sendBack]: exchange(unlessOwnerStopped(sendBackReview)),
     [TASK_ACTION.approveBlock]: exchange(unlessOwnerStopped(approvePause)), [TASK_ACTION.refuseBlock]: exchange(unlessOwnerStopped(refusePause)),
     [TASK_ACTION.block]: exchange(unlessOwnerStopped(holdTask)),
+    [TASK_ACTION.merge]: merge, [TASK_ACTION.withoutMerge]: exchange(unlessOwnerStopped(goWithoutMerge), holdsMerge),
   })
 
   return Object.freeze({

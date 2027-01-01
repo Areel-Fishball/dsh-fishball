@@ -4,8 +4,8 @@
 // the apply table (done / redo applied, else a handoff), the fences at apply and the wake hold (TBJ-*).
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
-import { AUTHORED, FAKE_CORE, FIXTURE, JUDGE, JUDGE_FIXTURE, MODEL, PROCEDURE, ROUTE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
-import { inputs, row, sessionOf, sortedKeys, worker } from './system/cases.mjs'
+import { AUTHORED, FAKE_CORE, FIXTURE, JUDGE, JUDGE_FIXTURE, MODEL, PROCEDURE, ROUTE, STATUS, TARGET, WAIT } from './system/constants.mjs'
+import { inputs, letGo, row, sessionOf, sortedKeys, worker } from './system/cases.mjs'
 import { assertStoppedAndKept, bodyOf as ownerBodyOf, drop, keptOf, sessionOps, workingOf } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 import { STEP_REVIEW, assertNotNamed, assertStatuses, assertStepEntry, entriesOfStep, finish, inReview, reviewStep, staff, stepIdOf, stepOf, stepOk, stepsOf, taskWith } from './system/procedures.mjs'
@@ -301,7 +301,7 @@ row(world, 'TBJ-DT-03', 'R3 P2b apply table', 'J §5 (R3: the redo names a reque
 /** [label, act(tb, f) during the held request, skip word or null (applied)]. */
 const FENCES = Object.freeze([
   ['Fishball skips the step', (tb, f) => stepOk(tb, f.id, 'A', step.skip), SKIP.stale, status.skipped],
-  ['the binding is detached', (tb, f) => tb.ok(TOOL.detach, { taskId: f.id, bindingId: f.bindingId }), SKIP.stale, status.inProgress],
+  ['the binding ends', (tb, f) => letGo(tb, f.id, f.s), SKIP.stale, status.inProgress],
   // R4 (the lead's clarification, 2026-12-07): a re-check inside the close queue that fails is 'stale'.
   ['R4 current work is refused at apply', (tb) => tb.call('coreCurrentWork', { value: false }), SKIP.stale, status.inProgress],
   ['an unrelated task is added', (tb) => tb.addOne(FIXTURE.title('unrelated')), null, status.done],

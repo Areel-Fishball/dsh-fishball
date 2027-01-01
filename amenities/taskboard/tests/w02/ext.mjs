@@ -1,7 +1,7 @@
 /**
  * W02 world ops (child side of ../w02-stale-epoch-attach.test.mjs): the system rows' ops (../system/ext.mjs) plus the
  * board's registered task port (held by ./fake-core-port.mjs) and calls that can run in the background while the parent
- * changes the fake core's targets: the port's attach, and a tool in an agent's own scope.
+ * changes the fake core's targets: the port's attach.
  */
 import { ops as systemOps } from '../system/ext.mjs'
 import { FAKE_CORE } from '../system/constants.mjs'
@@ -21,8 +21,6 @@ export const ops = (input) => {
     w02Attach: ({ args }) => settled(Promise.resolve().then(() => core().w02.port.attach(args))),
     /** port.attach(args) started under key; w02Settled({key}) awaits it. */
     w02AttachStart({ key, args }) { pending.set(key, settled(Promise.resolve().then(() => core().w02.port.attach(args)))); return true },
-    /** The board's own tool, started under key in the agent's scope (as ../system/ext.mjs tool runs it). */
-    w02ToolStart({ key, sessionId, name, args }) { pending.set(key, base.tool({ sessionId, name, args })); return true },
     async w02Settled({ key }) { const out = await pending.get(key); pending.delete(key); return out },
   }
 }

@@ -24,6 +24,7 @@ export const REVIEW = Object.freeze({
     feedback === undefined ? undefined : 'Owner’s reason or question (quoted): ' + JSON.stringify(feedback),
   ].filter(Boolean).join('\n'),
   approvedDetail: 'Task is done. This is information only; no further work is requested.',
+  goesOnDetail: 'It goes on with the steps its procedure has for after the acceptance, and is done after the last one. This is information only.',
   sentBackDetail: 'Task is in_progress again; its idle sessions stay attached. Address the owner’s reason or question: prompt a session, attach one, or change the status.',
   /** The same decision read by the task’s own session (P01): only its own task-callable steps. */
   sentBackDetailTask: `Task is in_progress again; continue the work and submit it again with ${TOOL.submitOwn}. Address the owner’s reason or question.`,

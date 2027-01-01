@@ -72,7 +72,7 @@ export const taskWith = (tb, label, spec, extra) => procedureTask(tb, label, bod
 /** A new session on target a (`summary` as worker), attached to step `name`; answers {s, bindingId, out}. */
 export async function staff(tb, id, name, summary = {}) {
   const s = await worker(tb, summary)
-  const out = await tb.ok(TOOL.attach, { taskId: id, sessionId: s, target: TARGET.a.targetId, stepId: stepIdOf(await tb.task(id), name) })
+  const out = await tb.attach(id, s, TARGET.a.targetId, stepIdOf(await tb.task(id), name))
   return { s, bindingId: out.bindingId, out }
 }
 /** taskboard_step `act` on step `name` of task `id` (`extra` adds members); answers the tool's value. */

@@ -7,14 +7,12 @@ import { TOOL } from './host.js'
 /**
  * How a task gets staffed, in the words the guides, the tools, the wakes and the hints share (approved PS1-ADVISOR report,
  * 2026-12-22): a manager (main for Default Project, a Project session for its own) starts the task's own session, which
- * alone starts work sessions. taskboard_attach stays for handing over a session that already exists.
+ * alone starts work sessions. A work session stays with the task that started it, for good (the owner, 2027-01-01; DESIGN §47).
  */
 export const TASK_START_TEXT = Object.freeze({
-  rule: `Engineering work is led by the task's own task session: ${TOOL.task} {action: "start", taskId} gives a task one, and only it starts, briefs and redirects work sessions (its session_start requires taskId, plus stepId for a procedure step, and attaches the session). You have no tool to start or message a work session. Use ${TOOL.attach} only to hand an existing session that is not yet on a task over to it.`,
+  rule: `Engineering work is led by the task's own task session: ${TOOL.task} {action: "start", taskId} gives a task one, and only it starts, briefs and redirects work sessions (its session_start requires taskId, plus stepId for a procedure step, and attaches the session). You have no tool to start or message a work session, and a work session never changes to another task: it belongs to the task session that started it, also when its task moves to another Project.`,
   /** Staff the task: its manager gives it a task session. */
   lead: `start its task session with ${TOOL.task} {action: "start", taskId}`,
-  /** Hand over a session that already exists; `args`, if any, the attach's own ("with its stepId"). */
-  existing: (args) => `${TOOL.attach} an existing session not yet on the task${args ? ' ' + args : ''}`,
 })
 
 /**
@@ -61,13 +59,13 @@ export const TRANSITION_CODE = Object.freeze({
   /** A manager's done while the owner accepts tasks themself (DESIGN §46.2). */
   ownerAccepts: 'OWNER_ACCEPTS_TASKS',
 })
-const CREATE_HINT = `Create a task ${STATUS.inProgress} only when you staff it in this turn (${TASK_START_TEXT.lead}, or ${TASK_START_TEXT.existing()}), else ${STATUS.blocked} with block {reason, hook}: "dependency" for order, "time" to revisit, "userFeedback" when the owner decides, or a dependency on a watching task for an outside event. There is no backlog status.`
+const CREATE_HINT = `Create a task ${STATUS.inProgress} only when you staff it in this turn (${TASK_START_TEXT.lead}), else ${STATUS.blocked} with block {reason, hook}: "dependency" for order, "time" to revisit, "userFeedback" when the owner decides, or a dependency on a watching task for an outside event. There is no backlog status.`
 /** The recovery line each transition refusal carries. */
 export const TRANSITION_HINT = Object.freeze({
-  [TRANSITION_CODE.inProgressViaRunning]: `Nobody sets in_progress by hand: ${TASK_START_TEXT.lead}, ${TASK_START_TEXT.existing('and make it run')}, or have it prompt an attached one; a running attached session moves an open work task to in_progress. A done or dropped task is never moved by its sessions; only the owner can reopen it (to in_progress).`,
+  [TRANSITION_CODE.inProgressViaRunning]: `Nobody sets in_progress by hand: ${TASK_START_TEXT.lead}, or have it prompt one of its work sessions; a running attached session moves an open work task to in_progress. A done or dropped task is never moved by its sessions; only the owner can reopen it (to in_progress).`,
   [TRANSITION_CODE.stillRunning]: 'An attached session is still running, which keeps this task in_progress. Stop those sessions first (or wait until they finish), then change the status. Marking it dropped is allowed now: that stops, releases and detaches its sessions.',
   [TRANSITION_CODE.waitingForOwner]: 'An attached session is waiting for the owner (a question, plan review or permission), which keeps this task blocked. Once the owner answers, the task returns to in_progress by itself; then change the status if needed. Marking it dropped is allowed now: that stops, releases and detaches its sessions (withdrawing the pending question).',
-  [TRANSITION_CODE.stateUnknown]: 'An attached session\'s state is unknown (its DSH is not connected). Wait until it is known, or detach it, then change the status. Marking it dropped is allowed now: its sessions are detached (one that cannot be reached is named in the result).',
+  [TRANSITION_CODE.stateUnknown]: 'An attached session\'s state is unknown (its DSH is not connected). Wait until it is known, then change the status. Marking it dropped is allowed now: its sessions are detached (one that cannot be reached is named in the result).',
   [TRANSITION_CODE.notAllowed]: 'Pick one of the allowed statuses. The table: ' + MANUAL_TABLE_TEXT + `. For rework on an awaiting_review task, send it back with ${TOOL.task} {action: "send_back", taskId, reviewId, text}.`,
   [TRANSITION_CODE.initialRequired]: `Give each new task a status (a watching task, kind "${TASK_KIND.watching}": ${STATUS.watching}). ` + CREATE_HINT,
   [TRANSITION_CODE.initialNotAllowed]: `A new work task starts ${STATUS.inProgress} or ${STATUS.blocked}; a watching task (kind "${TASK_KIND.watching}") starts ${STATUS.watching}. ` + CREATE_HINT,
@@ -155,7 +153,6 @@ export const CODE = Object.freeze({
   /** The task port's workSession (core contracts TASK_WORK.refusal.notBound): the worker is not an active binding of that task. */
   workSessionNotBound: 'WORK_SESSION_NOT_BOUND',
   targetUnavailable: 'TARGET_UNAVAILABLE',
-  targetAmbiguous: 'TARGET_AMBIGUOUS',
   taskClosed: 'TASK_CLOSED',
   /** A task's own step call left the close queue: its turn was cancelled or its task is being closed (close.js closeOwn). */
   taskClosing: 'TASK_CLOSING',

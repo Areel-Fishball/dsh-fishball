@@ -5,6 +5,7 @@
  */
 
 export const REFUSAL = Object.freeze({
+  conflict: 'conflict',
   digestMismatch: 'digest-mismatch', expired: 'expired', featureOff: 'feature-off', forbidden: 'forbidden', invalidDecision: 'invalid-decision', limitExceeded: 'limit-exceeded',
   invalidArguments: 'invalid-arguments', operationFailed: 'operation-failed', unknownSession: 'unknown-session', unsupportedOperation: 'unsupported-operation',
 })

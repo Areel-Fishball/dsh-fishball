@@ -3,7 +3,7 @@
 // howToVerify}) needs the task's procedure, if any, complete (every stage ended), at submission (taskboard_update) and at
 // the owner's Approve; step reviews stay independent; Send back and dropping stay allowed. Unit-integration rows over the
 // board's own services (v4-support.mjs: the real store, service and scheduler) — the surfaces behind taskboard_update,
-// taskboard_step, taskboard_attach and the owner's Approve / Send back / Drop routes. "A board written by a previous
+// taskboard_step, the attach of a start and the owner's Approve / Send back / Drop routes. "A board written by a previous
 // build" is the stored document written directly and opened by a new world (the strict reader, no service write).
 // Techniques: a decision table (procedure state × task state → refused or accepted), boundary values on "every stage
 // ended" (one step left / the last step done or skipped), state transitions (submit → approve / send back / drop).

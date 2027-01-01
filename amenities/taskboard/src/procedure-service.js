@@ -59,12 +59,13 @@ export function createProcedureService({ board, closes, sessionsFor, taskOut, ca
     if (ownRole && step) {
       // C04: a task cannot give up its own wait for the owner's decision; only the owner's admitted answer resolves it.
       checkNoOwnerQuestion(step)
+      if (step.merge === true) throw refusal(CODE.reviewOwnerOnly, 'stepId')
       if (args.action === PROCEDURE.stepAction.redo && currentSteps(task.procedure).some((item) => pendingHook(item)?.kind === HOOK.feedback)) throw refusal(CODE.ownerQuestionPending, 'taskId')
       if (args.action === PROCEDURE.stepAction.skip && (step.review || step.status === STATUS.awaitingReview)) throw refusal(CODE.reviewOwnerOnly, 'stepId')
       if (args.action === PROCEDURE.stepAction.redo
         && (currentSteps(task.procedure).some((item) => item.status === STATUS.awaitingReview) || redoesReview(task.procedure, args.stepId))) throw refusal(CODE.reviewOwnerOnly, 'stepId')
     }
-    const finishing = isComplete(advanced(procedure)) && !isComplete(task.procedure)
+    const finishing = procedure.accepted !== true && isComplete(advanced(procedure)) && !isComplete(task.procedure)
     const taskReview = args.review !== undefined && !step?.review
     if (taskReview && !finishing) invalid('review')
     const index = doc.tasks.indexOf(task)

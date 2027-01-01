@@ -44,8 +44,10 @@ const WITHHELD = Object.freeze([
   ...STARTS, MCP.tools.sessionRelease, MCP.tools.sessionMessage, MCP.tools.sessionRedirect, MCP.tools.sessionRead, ...DISCOVERY,
   MCP.tools.approvalAnswer, MCP.tools.questionAnswer, MCP.tools.approvalsList, MCP.tools.promptsList, MCP.tools.promptAnswer,
   MCP.tools.grantsList, MCP.tools.grantRevoke, MCP.tools.workspaceCreate, MCP.tools.inboxPoll, MCP.tools.inboxAck, MCP.tools.pair,
-  MCP.tools.attachmentPut, MCP.tools.attachmentRead,
+  MCP.tools.attachmentPut, MCP.tools.attachmentRead, MCP.tools.worktreeClose,
 ])
+/** What main's mount keeps too: the starts (C3) and the end of a task's worktree (DESIGN §47). */
+export const NOT_MAIN = Object.freeze([...STARTS, MCP.tools.worktreeClose])
 const CODE = Object.freeze({
   notProject: 'project-not-owned', notInProject: 'task-not-in-project', invalid: MCP.refusal.invalidArguments,
   failed: MCP.refusal.operationFailed, boardNotLoaded: TASK_START.refusal.boardNotLoaded, notBound: TASK_WORK.refusal.notBound,
@@ -67,7 +69,8 @@ const START_ARGS = Object.freeze({ folder: 'fbtest-ws', title: 'T', message: 'M'
 const own = (name) => (STARTS.includes(name) ? { ...START_ARGS } : name === LIST || DISCOVERY.includes(name) ? {} : { sessionId: WORKER, message: 'fbtest', reason: 'fbtest' })
 const show = (value) => JSON.stringify(value) ?? String(value)
 
-const listed = (name, inputSchema = { type: 'object', properties: {}, additionalProperties: true }) => ({ name, inputSchema })
+/** A start takes its worktree (DESIGN §47); without that in the schema core starts nothing there. */
+const listed = (name, inputSchema = { type: 'object', properties: STARTS.includes(name) ? { worktree: { type: 'string' } } : {}, additionalProperties: true }) => ({ name, inputSchema })
 const ALL_LISTED = Object.freeze([...new Set([...Object.values(MCP.tools), ...STARTS])])
 
 /** The workers the fake connector lists: own-task workers, a second own task's, another task's and an unbound one. */
@@ -148,12 +151,12 @@ const requiredSet = (schema) => [...(schema?.required ?? [])].sort()
 
 export function registerProjectWorkBridgeCases() {
   // ---------------------------------------------------------------- M: what is offered
-  caseTest(ID, 'M EP-01', 'a Project scope is offered exactly session_stop and sessions_list, none of the withheld ones; main still gets every listed tool but the starts (C3)', async () => {
+  caseTest(ID, 'M EP-01', 'a Project scope is offered exactly session_stop and sessions_list, none of the withheld ones; main still gets every listed tool but the starts (C3) and worktree_close', async () => {
     const w = await world()
     assert.deepEqual([...w.offered()].sort(), offeredNames(w, OFFERED).sort(), 'the Project offer')
     for (const raw of WITHHELD) assert.equal(w.offered().includes(w.facade.offeredName(raw)), false, raw + ' is never offered to a Project')
     // The link's own mailbox and pairing tools are withheld from every model, root's included (F-FACADE).
-    for (const raw of [...OFFERED, ...WITHHELD].filter((n) => !CORE_TOOL_VISIBILITY.linkOwned.includes(n))) assert.equal(w.offered(w.rootScope).includes(w.facade.offeredName(raw)), !STARTS.includes(raw), 'main and ' + raw)
+    for (const raw of [...OFFERED, ...WITHHELD].filter((n) => !CORE_TOOL_VISIBILITY.linkOwned.includes(n))) assert.equal(w.offered(w.rootScope).includes(w.facade.offeredName(raw)), !NOT_MAIN.includes(raw), 'main and ' + raw)
   })
 
   caseTest(ID, 'M EP-02', 'only what the target lists: without session_stop it is not offered; a target listing nothing of them offers nothing', async () => {

@@ -248,7 +248,7 @@ async function readdedWorld(t, { ended, doc } = {}) {
   w.asked = (targetId = READDED) => w.port().lastWork({ targetId, endpointEpoch: 'epoch-fbtest-readded', sessionId: WORKER })
   if (doc !== undefined) return w
   w.bindingId = await w.worker(T1.own, WORKER)
-  if (ended) accepted(await w.manage(P.own, TB2A.tool.detach, { taskId: T1.own, bindingId: w.bindingId }), 'precondition: detach')
+  if (ended) await w.letGo(WORKER)
   return w
 }
 const boundAs = (w, bindingId) => { const b = w.doc().bindings.find((x) => x.bindingId === bindingId); return { taskId: b.taskId, stepId: null, bindingId, endedAt: b.endedAt ?? b.attachedAt } }

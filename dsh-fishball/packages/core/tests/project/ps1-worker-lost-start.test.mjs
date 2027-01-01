@@ -117,6 +117,7 @@ test('RV-C5-ST a start whose answer is lost: the Task is told it may have reache
   assert.equal(answer.code, 'operation-failed', json(answer))
   assert.match(json(answer), /\bmay (?:have|be)\b/i)
   assert.match(json(answer), /\b(?:do not|don't|never)\b[^.]*\bstart\b[^.]*\b(?:again|another)\b/i, 'not again blindly: ' + json(answer))
+  assert.match(answer.message, /\bProject manager\b[^.]*\bcan stop it\b/i, 'who ends it: ' + json(answer))
   const events = [await lands(target, offer(target, worker, title), w.on.P, 'the first offer'), await lands(target, report(target, worker), w.on.P, 'a later event')]
   await w.restart()
   events.push(await lands(target, report(target, worker), w.on.P, 'after the restart'))

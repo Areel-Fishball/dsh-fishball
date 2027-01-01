@@ -10,6 +10,8 @@ import { SESSION_STATE, STATUS } from './constants/statuses.js'
 import { HOOK, linkedCard, pendingHook } from './blocks.js'
 import { ownerLifted } from './board-context.js'
 import { answeredBlock } from './exchanges.js'
+import { newId } from './board-context.js'
+import { mergeAnswered } from './merge-requests.js'
 import { activeBindings, isKept, unitsOf } from './tasks.js'
 import { refusalValue } from './input.js'
 import { CODE } from './constants/transitions.js'
@@ -94,7 +96,8 @@ function feedbackProvider(store, now) {
           const found = questionsOf(doc).find((item) => item.cardId === cardId)
           if (!found) return {}
           // Core calls after durable admission, or at once for a `direct` question, whose Task this write tells.
-          const answered = answeredBlock(doc, found.task.id, found.unit.id, now(), { selected, custom })
+          const answer = { selected, custom }
+          const answered = found.unit.block.merge === undefined ? answeredBlock(doc, found.task.id, found.unit.id, now(), answer) : mergeAnswered(doc, found.task.id, found.unit.id, now(), newId, answer)
           return { doc: found.unit.block.escalates === undefined ? answered : ownerLifted(answered, found.task.id) }
         })
       },

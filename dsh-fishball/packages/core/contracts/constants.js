@@ -314,6 +314,8 @@ export const MCP = Object.freeze({
     modelsList: 'models_list',
     presetsList: 'presets_list',
     sessionStart: 'session_start',
+    // WORKTREES (1.6.0): ends what session_start's `worktree` made; the task board calls it when a task closes.
+    worktreeClose: 'worktree_close',
     sessionMessage: 'session_message',
     sessionRedirect: 'session_redirect',
     sessionStop: 'session_stop',
@@ -431,7 +433,7 @@ export const WAKE_QUEUE = Object.freeze({
  * - `tools`: the start tool the guard covers: the connector's `session_start` (Watchdog's start left with
  *   dsh-connector-watchdog, removed by the owner, PS1-ADVISOR; the session hierarchy supervises instead);
  * - `args`: the argument names it takes, frozen: `taskId` required, `stepId` optional, each read by
- *   the rules of taskboard_attach's argument of the same name;
+ *   the board's attach rules;
  * - `refusal`: the codes core's guard and the task board's port share. `boardNotLoaded` is the
  *   answer while no port is registered: a start is refused, never let through. The other four are
  *   kept as taskboard's attach path spells them today (amenities/taskboard/src/constants/transitions.js
@@ -453,6 +455,8 @@ export const TASK_START = Object.freeze({
   }),
   retryable: Object.freeze(['board-not-loaded']),
   cleanup: Object.freeze([MCP.tools.sessionStop, MCP.tools.sessionRelease]),
+  /** What core adds to every start: the task's worktree (DESIGN §47). A target that does not take it is not started on. */
+  worktreeArgument: 'worktree',
 })
 
 // ------------------------------------------------------------------------- bound task ids (index.d.ts)

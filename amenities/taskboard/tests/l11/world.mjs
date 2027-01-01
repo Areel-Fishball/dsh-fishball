@@ -216,7 +216,7 @@ export async function boardWorld(t, { stop = 'ok', release = 'ok', doc } = {}) {
       return out.created[0].id
     },
     async attach(taskId, sessionId = 'session-fbtest-l11-worker-' + ++sessionOrdinal, extra = {}) {
-      const out = await answer(() => service.attach({ taskId, sessionId, target: L11.target.targetId, ...extra }))
+      const out = await service.taskPort.attach({ taskId, sessionId, targetId: L11.target.targetId, endpointEpoch: L11.target.endpointEpoch, ...extra })
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ' to ' + taskId + ': ' + json(out))
       await w.tick()
       return out.bindingId
@@ -251,8 +251,6 @@ export async function boardWorld(t, { stop = 'ok', release = 'ok', doc } = {}) {
     /** Drops every open task quietly and drains, so one world can run several cases. */
     async clearTasks() {
       for (const task of store.read().tasks.filter((item) => item.status !== STATUS.done && item.status !== STATUS.dropped)) {
-        const bindings = store.read().bindings.filter((b) => b.taskId === task.id && b.endedAt === null)
-        for (const binding of bindings) await answer(() => service.detach({ taskId: task.id, bindingId: binding.bindingId }))
         await answer(() => service.update({ id: task.id, status: STATUS.dropped }))
       }
       await w.tick()

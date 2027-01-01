@@ -4,7 +4,7 @@
 // The derived task status, step blocks, unstaffed-step wakes and parallel stages: procedure-steps and procedure-parallel.
 import assert from 'node:assert/strict'
 import { AUTHORED, CODE, FIXTURE, JUDGE, JUDGE_FIXTURE, OWNER, PROCEDURE, ROUTE, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAKE_ENTRY } from './system/constants.mjs'
-import { inputs, refusedWith, row, sessionOf, setWorker, statusChange, worker } from './system/cases.mjs'
+import { inputs, letGo, refusedWith, row, sessionOf, setWorker, statusChange, worker } from './system/cases.mjs'
 import { approve, assertStoppedAndKept, bodyOf as ownerBodyOf, drop, ensureTaskSession, keptOf, reopen, reopenBodyOf, sessionOps, workingOf } from './system/owner.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
 import {
@@ -17,21 +17,21 @@ const { code, status, step } = PROCEDURE
 /** Test data: a well-formed step ID no task holds. */
 const MISSING_STEP = 'ps_00000000-0000-4000-8000-0000000000ff'
 
-row(world, 'TBPF-EP-01', 'attach codes', 'attach to an incomplete procedure task: no stepId is STEP_REQUIRED, a pending step STEP_NOT_OPEN (neither writes); (v4) an open step (in_progress with no session, as is the task) is staffed, answers its stepId and lists the binding under the step; a second session on it is STEP_ALREADY_STAFFED', async (tb) => {
+row(world, 'TBPF-EP-01', 'attach codes', 'attach to an incomplete procedure task: no stepId is STEP_REQUIRED, a pending step STEP_NOT_OPEN (neither writes); (v4) an open step (in_progress with no session, as is the task) is staffed and lists the binding under the step; a second session on it is STEP_ALREADY_STAFFED', async (tb) => {
   const id = await taskWith(tb, 'attach codes', [['A'], ['B']])
   const t0 = await tb.task(id)
   const [revision, s] = [(await tb.read()).revision, await worker(tb)]
-  const attach = (stepId, sessionId = s) => tb.tool(TOOL.attach, { taskId: id, sessionId, target: TARGET.a.targetId, ...(stepId === undefined ? {} : { stepId }) })
+  const attach = (stepId, sessionId = s) => tb.tryAttach(id, sessionId, TARGET.a.targetId, stepId)
   refusedWith(await attach(undefined), code.stepRequired)
   refusedWith(await attach(stepIdOf(t0, 'B')), code.stepNotOpen)
   assert.equal((await tb.read()).revision, revision, 'refusals write nothing')
   const out = await attach(stepIdOf(t0, 'A'))
   const t1 = await tb.task(id)
-  assert.deepEqual([out?.stepId, t1.status, stepsOf(t1).A.status, stepsOf(t1).A.sessions], [stepIdOf(t0, 'A'), STATUS.inProgress, status.inProgress, [out.bindingId]], json(out))
+  assert.deepEqual([out?.ok, t1.status, stepsOf(t1).A.status, stepsOf(t1).A.sessions], [true, STATUS.inProgress, status.inProgress, [out.bindingId]], json(out))
   refusedWith(await attach(stepIdOf(t0, 'A'), await worker(tb)), code.alreadyStaffed)
   assert.deepEqual(stepsOf(await tb.task(id)).A.sessions, [out.bindingId])
 })
-row(world, 'TBPF-ST-01', 'step done', '(v4 §4) a new procedure task created in_progress opens stage 1: its first step in_progress with no session; taskboard_step done of a staffed step answers it done at once (never awaiting_review) with its workers, the next stage\'s step in_progress with no session, the task in_progress (derived) with no session at work; its session is stopped, not released, and stays on the task on no step (outcome kept, the same binding, kept on the card); attaching the next step keeps it and the task in_progress; detaching that step\'s only session leaves both in_progress, unattended', async (tb) => {
+row(world, 'TBPF-ST-01', 'step done', '(v4 §4) a new procedure task created in_progress opens stage 1: its first step in_progress with no session; taskboard_step done of a staffed step answers it done at once (never awaiting_review) with its workers, the next stage\'s step in_progress with no session, the task in_progress (derived) with no session at work; its session is stopped, not released, and stays on the task on no step (outcome kept, the same binding, kept on the card); attaching the next step keeps it and the task in_progress; that step\'s only session gone from its DSH leaves both in_progress, unattended', async (tb) => {
   const id = await taskWith(tb, 'step done', [['A'], ['B']])
   const t0 = await tb.task(id)
   assert.deepEqual([t0.status, t0.blockedReason ?? null, stepsOf(t0).A.status, stepsOf(t0).A.sessions], [STATUS.inProgress, null, status.inProgress, []])
@@ -46,8 +46,7 @@ row(world, 'TBPF-ST-01', 'step done', '(v4 §4) a new procedure task created in_
   const next = await staff(tb, id, 'B')
   const t2 = await tb.task(id)
   assert.deepEqual([t2.status, stepsOf(t2).B.status, stepsOf(t2).B.sessions], [STATUS.inProgress, status.inProgress, [next.bindingId]])
-  await tb.ok(TOOL.detach, { taskId: id, bindingId: next.bindingId })
-  const t3 = await tb.task(id)
+  const t3 = await letGo(tb, id, next.s)
   assert.deepEqual([t3.status, stepsOf(t3).B.status, stepsOf(t3).B.sessions], [STATUS.inProgress, status.inProgress, []], 'a step whose session ends stays in_progress, unattended')
 })
 row(world, 'TBPF-ST-03', 'completion', 'Q3 (updated, §0): the last step done with a review payload enters awaiting_review with that review (kind final), complete, its session stopped and kept; without one: in_progress, complete, no session at work, one wake at the next stop with the file-the-review text, then step done is PROCEDURE_COMPLETE, done by hand refused before that review is filed, whoever finishes tasks, a plain attach and awaiting_review with a review accepted (kind final), and only then done offered', async (tb) => {

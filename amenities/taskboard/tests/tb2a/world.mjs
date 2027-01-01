@@ -28,7 +28,7 @@ export const TB2A = Object.freeze({
   }),
   tool: Object.freeze({
     read: 'taskboard_read', add: 'taskboard_add', update: 'taskboard_update', append: 'taskboard_append',
-    attach: 'taskboard_attach', detach: 'taskboard_detach', procedure: 'taskboard_procedure', step: 'taskboard_step',
+    procedure: 'taskboard_procedure', step: 'taskboard_step',
     project: 'taskboard_project', projectMessage: 'taskboard_project_message', task: 'taskboard_task', memo: 'taskboard_memo',
     watch: 'taskboard_watch',
     setProjectIcon: 'set_project_icon',

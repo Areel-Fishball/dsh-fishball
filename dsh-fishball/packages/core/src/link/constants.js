@@ -32,6 +32,8 @@ export const LINK_MCP = Object.freeze({
   // `inbox_poll`'s page argument (K1 `inbox_poll({cursor?, limit?})`); no limit is sent, so each
   // page is the connector's default size.
   cursorArgument: 'cursor',
+  /** Calls in which the target may write out a whole checkout (a task's worktree): longer than worktree.js gives one Git command there. */
+  slow: Object.freeze({ tools: Object.freeze([MCP.tools.sessionStart, MCP.tools.worktreeClose]), options: Object.freeze({ timeout: 6 * 60_000 }) }),
   resourceUpdated: MCP.serverIdentity.updatedNotification,
   toolsListChanged: 'notifications/tools/list_changed',
   // A client-credentials client cannot widen its scope by re-authorizing, so a 403

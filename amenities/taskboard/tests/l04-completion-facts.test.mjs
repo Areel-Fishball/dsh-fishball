@@ -29,7 +29,7 @@ const DATA = Object.freeze({
   /** Public follow-up wording/tool names that a completion fact must not carry. */
   followUp: Object.freeze([
     'Why now:', 'Clears when:', 'If nothing applies yet:', 'ending the turn',
-    'taskboard_read', 'taskboard_attach', 'taskboard_step', 'session_start', 'session_message',
+    'taskboard_read', 'taskboard_step', 'session_start', 'session_message',
   ]),
   retryMs: SCHEDULE.notifyRetry.firstMs,
 })
@@ -145,7 +145,7 @@ async function boardWorld(t, { archive = undefined, refusePublish = () => false,
     sendBack(taskId, reviewId, feedback) { return answer(() => service.sendBack({ taskId, reviewId, feedback })) },
     submitOwn(taskId, review) { return service.submitOwn({ taskId, review }) },
     async attach(taskId, sessionId, extra = {}) {
-      const out = await answer(() => service.attach({ taskId, sessionId, target: DATA.target.targetId, ...extra }))
+      const out = await service.taskPort.attach({ taskId, sessionId, targetId: DATA.target.targetId, endpointEpoch: DATA.target.endpointEpoch, ...extra })
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ': ' + json(out))
       await w.tick()
       return out.bindingId

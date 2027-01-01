@@ -1,8 +1,8 @@
 // System rows of the contract changes of 2026-11-29 (commit 065e4eaf, the lead's message; C §5): an idle cycle spent
 // once and the unaccepted reservation. See system/USE-CASES.md (TBR-*).
 import assert from 'node:assert/strict'
-import { FAKE_CORE, FIXTURE, STATUS, TARGET, TOOL, WAKE_ENTRY } from './system/constants.mjs'
-import { inProgressUnattached, inputs, row, sessionOf, worker } from './system/cases.mjs'
+import { FAKE_CORE, FIXTURE, STATUS, TARGET, WAKE_ENTRY } from './system/constants.mjs'
+import { inProgressUnattached, inputs, letGo, row, worker } from './system/cases.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 
 const world = sharedWorld('tb-findings')
@@ -12,7 +12,7 @@ let sequence = 0
 const finish = (tb, sessionId) => tb.call('coreTurnFinished', { target: TARGET.a, sessionId, outcome: FAKE_CORE.outcome.completed, text: FIXTURE.reportText('edge'), eventId: FIXTURE.eventId(), turnId: FIXTURE.turnId(), sequence: ++sequence })
 const EDGES = Object.freeze([
   ['an attached session\'s return', async (tb, id, s) => { await finish(tb, s) }],
-  ['a closed binding', async (tb, id, s) => { await tb.ok(TOOL.detach, { taskId: id, bindingId: sessionOf(await tb.task(id), s).bindingId }) }],
+  ['a closed binding', async (tb, id, s) => { await letGo(tb, id, s) }],
 ])
 
 row(world, 'TBR-ST-03', 'idle cycle', EDGES.map(([label]) => label).join(' or ') + ' cannot spend an idle cycle twice, but the next stop includes the eligible task', async (tb) => {

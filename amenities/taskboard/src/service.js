@@ -22,11 +22,15 @@ import { defaultLimits } from './limits.js'
 import { isOnlyWatch } from './watch/classification.js'
 import { actionArgs, checkFields, invalid, isRecord, isTimeZone, nonblank, refusal, refusalValue, revisedTask, checkVersion } from './input.js'
 import { boardStore, boundTask, newId, openTaskIn, sessionsOut, taskIn, taskResumed, toldByAnswer, unpaused, withOwnWatchSet } from './board-context.js'
-import { activeBindings, attach, closeBindings, hasTaskSession, isActive, isKept, runsProcedure, sessionKey, sessionsOf, settleProcedure, takesStep, unitsOf, unkept, withTask, withTasks, zoneOf } from './tasks.js'
-import { closeNotice, createCloseService } from './close.js'
+import { activeBindings, attach, hasTaskSession, isActive, isKept, runsProcedure, sessionKey, sessionsOf, takesStep, unitsOf, unkept, withTask, withTasks, zoneOf } from './tasks.js'
+import { closeNotice, createCloseService, stepCloseNotice } from './close.js'
+import { createWorktrees, withWorktree } from './worktrees.js'
+import { acceptedDoc, createAfterAcceptance, stepless } from './after-acceptance.js'
+import { PROCEDURE } from './constants/procedures.js'
+import { goesOnAfter } from './procedures.js'
 import { toolPassIntent, toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
-import { workersRefusal } from './reviews.js'
+import { reviewOf, workersRefusal } from './reviews.js'
 import { claimOf, projectById, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
 import { availableTo } from './procedures.js'
 import { boundProjectSessionId, isHidden, isTaskHidden, projectSessionArchived } from './project-handoff.js'
@@ -106,6 +110,8 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   const taskOut = (taskId) => view({ taskIds: [taskId] }).tasks[0]
 
   const closes = createCloseService({ board, instance, scheduler })
+  const worktrees = createWorktrees({ board, store, instance, now })
+  const accepted = createAfterAcceptance({ board, store, closes, worktrees, stateOf, moving: (taskId) => scheduler.moving?.(taskId) === true, now })
   const reviews = createOwnerService({ board, inventory: sessions, closes, sessionsFor, stateOf, taskOut, instance })
   const procedures = createProcedureService({ board, closes, sessionsFor, taskOut, cards })
   const projects = createProjectService({ board, closes, scheduler, instance, notify, archivedOf: projectArchived, recoverStarts: () => recoverHandoffs(), stopsSettled: (taskId) => lead.settled(taskId) })
@@ -390,18 +396,6 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     return manageWatch({ action, id: body.taskId, expectedVersion: body.expectedVersion })
   }
 
-  function resolveTarget(target) {
-    const connected = sessions.targets().filter((item) => item.state === HOST.targetConnected)
-    if (target === undefined) {
-      if (connected.length !== 1) throw refusal(CODE.targetAmbiguous, WORKER.targetField)
-      return connected[0]
-    }
-    if (typeof target !== 'string') invalid(WORKER.targetField)
-    const found = sessions.targets().find((item) => item.targetId === target || item.name === target)
-    if (!found || found.state !== HOST.targetConnected) throw targetUnavailable()
-    return found
-  }
-
   /**
    * W02: `target` (`{targetId, endpointEpoch}`) unchanged while its epoch is still the target's current one (connected
    * or not: a reconnect keeps the epoch), else `TARGET_UNAVAILABLE`. The task port's attach takes exactly the epoch that
@@ -414,7 +408,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   }
 
   /**
-   * taskboard_attach's rules, the one copy (contract §3.1): the open task at the caller's version, then the attach itself
+   * The attach rules, the one copy (contract §3.1): the open task at the caller's version, then the attach itself
    * (tasks.js: the worker's one live binding, the procedure step claim). Pure: it answers the next document and keeps
    * nothing, so the task port's pre-check can run it on a snapshot and drop the result.
    */
@@ -426,29 +420,9 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     return attach(doc, claim, { at, newId, closing: closes.owns(claim) })
   }
 
-  /** A worker session id as taskboard_attach accepts it; anything else is refused on `sessionId`. */
+  /** A worker session id as DSH makes them; anything else is refused on `sessionId`. */
   function checkSessionId(sessionId) {
     if (typeof sessionId !== 'string' || !HOST.sessionIdPattern.test(sessionId)) invalid(WORKER.sessionField)
-  }
-
-  /** taskboard_attach: the worker on the target `args.target` names (id or name; the only connected one when absent). */
-  async function attachSession(args, scope) {
-    if (!isRecord(args)) invalid()
-    checkSessionId(args.sessionId)
-    const guardTask = typeof args.taskId === 'string' ? store.read().tasks.find((task) => task.id === args.taskId) : undefined
-    if (isOnlyWatch(guardTask)) throw refusal(CODE.watchNotAttachable, 'taskId')
-    if (scope !== undefined) {
-      // A scoped caller's foreign/missing task and a worker already bound to another task are refused before
-      // resolveTarget/refresh reaches the connector or managed-session service.
-      const doc = store.read()
-      taskInScope(doc, args.taskId, 'taskId', scope)
-      const target = resolveTarget(args.target)
-      const key = sessionKey({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId: args.sessionId })
-      const bound = activeBindings(doc).find((binding) => sessionKey(binding) === key)
-      if (bound !== undefined && bound.taskId !== args.taskId) throw refusal(CODE.sessionAlreadyBound, WORKER.sessionField)
-      return attachOn(target, args, scope)
-    }
-    return attachOn(resolveTarget(args.target), args)
   }
 
   /**
@@ -459,7 +433,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     if (isAtRest(doc, taskId)) throw refusal(CODE.taskStopped, WORKER.taskField, undefined, { hint: EXCHANGE_TEXT.stoppedStart })
   }
   /** The attach of `args.sessionId` on the one target epoch `target` (`{targetId, endpointEpoch}`), already resolved. */
-  async function attachOn(target, args, scope, guardedStart = false) {
+  async function attachOn(target, args, scope) {
     // A fresh, complete read proves the session exists there and is managed by this Fishball.
     if (!await sessions.refresh(target.targetId, target.endpointEpoch)) throw targetUnavailable()
     // Only that read's own listing proves membership; a title cached from an earlier read never does.
@@ -470,11 +444,11 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       // W02: the epoch may have been replaced while the read was awaited or this write waited its turn. A binding is
       // written only on an epoch that is still current, so a read of the old epoch never binds on its replacement.
       currentEpoch(target)
-      if (guardedStart) checkStartable(doc, args.taskId)
+      checkStartable(doc, args.taskId)
       const claim = { taskId: args.taskId, targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId: args.sessionId, title, stepId: args.stepId }
       const done = attachedDoc(doc, claim, args.expectedVersion, at, scope)
       return {
-        doc: done.doc, bindingId: done.binding.bindingId, stepId: done.binding.stepId ?? null, from: done.from, to: done.to,
+        doc: withWorktree(done.doc, { ...claim, worktree: args.worktree }), bindingId: done.binding.bindingId, stepId: done.binding.stepId ?? null, from: done.from, to: done.to,
         sessionState: sessions.stateOf(target.targetId, target.endpointEpoch, args.sessionId),
       }
     })
@@ -501,7 +475,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     return { ok: true, bindingId, stepId: onStep }
   }
 
-  /** A task port method: a refusal resolves as taskboard_attach's own refusal value (tools.js), never a rejection. */
+  /** A task port method: a refusal resolves as a tool's refusal value (tools.js), never a rejection. */
   const portMethod = (work) => async (args) => {
     try {
       if (!isRecord(args)) invalid()
@@ -547,7 +521,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
    * The host port keeps ordinary session ownership separate from guarded remote starts:
    * - check: the attach rules against the board as it is now, with no session yet; the next document is dropped, so it
    *   writes nothing (no binding, step claim, opened procedure, version or activity) and reserves nothing;
-   * - attach: taskboard_attach's attach for the started session, on exactly the start's target epoch (`currentEpoch`,
+   * - attach: the attach of the started session, the only way a work session comes to a task (the owner, 2027-01-01), on exactly the start's target epoch (`currentEpoch`,
    *   W02): it re-reads that epoch's sessions like any other attach, and refuses `TARGET_UNAVAILABLE` once the epoch
    *   is not the target's current one, before any read.
    */
@@ -607,9 +581,9 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       attachedDoc(store.read(), { taskId, stepId }, undefined, now(), portScope(projectId))
       return { ok: true }
     }),
-    attach: portMethod(async ({ taskId, stepId, targetId, endpointEpoch, sessionId, projectId }) => {
+    attach: portMethod(async ({ taskId, stepId, targetId, endpointEpoch, sessionId, projectId, worktree }) => {
       checkSessionId(sessionId)
-      const done = await attachOn(currentEpoch({ targetId, endpointEpoch }), { taskId, stepId, sessionId }, portScope(projectId), true)
+      const done = await attachOn(currentEpoch({ targetId, endpointEpoch }), { taskId, stepId, sessionId, worktree }, portScope(projectId))
       return { ok: true, bindingId: done.bindingId }
     }),
     /**
@@ -674,21 +648,6 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     },
   })
 
-  async function detachSession(args, scope) {
-    if (!isRecord(args)) invalid()
-    if (typeof args.bindingId !== 'string') invalid('bindingId')
-    // A stop on its way to this worker lands before the worker can be handed to another task (task-lead.js).
-    const stopping = lead.settled(args.taskId)
-    if (stopping !== undefined) await stopping
-    return board.write((doc, at) => {
-      if (scope !== undefined) taskInScope(doc, args.taskId, 'taskId', scope)
-      else taskIn(doc, args.taskId)
-      const next = closeBindings(doc, (binding) => binding.bindingId === args.bindingId && binding.taskId === args.taskId, END_REASON.detached, at)
-      // A step's last session leaving is a gate (rule 0b) in this commit, not an error.
-      return { doc: settleProcedure(next, args.taskId, at), closed: next !== doc }
-    })
-  }
-
   /** What a manager's tool names is there for it: neither the task nor the Project it moves to is in an archived one. */
   function requireSeenTargets(doc, args, scope) {
     if (scope === undefined || !isRecord(args)) return
@@ -720,6 +679,16 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     }
     const closing = isRecord(args) && CLOSED_STATUSES.includes(args.status) && typeof args.id === 'string'
       && store.read().tasks.some((task) => task.id === args.id && task.status !== args.status)
+    // Accepted by its manager while its procedure goes on after that: the same as the owner's acceptance (owner.js).
+    const goesOn = closing && args.status === STATUS.done && reviewOf(target) !== undefined && goesOnAfter(target.procedure)
+    if (goesOn) {
+      return acceptOn(args.id, (doc, at) => {
+        apply(doc, at)
+        const task = taskIn(doc, args.id)
+        if (reviewOf(task)?.id !== target.review.id) throw refusal(CODE.stale, 'id')
+        return { doc: acceptedDoc(doc, task, at) }
+      })
+    }
     if (!closing) {
       const done = await board.write(apply)
       return { ...done, task: taskOut(args.id) }
@@ -741,8 +710,15 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       ...(done.taskSession === undefined ? {} : { taskSession: done.taskSession }),
     }
   }
-  /** A pass that finishes its task (task-lead.js). */
-  const closeByPass = (args, projectId, apply) => closeByTool({ taskId: args.taskId, apply, source: CLOSE_SOURCE.toolDone, intent: toolPassIntent(args, projectId) })
+  /** A manager's acceptance, by `apply`, of a task whose procedure goes on after that (after-acceptance.js). */
+  async function acceptOn(taskId, apply) {
+    const done = await closes.closeApplying({
+      taskId, reason: PROCEDURE.reason, endReason: END_REASON.closed, noticePrefix: SCHEDULE.notice.close, notice: stepCloseNotice, source: CLOSE_SOURCE.procedure, select: stepless, apply,
+    })
+    return { ok: true, revision: done.revision, task: taskOut(taskId), sessions: sessionsOut(done.results) }
+  }
+  /** A pass that is the acceptance (task-lead.js): it finishes the task, unless its procedure goes on after that. */
+  const closeByPass = (args, projectId, apply) => (goesOnAfter(taskIn(store.read(), args.taskId)?.procedure) ? acceptOn(args.taskId, apply) : closeByTool({ taskId: args.taskId, apply, source: CLOSE_SOURCE.toolDone, intent: toolPassIntent(args, projectId) }))
 
   async function settings(body) {
     const keys = isRecord(body) ? Object.keys(body) : []
@@ -907,7 +883,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     void store.change((doc) => (doc.timeZone === zone ? {} : { doc: { ...doc, timeZone: zone } })).catch(() => {})
   }
 
-  const lead = createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor, closeByPass })
+  const lead = createTaskLead({ store, board, handoffs, worktrees, instance, taskOut, sessionsFor, closeByPass })
 
   // The core board port is one object: task-session members plus the Project-session members (contracts FishballBoardPort).
   const boardPort = Object.freeze({ ...taskPort, ...projects.projectPort })
@@ -925,11 +901,14 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     },
     update: updateTaskTool,
     memo: (args) => board.write((doc, at) => changeMemo(doc, args, at, newId)),
-    attach: attachSession, detach: detachSession, settings, taskPort: boardPort,
+    settings, taskPort: boardPort,
     addOwnerTask, taskSessionRows,
     /** taskboard_watch and the owner's watch routes (prompt-watch.js). */
     manageWatch, saveWatch: saveOwnerWatch, pauseWatch: ownerWatch(WATCH_ACTION.pause), resumeWatch: ownerWatch(WATCH_ACTION.resume),
     ...reviews, ...procedures, ...projects, ...exchanges,
     recoverClose: closes.recover,
+    /** What the board does by itself once tasks are accepted or closed, as far as their targets are there (worktrees.js, after-acceptance.js). */
+    settle() { worktrees.settle(); accepted.settle() },
+    dispose() { worktrees.dispose(); accepted.dispose() },
   })
 }

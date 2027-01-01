@@ -14,7 +14,79 @@ export const TEXT = Object.freeze({
 })
 
 /** `review`: a review filed, closed or decided. `owner`: the owner's Drop, Approve or Reopen. `project`: a Project deletion's close. */
-export const ACTIVITY = Object.freeze({ wake: 'wake', return: 'return', update: 'update', status: 'status', attach: 'attach', detach: 'detach', skip: 'skip', review: 'review', owner: 'owner', project: 'project', step: 'step', exchange: 'exchange' })
+export const ACTIVITY = Object.freeze({ wake: 'wake', return: 'return', update: 'update', status: 'status', attach: 'attach', detach: 'detach', skip: 'skip', review: 'review', owner: 'owner', project: 'project', step: 'step', exchange: 'exchange', worktree: 'worktree' })
+
+/** The files that Git ignores and that keep a worktree's folder, as worktree_close names them: `{names, more}`. */
+const LEFT = Object.freeze({ names: 10, chars: 120 })
+function leftText(left) {
+  const names = Array.isArray(left?.names) ? left.names.filter((name) => typeof name === 'string').slice(0, LEFT.names) : []
+  if (names.length === 0) return undefined
+  return names.map((name) => JSON.stringify([...name].slice(0, LEFT.chars).join(''))).join(', ') + (left.more > 0 ? ` and ${left.more} more` : '')
+}
+
+/** The worktrees of a task's work sessions (src/worktrees.js). `state` and `reason` are the connector's words (mcp-schema, WORKTREES). */
+const WORKTREE_REASON = Object.freeze({
+  switched: 'the worktree is on another branch or in the middle of a rebase', unresolved: 'a merge in it was not resolved',
+  embedded: 'it holds another Git repository with work of its own', uncommitted: 'its last changes could not be committed (no name and email set for commits, or a file with a Git filter)',
+  'no-branch': 'it was started from no branch, or that branch is gone', conflict: 'the two branches conflict',
+  checkout: 'the checkout that has that branch open has changes of its own in the same files, or is in the middle of something',
+  filter: 'it changes a file with a Git filter, such as Git LFS', failed: 'Git could not do it',
+})
+/** What the manager does about a merge that did not go through. */
+const WORKTREE_ADVICE = Object.freeze({
+  conflict: 'Nothing of the owner\'s changed. Create a task that merges this branch into its own and resolves the conflict, with this task\'s aim in its background, and let what waited wait for that one instead. Once it is accepted and merged, order this merge again: nothing is left to merge then.',
+  checkout: 'Nothing of the owner\'s changed. Tell the owner, who commits or puts away those changes; then order the merge again.',
+})
+export const WORKTREE = Object.freeze({
+  fields: Object.freeze(['name', 'repository', 'branch', 'path']),
+  /** How many unmerged tasks a manager's live snapshot names. */
+  listed: 20,
+  /** What a snapshot says of a finished task that others wait for, until its work is merged (blocks.js). */
+  unmerged: 'done, not merged',
+  attempts: 3,
+  retryMs: 30_000,
+  /** The target's refusal that holds Git's reason; any other is no answer. */
+  refused: 'conflict',
+  failed: 'failed',
+  /** The board's own words for a merge order without an outcome: the DSH is not connected, or the call had no answer. */
+  away: 'away', unanswered: 'unanswered',
+  settled: Object.freeze(['merged', 'nothing', 'gone']),
+  /** One line of the task's activity; none for a worktree that held no work. */
+  ended({ branch, path, repository }, { state, reason, detail, into, path: folder, left }) {
+    const files = leftText(left)
+    const holds = files === undefined ? 'a submodule or something Git could not remove' : `files that Git ignores: ${files}`
+    if (state === 'merged') return `Work brought into ${into} in ${repository}${folder === undefined ? '' : `; its worktree stays in ${folder}, because it holds ${holds}`}`
+    if (state === 'nothing' && files !== undefined) return `The worktree stays in ${folder}, because it holds ${holds}`
+    if (state === 'nothing' || state === 'gone') return undefined
+    if (state === 'failed') return `Worktree not ended; the work is still in ${path}, branch ${branch}${detail === undefined ? '' : ` (${detail})`}`
+    const where = `the work stays on branch ${branch}${folder === undefined ? '' : `, in ${folder}`}${files === undefined ? '' : `, with ${holds}`}`
+    return reason === undefined ? `Not merged: ${where}` : `Not brought into ${into ?? 'a branch'}: ${WORKTREE_REASON[reason] ?? reason}; ${where}`
+  },
+  /** Finished work whose branch does not hold all of it yet, or whose worktree could not be ended. */
+  notice: (task, { repository }, text) => `Task board: task ${task.id} ${JSON.stringify(task.title)} is done, but something is left to do about its changes (${repository}). ${text}. Nothing is lost. Tell the owner in plain words what is the matter and where the work is.`,
+  /** Where the work of finished `task` is, for what waits for it. */
+  work: (task, entries) => `${task.id} ${JSON.stringify(task.title)} (only on ${entries.map(({ branch, into }) => `branch ${branch}${into === undefined ? '' : `, not in ${into}`}`).join('; ')})`,
+  without: 'Goes on without waiting for a merge',
+  hint: Object.freeze({
+    nothing: 'Only a finished task whose work is not merged can be merged. This one has none: see "unmerged" in your snapshot.',
+    closing: 'The task is not closed yet, or its work sessions are still being let go. Nothing was merged; try again shortly.',
+    noWait: 'This task does not wait for finished work that is not merged.',
+  }),
+  /** What a manager's merge order came to, with what to do next. */
+  mergeText(entry, answer) {
+    const { state, reason } = answer
+    if (state === 'away') return `The DSH ${entry.targetId} that holds the work is not connected. Nothing was merged; try again when it is back.`
+    if (state === 'unanswered') return 'No answer came, so it may or may not be merged. Order the merge again: once it is merged, that changes nothing.'
+    if (state === 'nothing' || state === 'gone') return 'Nothing was left to merge.'
+    const text = WORKTREE.ended(entry, answer)
+    return WORKTREE_ADVICE[reason] === undefined ? text : `${text}. ${WORKTREE_ADVICE[reason]}`
+  },
+  /** For a closed task whose work is where it belongs, but for the files that Git ignores; undefined when there are none. */
+  leftNotice(task, { targetId }, { path: folder, left }) {
+    const files = leftText(left)
+    return files === undefined ? undefined : `Task board: task ${task.id} ${JSON.stringify(task.title)} is ${task.status}. Files it made that Git ignores are in no branch; they stay in ${folder} on target ${targetId}: ${files}. Tell the owner in one plain sentence what is there and where.`
+  },
+})
 
 /** The one-shot memo context after a compaction; its budget includes the framing and omission line. */
 export const MEMO_CONTEXT = Object.freeze({

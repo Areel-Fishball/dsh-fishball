@@ -7,7 +7,7 @@
  * | id     | technique              | requirement                                                       | expected |
  * |--------|------------------------|-------------------------------------------------------------------|----------|
  * | PTS-01 | DT (document x rule)   | each of the seven parts of the rule, in each document              | one passage of the document names session_start and taskId and matches the part |
- * | PTS-02 | EP (invalid: old rule) | the Task is never offered taskboard_attach                          | neither document names it |
+ * | PTS-02 | EP (invalid: old rule) | nobody is offered taskboard_attach or taskboard_detach             | no document and no role's persona names them |
  * | PTS-03 | EP (kept rules)        | F04 removes the loader instruction only                            | folder and skill step rules remain (Task persona); no generic loader instruction |
  * | PTS-05 | DT (role x start)      | only the Task persona holds the start rules; the skill is the Task's | no part of the rule or kept start rule in main's or the Project persona; the skill names the Task as the only starter and sends managers to its session |
  * | PTS-04 | EP (runtime unchanged) | the persona row still carries the persona text                     | PERSONA_ROW.config.prefix is PERSONA_ROLE |
@@ -39,6 +39,8 @@ async function rulePassage(document, pattern) {
   return passages[0]
 }
 
+const assertNamesNoAbsentTool = (text) => assert.deepEqual(R.absentTools.filter((tool) => text.includes(tool)), [])
+
 export function registerTaskStartCases() {
   for (const document of Object.keys(DOCUMENTS)) {
     for (const [name, pattern] of R.rules) {
@@ -48,8 +50,8 @@ export function registerTaskStartCases() {
       const passages = new Set(await Promise.all(R.rules.map(([, pattern]) => rulePassage(document, pattern))))
       assert.equal(passages.size, 1, document + ': the rule is split over ' + passages.size + ' passages')
     })
-    caseTest('PTS-02', document, 'never names ' + R.attachTool + ', a tool the Task is not offered', async () => {
-      assert.equal((await DOCUMENTS[document].passages()).join(PERSONA_BOLD.lineBreak).includes(R.attachTool), false)
+    caseTest('PTS-02', document, 'names no tool that attaches or detaches a session', async () => {
+      assertNamesNoAbsentTool((await DOCUMENTS[document].passages()).join(PERSONA_BOLD.lineBreak))
     })
   }
   caseTest('PTS-03', 'persona', 'keeps the other start rules (in the Task persona)', async () => {
@@ -72,6 +74,7 @@ export function registerTaskStartCases() {
     assert.deepEqual(R.goneSkill.filter((pattern) => pattern.test(text)).map(String), [])
   })
   for (const role of R.managerRoleExports) {
+    caseTest('PTS-02', role, 'names no tool that attaches or detaches a session', async () => assertNamesNoAbsentTool((await persona())[role]))
     caseTest('PTS-05', role, 'a manager\'s persona holds no part of the start rule, nor the kept placement rules', async () => {
       const own = await lines(role)
       for (const [name, pattern] of R.rules) assert.equal(own.some((line) => R.taskStartTools.some((tool) => line.includes(tool)) && pattern.test(line)), false, role + ' still states the start rule part: ' + name)

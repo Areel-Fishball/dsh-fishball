@@ -7,6 +7,7 @@ import { APPROVAL, MCP } from '../../contracts/constants.js'
 import { LOG, PLACE, TOOLS } from './constants.js'
 import { placeOf } from './place.js'
 import { ArgumentRefusal, diagnosticOf, REFUSAL, RefusalError } from './support.js'
+import { closeWorktree, openWorktree, WORKTREE, WorktreeError } from './worktree.js'
 
 const { tools: T } = MCP
 const { text: TEXT, limits: LIMITS } = TOOLS
@@ -14,6 +15,7 @@ const { text: TEXT, limits: LIMITS } = TOOLS
 const object = (properties, required = Object.keys(properties), description) => Object.freeze({ type: 'object', properties: Object.freeze(properties), required: Object.freeze(required), additionalProperties: false, ...(description === undefined ? {} : { description }) })
 const string = (description) => Object.freeze({ type: 'string', ...(description === undefined ? {} : { description }) })
 const integer = (description) => Object.freeze({ type: 'integer', ...(description === undefined ? {} : { description }) })
+const boolean = () => Object.freeze({ type: 'boolean' })
 const array = (items, description) => Object.freeze({ type: 'array', items, ...(description === undefined ? {} : { description }) })
 const sessionId = () => string(TEXT.sessionId)
 const attachments = () => array(string(), TEXT.attachments)
@@ -23,8 +25,9 @@ const DEFINITIONS = Object.freeze({
   [T.workspacesList]: object({}),
   [T.modelsList]: object({}),
   [T.sessionStart]: object({
-    folder: string(TEXT.folder), title: string(), message: string(), engine: string(TEXT.engine), model: string(TEXT.model), reasoningEffort: string(TEXT.effort), attachments: attachments(),
+    folder: string(TEXT.folder), title: string(), message: string(), engine: string(TEXT.engine), model: string(TEXT.model), reasoningEffort: string(TEXT.effort), attachments: attachments(), worktree: string(TEXT.worktree),
   }, ['folder', 'title', 'message']),
+  [T.worktreeClose]: object({ repository: string(), worktree: string(TEXT.worktree), merge: boolean(), message: string() }),
   [T.sessionMessage]: object({ sessionId: sessionId(), message: string(), attachments: attachments() }, ['sessionId', 'message']),
   [T.sessionRedirect]: object({ sessionId: sessionId(), message: string(), attachments: attachments() }, ['sessionId', 'message']),
   [T.sessionStop]: object({ sessionId: sessionId(), reason: string() }, ['sessionId']),
@@ -48,7 +51,7 @@ const DEFINITIONS = Object.freeze({
 export const ENGINE_TOOLS = Object.freeze(Object.entries(DEFINITIONS).map(([name, inputSchema]) => Object.freeze({ name, description: TEXT.tools[name], inputSchema })))
 
 const IS = Object.freeze({
-  string: (value) => typeof value === 'string', integer: Number.isSafeInteger, array: Array.isArray,
+  string: (value) => typeof value === 'string', integer: Number.isSafeInteger, boolean: (value) => typeof value === 'boolean', array: Array.isArray,
   object: (value) => value !== null && typeof value === 'object' && !Array.isArray(value),
 })
 /** Where `value` breaks `schema` (the few words used above), or undefined. */
@@ -86,6 +89,8 @@ export function createEngineTools({ engine, store, requests, programs, dshHome, 
     if (given !== undefined && !engine.ids.includes(given)) throw new ArgumentRefusal(REFUSAL.invalidArguments, TEXT.whichEngine(engine.ids))
     return given ?? on[0]
   }
+  /** Git's own reason goes to the caller; any other failure is `operation-failed`. */
+  const byGit = (run, text) => run.catch((error) => { throw error instanceof WorktreeError ? new ArgumentRefusal(REFUSAL.conflict, text(error.message)) : error })
   const sent = async (send, args) => ({ ...await send({ sessionId: args.sessionId, message: args.message, attachments: args.attachments }) })
 
   const bodies = {
@@ -96,14 +101,21 @@ export function createEngineTools({ engine, store, requests, programs, dshHome, 
         return { sessionId: id, title, engine: name, workspaceId: null, running, runningSubagents: 0, pendingInteraction: false }
       }),
     }),
-    [T.workspacesList]: () => ({ folders: [...new Set(store.all().sort((a, b) => b.startedAt - a.startedAt).map(({ cwd }) => cwd))].slice(0, LIMITS.folders) }),
+    [T.workspacesList]: () => ({ folders: [...new Set(store.all().sort((a, b) => b.startedAt - a.startedAt).map(({ cwd, project }) => project ?? cwd))].slice(0, LIMITS.folders) }),
     [T.modelsList]: async () => ({ engines: await engine.status() }),
-    async [T.sessionStart]({ engine: given, folder, title, message, model, reasoningEffort, attachments: files }) {
+    async [T.sessionStart]({ engine: given, folder, title, message, model, reasoningEffort, attachments: files, worktree: name }) {
+      if (name !== undefined && !WORKTREE.name.test(name)) throw new ArgumentRefusal(REFUSAL.invalidArguments, WORKTREE.text.name)
       if (title.trim() === '') throw new ArgumentRefusal(REFUSAL.invalidArguments, TEXT.missing('title'))
       const engineId = await engineFor(given)
-      const cwd = await placeOf(folder, { dshHome: dshHome(), home: programs.home(), env: programs.environment(PLACE.settings.map(({ variable }) => variable)) })
-      return { managed: true, engine: engineId, ...await port.start({ engine: engineId, cwd, title: [...title].slice(0, LIMITS.titleChars).join(''), message, model, reasoningEffort, attachments: files }) }
+      const place = await placeOf(folder, { dshHome: dshHome(), home: programs.home(), env: programs.environment(PLACE.settings.map(({ variable }) => variable)) })
+      const made = name === undefined ? undefined : await byGit(openWorktree(place, name), TEXT.notOpened)
+      const { from = null, ...worktree } = made ?? {}
+      return {
+        managed: true, engine: engineId, ...(made === undefined ? {} : { worktree: { ...worktree, ...(from === null ? {} : { from }) } }),
+        ...await port.start({ engine: engineId, cwd: made?.folder ?? place, project: place, title: [...title].slice(0, LIMITS.titleChars).join(''), message, model, reasoningEffort, attachments: files }),
+      }
     },
+    [T.worktreeClose]: ({ repository, worktree, merge, message }) => byGit(closeWorktree({ repository, name: worktree, merge, message }), TEXT.notClosed),
     [T.sessionMessage]: (args) => sent(port.message, args),
     [T.sessionRedirect]: (args) => sent(port.redirect, args),
     async [T.sessionStop]({ sessionId: id }) { await port.stop({ sessionId: id }); return { stopped: true } },

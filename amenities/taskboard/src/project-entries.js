@@ -21,11 +21,6 @@ const FIELD_TEXT = Object.freeze({
     watch: OWN_PROJECT_TEXT.watch, project_id: OWN_PROJECT_TEXT.project_id, procedure: OWN_PROJECT_TEXT.procedure,
   }),
   append: Object.freeze({ id: OWN_PROJECT_TEXT.id, text: OWN_PROJECT_TEXT.text, expectedVersion: OWN_PROJECT_TEXT.expectedVersion }),
-  attach: Object.freeze({
-    taskId: OWN_PROJECT_TEXT.taskId, sessionId: OWN_PROJECT_TEXT.sessionId, target: OWN_PROJECT_TEXT.target,
-    expectedVersion: OWN_PROJECT_TEXT.expectedVersion, stepId: OWN_PROJECT_TEXT.stepId,
-  }),
-  detach: Object.freeze({ taskId: OWN_PROJECT_TEXT.taskId, bindingId: OWN_PROJECT_TEXT.bindingId }),
   task: Object.freeze({
     action: OWN_PROJECT_TEXT.taskAction, taskId: OWN_PROJECT_TEXT.taskId, text: OWN_PROJECT_TEXT.taskText,
     requestId: OWN_PROJECT_TEXT.requestId, reason: OWN_PROJECT_TEXT.taskReason, ownerQuestion: OWN_PROJECT_TEXT.ownerQuestion,
@@ -37,11 +32,11 @@ const FIELD_TEXT = Object.freeze({
   procedure: Object.freeze({
     action: OWN_PROJECT_TEXT.procedureAction, name: OWN_PROJECT_TEXT.procedureName, project_id: OWN_PROJECT_TEXT.procedureScope,
     project: OWN_PROJECT_TEXT.procedureProject, id: OWN_PROJECT_TEXT.procedureId, expectedVersion: OWN_PROJECT_TEXT.expectedVersion,
-    stages: OWN_PROJECT_TEXT.stages,
+    stages: OWN_PROJECT_TEXT.stages, after: OWN_PROJECT_TEXT.after,
   }),
   step: Object.freeze({
     taskId: OWN_PROJECT_TEXT.taskId, stepId: OWN_PROJECT_TEXT.stepId, action: OWN_PROJECT_TEXT.stepAction,
-    expectedVersion: OWN_PROJECT_TEXT.expectedVersion, review: OWN_PROJECT_TEXT.stepReview, stages: OWN_PROJECT_TEXT.stages,
+    expectedVersion: OWN_PROJECT_TEXT.expectedVersion, review: OWN_PROJECT_TEXT.stepReview, stages: OWN_PROJECT_TEXT.stages, after: OWN_PROJECT_TEXT.after,
     block: OWN_PROJECT_TEXT.block, note: OWN_PROJECT_TEXT.stepNote,
   }),
 })
@@ -63,8 +58,6 @@ const OPERATION = Object.freeze({
   }),
   update: Object.freeze({ tool: TOOL.update, run: (service, args, exec, scope) => service.update(args, exec, scope) }),
   append: Object.freeze({ tool: TOOL.append, run: (service, args, _exec, scope) => service.append(args, scope) }),
-  attach: Object.freeze({ tool: TOOL.attach, run: (service, args, _exec, scope) => service.attach(args, scope) }),
-  detach: Object.freeze({ tool: TOOL.detach, run: (service, args, _exec, scope) => service.detach(args, scope) }),
   task: Object.freeze({ tool: TOOL.task, run: (service, args, _exec, scope) => service.manageTask(args, scope) }),
   watch: Object.freeze({ tool: TOOL.watch, run: (service, args, _exec, scope) => service.manageWatch(args, scope) }),
   procedure: Object.freeze({ tool: TOOL.procedure, run: (service, args, _exec, scope) => service.procedure(args, scope) }),
@@ -93,12 +86,12 @@ export function projectEntries({ service, agent, identity, ownerWords = () => []
   const text = ownProjectText(taskSessions)
   const DESCRIPTION = Object.freeze({
     read: text.read, add: text.add, update: text.update, append: text.append,
-    attach: text.attach, detach: text.detach, task: text.taskTool, watch: text.watchTool, procedure: text.procedureTool, step: text.stepTool,
+    task: text.taskTool, watch: text.watchTool, procedure: text.procedureTool, step: text.stepTool,
   })
   const callerRefusal = scope.role === HOST.role.main ? CODE.notManager : CODE.projectNotOwned
   const keys = scope.role === HOST.role.main
-    ? ['add', 'update', 'append', 'task', 'watch', 'attach', 'detach', 'procedure', 'step']
-    : ['read', 'add', 'update', 'append', 'task', 'watch', 'attach', 'detach', 'procedure', 'step']
+    ? ['add', 'update', 'append', 'task', 'watch', 'procedure', 'step']
+    : ['read', 'add', 'update', 'append', 'task', 'watch', 'procedure', 'step']
   const tools = keys.map((key) => {
     const operation = OPERATION[key]
     const fields = FIELD_TEXT[key]

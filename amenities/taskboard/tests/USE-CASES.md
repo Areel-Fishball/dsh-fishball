@@ -35,7 +35,7 @@ code, and the view keeps one case per control and flow.
 
 | id | file | case |
 |---|---|---|
-| R3-P1-1 | close, close-recovery | a detach during a close's held stop keeps the session in the close's accounting; a crash during releases reconciles once and never replays a release |
+| R3-P1-1 | close, close-recovery | a session that its DSH lists no more during a close's held stop stays in the close's accounting; a crash during releases reconciles once and never replays a release |
 | R3-P1-2 | wake-persist | a rejected notify is retried by the clock alone, same key, reservation retired |
 | R3-P1-3 | board, owner-approve | a session left out of a full sessions_list page is unverified for attach, review filing and Approve |
 | R3-P1-4 | view/feed-cases | a remounted tab shows no board of an earlier mount (other manager, 503, late frame on the left subscription) |
@@ -197,7 +197,7 @@ view (system/procedures.mjs `assertStepEntry`).
 | TBJ-BVA-01 | step-judge | BVA | input bytes exactly 32768 → sent; 32769 → no stream, input-budget |
 | TBJ-ST-01 | step-judge | ST | done applied: stopped and kept on the task, the next stage todo and woken, the judged step not named; the last step completes the procedure and Fishball is woken to file the review |
 | TBJ-DT-03 | step-judge | DT | done on an owner-review step → handoff (removed by a later status change); redo applied to an earlier step (run 2, note, sessions closed, wake suffixes) or to itself; redo beside a step review → handoff |
-| TBJ-DT-04 | step-judge | DT | fences at apply: the step skipped meanwhile / binding detached → stale, current work refused → not-current, an unrelated add → applied |
+| TBJ-DT-04 | step-judge | DT | fences at apply: the step skipped meanwhile / binding ended → stale, current work refused → not-current, an unrelated add → applied |
 | TBJ-BVA-02 | step-judge | BVA, ST | a request that never answers holds the wake through a settled stop, is handed off {unsure, timeout} by the ≈30 s deadline, then wakes with " · step judge: unsure \"timeout\"" |
 | TBJ-ST-02 | step-judge | UC | a judged return still records lastReport and a held notice; no note change, no patch |
 | TBJ-V-01 | view/cases | EP en / zh | the one-sentence privacy note; the old disclosure gone |
@@ -245,19 +245,19 @@ interceptor alone (`observe: false`); a scripted redoStepId `{target: name}` bec
 The board wake is fishball-shared's wake notice. The old fixed per-status instruction sentences (C §5's verbatim
 entry texts, the procedure steps' instructions, the reopen wake's "You may also mark it dropped.") are gone, so the rows
 that used them as markers now tell an entry by its head's status (`WAKE_ENTRY.has`), unattended in_progress work by having
-no session line and offering taskboard_attach (`WAKE_ENTRY.unattended`), attached work by its session line, and a step
+no session line and offering the start of its task session (`WAKE_ENTRY.unattended`), attached work by its session line, and a step
 entry by its head, session, step and "Why:" lines and the tools its options name (`PARALLEL.optionTools`). The heading
 oracle now ends "…need(s) you;" (the headline goes on with the streak); the entry head is matched up to its status.
 
 | id | file | technique | case |
 |---|---|---|---|
-| TBWN-UC-01 | wake-notice | UC | one stop, two in_progress tasks (no session / idle session), one notice grouped (the owner's mixed presentation, 2026-12-15): one heading "Task board: 2 tasks need your follow-up.", Why now, Clears when (follow-up after completed turns, less often after one that ends without acting (FIX-WAKELOOP), no 30 s wording), quiet exit (blocked; ending the turn changes nothing), once each; no numbered entries; each entry: head, age in status (5m), no count on a first wake, "unprocessed for 0s", Why, lettered options with every allowed move, taskboard_attach / the idle session |
-| TBWN-DT-01 | wake-notice | DT | one task alone keeps its unchanged notice (no tally): unlocked blocked task: options = the table's blocked targets, never watching; fired watch: the fire is its one sentence, then its follow-up entry names the watch, its moves and taskboard_attach |
+| TBWN-UC-01 | wake-notice | UC | one stop, two in_progress tasks (no session / idle session), one notice grouped (the owner's mixed presentation, 2026-12-15): one heading "Task board: 2 tasks need your follow-up.", Why now, Clears when (follow-up after completed turns, less often after one that ends without acting (FIX-WAKELOOP), no 30 s wording), quiet exit (blocked; ending the turn changes nothing), once each; no numbered entries; each entry: head, age in status (5m), no count on a first wake, "unprocessed for 0s", Why, lettered options with every allowed move, the start of its task session / the idle session |
+| TBWN-DT-01 | wake-notice | DT | one task alone keeps its unchanged notice (no tally): unlocked blocked task: options = the table's blocked targets, never watching; fired watch: the fire is its one sentence, then its follow-up entry names the watch, its moves and the start of its task session |
 | TBWN-EP-01 | wake-notice | EP | a hostile title is JSON-quoted and never starts a line |
 | TBWN-ST-01 | wake-notice | ST | streak {since, count} per admitted wake: 1, 2 (alone: no tally shown), (restart) 3 with since kept; grouped with a second task: "woken 3×; unprocessed for 1m" beside its own first (no count, 0s); no longer due → removed; due again → 1 |
 | TB-OWNER-DELIVERY-01 | owner-action-delivery | ST | (updated) the owner instruction's second wake (its first repeat) carries "repeat 1" |
 | TBPF-ST-03 | procedure-flow | UC | (updated) the completed procedure's wake entry has a Why line and an option filing the review (awaiting_review), no fixed sentence |
-| TBO-BVA-13 / TBO-ST-12 (assertOneReopenWake) | owner-reopen, owner-action-delivery | EP | (updated) the reopen entry's options name taskboard_attach, watching and dropped, never awaiting_review |
+| TBO-BVA-13 / TBO-ST-12 (assertOneReopenWake) | owner-reopen, owner-action-delivery | EP | (updated) the reopen entry's options name the start of its task session, watching and dropped, never awaiting_review |
 
 ## The restart board refusal (the lead's requirements of 2026-12-22, R2–R4)
 
@@ -471,3 +471,59 @@ Kept sessions (the owner, 2026-12-30; fishball-taskboard.md §3.1): a step's end
 | KS-RS-01, RS-02 | kept-sessions | ST | a restart at every commit of a step's close and of a whole-task close |
 | KS-RS-03 | kept-sessions | ST | a restart whose DSH connects only later: the recovered close waits for it, then stops and releases |
 | TBA-V-ST-06 | view (owner-action-cases) | EP | a step's Approve names the sessions it could not stop, en and zh |
+
+Task worktrees (the owner, 2026-12-31 and 2027-01-01; fishball-core's DESIGN §47): the board keeps a task's Git worktrees and ends them when it closes; finished work is merged only when its manager orders it, and a task that waits for it goes on then. A work session belongs to its task for good.
+
+| id | file | technique | case |
+|---|---|---|---|
+| TREE-ST-01 | task-worktrees | ST | a start's attach keeps one per task and repository, the card shows them |
+| TREE-DT-01 | task-worktrees | DT, ST | who closed the task x the target's answer: never a merge; only after the releases, once, on its own target; what stays, unmerged, and what goes |
+| TREE-DT-02 | task-worktrees | DT | kept with a reason wakes the manager once, and the entry stays |
+| TREE-DT-03 | task-worktrees | DT | files that Git ignores keep the worktree: one line in the record, one wake for the manager |
+| TREE-ST-02, ST-03 | task-worktrees | ST | the target away, a restart, another address; unmerged work is never asked about again |
+| TREE-BVA-01, BVA-02 | task-worktrees | BVA | a call without an answer is tried three times in all |
+| TREE-ST-04, ST-05, ST-06 | task-worktrees | ST | reopened while the worktree is being ended, or with unmerged work; done, then dropped |
+| TREE-BVA-03, BVA-04 | task-worktrees | BVA | the cap of closed tasks; the snapshots' 20 unmerged tasks |
+| TREE-UI-01, UI-02 | task-worktrees | EP, ST | the one line on a finished task's card, en and zh, and on no other |
+| TREE-EP-02 | task-worktrees | EP | stored boards without, with and with broken records |
+| MERGE-DT-01, ST-01, ST-02 | task-worktrees-merge | DT, ST | the manager's order x the target's answer; two repositories; the target away |
+| MERGE-DT-02 | task-worktrees-merge | DT | what the order is refused for |
+| WAIT-ST-01, ST-02 | task-worktrees-merge | ST, EP | a task, a step and another Project's task that wait for unmerged work: its own manager is asked; after the merge, or without it |
+| WAIT-ST-03, ST-04, ST-05 | task-worktrees-merge | ST | a restart; a later waiter; the awaited one reopened, then dropped |
+| WAIT-DT-01, DT-02, DT-03 | task-worktrees-merge | DT | failed merges; several awaited tasks; what go_without_merge is refused for |
+| WAIT-EP-01 | task-worktrees-merge | EP | the live snapshots of both sides |
+| LOCK-EP-01, ST-01 | task-worktrees-lock | EP, ST | no manager has or reads of a tool to attach or detach; a moved task keeps its sessions and worktrees |
+
+Merge requests (the owner, 2026-12-31 and 2027-01-01; fishball-core's DESIGN §46.5, §47, §48): a merge that somebody has to settle, for a task that waits for finished unmerged work or for a merge step that did not go through, is an open request of that task.
+
+| id | file | technique | case |
+|---|---|---|---|
+| MREQ-EP-01 | merge-requests | EP | a waiting task, a waiting step, another Project's task, a failed merge step: what is asked, of whom, who lists it, never the task's own session |
+| MREQ-ST-01 | merge-requests | ST, BVA | three tellings at each level, however the holder's turns end; then the owner's card, and no more writes or wakes |
+| MREQ-ST-02, ST-03 | merge-requests | ST | over a restart; while the board is paused or the Project archived |
+| MREQ-ST-04, ST-09, ST-10 | merge-requests | ST | several awaited tasks; two that wait for one; beside a stillness |
+| MREQ-DT-01, ST-08 | merge-requests | DT, ST | what settles it, queued, read, or as the owner's card |
+| MREQ-DT-02 | merge-requests | DT | who may merge, go on without, try again: before, while and after holding it |
+| MREQ-ST-05 | merge-requests | ST | a conflict that another task resolves: the merge step is tried again by itself |
+| MREQ-DT-03, DT-04 | merge-requests | DT, EP | escalate at each level; the card's options, en and zh |
+| MREQ-DT-05, DT-06 | merge-requests | DT | each answer on the card x the merge's outcome; only the work it named |
+| MREQ-BVA-01 | merge-requests | BVA | the chosen merge without an answer: three times, 30 seconds apart, on a quiet and on a busy board |
+| MREQ-ST-06, ST-07 | merge-requests | ST | the DSH away, a restart or a reopen between the answer and the merge |
+| MREQ-ST-11 | merge-requests | ST | the target's late answer is the last event: what follows from it happens at once |
+
+Steps after the acceptance (the owner, 2027-01-01; fishball-core's DESIGN §48): a procedure's `after`, its merge step that the board runs, and the end of such a task.
+
+| id | file | technique | case |
+|---|---|---|---|
+| AFTER-BVA-01, DT-01 | after-acceptance | BVA, DT | what stages and after may hold, together and a merge step alone; create, update, the owner's route and inline, each refusal by field |
+| AFTER-ST-01 | after-acceptance | ST | the task's view at each point: stage, complete, reviewAt, accepted |
+| AFTER-DT-02 | after-acceptance | DT | accepted by the owner, by its manager or by its pass: nothing ends, who is woken and who only reads a note |
+| AFTER-ST-02, EP-01, EP-02 | after-acceptance | ST, EP | an ordinary step behind the review; a procedure of after alone; control without after |
+| MSTEP-DT-01, DT-02, ST-01, ST-02 | after-acceptance | DT, ST | the merge's answer; no, one or two worktrees; blocked, redone, skipped |
+| MSTEP-ST-03, BVA-01, DT-03, ST-04, ST-05 | after-acceptance | ST, BVA, DT | the target away, silent three times, a work session still at work, the task stopped, skipped on the way |
+| MSTEP-DT-04 | after-acceptance | DT | who may touch a merge step x how it stands |
+| END-ST-01, ST-02, ST-03 | after-acceptance | ST | done after the task session's turn; a merge as the last step; what a later step changed stays unmerged |
+| END-ST-04, ST-05 | after-acceptance | ST | a restart before the merge and before the end; dropped at the merge |
+| KEEP-DT-01, DT-02, ST-01 | after-acceptance | DT, ST | redo and revise on both sides of the acceptance; a reopen takes it back |
+| PAGE-EP-01, DT-01, DT-02, ST-01, BVA-01 | after-acceptance-page | EP, DT, ST, BVA | the editor: order, moves past the review, Add Merge, 20 stages, what it saves and marks |
+| PAGE-EP-02 | after-acceptance-page | EP | the card: Accepted, and a merge that failed, en and zh |

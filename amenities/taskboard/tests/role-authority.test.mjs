@@ -16,9 +16,6 @@
  *   every main tool with bare arguments → {ok: false, code: 'not-manager'}; per call and after a quiet spell: the stored
  *   board byte-identical (revision, versions, statuses, bindings, close records), main's read unchanged, no bridge call
  *   (sessions_list, session_stop, session_release), no notice or wake; A stays in_progress, R awaiting_review.
- * B01-3 (R3; same world) main's taskboard_attach with A's Agent and A's own taskId: B's running worker, an unassigned
- *   managed session (target given); taskboard_detach of B's and of A's binding → not-manager, zero bridge calls, both
- *   cards' versions and bindings unchanged.
  * B01-4 (R1; the row over a fake host, no DSH) EP over core's members {registerTaskSetup, taskTools}: both, either
  *   one, neither → the board binds with no warning and main's setup with the main identity registers exactly the ten
  *   tools; with both, its task setups are under 'fishball-taskboard' and a task identity registers nothing through
@@ -117,16 +114,16 @@ async function taskSession(tb, taskId) {
  * and the task Sessions of A and R.
  */
 async function scene(tb) {
-  const [workerA, workerB, free] = [await worker(tb, { running: true }), await worker(tb, { running: true }), await worker(tb)]
+  const [workerA, workerB] = [await worker(tb, { running: true }), await worker(tb, { running: true })]
   const [a, b, r] = [await tb.addOne(FIXTURE.title('b01 A')), await tb.addOne(FIXTURE.title('b01 B')), await tb.addOne(FIXTURE.title('b01 R'))]
-  const bindingA = (await tb.attach(a, workerA, TARGET.a.targetId)).bindingId
-  const bindingB = (await tb.attach(b, workerB, TARGET.a.targetId)).bindingId
+  await tb.attach(a, workerA, TARGET.a.targetId)
+  await tb.attach(b, workerB, TARGET.a.targetId)
   await tb.ok(TOOL.update, statusChange(r, STATUS.awaitingReview))
   const [taskA, taskR] = [await taskSession(tb, a), await taskSession(tb, r)]
   await tb.taskWhen(a, (t) => t.status === STATUS.inProgress && sessionOf(t, workerA)?.state === SESSION_STATE.running, 'A runs its worker')
   await tb.taskWhen(r, (t) => t.status === STATUS.awaitingReview, 'R awaits review')
   await tb.quiet()
-  return { a, b, r, workerA, workerB, free, bindingA, bindingB, taskA, taskR }
+  return { a, b, r, workerA, workerB, taskA, taskR }
 }
 
 /** A forced call: main's own definition of `name` executed with the Agent of Session `as`. */
@@ -211,18 +208,6 @@ row(world, 'B01-2', 'forced update', 'DT: a task forces main\'s taskboard_update
   await forcedRefusals(tb, [...rows, ...bare])
   assert.equal((await tb.task(s.a)).status, STATUS.inProgress)
   assert.equal((await tb.task(s.r)).status, STATUS.awaitingReview)
-})
-
-row(world, 'B01-3', 'forced attach', 'A with its own taskId forces main\'s taskboard_attach of B\'s worker or an unassigned session, and detach of B\'s and its own binding: not-manager, zero connector calls, versions and bindings unchanged', async (tb) => {
-  const s = await scene(tb)
-  const target = TARGET.a.targetId
-  await forcedRefusals(tb, [
-    ['attach B\'s worker to A', TOOL.attach, { taskId: s.a, sessionId: s.workerB, target }, s.taskA],
-    ['attach an unassigned session to A', TOOL.attach, { taskId: s.a, sessionId: s.free, target }, s.taskA],
-    ['detach B\'s binding', TOOL.detach, { taskId: s.b, bindingId: s.bindingB }, s.taskA],
-    ['detach A\'s own binding', TOOL.detach, { taskId: s.a, bindingId: s.bindingA }, s.taskA],
-  ])
-  for (const [id, sessionId] of [[s.a, s.workerA], [s.b, s.workerB]]) assert.ok(sessionOf(await tb.task(id), sessionId), 'still bound: ' + id)
 })
 
 // ---------------------------------------------------------------------------------------- the row over a fake host (R1)

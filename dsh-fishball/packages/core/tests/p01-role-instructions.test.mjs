@@ -39,7 +39,7 @@ import {
 const P01 = Object.freeze({
   extension: path.join(import.meta.dirname, 'p01', 'world.mjs'),
   overlay: Object.freeze([Object.freeze({ id: 'fishball-taskboard', disabled: true })]),
-  mainOnlyTools: ['taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_project', 'taskboard_procedure', 'taskboard_memo', 'taskboard_attach', 'taskboard_detach', 'taskboard_append'],
+  mainOnlyTools: ['taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_project', 'taskboard_procedure', 'taskboard_memo', 'taskboard_append'],
   noLocalTools: ['write', 'edit', 'apply_patch', 'str_replace_editor', 'bash', 'pwsh', 'run_code'],
   privateWrites: ['private_skill_create', 'private_skill_update', 'private_skill_remove', 'private_skill_reload'],
   taskCallable: ['taskboard_read_own', 'taskboard_block_own', 'taskboard_submit_own', 'taskboard_watch_own', 'taskboard_append_own', 'taskboard_report_own', 'taskboard_step'],

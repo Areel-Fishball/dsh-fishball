@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
 import { json } from '../../c06/fixture.mjs'
 import { nameOf } from '../ps1-worker/fixture.mjs'
-import { call, carrying, createTask, history, idle, next, sleep, taskOf, when } from './harness.mjs'
+import { attach, carrying, createTask, history, idle, next, sleep, taskOf, when } from './harness.mjs'
 
 export const LOOP = Object.freeze({ tellings: 3, stills: 3, watchWindows: 10, word: /needs? your follow-up/, stillness: 'still', ownerAnswer: 'userFeedback' })
 /** {turns, reminders} of a task's session. */
@@ -70,15 +70,15 @@ export const waysOf = ({ h, fake, target }) => Object.freeze({
   'the same words': {},
   'different words': { act: (task) => h.call('oaIdles', { sessionId: task.session }) },
   'only reads': { act: (task) => h.call('oaIdles', { sessionId: task.session, reads: [{ tool: 'taskboard_read_own', args: { taskId: task.id } }, { tool: nameOf(target, K1.TOOL.sessionsList), args: {} }] }) },
-  'an idle worker attached': { act: async (task, manager) => {
+  'an idle worker attached': { act: async (task) => {
     const sessionId = 'fbtest-worker-' + next('w').replace(/\W+/g, '-')
     fake.box.workers.add(sessionId)
-    await call(manager, 'taskboard_attach', { taskId: task.id, sessionId, target: target.targetId })
+    await attach(target, task.id, sessionId)
   } },
   'two open steps': { step: true },
 })
 export const WAYS = Object.freeze(Object.keys(waysOf({})))
 export async function rowOf(name, manager, { step = false, act } = {}) {
-  const task = await createTask(manager, step, { parallel: true, during: act && ((made) => act(made, manager)) })
+  const task = await createTask(manager, step, { parallel: true, during: act })
   return { name, manager, task }
 }

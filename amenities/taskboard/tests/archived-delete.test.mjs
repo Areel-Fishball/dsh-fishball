@@ -8,7 +8,7 @@ import { P, T1, accepted, json, refused, withWords } from './ps1-worker/world.mj
 import { shown } from './ps1-worker/unstarted.mjs'
 import { archiveWorld, bothAnswers, leftBy150, natively, removed } from './project-archive/world.mjs'
 
-const { read: READ, projectSearch: SEARCH, update: UPDATE, append: APPEND, task: TASK, attach: ATTACH, detach: DETACH, step: STEP, watch: WATCH } = TB2A.tool
+const { read: READ, projectSearch: SEARCH, update: UPDATE, append: APPEND, task: TASK, step: STEP, watch: WATCH } = TB2A.tool
 const S = TB2A.status
 const route = '/api/fishball-taskboard/board'
 const page = async (w) => (await w.state.routes.get('GET ' + route)(new Request('http://localhost' + route))).json()
@@ -34,8 +34,7 @@ for (const [who, id] of [['the archived Project', P.own], ['a sub-Project archiv
 /** Each tool that takes a task, by its id. */
 const BY_ID = Object.freeze({
   note: (id) => [UPDATE, { id, note: 'fbtest' }], move: (id) => [UPDATE, { id, project_id: P.sib }], drop: (id) => [UPDATE, { id, status: 'dropped' }], append: (id) => [APPEND, { id, text: 'fbtest' }],
-  start: (taskId) => [TASK, { action: 'start', taskId }], attach: (taskId) => [ATTACH, { taskId, sessionId: 'session-fbtest' }], detach: (taskId) => [DETACH, { taskId, bindingId: 'b_fbtest' }],
-  step: (taskId) => [STEP, { taskId, stepId: 's_fbtest', action: 'done' }], watch: (id) => [WATCH, { action: 'pause', id }],
+  start: (taskId) => [TASK, { action: 'start', taskId }], step: (taskId) => [STEP, { taskId, stepId: 's_fbtest', action: 'done' }], watch: (id) => [WATCH, { action: 'pause', id }],
   wait: (taskId) => [UPDATE, { id: T1.def, status: 'blocked', block: { reason: 'fbtest wait', hook: { kind: 'dependency', taskId } } }],
 })
 test('DELETE-ARCHIVED-DT-02 such a task by its id: every tool answers as for one that never was, the read silently leaves it out; no search or snapshot of main or a Project names it', async (t) => {

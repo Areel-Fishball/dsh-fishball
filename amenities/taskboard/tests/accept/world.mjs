@@ -318,7 +318,7 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
     /** A work session of the task (or of its step) in `state`. */
     async work(taskId, state = SESSION_STATE.idle, stepId) {
       const sessionId = 'session-fbtest-accept-work-' + ++seq
-      const out = await answer(() => service.attach({ taskId, sessionId, target: TARGET.targetId, ...(stepId === undefined ? {} : { stepId }) }))
+      const out = await service.taskPort.attach({ taskId, sessionId, targetId: TARGET.targetId, endpointEpoch: TARGET.endpointEpoch, ...(stepId === undefined ? {} : { stepId }) })
       assert.equal(out?.ok, true, 'precondition: attached: ' + json(out))
       await w.see(sessionId, state)
       return sessionId

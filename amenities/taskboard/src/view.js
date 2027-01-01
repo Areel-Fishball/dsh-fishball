@@ -17,6 +17,7 @@ import { codePoints } from './input.js'
 import { openHandoffOf } from './handoff.js'
 import { activeBindings, anyIn, sessionKey, sessionsOf, unitSessions, workersOf } from './tasks.js'
 import { projection } from './projects.js'
+import { worktreesOf } from './worktrees.js'
 import { isAtRest } from './project-suspend.js'
 import { ownWatchRuns, waitsForWatch, watchView } from './prompt-watch.js'
 import { isPromptWatch, isScheduledWatch } from './watch/classification.js'
@@ -103,6 +104,7 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
   const workers = workersOf(doc, task, stateOf)
   const lock = lockView(task, sessions)
   const leadFailure = leadFailureOf(doc, task)
+  const worktrees = worktreesOf(doc, task.id)
   // Host ownership and bookkeeping are not card fields. Only remote workers appear in sessions.
   const { taskSessionId: _owner, review: _privateReview, everAttached: _bookkeeping, statusAt: _statusAt, watch: _storedWatch, fromArchive: _fromArchive, takenAlong: _takenAlong, ...fields } = task
   const review = reviewOf(task)
@@ -119,6 +121,7 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
     ...(lock ? { lock } : {}),
     ...(leadFailure ? { leadFailure } : {}),
     wake: wakeOf(doc, task, workers),
+    ...(worktrees.length === 0 ? {} : { worktrees }),
     activity: doc.activity[task.id] ?? [],
   }
 }

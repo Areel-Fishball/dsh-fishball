@@ -32,6 +32,11 @@ export async function call(sessionId, name, args) {
   assert.ok(!out.isError && out.value?.ok !== false, name + ' accepted: ' + json(out))
   return out.value
 }
+/** A work session on `target` (a target's view) attached to a task as the start of one leaves it, whoever leads the task. */
+export async function attach({ targetId, endpointEpoch }, taskId, sessionId) {
+  const out = await h.call('oaAttach', { taskId, targetId, endpointEpoch, sessionId })
+  assert.equal(out?.ok, true, 'harness: attached: ' + json(out))
+}
 export const board = async () => { const raw = await when(() => h.call('oaBoard'), 'the stored board'); return raw.global?.value ?? raw.global ?? raw.value ?? raw }
 export const taskOf = async (id) => (await board()).tasks.find((x) => x.id === id)
 export const history = (sessionId) => h.call('oaHistory', { sessionId })

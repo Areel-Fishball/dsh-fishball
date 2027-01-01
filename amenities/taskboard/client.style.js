@@ -300,7 +300,7 @@ window.__ModuleLoader__.load({
         `.${S.invalid}{border-color:var(--dsw-alias-state-error-primary)}`,
         `.${S.stageTools}{display:flex;align-items:center;gap:2px;flex-wrap:wrap}`,
         `.${S.stageTools}>:first-child{margin-inline-end:auto}`,
-        `.${S.connector}{position:relative;display:grid;place-items:center;height:28px;color:var(--dsw-alias-label-tertiary)}`,
+        `.${S.connector}{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:28px;color:var(--dsw-alias-label-tertiary)}`,
         `.${S.endNode}{display:flex;justify-content:center}`,
         `.${S.field}{display:grid;gap:4px;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-secondary)}`,
         `.${S.grid}{display:grid;gap:8px;min-width:0}`,

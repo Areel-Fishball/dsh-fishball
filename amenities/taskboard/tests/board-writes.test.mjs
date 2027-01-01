@@ -59,7 +59,7 @@ test('SHORT-EP-03 a task session\'s report, addition and block answer in short, 
 })
 
 const REQUIRED = Object.freeze({
-  taskboard_add: ['tasks'], taskboard_update: ['id'], taskboard_append: ['id', 'text'], taskboard_attach: ['taskId', 'sessionId'], taskboard_detach: ['taskId', 'bindingId'],
+  taskboard_add: ['tasks'], taskboard_update: ['id'], taskboard_append: ['id', 'text'],
   taskboard_task: ['action', 'taskId'], taskboard_watch: ['action', 'id'], taskboard_procedure: ['action'], taskboard_step: ['taskId', 'action'], taskboard_project: ['action'], taskboard_project_exchange: ['action', 'text'],
 })
 const MAIN_ONLY = Object.freeze({ taskboard_project_message: ['project', 'text'] })

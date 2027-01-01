@@ -10,7 +10,7 @@ import { REASON, REFUSAL, TIME, TOOL } from './constants.mjs'
 import { ANTIGRAVITY } from './engines.mjs'
 import { OPTIONS } from './fake/acp.mjs'
 import { asking, assertNeverAllowed, assertOutlives, completed, group, stopped } from './session-cases.mjs'
-import { A, engineCase, engineWorld, okCall, sleep, until, untilTold } from './steps.mjs'
+import { A, assertFirstMessage, engineCase, engineWorld, okCall, sleep, until, untilTold } from './steps.mjs'
 
 const ID = 'ENG-antigravity'
 const ONCE = ['allow_once', 'reject_once', 'cancelled', null]
@@ -331,11 +331,11 @@ export function registerAntigravityCases() {
   // ---------------------------------------------------------------------------------------------- instructions, resume, options
   const opened = (x) => [...x.agent.lines('in', 'session/new'), ...x.agent.lines('in', 'session/resume'), ...x.agent.lines('in', 'session/load')]
   group(ANTIGRAVITY, 'OPEN', 'how a conversation is opened, and opened again', world, [
-    ['DT 1', 'the agent takes a system prompt: the instructions go there, and the first message is the manager\'s words alone', async (x) => {
+    ['DT 1', 'the agent takes a system prompt: the instructions go there, and the first message is the manager\'s words alone (and core\'s worktree note)', async (x) => {
       const message = x.agent.does([], 'fbtest open dt1')
       const sessionId = await x.start({ message })
       await x.reports(sessionId, 1)
-      assert.equal(said(x).at(-1), message)
+      assertFirstMessage(said(x).at(-1), message)
       assert.equal(opened(x).at(-1).params.systemPrompt.mode, 'append', 'the agent\'s own instructions are thrown away')
     }],
     ['DT 2', 'it takes none: the instructions stand in front of the first message only, not of the second or of one after a resume; the record shows the manager\'s words alone', async (x) => {

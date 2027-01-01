@@ -10,7 +10,7 @@ import { after, before, test } from 'node:test'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
 import { mailboxEvent } from '../w03/fixture.mjs'
 import { connect, connected, json, workerTarget } from './ps1-worker/fixture.mjs'
-import { BUDGET, boot, call, carrying, createProject, history, idle, next, quiet, restart, sleep, taskOf, when } from './owner-answer/harness.mjs'
+import { BUDGET, attach, boot, call, carrying, createProject, history, idle, next, quiet, restart, sleep, taskOf, when } from './owner-answer/harness.mjs'
 
 const OPTIONS = Object.freeze({ timeout: 300_000 })
 /** The connector's words for such a turn (its STOP_TEXT). */
@@ -36,7 +36,7 @@ async function worked(led) {
   if (led) await call(project.session, 'taskboard_task', { action: 'start', taskId: id })
   const worker = 'fbtest-worker-' + next('w').replace(/\W+/g, '-')
   fake.box.workers.add(worker)
-  await call(project.session, 'taskboard_attach', { taskId: id, sessionId: worker, target: target.targetId })
+  await attach(target, id, worker)
   const { taskSessionId } = await taskOf(id)
   assert.equal(taskSessionId !== undefined && taskSessionId !== null, led, 'harness: its session')
   return { worker, reader: led ? taskSessionId : project.session }

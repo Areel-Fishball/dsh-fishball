@@ -50,21 +50,20 @@ row(world, 'TBW8-DT-03', 'waiting beats running', 'W1/W5: one session waiting, a
 })
 const ENDS = Object.freeze([
   ['answered', (tb, s) => answered(tb, s), 1],
-  ['detached', (tb, s, id, bindingId) => tb.ok(TOOL.detach, { taskId: id, bindingId }), 1],
   ['released (no longer listed)', (tb, s) => setWorker(tb, s, { gone: true }), 1],
   ['answered while running', (tb, s) => answered(tb, s, true), 0],
 ])
 row(world, 'TBW8-ST-01', 'the wait ends', 'W2/W9: a wait ' + ENDS.map(([l]) => l).join(' / ') + ' → in_progress, "blocked → in_progress" logged; the next stop wakes each once with the in_progress entry, but the running one', async (tb) => {
   const tasks = []
   for (const [label, end, wakes] of ENDS) {
-    const { id, s, bindingId } = await taskAt(tb, STATUS.inProgress, 'end ' + label)
+    const { id, s } = await taskAt(tb, STATUS.inProgress, 'end ' + label)
     await ask(tb, s)
     await whenBlocked(tb, id, s)
-    tasks.push([label, { end, wakes, id, s, bindingId }])
+    tasks.push([label, { end, wakes, id, s }])
   }
   await tb.quiet()
-  await inputs(tasks, async (label, { end, id, s, bindingId }) => {
-    await end(tb, s, id, bindingId)
+  await inputs(tasks, async (label, { end, id, s }) => {
+    await end(tb, s)
     const t = await tb.taskWhen(id, (x) => x.status === STATUS.inProgress, 'W2: back to in_progress')
     assert.ok(!t.blockedReason && transitions(t, STATUS.blocked, STATUS.inProgress) > 0, json(t))
   })
@@ -88,12 +87,12 @@ row(world, 'TBW8-ST-03', 'two waiting', 'W2: two sessions wait; one answered →
   await answered(tb, s2)
   await tb.taskWhen(id, (t) => t.status === STATUS.inProgress, 'in_progress once none waits')
 })
-row(world, 'TBW8-EP-02', 'attach a waiting session', 'W4: attaching an already-waiting session to a new in_progress task (v4: no todo) reports waiting, ends blocked and never wakes Fishball, not even at a stop', async (tb) => {
+row(world, 'TBW8-EP-02', 'attach a waiting session', 'W4: attaching an already-waiting session to a new in_progress task (v4: no todo) ends blocked and never wakes Fishball, not even at a stop', async (tb) => {
   const id = await tb.addOne(FIXTURE.title('attach waiting'))
   await tb.quiet()
   const s = await worker(tb, { pendingInteraction: true })
   const mark = await tb.noticeMark()
-  assert.equal((await tb.attach(id, s, TARGET.a.targetId)).sessionState, SESSION_STATE.waiting)
+  await tb.attach(id, s, TARGET.a.targetId)
   await whenBlocked(tb, id, s)
   await tb.quiet()
   await tb.ownerTurn()

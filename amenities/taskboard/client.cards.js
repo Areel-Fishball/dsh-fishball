@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
       React, h, ui, BOARD, S, HOOK, statuses, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
       vocabText, statusText, plural, reducedMotion, classes, joinText, button, iconButton, native, chevron, disclosure, Chip, Notice,
       codePoints, overChars, sendable, pressed, SessionList, wakeText, runningOf, countText, tallyText, DeleteDialog, pageFocused, marked,
-      StepBadge, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
+      StepBadge, stepNameOf, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
       WatchCard, WatchBox,
     }) {
       const {
@@ -278,16 +278,16 @@ window.__ModuleLoader__.load({
         return h('div', { className: S.cardProc, [HOOK.procedure]: task.id },
           h(ProcHead, {
             procedure: task.procedure,
-            after: h(React.Fragment, null, stageLabel(t, task),
+            after: h(React.Fragment, null, task.procedure.accepted ? h('span', { [HOOK.accepted]: true }, t('accepted')) : null, stageLabel(t, task),
               native({ className: S.link, [HOOK.action]: BOARD.action.taskProcedure, onClick: () => view.openFlow(task.id) }, t('procedure'))),
           }),
           steps.length > 0 ? h('ul', { className: S.cardSteps }, steps.map((step) => h('li', { key: step.id, className: S.cardStep, [HOOK.step]: step.id, [HOOK.stepState]: step.status },
             h('div', { className: S.cardStepHead },
-              h('span', { className: S.stepName }, step.name), step.review ? h(LoopMark, { t }) : null, h(StepBadge, { t, state: step.status }),
+              h('span', { className: S.stepName }, stepNameOf(t, step)), step.review ? h(LoopMark, { t }) : null, h(StepBadge, { t, state: step.status, step }),
               // Each step keeps its own wake line even when the task has a single follow-up.
               step.wake ? h(WakeLine, { wake: step.wake, text: wakeText(t, step, view.clock) }) : null,
               isStepReview(step) && !view.readOnly ? h(Approve, { view, decision: REVIEW_DECISION.step(view, task, step) }) : null),
-            h(StepSessions, { t, sessions: sessionsOfStep(task, step), step, open: view.readerOf(task) })))) : null)
+            step.merge ? null : h(StepSessions, { t, sessions: sessionsOfStep(task, step), step, open: view.readerOf(task) })))) : null)
       }
 
       /** A task as the view draws it: a full card while open, condensed to one line once closed. */
@@ -317,6 +317,11 @@ window.__ModuleLoader__.load({
             ...taskFacts(task, view, list(task.sessions))))
       }
 
+      /** Where finished work is while it is only on its own branch (view.js worktrees). */
+      function Unmerged({ t, task }) {
+        const branches = new Set(list(task.worktrees).filter(({ unmerged }) => unmerged).map(({ branch }) => branch))
+        return task.status === BOARD.done && branches.size > 0 ? h('div', { className: S.meta }, h('span', { [HOOK.unmerged]: true }, t('unmerged', { branch: joinText(...branches) }))) : null
+      }
       /** A closed task condensed to one line: mark, title (quoting it), status, details disclosure (its note and sessions) and Reopen. */
       function CondensedRow({ task, view, view: { t } }) {
         const sessions = list(task.sessions)
@@ -330,6 +335,7 @@ window.__ModuleLoader__.load({
             h(StatusMarks, { t, task }),
             hasDetails ? disclosure({ className: S.toggle, open, label: t('showDetails'), onClick: () => view.flip(BOARD.flip.details + task.id) }, chevron()) : null,
             view.readOnly ? null : h(OwnerSlot, { task, kind: BOARD.owner.reopen, view })),
+          h(Unmerged, { t, task }),
           !view.readOnly && isPending(view, task, BOARD.owner.reopen) ? h('div', { className: S.details }, h(ReopenConfirm, { task, view })) : null,
           hasDetails ? h(Collapse, { open, attrs: { className: S.details, [HOOK.details]: true } }, ...taskFacts(task, view, sessions)) : null)
       }

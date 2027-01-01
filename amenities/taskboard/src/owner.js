@@ -13,14 +13,15 @@ import { isWatching, SESSION_STATE, STATUS } from './constants/statuses.js'
 import { CODE, REOPEN_REASON, TRANSITION_CODE } from './constants/transitions.js'
 import { finalApprovalRefusal } from './rules.js'
 import { checkVersion, codePoints, invalid, isRecord, refusal, refusalValue, revisedTask, taskText, transitionError } from './input.js'
-import { activeBindings, factAddress, hasTaskSession, sessionsOf, settleProcedure, withActivity, withChange, withNotice, withStatus, withTask } from './tasks.js'
+import { activeBindings, decided, factAddress, hasTaskSession, sessionsOf, settleProcedure, withActivity, withChange, withNotice, withStatus, withTask } from './tasks.js'
 import { serialQueue } from './store.js'
 import { closeNotice, isClosed, stepCloseNotice } from './close.js'
 import { ownerApproveIntent, ownerDropIntent, recordDecision, settleCompletion } from './whole-close.js'
 import { OWNER_TEXT, wakeEntry } from './wake.js'
 import { newId, ownerLifted, sessionsOut, taskAt, taskIn, taskResumed } from './board-context.js'
-import { REVIEW, decisionRefusal, roundOver, textsOf } from './reviews.js'
-import { approvedStep, sentBackStep, stepReviewOf } from './procedures.js'
+import { REVIEW, decisionRefusal, reviewOf, roundOver, textsOf } from './reviews.js'
+import { approvedStep, goesOnAfter, sentBackStep, stepReviewOf, unacceptedProcedure } from './procedures.js'
+import { acceptedDoc, stepless } from './after-acceptance.js'
 import { reopenedWatch } from './prompt-watch.js'
 import { isPromptWatch, isScheduledWatch, retiredWatch } from './watches.js'
 
@@ -35,16 +36,11 @@ const reopenedChange = (task, advanceGeneration = false) => ({
   // A watch with a prompt reopens paused; an old scheduled one stays as it is, history only.
   ...(isWatching(task) ? { status: STATUS.watching, ...(isScheduledWatch(task) ? {} : { watch: isPromptWatch(task) ? reopenedWatch(task.watch) : retiredWatch(task) && { ...task.watch, reopened: true } }) } : { status: STATUS.inProgress }),
   ...roundOver(task),
+  ...(task.procedure?.accepted === true ? { procedure: unacceptedProcedure(task.procedure) } : {}),
   // Of a deleted archived Project, only the owner saw it; open again, it is a task like any other.
   ...(task.fromArchive === true ? { fromArchive: undefined } : {}),
   ...(advanceGeneration && hasTaskSession(task) ? { [TASK_SESSION.generationField]: taskGeneration(task) + TASK_SESSION.generationStep } : {}),
 })
-/** `doc` once the owner sent the result of `taskId` back: they decided, so its next one is its Project session's to accept again (tasks.js withTasks). */
-function decided(doc, taskId) {
-  const task = taskIn(doc, taskId)
-  const { ownerDecides: _asked, ...rest } = task
-  return withTask(doc, task, rest)
-}
 /** L08: one stable owner-operation identity per task at the version the owner saw, so a replay cannot queue twice. */
 const reopenNoticeId = (taskId, expectedVersion) => [SCHEDULE.notice.reopen + taskId, expectedVersion].join(SCHEDULE.notice.separator)
 /** U13a: one settled first-message reopen per submission id, kept until the newest LIMITS.ownerReopens. */
@@ -182,7 +178,15 @@ class StepApproval extends VersionedClose {
   }
   settledNotice(closed) { return stepCloseNotice(closed) }
 }
+/** A final review accepted while the procedure has steps for after that: the task goes on with them (after-acceptance.js). */
+class AcceptedOn extends TaskApproval {
+  get ownerApproval() { return false }
+  apply(doc, task, _target, at) { return acceptedDoc(doc, task, at) }
+  selector() { return stepless }
+  settledNotice(closed) { return stepCloseNotice(closed) }
+}
 const OWNER_CLOSE = Object.freeze({
+  acceptOn: new AcceptedOn({ ...OWNER_CLOSE_KIND.approve, source: CLOSE_SOURCE.ownerApproveStep, reason: PROCEDURE.reason }),
   drop: new Drop(OWNER_CLOSE_KIND.drop), approve: new TaskApproval(OWNER_CLOSE_KIND.approve), approveStep: new StepApproval(OWNER_CLOSE_KIND.approveStep),
 })
 
@@ -266,6 +270,8 @@ export function createOwnerService({ board, inventory, closes, sessionsFor, stat
     const step = stepReviewOf(board.read().tasks.find((task) => task.id === args.taskId), args.reviewId)
     // Not a task close: Fishball hears it once, as information; the gate or completion wakes it.
     if (step) return ownerClose(OWNER_CLOSE.approveStep, args, { action: REVIEW.step.approved, detail: REVIEW.step.approvedDetail(step), stepId: step.id, feedback, wake: false, manager: true })
+    const task = board.read().tasks.find((item) => item.id === args.taskId)
+    if (reviewOf(task) !== undefined && goesOnAfter(task.procedure)) return ownerClose(OWNER_CLOSE.acceptOn, args, { action: REVIEW.approved, detail: REVIEW.goesOnDetail, feedback, wake: false, manager: true })
     // Manager-level completion: recordDecision addresses it to the task's owning Project (p_default -> main at call time).
     return ownerClose(OWNER_CLOSE.approve, args, { action: REVIEW.approved, detail: REVIEW.approvedDetail, feedback, closed: true, manager: true })
   }

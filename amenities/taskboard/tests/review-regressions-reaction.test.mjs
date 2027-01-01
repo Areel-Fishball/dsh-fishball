@@ -107,7 +107,7 @@ async function assertReopened(w, id) {
   const task = w.task(id)
   const [r, s] = [stepNamed(task, 'R'), stepNamed(task, 'S')]
   assert.deepEqual([task.status, r.status, runOf(r), s.status], [STATUS.watching, STATUS.inProgress, 2, PENDING], 'run 2 opened: ' + json(task.procedure))
-  const out = await w.attachTool(id, { stepId: r.id })
+  const out = await w.tryAttach(id, { stepId: r.id })
   assert.equal(out?.ok, true, 'an attach to a first-stage step works: ' + json(out))
 }
 

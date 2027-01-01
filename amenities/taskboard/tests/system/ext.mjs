@@ -31,6 +31,8 @@ const STORAGE = Object.freeze({ dir: 'storages', ext: '.json' })
 const faultedReads = new WeakMap()
 const textOf = (content) => (Array.isArray(content) ? content.map((b) => b?.text ?? '').join('') : String(content ?? ''))
 const core = () => globalThis[FAKE_CORE.stateKey]
+/** The task port the board registered, wherever this world's fake core holds it. */
+const boardPort = () => core().taskPort ?? core().s04?.port ?? core().w02?.port ?? null
 /** A payload member: `given` (null omits it), else `fallback` when defined. */
 const optional = (key, given, fallback) => { const value = given === undefined ? fallback : given; return value === null || value === undefined ? {} : { [key]: value } }
 /** A redoStepId scripted as {target: name} becomes that target's request key (the request's targets, by name). */
@@ -187,6 +189,11 @@ export const ops = ({ ctx, model, world }) => {
       await core().api.runTaskSetups(await world.agentOf(sessionId), taskId)
       return bound
     },
+    /**
+     * What core does with a guarded start: the board's own task port attaches the started session, the only way a work session
+     * comes to a task. `endpointEpoch` defaults to the one core has for that target now. Answers the port's value.
+     */
+    coreTaskAttach: ({ endpointEpoch, ...args }) => boardPort().attach({ ...args, endpointEpoch: endpointEpoch ?? core().targets.find((t) => t.targetId === args.targetId)?.endpointEpoch }),
     /** PS1/TB2a: a Project Session's Agent — its project-role setups run with the trusted {role:'project', projectId} identity. */
     async coreProjectSession({ sessionId, projectId }) {
       await until(() => core().projectSetups.length > 0, WAIT.untilMs, WAIT.pollMs)
@@ -212,7 +219,7 @@ export const ops = ({ ctx, model, world }) => {
      * already bound card). Without taskSessionId a fresh one is derived from taskId; answers {ok, taskSessionId}.
      */
     async boardEnsureTaskSession({ taskId, taskSessionId }) {
-      const port = core().taskPort ?? core().s04?.port ?? null
+      const port = boardPort()
       if (!port || typeof port.bindTaskSession !== 'function') return { ok: false, code: 'task-port-unavailable' }
       const current = port.taskSessionIdFor?.(taskId) ?? null
       if (current !== null) return { ok: true, taskSessionId: current }

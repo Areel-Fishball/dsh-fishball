@@ -3,7 +3,7 @@
  * closed"; docs/plugins/fishball-taskboard.md "Caps"). Pure: the store applies it to every write.
  */
 import { isClosed } from './constants/statuses.js'
-import { awaitedIds } from './blocks.js'
+import { awaitedIds, isUnmerged } from './blocks.js'
 import { claimOf } from './projects.js'
 import { activeBindings, closingJournals, isActive, unitsOf } from './tasks.js'
 import { armedWatch, WATCH_KIND } from './watches.js'
@@ -15,7 +15,8 @@ import { armedWatch, WATCH_KIND } from './watches.js'
  * - the source of an armed `taskDone` watch;
  * - work in flight on it: an active binding, the close journal (this write's or the one it clears), a
  *   Project deletion's claim or a queued notice (an Approve's wake stands only while its task exists);
- * - a task this very write closed.
+ * - a task this very write closed;
+ * - a finished task whose work is not merged (worktrees.js).
  */
 function referencedTasks(doc, before) {
   const ids = new Set()
@@ -31,6 +32,7 @@ function referencedTasks(doc, before) {
   // A task this write closed is never its own write's casualty (the caller answers with it).
   const was = new Map(before.tasks.map((task) => [task.id, task]))
   for (const task of doc.tasks) if (isClosed(task) && !(was.has(task.id) && isClosed(was.get(task.id)))) ids.add(task.id)
+  for (const task of doc.tasks) if (isUnmerged(doc, task)) ids.add(task.id)
   for (const id of claimOf(doc)?.tasks ?? []) ids.add(id)
   for (const item of doc.outbox ?? Object.values(doc.facts)) for (const id of item.taskIds ?? []) ids.add(id)
   // An approval still needs its task after the durable enqueue, until admission or withdrawal.

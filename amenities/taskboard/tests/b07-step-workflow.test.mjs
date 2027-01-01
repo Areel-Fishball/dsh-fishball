@@ -540,8 +540,8 @@ row(world, 'B07-2-TOOL', 'restricted task-role taskboard_step', 'the task Sessio
   const stepC = stepOf(await tb.task(C), 'Only').id
   const workerC = FIXTURE.remoteSession()
   await setListed(tb, [workerC])
-  const attachedC = await tb.tool(TOOL.attach, { taskId: C, sessionId: workerC, target: TARGET.a.targetId, stepId: stepC })
-  assert.equal(attachedC?.ok, true, 'precondition: main attaches C\'s step: ' + json(attachedC))
+  const attachedC = await tb.tryAttach(C, workerC, TARGET.a.targetId, stepC)
+  assert.equal(attachedC?.ok, true, 'precondition: C\'s step is staffed: ' + json(attachedC))
   const mainDone = await tb.tool(TOOL.step, { taskId: C, stepId: stepC, action: STEP.done })
   assert.equal(mainDone?.ok, true, 'main taskboard_step done still works: ' + json(mainDone))
   assert.deepEqual(Object.keys(mainDone).sort(), [...RESULT_KEYS].sort(), 'main step result shape unchanged')
@@ -806,12 +806,12 @@ row(world, 'B07-2-PARALLEL', 'task-role step close isolates the sibling', 'with 
 row(world, 'B07-2-OWN-QUESTION', 'pending owner question blocks task-role step changes', 'a current step waiting on its own pending owner userFeedback question (linked hook, or a seeded projected hook) refuses task-role taskboard_step done, skip and redo with OWNER_QUESTION_PENDING field taskId, writing nothing and stopping/releasing nothing; redo of an earlier non-review step while the current-stage step has such a pending owner question is likewise refused OWNER_QUESTION_PENDING', async (tb) => {
   await setListed(tb, [])
   const listedWorkers = []
-  /** Attach a fresh idle worker to the step through main's existing attach (keeps the binding active for stop checks). */
+  /** Attach a fresh idle worker to the step (keeps the binding active for stop checks). */
   async function attachIdle(taskId, stepId) {
     const workerId = FIXTURE.remoteSession()
     listedWorkers.push(workerId)
     await setListed(tb, listedWorkers, false)
-    const out = await tb.tool(TOOL.attach, { taskId, sessionId: workerId, target: TARGET.a.targetId, stepId })
+    const out = await tb.tryAttach(taskId, workerId, TARGET.a.targetId, stepId)
     assert.equal(out?.ok, true, 'precondition: idle worker attached to ' + stepId + ': ' + json(out))
     return { workerId, bindingId: out.bindingId }
   }
@@ -876,7 +876,7 @@ row(world, 'B07-2-OWN-QUESTION', 'pending owner question blocks task-role step c
     const workerA = FIXTURE.remoteSession()
     listedWorkers.push(workerA)
     await setListed(tb, listedWorkers, false)
-    const attachedA = await tb.tool(TOOL.attach, { taskId: id, sessionId: workerA, target: TARGET.a.targetId, stepId: earlier })
+    const attachedA = await tb.tryAttach(id, workerA, TARGET.a.targetId, earlier)
     assert.equal(attachedA?.ok, true, 'precondition: attach earlier non-review step: ' + json(attachedA))
     const doneA = await tb.tool(TOOL.step, { taskId: id, stepId: earlier, action: STEP.done })
     assert.equal(doneA?.ok, true, 'precondition: main finishes the earlier non-review step: ' + json(doneA))

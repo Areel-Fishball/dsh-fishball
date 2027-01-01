@@ -482,7 +482,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
      * The program is opened before the session exists, so a session that cannot run (not ready, not signed in, settings that
      * would let calls run unasked) is refused with its reason and leaves nothing behind.
      */
-    async start({ engine: engineId, cwd, title, model, reasoningEffort, message: text, attachments }) {
+    async start({ engine: engineId, cwd, project = cwd, title, model, reasoningEffort, message: text, attachments }) {
       if (closed) throw new RefusalError(REFUSAL.operationFailed)
       const engine = engineOf.get(engineId)
       checkDelivery(text, attachments)
@@ -491,7 +491,7 @@ export function createHostedEngine({ engines, store, requests, programs, folder,
       const sessionId = SESSION.idPrefix + randomUUID()
       const record = await openRecord(folder, sessionId, { now, onFailed: warn(LOG.recordFailed) })
       const state = newState(sessionId, record, {
-        sessionId, engine: engine.id, title, cwd, ...(model === undefined ? {} : { model }), ...(reasoningEffort === undefined ? {} : { effort: reasoningEffort }),
+        sessionId, engine: engine.id, title, cwd, project, ...(model === undefined ? {} : { model }), ...(reasoningEffort === undefined ? {} : { effort: reasoningEffort }),
         fullAccess, turn: 0, running: false, leftover: false, managed: true, assignment: { id: randomUUID(), purpose: TURN_PROVENANCE.workPurpose }, startedAt: now(),
       })
       try {
