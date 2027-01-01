@@ -64,6 +64,7 @@ export const TEST_AREAS = Object.freeze({
       { files: 'src/exposure/probe.js', areas: 'link' },
       { files: 'host/', areas: 'surface' },
       { files: 'src/work-session/ tests/work-session/', areas: 'link' },
+      { files: 'src/own-agents/', areas: 'manager' },
       { files: 'src/exposure/ src/main-icon/ client*', areas: 'link settings surface' },
       { files: 'src/skills/ src/presets/ src/session-text/ src/manager/standard-skills.js src/persona.js', areas: 'manager tasks project cards surface wake link' },
       { files: 'src/plugins/ src/plugin-tool-registry.js', areas: 'plugins manager surface' },

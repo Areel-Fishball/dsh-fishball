@@ -32,6 +32,7 @@
     "./plugin-tool-registry": "./src/plugin-tool-registry.js",
     "./session-route": "./src/session/route.js",
     "./session-activity": "./src/session/activity.js",
+    "./own-agents": "./src/own-agents/index.js",
     "./package.json": "./package.json"
   },
   "//files": "contracts/constants.js is K3's one data-only runtime module (K3 amendment 2026-11-14); src/ imports it, so it ships, while the contract's .d.ts files are types only and do not. Core keeps no copy of the connector's files and generates nothing from it (F-OWN-SCHEMA, design §1.0b row 1): its link reads K3a's MCP and LINK in contracts/constants.js, checked against the connector by contract tests.",

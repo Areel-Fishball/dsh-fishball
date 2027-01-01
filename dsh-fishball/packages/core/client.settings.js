@@ -395,6 +395,7 @@ window.__ModuleLoader__.load({
     // #region external-agents
     /**
      * - `route`: core's owner-only routes (`SEAM_TARGETS.route`), page-relative; `state` / `problem`: the connector's words (K1 `AGENTS_STATE`, `AGENTS_PROBLEM`);
+     * - `own`: the routes for Fishball's own DSH and the words that differ there;
      * - `pollMs`: how often a running installation is asked for;
      * - `words`: the line's texts. An agent's name is the remote DSH's own text and is drawn as text.
      */
@@ -423,7 +424,21 @@ window.__ModuleLoader__.load({
           install: 'Install DSH-NTR', update: 'Update DSH-NTR',
         }),
       }),
+      own: Object.freeze({
+        route: Object.freeze({ list: 'api/fishball/own-agents', install: 'api/fishball/own-agents/install' }),
+        words: Object.freeze({
+          zh: Object.freeze({ noVersion: '不支持当前 DSH 版本', off: '前往「插件」启用 DSH-NTR', none: '前往「设置 > NTR」添加智能体', restart: '重启 DSH 后生效' }),
+          en: Object.freeze({ noVersion: 'Not Supported on This DSH Version', off: 'Turn on DSH-NTR in Plugins', none: 'Add agents in Settings > NTR', restart: 'Restart DSH to finish' }),
+        }),
+      }),
     })
+    /** The line's words in `lang`; `own`: for Fishball's own DSH. */
+    function externalAgentsWords(lang, own) {
+      const t = EXTERNAL_AGENTS.words[lang]
+      if (!own) return t
+      const { restart, ...words } = EXTERNAL_AGENTS.own.words[lang]
+      return Object.freeze({ ...t, ...words, problem: Object.freeze({ ...t.problem, [EXTERNAL_AGENTS.problem.restart]: restart }) })
+    }
     /**
      * What the line says of an `agents_list` answer: `{text, tone, press?}`. `answer` is undefined while there is none yet and null when it could not be read;
      * `press` is the button's label, there only when the connector offers a version that was tested with its DSH.
@@ -446,9 +461,9 @@ window.__ModuleLoader__.load({
     }
     /**
      * The line's data for one connected DSH: `[answer, install]`, read on mount, when the page gets the focus (the owner comes back from that DSH) and again
-     * while an installation runs. `post(path, body)` answers the route's JSON, or undefined. Nothing settles after unmount.
+     * while an installation runs. `post(path, body)` answers the route's JSON, or undefined; `route`: the two paths. Nothing settles after unmount.
      */
-    function useExternalAgents(React, post, targetId) {
+    function useExternalAgents(React, post, targetId, route = EXTERNAL_AGENTS.route) {
       const [answer, setAnswer] = React.useState(undefined)
       const turn = React.useRef(0)
       const ask = React.useCallback(async (path) => {
@@ -456,9 +471,9 @@ window.__ModuleLoader__.load({
         const next = await post(path, { [EXTERNAL_AGENTS.targetIdField]: targetId })
         if (mine !== turn.current) return
         // The DSH takes the plugin in while it runs, so a read may fail in the middle of an installation: it is asked again.
-        setAnswer((now) => (next?.ok !== true && now?.state === EXTERNAL_AGENTS.state.installing && path === EXTERNAL_AGENTS.route.list ? { ...now } : next ?? null))
+        setAnswer((now) => (next?.ok !== true && now?.state === EXTERNAL_AGENTS.state.installing && path === route.list ? { ...now } : next ?? null))
       }, [targetId])
-      const read = React.useCallback(() => ask(EXTERNAL_AGENTS.route.list), [ask])
+      const read = React.useCallback(() => ask(route.list), [ask])
       React.useEffect(() => {
         void read()
         window.addEventListener('focus', read)
@@ -471,7 +486,7 @@ window.__ModuleLoader__.load({
       }, [answer, read])
       const install = React.useCallback(() => {
         setAnswer((now) => ({ ...now, state: EXTERNAL_AGENTS.state.installing, offered: undefined, problem: undefined }))
-        return ask(EXTERNAL_AGENTS.route.install)
+        return ask(route.install)
       }, [ask])
       return [answer, install]
     }
@@ -915,6 +930,7 @@ window.__ModuleLoader__.load({
       return h(kit.Card, { k: 'fb.card.model', state, saved: immediate.saved },
         h(kit.ModelRows, { k: 'fb.model', effortKey: 'fb.effort', value: modelSelection(model.value), disabled: model.disabled || card.disabled,
           onChange: (selection) => { if (selection !== undefined) void immediate.save(selectionOps([], selection)) } }),
+        h(ExternalAgentsRow, { card }),
         immediate.error)
     }
 
@@ -1492,14 +1508,15 @@ window.__ModuleLoader__.load({
       }, parent ? body : h(kit.Collapse, { open }, h('div', { style: { display: 'grid', gap: '12px' } }, body)), dialog)
     }
 
-    /** The external agents of one connected DSH and the button that puts DSH-NTR there (DESIGN §50). */
+    /** The external agents of one connected DSH, or without `targetId` of Fishball's own, and the button that puts DSH-NTR there (DESIGN §50). */
     function ExternalAgentsRow({ card, targetId }) {
+      const own = targetId === undefined
       const { kit } = card
       kit.useLanguage()
-      const t = EXTERNAL_AGENTS.words[card.ctx.locale.getLocale().active.startsWith('zh') ? 'zh' : 'en']
-      const [answer, install] = useExternalAgents(React, request, targetId)
+      const t = externalAgentsWords(card.ctx.locale.getLocale().active.startsWith('zh') ? 'zh' : 'en', own)
+      const [answer, install] = useExternalAgents(React, request, targetId, own ? EXTERNAL_AGENTS.own.route : EXTERNAL_AGENTS.route)
       const { text: says, tone, press } = externalAgentsLine(t, answer)
-      return h(kit.Row, { k: 'fb.externalAgents', 'data-fishball-external-agents': answer?.state ?? answer?.code ?? '' }, h(kit.Line, null,
+      return h(kit.Row, { k: own ? 'fb.ownAgents' : 'fb.externalAgents', 'data-fishball-external-agents': answer?.state ?? answer?.code ?? '' }, h(kit.Line, null,
         h('span', { className: kit.css.grow }, h(kit.StateLine, { tone }, says)),
         press === undefined ? null : h(kit.Button, { type: 'button', size: PAGE.button.size, variant: PAGE.button.outline, disabled: card.disabled, onClick: () => void install(), 'data-fishball-external-agents-install': true }, press)))
     }

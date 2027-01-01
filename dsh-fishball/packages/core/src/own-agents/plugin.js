@@ -1,0 +1,96 @@
+/**
+ * DSH-NTR in Fishball's own DSH, as the settings page shows it beside the model: whether it is there, which agents it offers, and the
+ * installation at the owner's press. The same rules and words as the connector keeps for a connected DSH (its src/external-agents/plugin.js);
+ * core imports no connector code, so they stand here again, and the connector's table and this one are compared by
+ * tests/connector-contract-drift.test.mjs.
+ *
+ * - Only the version that was tested with this DSH is installed, only when asked, and nothing here removes it or touches its settings.
+ * - Another version that the owner has installed is used, and is never replaced by an older one.
+ */
+import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
+import { HTTP, jsonResponse, RouteRegistrationHelper } from '../http/routes.js'
+import { PLUGINS } from '../plugins/constants.js'
+import { PLUGIN } from './constants.js'
+
+const { state: STATE, problem: PROBLEM } = PLUGIN
+
+/** Whether the version `a` is older than `b`: both are plain releases, as every one of the plugin's is. */
+function isOlder(a, b) {
+  const [left, right] = [a, b].map((version) => version.split('.').map(Number))
+  const at = left.findIndex((part, index) => part !== right[index])
+  return at >= 0 && left[at] < right[at]
+}
+
+/**
+ * @param {object} ctx the row's context
+ * @param {{ntr: () => object | undefined, dshVersion?: string, logger: {warn: Function}}} deps `ntr`: ntr.js while DSH-NTR runs
+ */
+export function createPlugin(ctx, { ntr, dshVersion = getDshRuntimeVersion(), logger }) {
+  const wanted = PLUGIN.tested[dshVersion]
+  /** The installation that runs, and why the last one did not work. */
+  let installing
+  let problem
+
+  const manager = () => ctx.get(PLUGINS.service)
+  const installed = async () => (await manager()?.listBundles({ names: [PLUGIN.package] }))?.find(({ name, installed: there }) => name === PLUGIN.package && there)
+  /** The version a press puts in, or undefined. */
+  const offeredTo = (bundle) => (wanted !== undefined && installing === undefined && (bundle === undefined || (bundle.version !== undefined && isOlder(bundle.version, wanted))) ? wanted : undefined)
+
+  async function look(bundle) {
+    if (installing !== undefined) return { state: STATE.installing, agents: [] }
+    if (bundle === undefined) return { state: STATE.notInstalled, agents: [] }
+    if (!bundle.enabled || ctx.get(PLUGIN.service) === undefined) return { state: STATE.off, agents: [] }
+    try {
+      const agents = (await ntr().agents()).map(({ id, title }) => ({ agent: id, name: title ?? id }))
+      return { state: bundle.version === wanted ? STATE.ready : STATE.untested, agents }
+    } catch { return { state: STATE.unsupported, agents: [] } }
+  }
+
+  async function run(bundle) {
+    const result = bundle === undefined
+      ? await manager().installBundle(`${PLUGIN.package}@${wanted}`, { saveExact: true, expected: { name: PLUGIN.package, version: wanted } })
+      : (await manager().updateBundle(PLUGIN.package, wanted)).result
+    if (result?.application === PLUGIN.application.applied) return undefined
+    if (result?.application === PLUGIN.application.restart) return PROBLEM.restart
+    const kind = result?.packageResult?.kind
+    logger.warn('installing dsh-ntr failed (%s)', kind ?? result?.error?.code ?? result?.application)
+    return PLUGIN.failure[kind] ?? PROBLEM.failed
+  }
+
+  async function list() {
+    const bundle = await installed()
+    const offered = offeredTo(bundle)
+    return {
+      ok: true, ...await look(bundle), ...(bundle?.version === undefined ? {} : { version: bundle.version }),
+      ...(offered === undefined ? {} : { offered }), ...(problem === undefined || installing !== undefined ? {} : { problem }),
+    }
+  }
+
+  return Object.freeze({
+    list,
+    /** Starts putting in the tested version where that changes something, and answers at once; `list` tells how it goes. */
+    async install() {
+      const bundle = await installed()
+      if (offeredTo(bundle) !== undefined) {
+        problem = undefined
+        installing = run(bundle).catch((error) => { logger.warn('installing dsh-ntr failed (%s)', error.code ?? error.name); return PROBLEM.failed })
+          .then((found) => { problem = found; installing = undefined })
+      }
+      return list()
+    },
+  })
+}
+
+/** The owner-only routes of the settings page. No model has a way to them. @returns {() => Promise<void>} withdraws them */
+export function registerPluginRoutes(ctx, plugin, logger) {
+  const answer = (act) => async () => {
+    try { return jsonResponse(HTTP.ok, await act()) } catch (error) {
+      logger.warn('dsh-ntr could not be looked up (%s)', error.code ?? error.name)
+      return jsonResponse(PLUGIN.unavailable.status, { ok: false, code: PLUGIN.unavailable.code })
+    }
+  }
+  return new RouteRegistrationHelper(ctx.connection.fetch).install([
+    { path: PLUGIN.route.list, methods: [HTTP.post], fetch: answer(plugin.list) },
+    { path: PLUGIN.route.install, methods: [HTTP.post], fetch: answer(plugin.install) },
+  ])
+}

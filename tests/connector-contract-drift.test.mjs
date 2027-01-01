@@ -69,3 +69,10 @@ test('CC-DRIFT-EP-02 the installed connector lists the fixture\'s tools without 
   assert.deepEqual([...installed.TOOL_NAMES], tools.map(({ name }) => name))
   assert.deepEqual(installed.TOOLS, tools)
 })
+
+test('CC-DRIFT-EP-03 Fishball\'s own DSH gets the same tested version of dsh-ntr, and names its states the same, as the connector does for a connected one', { skip: !hasAgents }, async () => {
+  const at = (...parts) => import(pathToFileURL(path.join(import.meta.dirname, '..', ...parts)))
+  const [{ PLUGIN: theirs }, { PLUGIN: ours }] = await Promise.all([at('node_modules', 'dsh-agent-connector', 'src', 'external-agents', 'constants.js'), at('dsh-fishball', 'packages', 'core', 'src', 'own-agents', 'constants.js')])
+  assert.deepEqual({ package: ours.package, tested: ours.tested }, { package: theirs.package, tested: theirs.tested })
+  assert.deepEqual([ours.state, ours.problem], [installed.AGENTS_STATE, installed.AGENTS_PROBLEM])
+})

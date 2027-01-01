@@ -1682,6 +1682,7 @@ sessions of a DSH. Fishball recommends it, puts it into the DSH below when the o
 | Version | One table in the connector: DSH version → the DSH-NTR version tested with it. The button puts in exactly that one; a DSH that is not in it gets no button. An older plugin is offered the update, a newer one is used as `(beta)` when it has what is needed. Every pair is run through the real packages before a connector is published (`docs/RELEASING.md`). |
 | What is installed stays | Nothing updates, lowers or removes the plugin, its settings or its agents by itself, also not an update of Fishball, the connector or the DSH. |
 | The button | One line in the card of each connected DSH (Settings > Connections) and under it in the first-run guide, through core's owner-only routes `targets/agents` and `targets/agents/install`. `agents_install` is withheld from every model. |
+| Fishball's own DSH | It has no connector, so core answers the same line there itself, beside the model in Settings > General, where an agent can run Fishball's own sessions (docs/design/own-sessions-on-agents). Core keeps a copy of the version table; a test compares the two. |
 | Signing in | The owner adds the agents in that DSH's Settings > NTR and signs in with each agent's own program. Fishball reads nothing of it and names no subscription. |
 | Choosing | The task session passes an id of `agents_list` as `session_start`'s `agent`, only when the owner or the task calls for one. An agent is fixed with the first message. |
 | Approvals | What an agent asks goes to the task session like any request, with the connector's own assessment. Only plain work in the session's own folder is low; the rest is the owner's, by the switch there is. An allow is always for the one call. |
@@ -1739,3 +1740,18 @@ What was sent is kept for each work session (`<DSH home>/fishball/presets-sent/`
 ### 51.7 Sessions that a coding agent runs
 
 An agent has a system prompt of its own, so Fishball's text goes in front of a message, at the model layer and never into DSH's log: src/session-text/index.js gives it. `of` builds the one text from the same prompt sections, Fishball's own first, then the presets; `pending` says what an agent session still has to get: the whole at its start and after a compaction (`compacted`), afterwards only the parts that changed; `delivered` keeps what it took, over a restart.
+
+## 52. Fishball's own sessions on a coding agent (1.6.0, beta, 2027-01-02)
+
+**Why.** The owner: these sessions themselves can also be run by Claude Code or Codex, 「直接当大脑」. Off until the owner chooses an agent as the model.
+
+| Point | Decision |
+|---|---|
+| The seam | DSH's model layer. An agent of DSH-NTR in Fishball's own DSH is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes, and each tool call still runs in DSH. Code: `packages/core/src/own-agents/`. |
+| Choosing | The two model lists that exist: main's and the Projects', and the task sessions'. The model card also installs DSH-NTR there (§50, "Fishball's own DSH"). |
+| What it is told | The one text of §51.7, whole at a new agent session and after a compaction it reports, else only the changed parts, also in the middle of a turn. A watch's check and the search for a plugin, which have no presets, get their request's own system prompt. An unreadable preset fails the turn with its reason. |
+| Permissions | Only Fishball's own tools are allowed; anything else the agent asks leave for is refused. What the owner already allowed an agent elsewhere cannot be held back, except for Claude Code by a deny file in the session's folder. |
+| Heartbeat | No beat for main while an agent runs it: there is no cache of ours to keep warm. |
+| Not offered | Antigravity (its terms) and Doubao (no MCP servers). Both stay good for work sessions. |
+
+The turn step by step, the limits and everything of DSH-NTR that is relied on: [docs/design/own-sessions-on-agents](../docs/design/own-sessions-on-agents/README.md).
