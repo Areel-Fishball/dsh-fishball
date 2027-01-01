@@ -186,8 +186,9 @@ test('ACR-DT-03 the count of send-backs starts again with a pass, whether it fin
   }
 })
 
-test('ACR-ST-03 a review nobody acts on, with the setting on and off, is told at once and after each of the Project session\'s next two completed turns, a cut turn not counting; after the third it is the owner\'s, directly', async (t) => {
-  for (const on of SETTING) {
+test('ACR-ST-03 a review nobody acts on, with the setting on and off, is told at once and again at the end of each of the Project session\'s next two turns, completed, failed or cut, and at no other session\'s; after the third it is the owner\'s, directly', async (t) => {
+  const ends = [['completed', 'completed', 'completed'], ['interrupted', 'completed', 'teardown'], ['teardown', 'interrupted', 'completed']]
+  for (const on of SETTING) for (const outcomes of ends) {
     const w = await acceptWorld(t)
     await w.mayFinish(on)
     const id = await w.add()
@@ -198,10 +199,9 @@ test('ACR-ST-03 a review nobody acts on, with the setting on and off, is told at
     for (let told = 1; told <= SPEC.tells; told += 1) {
       assert.equal(about(read(), id).length, told, 'told')
       unchecked(w, id, 'told ' + told)
-      await w.turn(P.side)
-      await w.turn(P.top, 'interrupted')
-      assert.equal(about(read(), id).length, told, 'neither another session\'s turn nor a cut one tells it again')
-      await w.turn(P.top)
+      for (const outcome of ['completed', 'interrupted']) await w.turn(P.side, outcome)
+      assert.equal(about(read(), id).length, told, 'another session\'s turn does not tell it again')
+      await w.turn(P.top, outcomes[told - 1])
     }
     const { review } = w.card(id)
     assert.deepEqual([review.id, review.direct, review.checking, ownersCard(w, id).length], [reviewId, 'unanswered', undefined, 1], json(review))

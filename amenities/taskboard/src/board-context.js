@@ -14,7 +14,7 @@ import { cancelClosedHandoffs, HANDOFF, handoffInFlight, markHandoffError, openH
 import { FAILURE } from './constants/failures.js'
 import { failureRead, failureText, failureUnread, tellAgain, gaveUp, handled, readdressFailure, tellFailure, turnCompleted } from './failures.js'
 import { ACCEPTANCE_TEXT } from './constants/acceptance.js'
-import { askForReviews, judgeRest, passUnanswered, withdrawSettled } from './acceptance.js'
+import { askForReviews, judgeRest, leaveTold, passUnanswered, withdrawSettled } from './acceptance.js'
 import { notStarted, projectTurnEnded, startFactCurrent, startRead, startText, startUnread, tellWaitingStarts } from './project-start.js'
 import { claimOf } from './projects.js'
 import { pendingHook } from './blocks.js'
@@ -482,8 +482,8 @@ function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMovin
   const derived = settledDoc === doc && isDeepStrictEqual(wakes, doc.wakes) && isDeepStrictEqual(facts, doc.facts) ? doc : { ...settledDoc, wakes, facts }
   const words = { at, newId, language: language.read() }
   const asked = askForReviews(withdrawHolders(tellUnread(tellCutEnds(derived)), at), at, newId)
-  // A manager's completed turn that left a request it holds unsettled is told of it again, then it goes on without it.
-  const told = turn === undefined || turn.taskId !== undefined ? asked : passUnanswered(asked, turn.key, (projectId) => laneOfProject(projectId, turn), { ...words, stateOf })
+  // A request its manager was told of and left unsettled is told again, then it goes on without that session.
+  const told = passUnanswered(asked, holds, { ...words, stateOf })
   const rested = told.tasks.reduce((next, { id }) => {
     const task = next.tasks.find((item) => item.id === id)
     // What this very evaluation changed about a unit (a request passed on to the owner) counts: only units still open are owed.
@@ -830,7 +830,7 @@ function settleFact(doc, record, outcome, at, failed = false) {
     if (!over && key.startsWith(SCHEDULE.notice.report) && ref.projectId !== undefined) next = readdressReport(next, taskId, record, ref)
     // A project-stamped fact from a Project that no longer owns the task cannot settle the destination's wake state.
     if (ref.projectId !== undefined && !raisedFact(ref) && next.tasks.find((task) => task.id === taskId)?.project_id !== ref.projectId) continue
-    if (ref.exchangeId !== undefined && ref.projectId !== undefined) next = settleTelling(next, taskId, ref.exchangeId, key, over)
+    if (ref.exchangeId !== undefined && ref.projectId !== undefined) next = settleTelling(next, taskId, ref.exchangeId, key, over, failed)
     if (!over && outcome === FACT.dismissed && ref.projectId === undefined && (ref.exchangeId ?? ref.additionId) !== undefined) next = redeliver(next, record)
     // A Drop notice or a watch's find tells the Project manager; it is no wake of that task (no task activity/latch).
     if (ref.outcome === STATUS.dropped || ref.foundId !== undefined || raisedFact(ref)) continue
@@ -1063,6 +1063,18 @@ export function createBoardFacts({ store, manager, enqueueForTask, enqueueForPro
   const rested = (doc, fact) => (fact?.taskId === undefined || boundTask(doc, fact.taskId, fact.sessionId) === undefined ? doc
     : withTaskWake(doc, fact.taskId, ({ rest: _before, ...record }) => (fact.outcome === TURN_OUTCOME.completed ? { ...record, rest: true } : record)))
 
+  /** Whether a turn may have been cut by the end of the process before this one: until the first evaluation has looked. */
+  let started = true
+  /**
+   * `doc` with what the turn `fact` was told of and did not settle marked `left`, or, at the first evaluation, what any turn was. Not at the
+   * owner's Stop of a Project session, which its next turn end judges; main's pauses the board, which holds the requests until it goes on.
+   */
+  const unsettled = (doc, fact) => {
+    if (started) return leaveTold(doc)
+    const judged = fact !== undefined && fact.taskId === undefined && !(fact.outcome === TURN_OUTCOME.stopped && fact.projectId !== undefined)
+    return judged ? leaveTold(doc, (projectId) => laneOfProject(projectId, fact)) : doc
+  }
+
   async function evaluate(fact) {
     if (closed) return
     const end = fact && FACT.end(fact)
@@ -1080,8 +1092,9 @@ export function createBoardFacts({ store, manager, enqueueForTask, enqueueForPro
     // FIX-WAKELOOP: when this evaluation's derive began (it reads the clock no earlier), for the scheduler's backoff timer
     // (stall.js nextDue); undefined when nothing was derived (closed, a repeated end, a Stop).
     let derivedAt
-    const { before, after } = await store.change((doc) => {
+    const { before, after } = await store.change((stored) => {
       if (closed) return {}
+      const doc = unsettled(stored, fact)
       if (stopping) {
         // A Project being deleted takes no write.
         if (projectStop) return { doc: claimOf(doc)?.projects.has(projectId) ? withConsumedTurn(doc, fact) : projectTurnEnded(withConsumedTurn(doc, fact), fact) }
@@ -1101,6 +1114,7 @@ export function createBoardFacts({ store, manager, enqueueForTask, enqueueForPro
       if (taskId !== undefined && fact.outcome === TURN_OUTCOME.completed && ended.wakes[taskId]?.failed) return { doc: turnCompleted(ended, taskId) }
       return { doc: taskId !== undefined && fact.outcome === TURN_OUTCOME.interrupted ? taskFailed(ended, fact, end, now()) : ended }
     })
+    started = false
     if (stopping && !projectStop) fence(lane, -1)
     // A changed hold or worker observation need not have changed the document.
     if (after === before) refresh(store.read())

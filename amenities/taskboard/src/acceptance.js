@@ -3,7 +3,7 @@
  * a pause it asks for, and its standing still. Each is an open request on the task's card (exchanges.js, `about`), told to
  * the session that holds it like the task's own question, so nothing here has a queue or a reminder of its own.
  * Pure over the document: service.js and task-lead.js run the actions inside the board write, board-context.js derive runs
- * `askForReviews`, `withdrawSettled`, `judgeRest` and `passUnanswered`, and scheduler.js plan runs `lapsePauses`.
+ * `askForReviews`, `withdrawSettled`, `judgeRest` and `passUnanswered` (its turn ends `leaveTold`), and scheduler.js plan runs `lapsePauses`.
  */
 import { ABOUT, ACCEPTANCE, ACCEPTANCE_TEXT, DECISION, OWNER_CARD, PAUSE, PAUSE_HINT } from './constants/acceptance.js'
 import { EXCHANGE_BY, EXCHANGE_LIMIT, EXCHANGE_STATE } from './constants/exchanges.js'
@@ -18,7 +18,7 @@ import { gaveUp, handled } from './failures.js'
 import { explicitInstant, extraKey, invalid, isRecord, refusal, taskText, transitionError } from './input.js'
 import { stepReviewOf, stepReviews } from './procedures.js'
 import { needsStart } from './project-start.js'
-import { isAtRest } from './project-suspend.js'
+import { isAtRest, isSuspended } from './project-suspend.js'
 import { waitsForWatch } from './prompt-watch.js'
 import { decisionRefusal, DIRECT, reviewChecked, roundOver, textsOf, uncheckedReview } from './reviews.js'
 import { transitionRefusal } from './rules.js'
@@ -278,15 +278,23 @@ function passedOn(doc, task, item, { at, newId, sessions, language }) {
   }
 }
 /**
- * At a manager session's completed turn end `key`: each open request it holds (`holds(projectId)`) that the turn left unsettled is
- * told once more, and after EXCHANGE_LIMIT.tells tellings goes on without it (DESIGN §46.5).
+ * `doc` with each open request told to the sessions of `holds(projectId)` marked `left`: the turn that had it is over, however it
+ * ended, or a start of Fishball cut it, and the request still stands (DESIGN §46.5).
  */
-export const passUnanswered = (doc, key, holds, { stateOf, ...context }) => doc.tasks.reduce((next, task) => openRequests(task)
-  .filter((item) => !item.told.pending && holds(holderOf(task, item))).reduce((result, item) => {
+export const leaveTold = (doc, holds = () => true) => doc.tasks.reduce((next, task) => openRequests(task)
+  .filter((item) => item.told.pending === false && holds(holderOf(task, item)))
+  .reduce((result, item) => withExchange(result, task.id, item.id, { told: { ...item.told, left: true } }), next), doc)
+/**
+ * Each request `left` by the session that holds it is told to it once more, and after EXCHANGE_LIMIT.tells tellings goes on without
+ * it. Not while the board is paused, the task's Project is archived or the task is closing (`held`): then it stays `left` and is
+ * judged once that is over.
+ */
+export const passUnanswered = (doc, held, { stateOf, ...context }) => (doc.paused ? doc : doc.tasks.reduce((next, task) => (isSuspended(doc, task) || held.has(task.id) ? [] : openRequests(task))
+  .filter((item) => item.told.left === true).reduce((result, item) => {
     const current = taskIn(result, task.id)
     // Another request of the task, passed on in this same turn end, may have ended this one.
     const entry = openRequests(current).find(({ id }) => id === item.id)
     if (entry === undefined) return result
-    return entry.told.count < EXCHANGE_LIMIT.tells ? tellRequestAgain(result, current, entry, key)
+    return entry.told.count < EXCHANGE_LIMIT.tells ? tellRequestAgain(result, current, entry, context.newId(ACCEPTANCE.again))
       : passedOn(result, current, entry, { ...context, sessions: workersOf(result, current, stateOf) })
-  }, next), doc)
+  }, next), doc))

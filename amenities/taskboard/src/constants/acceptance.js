@@ -20,6 +20,8 @@ export const ACCEPTANCE = Object.freeze({
   /** What the Project session looked at before it passed a result. */
   checked: Object.freeze({ min: 1, max: 2000 }),
   needs: Object.freeze({ max: 10, chars: Object.freeze({ min: 1, max: 500 }) }),
+  /** A telling after the first. */
+  again: 'again:',
   /** The notices of a wait the Project session cannot know of. */
   restNotice: 'rest:',
 })

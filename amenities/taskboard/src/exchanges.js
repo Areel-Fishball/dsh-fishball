@@ -101,7 +101,8 @@ export const requestFact = (doc, task, item, ...key) => ({
 
 /**
  * `told`: how often a request was handed to the session that holds it (`count`) and whether one telling is still queued
- * (`pending`, its notice `noticeId`), for the Project it was last addressed to: at most EXCHANGE_LIMIT.tells.
+ * (`pending`, its notice `noticeId`), for the Project it was last addressed to: at most EXCHANGE_LIMIT.tells. `left`: nothing came of
+ * the telling, so the request is told again or goes on without that session as soon as the board may act (acceptance.js passUnanswered).
  */
 const firstTelling = (task, item, { noticeId }) => ({ count: 0, pending: true, noticeId, projectId: holderOf(task, item) })
 /** `doc` with open request `item` of `task` handed to another session, which is told of it under `key`: `to` replaces whose it was. */
@@ -316,16 +317,17 @@ export function redeliver(doc, { key, summary, payloadRef: { redelivery = 0, pro
   })
 }
 
-/** The telling with notice `key` left the queue: `admitted` counts it as handed to the manager. */
-export function settleTelling(doc, taskId, exchangeId, key, admitted) {
+/** The telling with notice `key` left the queue: `admitted` counts it as handed to the manager, `failed`: its turn ended in an error. */
+export function settleTelling(doc, taskId, exchangeId, key, admitted, failed) {
   const item = doc.tasks.find((task) => task.id === taskId)?.exchanges?.find((entry) => entry.id === exchangeId)
   // A task may move away and back: an earlier telling's late outcome is not the present one's.
   if (item?.told?.pending !== true || item.told.noticeId !== key) return doc
-  return withExchange(doc, taskId, exchangeId, { told: { ...item.told, count: item.told.count + (admitted ? 1 : 0), pending: false } })
+  return withExchange(doc, taskId, exchangeId, { told: { ...item.told, count: item.told.count + (admitted ? 1 : 0), pending: false, ...(failed ? { left: true } : {}) } })
 }
 
-/** Open request `item` told once more to the session that holds it, at that session's completed turn end `key`. */
+/** Open request `item` told once more, under `key`, to the session that holds it. */
 export function tellRequestAgain(doc, task, item, key) {
   const fact = requestFact(doc, task, item, key)
-  return withNotice(withExchange(doc, task.id, item.id, { told: { ...item.told, pending: true, noticeId: fact.noticeId } }), fact)
+  const { left: _left, ...told } = item.told
+  return withNotice(withExchange(doc, task.id, item.id, { told: { ...told, pending: true, noticeId: fact.noticeId } }), fact)
 }

@@ -63,6 +63,17 @@ export const PAUSE = Object.freeze({
 /** A procedure of `names` (one array of step names per stage); a name ending in "!" is a step marked for the owner's review. */
 export const procedure = (...stages) => ({ name: 'fbtest procedure', stages: stages.map((names) => ({ steps: names.map((name) => (name.endsWith('!') ? { name: name.slice(0, -1), review: true } : { name })) })) })
 
+/**
+ * How a turn that takes what waits for its session ends, as core reports it (`w.fails`): it read that, or the queue settles it as not
+ * read, which core marks `failed` when the turn ended in an error, before or after the turn's end is told to the board.
+ */
+export const HOW = Object.freeze({
+  'read, then failed': Object.freeze({ settled: 'admitted', ends: 'interrupted' }),
+  'failed before it read': Object.freeze({ settled: 'dismissed', failed: true, ends: 'interrupted' }),
+  'failed before it read, its end told first': Object.freeze({ settled: 'dismissed', failed: true, ends: 'interrupted', endsFirst: true }),
+  'stopped before it read': Object.freeze({ settled: 'dismissed', ends: 'stopped' }),
+})
+
 const clone = (value) => (value === undefined ? undefined : JSON.parse(json(value)))
 /** The calls of core that end something: a work session's stop and release, a task's cards, its session's input, turn and archive. */
 const ENDS = /^(session_(stop|release)|withdraw.*|stop.*|archive.*)$/
@@ -74,10 +85,10 @@ const logged = (members, ended) => Object.fromEntries(Object.entries(members).ma
 
 /**
  * `records(projects)`: the stored Project records of a case (one that never started, say); `stored`: a whole board document
- * instead, as an earlier version left it; `after`: the world a restart goes on from (its ids and its clock); `language`: the
- * owner's, `en` or `zh` (unset: English).
+ * instead, as an earlier version left it; `after`: the world a restart goes on from (its ids and its clock); `waiting`: what core's
+ * queue still holds then; `language`: the owner's, `en` or `zh` (unset: English).
  */
-export async function acceptWorld(t, { records = (projects) => projects, stored, after, language } = {}) {
+export async function acceptWorld(t, { records = (projects) => projects, stored, after, waiting = [], language } = {}) {
   const doc = emptyDoc()
   const projects = records(Object.keys(PARENT).map((id) => projectRecord({ id, name: NAME[id], sessionId: sessionOfProject(id), parent: PARENT[id] })))
   const store = await memoryBoardStore(stored ?? { ...doc, projects: [...doc.projects, ...projects] }, () => CAPS)
@@ -86,8 +97,12 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
   const archived = new Set()
   const moving = new Set()
   const held = new Set()
+  // How the next turns of a session end that take what waits for it: `w.fails`.
+  const failing = new Map()
   const openCards = new Set()
-  const queued = []
+  const queued = [...waiting]
+  // What happens once in the middle of the next close, which core then refuses: `w.refusedClose`.
+  let closing
   const notices = []
   // What the board had core stop, release, withdraw or archive, as [what, of what].
   const ended = []
@@ -95,7 +110,7 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
   const warnings = []
   const logger = { warn: (...args) => { warnings.push(args.map(String).join(' ')) } }
   let at = after?.now() ?? START
-  let seq = 0
+  let seq = Math.max(0, ...queued.map((record) => record.seq))
   let reads = 0
   let source
   const stateOf = (binding) => states[binding.sessionId] ?? SESSION_STATE.idle
@@ -111,16 +126,28 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
     }
   }
   const manager = { async enqueueWake(input) { queue(P.main, 'main', {}, input) } }
-  /** Hands over every record that is due, one input each (`reader` tells what a session read). */
+  const endTurn = (lane, outcome) => scheduler.evaluate({ sessionId: sessionOf(lane), seq: ++seq, outcome, ...(lane === P.main ? {} : projectOf(lane) ? { projectId: lane } : { taskId: lane }) })
+  /** Hands over every record that is due, one input each (`reader` tells what a session read); a failing session takes them in one turn, which ends. */
   async function deliver() {
+    const turns = new Map()
     for (const record of queued.filter(({ over }) => over === undefined)) {
       if (!source) return
-      const over = source.isObsolete(record) ? 'discarded' : !held.has(record.lane) && source.isCurrent(record) ? 'admitted' : undefined
+      const how = [failing.get(record.lane)].flat()[0] ?? {}
+      const over = source.isObsolete(record) ? 'discarded' : !held.has(record.lane) && source.isCurrent(record) ? how.settled ?? 'admitted' : undefined
       if (over === undefined) continue
       record.over = over
       record.readAt = ++reads
-      if (over === 'admitted') record.text = source.present(record, [record]).map((part) => part.text).join('\n')
-      await source.settle(record, over)
+      if (over !== 'discarded') record.text = source.present(record, [record]).map((part) => part.text).join('\n')
+      const settle = () => source.settle(record, over, how.failed)
+      if (!turns.has(record.lane) && over !== 'discarded') turns.set(record.lane, { ...how, late: [] })
+      if (how.endsFirst && over !== 'discarded') turns.get(record.lane).late.push(settle)
+      else await settle()
+    }
+    for (const [lane, { ends, late }] of turns) {
+      const hows = failing.get(lane)
+      if (Array.isArray(hows)) hows.shift()
+      if (ends !== undefined) await endTurn(lane, ends)
+      for (const settle of late) await settle()
     }
   }
   const core = Object.freeze({
@@ -133,7 +160,19 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
       },
     }),
     ui: { targets: { list: () => ({ targets: [{ ...TARGET, state: 'connected', kind: 'remote' }] }) } },
-    taskCards: { ...logged(WITHDRAWING_CORE.taskCards, ended), isOpen: ({ cardId, questionId }) => openCards.has(cardId + '/' + questionId) },
+    taskCards: {
+      ...logged({
+        ...WITHDRAWING_CORE.taskCards,
+        async withdrawTask(taskId) {
+          const during = closing
+          closing = undefined
+          if (during === undefined) return WITHDRAWING_CORE.taskCards.withdrawTask(taskId)
+          await during()
+          return { ok: false }
+        },
+      }, ended),
+      isOpen: ({ cardId, questionId }) => openCards.has(cardId + '/' + questionId),
+    },
     // The archive of a task's own session: the owner's acceptance asks for `archive`, every other close for `archiveTask`.
     taskSessions: logged({
       ...WITHDRAWING_CORE.taskSessions,
@@ -195,16 +234,25 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
     /** `lane`'s session ends a turn: a Project id, or a task id for its own session. */
     async turn(lane, outcome = 'completed') {
       at += TURN_MS
-      const whose = lane === P.main ? {} : projectOf(lane) ? { projectId: lane } : { taskId: lane }
-      await scheduler.evaluate({ sessionId: sessionOf(lane), seq: ++seq, outcome, ...whose })
+      await endTurn(lane, outcome)
       await flush()
     },
     async turns(lane, count) { for (let i = 0; i < count; i += 1) await w.turn(lane) },
-    /** What `lane`'s session was woken with and read from now on: `const read = w.reader(lane); …; read()`. */
-    reader(lane, { waking = true } = {}) {
-      const from = reads
-      return () => queued.filter((record) => record.readAt > from && record.lane === lane && record.over === 'admitted' && record.wake === waking)
+    /**
+     * What `lane`'s session was woken with and read from now on: `const read = w.reader(lane); …; read()`. `given`: also what it was
+     * given in a turn that failed before it read it; `from` 0: since this board started.
+     */
+    reader(lane, { waking = true, given = false, from = reads } = {}) {
+      return () => queued.filter((record) => record.readAt > from && record.lane === lane && (record.over === 'admitted' || (given && record.over === 'dismissed')) && record.wake === waking)
         .sort((a, b) => a.readAt - b.readAt).map(({ text }) => text)
+    },
+    /** Every turn of `lane` that takes what waits for it ends at once as `how` (one of HOW) says; a list: its next ones, one by one (undefined: that one goes on until `w.turn`). */
+    fails(lane, how) { failing.set(lane, Array.isArray(how) ? [...how] : how) },
+    /** The manager drops the task; `during()` runs in the middle of that close, which core then refuses: the task goes on. */
+    async refusedClose(projectId, id, during) {
+      closing = during
+      const out = await w.lead(projectId, 'taskboard_update', { id, status: STATUS.dropped })
+      assert.deepEqual([out.ok, closing, taskOf(id).status === STATUS.dropped], [false, undefined, false], 'precondition: the close was refused: ' + json(out))
     },
     /** A lane whose session takes nothing now: what is queued for it stays on its way. */
     async hold(lane, on = true) { if (on) held.add(lane); else held.delete(lane); await flush() },
@@ -232,9 +280,13 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
       t.after(store.onChange((doc) => seen.push(frame(doc))))
       return seen
     },
-    /** A board started again on `doc`, what was stored when this one was cut off, with its writes: it finishes a close first, as its start does. */
-    async restart(doc = w.doc()) {
-      const next = await acceptWorld(t, { stored: clone(doc), after: w })
+    /**
+     * A board started again on `doc`, what was stored when this one was cut off, with its writes: it finishes a close first, as its
+     * start does. Cut off now (no `doc`), core's queue keeps its records, over or not.
+     */
+    async restart(doc) {
+      const waiting = doc === undefined ? clone(queued).map(({ readAt: _before, ...record }) => record) : []
+      const next = await acceptWorld(t, { stored: clone(doc ?? w.doc()), after: w, waiting })
       const writes = next.writes()
       await next.service.recoverClose()
       await next.tick()
