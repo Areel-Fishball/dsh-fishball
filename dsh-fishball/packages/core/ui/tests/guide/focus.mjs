@@ -16,7 +16,7 @@ const BLUE = 'rgb(0, 0, 255)'
 const PAGE = ':focus-visible{outline:2px solid blue}*,*::before,*::after{transition:none!important;animation:none!important}'
 const EMBEDDED = '.fbtest-field{border:1px solid rgb(1, 2, 3);outline:none}'
 
-/** The guide's page number `at` as drawn, and its style sheet. */
+/** The guide's page number `at`, the model page or a later one, as drawn, and its style sheet. */
 async function drawn(t, at, enter = async () => {}) {
   const sheets = []
   const guide = await guidePage(t, { saved: { [SETTING.done]: false }, model: { provider: MODEL.provider, model: MODEL.id }, virtual: true, prepare(world) {
@@ -24,7 +24,7 @@ async function drawn(t, at, enter = async () => {}) {
     world.route(TARGET.route.list, () => ({ status: TARGET.http.ok, json: { version: 1, targets: [] } }), { method: 'GET' })
   } })
   await guide.open()
-  for (let page = 0; page < at; page += 1) await guide.pressHook(HOOK.next)
+  for (let page = PAGES.model; page < at; page += 1) await guide.pressHook(HOOK.next)
   await enter(guide)
   await guide.settle()
   const sheet = sheets[0].getElementById(STYLE.id)

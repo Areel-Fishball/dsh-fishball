@@ -6,7 +6,7 @@ const route = (path) => path.slice(1)
 /** DSH's onboarding slot and the orders the guide stands between: DSH's welcome notice and its provider step. */
 export const STEP = Object.freeze({ slot: 'settings.onboarding', id: 'fishball-guide', after: -100, before: 0 })
 export const SETTING = Object.freeze({ form: 'fishball-core', done: 'guideDone' })
-export const HOOK = Object.freeze({ phase: 'data-fishball-guide-phase', skip: 'data-fishball-guide-skip', next: 'data-fishball-guide-next', back: 'data-fishball-guide-back', say: 'data-fishball-guide-say', prompt: 'data-fishball-guide-prompt', model: 'data-fishball-guide-model', join: 'data-fishball-guide-join', field: 'data-fishball-guide-field', says: 'data-fishball-guide-says', unsent: 'data-fishball-guide-unsent',
+export const HOOK = Object.freeze({ phase: 'data-fishball-guide-phase', step: 'data-fishball-guide-step', skip: 'data-fishball-guide-skip', next: 'data-fishball-guide-next', back: 'data-fishball-guide-back', say: 'data-fishball-guide-say', prompt: 'data-fishball-guide-prompt', model: 'data-fishball-guide-model', join: 'data-fishball-guide-join', field: 'data-fishball-guide-field', says: 'data-fishball-guide-says', unsent: 'data-fishball-guide-unsent',
   target: 'data-fishball-guide-target', state: 'data-fishball-guide-state' })
 /** The guide's state on `<html>`, for the desktop app. */
 export const STATE = Object.freeze({ mark: 'data-fishball-guide', cover: 'cover', open: 'open' })
@@ -35,14 +35,14 @@ export const GROUPS = Object.freeze([
   { id: MODEL.other, name: 'FBTEST Other', models: [{ id: MODEL.second, name: 'FBTEST Second' }] },
 ])
 
-/** The guide's pages, and what "Step n of 3" is in each language; the names that the dots say are the dictionary's `steps`. The last page has no dots. */
+/** The guide's pages, and what "Step n of 4" is in each language; the names that the dots say are the dictionary's `steps`. The last page has no dots. */
 export const PAGES = Object.freeze({
-  model: 0, agents: 1, say: 2,
-  en: Object.freeze({ names: Object.freeze(['Model', 'DSH', 'First message']), dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
-  zh: Object.freeze({ names: Object.freeze(['模型', 'DSH', '第一句话']), dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
+  connect: 0, model: 1, agents: 2, say: 3,
+  en: Object.freeze({ names: Object.freeze(['Agents', 'Model', 'DSH', 'First message']), dots: (n, name) => `Step ${n} of 4: ${name}`, back: 'Back', later: 'Skip' }),
+  zh: Object.freeze({ names: Object.freeze(['智能体', '模型', 'DSH', '第一句话']), dots: (n, name) => `第 ${n} 步，共 4 步：${name}`, back: '上一步', later: '跳过' }),
 })
 
-/** What the last page says: with a model, and, in `none`, without one. `skipAll` is the first two pages' button that it does not have. */
+/** What the last page says: with a model, and, in `none`, without one. `skipAll` is the other pages' button that it does not have. */
 export const LAST = Object.freeze({
   en: Object.freeze({
     title: 'You are all set', line: 'Just tell me what you want to do.', field: 'Say something to Fishball', placeholder: 'Send a message or create a task', send: 'Send',
@@ -59,7 +59,7 @@ export const LAST = Object.freeze({
 export const TOUCH = '(pointer: coarse)'
 export const BOX = Object.freeze({ width: 88, height: 88 })
 
-/** What the first page says, and its section of the default model. `named` is a chosen model's text on its button, `effortOf` the name of a section's effort button. */
+/** What the model page says, and its section of the default model. `named` is a chosen model's text on its button, `effortOf` the name of a section's effort button. */
 export const CHOICE = Object.freeze({
   hook: 'data-fishball-guide-model', named: (model, provider) => `${model} · ${provider}`, effortOf: (section, lang) => `${section}, ${CHOICE[lang].effort}`,
   en: Object.freeze({
@@ -116,7 +116,7 @@ export const TIME = Object.freeze({ stepMs: 100, answersMs: 700, laterMs: 3000, 
 /** Core's routes for plugins, which the guide leaves alone. */
 export const PLUGIN_ROUTES = Object.freeze(['api/fishball/recommended', 'api/fishball/plugins/folder'])
 
-/** The desktop app's local DSH on the second page: its route, its row's marks, everything its answer can say, and how often it is read. */
+/** The desktop app's local DSH on the DSH page: its route, its row's marks, everything its answer can say, and how often it is read. */
 export const LOCAL = Object.freeze({
   route: 'api/fishball-local-dsh', row: 'data-fishball-guide-local', act: 'data-fishball-guide-local-act',
   states: Object.freeze(['absent', 'working', 'running', 'stopping', 'stopped', 'failed']), steps: Object.freeze(['prepare', 'start', 'pair', 'connect']),

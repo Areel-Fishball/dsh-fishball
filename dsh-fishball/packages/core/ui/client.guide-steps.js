@@ -1,12 +1,13 @@
-/** The guide's pages, drawn: the model, the DSH that does the work (installing the desktop app's local one, connecting an existing one, DSH-NTR in it) and the first message. A part of client.guide.js. */
+/** The guide's pages, drawn: Fishball's own external agents, the model, the DSH that does the work (installing the desktop app's local one, connecting an existing one, DSH-NTR in it) and the first message. A part of client.guide.js. */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
   factory(require) {
     const { Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
-    const STEP = Object.freeze({ model: 0, agents: 1, say: 2 })
+    const STEP = Object.freeze({ connect: 0, model: 1, agents: 2, say: 3 })
     /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
+    const AGENT = Object.freeze({ picture: 'M5 7l5 5-5 5M12.5 17.5H19', color: DSH.color, plugin: 'DSH-NTR' })
     const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
     const COPIED_MS = 1600
     /** A device that is touched, whose keyboard comes up with the focus. */
@@ -14,7 +15,7 @@ window.__ModuleLoader__.load({
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
-    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, middle }) {
+    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, useOwnAgents, CHOICE, middle }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
       const Head = ({ title, lead }) => {
@@ -50,10 +51,47 @@ window.__ModuleLoader__.load({
           items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name: text }) => ({ id, label: text }))] }),
         problem ? h('p', { className: C.bad, role: 'alert' }, t.problem[problem]) : null)
 
+      /** Every row whose connection stands becomes a friend of the fish once: `found(id)` is the row, `met` holds who it knows. */
+      const befriend = (guide, ids, found, { picture, color }) => {
+        for (const id of ids) {
+          const row = guide.met.has(id) ? undefined : found(id)
+          if (row === undefined) continue
+          guide.met.add(id)
+          guide.fish.befriend(picture, color, middle(row.firstElementChild))
+        }
+      }
+
+      /**
+       * Before the model: the agents that Fishball itself can run on, in its own DSH. First the press that puts DSH-NTR there, then one line for
+       * each agent that it could start. Which these are is DSH-NTR's answer; no agent is known by its name here.
+       */
+      function ConnectPage({ guide, lang }) {
+        const t = WORDS[lang].connect
+        const { state, line, bad, install, choices, connect } = useOwnAgents(React, lang)
+        const body = React.useRef(null)
+        React.useEffect(() => {
+          const shown = choices ?? []
+          const some = (...states) => shown.some((choice) => states.includes(choice.state))
+          guide.own.set({ connected: some(CHOICE.connected), pending: some(CHOICE.connecting) })
+          befriend(guide, shown.filter((choice) => choice.state === CHOICE.connected).map(({ agent }) => agent), (id) => [...body.current.querySelectorAll('[data-fishball-guide-agent]')].find((node) => node.dataset.fishballGuideAgent === id), AGENT)
+        }, [choices])
+        const row = ({ agent, name, state: now }) => {
+          const wrong = now === CHOICE.signedOut || now === CHOICE.silent || now === CHOICE.unsupported
+          const press = now === undefined ? t.press : now === CHOICE.signedOut || now === CHOICE.silent ? t.retry : undefined
+          return h(Row, { key: agent, 'data-fishball-guide-agent': agent, 'data-fishball-guide-agent-state': now ?? '', icon: h(Icon, { path: AGENT.picture, color: AGENT.color }), name, note: t.state[now], bad: wrong,
+            end: press === undefined ? null : h(Button, { onClick: () => void connect(agent), 'aria-label': `${press} ${name}`, 'data-fishball-guide-agent-connect': '' }, press) })
+        }
+        return h('div', { ref: body }, h(Head, t),
+          line === undefined ? null : h(Row, { 'data-fishball-guide-own-agents': state, icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: AGENT.plugin, note: line.text, bad: line.tone === bad,
+            end: line.press === undefined ? null : h(Button, { onClick: () => void install(), 'data-fishball-guide-own-agents-install': '' }, line.press) }),
+          choices?.map(row), choices?.length === 0 ? h('p', { className: C.small, 'data-fishball-guide-own-agents-none': '' }, t.none) : null)
+      }
+
       function ModelPage({ guide, lang, renderFactorySlot, missing }) {
         const t = WORDS[lang].model
         const { models, chosen, effort, efforts, tasks, failed, ready } = useCell(guide.models)
-        return h(React.Fragment, null, h(Head, t),
+        const { connected } = useCell(guide.own)
+        return h(React.Fragment, null, h(Head, connected ? { ...t, lead: t.leadConnected } : t),
           h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
           h(ModelCard, { t, label: t.chosen, about: t.about, off: models.length === 0, items: byProvider(models), model: { key: chosen?.key ?? '', name: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), effort, efforts },
             choose: guide.models.choose, think: guide.models.think, 'data-fishball-guide-model': '' }),
@@ -94,13 +132,7 @@ window.__ModuleLoader__.load({
         React.useEffect(() => local.watch(), [local])
         // Every DSH that is connected becomes a friend once: one that is there already, and one that connects while the step is open.
         React.useEffect(() => {
-          for (const target of targets ?? []) {
-            if (target.state !== TARGET_STATE.connected || guide.met.has(target.targetId)) continue
-            const row = [...body.current.querySelectorAll('[data-fishball-guide-target]')].find((node) => node.dataset.fishballGuideTarget === target.targetId)
-            if (row === undefined) continue
-            guide.met.add(target.targetId)
-            guide.fish.befriend(DSH.picture, DSH.color, middle(row.firstElementChild))
-          }
+          befriend(guide, (targets ?? []).filter(({ state }) => state === TARGET_STATE.connected).map(({ targetId }) => targetId), (id) => [...body.current.querySelectorAll('[data-fishball-guide-target]')].find((node) => node.dataset.fishballGuideTarget === id), DSH)
         }, [targets, status])
         const all = targets ?? []
         const mine = status && all.find(({ targetId }) => targetId === status.targetId)
@@ -179,7 +211,7 @@ window.__ModuleLoader__.load({
                 : t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip)))],
             h(Button, { tone: C.quiet, className: C.enter, 'data-fishball-guide-skip': '', onClick: leave }, t.enter))))
       }
-      return Object.freeze({ STEP, GuideButton: Button, useCell, ModelPage, AgentsPage, JoinPage, SayPage })
+      return Object.freeze({ STEP, GuideButton: Button, useCell, ConnectPage, ModelPage, AgentsPage, JoinPage, SayPage })
     }
     return { part }
   },

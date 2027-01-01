@@ -10,7 +10,7 @@
  * `base` is the page's address; `elements` gives the drawn nodes elements the page can look for (./elements.mjs); `prepare(world)` runs before any script. `friends()` counts the friends the fish was given, `gave` holds where each chip came from,
  * `moves` each toStep, arrive and rest as [name, arguments]. `focused()` is the element that was focused last.
  * `manager: false` is a DSH without its plugin manager; `managed` holds what the page asked of the one there is.
- * `open(props)` renders the step with the props DSH gives it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
+ * `open(props)` renders the step with the props DSH gives it and passes over the first page, of Fishball's own external agents (guide/connect.mjs); `first: true` stays on it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
 import path from 'node:path'
 import { snapshotStore } from 'fishball-test-helpers/react-shim'
@@ -18,7 +18,7 @@ import { until } from 'fishball-test-helpers/wait'
 import { PAGE_STREAM } from '../support/page-stream.mjs'
 import { uiPage } from '../support/ui-page.mjs'
 import { elementMirror } from './elements.mjs'
-import { BOX, DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
+import { BOX, DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, PAGES, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
 
 const POLL_MS = 20
 export const MAIN = 'fbtest-main-session'
@@ -95,9 +95,10 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
       for (let gone = 0; gone < ms; gone += everyMs) { t.mock.timers.tick(everyMs); drawFrame(); await ui.settle() }
     },
     entries: () => ui.world.entries(STEP.slot).filter(({ options }) => options.id === STEP.id),
-    async open(props = {}) {
+    async open({ first = false, ...props } = {}) {
       await ui.mount(STEP.slot, STEP.slot, { explicit: false, complete: () => { guide.completed += 1 }, renderFactorySlot: () => null, ...props }, () => guide.entries()[0])
       await guide.reaches(() => !guide.drawn() || one(HOOK.phase, 'open') !== undefined)
+      if (!first && one(HOOK.step, PAGES.connect) !== undefined && one(HOOK.phase, 'open') !== undefined) await guide.pressHook(HOOK.next)
     },
     close: () => ui.unmount(STEP.slot),
     drawn: () => one(HOOK.phase) !== undefined,

@@ -1,7 +1,7 @@
 /**
  * DSH-NTR in Fishball's own DSH, as the settings page shows it beside the model: whether it is there, which agents it offers, and the
- * installation at the owner's press. The same rules and words as the connector keeps for a connected DSH (its src/external-agents/plugin.js);
- * core imports no connector code, so they stand here again, and the connector's table and this one are compared by
+ * installation at the owner's press; for the first-run guide also the agents that can be connected (connect.js).
+ * The same rules and words as the connector keeps for a connected DSH (its src/external-agents/plugin.js); core imports no connector code, so they stand here again, and the connector's table and this one are compared by
  * tests/connector-contract-drift.test.mjs.
  *
  * - Only the version that was tested with this DSH is installed, only when asked, and nothing here removes it or touches its settings.
@@ -10,6 +10,7 @@
 import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
 import { HTTP, jsonResponse, RouteRegistrationHelper } from '../http/routes.js'
 import { PLUGINS } from '../plugins/constants.js'
+import { createConnect } from './connect.js'
 import { PLUGIN } from './constants.js'
 
 const { state: STATE, problem: PROBLEM } = PLUGIN
@@ -31,6 +32,8 @@ export function createPlugin(ctx, { ntr, dshVersion = getDshRuntimeVersion(), lo
   let installing
   let problem
 
+  const connector = createConnect({ ntr, logger })
+
   const manager = () => ctx.get(PLUGINS.service)
   const installed = async () => (await manager()?.listBundles({ names: [PLUGIN.package] }))?.find(({ name, installed: there }) => name === PLUGIN.package && there)
   /** The version a press puts in, or undefined. */
@@ -41,8 +44,10 @@ export function createPlugin(ctx, { ntr, dshVersion = getDshRuntimeVersion(), lo
     if (bundle === undefined) return { state: STATE.notInstalled, agents: [] }
     if (!bundle.enabled || ctx.get(PLUGIN.service) === undefined) return { state: STATE.off, agents: [] }
     try {
-      const agents = (await ntr().agents()).map(({ id, title }) => ({ agent: id, name: title ?? id }))
-      return { state: bundle.version === wanted ? STATE.ready : STATE.untested, agents }
+      const usable = (await ntr().agents()).map(({ id, title }) => ({ agent: id, name: title ?? id }))
+      // Only the guide needs them, so a DSH-NTR without that answer is still one that works.
+      const choices = await connector.choices().catch(() => [])
+      return { state: bundle.version === wanted ? STATE.ready : STATE.untested, agents: usable, choices }
     } catch { return { state: STATE.unsupported, agents: [] } }
   }
 
@@ -78,19 +83,25 @@ export function createPlugin(ctx, { ntr, dshVersion = getDshRuntimeVersion(), lo
       }
       return list()
     },
+    /** Starts connecting one agent where DSH-NTR runs, and answers at once. */
+    async connect(agent) {
+      if (ntr() !== undefined) await connector.connect(agent)
+      return list()
+    },
   })
 }
 
 /** The owner-only routes of the settings page. No model has a way to them. @returns {() => Promise<void>} withdraws them */
 export function registerPluginRoutes(ctx, plugin, logger) {
-  const answer = (act) => async () => {
-    try { return jsonResponse(HTTP.ok, await act()) } catch (error) {
+  const answer = (act) => async (request) => {
+    try { return jsonResponse(HTTP.ok, await act(request)) } catch (error) {
       logger.warn('dsh-ntr could not be looked up (%s)', error.code ?? error.name)
       return jsonResponse(PLUGIN.unavailable.status, { ok: false, code: PLUGIN.unavailable.code })
     }
   }
   return new RouteRegistrationHelper(ctx.connection.fetch).install([
-    { path: PLUGIN.route.list, methods: [HTTP.post], fetch: answer(plugin.list) },
-    { path: PLUGIN.route.install, methods: [HTTP.post], fetch: answer(plugin.install) },
+    { path: PLUGIN.route.list, methods: [HTTP.post], fetch: answer(() => plugin.list()) },
+    { path: PLUGIN.route.install, methods: [HTTP.post], fetch: answer(() => plugin.install()) },
+    { path: PLUGIN.route.connect, methods: [HTTP.post], fetch: answer(async (request) => plugin.connect((await request.json().catch(() => null))?.agent)) },
   ])
 }

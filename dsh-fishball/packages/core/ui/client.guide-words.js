@@ -8,10 +8,14 @@ window.__ModuleLoader__.load({
   factory() {
     const WORDS = Object.freeze({
       zh: Object.freeze({
-        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', 'DSH', '第一句话'],
+        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['智能体', '模型', 'DSH', '第一句话'],
         stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
+        connect: {
+          title: '接入外部智能体', lead: '代替 API 驱动鱼丸', none: '未找到智能体', press: '接入', retry: '重试', skip: '跳过，配置 API',
+          state: { connecting: '接入中……', connected: '已接入', 'signed-out': '未登录', silent: '未响应', unsupported: '不支持' },
+        },
         model: {
-          title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', chosen: '默认模型', about: '和你沟通，统筹一切任务，但不负责具体的执行。', effort: '推理强度',
+          title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', leadConnected: '选择外部智能体，或添加供应商', chosen: '默认模型', about: '和你沟通，统筹一切任务，但不负责具体的执行。', effort: '推理强度',
           tasks: '任务会话模型', tasksAbout: '具体工作的执行者，主要和鱼丸沟通。', follow: '跟随默认模型',
           problem: { gone: '该模型不可用。在你另选模型或改回跟随之前，任务会话会失败。', effort: '该模型不支持已保存的推理强度。在你另选强度或模型之前，任务会话会失败。' }, none: '请选择模型', empty: '先添加一个供应商',
           standard: '默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
@@ -38,10 +42,14 @@ window.__ModuleLoader__.load({
         note: '以后你可以在这里找到我！',
       }),
       en: Object.freeze({
-        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'DSH', 'First message'],
+        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Agents', 'Model', 'DSH', 'First message'],
         stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
+        connect: {
+          title: 'Connect External Agents', lead: 'They run Fishball in place of an API', none: 'No Agents Found', press: 'Connect', retry: 'Retry', skip: 'Skip to API Setup',
+          state: { connecting: 'Connecting…', connected: 'Connected', 'signed-out': 'Not Signed In', silent: 'Not Responding', unsupported: 'Not Supported' },
+        },
         model: {
-          title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', chosen: 'Default model', about: 'Talks with you and coordinates every task, but does none of the work itself.', effort: 'Reasoning effort',
+          title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', leadConnected: 'Choose an external agent, or add a provider', chosen: 'Default model', about: 'Talks with you and coordinates every task, but does none of the work itself.', effort: 'Reasoning effort',
           tasks: 'Task session model', tasksAbout: 'Does the actual work, and mostly talks with Fishball.', follow: 'Follow default model',
           problem: { gone: 'This model is not available. Task sessions fail until you choose another or follow the default model.', effort: 'This model does not support the saved reasoning effort. Task sessions fail until you choose another effort or model.' }, none: 'Choose a model', empty: 'Add a provider first',
           standard: 'Default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',

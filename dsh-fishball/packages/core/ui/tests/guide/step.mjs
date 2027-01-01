@@ -1,6 +1,6 @@
 /**
  * R2: the guide as one step of DSH's onboarding. Techniques: DT (asked for × the stored setting → drawn, completed), ST (the setting
- * is read late; the ways out: skipped, the first message sent; the way through the three pages, the last of which has no dots; a model catalog that could not be read:
+ * is read late; the ways out: skipped, the first message sent; the way through the four pages, the last of which has no dots; a model catalog that could not be read:
  * opened again, left open, closed; the plugin stops), EP (with or without DSH's plugin manager), and the line over the main session's composer.
  * The first message and an unsent one in the main session's composer: DT (text × files × language; whose composer), BVA (a blank draft),
  * ST (what the composer holds changes before Send, between two of them, after it while the guide closes, or is only known after it).
@@ -78,7 +78,7 @@ export function nameOf(node) {
 export const buttonsNamed = (guide, name) => guide.nodes().filter((node) => node.tag === 'button' && nameOf(node) === name)
 /** The page's dots, whichever page they say. */
 export const dotsOf = (guide, lang) => [...guideWords()[lang].steps].flatMap((name, at) => guide.nodes().filter(({ props }) => props['aria-label'] === PAGES[lang].dots(at + 1, name)))
-/** The page that is shown: the last one by its field, without dots; another by its dots, which must be three. */
+/** The page that is shown: the last one by its field, without dots; another by its dots, which must be four. */
 export function pageOf(guide, lang) {
   const { dots } = PAGES[lang]
   const names = guideWords()[lang].steps
@@ -136,7 +136,7 @@ export function registerStepCases() {
       assert.deepEqual([guide.written(), guide.completed], [SAVED, 1])
     })
   }
-  caseTest('GUIDE-STEP-ST-05', 'finished', 'the three pages and the first message: it goes through the main session\'s own composer once, guideDone is saved and the step completes', async (t) => {
+  caseTest('GUIDE-STEP-ST-05', 'finished', 'the model, the DSHs and the first message: it goes through the main session\'s own composer once, guideDone is saved and the step completes', async (t) => {
     const guide = await guidePage(t, { saved: done(false), model: CHOSEN })
     const [main, other] = [await guide.composer(MAIN), await guide.composer('fbtest-other-session')]
     await guide.open()
@@ -150,7 +150,7 @@ export function registerStepCases() {
     assert.deepEqual([other.typed, other.submitted], [[], 0])
     assert.deepEqual([guide.written(), guide.completed], [SAVED, 1])
   })
-  caseTest('GUIDE-STEP-ST-06', 'no model', 'Next without a model stays on the first page and says why; the page that asks for a model offers the ones there are', async (t) => {
+  caseTest('GUIDE-STEP-ST-06', 'no model', 'Next without a model stays on the model page and says why; the page that asks for a model offers the ones there are', async (t) => {
     const guide = await guidePage(t, { saved: done(false) })
     await guide.open()
     await guide.pressHook(HOOK.next)
@@ -160,7 +160,7 @@ export function registerStepCases() {
   })
   for (const lang of LANGS) {
     const { back, later } = PAGES[lang]
-    caseTest('GUIDE-STEP-ST-15', lang, 'Next goes model → coding agents → first message and Back the same way back; Skip on the connect page goes to the first message; three dots say which of the first two it is, the last has none', async (t) => {
+    caseTest('GUIDE-STEP-ST-15', lang, 'Next goes model → DSH → first message and Back the same way back; Skip on the connect page goes to the first message; four dots say which page it is, the last has none', async (t) => {
       const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, lang, prepare: (world) => world.route(TARGET.route.list, () => ({ status: TARGET.http.ok, json: { version: 1, targets: [] } })) })
       await guide.open()
       await guide.main()
@@ -172,7 +172,7 @@ export function registerStepCases() {
       assert.equal(guide.byHook(HOOK.say).length, 1)
     })
   }
-  caseTest('GUIDE-STEP-ST-16', 'nothing loaded', 'neither the agents nor the DSHs have answered → Next on the second page can be pressed and goes on', async (t) => {
+  caseTest('GUIDE-STEP-ST-16', 'nothing loaded', 'neither the agents nor the DSHs have answered → Next on the DSH page can be pressed and goes on', async (t) => {
     const held = deferred()
     const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, prepare(world) { world.route(TARGET.route.list, () => held.promise) } })
     await guide.open()
@@ -197,7 +197,7 @@ export function registerStepCases() {
     assert.deepEqual([...seen, guide.gave.length], [0, 1, 1, 1])
     assert.ok(guide.gave[0].length === 2 && guide.gave[0].every(Number.isFinite), 'from no place')
   })
-  caseTest('GUIDE-STEP-EP-18', 'no plugins', 'the guide from its first page to the first message asks for no plugins, at core or at DSH\'s plugin manager', async (t) => {
+  caseTest('GUIDE-STEP-EP-18', 'no plugins', 'the guide from its model page to the first message asks for no plugins, at core or at DSH\'s plugin manager', async (t) => {
     const guide = await lastPage(t)
     await guide.composer(MAIN)
     await send(guide)
@@ -211,7 +211,7 @@ export function registerStepCases() {
     await guide.open()
     assert.equal(guide.drawn(), true)
   })
-  caseTest('GUIDE-STEP-UC-08', 'an existing DSH', 'on the second page the owner types address and token and presses Connect → core gets the address, DSH the token, and the page goes back to the list with that DSH in it', async (t) => {
+  caseTest('GUIDE-STEP-UC-08', 'an existing DSH', 'on the DSH page the owner types address and token and presses Connect → core gets the address, DSH the token, and the page goes back to the list with that DSH in it', async (t) => {
     const { route, http, state } = TARGET
     const guide = await guidePage(t, { saved: done(false), model: CHOSEN })
     const targets = []
@@ -226,12 +226,12 @@ export function registerStepCases() {
     await guide.page.edit(guide.one(HOOK.field, 'token'), TYPED.token)
     await guide.pressHook(HOOK.next)
     assert.ok(await guide.reaches(() => guide.one(HOOK.says) === undefined), 'still on the connect page: ' + guide.one(HOOK.says)?.props[HOOK.says])
-    assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith('targets/agents')).map((call) => call.json()), [{ url: TYPED.url + TARGET.endpoint }, { targetId: TARGET.id(1) }])
+    assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith('targets/agents') && !path.endsWith('own-agents')).map((call) => call.json()), [{ url: TYPED.url + TARGET.endpoint }, { targetId: TARGET.id(1) }])
     assert.deepEqual(guide.world.credentialSets, [{ ref: TARGET.tokenRef(1), value: TYPED.token }])
     assert.equal(guide.one(HOOK.target, TARGET.id(1))?.props[HOOK.state], state.connected)
   })
   for (const lang of LANGS) for (const [part, link, says] of [['did not prove itself', TARGET.unproven, (t) => t.join.unproven], ['is not there', TARGET.unreachable, (t) => t.agents.state.failed]]) {
-    caseTest('GUIDE-STEP-DT-14', `${part}, ${lang}`, `a saved DSH that ${part} → its row on the second page says so`, async (t) => {
+    caseTest('GUIDE-STEP-DT-14', `${part}, ${lang}`, `a saved DSH that ${part} → its row on the DSH page says so`, async (t) => {
       const { route, http, state } = TARGET
       const guide = await guidePage(t, { saved: done(false), model: CHOSEN, lang })
       guide.world.route(route.list, () => ({ status: http.ok, json: { version: 1, targets: [{ targetId: TARGET.id(1), endpointEpoch: TARGET.epoch, kind: 'remote', name: 'Office', url: TYPED.url + TARGET.endpoint, state: state.failed, link }] } }), { method: 'GET' })

@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({
     const ARRIVAL = Object.freeze({ waitMs: 420, smileMs: 3600, turnMs: 1300, nearPx: 2, slow: 30, deepPx: 600 })
     const LAYOUT = Object.freeze({
       narrow: 720, card: 460, crowded: 170,
-      strip: Object.freeze({ size: 0.59, circle: 12, orbit: 37, friend: 0.72, y: 57, x: Object.freeze([0.2, 0.78]) }),
+      strip: Object.freeze({ size: 0.59, circle: 12, orbit: 37, friend: 0.72, y: 57, x: Object.freeze([0.2, 0.78, 0.2]) }),
       tight: Object.freeze({ size: 0.62, circle: 13, orbit: 50, friend: 0.8 }), wide: Object.freeze({ size: 0.82, circle: 18, orbit: 70, friend: 1 }),
     })
     const LOOP = Object.freeze({ maxStep: 0.04, first: 1 / 60, still: 0.6, frames: 12, gone: 0.02, busy: 99 })
@@ -73,7 +73,8 @@ window.__ModuleLoader__.load({
         const gap = (w - LAYOUT.card) / 2
         const out = Math.max(gap / 2 + 4, gap - 130)
         const mid = h / 2
-        return { ...(gap < LAYOUT.crowded ? LAYOUT.tight : LAYOUT.wide), at: [[out, mid - Math.min(150, h * 0.22)], [w - out, mid - 20]] }
+        const left = [out, mid - Math.min(150, h * 0.22)]
+        return { ...(gap < LAYOUT.crowded ? LAYOUT.tight : LAYOUT.wide), at: [left, [w - out, mid - 20], left] }
       }
       const middle = (node) => { const r = node.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
       /** Where a press came from: the pointer, or the middle of the button when the keyboard was used. */

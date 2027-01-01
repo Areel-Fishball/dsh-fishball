@@ -126,8 +126,8 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
 
 4. **Open Fishball** with the fish in the sidebar, or with **Open Fishball** on the instance's
    settings page (DSH → Plugins → **Fishball instance**, the `dsh-instance` plugin). Open DSH at `127.0.0.1` or `localhost`: the
-   window refuses other host names. The first-run guide opens there: it lets you choose the
-   default model Fishball's DSH follows, connect a DSH and add plugins. Every step can be skipped.
+   window refuses other host names. The first-run guide opens there: it lets you connect
+   external agents, choose the default model Fishball's DSH follows and connect a DSH. Every step can be skipped.
 
 ## Install (standalone: Fishball in its own DSH)
 

@@ -8,7 +8,7 @@ The owner can choose any agent from DSH-NTR, such as Claude Code, Codex or Antig
 
 ## Getting DSH-NTR
 
-The model card in Settings > General has the line "External Agents" for Fishball's own DSH, with the button "Install DSH-NTR": the same line, words and rules as for a connected DSH (DESIGN §50), answered by core (`plugin.js`) instead of a connector, since Fishball's own DSH has none. Both model lists are read again when DSH says that they may have changed.
+The model card in Settings > General has the line "External Agents" for Fishball's own DSH, with the button "Install DSH-NTR": the same line, words and rules as for a connected DSH (DESIGN §50), answered by core (`plugin.js`) instead of a connector, since Fishball's own DSH has none. The first-run guide has the same press and then connects single agents (`connect.js`, [the guide](../first-run-guide.md)). Both model lists are read again when DSH says that they may have changed.
 
 The table DSH version -> tested DSH-NTR stands twice: `PLUGIN.tested` in the connector's `src/external-agents/constants.js` and in core's `src/own-agents/constants.js`. Change both in one release; `tests/connector-contract-drift.test.mjs` fails while they differ.
 
@@ -64,5 +64,5 @@ An agent's own terms and account rules apply, and the risk is its owner's; no ag
 
 Only `ntrLlm` is promised to others. To be tried with each version:
 - provider `acp`: model `<agent>@<model>`, a conversation id of ours, one message with `source.kind: user`, going on with a prompt when the last message is a tool's, cards as `tool-call` blocks, failures `session_init_failed`, the line `[dsh-ntr] context compaction …`
-- `/acp/`: `agents/list`, `agent/catalog`, `agent/probe-models`, `agent/save`, `agent/delete`, `sessions/list`, `session/chat-model-set`, `session/chat-effort-set`, `pending/list`, `transcript/get`, `permission/respond`, `elicitation/respond`
+- `/acp/`: `agents/list`, `agents/detect` (the agents it could start, with their commands), a saved definition ending the agent's running program, the error text `Authentication required…` of a start without a sign-in, `agent/catalog`, `agent/probe-models`, `agent/save`, `agent/delete`, `sessions/list`, `session/chat-model-set`, `session/chat-effort-set`, `pending/list`, `transcript/get`, `permission/respond`, `elicitation/respond`
 - `agents.json` in `DSH_NTR_STATE_DIR` or `~/.dsh/dsh-ntr`: the fields of a definition, its environment included

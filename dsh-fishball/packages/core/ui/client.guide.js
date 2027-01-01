@@ -1,6 +1,6 @@
 /**
  * fishball-ui's first-run guide (docs/design/first-run-guide.md), one for the desktop app and an instance's page: the
- * models, the DSH that does the work and the first message, with Fishball's fish beside them. It is a step of DSH's own
+ * external agents, the models, the DSH that does the work and the first message, with Fishball's fish beside them. It is a step of DSH's own
  * onboarding (`settings.onboarding`), so DSH decides when it may show: while the main session is blank, or when
  * asked for from core's settings page. Once finished or skipped it stays away (core's `guideDone`).
  *
@@ -165,7 +165,7 @@ window.__ModuleLoader__.load({
 
       function createGuide() {
         const fish = kit.createFish()
-        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx) }
+        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx), own: kit.cell({ connected: false, pending: false }) }
         return guide
       }
 
@@ -176,7 +176,7 @@ window.__ModuleLoader__.load({
         const guide = (guideRef.current ??= createGuide())
         const { fish } = guide
         const [phase, setPhase] = React.useState(PHASE.cover)
-        const [{ step, join, back }, setPage] = React.useState({ step: STEP.model, join: false, back: false })
+        const [{ step, join, back }, setPage] = React.useState({ step: STEP.connect, join: false, back: false })
         const [missing, setMissing] = React.useState(false)
         const [text, setText] = React.useState('')
         const [trouble, setTrouble] = React.useState('')
@@ -187,6 +187,7 @@ window.__ModuleLoader__.load({
         now.current = { step, join, phase }
         const { chosen } = kit.useCell(guide.models)
         const { state: joining } = kit.useCell(guide.agents)
+        const own = kit.useCell(guide.own)
 
         React.useEffect(() => asks.subscribe(() => {}), [])
         React.useEffect(() => guide.models.watch(), [guide])
@@ -272,13 +273,13 @@ window.__ModuleLoader__.load({
 
         const root = (...parts) => h('section', { className: C.root, role: 'dialog', 'aria-modal': 'true', 'aria-label': t.guide, inert: phase !== PHASE.open, 'data-fishball-guide-phase': phase, 'data-fishball-guide-step': join ? 'join' : step }, h('div', { className: C.drag }), ...parts)
         if (step === STEP.say) return root(h(kit.SayPage, { key: 'say', guide, lang, text, setText, send: () => void send(), trouble, leave, back: () => go(STEP.agents), choose: () => go(STEP.model), spot }))
-        const Page = join ? kit.JoinPage : [kit.ModelPage, kit.AgentsPage][step]
+        const Page = join ? kit.JoinPage : [kit.ConnectPage, kit.ModelPage, kit.AgentsPage][step]
         const foot = join
           ? [h(Button, { key: 'back', onClick: closeJoin }, t.join.back), h('span', { key: 'gap', className: C.gap }), h(Button, { key: 'later', tone: C.quiet, onClick: () => { guide.agents.stop(); go(STEP.say) } }, t.later),
             joining === 'waiting' ? h(Button, { key: 'stop', onClick: () => guide.agents.stop() }, t.join.stop) : h(Button, { key: 'connect', tone: C.main, 'data-fishball-guide-next': '', onClick: () => void connect() }, t.join.go)]
-          : [step > STEP.model ? h(Button, { key: 'back', onClick: () => go(step - 1) }, t.back) : null, h('span', { key: 'gap', className: C.gap }),
+          : [step > STEP.connect ? h(Button, { key: 'back', onClick: () => go(step - 1) }, t.back) : null, h('span', { key: 'gap', className: C.gap }),
             step === STEP.model ? h(Button, { key: 'later', tone: C.quiet, onClick: () => go(STEP.agents) }, t.later) : null,
-            h(Button, { key: 'next', tone: C.main, 'data-fishball-guide-next': '', onClick: next }, t.next)]
+            h(Button, { key: 'next', tone: C.main, 'data-fishball-guide-next': '', onClick: next }, step === STEP.connect && !own.connected && !own.pending ? t.connect.skip : t.next)]
         return root(
           h('div', { className: C.card },
             h('div', { className: C.top },

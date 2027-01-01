@@ -18,6 +18,8 @@ const EXTERNAL_AGENTS = Object.freeze({
   route: Object.freeze({ list: 'api/fishball/targets/agents', install: 'api/fishball/targets/agents/install' }),
   targetIdField: 'targetId',
   state: Object.freeze({ notInstalled: 'not-installed', installing: 'installing', off: 'off', ready: 'ready', untested: 'untested', unsupported: 'unsupported' }),
+  /** How connecting one agent of `choices` stands (core's src/own-agents/constants.js CONNECT.state); without a state it is not added. */
+  choice: Object.freeze({ connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
   problem: Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' }),
   /** A connector from before external agents lists no such tool. */
   oldConnector: 'unsupported-operation',
@@ -40,7 +42,7 @@ const EXTERNAL_AGENTS = Object.freeze({
     }),
   }),
   own: Object.freeze({
-    route: Object.freeze({ list: 'api/fishball/own-agents', install: 'api/fishball/own-agents/install' }),
+    route: Object.freeze({ list: 'api/fishball/own-agents', install: 'api/fishball/own-agents/install', connect: 'api/fishball/own-agents/connect' }),
     words: Object.freeze({
       zh: Object.freeze({ noVersion: '不支持当前 DSH 版本', off: '前往「插件」启用 DSH-NTR', none: '前往「设置 > NTR」添加智能体', restart: '重启 DSH 后生效' }),
       en: Object.freeze({ noVersion: 'Not Supported on This DSH Version', off: 'Turn on DSH-NTR in Plugins', none: 'Add agents in Settings > NTR', restart: 'Restart DSH to finish' }),
@@ -74,19 +76,21 @@ function externalAgentsLine(t, answer) {
             : line(t.unsupported, T.bad)
   return press === undefined ? said : Object.freeze({ ...said, press })
 }
+/** Whether an answer is of something that goes on, and has to be asked for again. */
+const isBusy = (answer) => answer?.state === EXTERNAL_AGENTS.state.installing || answer?.choices?.some(({ state }) => state === EXTERNAL_AGENTS.choice.connecting) === true
 /**
- * The line's data for one connected DSH: `[answer, install]`, read on mount, when the page gets the focus (the owner comes back from that DSH) and again
- * while an installation runs. `post(path, body)` answers the route's JSON, or undefined; `route`: the two paths. Nothing settles after unmount.
+ * The line's data for one connected DSH: `[answer, install, connect]`, read on mount, when the page gets the focus (the owner comes back from that DSH) and again
+ * while an installation runs or an agent of Fishball's own DSH is being connected (`connect(agent)`, only with that DSH's `route`). `post(path, body)` answers the route's JSON, or undefined; `route`: the two paths. Nothing settles after unmount.
  */
 function useExternalAgents(React, post, targetId, route = EXTERNAL_AGENTS.route) {
   const [answer, setAnswer] = React.useState(undefined)
   const turn = React.useRef(0)
-  const ask = React.useCallback(async (path) => {
+  const ask = React.useCallback(async (path, more) => {
     const mine = ++turn.current
-    const next = await post(path, { [EXTERNAL_AGENTS.targetIdField]: targetId })
+    const next = await post(path, { [EXTERNAL_AGENTS.targetIdField]: targetId, ...more })
     if (mine !== turn.current) return
-    // The DSH takes the plugin in while it runs, so a read may fail in the middle of an installation: it is asked again.
-    setAnswer((now) => (next?.ok !== true && now?.state === EXTERNAL_AGENTS.state.installing && path === route.list ? { ...now } : next ?? null))
+    // The DSH takes the plugin in while it runs, so a read may fail in the middle of an installation: it is asked again. So is it when connecting an agent fails to answer.
+    setAnswer((now) => (next?.ok !== true && path !== route.install && isBusy(now) ? { ...now } : next ?? null))
   }, [targetId])
   const read = React.useCallback(() => ask(route.list), [ask])
   React.useEffect(() => {
@@ -95,7 +99,7 @@ function useExternalAgents(React, post, targetId, route = EXTERNAL_AGENTS.route)
     return () => { ++turn.current; window.removeEventListener('focus', read) }
   }, [read])
   React.useEffect(() => {
-    if (answer?.state !== EXTERNAL_AGENTS.state.installing) return undefined
+    if (!isBusy(answer)) return undefined
     const id = setTimeout(read, EXTERNAL_AGENTS.pollMs)
     return () => clearTimeout(id)
   }, [answer, read])
@@ -103,7 +107,11 @@ function useExternalAgents(React, post, targetId, route = EXTERNAL_AGENTS.route)
     setAnswer((now) => ({ ...now, state: EXTERNAL_AGENTS.state.installing, offered: undefined, problem: undefined }))
     return ask(route.install)
   }, [ask])
-  return [answer, install]
+  const connect = React.useCallback((agent) => {
+    setAnswer((now) => ({ ...now, choices: now.choices.map((one) => (one.agent === agent ? { ...one, state: EXTERNAL_AGENTS.choice.connecting } : one)) }))
+    return ask(route.connect, { agent })
+  }, [ask])
+  return [answer, install, connect]
 }
 // #endregion external-agents
 

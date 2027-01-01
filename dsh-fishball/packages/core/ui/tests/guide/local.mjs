@@ -15,7 +15,9 @@ import { textsOf } from './words.mjs'
 const { route: ROUTE, targetId: ID } = LOCAL
 const { state: STATE, http: HTTP } = TARGET
 /** The external agents of a connected DSH (DESIGN §50): core's routes, page-relative, and the line's marks. */
-const AGENTS = Object.freeze({ list: 'api/fishball/targets/agents', install: 'api/fishball/targets/agents/install', line: 'data-fishball-guide-agents', button: 'data-fishball-guide-agents-install', pollMs: 1500 })
+const AGENTS = Object.freeze({ list: 'api/fishball/targets/agents', install: 'api/fishball/targets/agents/install', own: 'api/fishball/own-agents', line: 'data-fishball-guide-agents', button: 'data-fishball-guide-agents-install', pollMs: 1500 })
+/** A page's look at the external agents, of Fishball's own DSH and of a connected one: it changes nothing. */
+const isLook = (path) => path.endsWith(AGENTS.list) || path.endsWith(AGENTS.own)
 const NESTED = 'http://fbtest.example/fishball-child/'
 const KIND = Object.freeze({ parent: 'parent', remote: 'remote' })
 const WORDED = 'FBTEST other DSH'
@@ -62,7 +64,7 @@ async function localPage(t, { local, targets = [], listed, opened = true, ...opt
     rows: () => guide.nodes().filter(({ props }) => props[HOOK.state] !== undefined).map(({ props }) => props[HOOK.target] ?? props[HOOK.state]),
     offer: () => guide.byHook(HOOK.join).map((node) => guide.text(node)),
     /** What the page posted, by address; a look at a DSH's external agents changes nothing and is left out. */
-    posts: () => guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith(AGENTS.list)).map(({ url }) => url),
+    posts: () => guide.world.fetches.filter(({ method, path }) => method === 'POST' && !isLook(path)).map(({ url }) => url),
     turn: (name) => pressText(guide, name),
   })
   if (opened) {
@@ -114,7 +116,7 @@ export function registerEmbeddedCases() {
       guide.world.route(TARGET.route.retry, () => { page.targets = [parent(STATE.connected)]; return json({ ok: true }) }, { method: 'POST' })
       await guide.press(buttons[0])
       await guide.settle()
-      assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith(AGENTS.list)).map((call) => call.json()), [{ targetId: PARENT }])
+      assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !isLook(path)).map((call) => call.json()), [{ targetId: PARENT }])
       assert.deepEqual([guide.one(HOOK.target, PARENT).props[HOOK.state], page.offer()], [STATE.connected, []])
     })
   }

@@ -75,6 +75,16 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
     }
   }
 
+  const catalog = (agentId) => rpc(NTR.rpc.catalog, { agentId })
+  /** Starts the agent once to learn its models; DSH-NTR keeps the answer. */
+  async function ask(agentId) {
+    let over = false
+    const answer = rpc(NTR.rpc.probe, { agentId }).finally(() => { over = true })
+    answer.catch(() => {})
+    while (!over && !takesTools.has(agentId)) { await all(); await pause(NTR.reportEveryMs) }
+    return answer
+  }
+
   return Object.freeze({
     all,
     /** The owner's agents that can run a session, as far as they have told. */
@@ -92,14 +102,34 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
       }
       return takesTools.get(agent) === false ? TEXT.noMcp : undefined
     },
-    catalog: (agentId) => rpc(NTR.rpc.catalog, { agentId }),
-    /** Starts the agent once to learn its models; DSH-NTR keeps the answer. */
-    async ask(agentId) {
-      let over = false
-      const answer = rpc(NTR.rpc.probe, { agentId }).finally(() => { over = true })
-      answer.catch(() => {})
-      while (!over && !takesTools.has(agentId)) { await all(); await pause(NTR.reportEveryMs) }
-      return answer
+    /**
+     * Every agent DSH-NTR has (`added`) or could start on this computer, with the definition it would begin with. What counts as there is
+     * DSH-NTR's own look at the computer: an agent it starts with npx is there as soon as npx is.
+     */
+    async found() {
+      const { agents } = await rpc(NTR.rpc.found)
+      return agents.filter((agent) => isOwners(agent) && (agent.detected || agent.currentConfig !== undefined))
+        .map(({ id, name, defaultCommand: command, defaultArgs: args, defaultEnv: env, currentConfig }) => ({
+          id, name: currentConfig?.title ?? name, added: currentConfig !== undefined, definition: { id, title: name, command, args, ...(env === undefined ? {} : { env }) },
+        }))
+    },
+    /**
+     * Adds an agent of `found` to DSH-NTR's list, with the owner's variables from the start. One that is there is saved as it stands: that ends
+     * its program, which would go on with the sign-in it began with, and starts a new one.
+     */
+    async add({ id, definition }) {
+      return save(asOwner((await definitions()).find((agent) => agent.id === id) ?? definition, owner()))
+    },
+    catalog,
+    ask,
+    /**
+     * Waits until the agent has told its models, and throws what it said when it cannot. DSH-NTR starts an agent that was just added (`fresh`)
+     * by itself, so `ask` is its second start: the first one's models are enough.
+     */
+    async toldModels(agentId, { fresh }) {
+      const asked = ask(agentId).then(() => true)
+      asked.catch(() => {})
+      while (!await Promise.race([asked, pause(NTR.reportEveryMs)])) if (fresh && (await catalog(agentId)).variants.length > 0) return
     },
     async definition(id) {
       const found = (await definitions()).find((agent) => agent.id === id)

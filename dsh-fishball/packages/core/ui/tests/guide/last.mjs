@@ -155,7 +155,7 @@ export function registerLastCases() {
     const rests = told(guide, 'rest')
     assert.ok(rests.length > before, 'it does not rest again')
     for (const [place, px] of rests) assert.ok(place.length === 2 && [...place].every(Number.isFinite) && px > 0 && px <= BOX.width, JSON.stringify([place, px]))
-    assert.deepEqual(told(guide, 'toStep').filter(([step]) => step !== PAGES.model && step !== PAGES.agents), [])
+    assert.deepEqual(told(guide, 'toStep').filter(([step]) => step === PAGES.say), [])
   })
   caseTest('GUIDE-LAST-ST-08', 'opened again', 'the guide is closed and opened again → the fish arrives again', async (t) => {
     const guide = await lastPage(t, 'en', { words: '' })

@@ -181,8 +181,9 @@ dsh plugin --profile web add dsh-fishball-bundle@1.6.0
 1. Start DSH and open it at `http://127.0.0.1:<port>` or `http://localhost:<port>` (non-loopback hostnames are restricted for local security).
 2. Click the **Fishball** icon in the sidebar (or **Plugins → Fishball → Open Fishball**).
 3. Follow Fishball's first-run guide (you can skip it):
+   - **Agents:** connect an external agent that Fishball itself runs on, in place of an API, or skip this. It installs the third-party plugin DSH-NTR for Fishball.
    - **Model:** your API-key model providers are synced once and you pick the default model and reasoning effort for Fishball's DSH; Fishball always follows that DSH's current default model. OAuth/login providers and non-HTTPS endpoints (such as a local model server) are not copied automatically. Add them inside Fishball.
-   - **DSH:** this DSH is connected by itself. To let external agents such as Codex or Claude Code do work, install the third-party plugin DSH-NTR in it here, or skip that. More DSHs can be added later in Fishball's settings, under **Connections**.
+   - **DSH:** this DSH is connected by itself. To let external agents such as Codex or Claude Code do work in it, install DSH-NTR there as well, or skip that. More DSHs can be added later in Fishball's settings, under **Connections**.
    - **First message:** tell Fishball what to do.
 4. Manage everything later from **Plugins → Fishball**:
    - **Fishball** tab: runtime status, **Open Fishball**, **Restart** (also with third-party plugins disabled), **Reconnect**, the port and auto-launch.

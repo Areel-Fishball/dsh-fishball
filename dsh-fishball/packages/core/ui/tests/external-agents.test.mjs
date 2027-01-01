@@ -65,7 +65,7 @@ for (const [part, answer, zh, en] of [
 
 test('EXT-AGENTS-OWN-EP the routes for Fishball\'s own DSH are core\'s, and its words name no other DSH', () => {
   const { own } = EXTERNAL_AGENTS
-  assert.deepEqual({ ...own.route }, { list: PLUGIN.route.list.slice(1), install: PLUGIN.route.install.slice(1) })
+  assert.deepEqual({ ...own.route }, { list: PLUGIN.route.list.slice(1), install: PLUGIN.route.install.slice(1), connect: PLUGIN.route.connect.slice(1) })
   assert.deepEqual(Object.keys(own.words.zh), Object.keys(own.words.en))
   assert.equal(externalAgentsWords('zh', false), EXTERNAL_AGENTS.words.zh)
 })

@@ -38,8 +38,14 @@ export const PLUGIN = Object.freeze({
   application: Object.freeze({ applied: 'applied', restart: 'restart-required' }),
   failure: Object.freeze({ 'pnpm-missing': 'no-pnpm', network: 'network' }),
   /** The page's half is EXTERNAL_AGENTS.own.route (ui/src/external-agents.js). */
-  route: Object.freeze({ list: '/api/fishball/own-agents', install: '/api/fishball/own-agents/install' }),
+  route: Object.freeze({ list: '/api/fishball/own-agents', install: '/api/fishball/own-agents/install', connect: '/api/fishball/own-agents/connect' }),
   unavailable: Object.freeze({ status: 503, code: 'unavailable' }),
+})
+
+/** An agent that the first-run guide connects (connect.js). `signedOut`: how ACP's own error for a missing sign-in begins; DSH-NTR hands on its text, not its code. */
+export const CONNECT = Object.freeze({
+  state: Object.freeze({ connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
+  signedOut: /^Authentication required/,
 })
 
 /** DSH-NTR as 0.9.2 has it. Only `ntrLlm` is an interface it promises; the rest has to be looked at again with each of its versions. */
@@ -48,7 +54,7 @@ export const NTR = Object.freeze({
   /** The card DSH-NTR shows for a tool call of the agent. Fishball's own calls run as DSH's, so the card says nothing new. */
   card: 'tool-call',
   rpc: Object.freeze({
-    agents: 'agents/list', catalog: 'agent/catalog', probe: 'agent/probe-models', save: 'agent/save', delete: 'agent/delete', sessions: 'sessions/list',
+    agents: 'agents/list', found: 'agents/detect', catalog: 'agent/catalog', probe: 'agent/probe-models', save: 'agent/save', delete: 'agent/delete', sessions: 'sessions/list',
     pending: 'pending/list', transcript: 'transcript/get', permission: 'permission/respond', elicitation: 'elicitation/respond',
     model: 'session/chat-model-set', effort: 'session/chat-effort-set',
   }),

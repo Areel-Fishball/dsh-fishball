@@ -499,7 +499,7 @@ row('22', 'nothing is written while no instance is known; once it is, every defi
 
 // The plugin in Fishball's own DSH: its state, the version a press puts in, and how an installation ends (plugin.js).
 const WANTED = '0.9.2'
-async function ownDsh({ bundle, running = false, dshVersion = '0.4.0-rc.2', outcome = { application: 'applied' }, agents = async () => [{ id: 'codex', title: 'Codex' }] } = {}) {
+async function ownDsh({ bundle, running = false, dshVersion = '0.4.0-rc.2', outcome = { application: 'applied' }, agents = async () => [{ id: 'codex', title: 'Codex' }], ntr = { found: async () => [] } } = {}) {
   const { createPlugin, registerPluginRoutes } = await module('plugin.js')
   const asked = []
   const routes = new Map()
@@ -508,17 +508,17 @@ async function ownDsh({ bundle, running = false, dshVersion = '0.4.0-rc.2', outc
     async installBundle(...args) { asked.push(['install', ...args]); return outcome },
     async updateBundle(...args) { asked.push(['update', ...args]); return { result: outcome } },
   }
-  const ctx = { get: (name) => ({ pluginManager: manager, ...(running ? { ntrLlm: {} } : {}) })[name], connection: { fetch: (path, route) => { routes.set(path ?? route.path, route); return () => {} } } }
-  return { asked, ctx, routes, manager, registerPluginRoutes, plugin: createPlugin(ctx, { ntr: () => (running ? { agents } : undefined), dshVersion, logger: LOGGER }) }
+  const ctx = { get: (name) => ({ pluginManager: manager, ...(running ? { ntrLlm: {} } : {}) })[name], connection: { fetch: { register: (route) => { routes.set(route.path, route); return async () => {} } } } }
+  return { asked, ctx, routes, manager, registerPluginRoutes, plugin: createPlugin(ctx, { ntr: () => (running ? { agents, ...ntr } : undefined), dshVersion, logger: LOGGER }) }
 }
 const CODEX = [{ agent: 'codex', name: 'Codex' }]
 for (const [part, given, expected, asks] of [
   ['not there', {}, { state: 'not-installed', offered: WANTED }, [['install', `dsh-ntr@${WANTED}`, { saveExact: true, expected: { name: 'dsh-ntr', version: WANTED } }]]],
   ['a DSH nobody tested it with', { dshVersion: '9.9.9' }, { state: 'not-installed' }, []],
   ['switched off', { bundle: { version: WANTED, enabled: false } }, { state: 'off', version: WANTED }, []],
-  ['the tested one', { bundle: { version: WANTED }, running: true }, { state: 'ready', version: WANTED, agents: CODEX }, []],
-  ['a newer one', { bundle: { version: '0.10.0' }, running: true }, { state: 'untested', version: '0.10.0', agents: CODEX }, []],
-  ['an older one', { bundle: { version: '0.9.1' }, running: true }, { state: 'untested', version: '0.9.1', offered: WANTED, agents: CODEX }, [['update', 'dsh-ntr', WANTED]]],
+  ['the tested one', { bundle: { version: WANTED }, running: true }, { state: 'ready', version: WANTED, agents: CODEX, choices: [] }, []],
+  ['a newer one', { bundle: { version: '0.10.0' }, running: true }, { state: 'untested', version: '0.10.0', agents: CODEX, choices: [] }, []],
+  ['an older one', { bundle: { version: '0.9.1' }, running: true }, { state: 'untested', version: '0.9.1', offered: WANTED, agents: CODEX, choices: [] }, [['update', 'dsh-ntr', WANTED]]],
   ['one that answers otherwise', { bundle: { version: WANTED }, running: true, agents: async () => { throw new Error('no such method') } }, { state: 'unsupported', version: WANTED }, []],
 ]) {
   row('16', `the plugin, ${part}: ${expected.state}, and what two presses install`, async () => {
@@ -540,5 +540,167 @@ for (const [outcome, problem] of [
     await tick()
     const { problem: found, offered } = await plugin.list()
     assert.deepEqual([found, offered], [problem, WANTED])
+  })
+}
+
+/** DSH-NTR's agents behind `connect`: `found` is what its detection has, `models` and `refusals` decide how an agent's start ends. */
+function agentsToConnect(found, { models = async () => {}, refusals = {}, add = async () => {} } = {}) {
+  const entries = found.map((entry) => ({ added: false, definition: { command: entry.id }, name: entry.id.toUpperCase(), ...entry }))
+  const calls = []
+  return { calls, ntr: {
+    agents: async () => entries.filter(({ added }) => added).map(({ id, name }) => ({ id, title: name })),
+    found: async () => structuredClone(entries),
+    async add(entry) { calls.push(['add', entry.id]); await add(entry); entries.find(({ id }) => id === entry.id).added = true },
+    async toldModels(id, { fresh }) { calls.push(['toldModels', id, fresh]); await models(id) },
+    refusal: async (id) => refusals[id],
+  } }
+}
+const THERE = Object.freeze({ bundle: { version: WANTED }, running: true })
+const stateOf = ({ choices }, agent = 'a') => choices.find((choice) => choice.agent === agent)?.state
+/** The choice's state once its connecting is over. */
+async function ended(plugin, agent = 'a') {
+  while (stateOf(await plugin.list(), agent) === 'connecting') await tick()
+  return stateOf(await plugin.list(), agent)
+}
+/** Fails a moment later, as a program that is started does. */
+const failing = (message) => async () => { await tick(); throw new Error(message) }
+
+row('25', 'the choices: an agent that is not added has no state, an added one is connected without a press', async () => {
+  const { ntr, calls } = agentsToConnect([{ id: 'a', name: '<b>A</b>' }, { id: 'b', added: true }])
+  const { plugin } = await ownDsh({ ...THERE, ntr })
+  assert.deepEqual((await plugin.list()).choices, [{ agent: 'a', name: '<b>A</b>' }, { agent: 'b', name: 'B', state: 'connected' }])
+  assert.deepEqual(calls, [], 'a look starts nothing')
+})
+row('26', 'the detection fails: the list still has the agents, and no choice', async () => {
+  const { plugin } = await ownDsh({ ...THERE, ntr: { found: failing('no such method') } })
+  assert.deepEqual(await plugin.list(), { ok: true, state: 'ready', version: WANTED, agents: CODEX, choices: [] })
+})
+for (const [part, given, agent] of [['DSH-NTR is not there', {}, 'a'], ['DSH-NTR is off', { bundle: { version: WANTED, enabled: false } }, 'a'], ['nobody has the id', THERE, 'nobody'], ['no id', THERE, undefined]]) {
+  row('27', `connect while ${part}: nothing starts, and the answer is the list`, async () => {
+    const { ntr, calls } = agentsToConnect([{ id: 'a' }])
+    const { plugin } = await ownDsh({ ...given, ntr })
+    const before = await plugin.list()
+    assert.equal('choices' in before, given === THERE)
+    assert.deepEqual(await plugin.connect(agent), before)
+    await tick()
+    assert.deepEqual([await plugin.list(), calls], [before, []])
+  })
+}
+for (const [part, options, expected] of [
+  ['told its models', {}, 'connected'], ['is refused', { refusals: { a: 'no MCP' } }, 'unsupported'],
+  ['asks for a sign-in', { models: failing('Authentication required: run login') }, 'signed-out'],
+  ['names the sign-in later in its error', { models: failing('exit 1: Authentication required') }, 'silent'],
+  ['fails', { models: failing('spawn ENOENT') }, 'silent'], ['cannot be added', { add: failing('disk full') }, 'silent'],
+]) {
+  row('28', `an agent that ${part}: connecting, then ${expected}`, async () => {
+    const { ntr, calls } = agentsToConnect([{ id: 'a' }, { id: 'b' }], options)
+    const { plugin } = await ownDsh({ ...THERE, ntr })
+    assert.equal(stateOf(await plugin.connect('a')), 'connecting')
+    assert.equal(await ended(plugin), expected)
+    assert.equal(stateOf(await plugin.list(), 'b'), undefined, 'the other one')
+    assert.deepEqual(calls, [['add', 'a'], ...(options.add === undefined ? [['toldModels', 'a', true]] : [])])
+  })
+}
+row('29', 'a second press while it connects starts nothing; after a failure a press saves it again, which starts it anew, and waits for its own answer', async () => {
+  let end
+  const { ntr, calls } = agentsToConnect([{ id: 'a' }], { models: () => new Promise((resolve, reject) => { end = { resolve, reject } }) })
+  const { plugin } = await ownDsh({ ...THERE, ntr })
+  await Promise.all([plugin.connect('a'), plugin.connect('a')])
+  assert.equal(stateOf(await plugin.connect('a')), 'connecting')
+  while (end === undefined) await tick()
+  assert.deepEqual(calls, [['add', 'a'], ['toldModels', 'a', true]])
+  end.reject(new Error('Authentication required'))
+  assert.equal(await ended(plugin), 'signed-out')
+  end = undefined
+  assert.equal(stateOf(await plugin.connect('a')), 'connecting')
+  while (end === undefined) await tick()
+  end.resolve()
+  assert.equal(await ended(plugin), 'connected')
+  assert.deepEqual(calls.slice(2), [['add', 'a'], ['toldModels', 'a', false]])
+})
+for (const [part, body, connects] of [['its agent', '{"agent":"a"}', true], ['a broken body', '{"agent":', false], ['no body', undefined, false], ['null', 'null', false]]) {
+  row('30', `the route for connect, ${part}: ${connects ? 'it connects' : 'like no id'}`, async () => {
+    const { PLUGIN } = await module('constants.js')
+    const { ntr, calls } = agentsToConnect([{ id: 'a' }])
+    const { plugin, ctx, routes, registerPluginRoutes } = await ownDsh({ ...THERE, ntr })
+    registerPluginRoutes(ctx, plugin, LOGGER)
+    const { fetch: answer } = routes.get(PLUGIN.route.connect)
+    const response = await answer(new Request('http://127.0.0.1' + PLUGIN.route.connect, { method: 'POST', body }))
+    const told = await response.json()
+    assert.deepEqual([response.status, told.ok, stateOf(told)], [200, true, connects ? 'connecting' : undefined])
+    await ended(plugin)
+    assert.equal(calls.length > 0, connects)
+  })
+}
+
+/** ntr.js over made-up answers of DSH-NTR, one function of the payload for each RPC; what it throws is the RPC's error. `sent` holds [method, payload]. */
+async function answering(t, answers, options = {}) {
+  const { createNtr } = await module('ntr.js')
+  const sent = []
+  const before = [globalThis.fetch, process.env.DSH_NTR_STATE_DIR]
+  process.env.DSH_NTR_STATE_DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-found-'))
+  globalThis.fetch = async (_url, { body }) => {
+    const { method, payload } = JSON.parse(body)
+    sent.push([method, payload])
+    const result = await (async () => ({ ok: true, value: await ({ 'agents/list': () => ({ agents: [] }), ...answers })[method](payload) }))().catch(({ message }) => ({ ok: false, error: { message } }))
+    return new Response(JSON.stringify({ result }))
+  }
+  const ntr = createNtr({ 'connection:authentication': { register() {} }, connection: {}, webServer: { port: 1 } }, { logger: LOGGER, ...options })
+  t.after(() => {
+    ntr.close()
+    globalThis.fetch = before[0]
+    if (before[1] === undefined) delete process.env.DSH_NTR_STATE_DIR
+    else process.env.DSH_NTR_STATE_DIR = before[1]
+  })
+  return { ntr, sent }
+}
+const detected = (id, more = {}) => ({ id, name: id.toUpperCase(), detected: true, defaultCommand: id + '-cli', defaultArgs: ['acp'], ...more })
+row('31', 'the agents found: on this computer or set up already, by the owner\'s own name, without Fishball\'s copies and without a key', async (t) => {
+  const currentConfig = { title: 'Mine', command: 'x', args: [], env: { KEY: 'fbtest-secret' } }
+  const { ntr } = await answering(t, { 'agents/detect': () => ({ agents: [detected('a'), detected('gone', { detected: false }), detected('b', { detected: false, currentConfig }), detected('c', { currentConfig: { ...currentConfig, title: undefined } }), detected('fishball-own-h-1', { currentConfig })] }) })
+  const found = await ntr.found()
+  assert.deepEqual(found.map(({ id, name, added }) => [id, name, added]), [['a', 'A', false], ['b', 'Mine', true], ['c', 'C', true]])
+  assert.equal(JSON.stringify(found).includes('fbtest-secret'), false)
+})
+for (const [part, owner, defaultEnv, env] of [
+  ['no variables', undefined, undefined, {}], ['its own', undefined, { KEY: 'k' }, { KEY: 'k' }],
+  ['the owner\'s under its own', () => ({ HOME: '/home/me', USER: 'me' }), { HOME: '/else', KEY: 'k' }, { HOME: '/else', USER: 'me', KEY: 'k' }],
+]) {
+  row('32', `an agent is added with its program and ${part}`, async (t) => {
+    const { ntr, sent } = await answering(t, { 'agents/detect': () => ({ agents: [detected('a', { defaultEnv })] }), 'agent/save': () => ({}) }, owner === undefined ? {} : { owner })
+    await ntr.add((await ntr.found())[0])
+    const saves = sent.filter(([method]) => method === 'agent/save').map(([, payload]) => payload)
+    assert.deepEqual(saves.map(({ id, title, command, args, env: given = {} }) => ({ id, title, command, args, env: given })), [{ id: 'a', title: 'A', command: 'a-cli', args: ['acp'], env }])
+  })
+}
+row('35', 'an agent that is there is saved as it stands, with all its owner set, and not as it would begin', async (t) => {
+  const mine = { id: 'a', title: 'Mine', command: 'my-a', args: ['x'], env: { KEY: 'k' }, cwd: '/w' }
+  const { ntr, sent } = await answering(t, { 'agents/detect': () => ({ agents: [detected('a', { currentConfig: mine })] }), 'agent/save': () => ({}) })
+  await fs.writeFile(path.join(process.env.DSH_NTR_STATE_DIR, 'agents.json'), JSON.stringify({ agents: [mine] }))
+  await ntr.add((await ntr.found())[0])
+  assert.deepEqual(sent.filter(([method]) => method === 'agent/save').map(([, payload]) => payload), [{ ...mine, saveMode: 'direct' }])
+})
+for (const fresh of [true, false]) {
+  row('33', `an agent's models, ${fresh ? 'just added: there as soon as the catalog has one, while the question still runs' : 'added before: only once the question is answered'}`, async (t) => {
+    let answer
+    let variants = []
+    const { ntr, sent } = await answering(t, { 'agent/catalog': () => ({ variants }), 'agent/probe-models': () => new Promise((resolve) => { answer = resolve }) })
+    let over = false
+    const told = ntr.toldModels('a', { fresh }).then(() => { over = true })
+    await tick(150)
+    assert.equal(over, false, 'nothing told yet')
+    variants = [{ id: 'a@m', name: 'M' }]
+    if (fresh) await told
+    else {
+      await tick(600)
+      assert.equal(over, false, 'the question still runs')
+    }
+    answer?.({})
+    await told
+    assert.ok(sent.filter(([method]) => method !== 'agents/list').every(([, { agentId }]) => agentId === 'a'))
+  })
+  row('34', `an agent that cannot start, ${fresh ? 'just added' : 'added before'}: rejected with its own error`, async (t) => {
+    const { ntr } = await answering(t, { 'agent/catalog': () => ({ variants: [] }), 'agent/probe-models': failing('Authentication required') })
+    await assert.rejects(ntr.toldModels('a', { fresh }), /^Error: Authentication required/)
   })
 }
