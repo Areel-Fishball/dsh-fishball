@@ -88,6 +88,8 @@ const whenRule = (action) => `Before you add another task on a theme that alread
  * without this it may propose a sub-Project for itself. Core's Project persona says it word for word (its OWN_THEME).
  */
 const OWN_THEME = 'This Project is already the one for its own theme: keep that work here as tasks; the next rule is about a narrower theme inside it.'
+/** How many unfinished tasks a Project session needs to open a sub-Project by itself (the owner, 2027-01-01). */
+const OPENING_TASKS = 2
 export const PROJECT = Object.freeze({
   defaultId: 'p_default',
   whenRule: whenRule('use one that fits or create it, and move the theme’s open tasks there'),
@@ -120,10 +122,23 @@ export const PROJECT = Object.freeze({
   /** The create argument naming the new Project's parent. */
   parentField: 'parent_project_id',
   /**
-   * What a session refused a create is told, and the Project guide says beforehand (owner, 2026-12-23): a brief quotes
-   * the request its Project came from, so a session that may create repeats it. The owner carries the need to main.
+   * A Project session opens sub-Projects under its own (the owner, 2027-01-01; sub-projects.js): at once when the owner asks it in
+   * its conversation, by itself only with `tasks` unfinished ones of its own that go along. A brief quotes the request its
+   * Project came from, and on 2026-12-22 sessions repeated it: 39 Projects in 12 minutes. Wording did not stop that, the board does.
    */
-  createHint: `Only the main session creates Projects. Do not retry with another name or parent, and do not ask main to create it. ${OWN_THEME} ${whenRule('tell the owner which one is needed and why, so that the owner can ask main; keep its tasks here until it exists, then move them there')} When the owner asks for a sub-Project, say the same.`,
+  opening: Object.freeze({
+    tasks: OPENING_TASKS,
+    /** The Project guide and the tool say it beforehand. */
+    rule: `${OWN_THEME} ${whenRule('use one that fits, or open it and take the theme’s open tasks along')} When the owner asks you for a sub-Project, open it at once unless one already fits, with or without tasks. By yourself you open one only with at least ${OPENING_TASKS} unfinished tasks of yours that no session has taken along before, and not in your first turn; the board refuses anything else.`,
+    hint: `By yourself you open a sub-Project only when at least ${OPENING_TASKS} of your own unfinished tasks go along in taskIds, and not before your first turn is over. Watching tasks, and tasks a session already took along into a Project it opened, do not count. Do not add tasks or try another name to get past this: keep the work here as tasks. The owner can ask you for the sub-Project in this conversation; then it needs no tasks.`,
+    /** What a create tells its caller: the session has the brief, or did not start. */
+    opened: 'The sub-Project has this brief and the tasks you named, and its session starts on them now. Do not send it the same request again or add a task for it. Tell the owner in one sentence what you opened and how many tasks went along.',
+    notStarted: 'The sub-Project and its tasks are there, but its session did not start. Main was told and starts it again. Do not open another one; tell the owner in one sentence.',
+    /** What an archive that took the tasks back tells its caller. */
+    takenBack: 'The tasks in taskIds are yours again and go on; a watch on one is paused until you resume it.',
+    /** The same for a Project whose session never started: there is no session to archive. */
+    takenOnly: 'The tasks in taskIds are yours again and go on. The Project itself stays, empty, because its session never started and there is nothing to archive. Do not start it. Tell the owner in one sentence that they can delete it on its page.',
+  }),
   /** Who asked for a deletion preview; a confirm token is valid only for the same caller. */
   caller: Object.freeze({ owner: 'owner', manager: 'manager' }),
   token: Object.freeze({ algorithm: 'sha256', encoding: 'hex' }),
@@ -177,9 +192,9 @@ export const PROJECT = Object.freeze({
     never: ({ id, name }) => `Project ${JSON.stringify(name)} (${id}) needs to be started: it is from before Projects had sessions of their own, and something now waits for it. Start it with ${TOOL.project} {action: "start", id: "${id}", goal, criteria, background}: a complete brief from what the board and the owner say; ask the owner if you do not know. You cannot answer or decide what waits: its own session does once it runs.`,
     goOn: 'Your first turn did not finish, and you were started again. Your brief is above: check what is already there, then carry it out.',
   }),
-  /** A Project is archived and goes back to its parent (project-reclaim.js): what the sessions are told, and what the owner is asked. */
+  /** A Project is archived and goes back to its parent (project-reclaim.js): what the sessions are told. */
   reclaim: Object.freeze({
-    notice: 'project-reclaimed:', restoredNotice: 'project-restored:', declinedNotice: 'project-archive-declined:',
+    notice: 'project-reclaimed:', restoredNotice: 'project-restored:', requestNotice: 'project-archive-request-over:',
     /** The whole final status, in code points. */
     statusChars: 600,
     head: ({ id, name }) => `Project ${JSON.stringify(name)} (${id}) was reclaimed and archived. Its final status:`,
@@ -190,15 +205,18 @@ export const PROJECT = Object.freeze({
     stopWaitMs: 5_000,
     /** How often to look whether a session DSH said it would restore has left the archive. */
     unarchiveCheck: Object.freeze({ ms: 250, times: 40 }),
-    reason: 'running', hint: 'Its Project session, or one of a sub-Project, is still working. Try again once it is idle.',
+    running: Object.freeze({ reason: 'running', hint: 'Its Project session, or one of a sub-Project, is still working. Try again once it is idle.' }),
+    open: Object.freeze({ reason: 'open-tasks', hint: 'A Project is archived only when no task is open in it or in a Project below it, watching tasks too. Have them finished or dropped first, or take them into your own Project with takeTasks true.' }),
+    above: ({ name }) => `A sub-Project is restored only once no Project above it is archived. Restore ${JSON.stringify(name)} first.`,
+    /** How many of the open tasks a refusal names. */
+    shown: 20,
     /** `lifted`: how the constraint it had set was resolved meanwhile, if it was. */
     taskGoOn: (lifted) => 'Your Project was archived, which stopped your turn and your work sessions. The owner has restored it.'
       + (lifted === undefined ? '' : ` Meanwhile the constraint you had set was lifted: ${lifted}.`)
       + ' Check the state of your work and of your work sessions, then continue.',
     projectGoOn: 'Your Project was archived in the middle of your turn. The owner has restored it, and its tasks go on. Check what is already done, then continue.',
-    /** What the archive tool answers its caller while the owner has not decided. */
-    asked: 'It has unfinished tasks, so the owner was asked on a card. Nothing is archived or stopped meanwhile. You will be told what they decide; do not ask again.',
-    declined: ({ id, name }, words) => `The owner declined to archive Project ${JSON.stringify(name)} (${id}). It goes on as before; do not ask again unless something changed.${words === undefined ? '' : ` Their words: ${JSON.stringify(words)}`}`,
+    /** Said once to a session that asked the owner for an archive on a board of 1.5.0. */
+    requestOver: ({ id, name }) => `You asked the owner whether Project ${JSON.stringify(name)} (${id}) may be archived with unfinished tasks. That question is gone: a Project is archived only when no task is open in it or below it. It goes on as before.`,
   }),
   run: Object.freeze({
     /** A Project session start failure without a core typed code. */

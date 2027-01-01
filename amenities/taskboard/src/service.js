@@ -80,7 +80,7 @@ const ownerOf = (doc, taskSessionId) => doc.tasks.find((task) => task.taskSessio
  * `notify()`: publishes a fresh board frame (the row's one change fan-out to SSE and page topics).
  */
 export function createService({ store, sessions, stateOf, scheduler, instance, model, now, limits = defaultLimits, cards = () => undefined, taskSessions = () => TASK_SESSIONS_SETTING.defaultValue, notify, logger, suggestions }) {
-  const board = boardStore({ store, scheduler, now })
+  const board = boardStore({ store, scheduler, now, admit: (doc) => projects.admit(doc) })
   const handoffs = createHandoffRunner({ store, instance, board, logger })
   const splitTaskSessions = () => (typeof taskSessions === 'function' ? taskSessions() : taskSessions) === true
   const sessionsFor = (doc) => (taskId) => sessionsOf(doc, taskId, stateOf)
@@ -108,7 +108,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   const closes = createCloseService({ board, instance, scheduler })
   const reviews = createOwnerService({ board, inventory: sessions, closes, sessionsFor, stateOf, taskOut, instance })
   const procedures = createProcedureService({ board, closes, sessionsFor, taskOut, cards })
-  const projects = createProjectService({ board, closes, scheduler, instance, notify, archivedOf: projectArchived, recoverStarts: () => recoverHandoffs() })
+  const projects = createProjectService({ board, closes, scheduler, instance, notify, archivedOf: projectArchived, recoverStarts: () => recoverHandoffs(), stopsSettled: (taskId) => lead.settled(taskId) })
   const exchanges = createProjectExchange({ board, instance, archived: projectArchived })
 
   /** A whole-board read with each Project's goal, shortened: the page's own board view goes without. */
@@ -780,7 +780,11 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     /** Main's watches may name another Project; the owner's page names it by ID. */
     const named = (doc) => (scope === undefined && options?.scope !== undefined && isRecord(args) && Object.hasOwn(args, 'project')
       ? { ...args, project: seenProject(doc, args.project, 'project', options.scope.projectId, projectArchived).id } : args)
-    const addCards = (doc, at) => addTasks(doc, named(doc), at, newId, limits().openTasks, ownerWords, scope, { archivedOf: projectArchived })
+    const addCards = (doc, at) => {
+      // A call of an archived Project's own session that outlived its stop: nothing open comes into an archived Project.
+      if (scope !== undefined && doc.projects.some((item) => item.id === scope.projectId && projectArchived(item))) throw refusal(CODE.projectArchived, 'project')
+      return addTasks(doc, named(doc), at, newId, limits().openTasks, ownerWords, scope, { archivedOf: projectArchived })
+    }
     const watchesIn = (doc, created) => new Set(created.filter((card) => isWatching(doc.tasks.find((task) => task.id === card.id))).map((card) => card.id))
     /** The batch's answer: a watching card its watch, with the turns it can use; every other card its own handoff. */
     const answer = (done, handoffOf) => {

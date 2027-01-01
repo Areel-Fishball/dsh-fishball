@@ -227,7 +227,7 @@ pinned to `p_default`; watches alone reach every Project, §3 Watches). Main has
 | `taskboard_add` | `tasks` (1+ work `{title, goal, criteria, background, note?, status, block?, procedure?, kind?}`, or watching `{kind: "watching", watch, title?, status?}`), `project?` (main: omitted or `p_default`/its path only, anything else `project-not-owned`, except in a call whose items are all watching; Project session: own Project ID/path or omitted, anything else `project-not-owned`) | `{ok, revision, project:{id, project_path}, created:[{id, title, project_id, handoff | watch}]}` (a watching card answers its `watch` with `turnsPerDay` and `nextCheckAt`; `handoff`: work card `{ok: true, taskSessionId}` with `taskSessions: true`, else `{ok: false, code: 'task-sessions-disabled'}`, Add below) |
 | `taskboard_update` | `id`, `expectedVersion?`, and either edits (`title, note, status, block?, review?, watch?, procedure?`) or a move (`project_id` alone); `watch: {prompt?, everyMinutes?} | null` sets, changes or ends a watch (§3 Watches); an old arm `{hookId, taskId?}` with `status: "watching"` is only for an old card's own bound task Session (A02) | `{ok, revision, task}`; a close move also carries `sessions` / `taskSession` where defined |
 | `taskboard_append` | `id`, `text`, `expectedVersion?` (B06): append one requirement addition in order; the brief, owner words and note are never replaced | `{ok, revision, addition, task}` (a card with no task Session queues no task wake; with `taskSessions` off that is every new card) |
-| `taskboard_project` | main only: `action: "create" {name, parent_project_id?, icon?, goal, criteria, background}`, or `action: "start" {id, icon?, goal?, criteria?, background?}`; `rename`/`list`/`delete` are refused `project-not-allowed`; a Project session gets a refusal-only entry (Projects below) | `{ok, revision, project:<Project view entry>, session:{sessionId, status}, handoff:{ok:true, sessionId} | {ok:false, code}, next?}`; see Projects/Project sessions below |
+| `taskboard_project` | main only: `action: "create" {name, parent_project_id?, icon?, goal, criteria, background}`, or `action: "start" {id, icon?, goal?, criteria?, background?}`; `action: "archive" {id, takeTasks?}` for a direct child; `rename`/`list`/`delete` are refused `project-not-allowed`; a Project session creates sub-Projects with `taskIds?` and archives its children (Projects below) | `{ok, revision, project:<Project view entry>, session:{sessionId, status}, handoff:{ok:true, sessionId} | {ok:false, code}, next?}`; see Projects/Project sessions below |
 | `taskboard_project_message` | main only: `project` (ID or exact path), `text` (nonblank, exact text kept) | `{ok: true, project:{id, project_path}, sessionId, state: "queued"}`; see Project sessions below |
 | `taskboard_memo` | main only: `id?`, `text?`, `delete?`: no `id` adds a memo (`text`); `id` + `text` replaces its text; `id` + `delete: true` deletes it | `{ok, revision, memo}`; a delete answers `{ok, revision, deleted: id}` |
 | `taskboard_task` | `action: start {taskId} | message {taskId, text} | answer {taskId, requestId, text} | escalate {taskId, requestId, reason, ownerQuestion?} | pass {taskId, reviewId, checked} | ask_owner {taskId, reviewId, checked} | send_back {taskId, reviewId, text} | approve_block {taskId, requestId, taskIds?, text?} | refuse_block {taskId, requestId, text} | block {taskId, taskIds, reason, stepId?} | stop {taskId} | resume {taskId, text?}` for own direct tasks, and answer, escalate, approve_block and refuse_block also for a request raised from a Project below | `{ok, revision, task, ...}` with the action's outcome (DESIGN §42.11, §46); a raised request's answer has no `task`; the task's own manager may still settle one that went up (DESIGN §46.5) |
@@ -344,8 +344,8 @@ Project session's entries refuse a foreign/missing task or Project before side e
 trusted scope inside every write (`task-not-in-project` / `project-not-owned`). Every role's tool
 guard runs inside its own `execute`, so a direct/forced call reaches no close, stop, release,
 managed-session query, board write or wake. A Project session gets its own-Project entries
-(`project-entries.js`, `project-tools.js`) and the refusal-only `taskboard_project`
-entry (create: `project-create-main-only`, otherwise `project-not-allowed`); it never gets `taskboard_memo`,
+(`project-entries.js`, `project-tools.js`) and a `taskboard_project`
+of its own (`create` under its own Project and `archive` of a direct child, otherwise `project-not-allowed`); it never gets `taskboard_memo`,
 `taskboard_project_message`, owner-decision routes or task-session control. A task session gets only
 `TASK_OPERATIONS` when core provides its guarded task setup; main's session never mounts task entries.
 Canonical Project refusal codes are lowercase (`default-project`, `project-not-found`,
@@ -469,7 +469,7 @@ sessions}`, `task` the own card view). Refusals change nothing.
 | Read its own card (`taskboard_read_own`) | no | no | yes (B02) |
 | Block its own card (`taskboard_block_own`) | no | no | asks its manager (B03, DESIGN §46.4); at once only on its own open question card (C04) |
 | Create tasks (`taskboard_add`) | Default only (pinned `p_default`) | own Project only | no |
-| Manage a Project (`taskboard_project`) | `create`/`start` only; `rename`/`list`/`delete` refused `project-not-allowed` | refusal-only entry: create is `project-create-main-only`, any other action `project-not-allowed` | no tool |
+| Manage a Project (`taskboard_project`) | `create`/`start` only; `rename`/`list`/`delete` refused `project-not-allowed` | `create` under its own Project (`project-needs-tasks`) and `archive` of a direct child; any other action `project-not-allowed` | no tool |
 | Message a Project session (`taskboard_project_message`) | yes (non-Default Project only) | no | no |
 | Memos (`taskboard_memo`) | yes (main only) | no | no |
 | Procedure library (`taskboard_procedure`) | Default-owned procedures; list Default's available set | own Project's procedures; list own + ancestors + global; foreign/global/ancestor refused `project-not-owned` | no |
@@ -504,18 +504,23 @@ only `create` and `start` are accepted there; `rename`, `list` and `delete` are 
 `project-not-allowed` (Project listing is part of `taskboard_read`; rename/archive/unarchive/icon/delete
 are owner routes).
 
-**Only main creates Projects (owner's decision, 2026-12-23).** This replaces the permission of 2026-12-21 for a
-Project session to create Projects itself, and with it the decision of 2026-12-22 to leave that creation unlimited:
-wording alone did not stop a session from repeating the request its brief quotes. Main, asked by the owner,
-creates every Project itself, at any depth and under any parent, one call each (the outer one first, then its id
-as `parent_project_id`), without a further confirmation and with no count or depth limit. The service checks it
-at its one write point: `create` needs the calling setup's trusted main scope and the Session id core names as
-main's at that moment, checked inside the write before a replay is looked up. Any other caller (a Project, task or
-work session, a replaced main session, a caller that names no identity) is refused `project-create-main-only` with
-no Project, reservation, brief or start. A Project session keeps `taskboard_project` as a refusal-only entry:
-`create` answers that code whatever its arguments, any other action `project-not-allowed`. The refusal's `hint`,
-the tool's description and the Project guide say: do not retry with another name or parent, do not ask main to
-create it; when the rule below calls for a sub-Project, or the owner asks for one, tell the owner which one is needed so that the owner can ask main.
+**Who creates Projects.** Main, asked by the owner, at any depth and under any parent, one call each (the outer one first, then its id
+as `parent_project_id`), without a further confirmation. Its `create` needs the calling setup's trusted main scope and the Session id core
+names as main's at that moment, checked inside the write before a replay is looked up. A Project session creates one directly under its
+own Project (owner, 2027-01-01; DESIGN §48, which replaces the decision of 2026-12-23 that only main does):
+`{action: "create", name, icon?, goal, criteria, background, taskIds?}`, checked in the same place against the Session id its Project
+is bound to. Any other caller (a replaced session, one that names no identity) is refused `project-not-allowed`, and an Agent other than
+the one a tool was set up for `project-not-owned`, as by every Project tool, with no Project, reservation, brief or start.
+
+- **When a Project session may.** At once in a turn with the owner's own input (`ownerWords`). Else only with `taskIds` of at least
+  `PROJECT.opening.tasks` (2) open work tasks directly in its Project that no session took along before (`takenAlong` on the task, never
+  shown), and once its own first turn is over; otherwise `project-needs-tasks` `{needed, count, firstTurn?, hint}` and nothing written.
+- **`taskIds`** move in the same commit, as by a move (below). Foreign: `task-not-in-project`; closed: `TASK_CLOSED`; repeated or no
+  list: `invalid-input`. Main's create does not take them.
+- **`archive {id, takeTasks?}`**, for main and a Project session: refused `project-open-work` `{reason: "open-tasks", count, tasks, hint}` while any
+  task is open in the child or below it, watching ones too, and `{reason: "running", count, hint}` while a session there works. With `takeTasks: true`
+  every open task there first moves to the caller's Project and goes on; then it is archived, also while its session works. The answer names
+  them in `taskIds`; a child whose session never started answers `archived: false` and stays, empty.
 
 - `create {name, parent_project_id?, icon?, goal, criteria, background}` commits one Project with a
   reserved Project session id, `projectSessionStatus: 'starting'`, immutable brief (`goal`,
@@ -529,14 +534,14 @@ create it; when the rule below calls for a sub-Project, or the owner asks for on
   id replays the committed Project and retries only its handoff (never a second Project, session id or
   brief).
 - **When a theme gets its own Project (owner, 2026-12-24).** When a series of tasks belongs to one theme and the owner is still raising tasks on it, checked before another
-  task is added on a theme that already has tasks. Main creates it and moves the theme's open tasks there; a Project session tells the owner which one is needed, keeps the tasks until it exists and then moves them there.
+  task is added on a theme that already has tasks. Main creates it and moves the theme's open tasks there; a Project session opens it with them.
   A Project session is first told (owner, 2026-12-25) that its Project is already the one for its own theme, whose work stays there as tasks: the rule is about a narrower theme inside it.
   Otherwise the task is created in the current Project; a single task is no reason for a Project, and one final deliverable counts as one task, however long it is or however many parts it has. An explicit owner request for one is
-  followed. One wording (`PROJECT.whenRule` and `PROJECT.createHint`, core's `PROJECT_WHEN`), no host check. It replaces the 2026-12-21 rule (chores stay tasks, themed or long-running work gets a Project).
+  followed. One wording (`PROJECT.whenRule` and `PROJECT.opening.rule`, core's `PROJECT_WHEN`); what the host checks of a Project session's create is above. It replaces the 2026-12-21 rule (chores stay tasks, themed or long-running work gets a Project).
 - **Look first.** The owner (2026-12-23): look for an existing Project first. As written in main's guide and this
   tool's text: read the board before `create` and use a Project with the same or a clearly matching purpose, under any parent; ask the owner
   about an archived one; create another only when the owner clearly wants a separate one. A Project session sees only its own subtree, so its guide limits it to its own
-  part of the owner's request, and it creates no Project (above). This is wording only: the host refuses just a same-named sibling.
+  part of the owner's request. This is wording only: the host refuses just a same-named sibling.
 - **One request once (2026-12-24).** The brief holds the whole request with its tasks, and the session starts on it at once. A create
   or a start that hands the brief over says so in `next`; a start or a replayed create whose session had the brief before (a running or finished Project, an interrupted
   first turn) sends nothing and says that, naming `taskboard_project_message`. One rule for every new Project
@@ -678,7 +683,8 @@ board pause/latch (main Stop pauses the board; a task Session's Stop latches tha
 bound Project sessions of the current Project and every descendant Project through core
 `projectSessions.archive` → DSH `archiveSession(sessionId, {stopActivity:true})` for each verified
 non-Default bound Project session, then verifies every archived id is in `archivedSessionIds`. The
-current Project must have a bound Project session or the route refuses `project-session-unavailable`; it may be
+current Project must have a bound Project session or the route refuses `project-session-unavailable`, and nothing may be open in it or
+below it (`project-open-work`, as above; the owner, 2027-01-01); it may be
 `active` with a delivered brief or `start-failed` after binding, but while a start or retry runs for it, or for any
 Project below it, that has bound its session, the route is refused the same way (unarchive and delete confirm too; before that there is no session to archive, so the Project can be deleted and its running start answers
 `project-not-found`). While core answers an archive or unarchive, a start of any Project
@@ -697,13 +703,16 @@ archive list on each board read/frame.
 
 `POST .../project/unarchive {projectId|id, instruction?}` validates a present `instruction` as a
 nonblank string (`invalid-input` field `instruction`; a present blank, whitespace or non-string is
-refused, and the exact text is kept untrimmed), verifies the committed binding and stored log/brief
+refused, and the exact text is kept untrimmed), refuses `project-above-archived` `{above: {id, name}, hint}` while a Project above it is
+archived or being archived (the highest is named, to be restored first; the owner, 2027-01-01; the page disables Unarchive and says
+so), verifies the committed binding and stored log/brief
 credential (`checkReopen`: `project-reopen-*` failures) before touching archive state, calls
 `unarchiveSession` for the same verified sessions (rolling back previously archived ids if a later
 call/verification fails), then resumes the current Project's original Session under the same
 id/history/model via `resumeReopen` (disposing a stale live Agent first; never creating a
 replacement; brief not resent). A `start-failed` Project is neither checked nor resumed: it only stops being
-archived and waits for Retry start. On a real archived → unarchived transition of the current Project's
+archived and waits for Retry start. An archive of a Project is refused `project-session-unavailable` while one below it is being
+restored. On a real archived → unarchived transition of the current Project's
 bound Project session (a repeat while already unarchived queues nothing; per-Project unarchive calls
 are serialized so a concurrent double request queues once) core queues one durable record on that
 Project's wake lane (`{kind:'project', sessionId}`, source `fishball-core-project-sessions`, delivery
@@ -1259,7 +1268,8 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   all three are nonblank) that POSTs the flat `{projectId, goal, criteria, background}`. Default
   Project's header shows only its editable icon avatar/name metadata — no strip, Open, Archive or
   Delete. An archived non-Default Project shows the **This Project is archived.** banner with an
-  optional instruction field and **Unarchive project**, plus the danger-area Delete; its task cards
+  optional instruction field and **Unarchive project**, plus the danger-area Delete; while a Project above it is
+  archived the banner says **Unarchive “<name>” first** instead, and both are disabled; its task cards
   hide task owner write controls (Drop, Reopen, task Approve and step Approve) and the procedures entry
   is hidden (read-only cues). A
   failed Project write shows its failure/retry line with the lowercase canonical code; a start whose

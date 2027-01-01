@@ -6,7 +6,7 @@ import test from 'node:test'
 import { TB2A, evaluateContexts } from './tb2a/world.mjs'
 import { P, T1, accepted, json, refused, withWords } from './ps1-worker/world.mjs'
 import { shown } from './ps1-worker/unstarted.mjs'
-import { archive, archiveWorld, bothAnswers, removed } from './project-archive/world.mjs'
+import { archiveWorld, bothAnswers, leftBy150, natively, removed } from './project-archive/world.mjs'
 
 const { read: READ, projectSearch: SEARCH, update: UPDATE, append: APPEND, task: TASK, attach: ATTACH, detach: DETACH, step: STEP, watch: WATCH } = TB2A.tool
 const S = TB2A.status
@@ -19,7 +19,7 @@ const lanes = (w) => json(w.io.project.map((r) => r.key))
 for (const [who, id] of [['the archived Project', P.own], ['a sub-Project archived with it', P.child]]) {
   test('DELETE-ARCHIVED-DT-01 the owner deletes ' + who + ': no session is told, its tasks do not come up in Default Project for main\'s tools, and the page shows them there', async (t) => {
     const w = await archiveWorld(t)
-    await archive(w, P.own)
+    await leftBy150(w, P.own)
     const before = lanes(w)
     await removed(w, id)
     assert.equal(lanes(w), before, 'no new notice')
@@ -40,7 +40,7 @@ const BY_ID = Object.freeze({
 })
 test('DELETE-ARCHIVED-DT-02 such a task by its id: every tool answers as for one that never was, the read silently leaves it out; no search or snapshot of main or a Project names it', async (t) => {
   const w = await archiveWorld(t, { member: (instance) => ({ ...instance, projectSessions: { ...instance.projectSessions, conversation: async () => [] } }) })
-  await archive(w, P.own)
+  await leftBy150(w, P.own)
   await removed(w, P.own)
   const [out, never] = await bothAnswers(({ task }) => w.manage(P.default, READ, { taskIds: [task, T1.def] }))
   assert.deepEqual([accepted(out).tasks.map(({ id }) => id), out], [[T1.def], never])
@@ -58,7 +58,7 @@ test('DELETE-ARCHIVED-DT-02 such a task by its id: every tool answers as for one
 })
 test('DELETE-ARCHIVED-ST-01 the owner reopens such a task: it is an ordinary task of Default Project again, for main too', async (t) => {
   const w = await archiveWorld(t)
-  await archive(w, P.own)
+  await natively(w, P.own, true)
   await removed(w, P.own)
   accepted(await w.ownerPost('/api/fishball-taskboard/reopen', { taskId: T1.own, expectedVersion: w.task(T1.own).version, instruction: 'fbtest go on' }))
   assert.deepEqual([w.task(T1.own).status, listed((await read(w)).tasks)], [S.inProgress, [T1.own]])
@@ -66,7 +66,7 @@ test('DELETE-ARCHIVED-ST-01 the owner reopens such a task: it is an ordinary tas
 })
 test('DELETE-OPEN-DT-01 a Project deleted while it is not archived is told as before; the tasks of a sub-Project archived earlier are left out of the notice and of the tools', async (t) => {
   const w = await archiveWorld(t)
-  await archive(w, P.child)
+  await natively(w, P.child, true)
   const before = w.managerLane(P.default).length
   await removed(w, P.own)
   const notices = w.managerLane(P.default).slice(before).map((r) => [r.wake, shown(w, r)])
@@ -78,7 +78,7 @@ test('DELETE-OPEN-DT-01 a Project deleted while it is not archived is told as be
 test('DELETE-ARCHIVED-ST-02 a task elsewhere that waits for one of them hears that its wait is over: it would never go on else', async (t) => {
   const w = await archiveWorld(t)
   accepted(await w.manage(P.sib, UPDATE, { id: T1.sib, status: 'blocked', block: { reason: 'fbtest wait', hook: { kind: 'dependency', taskId: T1.own } } }))
-  await archive(w, P.own)
+  await natively(w, P.own, true)
   await removed(w, P.own)
   assert.equal(withWords(await w.taskTurn(T1.sib), 'Dependency status changed').length, 1)
 })

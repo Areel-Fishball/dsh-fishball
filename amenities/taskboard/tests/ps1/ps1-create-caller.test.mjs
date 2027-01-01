@@ -1,7 +1,8 @@
-// The write point of Project creation (owner, 2026-12-23), written by the test subagent from the requirement only:
-// service.project create writes only for a trusted main caller, options.scope {role main, projectId p_default} and
-// options.sessionId equal to core's current manager Session. Anyone else is refused project-create-main-only before
-// validation and before the replay lookup, and nothing happens; the caller is checked again when the queued write runs.
+// The write point of Project creation (owner, 2026-12-23 and 2027-01-01), written by the test subagent from the requirement
+// only: service.project create writes for a trusted main caller, options.scope {role main, projectId p_default} and
+// options.sessionId equal to core's current manager Session, and for a Project session, whose options.sessionId is the one
+// its Project is bound to. Anyone else is refused project-not-allowed before the replay lookup, main's callers also before
+// validation, and nothing happens; the caller is checked again when the queued write runs.
 // Level: the real store and service over ps1/world.mjs. Techniques: decision table over the caller, state transitions
 // (Clear changes the manager Session, also while the write waits; core goes away), replay by a refused caller.
 import assert from 'node:assert/strict'
@@ -10,7 +11,7 @@ import { until } from 'fishball-test-helpers/wait'
 import { TB2A } from '../tb2a/world.mjs'
 import { PS1_BRIEF, PS1_DEFAULTS, PS1_MAIN, clone, coreAnswer, domainWithProjects, gateWrites, json, openPs1, standingRecord } from './world.mjs'
 
-const MAIN_ONLY = TB2A.code.projectCreateMainOnly
+const NOT_ALLOWED = TB2A.code.projectNotAllowed
 const WAIT = Object.freeze({ untilMs: 5_000, pollMs: 2 })
 const { status: STATUS, handoff: HANDOFF, defaultProjectId: DEFAULT } = PS1_DEFAULTS
 const NEXT_MAIN = 'session-fbtest-ps1-main-after-clear'
@@ -20,17 +21,20 @@ const OTHER = standingRecord({ id: 'p_fbtest_caller_other', status: STATUS.activ
 const open = (t) => openPs1(t, { domain: domainWithProjects([OWN, OTHER]) })
 const ARGS = Object.freeze({ action: 'create', name: 'fbtest caller create', parent_project_id: OWN.id, ...PS1_BRIEF })
 const scope = (role, projectId = DEFAULT) => ({ role, projectId })
+/** The same create as a Project session makes it: its parent is its own Project, no argument. */
+const { parent_project_id: _parent, ...OWN_ARGS } = ARGS
+const argsFor = (options) => (options?.scope?.role === 'project' ? OWN_ARGS : ARGS)
 const mainAs = (sessionId, more = {}) => ({ scope: scope('main'), sessionId, requestId: REQUEST, ...more })
 /** The service itself, with exactly these options. */
-const create = (w, options, args = ARGS) => coreAnswer(() => (options === undefined ? w.service.project(clone(args)) : w.service.project(clone(args), options)))
+const create = (w, options, args = argsFor(options)) => coreAnswer(() => (options === undefined ? w.service.project(clone(args)) : w.service.project(clone(args), options)))
 const effects = (w) => ({ doc: clone(w.store.read()), reserve: w.calls().reserve.length, ensure: w.calls().ensure.length })
-function assertMainOnly(out, label) {
-  assert.deepEqual([label, out?.ok, out?.code, out?.project?.id], [label, false, MAIN_ONLY, undefined], json(out))
+function assertNotAllowed(out, label) {
+  assert.deepEqual([label, out?.ok, out?.code, out?.project?.id], [label, false, NOT_ALLOWED, undefined], json(out))
 }
 async function assertRefused(w, options, label, args) {
   const before = effects(w)
   const stored = w.domain.doc()
-  assertMainOnly(await create(w, options, args), label)
+  assertNotAllowed(await create(w, options, args), label)
   assert.deepEqual(effects(w), before, label + ': no Project, brief, revision, reserve or ensure')
   assert.equal(w.domain.doc(), stored, label + ': no board write')
 }
@@ -45,7 +49,11 @@ const UNTRUSTED = Object.freeze([
   ['no options', undefined],
   ['no scope', { requestId: REQUEST, sessionId: PS1_MAIN }],
   ['a null scope', { requestId: REQUEST, sessionId: PS1_MAIN, scope: null }],
-  ['a Project scope', { requestId: REQUEST, sessionId: OWN.projectSessionId, scope: scope('project', OWN.id) }],
+  ['a Project scope without a session id', { requestId: REQUEST, scope: scope('project', OWN.id) }],
+  ['a Project scope with a blank session id', { requestId: REQUEST, sessionId: '  ', scope: scope('project', OWN.id) }],
+  ['a Project scope with another Project\'s session id', { requestId: REQUEST, sessionId: OTHER.projectSessionId, scope: scope('project', OWN.id) }],
+  ['a Project scope with a session id its Project is not bound to', { requestId: REQUEST, sessionId: 'session-fbtest-ps1-replaced', scope: scope('project', OWN.id) }],
+  ['a Project scope of an unknown Project', { requestId: REQUEST, sessionId: OWN.projectSessionId, scope: scope('project', 'p_fbtest_missing') }],
   ['a Project scope with main\'s session id', { requestId: REQUEST, sessionId: PS1_MAIN, scope: scope('project', OWN.id) }],
   ['a Project scope naming Default with main\'s session id', { requestId: REQUEST, sessionId: PS1_MAIN, scope: scope('project') }],
   ['a task scope', { requestId: REQUEST, sessionId: PS1_MAIN, scope: scope('task') }],
@@ -56,7 +64,7 @@ const UNTRUSTED = Object.freeze([
   ['the retired options.parents', { requestId: REQUEST, parents: [OWN.id, DEFAULT] }],
 ])
 for (const [label, options] of UNTRUSTED) {
-  test('PS1-CREATE-CALLER-DT-01 create with ' + label + ' is refused project-create-main-only with no effect', async (t) => { await assertRefused(await open(t), options, label) })
+  test('PS1-CREATE-CALLER-DT-01 create with ' + label + ' is refused project-not-allowed with no effect', async (t) => { await assertRefused(await open(t), options, label) })
 }
 test('PS1-CREATE-CALLER-DT-02 the trusted main caller creates; options.parents no longer narrows where', async (t) => {
   const w = await open(t)
@@ -64,10 +72,19 @@ test('PS1-CREATE-CALLER-DT-02 the trusted main caller creates; options.parents n
   const out = await assertCreates(w, mainAs(PS1_MAIN, { requestId: REQUEST + '-parents', parents: [OWN.id] }), 'main with a leftover parents option', { ...ARGS, parent_project_id: OTHER.id })
   assert.equal(w.stored(out.project.id).parent_project_id, OTHER.id)
 })
-test('PS1-CREATE-CALLER-EP-01 the caller is checked before the arguments: an untrusted create with invalid arguments is project-create-main-only too', async (t) => {
+test('PS1-CREATE-CALLER-DT-03 the session a Project is bound to creates under that Project when the owner spoke to it, and needs tasks when nobody did', async (t) => {
+  const w = await open(t)
+  const own = { sessionId: OWN.projectSessionId, scope: scope('project', OWN.id) }
+  const before = effects(w)
+  assert.equal((await create(w, { ...own, requestId: REQUEST })).code, TB2A.code.projectNeedsTasks)
+  assert.deepEqual(effects(w), before, 'refused: no effect')
+  const out = await assertCreates(w, { ...own, requestId: REQUEST + '-asked', ownerWords: [{ type: 'text', text: 'fbtest open one for this' }] }, 'asked')
+  assert.equal(w.stored(out.project.id).parent_project_id, OWN.id)
+})
+test('PS1-CREATE-CALLER-EP-01 the caller is checked before the arguments: an untrusted create with invalid arguments is project-not-allowed too', async (t) => {
   const w = await open(t)
   for (const args of [{ action: 'create' }, { ...ARGS, name: OWN.name, parent_project_id: null }, { ...ARGS, goal: ' ' }, { ...ARGS, parent_project_id: 'p_fbtest_missing' }]) {
-    await assertRefused(w, { requestId: REQUEST, sessionId: OWN.projectSessionId, scope: scope('project', OWN.id) }, json(args), args)
+    await assertRefused(w, mainAs('session-fbtest-ps1-other'), json(args), args)
   }
 })
 test('PS1-CREATE-CALLER-ST-01 after a Clear only the new manager Session is main; with no current manager Session nobody is, whatever is passed', async (t) => {
@@ -95,7 +112,7 @@ test('PS1-CREATE-CALLER-ST-03 a Clear while the create\'s write is queued: the w
   w.core.setMain(NEXT_MAIN)
   gate.release()
   await earlier
-  assertMainOnly(await creating, 'queued')
+  assertNotAllowed(await creating, 'queued')
   assert.deepEqual(w.storedProjects().map((project) => project.id), [DEFAULT, OWN.id, OTHER.id], 'no Project stored')
   assert.equal(w.calls().ensure.length, 0, 'nothing starts')
 })

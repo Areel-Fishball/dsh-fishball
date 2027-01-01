@@ -89,7 +89,8 @@ export function projectSessionArchived(project) {
 
 /**
  * Whether a tool of `own`'s session takes `project` for not there (the owner, 2026-12-25): it is archived, or one above it is. Seen from
- * `own`, only what is archived between the two counts: a sub-Project restored alone still works with itself and what is below it.
+ * `own`, only what is archived between the two counts: a sub-Project that DSH's own sidebar restored alone still works with
+ * itself and what is below it.
  */
 export function isHidden(doc, project, own = DEFAULT_PROJECT, archived = projectSessionArchived) {
   for (let at = project; at !== undefined && at.id !== own; at = doc.projects.find(({ id }) => id === at.parent_project_id)) if (archived(at)) return true

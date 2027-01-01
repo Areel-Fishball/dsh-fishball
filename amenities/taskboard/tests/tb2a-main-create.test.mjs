@@ -1,4 +1,4 @@
-// Main creates every Project (owner, 2026-12-23), written by the test subagent from the requirement only: in one turn, by
+// What main creates (owner, 2026-12-23), written by the test subagent from the requirement only: in one turn, by
 // separate calls, one, two and three levels (the outer one first, its ID as parent_project_id), several children each,
 // under Home, Default or any existing Project, each node once with its parent; each call's own result says whether it
 // failed; a repeated call creates nothing more; the model cannot pass itself off as another caller. Restarts, target
@@ -66,13 +66,17 @@ for (const [label, root, storedRoot, fanOut] of ROOTS) {
     assertTree()
   })
 }
-test('TB2A-MAIN-CREATE-ST-01 the session of each new Project, at every level, cannot create a Project itself', async (t) => {
+// The chain of 2026-12-22: each new Project's session repeated the request its brief quotes (DESIGN §48).
+test('TB2A-MAIN-CREATE-ST-01 the session of each new Project, at every level, opens none by itself when it repeats the request: refused, no Project added', async (t) => {
   const w = await world(t)
   const nodes = await createTree(w, undefined)
   const ids = projectIds(w)
   for (const node of nodes) {
-    const out = await w.callProject(await w.projectInfo(node.id), T.project, { action: 'create', name: 'fbtest MC own ' + node.name, parent_project_id: node.id, ...BRIEF }, { callId: 'call-mc own ' + node.name })
-    assert.deepEqual([node.name, out?.ok, out?.code], [node.name, false, C.projectCreateMainOnly], json(out))
+    const out = await w.callProject(await w.projectInfo(node.id), T.project, { action: 'create', name: 'fbtest MC own ' + node.name, ...BRIEF }, { callId: 'call-mc own ' + node.name, turn: 1 })
+    // At the deepest level both refusals hold, and the requirement does not order them.
+    const codes = [C.projectNeedsTasks, ...(nodes.some((other) => other.parent === node.id) ? [] : [C.projectDepthLimit])]
+    assert.equal(out?.ok, false, node.name + ': ' + json(out))
+    assert.ok(codes.includes(out.code), node.name + ': ' + json(out))
     assert.deepEqual(projectIds(w), ids, node.name + ': no Project added')
   }
 })

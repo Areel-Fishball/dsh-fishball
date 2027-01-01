@@ -3,11 +3,14 @@
 // project-archived without a core call or a write, and recovery passes the Project by. An unrelated Project and one that
 // never bound are not blocked (archive takes one Project alone since 2026-12-24). A second archive meanwhile is
 // refused and does not end the block; then core's result decides. The real routes' timing is PS1-ARCHIVE-INFLIGHT-ROUTE-*.
+// An archive reads the board's open tasks in a write before it asks core (the owner, 2027-01-01), so it waits for a start's icon write;
+// DSH's own sidebar waits for nothing.
 // Level: the real store and service over ps1/world.mjs. Techniques: decision table (archive | unarchive) x (kind of start), EP of unblocked Projects, state transitions of the block's end, race over a start's icon write.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { until } from 'fishball-test-helpers/wait'
-import { PS1_DEFAULTS, clone, domainWithProjects, gateWrites, json, openPs1, refused, standingRecord } from './world.mjs'
+import { taskRecord, tid } from '../tb2a/world.mjs'
+import { PS1_DEFAULTS, clone, domainWithProjects, gateWrites, json, memoryDomain, openPs1, refused, standingRecord } from './world.mjs'
 
 const WAIT = Object.freeze({ untilMs: 5_000, pollMs: 2 })
 const STATUS = PS1_DEFAULTS.status
@@ -28,7 +31,7 @@ const PROJECTS = Object.freeze({
   otherFailed: record('other_failed', STATUS.startFailed, HANDOFF.bound),
   otherInterrupted: record('other_interrupted', STATUS.active, HANDOFF.queued),
 })
-const open = (t) => openPs1(t, { domain: domainWithProjects(Object.values(PROJECTS)) })
+const open = (t, tasks = []) => openPs1(t, { domain: memoryDomain({ ...domainWithProjects(Object.values(PROJECTS)).doc(), tasks }) })
 /** Call archive/unarchive and wait until core holds it; answers a function that lets core end it as `end`. */
 async function hold(w, action, projectId, end = FAILS) {
   const count = w.core.held.length
@@ -126,25 +129,31 @@ function assertNotStarted(w, out, code) {
   const { projectSessionStatus: status, projectHandoff } = w.stored(PROJECTS.failed.id)
   assert.deepEqual([status, projectHandoff], [PROJECTS.failed.projectSessionStatus, PROJECTS.failed.projectHandoff], 'status and handoff unchanged')
 }
-test('PS1-ARCHIVE-ICONSTART-ST-01 core archives during the start\'s icon write (the archive\'s own notice is written after it): the start is refused project-archived with no ensure', async (t) => {
+test('PS1-ARCHIVE-ICONSTART-ST-01 DSH\'s own sidebar archives during the start\'s icon write: the start is refused project-archived with no ensure', async (t) => {
   const w = await open(t)
   const goOn = await pendingIconStart(w)
-  const archiving = w.archive(PROJECTS.failed.id)
-  assert.ok(await until(() => w.core.ps1.archived.has(PROJECTS.failed.projectSessionId), WAIT.untilMs, WAIT.pollMs), 'precondition: archived during the write')
+  w.core.ps1.archived.add(PROJECTS.failed.projectSessionId)
   assertNotStarted(w, await goOn(), ARCHIVED)
-  assert.equal((await archiving)?.ok, true, 'the archive finishes')
 })
-test('PS1-ARCHIVE-ICONSTART-ST-02 an archive starts during the icon write and is still in core after it: the start is refused project-archived with no ensure', async (t) => {
-  const w = await open(t)
+for (const [label, end] of [['and succeeds', SUCCEEDS], ['and fails', FAILS]]) {
+  test('PS1-ARCHIVE-ICONSTART-ST-02 an archive asked for during the icon write reaches core once that is over ' + label + ': the start is refused project-archived with no ensure', async (t) => {
+    const w = await open(t)
+    const goOn = await pendingIconStart(w)
+    w.core.ps1.archive.push({ ...end, hold: true })
+    const archiving = w.archive(PROJECTS.failed.id)
+    assert.equal(w.calls().archive.length, 0, 'precondition: it waits for the icon write')
+    assertNotStarted(w, await goOn(), ARCHIVED)
+    assert.ok(await until(() => w.core.held.length === 1, WAIT.untilMs, WAIT.pollMs), 'the archive goes on to core')
+    w.core.release(1)
+    if (end === FAILS) refused(await archiving, FAILS.code)
+    else assert.equal((await archiving)?.ok, true, 'the archive finishes')
+  })
+}
+test('PS1-ARCHIVE-ICONSTART-ST-03 an archive refused during the icon write, for an open task, blocks nothing: the start goes on, with its icon', async (t) => {
+  const w = await open(t, [taskRecord({ id: tid(1), projectId: PROJECTS.failed.id })])
   const goOn = await pendingIconStart(w)
-  const end = await hold(w, 'archive', PROJECTS.failed.id)
-  assertNotStarted(w, await goOn(), ARCHIVED)
-  refused(await end(), FAILS.code)
-})
-test('PS1-ARCHIVE-ICONSTART-ST-03 an archive starts and fails during the icon write: the start goes on, with its icon', async (t) => {
-  const w = await open(t)
-  const goOn = await pendingIconStart(w)
-  refused(await (await hold(w, 'archive', PROJECTS.failed.id))(), FAILS.code)
+  refused(await w.archive(PROJECTS.failed.id), 'project-open-work')
+  assert.equal(w.calls().archive.length, 0, 'core is not asked')
   assert.equal((await goOn())?.ok, true, 'the start goes on')
   assert.equal(w.calls().ensure.length, 1, 'one ensure')
   assert.deepEqual([w.stored(PROJECTS.failed.id).projectSessionStatus, w.stored(PROJECTS.failed.id).icon], [STATUS.active, 'rocket'])

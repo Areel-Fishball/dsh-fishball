@@ -375,6 +375,8 @@ row(world, 'PS1-SESSION-EP-01', 'project-session lookup', 'GET project-session r
     const legacyId = 'p_fbtest_ps1_session_legacy'
     await tb.call('boardSeedProject', { project: { id: legacyId, name: FIXTURE.name('ps1 session legacy'), parent_project_id: null } })
     refusedRoute(await sessionRoute(tb, legacyId), ROUTE.status.conflict, code.sessionUnavailable)
+    // The restore also continues the starts other rows left unfinished: they come first, or one of them takes the rejection.
+    await tb.quiet()
     await setPs1(tb, { ensure: [{ action: 'reject', code: 'fbtest-session-failed' }] })
     const failed = await tb.project(createBody(FIXTURE.name('ps1 session failed')))
     assert.equal(failed?.ok, true)

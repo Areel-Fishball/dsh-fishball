@@ -9,9 +9,8 @@ import { EXCHANGE, EXCHANGE_TOOLS } from './constants/project-exchange.js'
 import { PROJECT } from './constants/projects.js'
 import { CODE } from './constants/transitions.js'
 import { extraKey, refusal } from './input.js'
-import { createMainOnly } from './projects.js'
 import { boardIndex, boardTool, fieldsOf, hostRequestId } from './tools.js'
-import { OWN_PROJECT_TEXT, PROJECT_REFUSED_TOOLS, SET_ICON_TEXT, ownProjectText } from './project-tools.js'
+import { OWN_PROJECT_TEXT, SET_ICON_TEXT, SUB_PROJECT_TOOL, ownProjectText } from './project-tools.js'
 
 const FIELD_TEXT = Object.freeze({
   read: Object.freeze({ taskIds: OWN_PROJECT_TEXT.taskIds, project: OWN_PROJECT_TEXT.project }),
@@ -55,8 +54,6 @@ const EXCHANGE_OPERATIONS = Object.freeze([
   }),
   Object.freeze({ tool: TOOL.projectSearch, ...EXCHANGE_TOOLS.search, run: (service, args, scope) => service.projectSearch(args, scope) }),
 ])
-
-const OTHER_PROJECT_ACTIONS = Object.freeze(Object.values(PROJECT.action).filter((action) => action !== PROJECT.action.create))
 
 const OPERATION = Object.freeze({
   read: Object.freeze({ tool: TOOL.read, run: (service, args, _exec, scope) => boardIndex(args, service.read(args, scope)) }),
@@ -126,12 +123,12 @@ export function projectEntries({ service, agent, identity, ownerWords = () => []
     }, meta))
   }
   if (scope.role !== HOST.role.project) return tools
-  // Of the Project lifecycle a Project session may only reclaim its own children; the rest are explicit refusals.
-  // A refusal calls no service, so a create is refused here before its arguments are read (project-service.js refuses it too).
-  return [...tools, ...PROJECT_REFUSED_TOOLS.map((tool) => boardTool(tool.name, tool.description, fieldsOf(tool.fields), async (args, exec) => {
+  // Of the Project lifecycle a Project session opens sub-Projects under its own and reclaims its own children.
+  return [...tools, boardTool(SUB_PROJECT_TOOL.name, SUB_PROJECT_TOOL.description, fieldsOf(SUB_PROJECT_TOOL.fields), async (args, exec) => {
     if (exec?.agent !== agent) throw refusal(callerRefusal)
-    // Anything but another known action is an attempt to create, however it is spelt, and gets the same explanation.
-    if (args.action === PROJECT.action.archive) return service.project({ action: args.action, id: args.id }, { scope, sessionId: agent.session?.id })
-    throw !OTHER_PROJECT_ACTIONS.includes(args.action) ? createMainOnly() : refusal(CODE.projectNotAllowed)
-  }))]
+    const caller = { scope, sessionId: agent.session?.id }
+    if (args.action === PROJECT.action.archive) return service.project(args, caller)
+    if (args.action === PROJECT.action.create) return service.project(args, { ...caller, ownerWords: await ownerWords(exec), requestId: await hostRequestId(exec) })
+    throw refusal(CODE.projectNotAllowed, 'action')
+  })]
 }

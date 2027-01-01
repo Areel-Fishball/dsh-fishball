@@ -1,11 +1,11 @@
 /**
- * A Project is archived whatever it still has to do (the owner, 2026-12-24): it goes back to its parent, whose session (main for
- * Default) is told its short final status, and it takes its active sub-Projects along. Its tasks are suspended (project-suspend.js)
- * and go on once it is restored. The parent's session may archive a finished child by itself; for one with unfinished tasks the
- * owner is asked first, on a card (panels.js).
+ * A Project is archived once nothing is open in it or below it (the owner, 2027-01-01: one rule for the page and for every session;
+ * it replaces 2026-12-24, when any Project could be). It goes back to its parent, whose session (main for Default) is told its short
+ * final status, and it takes its active sub-Projects along. A parent's session may take the open tasks back with it (sub-projects.js).
+ * Only DSH's own archive of a Project's session can leave open tasks inside, and a board of 1.5.0 holds such Projects: their tasks are
+ * suspended (project-suspend.js) and go on once the Project is restored.
  * On the Project record: `archivedWith`, the Project it was archived along with and comes back with; `cut`, the archive ended a turn
- * of its session; `cutTasks`, the ids of its tasks whose session's turn it ended; `archiveRequest` `{id, at}`, its parent's session
- * asked the owner to archive it.
+ * of its session; `cutTasks`, the ids of its tasks whose session's turn it ended.
  * Pure: project-service.js archives in between. The status is written from the board, not by the child's model, so an archive waits
  * for no turn and cannot be left half done by one.
  */
@@ -19,7 +19,7 @@ import { CODE } from './constants/transitions.js'
 import { sendMessage } from './exchanges.js'
 import { codePoints, refusal } from './input.js'
 import { ownWatchRuns } from './prompt-watch.js'
-import { claimOf, projection } from './projects.js'
+import { projection } from './projects.js'
 import { hasTaskSession, withNotice } from './tasks.js'
 import { awaitsFishball, isStopped, isUnlocked, resolvedText } from './wake.js'
 import { isOnlyWatch } from './watch/classification.js'
@@ -39,15 +39,18 @@ export const takenAlong = (doc, project, archived) => {
 export const broughtBack = (doc, project, archived) => doc.projects.filter((item) => item.archivedWith === project.id && archived(item))
 
 const inside = (projects) => { const ids = new Set(projects.map(({ id }) => id)); return (task) => ids.has(task.project_id) }
-/** The open tasks of `projects`, watching ones too. */
+/** The open tasks of `projects`, watching ones too: what keeps a Project from being archived. */
 export const openTasksOf = (doc, projects) => doc.tasks.filter((task) => !isClosed(task) && inside(projects)(task))
-/** The open tasks of `projects` that are work, not only a watch. */
-export const unfinishedOf = (doc, projects) => openTasksOf(doc, projects).filter((task) => !isOnlyWatch(task))
 
-/** A finished Project's session may still be writing its last reply: its parent's session, which archives without the owner, waits for that. */
+/** Nothing may be open in `projects`, the Project to archive and those below it; the refusal names what is, at most RECLAIM.shown of it. */
+export function requireEmpty(doc, projects) {
+  const open = openTasksOf(doc, projects)
+  if (open.length > 0) throw refusal(CODE.projectOpenWork, undefined, undefined, { ...RECLAIM.open, count: open.length, tasks: open.slice(0, RECLAIM.shown).map(({ id, title, project_id }) => ({ id, title, project_id })) })
+}
+/** A finished Project's session may still be writing its last reply: its parent's session waits for that, the owner does not. */
 export function requireIdle(projects, running) {
   const count = projects.filter(running).length
-  if (count > 0) throw refusal(CODE.projectOpenWork, undefined, undefined, { reason: RECLAIM.reason, count, hint: RECLAIM.hint })
+  if (count > 0) throw refusal(CODE.projectOpenWork, undefined, undefined, { ...RECLAIM.running, count })
 }
 
 const changedProjects = (doc, change) => {
@@ -64,18 +67,16 @@ const withCutTasks = (project, ids) => {
 /** `doc` with that alone marked: DSH itself archived `projectId`'s session. */
 export const withTasksCut = (doc, projectId, ids) => changedProjects(doc, (item) => (item.id === projectId ? withCutTasks(item, ids) : item))
 /**
- * `doc` with what the archive of `project` and `along` leaves on their records. `running`, `taskRunning`: whether a Project's or a
- * task's session is in a turn now; what an earlier try of the same archive marked stays.
+ * `doc` with what the archive of `project` and `along` leaves on their records. `running`: whether a Project's session is in a turn
+ * now; what an earlier try of the same archive marked stays.
  */
-export const withArchiveMarks = (doc, project, along, running, taskRunning) => {
+export const withArchiveMarks = (doc, project, along, running) => {
   const with_ = new Set(along.map(({ id }) => id))
-  return changedProjects(doc, (record) => {
-    if (record.id !== project.id && !with_.has(record.id)) return record
-    const archivedWith = with_.has(record.id) ? project.id : undefined
-    const again = record.archivedWith !== undefined && record.archivedWith === archivedWith
-    const item = withCutTasks(record, [...new Set([...(again ? record.cutTasks ?? [] : []), ...busyTasks(doc, record, taskRunning)])])
+  return changedProjects(doc, (item) => {
+    if (item.id !== project.id && !with_.has(item.id)) return item
+    const archivedWith = with_.has(item.id) ? project.id : undefined
     const { archivedWith: before, cut: wasCut, ...rest } = item
-    const cut = running(item) || (again && wasCut === true)
+    const cut = running(item) || (before !== undefined && before === archivedWith && wasCut === true)
     return before === archivedWith && (wasCut === true) === cut ? item
       : { ...rest, ...(archivedWith === undefined ? {} : { archivedWith }), ...(cut ? { cut } : {}) }
   })
@@ -100,26 +101,20 @@ export function withRestored(doc, projects, { at, newId, instructed }) {
   return cut.filter((item) => item.id !== instructed && item.projectSessionStatus === PROJECT.session.status.active).reduce((next, { id }) => withNotice(next, {
     noticeId: RECLAIM.restoredNotice + randomUUID(), taskIds: [], wake: true, text: RECLAIM.projectGoOn, recipient: FACT_RECIPIENT.project, projectId: id,
   }), changedProjects(told, (item) => {
-    if (!projects.some(({ id }) => id === item.id) || (item.cut === undefined && item.archivedWith === undefined && item.archiveRequest === undefined && item.cutTasks === undefined)) return item
-    const { cut: _cut, cutTasks: _tasks, archivedWith: _with, archiveRequest: _asked, ...rest } = item
+    if (!projects.some(({ id }) => id === item.id) || (item.cut === undefined && item.archivedWith === undefined && item.cutTasks === undefined)) return item
+    const { cut: _cut, cutTasks: _tasks, archivedWith: _with, ...rest } = item
     return rest
   }))
 }
 
-/** `doc` with the owner asked whether `project` may be archived; one request at a time. */
-export const withArchiveRequest = (doc, project, id, at) => changedProjects(doc, (item) => (item.id === project.id && item.archiveRequest === undefined ? { ...item, archiveRequest: { id, at } } : item))
-/** `doc` without the requests on `projects`, which are archived now. */
-export const withoutRequests = (doc, projects) => changedProjects(doc, (item) => {
-  if (item.archiveRequest === undefined || !projects.some(({ id }) => id === item.id)) return item
-  const { archiveRequest: _asked, ...rest } = item
-  return rest
-})
-/** The archive requests the owner has not answered: `{project, unfinished}`. */
-export const archiveRequests = (doc, archived) => doc.projects
-  .filter((project) => project.archiveRequest !== undefined && !archived(project) && !claimOf(doc)?.projects.has(project.id))
-  .map((project) => ({ project, unfinished: unfinishedOf(doc, [project, ...takenAlong(doc, project, archived)]) }))
-/** `doc` with that request declined, and the parent's session told so, with the owner's `words` if any. */
-export const withDeclined = (doc, project, words) => withNotice(withoutRequests(doc, [project]), { noticeId: RECLAIM.declinedNotice + project.archiveRequest.id, taskIds: [], wake: true, text: RECLAIM.declined(project, words), recipient: FACT_RECIPIENT.project, projectId: parentIdOf(project) })
+/**
+ * `doc` without the archives the owner was still asked about on a board of 1.5.0 (`archiveRequest` on the Project): no card asks any
+ * more. The session that waits for an answer is told once, unless the Project is archived meanwhile.
+ */
+export const withoutArchiveRequests = (doc, archived) => doc.projects.filter((item) => item.archiveRequest !== undefined)
+  .reduce((next, project) => (archived(project) ? next : withNotice(next, {
+    noticeId: RECLAIM.requestNotice + project.id, taskIds: [], wake: true, text: RECLAIM.requestOver(project), recipient: FACT_RECIPIENT.project, projectId: parentIdOf(project),
+  })), changedProjects(doc, ({ archiveRequest, ...item }, at) => (archiveRequest === undefined ? doc.projects[at] : item)))
 
 /** `text`, cut with an ellipsis past `max` code points. */
 export const shortened = (text, max) => (codePoints(text) > max ? [...text].slice(0, max - 1).join('') + MESSAGE.ellipsis : text)
@@ -132,7 +127,7 @@ function finalStatus(doc, all) {
   return shortened([
     RECLAIM.head(project),
     RECLAIM.goal(shortened(project.brief.goal, PROJECT.goalChars)),
-    RECLAIM.counts(done.length, having(STATUS.dropped).length, unfinishedOf(doc, all).length),
+    RECLAIM.counts(done.length, having(STATUS.dropped).length, openTasksOf(doc, all).length),
     ...done.map((task) => RECLAIM.task(task.title, task.latestReport?.text)),
   ].join('\n'), RECLAIM.statusChars)
 }

@@ -236,6 +236,14 @@ function moveDestination(doc, destination, field, archivedOf) {
   return destination
 }
 
+/**
+ * `previous` in Project `projectId`. Only project_id (with version/updatedAt) changes, and what `marks` adds: the task session,
+ * generation, brief, owner words, additions, note, review and work-session bindings stay exactly as they were, and a running
+ * watch is paused; the new manager address follows project_id.
+ */
+export const withTaskMoved = (doc, previous, projectId, at, marks = {}) => withRevised(doc, doc.tasks.indexOf(previous), previous,
+  revisedTask(previous, { project_id: projectId, ...movedWatch(previous), ...marks }, at))
+
 /** A move to an existing Project ID (never a path): it keeps everything else, so it can never close, wake or re-arm a task. */
 function moveTask(doc, args, at, scope, archivedOf) {
   checkFields(args, FIELD.moveArgs)
@@ -243,11 +251,7 @@ function moveTask(doc, args, at, scope, archivedOf) {
   const previous = taskInScope(doc, args.id, 'id', scope)
   checkVersion(previous, args.expectedVersion)
   const destination = moveDestination(doc, projectById(doc, args.project_id, 'project_id'), 'project_id', archivedOf)
-  const index = doc.tasks.indexOf(previous)
-  // Only project_id (with version/updatedAt) changes: the task session, generation, brief, owner words, additions,
-  // note, review and work-session bindings stay exactly as they were, and a running watch is paused; the new manager address follows project_id.
-  const task = revisedTask(previous, { project_id: destination.id, ...movedWatch(previous) }, at)
-  return withRevised(doc, index, previous, task)
+  return withTaskMoved(doc, previous, destination.id, at)
 }
 
 function taskIndex(doc, args) {

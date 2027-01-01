@@ -110,7 +110,6 @@ export function assertForest(doc) {
   for (const project of doc.projects) {
     if (project.icon != null && (typeof project.icon !== 'string' || !PROJECT.icons.includes(project.icon))) corrupt()
     if (!validDrawnFields(project)) corrupt()
-    if (project.archiveRequest !== undefined && !(isRecord(project.archiveRequest) && nonblank(project.archiveRequest.id) && Number.isFinite(project.archiveRequest.at))) corrupt()
     if (project.id === PROJECT.defaultId) {
       // Default Project never stores a separate Project session, brief or handoff (main is its root session).
       if (project.projectSessionId != null || project.projectSessionStatus != null
@@ -210,13 +209,9 @@ const ARGS = Object.freeze({
   [PROJECT.action.rename]: Object.freeze(['action', 'id', 'name']),
   [PROJECT.action.list]: Object.freeze(['action']),
   [PROJECT.action.delete]: Object.freeze(['action', 'id', 'confirm_token']),
-  [PROJECT.action.archive]: Object.freeze(['action', 'id']),
+  [PROJECT.action.archive]: Object.freeze(['action', 'id', 'takeTasks']),
 })
 export const projectArgs = (args) => actionArgs(args, ARGS)
-/** What a create takes; a Project session's refusal-only entry still declares them (project-tools.js). */
-export const CREATE_ARGS = ARGS[PROJECT.action.create]
-/** The refusal of a create by anyone but main, with what the session does instead. */
-export const createMainOnly = () => refusal(CODE.projectCreateMainOnly, undefined, undefined, { hint: PROJECT.createHint })
 
 /** Refuses a new Project under `parent` (null: Home) deeper than PROJECT.maxDepth. Archived ancestors count: they are still there. */
 function checkDepth(doc, parent) {

@@ -30,8 +30,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   `taskboard_attach`, `taskboard_detach`, `taskboard_procedure`, `taskboard_step`, `taskboard_task`). Main has no
   owner-decision tool. A non-Default Project session gets the same
   own-Project entries restricted to its own Project (direct tasks writable, subtree read-only), plus a
-  refusal-only `taskboard_project` entry (only main creates Projects:
-  `project-create-main-only`, owner 2026-12-23; otherwise `project-not-allowed`) and
+  `taskboard_project` that opens sub-Projects under its own Project, taking tasks along (`src/sub-projects.js`,
+  owner 2027-01-01; `project-needs-tasks` when it may not by itself), and archives its direct children, and
   core's Project cards/message/final replies; no memo, no project message, no owner routes, read-only
   files (`read`/`read_image`). Task sessions get only their own-card
   operations: `taskboard_read_own`, `taskboard_block_own`, `taskboard_submit_own`, `taskboard_watch_own`,
@@ -51,24 +51,27 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   a deeper `create` is refused `project-depth-limit` {maxDepth, attemptedDepth}. **Reclaim**
   (`src/project-reclaim.js`): archiving a Project gives it back to its direct parent, by the owner route or by
   `taskboard_project {action: "archive", id}` in the parent's own session (main for Home's Projects; any other
-  caller `project-not-owned`). A Project can be archived whatever tasks it has (owner, 2026-12-24). Its active
+  caller `project-not-owned`). Only a Project with no open task in it or below it is archived, by the owner too
+  (owner, 2027-01-01): else `project-open-work` {reason: "open-tasks", count, tasks, hint}, watching tasks counted. Its active
   sub-Projects are archived along with it, in one core call; then the parent's session is woken once
-  with its short final status (goal, task counts, done tasks with their latest reports). Its open tasks keep their status and
-  their cards, but they are at rest (`src/project-suspend.js`, read live from the archive): their sessions' turns and their work sessions
-  are stopped at once, and nothing wakes them, starts them or gives them a work session; what arrives waits, the owner's answers to
-  their cards too. When the parent's session asks and there are unfinished tasks (watching ones do not count), the answer is
-  `pending` and the owner decides on a card (Allow / Decline; `archiveRequest` on the Project record, so it survives a restart);
-  without unfinished tasks it archives at once, unless a Project session still runs: `project-open-work` {reason: "running", count}.
+  with its short final status (goal, task counts, done tasks with their latest reports). With `takeTasks: true` the
+  parent's session first takes every open task there into its own Project; without it, it also waits while a Project session there runs:
+  {reason: "running", count}. Open tasks inside an archived Project are left only by DSH's own sidebar, which asks nobody, and by 1.5.0:
+  they keep their status and their cards, but are at rest (`src/project-suspend.js`, read live from the archive): their sessions' turns and
+  their work sessions are stopped at once, and nothing wakes them, starts them or gives them a work session; what arrives waits, the
+  owner's answers to their cards too.
   Unarchive (owner only) restores the Project and the sub-Projects that were archived along with it (`archivedWith`), not one archived
-  before; each task that has something to do is told once to go on, and so is a Project session whose turn the archive cut (`cut`).
+  before; while a Project above is archived it is refused `project-above-archived` {above: {id, name}, hint}, the highest archived one
+  (owner, 2027-01-01). Each task that has something to do is told once to go on, and so is a Project session whose turn the archive cut (`cut`).
   A task that only waits for its own watch is told nothing, unless the archive cut its turn (`cutTasks`).
   A stop the owner or a manager had made stays. A Project session archived or restored in DSH itself does the same to its own Project
   alone, and its parent's session is told at once too, of that Project's own tasks. Default refuses `default-project`. No sub-Project is
-  created or started under a Project that is archived; one that never had a session rests with its parent, one restored alone counts by itself.
+  created or started under a Project that is archived; one that never had a session rests with its parent, one that DSH's sidebar
+  restored alone counts by itself.
   **For the board tools an archived Project is not there** until it is restored (the owner, 2026-12-25 and 12-26), nor is anything below
   it (`isHidden`): the reads, counts, the open-task cap, near matches, searches and live snapshots leave it out, and a tool that is given
   its id or path answers as for one that never existed, with no word that it is archived. No tool reads the archive. A task that waits
-  for one in an archived Project shows no status for it; the wait stays and ends as usual after the restore. A sub-Project restored alone works with itself and what is below it;
+  for one in an archived Project shows no status for it; the wait stays and ends as usual after the restore. A sub-Project that DSH's sidebar restored alone works with itself and what is below it;
   main sees it again once the Projects above are restored. The owner's page and its routes see every Project (`project-archived`).
   An archived Project's name is free for a new one beside it; the restored one then gets a number, "Name (2)" (`withFreeNames`).
   **Between Projects** (`src/project-exchange.js`): main and every Project session have

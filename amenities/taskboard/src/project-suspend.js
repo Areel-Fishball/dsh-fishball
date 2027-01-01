@@ -1,7 +1,8 @@
 /**
  * A task is suspended while its own Project is archived (the owner, 2026-12-24): nothing reaches its Session, as with a stopped
  * task. Read live from the archive and never stored on the task, so nothing that lifts a stop (the owner's answer to a card, their
- * words in its Session) sets it going before the Project is restored. Each Project counts by itself: one can be restored alone.
+ * words in its Session) sets it going before the Project is restored. Each Project counts by itself:
+ * DSH's own sidebar archives and restores one alone.
  */
 import { projectSessionArchived } from './project-handoff.js'
 import { isStopped } from './wake.js'

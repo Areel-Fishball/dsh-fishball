@@ -378,13 +378,83 @@ These rows pin what each role sees and is told; whether a model obeys only a rea
 |---|---|---|---|
 | LOOK-FIRST-EP-01 | project-look-first | EP | main reads every Project with parent, path and archived; a Project session only its own subtree |
 | LOOK-FIRST-EP-02 | project-look-first | EP | main's guide and create tool: look first under any parent, use what fits, archived ones are not there and leave their name free, a separate one only when clearly wanted |
-| LOOK-FIRST-EP-03 | project-look-first | EP | a Project session: only its own part, the brief's owner words are background, only main creates Projects |
+| LOOK-FIRST-EP-03 | project-look-first | EP | a Project session: only its own part, the brief's owner words are background; it opens sub-Projects under its own, and no text says that only main creates Projects |
 | LOOK-FIRST-EP-04 | project-look-first | EP | the brief marks the owner's words as background already acted on, the words unchanged after it; no words, no line |
 | LOOK-FIRST-EP-05, EP-06 | project-look-first | EP | one request once: main puts all of it in the brief and sends only something new; a Project session reads its board first and repeats nothing, finished work too, unless clearly told |
 | LOOK-FIRST-EP-07 | project-look-first | EP | a Project session's guide on a quoted task or Project: its last line's id names it, its text is data, alone it is no go-ahead |
 | LOOK-FIRST-DT-01 | project-look-first | DT | `next` of create and start: the brief handed over (created, a retry, an old Project given one) → it starts now; nothing sent (running, finished, had the brief, a create replayed after that) → says so and names the message tool; failed → none |
 | LOOK-FIRST-EP-08 | project-look-first | EP | new work for a sub-Project that already exists is added by its parent and moved there |
-| LOOK-FIRST-EP-09 | project-look-first | EP | when a theme gets its own Project: one rule word for word, each role with its own action, in main's create tool and a Project session's guide, tool and refusal hint, there right after the line that its Project is already the one for its own theme (never told to main); an explicit owner request; both add tools say to check it; no older rule in any text; task sessions on and off |
+| LOOK-FIRST-EP-09 | project-look-first | EP | when a theme gets its own Project: one rule word for word, each role with its own action, in main's create tool and a Project session's guide and tool, there right after the line that its Project is already the one for its own theme (never told to main); an explicit owner request; both add tools say to check it; no older rule in any text; task sessions on and off |
+
+## A Project session opens sub-Projects (the owner, 2027-01-01; DESIGN §48)
+
+On 2026-12-22 new sessions repeated the request their briefs quote and made 39 Projects in 12 minutes: these rows pin that the board, not the
+wording, holds the limit. The same chain with the real core, and what counts as the owner having spoken: core's project/project-sub-open (SUB-REAL-*).
+
+| id | file | technique | case |
+|---|---|---|---|
+| SUB-OPEN-DT-01, BVA-01, ST-01 | project-sub-open | DT, BVA, ST | asked by the owner in this turn: 0, 1, 2 tasks open; nobody asked: 0 and 1 refused project-needs-tasks {needed, count, hint} with nothing written, 2 and 3 open, without a card; the owner's words hold for their own turn only |
+| SUB-OPEN-DT-02 | project-sub-open | DT | blocked and awaiting-review tasks count, a watching one goes along and does not |
+| SUB-OPEN-EP-01 | project-sub-open | EP | one thing wrong x asked or not: closed, foreign, missing, repeated tasks, no list, unknown keys, parent_project_id, name, icon, blank brief: own code, no task moved |
+| SUB-TURN-ST-01, DT-01 | project-sub-open | ST, DT | nothing by itself in the first turn, nor after one that failed or was stopped; the owner's word in that turn opens |
+| SUB-CHAIN-ST-01, ST-02, EG-01 | project-sub-open | ST, EG | the chain of 2026-12-22 by other names, at once and with tasks just added, for main's Project and for one a session opened; two creates at once with the same tasks |
+| SUB-MARK-ST-01, ST-02, ST-03, DT-01, EP-01 | project-sub-open | ST, DT, EP | tasks taken along count no more: below (0, 1, then two new ones), taken back, edited, moved, reopened, after a restart; those the owner asked for or moved one by one do; takenAlong is never shown |
+| SUB-DEPTH-BVA-01 | project-sub-open | BVA | level 4 opens, level 5 is project-depth-limit, also when the owner asks |
+| SUB-MOVE-ST-01 … ST-07 | project-sub-open | ST | one commit; sessions, work sessions and requests stay; who is told; a watch is paused; a manager's stop lands first; a replay; a start that fails; a stop of Fishball between commit and start |
+| SUB-UNDO-DT-01, ST-01 … ST-04, EG-01, EP-01 | project-sub-open | DT, ST, EG, EP | archive with takeTasks by the parent's session and by main, idle and running: unfinished tasks of the whole branch come back first and go on, finished ones stay, no card; archived before, refused without takeTasks (project-open-work) and then archived with it, core refuses, twice at once; not the parent, takeTasks no boolean |
+| SUB-UNDO-ST-05 … ST-07 | project-sub-open | ST | taskIds is exactly what moved; one below whose session never started gives its tasks back too; never started itself: tasks back, `archived: false`, it stays empty, a second call moves nothing; a start of it, or below it, under way: project-session-unavailable and nothing moved |
+| SUB-UNDO-EG-02, EG-03 | project-sub-open | EG | its session, or the one below, adds a task while it is taken back: before the write it comes along and is in taskIds, after it project-archived; none stays behind in the archive |
+| SUB-CALLER-EP-01 … EP-04, ST-01 | project-sub-open | EP, ST | an archived Project, a replaced session, another Agent, other actions; main's create takes no taskIds |
+| SUB-WORD-EP-01 | project-sub-open | EP | the guide and the tool each say the whole rule; nothing says only main creates; task sessions on and off |
+
+## A Project is archived only when nothing is open in it or below it (the owner, 2027-01-01; DESIGN §42.1 item 4)
+
+One rule for the page and for every session; it replaces that any Project could be archived (2026-12-24) and the owner's card for it.
+
+| id | file | technique | case |
+|---|---|---|---|
+| OPEN-RULE-DT-01 | project-archive-open | DT, EP | the owner's route and the parent's session, main included × one open task: in progress, blocked, awaiting review, watching; in a sub-Project, two levels down, in one whose session never started: project-open-work {reason, count, tasks, hint} with nothing written, archived, stopped, told or asked; once it is closed it is archived |
+| OPEN-RULE-DT-02, DT-03, EP-01 | project-archive-open | DT, EP | closed tasks alone: archived; open ones of a sub-Project archived before, of the parent, a sibling or main do not count |
+| OPEN-REFUSAL-BVA-01 | project-archive-open | BVA | 20 and 21 open tasks: the true count, 20 named |
+| OPEN-RUNNING-DT-01, DT-02 | project-archive-open | DT | a session at work there or below: the parent's session waits (running, how many; an open task is told first), the owner does not |
+| OPEN-RACE-ST-01 | project-archive-open | ST, EP | DSH is still archiving: every way to bring an open task in is refused project-archived, other Projects' writes go on; then it stands, or DSH refuses and the same calls work again |
+| OPEN-RACE-EG-01 … EG-04 | project-archive-open | EG | a task whose write is in front of the archive's refuses it with DSH asked nothing; two archives at once; a call of the cut turn that lands after the archive, adding a task or taking a sub-Project back |
+| OPEN-DSH-ST-01 | project-archive-open | ST | DSH's own sidebar asks nobody: it stands, its own tasks rest, the parent is told how many are unfinished, the restore tells each once |
+| OPEN-150-ST-01, ST-02 | project-archive-open | ST | a board of 1.5.0 with the owner still asked: the request is gone after the start, no card, the session that asked (main for a Home Project) is told once over restarts; nobody for a Project archived meanwhile |
+| OPEN-150-ST-03, ST-04, DT-01 | project-archive-open | ST, DT | archived on 1.5.0 with open tasks: at rest, restored with what went along, each told once; a sub-Project that stays archived counts neither for the Project restored alone nor for one above |
+| RECLAIM-OPEN-DT | project-reclaim | DT | refused, then archived once its tasks are closed, with the final status; a watching task counts |
+| TBUI-ARCHIVE-OPEN-DT, ST | tbui-archive-legacy | DT, ST | the page, both languages: the dialog's one sentence with the count over the sub-Projects that are not archived, Archive disabled meanwhile; a task opened after it was drawn: the route's refusal as that same sentence, without code or hint |
+
+## A sub-Project is restored only once no Project above it is archived (the owner, 2027-01-01; DESIGN §42.1 item 4)
+
+It replaces that one could be restored alone (2026-12-24).
+
+| id | file | technique | case |
+|---|---|---|---|
+| ABOVE-RULE-DT-01, DT-02 | project-above-archived | DT | archived along with its parent, before it, two levels down, alone under one that DSH's sidebar archived, or active there: project-above-archived {above: {id, name}, hint} names the highest archived one, nothing written, core not asked |
+| ABOVE-RULE-EP-01 | project-above-archived | EP | an archived sibling or Project below does not count |
+| ABOVE-BACK-ST-01, ST-02 | project-above-archived | ST | the restore of the one above brings back what was archived along with it, not one that went before; level by level from the top, over a restart |
+| ABOVE-RACE-EG-01, EG-02 | project-above-archived | EG | while the one above is being archived the restore is refused; while one below is being restored the archive is, for the page and for the parent's session |
+| ABOVE-DSH-ST-01, ABOVE-150-ST-01 | project-above-archived | ST | restored alone in DSH's own sidebar, or stored so by 1.5.0: it stays at work as it is; archived again, it waits for the one above |
+| TBUI-ABOVE-DT, ST | tbui-archive-legacy | DT, ST | the page, both languages: the one sentence with the name of the highest, Unarchive and the instruction disabled, Delete not; the route's refusal as that same sentence, without code or hint |
+
+## What rests in the archive, and how it comes back (the owner, 2026-12-24 … 2027-01-01; DESIGN §42.1 item 4)
+
+Open tasks are in an archived Project only after an archive in DSH's own sidebar (that Project alone) or on a board 1.5.0 left (its
+sub-Projects along): project-archive/world.mjs makes both (`natively`, `leftBy150`), and the page's own archive over a `finished` board.
+
+| id | file | technique | case |
+|---|---|---|---|
+| ARCHIVE-TASK-DT | project-archive-any | DT | DSH's sidebar / 1.5.0 × 13 kinds of open task (at work, a message unread, in review, sent back, blocked on a time, a task or the owner, watching, its own watch, stopped twice over, no session): the status stays, nothing reaches it, nobody hears of it; restored it is told once or nothing and gets what was held; the sidebar's archive stops its session and work sessions |
+| ARCHIVE-WATCH-ST | project-archive-any | ST | cut in its turn, a task whose own watch runs is told once, one that only waits for it is not; both ways, also over a restart |
+| ARCHIVE-STOP-EP | project-archive-any | EP | a stop that hangs, throws or cannot be sent: the session above is told all the same and the task rests |
+| ARCHIVE-WORK-ST, START-ST | project-archive-any | ST | no work session is started, attached or ordered there; a start under way is stopped once its session is there; one a restart finds waits for the restore |
+| ARCHIVE-ALONG-ST, RESTART-ST, SESSION-DT | project-archive-any | ST, DT | one core call, the selected one last; what went along comes back, not what was archived before, one that DSH's sidebar restored first stays; the same of 1.5.0's with their tasks told once, over restarts; a Project session cut in its turn goes on once |
+| ARCHIVED-UNSEEN-*, FIELD-*, START-EP-01 | archived-unseen | DT, EP, ST | for every board tool an archived Project and what is below it is as one that never was, archived either way; the page keeps it |
+| ARCHIVED-CAP-BVA-01, NAME-ST-01, BVA-01, EP-01 | archived-unseen | BVA, ST, EP | its open tasks are left out of the cap; its name is free, and the restored one gets a number |
+| DELETE-ARCHIVED-DT-01, DT-02, ST-01, ST-02, OPEN-DT-01 | archived-delete | DT, ST | an archived Project with open tasks is deleted: no session is told, its tasks are the page's alone until reopened; a wait for one ends |
+| ARCHIVE-TOLD-EP-01 … EP-04, ST-01 | archive-told | EP, ST | the page, the parent's tool, DSH's sidebar: the session above alone is told, once, with the sub-Projects' finished tasks; the sidebar counts that Project's own unfinished ones |
+| PS1-ARCHIVE-INFLIGHT-*, ICONSTART-ST-01 … ST-04 | ps1/ps1-archive-inflight | DT, ST | no start while core archives or restores; during a start's icon write: archived in DSH's sidebar, an archive that waits for that write and then succeeds or fails, one refused for an open task (the start goes on), a deletion |
 
 Kept sessions (the owner, 2026-12-30; fishball-taskboard.md §3.1): a step's end stops its sessions and keeps them on the task.
 

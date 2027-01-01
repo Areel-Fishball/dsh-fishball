@@ -8,7 +8,7 @@ import test from 'node:test'
 import { TB2A, evaluateContexts, guideText, projectRecord, taskRecord, tid } from './tb2a/world.mjs'
 import { P, T1, W1, accepted, fixture, json, refused, withWords, work } from './ps1-worker/world.mjs'
 import { project } from './ps1-worker/unstarted.mjs'
-import { HIDDEN, LED, NEVER, archive, archiveWorld, bothAnswers, natively } from './project-archive/world.mjs'
+import { HIDDEN, LED, NEVER, archive, archiveWorld, bothAnswers, leftBy150, natively } from './project-archive/world.mjs'
 
 const { read: READ, add: ADD, update: UPDATE, projectMessage: MESSAGE, project: PROJECT, projectExchange: ASK, projectSearch: SEARCH } = TB2A.tool
 const WATCH = 'taskboard_watch'
@@ -21,11 +21,11 @@ const ids = (rows) => rows.map(({ id }) => id).sort()
 const read = async (w, args = {}, from = P.default) => accepted(await w.manage(from, READ, args), 'read ' + json(args))
 const contexts = async (w, from) => evaluateContexts(await w.infoOf(from)).map(({ text }) => text).join('\n')
 const create = (w, args) => w.manage(P.default, PROJECT, { action: 'create', ...BRIEF, ...args }, { callId: 'call-fbtest-' + json(args) })
-/** OWN, with CHILD, is in the archive; `before` runs first. */
+/** OWN, with CHILD, is in the archive with their open tasks, as 1.5.0 left them; `before` runs first. */
 async function gone(t, before = async () => {}, options) {
   const w = await archiveWorld(t, options)
   await before(w)
-  await archive(w, P.own)
+  await leftBy150(w, P.own)
   assert.deepEqual([P.own, P.child].map(w.archived), [true, true], 'precondition')
   return w
 }
@@ -38,8 +38,12 @@ async function unseen(w, call, code, label, hidden) {
   assert.equal(w.frozen(), before, label + ': nothing written or sent')
 }
 
-test('ARCHIVED-UNSEEN-EP-01 the reads: main\'s index, its counts and the parent\'s own read leave out an archived Project with its sub-Project and their tasks; after the restore all is back', async (t) => {
-  const w = await gone(t)
+const LEFT = Object.freeze({
+  'with its sub-Project, by 1.5.0': (t) => gone(t),
+  'in DSH\'s sidebar, its sub-Project going on below it': async (t) => { const w = await archiveWorld(t); await natively(w, P.own, true); assert.equal(w.archived(P.child), false, 'precondition'); return w },
+})
+for (const [how, left] of Object.entries(LEFT)) test('ARCHIVED-UNSEEN-EP-01 the reads of one archived ' + how + ': main\'s index, its counts and the parent\'s own read leave out both and their tasks; after the restore all is back', async (t) => {
+  const w = await left(t)
   const board = await read(w)
   assert.deepEqual([ids(board.projects), ids(board.tasks)], [[P.default, P.root, P.sib].sort(), [T1.def, T1.sib].sort()])
   assert.deepEqual([board.unfinished, board.home.in_progress, board.projects.find(({ id }) => id === P.root).subtree.in_progress], [2, 2, 1], 'counts')
@@ -148,7 +152,7 @@ test('ARCHIVED-UNSEEN-ST-01 a wait for a task of a Project archived meanwhile st
   accepted(await w.manage(P.default, UPDATE, { id: T1.def, ...wait(T1.own) }))
   const standing = () => json([w.task(T1.def), w.laneOf(T1.def).filter((r) => r.wake).map((r) => r.key)])
   const before = standing()
-  await archive(w, P.own)
+  await natively(w, P.own, true)
   assert.equal(standing(), before, 'archived')
   assert.equal(withWords(await w.taskTurn(T1.def), WOKEN).length, 0)
   accepted(await w.restore(P.own))
@@ -157,9 +161,11 @@ test('ARCHIVED-UNSEEN-ST-01 a wait for a task of a Project archived meanwhile st
   accepted(await w.manage(P.own, UPDATE, { id: T1.own, status: 'dropped' }))
   assert.equal(withWords(await w.taskTurn(T1.def), WOKEN).length, 1, 'the wait ends')
 })
-test('ARCHIVED-UNSEEN-EP-04 a sub-Project restored alone goes on by itself: its session reads and changes its own tasks, while main and the parent above still see neither', async (t) => {
+test('ARCHIVED-UNSEEN-EP-04 a sub-Project that DSH\'s sidebar restored alone goes on by itself: its session reads and changes its own tasks, while main and the parent above still see neither', async (t) => {
   const w = await gone(t)
-  accepted(await w.restore(P.child))
+  await natively(w, P.child, false)
+  // The board looks a moment after DSH announced the restore.
+  await new Promise((resolve) => setTimeout(resolve, 600))
   assert.deepEqual([w.archived(P.own), w.archived(P.child)], [true, false], 'precondition')
   assert.deepEqual(ids((await read(w, {}, P.child)).tasks), [T1.child])
   accepted(await w.manage(P.child, UPDATE, { id: T1.child, note: 'fbtest on' }))
@@ -185,7 +191,7 @@ test('ARCHIVED-CAP-BVA-01 the open-task cap leaves out the tasks of archived Pro
   const w = await archiveWorld(t, { config: { taskSessions: true, maxOpenTasks: 3 } })
   const adds = () => w.manage(P.sib, ADD, { tasks: [work()] })
   refused(await adds(), W1.code.limit, undefined, 'precondition: all count while none is archived')
-  await archive(w, P.own)
+  await leftBy150(w, P.own)
   accepted(await adds(), 'the third open one')
   refused(await adds(), W1.code.limit, undefined, 'the fourth')
   accepted(await w.restore(P.own), 'restore over the cap')
@@ -212,7 +218,7 @@ test('ARCHIVED-NAME-BVA-01 the number is the next free one, and a name at its lo
   const LONG = 'fbtest ' + '长'.repeat(200 - 7)
   const LONE = 'p_10000000-0000-4000-8000-000000000071'
   const doc = fixture({ led: LED })
-  const w = await archiveWorld(t, { doc: { ...doc, projects: [...doc.projects, projectRecord({ id: LONE, name: LONG })], tasks: [...doc.tasks, taskRecord({ id: tid(71), projectId: LONE })] } })
+  const w = await archiveWorld(t, { doc: { ...doc, projects: [...doc.projects, projectRecord({ id: LONE, name: LONG })], tasks: [...doc.tasks, taskRecord({ id: tid(71), projectId: LONE, status: TB2A.status.done, closedAt: 1 })] } })
   const max = [...LONG].length
   await archive(w, LONE)
   accepted(await w.restore(LONE))

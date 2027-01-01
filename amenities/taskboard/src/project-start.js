@@ -1,8 +1,8 @@
 /**
  * A Project whose session does not run: its start or its first turn failed, or it was never started (it comes from a release
  * before Project sessions). What waits for it reaches nobody, so the one session that can start a Project hears of it once
- * per situation. That is main: a Project session neither creates nor starts one (project-entries.js), so a parent
- * Project is not told. The notice names the Project and the failure's code, never what waits, and main may not answer that.
+ * per situation. That is main: a Project session may open a sub-Project but starts none again (project-entries.js), so a parent
+ * Project is told only in the answer of its create. The notice names the Project and the failure's code, never what waits, and main may not answer that.
  *
  * On the Project record: `startNotice` `{noticeId, again?}`, this situation's notice; `firstTurn` (PROJECT.firstTurn), kept from
  * the start until the session completed a turn. A record without `firstTurn` had one, or is from before this rule.

@@ -104,7 +104,7 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
   const lock = lockView(task, sessions)
   const leadFailure = leadFailureOf(doc, task)
   // Host ownership and bookkeeping are not card fields. Only remote workers appear in sessions.
-  const { taskSessionId: _owner, review: _privateReview, everAttached: _bookkeeping, statusAt: _statusAt, watch: _storedWatch, fromArchive: _fromArchive, ...fields } = task
+  const { taskSessionId: _owner, review: _privateReview, everAttached: _bookkeeping, statusAt: _statusAt, watch: _storedWatch, fromArchive: _fromArchive, takenAlong: _takenAlong, ...fields } = task
   const review = reviewOf(task)
   // Whose turn a final review is (DESIGN §46.1): its Project session's (`checking`), or the owner's, with what that session looked at.
   const turn = review === undefined ? {} : uncheckedReview(task) !== undefined ? { checking: true }
