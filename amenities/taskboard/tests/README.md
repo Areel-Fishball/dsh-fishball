@@ -26,7 +26,8 @@ node dsh-fishball/scripts/test.mjs fishball-taskboard --file=projects
   wake / held notices, a held manager turn), [system/cases.mjs](<system/cases.mjs>) (`inputs`: a table inside one case,
   each input labelled in its failure),
   [system/owner.mjs](<system/owner.mjs>), [system/waiting.mjs](<system/waiting.mjs>), [system/judge.mjs](<system/judge.mjs>) (the step judge;
-  ext.mjs scripts its model call), [suggestions/world.mjs](<suggestions/world.mjs>) (the empty-board next steps).
+  ext.mjs scripts its model call), [system/listed-models.mjs](<system/listed-models.mjs>) (one more provider of DSH's, whose
+  models a case adds, renames or removes, told by DSH or not, and DSH's own events on the host), [suggestions/world.mjs](<suggestions/world.mjs>) (the empty-board next steps).
   Each row retires its tasks afterwards (dropping them before targets reconnect or the pause lifts, so retiring never
   wakes Fishball and delays the next row's owner turn); Projects keep unique names. `fresh-install.test.mjs` uses scenario homes seeded
   with old domain files (the fail-closed row needs macOS `chflags` and skips elsewhere).
@@ -35,7 +36,7 @@ node dsh-fishball/scripts/test.mjs fishball-taskboard --file=projects
   page-stream frames `{managerSessionId, board}`; the card rows' readers are [view/board-readers.mjs](<view/board-readers.mjs>). Home draws no task card, so `boardTab` opens the Default Project (or
   `open`) through the board's client service, as DSH's sidebar does, after the first frame; no section lists a closed task, so its card is
   drawn by `openCard` (the service's `openTask`) alone; the v3 rows find breadcrumb, section toggles and delete dialog by
-  the hooks in `view/constants.mjs` `V3`. Rendered rows skip without Chromium. Where the board's tab stands in the right
+  the hooks in `view/constants.mjs` `V3`. `boardTab`'s `omit` leaves out a service of DSH's page (`remote`). Rendered rows skip without Chromium. Where the board's tab stands in the right
   column matters (`taskboard-entry-sidebar`), the page gets DSH's own served sidebar client instead of the double
   ([view/dsh-sidebar.mjs](<view/dsh-sidebar.mjs>), which also says what it does not prove).
 - **Stored boards**: [script-watch/world.mjs](<script-watch/world.mjs>) starts the row of `ps1-worker/world.mjs` on a board

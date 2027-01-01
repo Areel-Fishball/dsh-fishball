@@ -29,9 +29,9 @@ code, and the view keeps one case per control and flow.
 | task handoff (S04) | s04-handoff (s04/fake-core-sessions.mjs, s04/ext.mjs) | S04-TB-* | after the commit, `taskSessions.create({taskId, brief})` per created card, concurrently; the brief (header block, then the owner's background line (TASK_OWNER_LINE) and the stored owner words only when non-empty); `handoff` {ok, taskSessionId} or {ok: false, code} (code passed through, else handoff-failed; no create → task-session-unavailable); the tool awaits every handoff; an invalid batch hands off nothing |
 | owner attachments (T06) | t06-owner-attachments (t06/ext.mjs over s04/ext.mjs and s04/fake-core-sessions.mjs) | T06-R5-EP-1/2, T06-R5-ST-1/2/3, T06-R5-DT-1, T06-R5-BVA-1 | the host's owner words with text, image and file blocks (sha256 refs, a zero-byte file, an unnamed image) stored deep-equal on every card of a three-card batch, live, in the store and after a reload (second boot); independent copies (the answered arrays changed deep inside afterwards reach no card); another card renamed, blocked and a memo appended leave every card's blocks; each brief [the card body text, the owner's background line (TASK_OWNER_LINE), ...the blocks]; empty words (an owner turn answering [] and an add outside a turn) → ownerWords [] and the body block only; words read from a real owner prompt carrying image/file refs; no receiptId in a card or brief |
 | procedures | procedure-library, procedure-flow, procedure-history | TBPR-*, TBPF-* | library bounds and scopes (autoJudge too); step flow, gates, step reviews; redo notes, run counts, the rewind fix; PROCEDURE_STARTED after any binding |
-| step judge | step-judge, step-judge-rr2, view/procedure-judge-cases | TBJ-* | the Auto-update model judges a returning step with autoJudge (below); the note-append auto-update (TBU-*) is gone |
+| step judge | step-judge, step-judge-rr2, view/procedure-judge-cases | TBJ-* | the Auto-update model judges a returning step with autoJudge (below); the models it may use (TBJ-UC-02, ST-05, ST-06, DT-08, below); the note-append auto-update (TBU-*) is gone |
 | upgrade | fresh-install | TBV3-UP-* | first start keeps only Default and deletes old domains; an undeletable file keeps the board unavailable |
-| view | view (view/*-cases.mjs), acceptance-board-scroll, acceptance-review-actions | TBV-*, TBQ-*, TBQT-*, TBA-V-*, TBRI-*, TBPV-*, TBD-*, TBH-*, TBM-*, TBBAR-* | corner and settings; cards and quotes with the tip; owner controls by status; Projects, directory and Back; Home cockpit with capped zones; motion; the Project status bar; the scroll kept across closes; no waiting-row slot entry any more (TBPICK-REVIEW-UI, 2026-12-11) |
+| view | view (view/*-cases.mjs), acceptance-board-scroll, acceptance-review-actions | TBV-*, TBQ-*, TBQT-*, TBA-V-*, TBRI-*, TBPV-*, TBD-*, TBH-*, TBM-*, TBBAR-* | corner and settings, its model list following DSH's (TBV-DT-02, DT-03, ST-02, ST-03, EP-01, below); cards and quotes with the tip; owner controls by status; Projects, directory and Back; Home cockpit with capped zones; motion; the Project status bar; the scroll kept across closes; no waiting-row slot entry any more (TBPICK-REVIEW-UI, 2026-12-11) |
 
 ## R3 regressions (the independent review, 2026-12-06)
 
@@ -241,6 +241,25 @@ interceptor alone (`observe: false`); a scripted redoStepId `{target: name}` bec
 | TBJ-RR2-05 | step-judge-rr2 | P3-5 | a done in flight while Fishball redoes and re-staffs, or the model is turned off → no step-judge line, only skip stale / off |
 | TBJ-RR2-06 | step-judge-commit | TBJ-BVA-02 flake (R1) | every board state a change listener sees with the step's handoff (unsure invalid-output; done of an owner-review step; done of a last-stage step) carries its step-judge line (one commit) |
 | TBJ-RR2-07 | step-judge-commit | TBJ-BVA-02 flake (R2) | every board state a change listener sees with the verdict applied (done; redo of itself → todo) carries its step-judge line (one commit). Not covered: a failing handoff write (R3; it latches the board until a restart, no harness hook) |
+
+### The models the auto-update may use (the owner, 2026-12-31, for 1.6.0)
+
+GET models reuses its list for up to a minute, but not past any of the five events after which DSH's own model pickers read
+theirs again (`MODEL_EVENTS`); the settings screen reads it again on the same events while it is open.
+
+| id | file | technique | case |
+|---|---|---|---|
+| TBJ-UC-02 | step-judge | UC | within the minute a model is added, renamed, removed, told by DSH's own llm service: each very next GET models has it right |
+| TBJ-ST-05 | step-judge | ST | no event: the next two GETs share the list, no call is prepared, a change that DSH does not tell is not seen |
+| TBJ-DT-08 | step-judge | DT | each of the five events: the next GET makes the list again, once, and the one after it shares that |
+| TBJ-ST-06 | step-judge | ST | an event while the list is being made: the next GET makes its own; the late end of the first does not bring the old list back |
+| TBV-DT-02 | view/cases | DT | Settings open, each of the five events: the select offers the added model, not the removed one, and shows the chosen one's new name |
+| TBV-ST-02 | view/cases | ST, EP | the first read fails (503, lost connection): "Could not load the models. Try again later."; read at the next event; kept when a later read fails |
+| TBV-DT-03 | view/cases | DT | two reads at once, the newer answered first: the older one's list never replaces it |
+| TBV-ST-03 | view/cases | ST | Back, or the tab closed, during a read: nothing listens or reads any more, the late answer changes nothing |
+| TBV-EP-01 | view/cases | EP | a page without DSH's `remote`: one read when Settings opens, as before |
+
+Not covered: the end of the minute itself (the DSH child has no clock a case can move).
 
 ## Wake prompt optimization (the lead's requirements of 2026-12-08; design docs/design/wake-prompt-optimization §8.2–§8.6)
 

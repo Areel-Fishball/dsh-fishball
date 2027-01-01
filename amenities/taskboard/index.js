@@ -93,6 +93,7 @@ export async function apply(ctx, config) {
     if (now() - models.at > HOST.modelsCacheMs) models = { at: now(), list: model.models().catch(() => []) }
     return models.list
   }
+  for (const event of HOST.modelsChanged) ctx.on(event, () => { models.at = Number.NEGATIVE_INFINITY })
   let bound
   const changed = new Set()
   const onBoard = (fn) => { changed.add(fn); return () => changed.delete(fn) }

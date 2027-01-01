@@ -10,16 +10,20 @@
  * Built in and no switch; a switch turns its bundle on or off through DSH's plugin manager. A bundle that is not
  * enabled and whose every row id is also a row of some enabled bundle (a member fishball-core carries, e.g.
  * fishball-heartbeat) is not listed; an enabled bundle is always listed.
+ * The task board card's Auto-update model select follows the task board's model list while the card is shown (1.6.0):
+ * read again on each event after which DSH's own pickers read theirs (DSH.catalogEvents), never replaced by an older or
+ * a failed read, and nothing listens or reads once the card is gone.
  *
- * Techniques: DT (host hosted / not → props and the bar; taskboard row present / absent → card; member enabled /
- * not × every row carried / not → listed; stored value → what the finish switch shows; which control × how its save
- * fails), ST (the finish switch off, on, refused, then accepted; before and after the board is loaded), EP (bundle partitions: core, installed
- * non-official, official, not installed; en/zh), UC (a switch toggled).
+ * Techniques: DT (host hosted / not → props and the bar; event × the model list; taskboard row present / absent → card; member enabled /
+ * not × every row carried / not → listed; stored value → what the finish switch shows; which control × how its save fails), EP (bundle
+ * partitions: core, installed non-official, official, not installed; how a read fails; en/zh), UC (a switch toggled), ST (event → list; first
+ * read failed → read → a later one failed; two reads at once; the page or the tab left; the finish switch off, on, refused, then accepted;
+ * before and after the board is loaded).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { deferred } from 'fishball-test-helpers/react-shim'
-import { ADDON, CORE, FIXTURE, MARK, ROUTE, TAB, WORD } from './constants.mjs'
+import { deferred } from 'fishball-test-helpers/wait'
+import { ADDON, CORE, DSH, FIXTURE, MARK, ROUTE, TAB, WORD } from './constants.mjs'
 import { loadSettings, settingsWorld, show, textOf } from './page.mjs'
 
 /** A DSH BundleInfo (test data: only the fields the page may read). */
@@ -75,12 +79,17 @@ export function registerAddonCases() {
   // The owner's report (2026-12-07): after a pick the Auto-update model select still showed "—" (saved, never re-read).
   const TB = ADDON.taskboard
   const PICKED = Object.freeze({ provider: 'fbtest-provider', model: 'fbtest-model' })
-  const PICKED_LABEL = 'FB Test / FB Test Model'
-  /** The task board's routes over one stored updater model, which a settings POST replaces. */
-  const taskboardRoutes = (stored) => (world) => {
+  /** What GET models tells: rows of one provider, by model id and name; and how the select names one. */
+  const rowOf = (model, name) => Object.freeze({ provider: PICKED.provider, model, providerName: 'FB Test', name })
+  const labelOf = ({ providerName, name }) => providerName + ' / ' + name
+  const listOf = (...models) => ({ status: ROUTE.ok, json: { ok: true, models } })
+  const MODEL = rowOf(PICKED.model, 'FB Test Model')
+  const PICKED_LABEL = labelOf(MODEL)
+  /** The task board's routes over one stored updater model, which a settings POST replaces; GET models gives `list.answer` as it is when asked. */
+  const taskboardRoutes = (stored, list = { answer: listOf(MODEL) }) => (world) => {
     const ok = (json) => ({ status: ROUTE.ok, json })
     world.route(TB.board, () => ok({ ok: true, updater: { model: stored } }), { method: ROUTE.get })
-    world.route(TB.models, () => ok({ ok: true, models: [{ ...PICKED, providerName: 'FB Test', name: 'FB Test Model' }] }), { method: ROUTE.get })
+    world.route(TB.models, () => list.answer, { method: ROUTE.get })
     world.route(TB.settings, (call) => { stored = call.json()[TB.modelKey]; return ok({ ok: true }) }, { method: ROUTE.post })
   }
   const shownModel = (page) => {
@@ -192,6 +201,74 @@ export function registerAddonCases() {
       const hint = page.within(taskboardCard(page), (n) => n.tag === 'button' && n.props['aria-label'] === TB.mayFinish[lang] && n.props[MARK.hint] !== undefined)[0]?.props[MARK.hint] ?? ''
       assert.equal(hint.match(sentence), null, 'one sentence, and no full stop (the owner\'s interface rules): ' + hint)
       assert.match(hint, accepts)
+    })
+  }
+
+  // ---- the Auto-update model's list while the card is shown (1.6.0)
+  const [RENAMED, REMOVED, ADDED] = [rowOf(MODEL.model, 'FB Test Renamed'), rowOf('fbtest-removed', 'FB Test Removed'), rowOf('fbtest-added', 'FB Test Added')]
+  /** The Add-ons tab with the task board's card, `stored` as its chosen model and `list` as the task board's model list. */
+  const modelsPage = async (t, list, stored = null) => (await addonsPage(t, { bundles: [TASKBOARD()], prepare: taskboardRoutes(stored, list) })).page
+  const autoModel = (page) => page.select(MARK.model, TB.field)
+  const reads = (page) => page.world.fetches.filter(({ path }) => path === new URL(TB.models, FIXTURE.base).pathname).length
+  /** The select offers "—" and these models, and nothing was saved. */
+  function assertOffers(page, models, when) {
+    assert.deepEqual(page.offered(autoModel(page)), [TB.off, ...models.map(labelOf)].map((text) => [text, true]), when)
+    assert.deepEqual(page.posts(TB.settings), [], when + ': saved')
+  }
+  for (const event of DSH.catalogEvents) {
+    caseTest('SET4-ADD-DT-03', event[0], event[0] + ' while the card is shown → the Auto-update model select offers the added model and no longer the removed one, and shows the chosen one by its new name; nothing is saved', async (t) => {
+      const list = { answer: listOf(MODEL, REMOVED) }
+      const page = await modelsPage(t, list, PICKED)
+      assertOffers(page, [MODEL, REMOVED], 'opened')
+      list.answer = listOf(RENAMED, ADDED)
+      await page.tells(event)
+      assertOffers(page, [RENAMED, ADDED], event[0])
+      assert.equal(shownModel(page), labelOf(RENAMED))
+    })
+  }
+  for (const [how, answer] of TB.failures) {
+    caseTest('SET4-ADD-ST-02', how, 'the first read fails (' + how + ') → the row says ' + WORD.unavailable + '; an event with a good answer → the models are offered; an event whose read fails → they stay', async (t) => {
+      const list = { answer }
+      const page = await modelsPage(t, list)
+      const unavailable = () => textOf(page.byAttr(MARK.addon, ADDON.taskboardRow)[0]).includes(WORD.unavailable)
+      assert.equal(unavailable(), true)
+      list.answer = listOf(MODEL)
+      await page.tells()
+      assertOffers(page, [MODEL], 'read')
+      list.answer = answer
+      await page.tells()
+      assertOffers(page, [MODEL], 'a later read failed')
+      assert.equal(unavailable(), false)
+    })
+  }
+  caseTest('SET4-ADD-DT-04', 'two reads overlap', 'two events, the second one\'s read is answered first → its list stays when the first one\'s older list comes', async (t) => {
+    const list = { answer: listOf(MODEL) }
+    const page = await modelsPage(t, list)
+    const [older, newer] = [deferred(), deferred()]
+    for (const { promise } of [older, newer]) { list.answer = promise; await page.tells() }
+    newer.resolve(listOf(MODEL, ADDED))
+    await page.settled()
+    assertOffers(page, [MODEL, ADDED], 'after the newer')
+    older.resolve(listOf(MODEL, REMOVED))
+    await page.settled()
+    assertOffers(page, [MODEL, ADDED], 'after the older')
+  })
+  for (const [how, leave] of [['the page closes', (page) => page.closeConfig()], ['another tab is opened', (page) => page.selectTab(TAB.plugins)]]) {
+    caseTest('SET4-ADD-ST-03', how, how + ' while the models are read → the card\'s listeners are gone, no event reads the list, and the late answer changes nothing', async (t) => {
+      const list = { answer: listOf(MODEL) }
+      const page = await modelsPage(t, list)
+      const { world } = page
+      const late = deferred()
+      list.answer = late.promise
+      await page.tells()
+      assert.equal(reads(page), 2, 'the shown card reads once when it opens and once for an event')
+      await leave(page)
+      for (const [event] of DSH.catalogEvents) assert.ok(!page.listening().includes(event), 'still hears ' + event)
+      const before = [reads(page), world.staleUpdates, [...world.console], [...world.errors]]
+      for (const event of DSH.catalogEvents) await page.tells(event)
+      late.resolve(listOf(ADDED))
+      await page.settled()
+      assert.deepEqual([reads(page), world.staleUpdates, world.console, world.errors], before)
     })
   }
 

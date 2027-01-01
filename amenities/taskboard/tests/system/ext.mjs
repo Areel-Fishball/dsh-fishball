@@ -15,6 +15,7 @@ import { importRuntime } from 'fishball-test-helpers/runtime'
 import { until } from 'fishball-test-helpers/wait'
 import { CALL_ORIGIN, asForced, tracePoll } from './call-origin.mjs'
 import { DSH, FAKE_CORE, STORE, WAIT } from './constants.mjs'
+import { listedModelOps } from './listed-models.mjs'
 import { seedArm, seedLegacyWatching } from '../watch-seed.mjs'
 
 const { createUserMessage } = await importRuntime('dsh-llm')
@@ -123,6 +124,7 @@ export const ops = ({ ctx, model, world }) => {
     return { ok: true, revision, ...seeded.result }
   }
   return {
+    ...listedModelOps(ctx),
     /**
      * A02 seeded precondition (../watch-seed.mjs): the stored board's watching card `taskId` armed with a new definition
      * from `output` or the saved `hookId` (`sourceTaskId`: a taskDone source), written straight to the board's open

@@ -151,8 +151,9 @@ export const HOST = Object.freeze({
   sessionIdPattern: /^[A-Za-z0-9_.:-]{1,256}$/,
   /** The page stream's query parameter for the reader's IANA zone (fishball-shared SEAM_PAGE_STREAM.zoneParameter). */
   zoneParam: 'tz', urlBase: 'http://localhost',
-  /** How long the pinnable model list is reused (each entry is a prepared call). */
+  /** How long the pinnable model list is reused (each entry is a prepared call), unless one of these DSH events says that it may have changed. */
   modelsCacheMs: 60000,
+  modelsChanged: Object.freeze(['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']),
   /**
    * fishball-core's role setups (contracts index.d.ts `SessionIdentity`): the role in the identity core hands each
    * setup callback, and the task role's own task id argument, which core's guarded registration requires on every

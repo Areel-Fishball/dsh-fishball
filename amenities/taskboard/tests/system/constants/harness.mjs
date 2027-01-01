@@ -51,6 +51,19 @@ export const TARGET = Object.freeze({
 /** DSH: the world's scripted provider/model (fishball-test-helpers/fake-llm FAKE) and DSH's user cancel. */
 export const MODEL = Object.freeze({ provider: 'fishball-test', model: 'test-model' })
 export const DSH = Object.freeze({ sessionEvent: 'session/event', turnStart: 'turn/start', userKind: 'user', textBlock: 'text', turnEnd: 'turn/end', userMessage: 'user/message', toolCall: 'tool/call', toolResult: 'tool/result', storagesDir: 'storages', json: '.json' })
+/**
+ * What DSH says when a provider, its models or its key changed, as [event, ...arguments], on the host and to the page
+ * (dsh-api-remotes): after each of them its own model pickers read the models again.
+ */
+export const MODEL_EVENTS = Object.freeze([
+  ['llm/adapters-updated'], ['llm/models-updated', 'fbtest-listed'], ['settings/document-updated', 'fbtest-listed-row', 8],
+  ['credentials/record-updated', 'FBTEST_KEY'], ['credentials/reference-updated', 'FBTEST_KEY'],
+].map((event) => Object.freeze(event)))
+/** Test data: a provider beside the scripted one, whose models a case decides (listed-models.mjs), and one model of it as the models route tells it. */
+export const LISTED = Object.freeze({
+  provider: 'fbtest-listed', providerName: 'fbtest listed provider',
+  row: ({ id, name }) => ({ provider: LISTED.provider, model: id, providerName: LISTED.providerName, name }),
+})
 /** Test data. */
 let counter = 0
 /** A per-process unique suffix of test data (owner.mjs and judge.mjs build their own data with it). */
@@ -59,6 +72,8 @@ export const FIXTURE = Object.freeze({
   title: (label) => 'fbtest ' + label + ' ' + unique(),
   remoteSession: () => 'session-fbtest-remote-' + unique(),
   remoteTitle: 'fbtest worker',
+  /** A model of the provider LISTED. */
+  listedModel: (label) => ({ id: 'fbtest-listed-' + unique(), name: 'fbtest ' + label + ' ' + unique() }),
   reportText: (label) => 'fbtest report ' + label + ' ' + unique(),
   emptyText: '', prose: 'fbtest not json',
   eventId: () => 'evt-fbtest-' + unique(),

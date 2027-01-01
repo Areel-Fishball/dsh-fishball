@@ -1,10 +1,11 @@
 // The step judge (C §7, the procedure auto-judge of 2026-12-07; the note-append auto-update is gone, Q16): when an attached
 // session of a procedure step with autoJudge returns, one prepared call with the one forced step_transition tool; the
 // trigger's decision table and skip words, the request, the accepted reply only, model failures as an unsure handoff,
-// the apply table (done / redo applied, else a handoff), the fences at apply and the wake hold (TBJ-*).
+// the apply table (done / redo applied, else a handoff), the fences at apply and the wake hold (TBJ-*);
+// last, the models it may use: GET models follows DSH's events within its minute.
 import assert from 'node:assert/strict'
-import { until } from 'fishball-test-helpers/wait'
-import { AUTHORED, FAKE_CORE, FIXTURE, JUDGE, JUDGE_FIXTURE, MODEL, PROCEDURE, ROUTE, STATUS, TARGET, WAIT } from './system/constants.mjs'
+import { sleep, until } from 'fishball-test-helpers/wait'
+import { AUTHORED, FAKE_CORE, FIXTURE, JUDGE, JUDGE_FIXTURE, LISTED, MODEL, MODEL_EVENTS, PROCEDURE, ROUTE, STATUS, TARGET, WAIT } from './system/constants.mjs'
 import { inputs, letGo, row, sessionOf, sortedKeys, worker } from './system/cases.mjs'
 import { assertStoppedAndKept, bodyOf as ownerBodyOf, drop, keptOf, sessionOps, workingOf } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
@@ -506,4 +507,65 @@ row(world, 'TBJ-ST-04', 'P2a hold scope', '(updated, wake idle trigger: each set
     await tb.turnNow()
     assert.deepEqual(await tb.wakesOf(f.id, mark), [], 'round 2 still holds A\'s wake')
   } finally { await tb.call('judgeRelease'); await first; await second }
+})
+
+// ---------------------------------------------------------------- the models it may use (GET models, C §4; 1.6.0)
+const { listedModel } = FIXTURE
+/** What GET models tells of LISTED's models. */
+async function listed(tb) {
+  const { status, json: body, text } = await tb.get(ROUTE.models)
+  assert.deepEqual([status, body?.ok], [ROUTE.status.ok, true], text)
+  return body.models.filter(({ provider }) => provider === LISTED.provider)
+}
+/** LISTED's models are `list`, and the route has made its list from them: what it told, and the calls prepared for it. */
+async function listMade(tb, list) {
+  await tb.call('listedModels', { list, told: true })
+  const before = await tb.call('listedPrepared')
+  assert.deepEqual(await listed(tb), list.map(LISTED.row), 'precondition: the list as DSH has it')
+  assert.equal(await tb.call('listedPrepared') - before, list.length, 'precondition: the list was made, one call per model')
+}
+row(world, 'TBJ-UC-02', 'the list changes', 'C §4: within the minute a model is added, one is renamed, one is removed, each told by DSH\'s own llm service → the very next GET models tells the list as it is then', async (tb) => {
+  const [first, second] = [listedModel('first'), listedModel('second')]
+  const renamed = { ...first, name: listedModel('renamed').name }
+  await listMade(tb, [first])
+  await inputs([['added', [first, second]], ['renamed', [renamed, second]], ['removed', [renamed]]], async (label, list) => {
+    await tb.call('listedModels', { list, told: true })
+    assert.deepEqual(await listed(tb), list.map(LISTED.row))
+  })
+})
+row(world, 'TBJ-ST-05', 'no event', 'C §4: within the minute and with no event of DSH\'s, a second and a third GET models tell the first one\'s list: it is not made again (no call is prepared), so a change that DSH does not tell is not seen', async (tb) => {
+  const [first, untold] = [listedModel('first'), listedModel('untold')]
+  await listMade(tb, [first])
+  const prepared = await tb.call('listedPrepared')
+  await tb.call('listedModels', { list: [first, untold] })
+  assert.deepEqual([await listed(tb), await listed(tb)], [[LISTED.row(first)], [LISTED.row(first)]])
+  assert.equal(await tb.call('listedPrepared'), prepared)
+})
+row(world, 'TBJ-DT-08', 'each event', 'C §4: any one of ' + MODEL_EVENTS.map(([event]) => event).join(', ') + ' on the host → the next GET models makes the list again, once, and the one after it shares that', async (tb) => {
+  await listMade(tb, [listedModel('before')])
+  await inputs(MODEL_EVENTS, async (event, ...args) => {
+    const added = listedModel(event)
+    await tb.call('listedModels', { list: [added] })
+    const prepared = await tb.call('listedPrepared')
+    await tb.call('hostEvent', { event, args })
+    assert.deepEqual([await listed(tb), await listed(tb)], [[LISTED.row(added)], [LISTED.row(added)]])
+    assert.equal(await tb.call('listedPrepared'), prepared + 1)
+  })
+})
+row(world, 'TBJ-ST-06', 'an event while the list is made', 'C §4: a GET models is still making its list when a model is added and DSH tells it → the next GET makes its own and tells the new model; the first one\'s late end does not bring the old list back', async (tb) => {
+  const [first, second] = [listedModel('first'), listedModel('second')]
+  await listMade(tb, [first])
+  await tb.call('listedHold')
+  await tb.call('listedModels', { list: [first], told: true })
+  const early = listed(tb)
+  try {
+    assert.ok(await until(() => tb.call('listedHeld'), WAIT.untilMs, WAIT.pollMs), 'precondition: the first list is being made')
+    await tb.call('listedModels', { list: [first, second], told: true })
+    const next = listed(tb)
+    // One that waits for the held list instead would never end: it is released then, and tells what it has.
+    await Promise.race([next, sleep(WAIT.quietMs)])
+    await tb.call('listedRelease')
+    assert.deepEqual(await next, [first, second].map(LISTED.row))
+  } finally { await tb.call('listedRelease'); await early }
+  assert.deepEqual(await listed(tb), [first, second].map(LISTED.row), 'after the first one ended')
 })

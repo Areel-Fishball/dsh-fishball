@@ -81,6 +81,11 @@ window.__ModuleLoader__.load({
         ellipsis: '…',
         /** The reads name the owner's IANA zone; the server keeps the last valid one as the board's day (§6). */
         zoneQuery: '?tz=',
+        /** DSH's remote events after which the model list may differ (src/constants/host.js modelsChanged, restated). */
+        modelsChanged: Object.freeze({
+          client: 'remote',
+          events: Object.freeze(['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']),
+        }),
         /** Core's page stream (fishball-shared `SEAM_PAGE_STREAM`, restated): fishball-ui's service and the board's topic; frames are `{managerSessionId, board}`. */
         pageStream: Object.freeze({ client: 'fishballPageStream', topic: 'fishball-taskboard' }),
         health: Object.freeze({ live: 'live', closed: 'closed' }),
