@@ -11,14 +11,15 @@ import { CODE, REMOVED_STATUS_HINT, TRANSITION_CODE, TRANSITION_HINT } from './c
 import { FACT_RECIPIENT, SCHEDULE } from './constants/scheduling.js'
 import { checkFields, checkVersion, invalid, isRecord, nonblank, refusal, revisedTask, taskText, transitionError, trimmedText } from './input.js'
 import { HOOK, normalizeBlock } from './blocks.js'
-import { transitionRefusal } from './rules.js'
-import { normalizeReview, reviewOf } from './reviews.js'
+import { checkNotOwnerStopped } from './exchanges.js'
+import { projectMayFinish, transitionRefusal } from './rules.js'
+import { filedByManager, filedByTask, normalizeReview, reviewOf, textsOf } from './reviews.js'
 import { definedWatch, movedWatch, titleOf } from './prompt-watch.js'
 import { armWatch, checkWatchAuthor, firedWatch, isPromptWatch } from './watches.js'
 import { checkNoRetiredWaiters } from './watch/retirement.js'
 import { claimOf, projectById, projection, resolveProject } from './projects.js'
 import { boundProjectSessionId, isTaskHidden, projectSessionArchived } from './project-handoff.js'
-import { rearmed, snapshotOf } from './procedures.js'
+import { checkOwnersSteps, rearmed, snapshotOf } from './procedures.js'
 import { DEFAULT_LIMITS } from './limits.js'
 import { NO_OWNER_WORDS } from './owner-words.js'
 import { hasTaskSession, withNotice, withTasks } from './tasks.js'
@@ -257,23 +258,26 @@ function taskIndex(doc, args) {
 }
 
 /**
- * A procedure set, replaced or removed (null) only on a task that never had a binding, else PROCEDURE_STARTED.
+ * A procedure set, replaced or removed (null) only on a task that never had a binding, else PROCEDURE_STARTED, and never to lose a
+ * step marked for the owner's review (procedures.js checkOwnersSteps).
  * `everAttached` is the durable fact; the bounded binding history only still answers for a task attached before
  * that fact was recorded.
  */
 function replacedProcedure(doc, task, value, newId) {
   const attached = task.everAttached || doc.bindings.some((binding) => binding.taskId === task.id)
   if (attached) throw refusal(CODE.procedureStarted, 'procedure')
-  return value === null ? undefined : snapshotOf(doc, task.project_id, value, newId, 'procedure', opensNow(task))
+  const procedure = value === null ? undefined : snapshotOf(doc, task.project_id, value, newId, 'procedure', opensNow(task))
+  checkOwnersSteps(task.procedure, procedure, 'procedure')
+  return procedure
 }
 
 /**
  * One task's edits or move. `author`: the id of the Session making the call, from its execution (never an argument);
  * an arm (status watching) is refused unless it is the card's own task Session (watches.js checkWatchAuthor, A02).
- * `ownWatch`: the watch in it is set by the task's own Session.
+ * `ownWatch`: the watch in it is set by the task's own Session. `manager`: the task's manager writes it, so a review in it needs no second look.
  * `feedback`: how a userFeedback block is taken (blocks.js normalizeBlock; main's projected question unless given, C04).
  */
-export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback, scope, archivedOf, ownWatch } = {}) {
+export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback, scope, archivedOf, ownWatch, manager } = {}) {
   checkFields(args, FIELD.updateArgs)
   if (Object.hasOwn(args, 'project_id')) return moveTask(doc, args, at, scope, archivedOf)
   if (scope !== undefined) taskInScope(doc, args.id, 'id', scope)
@@ -289,13 +293,17 @@ export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback,
   if (changes.status !== undefined) {
     // A procedure set in the same call governs the status at once (its steps derive it): refused, never half applied.
     const task = Object.hasOwn(changes, 'procedure') ? { ...previous, procedure: changes.procedure } : previous
-    const refused = transitionRefusal({ task, to: changes.status, sessions: sessionsOf(previous.id) })
+    const refused = transitionRefusal({ task, to: changes.status, sessions: sessionsOf(previous.id), mayFinish: projectMayFinish(doc) })
     if (refused) throw transitionError(refused)
+    // The owner's Stop stands over its manager's wish to have it finished (DESIGN §46.2).
+    if (changes.status === STATUS.done && manager) checkNotOwnerStopped(doc, previous, 'id')
   }
   if (changes.status === STATUS.blocked) changes.block = normalizeBlock(doc, previous, args.block, at, newId, undefined, feedback)
   else if (Object.hasOwn(args, 'block')) invalid('block')
-  if (changes.status === STATUS.awaitingReview) changes.review = normalizeReview(args.review, at, newId)
+  if (changes.status === STATUS.awaitingReview) changes.review = (manager ? filedByManager : filedByTask)(normalizeReview(args.review, at, newId), previous, at)
   else if (Object.hasOwn(args, 'review')) invalid('review')
+  // Finished by its manager (rules.js finishRefused): the review it was submitted with stays on the card, as after the owner's Accept.
+  if (changes.status === STATUS.done && reviewOf(previous) !== undefined) changes.approvedReview = textsOf(previous.review)
   if (sets) {
     if (args.watch !== null) changes.watch = setWatch(previous, args.watch, { at, newId, own: ownWatch })
     else if (isWatching(previous)) throw refusal(CODE.invalidInput, 'watch', undefined, { hint: PROMPT_WATCH.hint.remove })

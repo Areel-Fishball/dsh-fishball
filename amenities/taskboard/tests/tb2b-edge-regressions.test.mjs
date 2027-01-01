@@ -22,6 +22,8 @@ import { TB2B, STATUS, START, json, openTb2b } from './tb2b/world.mjs'
 const A = TB2B.project.a.id
 const B = TB2B.project.b.id
 const P_DEFAULT = TB2B.defaultProject
+/** A status change of an awaited task that does not meet the wait for it. */
+const WAITS = Object.freeze({ status: STATUS.blocked, block: { reason: 'fbtest later', hook: { kind: 'time', at: START + 30 * 24 * 3_600_000 } } })
 const completionKey = (reviewId) => SCHEDULE.notice.owner + reviewId
 const flatten = (calls) => calls.flatMap((call) => (Array.isArray(call) ? call : [call]))
 const eventsOf = (calls) => calls.flatMap((call) => call.events ?? [])
@@ -84,8 +86,9 @@ test('TB2b-EDGE-HOLD-02 a non-waking dependencyChanged Project context fact stay
   const release = w.scheduler.hold(waiting)
   try {
     const mark = w.mark()
-    // in_progress -> awaiting_review does not meet the dependency; it emits the silent dependencyChanged context.
-    await w.update({ id: dependency, status: STATUS.awaitingReview, review: TB2B.review('dependency') })
+    // in_progress -> blocked does not meet the dependency (only done does, DESIGN §46.4); it emits the silent
+    // dependencyChanged context.
+    await w.update({ id: dependency, ...WAITS })
     await w.flush()
     const record = recordsFor(w, A, waiting).find((item) => item.wake === false && item.payloadRef?.blockId === blockId)
     assert.ok(record, 'precondition: dependencyChanged context fact queued on Project A: ' + json(w.projectCalls))
@@ -161,7 +164,7 @@ test('TB2b-EDGE-MOVE-02 non-waking Project context fact and standing manager-add
     block: { reason: 'fbtest wait for dependency', hook: { kind: 'dependency', taskId: dependency } },
   })
   await w.tick()
-  await w.update({ id: dependency, status: STATUS.awaitingReview, review: TB2B.review('ctx dependency') })
+  await w.update({ id: dependency, ...WAITS })
   await w.flush()
   const contextEntry = Object.values(w.doc().facts ?? {}).find((fact) => fact.recipient === 'project'
     && fact.projectId === A && (fact.taskIds ?? []).includes(contextTask) && fact.wake === false && fact.text === WAKE_TEXT.dependencyChanged)

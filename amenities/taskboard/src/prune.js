@@ -3,7 +3,7 @@
  * closed"; docs/plugins/fishball-taskboard.md "Caps"). Pure: the store applies it to every write.
  */
 import { isClosed } from './constants/statuses.js'
-import { HOOK } from './blocks.js'
+import { awaitedIds } from './blocks.js'
 import { claimOf } from './projects.js'
 import { activeBindings, closingJournals, isActive, unitsOf } from './tasks.js'
 import { armedWatch, WATCH_KIND } from './watches.js'
@@ -21,7 +21,7 @@ function referencedTasks(doc, before) {
   const ids = new Set()
   for (const task of doc.tasks) {
     if (isClosed(task)) continue
-    for (const unit of new Set([task, ...unitsOf(task)])) if (unit.block?.hook?.kind === HOOK.dependency) ids.add(unit.block.hook.taskId)
+    for (const unit of new Set([task, ...unitsOf(task)])) for (const id of awaitedIds(unit.block?.hook)) ids.add(id)
     const watch = armedWatch(task)
     if (watch?.kind === WATCH_KIND.taskDone) ids.add(watch.taskId)
   }

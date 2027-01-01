@@ -1,8 +1,9 @@
 // System rows of the status table (C §3.1, the user's decisions of 2026-11-30, as Task Board v4 rewrote it per kind;
 // the full matrix is rules.test.mjs): manual moves through the transport, the view's allowed list, closed tasks never
-// moved by sessions, the host's moves by a running session and the wait's end, and v4's watching task table.
+// moved by sessions, the host's moves by a running session and the wait's end, and v4's watching task table. Updated,
+// DESIGN §46.2: the work table in both states of the owner's setting (who may set done; on by default).
 import assert from 'node:assert/strict'
-import { CLOSED_STATUSES, CODE, FIXTURE, KIND, OPEN_STATUSES, RETIRED_STATUS, SESSION_STATE, STATUS, TABLE, TARGET, TOOL, WAITING, WATCH, WATCH_TABLE } from './system/constants.mjs'
+import { CLOSED_STATUSES, CODE, FIXTURE, KIND, OPEN_STATUSES, OWNER_TABLE, RETIRED_STATUS, SESSION_STATE, STATUS, TABLE, TARGET, TOOL, WAITING, WATCH, WATCH_TABLE } from './system/constants.mjs'
 import { inputs, statusChange, refused, refusedWith, row, setWorker, worker } from './system/cases.mjs'
 import { answered, ask, blockedByWait, stateIs, taskAt, waitingFrom } from './system/waiting.mjs'
 import { json, sharedWorld } from './system/world.mjs'
@@ -10,25 +11,32 @@ import { json, sharedWorld } from './system/world.mjs'
 const world = sharedWorld('tb-status-table')
 const ALL = Object.freeze([...OPEN_STATUSES, ...CLOSED_STATUSES])
 const sorted = (list) => [...list].sort()
-/** C §3.1 rule 2 / rule 5: the code of a manual from → to with no lock, or undefined when allowed or a no-op. */
-function codeOf(from, to) {
+/** DESIGN §46.2: both states of the owner's setting, [label, on, the work table]; on is the default. */
+const SETTINGS = Object.freeze([['managers may finish', true, TABLE], ['only the owner finishes', false, OWNER_TABLE]])
+/** C §3.1 rule 2 / rule 5, §46.2: the code of a manual from → to with no lock, or undefined when allowed or a no-op. */
+function codeOf(from, to, mayFinish = true) {
   if (to === from) return undefined
   if (to === STATUS.inProgress) return CODE.inProgressViaRunning
-  return TABLE[from].includes(to) ? undefined : CODE.notAllowed
+  if (to === STATUS.done && !mayFinish) return CODE.ownerAccepts
+  return (mayFinish ? TABLE : OWNER_TABLE)[from].includes(to) ? undefined : CODE.notAllowed
 }
 /** The task's status, version and activity length: what a host move would change. */
 const footprint = (t) => [t.status, t.version, t.activity?.length]
 
 // What only the transport shows: an allowed move, a no-op, a block / review replaced in place, one atomic refusal per code.
 const MANUAL_CELLS = Object.freeze([
-  [STATUS.inProgress, STATUS.blocked], [STATUS.blocked, STATUS.awaitingReview], [STATUS.dropped, STATUS.done],
+  [STATUS.inProgress, STATUS.blocked], [STATUS.blocked, STATUS.awaitingReview],
   [STATUS.inProgress, STATUS.inProgress], [STATUS.blocked, STATUS.blocked], [STATUS.awaitingReview, STATUS.awaitingReview],
-  [STATUS.blocked, STATUS.inProgress], [STATUS.done, STATUS.inProgress], [STATUS.inProgress, STATUS.watching], [STATUS.done, STATUS.blocked], [STATUS.awaitingReview, STATUS.done],
-].map(([from, to]) => [from + ' → ' + to, from, to]))
-row(world, 'TBT-DT-01', 'transport cells', 'taskboard_update with an idle attached session: ' + MANUAL_CELLS.map(([label, from, to]) => label + ' ' + (codeOf(from, to) ?? (to === from ? 'no-op' : 'allowed'))).join(', ') + '; a refusal lists allowed = the table row and changes nothing (nor the title sent along); a same-status block / review write replaces it (version + 1)', async (tb) => {
-  await inputs(MANUAL_CELLS, async (label, from, to) => {
-    const code = codeOf(from, to)
+  [STATUS.blocked, STATUS.inProgress], [STATUS.done, STATUS.inProgress], [STATUS.inProgress, STATUS.watching], [STATUS.done, STATUS.blocked],
+].map((cell) => [...cell, true]).concat(
+  // §46.2: a manager's done from every other status, with the setting on and off.
+  SETTINGS.flatMap(([, on]) => [STATUS.inProgress, STATUS.blocked, STATUS.awaitingReview, STATUS.dropped].map((from) => [from, STATUS.done, on])),
+).map(([from, to, on]) => [from + ' → ' + to + (on ? '' : ' (only the owner finishes)'), from, to, on]))
+row(world, 'TBT-DT-01', 'transport cells', 'taskboard_update with an idle attached session: ' + MANUAL_CELLS.map(([label, from, to, on]) => label + ' ' + (codeOf(from, to, on) ?? (to === from ? 'no-op' : 'allowed'))).join(', ') + '; a refusal lists allowed = the table row and changes nothing (nor the title sent along); a same-status block / review write replaces it (version + 1)', async (tb) => {
+  await inputs(MANUAL_CELLS, async (label, from, to, on) => {
+    const code = codeOf(from, to, on)
     const { id } = await taskAt(tb, from, label)
+    if ((tb.managersFinish ?? true) !== on) await tb.letManagersFinish(on)
     const before = await tb.task(id)
     const revision = (await tb.read()).revision
     const replacesBlock = from === STATUS.blocked && to === STATUS.blocked
@@ -38,7 +46,7 @@ row(world, 'TBT-DT-01', 'transport cells', 'taskboard_update with an idle attach
     const after = await tb.task(id)
     if (code !== undefined) {
       refused(out, code, { taskId: id, from, to })
-      assert.deepEqual(sorted(out.allowed), sorted(TABLE[from]), 'allowed = the table row: ' + json(out.allowed))
+      assert.deepEqual(sorted(out.allowed), sorted((on ? TABLE : OWNER_TABLE)[from]), 'allowed = the table row: ' + json(out.allowed))
       assert.deepEqual([after.status, after.version, after.title, (await tb.read()).revision], [from, before.version, before.title, revision], 'a refusal changes nothing')
       return
     }
@@ -48,20 +56,24 @@ row(world, 'TBT-DT-01', 'transport cells', 'taskboard_update with an idle attach
     assert.deepEqual([after.status, after.version], [to, to === from && !replacesBlock && !replacesReview ? before.version : before.version + 1], json(after))
   })
 })
-row(world, 'TBT-EP-01', 'every status', 'the board view and taskboard_read list allowed = the table row of each status (' + ALL.join(', ') + ') with an idle session, and no lock', async (tb) => {
+row(world, 'TBT-EP-01', 'every status', 'the board view and taskboard_read list allowed = the table row of each status (' + ALL.join(', ') + ') with an idle session, and no lock, while managers may finish tasks (the default) and while only the owner does', async (tb) => {
   await inputs(ALL.map((from) => [from]), async (from) => {
     const { id } = await taskAt(tb, from, 'allowed ' + from)
-    const view = (await tb.board()).tasks.find((t) => t.id === id)
-    for (const [name, t] of [['board', view], ['read', await tb.task(id)]]) {
-      assert.deepEqual(sorted(t.allowed), sorted(TABLE[from]), name + ' allowed: ' + json(t.allowed))
-      assert.equal(t.lock, undefined, name + ' lock: ' + json(t.lock))
-    }
+    await inputs(SETTINGS, async (setting, on, table) => {
+      await tb.letManagersFinish(on)
+      const view = (await tb.board()).tasks.find((t) => t.id === id)
+      for (const [name, t] of [['board', view], ['read', await tb.task(id)]]) {
+        assert.deepEqual(sorted(t.allowed), sorted(table[from]), name + ' allowed: ' + json(t.allowed))
+        assert.equal(t.lock, undefined, name + ' lock: ' + json(t.lock))
+      }
+    })
+    await tb.letManagersFinish(true)
   })
 })
 
 // ST31: a closed task has no session, so the row relists its former session running / waiting; one stop serves every cell.
 const CLOSED_CELLS = Object.freeze(CLOSED_STATUSES.flatMap((status) => [SESSION_STATE.running, SESSION_STATE.waiting].map((state) => [status + ' × ' + state, status, state])))
-row(world, 'TBT-DT-02', 'closed × session', '(updated, ST31) a done / dropped task has no session after its close; its former session listed running / waiting again moves nothing (same status, version and activity after the host evaluated and after a manager stop) and locks nothing: the view lists allowed [the other closed status], and that move by hand is allowed (sessions [], version + 1) and stays', async (tb) => {
+row(world, 'TBT-DT-02', 'closed × session', '(updated, ST31) a done / dropped task has no session after its close; its former session listed running / waiting again moves nothing (same status, version and activity after the host evaluated and after a manager stop) and locks nothing: the view lists allowed = the table row; a done one is dropped by hand (sessions [], version + 1) and stays so; a dropped one has no manual move left (§46.2): done is STATUS_TRANSITION_NOT_ALLOWED and changes nothing', async (tb) => {
   const cells = []
   for (const [label, status, state] of CLOSED_CELLS) {
     const { id, s } = await taskAt(tb, status, label)
@@ -77,17 +89,20 @@ row(world, 'TBT-DT-02', 'closed × session', '(updated, ST31) a done / dropped t
     const after = await tb.task(id)
     assert.deepEqual(footprint(after), footprint(before), 'unchanged: ' + json(after))
     assert.ok(!blockedByWait(after), 'never blocked by the wait')
-    const to = TABLE[before.status][0]
     const view = (await tb.board()).tasks.find((t) => t.id === id)
-    assert.deepEqual([view.allowed, view.lock], [[to], undefined], 'allowed / lock: ' + json([view.allowed, view.lock]))
-    const out = await tb.tool(TOOL.update, statusChange(id, to))
+    assert.deepEqual([view.allowed, view.lock], [TABLE[before.status], undefined], 'allowed / lock: ' + json([view.allowed, view.lock]))
+    if (before.status === STATUS.dropped) {
+      refused(await tb.tool(TOOL.update, statusChange(id, STATUS.done)), CODE.notAllowed, { taskId: id, from: STATUS.dropped, to: STATUS.done })
+      return
+    }
+    const out = await tb.tool(TOOL.update, statusChange(id, STATUS.dropped))
     assert.equal(out?.ok, true, 'allowed by hand: ' + json(out))
     assert.deepEqual(out.sessions, [], 'ST31: an already-closed task has no sessions to handle: ' + json(out.sessions))
   })
   await tb.quiet()
   await inputs(cells, async (label, id, before) => {
     const after = await tb.task(id)
-    assert.deepEqual([after.status, after.version], [TABLE[before.status][0], before.version + 1], 'moved once by hand, not afterwards')
+    assert.deepEqual([after.status, after.version], [STATUS.dropped, before.version + (before.status === STATUS.done ? 1 : 0)], 'moved once by hand at most, not afterwards')
   })
 })
 

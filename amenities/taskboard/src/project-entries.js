@@ -29,7 +29,8 @@ const FIELD_TEXT = Object.freeze({
   detach: Object.freeze({ taskId: OWN_PROJECT_TEXT.taskId, bindingId: OWN_PROJECT_TEXT.bindingId }),
   task: Object.freeze({
     action: OWN_PROJECT_TEXT.taskAction, taskId: OWN_PROJECT_TEXT.taskId, text: OWN_PROJECT_TEXT.taskText,
-    requestId: OWN_PROJECT_TEXT.requestId, reason: OWN_PROJECT_TEXT.escalateReason, ownerQuestion: OWN_PROJECT_TEXT.ownerQuestion,
+    requestId: OWN_PROJECT_TEXT.requestId, reason: OWN_PROJECT_TEXT.taskReason, ownerQuestion: OWN_PROJECT_TEXT.ownerQuestion,
+    reviewId: OWN_PROJECT_TEXT.taskReviewId, checked: OWN_PROJECT_TEXT.checked, taskIds: OWN_PROJECT_TEXT.awaited, stepId: OWN_PROJECT_TEXT.taskStep,
   }),
   watch: Object.freeze({
     action: OWN_PROJECT_TEXT.watchAction, id: OWN_PROJECT_TEXT.watchId, expectedVersion: OWN_PROJECT_TEXT.expectedVersion,

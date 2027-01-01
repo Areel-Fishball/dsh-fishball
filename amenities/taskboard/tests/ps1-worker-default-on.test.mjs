@@ -225,7 +225,7 @@ test('PS1W-LEAD-DT-01 no leadFailure for: a task never started, a stopped or tor
   refused(await w.act(P.own, A.start, { taskId: id }), 'fbtest-failed')
   assert.deepEqual(await failureOf(w, id), { kind: 'start', code: 'fbtest-failed' }, 'precondition: failed')
   for (const [taskId, status] of [[T1.own, S.done], [id, S.dropped]]) {
-    accepted(await w.manage(P.own, W1.update, { id: taskId, status }), 'close')
+    accepted(status === S.done ? await w.finish(P.own, taskId) : await w.manage(P.own, W1.update, { id: taskId, status }), 'close')
     assert.equal(await failureOf(w, taskId), undefined, status)
   }
 })
@@ -320,7 +320,7 @@ const soon = (ms) => new Date(Date.now() + ms).toISOString()
 /** The hook of each kind, and how it resolves. */
 const WAITS = Object.freeze({
   time: { hook: () => ({ kind: 'time', at: soon(600) }), resolve: async () => {} },
-  dependency: { hook: () => ({ kind: 'dependency', taskId: T1.own }), resolve: async (w) => accepted(await w.manage(P.own, W1.update, { id: T1.own, status: S.done }), 'the dependency ends') },
+  dependency: { hook: () => ({ kind: 'dependency', taskId: T1.own }), resolve: async (w) => accepted(await w.finish(P.own, T1.own), 'the dependency ends') },
   userFeedback: { hook: () => ({ kind: 'userFeedback', question: QUESTION }), resolve: (w) => w.ownerAnswers() },
 })
 const briefOf = (w, taskId) => w.taskCalls.ensure.findLast((c) => c.request.taskId === taskId).request.brief.map((b) => b.text ?? '').join('\n')

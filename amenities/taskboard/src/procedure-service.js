@@ -10,8 +10,9 @@ import { invalid, isRecord, refusal, transitionError } from './input.js'
 import { newId, openTaskIn, sessionsOut } from './board-context.js'
 import { hostChange, settleProcedure, unitSessions, withActivity, withChange } from './tasks.js'
 import { stepCloseNotice } from './close.js'
-import { HOOK, checkNoOwnerQuestion, checkOwnBlock, linkedFeedback, normalizeBlock, openQuestionFor, pendingHook } from './blocks.js'
-import { REVIEW, normalizeReview, reviewOf, workersRefusal } from './reviews.js'
+import { requestPause } from './acceptance.js'
+import { HOOK, checkNoOwnerQuestion, checkOwnBlock, isOwnerWait, linkedFeedback, normalizeBlock, openQuestionFor, pendingHook } from './blocks.js'
+import { REVIEW, filedByManager, filedByTask, normalizeReview, reviewOf, workersRefusal } from './reviews.js'
 import { projection, resolveProject } from './projects.js'
 import { advanced, availableTo, createProcedure, currentSteps, deleteProcedure, isComplete, libraryEntry, procedureArgs, redoesReview, stepArgs, stepped, updateProcedure } from './procedures.js'
 import { transitionRefusal } from './rules.js'
@@ -74,7 +75,9 @@ export function createProcedureService({ board, closes, sessionsFor, taskOut, ca
       const reviewed = next.tasks[index]
       const refused = transitionRefusal({ task: reviewed, to: STATUS.awaitingReview, sessions: sessionsFor(next)(task.id).filter((session) => !closing.includes(session.stepId)) })
       if (refused) throw transitionError(refused)
-      next = withChange(next, reviewed, { status: STATUS.awaitingReview, review: normalizeReview(args.review, at, newId) }, at)
+      const review = normalizeReview(args.review, at, newId)
+      // One the manager files is passed as it is filed (DESIGN §46.1); the task's own is its manager's to look at first.
+      next = withChange(next, reviewed, { status: STATUS.awaitingReview, review: (ownRole ? filedByTask : filedByManager)(review, reviewed, at) }, at)
     }
     return { doc: handled(next, task.id), closing }
   }
@@ -105,10 +108,24 @@ export function createProcedureService({ board, closes, sessionsFor, taskOut, ca
     return stepRun(args, ready, line, false, scope)
   }
 
+  /** A task's step that has to wait for a time or for something else: its manager is asked (DESIGN §46.4, acceptance.js requestPause). */
+  async function askToWait({ taskId, stepId, block, expectedVersion }) {
+    const done = await board.write((doc, at) => {
+      const task = openTaskIn(doc, taskId, expectedVersion)
+      if (reviewOf(task)) throw refusal(CODE.procedureComplete, 'taskId')
+      // Only for its refusals: the step has to be one that may be blocked now.
+      stepped(task.procedure, { action: PROCEDURE.stepAction.block, stepId, block: () => ({}) }, { at, newId })
+      const { doc: next, exchange } = requestPause(doc, task, { block, stepId }, sessionsFor(doc)(taskId), at, newId)
+      return { doc: next, requestId: exchange.id }
+    })
+    return { ok: true, revision: done.revision, task: taskOut(taskId), sessions: [], requestId: done.requestId }
+  }
+
   /** A task Session's restricted taskboard_step: its own card only (task-entries.js guard) and only progress actions. */
   async function stepOwn(args, signal) {
     stepArgs(args)
     if (!OWN_STEP_ACTIONS.includes(args.action)) invalid('action')
+    if (args.action === PROCEDURE.stepAction.block && !isOwnerWait(args.block)) return askToWait(args)
     return stepRun(args, undefined, (doc) => doc, { signal })
   }
 

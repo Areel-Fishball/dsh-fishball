@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { board, boot, call, createProject, createTask, history, idle, next, restart, sleep, taskOf, when } from './owner-answer/harness.mjs'
+import { stillsOf } from './owner-answer/loop.mjs'
 import { BOARD_FILE } from './owner-answer/world.mjs'
 
 const TIME = Object.freeze({ minuteMs: 60_000, settleMs: 3_000, bootMs: 200_000, caseMs: 400_000 })
@@ -189,10 +190,11 @@ test('WCH-06 a work task whose own session set a watch is not reminded while it 
   await drop(project.session, [task])
 })
 
-test('WCH-08 a find reaches the session of a blocked task whose manager set the watch: once, and the block stays', { timeout: TIME.caseMs }, async () => {
+test('WCH-08 a find reaches the session of a task its manager blocked and set a watch on: once, and the block stays', { timeout: TIME.caseMs }, async () => {
   const word = next('watch')
   await h.call('wcPlan', { word, status: 'found', text: 'The parcel arrived' })
-  const task = await createTask(project.session, false, { during: ({ id, session }) => call(session, 'taskboard_block_own', { taskId: id, block: { reason: 'later', hook: { kind: 'time', at: Date.now() + aheadMs + 10_000 * TIME.minuteMs } } }) })
+  // Its manager blocks it: a wait of its own it could only ask for (DESIGN §46.4).
+  const task = await createTask(project.session, false, { during: ({ id }) => call(project.session, 'taskboard_update', { id, status: 'blocked', block: { reason: 'later', hook: { kind: 'time', at: Date.now() + aheadMs + 10_000 * TIME.minuteMs } } }) })
   await idle(task.session)
   await call(project.session, 'taskboard_update', { id: task.id, watch: { prompt: 'Look at ' + word, everyMinutes: 1 } })
   await later(TIME.minuteMs)
@@ -207,28 +209,32 @@ test('WCH-08 a find reaches the session of a blocked task whose manager set the 
   await drop(project.session, [task])
 })
 
-test('WCH-09 its manager\'s message to a task that waits for its own watch: a session that does nothing is reminded three times and its manager told once; one that sets its watch again is left alone', { timeout: TIME.caseMs }, async () => {
+test('WCH-09 its manager\'s message to a task that waits for its own watch: a session that does nothing about it stands still, its manager is asked once and the session gets no reminder; one that sets its watch again is left alone', { timeout: TIME.caseMs }, async () => {
   const word = next('watch')
   await h.call('wcPlan', { word })
   const watch = { prompt: 'Look at ' + word, everyMinutes: 10_000 }
   const task = await createTask(project.session, false, { during: ({ id, session }) => call(session, 'taskboard_watch_own', { taskId: id, watch }) })
   const started = async () => (await history(task.session)).started
   const say = async (text) => call(project.session, 'taskboard_task', { action: 'message', taskId: task.id, text })
-  await idle(task.session)
+  // DESIGN §46.3: a wait for its own watch is one its manager cannot know of, so it wakes it once, and asks nothing.
+  await when(async () => (await told(project.session, task.id)).length === 1, 'its manager is told that it waits for its watch')
+  await idle(project.session)
+  assert.deepEqual(await stillsOf(task), [], 'no stillness')
   const turns = await started()
   await say('fbtest use the blue lamp')
-  await when(async () => (await told(project.session, 'was reminded 3 times')).length === 1, 'its manager is told')
-  await idle(task.session)
+  await when(async () => (await stillsOf(task)).length === 1, 'its manager is asked')
   await sleep(TIME.settleMs)
-  assert.deepEqual([await started(), (await told(task.session, 'fbtest use the blue lamp')).length], [turns + 4, 1], 'the message and three reminders')
+  assert.deepEqual([await started(), (await told(task.session, 'fbtest use the blue lamp')).length], [turns + 1, 1], 'the message, and no reminder')
+  await h.call('oaHoldNext', { sessionId: task.session })
   await say('fbtest use the green lamp')
-  await when(async () => (await told(task.session, 'fbtest use the green lamp')).length === 1, 'the second message is read')
+  await when(async () => (await told(task.session, 'fbtest use the green lamp')).length === 1 && h.call('oaHeld', { sessionId: task.session }), 'the second message is read')
   await call(task.session, 'taskboard_watch_own', { taskId: task.id, watch: {} })
+  await h.call('oaRelease', { sessionId: task.session })
   await idle(task.session)
-  const after = await started()
   await sleep(2 * TIME.settleMs)
-  assert.equal(await started(), after, 'it only waits for its watch again')
-  assert.equal((await told(project.session, 'was reminded 3 times')).length, 1, 'its manager is not told again')
+  assert.equal(await started(), turns + 2, 'it only waits for its watch again')
+  const stills = await stillsOf(task)
+  assert.deepEqual([stills.length, stills[0].state === 'open'], [1, false], 'its manager is asked nothing again: ' + JSON.stringify(stills))
   await drop(project.session, [task])
 })
 

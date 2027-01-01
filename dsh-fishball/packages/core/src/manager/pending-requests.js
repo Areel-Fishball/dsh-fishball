@@ -157,7 +157,7 @@ export const PENDING_REQUESTS = Object.freeze({
       notWanted: (answers, ending) => `The work behind it is no longer wanted → ${answers.join(', ')}; or ${T.sessionStop} its session (this does not end a question whose asking call already ended)${ending}`,
       /** How the "no longer wanted" option ends, by role: only main can close a task; a task cannot close itself (B01). */
       notWantedEnd: Object.freeze({
-        [SESSION_ROLE.main]: '; or, if a task holds its session, close that task (done or dropped stops and releases its sessions, withdrawing the request).',
+        [SESSION_ROLE.main]: '; or, if a task holds its session, close that task (dropped stops and releases its sessions, withdrawing the request).',
         [SESSION_ROLE.task]: '.',
       }),
       release: `No task holds its session, and the owner should decide it there directly → ${T.sessionRelease} its session: the request leaves you and appears in DSH's own prompt.`,

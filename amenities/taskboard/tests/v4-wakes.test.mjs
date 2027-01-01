@@ -190,7 +190,7 @@ test('TB4-WK-ST-06 (L07): Reopen of a done work task with its own task Session: 
   const w = await v4World(t)
   const id = await w.addOne('fbtest wk reopen')
   const own = await w.bindTask(id)
-  await w.ok({ id, status: STATUS.done })
+  await w.finish(id)
   const instruction = 'fbtest redo the tables'
   const mark = w.notices.length
   const out = await w.reopen(id, instruction)

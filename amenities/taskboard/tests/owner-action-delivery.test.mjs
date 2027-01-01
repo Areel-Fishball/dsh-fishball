@@ -191,7 +191,7 @@ row(world, 'TBPICK-NUDGE-ST', 'busy → settled', '(updated, PW/L07; v4: no pass
     const sent = await tb.post(SEND_BACK.route, { taskId: reviewing, reviewId, feedback: FLOW.feedback })
     assert.deepEqual([sent.status, sent.json?.task?.status], [ROUTE.status.ok, STATUS.inProgress], sent.text)
     await ensureTaskSession(tb, prerequisite)
-    await tb.ok(TOOL.update, { id: prerequisite, status: STATUS.done })
+    await tb.finish(prerequisite)
     await tb.taskWhen(waiting, (t) => t.status === STATUS.blocked && t.block?.unlockedAt, 'the dependency unlocks in place')
     assert.deepEqual(await tb.wakes(mark), [], 'events accumulate without waking a busy manager')
   })

@@ -1,7 +1,7 @@
 /**
  * Watches (docs/design/simple-watch): what a check comes to, from the requirement alone. Nothing found or failed: only the card says so. A
  * find stops the watch, releases what waits for it and is told once to the session that manages the task. A work task whose own session set
- * the watch is not reminded while it runs. Old cards stay as they are. World: ./simple-watch/world.mjs.
+ * the watch may stand still while it runs (updated, DESIGN §46.3: no task's session is reminded; its manager is asked). Old cards stay as they are. World: ./simple-watch/world.mjs.
  * Techniques: decision table (outcome x who manages the task; who set the watch), state transition, BVA (repeats, reminders), EP.
  */
 import assert from 'node:assert/strict'
@@ -189,8 +189,8 @@ test('SW-OUT-07 a find releases the task that waits for a watching task, once; n
 
 // ------------------------------------------------------------------------------------------------------- a work task that waits for its watch
 
-/** `turns` completed turns of the task's session, `STEP` apart, the checks finding nothing; answers how many reminders came. */
-async function reminders(w, id, turns) {
+/** `turns` completed turns of the task's session, `STEP` apart, the checks finding nothing; answers how many wakes it read. */
+async function wakesRead(w, id, turns) {
   let count = 0
   for (let i = 0; i < turns; i += 1) {
     count += (await w.taskTurn(id)).filter((record) => record.wake).length
@@ -199,34 +199,35 @@ async function reminders(w, id, turns) {
   }
   return count
 }
-const unhandled = (w, id, manager) => w.managerLane(manager, id).filter((record) => record.payloadRef?.failure === 'unhandled').length
 const wakeState = async (w, id, manager) => accepted(await w.manage(manager, TOOL.read, { taskIds: [id] })).tasks[0].wake.state
-test('SW-OUT-08 a task whose own session set the watch is not reminded and never reported; one whose manager set it, or that has none, is reminded three times and then reported', async (t) => {
+test('SW-OUT-08 (updated, DESIGN §46.3) a task whose own session set the watch is no stillness, its manager only hears once that it waits for it; one whose manager set it, or that has none, is one stillness its manager is asked about; none is reminded', async (t) => {
   const w = await watchWorld(t)
   await own(w, T1.own)
   await set(w, T1.sib, P.sib)
   const seen = []
-  for (const [id, manager] of [[T1.own, P.own], [T1.sib, P.sib], [T1.def, P.default]]) seen.push([await reminders(w, id, 7), unhandled(w, id, manager)])
-  assert.deepEqual(seen, [[0, 0], [3, 1], [3, 1]])
+  for (const [id, manager] of [[T1.own, P.own], [T1.sib, P.sib], [T1.def, P.default]]) seen.push([await wakesRead(w, id, 7), w.stills(id).length, w.managerLane(manager, id).filter((record) => record.wake).length])
+  // The one wake the others read is what the board's start told them.
+  assert.deepEqual(seen, [[0, 0, 1], [1, 1, 1], [1, 1, 1]])
   assert.deepEqual([await wakeState(w, T1.own, P.own), w.doc().wakes[T1.own]?.stall], ['waiting', undefined])
 })
-test('SW-OUT-09 a manager\'s change of the watch the session set keeps it the session\'s; the owner\'s words not read yet still reach that session, and are followed up', async (t) => {
+test('SW-OUT-09 a manager\'s change of the watch the session set keeps it the session\'s; the owner\'s words not read yet still reach that session, once; left unanswered, that is a stillness', async (t) => {
   const w = await watchWorld(t)
-  accepted(await w.change(T1.own, { status: S.done }))
+  accepted(await w.finish(P.own, T1.own))
   accepted(await w.ownerPost(ROUTE.reopen, { taskId: T1.own, expectedVersion: w.task(T1.own).version, instruction: 'fbtest go on like this' }))
   await own(w, T1.own)
   accepted(await w.change(T1.own, { watch: { everyMinutes: 99 } }))
   const got = await w.taskTurn(T1.own)
   assert.equal(got.filter((record) => record.wake && record.text.includes('fbtest go on like this')).length, 1, json(w.laneOf(T1.own).map(({ key }) => key)))
-  assert.equal(await reminders(w, T1.own, 4), 2)
+  assert.deepEqual([await wakesRead(w, T1.own, 4), w.stills(T1.own).length], [0, 1])
 })
 for (const [how, stop, quote] of [
   ['found something', (w, id) => w.round(id, found(LAMP)), LAMP], ['was paused', async (w, id) => accepted(await w.steer('pause', id))], ['was ended', async (w, id) => accepted(await w.own(id, TOOL.own, { taskId: id, watch: null }))],
 ]) {
-  test('SW-OUT-10 its watch ' + how + ': the session is reminded again, as if anew' + (quote ? ', with what was found' : ''), async (t) => {
+  test('SW-OUT-10 its watch ' + how + ': the session is told once' + (quote ? ', with what was found' : '') + ', and left so it stands still', async (t) => {
     const w = await watchWorld(t)
     await own(w, T1.own)
-    await reminders(w, T1.own, 4)
+    await wakesRead(w, T1.own, 4)
+    assert.deepEqual(w.stills(T1.own), [], 'precondition: it waits for its watch')
     await stop(w, T1.own)
     await w.look()
     const fresh = w.reminders(T1.own).filter((record) => record.handed === null && w.io.view().isCurrent(record))
@@ -234,8 +235,7 @@ for (const [how, stop, quote] of [
     const text = shown(w, fresh[0])
     assert.equal(text.includes('Its watch found: '), quote !== undefined, text)
     if (quote) assert.ok(text.includes(quote), text)
-    assert.equal(await reminders(w, T1.own, 6), 3)
-    assert.equal(unhandled(w, T1.own, P.own), 1)
+    assert.deepEqual([await wakesRead(w, T1.own, 6), w.stills(T1.own).length], [1, 1])
   })
 }
 
@@ -265,7 +265,7 @@ test('SW-OUT-12 a closed task\'s watch is paused; reopened it stays so until it 
   await w.pass(STEP)
   for (const run of w.open()) await run.end(run.taskId === fired ? found(LAMP) : NOTHING)
   for (const [task, status, lane] of [[id, S.dropped, () => w.managerLane(P.own, id)], [fired, S.dropped, () => w.managerLane(P.own, fired)], [T1.own, S.done, () => w.laneOf(T1.own)]]) {
-    accepted(await w.change(task, { status }))
+    accepted(status === S.done ? await w.finish(P.own, task) : await w.change(task, { status }))
     assert.equal(w.watch(task).dueAt, undefined, 'does not run')
     await nothing(w, () => w.steer('resume', task), CODE.conflict, 'closed')
     const words = 'fbtest look again ' + task

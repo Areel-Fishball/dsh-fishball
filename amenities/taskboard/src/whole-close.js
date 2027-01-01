@@ -9,15 +9,16 @@ import { COMPLETION, SCHEDULE } from './constants/scheduling.js'
 import { isClosed, STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { checkVersion } from './input.js'
+import { acceptReview } from './acceptance.js'
 import { updateTask } from './board.js'
-import { REVIEW, decisionRefusal } from './reviews.js'
+import { REVIEW, decisionRefusal, roundOver, textsOf } from './reviews.js'
 import { finalApprovalRefusal } from './rules.js'
 import { managerAddress, withActivity, withChange, withNotice, withStatus, withTasks } from './tasks.js'
 import { completionFact } from './wake.js'
 
 /** The whole-task decisions whose apply/record/notice can be reconstructed from the persisted intent. */
 export const CLOSE_INTENT = Object.freeze({
-  toolUpdate: 'tool-update',
+  toolUpdate: 'tool-update', toolPass: 'tool-pass',
 })
 
 export const ownerDropIntent = (args) => Object.freeze({
@@ -34,6 +35,10 @@ export const ownerApproveIntent = (args, decision) => Object.freeze({
 export const toolUpdateIntent = (args) => Object.freeze({
   kind: CLOSE_INTENT.toolUpdate, taskId: args.id,
   args: Object.freeze(Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined))),
+})
+/** A Project session's pass that finishes the task (acceptance.js acceptReview); `projectId`: that session's Project. */
+export const toolPassIntent = ({ taskId, reviewId, checked }, projectId) => Object.freeze({
+  kind: CLOSE_INTENT.toolPass, taskId, args: Object.freeze({ reviewId, checked }), projectId,
 })
 
 /**
@@ -111,8 +116,7 @@ export function applyCloseIntent(doc, intent, at, { newId }) {
     const refused = decisionRefusal(task, intent.reviewId, []) || finalApprovalRefusal(task, STATUS.done, APPROVE.hint.procedureIncomplete)
     if (refused || task.status !== STATUS.awaitingReview) return undefined
     try { checkVersion(task, intent.expectedVersion) } catch (error) { if (error?.code === CODE.stale) return undefined; throw error }
-    const { whatToReview, howToVerify } = task.review
-    const next = withChange(doc, task, { status: STATUS.done, approvedReview: { whatToReview, howToVerify } }, at)
+    const next = withChange(doc, task, { status: STATUS.done, approvedReview: textsOf(task.review), ...roundOver(task) }, at)
     return recordDecision(next, { taskId: intent.taskId, reviewId: intent.reviewId }, intent.decision, at)
   }
   if (intent?.kind === CLOSE_INTENT.toolUpdate) {
@@ -120,6 +124,10 @@ export function applyCloseIntent(doc, intent, at, { newId }) {
       const applied = updateTask(doc, intent.args, at, () => [], { newId })
       return withTasks(applied.doc.tasks, { at })
     } catch { return undefined }
+  }
+  if (intent?.kind === CLOSE_INTENT.toolPass) {
+    const task = doc.tasks.find((item) => item.id === intent.taskId)
+    try { return acceptReview(doc, task, intent.args, at, newId, { projectId: intent.projectId, sessions: [] }).doc } catch { return undefined }
   }
   return undefined
 }

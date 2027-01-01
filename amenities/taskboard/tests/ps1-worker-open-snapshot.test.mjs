@@ -25,6 +25,8 @@ const TITLE = Object.freeze({ [T1.done]: 'fbtest finished card', [T1.dropped]: '
 const feedback = (n, more = {}) => ({ id: bid(n), reason: REASON, createdAt: 1, hook: { kind: 'userFeedback', requestId: 'req-fbtest-' + n, question: { question: QUESTION.question } }, ...more })
 const dependency = (n, taskId) => ({ id: bid(n), reason: 'fbtest after it', createdAt: 1, hook: { kind: 'dependency', taskId } })
 const ids = (list) => list.map((x) => x.id).sort()
+/** What a Project's snapshot says of a block on task id: a list, since one wait may name several tasks (DESIGN §46.4). */
+const waitsFor = (reason, id, status) => ({ reason, hook: 'dependency', dependsOn: [{ id, status }] })
 
 /** The live snapshot `manager`'s next model request gets: its introduction and its data. */
 async function snapshot(w, manager) {
@@ -44,7 +46,7 @@ function withWatching(doc, project) {
 /** The whole context text `manager`'s next model request gets. */
 const sent = async (w, manager) => evaluateContexts(await w.infoOf(manager)).map(({ text }) => text)
 const read = async (w, args = {}) => accepted(await w.manage(P.own, W1.read, args), 'taskboard_read')
-const close = async (w, manager, id, status) => accepted(await w.manage(manager, W1.update, { id, status }), 'close ' + id)
+const close = async (w, manager, id, status) => accepted(status === S.done ? await w.finish(manager, id) : await w.manage(manager, W1.update, { id, status }), 'close ' + id)
 
 /** Own has one task of every status, Sibling only an open one, Child only a closed one, Root none of its own. */
 async function everyStatus(t) {
@@ -55,18 +57,17 @@ async function everyStatus(t) {
   return { w: await world(t, { doc }), watching }
 }
 
-test('OPEN-SNAP-EP-01 a Project with one task of each status: tasks has the four open ones with their usual fields and nothing of the closed ones; counts, projects, pendingReviews and waitingCards still cover the whole Project', async (t) => {
+test('OPEN-SNAP-EP-01 a Project with one task of each status: tasks has the four open ones with their usual fields and nothing of the closed ones; counts, projects and waitingCards still cover the whole Project; a pending review says whose turn it is and, updated (DESIGN §46.1), neither its id nor its texts', async (t) => {
   const { w, watching } = await everyStatus(t)
   const shown = await snapshot(w, P.own)
   const base = (id) => { const { title, status } = w.task(id); return { id, title, status } }
-  const review = (await read(w, { taskIds: [T1.review] })).tasks[0].review
-  assert.equal(review.id, REVIEW.id, 'precondition')
+  assert.equal((await read(w, { taskIds: [T1.review] })).tasks[0].review.id, REVIEW.id, 'precondition: the whole card has it')
   const byId = Object.fromEntries(shown.tasks.map((task) => [task.id, task]))
   assert.equal(shown.tasks.length, 4, json(shown.tasks))
   assert.deepEqual(byId, {
     [T1.own]: base(T1.own),
     [T1.own2]: { ...base(T1.own2), block: { reason: REASON, hook: 'userFeedback' } },
-    [T1.review]: { ...base(T1.review), review },
+    [T1.review]: { ...base(T1.review), review: byId[T1.review].review },
     [watching]: { ...base(watching), watch: { state: 'armed' } },
   })
   assert.deepEqual(shown.tasks.map((task) => task.status).sort(), [S.awaitingReview, S.blocked, S.inProgress, S.watching], 'each open status')
@@ -76,7 +77,9 @@ test('OPEN-SNAP-EP-01 a Project with one task of each status: tasks has the four
   const own = shown.projects.find((project) => project.id === P.own)
   assert.deepEqual({ direct: own.direct, subtree: own.subtree }, counts)
   assert.deepEqual(shown.projects.find((project) => project.id === P.child).direct, { ...NONE, [S.done]: 1 })
-  assert.deepEqual(shown.pendingReviews, [{ taskId: T1.review, title: w.task(T1.review).title, review }])
+  // A task without its own session has nothing left to check, so its result is the owner's.
+  assert.match(byId[T1.review].review, /\bowner\b/i)
+  for (const words of [REVIEW.id, REVIEW.whatToReview, REVIEW.howToVerify]) assert.ok(!json(shown).includes(words), 'read on the card alone: ' + words)
   assert.deepEqual(shown.waitingCards, [{ taskId: T1.own2, reason: REASON }])
 })
 
@@ -172,7 +175,7 @@ test('OPEN-SNAP-DT-01 a Project\'s task blocked on another task shows that task\
   }) })
   const blocks = async () => Object.fromEntries((await snapshot(w, P.own)).tasks.map((task) => [task.id, [task.status, task.block]]))
   const others = { [asking]: [S.blocked, { reason: REASON, hook: 'userFeedback' }], [timed]: [S.blocked, { reason: REASON, hook: 'time' }] }
-  const waits = (status) => [S.blocked, { reason: 'fbtest after it', hook: 'dependency', dependsOn: T1.own, status }]
+  const waits = (status) => [S.blocked, waitsFor('fbtest after it', T1.own, status)]
   assert.deepEqual(await blocks(), { ...others, [T1.own]: [S.inProgress, undefined], [T1.own2]: waits(S.inProgress) })
   await close(w, P.own, T1.own, S.dropped)
   assert.deepEqual(await blocks(), { ...others, [T1.own2]: waits(S.dropped) }, 'the dropped task has no entry; its waiting task has')
@@ -185,7 +188,7 @@ test('OPEN-SNAP-DT-02 a Project\'s task that waits on a task of another Project 
     if (status === S.dropped) await close(w, P.sib, T1.sib, status)
     const shown = await snapshot(w, P.own)
     assert.deepEqual(ids(shown.tasks), [T1.own, T1.own2])
-    assert.deepEqual(shown.tasks.find((task) => task.id === T1.own2).block, { reason: 'fbtest after it', hook: 'dependency', dependsOn: T1.sib, status })
+    assert.deepEqual(shown.tasks.find((task) => task.id === T1.own2).block, waitsFor('fbtest after it', T1.sib, status))
     assert.ok(!json(shown).includes(title), 'no title of the other Project\'s task')
   }
 })
@@ -199,7 +202,7 @@ test('OPEN-SNAP-DT-03 a running procedure\'s step that waits on a task shows the
     if (status === S.dropped) await close(w, P.own, T1.own, status)
     const { procedure } = (await snapshot(w, P.own)).tasks.find((task) => task.id === id)
     assert.deepEqual(procedure.steps, [
-      { id: left, name: 'Left', status: S.blocked, review: false, block: { reason, hook: 'dependency', dependsOn: T1.own, status } },
+      { id: left, name: 'Left', status: S.blocked, review: false, block: waitsFor(reason, T1.own, status) },
       { id: right, name: 'Right', status: S.inProgress, review: false },
     ])
   }

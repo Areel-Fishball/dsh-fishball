@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
 import { row } from './system/cases.mjs'
-import { FIXTURE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
+import { AUTHORED, FIXTURE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
 import { approve, approveBodyOf, closeRouteAnswer, reviewTask } from './system/owner.mjs'
 import { sharedWorld } from './system/world.mjs'
 
@@ -12,7 +12,7 @@ const noticesSince = async (tb, from) => (await tb.call('coreBridgeCalls', { fro
 row(world, 'TB-SIDEBAR-01', '', 'only a committed non-owner status edge sends a sidebar notice', async (tb) => {
   const title = FIXTURE.title('manager closes')
   const manager = await tb.addOne(title)
-  await tb.ok(TOOL.update, { id: manager, status: STATUS.dropped })
+  await tb.ok(TOOL.update, { id: manager, status: STATUS.awaitingReview, review: AUTHORED.review })
   const owner = await reviewTask(tb, 'owner approves')
   await tb.quiet()
   const from = await tb.call('coreBridgeCount')

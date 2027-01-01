@@ -307,7 +307,7 @@ window.__ModuleLoader__.load({
           review: '--dsw-alias-state-done-primary', watching: '--dsw-alias-state-business-primary',
         }),
         /** View-only disclosure keys (never saved, reset when the tab remounts); each names a state flipped from its default. */
-        flip: Object.freeze({ details: 'details:', note: 'note:' }),
+        flip: Object.freeze({ details: 'details:', note: 'note:', checked: ':checked' }),
         // themeHover: the main session's theme colour (--fb-tb-theme, docs/project-icon.md "Main theme colour") at 30%,
         // mixed into the hovered button's own background colour: a next step's and the Project page
         // avatar's; no overlay element or image layer is stacked on either (the hover rule).
@@ -324,7 +324,7 @@ window.__ModuleLoader__.load({
           report: 'data-fishball-report', reportTask: 'data-fishball-report-task',
           foreign: 'data-fishball-foreign', sessionRow: 'data-fishball-session-row', sessionState: 'data-fishball-session-state',
           unassigned: 'data-fishball-unassigned', wake: 'data-fishball-wake', settings: 'data-fishball-settings',
-          model: 'data-fishball-updater-model', paused: 'data-fishball-paused', action: 'data-fishball-action',
+          model: 'data-fishball-updater-model', mayFinish: 'data-fishball-project-may-finish', paused: 'data-fishball-paused', action: 'data-fishball-action',
           sticky: 'data-fishball-sticky', breadcrumb: 'data-fishball-breadcrumb', crumb: 'data-fishball-crumb',
           deleteDialog: 'data-fishball-delete-dialog',
           procedure: 'data-fishball-procedure', step: 'data-fishball-step', stepState: 'data-fishball-step-state', stage: 'data-fishball-stage',
@@ -439,7 +439,7 @@ window.__ModuleLoader__.load({
         briefGoal: 'Goal', briefCriteria: 'Acceptance criteria', briefBackground: 'Background', start: 'Start',
         openProjectUnavailable: 'Not done: this Project session is not available right now.',
         showMore: 'Show more', showLess: 'Show less', settings: 'Settings', boardSettings: 'Task board settings',
-        reportLabel: 'Latest report',
+        reportLabel: 'Latest report', checkedBy: 'Checked: {checked}',
         'status.in_progress': 'In progress', 'status.blocked': 'Blocked', 'status.awaiting_review': 'Awaiting review', 'status.watching': 'Watching', 'status.fired': 'Fired', 'status.done': 'Done', 'status.dropped': 'Dropped',
         // A watching task's card: its badge and what it watches for (the hook's title), armed or fired.
         watchBadge: 'Watch', watchUnarmed: 'No armed watch',
@@ -478,7 +478,6 @@ window.__ModuleLoader__.load({
         running1: '1 session running', runningN: '{n} sessions running',
         'leadFailure.start': 'The task session could not start ({code}). Its manager can start it again.',
         'leadFailure.give-up': 'The task session gave the task up: {reason}. Its manager decides what happens next.',
-        'leadFailure.unhandled': 'The task session was reminded {n} times without any progress and is not reminded any more. Its manager decides what happens next.',
         'leadFailure.turn': 'The task session’s last turn ended with an error{code}. Message it in the task’s view to retry; if it fails again, check the task session model in Settings.',
         sessionsOf: 'Sessions attached to {title}', untitledSession: 'Untitled session',
         'session.running': 'running', 'session.waiting': 'waiting for you', 'session.idle': 'idle', 'session.unknown': 'unknown', unassigned: 'Unassigned sessions',
@@ -502,11 +501,12 @@ window.__ModuleLoader__.load({
         procedure: 'Procedure', noSession: 'No session', stages1: '1 stage', stagesN: '{n} stages',
         procedureSaved: 'Saved: {title}.', procedureDeleted: 'Deleted: {title}.',
         'step.pending': 'Pending', 'step.skipped': 'Skipped',
-        'wake.next-step': 'Needs a session', 'wake.watch-retired': 'Waits for: Script watch retired — needs attention',
+        'wake.next-step': 'Needs a session', 'wake.checking': 'Checking', 'wake.asks-pause': 'Pause Requested', 'wake.watch-retired': 'Waits for: Script watch retired — needs attention',
         // Settings.
         updaterModel: 'Auto-update model', updaterOff: 'Off (no automatic updates)',
         updaterPrivacy: 'Used to update procedure steps that have auto-judge instructions.',
         modelsFailed: 'Could not load the models. Try again later.', settingSaved: 'Setting saved.',
+        projectMayFinish: 'Let Project sessions mark tasks as finished',
         paused: 'Paused by your Stop: tasks do not wake Fishball until you send it a message or resume.', resume: 'Resume',
       }
       const zh = {
@@ -532,7 +532,7 @@ window.__ModuleLoader__.load({
         briefGoal: '目标', briefCriteria: '验收标准', briefBackground: '背景', start: '启动',
         openProjectUnavailable: '未完成：该项目会话当前不可用。',
         showMore: '展开', showLess: '收起', settings: '设置', boardSettings: '任务板设置',
-        reportLabel: '最新报告',
+        reportLabel: '最新报告', checkedBy: '已检查：{checked}',
         'status.in_progress': '进行中', 'status.blocked': '受阻', 'status.awaiting_review': '待复核', 'status.watching': '观察中', 'status.fired': '已触发', 'status.done': '已完成', 'status.dropped': '已放弃',
         watchBadge: '观察', watchUnarmed: '没有已布置的观察',
         watchNew: '新建观察', watchChange: '编辑观察', watchPrompt: '要观察什么？', watchEvery: '每隔', watchMinutes: '分钟检查一次',
@@ -566,7 +566,6 @@ window.__ModuleLoader__.load({
         running1: '1 个会话运行中', runningN: '{n} 个会话运行中',
         'leadFailure.start': '任务会话未能启动（{code}）。可由它的经理重新启动。',
         'leadFailure.give-up': '任务会话已放弃这个任务：{reason}。由它的经理决定下一步。',
-        'leadFailure.unhandled': '已提醒任务会话 {n} 次，仍没有进展，不再提醒。由它的经理决定下一步。',
         'leadFailure.turn': '任务会话的上一轮以错误结束{code}。在任务视图里给它发消息即可重试；如果仍然失败，请检查设置里的任务会话模型。',
         sessionsOf: '{title} 的关联会话', untitledSession: '无标题会话',
         'session.running': '运行中', 'session.waiting': '等待你处理', 'session.idle': '空闲', 'session.unknown': '未知', unassigned: '未分配的会话',
@@ -588,10 +587,11 @@ window.__ModuleLoader__.load({
         procedure: '流程', noSession: '无会话', stages1: '1 个阶段', stagesN: '{n} 个阶段',
         procedureSaved: '已保存：{title}。', procedureDeleted: '已删除：{title}。',
         'step.pending': '待开始', 'step.skipped': '已跳过',
-        'wake.next-step': '需要会话', 'wake.watch-retired': '等待的任务：脚本监视已停用，需处理',
+        'wake.next-step': '需要会话', 'wake.checking': '检查中', 'wake.asks-pause': '请求暂停', 'wake.watch-retired': '等待的任务：脚本监视已停用，需处理',
         updaterModel: '自动更新模型', updaterOff: '关闭（不自动更新）',
         updaterPrivacy: '用于更新带自动判断说明的流程步骤。',
         modelsFailed: '无法载入模型列表，请稍后重试。', settingSaved: '设置已保存。',
+        projectMayFinish: '允许项目会话自行标注任务完成',
         paused: '已因你的停止而暂停：在你给 Fishball 发消息或恢复之前，任务不会唤醒它。', resume: '恢复',
       }
       return { BOARD, en, zh, S: BOARD.css, HOOK: BOARD.hook }

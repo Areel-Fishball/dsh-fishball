@@ -1329,6 +1329,13 @@ export async function apply(ctx, config) {
       return driver.laneQuiet(target) === true
     } catch { return false }
   }
+  /** DESIGN §46.3: whether the task's own Session goes on by itself (driver.js laneMoving); a task without one does not, one that cannot be looked up may. */
+  function taskMovingFor(taskId) {
+    const port = taskPorts.port()
+    if (port === undefined) return true
+    const sessionId = port.taskSessionIdFor?.(taskId)
+    return typeof sessionId === 'string' && sessionId !== '' && driver.laneMoving(taskTarget(sessionId))
+  }
   /**
    * One watcher of `live`'s turn ends on its own lane (`onTurnEnd`, `enqueueWake`), reminding about `scope`'s requests.
    * It reads only `live`'s own cards (C01): the owner's list also holds other Sessions' cards, which this Session
@@ -1393,6 +1400,7 @@ export async function apply(ctx, config) {
     withdrawProjectTask: recipients.withdrawForProjectTask,
     projectTurns,
     taskRecoverable: taskRecoverableFor,
+    taskMoving: taskMovingFor,
     opened: (isLive) => { boardOpening.isLive = isLive },
     boardChanged: () => { void events.republish(); void taskGate.resumeSchedules() },
   })

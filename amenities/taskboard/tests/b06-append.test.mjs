@@ -374,7 +374,7 @@ row(world, 'B06-BOUND', 'refusals: keys, text, lookup, version, closed, note edi
   const base = await appendMain(tb, a, 'fbtest b06 base addition')
   const done = await tb.addOne(FIXTURE.title('b06 done card'), { goal: DATA.goal('done'), criteria: DATA.criteria('done'), background: DATA.background('done') })
   const dropped = await tb.addOne(FIXTURE.title('b06 dropped card'), { goal: DATA.goal('dropped'), criteria: DATA.criteria('dropped'), background: DATA.background('dropped') })
-  await tb.ok(TOOL.update, { id: done, status: STATUS.done })
+  await tb.finish(done)
   await tb.ok(TOOL.update, { id: dropped, status: STATUS.dropped })
   await tb.quiet()
   const baseCard = await tb.task(a)

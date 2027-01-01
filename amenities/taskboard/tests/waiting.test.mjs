@@ -3,7 +3,7 @@
 // is the unit rules table's; W3 unknown holds it: owner-waiting TBOW-DT-01 (TBW8-*).
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
-import { CLOSING, CODE, FIXTURE, OPEN_STATUSES, SESSION_STATE, STATUS, TARGET, TOOL, WAIT, WAITING, WAKE_ENTRY } from './system/constants.mjs'
+import { CODE, FIXTURE, OPEN_STATUSES, SESSION_STATE, STATUS, TARGET, TOOL, UNDER_LOCK, WAIT, WAITING, WAKE_ENTRY } from './system/constants.mjs'
 import { statusChange, refused, row, inputs, sessionOf, setWorker, worker } from './system/cases.mjs'
 import { answered, ask, blockedByWait, stateIs, taskAt, waitingFrom, whenBlocked } from './system/waiting.mjs'
 import { json, sharedWorld } from './system/world.mjs'
@@ -31,7 +31,7 @@ row(world, 'TBW8-DT-01', 'every open status', 'W1/W2/W9: a waiting session force
   const t = await tb.task(id)
   assert.deepEqual([t.status, sessionOf(t, s)?.state], [STATUS.inProgress, SESSION_STATE.idle])
 })
-row(world, 'TBW8-DT-03', 'waiting beats running', 'W1/W5: one session waiting, another running → blocked; → awaiting_review is SESSIONS_WAITING_FOR_OWNER (allowed [done, dropped], a hint, sessions only the waiting one), nothing changes; a title-only update succeeds', async (tb) => {
+row(world, 'TBW8-DT-03', 'waiting beats running', 'W1/W5: one session waiting, another running → blocked; → awaiting_review is SESSIONS_WAITING_FOR_OWNER (allowed [dropped], a hint, sessions only the waiting one), nothing changes; a title-only update succeeds', async (tb) => {
   const { id, s, bindingId } = await taskAt(tb, STATUS.inProgress, 'precedence')
   const r = await worker(tb, { pendingInteraction: false })
   await tb.attach(id, r, TARGET.a.targetId)
@@ -42,7 +42,7 @@ row(world, 'TBW8-DT-03', 'waiting beats running', 'W1/W5: one session waiting, a
   const revision = (await tb.read()).revision
   const out = await tb.tool(TOOL.update, statusChange(id, STATUS.awaitingReview))
   refused(out, CODE.waitingForOwner, { taskId: id, from: STATUS.blocked, to: STATUS.awaitingReview })
-  assert.deepEqual([sorted(out.allowed), out.sessions?.map((x) => [x.bindingId, x.sessionId])], [sorted(CLOSING), [[bindingId, s]]], json(out))
+  assert.deepEqual([sorted(out.allowed), out.sessions?.map((x) => [x.bindingId, x.sessionId])], [sorted(UNDER_LOCK), [[bindingId, s]]], json(out))
   const after = await tb.task(id)
   assert.deepEqual([after.version, (await tb.read()).revision, sessionOf(after, r)?.state], [before.version, revision, SESSION_STATE.running])
   const title = FIXTURE.title('renamed while waiting')
@@ -99,13 +99,13 @@ row(world, 'TBW8-EP-02', 'attach a waiting session', 'W4: attaching an already-w
   await tb.ownerTurn()
   assert.deepEqual(await wakesOf(tb, id, mark), [])
 })
-row(world, 'TBW8-EP-03', 'board view', 'W5/W7: while a session waits the read and board show wake waiting-for-owner and the session waiting, allowed [done, dropped] and lock SESSIONS_WAITING_FOR_OWNER with a hint (gone once answered); an unassigned waiting session is listed waiting', async (tb) => {
+row(world, 'TBW8-EP-03', 'board view', 'W5/W7: while a session waits the read and board show wake waiting-for-owner and the session waiting, allowed [dropped] and lock SESSIONS_WAITING_FOR_OWNER with a hint (gone once answered); an unassigned waiting session is listed waiting', async (tb) => {
   const { id, s } = await taskAt(tb, STATUS.inProgress, 'lock')
   await ask(tb, s)
   await whenBlocked(tb, id, s)
   const view = (await tb.board()).tasks.find((x) => x.id === id)
   for (const t of [await tb.task(id), view]) assert.deepEqual([t.wake?.state, t.wake?.reason, sessionOf(t, s)?.state], [WAITING.wakeState, WAITING.wakeState, SESSION_STATE.waiting], json(t))
-  assert.deepEqual([sorted(view.allowed), view.lock?.code, view.lock?.hint?.trim().length > 0], [sorted(CLOSING), CODE.waitingForOwner, true])
+  assert.deepEqual([sorted(view.allowed), view.lock?.code, view.lock?.hint?.trim().length > 0], [sorted(UNDER_LOCK), CODE.waitingForOwner, true])
   await answered(tb, s)
   await tb.taskWhen(id, (x) => x.status === STATUS.inProgress, 'answered')
   assert.notEqual((await tb.board()).tasks.find((x) => x.id === id).lock?.code, CODE.waitingForOwner)

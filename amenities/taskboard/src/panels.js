@@ -16,7 +16,7 @@ import { CODE } from './constants/transitions.js'
 import { projection } from './projects.js'
 import { projectSessionArchived } from './project-handoff.js'
 import { archiveRequests, parentIdOf } from './project-reclaim.js'
-import { REVIEW, reviewOf } from './reviews.js'
+import { REVIEW, reviewChecked, reviewOf } from './reviews.js'
 import { stepReviews } from './procedures.js'
 import { UNSET_LANGUAGE } from './language.js'
 
@@ -38,8 +38,10 @@ function watchStatusNotices({ store, instance, logger, reviewsInPanel = false })
   })
   return store.onChange((after, before, { ownerApprovedTaskId } = {}) => {
     if (after.tasks === before.tasks) return
-    // What the owner follows: each task, or each step of a running procedure instead of its derived status.
-    const units = (doc) => doc.tasks.flatMap((task) => unitsOf(task).map((unit) => (unit === task ? task : { id: unit.id, status: unit.status, title: STATUS_NOTICE.stepTitle(task, unit) })))
+    // What the owner follows: each task, or each step of a running procedure instead of its derived status. A result its Project
+    // session still has to look at is none of theirs yet: the notice comes when it passed (DESIGN §46.1).
+    const own = (task) => (task.status === STATUS.awaitingReview && !reviewChecked(task) ? { ...task, status: undefined } : task)
+    const units = (doc) => doc.tasks.flatMap((task) => unitsOf(task).map((unit) => (unit === task ? own(task) : { id: unit.id, status: unit.status, title: STATUS_NOTICE.stepTitle(task, unit) })))
     const prior = new Map(units(before).map((unit) => [unit.id, unit.status]))
     const changed = units(after).filter(({ id, status }) => (
       Object.hasOwn(STATUS_NOTICE.label, status) && prior.has(id) && prior.get(id) !== status
@@ -122,10 +124,10 @@ const reviewDetail = ({ review, sessions }, copy) => {
     ...(sessions.length ? [D.sessions + D.line + sessions.map(D.item).join(D.line)] : []),
   ].join(D.paragraph)
 }
-/** Each pending review with its current roster: `{task, review, step?, sessions}` (a step's own workers only). */
+/** Each review the owner is asked for now, with its current roster (a final one once it is checked, reviews.js): `{task, review, step?, sessions}` (a step's own workers only). */
 function pendingReviews(doc, stateOf) {
   return doc.tasks.flatMap((task) => {
-    const review = reviewOf(task)
+    const review = reviewChecked(task) ? reviewOf(task) : undefined
     const bindings = activeBindings(doc, task.id)
     const roster = (list) => list.map((binding) => ({ sessionId: binding.sessionId, title: binding.title, state: isKept(binding) ? SESSION_STATE.idle : stateOf(binding) }))
     return [

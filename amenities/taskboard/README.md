@@ -160,6 +160,23 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   blockable unit itself on a projected userFeedback question card (one non-waking notice to its manager; the owner's
   answer unlocks it as usual). A unit that cannot be blocked (a watching task) stops waking after four. The guides and
   core's personas tell managers to block a task with a hook when the owner says to hold off.
+- **The Project session accepts results** (DESIGN §46; main for the tasks directly in Default): a result a task's own session submits
+  wakes its Project session, which passes it (`taskboard_task` `pass`, saying what it looked at) or sends it back. The pass
+  finishes and archives the task, and the owner is not asked; `ask_owner` instead brings them the review card. A result after three send-backs in a row, or one that three
+  tellings brought nobody to act on, goes to the owner's review card, and so does the result of a task a step of which was marked for the
+  owner's review and skipped. A result that waits on that card and is submitted again, or whose task works on first, comes back to it after the
+  Project session's pass, until the owner decides. Only a submitted result finishes a task, and never one the owner stopped. The setting **Let Project sessions mark tasks as finished**
+  (`projectMayFinish`, here and in Fishball's settings) is on unless the owner switched it off, also on a board that never stored it;
+  off, a pass brings the owner's review card, only their acceptance finishes the task, and a manager's `done` is refused
+  `OWNER_ACCEPTS_TASKS`.
+- **A pause is a request**: a task that wants to wait asks (`taskboard_block_own` with a time or with what it needs first, in
+  words) and stays `in_progress`; its Project session approves it, naming the tasks that deliver those needs, or refuses it, which wakes the task again.
+  It may also let a task wait for others by itself (`block`). A dependency may name several tasks (`taskIds`) and is met when each
+  is done. A question or a pause no Project session can settle climbs level by level
+  (`escalate`) and becomes the owner's question only at Everything.
+- **Stillness**: when a task's own session ended its turn, none of its work sessions runs and nothing is on its way, its Project
+  session is woken once for it; the task session itself is reminded of nothing. After three stillnesses in a row without
+  progress the owner is asked.
 - **Watches** ([design](<../../docs/design/simple-watch/README.md>)): every so many whole minutes (60 by default, from 1 up, no other
   limit) a prompt runs once in a new session of its own, which is closed again and wakes nobody. A Project session sets watches in its
   own Project, a task session on its own task, the owner with **New watch**; main in every Project, where it can change nothing else. Each
@@ -168,12 +185,12 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   commands and reaches the web, but changes no file, asks for no permission and has only the connected tools the owner named in
   Fishball's settings. What it **found** stops the watch, releases the tasks that wait for it and goes once to the session that manages
   the task, for the owner to hear. A failed check is only shown and not repeated before the next one. A task that waits for a watch it set
-  itself is not reminded while it waits for nothing else; a resolved hook, a due step, words of the owner or of its manager, or a work session that stopped without a report still wakes it. A find is told to the
+  itself may stand still while it waits for nothing else; a resolved hook, a due step, words of the owner or of its manager, or a work session that stopped without a report still wakes it. A find is told to the
   task's own session too, whatever the task waits for. An archived Project's watches stop, those of the Projects in it only when they are archived too.
 - **Blocks and old watches**: A block requires one time, dependency, or user-feedback hook, at creation
   too. An old watching task with a timer, time or task-done trigger fires and stays `watching` (shown **Fired**) with one `watchNoticeCurrent`
   trigger fact for its task Session; the task's response and single re-arm (new arm id) replace that
-  state, and old trigger notices stay obsolete. A dependency on a watching task resolves when it fires.
+  state, and old trigger notices stay obsolete. A dependency on a watching task resolves when it fires; one on several tasks when all are met.
   Old watches are never converted; an old scheduled one checks nothing. The board runs no scripts: a script watch from an older board is backed up and marked retired, never fired
   ([Retired script watches](<../../dsh-fishball/docs/plugins/fishball-taskboard.md#retired-script-watches>)).
 - **Caps** (row settings, default 500 each): `maxOpenTasks` open tasks (adding past it is refused

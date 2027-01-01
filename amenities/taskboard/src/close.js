@@ -41,7 +41,7 @@ const validCloseIntent = (intent, taskId) => isRecord(intent) && intent.taskId =
     && intent.reviewId !== '' && isRecord(intent.decision) && intent.decision.closed === true
     && typeof intent.decision.action === 'string' && typeof intent.decision.detail === 'string'
     && (intent.decision.feedback === undefined || typeof intent.decision.feedback === 'string'))
-  || (intent.kind === CLOSE_INTENT.toolUpdate && isRecord(intent.args))
+  || ((intent.kind === CLOSE_INTENT.toolUpdate || intent.kind === CLOSE_INTENT.toolPass) && isRecord(intent.args))
 )
 /**
  * L09: the durable early marker, written after qualification and before the first asynchronous stop, replaced by the
@@ -695,7 +695,8 @@ export function createCloseService({ board, instance, scheduler }) {
       }
     }
     let committed = false
-    await board.change((doc, at) => {
+    await board.change((doc) => {
+      const at = board.now()
       const current = doc.tasks.find((item) => item.id === taskId)
       if (current === undefined || !coversIdentity(closing, closeIdentity(current))) return {}
       const currentIdentity = closeIdentity(current)

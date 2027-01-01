@@ -58,7 +58,7 @@ row(world, 'TBPICK-WATCH-ST', 'write → fire → re-arm', '(updated, A01, A02, 
     const trigger = await tb.noticeMark()
     const beforeLane = await laneKeys(tb, id)
     const queueFrom = await tb.call('coreTaskQueueCount')
-    await tb.ok(TOOL.update, { id: sourceId, status: STATUS.done })
+    await tb.finish(sourceId)
     await tb.taskWhen(id, (t) => t.watch?.state === WATCH.state.fired, round + ': the source\'s Done fires the watch')
     const fired = await tb.storedTask(id)
     assert.deepEqual([fired.kind, fired.status, Number.isFinite(fired.watch.firedAt)], [KIND.watching, STATUS.watching, true], round + ': ' + json(fired))

@@ -10,6 +10,7 @@
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
+import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
 import { DSH_PAGE } from 'fishball-test-helpers/scripted-page'
 import { CONNECT, GUARDS, HOSTED_IMPORT } from '../../contracts/constants.js'
 
@@ -49,7 +50,9 @@ export const ADDON = Object.freeze({
   props: Object.freeze(['registry', 'hosted', 'requestRestart']),
   taskboardRow: 'fishball-taskboard',
   /** The task board's routes its Add-ons card reads (GET board, models) and writes (POST settings), its body key, its row's copy key and its "no model" label. */
-  taskboard: Object.freeze({ board: 'api/fishball-taskboard/board', models: 'api/fishball-taskboard/models', settings: 'api/fishball-taskboard/settings', modelKey: 'updaterModel', field: 'fb.tb.autoModel', off: '—' }),
+  taskboard: Object.freeze({ board: 'api/fishball-taskboard/board', models: 'api/fishball-taskboard/models', settings: 'api/fishball-taskboard/settings', modelKey: 'updaterModel', field: 'fb.tb.autoModel', off: '—',
+    /** Whether Project sessions may mark tasks as finished (DESIGN §46.2): the board's own name for it, and the switch's words. */
+    mayFinishKey: 'projectMayFinish', mayFinish: Object.freeze({ en: 'Let Project sessions mark tasks as finished', zh: '允许项目会话自行标注任务完成' }) }),
 })
 
 /** The page's public markers (data attributes). */
@@ -93,6 +96,8 @@ export const MARK = Object.freeze({
   /** DSH primitives as the scripted page draws them (dsh-test-support primitives: data-primitive). */
   primitive: 'data-primitive',
   switch: 'Switch',
+  /** The words of a control's tooltip. */
+  hint: STAND_IN.tooltip,
   segmented: 'SegmentedControl',
   /**
    * The kit's dirty dot (client.settings-kit.js, the design's "dot on the card and on its tab"): it has no

@@ -18,5 +18,7 @@ export const PROCEDURE = Object.freeze({
   decision: Object.freeze({ approved: 'approved', sentBack: 'sent_back' }),
   /** Why the connector is told a step's session is stopped and given back. */
   reason: 'The procedure step this session worked on ended.',
+  /** Refusal hint: the step is the owner's. */
+  ownersStep: 'A step marked for the owner’s review cannot be taken away. Keep as many of them (review: true) as there are. When the owner says one is not needed, skip it once its stage runs: the owner then accepts the whole result.',
   activity: (action, step) => (step ? action + ' ' + step.id + ' ' + JSON.stringify(step.name) : action),
 })

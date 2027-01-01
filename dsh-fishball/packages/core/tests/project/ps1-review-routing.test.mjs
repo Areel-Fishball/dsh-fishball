@@ -13,13 +13,16 @@
  * - W11 moves: moving a task between Projects updates the row's live project_id, viewer scope and answer routing.
  * - W11 opt-in taskSessions true: a bound task's Accept wakes its owning Project session and completes the task,
  *   Send back goes to its task session's instruction lane, and bound feedback wakes its task session; never main.
+ * - DESIGN §46.1, §46.2 (2027-01-01), a submitted result and its Project session's pass: with the setting on, which it is unless the
+ *   owner switched it off, the pass finishes the task and no review card reaches an open window at any moment; off, the card comes
+ *   then and the owner's Accept finishes the task.
  * - Regression: Accept on a bound task with an open task-issued card withdraws that card; Accept concurrent with a
  *   held Task Board close settles without deadlock or lost updates, owning Project only, never main.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PS1, entryCardIds, frameCardOf, roundOf, uiModel, withPs1World } from './ps1-world.mjs'
-import { waitFor } from './p4-world.mjs'
+import { callTool, json, openAsks, waitFor, waitIdle } from './p4-world.mjs'
 
 const P = PS1.defaultProject
 const sorted = (list) => [...list].sort()
@@ -36,6 +39,36 @@ const cardIdsOf = (frame, viewer, only) => entryCardIds(frame, viewer).filter((i
  * quiet window then also covers the later completion fact for the "never woke" checks.
  */
 const statusIs = (w, taskId, status) => async () => (await w.taskOf(taskId))?.status === status
+/**
+ * The manager's change of a bound task, whatever its version: the board itself blocks a task that stands still and nobody acts
+ * on (DESIGN §46.5), so the version `updateTask` reads just before its call can be stale by then.
+ */
+const manage = (w, projectId, taskId, patch) => w.updateTask(projectId, taskId, { expectedVersion: undefined, ...patch })
+const fileBoundReview = (w, projectId, taskId) => manage(w, projectId, taskId, { status: 'awaiting_review', review: PS1.review })
+/**
+ * The session's model requests wait from now on until the returned release. This scripted model does nothing and answers at once,
+ * so a task back at work would stand still, and be the owner's question (DESIGN §46.5), before a check could read it.
+ */
+function holdTurns(t, w, sessionId) {
+  const held = Promise.withResolvers()
+  const { modelState } = w.raw
+  const previousHook = modelState.hook
+  modelState.hook = async (record, req) => {
+    if (record.sessionId === sessionId) await held.promise
+    return previousHook?.(record, req)
+  }
+  const release = () => { held.resolve(); modelState.hook = previousHook }
+  t.after(release)
+  return release
+}
+/** A wait its manager sets, so that a bound task whose session does nothing does not stand still. */
+const WAITS = Object.freeze({ status: 'blocked', block: { reason: 'fbtest waits', hook: { kind: 'time', at: '2099-01-01T00:00:00Z' } } })
+/** A tool call of `agent` that the board answers with ok; its answer. */
+async function called(agent, name, args) {
+  const out = await callTool(agent, name, args)
+  assert.ok(out.isError === false && out.value?.ok === true, name + ' ' + (args.action ?? '') + ': ' + out.text)
+  return out.value
+}
 /** A promise bounded by a timer that is cleared when it settles (no dangling timer keeps the test alive). */
 async function bounded(promise, ms, label) {
   let timer
@@ -240,7 +273,7 @@ test('PS1-W11-OPTOUT-TASKSESSIONS-01 taskSessions true: bound task Accept wakes 
     // Accept on a bound task's final review: row scoped to A; owning Project A wakes, task completes/archives; main never.
     const acceptTask = await w.addTask(A.id, 'fbtest opt-in accept')
     assert.equal(typeof acceptTask.taskSessionId, 'string', 'precondition: opt-in task session exists')
-    await w.fileReview(A.id, acceptTask.taskId)
+    await fileBoundReview(w, A.id, acceptTask.taskId)
     let frame = await w.frame()
     const reviewAccept = frameCardOf(frame, (await w.taskOf(acceptTask.taskId)).review.id, 'opt-in accept review')
     assert.deepEqual([reviewAccept.projectId, reviewAccept.sessionId], [A.id, A.sessionId], 'accept row carries current project_id A and resolves to A Project session')
@@ -257,23 +290,27 @@ test('PS1-W11-OPTOUT-TASKSESSIONS-01 taskSessions true: bound task Accept wakes 
     // Send back on a bound task is task-session-owned (L02): the task session logs the instruction; main never wakes.
     const backTask = await w.addTask(A.id, 'fbtest opt-in send back')
     assert.equal(typeof backTask.taskSessionId, 'string', 'precondition: opt-in task session exists')
-    await w.fileReview(A.id, backTask.taskId)
+    await fileBoundReview(w, A.id, backTask.taskId)
     frame = await w.frame()
     const reviewBack = frameCardOf(frame, (await w.taskOf(backTask.taskId)).review.id, 'opt-in send-back review')
     assert.deepEqual([reviewBack.projectId, reviewBack.sessionId], [A.id, A.sessionId], 'send-back row carries current project_id A and resolves to A Project session')
     assert.deepEqual([entryCardIds(frame, A.sessionId).includes(reviewBack.cardId), entryCardIds(frame, B.sessionId).includes(reviewBack.cardId), entryCardIds(frame, w.mainId).includes(reviewBack.cardId)], [true, false, true], 'A sees its send-back row, child B does not, main sees all')
     const beforeBack = { main: w.requestsOf(w.mainId), task: w.requestsOf(backTask.taskSessionId) }
     const backFeedback = 'fbtest opt-in send back feedback'
+    const releaseBack = holdTurns(t, w, backTask.taskSessionId)
     answered = await w.answer(reviewBack, roundOf(frame, A.sessionId).deckId, [sendBackAnswer(reviewBack, backFeedback)])
     assert.equal(answered.status, 200, 'opt-in Send back accepted: ' + answered.text)
-    await w.waitRequest(backTask.taskSessionId, beforeBack.task, 'opt-in Send back wakes the task session')
+    await waitFor(() => w.requestsOf(backTask.taskSessionId) > beforeBack.task, { label: 'opt-in Send back wakes the task session' })
     const sendBackWakes = async () => (await w.logOf(backTask.taskSessionId)).filter((event) => event.type === 'user/message' && event.data?.source?.kind === 'fishball-wake')
     await waitFor(async () => (await sendBackWakes()).some((event) => JSON.stringify(event.data).includes(backFeedback)), { label: 'opt-in Send back instruction delivered' })
+    await waitFor(statusIs(w, backTask.taskId, 'in_progress'), { label: 'opt-in Send back returns task to work' })
+    await manage(w, A.id, backTask.taskId, WAITS)
+    releaseBack()
+    await waitIdle(w.raw.ctx.agents.get(backTask.taskSessionId), 'opt-in Send back turn ends')
     await w.quiet()
     assert.equal(w.requestsOf(w.mainId), beforeBack.main, 'opt-in Send back never lands on main')
     const taskWakes = await sendBackWakes()
     assert.ok(taskWakes.some((event) => JSON.stringify(event.data).includes(backFeedback)), 'task session lane received the Send back instruction text')
-    await waitFor(async () => (await w.taskOf(backTask.taskId)).status === 'in_progress', { label: 'opt-in Send back returns task to work' })
 
     // Feedback answer on a bound task wakes its task session (existing L02/C04 behavior), never main.
     const feedbackTask = await w.addFeedbackTask(A.id, 'opt-in feedback')
@@ -297,7 +334,7 @@ test('PS1-W11-ACCEPT-WITHDRAWS-TASK-CARD-01 taskSessions true: Accept on a bound
     const task = await w.addTask(A.id, 'fbtest bound task with open task card')
     assert.equal(typeof task.taskSessionId, 'string', 'precondition: opt-in task session exists')
     const taskCardId = await w.taskCard(task, 'FBTEST-W11 regression open task-issued question?')
-    await w.fileReview(A.id, task.taskId)
+    await fileBoundReview(w, A.id, task.taskId)
     const frame = await w.frame()
     const taskCard = frameCardOf(frame, taskCardId, 'open task-issued card')
     assert.deepEqual([taskCard.sessionId, taskCard.taskId, taskCard.projectId], [task.taskSessionId, task.taskId, A.id], 'open task-issued card lists task issuer/live scope')
@@ -327,9 +364,10 @@ test('PS1-W11-CONCURRENT-CLOSE-01 Accept on a bound task concurrent with a held 
     const A = await w.createProject('fbtest A')
     const B = await w.createProject('fbtest B', A.id)
     const dropTask = await w.addTask(A.id, 'fbtest task to drop while its turn is held')
+    await manage(w, A.id, dropTask.taskId, WAITS)
     const acceptTask = await w.addTask(A.id, 'fbtest review task accepted during held close')
     assert.ok(dropTask.taskSessionId && acceptTask.taskSessionId, 'precondition: opt-in task sessions exist')
-    await w.fileReview(A.id, acceptTask.taskId)
+    await fileBoundReview(w, A.id, acceptTask.taskId)
     const frame = await w.frame()
     const reviewCard = frameCardOf(frame, (await w.taskOf(acceptTask.taskId)).review.id, 'review row during concurrent close')
     assert.equal(typeof roundOf(frame, A.sessionId).deckId, 'string', 'precondition: review issuer round exists')
@@ -357,7 +395,7 @@ test('PS1-W11-CONCURRENT-CLOSE-01 Accept on a bound task concurrent with a held 
     try {
     // Start the owner Drop close; it must reach stopActivity's cancel and wait for the held turn.
     const dropRow = await w.taskOf(dropTask.taskId)
-    assert.equal(dropRow.status, 'in_progress', 'precondition: drop task open before Drop')
+    assert.equal(dropRow.status, 'blocked', 'precondition: drop task open before Drop, waiting as its manager has it')
     let dropSettled = false
     const dropPromise = w.raw.http('POST', '/api/fishball-taskboard/drop', { body: { taskId: dropTask.taskId, expectedVersion: dropRow.version } })
       .then((response) => { dropSettled = true; return response })
@@ -400,5 +438,73 @@ test('PS1-W11-CONCURRENT-CLOSE-01 Accept on a bound task concurrent with a held 
     await w.quiet()
     assert.deepEqual([w.requestsOf(w.mainId), w.requestsOf(B.sessionId)], [before.main, before.B], 'concurrent closes wake owning Project A only, never main or child B')
     } finally { release.resolve(); w.raw.modelState.hook = previousHook }
+  })
+})
+
+/** What the Project session writes on the card when it passes a result. */
+const CHECKED = 'fbtest opened the result and compared it with the goal'
+/**
+ * A bound task of Project `projectId` submits its result and its Project session, woken for it and still in that turn, reads the card
+ * and passes it. `frames`: every asks frame of a window open since before the submission.
+ */
+async function submittedAndPassed(t, w, projectId) {
+  const manager = w.ownerSessionOf(projectId)
+  const { frames } = await openAsks(t, w.raw)
+  const task = await w.addTask(projectId, 'fbtest task passed by its Project session')
+  assert.equal(typeof task.taskSessionId, 'string', 'precondition: the task has its own session')
+  // This scripted model does nothing in a turn; three such turns would hand the result to the owner (DESIGN §46.5).
+  const before = w.requestsOf(manager)
+  const release = holdTurns(t, w, manager)
+  await called(w.raw.ctx.agents.get(task.taskSessionId), 'taskboard_submit_own', { taskId: task.taskId, review: PS1.review })
+  await waitFor(() => w.requestsOf(manager) > before, { label: 'the Project session is woken for the result' })
+  assert.deepEqual(reviewCardsIn(frames), [], 'the owner is asked nothing before the result is checked')
+  const agent = w.raw.ctx.agents.get(manager)
+  const reviewId = (await called(agent, 'taskboard_read', { taskIds: [task.taskId] })).tasks[0].review.id
+  await called(agent, 'taskboard_task', { action: 'pass', taskId: task.taskId, reviewId, checked: CHECKED })
+  return { task, reviewId, frames, release }
+}
+const reviewCardsIn = (frames) => [...new Set(frames.flatMap((frame) => frame.cards).filter((card) => card.source === PS1.source.review).map((card) => card.cardId))]
+const isArchived = (w, sessionId) => w.raw.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
+/** The task is done and its session archived, and the card keeps the review with what was checked. */
+async function assertFinished(w, task) {
+  await waitFor(statusIs(w, task.taskId, 'done'), { label: 'the task is done' })
+  await waitFor(() => isArchived(w, task.taskSessionId), { label: 'its session is archived' })
+  assert.deepEqual((await w.taskOf(task.taskId)).approvedReview, { ...PS1.review, checked: CHECKED })
+}
+
+for (const inDefault of [false, true]) {
+  const where = inDefault ? 'Default, whose Project session is main' : 'a Project'
+  test('PS1-W11-PASS-01 ' + where + ': on a board whose owner never chose, the Project session\'s pass finishes the task and archives its session; an open window is shown no review card at any moment' + (inDefault ? '' : ', and main is not woken'), { timeout: 60000 }, async (t) => {
+    await withPs1World(t, { taskSessions: true, wakeQuietSeconds: 0 }, async (w) => {
+      const projectId = inDefault ? P : (await w.createProject('fbtest A')).id
+      const main = w.requestsOf(w.mainId)
+      const { task, frames, release } = await submittedAndPassed(t, w, projectId)
+      await assertFinished(w, task)
+      release()
+      await waitIdle(w.raw.ctx.agents.get(w.ownerSessionOf(projectId)), 'the Project session ends its turn')
+      await w.quiet()
+      assert.deepEqual(reviewCardsIn(frames), [], 'no review card: ' + json(frames.at(-1).cards))
+      if (!inDefault) assert.equal(w.requestsOf(w.mainId), main, 'main is not woken')
+    })
+  })
+}
+test('PS1-W11-PASS-02 with the setting switched off the Project session\'s pass asks the owner: the task waits, its session is not archived, and only their Accept on the review card finishes it', { timeout: 60000 }, async (t) => {
+  await withPs1World(t, { taskSessions: true, wakeQuietSeconds: 0 }, async (w) => {
+    const A = await w.createProject('fbtest A')
+    const stored = await w.raw.http('POST', '/api/fishball-taskboard/settings', { body: { projectMayFinish: false } })
+    assert.equal(stored.json?.ok, true, 'precondition: the setting is off: ' + stored.text)
+    const { task, reviewId, frames, release } = await submittedAndPassed(t, w, A.id)
+    await waitFor(() => reviewCardsIn(frames).length > 0, { label: 'the review card reaches the open window' })
+    release()
+    await waitIdle(A.agent, 'the Project session ends its turn')
+    await w.quiet()
+    assert.deepEqual([(await w.taskOf(task.taskId)).status, isArchived(w, task.taskSessionId)], ['awaiting_review', false], 'the task waits for the owner')
+    assert.deepEqual(reviewCardsIn(frames), [reviewId], 'one card, for the result that was passed')
+    const frame = await w.frame()
+    const card = frameCardOf(frame, reviewId, 'review card')
+    assert.deepEqual([card.projectId, card.sessionId], [A.id, A.sessionId], 'it stands in the task\'s Project')
+    const accepted = await w.answer(card, roundOf(frame, A.sessionId).deckId, [acceptAnswer(card)])
+    assert.equal(accepted.status, 200, 'Accept: ' + accepted.text)
+    await assertFinished(w, task)
   })
 })

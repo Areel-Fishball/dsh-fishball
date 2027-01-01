@@ -1,5 +1,7 @@
 // Regressions of the independent PS1-WORKER audit of eea5733e6 (2026-12-22), named after its findings: the board's half.
 // Each row states the required behaviour; world: ./ps1-worker/world.mjs (the real row over a fake core).
+// Updated, DESIGN §46: main alone asks the owner (the Project sessions hand a request up to it), a task's own session is reminded of
+// nothing, and a manager's done needs the owner's setting.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A } from './tb2a/world.mjs'
@@ -124,7 +126,7 @@ for (const unit of ['the whole task', 'a step']) for (const running of [true, fa
     if (running && !step) await w.worker(taskId, worker, 'running')
     if (running && step) await w.setWorker(worker, 'running')
     const { id } = await w.ask(taskId, next('decision'), step ? { stepId: step.left } : {})
-    accepted(await w.act(P.own, A.escalate, { taskId, requestId: id, reason: 'fbtest reason', ownerQuestion: QUESTION }))
+    accepted(await w.escalateToOwner(P.own, taskId, id))
     const words = next('OWNER WORDS')
     const mark = [w.io.project.length, w.state.mainWakes.length]
     await w.ownerAnswers([QUESTION.options[0].label], words)
@@ -135,10 +137,9 @@ for (const unit of ['the whole task', 'a step']) for (const running of [true, fa
     const mine = withWords(got, words)
     const own = mine.filter((r) => r.text.includes(id))
     assert.equal(own.length, 1, 'exactly one notice of the answered request: ' + json(mine.map((r) => r.text)))
-    assert.deepEqual([own[0].wake, mine[0] === own[0]], [true, true], 'waking, and before anything else that carries them')
-    // A block nobody has handled since is followed up as any lifted block, quoting the same answer; a running worker lifted it already.
-    if (running) assert.equal(mine.length, 1, json(mine.map((r) => r.text)))
-    for (const r of mine.slice(1)) assert.match(r.text, /constraint you set was lifted .*the owner answered/, r.text)
+    assert.equal(own[0].wake, true, 'waking')
+    // A lifted block nobody has handled since is its manager's to ask about (DESIGN §46.3): the task hears the answer once.
+    assert.equal(mine.length, 1, json(mine.map((r) => r.text)))
     assert.match(mine[0].text, /\bowner\b/i)
     assert.doesNotMatch(mine[0].text, /Project's decision|not the owner/i, 'never worded as the Project\'s')
     const told = [...w.io.project.slice(mark[0]).map((r) => w.io.view().present(r, [r])), ...w.state.mainWakes.slice(mark[1])]
@@ -167,7 +168,8 @@ test('AUD-P1-08a the task session ending abnormally while one of its steps is be
 
 test('AUD-P1-08b the same end while the whole task is being closed tells nobody', async (t) => {
   const w = await led(t)
-  await w.worker(T1.own, WORKER, 'running')
+  await w.worker(T1.own, WORKER, 'idle')
+  accepted(await w.fileReview(P.own, T1.own), 'precondition: a submitted result')
   const gate = Promise.withResolvers()
   w.io.stopPlan.set(WORKER, () => gate.promise)
   const closing = watched(w.manage(P.own, W1.update, { id: T1.own, status: TB2A.status.done }))
@@ -186,7 +188,7 @@ for (const count of [39, 40, 41]) {
   test('AUD-P2-01 (BVA ' + count + ' later messages) an escalated request stays on the card while the owner has not answered, and is then settled by the owner with their words', async (t) => {
     const w = await led(t)
     const { id } = await w.ask(T1.own)
-    accepted(await w.act(P.own, A.escalate, { taskId: T1.own, requestId: id, reason: 'fbtest reason', ownerQuestion: QUESTION }))
+    accepted(await w.escalateToOwner(P.own, T1.own, id))
     for (let i = 0; i < count; i += 1) accepted(await w.act(P.own, A.message, { taskId: T1.own, text: 'fbtest burst ' + i }))
     assert.equal(w.request(T1.own, id)?.state, W1.state.escalated)
     const words = next('late owner words')
@@ -200,7 +202,9 @@ for (const count of [39, 40, 41]) {
 
 test('AUD-P2-05 every option of a step\'s wake to the task session that messages its work session names stepId: an unfinished step and one whose block resolved', async (t) => {
   const w = await led(t)
-  const { id, left } = await procedureTask(w)
+  const { id, left, workers } = await procedureTask(w)
+  // Its work session ran and stopped again: news of the unfinished step.
+  for (const state of ['running', 'idle']) await w.setWorker(workers.left, state)
   const messaging = async () => (await w.taskTurn(id)).filter((r) => r.wake).flatMap((r) => r.text.split('\n')).filter((line) => /^\s*[A-Z]\. /.test(line) && line.includes('session_message'))
   const unfinished = await messaging()
   assert.ok(unfinished.length > 0, 'precondition: a messaging option')
@@ -208,7 +212,6 @@ test('AUD-P2-05 every option of a step\'s wake to the task session that messages
   const block = { reason: 'fbtest soon', hook: { kind: 'time', at: new Date(Date.now() + 400).toISOString() } }
   accepted(await w.manage(P.own, W1.step, { taskId: id, stepId: left, action: 'block', block }), 'block')
   await w.settle(80)
-  await w.taskTurn(id)
   const resumed = (await messaging()).filter((line) => /resume/i.test(line))
   assert.ok(resumed.length > 0, 'precondition: the resume option')
   for (const line of resumed) assert.match(line, /\bstepId\b/, line)

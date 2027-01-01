@@ -135,6 +135,6 @@ test('Q04-TS7 state transitions of a card: created (unbound) -> bound -> done; t
   const out = await w.service.taskPort.bindTaskSession({ taskId: a, taskSessionId: SESSION.a })
   assert.equal(out?.ok, true, json(out))
   assert.deepEqual(viewOf(standing(w, a)), { taskSessionId: SESSION.a, generation: GENERATION.absent, open: true }, 'bound')
-  await w.ok({ id: a, status: STATUS.done })
+  await w.finish(a)
   assert.deepEqual(viewOf(standing(w, a)), { taskSessionId: SESSION.a, generation: GENERATION.absent, open: false }, 'done')
 })

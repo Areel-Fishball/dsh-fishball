@@ -146,6 +146,18 @@ export const isUnopened = (procedure) => !isComplete(procedure) && currentSteps(
 export const isIncomplete = (procedure) => procedure !== undefined && !isComplete(procedure)
 /** The current stage's steps not yet done or skipped. */
 export const unendedSteps = (procedure) => currentSteps(procedure).filter((step) => !isEnded(step))
+const stepsOf = (procedure) => (procedure?.stages ?? []).flatMap(({ steps }) => steps)
+/**
+ * Refuses `next` (undefined: none) in the place of `procedure` when it has fewer steps marked for the owner's review that the
+ * owner has not decided, or when it loses one that is with them now: such a step is not a manager's to take away (DESIGN §46.2).
+ */
+export function checkOwnersSteps(procedure, next, field) {
+  const waiting = (item) => stepsOf(item).filter((step) => step.review && step.status !== STATUS.done)
+  const lost = waiting(procedure).some((step) => step.status === STATUS.awaitingReview && !stepsOf(next).includes(step))
+  if (lost || waiting(next).length < waiting(procedure).length) throw refusal(CODE.reviewOwnerOnly, field, undefined, { hint: PROCEDURE.ownersStep })
+}
+/** Whether a step marked for the owner's review was skipped: the owner then accepts the task's result (DESIGN §46.2). */
+export const skippedReview = (procedure) => stepsOf(procedure).some((step) => step.review && step.status === SKIPPED)
 function locate(procedure, stepId) {
   if (typeof stepId !== 'string') invalid('stepId')
   for (const [stage, { steps }] of procedure.stages.entries()) {
@@ -271,7 +283,9 @@ export function stepped(procedure, change, { at, newId }) {
       // Only the stages after the current one change; done and current stages are kept as they are.
       const kept = procedure.stages.slice(0, procedure.stage + 1)
       const later = normalizeStages(change.stages, 'stages', { min: 0, max: PROCEDURE.stages.max - kept.length })
-      return { procedure: { ...procedure, stages: [...kept, ...runs(later, PENDING, newId)] }, closing: [] }
+      const revised = { ...procedure, stages: [...kept, ...runs(later, PENDING, newId)] }
+      checkOwnersSteps(procedure, revised, 'stages')
+      return { procedure: revised, closing: [] }
     }
   }
 }

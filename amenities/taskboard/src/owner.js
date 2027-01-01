@@ -19,7 +19,7 @@ import { closeNotice, isClosed, stepCloseNotice } from './close.js'
 import { ownerApproveIntent, ownerDropIntent, recordDecision, settleCompletion } from './whole-close.js'
 import { OWNER_TEXT, wakeEntry } from './wake.js'
 import { newId, ownerLifted, sessionsOut, taskAt, taskIn, taskResumed } from './board-context.js'
-import { REVIEW, decisionRefusal } from './reviews.js'
+import { REVIEW, decisionRefusal, roundOver, textsOf } from './reviews.js'
 import { approvedStep, sentBackStep, stepReviewOf } from './procedures.js'
 import { reopenedWatch } from './prompt-watch.js'
 import { isPromptWatch, isScheduledWatch, retiredWatch } from './watches.js'
@@ -34,10 +34,17 @@ const taskGeneration = (task) => task?.[TASK_SESSION.generationField] ?? TASK_SE
 const reopenedChange = (task, advanceGeneration = false) => ({
   // A watch with a prompt reopens paused; an old scheduled one stays as it is, history only.
   ...(isWatching(task) ? { status: STATUS.watching, ...(isScheduledWatch(task) ? {} : { watch: isPromptWatch(task) ? reopenedWatch(task.watch) : retiredWatch(task) && { ...task.watch, reopened: true } }) } : { status: STATUS.inProgress }),
+  ...roundOver(task),
   // Of a deleted archived Project, only the owner saw it; open again, it is a task like any other.
   ...(task.fromArchive === true ? { fromArchive: undefined } : {}),
   ...(advanceGeneration && hasTaskSession(task) ? { [TASK_SESSION.generationField]: taskGeneration(task) + TASK_SESSION.generationStep } : {}),
 })
+/** `doc` once the owner sent the result of `taskId` back: they decided, so its next one is its Project session's to accept again (tasks.js withTasks). */
+function decided(doc, taskId) {
+  const task = taskIn(doc, taskId)
+  const { ownerDecides: _asked, ...rest } = task
+  return withTask(doc, task, rest)
+}
 /** L08: one stable owner-operation identity per task at the version the owner saw, so a replay cannot queue twice. */
 const reopenNoticeId = (taskId, expectedVersion) => [SCHEDULE.notice.reopen + taskId, expectedVersion].join(SCHEDULE.notice.separator)
 /** U13a: one settled first-message reopen per submission id, kept until the newest LIMITS.ownerReopens. */
@@ -152,8 +159,7 @@ class TaskApproval extends TaskClose {
   get ownerApproval() { return true }
   apply(doc, task, _target, at) {
     // The writer has rechecked this review and version. Keep its text, never its decision token.
-    const { whatToReview, howToVerify } = task.review
-    return withChange(doc, task, { status: this.parts.to[0], approvedReview: { whatToReview, howToVerify } }, at)
+    return withChange(doc, task, { status: this.parts.to[0], approvedReview: textsOf(task.review), ...roundOver(task) }, at)
   }
   /** A final review closes the task only after its procedure's last stage, even one filed before that was checked (step reviews are StepApproval's). */
   decisionBlock(task) {
@@ -284,7 +290,7 @@ export function createOwnerService({ board, inventory, closes, sessionsFor, stat
       const step = stepReviewOf(task, args.reviewId)
       const next = step
         ? settleProcedure(withTask(doc, task, revisedTask(task, { procedure: sentBackStep(task.procedure, step.id) }, at)), task.id, at)
-        : withStatus(doc, task, STATUS.inProgress, at)
+        : decided(withChange(doc, task, { status: STATUS.inProgress, ...roundOver(task) }, at), task.id)
       const recipient = factAddress(task)
       const toTask = recipient.recipient === FACT_RECIPIENT.task
       const decision = step

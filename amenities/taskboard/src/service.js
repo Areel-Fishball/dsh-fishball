@@ -16,14 +16,15 @@ import { checkOwnWatch, checkWatchAuthor, isPromptWatch, saveWatch } from './wat
 import { addTasks, appendTask, armWatchingTask, changeMemo, checkUpdateArm, projectForScope, readArgs, reportTask, taskInScope, updateTask } from './board.js'
 import { isStopped } from './wake.js'
 import { EXCHANGE_TEXT } from './constants/exchanges.js'
-import { checkNoOwnerQuestion, checkOwnBlock, linkedCard, linkedFeedback, openQuestionFor, pendingHook } from './blocks.js'
+import { requestPause } from './acceptance.js'
+import { checkNoOwnerQuestion, checkOwnBlock, isOwnerWait, linkedCard, linkedFeedback, openQuestionFor, pendingHook } from './blocks.js'
 import { defaultLimits } from './limits.js'
 import { isOnlyWatch } from './watch/classification.js'
 import { actionArgs, checkFields, invalid, isRecord, isTimeZone, nonblank, refusal, refusalValue, revisedTask, checkVersion } from './input.js'
 import { boardStore, boundTask, newId, openTaskIn, sessionsOut, taskIn, taskResumed, toldByAnswer, unpaused, withOwnWatchSet } from './board-context.js'
 import { activeBindings, attach, closeBindings, hasTaskSession, isActive, isKept, runsProcedure, sessionKey, sessionsOf, settleProcedure, takesStep, unitsOf, unkept, withTask, withTasks, zoneOf } from './tasks.js'
 import { closeNotice, createCloseService } from './close.js'
-import { toolUpdateIntent } from './whole-close.js'
+import { toolPassIntent, toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
 import { workersRefusal } from './reviews.js'
 import { claimOf, projectById, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
@@ -143,7 +144,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     const available = new Set(availableTo(doc, own.id).map((item) => item.id))
     const entry = projects.entry(own)
     return {
-      ok: raw.ok, revision: raw.revision, timeZone: raw.timeZone, now: raw.now, paused: raw.paused,
+      ok: raw.ok, revision: raw.revision, timeZone: raw.timeZone, now: raw.now, paused: raw.paused, projectMayFinish: raw.projectMayFinish,
       targets: raw.targets, defaultProjectId: raw.defaultProjectId,
       projects: raw.projects.filter((item) => subtree.has(item.id)),
       procedures: raw.procedures.filter((item) => available.has(item.id)),
@@ -178,16 +179,17 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   /**
    * One task changed under taskboard_update's rules (board.js updateTask), with its status activity (withTasks).
    * `author`: the calling Session's id, which an arm (status watching) needs to be the card's own (A02);
-   * `feedback`: how a userFeedback block is taken (main's projected question unless given, C04).
+   * `feedback`: how a userFeedback block is taken (main's projected question unless given, C04); `manager`: the task's manager
+   * writes, so a review it files is one it looked at (DESIGN §46.1).
    */
-  const updatedDoc = (doc, args, at, { author, feedback, scope, ownWatch } = {}) => {
-    const next = withTasks(doc, updateTask(doc, args, at, sessionsFor(doc), { newId, author, feedback, scope, archivedOf: projectArchived, ownWatch }).doc.tasks, { at })
+  const updatedDoc = (doc, args, at, { author, feedback, scope, ownWatch, manager } = {}) => {
+    const next = withTasks(doc, updateTask(doc, args, at, sessionsFor(doc), { newId, author, feedback, scope, archivedOf: projectArchived, ownWatch, manager }).doc.tasks, { at })
     // Changing the task deals with what its Session gave up over; handing it to another Project does not.
     return Object.hasOwn(args, 'project_id') ? next : handled(next, args.id)
   }
   /** updatedDoc, where filing a review (awaiting_review) also needs every attached worker verified idle (reviews.js workersRefusal). */
-  function filedDoc(doc, args, at, author, scope) {
-    const next = updatedDoc(doc, args, at, { author, scope })
+  function filedDoc(doc, args, at, { author, scope, manager } = {}) {
+    const next = updatedDoc(doc, args, at, { author, scope, manager })
     if (args.status === STATUS.awaitingReview) {
       const refused = workersRefusal(sessionsFor(doc)(args.id))
       if (refused) throw refused
@@ -196,27 +198,29 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   }
 
   /**
-   * A task blocking itself (split task B03): taskboard_update's blocked move, on the caller's own card only. `taskId`
-   * is the verified binding (task-entries.js); `block.hook.taskId` only names the task waited for. Every check runs in
-   * one write, in this order: the open card at `expectedVersion`, no pending owner question and an own hook kind
-   * (blocks.js checkOwnBlock), then the board's own: the status table, the trimmed reason, the one hook's fields, a time
-   * later than this write's clock, a dependency that exists, is unmet and closes no cycle, and (split task C04) a
-   * userFeedback link to a question its own Session's card still holds open (blocks.js linkedFeedback, asked of core
-   * inside this write, so an answer core settles meanwhile is either refused here or reported to feedbackAnswered
-   * after it). A refusal therefore writes nothing (version, activity, wakes). A pending hook wakes nobody (wake.js
-   * awaitsFishball); a time or dependency hook resolves through resolveBlocks and latchDependencyChanges like any block,
-   * a linked question only through feedbackAnswered.
+   * A task that has to wait (split task B03), on the caller's own card only: `taskId` is the verified binding
+   * (task-entries.js). Every check runs in one write, on the open card at `expectedVersion`; a refusal writes nothing.
+   * - For a time or for what must be there first, it asks its manager, who decides (DESIGN §46.4, acceptance.js
+   *   requestPause); the answer carries the `requestId`.
+   * - For the owner's answer to its own question card (split task C04) it blocks at once, as only that answer ends it:
+   *   taskboard_update's blocked move with a userFeedback link to a question its own Session's card still holds open
+   *   (blocks.js linkedFeedback, asked of core inside this write, so an answer core settles meanwhile is either refused
+   *   here or reported to feedbackAnswered after it).
    * Answers the own card as readOwn does, read after the write like taskboard_update's answer, so a later concurrent
    * write may already show in it.
    */
   async function blockOwn({ taskId, block, expectedVersion }) {
-    await board.write((doc, at) => {
+    const { requestId } = await board.write((doc, at) => {
       const task = openTaskIn(doc, taskId, expectedVersion)
+      if (!isOwnerWait(block)) {
+        const { doc: next, exchange } = requestPause(doc, task, { block }, sessionsFor(doc)(taskId), at, newId)
+        return { doc: next, requestId: exchange.id }
+      }
       checkOwnBlock(task, block)
       // Asked of core for this card's own Session: never a question of main's or of another task's.
       return { doc: updatedDoc(doc, { id: taskId, status: STATUS.blocked, block }, at, { feedback: linkedFeedback(openQuestionFor(task, cards)) }) }
     })
-    return readOwn({ taskId })
+    return { ...readOwn({ taskId }), ...(requestId === undefined ? {} : { requestId }) }
   }
 
   /**
@@ -252,9 +256,9 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
    * an unfinished one refuses PROCEDURE_INCOMPLETE, a running or waiting worker its lock), both review texts
    * (normalizeReview) and every attached worker idle (workersRefusal). Only work-session bindings count as workers: the
    * task Session's own turn, still running while it calls this, is not one. Success stores a new review id, the
-   * decision token the owner's Approve or Send back must name, so a resubmission makes an earlier decision stale. It is
-   * a pending decision only: it publishes no fact and wakes nobody (an awaiting_review card is quiet, wake.js). A
-   * refusal writes nothing. Answers the own card as readOwn does.
+   * decision token a pass, an approval or a send-back must name, so a resubmission makes an earlier decision stale. The
+   * task's manager is asked to look at it in this same commit (DESIGN §46.1, acceptance.js askForReviews); the owner is
+   * asked once it passed. A refusal writes nothing. Answers the own card as readOwn does.
    */
   async function submitOwn({ taskId, review, expectedVersion }) {
     await board.write((doc, at) => {
@@ -712,7 +716,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     checkUpdateArm(store.read(), args, author)
     const apply = (doc, at) => {
       requireSeenTargets(doc, args, ownScope)
-      return { doc: filedDoc(doc, args, at, author, scope) }
+      return { doc: filedDoc(doc, args, at, { author, scope, manager: true }) }
     }
     const closing = isRecord(args) && CLOSED_STATUSES.includes(args.status) && typeof args.id === 'string'
       && store.read().tasks.some((task) => task.id === args.id && task.status !== args.status)
@@ -720,18 +724,25 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       const done = await board.write(apply)
       return { ...done, task: taskOut(args.id) }
     }
-    // Refused in the commit (the task changed meanwhile): the sessions' handling stands and the notice names it.
+    return closeByTool({ taskId: args.id, apply, source: args.status === STATUS.dropped ? CLOSE_SOURCE.toolDrop : CLOSE_SOURCE.toolDone, intent: toolUpdateIntent(args) })
+  }
+
+  /**
+   * A manager's tool call that closes `taskId` by `apply`, answered with what became of its sessions. `intent` (L09): the validated
+   * decision, persisted before the first stop so recovery can apply it. Refused in the commit (the task changed meanwhile), the
+   * sessions' handling stands and the notice names it.
+   */
+  async function closeByTool({ taskId, apply, source, intent }) {
     const done = await closes.closeApplying({
-      taskId: args.id, reason: CLOSE.reason.fishball, endReason: END_REASON.closed, noticePrefix: SCHEDULE.notice.close, apply, notice: closeNotice,
-      source: args.status === STATUS.dropped ? CLOSE_SOURCE.toolDrop : CLOSE_SOURCE.toolDone,
-      // L09: persist the validated update as the close's decision before its first stop so recovery can apply it.
-      intent: toolUpdateIntent(args),
+      taskId, reason: CLOSE.reason.fishball, endReason: END_REASON.closed, noticePrefix: SCHEDULE.notice.close, apply, notice: closeNotice, source, intent,
     })
     return {
-      ok: true, revision: done.revision, task: taskOut(args.id), sessions: sessionsOut(done.results),
+      ok: true, revision: done.revision, task: taskOut(taskId), sessions: sessionsOut(done.results),
       ...(done.taskSession === undefined ? {} : { taskSession: done.taskSession }),
     }
   }
+  /** A pass that finishes its task (task-lead.js). */
+  const closeByPass = (args, projectId, apply) => closeByTool({ taskId: args.taskId, apply, source: CLOSE_SOURCE.toolDone, intent: toolPassIntent(args, projectId) })
 
   async function settings(body) {
     const keys = isRecord(body) ? Object.keys(body) : []
@@ -743,6 +754,8 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       if (value !== null && !await model.has(value)) invalid(key)
       return board.write((doc) => ({ doc: { ...doc, updater: { model: value } } }))
     }
+    // Whether a Project session may finish a task without the owner's acceptance (DESIGN §46.2).
+    if (key === ROUTE.settingKeys.projectMayFinish && typeof value === 'boolean') return board.write((doc) => ({ doc: { ...doc, projectMayFinish: value } }))
     if (key === ROUTE.settingKeys.resume && value === true) return board.write(unpaused)
     return invalid(key)
   }
@@ -890,7 +903,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     void store.change((doc) => (doc.timeZone === zone ? {} : { doc: { ...doc, timeZone: zone } })).catch(() => {})
   }
 
-  const lead = createTaskLead({ store, board, handoffs, instance, taskOut })
+  const lead = createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor, closeByPass })
 
   // The core board port is one object: task-session members plus the Project-session members (contracts FishballBoardPort).
   const boardPort = Object.freeze({ ...taskPort, ...projects.projectPort })

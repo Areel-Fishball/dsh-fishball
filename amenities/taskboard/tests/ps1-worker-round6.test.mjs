@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A, projectRecord } from './tb2a/world.mjs'
 import { BRIEF, CODE, ERROR, ROUTE, SEEDED, UNSTARTED, WATCH_TITLE, X, XT, X_NAME, armed, base, created, deliverable, failFirst, fired, fires, heldDeletion, led, project, reread, shown, standing, start, startArgs, stir, toMain, toProject, toStart, unstarted } from './ps1-worker/unstarted.mjs'
-import { P, T1, W1, accepted, clone, fixture, json, next, until, workerReturns, world } from './ps1-worker/world.mjs'
+import { P, T1, W1, accepted, clone, fixture, json, next, until, withWords, workerReturns, world } from './ps1-worker/world.mjs'
 
 const A = W1.action
 const S = TB2A.status
@@ -91,7 +91,7 @@ test('S1d the first completed turn counts anew: a later failed start of that Pro
 // ----------------------------------------------------------------------------- S2: the fired watch goes to its session
 
 for (const [who, manager] of [['its Project', P.own], ['main', P.default]]) for (const read of [true, false]) {
-  test('S2 an old watch fired on a task without a session, ' + who + ' ' + (read ? 'read' : 'has not read') + ' the notice; once the task has a session that session hears of the fire with its own options, once, and the manager is not reminded', async (t) => {
+  test('S2 an old watch fired on a task without a session, ' + who + ' ' + (read ? 'read' : 'has not read') + ' the notice; once the task has a session that session hears of the fire with its own options, once; the manager hears of the fire no more, only (updated, DESIGN §46.3) that the session left it unhandled', async (t) => {
     const { doc, id, armId } = armed(base(), manager)
     const w = await world(t, { doc })
     await fires(w, id)
@@ -105,7 +105,9 @@ for (const [who, manager] of [['its Project', P.own], ['main', P.default]]) for 
     for (const part of [WATCH_TITLE, 'fired', 'taskboard_watch_own']) assert.ok(got[0].text.includes(part), part + ': ' + got[0].text)
     const later = []
     for (let i = 0; i < 5; i += 1) later.push(...await w.projectTurn(manager))
-    assert.deepEqual(later.filter((r) => r.wake && r.text.includes(id)).map((r) => r.text), [], 'the manager hears no more')
+    const still = w.stillsRead(later, id)
+    assert.deepEqual([w.stills(id).length, still.length > 0], [1, true], 'one stillness')
+    assert.deepEqual(later.filter((r) => r.wake && r.text.includes(id) && !still.includes(r)).map((r) => r.text), [], 'the manager hears no more')
   })
 }
 
@@ -223,11 +225,13 @@ test('S10c the rest of the write such a turn end makes is not lost: what another
   const held = await heldDeletion(w, id)
   await w.projectTurn(id)
   await w.taskTurn(T1.own2)
-  const read = (await w.projectTurn(P.own)).filter((r) => r.text.includes(question))
-  assert.equal(read.length, 1, 'told during the deletion')
+  const got = await w.projectTurn(P.own)
+  assert.deepEqual([withWords(got, question).length, w.stillsRead(got, T1.own2).length], [1, 1], 'the question, and that the other task stands still, told during the deletion')
   accepted(await w.act(P.own, A.answer, { taskId: T1.own, requestId: request, text: 'fbtest ok' }))
   await held.fail()
-  assert.ok((await w.taskTurn(T1.own2)).some((r) => r.wake), 'followed up as usual')
+  accepted(await w.act(P.own, A.message, { taskId: T1.own2, text: 'fbtest go on' }))
+  await w.taskTurn(T1.own2)
+  assert.equal(w.stillsRead(await w.projectTurn(P.own), T1.own2).length, 1, 'and after it as usual')
 })
 
 // ------------------------------------------------------------------------------------- F2: a worker's turn that was cut
@@ -242,13 +246,13 @@ const ENDS = Object.freeze([
 ])
 const returns = (w, payload) => workerReturns(w, WORKER, payload)
 for (const [label, payload, cut, words] of ENDS) for (const own of [true, false]) {
-  test('F2 a worker\'s turn ' + label + ': what ' + (own ? 'its task session\'s follow-up' : 'the manager\'s notice') + ' says of it ' + (cut ? 'is that the last turn was interrupted and did not finish' : 'keeps its words and claims no interruption'), async (t) => {
+  test('F2 a worker\'s turn ' + label + ': what ' + (own ? 'its task session\'s wake' : 'the manager\'s notice') + ' says of it ' + (cut ? 'is that the last turn was interrupted and did not finish' : 'keeps its words and claims no interruption'), async (t) => {
     const w = own ? await led(t) : await world(t)
     await w.worker(T1.own, WORKER, 'running')
     await returns(w, payload)
     await w.setWorker(WORKER, 'idle')
     let text
-    if (own) { await w.taskTurn(T1.own); text = (await w.taskTurn(T1.own)).filter((r) => r.text.includes(WORKER)).map((r) => r.text).join('\n') }
+    if (own) text = (await w.taskTurn(T1.own)).filter((r) => r.text.includes(WORKER)).map((r) => r.text).join('\n')
     else text = (await w.projectTurn(P.own)).filter((r) => !r.wake && r.text.includes(WORKER)).map((r) => r.text).join('\n')
     assert.ok(text, 'precondition: told of the worker')
     if (cut) {
@@ -261,19 +265,16 @@ for (const [label, payload, cut, words] of ENDS) for (const own of [true, false]
   })
 }
 
-test('F2b after Fishball restarted, the follow-up that recovers a task session says at each idle work session that a turn running then was interrupted and did not finish; not at a running one, nor in the follow-ups of its later turns', async (t) => {
+test('F2b after Fishball restarted, the follow-up that recovers a task session says at each idle work session that a turn running then was interrupted and did not finish; not at a running one, nor in what a later turn reads once that work session ran and stopped again', async (t) => {
   const first = await led(t)
   await first.worker(T1.own, WORKER, 'idle')
-  // The restart cuts the turn that read this one, so it does not count: all three are left.
+  // The restart cuts the turn that read what the board's start told it.
   const [record] = first.deliverable(first.io.task, (r) => r.delivery.taskId === T1.own && r.wake)
   record.handed = 'admitted'
   await first.io.view().settle(record, 'admitted')
   // The worker is idle from the start: its DSH lists it so before the board looks for the first time.
-  const idle = { sessionId: WORKER, title: 'fbtest worker', workspaceId: null, running: false, runningSubagents: 0, pendingInteraction: false }
-  const w = await world(t, { doc: first.doc(), member: (core) => ({
-    ...core,
-    boardQueue: { ...core.boardQueue, open: async () => ({ ...await core.boardQueue.open(), taskRecoverable: () => true }) },
-    bridge: (...args) => { const link = core.bridge(...args); return { ...link, call: async (op, payload) => (op === 'sessions_list' ? { ok: true, sessions: [idle] } : link.call(op, payload)) } },
+  const w = await world(t, { doc: first.doc(), workers: [[WORKER, 'idle']], member: (core) => ({
+    ...core, boardQueue: { ...core.boardQueue, open: async () => ({ ...await core.boardQueue.open(), taskRecoverable: () => true }) },
   }) })
   await w.observe()
   await w.settle(20)
@@ -282,8 +283,9 @@ test('F2b after Fishball restarted, the follow-up that recovers a task session s
   assert.ok(recovery, 'precondition: the recovery names the worker: ' + json(w.io.task.map((r) => r.text)))
   assert.match(recovery, /\binterrupted\b[^.]*\bdid not finish\b/)
   assert.match(recovery, /restarted/i)
+  for (const state of ['running', 'idle']) await w.setWorker(WORKER, state)
   const later = lineOf(await w.taskTurn(T1.own))
-  assert.ok(later, 'precondition: a later follow-up names it')
+  assert.ok(later, 'precondition: a later wake names it')
   assert.doesNotMatch(later, /restarted/i)
 })
 

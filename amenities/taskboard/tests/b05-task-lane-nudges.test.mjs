@@ -4,23 +4,27 @@
  * members (contracts index.d.ts, restated here as a fake core) are used.
  *
  * Requirement facts restated:
- * - B1 A task with its own Session, in_progress and unattended (no work session, or only idle ones) gets exactly one
- *   follow-up board fact through boardQueue.enqueueForTask(A, …) when its OWN Session ends a turn 'completed' (never
- *   manager.enqueueWake, never task B). The same turn end observed again adds none; every later completed A turn end
- *   (new seq) while A is still unattended adds exactly one more, until (updated, the owner, 2026-12-22) three reminders in
- *   a row changed nothing: then none, and A's manager is told once (ps1-worker-owner-rules S14).
- * - B2 No follow-up when any of the unit's work sessions is running, waiting or unknown (each beside an idle one); when
- *   A is blocked on a future time hook (also short of the release) or an unmet dependency; awaiting_review; done; dropped.
- * - B3 A procedure task with two parallel due steps, one staffed by a running session and one without a session: the
- *   follow-up names only the unstaffed step. A step whose session waits makes neither itself nor its task nudge.
- * - B4 Main's and B's completed turn ends do not nudge A again; a turn end naming A but another sessionId gives A
- *   nothing; 'interrupted' and 'teardown' give no follow-up and no stop; repeated error turns notify nobody.
+ * - B1 (replaced by DESIGN §46.3, 2026-12-31) A task with its own Session, in_progress and unattended (no work session,
+ *   or only idle ones) whose OWN Session ends a turn 'completed' stands still: its manager (main for a Default task) is
+ *   woken with exactly one request for it, and the task's own lane gets no reminder at all. The same turn end observed
+ *   again, and later turn ends while that request is open, add none. Once the manager settled it with a message, the next
+ *   stillness is a new request; after three in a row between which nothing about the task changed, the next one blocks
+ *   the task on a question to the owner. A turn end with something still on its way (core's taskMoving) is not judged.
+ *   The rest of §46.3 (what settles, withdraws and counts a stillness, one nobody acts on) is accept-still.test.mjs.
+ * - B2 Nothing for anybody when any of the unit's work sessions is running, waiting or unknown (each beside an idle one;
+ *   an unknown one only defers the judgement until it is known); when A is blocked on a future time hook (also short of
+ *   the release) or an unmet dependency; awaiting_review; done; dropped.
+ * - B3 A procedure task with two parallel due steps, one staffed by a running session and one without a session, is not
+ *   still while that session runs; once it ended its work and A's Session its turn, the manager is asked once. A step
+ *   whose session waits makes neither itself nor its task still.
+ * - B4 Main's and B's completed turn ends are no stillness of A; a turn end naming A but another sessionId gives A
+ *   nothing; 'interrupted' and 'teardown' give no follow-up, no stillness and no stop; repeated error turns notify nobody.
  * - B5 A's own 'stopped' turn end latches a stop for A only: A's records are held (isCurrent false, not obsolete, also
  *   a nudge queued before it), no follow-up while stopped, nothing restarts A (clock, B's / main's turn ends, the same
  *   stop again, re-attach, restart over the same store); durable; main and B unaffected; fenced synchronously.
  * - B6 Only the owner's admitted message typed in A's own Session or an admitted card answer on A's lane lifts it (updated,
  *   2026-12-22: reading the stop notice no longer does); then
- *   the held records are current again and completed A turn ends nudge again. A message to main, main's Resume route,
+ *   the held records are current again and A's completed turn ends are judged again. A message to main, main's Resume route,
  *   Fishball's own wake message in A's Session, an owner message in B's Session do not; an owner message in A's Session
  *   does not lift main's board-wide pause.
  * - B7 A's card reads wake state 'paused' while A is stopped (the board's view and taskboard_read_own).
@@ -29,9 +33,9 @@
  *   onTaskTurnEnd still binds.
  *
  * Techniques: EP (worker state running / waiting / unknown / idle; task status; outcome; message source), BVA (clock at
- * hook.at − 1; one, two, three consecutive completed turn ends), decision tables (sessionId matches × outcome; lifting
- * message × Session), state transitions (unattended → told → nudged per turn → stopped → held across clock, turn ends,
- * re-attach, restart → lifted → nudged again).
+ * hook.at − 1; one to four stillnesses in a row), decision tables (sessionId matches × outcome;
+ * lifting message × Session), state transitions (unattended → told → still → settled → still again → the owner's question;
+ * stopped → held across clock, turn ends, re-attach, restart → lifted → judged again).
  *
  * Level: unit, the real row (index.js apply) over a fake Cordis context and a fake core, with Date and the row's timers
  * mocked (./task-lane/world.mjs, shared with C04). The fake core restates core's contracts only: main's queue (manager.enqueueWake, manager.onTurnEnd), the task
@@ -43,7 +47,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WAKE_CLASS, WAKE_ORIGIN, decodeWakeSource, wakeClassOf, wakeSource } from 'fishball-shared/wake-source'
-import { LANE as B05, LANE_DATA, laneWorld as b05World, iso, mainNothingAbout, names, noFollowUp, oneFollowUp, onlyLanes, settle, show, toldTask } from './task-lane/world.mjs'
+import { LANE as B05, LANE_DATA, laneWorld as b05World, iso, mainNothingAbout, names, noFollowUp, oneStill, onlyLanes, settle, show, toldTask } from './task-lane/world.mjs'
 import { BLOCK, PROCEDURE, REVIEW, START, STATUS, json } from './v4-support.mjs'
 
 /** Test data only (the lane world's own data spread in). */
@@ -52,6 +56,8 @@ const DATA = Object.freeze({
   step: Object.freeze({ staffed: 'fbtest-b05-step-staffed', unstaffed: 'fbtest-b05-step-unstaffed', waiting: 'fbtest-b05-step-waiting', running: 'fbtest-b05-step-running' }),
   hookMs: 120_000, laterMs: 3_600_000, farMs: 30 * 24 * 3_600_000,
   repeats: 3,
+  /** DESIGN §46.3: this many stillnesses in a row are the manager's. */
+  stills: 3,
   text: Object.freeze({ owner: 'fbtest b05 owner words', wake: 'fbtest b05 board wake', card: 'fbtest b05 card answer' }),
   key: Object.freeze({ wake: 'fbtest-b05-wake-key', card: 'fbtest-b05-card-key' }),
 })
@@ -118,40 +124,48 @@ async function stopA(w, a) {
   return { fact, notice: notices[0] }
 }
 
-// --------------------------------------------------------------------------------------------- B1: the follow-up
+// --------------------------------------------------------------------------------------------- B1: the stillness
 
-test('B05-1 (ST, BVA 1/2/3 turn ends): unattended A with its own Session: (updated, 2026-12-22) each completed turn end of A\'s own Session gives exactly one follow-up on A\'s lane, to A\'s Session, until its third reminder in vain, whose turn end gives none and tells main, its manager, once; the same turn end observed again gives none; the quiet bound B gets nothing', async (t) => {
+/** The board's own question to the owner that blocks task id now (§46.3). */
+async function asksOwner(w, id, label) {
+  const card = await w.card(id)
+  assert.equal(card.status, STATUS.blocked, label + ': blocked: ' + json(card))
+  assert.equal(card.block?.hook?.kind, 'userFeedback', label + ': on a question to the owner: ' + json(card.block))
+  assert.equal(card.block.unlockedAt ?? null, null, label + ': not answered yet: ' + json(card.block))
+}
+
+test('B05-1 (ST, BVA 1/2/3/4 stillnesses; DESIGN §46.3): unattended A with its own Session: each completed turn end of A\'s own Session with nothing changed wakes main, its manager, with exactly one request and never A; the same turn end observed again and a further one while that request is open give none; once main settled it with a message the next turn end is a new one, until the fourth in a row blocks A on a question to the owner instead; the quiet bound B gets nothing', async (t) => {
   const w = await b05World(t)
   const a = await toldTask(w, 'A unattended')
   const b = await bystander(w)
   const keys = []
-  // Its first wake is the first reminder, so the third is read in turn DATA.repeats.
-  for (let i = 1; i < DATA.repeats; i += 1) {
+  for (let i = 1; i <= DATA.stills; i += 1) {
     const m = w.mark()
     const f = await w.taskTurn(a)
     assert.ok(f.admitted.length >= 1, 'precondition: A\'s turn took its pending notice: ' + json(f))
     let s = w.since(m)
-    const item = oneFollowUp(w, s, a, 'completed turn end ' + i)
-    assert.ok(!keys.includes(item.key), 'a new fact per turn end: ' + json(keys))
+    const item = oneStill(w, s, a, 'completed turn end ' + i)
+    assert.ok(!keys.includes(item.key), 'a new request per stillness: ' + json(keys))
     keys.push(item.key)
-    onlyLanes(s, [a], 'turn end ' + i)
-    assert.deepEqual(s.lane(b), [], 'B gets nothing')
-    assert.deepEqual(s.mainEvents, [], 'turn end ' + i + ': no manager.enqueueWake: ' + show(s))
+    assert.deepEqual(s.lanes, [], 'turn end ' + i + ': nothing on any task lane: ' + show(s))
     await w.replayTask(f)
     await w.replayTask(f)
+    await w.taskTurn(a)
     s = w.since(m)
-    assert.deepEqual(s.waking(a).map((r) => r.key), [item.key], 'turn end ' + i + ' observed again: no second fact: ' + show(s))
+    assert.deepEqual(s.mainEvents.map((e) => e.key), [item.key], 'turn end ' + i + ' observed again, and one more while the request is open: no second request: ' + show(s))
+    noFollowUp(s, a, 'while the request is open')
+    await w.message(a)
   }
   const m = w.mark()
-  const last = await w.taskTurn(a)
-  await w.replayTask(last)
   await w.taskTurn(a)
   const s = w.since(m)
-  noFollowUp(s, a, 'after the third reminder in vain')
-  assert.equal(s.mainAbout(a).filter((e) => e.wake).length, 1, 'main, its manager, is told once: ' + show(s))
+  noFollowUp(s, a, 'the fourth stillness in a row')
+  mainNothingAbout(s, a, 'the fourth stillness in a row')
+  await asksOwner(w, a, 'the fourth stillness in a row')
+  assert.equal((await w.card(b)).status, STATUS.blocked, 'B stands as it was')
 })
 
-test('B05-1b (EP only idle workers): A with two idle work sessions is unattended: one follow-up per completed turn end of its own Session; never main', async (t) => {
+test('B05-1b (EP only idle workers): A with two idle work sessions is unattended: one request to main per stillness, never a reminder on A\'s lane', async (t) => {
   const w = await b05World(t)
   const a = await w.add('A idle workers')
   await w.attach(a, DATA.worker('a1'), DATA.state.idle)
@@ -159,54 +173,90 @@ test('B05-1b (EP only idle workers): A with two idle work sessions is unattended
   for (let i = 1; i <= 2; i += 1) {
     const m = w.mark()
     await w.taskTurn(a)
-    const s = w.since(m)
-    oneFollowUp(w, s, a, 'idle workers, turn end ' + i)
-    mainNothingAbout(s, a, 'idle workers')
+    oneStill(w, w.since(m), a, 'idle workers, turn end ' + i)
+    await w.message(a)
   }
 })
 
-test('B05-1c (presentation): A\'s follow-up is handed to A\'s own Session at its next turn and names A', async (t) => {
+test('B05-1c (presentation): A\'s stillness is handed to main at its next turn and names A', async (t) => {
   const w = await b05World(t)
   const a = await toldTask(w, 'A presented')
   const m = w.mark()
   await w.taskTurn(a)
-  const item = oneFollowUp(w, w.since(m), a, 'follow-up')
-  assert.equal(w.core.view.isCurrent(item), true, 'the follow-up is current for A\'s lane')
+  const item = oneStill(w, w.since(m), a, 'the request')
+  assert.equal(w.core.view.isCurrent(item), true, 'the request is current for main')
   assert.ok(w.present(item).includes(a), 'its text names A: ' + w.present(item))
-  const next = await w.taskTurn(a)
-  assert.ok(next.admitted.some((x) => x.key === item.key), 'A\'s next turn takes it: ' + json(next))
+  const next = await w.mainTurn()
+  assert.ok(next.admitted.some((x) => x.key === item.key), 'main\'s next turn takes it: ' + json(next))
 })
 
 // ------------------------------------------------------------------------------------- B2: attended or not due
 
-for (const [label, state, setup] of [
-  ['running', DATA.state.running, async (w, a, worker) => w.attach(a, worker, DATA.state.running, { target: 'y' })],
-  ['waiting', DATA.state.waiting, async (w, a, worker) => w.attach(a, worker, DATA.state.waiting, { target: 'y' })],
-  ['unknown', DATA.state.unknown, async (w, a, worker) => { await w.attach(a, worker, DATA.state.idle, { target: 'y' }); await w.connect('y', false) }],
-]) {
-  test('B05-2 (EP worker ' + label + ' beside an idle one; ST back to all idle): A\'s completed turn ends give no follow-up while one work session is ' + label + '; once every one is idle, a completed turn end gives one again', async (t) => {
+for (const state of [DATA.state.running, DATA.state.waiting]) {
+  test('B05-2 (EP worker ' + state + ' beside an idle one; ST back to all idle): A\'s completed turn ends tell nobody while one work session is ' + state + '; its end of work is news for A\'s own lane, and A\'s next completed turn end is one stillness', async (t) => {
     const w = await b05World(t)
-    const a = await w.add('A ' + label)
+    const a = await w.add('A ' + state)
     await w.attach(a, DATA.worker('idle'), DATA.state.idle)
-    const worker = DATA.worker(label)
-    await setup(w, a, worker)
+    await w.taskTurn(a)
+    await w.message(a)
+    const worker = DATA.worker(state)
+    await w.attach(a, worker, state, { target: 'y' })
     const m = w.mark()
     for (let i = 0; i < 2; i += 1) await w.taskTurn(a)
     let s = w.since(m)
-    noFollowUp(s, a, 'a work session ' + label)
-    mainNothingAbout(s, a, label)
-    // Control: the same card with every work session idle again is nudged at its next completed turn end.
-    if (state === DATA.state.unknown) await w.connect('y', true)
+    noFollowUp(s, a, 'a work session ' + state)
+    mainNothingAbout(s, a, state)
     await w.setState(worker, DATA.state.idle, 'y')
-    await w.taskTurn(a)
+    s = w.since(m)
+    assert.equal(s.waking(a).length, 1, 'a work session that stopped reaches A directly: ' + show(s))
+    mainNothingAbout(s, a, 'the news is on its way to A')
     const m2 = w.mark()
     await w.taskTurn(a)
-    s = w.since(m2)
-    oneFollowUp(w, s, a, 'control: all idle again')
+    oneStill(w, w.since(m2), a, 'control: all idle again')
   })
 }
 
-test('B05-2 (BVA time hook): A blocked on a time hook: no follow-up at its completed turn ends now and at hook.at − 1 ms; control: at hook.at the block releases and the next completed turn end gives one', async (t) => {
+test('B05-2 (EP worker unknown beside an idle one; ST back to all idle; §46.3 "the judgement waits"): A\'s completed turn ends tell nobody while one work session is unknown; once it is known to be idle A is judged at once, with no further turn end, exactly once', async (t) => {
+  const w = await b05World(t)
+  const a = await w.add('A unknown')
+  await w.attach(a, DATA.worker('idle'), DATA.state.idle)
+  await w.attach(a, DATA.worker('unknown'), DATA.state.idle, { target: 'y' })
+  await w.taskTurn(a)
+  await w.message(a)
+  // A's Session takes main's message while the worker can be seen; the turn ends after it is lost.
+  const ending = await w.core.taskTurnFact(a)
+  await w.connect('y', false)
+  const m = w.mark()
+  await w.replayTask(ending)
+  await w.taskTurn(a)
+  let s = w.since(m)
+  noFollowUp(s, a, 'a work session unknown')
+  mainNothingAbout(s, a, 'unknown')
+  await w.connect('y', true)
+  s = w.since(m)
+  oneStill(w, s, a, 'known again')
+  await w.taskTurn(a)
+  s = w.since(m)
+  oneStill(w, s, a, 'a turn end after it')
+})
+
+test('B05-2 (EP something on its way; §46.3): a completed turn end of A while core says its Session goes on by itself tells nobody; the next one, with nothing on its way, is one stillness', async (t) => {
+  const w = await b05World(t)
+  const a = await toldTask(w, 'A moving')
+  w.core.moving.add(a)
+  let m = w.mark()
+  await w.taskTurn(a)
+  let s = w.since(m)
+  noFollowUp(s, a, 'moving')
+  mainNothingAbout(s, a, 'moving')
+  w.core.moving.delete(a)
+  m = w.mark()
+  await w.taskTurn(a)
+  s = w.since(m)
+  oneStill(w, s, a, 'nothing on its way')
+})
+
+test('B05-2 (BVA time hook): A blocked on a time hook its manager set: nobody is told at its completed turn ends now and at hook.at − 1 ms; control: at hook.at the block releases, which A hears itself, and its next completed turn end without acting on it is one stillness', async (t) => {
   const w = await b05World(t)
   const hookAt = START + DATA.hookMs
   const a = await w.add('A time', { status: STATUS.blocked, block: BLOCK.time(iso(hookAt)) })
@@ -219,15 +269,17 @@ test('B05-2 (BVA time hook): A blocked on a time hook: no follow-up at its compl
   let s = w.since(m)
   noFollowUp(s, a, 'blocked on a pending time hook')
   assert.deepEqual(s.lane(a), [], 'nothing at all on A\'s lane before the release: ' + show(s))
+  mainNothingAbout(s, a, 'a wait main knows of')
   await w.advance(1)
-  await w.taskTurn(a)
+  s = w.since(m)
+  assert.equal(s.waking(a).length, 1, 'the lifted block reaches A directly: ' + show(s))
+  mainNothingAbout(s, a, 'the lifted block')
   const m2 = w.mark()
   await w.taskTurn(a)
-  s = w.since(m2)
-  oneFollowUp(w, s, a, 'control: released')
+  oneStill(w, w.since(m2), a, 'control: released and not acted on')
 })
 
-test('B05-2 (EP dependency): A blocked on unfinished D: no follow-up at A\'s completed turn ends (also later on the clock); control: once D is done, A\'s next completed turn end gives one', async (t) => {
+test('B05-2 (EP dependency): A blocked on unfinished D: nobody is told at A\'s completed turn ends (also later on the clock); control: once D is done, A hears it itself and its next completed turn end without acting on it is one stillness', async (t) => {
   const w = await b05World(t)
   const d = await w.add('D')
   const a = await w.add('A after D', { status: STATUS.blocked, block: BLOCK.dependency(d) })
@@ -235,12 +287,15 @@ test('B05-2 (EP dependency): A blocked on unfinished D: no follow-up at A\'s com
   await w.taskTurn(a)
   await w.advance(DATA.laterMs)
   await w.taskTurn(a)
-  noFollowUp(w.since(m), a, 'blocked on unfinished D')
-  await w.ok(B05.tool.update, { id: d, status: STATUS.done })
-  await w.taskTurn(a)
+  let s = w.since(m)
+  noFollowUp(s, a, 'blocked on unfinished D')
+  mainNothingAbout(s, a, 'blocked on unfinished D')
+  await w.finish(d)
+  s = w.since(m)
+  assert.equal(s.waking(a).length, 1, 'the lifted block reaches A directly: ' + show(s))
   const m2 = w.mark()
   await w.taskTurn(a)
-  oneFollowUp(w, w.since(m2), a, 'control: D done')
+  oneStill(w, w.since(m2), a, 'control: D done')
 })
 
 for (const [label, change] of [
@@ -248,10 +303,10 @@ for (const [label, change] of [
   ['done', { status: STATUS.done }],
   ['dropped', { status: STATUS.dropped }],
 ]) {
-  test('B05-2 (EP status ' + label + '): A with its own Session, once ' + label + ', gets no follow-up at its completed turn ends', async (t) => {
+  test('B05-2 (EP status ' + label + '): A with its own Session, once ' + label + ', gets no follow-up at its completed turn ends, and its manager no stillness', async (t) => {
     const w = await b05World(t)
     const a = await toldTask(w, 'A ' + label)
-    await w.ok(B05.tool.update, { id: a, ...change })
+    await (change.status === STATUS.done ? w.finish(a) : w.ok(B05.tool.update, { id: a, ...change }))
     assert.equal((await w.card(a)).status, change.status, 'precondition: A is ' + label)
     const sessionId = DATA.taskSession(1)
     assert.equal(w.core.taskSessions.get(sessionId), a, 'harness: A\'s Session')
@@ -279,23 +334,32 @@ function stepIdOf(card, name) {
   return found[0]
 }
 
-test('B05-3 (EP step units): A\'s procedure has two parallel due steps, one staffed by a running session and one with none: the follow-up at A\'s completed turn end names only the unstaffed step', async (t) => {
+test('B05-3 (EP step units): A\'s procedure has two parallel due steps, one staffed by a running session and one with none: nobody is told at A\'s completed turn ends while that session runs; once it ended its work, A hears of that step alone and its next completed turn end is one stillness of A', async (t) => {
   const w = await b05World(t)
   const a = await w.add('A steps', { procedure: PROCEDURE([[DATA.step.staffed, DATA.step.unstaffed]]) })
+  await w.taskTurn(a)
+  await w.message(a)
   const staffed = stepIdOf(await w.card(a), DATA.step.staffed)
   await w.attach(a, DATA.worker('staffed'), DATA.state.running, { stepId: staffed })
+  let m = w.mark()
+  for (let i = 0; i < 2; i += 1) await w.taskTurn(a)
+  let s = w.since(m)
+  noFollowUp(s, a, 'one staffed, one unstaffed step')
+  mainNothingAbout(s, a, 'a work session of it runs')
+  m = w.mark()
+  await w.setState(DATA.worker('staffed'), DATA.state.idle)
+  s = w.since(m)
+  const [news, ...more] = s.waking(a)
+  assert.ok(news !== undefined && more.length === 0, 'the stopped work session reaches A directly, once: ' + show(s))
+  const text = w.present(news)
+  assert.ok(text.includes(DATA.step.staffed), 'it names the step whose session stopped: ' + text)
+  assert.ok(!text.includes(DATA.step.unstaffed), 'it does not name the other step: ' + text)
+  m = w.mark()
   await w.taskTurn(a)
-  const m = w.mark()
-  await w.taskTurn(a)
-  const s = w.since(m)
-  const item = oneFollowUp(w, s, a, 'one staffed, one unstaffed step')
-  const text = w.present(item)
-  assert.ok(text.includes(DATA.step.unstaffed), 'it names the unstaffed step: ' + text)
-  assert.ok(!text.includes(DATA.step.staffed), 'it does not name the staffed (running) step: ' + text)
-  mainNothingAbout(s, a, 'steps')
+  oneStill(w, w.since(m), a, 'no work session of any step runs')
 })
 
-test('B05-3b (EP waiting step): A\'s parallel steps: one whose session waits, one whose session runs: no follow-up for A or either step at A\'s completed turn ends', async (t) => {
+test('B05-3b (EP waiting step): A\'s parallel steps: one whose session waits, one whose session runs: no follow-up for A or either step at A\'s completed turn ends, and A is not still', async (t) => {
   const w = await b05World(t)
   const a = await w.add('A waiting step', { procedure: PROCEDURE([[DATA.step.waiting, DATA.step.running]]) })
   const card = await w.card(a)
@@ -310,7 +374,7 @@ test('B05-3b (EP waiting step): A\'s parallel steps: one whose session waits, on
 
 // --------------------------------------------------------------------------------- B4: turn ends not A's own
 
-test('B05-4 (EP whose turn end): A already told: main\'s and B\'s completed turn ends give A no follow-up; B\'s own turn end nudges only B', async (t) => {
+test('B05-4 (EP whose turn end): A already told: main\'s and B\'s completed turn ends are no stillness of A and give it no follow-up; B\'s own turn end is B\'s alone', async (t) => {
   const w = await b05World(t)
   const a = await toldTask(w, 'A told')
   const b = await toldTask(w, 'B told')
@@ -322,29 +386,29 @@ test('B05-4 (EP whose turn end): A already told: main\'s and B\'s completed turn
   await w.taskTurn(b)
   s = w.since(m)
   noFollowUp(s, a, 'B\'s completed turn end')
-  oneFollowUp(w, s, b, 'B\'s own turn end')
+  mainNothingAbout(s, a, 'B\'s completed turn end')
+  oneStill(w, s, b, 'B\'s own turn end')
   onlyLanes(s, [b], 'B\'s turn end')
 })
 
-test('B05-4 (DT sessionId × outcome): a turn end reported for A whose sessionId is not A\'s bound Session gives A nothing: completed → no follow-up, stopped → no stop', async (t) => {
+test('B05-4 (DT sessionId × outcome): a turn end reported for A whose sessionId is not A\'s bound Session gives A nothing: completed → no follow-up and no stillness, stopped → no stop', async (t) => {
   const w = await b05World(t)
   const a = await toldTask(w, 'A foreign')
-  await w.taskTurn(a)
   const pending = w.laneOf(a).filter((r) => !r.handed && r.wake)
-  assert.ok(pending.length && pending.every((r) => w.core.view.isCurrent(r)), 'precondition: A has a current pending follow-up: ' + json(w.laneOf(a)))
+  assert.ok(pending.length && pending.every((r) => w.core.view.isCurrent(r)), 'precondition: A has a current pending notice: ' + json(w.laneOf(a)))
   const m = w.mark()
   await w.taskTurn(a, { sessionId: DATA.foreign, admit: false })
   noFollowUp(w.since(m), a, 'a completed turn end of another Session')
+  mainNothingAbout(w.since(m), a, 'a completed turn end of another Session')
   await w.taskTurn(a, { sessionId: DATA.foreign, outcome: B05.outcome.stopped })
   for (const item of pending) assert.equal(w.core.view.isCurrent(item), true, 'a stopped turn end of another Session stops nothing: ' + json(item))
   assert.notEqual((await w.card(a)).wake?.state, B05.pausedState, 'A\'s card is not paused')
 })
 
 for (const outcome of [B05.outcome.interrupted, B05.outcome.teardown]) {
-  test('B05-4 (EP outcome ' + outcome + ', repeated): A\'s own turn ends with outcome ' + outcome + ' give no follow-up and no stop, and ' + (outcome === B05.outcome.interrupted ? 'tell only its manager, once for the same failure (the owner, 2026-12-23)' : 'no notification anywhere') + '; a later completed turn end still nudges', async (t) => {
+  test('B05-4 (EP outcome ' + outcome + ', repeated): A\'s own turn ends with outcome ' + outcome + ' give no follow-up, no stillness and no stop, and ' + (outcome === B05.outcome.interrupted ? 'tell only its manager, once for the same failure (the owner, 2026-12-23)' : 'no notification anywhere') + '; a later completed turn end is one stillness', async (t) => {
     const w = await b05World(t)
     const a = await toldTask(w, 'A ' + outcome)
-    await w.taskTurn(a)
     const pending = w.laneOf(a).filter((r) => !r.handed && r.wake)
     const m = w.mark()
     for (let i = 0; i < DATA.repeats; i += 1) await w.taskTurn(a, { outcome })
@@ -356,21 +420,20 @@ for (const outcome of [B05.outcome.interrupted, B05.outcome.teardown]) {
     assert.notEqual((await w.card(a)).wake?.state, B05.pausedState, 'A\'s card is not paused')
     const m2 = w.mark()
     await w.taskTurn(a)
-    oneFollowUp(w, w.since(m2), a, 'control: a completed turn end after them')
+    oneStill(w, w.since(m2), a, 'control: a completed turn end after them')
   })
 }
 
 // ---------------------------------------------------------------------------------------- B5–B7: A's own stop
 
 /**
- * A, B (each told, own Session) and C (main's, no own Session); A's first completed turn end queued its follow-up, left
- * pending (A's Session has not started another turn): the nudge queued before the stop.
+ * A, B (each told, own Session) and C (main's, no own Session); the notice that told A is left pending (A's Session has
+ * not started a turn with it): the nudge queued before the stop.
  */
 async function stopScene(w) {
   const a = await toldTask(w, 'A stops')
   const b = await toldTask(w, 'B keeps going')
   const c = await w.add('C main', {}, { ownSession: false })
-  await w.taskTurn(a)
   const pending = w.laneOf(a).filter((r) => !r.handed && r.wake === true)
   assert.ok(pending.length > 0 && pending.every((r) => w.core.view.isCurrent(r)), 'precondition: A\'s queued nudge is current: ' + json(w.laneOf(a)))
   assert.ok(w.mainRecordOf(c) && w.core.view.isCurrent(w.mainRecordOf(c)), 'precondition: C\'s fact is on main and current: ' + json(w.core.main.records))
@@ -413,7 +476,7 @@ test('B05-5a (stop notice): A\'s stop queues exactly one non-waking board fact o
   assert.deepEqual(s.mainEvents, [], 'no manager.enqueueWake: ' + show(s))
 })
 
-test('B05-5 (ST stopped holds): after A\'s own stop nothing restarts A: its completed turn ends, the clock, B\'s and main\'s completed turn ends, the same stop again, a re-attach and a restart over the same store; B and main keep their nudges', async (t) => {
+test('B05-5 (ST stopped holds): after A\'s own stop nothing restarts A: its completed turn ends, the clock, B\'s and main\'s completed turn ends, the same stop again, a re-attach and a restart over the same store; B is still judged and main keeps its follow-ups', async (t) => {
   const w = await b05World(t)
   const { a, b, c, pending } = await stopScene(w)
   const { fact: stop, notice } = await stopA(w, a)
@@ -423,7 +486,7 @@ test('B05-5 (ST stopped holds): after A\'s own stop nothing restarts A: its comp
   let m = w.mark()
   await w.taskTurn(b)
   let s = w.since(m)
-  oneFollowUp(w, s, b, 'B still gets its nudge')
+  oneStill(w, s, b, 'B is still judged')
   noFollowUp(s, a, 'B\'s turn end')
   await stillStopped(w, a, pending, notice, 'after B\'s turn end')
   m = w.mark()
@@ -440,9 +503,10 @@ test('B05-5 (ST stopped holds): after A\'s own stop nothing restarts A: its comp
   await w.restart()
   await stillStopped(w, a, pending, notice, 'after a restart over the same store')
   assert.equal(w.core.taskTurnEnds.size, 1, 'harness: one subscription after the restart')
+  await w.message(b)
   m = w.mark()
   await w.taskTurn(b)
-  oneFollowUp(w, w.since(m), b, 'B after the restart')
+  oneStill(w, w.since(m), b, 'B after the restart')
 })
 
 test('B05-5 (durable): A\'s stop is in the stored board document: the row restarted over the stored document still holds A', async (t) => {
@@ -471,20 +535,17 @@ test('B05-7 (view): while A is stopped its card reads wake state paused on the b
 
 // --------------------------------------------------------------------------------------------- B6: the lift
 
-/** After a lift: A's held records are current again and, from the next completed turn end on, A is nudged again. */
+/** After a lift: A's held records are current again and A's next completed turn end is judged again (§46.3). */
 async function lifted(w, a, pending, label) {
   for (const item of pending) assert.equal(w.core.view.isCurrent(item), true, label + ': current again: ' + json(item))
   assert.notEqual((await w.card(a)).wake?.state, B05.pausedState, label + ': A\'s card is not paused')
-  await w.taskTurn(a)
-  // Progress, so that the scene's earlier reminders do not end the follow-ups (three in vain, 2026-12-22).
-  await w.ok(B05.tool.update, { id: a, note: 'fbtest progress' })
   const m = w.mark()
   await w.taskTurn(a)
-  oneFollowUp(w, w.since(m), a, label + ': nudged again after the lift')
+  oneStill(w, w.since(m), a, label + ': judged again after the lift')
 }
 
 for (const [label, make] of [['the owner\'s message typed in A\'s Session', ownerMessage], ['an admitted card answer on A\'s lane', cardAnswerMessage]]) {
-  test('B05-6 (DT lift: ' + label + '): it lifts A\'s stop: A\'s held records are current again and the next completed turn end nudges A again', async (t) => {
+  test('B05-6 (DT lift: ' + label + '): it lifts A\'s stop: A\'s held records are current again and A\'s next completed turn end is one stillness again', async (t) => {
     const w = await b05World(t)
     const { a, pending } = await stopScene(w)
     await stopA(w, a)
@@ -564,7 +625,7 @@ for (const [label, state, after] of [
   ['waiting', DATA.state.waiting, async () => {}],
   ['unknown', DATA.state.idle, async (w) => w.connect('x', false)],
 ]) {
-  test('B05-8 (EP self-binding ' + label + '): a binding of A naming A\'s own task Session as a worker, observed ' + label + ', does not make A attended: each completed turn end still nudges A', async (t) => {
+  test('B05-8 (EP self-binding ' + label + '): a binding of A naming A\'s own task Session as a worker, observed ' + label + ', does not make A attended: each completed turn end is still one stillness', async (t) => {
     const w = await b05World(t)
     const a = await toldTask(w, 'A self ' + label)
     const own = w.core.sessionOf(a)
@@ -575,8 +636,8 @@ for (const [label, state, after] of [
       await w.taskTurn(a)
       const s = w.since(m)
       const card = await w.card(a)
-      oneFollowUp(w, s, a, 'self-binding ' + label + ', turn end ' + i + ' (A ' + card.status + ', wake ' + json(card.wake) + ')')
-      mainNothingAbout(s, a, 'self-binding')
+      oneStill(w, s, a, 'self-binding ' + label + ', turn end ' + i + ' (A ' + card.status + ', wake ' + json(card.wake) + ')')
+      await w.message(a)
     }
   })
 }

@@ -15,6 +15,7 @@ import { PROMPT_WATCH } from './constants/prompt-watch.js'
 import { CLOSED_STATUSES } from './constants/statuses.js'
 import { LIMITS } from './constants/persistence.js'
 import { PROCEDURE } from './constants/procedures.js'
+import { ACCEPTANCE, PAUSE } from './constants/acceptance.js'
 import { BLOCK } from './blocks.js'
 import { CODE } from './constants/transitions.js'
 import { extraKey, isRecord, refusal } from './input.js'
@@ -24,7 +25,7 @@ import { boardTool, fieldsOf } from './tools.js'
 /** Field descriptions more than one own operation declares. */
 const OWN_FIELD = Object.freeze({
   expectedVersion: 'Optional: your task version as you read it; a changed task is refused stale.',
-  block: `Required with ${PROCEDURE.stepAction.block}: {reason, hook}. reason: what blocks you and the condition that clears it (nonblank, up to ${BLOCK.reasonChars.max} characters). hook: exactly one {kind: "time", at}, {kind: "dependency", taskId} or {kind: "userFeedback", cardId, questionId} (an unanswered question of your own ask_user card).`,
+  block: `Required with ${PROCEDURE.stepAction.block}: {reason, hook}. reason: what blocks you and the condition that clears it (nonblank, up to ${BLOCK.reasonChars.max} characters). hook: exactly one {kind: "${PAUSE.time}", at}, {kind: "${PAUSE.prerequisites}", needs: ["…"]} (what must be there first, in words: 1–${ACCEPTANCE.needs.max} needs of up to ${ACCEPTANCE.needs.chars.max} characters each) or {kind: "userFeedback", cardId, questionId} (an unanswered question of your own ask_user card).`,
 })
 
 /**
@@ -32,9 +33,9 @@ const OWN_FIELD = Object.freeze({
  * B01 (the owner, 2026-12-18): each own operation (reading its card, blocking itself, submitting for review, arming
  * its watch, appending to its note) is added by its own split task, with that task's rules and negative checks.
  * B02 added the read of its card.
- * B03 added its block: one time or dependency hook on itself, never another card's status.
+ * B03 added its block: a wait for a time or for what it needs is a request its manager judges (DESIGN §46.4), never another card's status.
  * C04 let that block wait for the owner's decision: a link to a question its own Session filed with ask_user.
- * L02 added its submission for the owner's final acceptance; deciding it (approve, send back) stays the owner's.
+ * L02 added its submission: its manager looks at it, and accepts it or has the owner do so (DESIGN §46.1, §46.2).
  * A02 added a watching task's arm of its own watch with a definition it submits; docs/design/simple-watch the watch with a prompt.
  * B07 added a restricted taskboard_step for the task's own step: done/skip/block on the current stage, redo on the current or an earlier stage (no revise or procedure library edit).
  * B06 added appending one ordered requirement addition to its own card.
@@ -56,25 +57,25 @@ export const TASK_OPERATIONS = Object.freeze([
     run: (service, { taskId }) => service.readOwn({ taskId }),
   }),
   /**
-   * B03: the caller blocks its own card. It declares no `status` or `id`, so it can neither move another card nor
-   * set any status but blocked; `block.hook.taskId` names only what it waits for, while the card written is always
-   * the guard's `taskId`.
+   * B03: the caller asks to wait, or blocks its own card on its own question card. It declares no `status` or `id`, so it can
+   * neither move another card nor set any status but blocked; the card written is always the guard's `taskId`, and it names
+   * no other task.
    */
   Object.freeze({
     name: TOOL.blockOwn,
-    description: 'Block your own task when you cannot go on: state what blocks you and give the one condition that lets you continue. Your task becomes blocked with that reason and hook, and is not nudged until the hook resolves. Exactly one hook: {kind: "time", at: a future instant (ISO with time zone, or epoch milliseconds)}, {kind: "dependency", taskId: another unfinished task you wait for}, or {kind: "userFeedback", cardId, questionId} when you cannot continue without the owner\'s decision: first file the question with ask_user, then name that card and question here (it must still be unanswered; one card per decision, never a second one). A question card alone does not stop the board’s follow-ups; this block does, and only the owner’s answer unlocks it. While it waits you cannot re-block or submit. A dependency on yourself, or one that would wait in a circle, is refused. You cannot drop or approve your own task. It changes only your own task; a refusal changes nothing.',
+    description: `Ask to let your own task wait when there is nothing useful it can do now: say what blocks you and what lets you go on. Your Project manager judges whether the wait is genuine, so ask only for one that is; first do all the work that does not depend on it. Exactly one hook: {kind: "${PAUSE.time}", at: a future instant (ISO with time zone, or epoch milliseconds)}, or {kind: "${PAUSE.prerequisites}", needs: ["…"]}: what must be there first, each need in your own words. You name no other task: your manager finds the one that delivers it or creates it. It answers your requestId; then end your turn. When it is approved your task is blocked and you are woken once the wait is over; when it is refused you are woken with the reason and go on. Asking again replaces the earlier request. Refused while an attached work session is running or waiting. Only {kind: "userFeedback", cardId, questionId} blocks at once, for a high-risk approval only the owner can give: first file the question with ask_user, then name that card and question here (it must still be unanswered; one card per decision, never a second one); only the owner’s answer unlocks it, and while it waits you cannot ask for another wait or submit. You cannot drop or approve your own task. It changes only your own task; a refusal changes nothing.`,
     fields: Object.freeze({ block: OWN_FIELD.block, expectedVersion: OWN_FIELD.expectedVersion }),
     run: (service, { taskId, block, expectedVersion }) => service.blockOwn({ taskId, block, expectedVersion }),
   }),
   /**
-   * L02: the caller submits its own card for the owner's final acceptance. It declares no `status` or `id`, so it can
+   * L02: the caller submits its own card's result to its manager. It declares no `status` or `id`, so it can
    * only move its own card to awaiting_review; approving or sending it back is the owner's alone (their routes).
    */
   Object.freeze({
     name: TOOL.submitOwn,
-    description: 'Submit your own task for the owner\'s final acceptance when its work is finished. Your task becomes awaiting_review with your review; only the owner approves it or sends it back, and a send-back reaches you with their reason, after which you continue and submit again. Submitting again while it awaits review replaces your pending review, and the owner\'s decision on the earlier one is then refused. Refused, changing nothing, while a procedure step is unfinished, while an attached work session is running, waiting or in an unknown state, or on a closed task. It changes only your own task.',
+    description: 'Submit your own task\'s result when its work is finished and you checked it yourself. Your task becomes awaiting_review with your review: your Project manager looks at it against the goal and acceptance criteria, and it or the owner accepts it. A send-back of either reaches you with what is missing, after which you continue and submit again. Submitting again while it awaits review replaces your pending review, and a decision on the earlier one is then refused. Refused, changing nothing, while a procedure step is unfinished, while an attached work session is running, waiting or in an unknown state, or on a closed task. It changes only your own task.',
     fields: Object.freeze({
-      review: `Required: {whatToReview, howToVerify}. whatToReview: what the owner is accepting; howToVerify: the steps or evidence they can use to check it (each nonblank, up to ${REVIEW.text.max} characters).`,
+      review: `Required: {whatToReview, howToVerify}. whatToReview: what is to be accepted; howToVerify: the steps or evidence your manager and the owner can use to check it (each nonblank, up to ${REVIEW.text.max} characters).`,
       expectedVersion: OWN_FIELD.expectedVersion,
     }),
     run: (service, { taskId, review, expectedVersion }) => service.submitOwn({ taskId, review, expectedVersion }),
@@ -86,7 +87,7 @@ export const TASK_OPERATIONS = Object.freeze([
    */
   Object.freeze({
     name: TOOL.watchOwn,
-    description: `The watch of your own task, for when it waits for something outside: each time the countdown ends, a new session that knows only your prompt checks once. Exactly one of two uses. watch {prompt, everyMinutes?}: set it, or change what you name of it; null ends it. Each check is one model turn (every minute: up to 1,440 a day). While a watch you set runs you are not reminded that the task stands still, so end your turn; what else needs you (a hook that resolved, a step that is due, words of the owner or your manager, a work session that stopped without a report) still wakes you, and setting the watch again ({} keeps it) says that you only wait for the watch; when it has found something it stops, watch.found on your card says what, and you are woken to go on; found in an answer of this tool is what the watch had found before this call. hook: only for an old watching task with a timer or time trigger, to arm it again after it fired and you carried out the reaction in your note. You cannot drop your own watching task. A refusal changes nothing. It changes only your own task.`,
+    description: `The watch of your own task, for when it waits for something outside: each time the countdown ends, a new session that knows only your prompt checks once. Exactly one of two uses. watch {prompt, everyMinutes?}: set it, or change what you name of it; null ends it. Each check is one model turn (every minute: up to 1,440 a day). While a watch you set runs the task may stand still, so end your turn; what else needs you (a hook that resolved, a step that is due, words of the owner or your manager, a work session that stopped without a report) still wakes you, and setting the watch again ({} keeps it) says that you only wait for the watch; when it has found something it stops, watch.found on your card says what, and you are woken to go on; found in an answer of this tool is what the watch had found before this call. hook: only for an old watching task with a timer or time trigger, to arm it again after it fired and you carried out the reaction in your note. You cannot drop your own watching task. A refusal changes nothing. It changes only your own task.`,
     fields: Object.freeze({
       watch: `{prompt, everyMinutes?}. prompt: what to check, where and how, and what counts as found; the check knows nothing else, 1–${PROMPT_WATCH.promptChars.max} characters. everyMinutes: a whole number from 1 (default ${PROMPT_WATCH.defaultMinutes}).`,
       hook: `Old watching tasks only: {title, kind: "timer", delayMs} (fires delayMs milliseconds from now, a whole number above 0) or {title, kind: "time", at} (fires at a future instant: ISO with time zone, or epoch milliseconds). title: what it waits for, 1–${LIMITS.titleChars.max} characters.`,
@@ -114,7 +115,7 @@ export const TASK_OPERATIONS = Object.freeze([
    */
   Object.freeze({
     name: TOOL.askProject,
-    description: 'Ask your Project manager for a business decision, a scope or priority change, an extra authorization, or coordination with another task. Ask here first, before any owner card: your manager answers within what the owner already decided, or sends the question to the owner and blocks your task until the owner answers. Engineering choices are yours; do not ask for them. The answer reaches you as a message that says who decided it; a manager\'s answer never approves a high-risk permission request. While a request is open the board does not nudge you: stop only what depends on it, stop anything unsafe at once, and end your turn when nothing else is left. It is recorded on your own card; a refusal changes nothing.',
+    description: 'Ask your Project manager for a business decision, a scope or priority change, an extra authorization, or coordination with another task. Ask here first, before any owner card: your manager answers within what the owner already decided, or passes it on to the Project session above, and only what no Project can decide goes to the owner; your task is then blocked until they answer. Engineering choices are yours; do not ask for them. The answer reaches you as a message that says who decided it; a manager\'s answer never approves a high-risk permission request. While a request is open your task may stand still: stop only what depends on it, stop anything unsafe at once, and end your turn when nothing else is left. It is recorded on your own card; a refusal changes nothing.',
     fields: Object.freeze({
       question: 'Required: what you need decided, with the facts, the options, their effects and your recommendation.',
       stepId: 'Optional: the id (ps_…) of the one current step that waits for the answer; required for your manager to escalate it while your task runs a procedure.',
@@ -140,7 +141,7 @@ export const TASK_OPERATIONS = Object.freeze([
    */
   Object.freeze({
     name: TOOL.giveUpOwn,
-    description: `Give up your own task, as the last resort. The order: first ask your Project manager with ${TOOL.askProject} (a missing requirement, scope, resources, another way), and act on the answer; if a condition could still let you go on, block your task instead; give up only when neither solves it. Your manager is told at once, with your reason and progress, and decides what happens. It does not close, drop or block your task and stops no work session (stop yours first when they should not run on). The board then stops reminding you; wait for your manager. Name no path, password or token in the text. A refusal changes nothing.`,
+    description: `Give up your own task, as the last resort. The order: first ask your Project manager with ${TOOL.askProject} (a missing requirement, scope, resources, another way), and act on the answer; if a condition could still let you go on, ask to wait for it instead; give up only when neither solves it. Your manager is told at once, with your reason and progress, and decides what happens. It does not close, drop or block your task and stops no work session (stop yours first when they should not run on). Then end your turn and wait for your manager. Name no path, password or token in the text. A refusal changes nothing.`,
     fields: Object.freeze({
       reason: 'Required: why the task cannot be completed, and what your Project manager could not solve.',
       progress: 'Required: what is done and what is left.',
@@ -153,7 +154,7 @@ export const TASK_OPERATIONS = Object.freeze([
    */
   Object.freeze({
     name: TOOL.step,
-    description: 'Advance your own task\'s procedure step: done, skip and block act on a step of your own task\'s current stage; redo may target a step of the current or an earlier stage. action "done" ends an open step: its work session is stopped and stays with your task, on no step; a step flagged for the owner\'s review instead needs review {whatToReview, howToVerify} and waits for the owner, and done of the last step may carry your task\'s final review. "skip" ends an unfinished non-review current step. "redo" reopens a non-review step as a new run that needs a work session, only when no current step awaits the owner\'s review and it rewinds no owner-approved step; its own and any later unfinished steps\' sessions are stopped and stay with your task; optional note says what to fix. To put a session of your task that is on no step to work on a step, send it session_message with that stepId; or start a new one. "block" waits on exactly one hook as in taskboard_block_own; for "userFeedback", first file the question with ask_user and name its cardId and questionId here. A task can never skip or redo past the owner\'s review (OWNER_REVIEW_REQUIRED), give up a step waiting on its own pending owner question (OWNER_QUESTION_PENDING), and editing later stages is not available to a task. It changes only your own task; a refusal changes nothing.',
+    description: 'Advance your own task\'s procedure step: done, skip and block act on a step of your own task\'s current stage; redo may target a step of the current or an earlier stage. action "done" ends an open step: its work session is stopped and stays with your task, on no step; a step flagged for the owner\'s review instead needs review {whatToReview, howToVerify} and waits for the owner, and done of the last step may carry your task\'s final review, which your Project manager looks at first. "skip" ends an unfinished non-review current step. "redo" reopens a non-review step as a new run that needs a work session, only when no current step awaits the owner\'s review and it rewinds no owner-approved step; its own and any later unfinished steps\' sessions are stopped and stay with your task; optional note says what to fix. To put a session of your task that is on no step to work on a step, send it session_message with that stepId; or start a new one. "block" asks to let the step wait, with exactly one hook as in taskboard_block_own: your Project manager judges it and the answer carries your requestId; only for "userFeedback" it blocks at once: first file the question with ask_user and name its cardId and questionId here. A task can never skip or redo past the owner\'s review (OWNER_REVIEW_REQUIRED), give up a step waiting on its own pending owner question (OWNER_QUESTION_PENDING), and editing later stages is not available to a task. It changes only your own task; a refusal changes nothing.',
     fields: Object.freeze({
       action: `Required: ${PROCEDURE.stepAction.done} | ${PROCEDURE.stepAction.skip} | ${PROCEDURE.stepAction.redo} | ${PROCEDURE.stepAction.block}.`,
       stepId: 'Required: the id (ps_…) of a step of your own task: a current-stage step for done, skip or block; redo may name a step of the current or an earlier stage.',

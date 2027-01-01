@@ -34,20 +34,34 @@ export const CODE = Object.freeze({
   notAllowed: 'STATUS_TRANSITION_NOT_ALLOWED',
   /** WAIT W5 (2026-11-30): a manual status change while an attached session waits on the owner. */
   waitingForOwner: 'SESSIONS_WAITING_FOR_OWNER',
+  /** DESIGN §46.2: a manager's done while the owner has switched off that managers finish tasks. */
+  ownerAccepts: 'OWNER_ACCEPTS_TASKS',
 })
 
 /**
  * The user's status table (2026-11-30, C §3.1), as v4 rewrote it (README §1.1, "Owner's final answers"): exactly the
  * manual targets of each work status when no lock applies; in_progress is never a manual target (rule 2). A blocked
  * task may also be re-blocked in place (blocked → blocked with a new block), which is not listed as a target.
+ * Updated, DESIGN §46.2 (2027-01-01): done from awaiting_review alone, for only a submitted result finishes a task; a dropped task
+ * has no manual target. This is the default: managers finish tasks unless the owner switched that off.
  */
 export const TABLE = Object.freeze({
-  [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
-  [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
+  [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.dropped]),
+  [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.dropped]),
+  [STATUS.awaitingReview]: Object.freeze([STATUS.done, STATUS.dropped]),
+  [STATUS.done]: Object.freeze([STATUS.dropped]),
+  [STATUS.dropped]: Object.freeze([]),
+})
+/** DESIGN §46.2: the same table while the owner has that switched off: done is their acceptance, no manual target of any status. */
+export const OWNER_TABLE = Object.freeze({
+  [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.dropped]),
+  [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.dropped]),
   [STATUS.awaitingReview]: Object.freeze([STATUS.dropped]),
   [STATUS.done]: Object.freeze([STATUS.dropped]),
-  [STATUS.dropped]: Object.freeze([STATUS.done]),
+  [STATUS.dropped]: Object.freeze([]),
 })
+/** DESIGN §46.2: both states of the owner's setting, [label, mayFinish]; on is the default. */
+export const MAY_FINISH = Object.freeze([['managers may finish', true], ['only the owner finishes', false]])
 /**
  * v4 README §1.2: a watching task's manual targets: watching → dropped (watching → watching only as a re-arm with a
  * watch payload, not listed as a target); a dropped one has none (only the owner's Reopen opens it).
@@ -56,13 +70,14 @@ export const WATCH_TABLE = Object.freeze({
   [STATUS.watching]: Object.freeze([STATUS.dropped]),
   [STATUS.dropped]: Object.freeze([]),
 })
-/** The table of a kind. */
-export const tableOf = (kind = KIND.work) => (kind === KIND.watching ? WATCH_TABLE : TABLE)
+/** The table of a kind, for a work task under the owner's setting `mayFinish`. */
+export const tableOf = (kind = KIND.work, mayFinish = true) => (kind === KIND.watching ? WATCH_TABLE : mayFinish ? TABLE : OWNER_TABLE)
 /** C §3.1 (2026-11-30): a work task's open statuses carry the session locks; closed ones (done, dropped) have none. */
 export const OPEN = Object.freeze([STATUS.inProgress, STATUS.blocked, STATUS.awaitingReview])
 /**
  * ST31 (the user, 2026-11-30; C §3.1 rule 4, precedence): the closing targets. A manual move to one the table lists is
- * never locked by a waiting, running or unknown session; under a lock `allowed` lists only these targets of the row.
+ * never locked by a waiting, running or unknown session; under a lock `allowed` lists only these targets of the row:
+ * dropped, and of a submitted result done too (DESIGN §46.2, 2027-01-01: from awaiting_review alone).
  */
 export const CLOSING = Object.freeze([STATUS.done, STATUS.dropped])
 

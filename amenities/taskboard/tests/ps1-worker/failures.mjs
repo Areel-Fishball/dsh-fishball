@@ -20,8 +20,8 @@ export async function givesUp(w, taskId, args = texts()) {
   await w.taskTurn(taskId, O.completed, async () => { accepted(await giveUp(w, taskId, args), 'give up') })
   return args
 }
-/** Waking records about a task that are no ordinary follow-up, move or request: the notices of its failures. */
-export const ORDINARY = /^(?:move:|exchange:|wake:|unhandled:|\[)/
+/** Waking records about a task that are no ordinary follow-up, move or request (its stillness included): the notices of its failures. */
+export const ORDINARY = /^(?:move:|exchange:|wake:|\[)/
 export const notices = (w, manager, taskId) => w.managerLane(manager, taskId).filter((r) => r.wake && !ORDINARY.test(r.key))
 /** What a manager reads of them over its next turns. */
 export async function reads(w, manager, taskId, turns = 2) {

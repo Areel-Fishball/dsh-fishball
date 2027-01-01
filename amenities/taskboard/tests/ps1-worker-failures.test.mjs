@@ -1,13 +1,15 @@
 // The owner's rules G1-G8 of 2026-12-23: a task session gives up through taskboard_give_up_own, and whatever leaves a task
 // without a working lead is one incident with one notice to its manager. Written from the rules alone; world:
 // ./ps1-worker/world.mjs (the real row over a fake core that hands each lane's records at its session's turns).
+// Updated, DESIGN §46.3: a task's own session is reminded of nothing, so no reminders in vain are an incident any more. One that stands
+// still is a request to its manager (w.stills), which a give-up that stands takes the place of.
 // Techniques: BVA (texts 1/4000/4001), decision tables (first x second failure; act x dealt with; move x where the notice
 // waits), state transitions (failed -> read / moved / stopped / dealt with -> failed again), EP (kinds of secrets and paths).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A, guideText } from './tb2a/world.mjs'
 import { CODE, LED, MAX, ORDINARY, WORKER, failsWith, giveUp, givesUp, led, move, notices, on, reads, reminders, texts, withCode } from './ps1-worker/failures.mjs'
-import { P, QUESTION, T1, TARGET, W1, accepted, failureOf, fixture, json, next, procedureTask, refused, until, withWords, work, world } from './ps1-worker/world.mjs'
+import { P, T1, TARGET, W1, accepted, failureOf, fixture, json, next, procedureTask, refused, until, withWords, work, world } from './ps1-worker/world.mjs'
 
 const A = W1.action
 const C = W1.code
@@ -100,6 +102,7 @@ for (const [label, second] of Object.entries(SECOND)) for (const read of [false,
     await w.settle(12)
     assert.equal((await reads(w, P.own, T1.own, 3)).length, read ? 0 : 1)
     assert.equal(new Set(notices(w, P.own, T1.own).map((r) => r.key)).size, 1)
+    assert.deepEqual(w.stills(T1.own), [], 'nor is its manager asked about a stillness')
   })
 }
 
@@ -151,9 +154,10 @@ test('G2e another error code is a new failure: told again after a read notice, a
   assert.equal(await told(w), 1, 'from a code to none')
 })
 
-test('G2e an abnormal end after the notice of three reminders in vain is another failure, in place of that notice while it is unread', async (t) => {
+test('G2e (updated, DESIGN §46.3) an abnormal end after a stillness its manager has not read is a failure of its own, told once with its code', async (t) => {
   const w = await led(t)
   for (let i = 0; i < 4; i += 1) await w.taskTurn(T1.own)
+  assert.equal(w.stills(T1.own).length, 1, 'precondition')
   await failsWith(w, CODE)
   const got = await reads(w, P.own, T1.own, 3)
   assert.deepEqual([got.length, got[0]?.text.includes(CODE)], [1, true])
@@ -163,7 +167,8 @@ test('G2e an abnormal end after the notice of three reminders in vain is another
 const ANEW = Object.freeze({
   'a completed turn': (w) => w.taskTurn(T1.own),
   'the manager\'s message': (w) => w.act(P.own, A.message, { taskId: T1.own, text: next('again') }),
-  'the manager\'s answer': async (w, at) => w.act(P.own, A.answer, { taskId: T1.own, requestId: at.id, text: next('answer') }),
+  // Three turns of its manager later the request is with the session above (DESIGN §46.5), whose answer is as good.
+  'a manager\'s answer': async (w, at) => w.act(P.root, A.answer, { taskId: T1.own, requestId: at.id, text: next('answer') }),
   'the manager\'s start': (w) => w.act(P.own, A.start, { taskId: T1.own }),
   'the manager\'s append': (w) => w.manage(P.own, TB2A.tool.append, { id: T1.own, text: next('addition') }),
   'a manager update of the task': (w) => w.manage(P.own, W1.update, { id: T1.own, note: next('note') }),
@@ -186,15 +191,16 @@ for (const [label, anew] of Object.entries(ANEW)) for (const restart of [false, 
   })
 }
 
-test('G2d a completed turn does not end the incident of three reminders in vain: its unread notice still reaches the manager, once', async (t) => {
+test('G2d (updated, DESIGN §46.3) completed turns that change nothing neither end a stillness its manager has not read nor add another: it is one request, and no failure', async (t) => {
   const w = await led(t)
   for (let i = 0; i < 6; i += 1) await w.taskTurn(T1.own)
-  assert.equal((await reads(w, P.own, T1.own, 3)).length, 1)
+  const got = await w.projectTurn(P.own)
+  assert.deepEqual([w.stillsRead(got, T1.own).length, got.filter((r) => r.wake && !ORDINARY.test(r.key) && r.text.includes(T1.own))], [1, []])
   for (let i = 0; i < 3; i += 1) await w.taskTurn(T1.own)
-  assert.equal((await reads(w, P.own, T1.own, 3)).length, 0)
+  assert.deepEqual([w.stills(T1.own).length, await failureOf(w, T1.own), notices(w, P.own, T1.own)], [1, undefined, []])
 })
 
-test('G2c each kind\'s notice names the task by id and title and says why: core\'s error code of a turn end, of a failed first turn and of a failed start; three reminders', async (t) => {
+test('G2c each kind\'s notice names the task by id and title and says why: core\'s error code of a turn end, of a failed first turn and of a failed start; one that stands still is named in its request (updated, DESIGN §46.3)', async (t) => {
   const w = await on(t, { doc: fixture({ led: LED }) })
   await w.taskTurn(T1.own, O.interrupted, undefined, withCode)
   for (let i = 0; i < 4; i += 1) await w.taskTurn(T1.own2)
@@ -204,22 +210,24 @@ test('G2c each kind\'s notice names the task by id and title and says why: core\
   const failed = accepted(await w.manage(P.own, TB2A.tool.add, { tasks: [work()] })).created[0].id
   await w.settle(12)
   const got = await w.projectTurn(P.own)
-  for (const [taskId, why] of [[T1.own, CODE], [T1.own2, /\b(?:3|three)\b/], [first, CODE], [failed, 'fbtest-start-code']]) {
+  for (const [taskId, why] of [[T1.own, CODE], [first, CODE], [failed, 'fbtest-start-code']]) {
     const mine = got.filter((r) => r.wake && !ORDINARY.test(r.key) && r.text.includes(taskId))
     assert.equal(mine.length, 1, taskId + ': ' + json(mine.map((r) => r.text)))
     assert.ok(mine[0].text.includes(w.task(taskId).title), mine[0].text)
-    if (typeof why === 'string') assert.ok(mine[0].text.includes(why), mine[0].text)
-    else assert.match(mine[0].text, why)
+    assert.ok(mine[0].text.includes(why), mine[0].text)
   }
+  const stands = w.stillsRead(got, T1.own2)
+  assert.equal(stands.length, 1, json(stands.map((r) => r.text)))
+  for (const words of [T1.own2, w.task(T1.own2).title]) assert.ok(stands[0].text.includes(words), stands[0].text)
 })
 
 // ------------------------------------------------------------------------ G3: quiet until it was dealt with
 
-test('G3a after a give-up the task gets no follow-up at its turn ends, nor after a restart, a worker\'s change, its manager\'s reading or a move', async (t) => {
+test('G3a after a give-up the task gets no follow-up at its turn ends, nor after a restart, a worker\'s change, its manager\'s reading or a move, and no manager is asked about its stillness (updated, DESIGN §46.3)', async (t) => {
   const w = await led(t)
   await w.worker(T1.own, WORKER, 'idle')
   await givesUp(w, T1.own)
-  const quiet = async (world, label) => assert.deepEqual((await reminders(world, T1.own)).map((r) => r.text), [], label)
+  const quiet = async (world, label) => assert.deepEqual([(await reminders(world, T1.own)).map((r) => r.text), world.stills(T1.own)], [[], []], label)
   await quiet(w, 'turn ends')
   await w.setWorker(WORKER, 'running')
   await w.setWorker(WORKER, 'idle')
@@ -242,8 +250,8 @@ const DEALT = Object.freeze({
   'the manager\'s start': { act: manages(A.start, {}) },
   'a manager update of the task': { act: (w) => w.manage(P.own, W1.update, { id: T1.own, note: next('note') }) },
   'the owner\'s answer to an escalation': {
-    before: async (w, at) => { at.id = (await w.ask(T1.own)).id },
-    act: async (w, at) => { accepted(await w.act(P.own, A.escalate, { taskId: T1.own, requestId: at.id, reason: 'fbtest reason', ownerQuestion: QUESTION })); await w.ownerAnswers(); return { ok: true } },
+    before: async (w, at) => { at.id = (await w.ask(T1.own)).id; accepted(await w.act(P.own, A.escalate, { taskId: T1.own, requestId: at.id, reason: 'fbtest not mine' })) },
+    act: async (w, at) => { accepted(await w.escalateToOwner(P.root, T1.own, at.id)); await w.ownerAnswers(); return { ok: true } },
   },
   'the owner\'s words in its session': { act: async (w) => { await w.ownerSays(T1.own); return { ok: true } } },
   'a Send back': {
@@ -253,11 +261,12 @@ const DEALT = Object.freeze({
   'a Reopen': {
     act: async (w) => { accepted(await w.manage(P.own, W1.update, { id: T1.own, status: S.dropped })); return w.ownerPost(ROUTE.reopen, { taskId: T1.own, expectedVersion: w.task(T1.own).version, instruction: 'fbtest go on' }) },
   },
-  'the task blocking itself': { act: (w) => w.own(T1.own, 'taskboard_block_own', { taskId: T1.own, block: FAR }), waits: true },
+  // "The session itself blocking" (DESIGN §42.11), which since §46.4 is a request to wait.
+  'the task asking to wait': { act: (w) => w.own(T1.own, 'taskboard_block_own', { taskId: T1.own, block: FAR }), waits: true },
   'the task submitting': { act: (w) => w.own(T1.own, 'taskboard_submit_own', { taskId: T1.own, review: REVIEW }), waits: true },
 })
 for (const [label, { before = async () => {}, act, waits = false }] of Object.entries(DEALT)) {
-  test('G3b ' + label + ' deals with a give-up: leadFailure is gone, ' + (waits ? 'the task waits as usual' : 'follow-ups return') + ', and a later give-up is a new incident told once', async (t) => {
+  test('G3b ' + label + ' deals with a give-up: leadFailure is gone, ' + (waits ? 'the task waits as usual' : 'its manager is asked about its stillness again (updated, DESIGN §46.3)') + ', and a later give-up is a new incident told once', async (t) => {
     const w = await led(t)
     const at = {}
     await before(w, at)
@@ -266,8 +275,8 @@ for (const [label, { before = async () => {}, act, waits = false }] of Object.en
     accepted(await act(w, at), label)
     await w.settle(12)
     assert.equal(await failureOf(w, T1.own), undefined)
-    const got = await reminders(w, T1.own)
-    if (!waits) assert.ok(got.length > 0, 'the task hears again')
+    await reminders(w, T1.own)
+    assert.equal(w.stills(T1.own).length, waits ? 0 : 1, 'a stillness that is nobody\'s wait')
     const args = await givesUp(w, T1.own)
     assert.equal(withWords(await reads(w, P.own, T1.own, 3), args.reason).length, 1, 'a new incident')
   })
@@ -281,7 +290,9 @@ test('G3b a step the task takes deals with its give-up', async (t) => {
   accepted(await w.own(id, W1.step, { taskId: id, stepId: left, action: 'done' }))
   await w.settle(12)
   assert.equal(await failureOf(w, id), undefined)
-  assert.ok((await reminders(w, id)).length > 0)
+  const before = w.stills(id).length
+  await reminders(w, id)
+  assert.equal(w.stills(id).length, before + 1, 'its manager is asked about its stillness again')
 })
 
 // ----------------------------------------------------------------------------- G4: a move before it was read
@@ -451,7 +462,7 @@ async function cutWorld(t, refuses) {
   return w
 }
 const CLOSES = Object.freeze({
-  'its manager\'s done': (w) => w.manage(P.own, W1.update, { id: T1.own, status: S.done }),
+  'its manager\'s done': (w) => w.finish(P.own, T1.own),
   'its manager\'s drop': (w) => w.manage(P.own, W1.update, { id: T1.own, status: S.dropped }),
   'the owner\'s Drop': (w) => w.ownerPost(ROUTE.drop, { taskId: T1.own, expectedVersion: w.task(T1.own).version }),
 })
@@ -486,6 +497,6 @@ test('G8a leadFailure is {kind turn, code} for an abnormal end with core\'s code
   assert.deepEqual(await failureOf(w, T1.own2), { kind: 'turn' })
   assert.deepEqual(await failureOf(w, T1.def, P.default), { kind: 'give-up', reason })
   assert.deepEqual(await failureOf(w, id), { kind: 'start', code: 'fbtest-start-code' })
-  accepted(await w.manage(P.default, W1.update, { id: T1.def, status: S.done }))
+  accepted(await w.finish(P.default, T1.def))
   assert.equal(await failureOf(w, T1.def, P.default), undefined)
 })

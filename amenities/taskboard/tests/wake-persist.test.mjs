@@ -157,6 +157,7 @@ test('TBWP-ST-02: R1 b, R5: a blocked task whose time hook resolved wakes on its
     const { text } = wakesSoFar(fixture, count, stop)
     assert.ok(text.includes(ENTRY_HEAD(task.id, task.title, STATUS.blocked)), text)
   }
+  await fixture.update(STATUS.awaitingReview, undefined, { review: { whatToReview: 'fbtest result', howToVerify: 'fbtest compare' } })
   await fixture.update(STATUS.done)
   fixture.advance(TEST_INTERVAL_MS)
   await fixture.evaluate('s4')

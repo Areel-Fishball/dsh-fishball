@@ -101,7 +101,7 @@ row(world, 'TB4-CR-ST-01', 'M0–M7 chain', 'README §9: M0 in_progress and M1�
   const ids = out.created.map((c) => c.id)
   const tasks = (await tb.read(ids)).tasks
   for (let i = 1; i < 8; i += 1) assert.equal(tasks.find((t) => t.id === ids[i]).block.hook.taskId, ids[i - 1], 'M' + i + ' depends on M' + (i - 1))
-  await tb.ok(TOOL.update, { id: ids[0], status: STATUS.done })
+  await tb.finish(ids[0])
   const m1 = await tb.taskWhen(ids[1], (t) => Boolean(t.block?.unlockedAt), 'M1 unlocks')
   assert.equal(m1.status, STATUS.blocked)
   assert.ok(!(await tb.task(ids[2])).block.unlockedAt, 'M2 still waits on M1')

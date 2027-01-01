@@ -113,7 +113,7 @@ test('TB2b-ROLE-PROJ-01 projection derives role from record.target.kind: project
   assert.ok(hasOwnOptions(legacyTaskText) && legacyTaskText.includes(WAKE_TEXT.closingOwn), 'target with only sessionId falls back to task role: ' + legacyTaskText)
 })
 
-test('TB2b-FOLLOWUP-ST-01 derived follow-ups follow only the owning manager lane: main turn end only p_default, Project A turn end only A tasks (never bound task-session units), B only B; task-session units follow only their own task turn; stamps/wake latest preserved', async (t) => {
+test('TB2b-FOLLOWUP-ST-01 derived follow-ups follow only the owning manager lane: main turn end only p_default, Project A turn end only A tasks (never bound task-session units), B only B; a task-session unit is followed up by nobody, and at its own completed turn its Project session is asked about its stillness (updated, DESIGN §46.3); stamps/wake latest preserved', async (t) => {
   const w = await openTb2b(t)
   const defTask = await w.add(P_DEFAULT, TB2B.title('follow default'))
   const taskA = await w.add(A, TB2B.title('follow A'))
@@ -187,19 +187,17 @@ test('TB2b-FOLLOWUP-ST-01 derived follow-ups follow only the owning manager lane
   assert.equal(since.projectCalls.some((call) => call.events.some((event) => event.payloadRef?.taskIds?.includes(taskA))), false, 'B turn end does not follow A task')
   assert.deepEqual(since.mainCalls, [], 'Project B turn end never wakes main')
 
-  // 4) Bound task's own task Session turn end: follow-up on its task lane only.
+  // 4) Bound task's own task Session turn end: no follow-up on its own lane; the Project session that manages it is asked about its stillness.
   mark = w.mark()
   await w.taskTurn(boundA, boundSession)
   since = w.since(mark)
-  const boundLane = since.laneCalls.filter((call) => call.taskId === boundA).flatMap((call) => call.events)
-  assert.equal(boundLane.length, 1, 'bound task turn end follows on its own task lane: ' + json(since.laneCalls))
-  assert.equal(boundLane[0].wake, true)
-  assert.deepEqual(boundLane[0].payloadRef.taskIds, [boundA])
-  assert.deepEqual(since.projectCalls.filter((call) => call.events.some((event) => event.payloadRef?.taskIds?.includes(boundA))), [], 'bound task follow-up never goes to Project lane')
-  assert.deepEqual(since.mainCalls, [], 'bound task follow-up never wakes main')
-  const wakeBound = w.doc().wakes[boundA]
-  assert.equal(wakeBound.latest, boundLane[0].key, 'bound task latest names its task-lane follow-up: ' + json(wakeBound))
-  assert.notEqual(wakeBound.recipient, 'project', 'bound task remains task-addressed: ' + json(wakeBound))
+  assert.deepEqual(since.laneCalls.filter((call) => call.taskId === boundA), [], 'the task itself is reminded of nothing')
+  const asked = since.projectCalls.flatMap((call) => call.events.map((event) => ({ call, event })))
+  assert.equal(asked.length, 1, 'one request: ' + json(since.projectCalls))
+  assert.deepEqual([asked[0].call.projectId, asked[0].call.taskId, asked[0].event.wake, asked[0].event.payloadRef.taskIds], [A, boundA, true, [boundA]], 'to Project A, about that task')
+  assert.deepEqual(w.task(boundA).exchanges.map(({ id, about, state }) => [id, about, state]), [[asked[0].event.payloadRef.exchangeId, 'still', 'open']])
+  assert.deepEqual(since.mainCalls, [], 'never main')
+  assert.notEqual(w.doc().wakes[boundA].recipient, 'project', 'bound task remains task-addressed: ' + json(w.doc().wakes[boundA]))
 })
 
 test('TB2b-FOLLOWUP-ST-02 restart recovery for a task without a task Session queues its recovery follow-up on the owning Project lane with project stamp, never main', async (t) => {

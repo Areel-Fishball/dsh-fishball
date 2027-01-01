@@ -24,11 +24,12 @@ export const TASK_START_TEXT = Object.freeze({
  */
 export const MANUAL_TARGETS = Object.freeze({
   [TASK_KIND.work]: Object.freeze({
-    [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
-    [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
-    [STATUS.awaitingReview]: Object.freeze([STATUS.dropped]),
+    [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.dropped]),
+    [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.dropped]),
+    // Only a submitted result finishes a task, so never one the owner sent back, stopped or dropped (DESIGN §46.2).
+    [STATUS.awaitingReview]: Object.freeze([STATUS.done, STATUS.dropped]),
     [STATUS.done]: Object.freeze([STATUS.dropped]),
-    [STATUS.dropped]: Object.freeze([STATUS.done]),
+    [STATUS.dropped]: Object.freeze([]),
   }),
   [TASK_KIND.watching]: Object.freeze({
     [STATUS.watching]: Object.freeze([STATUS.dropped]),
@@ -41,6 +42,7 @@ const tableText = (table) => Object.entries(table).filter(([, targets]) => targe
   .map(([from, targets]) => from + TEXT.arrow + [targets.slice(0, -1).join(', '), targets.at(-1)].filter(Boolean).join(' or ')).join('; ')
 /** MANUAL_TARGETS in words, so the hint and the tool text never drift from it. */
 export const MANUAL_TABLE_TEXT = tableText(MANUAL_TARGETS[TASK_KIND.work])
+  + `; ${STATUS.done} only while Project sessions may finish tasks (projectMayFinish on the board: yes, unless the owner switched it off), else the owner accepts them`
   + `; a watching task: ${tableText(MANUAL_TARGETS[TASK_KIND.watching])} (pause, resume or change its watch instead of its status)`
 
 /** Refusal codes of the host's status rules (contract §3.1). */
@@ -54,21 +56,24 @@ export const TRANSITION_CODE = Object.freeze({
   initialRequired: 'INITIAL_STATUS_REQUIRED',
   initialNotAllowed: 'INITIAL_STATUS_NOT_ALLOWED',
   taskKindWatching: 'TASK_KIND_WATCHING',
-  /** A running procedure's task status follows its steps, and a final review waits for its last stage (unopened too); a complete one is never set done by hand. */
+  /** A running procedure's task status follows its steps, and a final review waits for its last stage (unopened too). */
   procedureIncomplete: 'PROCEDURE_INCOMPLETE',
+  /** A manager's done while the owner accepts tasks themself (DESIGN §46.2). */
+  ownerAccepts: 'OWNER_ACCEPTS_TASKS',
 })
 const CREATE_HINT = `Create a task ${STATUS.inProgress} only when you staff it in this turn (${TASK_START_TEXT.lead}, or ${TASK_START_TEXT.existing()}), else ${STATUS.blocked} with block {reason, hook}: "dependency" for order, "time" to revisit, "userFeedback" when the owner decides, or a dependency on a watching task for an outside event. There is no backlog status.`
 /** The recovery line each transition refusal carries. */
 export const TRANSITION_HINT = Object.freeze({
   [TRANSITION_CODE.inProgressViaRunning]: `Nobody sets in_progress by hand: ${TASK_START_TEXT.lead}, ${TASK_START_TEXT.existing('and make it run')}, or have it prompt an attached one; a running attached session moves an open work task to in_progress. A done or dropped task is never moved by its sessions; only the owner can reopen it (to in_progress).`,
-  [TRANSITION_CODE.stillRunning]: 'An attached session is still running, which keeps this task in_progress. Stop those sessions first (or wait until they finish), then change the status. Marking it done or dropped is allowed now: that stops, releases and detaches its sessions.',
-  [TRANSITION_CODE.waitingForOwner]: 'An attached session is waiting for the owner (a question, plan review or permission), which keeps this task blocked. Once the owner answers, the task returns to in_progress by itself; then change the status if needed. Marking it done or dropped is allowed now: that stops, releases and detaches its sessions (withdrawing the pending question).',
-  [TRANSITION_CODE.stateUnknown]: 'An attached session\'s state is unknown (its DSH is not connected). Wait until it is known, or detach it, then change the status. Marking it done or dropped is allowed now: its sessions are detached (one that cannot be reached is named in the result).',
-  [TRANSITION_CODE.notAllowed]: 'Pick one of the allowed statuses. The table: ' + MANUAL_TABLE_TEXT + '. For rework on an awaiting_review task, tell its task session: once one of its work sessions runs, the task is in_progress again.',
+  [TRANSITION_CODE.stillRunning]: 'An attached session is still running, which keeps this task in_progress. Stop those sessions first (or wait until they finish), then change the status. Marking it dropped is allowed now: that stops, releases and detaches its sessions.',
+  [TRANSITION_CODE.waitingForOwner]: 'An attached session is waiting for the owner (a question, plan review or permission), which keeps this task blocked. Once the owner answers, the task returns to in_progress by itself; then change the status if needed. Marking it dropped is allowed now: that stops, releases and detaches its sessions (withdrawing the pending question).',
+  [TRANSITION_CODE.stateUnknown]: 'An attached session\'s state is unknown (its DSH is not connected). Wait until it is known, or detach it, then change the status. Marking it dropped is allowed now: its sessions are detached (one that cannot be reached is named in the result).',
+  [TRANSITION_CODE.notAllowed]: 'Pick one of the allowed statuses. The table: ' + MANUAL_TABLE_TEXT + `. For rework on an awaiting_review task, send it back with ${TOOL.task} {action: "send_back", taskId, reviewId, text}.`,
   [TRANSITION_CODE.initialRequired]: `Give each new task a status (a watching task, kind "${TASK_KIND.watching}": ${STATUS.watching}). ` + CREATE_HINT,
   [TRANSITION_CODE.initialNotAllowed]: `A new work task starts ${STATUS.inProgress} or ${STATUS.blocked}; a watching task (kind "${TASK_KIND.watching}") starts ${STATUS.watching}. ` + CREATE_HINT,
   [TRANSITION_CODE.taskKindWatching]: `An old trigger belongs to a watching task only, and only its own task session arms it with ${TOOL.watchOwn}. A watching task is watching or dropped; it is never blocked, in review or done.`,
-  [TRANSITION_CODE.procedureIncomplete]: `This task follows a procedure: its status follows its current steps until the last stage ends, and its final review waits for that end, even before the procedure opens. Change a step instead: staff it (${TASK_START_TEXT.lead}, which staffs its steps; staffing a first-stage step opens an unopened procedure) or taskboard_step (done, skip, redo, block); the last done may carry the review that moves it to awaiting_review. A procedure task is never set done by hand: the owner approves its review. You can always set dropped.`,
+  [TRANSITION_CODE.procedureIncomplete]: `This task follows a procedure: its status follows its current steps until the last stage ends, and its final review waits for that end, even before the procedure opens. Change a step instead: staff it (${TASK_START_TEXT.lead}, which staffs its steps; staffing a first-stage step opens an unopened procedure) or taskboard_step (done, skip, redo, block); the last done may carry the review that moves it to awaiting_review. You can always set dropped.`,
+  [TRANSITION_CODE.ownerAccepts]: `The owner accepts this task themself: it is done once they accept its review. When its task session has submitted it, look at the result and pass it with ${TOOL.task} {action: "pass", taskId, reviewId, checked}; the owner is asked then. A task without a task session: status "${STATUS.awaitingReview}" with a review. Not wanted any more: "${STATUS.dropped}".`,
 })
 /** Statuses removed in v4, refused invalid-input on `status` with the replacement named. */
 export const REMOVED_STATUS_HINT = Object.freeze({

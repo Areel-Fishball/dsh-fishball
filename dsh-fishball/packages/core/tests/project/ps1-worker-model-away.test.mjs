@@ -27,6 +27,8 @@ const RAW = K1.TOOL
 const E = K1.EVENT_TYPE
 const OPTIONS = Object.freeze({ timeout: 400_000 })
 const FAR = '2099-01-01T00:00:00Z'
+/** A wait that ends while the case runs: longer than the harness needs to start the next turn. */
+const WAIT_MS = 20_000
 let h
 let main
 let fake
@@ -284,15 +286,18 @@ test('RV7-T2-DT requests that came while the model was away and were settled, re
   await answeredOnce(task.session, second, worker, task.id, 'the replacing offer')
 })
 
-test('RV7-ROW4 one message held a reminder and a worker\'s request when its turn failed, and the reminder is over since (its manager blocked the task): neither is ever read; the request is named by a reminder and answered', OPTIONS, async () => {
+test('RV7-ROW4 one message held the board\'s news that a wait is over and a worker\'s request when its turn failed, and that news is over since (its manager blocked the task again): neither is ever read; the request is named by a reminder and answered', OPTIONS, async () => {
   const task = await ledTask()
   const worker = newWorker()
   await attach(project.session, task.id, worker)
+  const block = (at) => call(project.session, 'taskboard_update', { id: task.id, status: 'blocked', block: { reason: 'fbtest', hook: { kind: 'time', at } } })
+  // The board reminds a task's session of nothing (DESIGN §46.3); the end of a wait is news it still gets.
+  await block(new Date(Date.now() + WAIT_MS).toISOString())
   await quiet(task.session)
   const event = request(worker)
-  // The running turn's end brings the next follow-up of the board (the task's report starts the count anew), the request waits for it.
+  // The wait ends while a turn runs, so its news waits for that turn's end, as the request does.
   const back = await togetherInAFailedTurn(task.session, async () => {
-    await call(task.session, 'taskboard_report_own', { taskId: task.id, text: next('report') })
+    await when(async () => (await taskOf(task.id)).block?.unlockedAt !== undefined, 'the wait is over')
     fake.enqueue(event)
     await waits(event)
   })
@@ -301,12 +306,12 @@ test('RV7-ROW4 one message held a reminder and a worker\'s request when its turn
   const all = (await h.call('w03Queue')).filter((record) => record.target?.sessionId === task.session)
   const its = all.find((record) => json(record).includes(event.eventId))
   const together = all.filter((record) => its?.messageId && record.messageId === its.messageId)
-  assert.ok(together.some((record) => record.source === 'fishball-taskboard' && record.key.includes(task.id)), 'harness: one message held both: ' + json(together.map(({ source, key }) => [source, key])))
-  await call(project.session, 'taskboard_update', { id: task.id, status: 'blocked', block: { reason: 'fbtest', hook: { kind: 'time', at: FAR } } })
+  assert.ok(together.some((record) => record.source === 'fishball-taskboard'), 'harness: one message held both: ' + json(together.map(({ source, key }) => [source, key])))
+  await block(FAR)
   await sleep(1_500)
   const before = await reads(task.session, 'your follow-up')
   await back()
-  assert.deepEqual([await readTimes(task.session, event), await reads(task.session, 'your follow-up') - before], [0, 0], 'the request, the reminder')
+  assert.deepEqual([await readTimes(task.session, event), await reads(task.session, 'your follow-up') - before], [0, 0], 'the request, the news')
   await remindedOf(task.session, event)
   await answeredOnce(task.session, event, worker, task.id, 'the request')
   fake.box.requests.delete(worker)

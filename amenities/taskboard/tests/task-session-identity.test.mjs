@@ -140,15 +140,15 @@ test('T03 closure: no first binding on a pruning candidate; an existing pair rep
   assert.equal((await bind(w, retained, ID.b)).ok, true)
   await w.ok({ id: oldest, status: STATUS.dropped })
   w.advance(TEST_INTERVAL_MS)
+  privateCloseOwnership(await w.finish(retained), ID.b)
   privateCloseOwnership(await w.ok({ id: retained, status: STATUS.dropped }), ID.b)
-  privateCloseOwnership(await w.ok({ id: retained, status: STATUS.done }), ID.b)
   await w.tick()
   checkCard(w, retained, ID.b)
 
   // Lowering the cap takes effect at the next edit. A false success here could erase the very card it bound.
   const cold = await reload(t, w, { closedTasks: 1 })
   assert.equal(cold.task(oldest).status, STATUS.dropped)
-  assert.equal(cold.task(retained).status, STATUS.done)
+  assert.equal(cold.task(retained).status, STATUS.dropped)
   const before = json(cold.doc())
   const commits = cold.commits.length
   for (const [id, session, ok] of [[oldest, ID.a, false], [retained, ID.b, true]]) {

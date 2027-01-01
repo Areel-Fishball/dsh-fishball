@@ -1,8 +1,10 @@
 /**
  * What a Project manager does with one direct task's own Session, its engineering lead (PS1-WORKER; approved PS1-ADVISOR
- * report, 2026-12-22): start it, talk to it, answer or escalate its requests, stop and resume it. The manager never
+ * report, 2026-12-22): start it, talk to it, answer or escalate its requests, stop and resume it, and judge its results
+ * and pauses (acceptance.js; DESIGN §46). The manager never
  * starts, briefs or redirects a worker itself; `stop` is its safety action over a task's running work, not a take-over.
- * Every action re-checks inside its write that the task is directly in the caller's Project (`scope`, trusted).
+ * Every action re-checks inside its write that the task is directly in the caller's Project (`scope`, trusted), or, for a
+ * request that was raised to that Project's session, that this very request is (DESIGN §46.5).
  */
 import { EXCHANGE_LIMIT, EXCHANGE_TEXT, TASK_ACTION } from './constants/exchanges.js'
 import { HOST } from './constants/host.js'
@@ -14,11 +16,13 @@ import { taskInScope } from './board.js'
 import { managerResumed, managerStopped, newId } from './board-context.js'
 import { controlSession, stopTaskSession } from './close.js'
 import { gaveUp, triedAgain, turnFailed } from './failures.js'
-import { answerRequest, askManager, checkNotOwnerStopped, escalateRequest, sendMessage } from './exchanges.js'
+import { acceptReview, approvePause, holdTask, passReview, refusePause, sendBackReview } from './acceptance.js'
+import { answerRequest, askManager, checkNotOwnerStopped, escalateRequest, openRequests, sendMessage } from './exchanges.js'
 import { HANDOFF, handoffRecords, isStartFailed, markOnDemand, newHandoffRequest, openHandoffOf, pruneHandoffs } from './handoff.js'
 import { actionArgs, refusal } from './input.js'
 import { activeBindings, hasTaskSession, withActivity } from './tasks.js'
 import { isManagerStopped } from './wake.js'
+import { passFinishes } from './rules.js'
 import { isOnlyWatch } from './watch/classification.js'
 
 const FIELD = Object.freeze({ taskId: 'taskId' })
@@ -27,19 +31,29 @@ const ACTION_FIELDS = Object.freeze({
   [TASK_ACTION.start]: ['action', 'taskId'], [TASK_ACTION.stop]: ['action', 'taskId'], [TASK_ACTION.resume]: ['action', 'taskId', 'text'],
   [TASK_ACTION.message]: ['action', 'taskId', 'text'], [TASK_ACTION.answer]: ['action', 'taskId', 'requestId', 'text'],
   [TASK_ACTION.escalate]: ['action', 'taskId', 'requestId', 'reason', 'ownerQuestion'],
+  [TASK_ACTION.pass]: ['action', 'taskId', 'reviewId', 'checked'], [TASK_ACTION.askOwner]: ['action', 'taskId', 'reviewId', 'checked'],
+  [TASK_ACTION.sendBack]: ['action', 'taskId', 'reviewId', 'text'],
+  [TASK_ACTION.approveBlock]: ['action', 'taskId', 'requestId', 'taskIds', 'text'], [TASK_ACTION.refuseBlock]: ['action', 'taskId', 'requestId', 'text'],
+  [TASK_ACTION.block]: ['action', 'taskId', 'stepId', 'taskIds', 'reason'],
 })
 const STOP_REASON = "Stopped by the task's Project manager"
 
 /**
- * @param {{store: object, board: object, handoffs: {run(requestId: string): Promise<object[]>}, instance: () => object|undefined, taskOut: (id: string) => object}} options
+ * @param {{store: object, board: object, handoffs: {run(requestId: string): Promise<object[]>}, instance: () => object|undefined, taskOut: (id: string) => object, sessionsFor: (doc: object) => (taskId: string) => object[], closeByPass(args: object, projectId: string, apply: Function): Promise<object>}} options
  * @returns {{manage(args: object, scope: {projectId: string}): Promise<object>, ask(args: {taskId: string, question: string, stepId?: string}): Promise<object>}}
  */
-export function createTaskLead({ store, board, handoffs, instance, taskOut }) {
+export function createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor, closeByPass }) {
   /** The open direct task the caller manages, as committed in this write. */
   function managed(doc, taskId, scope) {
     const task = taskInScope(doc, taskId, FIELD.taskId, scope)
     if (isClosed(task)) throw refusal(CODE.taskClosed, FIELD.taskId)
     return task
+  }
+  /** `managed`, or the task of a request that was raised to the caller's Project: it is no task of the caller's, who settles this request alone. */
+  function managedOrRaised(doc, taskId, { requestId }, scope) {
+    const task = doc.tasks.find((item) => item.id === taskId)
+    const raised = task !== undefined && openRequests(task).some((item) => item.id === requestId && item.heldBy === scope.projectId)
+    return raised ? task : managed(doc, taskId, scope)
   }
   /** A start that did not happen, with core's own handoff code: a value, since the board's refusals list only its codes (input.js). */
   const unstarted = (code) => ({ ok: false, code, field: FIELD.taskId })
@@ -52,17 +66,26 @@ export function createTaskLead({ store, board, handoffs, instance, taskOut }) {
     checkNotOwnerStopped(doc, task, FIELD.taskId)
     return change(doc, task, ...rest)
   }
-  /** One exchange (exchanges.js) written on the managed task. */
+  /** One exchange (exchanges.js, acceptance.js) written on the managed task. */
   const exchange = (change) => async ({ taskId, ...args }, scope) => {
     const done = await board.write((doc, at) => {
-      const { doc: next, exchange: entry, blockId } = change(doc, managed(doc, taskId, scope), args, at, newId)
-      return { doc: next, ...(entry === undefined ? {} : { exchangeId: entry.id }), ...(blockId === undefined ? {} : { blockId }) }
+      const task = managedOrRaised(doc, taskId, args, scope)
+      const { doc: next, exchange: entry, blockId, raisedTo } = change(doc, task, args, at, newId, { projectId: scope.projectId, sessions: sessionsFor(doc)(taskId) })
+      return {
+        doc: next, own: task.project_id === scope.projectId, ...(entry === undefined ? {} : { exchangeId: entry.id }),
+        ...(blockId === undefined ? {} : { blockId }), ...(raisedTo === undefined ? {} : { raisedTo }),
+      }
     })
     // Its words wait behind the brief; one that failed before being taken in is sent again now, or they never move.
     const pending = openHandoffOf(store.read(), taskId)
     const again = pending !== undefined && (isStartFailed(pending.item) || turnFailed(store.read(), taskId))
     const [sent] = again ? await handoffs.run(pending.requestId, (item) => item.taskId === taskId, { answered: true }) : []
-    return answered(done, taskId, { ...(sent !== undefined && sent.ok !== true ? { start: sent } : {}), ...(done.exchangeId ? { exchangeId: done.exchangeId } : {}), ...(done.blockId ? { blockId: done.blockId } : {}) })
+    const extra = {
+      ...(sent !== undefined && sent.ok !== true ? { start: sent } : {}), ...(done.exchangeId ? { exchangeId: done.exchangeId } : {}),
+      ...(done.blockId ? { blockId: done.blockId } : {}), ...(done.raisedTo ? { raisedTo: done.raisedTo } : {}),
+    }
+    // Another Project's task shows the caller no card.
+    return done.own ? answered(done, taskId, extra) : { ok: true, revision: done.revision, ...extra }
   }
 
   /**
@@ -161,9 +184,23 @@ export function createTaskLead({ store, board, handoffs, instance, taskOut }) {
 
   const resume = async (args, scope) => { await settled(args.taskId); return resumeNow(args, scope) }
 
+  /** The manager found the result good and leaves the acceptance to the owner, who wants to see it themself. */
+  const askOwner = exchange(passReview)
+  /** The manager's pass: it finishes the task, or asks the owner for it when the owner accepts it themself (DESIGN §46.2). A task the owner stopped is not finished behind that Stop. */
+  const finish = unlessOwnerStopped(acceptReview)
+  const pass = (args, scope) => {
+    const doc = store.read()
+    return passFinishes(doc, managed(doc, args.taskId, scope))
+      ? closeByPass(args, scope.projectId, (current, at) => finish(current, managed(current, args.taskId, scope), args, at, newId, { projectId: scope.projectId, sessions: sessionsFor(current)(args.taskId) }))
+      : askOwner(args, scope)
+  }
+
   const RUN = Object.freeze({
     [TASK_ACTION.start]: start, [TASK_ACTION.message]: exchange(unlessOwnerStopped(sendMessage)), [TASK_ACTION.answer]: exchange(unlessOwnerStopped(answerRequest)),
     [TASK_ACTION.escalate]: exchange(escalateRequest), [TASK_ACTION.stop]: stop, [TASK_ACTION.resume]: resume,
+    [TASK_ACTION.pass]: pass, [TASK_ACTION.askOwner]: askOwner, [TASK_ACTION.sendBack]: exchange(unlessOwnerStopped(sendBackReview)),
+    [TASK_ACTION.approveBlock]: exchange(unlessOwnerStopped(approvePause)), [TASK_ACTION.refuseBlock]: exchange(unlessOwnerStopped(refusePause)),
+    [TASK_ACTION.block]: exchange(unlessOwnerStopped(holdTask)),
   })
 
   return Object.freeze({

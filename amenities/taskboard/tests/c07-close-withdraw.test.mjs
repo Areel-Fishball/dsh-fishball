@@ -20,7 +20,8 @@
  * Level: system. A booted DSH with this package and the system rows' fake core (S04's variant, which hands each created
  * card its own task Session and binds it through the board's port), wrapped by ./c07/fake-core-cards.mjs to offer a
  * stand-in taskCards whose answer, member shape and hold are switched per case and whose calls record what the port
- * said then and the fake bridge's call count (ordering against session_stop).
+ * said then and the fake bridge's call count (ordering against session_stop). Every "update → done" closes a submitted result
+ * (its review filed first; DESIGN §46.2).
  *
  * | id | technique | input | expected |
  * |---|---|---|---|
@@ -30,7 +31,7 @@
  * | C07-TB-4 | DT | Drop, Approve and Project deletion with core refusing task-not-owned | refused board-unavailable (delete: the task stays open); no session op; retry with core ok closes (Drop, Approve) |
  * | C07-TB-5 | EP | a task without its own Session (its handoff failed): update → done with no member, Drop with core ok | no call; closes as before (stop then release) |
  * | C07-TB-6 | EP | a step done (its session ended) and the owner's Approve of a step review on an own-Session task | no call; the task stays open |
- * | C07-TB-7 | EP | Drop of a dropped task, Drop with a stale version, update awaiting_review → done, Approve with a stale version | refused by the close's own check; no call |
+ * | C07-TB-7 | EP | Drop of a dropped task, Drop with a stale version, update awaiting_review → done while only the owner finishes tasks, update in_progress → done while managers may, Approve with a stale version | refused by the close's own check; no call |
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -157,16 +158,18 @@ async function deleteProject(tb, projectId) {
   const { preview } = await tb.ok(TOOL.project, { action: PROJECT.action.delete, id: projectId })
   return preview
 }
+/** ownTask(), its review filed: what a manager's done (DESIGN §46.2) and the owner's Approve close. */
+async function submittedTask(tb, label) {
+  const t = await ownTask(tb, label)
+  await tb.ok(TOOL.update, statusChange(t.id, STATUS.awaitingReview))
+  return t
+}
 /** [label, the closed status, prepare(tb, label) → task, close(tb, t) → normalized answer]. */
 const CLOSES = Object.freeze([
-  ['taskboard_update → done', STATUS.done, (tb, l) => ownTask(tb, l), async (tb, t) => fromTool(await tb.tool(TOOL.update, { id: t.id, status: STATUS.done }))],
+  ['taskboard_update → done', STATUS.done, submittedTask, async (tb, t) => fromTool(await tb.tool(TOOL.update, { id: t.id, status: STATUS.done }))],
   ['taskboard_update → dropped', STATUS.dropped, (tb, l) => ownTask(tb, l), async (tb, t) => fromTool(await tb.tool(TOOL.update, { id: t.id, status: STATUS.dropped }))],
   ['the owner\'s Drop', STATUS.dropped, (tb, l) => ownTask(tb, l), async (tb, t) => fromRoute(await drop(tb, await bodyOf(tb, t.id)))],
-  ['the owner\'s Approve of the final review', STATUS.done, async (tb, l) => {
-    const t = await ownTask(tb, l)
-    await tb.ok(TOOL.update, statusChange(t.id, STATUS.awaitingReview))
-    return t
-  }, async (tb, t) => fromRoute(await approve(tb, await approveBodyOf(tb, t.id)))],
+  ['the owner\'s Approve of the final review', STATUS.done, submittedTask, async (tb, t) => fromRoute(await approve(tb, await approveBodyOf(tb, t.id)))],
   ['a Project deletion', STATUS.dropped, async (tb, l) => {
     const project = await tb.createProject(FIXTURE.name(l))
     return { ...(await ownTask(tb, l, project.id)), project: project.id }
@@ -282,6 +285,7 @@ c07Row('C07-TB-5', 'no own Session', 'a task without its own Session: taskboard_
     ['Drop, core ok', {}, async (t) => fromRoute(await drop(tb, await bodyOf(tb, t.id))), STATUS.dropped],
   ], async (label, set, close, to) => {
     const t = await sessionless(tb, label)
+    if (to === STATUS.done) await tb.ok(TOOL.update, statusChange(t.id, STATUS.awaitingReview))
     await tb.quiet()
     const m = await marks(tb)
     await tb.call('c07Set', set)
@@ -320,7 +324,8 @@ c07Row('C07-TB-6', 'step closes', 'on an own-Session procedure task, a step done
 })
 
 // ================================================================= C07-TB-7: the close's own check refuses first
-c07Row('C07-TB-7', 'own check refuses', 'a close its own check refuses - Drop of a dropped task, Drop with a stale version, taskboard_update awaiting_review → done, Approve with a stale version - never calls withdrawTask', async (tb) => {
+c07Row('C07-TB-7', 'own check refuses', 'a close its own check refuses - Drop of a dropped task, Drop with a stale version, taskboard_update awaiting_review → done while only the owner finishes tasks, in_progress → done while managers may, Approve with a stale version - never calls withdrawTask', async (tb) => {
+  await tb.letManagersFinish(false)
   const closed = await closedTask(tb, 'c07 already dropped', STATUS.dropped)
   const open = await ownTask(tb, 'c07 stale drop')
   const review = await ownTask(tb, 'c07 review not done')
@@ -330,8 +335,16 @@ c07Row('C07-TB-7', 'own check refuses', 'a close its own check refuses - Drop of
     ['Drop of a dropped task', async () => refusedRoute(await drop(tb, await bodyOf(tb, closed)), ROUTE.status.conflict, CODE.notAllowed)],
     ['Drop with a stale version', async () => refusedRoute(await drop(tb, await bodyOf(tb, open.id, { expectedVersion: (await tb.task(open.id)).version + 1 })), ROUTE.status.conflict, CODE.stale)],
     ['update awaiting_review → done', async () => {
+      // Updated, DESIGN §46.2 (it was STATUS_TRANSITION_NOT_ALLOWED): with the setting off done is the owner's acceptance.
       const out = await tb.tool(TOOL.update, { id: review.id, status: STATUS.done })
+      assert.deepEqual([out?.ok, out?.code], [false, CODE.ownerAccepts], json(out))
+    }],
+    ['update in_progress → done', async () => {
+      // Updated, DESIGN §46.2 (2027-01-01): only a submitted result finishes a task, whoever accepts it.
+      await tb.letManagersFinish(true)
+      const out = await tb.tool(TOOL.update, { id: open.id, status: STATUS.done })
       assert.deepEqual([out?.ok, out?.code], [false, CODE.notAllowed], json(out))
+      await tb.letManagersFinish(false)
     }],
     ['Approve with a stale version', async () => refusedRoute(await approve(tb, await approveBodyOf(tb, review.id, { expectedVersion: (await tb.task(review.id)).version + 1 })), ROUTE.status.conflict, CODE.stale)],
   ], async (label, attempt) => {

@@ -12,5 +12,5 @@ export const BOARD_TOOL = Object.freeze({
   watchOwn: 'taskboard_watch_own', appendOwn: 'taskboard_append_own', reportOwn: 'taskboard_report_own', giveUpOwn: 'taskboard_give_up_own',
 })
 
-/** The task board's userFeedback hook kind, restated for core's prompt text. */
-export const BOARD_HOOK = Object.freeze({ feedback: 'userFeedback' })
+/** The task board's hook kinds core's prompt text names, restated: the owner's answer to a card, and what a task needs first. */
+export const BOARD_HOOK = Object.freeze({ feedback: 'userFeedback', prerequisites: 'prerequisites' })

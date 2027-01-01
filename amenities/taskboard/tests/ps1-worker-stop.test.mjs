@@ -24,7 +24,8 @@ function stoppedOf(value, found = {}) {
 }
 const bindings = (w, id) => w.doc().bindings.filter((b) => b.taskId === id && b.endedAt === null).map((b) => b.sessionId).sort()
 /** Waking manager records about id queued since mark. */
-const told = (w, projectId, id, mark) => w.managerLane(projectId, id).slice(mark).filter((r) => r.wake)
+/** What a manager is told of task id from mark on, but for its stillness (DESIGN §46.3), which is no failure. */
+const told = (w, projectId, id, mark) => w.managerLane(projectId, id).slice(mark).filter((r) => r.wake && !w.stills(id).some((x) => json(r).includes(x.id)))
 
 test('PS1W-STOP-ST-01 stop latches the task before its session is stopped, stops its session turn once and session_stops every attached worker, answers each one\'s real outcome, and keeps bindings, status and open requests; other tasks are untouched', async (t) => {
   const w = await led(t)
@@ -48,7 +49,7 @@ test('PS1W-STOP-ST-01 stop latches the task before its session is stopped, stops
   assert.deepEqual(wakingNow(w, T1.own), [], 'nothing waking is deliverable')
 })
 
-test('PS1W-STOP-ST-02 while stopped, no waking record of the task is deliverable: not a message sent before or after the stop, not a follow-up; resume delivers exactly one resume message and the kept ones, and follow-ups return', async (t) => {
+test('PS1W-STOP-ST-02 while stopped, no waking record of the task is deliverable: not a message sent before or after the stop, not a follow-up; resume delivers exactly one resume message and the kept ones; a stillness is filed only then (updated, DESIGN §46.3)', async (t) => {
   const w = await led(t)
   const [early, late, go] = [next('early'), next('late'), next('go on')]
   accepted(await w.act(P.own, A.message, { taskId: T1.own, text: early }))
@@ -57,12 +58,12 @@ test('PS1W-STOP-ST-02 while stopped, no waking record of the task is deliverable
   await w.taskTurn(T1.own, O.interrupted)
   accepted(await w.act(P.own, A.message, { taskId: T1.own, text: late }))
   assert.deepEqual((await w.taskTurn(T1.own)).filter((r) => r.wake), [])
-  assert.deepEqual(wakingNow(w, T1.own), [])
+  assert.deepEqual([wakingNow(w, T1.own), w.stills(T1.own)], [[], []], 'stopped on purpose is not still')
   accepted(await w.act(P.own, A.resume, { taskId: T1.own, text: go }))
   const got = [...await w.taskTurn(T1.own), ...await w.taskTurn(T1.own)]
   assert.deepEqual([early, late, go].map((text) => withWords(got, text).length), [1, 1, 1], json(got.map((r) => r.text)))
   assert.ok(withWords(got, go)[0].wake)
-  assert.ok((await w.taskTurn(T1.own)).some((r) => r.wake), 'followed up again: the manager\'s own stop is no owner Stop')
+  assert.equal(w.stills(T1.own).length, 1, 'still again: the manager\'s own stop is no owner Stop')
 })
 
 test('PS1W-STOP-EP-01 resume without text delivers one default waking message; text of 4000 is accepted, blank, non-string and 4001 are invalid-input on text and lift nothing', async (t) => {
@@ -101,12 +102,12 @@ async function resumeRefused(w, taskId, code, label) {
   assert.equal(w.frozen(), before, label + ': nothing changed')
 }
 const standing = (w, id) => w.port().taskStanding(id)?.stopped === true
-const followUps = async (w, id) => (await w.taskTurn(id)).filter((r) => r.wake)
+const wakesRead = async (w, id) => (await w.taskTurn(id)).filter((r) => r.wake)
 
-test('PS1W-STOP-ST-03 (regression) the owner\'s Stop replaces the manager\'s, in either order: resume is refused TASK_STOPPED_BY_OWNER, changes nothing and the task still gets no follow-up; resume of a running task is NOT_STOPPED_BY_MANAGER', async (t) => {
+test('PS1W-STOP-ST-03 (regression) the owner\'s Stop replaces the manager\'s, in either order: resume is refused TASK_STOPPED_BY_OWNER, changes nothing and the task still gets no wake; resume of a running task is NOT_STOPPED_BY_MANAGER', async (t) => {
   const w = await led(t)
   await resumeRefused(w, T1.own2, W1.code.notStopped, 'running')
-  assert.ok((await followUps(w, T1.own2)).length > 0, 'precondition: a task nobody stopped is followed up')
+  assert.ok((await wakesRead(w, T1.own2)).length > 0, 'precondition: a task nobody stopped is told what waits')
   accepted(await w.act(P.own, A.stop, { taskId: T1.own }))
   await w.taskTurn(T1.own, O.interrupted)
   await w.taskTurn(T1.own, O.stopped)
@@ -183,7 +184,7 @@ for (const [label, manager, taskId] of [['its Project', P.own, T1.own], ['main f
   })
 }
 
-test('PS1W-FAIL-DT-01 completed, stopped and teardown ends tell the manager nothing; nor does an interrupted end after the manager\'s stop, after the owner\'s Stop, or of a closed task', async (t) => {
+test('PS1W-FAIL-DT-01 completed, stopped and teardown ends tell the manager of no failure (a completed one may be a stillness, the others are none); nor does an interrupted end after the manager\'s stop, after the owner\'s Stop, or of a closed task', async (t) => {
   const w = await led(t)
   const quiet = async (label, id, projectId, run) => {
     const mark = w.managerLane(projectId, id).length
@@ -191,10 +192,11 @@ test('PS1W-FAIL-DT-01 completed, stopped and teardown ends tell the manager noth
     assert.deepEqual(told(w, projectId, id, mark).map((r) => r.summary), [], label)
   }
   for (const outcome of [O.completed, O.teardown, O.stopped]) await quiet(outcome, T1.own2, P.own, () => w.taskTurn(T1.own2, outcome))
+  assert.equal(w.stills(T1.own2).length, 1, 'of the completed turn alone')
   await quiet('after the owner\'s Stop', T1.own2, P.own, () => w.taskTurn(T1.own2, O.interrupted))
   accepted(await w.act(P.own, A.stop, { taskId: T1.own }))
   await quiet('after the manager\'s stop', T1.own, P.own, () => w.taskTurn(T1.own, O.interrupted))
-  accepted(await w.manage(P.default, W1.update, { id: T1.def, status: TB2A.status.done }), 'close')
+  accepted(await w.finish(P.default, T1.def), 'close')
   assert.equal(w.task(T1.def).status, TB2A.status.done)
   await quiet('closed', T1.def, P.default, async () => {
     for (const fn of [...w.io.taskEnds]) fn({ taskId: T1.def, sessionId: seedSession(T1.def), turn: 9, seq: 900_000, startedAtMs: Date.now(), endedAtMs: Date.now(), outcome: O.interrupted, admitted: [] })
@@ -333,7 +335,7 @@ test('PS1W-REDELIVER-DT-01 a dismissal of a closed task\'s words queues nothing 
   const text = next('closed before it was read')
   accepted(await w.act(P.own, A.message, { taskId: T1.own, text }))
   const [record] = carrying(w, T1.own, text)
-  accepted(await w.manage(P.own, W1.update, { id: T1.own, status: TB2A.status.done }), 'close')
+  accepted(await w.finish(P.own, T1.own), 'close')
   record.handed = 'dismissed'
   await w.io.view().settle(record, 'dismissed')
   await w.settle()

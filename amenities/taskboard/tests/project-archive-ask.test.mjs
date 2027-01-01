@@ -92,7 +92,7 @@ test('ARCHIVE-ANSWER-EP any other answer rejects and an unknown card is a no-op:
 
 test('ARCHIVE-UNANSWERED-ST without an answer the card stays and the tasks go on, also after the board started again; asked again it is still that card, and answered then it archives', async (t) => {
   const { w, card } = await asked(t)
-  assert.ok((await w.taskTurn(T1.own)).length + (await w.taskTurn(T1.own)).length > 0, 'its session is still followed up')
+  assert.ok((await w.taskTurn(T1.own)).length + (await w.taskTurn(T1.own)).length > 0, 'its session still hears of it')
   const later = await w.restarted()
   assert.deepEqual(cards(later), [card])
   assertUntouched(later)

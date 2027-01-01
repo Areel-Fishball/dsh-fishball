@@ -118,8 +118,12 @@ test('ARCHIVED-UNSEEN-DT-03 a task itself cannot wait for a task of an archived 
   await unseen(w, ({ task }) => w.own(T1.sib, 'taskboard_block_own', { taskId: T1.sib, block: dependency(task) }), 'invalid-input', 'task')
 })
 const wait = (taskId) => ({ status: 'blocked', block: dependency(taskId) })
-/** What the snapshot of `from`'s session says of the task that each of its tasks waits for: {taskId: status}. */
-const awaited = (text) => Object.fromEntries([...text.matchAll(/"dependsOn":"([^"]+)","status":("[^"]*"|null)/g)].map(([, id, status]) => [id, JSON.parse(status)]))
+/**
+ * What the snapshot of `from`'s session says of the tasks that each of its tasks waits for: {taskId: status}. Main names them one by
+ * one, a Project session in a list, since one wait may name several (DESIGN §46.4).
+ */
+const awaited = (text) => Object.fromEntries([...text.matchAll(/"dependsOn":(?:"([^"]+)","status":("[^"]*"|null)|(\[[^\]]*\]))/g)]
+  .flatMap(([, id, status, list]) => (list ? JSON.parse(list).map((each) => [each.id, each.status]) : [[id, JSON.parse(status)]])))
 test('ARCHIVED-UNSEEN-EP-03 the live snapshots: neither main\'s nor the parent\'s names an archived Project or its tasks; of one that a task still waits for they say what they say of a task that never was', async (t) => {
   const w = await gone(t, async (each) => {
     accepted(await each.manage(P.own, ADD, { tasks: [{ kind: 'watching', title: 'fbtest hidden watch', watch: PROMPT }] }))

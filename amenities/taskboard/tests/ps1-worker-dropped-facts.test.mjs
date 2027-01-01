@@ -10,7 +10,6 @@ import { X, unstarted } from './ps1-worker/unstarted.mjs'
 import { P, T1, W1, accepted, clone, fixture, json, next, until, withWords, workerReturns, world } from './ps1-worker/world.mjs'
 
 const A = W1.action
-const O = W1.outcome
 const REDELIVERIES = 3
 const WORKER = 'session-fbtest-dropped-worker'
 const LED = [T1.own, T1.own2, T1.sib, T1.child, T1.def]
@@ -100,7 +99,8 @@ test('DROP-3 a task\'s request to its manager that was part of a failed turn cou
     for (let i = 0; i < W1.limit.tells + 3; i += 1) got.push(...withWords(await w.projectTurn(P.own), question))
     assert.equal(got.length, left, 'failed ' + failed)
     assert.equal(w.exchanges(T1.own).find((x) => x.id === id).state, W1.state.open, 'it can still be answered')
-    accepted(await w.act(P.own, A.answer, { taskId: T1.own, requestId: id, text: next('late answer') }))
+    // Nobody acted on it there, so the session above holds it now (DESIGN §46.5).
+    accepted(await w.act(P.root, A.answer, { taskId: T1.own, requestId: id, text: next('late answer') }))
   }
 })
 
@@ -120,18 +120,21 @@ for (const failed of [true, false]) {
   })
 }
 
-test('DROP-5 a reminder that was part of a failed turn is over: it does not count, and the next completed turn may remind again', async (t) => {
+test('DROP-5 (updated, DESIGN §46.3) a turn of the task that ended in an error drops the news it had read and is no stillness; the next completed one is, told to the manager alone; a telling that was part of the manager\'s failed turn counts: two are left', async (t) => {
   const w = await led(t)
+  const news = () => waiting(w.laneOf(T1.own).filter((r) => r.wake)).map((r) => r.key)
   const [first] = w.deliverable(w.io.task, (r) => r.delivery.taskId === T1.own && r.wake)
-  assert.ok(first, 'precondition: a reminder waits')
+  assert.ok(first, 'precondition: what the board\'s start told it waits')
   await w.drop([first], { failed: true })
-  await w.taskTurn(T1.own, O.interrupted, undefined, { errorCode: CODE })
-  assert.deepEqual(waiting(w.laneOf(T1.own).filter((r) => r.wake)).map((r) => r.key), [], 'nothing by itself')
+  await failsWith(w, CODE)
+  assert.deepEqual([news(), w.stills(T1.own)], [[], []], 'nothing by itself, and no stillness')
   await w.taskTurn(T1.own)
-  const after = waiting(w.laneOf(T1.own).filter((r) => r.wake))
-  assert.equal(after.length, 1)
-  assert.notEqual(after[0].key, first.key)
+  assert.deepEqual([news(), w.stills(T1.own).length], [[], 1], 'a stillness, and no reminder')
+  const [telling] = waiting(onManager(w, P.own, w.stills(T1.own)[0].id))
+  assert.ok(telling, 'precondition: its manager is being told')
+  await w.drop([telling], { failed: true })
   let given = 0
-  for (let i = 0; i < 8; i += 1) given += (await w.taskTurn(T1.own)).filter((r) => r.wake).length
-  assert.equal(given, 3, 'three that count')
+  for (let i = 0; i < W1.limit.tells + 3; i += 1) given += w.stillsRead(await w.projectTurn(P.own), T1.own).length
+  assert.equal(given, W1.limit.tells - 1)
+  assert.deepEqual(news(), [])
 })

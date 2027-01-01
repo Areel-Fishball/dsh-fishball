@@ -26,8 +26,6 @@ export const FAILURE = Object.freeze({
     turn: 'turn',
     /** Its Session gave the task up (taskboard_give_up_own). */
     giveUp: 'give-up',
-    /** Its Session was reminded STALL.taskReminders times in vain (stall.js). */
-    unhandled: 'unhandled',
     /** Its Session's turn was cut for a close of the task that then did not go through. */
     closing: 'closing',
   }),

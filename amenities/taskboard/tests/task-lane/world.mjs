@@ -5,7 +5,8 @@
  * (manager.enqueueWake, manager.onTurnEnd), the task lanes (boardQueue.enqueueForTask, refusing an unbound task
  * wake-invalid), boardQueue.onTaskTurnEnd (B05), taskSessions.create (binds through the board's own port, then runs the
  * task setups), the role setups, the targets and the bridge's sessions_list, and on request (C04) taskCards.isOpen over
- * a card table the case fills and the waiting registry. A lane record is handed to its task Session at the start of
+ * a card table the case fills and the waiting registry. `core.moving` (DESIGN §46.3) holds the tasks whose own Session
+ * core says goes on by itself (the queue capability taskMoving). A lane record is handed to its task Session at the start of
  * that Session's next turn (settled 'admitted' through the board's view when current, 'discarded' when obsolete), as
  * core's driver does.
  */
@@ -16,7 +17,7 @@ import { WAKE_ORIGIN, wakeClassOf } from 'fishball-shared/wake-source'
 import { QUEUE_PORTS, row } from '../row-host.mjs'
 import { emptyDoc } from '../../src/store.js'
 import { WORK_BRIEF } from '../work-brief.mjs'
-import { START, STATUS, json } from '../v4-support.mjs'
+import { REVIEW, START, STATUS, json } from '../v4-support.mjs'
 import { archiveStandIn } from '../l03/archive-standin.mjs'
 import { seedLegacyWatching } from '../watch-seed.mjs'
 
@@ -30,7 +31,7 @@ export const LANE = Object.freeze({
   invalid: 'wake-invalid',
   sessionEvent: 'session/event', userMessage: 'user/message', ownerKind: 'user',
   route: Object.freeze({ board: '/api/fishball-taskboard/board', settings: '/api/fishball-taskboard/settings' }),
-  tool: Object.freeze({ add: 'taskboard_add', update: 'taskboard_update', read: 'taskboard_read', readOwn: 'taskboard_read_own' }),
+  tool: Object.freeze({ add: 'taskboard_add', update: 'taskboard_update', read: 'taskboard_read', readOwn: 'taskboard_read_own', task: 'taskboard_task' }),
   /** core's card-answer items name core as their source (any nonblank producer string decodes). */
   coreSource: 'fishball-core',
 })
@@ -44,6 +45,7 @@ export const LANE_DATA = Object.freeze({
   taskSession: (n) => 'session-fbtest-b05-task-' + n,
   worker: (name) => 'session-fbtest-b05-worker-' + name,
   title: (name) => 'fbtest b05 ' + name,
+  managerWords: 'fbtest b05 manager: what holds it up?',
   targets: Object.freeze({
     x: Object.freeze({ targetId: 't-fbtestb05xxxxxxxxxx', endpointEpoch: 'e-fbtestb05xxxxxxxxxx', name: 'fbtest-b05-x' }),
     y: Object.freeze({ targetId: 't-fbtestb05yyyyyyyyyy', endpointEpoch: 'e-fbtestb05yyyyyyyyyy', name: 'fbtest-b05-y' }),
@@ -86,7 +88,7 @@ function fakeCore({ taskTurnEnds = true, taskCards = true, waiting = false } = {
     targets: new Map(Object.entries(LANE_DATA.targets).map(([key, t]) => [key, { ...t, state: LANE_DATA.connected }])),
     sessions: new Map(Object.keys(LANE_DATA.targets).map((key) => [key, new Map()])),
     targetListeners: new Set(), setupErrors: [],
-    cards: new Map(), isOpenCalls: [], waitingProviders: new Map(),
+    cards: new Map(), isOpenCalls: [], waitingProviders: new Map(), moving: new Set(),
   }
   const record = (event, extra) => ({ ...event, origin: WAKE_ORIGIN.board, seq: ++core.seq, class: wakeClassOf(WAKE_ORIGIN.board, event.wake), timeMs: Date.now(), handed: null, ...extra })
   function agentOf(sessionId) {
@@ -171,7 +173,7 @@ function fakeCore({ taskTurnEnds = true, taskCards = true, waiting = false } = {
   }
 
   const boardQueue = {
-    open: async () => QUEUE_PORTS,
+    open: async () => ({ ...QUEUE_PORTS, taskMoving: (taskId) => core.moving.has(taskId) }),
     setSource(next) { core.view = next },
     enqueueForTask,
     ...(taskTurnEnds ? { onTaskTurnEnd(fn) { if (typeof fn !== 'function') throw new TypeError('fbtest: listener'); return subscribe(core.taskTurnEnds)(fn) } } : {}),
@@ -326,6 +328,11 @@ export async function laneWorld(t, options = {}) {
       return out
     },
     async ok(name, args) { const out = await w.tool(name, args); assert.equal(out?.ok, true, 'precondition: ' + name + ' ' + json(args) + ': ' + json(out)); return out },
+    /** A task finished by its manager (main): only a submitted result finishes one (DESIGN §46.2), so it files the review first. */
+    async finish(id) {
+      await w.ok(LANE.tool.update, { id, status: STATUS.awaitingReview, review: REVIEW })
+      return w.ok(LANE.tool.update, { id, status: STATUS.done })
+    },
     /** taskboard_add of one in_progress card (extra overrides); ownSession false: core cannot create its Session. */
     async add(name, extra = {}, { ownSession = true } = {}) {
       core.createSessions = ownSession
@@ -368,6 +375,8 @@ export async function laneWorld(t, options = {}) {
     async taskTurn(taskId, options) { const f = await w.core.taskTurnFact(taskId, options); core.emitTask(f); await settle(); return f },
     async replayTask(f) { core.emitTask(f); await settle() },
     async mainTurn(outcome) { const f = await core.mainTurnFact(outcome); core.emitMain(f); await settle(); return f },
+    /** DESIGN §46.3: the manager (main) settles what A's stillness asked of it with a message, which changes nothing about the task. */
+    message: (taskId, text = LANE_DATA.managerWords) => w.ok(LANE.tool.task, { action: 'message', taskId, text }),
     async say(sessionId, data) { core.message(sessionId, data); await settle() },
     async request(method, route, body) {
       const fetch = held.mount.routes.get(method + ' ' + route)
@@ -423,6 +432,17 @@ export function oneFollowUp(w, s, id, label) {
   assert.equal(item.target.sessionId, w.core.sessionOf(id), label + ': to its own Session: ' + json(item))
   assert.ok(names(item.payloadRef, id), label + ': it names the task: ' + json(item))
   return item
+}
+/**
+ * DESIGN §46.3: id's stillness woke its manager (main for a Default task) exactly once since the mark, and id's own lane
+ * got no reminder; answers main's record of it.
+ */
+export function oneStill(w, s, id, label) {
+  noFollowUp(s, id, label)
+  const about = s.mainAbout(id)
+  assert.deepEqual(about.map((e) => e.wake), [true], label + ': its manager is woken for ' + id + ' exactly once: ' + show(s))
+  assert.equal(about[0].source, LANE.producer, label + ': from the board: ' + json(about[0]))
+  return w.core.main.records.find((r) => r.key === about[0].key)
 }
 export function noFollowUp(s, id, label) { assert.deepEqual(s.waking(id).map((r) => r.key), [], label + ': no follow-up for ' + id + ': ' + show(s)) }
 export function mainNothingAbout(s, id, label) { assert.deepEqual(s.mainAbout(id), [], label + ': main hears nothing of ' + id + ': ' + show(s)) }

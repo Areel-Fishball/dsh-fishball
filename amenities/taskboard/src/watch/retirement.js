@@ -8,7 +8,7 @@ import { ACTIVITY } from '../constants/presentation.js'
 import { SCRIPT_WATCH } from '../constants/script-watch.js'
 import { isClosed, isWatching, WATCH_STATE } from '../constants/statuses.js'
 import { CODE } from '../constants/transitions.js'
-import { HOOK, pendingHook } from '../blocks.js'
+import { awaitedIds, pendingHook } from '../blocks.js'
 import { refusal } from '../input.js'
 import { factAddress, unitsOf, withActivity, withNotice } from '../tasks.js'
 import { retiredWatch, savedWatches } from '../watches.js'
@@ -16,7 +16,7 @@ import { backUpBoard } from './migration.js'
 
 /** Every unit (an open task or one of its steps) still blocked on `taskId`: `{task, unit}`. */
 const waitersOn = (doc, taskId) => doc.tasks.filter((task) => !isClosed(task)).flatMap((task) => unitsOf(task)
-  .filter((unit) => pendingHook(unit)?.kind === HOOK.dependency && pendingHook(unit).taskId === taskId).map((unit) => ({ task, unit })))
+  .filter((unit) => awaitedIds(pendingHook(unit)).includes(taskId)).map((unit) => ({ task, unit })))
 
 /**
  * A new trigger on a retired card would let its fire stand for the condition the script watched, so it is refused while
@@ -26,10 +26,11 @@ export function checkNoRetiredWaiters(doc, task) {
   if (retiredWatch(task) && waitersOn(doc, task.id).length > 0) throw refusal(CODE.scriptWatchRetired, undefined, undefined, { hint: SCRIPT_WATCH.hint })
 }
 
-/** The unit of `task` a notice names by its block, and the card that unit waits on. */
+/** The unit of `task` a notice names by its block, and the card that unit waits on: of several, the one with a retired trigger. */
 function waitOf(doc, task, blockId) {
   const unit = unitsOf(task).find(({ block }) => block?.id === blockId)
-  return { unit, card: doc.tasks.find(({ id }) => id === (unit && pendingHook(unit)?.taskId)) }
+  const cards = awaitedIds(unit && pendingHook(unit)).map((awaited) => doc.tasks.find(({ id }) => id === awaited)).filter(Boolean)
+  return { unit, card: cards.find(retiredWatch) ?? cards[0] }
 }
 
 /** Whether a retirement notice still holds: its task is open, and it (or the card its named block waits on) has that retired arm. */

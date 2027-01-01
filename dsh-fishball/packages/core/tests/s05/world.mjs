@@ -10,6 +10,7 @@
  *   board row through this world's port), wait for the brief's first turn to end and the Agent to be idle;
  * - s05BoardReady / s05EnqueueForTask / s05TaskRecoverable: the board row's queue capability (open + source view,
  *   enqueue one task-addressed input, read open().taskRecoverable(taskId));
+ * - s05TaskMoving: open().taskMoving(taskId) (DESIGN §46.3); s05ReleaseRequest lets a held request go on;
  * - s05QueueState: the queue store's durable pending / awaitingRequests / terminal snapshot (read-only);
  * - s05HoldNextRequest: put the scripted model's next conversation request of one Session on hold (so a wake can be
  *   admitted in the Session history and the process hard-stopped before the model runs).
@@ -138,6 +139,9 @@ export function ops(input) {
     async s05TaskRecoverable({ taskId }) {
       try { const handle = await openBoard(); return { ok: true, value: handle.taskRecoverable(taskId) } } catch (error) { return { ok: false, error: failureOf(error) } }
     },
+    async s05TaskMoving({ taskId }) {
+      try { const handle = await openBoard(); return { ok: true, value: handle.taskMoving(taskId) } } catch (error) { return { ok: false, error: failureOf(error) } }
+    },
     async s05QueueState() { return readQueueState() },
     /** Durable Session headers DSH holds now (id, preset, cwd, whether it has a parent): nothing invented. */
     async s05PersistedSessions() {
@@ -146,6 +150,13 @@ export function ops(input) {
         id: snap.header?.id ?? null, agentPreset: snap.header?.agentPreset ?? null, cwd: snap.header?.cwd ?? null,
         hasParent: Object.hasOwn(snap.header ?? {}, 'parentSession'),
       }))
+    },
+    /** Lets a held request of one Session go on (`release` is the work tools' own op in this world). */
+    s05ReleaseRequest({ sessionId }) {
+      const waiting = model.holds?.get(sessionId)
+      model.holds?.delete(sessionId)
+      if (typeof waiting === 'function') waiting()
+      return typeof waiting === 'function'
     },
     s05HoldNextRequest({ sessionId }) {
       (model.holds ??= new Map()).set(sessionId, null)

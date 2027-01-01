@@ -1,6 +1,8 @@
 /**
  * The decision table's oracle for one manual status change, from C §3.1 (the user's decisions of 2026-11-30) as Task
- * Board v4 rewrote it (docs/design/taskboard-v4 §1, "Owner's final answers" and "Decisions taken in the build") only.
+ * Board v4 rewrote it (docs/design/taskboard-v4 §1, "Owner's final answers" and "Decisions taken in the build") and
+ * DESIGN §46.2 changed who sets done (`mayFinish`: the owner's setting, on by default) and from where (a submitted
+ * result alone, 2027-01-01) only.
  */
 import assert from 'node:assert/strict'
 import { CLOSING, CODE, KIND, OPEN, SESSION_STATE, STATUS, TASK_ID, kindTaskOf, sessionsOf, tableOf } from './constants.mjs'
@@ -24,21 +26,23 @@ function lockCode(kind, from, states) {
 const LOCKING_STATE = Object.freeze({ [CODE.waitingForOwner]: SESSION_STATE.waiting, [CODE.stillRunning]: SESSION_STATE.running })
 
 /** ST31: the row's closing targets (done / dropped the kind's table lists for `from`). */
-const closingOf = (kind, from) => tableOf(kind)[from].filter((s) => CLOSING.includes(s))
+const closingOf = (kind, from, mayFinish) => tableOf(kind, mayFinish)[from].filter((s) => CLOSING.includes(s))
 /** C §3.1 (updated, ST31): the statuses a manual change may pick now: the table's row; while locked only its closing targets. */
-export const expectedAllowed = (from, states, kind = KIND.work) => tableOf(kind)[from].filter((to) => CLOSING.includes(to) || !lockCode(kind, from, states))
+export const expectedAllowed = (from, states, kind = KIND.work, mayFinish = true) => tableOf(kind, mayFinish)[from].filter((to) => CLOSING.includes(to) || !lockCode(kind, from, states))
 
 /**
  * C §3.1, v4: undefined when from → to is allowed or a no-op, else the refusal code. A closing target the row lists is
  * allowed whatever the sessions do (ST31); in_progress on a work task is refused IN_PROGRESS_VIA_RUNNING_SESSION (rule 2),
- * on a watching task like any other status of the work kind (STATUS_TRANSITION_NOT_ALLOWED); otherwise the lock, then
+ * on a watching task like any other status of the work kind (STATUS_TRANSITION_NOT_ALLOWED); done on a work task is
+ * refused OWNER_ACCEPTS_TASKS from every status unless `mayFinish` (§46.2), so before any lock; otherwise the lock, then
  * STATUS_TRANSITION_NOT_ALLOWED.
  */
-export function expectedCode(from, to, states, kind = KIND.work) {
+export function expectedCode(from, to, states, kind = KIND.work, mayFinish = true) {
   if (to === from) return undefined
   if (to === STATUS.inProgress && kind === KIND.work) return CODE.inProgressViaRunning
-  if (closingOf(kind, from).includes(to)) return undefined
-  return lockCode(kind, from, states) ?? (tableOf(kind)[from].includes(to) ? undefined : CODE.notAllowed)
+  if (to === STATUS.done && kind === KIND.work && !mayFinish) return CODE.ownerAccepts
+  if (closingOf(kind, from, mayFinish).includes(to)) return undefined
+  return lockCode(kind, from, states) ?? (tableOf(kind, mayFinish)[from].includes(to) ? undefined : CODE.notAllowed)
 }
 
 /** C §3.1 rules 0, 1 (v4: work tasks only): running forces an open task that is not in_progress, unless one waits; closed never. */
@@ -49,15 +53,15 @@ export const expectedForced = (from, states, kind = KIND.work) => kind === KIND.
  * `states`, checked against the oracle (code, taskId/from/to, allowed, no in_progress in allowed, a hint, and
  * `sessions` = exactly the locking ones for SESSIONS_WAITING_FOR_OWNER / SESSIONS_STILL_RUNNING).
  */
-export function assertTransition(rules, from, to, states, kind = KIND.work) {
-  const code = expectedCode(from, to, states, kind)
+export function assertTransition(rules, from, to, states, kind = KIND.work, mayFinish = true) {
+  const code = expectedCode(from, to, states, kind, mayFinish)
   const sessions = sessionsOf(states)
-  const out = rules.transitionRefusal({ task: kindTaskOf(kind, from), to, sessions })
+  const out = rules.transitionRefusal({ task: kindTaskOf(kind, from), to, sessions, mayFinish })
   if (code === undefined) { assert.equal(out, undefined, 'allowed: ' + json(out)); return }
   assert.equal(out?.ok, false, json(out))
   assert.equal(out.code, code, json(out))
   assert.deepEqual([out.taskId, out.from, out.to], [TASK_ID, from, to])
-  assert.deepEqual(sorted(out.allowed), sorted(expectedAllowed(from, states, kind)), 'allowed: ' + json(out.allowed))
+  assert.deepEqual(sorted(out.allowed), sorted(expectedAllowed(from, states, kind, mayFinish)), 'allowed: ' + json(out.allowed))
   assert.ok(!out.allowed.includes(STATUS.inProgress), 'allowed never lists in_progress')
   assert.equal(typeof out.hint, 'string')
   assert.ok(out.hint.trim().length > 0, 'a recovery hint')

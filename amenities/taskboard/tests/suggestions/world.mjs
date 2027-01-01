@@ -85,7 +85,8 @@ export async function openTask(tb, label, extra, project) {
   const title = FIXTURE.title(label)
   return { id: await tb.addOne(title, extra, project), title }
 }
-export const close = (tb, id, status = STATUS.done) => tb.ok(TOOL.update, { id, status })
+/** The task closed by its manager's write. */
+export const close = (tb, id, status = STATUS.done) => (status === STATUS.done ? tb.finish(id) : tb.ok(TOOL.update, { id, status }))
 export const memo = async (tb, text) => (await tb.ok(TOOL.memo, { text })).memo
 /** The id slot of a source in a scripted answer (../system/ext.mjs withSources). */
 export const slot = (type, needle) => '{{' + type + ':' + needle + '}}'

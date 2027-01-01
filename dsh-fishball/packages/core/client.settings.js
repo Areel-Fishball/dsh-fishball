@@ -377,7 +377,7 @@ window.__ModuleLoader__.load({
        */
       taskboard: Object.freeze({
         row: 'fishball-taskboard', board: 'api/fishball-taskboard/board', models: 'api/fishball-taskboard/models', settings: 'api/fishball-taskboard/settings',
-        modelKey: 'updaterModel',
+        modelKey: 'updaterModel', mayFinishKey: 'projectMayFinish',
       }),
     })
     /** The Connect control's own word for "no answer from the route" (not a `CONNECT.state`). */
@@ -1491,8 +1491,8 @@ window.__ModuleLoader__.load({
     // ---- Add-ons: the task board
 
     /**
-     * The task board's add-on card: its row switch and its auto-update model (the board's own settings route,
-     * which accepts only a model this DSH can call now). Drawn only while the task board row exists.
+     * The task board's add-on card: its row switch, its auto-update model and whether Project sessions may finish tasks (the
+     * board's own settings route, which accepts only a model this DSH can call now). Drawn only while the task board row exists.
      */
     function TaskboardCard({ kit, t, requestRestart }) {
       const row = kit.usePluginRow(SHARED.taskboard.row)
@@ -1510,19 +1510,23 @@ window.__ModuleLoader__.load({
         if (!group) groups.push(group = { id: model.provider, name: model.providerName ?? model.provider, models: [] })
         group.models.push({ id: model.model, name: model.name ?? model.model })
       }
-      const pick = async (selection) => {
+      const save = async (key, value) => {
         invalidate()
-        const answer = await request(SHARED.taskboard.settings, { [SHARED.taskboard.modelKey]: selection ? { provider: selection.provider, model: selection.model } : null })
+        const answer = await request(SHARED.taskboard.settings, { [key]: value })
         setFailed(answer?.ok !== true)
         if (answer?.ok === true) flash()
-        // The select shows the board's stored model, so the save is visible only after the board is read again.
+        // Both controls show what the board stored, so a save is visible only after the board is read again.
         await reread()
       }
+      const pick = (selection) => save(SHARED.taskboard.modelKey, selection ? { provider: selection.provider, model: selection.model } : null)
+      const mayFinish = (board?.board ?? board)?.[SHARED.taskboard.mayFinishKey] !== false
       return h(kit.Card, { k: 'fb.card.taskboard', saved, state: ready ? undefined : kit.state.loading, 'data-fishball-addon': SHARED.taskboard.row,
         end: h(kit.AddonSwitch, { k: 'fb.card.taskboard', row, requestRestart }) },
       h(kit.ModelRows, { k: 'fb.tb.autoModel', value: stored, groups, unsetLabel: PAGE.noModel,
         status: models === undefined ? kit.catalog.loading : models === null ? kit.catalog.failed : kit.catalog.ready,
         disabled: row.enabled !== true, onChange: (selection) => void pick(selection) }),
+      h(kit.Row, { k: 'fb.tb.mayFinish' }, h(kit.Line, null, h(kit.Switch, { checked: mayFinish, label: kit.copy.label('fb.tb.mayFinish'), disabled: row.enabled !== true || !board,
+        onChange: (on) => void save(SHARED.taskboard.mayFinishKey, on) }))),
       failed ? h(kit.FieldError, { text: t('saveFailed') }) : null)
     }
 

@@ -53,7 +53,7 @@ test('C05-TT3 the current title through a card\'s life: created, bound, renamed,
   assert.equal(await title(w, id), 'fbtest c05 first', 'bound')
   await w.ok({ id, title: 'fbtest c05 renamed' })
   assert.equal(await title(w, id), 'fbtest c05 renamed', 'renamed')
-  await w.ok({ id, status: STATUS.done })
+  await w.finish(id)
   assert.equal(await title(w, id), 'fbtest c05 renamed', 'done')
   await w.ok({ id, status: STATUS.dropped })
   assert.equal(await title(w, id), 'fbtest c05 renamed', 'dropped')

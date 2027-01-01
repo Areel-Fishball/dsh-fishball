@@ -58,8 +58,6 @@ export const SCHEDULE = Object.freeze({
  * - `backoff`: the delay of the unit's next follow-up after its n-th ineffective answer, min(maxMs, firstMs·factor^(n−1)).
  */
 export const STALL = Object.freeze({
-  /** A task's own Session: after this many reminders in a row that changed nothing it is reminded no more and its manager is told. */
-  taskReminders: 3,
   promptAfter: 1,
   blockAfter: 2,
   maxIneffective: 4,

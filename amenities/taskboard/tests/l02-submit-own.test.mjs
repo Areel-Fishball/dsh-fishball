@@ -12,7 +12,10 @@
  *   awaiting_review with a NEW review id ("review:…", kind final) in one board write, by main's taskboard_update rules
  *   (card open at expectedVersion, the review record, the status table, procedure, attached work sessions); it declares
  *   no status or id (passing either, or any undeclared field, is invalid-input); another task's id is task-not-owned.
- *   The answer is {ok, task} with task = taskboard_read_own's card. It wakes nobody; a refusal writes nothing.
+ *   The answer is {ok, task} with task = taskboard_read_own's card; a refusal writes nothing.
+ * - Updated, DESIGN §46.1 (it was: a submission wakes nobody and goes to the owner's deck at once): the same commit asks the
+ *   task's manager to look at the result, and the owner gets no review card before it passed. A task without its own session
+ *   has nobody to check it: its submission wakes nobody and is the owner's at once.
  * - The owner's Send back of a task WITH its own Session publishes its fact (key owner:<reviewId>, wake, quoting the
  *   feedback) only through boardQueue.enqueueForTask(taskId, …), never manager.enqueueWake; a failed publication is
  *   retried to the same lane. A task WITHOUT one keeps main (manager.enqueueWake). Step reviews route the same way.
@@ -32,7 +35,8 @@
  * L02-U4 (DT procedure) a running and an unopened procedure → PROCEDURE_INCOMPLETE.
  * L02-U5 (DT work sessions) an attached worker running / waiting / unknown → refused with the code main's
  *   taskboard_update gives for the same card (one of its documented codes); an idle worker and the task Session's own
- *   running turn are no busy worker: accepted.
+ *   running turn are no busy worker: accepted. Updated, §46.1: that bound task's submission asks its manager once, in the
+ *   submitting commit (the unbound ones wake nobody).
  * L02-U8 (ST owner question) blocked on main's unanswered userFeedback hook → OWNER_QUESTION_PENDING taskId, no write.
  * L02-U6 (EP guard) status (every status), id (own, B), note, hooks, kind → invalid-input naming the key; B's taskId
  *   and no taskId → task-not-owned; nothing written.
@@ -40,9 +44,10 @@
  *   once; one activity line) → resubmit (r2 ≠ r1); the r1 send back again → REVIEW_REPLACED, blank feedback →
  *   invalid-input feedback; no second wake, nothing written.
  * L02-1 (acceptance; ST awaiting_review → in_progress → awaiting_review) A and B bound to their own Sessions: A submits
- *   (no wake, no queue call), the owner sends back "补截图 X" + a marker → one enqueueForTask(A, owner:<r1>) carrying
- *   the marker, never main, nothing for B; two main turns completing before A's lane delivers leave A's copy current and
- *   tell main nothing about A or the feedback; A resubmits with a new review id; no duplicate.
+ *   (no queue call; updated, §46.1: main, its manager, is woken for it once and the owner has no card of it yet), the owner
+ *   sends the unchecked result back "补截图 X" + a marker → one enqueueForTask(A, owner:<r1>) carrying the marker, never
+ *   main, nothing for B; two main turns completing before A's lane delivers leave A's copy current and tell main nothing
+ *   more of A; A resubmits with a new review id, which main is asked to check in its turn; no duplicate.
  * L02-2 (acceptance; EP) A's submit with B's taskId, without taskId, with status (awaiting_review, done, dropped) or id
  *   → refused, nothing written, no wake or queue call; A's tool set is exactly read_own, block_own and submit_own (no
  *   approve, no management tool); main has none of them.
@@ -65,6 +70,7 @@ import { until } from 'fishball-test-helpers/wait'
 import { inputs, row } from './system/cases.mjs'
 import { CARD_ANSWER, FAKE_CORE, FIXTURE, PLUGIN_ID, ROUTE, SEND_BACK, STATUS, TOOL, TOOLS, WAIT, codePoints } from './system/constants.mjs'
 import { inReview, reviewStep, taskWith } from './system/procedures.mjs'
+import { reviewCard } from './system/waiting.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 import { BLOCK, PROCEDURE, SESSION_STATE, answer, v4World } from './v4-support.mjs'
 
@@ -89,6 +95,8 @@ const L02 = Object.freeze({
   /** Declared fields; board tool fields are free JSON, never schema-required (the lead): a missing review is refused at run time. */
   parameters: Object.freeze(['expectedVersion', 'review', 'taskId']),
   reviewIdPrefix: 'review:', kind: 'final', textMax: 2000,
+  /** §46.1: the open request on the card that asks its manager to check the review. */
+  about: 'review', open: 'open',
   code: Object.freeze({
     invalidInput: 'invalid-input', notFound: 'not-found', stale: 'stale', closed: 'TASK_CLOSED', notAllowed: 'STATUS_TRANSITION_NOT_ALLOWED',
     incomplete: 'PROCEDURE_INCOMPLETE', notOwned: 'task-not-owned', required: 'task-id-required',
@@ -192,22 +200,47 @@ const refusedTable = (w, port, rows) => inputs(rows, (label, args, code, field) 
  * (texts), version + 1, nothing else on the board changed, and no notice naming the task across a stop.
  */
 async function submitsUnit(w, port, args, texts) {
+  const { stored, commits, mark } = await submitsOnce(w, port, args, texts)
+  assert.equal(w.commits.length, commits + 1, 'one board write')
+  await w.stop()
+  assert.deepEqual(w.notices.slice(mark).filter((n) => String(n.text).includes(port.id)), [], 'a submission wakes nobody')
+  return stored
+}
+/**
+ * DESIGN §46.1: the same of a task with its own Session, whose submitting commit also asks its manager (main here) to look:
+ * one open request on the card and one waking notice to main naming the task, the review marked as being checked.
+ */
+async function submitsToManager(w, port, args, texts) {
+  const { stored, commits, mark } = await submitsOnce(w, port, args, texts, withoutTelling)
+  const submitted = w.commits[commits].tasks.find((task) => task.id === port.id)
+  assert.deepEqual([submitted.status, submitted.review?.id], [STATUS.awaitingReview, stored.review.id], 'the submitting commit: ' + json(submitted))
+  const asked = (submitted.exchanges ?? []).filter((item) => item.about === L02.about && item.state === L02.open)
+  assert.equal(asked.length, 1, 'the same commit asks its manager: ' + json(submitted.exchanges))
+  assert.equal(w.view(port.id).review.checking, true, 'the view says it is being checked: ' + json(w.view(port.id).review))
+  await w.tick()
+  const told = w.notices.slice(mark).filter((n) => String(n.text).includes(port.id))
+  assert.deepEqual(told.map((n) => n.wake), [true], 'its manager is woken for it once: ' + json(told))
+  return stored
+}
+/** The card without what its manager's queue writes on it once it took the notice: the wake's record and the request's telling. */
+const withoutTelling = ({ wake: _wake, ...card }) => ({
+  ...card, activity: card.activity.filter((line) => line.kind !== 'wake'), exchanges: card.exchanges?.map(({ told: _told, ...item }) => item),
+})
+/** The submission itself, whoever hears of it: answers the stored card and the commit and notice marks before the call. */
+async function submitsOnce(w, port, args, texts, cardOf = (card) => card) {
   await w.tick()
   const [doc, card, commits, mark] = [JSON.parse(json(w.doc())), await port.read(), w.commits.length, w.notices.length]
   const out = await port.submit(args)
   assertAnswer(out)
-  assert.equal(w.commits.length, commits + 1, 'one board write')
   const after = await port.read()
-  assert.deepEqual(out.task, after, 'the answer is the card taskboard_read_own shows')
+  assert.deepEqual(cardOf(out.task), cardOf(after), 'the answer is the card taskboard_read_own shows')
   const stored = w.task(port.id)
   assert.equal(stored.status, STATUS.awaitingReview, json(stored))
   assertReview(after.review, texts)
   assert.notEqual(stored.review.id, card.review?.id, 'a new review id')
   assert.equal(stored.version, card.version + 1, 'version + 1')
   assert.deepEqual(othersOf(w.doc(), port.id), othersOf(doc, port.id), 'only the caller\'s card changes')
-  await w.stop()
-  assert.deepEqual(w.notices.slice(mark).filter((n) => String(n.text).includes(port.id)), [], 'a submission wakes nobody')
-  return stored
+  return { stored, commits, mark }
 }
 /** Main's taskboard_update of a twin card with the same review: the texts it stores (the twin is dropped afterwards). */
 async function mainStores(w, review) {
@@ -304,7 +337,7 @@ test('L02-U3 ST card state: open at expectedVersion, from in_progress or blocked
   const closed = []
   for (const status of [STATUS.done, STATUS.dropped]) {
     const port = await fresh(w, status)
-    await w.ok({ id: port.id, status })
+    await (status === STATUS.done ? w.finish(port.id) : w.ok({ id: port.id, status }))
     closed.push([status + ' card', port, L02.code.closed])
   }
   const watching = ownPort(w, await w.watching('fbtest l02 watching'))
@@ -346,7 +379,7 @@ test('L02-U5 DT work sessions: a running, waiting or unknown attached worker ref
   const bound = await w.service.taskPort.bindTaskSession({ taskId: self.id, taskSessionId: self.agent.id })
   assert.equal(bound?.ok, true, 'precondition: bound to its own Session: ' + json(bound))
   w.states[self.agent.id] = SESSION_STATE.running
-  await submitsUnit(w, self, own(self), DATA.review)
+  await submitsToManager(w, self, own(self), DATA.review)
 })
 
 test('L02-U8 ST owner question: while main\'s userFeedback block on the card is unanswered, a submission is OWNER_QUESTION_PENDING on taskId and writes nothing', async (t) => {
@@ -495,7 +528,7 @@ async function refusedSendBack(tb, taskId, body, status, code, field) {
   assert.deepEqual([after.status, after.version, after.review?.id ?? null], [before.status, before.version, before.review?.id ?? null], 'nothing changed')
 }
 
-row(world, 'L02-1', 'submit, send back, resubmit', 'ST awaiting_review → in_progress → awaiting_review: A (own Session) submits without any wake; the owner\'s Send back "补截图 X" reaches only A\'s directed queue, once, never main or B; A resubmits with a new review id and nothing is queued twice', async (tb) => {
+row(world, 'L02-1', 'submit, send back, resubmit', 'ST awaiting_review → in_progress → awaiting_review: A (own Session) submits, which wakes only its manager and gives the owner no card yet; the owner\'s Send back "补截图 X" reaches only A\'s directed queue, once, never main or B; A resubmits with a new review id, its manager\'s to check again, and nothing is queued twice', async (tb) => {
   const A = await boundTask(tb, 'l02 A')
   const B = await boundTask(tb, 'l02 B')
   await tb.quiet()
@@ -503,7 +536,10 @@ row(world, 'L02-1', 'submit, send back, resubmit', 'ST awaiting_review → in_pr
   const r1 = await submitted(tb, A, DATA.review)
   await tb.quiet()
   assert.deepEqual(await queued(tb, m.queue), [], 'a submission queues nothing for any task')
-  assert.deepEqual(await tb.noticesOf(A.id, m.notices), [], 'and tells main nothing')
+  const asked = await tb.noticesOf(A.id, m.notices)
+  assert.deepEqual(asked.map((n) => n.wake), [true], '§46.1: its manager is woken for it once: ' + json(asked))
+  assert.ok(!String(asked[0].text).includes(r1), '§46.1: the review id stands on the card only: ' + asked[0].text)
+  assert.equal(await reviewCard(tb, A.id), undefined, '§46.1: no card of the owner\'s before it passed')
 
   const marker = DATA.marker()
   const feedback = DATA.feedback(marker)
@@ -536,8 +572,10 @@ row(world, 'L02-1', 'submit, send back, resubmit', 'ST awaiting_review → in_pr
   assert.deepEqual([callsFor(after, r1).length, callsFor(after, r2).length], [1, 0], 'no duplicate, and the resubmission queues nothing: ' + json(after))
   assert.deepEqual(after.filter((c) => c.taskId === B.id), [], 'B gets nothing')
   assert.equal((await tb.task(B.id)).status, STATUS.blocked, 'B is untouched')
-  assert.deepEqual(mainSaw, [], 'main never hears of A or its feedback (no enqueueWake mentioning A or X)')
-  assert.deepEqual(await tb.noticesOf(A.id, m.notices), [], 'and still nothing after the resubmission')
+  assert.deepEqual(mainSaw.map((n) => n.dedupeKey), asked.map((n) => n.dedupeKey), 'main hears of A only the submission it was to check, never the feedback: ' + json(mainSaw))
+  const again = (await tb.noticesOf(A.id, m.notices)).slice(asked.length)
+  assert.deepEqual(again.map((n) => [n.wake, String(n.text).includes(marker)]), [[true, false]], 'the resubmission is main\'s to check again, once: ' + json(again))
+  assert.equal(await reviewCard(tb, A.id), undefined, 'and not the owner\'s yet')
 })
 
 row(world, 'L02-2', 'refusals and tool set', 'EP: A\'s submit with B\'s taskId, no taskId, a status (awaiting_review, done, dropped) or an id is refused and writes, wakes and queues nothing; a task sees exactly the own read, block, submit and (A02) watch (no approve), main none of them', async (tb) => {

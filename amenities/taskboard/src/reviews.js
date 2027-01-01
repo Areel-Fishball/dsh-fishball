@@ -8,6 +8,7 @@ import { SESSION_STATE, STATUS } from './constants/statuses.js'
 import { TOOL } from './constants/host.js'
 import { CODE } from './constants/transitions.js'
 import { stepReviewOf } from './procedures.js'
+import { hasTaskSession } from './tasks.js'
 
 export const REVIEW = Object.freeze({
   idPrefix: 'review:',
@@ -40,6 +41,31 @@ export function normalizeReview(value, at, newId, kind = REVIEW.kind.final) {
   const text = Object.fromEntries(REVIEW.fields.map((field) => [field, taskText(value[field], REVIEW.text, 'review.' + field)]))
   return { id: newId(REVIEW.idPrefix), kind, createdAt: at, ...text }
 }
+
+/** `review` as the task's manager filed it itself: it looked at the result when it wrote it (DESIGN §46.1). */
+export const filedByManager = (review, task, at) => ({ ...review, passed: { at, projectId: task.project_id } })
+/** `review` as the task's own session filed it: its Project session looks at it before the owner is asked. One filed before 1.6.0 has no such mark: it was the owner's already and stays theirs. */
+export const filedByTask = (review) => ({ ...review, unchecked: true })
+/** Why a final review went to the owner without its Project session's word (`review.direct`). */
+export const DIRECT = Object.freeze({ sentBack: 'sent-back', unanswered: 'unanswered' })
+/**
+ * Whether the owner is asked for `task`'s final review now: nobody has to look at it first (filedByTask), its Project session
+ * passed it, it goes to the owner directly, or the task has no Session of its own, so that its manager led the work (DESIGN §46.1).
+ */
+export const reviewChecked = (task) => task.review?.unchecked !== true || task.review.passed !== undefined || task.review.direct !== undefined || !hasTaskSession(task)
+/** `task`'s final review that its Project session still has to look at, or undefined. */
+export const uncheckedReview = (task) => (reviewOf(task) !== undefined && !reviewChecked(task) ? task.review : undefined)
+
+/**
+ * Whether `old`'s result waited for the owner and leaves their card undecided with `task`, the same task's next state: it
+ * submits again, or its work goes on. They were asked, so its next result is theirs too (`task.ownerDecides`, DESIGN §46.2).
+ */
+export const leavesOwner = (old, task) => hasTaskSession(old) && reviewOf(old) !== undefined && reviewChecked(old) && reviewOf(task)?.id !== old.review.id
+
+/** The change that forgets how often `task`'s Project session sent it back: that round is over (passed, or decided by the owner). */
+export const roundOver = (task) => (task.sentBack === undefined ? {} : { sentBack: undefined })
+/** What a closed task keeps of its accepted review: the texts and what its Project session looked at, never the decision token. */
+export const textsOf = ({ whatToReview, howToVerify, passed }) => ({ whatToReview, howToVerify, ...(passed?.checked === undefined ? {} : { checked: passed.checked }) })
 
 export function reviewOf(task) {
   if (task?.status !== STATUS.awaitingReview || !task.review) return undefined

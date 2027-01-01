@@ -114,7 +114,7 @@ row(world, 'TBW-WT-01', 'watching tasks', '(updated, A04) an armed watching task
   const made = await tb.watchTask({ title: FIXTURE.title('fired watch'), note }, { output: WATCH.doneOutput(hookTitle), sourceTaskId: source })
   const watcherSession = await bindTask(tb, made.id)
   const beforeLane = await laneKeys(tb, made.id)
-  await tb.ok(TOOL.update, { id: source, status: STATUS.done })
+  await tb.finish(source)
   const fired = await tb.taskWhen(made.id, (t) => t.watch?.state === WATCH.state.fired, 'the watch fired on its source\'s done')
   assert.deepEqual([fired.kind, fired.status, fired.watch?.state], [KIND.watching, STATUS.watching, WATCH.state.fired], 'a fire keeps the status: ' + json(fired))
   const { watch: stored } = await tb.storedTask(made.id)

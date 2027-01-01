@@ -20,7 +20,8 @@
  * - Boundaries: armed before the deadline vs at/after it; a fired watch has no arm; an invalid or stale re-arm is
  *   refused and writes nothing while a valid one succeeds once; old trigger replay after re-arm; a task without a session tells its
  *   manager of the fire (updated, 2026-12-23), one whose directed enqueue core refuses for now never falls back to it; no extra generic follow-up wake
- *   alongside the fire notice (the duplicate-check/duplicate-rearm risk).
+ *   alongside the fire notice (the duplicate-check/duplicate-rearm risk); a fire the task read and left unhandled is a
+ *   stillness its manager is told of, never a reminder to the task (updated, DESIGN §46.3).
  *
  * Techniques: state transitions (armed -> fired -> re-armed -> fired -> re-armed; task Session unchanged), BVA (clock at
  * dueAt - 1, dueAt, dueAt + 1; timer and absolute-time arms), decision tables (binding present / missing / core refuses;
@@ -37,7 +38,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { LANE, LANE_DATA, iso, laneWorld, settle, show } from './task-lane/world.mjs'
+import { LANE, LANE_DATA, iso, laneWorld, oneStill, settle, show } from './task-lane/world.mjs'
 import { BLOCK, START, STATUS, WATCH_STATE, json } from './v4-support.mjs'
 import { WATCH } from './system/constants.mjs'
 import { shownOldWatch } from './watch-seed.mjs'
@@ -623,7 +624,7 @@ for (const workerState of ['running', 'waiting']) {
   })
 }
 
-test('A04-REG (own turn end): after a running worker goes idle the fire notice is the one current record; the task\'s own completed turn then follows up the unhandled fire on its lane once (generic follow-up, never main or B)', async (t) => {
+test('A04-REG (own turn end; updated, DESIGN §46.3): after a running worker goes idle the fire notice is the one current record, and while it is on its way the task does not stand still; the completed turn that read it and handled nothing wakes main for the stillness once, and never A or B with a follow-up', async (t) => {
   const w = await laneWorld(t)
   const A = await watchingTask(w, 'A own turn', { note: DATA.note })
   const B = await watchingTask(w, 'B own turn bystander', { note: DATA.noteB })
@@ -642,18 +643,20 @@ test('A04-REG (own turn end): after a running worker goes idle the fire notice i
   await w.observeTargets()
   assert.equal(w.laneOf(A.id).length, 1, 'before the task turn: only the fire notice')
   assert.deepEqual([w.core.view.isCurrent(fire), w.core.view.isObsolete(fire)], [true, false], 'the fire notice is still current')
-  // The task's own completed turn end (no re-arm yet): follows up the unhandled fire on A's lane only.
-  const turnMark = w.mark()
+  // A completed turn while the notice still waits for the next one (core says that A goes on by itself): no stillness to judge yet.
+  const waitingMark = w.mark()
+  w.core.moving.add(A.id)
   await w.taskTurn(A.id, { admit: false })
-  s = w.since(turnMark)
-  assert.deepEqual(s.mainEvents, [], 'the task\'s own turn end never wakes main: ' + show(s))
-  assert.deepEqual(s.lane(B.id), [], 'the task\'s own turn end never wakes B: ' + show(s))
-  assert.equal(s.lane(A.id).length, 1, 'one follow-up record on A\'s lane for the unhandled fire: ' + show(s))
-  const [followUp] = s.lane(A.id)
-  assert.equal(followUp.wake, true, 'the follow-up wakes the task: ' + json(followUp))
-  assert.equal(followUp.target.sessionId, A.sessionId, 'addressed to A\'s task Session')
-  assert.equal(followUp.payloadRef?.watchId, undefined, 'the follow-up is not a second fire notice: ' + json(followUp.payloadRef))
-  assert.equal(w.laneOf(A.id).length, 2, 'the lane holds the fire notice and the one follow-up')
-  assert.equal(w.laneOf(A.id).filter((record) => record.payloadRef?.watchId).length, 1, 'still exactly one fire notice')
+  s = w.since(waitingMark)
+  assert.deepEqual([s.lanes, s.mainEvents], [[], []], 'the fire notice is on its way: nobody is told and nothing is added: ' + show(s))
   assert.deepEqual([w.core.view.isCurrent(fire), w.core.view.isObsolete(fire)], [true, false], 'the fire notice remains current while the fire is unhandled')
-});
+  // The turn that reads it re-arms nothing: A is at rest with its fire unhandled, which is its manager's (main) to judge.
+  w.core.moving.delete(A.id)
+  const turnMark = w.mark()
+  await w.taskTurn(A.id)
+  s = w.since(turnMark)
+  assert.equal(fire.handed, LANE.settled.admitted, 'precondition: the turn read the fire notice')
+  oneStill(w, s, A.id, 'the unhandled fire')
+  assert.deepEqual(s.lanes, [], 'no follow-up on any task lane, A\'s own and B\'s included: ' + show(s))
+  assert.equal(w.laneOf(A.id).filter((record) => record.payloadRef?.watchId).length, 1, 'still exactly one fire notice')
+})

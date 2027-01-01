@@ -14,6 +14,9 @@
  * - L09-3: main's own discard (taskboard_update -> dropped) force-quit in the same window and restarted
  *   twice: archive completes, the old generation gets zero turns, main gets zero notifications (no self-wake
  *   or cleanup context for normal success), and no cleanup result/activity/notification is duplicated.
+ * - L09-4 (DESIGN §46.2): a manager's pass that finishes the task, force-quit before the detach commit or before the
+ *   archive, is finished from what the close recorded first, like the owner's acceptance: done, the review's texts and
+ *   what was checked kept, the original task Session archived once, and main, whose own pass it is, told nothing.
  * - Robustness: startup recovery reads persisted close intent/identity/generation; a mismatched binding or
  *   generation, or an archive that is unavailable/unverified/failed, preserves the unfinished closing
  *   journal with no notification and no old-card resurrection; a later restart with a working archive
@@ -756,6 +759,48 @@ test('L09 review fix input suspension: a standing recovered close calls restoreI
   await settleWorld(wOver)
   assert.equal(wOver.core.calls.restoreInput.filter((call) => call.taskId === task.id).length, 1, 'repeat overtaken recovery does not restore input again')
 })
+
+// ================================================================= L09-4: a manager's pass that finishes the task
+for (const [when, member, mode, committed] of [
+  ['after its cards were withdrawn but before the detach commit', 'withdrawTask', CORE_MODE.holdAfterWithdraw, false],
+  ['between the detach commit and the archive', 'archiveTask', CORE_MODE.hold, true],
+]) {
+  test('L09-4 a manager\'s pass force-quit ' + when + ': recovery finishes the task with what was checked, archives the original Session once and tells main nothing; a later restart does nothing more', async (t) => {
+    const checked = 'L09 read the result'
+    const review = L09.review('pass')
+    const state = createCoreState()
+    const w1 = await openL09(t, { state })
+    const { id, own } = await ownedTask(w1, 'pass', { cards: true })
+    assert.equal((await answer(() => w1.service.submitOwn({ taskId: id, review })))?.ok, true, 'precondition: the task submits its result')
+    const reviewId = w1.task(id).review.id
+    await w1.settle()
+    w1.core.options[member].mode = mode
+    answer(() => w1.service.manageTask({ action: 'pass', taskId: id, reviewId, checked }, { projectId: w1.task(id).project_id })).catch(() => {})
+    await w1.waitForCall(member, id)
+    const snapshot = clone(w1.doc())
+    assert.equal(snapshot.closing?.taskId, id, 'precondition: the close is recorded: ' + json(snapshot.closing))
+    assert.equal(snapshot.tasks.find((item) => item.id === id).status, committed ? STATUS.done : STATUS.awaitingReview, 'precondition: cut off ' + when)
+    assert.equal(state.archived.has(own), false, 'precondition: not archived')
+    w1.dispose()
+
+    const w = await openL09(t, { doc: snapshot, state })
+    await w.recoverClose()
+    await settleWorld(w)
+    const task = w.task(id)
+    assert.deepEqual([task.status, task.approvedReview, task.review], [STATUS.done, { ...review, checked }, undefined], json(task))
+    assert.equal(w.doc().closing ?? null, null, 'the journal is cleared: ' + json(w.doc().closing))
+    assert.deepEqual(state.archiveApplied, [{ taskId: id, sessionId: own }], 'its original Session, once')
+    assert.equal(w.doc().bindings.filter((binding) => binding.taskId === id && binding.endedAt === null).length, 0, 'its work sessions ended')
+    assert.ok(w.cardsOf(id).every((card) => card.status === 'withdrawn'), 'its cards stay withdrawn')
+    assert.deepEqual([w.standing(id).open, w.host.laneCalls.filter((call) => call.taskId === id)], [false, []], 'and it is woken for nothing')
+    assert.deepEqual(wakeEvents(w.mainCalls).filter((event) => event.wake), [], 'main passed it itself: ' + json(w.mainCalls))
+
+    const later = await openL09(t, { doc: clone(w.doc()), state })
+    await later.recoverClose()
+    await settleWorld(later)
+    assert.deepEqual([clone(later.task(id)), state.archiveApplied.length, wakeEvents(later.mainCalls).filter((event) => event.wake)], [clone(task), 1, []], 'a later restart does nothing more')
+  })
+}
 
 // ================================================================= L09 review fix: malformed early intent
 test('L09 review fix malformed intent: an early closing marker with a missing, unknown or malformed intent stays unfinished with no stops, withdrawal, archive or notices', async (t) => {

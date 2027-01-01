@@ -369,9 +369,11 @@ test('TB2A-PROJ-PROMPT-ST: Project prompt registers a Project guide and own-Proj
   const before = snapshot(w)
   const first = evaluateContexts(info).map((item) => item.text).join('\n')
   assert.ok(first.length > 0, 'Project dynamic context produces a snapshot')
-  for (const required of [tid(1), tid(2), tid(3), 'ALPHA_OWN_DIRECT', 'ALPHA_REVIEW', 'ALPHA_WAIT']) {
+  for (const required of [tid(1), tid(2), tid(3), 'ALPHA_OWN_DIRECT', 'ALPHA_OWN_REVIEW', 'ALPHA_WAIT']) {
     assert.ok(first.includes(required), 'snapshot contains ' + required + ': ' + first)
   }
+  // Updated, DESIGN §46.1: the review's id stands on the whole card only, so that the card is read before the result is passed.
+  assert.equal(first.includes('review:tb2a-1'), false, 'the review id is not in the snapshot: ' + first)
   assert.ok(first.includes(OWN) || first.includes('fbtest Own'), 'snapshot names the own Project: ' + first)
   assert.ok(/subtree/i.test(first), 'snapshot carries subtree summary: ' + first)
   assert.ok(first.includes('running') || first.includes('active') || first.includes('session'), 'snapshot carries bound session state: ' + first)

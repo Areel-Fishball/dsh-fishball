@@ -45,9 +45,15 @@ export function board(limits = LIMITS) {
     /** One accepted task, returning its id. */
     task(label) { const out = api.add(1, label); if (out.code) throw new Error('precondition: add refused ' + out.code); return out.created[0].id },
     update: (id, patch) => attempt(() => updateTask(state.doc, { id, ...patch }, tick(), () => [], { newId })),
-    /** Closes by hand as C §3.1 allows without a session: in_progress → dropped → done (Fishball can set done from dropped). */
+    /**
+     * Closes by hand as C §3.1 allows without a session: its review filed (from in_progress or blocked), then done. These
+     * rows are about how many closed tasks stay, not about who closes them.
+     */
     close(id) {
-      for (const status of ['dropped', 'done']) { const out = api.update(id, { status }); if (out.code) throw new Error('precondition: close to ' + status + ' refused ' + out.code) }
+      for (const patch of [{ status: 'awaiting_review', review: { whatToReview: 'fbtest result', howToVerify: 'fbtest compare' } }, { status: 'done' }]) {
+        const out = api.update(id, patch)
+        if (out.code) throw new Error('precondition: close to ' + patch.status + ' refused ' + out.code)
+      }
       return id
     },
     /** A saved watch definition; answers {code, hook}. */

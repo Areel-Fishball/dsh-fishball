@@ -203,7 +203,7 @@ const CANCELS = Object.freeze({
   'its interval changes': [watched, (w, id) => w.change(id, { watch: { everyMinutes: 99 } }), STATE.armed],
   'the task is dropped': [watched, (w, id) => w.change(id, { status: S.dropped }), STATE.paused],
   'the task moves': [watched, (w, id) => w.change(id, { project_id: P.sib }), STATE.paused],
-  'the work is done': [onTask(T1.own, P.own), (w, id) => w.change(id, { status: S.done }), STATE.paused],
+  'the work is done': [onTask(T1.own, P.own), (w, id) => w.finish(P.own, id), STATE.paused],
   'the work task\'s watch is ended': [onTask(T1.own, P.own), (w, id) => w.change(id, { watch: null }), undefined],
 })
 for (const [what, [make, change, state]] of Object.entries(CANCELS)) {

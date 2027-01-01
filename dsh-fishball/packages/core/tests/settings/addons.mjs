@@ -4,17 +4,21 @@
  * {registry, hosted, requestRestart}; requestRestart() in a hosted child shows the Restart needed bar. The task
  * board's card ([data-fishball-addon="fishball-taskboard"]) appears only while the fishball-taskboard row exists
  * (DSH's plugin manager lists it among a bundle's rows).
+ * Its second switch (DESIGN §46.2, §46.6): "Let Project sessions mark tasks as finished", on unless the owner switched it off and for
+ * all Projects, is the board's own `projectMayFinish`, read from the board's view and written through the board's settings route.
  * Requirement (7), the Plugins tab: the installed, non-official bundles, each with its switch; fishball-core shows
  * Built in and no switch; a switch turns its bundle on or off through DSH's plugin manager. A bundle that is not
  * enabled and whose every row id is also a row of some enabled bundle (a member fishball-core carries, e.g.
  * fishball-heartbeat) is not listed; an enabled bundle is always listed.
  *
  * Techniques: DT (host hosted / not → props and the bar; taskboard row present / absent → card; member enabled /
- * not × every row carried / not → listed), EP (bundle partitions: core, installed non-official, official, not
- * installed), UC (a switch toggled).
+ * not × every row carried / not → listed; stored value → what the finish switch shows; which control × how its save
+ * fails), ST (the finish switch off, on, refused, then accepted; before and after the board is loaded), EP (bundle partitions: core, installed
+ * non-official, official, not installed; en/zh), UC (a switch toggled).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { deferred } from 'fishball-test-helpers/react-shim'
 import { ADDON, CORE, FIXTURE, MARK, ROUTE, TAB, WORD } from './constants.mjs'
 import { loadSettings, settingsWorld, show, textOf } from './page.mjs'
 
@@ -28,8 +32,8 @@ const rowsOf = (...rowIds) => rowIds.map((rowId) => ({ rowId }))
 const OCCUPANT = 'data-fbtest-addon'
 
 /** A page whose plugin manager lists bundles (and the task board's plugin entry), with add-on occupants recorded. */
-async function addonsPage(t, { hosted = false, bundles = [], tab = TAB.addons, prepare } = {}) {
-  const world = settingsWorld({ hosted })
+async function addonsPage(t, { hosted = false, bundles = [], tab = TAB.addons, prepare, lang } = {}) {
+  const world = settingsWorld({ hosted, ...(lang === undefined ? {} : { lang }) })
   prepare?.(world)
   world.manager.bundles = bundles
   world.manager.plugins = [{ entryId: FIXTURE.entry, enabled: true, patchId: FIXTURE.entry }]
@@ -97,6 +101,97 @@ export function registerAddonCases() {
       assert.deepEqual(page.posts(TB.settings), [{ [TB.modelKey]: choose === TB.off ? null : PICKED }])
       await page.until(() => shownModel(page) === expected)
       assert.equal(shownModel(page), expected)
+    })
+  }
+
+  // ---- "Let Project sessions mark tasks as finished" (DESIGN §46.2; the owner, 2026-12-31 and 2027-01-01)
+  /**
+   * The board's routes over one stored setting: the view says the choice in force, on while none is stored. `refuse`: the answer a
+   * save gets instead of being stored; `loaded`: what the board's view waits for.
+   */
+  const finishRoutes = (board) => (world) => {
+    const ok = (json) => ({ status: ROUTE.ok, json })
+    world.route(TB.board, async () => { await board.loaded; return ok({ ok: true, updater: { model: null }, [TB.mayFinishKey]: board.stored ?? true }) }, { method: ROUTE.get })
+    world.route(TB.models, () => ok({ ok: true, models: [{ ...PICKED, providerName: 'FB Test', name: 'FB Test Model' }] }), { method: ROUTE.get })
+    world.route(TB.settings, (call) => {
+      if (board.refuse) return board.refuse
+      const body = call.json()
+      if (Object.hasOwn(body, TB.mayFinishKey)) board.stored = body[TB.mayFinishKey]
+      return ok({ ok: true })
+    }, { method: ROUTE.post })
+  }
+  const taskboardCard = (page) => page.byAttr(MARK.addon, ADDON.taskboardRow)[0]
+  /** The switch under its words in `lang`, in the task board's card. */
+  const finishSwitch = (page, lang = 'en') => page.within(taskboardCard(page), (n) => n.props[MARK.primitive] === MARK.switch && n.props.label === TB.mayFinish[lang])[0]
+  /** The owner's press: a switch answers it with the opposite of what it shows. */
+  const pressFinish = (page) => { const { checked, onChange } = finishSwitch(page).props; onChange(!checked) }
+  const openFinish = async (t, board, lang) => {
+    const { page } = await addonsPage(t, { bundles: [TASKBOARD()], prepare: finishRoutes(board), lang })
+    await page.until(() => finishSwitch(page, lang)?.props.disabled !== true)
+    return page
+  }
+  for (const [part, stored, on] of [['never set', undefined, true], ['stored off', false, false], ['stored on', true, true]]) {
+    caseTest('SET-MAYFINISH-DT-01', part, 'the switch shows the choice in force on the board: ' + (on ? 'on' : 'off') + '; opening the page writes nothing', async (t) => {
+      const page = await openFinish(t, { stored })
+      assert.equal(finishSwitch(page).props.checked, on)
+      assert.deepEqual(page.posts(TB.settings), [])
+    })
+  }
+  for (const [part, stored] of [['off', false], ['on', true]]) {
+    caseTest('SET-MAYFINISH-ST-02', 'the board says ' + part, 'until the board is loaded the switch shows on and cannot be pressed; then it shows the board\'s choice and can be', async (t) => {
+      const gate = deferred()
+      const { page } = await addonsPage(t, { bundles: [TASKBOARD()], prepare: finishRoutes({ stored, loaded: gate.promise }) })
+      assert.ok(await page.until(() => finishSwitch(page) !== undefined), 'the switch is drawn')
+      const before = finishSwitch(page).props
+      assert.deepEqual([before.checked, before.disabled], [true, true])
+      gate.resolve()
+      assert.ok(await page.until(() => finishSwitch(page).props.disabled !== true), 'it can be pressed')
+      assert.equal(finishSwitch(page).props.checked, stored)
+      assert.deepEqual(page.posts(TB.settings), [])
+    })
+  }
+  caseTest('SET-MAYFINISH-ST-01', 'off, then on', 'from a board that stored no choice: each press posts the opposite of what the switch shows, that one setting alone, to the board\'s settings route, and the switch then shows what the board stored', async (t) => {
+    const board = { stored: undefined }
+    const page = await openFinish(t, board)
+    for (const on of [false, true]) {
+      assert.equal(finishSwitch(page).props.checked, !on, 'before the press')
+      pressFinish(page)
+      assert.ok(await page.until(() => finishSwitch(page).props.checked === on), 'the switch shows ' + on)
+      assert.equal(board.stored, on)
+    }
+    assert.deepEqual(page.posts(TB.settings), [{ [TB.mayFinishKey]: false }, { [TB.mayFinishKey]: true }])
+    assert.deepEqual(page.phrases(taskboardCard(page)), [], 'no failure is shown')
+  })
+  const REFUSED = Object.freeze([['the board refuses it', { status: ROUTE.ok, json: { ok: false, code: 'fbtest-refused' } }], ['the route fails', { status: 500, json: { ok: false } }]])
+  for (const [part, refuse] of REFUSED) {
+    caseTest('SET-MAYFINISH-DT-02', part, 'a save that fails is told under the card in the same words as a failed save of its neighbour, the auto-update model; the switch goes on showing what is stored, and the next save that works clears the failure', async (t) => {
+      const board = { stored: false, refuse }
+      const page = await openFinish(t, board)
+      pressFinish(page)
+      assert.ok(await page.until(() => page.phrases(taskboardCard(page)).length > 0), 'the failure is told')
+      const told = page.phrases(taskboardCard(page))
+      assert.equal(finishSwitch(page).props.checked, false)
+
+      const neighbour = await openFinish(t, { stored: false, refuse })
+      const select = neighbour.byAttr(MARK.model, TB.field)[0]
+      select.props.onChange({ target: { value: neighbour.within(select, (n) => n.tag === 'option' && textOf(n) === PICKED_LABEL)[0].props.value } })
+      assert.ok(await neighbour.until(() => neighbour.phrases(taskboardCard(neighbour)).length > 0), 'its neighbour\'s failure is told')
+      assert.deepEqual(told, neighbour.phrases(taskboardCard(neighbour)))
+
+      delete board.refuse
+      pressFinish(page)
+      assert.ok(await page.until(() => finishSwitch(page).props.checked === true && page.phrases(taskboardCard(page)).length === 0), 'saved, and the failure is gone: ' + show(page.phrases(taskboardCard(page))))
+    })
+  }
+  for (const [lang, sentence, accepts] of [['en', /[.!?](?=\s|$)/g, /\bonly once you accept\b/i], ['zh', /[。！？]/g, /你同意才/]]) {
+    caseTest('SET-MAYFINISH-EP-01', lang, 'the row is named in the owner\'s words, and its hint is one sentence that says what holds while it is off', async (t) => {
+      const page = await openFinish(t, { stored: false }, lang)
+      const row = finishSwitch(page, lang)
+      assert.ok(row, 'a switch named ' + TB.mayFinish[lang])
+      assert.ok(textOf(taskboardCard(page)).includes(TB.mayFinish[lang]), 'the words stand beside it')
+      const hint = page.within(taskboardCard(page), (n) => n.tag === 'button' && n.props['aria-label'] === TB.mayFinish[lang] && n.props[MARK.hint] !== undefined)[0]?.props[MARK.hint] ?? ''
+      assert.equal(hint.match(sentence), null, 'one sentence, and no full stop (the owner\'s interface rules): ' + hint)
+      assert.match(hint, accepts)
     })
   }
 

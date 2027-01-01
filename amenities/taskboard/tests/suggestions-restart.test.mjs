@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { scenario } from 'fishball-test-helpers/dsh-world'
 import { sleep } from 'fishball-test-helpers/wait'
-import { STATUS, TOOL, WAIT } from './system/constants.mjs'
+import { AUTHORED, STATUS, TOOL, WAIT } from './system/constants.mjs'
 import { json } from './system/world.mjs'
 import { SUG, SUG_WAIT } from './suggestions/names.mjs'
 import {
@@ -119,6 +119,7 @@ const unwritable = scenario('tb-suggest-unwritable', [
     const tb = await bootBoard(boot)
     f.manager = tb.manager
     f.task = await openTask(tb, 'unwritable')
+    await tb.ok(TOOL.update, { id: f.task.id, status: STATUS.awaitingReview, review: AUTHORED.review })
     await tb.call('sugFailWrites')
     f.refused = await tb.tool(TOOL.update, { id: f.task.id, status: STATUS.done })
     f.first = await afterRestart(tb)

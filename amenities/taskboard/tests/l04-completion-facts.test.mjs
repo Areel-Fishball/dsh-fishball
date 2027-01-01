@@ -223,8 +223,9 @@ test('L04-B1: two final approvals inside one window publish two main completion 
   for (const phrase of DATA.followUp) assert.ok(!text.includes(phrase), 'rendered content asks for no follow-up (' + phrase + '): ' + text)
 })
 
-test('L04-B2: submit-only publishes no final completion fact and wakes nobody', async (t) => {
+for (const [on, ends] of [[true, STATUS.done], [false, STATUS.awaitingReview]]) test('L04-B2 (' + (on ? 'managers finish tasks' : 'only the owner does') + ', §46.2): a submission publishes no final completion fact: only its manager is woken, to check it (§46.1); its pass leaves the task ' + ends + ', publishes none either and wakes nobody', async (t) => {
   const w = await boardWorld(t)
+  assert.equal((await answer(() => w.service.settings({ projectMayFinish: on })))?.ok, true, 'precondition: the setting')
   const id = await w.add('L04 submit only')
   await w.bindTask(id, 'session-fbtest-l04-task-submit')
   await w.tick()
@@ -235,7 +236,17 @@ test('L04-B2: submit-only publishes no final completion fact and wakes nobody', 
   const out = await w.submitOwn(id, DATA.review(marker))
   assert.equal(out?.ok, true, 'submit accepted: ' + json(out))
   assert.equal(w.task(id).status, STATUS.awaitingReview)
-  assert.ok(w.task(id).review?.id, 'a pending review id exists')
+  const reviewId = w.task(id).review?.id
+  assert.ok(reviewId, 'a pending review id exists')
+  await w.tick()
+  // Updated, DESIGN §46.1 (it was: a submission wakes nobody): its manager checks the result before the owner does.
+  assert.deepEqual(w.attempts.map((event) => [event.wake, countOf(event.summary, id) > 0]), [[true, true]], 'one wake of its manager naming the task: ' + json(w.attempts))
+  assert.ok(!json(w.attempts).includes(reviewId), 'the review id stands on the card only, so it is no completion fact (owner:<reviewId>): ' + json(w.attempts))
+
+  const passed = await answer(() => w.service.manageTask({ action: 'pass', taskId: id, reviewId, checked: 'fbtest l04 read the result' }, { projectId: w.task(id).project_id }))
+  assert.equal(passed?.ok, true, 'its manager passes it: ' + json(passed))
+  assert.equal(w.task(id).status, ends, on ? 'the pass finishes it' : 'the owner has still to accept it')
+  w.mark()
   await w.tick()
   await w.stop()
   assert.deepEqual(w.attempts, [], 'no completion fact or wake: ' + json(w.attempts))

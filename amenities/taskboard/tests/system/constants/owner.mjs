@@ -9,6 +9,8 @@ import { unique } from './harness.mjs'
  * the closing targets, and a closed binding's endReason (Fishball's update and the start-up sweep: closed; Drop: dropped).
  */
 export const CLOSING = Object.freeze(['done', 'dropped'])
+/** C §3.1 (precedence of refusals, 2027-01-01): what `allowed` lists while a session locks an in_progress or blocked task: dropped alone. */
+export const UNDER_LOCK = Object.freeze(['dropped'])
 export const CLOSE_END = Object.freeze({ closed: 'closed', dropped: 'dropped' })
 /**
  * Q (the lead's requirements of 2026-11-30): Drop's per-binding outcomes and owner activity, Reopen's instruction bound

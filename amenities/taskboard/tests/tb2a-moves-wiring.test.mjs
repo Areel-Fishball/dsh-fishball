@@ -134,7 +134,11 @@ test('TB2A-MOVE-ATOMIC-ST: a move is one commit changing only project_id (+versi
     ownerWords: [{ type: 'text', text: 'fbtest owner words moved card' }],
     additions: [{ id: 'ad_fbtest_move_1', text: 'fbtest addition moved card', at: 1 }],
     note: 'fbtest note moved card',
-    review: { id: 'review:fbtest-move-1', kind: 'final', createdAt: 1, whatToReview: 'fbtest move what to review', howToVerify: 'fbtest move how to verify' },
+    // Updated, DESIGN §46.1: one its Project session passed already, so that it waits for the owner and the move hands over no request.
+    review: {
+      id: 'review:fbtest-move-1', kind: 'final', createdAt: 1, whatToReview: 'fbtest move what to review', howToVerify: 'fbtest move how to verify',
+      passed: { at: 1, projectId: source, checked: 'fbtest move what was looked at' },
+    },
   })
   const doc = makeDoc({
     projects: [
