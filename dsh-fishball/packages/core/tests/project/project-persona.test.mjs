@@ -50,7 +50,7 @@ test('PS1 persona exports: PROJECT_PERSONA_ROLE non-empty; PROJECT_PERSONA_ROW i
 })
 
 // Creating Projects is main's alone (owner, 2026-12-23): CREATE-PERSONA-01/02 check what the persona says about it.
-test('PS1 PROJECT_PERSONA_ROLE: Project manager, own-Project writes, subtree read-only, owner talk, cards only, no approve/reopen/rename/archive/delete, no private skills/schedules, read/read_image only', () => {
+test('PS1 PROJECT_PERSONA_ROLE: Project manager, own-Project writes, subtree read-only, owner talk, cards only, no high-risk approval, no reopen/rename/archive/delete, no private skills/schedules, read/read_image only', () => {
   const text = persona.PROJECT_PERSONA_ROLE
   const lower = text.toLowerCase()
   const sentences = sentencesOf(text)
@@ -66,7 +66,9 @@ test('PS1 PROJECT_PERSONA_ROLE: Project manager, own-Project writes, subtree rea
   assert.ok(lower.includes('fishball') && lower.includes('card'), 'names Fishball cards')
   assert.ok(sentences.some((sentence) => sentence.toLowerCase().includes('ask_user') && /\bonly\b/.test(sentence.toLowerCase()) && /card|fishball/.test(sentence.toLowerCase())),
     'asks the owner only via Fishball cards')
-  for (const [label, stem] of [['approve', 'approv'], ['reopen', 'reopen'], ['rename', 'renam'], ['archive', 'archiv'], ['delete', 'delet']]) {
+  // DESIGN §46.2: it accepts its tasks' results; a high-risk approval stays the owner's.
+  assert.ok(sentences.some((sentence) => /\bapprov/i.test(sentence) && /\bhigh-risk\b/i.test(sentence) && denialCue.test(sentence)), 'denies approving a high-risk request')
+  for (const [label, stem] of [['reopen', 'reopen'], ['rename', 'renam'], ['archive', 'archiv'], ['delete', 'delet']]) {
     const hit = sentences.some((sentence) => new RegExp('\\b' + stem, 'i').test(sentence)
       && /project|task|review/i.test(sentence) && denialCue.test(sentence))
     assert.ok(hit, 'denies ' + label + ' with a negative sentence')

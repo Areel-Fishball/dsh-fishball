@@ -110,7 +110,7 @@ export const TASK_START_RULE = Object.freeze({
 })
 
 /**
- * Who accepts a result, who approves a wait and where a question goes (DESIGN §46, 2026-12-31; acceptance-cases.mjs). Tool names, inputs
+ * Who accepts a result, who approves a wait and where a question goes (DESIGN §46, 2026-12-31 and 2027-01-01; acceptance-cases.mjs). Tool names, inputs
  * and hooks as the board's contract has them (docs/plugins/fishball-taskboard.md).
  */
 export const ACCEPTANCE_RULE = Object.freeze({
@@ -119,7 +119,7 @@ export const ACCEPTANCE_RULE = Object.freeze({
   project: 'PROJECT_PERSONA_ROLE',
   task: 'TASK_PERSONA_ROLE',
   roles: Object.freeze(['PERSONA_ROLE', 'PROJECT_PERSONA_ROLE', 'TASK_PERSONA_ROLE']),
-  tools: Object.freeze({ submit: 'taskboard_submit_own', block: 'taskboard_block_own', ask: 'taskboard_ask_project', task: 'taskboard_task' }),
+  tools: Object.freeze({ submit: 'taskboard_submit_own', block: 'taskboard_block_own', ask: 'taskboard_ask_project', task: 'taskboard_task', tell: 'message_user' }),
   input: Object.freeze({
     submit: 'taskboard_submit_own {taskId, review: {whatToReview, howToVerify}}',
     ask: 'taskboard_ask_project {taskId, question}',
@@ -133,7 +133,11 @@ export const ACCEPTANCE_RULE = Object.freeze({
     /\bonly the owner (?:accepts it or sends it back|approves or sends back)\b/i,
     /\bthe board’s follow-ups\b/i,
     /\bnot reminded of the task\b/i,
+    /\bcannot accept a task for the owner\b/i,
   ]),
+  /** A sentence on the owner who accepts something, and the words that leave it to the manager or the owner (§46.2, 2027-01-01). */
+  ownerAccepts: /\bowner\b[^.;]*\baccepts?\b/i,
+  managerOrOwner: /\bor the owner accepts\b/i,
 })
 
 /** Texts for the sentence-level cases. */

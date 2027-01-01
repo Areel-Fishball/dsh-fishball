@@ -5,8 +5,8 @@
  *
  * | id            | technique               | requirement                                                                     |
  * |---------------|-------------------------|---------------------------------------------------------------------------------|
- * | ACC-PERS-DT-01 | DT (role x rule)       | §46.1: the manager checks a result before the owner is asked to accept it        |
- * | ACC-PERS-EP-01 | EP (Task)              | §46.1, §46.2: no role closes its own work; a send-back says whose words it holds |
+ * | ACC-PERS-DT-01 | DT (role x rule)       | §46.1, §46.2: the manager checks every result; it or the owner accepts it        |
+ * | ACC-PERS-EP-01 | EP (Task, Project)     | §46.1, §46.2: no task closes its own work, no Project decides as the owner; a send-back says whose words it holds |
  * | ACC-PERS-EP-02 | EP (Task)              | §46.4: a wait is asked for: a time, or needs in words; no other task is named    |
  * | ACC-PERS-EP-03 | EP (Task)              | §46.4: only the owner's card blocks at once; the answer to a wait wakes or not   |
  * | ACC-PERS-EP-04 | EP (Project)           | §46.4: it judges the waits of its tasks                                         |
@@ -14,6 +14,8 @@
  * | ACC-PERS-EP-05 | EP (Task)              | §46.3: no turn ends standing still; the manager is woken, the task is not reminded |
  * | ACC-PERS-EP-06 | EP (Project)           | §46.3: what wakes it: a result, a request, a task that stands still              |
  * | ACC-PERS-EP-07 | EP (invalid: old rule) | the rules §46 replaced are gone from every role text                            |
+ * | ACC-PERS-EP-08 | EP (invalid: old rule) | §46.2 (2027-01-01): no role text says that the owner accepts every result       |
+ * | ACC-PERS-EP-09 | EP (Project)           | §46.2: it tells the owner what came out of a task it finished                   |
  * | ACC-TOOLS-EP-01 | EP                    | core's names for the board's hooks are the board's                              |
  */
 import assert from 'node:assert/strict'
@@ -37,25 +39,25 @@ const hooksIn = (text) => [...text.matchAll(/\{kind: "(\w+)"([^{}]*)\}/g)].map((
 const sorted = (rows) => [...new Set(rows.map((row) => JSON.stringify(row)))].sort()
 
 export function registerAcceptanceCases() {
-  caseTest('ACC-PERS-DT-01', R.task, 'a submission is checked by its Project manager first, and then the owner is asked to accept it', async () => {
+  caseTest('ACC-PERS-DT-01', R.task, 'a submission is checked by its Project manager first, and the manager or the owner accepts it', async () => {
     const line = await ruleLine(R.task, R.tools.submit, /\bawaiting_review\b/)
     assert.ok(line.includes(R.input.submit), 'the input: ' + line)
-    assert.deepEqual(missing(line, [/\bmanager checks\b[^.]*\bfirst\b[^.]*\bowner\b[^.]*\baccept/i]), [], line)
+    assert.deepEqual(missing(line, [/\bmanager checks\b[^.]*\bfirst\b[^.]*\bor the owner accepts it\b/i]), [], line)
   })
-  caseTest('ACC-PERS-DT-01', R.project, 'it checks every result of its tasks before the owner sees it', async () => {
-    says(await roleText(R.project), [/\bcheck\b/i, /\bevery result\b/i, /\bbefore the owner\b/i], 'the check')
+  caseTest('ACC-PERS-DT-01', R.project, 'it checks every result of its tasks; its pass finishes the task, or the owner accepts it after it', async () => {
+    says(await roleText(R.project), [/\bcheck\b/i, /\bevery result\b/i, /\byour pass finishes the task\b/i, /\bor the owner accepts it\b/i], 'the check')
   })
-  caseTest('ACC-PERS-DT-01', R.main, 'a task submits to its manager, who checks the result before the owner is asked; for the direct tasks of Default that is main', async () => {
-    says(await roleText(R.main), [/\bsubmits\b[^.]*\bmanager\b[^.]*\bchecks\b[^.]*\bbefore the owner\b/i, /\bDefault Project’s direct tasks\b[^.]*\bmanager is you\b/i], 'the check')
+  caseTest('ACC-PERS-DT-01', R.main, 'a task submits to its manager, who checks the result; for the direct tasks of Default that is main', async () => {
+    says(await roleText(R.main), [/\bsubmits\b[^.]*\bmanager\b[^.]*\bchecks\b/i, /\bDefault Project’s direct tasks\b[^.]*\bmanager is you\b/i], 'the check')
   })
 
-  caseTest('ACC-PERS-EP-01', R.task, 'it cannot mark its task done nor approve its own submission: the manager checks it, the owner accepts it; a send-back of either says whose words it holds', async () => {
+  caseTest('ACC-PERS-EP-01', R.task, 'it cannot mark its task done nor approve its own submission: the manager checks it, and the manager or the owner accepts it; a send-back of either says whose words it holds', async () => {
     const text = await roleText(R.task)
-    says(text, [/\bcannot mark it done\b/i, /\bcannot approve your own submission\b/i, /\bmanager checks it\b/i, /\bowner accepts it\b/i], 'who closes it')
+    says(text, [/\bcannot mark it done\b/i, /\bcannot approve your own submission\b/i, /\bmanager checks it\b/i, /\bit or the owner accepts it\b/i], 'who closes it')
     says(text, [/\bsend-back of either\b/i, /\bwhose words\b/i, /\bsubmit again\b/i], 'a send-back')
   })
-  caseTest('ACC-PERS-EP-01', R.project, 'it cannot accept a task for the owner', async () => {
-    says(await roleText(R.project), [/\bcannot accept a task for the owner\b/i], 'who accepts')
+  caseTest('ACC-PERS-EP-01', R.project, 'what stays the owner\'s: it reopens no closed task and decides nothing as the owner', async () => {
+    says(await roleText(R.project), [/\bcannot reopen a closed task\b/i, /\bdecide as the owner\b/i], 'what stays the owner\'s')
   })
 
   const waitLine = () => ruleLine(R.task, R.tools.block, /\bWait is your Project manager’s to approve\b/i)
@@ -106,6 +108,15 @@ export function registerAcceptanceCases() {
       assert.deepEqual(R.gone.filter((pattern) => pattern.test(text)).map(String), [])
     })
   }
+  for (const role of R.roles) {
+    caseTest('ACC-PERS-EP-08', role, 'wherever it says that the owner accepts a result, it names the Project manager as the other who may', async () => {
+      const ownerOnly = sentencesOf(await roleText(role)).filter((sentence) => R.ownerAccepts.test(sentence) && !R.managerOrOwner.test(sentence))
+      assert.deepEqual(ownerOnly, [])
+    })
+  }
+  caseTest('ACC-PERS-EP-09', R.project, 'it tells the owner, with its message tool, what came out of a task it finished', async () => {
+    await ruleLine(R.project, R.tools.tell, /\bwhat came out of a task you finished\b/i)
+  })
   caseTest('ACC-TOOLS-EP-01', undefined, 'core restates the hook kinds its role texts use as the board has them', async () => {
     const { BOARD_HOOK } = await importBound(R.boardTools)
     assert.deepEqual({ ...BOARD_HOOK }, R.hookNames)

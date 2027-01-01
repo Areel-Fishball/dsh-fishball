@@ -142,7 +142,7 @@ test('P01-2 task request: Fishball task-role section with own-card/work-session/
   assert.match(system, /write to create|\bwrite\b[^\n]{0,80}(?:task folder|own checks|files)/i, 'task prompt names its native write tool for its own checks')
   assert.match(system, /(?:bash|pwsh)|command tool/i, 'task prompt names its command tool for its own checks')
   assert.match(system, /own (?:external[- ]state )?checks|check the external state yourself/i, 'task prompt scopes write/command use to its own checks')
-  assert.equal(hasProtectedStatement(system, /approv/i), true, 'task prompt says it cannot approve itself / only the owner approves')
+  assert.equal(hasProtectedStatement(system, /approv/i), true, 'task prompt says it cannot approve itself (DESIGN §46.2: its Project manager or the owner accepts its result)')
   assert.equal(hasProtectedStatement(system, /\b(?:drop|give up|discard|abandon)\b/i), true, 'task prompt says it cannot drop or give up its task')
   assertNoDropOrSelfApproveOffer(all, 'task complete request')
   // DESIGN §46.4: a pause is a request its Project manager judges.

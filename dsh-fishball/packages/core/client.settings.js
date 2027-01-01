@@ -1519,7 +1519,7 @@ window.__ModuleLoader__.load({
         await reread()
       }
       const pick = (selection) => save(SHARED.taskboard.modelKey, selection ? { provider: selection.provider, model: selection.model } : null)
-      const mayFinish = (board?.board ?? board)?.[SHARED.taskboard.mayFinishKey] === true
+      const mayFinish = (board?.board ?? board)?.[SHARED.taskboard.mayFinishKey] !== false
       return h(kit.Card, { k: 'fb.card.taskboard', saved, state: ready ? undefined : kit.state.loading, 'data-fishball-addon': SHARED.taskboard.row,
         end: h(kit.AddonSwitch, { k: 'fb.card.taskboard', row, requestRestart }) },
       h(kit.ModelRows, { k: 'fb.tb.autoModel', value: stored, groups, unsetLabel: PAGE.noModel,
