@@ -131,6 +131,8 @@ const WHOLE_CLOSES = Object.freeze([
 
 // ================================================================= L00-TB-1: whole-task close marks closing before the first stop (ST/EP)
 l00Row('L00-TB-1', 'whole-task close', 'the five whole-task closes of an own-Session task with its worker\'s session_stop held: while held the task is not open (taskStanding open false), a durable whole-task closing marker names it in the stored board and the task is not closed yet; released the close completes with the task not open; task B stays open with its worker bound throughout', async (tb) => {
+  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
+  await tb.letManagersFinish()
   const b = await ownTask(tb, 'l00 bystander B')
   await tb.quiet()
   const bBefore = await tb.task(b.id)
@@ -236,7 +238,9 @@ l00Row('L00-TB-2', 'step closes', 'procedure step closes on own-Session tasks - 
 })
 
 // ================================================================= L00-TB-3: a refused close before stops leaves the task not closing (DT/ST)
-l00Row('L00-TB-3', 'refused closes', 'a close refused before any stop - taskboard_update to done while core refuses withdrawTask task-not-owned, the owner\'s Drop with a stale version, taskboard_update awaiting_review -> done - leaves taskStanding open true, no whole-task closing marker in the stored board and no session op; after core recovers a retry of the refused whole close succeeds and marks the task not open', async (tb) => {
+l00Row('L00-TB-3', 'refused closes', 'a close refused before any stop - taskboard_update to done while core refuses withdrawTask task-not-owned, the owner\'s Drop with a stale version, taskboard_update awaiting_review -> done while only the owner finishes tasks - leaves taskStanding open true, no whole-task closing marker in the stored board and no session op; after core recovers a retry of the refused whole close succeeds and marks the task not open', async (tb) => {
+  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
+  await tb.letManagersFinish()
   // (a) C07 withdrawal refuses: the early closing state must be cleared.
   const t = await ownTask(tb, 'l00 refused withdraw')
   await tb.quiet()
@@ -280,11 +284,13 @@ l00Row('L00-TB-3', 'refused closes', 'a close refused before any stop - taskboar
   assert.ok(noWholeClosing(await storedOf(tb), stale.id), 'a stale Drop leaves no whole-task closing marker')
   assert.deepEqual(await tb.call('l00InputCalls', { from: staleFrom }), [], 'an own-check refusal calls neither withdrawInput nor restoreInput')
 
+  // Updated, DESIGN §46.2 (it was STATUS_TRANSITION_NOT_ALLOWED): with the setting off done is the owner's acceptance.
+  await tb.letManagersFinish(false)
   const review = await ownTask(tb, 'l00 disallowed close')
   await tb.ok(TOOL.update, statusChange(review.id, STATUS.awaitingReview))
   await tb.quiet()
   const disallowed = await tb.tool(TOOL.update, { id: review.id, status: STATUS.done })
-  assert.deepEqual([disallowed?.ok, disallowed?.code], [false, CODE.notAllowed], json(disallowed))
+  assert.deepEqual([disallowed?.ok, disallowed?.code], [false, CODE.ownerAccepts], json(disallowed))
   await tb.quiet()
   assert.deepEqual([(await standingOf(tb, review.id)).open, (await standingOf(tb, review.id)).closing === true], [true, false], 'a disallowed close leaves the task not closing')
   assert.ok(noWholeClosing(await storedOf(tb), review.id), 'a disallowed close leaves no whole-task closing marker')

@@ -203,7 +203,7 @@ window.__ModuleLoader__.load({
         return models
       }
 
-      /** The settings screen: the auto-update model with its privacy note and the Stop pause. */
+      /** The settings screen: the auto-update model with its privacy note, who may finish a task and the Stop pause. */
       function Settings({ t, board, write, frame }) {
         const models = useModels()
         const id = React.useId()
@@ -226,6 +226,10 @@ window.__ModuleLoader__.load({
               [...choices].map(([value, model]) => h('option', { key: value, value }, modelText(model)))),
             models?.failed ? h(Notice, { text: t('modelsFailed'), error: true }) : null,
             h('p', { className: S.note }, t('updaterPrivacy'))),
+          // Whether a Project session may finish a task without the owner's acceptance (DESIGN §46.2).
+          h('section', { className: S.section }, h('label', { className: S.check },
+            h('input', { type: BOARD.native.checkbox, checked: board.projectMayFinish === true, disabled: write.busy, onChange: (event) => setting({ projectMayFinish: event.target.checked }), [HOOK.mayFinish]: true }),
+            t('projectMayFinish'))),
           board.paused
             ? h(Section, { title: t('wake.paused'), extra: { [HOOK.paused]: board.paused.reason } }, h(Notice, { text: t('paused') }),
               h('div', null, button(t('resume'), () => setting({ resume: true }), { variant: BOARD.variant.primary, disabled: write.busy, [HOOK.action]: BOARD.action.resume })))

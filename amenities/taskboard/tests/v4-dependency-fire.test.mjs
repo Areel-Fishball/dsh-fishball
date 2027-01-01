@@ -4,7 +4,8 @@
 // leaves them pending. Unit rows over the scheduler and the service. Updated, A02: the arms and re-arms these rows
 // need are seeded (./watch-seed.mjs), since only a watching card's own task Session may arm it. Updated, A04
 // (2026-12-19): a fire notice now goes only to the card's own task Session's lane (by card id), never to main; a
-// dependent unlocked by the fire still wakes main in its own entry naming the fire.
+// dependent unlocked by the fire still wakes main in its own entry naming the fire. Updated, DESIGN §46.4: a dependency
+// on a work task is met when that task is done or its manager passed its result; the owner's acceptance is not waited for.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BLOCK, CODE, EVIDENCE, HOOK_DEF, KIND, REVIEW, START, STATUS, WAKE, TEST_INTERVAL_MS, WATCH_CAUSE, WATCH_STATE, answer, json, refused, v4World } from './v4-support.mjs'
@@ -92,7 +93,7 @@ test('TB4-DF-ST-02: a taskDone watch fires when its source is marked done ("task
   await w.stop()
   assert.equal(w.task(f.watchId).watch.state, WATCH_STATE.armed)
   const mark = w.notices.length
-  await w.ok({ id: source, status: STATUS.done })
+  await w.finish(source)
   await w.stop()
   assertFiredWithDependents(w, f, EVIDENCE.done(source))
   assertOneWake(w, f, mark)
@@ -115,7 +116,7 @@ test('TB4-DF-EP-01: blocking on a watching task: armed is accepted; fired and no
   const w = await v4World(t)
   const watchId = await w.watching('fbtest df ep', HOOK_DEF.timer('fbtest df ep hook', TEST_INTERVAL_MS))
   const done = await w.addOne('fbtest df done task')
-  await w.ok({ id: done, status: STATUS.done })
+  await w.finish(done)
   const a = await w.addOne('fbtest df ep a')
   await w.ok({ id: a, status: STATUS.blocked, block: BLOCK.dependency(watchId) })
   await w.stop()
@@ -163,19 +164,53 @@ test('TB4-DF-ST-05: dropping an armed watching task leaves its dependents pendin
   assert.deepEqual(w.wakesOf(f.dependent, mark), [])
 })
 
-test('TB4-DF-ST-06: a dependency on a work task still resolves only on done: awaiting_review and dropped leave it pending; done unlocks it', async (t) => {
-  const w = await v4World(t)
-  const target = await w.addOne('fbtest df work target')
-  const dependent = await w.addOne('fbtest df work dependent', { status: STATUS.blocked, block: BLOCK.dependency(target) })
-  for (const [status, extra] of [[STATUS.awaitingReview, { review: REVIEW }], [STATUS.dropped, {}]]) {
-    await w.ok({ id: target, status, ...extra })
-    await w.stop()
-    assert.equal(w.task(dependent).block.unlockedAt, undefined, status + ' leaves it pending')
-  }
-  await w.ok({ id: target, status: STATUS.done })
-  await w.stop()
-  assert.ok(w.task(dependent).block.unlockedAt != null, 'done unlocks it')
-})
+/**
+ * Updated, DESIGN §46.4 (it was: only done): a work task is met when it is done or its manager passed its result.
+ * [label, the target's moves in order as [what, move(w, id), met]].
+ */
+const MET_BY = Object.freeze([
+  ['a task with its own session', async (w, id) => { await w.bindTask(id) }, [
+    ['submitted, not checked yet', (w, id) => w.submitOwn(id), false],
+    ['passed by its manager', (w, id) => w.pass(id), true],
+  ]],
+  ['a task whose owner sends its unchecked result back and accepts the next one', async (w, id) => { await w.bindTask(id) }, [
+    ['submitted, not checked yet', (w, id) => w.submitOwn(id), false],
+    ['sent back by the owner', async (w, id) => assert.equal((await w.sendBack(id, 'fbtest again')).ok, true), false],
+    ['submitted again', (w, id) => w.submitOwn(id), false],
+    ['accepted by the owner unchecked', (w, id) => w.accept(id), true],
+  ]],
+  ['a task its manager sent back three times, whose next result goes to the owner directly (not passed)', async (w, id) => {
+    await w.bindTask(id)
+    for (let round = 0; round < 3; round += 1) { await w.submitOwn(id); await w.managerSendBack(id) }
+  }, [
+    ['submitted to the owner directly', async (w, id) => { await w.submitOwn(id); assert.equal(w.task(id).review.direct, 'sent-back', json(w.task(id).review)) }, false],
+    ['accepted by the owner', (w, id) => w.accept(id), true],
+  ]],
+  ['a task without its own session, its review filed by its manager (passed as it is filed)', async () => {}, [
+    ['filed', (w, id) => w.ok({ id, status: STATUS.awaitingReview, review: REVIEW }), true],
+  ]],
+  ['a dropped task, finished later', async () => {}, [
+    ['dropped', (w, id) => w.ok({ id, status: STATUS.dropped }), false],
+    ['done', (w, id) => w.finish(id), true],
+  ]],
+])
+for (const [label, prepare, moves] of MET_BY) {
+  test('TB4-DF-ST-06 ' + label + ': ' + moves.map(([what, , met]) => what + (met ? ' unlocks the dependent' : ' leaves it pending')).join('; '), async (t) => {
+    const w = await v4World(t)
+    const target = await w.addOne('fbtest df work target')
+    await prepare(w, target)
+    const dependent = await w.addOne('fbtest df work dependent', { status: STATUS.blocked, block: BLOCK.dependency(target) })
+    for (const [what, move, met] of moves) {
+      await move(w, target)
+      await w.stop()
+      const { status, block } = w.task(dependent)
+      if (!met) { assert.deepEqual([status, block.unlockedAt], [STATUS.blocked, undefined], what + ' leaves it pending: ' + json(block)); continue }
+      assert.equal(status, STATUS.blocked, what + ': unlocked in place')
+      assert.ok(block.unlockedAt != null, what + ' unlocks it: ' + json(block))
+      assert.deepEqual([block.resolution?.kind, block.resolution?.taskId], ['dependency', target], json(block))
+    }
+  })
+}
 
 test('TB4-DF-EP-02: a taskDone watch cannot take a watching task as its source (invalid-input watch.taskId), neither at creation nor at a re-arm; nothing is saved', async (t) => {
   const w = await v4World(t)

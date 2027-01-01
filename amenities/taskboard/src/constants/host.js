@@ -93,7 +93,7 @@ export const ROUTE = Object.freeze({
   frame: (json) => `data: ${json}\n\n`,
   abort: 'abort',
   /** The settings route's body keys (exactly one per POST). */
-  settingKeys: Object.freeze({ updaterModel: 'updaterModel', resume: 'resume' }),
+  settingKeys: Object.freeze({ updaterModel: 'updaterModel', projectMayFinish: 'projectMayFinish', resume: 'resume' }),
 })
 
 /** DSH's and fishball-core's names this row reads. */

@@ -9,7 +9,7 @@ import path from 'node:path'
 import { after } from 'node:test'
 import { bootWorld, newHome, removeHome } from 'fishball-test-helpers/dsh-world'
 import { sleep, until } from 'fishball-test-helpers/wait'
-import { AUTHORED, FAKE_CORE, KIND, PROJECT, ROUTE, STATUS, STORE, SUBJECT, TARGET, TOOL, TURN_END, WAIT, WATCH } from './constants.mjs'
+import { AUTHORED, FAKE_CORE, KIND, MAY_FINISH, PROJECT, ROUTE, STATUS, STORE, SUBJECT, TARGET, TOOL, TURN_END, WAIT, WATCH } from './constants.mjs'
 
 export const json = (value) => JSON.stringify(value)
 export const pick = (value, keys) => Object.fromEntries(keys.filter((k) => Object.hasOwn(value ?? {}, k)).map((k) => [k, value[k]]))
@@ -136,6 +136,23 @@ export class Taskboard {
     }
     return null
   }
+  /**
+   * DESIGN §46.2: whether a manager may set a task done: the owner's setting, off by default, through the board's own
+   * settings route. A row that switches it on is put back to off by its retire.
+   */
+  async letManagersFinish(on = true) {
+    const r = await this.post(ROUTE.settings, { [MAY_FINISH]: on })
+    assert.deepEqual([r.status, r.json?.ok], [ROUTE.status.ok, true], 'the setting ' + MAY_FINISH + ' is written: ' + r.text)
+    this.managersFinish = on
+  }
+  /** `fn` while the owner lets managers finish tasks, then as it was before. */
+  async whileManagersFinish(fn) {
+    if (this.managersFinish) return fn()
+    await this.letManagersFinish(true)
+    try { return await fn() } finally { await this.letManagersFinish(false) }
+  }
+  /** A task finished by its manager's done (the setting on for that one write): a precondition of rows about what follows. */
+  finish(id, extra = {}) { return this.whileManagersFinish(() => this.ok(TOOL.update, { id, status: STATUS.done, ...extra })) }
   async ok(name, args) {
     const value = await this.tool(name, args)
     if (value?.ok !== true) assert.fail(name + ' succeeds: ' + json(value) + '\nrow log: ' + json(await this.rowProblems()))
@@ -196,7 +213,7 @@ export class Taskboard {
   async firedWatchTask(task) {
     const source = await this.addOne(task.title + ' source')
     const made = await this.watchTask(task, { output: WATCH.doneOutput(task.title + ' hook'), sourceTaskId: source })
-    await this.ok(TOOL.update, { id: source, status: STATUS.done })
+    await this.finish(source)
     const fired = await this.taskWhen(made.id, (t) => t.watch?.state === WATCH.state.fired, 'the watch fired on its source\'s done')
     return { id: made.id, source, hook: made.hook, task: fired }
   }
@@ -365,6 +382,7 @@ export class Taskboard {
     }
     await this.reset()
     await this.post(ROUTE.settings, { resume: true }).catch(() => {})
+    if (this.managersFinish) await this.letManagersFinish(false).catch(() => {})
     await sleep(WAIT.pollMs)
     await this.quiet().catch(() => {})
   }

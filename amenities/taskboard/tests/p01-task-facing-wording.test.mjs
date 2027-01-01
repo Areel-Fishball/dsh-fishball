@@ -114,7 +114,11 @@ test('P01-TB-LANE-REMOUNT task tool descriptions and rendered lane wording keep 
   assert.match(before.taskboard_step, /work session is stopped and stays with your task/)
   assert.doesNotMatch(before.taskboard_step, /\breleas|\bdetach/i)
   assert.match(before.taskboard_step, /session_message/)
-  assert.equal(new RegExp('taskboard_submit_own|only the owner', 'i').test(before.taskboard_submit_own), true, 'taskboard_submit_own description says only the owner approves')
+  // DESIGN §46.1: its manager looks at the result first, the owner accepts it; the task itself does neither.
+  assert.match(before.taskboard_submit_own, /your Project manager[^.]*\bfirst\b[^.]*\bowner\b[^.]*\baccept/i, 'taskboard_submit_own says who looks at the result first and who accepts it')
+  // DESIGN §46.4: a wait is its manager's to judge, and the task names no other task.
+  assert.match(before.taskboard_block_own, /manager judges/i, 'taskboard_block_own says who judges the wait')
+  assert.match(before.taskboard_block_own, /no other task/i, 'taskboard_block_own says that the task names no other task')
   assert.equal(/cannot (?:drop|approve)|cannot drop or approve/i.test(before.taskboard_block_own), true, 'taskboard_block_own forbids self-drop/self-approval')
   const laneTextA = w.laneOf(a).map((r) => w.present(r)).join('\n')
   assertTaskWording(laneTextA, 'task A lane before restart')

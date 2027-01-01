@@ -1,0 +1,354 @@
+/**
+ * A Project session looks at a result before the owner is asked (DESIGN §46.1) and who finishes a task (§46.2), written from
+ * those sections, §46.6 and the contract (fishball-taskboard.md) alone. The world is accept/world.mjs.
+ *
+ * ACR-DT-01 who is told of a submitted result: its Project session, or main for a task directly in Default; never another, and
+ *   not the owner (no card, no notice). ACR-ST-01 a pass brings the owner's card. ACR-ST-02 a send-back and the next result.
+ * ACR-DT-02 pass and send_back × each refusal. ACR-BVA-01 `checked` 1 and 2000 characters. ACR-BVA-02 the third send-back.
+ * ACR-DT-03 what starts that count again. ACR-ST-03 a review nobody acts on. ACR-DT-04 who filed it: what counts as checked.
+ * ACR-ST-04 a step for the owner. ACR-DT-05 the owner decides on an unchecked review. ACR-ST-05 a review of an earlier version.
+ * ACR-DT-06, ACR-DT-07 `done` by a manager with the setting off and on. ACR-EP-01 the setting's route. ACR-EP-02 the page.
+ */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { findAll, textOf } from 'fishball-test-helpers/react-shim'
+import { boardTab } from './view/page.mjs'
+import { HOME, HOOK, Q, V3 } from './view/constants.mjs'
+import { about, acceptWorld, FAR, json, P, procedure, refused, refusedCall, REVIEW, SESSION_STATE, SPEC, STATUS } from './accept/world.mjs'
+
+const { code } = SPEC
+const LOOKED = 'fbtest opened the page and compared it with the goal'
+const MISSING = 'fbtest the empty state is missing'
+/** The owner's own card of `taskId`'s final review is in their deck. */
+const ownersCard = (w, id) => w.reviews().filter(({ cardId }) => cardId === w.card(id).review?.id)
+const noticesOf = (w, title) => w.notices.filter(({ message }) => message.includes('Awaiting review') && message.includes(title))
+/** `id`'s result is its Project session's to look at, and nobody asks the owner for it. */
+function unchecked(w, id, label = 'unchecked') {
+  const { status, review, title } = w.card(id)
+  assert.deepEqual([status, review.checking, review.passed, review.direct], [STATUS.awaitingReview, true, undefined, undefined], label + ': ' + json(review))
+  assert.deepEqual([ownersCard(w, id).length, noticesOf(w, title).length], [0, 0], label + ': the owner has no card and no notice')
+}
+const passed = (w, id, project = P.top) => w.act(project, 'pass', { taskId: id, reviewId: w.card(id).review.id, checked: LOOKED })
+const sentBack = (w, id, project = P.top) => w.act(project, 'send_back', { taskId: id, reviewId: w.card(id).review.id, text: MISSING })
+/** The task submits and its Project session sends it back, `count` times. */
+async function rounds(w, id, count) {
+  for (let i = 0; i < count; i += 1) {
+    w.notices.length = 0
+    await w.submit(id)
+    unchecked(w, id, 'result ' + (i + 1))
+    assert.equal((await sentBack(w, id)).ok, true, 'send-back ' + (i + 1))
+  }
+}
+const drop = (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.dropped })
+const reopen = (w, id) => w.owner('reopen', { taskId: id, expectedVersion: w.task(id).version, instruction: 'fbtest go on' })
+
+test('ACR-DT-01 unchecked: a submitted result wakes its own manager once (main for Default, the Project session else), and neither another session nor the owner; the review id stands on the whole card, not in the wake, the snapshot or the board\'s index', async (t) => {
+  for (const project of [P.main, P.top, P.mid]) {
+    const w = await acceptWorld(t)
+    const id = await w.add({ project })
+    const read = Object.fromEntries(Object.values(P).map((lane) => [lane, w.reader(lane)]))
+    const own = w.reader(id)
+    const reviewId = await w.submit(id)
+    unchecked(w, id, project)
+    const woken = Object.entries(read).filter(([, texts]) => about(texts(), id).length > 0).map(([lane]) => lane)
+    assert.deepEqual([woken, about(read[project](), id).length, own().length], [[project], 1, 0], project + ': who was woken')
+    const index = project === P.main ? w.service.read({}) : await w.lead(project, 'taskboard_read', {})
+    const places = { wake: read[project]().join('\n'), snapshot: w.snapshot(project), index: json(project === P.main ? index.projects : index) }
+    for (const [place, text] of Object.entries(places)) assert.ok(!text.includes(reviewId), project + ': no review id in the ' + place)
+    assert.ok(w.snapshot(project).includes(id), project + ': the snapshot lists what waits for it')
+    if (project !== P.main) assert.equal((await w.lead(project, 'taskboard_read', { taskIds: [id] })).tasks[0].review.id, reviewId, 'the whole card has it')
+  }
+})
+
+test('ACR-ST-01 pass: the owner gets the review as it was written, one card and one notice, and the card keeps who looked at what; the task is done only by the owner\'s acceptance, which archives it', async (t) => {
+  const w = await acceptWorld(t)
+  const id = await w.add({ title: 'fbtest passed' })
+  const reviewId = await w.submit(id)
+  const out = await passed(w, id)
+  assert.equal(out.ok, true, json(out))
+  const { status, review } = w.card(id)
+  assert.deepEqual([status, review.id, review.whatToReview, review.howToVerify, review.checking], [STATUS.awaitingReview, reviewId, REVIEW.whatToReview, REVIEW.howToVerify, undefined])
+  assert.deepEqual(review.passed, { at: w.now(), projectId: P.top, checked: LOOKED })
+  const [card, ...more] = ownersCard(w, id)
+  assert.deepEqual([more.length, noticesOf(w, 'fbtest passed').length], [0, 1], 'one card, one notice')
+  assert.ok(card.question.detail.includes(REVIEW.whatToReview) && card.question.detail.includes(REVIEW.howToVerify), json(card))
+  const accepted = await w.owner('approve', { taskId: id, reviewId, expectedVersion: w.task(id).version })
+  assert.deepEqual([accepted.ok, w.card(id).status, accepted.archive?.outcome], [true, STATUS.done, 'archived'], json(accepted))
+})
+
+test('ACR-ST-02 send_back: the task goes on with the text as its manager\'s words, never the owner\'s, and the owner saw nothing; the next result is a new one to look at', async (t) => {
+  const w = await acceptWorld(t)
+  const id = await w.add()
+  const own = w.reader(id)
+  const first = await w.submit(id)
+  assert.equal((await sentBack(w, id)).ok, true)
+  assert.equal(w.card(id).status, STATUS.inProgress)
+  const [told, ...more] = own()
+  assert.equal(more.length, 0, 'woken once')
+  assert.ok(told.includes(MISSING) && /manager/i.test(told) && !/from the owner|owner’s reason|owner decided/i.test(told), told)
+  const settled = w.task(id).exchanges.find(({ about: what }) => what === 'review')
+  assert.deepEqual([settled.state, settled.answer.by, settled.answer.projectId], ['answered', 'project', P.top])
+  assert.deepEqual([w.reviews().length, w.notices.length], [0, 0], 'the owner has nothing')
+  const read = w.reader(P.top)
+  const second = await w.submit(id)
+  const third = await w.submit(id)
+  assert.equal(new Set([first, second, third]).size, 3, 'a review of its own each')
+  unchecked(w, id, 'the next result, filed again')
+  assert.deepEqual([about(read(), id).length, w.open(id, 'review').map((item) => item.reviewId)], [2, [third]], 'its manager is told of each, and only the newest waits')
+})
+
+test('ACR-DT-02 refusals: pass and send_back of an older review, of a task that left the review, over a running work session, of a checked review and of another Project\'s task change nothing', async (t) => {
+  const give = { pass: { checked: LOOKED }, send_back: { text: MISSING } }
+  const cases = {
+    'a newer review': [code.replaced, async (w, id) => { await w.submit(id) }],
+    'the task went on': [code.changed, async (w, id) => { await w.owner('sendBack', { taskId: id, reviewId: w.card(id).review.id, feedback: 'fbtest no' }) }],
+    'a work session runs': [code.busy, async (w, id, worker) => { w.states[worker] = SESSION_STATE.running }],
+    'a work session waits': [code.busy, async (w, id, worker) => { w.states[worker] = SESSION_STATE.waiting }],
+    'already passed': [code.settled, async (w, id) => { await passed(w, id) }],
+    'another Project\'s': [code.notInProject, async () => {}, P.side],
+    'the Project above': [code.notInProject, async () => {}, P.main],
+  }
+  for (const action of Object.keys(give)) for (const [label, [expected, before, caller = P.top]] of Object.entries(cases)) {
+    const w = await acceptWorld(t)
+    const id = await w.add()
+    const worker = await w.work(id)
+    const reviewId = await w.submit(id)
+    await before(w, id, worker)
+    await refusedCall(w, () => w.act(caller, action, { taskId: id, reviewId, ...give[action] }), expected, undefined, action + ', ' + label)
+  }
+  const w = await acceptWorld(t)
+  const id = await w.add()
+  const reviewId = await w.submit(id)
+  await w.turn(id, 'stopped')
+  await refusedCall(w, () => w.act(P.top, 'send_back', { taskId: id, reviewId, text: MISSING }), code.ownerStopped, 'taskId', 'send_back under the owner\'s Stop')
+  assert.equal((await passed(w, id)).ok, true, 'a pass says nothing to the task, so the Stop does not stand in its way')
+})
+
+test('ACR-BVA-01 checked: 1 and 2000 characters pass and stay on the card; missing, empty, blank, 2001 and a non-string are invalid-input on it and change nothing', async (t) => {
+  const w = await acceptWorld(t)
+  const id = await w.add()
+  const reviewId = await w.submit(id)
+  for (const checked of [undefined, '', '  \n', 'x'.repeat(SPEC.checked + 1), 7]) {
+    await refusedCall(w, () => w.act(P.top, 'pass', { taskId: id, reviewId, ...(checked === undefined ? {} : { checked }) }), code.invalid, 'checked', String(checked).slice(0, 8))
+  }
+  await refusedCall(w, () => w.act(P.top, 'send_back', { taskId: id, reviewId, text: ' ' }), code.invalid, 'text')
+  for (const checked of ['x', '好'.repeat(SPEC.checked)]) {
+    const task = await w.add()
+    await w.submit(task)
+    assert.equal((await w.act(P.top, 'pass', { taskId: task, reviewId: w.card(task).review.id, checked })).ok, true, checked.length + ' characters')
+    assert.equal(w.card(task).review.passed.checked, checked)
+  }
+})
+
+test('ACR-BVA-02 three send-backs: the results after the first and the second are looked at again, the one after the third goes to the owner directly and asks the Project session nothing', async (t) => {
+  const w = await acceptWorld(t)
+  const id = await w.add()
+  await rounds(w, id, SPEC.sendBacks)
+  const read = w.reader(P.top)
+  const reviewId = await w.submit(id)
+  const { review } = w.card(id)
+  assert.deepEqual([review.direct, review.checking, ownersCard(w, id).length, about(read(), id).length], ['sent-back', undefined, 1, 0], json(review))
+  await refusedCall(w, () => w.act(P.top, 'pass', { taskId: id, reviewId, checked: LOOKED }), code.settled)
+})
+
+test('ACR-DT-03 the count of send-backs starts again with a pass, with either decision of the owner\'s and with a reopening: two more are looked at, and only the third after it goes to the owner directly', async (t) => {
+  const restarts = {
+    'a pass': async (w, id) => { await w.submit(id); await passed(w, id) },
+    'the owner\'s send-back': async (w, id) => { await w.submit(id); await w.owner('sendBack', { taskId: id, reviewId: w.card(id).review.id, feedback: 'fbtest again' }) },
+    'the owner\'s acceptance, reopened': async (w, id) => { const reviewId = await w.submit(id); await w.owner('approve', { taskId: id, reviewId, expectedVersion: w.task(id).version }); await reopen(w, id) },
+    'a drop, reopened': async (w, id) => { await drop(w, id); await reopen(w, id) },
+    'a third, then the owner\'s send-back of the direct one': async (w, id) => { await rounds(w, id, 1); await w.submit(id); await w.owner('sendBack', { taskId: id, reviewId: w.card(id).review.id, feedback: 'fbtest again' }) },
+  }
+  for (const [label, restart] of Object.entries({ nothing: undefined, ...restarts })) {
+    const w = await acceptWorld(t)
+    const id = await w.add()
+    await rounds(w, id, SPEC.sendBacks - 1)
+    if (restart !== undefined) await restart(w, id)
+    await rounds(w, id, restart === undefined ? 1 : SPEC.sendBacks)
+    await w.submit(id)
+    assert.equal(w.card(id).review.direct, 'sent-back', label)
+  }
+})
+
+test('ACR-ST-03 a review nobody acts on is told at once and after each of the Project session\'s next two completed turns, a cut turn not counting; after the third it is the owner\'s, directly', async (t) => {
+  const w = await acceptWorld(t)
+  const id = await w.add()
+  const beside = await w.add()
+  const before = json(w.task(beside))
+  const read = w.reader(P.top)
+  const reviewId = await w.submit(id)
+  for (let told = 1; told <= SPEC.tells; told += 1) {
+    assert.equal(about(read(), id).length, told, 'told')
+    unchecked(w, id, 'told ' + told)
+    await w.turn(P.side)
+    await w.turn(P.top, 'interrupted')
+    assert.equal(about(read(), id).length, told, 'neither another session\'s turn nor a cut one tells it again')
+    await w.turn(P.top)
+  }
+  const { review } = w.card(id)
+  assert.deepEqual([review.id, review.direct, review.checking, ownersCard(w, id).length], [reviewId, 'unanswered', undefined, 1], json(review))
+  assert.equal(json(w.task(beside)), before, 'the task beside it is as it was')
+  await w.turns(P.top, 2)
+  assert.equal(about(read(), id).length, SPEC.tells, 'its manager hears no more of it')
+  assert.equal((await w.owner('sendBack', { taskId: id, reviewId, feedback: 'fbtest no' })).ok, true, 'the owner decides it')
+})
+
+test('ACR-DT-04 what counts as checked: a review its manager files (the status, or its own last step) is passed as filed, a task without its own session has nothing to check, and what the task\'s session files (submit, its last step) is unchecked', async (t) => {
+  const last = (w, id) => w.stepsOf(id)[0].id
+  const cases = {
+    'the manager sets awaiting_review': [{}, (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.awaitingReview, review: REVIEW }), 'passed'],
+    'the manager\'s own last step': [{ procedure: procedure(['a']) }, (w, id) => w.lead(P.top, 'taskboard_step', { taskId: id, stepId: last(w, id), action: 'done', review: REVIEW }), 'passed'],
+    'no session of its own': [{ led: false }, (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.awaitingReview, review: REVIEW }), 'nothing to check'],
+    'the task submits': [{}, (w, id) => w.own(id, 'taskboard_submit_own', { review: REVIEW }), 'unchecked'],
+    'the task\'s own last step': [{ procedure: procedure(['a']) }, (w, id) => w.own(id, 'taskboard_step', { stepId: last(w, id), action: 'done', review: REVIEW }), 'unchecked'],
+  }
+  for (const [label, [given, file, expected]] of Object.entries(cases)) {
+    const w = await acceptWorld(t)
+    const id = await w.add(given)
+    const read = w.reader(P.top)
+    const out = await file(w, id)
+    assert.equal(out.ok, true, label + ': ' + json(out))
+    if (expected === 'unchecked') { unchecked(w, id, label); assert.equal(about(read(), id).length, 1, label + ': told'); continue }
+    const { status, review } = w.card(id)
+    assert.deepEqual([status, review.checking, ownersCard(w, id).length, about(read(), id).length], [STATUS.awaitingReview, undefined, 1, 0], label + ': the owner has it, its manager is asked nothing: ' + json(review))
+    if (expected === 'passed') assert.equal(review.passed?.projectId, P.top, label + ': ' + json(review))
+  }
+})
+
+test('ACR-ST-04 a step marked for the owner goes straight to the owner, with the setting off and on, and its Project session is asked nothing about it', async (t) => {
+  for (const projectMayFinish of [false, true]) {
+    const w = await acceptWorld(t)
+    await w.owner('settings', { projectMayFinish })
+    const id = await w.add({ procedure: procedure(['a!'], ['b']) })
+    const [step] = w.stepsOf(id)
+    const read = w.reader(P.top)
+    assert.equal((await w.own(id, 'taskboard_step', { stepId: step.id, action: 'done', review: REVIEW })).ok, true)
+    const reviewId = w.stepsOf(id)[0].review_record.id
+    assert.deepEqual([w.reviews().map(({ cardId }) => cardId), about(read(), id).length, w.open(id, 'review').length], [[reviewId], 0, 0], 'setting ' + projectMayFinish)
+    assert.equal((await w.act(P.top, 'pass', { taskId: id, reviewId, checked: LOOKED })).ok, false, 'no manager passes it')
+    assert.equal((await w.lead(P.top, 'taskboard_update', { id, status: STATUS.done })).ok, false, 'nor finishes the task over it')
+    assert.equal(w.stepsOf(id)[0].status, STATUS.awaitingReview, 'still the owner\'s')
+  }
+})
+
+test('ACR-DT-05 the owner may decide on an unchecked review: an acceptance finishes the task, a send-back goes straight to the task\'s session in the owner\'s words; its Project session has nothing left to decide, and the next result is its to look at', async (t) => {
+  const w = await acceptWorld(t)
+  const [kept, again] = [await w.add(), await w.add()]
+  const [first, second] = [await w.submit(kept), await w.submit(again)]
+  assert.equal((await w.owner('approve', { taskId: kept, reviewId: first, expectedVersion: w.task(kept).version })).ok, true)
+  const own = w.reader(again)
+  assert.equal((await w.owner('sendBack', { taskId: again, reviewId: second, feedback: 'fbtest the owner says no' })).ok, true)
+  assert.deepEqual([w.card(kept).status, w.card(again).status], [STATUS.done, STATUS.inProgress])
+  assert.ok(own().length === 1 && own()[0].includes('fbtest the owner says no') && /owner/i.test(own()[0]), json(own()))
+  const read = w.reader(P.top)
+  await w.turn(P.top)
+  assert.deepEqual([w.open(again, 'review').length, about(read(), kept).concat(about(read(), again)).length], [0, 0], 'nothing waits for its manager')
+  refused(await w.act(P.top, 'pass', { taskId: again, reviewId: second, checked: LOOKED }), code.changed)
+  await w.submit(again)
+  unchecked(w, again, 'the next result')
+})
+
+test('ACR-ST-05 a review still pending from an earlier version is unchecked: the Project session is asked for it first', async (t) => {
+  const old = await acceptWorld(t)
+  const id = await old.add()
+  await old.submit(id)
+  // As the earlier version stored it: nobody's request, nothing on its way.
+  const stored = JSON.parse(json(old.doc()))
+  for (const task of stored.tasks) delete task.exchanges
+  const w = await acceptWorld(t, { stored: { ...stored, facts: {} } })
+  const read = w.reader(P.top)
+  await w.tick()
+  unchecked(w, id)
+  assert.equal(about(read(), id).length, 1)
+  assert.equal((await passed(w, id)).ok, true)
+  assert.equal(ownersCard(w, id).length, 1)
+})
+
+/** A task in each place a manager might finish it from. */
+const PLACES = Object.freeze({
+  in_progress: { at: STATUS.inProgress },
+  'in_progress, no session of its own': { at: STATUS.inProgress, given: { led: false } },
+  blocked: { at: STATUS.blocked, go: (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.blocked, block: { reason: 'fbtest wait', hook: { kind: 'time', at: FAR } } }) },
+  'awaiting_review, unchecked': { at: STATUS.awaitingReview, go: (w, id) => w.submit(id), review: true },
+  'awaiting_review, passed': { at: STATUS.awaitingReview, go: async (w, id) => { await w.submit(id); await passed(w, id) }, review: true },
+  'a complete procedure': { at: STATUS.inProgress, given: { procedure: procedure(['a']) }, go: (w, id) => w.own(id, 'taskboard_step', { stepId: w.stepsOf(id)[0].id, action: 'done' }) },
+  dropped: { at: STATUS.dropped, go: drop },
+})
+
+test('ACR-DT-06 the setting off (the default): a manager\'s done is refused OWNER_ACCEPTS_TASKS from every status, with a hint to submit or pass a review, and changes nothing; the card does not offer it, nor does a wake', async (t) => {
+  for (const [label, { at, given, go }] of Object.entries({ ...PLACES, 'a work session runs': { at: STATUS.inProgress, go: (w, id) => w.work(id, SESSION_STATE.running) } })) {
+    const w = await acceptWorld(t)
+    const read = w.reader(P.top)
+    const id = await w.add(given)
+    await go?.(w, id)
+    await w.turn(id)
+    await w.turns(P.top, 2)
+    assert.equal(w.card(id).status, at, 'precondition: ' + label)
+    assert.ok(!w.card(id).allowed.includes(STATUS.done), label + ': not offered: ' + w.card(id).allowed)
+    assert.ok(!read().some((text) => /status: "done"|status "done"/.test(text)), label + ': no wake offers it')
+    const out = await refusedCall(w, () => w.lead(P.top, 'taskboard_update', { id, status: STATUS.done }), code.ownerAccepts, undefined, label)
+    assert.ok(/submit/i.test(out.hint) && /pass/i.test(out.hint) && !out.allowed.includes(STATUS.done), label + ': ' + json(out))
+  }
+})
+
+test('ACR-DT-07 the setting on: a manager\'s done finishes the task from every status; of a pending review the texts stay as the approved one and its id decides nothing more', async (t) => {
+  for (const [label, { at, given, go, review }] of Object.entries(PLACES)) {
+    const w = await acceptWorld(t)
+    await w.owner('settings', { projectMayFinish: true })
+    const id = await w.add(given)
+    await go?.(w, id)
+    assert.equal(w.card(id).status, at, 'precondition: ' + label)
+    assert.ok(w.card(id).allowed.includes(STATUS.done), label + ': offered: ' + w.card(id).allowed)
+    const reviewId = w.card(id).review?.id
+    const out = await w.lead(P.top, 'taskboard_update', { id, status: STATUS.done })
+    assert.deepEqual([out.ok, w.card(id).status], [true, STATUS.done], label + ': ' + json(out))
+    if (!review) continue
+    assert.deepEqual([w.card(id).approvedReview, w.card(id).review], [REVIEW, undefined], label)
+    assert.equal(w.reviews().length, 0, label + ': no card left for the owner')
+    refused(await w.owner('sendBack', { taskId: id, reviewId, feedback: 'fbtest late' }), code.changed)
+  }
+})
+
+test('ACR-EP-01 the settings route: {projectMayFinish: true | false} is stored and read by every board view, off at first; anything but a boolean, and a second key with it, is invalid-input and changes nothing', async (t) => {
+  const w = await acceptWorld(t)
+  const shown = async () => [w.service.view().projectMayFinish, w.service.read({}).projectMayFinish, (await w.lead(P.top, 'taskboard_read', {})).projectMayFinish]
+  assert.deepEqual(await shown(), [false, false, false], 'off by default')
+  for (const value of [true, false, true]) {
+    assert.equal((await w.owner('settings', { projectMayFinish: value })).ok, true)
+    assert.deepEqual([w.doc().projectMayFinish, ...await shown()], Array(4).fill(value))
+  }
+  for (const value of ['true', 'false', 1, 0, null, undefined, {}, []]) await refusedCall(w, () => w.owner('settings', { projectMayFinish: value }), code.invalid, 'projectMayFinish', String(value))
+  await refusedCall(w, () => w.owner('settings', { projectMayFinish: false, resume: true }), code.invalid, undefined, 'two settings')
+})
+
+test('ACR-EP-02 the page (en, zh): an unchecked review has the status "Checking", the result only, and is no "needs you" row; a passed one is, with a line under the review of what its Project session looked at; the setting stands on the board', async (t) => {
+  const copy = {
+    en: { checking: 'Checking', checked: 'Checked: ' + LOOKED, setting: 'Let Project sessions mark tasks as finished' },
+    zh: { checking: '检查中', checked: '已检查：' + LOOKED, setting: '允许项目会话自行标注任务完成' },
+  }
+  const w = await acceptWorld(t)
+  const id = await w.add({ project: P.main })
+  await w.submit(id)
+  const before = w.service.view()
+  await passed(w, id, P.main)
+  const after = w.service.view()
+  const needs = (tab) => tab.byAttr(HOME.hook.zone, HOME.zone.needs).flatMap((zone) => tab.byAttr(HOME.hook.row, id, [zone])).length
+  const wakeLine = (tab) => tab.byAttr(Q.hook.wake).map(textOf)
+  for (const [lang, words] of Object.entries(copy)) {
+    const home = await boardTab(t, { lang, open: null })
+    await home.deliver(before)
+    assert.equal(needs(home), 0, lang + ': the owner has nothing to do')
+    await home.deliver(after)
+    assert.equal(needs(home), 1, lang + ': now it needs the owner')
+    await home.press(home.action(HOOK.settingsAction)[0], 'the settings gear')
+    const box = () => findAll(home.byAttr(HOOK.settingsScreen), (node) => node.tag === 'label' && textOf(node) === words.setting).flatMap((label) => findAll([label], (node) => node.tag === 'input'))
+    assert.deepEqual(box().map(({ props }) => [props.type, props.checked]), [['checkbox', false]], lang + ': the setting, off')
+    await home.deliver({ ...after, projectMayFinish: true })
+    assert.deepEqual(box().map(({ props }) => props.checked), [true], lang + ': the setting, on')
+    const tab = await boardTab(t, { lang, open: V3.defaultId })
+    await tab.deliver(before)
+    assert.deepEqual(wakeLine(tab), [words.checking], lang)
+    await tab.deliver(after)
+    assert.ok(!tab.text().includes(words.checking) && tab.text().includes(words.checked), lang + ': ' + tab.text().slice(0, 400))
+  }
+})

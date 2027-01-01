@@ -34,20 +34,33 @@ export const CODE = Object.freeze({
   notAllowed: 'STATUS_TRANSITION_NOT_ALLOWED',
   /** WAIT W5 (2026-11-30): a manual status change while an attached session waits on the owner. */
   waitingForOwner: 'SESSIONS_WAITING_FOR_OWNER',
+  /** DESIGN §46.2: a manager's done while the owner has not let managers finish tasks. */
+  ownerAccepts: 'OWNER_ACCEPTS_TASKS',
 })
 
 /**
  * The user's status table (2026-11-30, C §3.1), as v4 rewrote it (README §1.1, "Owner's final answers"): exactly the
  * manual targets of each work status when no lock applies; in_progress is never a manual target (rule 2). A blocked
  * task may also be re-blocked in place (blocked → blocked with a new block), which is not listed as a target.
+ * Updated, DESIGN §46.2: done is the owner's acceptance, so by default it is no manual target of any status.
  */
 export const TABLE = Object.freeze({
+  [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.dropped]),
+  [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.dropped]),
+  [STATUS.awaitingReview]: Object.freeze([STATUS.dropped]),
+  [STATUS.done]: Object.freeze([STATUS.dropped]),
+  [STATUS.dropped]: Object.freeze([]),
+})
+/** DESIGN §46.2: the same table while the owner's setting lets managers finish tasks: done as before, and from awaiting_review. */
+export const FINISHING_TABLE = Object.freeze({
   [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
   [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
-  [STATUS.awaitingReview]: Object.freeze([STATUS.dropped]),
+  [STATUS.awaitingReview]: Object.freeze([STATUS.done, STATUS.dropped]),
   [STATUS.done]: Object.freeze([STATUS.dropped]),
   [STATUS.dropped]: Object.freeze([STATUS.done]),
 })
+/** DESIGN §46.2: both states of the owner's setting, [label, mayFinish]; off is the default. */
+export const MAY_FINISH = Object.freeze([['only the owner finishes', false], ['managers may finish', true]])
 /**
  * v4 README §1.2: a watching task's manual targets: watching → dropped (watching → watching only as a re-arm with a
  * watch payload, not listed as a target); a dropped one has none (only the owner's Reopen opens it).
@@ -56,8 +69,8 @@ export const WATCH_TABLE = Object.freeze({
   [STATUS.watching]: Object.freeze([STATUS.dropped]),
   [STATUS.dropped]: Object.freeze([]),
 })
-/** The table of a kind. */
-export const tableOf = (kind = KIND.work) => (kind === KIND.watching ? WATCH_TABLE : TABLE)
+/** The table of a kind, for a work task under the owner's setting `mayFinish`. */
+export const tableOf = (kind = KIND.work, mayFinish = false) => (kind === KIND.watching ? WATCH_TABLE : mayFinish ? FINISHING_TABLE : TABLE)
 /** C §3.1 (2026-11-30): a work task's open statuses carry the session locks; closed ones (done, dropped) have none. */
 export const OPEN = Object.freeze([STATUS.inProgress, STATUS.blocked, STATUS.awaitingReview])
 /**

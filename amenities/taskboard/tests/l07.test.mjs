@@ -457,6 +457,12 @@ test('L07-TB-S1 cold start (real store + service over one memory domain): an acc
   assert.equal(core2.calls[0].argCount, 1, 'reopen called with one request object')
 })
 
+/** DESIGN §46.2: a task finished by its manager, which the owner's setting (off by default) allows: the precondition of S2 and S3. */
+async function finish(w, id) {
+  const on = await serviceAnswer(() => w.service.settings({ projectMayFinish: true }))
+  return on?.ok === true ? serviceAnswer(() => w.service.update({ id, status: STATUS.done })) : on
+}
+
 // ================================================================= L07-TB-S2: accepted task without a committed taskSessionId refuses explicitly
 test('L07-TB-S2 an accepted task without a committed taskSessionId refuses owner reopen explicitly (ok:false with a non-empty code) before any core reopen call, creating no session or instruction and leaving the task done/version/generation unchanged', async (t) => {
   const core = serviceCore()
@@ -467,7 +473,7 @@ test('L07-TB-S2 an accepted task without a committed taskSessionId refuses owner
   assert.equal(added.created[0].handoff?.ok, false, 'precondition: the handoff failed, leaving the card unbound: ' + json(added))
   core.setPlan(() => ({}))
   const id = added.created[0].id
-  const done = await serviceAnswer(() => w.service.update({ id, status: STATUS.done }))
+  const done = await finish(w, id)
   assert.equal(done?.ok, true, 'precondition: done: ' + json(done))
   const before = w.store.read().tasks.find((x) => x.id === id)
   assert.equal(before.taskSessionId ?? null, null, 'precondition: the task has no committed task Session')
@@ -492,7 +498,7 @@ test('L07-TB-S3 when the bound core instance exposes no taskSessions.reopen (mis
     const addedTask = w.store.read().tasks.find((x) => x.id === id)
     const own = addedTask.taskSessionId
     assert.equal(typeof own, 'string', shape + ': precondition handoff bound a task Session: ' + json(addedTask))
-    const done = await serviceAnswer(() => w.service.update({ id, status: STATUS.done }))
+    const done = await finish(w, id)
     assert.equal(done?.ok, true, shape + ': precondition done: ' + json(done))
     core.setShape(shape)
     const before = w.store.read().tasks.find((x) => x.id === id)

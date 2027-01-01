@@ -49,7 +49,7 @@ const cold = scenario('tb-approved-review-cold', [
     await tb.startManager()
     f.manager = tb.manager
     f.manual = await tb.addOne(FIXTURE.title('manual done'))
-    await tb.ok(TOOL.update, { id: f.manual, status: STATUS.done })
+    await tb.finish(f.manual)
     f.discard = await tb.addOne(FIXTURE.title('discard'))
     await submit(tb, f.discard, OLD)
     await tb.ok(TOOL.update, { id: f.discard, status: STATUS.dropped })

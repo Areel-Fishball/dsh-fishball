@@ -1,12 +1,13 @@
 // Three rules the owner decided on 2026-12-22 after the review of 0a3d34e5b, written from the rules alone: S6 only the owner
-// lifts their Stop of a task session; S9 a task session's failed first turn is a failed start; S14 a task's own follow-ups
-// end after three unanswered reminders, with one notice to its manager. World: ./ps1-worker/world.mjs.
-// Techniques: decision table (input x lifts or not), state transition, BVA (3 reminders), EP (kinds of progress).
+// lifts their Stop of a task session; S9 a task session's failed first turn is a failed start; S14 (updated, DESIGN §46.3) a task
+// without progress is its manager's to ask about, three stillnesses in a row at most, and then the owner's: its own session is
+// reminded of nothing. World: ./ps1-worker/world.mjs.
+// Techniques: decision table (input x lifts or not; act x counts as a change or not), state transition, BVA (3 stillnesses).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WAKE_ORIGIN, wakeClassOf, wakeSource } from 'fishball-shared/wake-source'
 import { TB2A } from './tb2a/world.mjs'
-import { P, QUESTION, T1, W1, accepted, ensured, failureOf, fixture, json, next, procedureTask, refused, until, withWords, work, world } from './ps1-worker/world.mjs'
+import { P, T1, W1, accepted, ensured, failureOf, fixture, json, next, procedureTask, refused, restarted, stillsInARow, until, withWords, work, world } from './ps1-worker/world.mjs'
 
 const A = W1.action
 const S = TB2A.status
@@ -86,7 +87,7 @@ const answerOwner = Object.freeze({
   'the owner\'s message in its session': { lift: (w) => w.ownerSays(T1.own) },
   'the owner sending its card answers (ownerContinued)': { lift: (w) => w.ownerSays(T1.own, { card: true }) },
   'the owner\'s answer to its escalated question': {
-    arrange: async (w) => { const { id } = await w.ask(T1.own); accepted(await w.act(P.own, A.escalate, { taskId: T1.own, requestId: id, reason: 'fbtest reason', ownerQuestion: QUESTION })) },
+    arrange: async (w) => { const { id } = await w.ask(T1.own); accepted(await w.escalateToOwner(P.own, T1.own, id)) },
     lift: (w) => w.ownerAnswers(),
   },
   'a Send back': {
@@ -188,113 +189,107 @@ for (const admitted of [false, true]) for (const [label, retry] of [
   })
 }
 
-// ------------------------------------------------------------------------------- S14: a task's own follow-ups
+// ------------------------------------------------------------------------------- S14: a task without progress
 
-const LIMIT = 3
-/** Reminders the task's session reads over count completed turns in which nothing changes; words of its manager are not reminders. */
-async function reminded(w, id, count) {
-  let n = 0
-  for (let i = 0; i < count; i += 1) n += (await w.taskTurn(id)).filter((r) => r.wake && !(w.exchanges(id) ?? []).some((x) => r.text.includes(x.text))).length
-  return n
+const LIMIT = W1.stills
+const wakesOf = (w, id) => w.laneOf(id).filter((r) => r.wake).length
+/** The owner is asked about the task once, and it (or its step) waits for that answer. */
+function ownersTurn(w, unit, label) {
+  assert.deepEqual([w.questions().length, unit.status, unit.block?.hook?.kind], [1, S.blocked, 'userFeedback'], label + ': ' + json([w.questions(), unit]))
 }
-/** The manager's waking notices naming the task that say how often it was reminded. */
-const gaveUp = (w, manager, id) => w.managerLane(manager, id).filter((r) => r.wake && /remind|follow/i.test(r.summary) && new RegExp('\\b(?:' + LIMIT + '|three)\\b', 'i').test(r.summary) && r.summary.includes(id))
 
 for (const [who, manager, id] of [['its Project', P.own, T1.own], ['main', P.default, T1.def]]) {
-  test('S14a a task reminded ' + LIMIT + ' times in a row with nothing changed is not reminded again: ' + who + ' gets one waking notice naming it and how often; it stays in progress, with no block and no owner card, over more turns and a restart', async (t) => {
+  test('S14a a task that stands still ' + LIMIT + ' times in a row with nothing changed: ' + who + ' alone is told each time and the task is reminded of nothing; at the next one the board blocks it on one question to the owner, and no more is asked over more turns and a restart', async (t) => {
     const w = await led(t)
-    assert.equal(await reminded(w, id, LIMIT), LIMIT, 'reminded at each turn')
-    await w.settle(12)
-    assert.equal(gaveUp(w, manager, id).length, 1, json(w.managerLane(manager, id).map((r) => r.summary)))
-    assert.equal(await reminded(w, id, 5), 0, 'not again')
-    for (const other of [P.own, P.default, P.sib].filter((x) => x !== manager)) assert.deepEqual(gaveUp(w, other, id), [], other)
-    assert.deepEqual([w.task(id).status, w.task(id).block ?? null, w.questions(), gaveUp(w, manager, id).length], [S.inProgress, null, [], 1])
-    const later = await world(t, { doc: w.doc() })
-    await later.settle(12)
-    assert.equal(await reminded(later, id, 4), 0, 'nor after a restart')
-    assert.deepEqual([later.task(id).status, later.questions()], [S.inProgress, []])
-    assert.ok(new Set([w, later].flatMap((x) => gaveUp(x, manager, id)).map((r) => r.key)).size === 1, 'one notice in all')
+    const before = wakesOf(w, id)
+    assert.equal(await stillsInARow(w, manager, id, LIMIT), LIMIT, 'told each time')
+    assert.deepEqual([w.task(id).status, w.task(id).block ?? null, w.questions()], [S.inProgress, null, []], 'its manager deals with it')
+    assert.equal(await stillsInARow(w, manager, id), 0, 'the next one is not')
+    ownersTurn(w, w.task(id), 'the owner')
+    assert.equal(wakesOf(w, id) - before, LIMIT, 'the task got its manager\'s words alone')
+    for (const other of [P.root, P.own, P.default, P.sib].filter((x) => x !== manager)) assert.deepEqual(w.stillsRead(await w.projectTurn(other), id), [], other)
+    const later = await restarted(t, w)
+    assert.equal(await stillsInARow(later, manager, id), 0, 'nor after a restart')
+    ownersTurn(later, later.task(id), 'after a restart')
+    assert.equal(wakesOf(later, id), 0)
   })
 }
 
-test('S14b two reminders and then progress never tell the manager: the count starts at 0 again', async (t) => {
+test('S14b two stillnesses and then progress never ask the owner: the count starts at 0 again', async (t) => {
   const w = await led(t)
   for (let i = 0; i < 3; i += 1) {
-    assert.equal(await reminded(w, T1.own, LIMIT - 1), LIMIT - 1)
+    assert.equal(await stillsInARow(w, P.own, T1.own, LIMIT - 1), LIMIT - 1)
     accepted(await w.manage(P.own, W1.update, { id: T1.own, note: 'fbtest progress ' + i }))
   }
-  assert.deepEqual(gaveUp(w, P.own, T1.own), [])
+  assert.deepEqual([w.questions(), w.task(T1.own).status], [[], S.inProgress])
 })
 
+/** What changes the task, so that the count starts again, and what leaves it as it was: words of its manager, like a refused pause. */
 const PROGRESS = Object.freeze({
   'a change of the task': (w) => w.manage(P.own, W1.update, { id: T1.own, note: next('note') }),
   'a new worker': async (w) => { await w.worker(T1.own, WORKER) ; return { ok: true } },
   'the task\'s own report': (w) => w.own(T1.own, 'taskboard_report_own', { taskId: T1.own, text: next('report') }),
-  'the task\'s request, answered by its manager': async (w) => { const { id } = await w.ask(T1.own); return w.act(P.own, A.answer, { taskId: T1.own, requestId: id, text: next('answer') }) },
-  'the manager\'s message': (w) => w.act(P.own, A.message, { taskId: T1.own, text: next('message') }),
   'the owner\'s message in its session': async (w) => { await w.ownerSays(T1.own); return { ok: true } },
 })
-for (const [label, progress] of Object.entries(PROGRESS)) {
-  test('S14c after the limit, ' + label + ' starts the count at 0: ' + LIMIT + ' more reminders, then one more notice', async (t) => {
+const WORDS = Object.freeze({
+  'the manager\'s message': (w) => w.act(P.own, A.message, { taskId: T1.own, text: next('message') }),
+  'the task\'s request, answered by its manager': async (w) => { const { id } = await w.ask(T1.own); return w.act(P.own, A.answer, { taskId: T1.own, requestId: id, text: next('answer') }) },
+})
+for (const [label, act, left] of [...Object.entries(PROGRESS).map((x) => [...x, LIMIT]), ...Object.entries(WORDS).map((x) => [...x, 0])]) {
+  test('S14c after ' + LIMIT + ' stillnesses ' + label + (left ? ' starts the count at 0: ' + left + ' more are told, then the owner is asked' : ' is no progress: the next one is the owner\'s'), async (t) => {
     const w = await led(t)
-    await reminded(w, T1.own, LIMIT + 2)
+    assert.equal(await stillsInARow(w, P.own, T1.own, LIMIT), LIMIT, 'precondition: at the limit')
+    accepted(await act(w))
     await w.settle()
-    assert.equal(gaveUp(w, P.own, T1.own).length, 1, 'precondition: at the limit')
-    accepted(await progress(w))
-    await w.settle()
-    assert.equal(await reminded(w, T1.own, LIMIT + 5), LIMIT)
-    assert.equal(gaveUp(w, P.own, T1.own).length, 2)
+    assert.equal(await stillsInARow(w, P.own, T1.own), left)
+    ownersTurn(w, w.task(T1.own), 'then')
   })
 }
 
-test('S14d turns that do not complete are not counted: a reminder whose turn is interrupted, or cut by a restart, is no reminder answered', async (t) => {
+test('S14d turns that do not complete are not counted: one that is interrupted, or cut by a restart, after it read its manager\'s words is no stillness', async (t) => {
   let w = await led(t)
-  assert.equal(await reminded(w, T1.own, LIMIT - 1), LIMIT - 1)
-  /** Takes the waiting reminder into a turn that ends with outcome. */
+  assert.equal(await stillsInARow(w, P.own, T1.own, LIMIT - 1), LIMIT - 1)
+  const known = w.stills(T1.own).length
+  /** Takes the waiting words into a turn that ends with outcome. */
   const cut = async (world, end) => {
     const taken = waking(world, T1.own)
-    assert.equal(taken.length, 1, 'precondition: a reminder waits')
+    assert.equal(taken.length, 1, 'precondition: its manager\'s words wait')
     for (const r of taken) { r.handed = 'admitted'; await world.io.view().settle(r, 'admitted') }
     await end()
   }
   await cut(w, () => w.taskTurn(T1.own, O.interrupted))
   await w.settle(12)
-  assert.deepEqual(gaveUp(w, P.own, T1.own), [], 'interrupted')
-  await w.taskTurn(T1.own)
-  assert.deepEqual(gaveUp(w, P.own, T1.own), [], 'a completed turn without a reminder')
-  await cut(w, async () => { w = await world(t, { doc: w.doc() }) })
+  assert.equal(w.stills(T1.own).length, known, 'interrupted')
+  accepted(await w.act(P.own, A.message, { taskId: T1.own, text: next('again') }))
+  await cut(w, async () => { w = await restarted(t, w) })
   await w.settle(12)
-  assert.deepEqual(gaveUp(w, P.own, T1.own), [], 'restarted')
-  assert.equal(await reminded(w, T1.own, 1), 1, 'the third that counts')
-  await w.taskTurn(T1.own)
-  await w.settle(12)
-  assert.deepEqual([waking(w, T1.own), gaveUp(w, P.own, T1.own).length], [[], 1], 'then it ends')
+  assert.equal(w.stills(T1.own).length, known, 'restarted')
+  assert.equal(await stillsInARow(w, P.own, T1.own), 1, 'the third that counts')
+  ownersTurn(w, w.task(T1.own), 'then')
 })
 
-test('S14e each open step counts for itself: the step that waits is not reminded, the other one ends after its own ' + LIMIT + ' reminders with one notice naming the task and that step', async (t) => {
+test('S14e the steps of a task stand still as one: the one that waits is left alone, the one with work due is what the owner is asked about after ' + LIMIT + ' stillnesses of the task', async (t) => {
   const w = await led(t)
   const { id, left, right } = await procedureTask(w)
+  const stepOf = (stepId) => w.task(id).procedure.stages[0].steps.find((step) => step.id === stepId)
   accepted(await w.manage(P.own, W1.step, { taskId: id, stepId: right, action: 'block', block: { reason: 'fbtest waits', hook: { kind: 'time', at: '2099-01-01T00:00:00Z' } } }))
   await w.settle()
-  const mark = gaveUp(w, P.own, id).length
-  // What was queued before the change is read first; the change started the count again.
-  const texts = []
-  for (let i = 0; i < LIMIT + 5; i += 1) texts.push(...wakes(await w.taskTurn(id)).map((r) => r.text))
-  assert.ok(texts.length >= LIMIT && texts.length <= LIMIT + 1 && texts.slice(-LIMIT).every((text) => text.includes(left)), 'reminders: ' + texts.length)
-  await w.settle(12)
-  const told = gaveUp(w, P.own, id).slice(mark)
-  assert.equal(told.length, 1, json(told.map((r) => r.summary)))
-  assert.ok(told[0].summary.includes(left) && !told[0].summary.includes(right))
-  assert.deepEqual([w.task(id).procedure.stages[0].steps[0].block ?? null, w.questions()], [null, []])
+  const { block } = stepOf(right)
+  assert.equal(await stillsInARow(w, P.own, id), LIMIT)
+  ownersTurn(w, stepOf(left), 'the step with work due')
+  assert.deepEqual([stepOf(right).block, w.task(id).block ?? null], [block, null])
 })
 
-test('S14f waiting is no stall: a running worker, a pending block and an open request bring no reminder, no count and no notice over many turns', async (t) => {
+test('S14f waiting is no stillness: a running worker and an open request bring no reminder and no request to the manager over many turns', async (t) => {
   const w = await led(t)
   await w.worker(T1.own, WORKER, 'running')
   await w.taskTurn(T1.own)
-  assert.equal(await reminded(w, T1.own, LIMIT + 3), 0, 'a running worker')
-  await w.setWorker(WORKER, 'idle')
-  await w.taskTurn(T1.own, O.completed, () => w.ask(T1.own))
-  assert.equal(await reminded(w, T1.own, LIMIT + 3), 0, 'an open request')
-  assert.deepEqual(gaveUp(w, P.own, T1.own), [])
+  const quiet = async (label) => {
+    const before = wakesOf(w, T1.own)
+    for (let i = 0; i < LIMIT + 3; i += 1) await w.taskTurn(T1.own)
+    assert.deepEqual([wakesOf(w, T1.own) - before, w.stills(T1.own)], [0, []], label)
+  }
+  await quiet('a running worker')
+  await w.taskTurn(T1.own, O.completed, async () => { await w.setWorker(WORKER, 'idle'); await w.ask(T1.own) })
+  await quiet('an open request')
 })

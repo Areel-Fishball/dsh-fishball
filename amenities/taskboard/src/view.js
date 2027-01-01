@@ -2,14 +2,16 @@
 import { PROJECT } from './constants/projects.js'
 import { isClosed, SESSION_STATE, isWatching, taskKind, WATCH_STATE } from './constants/statuses.js'
 import { unfinishedCount } from './board.js'
-import { reviewOf } from './reviews.js'
+import { reviewOf, uncheckedReview } from './reviews.js'
 import { armedWatch, retiredWatch, savedWatches } from './watches.js'
 import { allowedTargets, lockView } from './rules.js'
 import { dueUnits, isStopped, isUnstaffed, ownerStands } from './wake.js'
 import { libraryEntry, procedureView } from './procedures.js'
-import { HOOK, pendingHook } from './blocks.js'
+import { awaitedIds, HOOK, pendingHook } from './blocks.js'
+import { ABOUT } from './constants/acceptance.js'
 import { LEAD_FAILURE } from './constants/exchanges.js'
 import { FAILURE } from './constants/failures.js'
+import { aboutOf, openRequests } from './exchanges.js'
 import { gaveUp, incidentOf, turnFailed } from './failures.js'
 import { codePoints } from './input.js'
 import { openHandoffOf } from './handoff.js'
@@ -27,6 +29,10 @@ const WAKE_STATE = Object.freeze({
   nextStep: 'next-step',
   /** A block on a retired script watch, which never resolves: its plan must change. */
   watchRetired: 'watch-retired',
+  /** Its Project session looks at the result before the owner is asked (DESIGN §46.1). */
+  checking: 'checking',
+  /** It asks to wait, and its Project session has not decided yet (DESIGN §46.4). */
+  asksPause: 'asks-pause',
 })
 /** A task's wake, or a `step`'s of its running procedure, read like its own task's (the owner, m06860): by its own sessions and last wake. */
 function wakeOf(doc, task, sessions, step) {
@@ -46,17 +52,19 @@ function wakeOf(doc, task, sessions, step) {
   if (anyIn(own, SESSION_STATE.unknown)) return at(WAKE_STATE.unknown)
   // The owner's Stop: main's pauses the whole board, a task's own (B05) only that task. An archived Project's tasks rest too.
   if (doc.paused || isAtRest(doc, task.id)) return at(WAKE_STATE.paused)
+  if (step === undefined && uncheckedReview(task) !== undefined) return at(WAKE_STATE.checking)
+  if (openRequests(task).some((item) => aboutOf(item) === ABOUT.block && (step === undefined || item.stepId === step.id))) return at(WAKE_STATE.asksPause)
   if (ownerWaits || due.length > 0) return at(due.some((item) => isUnstaffed(task, item, sessions)) ? WAKE_STATE.nextStep : WAKE_STATE.due)
   const watch = ownWatchRuns(task) ? task.watch : armedWatch(task)
   if (watch) return at(WAKE_STATE.waiting, watch.dueAt)
   const hook = pendingHook(unit)
-  if (hook?.kind === HOOK.dependency && retiredWatch(doc.tasks.find((item) => item.id === hook.taskId))) return at(WAKE_STATE.watchRetired)
+  if (awaitedIds(hook).some((id) => retiredWatch(doc.tasks.find((item) => item.id === id)))) return at(WAKE_STATE.watchRetired)
   return hook ? at(WAKE_STATE.waiting, hook.kind === HOOK.time ? hook.at : undefined) : at(WAKE_STATE.notActionable)
 }
 /**
  * Why nobody leads an open task that should be led (its Session): `start`, its handoff failed with core's `code`; `turn`,
  * the Session's last turn ended with an error (DSH's `code`, when known), such as an unavailable task model; `give-up`, the
- * Session gave the task up, with its `reason` (cut short); `unhandled`, it was reminded `count` times in vain. Undefined while none stands. Its manager retries with taskboard_task (start
+ * Session gave the task up, with its `reason` (cut short). Undefined while none stands. Its manager retries with taskboard_task (start
  * or message); the owner by a message in the task's view.
  */
 export function leadFailureOf(doc, task) {
@@ -70,7 +78,6 @@ export function leadFailureOf(doc, task) {
     const { reason } = incident
     return { kind: LEAD_FAILURE.giveUp, reason: codePoints(reason) > FAILURE.shown ? [...reason].slice(0, FAILURE.shown).join('') + '…' : reason }
   }
-  if (incident?.cause === FAILURE.cause.unhandled) return { kind: LEAD_FAILURE.unhandled, count: incident.count }
   return turnFailed(doc, task.id) ? { kind: LEAD_FAILURE.turn, ...(incident.code === undefined ? {} : { code: incident.code }) } : undefined
 }
 /** An old watching card's trigger: what it was, and what became of it; an old scheduled watch only ended. */
@@ -99,13 +106,16 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
   // Host ownership and bookkeeping are not card fields. Only remote workers appear in sessions.
   const { taskSessionId: _owner, review: _privateReview, everAttached: _bookkeeping, statusAt: _statusAt, watch: _storedWatch, fromArchive: _fromArchive, ...fields } = task
   const review = reviewOf(task)
+  // Whose turn a final review is (DESIGN §46.1): its Project session's (`checking`), or the owner's, with what that session looked at.
+  const turn = review === undefined ? {} : uncheckedReview(task) !== undefined ? { checking: true }
+    : { ...(task.review.passed === undefined ? {} : { passed: task.review.passed }), ...(task.review.direct === undefined ? {} : { direct: task.review.direct }) }
   const watch = isPromptWatch(task) ? watchView(doc, task) : isWatching(task) ? oldWatchView(task) : undefined
   return {
     // A task saved without a kind is work (constants/statuses.js taskKind).
-    ...fields, kind: taskKind(task), project_path: projects.path(task.project_id), sessions: seenSessions(doc, sessions, stateOf), allowed: allowedTargets(task, sessions),
+    ...fields, kind: taskKind(task), project_path: projects.path(task.project_id), sessions: seenSessions(doc, sessions, stateOf), allowed: allowedTargets(task, sessions, doc.projectMayFinish === true),
     ...(watch ? { watch } : {}),
     ...(task.procedure ? { procedure: procedureView(task.procedure, sessions, (step) => wakeOf(doc, task, workers, step)) } : {}),
-    ...(review ? { review } : {}),
+    ...(review ? { review: { ...review, ...turn } } : {}),
     ...(lock ? { lock } : {}),
     ...(leadFailure ? { leadFailure } : {}),
     wake: wakeOf(doc, task, workers),
@@ -132,7 +142,7 @@ export function boardView(doc, { stateOf, now, timeZone, targets, listed, manage
       .map(({ targetId, sessionId, title, state }) => ({ targetId, sessionId, title, state })),
     unfinished: unfinishedCount({ tasks: shown }),
     memos: doc.memos, watchHooks: savedWatches(doc),
-    defaultProjectId: PROJECT.defaultId,
+    defaultProjectId: PROJECT.defaultId, projectMayFinish: doc.projectMayFinish === true,
     projects: projects.entries().filter(({ id }) => shows(id)),
     procedures: doc.procedures.filter((item) => item.project_id === null || shows(item.project_id)).map((item) => libraryEntry(doc, projects, item)),
     home: projects.home,

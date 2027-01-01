@@ -61,6 +61,8 @@ export const CODE = Object.freeze({
   targetAmbiguous: 'TARGET_AMBIGUOUS', stale: 'stale', unavailable: 'board-unavailable', invalidInput: 'invalid-input',
   /** WAIT W5 (2026-11-30). */
   waitingForOwner: 'SESSIONS_WAITING_FOR_OWNER',
+  /** DESIGN §46.2: a manager's done while the owner has not let managers finish tasks. */
+  ownerAccepts: 'OWNER_ACCEPTS_TASKS',
   notFound: 'not-found',
   /** ST31 (the user, 2026-11-30; C §3.1): taskboard_attach to a done or dropped task. */
   taskClosed: 'TASK_CLOSED', alreadyBound: 'SESSION_ALREADY_BOUND',
@@ -75,15 +77,26 @@ export const BLOCKED_REASON = Object.freeze({ routineExpired: 'routine_expired',
  * The user's status table of 2026-11-30 (C §3.1): Fishball's manual targets per status when no lock applies, the
  * open statuses (which carry the session locks and the host's moves) and the closed ones (never moved by sessions).
  * Updated, v4 §1.1: a work task's table (no todo, no watching target); blocked may also be re-blocked in place
- * (blocked → blocked with a new block), which allowed does not list.
+ * (blocked → blocked with a new block), which allowed does not list. Updated, DESIGN §46.2: done is the owner's
+ * acceptance, so by default it is no manual target of any status.
  */
 export const TABLE = Object.freeze({
+  in_progress: Object.freeze(['blocked', 'awaiting_review', 'dropped']),
+  blocked: Object.freeze(['awaiting_review', 'dropped']),
+  awaiting_review: Object.freeze(['dropped']),
+  done: Object.freeze(['dropped']),
+  dropped: Object.freeze([]),
+})
+/** DESIGN §46.2: the same table while the owner's setting lets managers finish tasks: done as before, and from awaiting_review. */
+export const FINISHING_TABLE = Object.freeze({
   in_progress: Object.freeze(['blocked', 'awaiting_review', 'done', 'dropped']),
   blocked: Object.freeze(['awaiting_review', 'done', 'dropped']),
-  awaiting_review: Object.freeze(['dropped']),
+  awaiting_review: Object.freeze(['done', 'dropped']),
   done: Object.freeze(['dropped']),
   dropped: Object.freeze(['done']),
 })
+/** DESIGN §46.2: that setting's name in the settings route's body, in the board document and in the board view. */
+export const MAY_FINISH = 'projectMayFinish'
 /** v4 §1.2: a watching task's table: watching → dropped (watching → watching only as a re-arm with a watch); dropped → none. */
 export const WATCH_TABLE = Object.freeze({
   watching: Object.freeze(['dropped']),
@@ -103,8 +116,8 @@ export const ROUTE = Object.freeze({
   /** 2xx: a route that answered success. */
   success: (status) => status >= 200 && status < 300,
 })
-/** C §4, V3: the board view's members beyond taskboard_read's; TBP3: the procedure library. */
-export const BOARD_EXTRA_KEYS = Object.freeze(['updater', 'defaultProjectId', 'projects', 'home', 'procedures'])
+/** C §4, V3: the board view's members beyond taskboard_read's; TBP3: the procedure library; DESIGN §46.2: the owner's setting. */
+export const BOARD_EXTRA_KEYS = Object.freeze(['updater', 'defaultProjectId', 'projects', 'home', 'procedures', MAY_FINISH])
 /** Test data for routines in the system rows. */
 export const ROUTINE = Object.freeze({ oneADay: 1 })
 /**

@@ -1,68 +1,70 @@
 // Regressions of the review of 5954a1130 (2026-12-23) on a task's failures and their one notice, written from the required
-// behaviour: R3 reminders in vain behind a passing error, N8 notices withdrawn unread, N10a the end of a turn stopped before a
+// behaviour: R3 a stillness behind a passing error, N8 notices withdrawn unread, N10a the end of a turn stopped before a
 // resume, N11 two steps at once, N13 what the card and the live snapshot show, N15 records of an earlier build; and MUT rows
 // for behaviour the review's mutants (mutation/mut-board*.json) changed without a test noticing.
+// Updated, DESIGN §46.3: reminders in vain were the board's notice of a task that makes no progress; that is now a request to its
+// manager about its stillness (w.stills), filed at the first completed turn that leaves work due, and no failure.
 // World: ./ps1-worker/world.mjs; readers: ./ps1-worker/failures.mjs.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { tellFailure } from '../src/failures.js'
 import { TB2A, evaluateContexts } from './tb2a/world.mjs'
 import { CODE, LED, WORKER, failsWith, giveUp, givesUp, led, move, notices, on, reads, reminders, texts, withCode } from './ps1-worker/failures.mjs'
-import { P, QUESTION, T1, W1, accepted, clone, failureOf, fixture, json, next, procedureTask, refused, withWords, work, world } from './ps1-worker/world.mjs'
+import { P, QUESTION, T1, W1, accepted, clone, failureOf, fixture, json, next, procedureTask, refused, restarted, stillsInARow, withWords, work, world } from './ps1-worker/world.mjs'
 
 const A = W1.action
 const S = TB2A.status
 const O = W1.outcome
-const LIMIT = 3
 const CLIP = 200
-const IN_VAIN = /\bremind/i
-const inVain = (got) => got.filter((r) => IN_VAIN.test(r.text) && /\b(?:3|three)\b/i.test(r.text))
-/** The task is reminded as often as it is, in vain; its manager has not read it. */
-async function remindedOut(w, id = T1.own) { for (let i = 0; i <= LIMIT; i += 1) await w.taskTurn(id) }
+/** The task stands still; its manager has not read it. Answers that request's id. */
+async function standsStill(w, id = T1.own) {
+  await w.taskTurn(id)
+  const open = w.stills(id).filter((x) => x.state === W1.state.open)
+  assert.equal(open.length, 1, 'precondition: one stillness is open: ' + json(w.stills(id)))
+  return open[0].id
+}
+const ids = (w, id = T1.own) => w.stills(id).map((x) => x.id)
 const report = (w, id = T1.own) => w.own(id, 'taskboard_report_own', { taskId: id, text: next('report') })
 const live = async (w, manager) => evaluateContexts(await w.infoOf(manager)).map((c) => c.text).join('\n')
 
-// --------------------------------------------------------------------- R3: in vain, then an error, then a turn
+// ------------------------------------------------------------------- R3: still, then an error, then a turn
 
 for (const restart of ['none', 'after the error', 'after the completed turn']) {
-  test('R3a reminded in vain (unread), then a turn that fails, then one that completes; restart: ' + restart + '. The manager gets one notice that the task was reminded in vain', async (t) => {
+  test('R3a still (unread), then a turn that fails, then one that completes; restart: ' + restart + '. It is one stillness all along: the manager reads that one request, and nothing of the passing error', async (t) => {
     let w = await led(t)
-    await remindedOut(w)
+    const still = await standsStill(w)
     await failsWith(w, CODE)
-    if (restart === 'after the error') w = await world(t, { doc: w.doc() })
+    if (restart === 'after the error') w = await restarted(t, w)
     await w.taskTurn(T1.own)
     await w.settle(12)
-    // Core's queue outlives a restart, this fake's does not: what waited there counts as delivered, by key.
-    const waiting = new Map()
-    if (restart === 'after the completed turn') {
-      for (const r of w.deliverable(w.io.project, (x) => notices(w, P.own, T1.own).includes(x))) waiting.set(r.key, r.summary)
-      w = await world(t, { doc: w.doc() })
-    }
-    for (const r of await reads(w, P.own, T1.own, 3)) waiting.set(r.key, r.text)
-    assert.equal(waiting.size, 1, json([...waiting]))
-    assert.match([...waiting.values()][0], IN_VAIN)
+    if (restart === 'after the completed turn') w = await restarted(t, w)
+    const got = (await w.projectTurn(P.own)).filter((r) => r.wake && r.text.includes(T1.own))
+    assert.deepEqual([got.length, withWords(got, still).length, ids(w)], [1, 1, [still]], json(got.map((r) => r.text)))
   })
 }
 
-test('R3b the notice of the reminders was read already: after the error and the completed turn nothing more is told', async (t) => {
+test('R3b the stillness was read already: after the error and the completed turn it is still that one request, told ' + W1.limit.tells + ' times in all, and nothing else is', async (t) => {
   const w = await led(t)
-  await remindedOut(w)
-  assert.equal(inVain(await reads(w, P.own, T1.own, 3)).length, 1, 'precondition: read')
+  const still = await standsStill(w)
+  assert.equal(withWords(await w.projectTurn(P.own), still).length, 1, 'precondition: read')
   await failsWith(w, CODE)
   await w.taskTurn(T1.own)
   await w.settle(12)
-  assert.deepEqual((await reads(w, P.own, T1.own, 3)).map((r) => r.text), [])
+  const got = []
+  for (let i = 0; i < W1.limit.tells + 1; i += 1) got.push(...(await w.projectTurn(P.own)).filter((r) => r.wake && r.text.includes(T1.own)))
+  assert.deepEqual([withWords(got, still).length, got.length, ids(w)], [W1.limit.tells - 1, W1.limit.tells - 1, [still]], json(got.map((r) => r.text)))
 })
 
 for (const [label, progress] of Object.entries({ 'the task\'s own report': report, 'a manager\'s update': (w) => w.manage(P.own, W1.update, { id: T1.own, note: next('note') }), 'a new worker': async (w) => { await w.worker(T1.own, WORKER); return { ok: true } } })) {
-  test('R3c ' + label + ' between the error and the completed turn is progress: no notice of reminders in vain', async (t) => {
+  test('R3c ' + label + ' between the error and the completed turn is a change: the stillness of before is not told any more, that turn\'s is one of its own', async (t) => {
     const w = await led(t)
-    await remindedOut(w)
+    const before = await standsStill(w)
     await failsWith(w, CODE)
     accepted(await progress(w))
     await w.taskTurn(T1.own)
     await w.settle(12)
-    assert.deepEqual(inVain(await reads(w, P.own, T1.own, 2)).map((r) => r.text), [])
+    const got = w.stillsRead(await w.projectTurn(P.own), T1.own)
+    assert.deepEqual([got.length, withWords(got, before).length, ids(w).length, w.request(T1.own, before).state], [1, 0, 2, W1.state.withdrawn])
   })
 }
 
@@ -125,46 +127,44 @@ test('N10a a manager\'s stop that timed out and was resumed: the end of the turn
 
 // --------------------------------------------------------------------------------------- N11: two steps at once
 
-test('N11 two parallel steps reminded in vain at the same turn end are one notice that names both', async (t) => {
+test('N11 two parallel steps with work due at the same turn end are one stillness of the task, one request', async (t) => {
   const w = await led(t)
   const { id, left, right } = await procedureTask(w)
-  await remindedOut(w, id)
-  await w.settle(12)
-  const got = await reads(w, P.own, id, 3)
-  assert.equal(got.length, 1, json(got.map((r) => r.text)))
-  for (const step of [left, right]) assert.ok(got[0].text.includes(step), step + ': ' + got[0].text)
+  assert.deepEqual([left, right].map((step) => w.task(id).procedure.stages[0].steps.find((s) => s.id === step).status), [S.inProgress, S.inProgress], 'precondition: both are due')
+  const still = await standsStill(w, id)
+  const got = w.stillsRead(await w.projectTurn(P.own), id)
+  assert.deepEqual([ids(w, id), got.length], [[still], 1], json(got.map((r) => r.text)))
 })
 
 // ------------------------------------------------------------------------------ N13: the card and the snapshot
 
 for (const [who, manager, id] of [['a Project', P.own, T1.own], ['main', P.default, T1.def]]) {
-  test('N13a a task of ' + who + ' reminded in vain has leadFailure {kind unhandled, count 3} on its card and in the manager\'s live snapshot, also after the notice was read and a restart, until progress', async (t) => {
+  test('N13a a stillness of a task of ' + who + ' is an open request on its card and in the manager\'s live snapshot, also after the notice was read and a restart, until progress; it is no leadFailure', async (t) => {
     let w = await led(t)
-    assert.equal(await failureOf(w, id, manager), undefined)
-    await remindedOut(w, id)
+    assert.doesNotMatch(await live(w, manager), /"about":"still"/, 'none at first')
+    const still = await standsStill(w, id)
     const shown = async (label) => {
-      assert.deepEqual(await failureOf(w, id, manager), { kind: 'unhandled', count: LIMIT }, label)
-      // A Project's snapshot lists its cards; main's, which lists none, names the Default tasks nobody leads.
-      const listed = manager === P.default ? json({ taskId: id, leadFailure: { kind: 'unhandled', count: LIMIT } }) : '"leadFailure":' + json({ kind: 'unhandled', count: LIMIT })
-      assert.ok((await live(w, manager)).includes(listed), label + ': ' + await live(w, manager))
+      assert.deepEqual([w.request(id, still)?.state, await failureOf(w, id, manager)], [W1.state.open, undefined], label)
+      assert.ok((await live(w, manager)).includes(still), label + ': ' + await live(w, manager))
     }
     await shown('unread')
-    await reads(w, manager, id, 3)
+    assert.equal(w.stillsRead(await w.projectTurn(manager), id).length, 1)
     await shown('read')
-    w = await world(t, { doc: w.doc() })
+    w = await restarted(t, w)
     await shown('after a restart')
     accepted(await report(w, id))
-    assert.equal(await failureOf(w, id, manager), undefined, 'progress')
-    assert.doesNotMatch(await live(w, manager), /"kind":"unhandled"/)
+    assert.equal(w.request(id, still).state, W1.state.withdrawn, 'progress')
+    assert.equal((await live(w, manager)).includes(still), false)
   })
 }
 
-test('N13a the manager\'s message deals with it: leadFailure is gone', async (t) => {
+test('N13a the manager\'s message deals with it: the request is settled, off the snapshot, and told no more', async (t) => {
   const w = await led(t)
-  await remindedOut(w)
-  assert.equal((await failureOf(w, T1.own))?.kind, 'unhandled', 'precondition')
+  const still = await standsStill(w)
   accepted(await w.act(P.own, A.message, { taskId: T1.own, text: 'fbtest go on' }))
-  assert.equal(await failureOf(w, T1.own), undefined)
+  assert.notEqual(w.request(T1.own, still).state, W1.state.open)
+  assert.equal((await live(w, P.own)).includes(still), false)
+  assert.deepEqual(withWords([...await w.projectTurn(P.own), ...await w.projectTurn(P.own)], still).map((r) => r.text), [])
 })
 
 for (const [label, unit] of [['Latin', 'word '], ['Chinese', '说明原因'], ['emoji', '🙂 ']]) {
@@ -234,30 +234,28 @@ test('MUT-B15 a turn cut by a close, the task then stopped by the owner, the clo
   assert.deepEqual((await reads(w, P.own, T1.own, 3)).map((r) => r.text), [])
 })
 
-test('MUT-B16/B21 a follow-up queued before a give-up is not delivered after it, and none is queued at the turn ends that follow', async (t) => {
+test('MUT-B16/B21 news queued before a give-up is not delivered after it, none is queued at the turn ends that follow, and they are no stillness', async (t) => {
   const w = await led(t)
-  await w.taskTurn(T1.own)
-  assert.ok(w.deliverable(w.io.task, (r) => r.delivery.taskId === T1.own && r.wake).length > 0, 'precondition: a follow-up waits')
+  assert.ok(w.deliverable(w.io.task, (r) => r.delivery.taskId === T1.own && r.wake).length > 0, 'precondition: what the board\'s start tells it waits')
   accepted(await giveUp(w, T1.own))
   const queued = w.laneOf(T1.own).filter((r) => r.wake).length
   assert.deepEqual((await reminders(w, T1.own, 4)).map((r) => r.text), [])
-  assert.equal(w.laneOf(T1.own).filter((r) => r.wake).length, queued, 'nothing new was queued')
+  assert.deepEqual([w.laneOf(T1.own).filter((r) => r.wake).length, w.stills(T1.own)], [queued, []], 'nothing new was queued or asked')
 })
 
 /** The board restarted over doc with a core that says every task session may be recovered. */
 const recovering = (t, doc) => world(t, { doc, member: (core) => ({ ...core, boardQueue: { ...core.boardQueue, open: async () => ({ ...await core.boardQueue.open(), taskRecoverable: () => true }) } }) })
-/** The task's session takes its waiting follow-up into a turn. */
-async function takesFollowUp(w) {
+/** The task's session takes what the board's start told it into a turn. */
+async function takesNews(w) {
   const [record] = w.deliverable(w.io.task, (r) => r.delivery.taskId === T1.own && r.wake)
-  assert.ok(record, 'precondition: a follow-up waits')
+  assert.ok(record, 'precondition: a wake waits')
   record.handed = 'admitted'
   await w.io.view().settle(record, 'admitted')
 }
 for (const read of [false, true]) {
   test('MUT-B17 a task session whose last turn failed gets no recovery nudge at any restart, its notice ' + (read ? 'read' : 'unread') + '; one merely cut by the restart gets one', async (t) => {
     const w = await led(t)
-    await w.taskTurn(T1.own)
-    await takesFollowUp(w)
+    await takesNews(w)
     const cut = await recovering(t, w.doc())
     await cut.settle(20)
     assert.equal(cut.laneOf(T1.own).filter((r) => r.wake).length, 1, 'control: cut by the restart')
@@ -273,12 +271,13 @@ for (const read of [false, true]) {
   })
 }
 
-test('MUT-B18 progress ends the incident of reminders in vain: its unread notice is not told', async (t) => {
+test('MUT-B18 progress ends the stillness: its unread notice is not told', async (t) => {
   const w = await led(t)
-  await remindedOut(w)
+  await standsStill(w)
   await w.worker(T1.own, WORKER)
   await w.settle(12)
-  assert.deepEqual((await reads(w, P.own, T1.own, 2)).map((r) => r.text), [])
+  const got = [...await w.projectTurn(P.own), ...await w.projectTurn(P.own)]
+  assert.deepEqual(got.filter((r) => r.wake && r.text.includes(T1.own)).map((r) => r.text), [])
 })
 
 test('MUT-B19 a give-up right after a move commits, before the board\'s move observers run and while core\'s queue is busy, waits in the board for the new manager alone', async (t) => {
@@ -312,13 +311,15 @@ for (const [label, arrange] of Object.entries({ 'a working task session': async 
   })
 }
 
-test('MUT-B37 the task\'s own report alone is progress: ' + LIMIT + ' more reminders follow, and an unread notice of reminders in vain is not told', async (t) => {
+test('MUT-B37 the task\'s own report alone is a change: an unread stillness of before is not told, and ' + W1.stills + ' more in a row follow before the owner is asked', async (t) => {
   const w = await led(t)
-  await remindedOut(w)
+  assert.equal(await stillsInARow(w, P.own, T1.own, 2), 2, 'precondition: two in a row')
+  const unread = await standsStill(w)
   accepted(await report(w))
   await w.settle(12)
-  assert.equal((await reminders(w, T1.own, LIMIT + 3)).length, LIMIT)
-  assert.equal((await reads(w, P.own, T1.own, 3)).length, 1, 'only that of the new reminders')
+  assert.deepEqual(withWords(await w.projectTurn(P.own), unread).map((r) => r.text), [])
+  assert.equal(w.questions().length, 0)
+  assert.deepEqual([await stillsInARow(w, P.own, T1.own), w.questions().length, w.task(T1.own).status], [W1.stills, 1, S.blocked])
 })
 
 test('MUT-B38 a failed start that its manager started again with success before reading the notice is told no more', async (t) => {
@@ -348,7 +349,7 @@ for (const [label, fail] of Object.entries(FAILS)) for (const [who, stop] of [['
 test('MUT-B40 the projected question of an escalation is marked direct, a manager\'s own question is not', async (t) => {
   const w = await led(t)
   const { id } = await w.ask(T1.own)
-  accepted(await w.act(P.own, A.escalate, { taskId: T1.own, requestId: id, reason: 'fbtest reason', ownerQuestion: QUESTION }))
+  accepted(await w.escalateToOwner(P.own, T1.own, id))
   assert.deepEqual(w.questions().map((item) => item.direct), [true])
   const other = await led(t)
   accepted(await other.manage(P.own, W1.update, { id: T1.own, status: S.blocked, block: { reason: 'fbtest ask', hook: { kind: 'userFeedback', question: QUESTION } } }))
@@ -414,14 +415,15 @@ test('MUT-2-B03 a notice withdrawn by a close is not told again while that close
 })
 
 for (const [label, act] of Object.entries({ 'its manager\'s message': (w) => w.act(P.own, A.message, { taskId: T1.own, text: next('go on') }), 'its manager\'s start': (w) => w.act(P.own, A.start, { taskId: T1.own }), 'the owner\'s words': async (w) => { await w.ownerSays(T1.own); return { ok: true } } })) {
-  test('BR6b reminded in vain, then an error, then ' + label + ': the task was dealt with, so a completed turn brings no notice of the reminders back', async (t) => {
+  test('BR6b still, then an error, then ' + label + ': the task was dealt with, so a completed turn brings that stillness not back; it is one of its own', async (t) => {
     const w = await led(t)
-    await remindedOut(w)
+    const before = await standsStill(w)
     await failsWith(w, CODE)
     accepted(await act(w), label)
     await w.taskTurn(T1.own)
     await w.settle(12)
-    assert.deepEqual(inVain(await reads(w, P.own, T1.own, 1)).map((r) => r.text), [])
+    const got = w.stillsRead(await w.projectTurn(P.own), T1.own)
+    assert.deepEqual([got.length, withWords(got, before).length], [1, 0], json(got.map((r) => r.text)))
     assert.equal(await failureOf(w, T1.own), undefined)
   })
 }

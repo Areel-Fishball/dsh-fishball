@@ -40,7 +40,7 @@ const TASKS = Object.freeze({
   },
   'blocked on a time that does not come': { before: blockedOn(() => ({ kind: 'time', at: '2099-01-01T00:00:00Z' })), told: 0, ownWakes: 0 },
   'blocked on a time that comes meanwhile': { before: blockedOn(() => ({ kind: 'time', at: new Date(Date.now() + HOOK_MS).toISOString() })), during: unlocked, told: 1 },
-  'blocked on a task of another Project, done meanwhile': { before: blockedOn(() => ({ kind: 'dependency', taskId: T1.sib })), during: async (w) => { await change(w, T1.sib, { status: S.done }, P.sib); await unlocked(w) }, told: 1 },
+  'blocked on a task of another Project, done meanwhile': { before: blockedOn(() => ({ kind: 'dependency', taskId: T1.sib })), during: async (w) => { accepted(await w.finish(P.sib, T1.sib)); await unlocked(w) }, told: 1 },
   'blocked on the owner, who answers its card meanwhile': { before: blockedOn(() => ({ kind: 'userFeedback', question: QUESTION })), during: async (w) => { await w.ownerAnswers(); await unlocked(w) }, told: 1, held: QUESTION.options[0].label },
   'a watching task': { before: async (w) => accepted(await w.manage(P.own, TB2A.tool.add, { tasks: [{ kind: 'watching', watch: WATCH }] })).created[0].id, unled: true, told: 0 },
   'only waiting for the watch its own session set': { before: async (w) => { accepted(await w.own(ID, 'taskboard_watch_own', { taskId: ID, watch: WATCH })) }, told: 0, ownWakes: 0 },

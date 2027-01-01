@@ -12,7 +12,7 @@ import { FACT_RECIPIENT, SCHEDULE } from './constants/scheduling.js'
 import { checkFields, checkVersion, invalid, isRecord, nonblank, refusal, revisedTask, taskText, transitionError, trimmedText } from './input.js'
 import { HOOK, normalizeBlock } from './blocks.js'
 import { transitionRefusal } from './rules.js'
-import { normalizeReview, reviewOf } from './reviews.js'
+import { filedByManager, normalizeReview, reviewOf, textsOf } from './reviews.js'
 import { definedWatch, movedWatch, titleOf } from './prompt-watch.js'
 import { armWatch, checkWatchAuthor, firedWatch, isPromptWatch } from './watches.js'
 import { checkNoRetiredWaiters } from './watch/retirement.js'
@@ -270,10 +270,10 @@ function replacedProcedure(doc, task, value, newId) {
 /**
  * One task's edits or move. `author`: the id of the Session making the call, from its execution (never an argument);
  * an arm (status watching) is refused unless it is the card's own task Session (watches.js checkWatchAuthor, A02).
- * `ownWatch`: the watch in it is set by the task's own Session.
+ * `ownWatch`: the watch in it is set by the task's own Session. `manager`: the task's manager writes it, so a review in it needs no second look.
  * `feedback`: how a userFeedback block is taken (blocks.js normalizeBlock; main's projected question unless given, C04).
  */
-export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback, scope, archivedOf, ownWatch } = {}) {
+export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback, scope, archivedOf, ownWatch, manager } = {}) {
   checkFields(args, FIELD.updateArgs)
   if (Object.hasOwn(args, 'project_id')) return moveTask(doc, args, at, scope, archivedOf)
   if (scope !== undefined) taskInScope(doc, args.id, 'id', scope)
@@ -289,13 +289,15 @@ export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback,
   if (changes.status !== undefined) {
     // A procedure set in the same call governs the status at once (its steps derive it): refused, never half applied.
     const task = Object.hasOwn(changes, 'procedure') ? { ...previous, procedure: changes.procedure } : previous
-    const refused = transitionRefusal({ task, to: changes.status, sessions: sessionsOf(previous.id) })
+    const refused = transitionRefusal({ task, to: changes.status, sessions: sessionsOf(previous.id), mayFinish: doc.projectMayFinish === true })
     if (refused) throw transitionError(refused)
   }
   if (changes.status === STATUS.blocked) changes.block = normalizeBlock(doc, previous, args.block, at, newId, undefined, feedback)
   else if (Object.hasOwn(args, 'block')) invalid('block')
-  if (changes.status === STATUS.awaitingReview) changes.review = normalizeReview(args.review, at, newId)
+  if (changes.status === STATUS.awaitingReview) changes.review = manager ? filedByManager(normalizeReview(args.review, at, newId), previous, at) : normalizeReview(args.review, at, newId)
   else if (Object.hasOwn(args, 'review')) invalid('review')
+  // Finished by its manager (rules.js finishRefused): the review it was submitted with stays on the card, as after the owner's Accept.
+  if (changes.status === STATUS.done && reviewOf(previous) !== undefined) changes.approvedReview = textsOf(previous.review)
   if (sets) {
     if (args.watch !== null) changes.watch = setWatch(previous, args.watch, { at, newId, own: ownWatch })
     else if (isWatching(previous)) throw refusal(CODE.invalidInput, 'watch', undefined, { hint: PROMPT_WATCH.hint.remove })

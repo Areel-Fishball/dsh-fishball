@@ -9,20 +9,21 @@ import { SCRIPT_WATCH } from './constants/script-watch.js'
 import { firedWatch, isScheduledWatch, retiredWatch, watchReplied } from './watches.js'
 
 export const HOOK = Object.freeze({ time: 'time', dependency: 'dependency', feedback: 'userFeedback' })
-/**
- * The hooks a task may set on its own card: a future time or an unmet dependency (split task B03), each a condition the
- * board resolves by itself, and (split task C04) the owner's decision, only as a link to a question card the task's own
- * Session already filed (linkedFeedback), never as a question the board projects into main's deck: one decision, one card.
- */
-export const OWN_HOOKS = Object.freeze([HOOK.time, HOOK.dependency, HOOK.feedback])
+/** The one hook a task may set on its own card itself (split task C04): the owner's decision, as a link to a question card its own Session already filed (linkedFeedback). Any other pause it asks its manager for (acceptance.js requestPause). */
+export const OWN_HOOKS = Object.freeze([HOOK.feedback])
 export const BLOCK = Object.freeze({
   idPrefix: 'block:', reasonChars: Object.freeze({ min: 1, max: 500 }),
   fields: Object.freeze(['reason', 'hook']),
   /** Where a task's own block (B03) names its hook in a refusal. */
   ownHookField: 'block.hook',
-  hint: Object.freeze({ dropped: 'That task was dropped, so it is never done. Wait for another task, or ask for it to be reopened first.' }),
+  hint: Object.freeze({
+    dropped: 'That task was dropped, so it is never done. Wait for another task, or ask for it to be reopened first.',
+    met: 'Nothing is left to wait for: every task named is finished already. The task can go on.',
+  }),
+  /** How many tasks one block may wait for. */
+  awaited: 20,
   /** The fields of the hooks the board resolves by itself; a userFeedback hook's are its way's (projectedFeedback, linkedFeedback). */
-  hookFields: Object.freeze({ [HOOK.time]: ['kind', 'at'], [HOOK.dependency]: ['kind', 'taskId'] }),
+  hookFields: Object.freeze({ [HOOK.time]: ['kind', 'at'], [HOOK.dependency]: ['kind', 'taskId', 'taskIds'] }),
 })
 
 const FEEDBACK = Object.freeze({
@@ -35,16 +36,21 @@ const FEEDBACK = Object.freeze({
   /** Where a linked hook keeps the card question it waits on: `{cardId, questionId}`. */
   cardField: 'card',
 })
+/** The tasks a hook waits for, all of them: a dependency hook names one (`taskId`) or several (`taskIds`); any other hook none. */
+export const awaitedIds = (hook) => (hook?.kind === HOOK.dependency ? hook.taskIds ?? [hook.taskId] : [])
+/** Whether a task's Project session passed the final review it waits with (acceptance.js); the owner may still have to accept it. */
+const passed = (task) => task.status === STATUS.awaitingReview && task.review?.passed !== undefined
 /**
- * What a dependency hook waits for (Task Board v4): a work task being done, or a watching task's watch firing (the
- * event happening is the dependency being met; a watching task is never done).
+ * What a dependency hook waits for (Task Board v4): a work task being done or passed by its Project session (the owner,
+ * 2026-12-31: the acceptance is not waited for), or a watching task's watch firing (the event happening is the
+ * dependency being met; a watching task is never done).
  */
 const watchingMet = (task) => (isScheduledWatch(task) ? watchReplied(task) : firedWatch(task) !== undefined)
-export const dependencyMet = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done)
+export const dependencyMet = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done || passed(task))
 /** A dependency's state as the board tracks and shows it: a work task's status, or "fired" for a fired watching task. */
 export const dependencyStatus = (task) => (task === undefined ? null : isWatching(task) && watchingMet(task) ? WATCH_STATE.fired : task.status)
-/** The resolution evidence of a met dependency. */
-const metDetails = (task) => ({ taskId: task.id, ...(isWatching(task) ? { fired: true } : {}) })
+/** The resolution evidence of the met dependencies `tasks`. */
+const metDetails = (tasks) => ({ ...(tasks.length === 1 ? { taskId: tasks[0].id } : { taskIds: tasks.map(({ id }) => id) }), ...(tasks.every(isWatching) ? { fired: true } : {}) })
 
 const optional = (value, predicate) => value === undefined || predicate(value)
 
@@ -58,13 +64,14 @@ export function checkNoOwnerQuestion(task) {
   if (pendingHook(task)?.kind === HOOK.feedback) throw refusal(CODE.ownerQuestionPending, 'taskId')
 }
 
+/** Whether a task's own `block` names the owner's answer to its own card, which blocks at once; any other is a request to its manager (acceptance.js requestPause). */
+export const isOwnerWait = (block) => isRecord(block) && isRecord(block.hook) && OWN_HOOKS.includes(block.hook.kind)
 /**
  * What a task's own block (B03) must pass beyond normalizeBlock, checked on its open card in the same write:
  * - no pending owner question (checkNoOwnerQuestion);
  * - a hook record of a kind outside OWN_HOOKS, or (C04) a userFeedback hook in another form than a card link (the
  *   projected question above all), is refused on `block.hook`, before the status table as B03 orders it.
- * Every other check (shape, reason, the one hook's own fields, time, dependency) stays normalizeBlock's, so both roles
- * share them; a task's userFeedback hook is taken there only as linkedFeedback (service.js blockOwn).
+ * Every other check (shape, reason) stays normalizeBlock's; the hook is taken there only as linkedFeedback (service.js blockOwn).
  */
 export function checkOwnBlock(task, input) {
   checkNoOwnerQuestion(task)
@@ -73,7 +80,7 @@ export function checkOwnBlock(task, input) {
 }
 
 /** Question data only: a task block cannot grant permissions or supply its own card identity. */
-function normalizeFeedbackQuestion(input, field) {
+export function normalizeFeedbackQuestion(input, field) {
   if (!isRecord(input) || extraKey(input, FEEDBACK.fields) || !nonblank(input.question) ||
       !optional(input.header, nonblank) || !optional(input.multi_select, (value) => typeof value === 'boolean')) invalid(field)
   const { question, header, options, multi_select } = input
@@ -126,6 +133,39 @@ export const openQuestionFor = (task, cards) => (card) => cards()?.isOpen?.({ se
 export const linkedCard = (hook) => (hook?.kind === HOOK.feedback ? hook[FEEDBACK.cardField] : undefined)
 
 /**
+ * A dependency hook {kind, taskId} or {kind, taskIds} checked: every task named exists, can still be met and does not wait
+ * for `task` itself, and one of them at least is not met yet. `field` names the hook in a refusal.
+ */
+function dependencyHook(doc, task, hook, field) {
+  const several = hook.taskIds !== undefined
+  const named = field + (several ? '.taskIds' : '.taskId')
+  if (several && (hook.taskId !== undefined || !Array.isArray(hook.taskIds) || hook.taskIds.length === 0)) invalid(named)
+  const ids = [...new Set(awaitedIds(hook))]
+  if (ids.length > BLOCK.awaited) invalid(named)
+  const tasks = new Map(doc.tasks.map((item) => [item.id, item]))
+  const awaited = ids.map((id) => tasks.get(id))
+  if (awaited.some((item) => !item || isTaskHidden(doc, item, task.project_id))) invalid(named)
+  // Already met: a finished task, or a watching task whose watch fired and was not re-armed.
+  if (awaited.every(dependencyMet)) throw refusal(CODE.invalidInput, named, undefined, { hint: BLOCK.hint.met })
+  for (const item of awaited.filter((each) => !dependencyMet(each))) {
+    // Never met: a dropped task, whose block nobody would hear of again.
+    if (item.status === STATUS.dropped) throw refusal(CODE.invalidInput, named, undefined, { hint: BLOCK.hint.dropped })
+    if (isScheduledWatch(item)) throw refusal(CODE.invalidInput, named, undefined, { hint: PROMPT_WATCH.hint.inactive })
+    if (retiredWatch(item)) throw refusal(CODE.scriptWatchRetired, named, undefined, { hint: SCRIPT_WATCH.hint })
+  }
+  // `task` is the blocked unit's task: a step waiting on its own task, or on a task that waits on it, never ends.
+  const seen = new Set()
+  for (const stack = [...awaited]; stack.length > 0;) {
+    const current = stack.pop()
+    if (current.id === task.id) throw refusal(CODE.dependencyCycle, named)
+    if (seen.has(current.id)) continue
+    seen.add(current.id)
+    for (const unit of unitsOf(current)) stack.push(...awaitedIds(pendingHook(unit)).map((id) => tasks.get(id)).filter(Boolean))
+  }
+  return { kind: hook.kind, ...(ids.length === 1 ? { taskId: ids[0] } : { taskIds: ids }) }
+}
+
+/**
  * A block {reason, hook} checked and stamped; `field` names it in a refusal (`tasks[i].block` in taskboard_add).
  * `feedback`: how a userFeedback hook is taken, projectedFeedback unless the caller passes another way (a task's own
  * block: linkedFeedback).
@@ -142,29 +182,7 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
     if (!Number.isFinite(due) || due <= at) invalid(field + '.hook.at')
     return { id, reason, hook: { kind: hook.kind, at: due } }
   }
-  if (hook.kind === HOOK.dependency) {
-    const tasks = new Map(doc.tasks.map((item) => [item.id, item]))
-    const dependency = tasks.get(hook.taskId)
-    // Already met: a done task, or a watching task whose watch fired and was not re-armed.
-    if (!dependency || isTaskHidden(doc, dependency, task.project_id) || dependencyMet(dependency)) invalid(field + '.hook.taskId')
-    // Never met: a dropped task, whose block nobody would hear of again.
-    if (dependency.status === STATUS.dropped) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: BLOCK.hint.dropped })
-    if (isScheduledWatch(dependency)) throw refusal(CODE.invalidInput, field + '.hook.taskId', undefined, { hint: PROMPT_WATCH.hint.inactive })
-    if (retiredWatch(dependency)) throw refusal(CODE.scriptWatchRetired, field + '.hook.taskId', undefined, { hint: SCRIPT_WATCH.hint })
-    // `task` is the blocked unit's task: a step waiting on its own task, or on a task that waits on it, never ends.
-    const seen = new Set()
-    for (const stack = [dependency]; stack.length > 0;) {
-      const current = stack.pop()
-      if (current.id === task.id) throw refusal(CODE.dependencyCycle, field + '.hook.taskId')
-      if (seen.has(current.id)) continue
-      seen.add(current.id)
-      for (const unit of unitsOf(current)) {
-        const next = pendingHook(unit)
-        if (next?.kind === HOOK.dependency && tasks.has(next.taskId)) stack.push(tasks.get(next.taskId))
-      }
-    }
-    return { id, reason, hook: { kind: hook.kind, taskId: dependency.id } }
-  }
+  if (hook.kind === HOOK.dependency) return { id, reason, hook: dependencyHook(doc, task, hook, field + FEEDBACK.hookField) }
   return { id, reason, createdAt: at, hook: feedback.hook(hook, field, id) }
 }
 
@@ -179,38 +197,53 @@ export function awaitedStatuses(doc, own) {
 
 export const pendingHook = (task) => task.status === STATUS.blocked && task.block?.unlockedAt === undefined ? task.block?.hook : undefined
 
-/** Latch immutable resolution evidence on a unit (the task or a step of it, by ID) without selecting its next status. */
+/**
+ * Latch immutable resolution evidence on a unit (the task or a step of it, by ID) without selecting its next status. A block
+ * its manager set while the task's work ran on (`standing`) also marks the unit's wake record: with work running nobody
+ * would tell the task's Session that the wait is over (board-context.js derive).
+ */
 export function unlockBlock(doc, taskId, unitId, at, details = {}) {
   const task = doc.tasks.find((item) => item.id === taskId)
   const unit = task && unitOf(task, unitId)
   const hook = unit && pendingHook(unit)
   if (!hook) return doc
   const block = { ...unit.block, unlockedAt: at, resolution: { kind: hook.kind, at, ...details } }
-  return withTask(doc, task, revisedUnit(task, unit, { block }, at))
+  const next = withTask(doc, task, revisedUnit(task, unit, { block }, at))
+  return unit.block.standing === true ? { ...next, wakes: { ...next.wakes, [unit.id]: { ...next.wakes[unit.id], over: block.id } } } : next
 }
 
+/** `doc` with that unit's block an ordinary one again, which running work lifts. */
+function loosened(doc, taskId, unitId, at) {
+  const task = doc.tasks.find((item) => item.id === taskId)
+  const unit = unitOf(task, unitId)
+  const { standing: _standing, ...block } = unit.block
+  return withTask(doc, task, revisedUnit(task, unit, { block }, at))
+}
 /** Preserve a dependency transition even if another writer changes its status before the scheduler runs. */
 export function latchDependencyChanges(before, proposed) {
   if (proposed.tasks === before.tasks) return proposed
   const previous = new Map(before.tasks.map((task) => [task.id, task]))
   const current = new Map(proposed.tasks.map((task) => [task.id, task]))
+  const state = (task) => dependencyStatus(task) + String(dependencyMet(task))
   let next = proposed
-  let wakes = proposed.wakes
   for (const task of proposed.tasks) for (const unit of unitsOf(task)) {
-    const hook = pendingHook(unit)
+    const ids = awaitedIds(pendingHook(unit))
     const prior = previous.has(task.id) ? unitOf(previous.get(task.id), unit.id) : undefined
-    if (hook?.kind !== HOOK.dependency || prior?.block?.id !== unit.block.id) continue
-    const dependency = current.get(hook.taskId)
-    const status = dependencyStatus(dependency)
-    if (status === dependencyStatus(previous.get(hook.taskId))) continue
-    if (dependencyMet(dependency)) {
-      next = unlockBlock(next, task.id, unit.id, dependency.updatedAt, metDetails(dependency))
+    if (ids.length === 0 || prior?.block?.id !== unit.block.id) continue
+    const changed = ids.filter((id) => state(current.get(id)) !== state(previous.get(id)))
+    if (changed.length === 0) continue
+    const awaited = ids.map((id) => current.get(id))
+    if (awaited.every(dependencyMet)) {
+      next = unlockBlock(next, task.id, unit.id, Math.max(...awaited.map(({ updatedAt }) => updatedAt)), metDetails(awaited))
     } else {
-      if (wakes === proposed.wakes) wakes = { ...wakes }
-      wakes[unit.id] = { ...wakes[unit.id], dependency: { id: unit.block.id, status, pending: true } }
+      // A dropped one is never met: whoever manages the waiting task has to change its plan.
+      const dropped = changed.find((id) => current.get(id)?.status === STATUS.dropped)
+      next = { ...next, wakes: { ...next.wakes, [unit.id]: { ...next.wakes[unit.id], dependency: { id: unit.block.id, status: dependencyStatus(current.get(changed[0])), pending: true, ...(dropped === undefined ? {} : { dropped }) } } } }
+      // So a block that work of the task cannot lift no longer stands: the task may go on.
+      if (dropped !== undefined && unit.block.standing === true) next = loosened(next, task.id, unit.id, current.get(dropped).updatedAt)
     }
   }
-  return wakes === proposed.wakes ? next : { ...next, wakes }
+  return next
 }
 
 /** Resolve persisted hooks without needing a live manager or an open delivery gate. */
@@ -220,11 +253,12 @@ export function resolveBlocks(doc, { now, held = new Set() }) {
   for (const task of doc.tasks) for (const unit of unitsOf(task)) {
     const hook = pendingHook(unit)
     if (!hook || held.has(task.id)) continue
+    const ids = awaitedIds(hook)
     if (hook.kind === HOOK.time) {
       if (hook.at > now) nextAt = Math.min(nextAt ?? hook.at, hook.at)
       else doc = unlockBlock(doc, task.id, unit.id, now)
-    } else if (hook.kind === HOOK.dependency && met.has(hook.taskId)) {
-      doc = unlockBlock(doc, task.id, unit.id, now, metDetails(met.get(hook.taskId)))
+    } else if (ids.length > 0 && ids.every((id) => met.has(id))) {
+      doc = unlockBlock(doc, task.id, unit.id, now, metDetails(ids.map((id) => met.get(id))))
     }
   }
   return { doc, nextAt }

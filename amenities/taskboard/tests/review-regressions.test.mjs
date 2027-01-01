@@ -74,7 +74,7 @@ const INCOMPLETE_SUBMISSIONS = Object.freeze([
   ['unopened: its dependency resolved (the source done), no session attached yet', async (w) => {
     const source = await w.addOne('fbtest rr resolved source')
     const id = await w.addOne('fbtest rr dep resolved', { status: STATUS.blocked, block: BLOCK.dependency(source), procedure: PROCEDURE([['A', 'B']]) })
-    await w.ok({ id: source, status: STATUS.done })
+    await w.finish(source)
     await w.tick()
     assert.ok(w.task(id).block?.unlockedAt != null, 'precondition: the dependency resolved: ' + json(w.task(id).block))
     return id

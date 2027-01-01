@@ -6,7 +6,8 @@
  *   admitted (A's lane is busy/stopped). Main appends X to A before that instruction is admitted. The owner
  *   instruction must remain live (current, not obsolete, same key, same rendered text quoting the owner's feedback)
  *   and must still be delivered to A alone together with the addition X, which is queued independently in commit
- *   order after it. The append must not wake/start main or B, and B's lane receives nothing.
+ *   order after it. The append must not wake/start main or B, and B's lane receives nothing. Once A's own turn ended with
+ *   nothing of it active, main, its manager, hears that A stands still (DESIGN §46.3), never the instruction or X.
  * - (2) The same invariant for an owner Reopen instruction carrying the owner's instruction on an in_progress/open
  *   card where an append is accepted while the instruction is not yet admitted. The instruction is delivered only
  *   to its own recipient (currently main under B04's owner-instruction routing; the test also accepts a task-lane
@@ -25,7 +26,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ROUTE, SEND_BACK, STATUS } from './system/constants.mjs'
 import { json } from './system/world.mjs'
-import { laneWorld } from './task-lane/world.mjs'
+import { laneWorld, oneStill } from './task-lane/world.mjs'
 
 /** Test data only. */
 const DATA = Object.freeze({
@@ -98,7 +99,10 @@ test('L10-REG-SENDBACK: a standing unadmitted Send back instruction stays live a
   assert.equal(ownerAfter.key, owner.key, 'the owner instruction keeps its dedupe key/identity')
   assertRendered(w, ownerAfter, DATA.feedback, 'after append X')
 
+  assert.deepEqual(w.since(mark).mainEvents, [], 'main never received a wake from Send back or append')
+
   // ST: A's turn ends; only A admits both records once, instruction content intact, addition X alongside, in order.
+  const markTurn = w.mark()
   const fact = await w.taskTurn(a)
   const admitted = fact.admitted.map((item) => item.key)
   assert.equal(admitted.filter((key) => key === owner.key).length, 1, 'A admits the owner instruction exactly once: ' + json(fact.admitted))
@@ -108,9 +112,10 @@ test('L10-REG-SENDBACK: a standing unadmitted Send back instruction stays live a
   assert.equal(additionRecord.handed, 'admitted', 'the addition record is marked admitted')
   const next = await w.taskTurn(a)
   assert.deepEqual(next.admitted.filter((item) => [owner.key, additionKey].includes(item.key)), [], 'a second turn admits neither record again')
+  const still = oneStill(w, w.since(markTurn), a, 'A\'s turns ended with its work still due')
+  for (const words of [DATA.feedback, DATA.appendX]) assert.ok(!w.present(still).includes(words), 'main hears of the stillness, not ' + words + ': ' + w.present(still))
   const mainFact = await w.mainTurn()
-  assert.deepEqual(mainFact.admitted.filter((item) => [owner.key, additionKey].includes(item.key)), [], 'main never receives A\'s owner instruction or addition')
-  assert.deepEqual(w.since(mark).mainEvents, [], 'main never received a wake from Send back or append')
+  assert.deepEqual(mainFact.admitted.map((item) => item.key), [still.key], 'main never receives A\'s owner instruction or addition, only its stillness')
   assert.deepEqual(w.since(mark).lane(b), [], 'B lane receives nothing from Send back, append or A\'s turn end')
   assert.equal(w.core.sessionOf(b), sessionB, 'B Session untouched')
 })
@@ -122,6 +127,7 @@ test('L10-REG-REOPEN: a standing unadmitted Reopen instruction stays live when X
   const b = await w.add('reg reopen B', { title: DATA.title('reopen B') })
   const sessionA = w.core.sessionOf(a)
   assert.ok(sessionA, 'precondition: A has its own task Session')
+  await w.letManagersFinish()
   await w.ok('taskboard_update', { id: a, status: STATUS.done })
   const closed = await w.card(a)
   const mark = w.mark()

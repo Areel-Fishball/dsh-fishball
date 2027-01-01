@@ -119,6 +119,7 @@ const unwritable = scenario('tb-suggest-unwritable', [
     const tb = await bootBoard(boot)
     f.manager = tb.manager
     f.task = await openTask(tb, 'unwritable')
+    await tb.letManagersFinish() // the manager's done is the closing write (DESIGN §46.2)
     await tb.call('sugFailWrites')
     f.refused = await tb.tool(TOOL.update, { id: f.task.id, status: STATUS.done })
     f.first = await afterRestart(tb)

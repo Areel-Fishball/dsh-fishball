@@ -1,7 +1,7 @@
 /** Shared steps and oracle checks of the owner's decisions and the closes they cause (Drop, Reopen, Approve). */
 import assert from 'node:assert/strict'
 import { APPROVE, CODE, FAKE_CORE, FIXTURE, OWNER, ROUTE, STATUS, TARGET, TOOL, BOARD_WAKE, WAKE_ENTRY } from './constants.mjs'
-import { inputs, row, statusChange, worker } from './cases.mjs'
+import { inputs, moveTo, row, statusChange, worker } from './cases.mjs'
 import { json } from './world.mjs'
 
 export const drop = (tb, body) => tb.post(ROUTE.drop, body)
@@ -26,7 +26,7 @@ export async function ensureTaskSession(tb, id, taskSessionId) {
 export async function reopenTask(tb, id) {
   if (![STATUS.done, STATUS.dropped].includes((await tb.task(id)).status)) {
     await ensureTaskSession(tb, id)
-    await tb.ok(TOOL.update, { id, status: STATUS.done })
+    await tb.finish(id)
   } else await ensureTaskSession(tb, id)
   const r = await reopen(tb, await reopenBodyOf(tb, id))
   assert.equal(r.status, ROUTE.status.ok, 'precondition: the owner reopens the task: ' + r.text)
@@ -68,7 +68,7 @@ export async function closedTask(tb, label, status, { project } = {}) {
   // L07: a closed card carries its own committed task Session; Reopen resumes it by id (bind while still open).
   await ensureTaskSession(tb, id)
   await tb.ok(TOOL.update, { id, status: STATUS.dropped })
-  if (status !== STATUS.dropped) await tb.ok(TOOL.update, statusChange(id, status))
+  if (status !== STATUS.dropped) await moveTo(tb, id, status)
   return id
 }
 /** An open work task of `status` with an idle attached session (created in_progress, then blocked / awaiting_review by hand). */

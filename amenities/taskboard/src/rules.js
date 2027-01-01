@@ -25,13 +25,15 @@ const hostDriven = (unit) => isOpen(unit) && !isWatching(unit)
 export const blockedForWaiting = (task) => task.status === STATUS.blocked && task.blockedReason === BLOCKED_REASON.waitingForOwner
 /** A unit waiting for the owner's decision (a pending userFeedback hook): a waiting session never replaces that block (C04). */
 const awaitsOwnerAnswer = (unit) => pendingHook(unit)?.kind === HOOK.feedback
-export const forcedBlocked = (task, sessions) => hostDriven(task) && !blockedForWaiting(task) && !awaitsOwnerAnswer(task)
+/** A wait its manager set while the unit's work ran on (acceptance.js holdTask): no session state lifts or replaces it until it is over. */
+const standsFast = (unit) => pendingHook(unit) !== undefined && unit.block.standing === true
+export const forcedBlocked = (task, sessions) => hostDriven(task) && !blockedForWaiting(task) && !awaitsOwnerAnswer(task) && !standsFast(task)
   && anyIn(sessions, SESSION_STATE.waiting)
 /**
  * A host-held wait ends when no session waits and none is unknown. A task may re-block over that hold (the same-status
  * write keeps its waiting_for_owner reason): a pending owner question it filed so stays when the wait ends (C04).
  */
-export const waitEnded = (task, sessions) => blockedForWaiting(task) && !awaitsOwnerAnswer(task)
+export const waitEnded = (task, sessions) => blockedForWaiting(task) && !awaitsOwnerAnswer(task) && !standsFast(task)
   && !anyIn(sessions, SESSION_STATE.waiting) && !anyIn(sessions, SESSION_STATE.unknown)
 
 /**
@@ -39,7 +41,7 @@ export const waitEnded = (task, sessions) => blockedForWaiting(task) && !awaitsO
  * session does not lift this block while the owner's question is pending.
  */
 const escalated = (unit) => awaitsOwnerAnswer(unit) && unit.block.escalates !== undefined
-export const forcedInProgress = (task, sessions) => hostDriven(task) && task.status !== STATUS.inProgress && !escalated(task)
+export const forcedInProgress = (task, sessions) => hostDriven(task) && task.status !== STATUS.inProgress && !escalated(task) && !standsFast(task)
   && anyIn(sessions, SESSION_STATE.running) && !anyIn(sessions, SESSION_STATE.waiting)
 
 /** A task whose own status follows its procedure's steps: a work task running one (a watching task's never does). */
@@ -76,17 +78,24 @@ const openSteps = (task) => unendedSteps(task.procedure).map(({ id, status }) =>
  */
 const waitsForSteps = (task, to) => (followsSteps(task) ? to !== STATUS.dropped
   : to === STATUS.awaitingReview && !isWatching(task) && isIncomplete(task.procedure))
-/** A work procedure task is never set done by hand either (Q5): the owner approves its review. */
-const procedureRefuses = (task, to) => waitsForSteps(task, to) || (task.procedure !== undefined && to === STATUS.done)
+/**
+ * Whether a manager may set `task` done now: only while the owner lets Project sessions finish tasks (`mayFinish`, the board's
+ * `projectMayFinish`; the owner, 2026-12-31), and never a task whose procedure is not through.
+ */
+const finishRefused = (task, mayFinish) => mayFinish !== true || isIncomplete(task.procedure)
+const refusesTarget = (task, to, mayFinish) => waitsForSteps(task, to) || (to === STATUS.done && finishRefused(task, mayFinish))
 
-export function allowedTargets(task, sessions) {
+/** The statuses `task` may be given by hand now. `mayFinish`: whether a manager may finish it (projectMayFinish). */
+export function allowedTargets(task, sessions, mayFinish) {
   const targets = MANUAL_TARGETS[taskKind(task)][task.status] ?? []
-  return targets.filter((status) => !procedureRefuses(task, status) && (CLOSED_STATUSES.includes(status) || !lockOf(task, sessions)))
+  return targets.filter((status) => !refusesTarget(task, status, mayFinish) && (CLOSED_STATUSES.includes(status) || !lockOf(task, sessions)))
 }
 
-function lockedOf(task, to, sessions) {
-  if (waitsForSteps(task, to)) return { code: TRANSITION_CODE.procedureIncomplete, steps: openSteps(task) }
+function lockedOf(task, to, sessions, mayFinish) {
+  if (waitsForSteps(task, to) || (to === STATUS.done && mayFinish === true && isIncomplete(task.procedure))) return { code: TRANSITION_CODE.procedureIncomplete, steps: openSteps(task) }
   if (to === STATUS.inProgress && !isWatching(task)) return { code: TRANSITION_CODE.inProgressViaRunning }
+  // Before any lock of its sessions: no session state would let it through.
+  if (to === STATUS.done && !isWatching(task) && mayFinish !== true) return { code: TRANSITION_CODE.ownerAccepts }
   return lockOf(task, sessions) ?? { code: TRANSITION_CODE.notAllowed }
 }
 
@@ -99,14 +108,14 @@ function refusalOf(task, to, allowed, { code, sessions: holding, steps }, hint =
   }
 }
 
-export function transitionRefusal({ task, to, sessions }) {
+export function transitionRefusal({ task, to, sessions, mayFinish }) {
   // A same-status write is a re-block or a re-arm (its payload replaces the old one), or a no-op. A running
   // procedure's own status is never set, not even to the one it has (refused, not ignored); nor is a final
   // review re-filed over an unfinished procedure.
   if (to === task.status && !waitsForSteps(task, to)) return undefined
-  const allowed = allowedTargets(task, sessions)
+  const allowed = allowedTargets(task, sessions, mayFinish)
   if (allowed.includes(to)) return undefined
-  return refusalOf(task, to, allowed, lockedOf(task, to, sessions))
+  return refusalOf(task, to, allowed, lockedOf(task, to, sessions, mayFinish))
 }
 
 /**

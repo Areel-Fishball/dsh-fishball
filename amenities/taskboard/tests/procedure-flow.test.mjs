@@ -3,7 +3,7 @@
 // in the same commit as the next step's opening (v4: in_progress with no session), the step review loop (kind step), completion and the final review, skip / redo / revise, Drop / Reopen.
 // The derived task status, step blocks, unstaffed-step wakes and parallel stages: procedure-steps and procedure-parallel.
 import assert from 'node:assert/strict'
-import { AUTHORED, FIXTURE, JUDGE, JUDGE_FIXTURE, OWNER, PROCEDURE, ROUTE, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAKE_ENTRY } from './system/constants.mjs'
+import { AUTHORED, CODE, FIXTURE, JUDGE, JUDGE_FIXTURE, OWNER, PROCEDURE, ROUTE, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAKE_ENTRY } from './system/constants.mjs'
 import { inputs, refusedWith, row, sessionOf, setWorker, statusChange, worker } from './system/cases.mjs'
 import { approve, assertStoppedAndKept, bodyOf as ownerBodyOf, drop, ensureTaskSession, keptOf, reopen, reopenBodyOf, sessionOps, workingOf } from './system/owner.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
@@ -71,7 +71,8 @@ row(world, 'TBPF-ST-03', 'completion', 'Q3 (updated, §0): the last step done wi
   const [entry = []] = WAKE_ENTRY.ofTask(wakes[0].text, id)
   assert.ok(WAKE_ENTRY.why(entry) && WAKE_ENTRY.optionLines(entry).some((line) => line.includes(PROCEDURE.completeReviewStatus)), 'the file-the-review entry: ' + wakes[0].text)
   refusedWith(await stepAct(tb, id, 'A', step.done), code.complete)
-  assert.equal((await tb.tool(TOOL.update, { id, status: STATUS.done }))?.ok, false, 'Q5: no done by hand')
+  // Updated, DESIGN §46.2: with the owner's setting off done is theirs alone, the procedure complete or not.
+  refusedWith(await tb.tool(TOOL.update, { id, status: STATUS.done }), CODE.ownerAccepts)
   await tb.attach(id, await worker(tb), TARGET.a.targetId)
   await tb.ok(TOOL.update, statusChange(id, STATUS.awaitingReview))
   const filed = await tb.task(id)

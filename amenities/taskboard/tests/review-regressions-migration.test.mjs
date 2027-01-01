@@ -143,7 +143,7 @@ test('TBRR-B-ST-02: after migration, marking A done (after its timer fired, and 
       if (fireFirst) await w.tick(DUE_MS)
       pending(w, ID.c)
       const mark = w.notices.length
-      await w.ok({ id: ID.a, status: STATUS.done })
+      await w.finish(ID.a)
       await w.stop()
       await w.stop()
       const b = w.task(ID.b)

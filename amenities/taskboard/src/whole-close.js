@@ -10,7 +10,7 @@ import { isClosed, STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { checkVersion } from './input.js'
 import { updateTask } from './board.js'
-import { REVIEW, decisionRefusal } from './reviews.js'
+import { REVIEW, decisionRefusal, roundOver, textsOf } from './reviews.js'
 import { finalApprovalRefusal } from './rules.js'
 import { managerAddress, withActivity, withChange, withNotice, withStatus, withTasks } from './tasks.js'
 import { completionFact } from './wake.js'
@@ -111,8 +111,7 @@ export function applyCloseIntent(doc, intent, at, { newId }) {
     const refused = decisionRefusal(task, intent.reviewId, []) || finalApprovalRefusal(task, STATUS.done, APPROVE.hint.procedureIncomplete)
     if (refused || task.status !== STATUS.awaitingReview) return undefined
     try { checkVersion(task, intent.expectedVersion) } catch (error) { if (error?.code === CODE.stale) return undefined; throw error }
-    const { whatToReview, howToVerify } = task.review
-    const next = withChange(doc, task, { status: STATUS.done, approvedReview: { whatToReview, howToVerify } }, at)
+    const next = withChange(doc, task, { status: STATUS.done, approvedReview: textsOf(task.review), ...roundOver(task) }, at)
     return recordDecision(next, { taskId: intent.taskId, reviewId: intent.reviewId }, intent.decision, at)
   }
   if (intent?.kind === CLOSE_INTENT.toolUpdate) {

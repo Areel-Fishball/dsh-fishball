@@ -149,7 +149,7 @@ test('U12-U1 BVA/EP/DT report arguments and card states: blank or non-string tex
   }
   for (const [label, close] of [['dropped', STATUS.dropped], ['done', STATUS.done]]) {
     const id = await w.addOne('fbtest u12 closed ' + label)
-    await w.ok({ id, status: close })
+    await (close === STATUS.done ? w.finish(id) : w.ok({ id, status: close }))
     const port = ownPort(w, id)
     await refusedUnit(w, port, { taskId: id, text: valid }, U12.code.closed).catch((e) => { e.message = label + ' card: ' + e.message; throw e })
   }
@@ -272,7 +272,7 @@ test('U12-U3 ST ordinary updates: note, title, procedure, block, review, close a
   const bReopen = await w.reopen(B.id, 'fbtest continue B ' + DATA.marker('instruction'))
   assert.equal(bReopen?.ok, true, 'B reopen accepted: ' + json(bReopen))
   assert.ok(!Object.hasOwn((await B.read()), 'latestReport'), 'reopened B still has no latestReport')
-  const bDone = await w.update({ id: B.id, status: STATUS.done })
+  const bDone = await w.finish(B.id)
   assert.equal(bDone?.ok, true, 'B done accepted: ' + json(bDone))
   assert.ok(!Object.hasOwn((await B.read()), 'latestReport'), 'closed B still has no latestReport')
   assert.ok(!Object.hasOwn(w.task(B.id), 'latestReport'), 'stored B still has no latestReport')

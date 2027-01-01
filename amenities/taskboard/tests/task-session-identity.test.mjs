@@ -141,7 +141,7 @@ test('T03 closure: no first binding on a pruning candidate; an existing pair rep
   await w.ok({ id: oldest, status: STATUS.dropped })
   w.advance(TEST_INTERVAL_MS)
   privateCloseOwnership(await w.ok({ id: retained, status: STATUS.dropped }), ID.b)
-  privateCloseOwnership(await w.ok({ id: retained, status: STATUS.done }), ID.b)
+  privateCloseOwnership(await w.finish(retained), ID.b)
   await w.tick()
   checkCard(w, retained, ID.b)
 

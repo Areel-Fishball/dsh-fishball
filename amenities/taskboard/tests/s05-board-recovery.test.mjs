@@ -24,6 +24,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { updateTask } from '../src/board.js'
+import { finishTask } from './unit/scheduler.mjs'
 import { BLOCK, REVIEW, SESSION_STATE, START, STATUS, json } from './v4-support.mjs'
 import { S05, iso, s05World, settle } from './s05/world.mjs'
 
@@ -192,16 +193,34 @@ test('S05-C3-NO-LOCKED (EP still-locked block): a task blocked on a future time 
   })
 })
 
-test('S05-C3-NO-AWAITING (EP awaiting_review): an awaiting_review task with an inherited admitted wake gets no recovery follow-up; main zero', async (t) => {
-  await noRecovery(t, 'awaiting_review', {
-    mutate: (doc, taskId, w) => updateTask(doc, { id: taskId, status: STATUS.awaitingReview, review: REVIEW }, w.now(), () => [], { newId: w.newId }).doc,
-  })
+/** The stored board with the task's result filed (REVIEW), as the document holds it over a restart; `checked` adds to the review. */
+const withReview = (checked = {}) => (doc, taskId, w) => {
+  const { doc: next } = updateTask(doc, { id: taskId, status: STATUS.awaitingReview, review: REVIEW }, w.now(), () => [], { newId: w.newId })
+  return { ...next, tasks: next.tasks.map((task) => (task.id === taskId ? { ...task, review: { ...task.review, ...checked } } : task)) }
+}
+test('S05-C3-NO-AWAITING (EP awaiting_review, passed by its Project session): an awaiting_review task with an inherited admitted wake gets no recovery follow-up; main zero', async (t) => {
+  await noRecovery(t, 'awaiting_review', { mutate: withReview({ passed: { at: START, projectId: 'p_default', checked: 'fbtest looked at it' } }) })
+})
+
+test('S05-C3-NO-UNCHECKED (EP awaiting_review nobody looked at yet; DESIGN §46.1): a stored review of an earlier version gives the task no recovery follow-up; main, its manager, is asked once to look at it', async (t) => {
+  const w = await s05World(t)
+  const [taskId] = w.taskIds
+  const mark = w.mark()
+  await w.restart((doc) => withReview()(doc, taskId, w))
+  await w.startup()
+  for (let i = 0; i < 3; i += 1) { w.advance(30_000); await w.startup(); await w.evaluate() }
+  const s = w.since(mark)
+  assert.deepEqual([s.wakingCalls, s.wakingRecords, s.attempts], [[], [], []], 'nothing for the task itself: ' + json(s.calls))
+  const asked = s.main.flat()
+  assert.deepEqual(asked.map((event) => [event.wake, event.payloadRef?.taskIds]), [[true, [taskId]]], 'main is asked about this task exactly once: ' + json(asked))
+  assert.ok(s.notices.length === 1 && s.notices[0].text.includes(taskId), 'and is handed it once, naming the task: ' + json(s.notices))
 })
 
 for (const status of [STATUS.done, STATUS.dropped]) {
   test('S05-C3-NO-' + status.toUpperCase() + ' (EP closed ' + status + '): a ' + status + ' task with an inherited admitted wake gets no recovery follow-up; main zero', async (t) => {
     await noRecovery(t, 'closed ' + status, {
-      mutate: (doc, taskId, w) => updateTask(doc, { id: taskId, status }, w.now(), () => [], { newId: w.newId }).doc,
+      mutate: (doc, taskId, w) => (status === STATUS.done ? finishTask(doc, taskId, w.now(), w.newId)
+        : updateTask(doc, { id: taskId, status }, w.now(), () => [], { newId: w.newId })).doc,
     })
   })
 }

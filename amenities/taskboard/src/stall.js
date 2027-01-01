@@ -4,9 +4,8 @@
  * follow-up then backs off (STALL.backoff) and carries a strengthened line (wake.js WAKE_TEXT.stalled); at
  * STALL.blockAfter a unit the status rules let block is blocked on a projected owner question, and a unit that cannot
  * be blocked stops being followed up at STALL.maxIneffective. Pure: board-context.js derive applies it to `wakes`.
- * That is for manager lanes (main, Project sessions). A task's own Session lane counts the same way (`remindedAgain`) but ends
- * differently (owner decision 2026-12-22): no backoff and no block; at STALL.taskReminders it is reminded no more and its
- * manager is told once. The two never meet: a task with its own Session is followed up on that Session's lane alone.
+ * That is for manager lanes (main, Project sessions). A task's own Session is reminded of nothing: when all of the task is at
+ * rest its manager is asked (acceptance.js judgeRest).
  */
 import { ACTIVITY, STALL_CARD } from './constants/presentation.js'
 import { STALL } from './constants/scheduling.js'
@@ -54,16 +53,6 @@ export function judged(wake, mark, at) {
   return { count, seq: wake.admission, mark, dueAt: at + backoffMs(count) }
 }
 
-/**
- * What counts as progress of a task led by its own Session: everything `handlingMark` sees (a change of the task or a step,
- * a binding or its report, the task's own report), and the last exchange with its manager, whose words are new input.
- */
-export const leadMark = (doc, task) => JSON.stringify([handlingMark(doc, task), task.exchanges?.at(-1)?.id ?? null, task.exchanges?.at(-1)?.state ?? null])
-/** The unit's stall after its task Session's completed turn judged its unjudged admission: one more reminder in vain, or undefined. */
-export const remindedAgain = (wake, mark) => (wake.admittedMark === mark ? { count: (wake.stall?.count ?? 0) + 1, seq: wake.admission, mark } : undefined)
-/** Whether a task Session has been reminded of the unit as often as it is. */
-export const remindedOut = (stall) => (stall?.count ?? 0) >= STALL.taskReminders
-
 /** Whether the stall still stands: any handling since its judgement (a changed mark) ends it. */
 export const stands = (stall, mark) => stall !== undefined && stall.mark === mark
 /** Whether the unit's follow-up is held: its backoff has not elapsed, or (a unit that cannot be blocked) its hard cap is reached. */
@@ -104,14 +93,21 @@ const nameOf = (task, unit) => JSON.stringify(task.title) + (unit === task ? '' 
  * `doc` with `unit` of `task` blocked by the board on one projected owner question (the ordinary userFeedback hook,
  * normalizeBlock), after `count` ineffective answers, worded in `language` (en/zh, src/language.js). A standing owner
  * instruction's own words (`instruction`: Send back or Reopen, wake.owner.words) are quoted in the question, since the block ends
- * its repeats. A step's status follows its procedure in the same commit (settleProcedure), as a manager's step block does.
+ * its repeats.
  */
 export function stallBlocked(doc, task, unit, { count, at, newId, language, instruction }) {
   const copy = STALL_CARD.copy[language]
-  const question = copy.question(nameOf(task, unit)) + (instruction === undefined ? '' : copy.instruction(instruction))
-  const block = normalizeBlock(doc, task, { reason: copy.reason(count), hook: { kind: HOOK.feedback, question: { question } } }, at, newId)
+  return blockedOnOwner(doc, task, unit, {
+    reason: () => copy.reason(count), question: (name) => copy.question(name) + (instruction === undefined ? '' : copy.instruction(instruction)),
+  }, { at, newId })
+}
+/** The same block for any of the board's own questions: `copy` `{reason(), question(name)}`. A step's status follows its procedure in the same commit (settleProcedure), as a manager's step block does. */
+export function blockedOnOwner(doc, task, unit, copy, { at, newId }) {
+  const reason = copy.reason()
+  const question = copy.question(nameOf(task, unit))
+  const block = normalizeBlock(doc, task, { reason, hook: { kind: HOOK.feedback, question: { question } } }, at, newId)
   // A step's move drops its old payloads (procedures.js changedStep); an unlocked step's re-block keeps them, as taskboard_step does.
   const revised = revisedUnit(task, unit, { status: STATUS.blocked, block }, at, unit !== task && unit.status !== STATUS.blocked)
   const next = withTasks(doc, withTask(doc, task, revised).tasks, { at })
-  return withActivity(unit === task ? next : settleProcedure(next, task.id, at), task.id, ACTIVITY.status, copy.reason(count), at)
+  return withActivity(unit === task ? next : settleProcedure(next, task.id, at), task.id, ACTIVITY.status, reason, at)
 }

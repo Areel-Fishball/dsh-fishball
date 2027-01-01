@@ -15,7 +15,8 @@
  *   OWNER_QUESTION_PENDING, reason 1–500, a running worker).
  * - R2 accepted: blocked; block {id, reason, hook:{kind:'userFeedback', requestId: block id, card:{cardId, questionId}}};
  *   wakes nobody; not projected into main's deck (main's projected questions still are).
- * - R3 pending: no follow-up at the task's own completed turn ends, across a restart / re-bind and any time;
+ * - R3 pending: no follow-up at the task's own completed turn ends, across a restart / re-bind and any time; its manager,
+ *   who cannot know of this wait, is told once when the task comes to rest on it, and never again (DESIGN §46.3);
  *   block_own and submit_own refused OWNER_QUESTION_PENDING.
  * - R4 a waiting worker on a unit with a pending userFeedback hook (linked or main's) neither forces waiting_for_owner
  *   nor removes the block; back to idle the block stands, blocked. Unchanged: running → in_progress; a waiting worker on
@@ -23,9 +24,9 @@
  * - R5 taskPort.feedbackAnswered({taskId, sessionId, cardId, questionId, answer}) resolves {ok:true, resolved}: true
  *   only for the task bound to exactly sessionId with a pending linked hook on exactly that card question: unlocked
  *   (unlockedAt, resolution {kind:'userFeedback', at, answer:{selected, custom?}}), still blocked, NO board fact queued;
- *   later follow-ups only at the task's own completed turn ends (B05). Replay → resolved false, nothing; any mismatch →
+ *   left unused at its own completed turn end the task stands still, which its manager hears (§46.3). Replay → resolved false, nothing; any mismatch →
  *   resolved false, nothing; malformed → a refusal value, never a rejection.
- * - R6 an in_progress task with only an ordinary pending card and no worker is still nudged per B05.
+ * - R6 an in_progress task with only an ordinary pending card and no worker stands still like any other (§46.3).
  *
  * | id | technique | input | expected |
  * |---|---|---|---|
@@ -33,21 +34,21 @@
  * | C04-B2 | DT (isOpen false) | unknown card; unknown question; B's card; main's card; B's Session's card for A's task; A's Session's card for B's task; A's question no longer open (answered / queued / claimed / withdrawn / settled); core without taskCards | QUESTION_NOT_OPEN block.hook; board, lanes and main unchanged; control: A's open one accepted |
  * | C04-B3 | EP/BVA shape | main's {question} form; extra requestId / card / question / note; the stored form; missing cardId / questionId; '', blank, number, null, array ids | invalid-input block.hook; nothing written; control accepted |
  * | C04-B4 | DT (B03 unchanged) | stale v−1 / v+1; reason '', blank, 501 code points; done task; running worker; main's pending question; own pending linked question (block_own time / other open question / same question; submit_own) | stale expectedVersion; invalid-input block.reason; TASK_CLOSED taskId; SESSIONS_STILL_RUNNING; OWNER_QUESTION_PENDING taskId; nothing written; reasons of 1 and 500 code points accepted |
- * | C04-1 | ST (acceptance) | A pending on its own question; 3 completed turn ends, 30 days, more turn ends, main's turns, restart, 30 more days, re-attach | no follow-up for A, main nothing about A; block id / hook / requestId / card identical; still blocked; still OWNER_QUESTION_PENDING after restart; nothing projected |
- * | C04-2 | ST (acceptance) | A pending, its worker waiting then idle; B's question answered; B's ids under A's task | A blocked, block identical, never waiting_for_owner; no follow-up; B resolved, A untouched; mismatched call resolved false |
+ * | C04-1 | ST (acceptance) | A pending on its own question; 3 completed turn ends, 30 days, more turn ends, main's turns, restart, 30 more days, re-attach | no follow-up for A; main told once at the first turn end, then nothing about A; block id / hook / requestId / card identical; still blocked; still OWNER_QUESTION_PENDING after restart; nothing projected |
+ * | C04-2 | ST (acceptance) | A pending, its worker waiting then idle; B's question answered; B's ids under A's task | A blocked, block identical, never waiting_for_owner; no follow-up; main told once, when A rests with the worker idle; B resolved, A untouched; mismatched call resolved false |
  * | C04-2b | ST (R4, main's kind) | C blocked by main's userFeedback, its worker waiting then idle | block identical, question still projected, blocked, no waiting_for_owner |
  * | C04-2c | ST (R4 unchanged) | in_progress with a worker; a time hook with a worker; waiting then idle | blocked waiting_for_owner, then in_progress |
  * | C04-2d | ST (R4 unchanged) | A pending on its own question, its worker running | in_progress |
- * | C04-2e | ST (R4b, lead's clarification from review) | A's worker waits (host holds A blocked waiting_for_owner); A blocks on its own open card link; the worker idles; then exactly that question is answered | the own block is accepted over the hold; idle: still blocked, hook / requestId / card unchanged, no nudge; the answer: resolved true, no board record on A's lane or main right after, the block no longer pending (blocked and unlocked, or moved to in_progress) |
- * | C04-3 | ST/DT (acceptance) | mismatch rows; the matching answer; its replay; A's next completed turn ends; a new own block | resolved false per row, no change; resolved true once: unlocked, resolution with the answer, blocked; no record on A's lane or main; replay resolved false, nothing; exactly one follow-up per completed turn end; re-block accepted with a new id |
+ * | C04-2e | ST (R4b, lead's clarification from review) | A's worker waits (host holds A blocked waiting_for_owner); A blocks on its own open card link; the worker idles; then exactly that question is answered | the own block is accepted over the hold; idle: still blocked, hook / requestId / card unchanged, no nudge, main told of the wait once; the answer: resolved true, no board record on A's lane or main right after, the block no longer pending (blocked and unlocked, or moved to in_progress) |
+ * | C04-3 | ST/DT (acceptance) | mismatch rows; the matching answer; its replay; A's next completed turn ends; a new own block | resolved false per row, no change; resolved true once: unlocked, resolution with the answer, blocked; no record on A's lane or main; replay resolved false, nothing; one stillness at main per completed turn end once main settled the last; re-block accepted with a new id |
  * | C04-3b | BVA (custom) | answer without custom | resolution answer {selected} only |
  * | C04-3c | DT (non-linked units) | main's projected question by its own ids; in_progress without hook; time hook; dropped task | resolved false, nothing changes |
  * | C04-3d | EP malformed | undefined, null, string, array, {}, missing / non-string / blank ids, missing / null answer, selected not a list | resolves (no rejection), not resolved, nothing changes |
- * | C04-3e | regression (R6) | in_progress A with only an ordinary pending card, no worker | exactly one follow-up per completed turn end (×3) |
+ * | C04-3e | regression (R6) | in_progress A with only an ordinary pending card, no worker | one stillness at main per completed turn end, once main settled the last one |
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LANE, LANE_DATA, laneWorld, mainNothingAbout, noFollowUp, oneFollowUp, settle, show, toldTask } from './task-lane/world.mjs'
+import { LANE, LANE_DATA, laneWorld, mainNothingAbout, noFollowUp, oneStill, settle, show, toldTask } from './task-lane/world.mjs'
 import { BLOCK, REVIEW, START, STATUS, json } from './v4-support.mjs'
 
 /** The C04 oracle (the lead's requirements) and the names of B03 / L02 it keeps. */
@@ -163,6 +164,13 @@ async function quietTurns(w, id, label, count = DATA.repeats) {
   noFollowUp(s, id, label)
   mainNothingAbout(s, id, label)
 }
+/** DESIGN §46.3: task id comes to rest on its own card, a wait main cannot know of: one completed turn end tells main once, naming it. */
+async function restsOnce(w, id, label) {
+  const m = w.mark()
+  await w.taskTurn(id)
+  const item = oneStill(w, w.since(m), id, label + ': at rest on its own card')
+  assert.ok(w.present(item).includes(id), label + ': it names the task: ' + w.present(item))
+}
 /** A bound in_progress task with an idle worker attached. */
 async function withWorker(w, name) {
   const id = await w.add(name)
@@ -269,6 +277,7 @@ test('C04-B4 (DT, B03 unchanged): stale versions, invalid reasons, a done task, 
   }
   const done = await toldTask(w, 'done')
   const doneQ = fileOwn(w, done)
+  await w.letManagersFinish()
   await w.ok(C04.tool.update, { id: done, status: STATUS.done })
   const { id: running, worker } = await withWorker(w, 'running')
   await w.setState(worker, LANE_DATA.state.running)
@@ -296,7 +305,7 @@ test('C04-B4 (DT, B03 unchanged): stale versions, invalid reasons, a done task, 
 
 // ------------------------------------------------------------------------------------------------ R3: pending
 
-test('C04-1 (ST acceptance): A pending on its own question: no follow-up at its completed turn ends, after 30 days, a restart and a re-attach; block id, hook, requestId and card link intact; still OWNER_QUESTION_PENDING; nothing projected', async (t) => {
+test('C04-1 (ST acceptance): A pending on its own question: main hears of it once, at A\'s first completed turn end; no follow-up and no further word at later ones, after 30 days, a restart and a re-attach; block id, hook, requestId and card link intact; still OWNER_QUESTION_PENDING; nothing projected', async (t) => {
   const w = await world(t)
   const a = await toldTask(w, 'A')
   const q = fileOwn(w, a)
@@ -307,6 +316,7 @@ test('C04-1 (ST acceptance): A pending on its own question: no follow-up at its 
     assert.deepEqual([now.status, now.block], [STATUS.blocked, initial.block], label + ': block intact: ' + json(now.block))
     assert.deepEqual(w.core.projected(), [], label + ': nothing projected for A')
   }
+  await restsOnce(w, a, 'pending')
   await quietTurns(w, a, 'pending')
   intact('turn ends')
   await w.advance(DATA.farMs)
@@ -331,7 +341,7 @@ test('C04-1 (ST acceptance): A pending on its own question: no follow-up at its 
 
 // --------------------------------------------------------------------------------------- R4: worker overrides
 
-test('C04-2 (ST acceptance): A pending on its own question; its worker waits then idles: A stays blocked with the same block, never waiting_for_owner, no follow-up; B\'s question answered resolves B only, never A', async (t) => {
+test('C04-2 (ST acceptance): A pending on its own question; its worker waits then idles: A stays blocked with the same block, never waiting_for_owner, no follow-up; main hears once of A\'s wait, when nothing of A is active; B\'s question answered resolves B only, never A', async (t) => {
   const w = await world(t)
   const { id: a, worker } = await withWorker(w, 'A')
   const q = fileOwn(w, a)
@@ -346,6 +356,7 @@ test('C04-2 (ST acceptance): A pending on its own question; its worker waits the
   await quietTurns(w, a, 'worker waiting', 2)
   await w.setState(worker, LANE_DATA.state.idle)
   intact('worker idle again')
+  await restsOnce(w, a, 'worker idle again')
   await quietTurns(w, a, 'worker idle again', 2)
 
   const b = await toldTask(w, 'B')
@@ -398,7 +409,7 @@ test('C04-2d (ST R4 unchanged): a running worker still forces in_progress, also 
   assert.equal(stored(w, a).status, STATUS.inProgress, 'running forces in_progress: ' + json(stored(w, a)))
 })
 
-test('C04-2e (ST R4b): over the host\'s waiting_for_owner hold A blocks on its own card link; the worker idles: the link stands, no nudge; the answer to exactly that question resolves it with no board fact right after and the block no longer pending', async (t) => {
+test('C04-2e (ST R4b): over the host\'s waiting_for_owner hold A blocks on its own card link; the worker idles: the link stands, no nudge, main hears of the wait once; the answer to exactly that question resolves it with no board fact right after and the block no longer pending', async (t) => {
   const w = await world(t)
   const { id: a, worker } = await withWorker(w, 'A')
   await w.setState(worker, LANE_DATA.state.waiting)
@@ -409,6 +420,7 @@ test('C04-2e (ST R4b): over the host\'s waiting_for_owner hold A blocks on its o
   await w.setState(worker, LANE_DATA.state.idle)
   const idle = stored(w, a)
   assert.deepEqual([idle.status, idle.block], [STATUS.blocked, linkedBlock.block], 'the worker idle: still blocked, the link unchanged: ' + json(idle))
+  await restsOnce(w, a, 'linked over the hold, worker idle')
   await quietTurns(w, a, 'linked over the hold, worker idle')
 
   const m = w.mark()
@@ -424,7 +436,7 @@ test('C04-2e (ST R4b): over the host\'s waiting_for_owner hold A blocks on its o
 
 // ----------------------------------------------------------------------------------- R5: the answer's unlock
 
-test('C04-3 (ST/DT acceptance): mismatched answers resolve nothing; A\'s own answer unlocks A once (resolution with the answer, still blocked, no board fact); its replay resolves nothing; then one follow-up per completed turn end; A may block on a new question', async (t) => {
+test('C04-3 (ST/DT acceptance): mismatched answers resolve nothing; A\'s own answer unlocks A once (resolution with the answer, still blocked, no board fact); its replay resolves nothing; then its completed turn ends without acting on it are stillnesses, main\'s to settle; A may block on a new question', async (t) => {
   const w = await world(t)
   const a = await toldTask(w, 'A')
   const b = await toldTask(w, 'B')
@@ -456,7 +468,7 @@ test('C04-3 (ST/DT acceptance): mismatched answers resolve nothing; A\'s own ans
   assert.equal(typeof resolution.at, 'number', 'resolution at: ' + json(resolution))
   assert.deepEqual(resolution.answer, { selected: [DATA.option], custom: DATA.custom }, 'the owner\'s answer')
   await w.advance(DATA.minuteMs)
-  let s = w.since(m)
+  const s = w.since(m)
   assert.deepEqual(s.lane(a), [], 'no board record on A\'s lane after the unlock: ' + show(s))
   mainNothingAbout(s, a, 'the unlock')
 
@@ -468,9 +480,8 @@ test('C04-3 (ST/DT acceptance): mismatched answers resolve nothing; A\'s own ans
   for (let i = 1; i <= DATA.repeats; i += 1) {
     const mi = w.mark()
     await w.taskTurn(a)
-    s = w.since(mi)
-    oneFollowUp(w, s, a, 'completed turn end ' + i + ' after the unlock')
-    mainNothingAbout(s, a, 'turn end ' + i)
+    oneStill(w, w.since(mi), a, 'completed turn end ' + i + ' after the unlock')
+    await w.message(a)
   }
   const next = fileOwn(w, a, 2)
   const out = await blockOwn(w, a, { taskId: a, block: block(linked(next)) })
@@ -544,16 +555,15 @@ test('C04-3d (EP malformed): feedbackAnswered never rejects a malformed call: a 
 
 // --------------------------------------------------------------------------------------------- R6: regression
 
-test('C04-3e (regression R6): an in_progress task with only an ordinary pending card and no worker gets exactly one follow-up per completed turn end (while its reminders last: three in vain, 2026-12-22)', async (t) => {
+test('C04-3e (regression R6): an in_progress task with only an ordinary pending card and no worker stands still at its completed turn end: one request to main each time main settled the last, never a follow-up on its own lane', async (t) => {
   const w = await world(t)
   const a = await toldTask(w, 'A')
   fileOwn(w, a)
   for (let i = 1; i < DATA.repeats; i += 1) {
     const m = w.mark()
     await w.taskTurn(a)
-    const s = w.since(m)
-    oneFollowUp(w, s, a, 'turn end ' + i)
-    mainNothingAbout(s, a, 'turn end ' + i)
+    oneStill(w, w.since(m), a, 'turn end ' + i)
+    await w.message(a)
   }
   assert.equal(stored(w, a).status, STATUS.inProgress)
 })

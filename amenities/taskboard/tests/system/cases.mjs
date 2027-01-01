@@ -26,6 +26,9 @@ export function statusChange(id, status) {
   return { id, status }
 }
 
+/** A precondition: `id` moved by hand to `status`; done with the owner's setting on for that one write (DESIGN §46.2). */
+export const moveTo = (tb, id, status) => (status === STATUS.done ? tb.finish(id) : tb.ok(TOOL.update, statusChange(id, status)))
+
 /** C §3.1: a refusal {ok: false, code, taskId, from, to, allowed, hint}. */
 export function refused(out, code, { taskId, from, to } = {}) {
   assert.equal(out?.ok, false, 'refused: ' + json(out))
@@ -33,7 +36,7 @@ export function refused(out, code, { taskId, from, to } = {}) {
   if (taskId !== undefined) assert.equal(out.taskId, taskId)
   if (from !== undefined) assert.equal(out.from, from)
   if (to !== undefined) assert.equal(out.to, to)
-  if ([CODE.inProgressViaRunning, CODE.stillRunning, CODE.stateUnknown, CODE.notAllowed, CODE.waitingForOwner].includes(code)) {
+  if ([CODE.inProgressViaRunning, CODE.stillRunning, CODE.stateUnknown, CODE.notAllowed, CODE.waitingForOwner, CODE.ownerAccepts].includes(code)) {
     assert.ok(Array.isArray(out.allowed), 'allowed: ' + json(out))
     assert.equal(typeof out.hint, 'string', 'hint: ' + json(out))
   }
@@ -86,7 +89,7 @@ export async function unlockedBlocked(tb, label) {
   const prerequisite = await inProgressUnattached(tb, label + ' prerequisite')
   const id = await inProgressUnattached(tb, label)
   await tb.ok(TOOL.update, { id, status: STATUS.blocked, block: { reason: FIXTURE.title(label), hook: { kind: 'dependency', taskId: prerequisite } } })
-  await tb.ok(TOOL.update, { id: prerequisite, status: STATUS.done })
+  await tb.finish(prerequisite)
   await tb.taskWhen(id, (t) => t.status === STATUS.blocked && Boolean(t.block?.unlockedAt), 'the done dependency unlocks the block in place')
   return id
 }

@@ -106,7 +106,10 @@ test('CANCEL-OFF-PROMPTS setting-off main guide, Project guide and own-Project t
   }
   assert.doesNotMatch(projectGuide, /failed handoff/i, 'Project guide calls the disabled mode no failed handoff')
   assert.match(projectGuide, /taskSessions/i, 'Project guide names the taskSessions opt-in setting')
-  assert.match(projectGuide, /a task with a task session receives its own follow-ups[^\n]{0,80} there/i, 'Project guide states a task with a task session keeps its own events')
+  assert.match(projectGuide, /a task with a task session receives its card answers[^\n]{0,80} there/i, 'Project guide states a task with a task session keeps its own events')
+  // DESIGN §46.3: the board reminds a task session of nothing; its manager is told when the task stands still.
+  assert.match(projectGuide, /you are told once when it stands still/i, 'Project guide states who hears that such a task stands still')
+  assert.doesNotMatch(projectGuide, /receives its own follow-ups/i, 'Project guide promises a task session no follow-ups')
   watchRule(projectGuide, 'Project guide')
   const addDesc = String(project.tools.get(T.add)?.description ?? '')
   assert.match(addDesc, /board card without a task session; start one with taskboard_task/i, 'Project add description names the start on demand')

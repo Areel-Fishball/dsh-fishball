@@ -72,11 +72,12 @@ test('PS1W-WORDS-EP-03 every guide, live context and tool description of main, a
   }
 })
 
-test('PS1W-WORDS-DT-02 a task session\'s wake offers session_start without a worker, session_message with an idle one, and taskboard_ask_project in both; never taskboard_task', async (t) => {
+test('PS1W-WORDS-DT-02 a task session\'s wake (updated, DESIGN §46.3: news alone) offers session_start without a worker, session_message with one that stopped, and taskboard_ask_project in both; never taskboard_task', async (t) => {
   const w = await world(t, { doc: fixture({ led: [T1.own] }) })
-  const textOf = async () => { await w.taskTurn(T1.own); return (await w.taskTurn(T1.own)).filter((r) => r.wake).map((r) => r.text).join('\n') }
+  const textOf = async () => (await w.taskTurn(T1.own)).filter((r) => r.wake).map((r) => r.text).join('\n')
   const none = await textOf()
-  await w.worker(T1.own, 'session-fbtest-words-idle')
+  await w.worker(T1.own, 'session-fbtest-words-idle', 'running')
+  await w.setWorker('session-fbtest-words-idle', 'idle')
   const idle = await textOf()
   for (const [text, tool] of [[none, 'session_start'], [idle, 'session_message']]) {
     assert.match(text, new RegExp('\\b' + tool + '\\b'), text)

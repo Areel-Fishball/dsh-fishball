@@ -22,7 +22,7 @@ const STEP_MS = 1000
 export function board(limits = LIMITS) {
   const newId = ids()
   let at = START
-  const state = { doc: emptyDoc() }
+  const state = { doc: { ...emptyDoc(), projectMayFinish: true } }
   const tick = () => (at += STEP_MS)
   /** The code a write was refused with, or null when it was accepted (the doc is then replaced). */
   const attempt = (fn) => {
@@ -45,7 +45,10 @@ export function board(limits = LIMITS) {
     /** One accepted task, returning its id. */
     task(label) { const out = api.add(1, label); if (out.code) throw new Error('precondition: add refused ' + out.code); return out.created[0].id },
     update: (id, patch) => attempt(() => updateTask(state.doc, { id, ...patch }, tick(), () => [], { newId })),
-    /** Closes by hand as C §3.1 allows without a session: in_progress → dropped → done (Fishball can set done from dropped). */
+    /**
+     * Closes by hand as C §3.1 allows without a session: in_progress → dropped → done. The board's owner lets managers
+     * finish tasks (DESIGN §46.2, set below): these rows are about how many closed tasks stay, not about who closes them.
+     */
     close(id) {
       for (const status of ['dropped', 'done']) { const out = api.update(id, { status }); if (out.code) throw new Error('precondition: close to ' + status + ' refused ' + out.code) }
       return id

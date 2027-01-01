@@ -2,6 +2,7 @@
 import { SCHEDULE } from './constants/scheduling.js'
 import { isClosed } from './constants/statuses.js'
 import { createBoardFacts, movedNoticeId, withMovedTaskFacts } from './board-context.js'
+import { lapsePauses } from './acceptance.js'
 import { resolveBlocks } from './blocks.js'
 import { createCheckRunner } from './check-runner.js'
 import { resolveChecks } from './prompt-watch.js'
@@ -16,8 +17,9 @@ export function plan(doc, { now, stateOf, held = new Set(), live, issue }) {
   const watches = resolveWatches(observed.doc, { now, held })
   const checks = resolveChecks(watches.doc, { now, held, live, issue })
   const blocks = resolveBlocks(checks.doc, { now, held })
-  const next = forceHostStatuses(blocks.doc, stateOf, { at: now, held })
-  const deadlines = [blocks.nextAt, watches.nextAt, checks.nextAt].filter(Number.isFinite)
+  const pauses = lapsePauses(blocks.doc, { now, held })
+  const next = forceHostStatuses(pauses.doc, stateOf, { at: now, held })
+  const deadlines = [blocks.nextAt, pauses.nextAt, watches.nextAt, checks.nextAt].filter(Number.isFinite)
   return { doc: next.doc, nextAt: deadlines.length ? Math.min(...deadlines) : undefined, starts: checks.starts }
 }
 
@@ -32,7 +34,7 @@ export function plan(doc, { now, stateOf, held = new Set(), live, issue }) {
  * task's queued Project-lane records after a move; this scheduler also detects committed project_id changes.
  * `runCheck`: core's one check of a watch (check-runner.js).
  */
-export function createScheduler({ store, stateOf, manager, enqueueForTask, enqueueForProject, withdrawProjectTask, taskRecovery, changed, runCheck, now, newId, logger, language }) {
+export function createScheduler({ store, stateOf, manager, enqueueForTask, enqueueForProject, withdrawProjectTask, taskRecovery, taskMoving, changed, runCheck, now, newId, logger, language }) {
   let timer
   // The last plan's deadline, kept for a turn end's reschedule (FIX-WAKELOOP) that runs no plan of its own.
   let planned
@@ -41,7 +43,7 @@ export function createScheduler({ store, stateOf, manager, enqueueForTask, enque
   const holds = new Map()
   let disposed = false
   const warn = (error) => logger.warn(SCHEDULE.factFailed, error?.code ?? error?.name)
-  const facts = createBoardFacts({ store, manager, enqueueForTask, enqueueForProject, taskRecovery, changed, stateOf, held: () => holds.keys(), now, newId, warn, language })
+  const facts = createBoardFacts({ store, manager, enqueueForTask, enqueueForProject, taskRecovery, taskMoving, changed, stateOf, held: () => holds.keys(), now, newId, warn, language })
   const checks = createCheckRunner({ store, runCheck, now, newId, ended: () => void evaluate(), warn })
   /** facts.evaluate, noting when its derive began (none for a Stop or a repeated end): a deadline up to then was seen. */
   const judge = async (fact) => {

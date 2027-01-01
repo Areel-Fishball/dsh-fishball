@@ -1,8 +1,11 @@
 // PS1-WORKER B1/B2 (owner-approved model, 2026-12-22): the exchange between a task's own session and its manager:
 // taskboard_ask_project, and taskboard_task message / answer / escalate. Black box, from the requirements only; world:
 // ./ps1-worker/world.mjs (the row over a fake core that hands each lane's records at its session's turns).
+// Updated, DESIGN §46: a task with its own session is reminded of nothing (§46.3: its stillness is a request to its manager), only
+// Everything asks the owner (§46.5: a Project session's escalation goes to the session above it), and a manager's done needs the
+// owner's setting (§46.2).
 // Techniques: BVA (text 0/1/4000/4001, 20/21 open requests, 3 tellings), EP, decision tables, state transitions (open ->
-// answered / escalated / withdrawn; moved; closed and reopened).
+// answered / handed up / escalated / withdrawn; moved; closed and reopened).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A, evaluateContexts } from './tb2a/world.mjs'
@@ -31,6 +34,8 @@ async function unchanged(w, label, run) {
   return out
 }
 const stepOf = (w, id, stepId) => w.task(id).procedure.stages.flatMap((s) => s.steps).find((s) => s.id === stepId)
+/** What the live snapshot of from's session says. */
+const live = async (w, from) => evaluateContexts(await w.infoOf(from)).map((c) => c.text).join('\n')
 /** Waking records the task session gets over count completed turns. */
 async function nudges(w, id, count = 2) {
   const got = []
@@ -130,54 +135,75 @@ test('PS1W-ASK-DT-01 a request on a step: an open step is recorded with its step
   }
 })
 
-test('PS1W-ASK-BVA-03 an unanswered request is told at once and again at the manager\'s next completed turn ends, three tellings in all; interrupted and stopped turn ends tell nothing; it stays in the Project\'s live snapshot (openRequests) until settled', async (t) => {
+test('PS1W-ASK-BVA-03 (updated, DESIGN §46.5) an unanswered request is told at once and again at the manager\'s next completed turn ends, three tellings in all; interrupted and stopped turn ends tell nothing; until then it is in that Project\'s live snapshot (openRequests); after the third it is the Project session\'s above, told and listed there until settled', async (t) => {
   const w = await led(t)
   const { id, question } = await w.ask(T1.own)
+  const listed = async (from) => { const shown = await live(w, from); return shown.includes('openRequests') && shown.includes(id) && shown.includes(question) }
   let told = withWords(await w.projectTurn(P.own), question).length
   assert.equal(told, 1)
   for (const outcome of [W1.outcome.interrupted, W1.outcome.stopped]) await w.projectTurn(P.own, outcome)
+  assert.deepEqual([await listed(P.own), await listed(P.root)], [true, false], 'its manager holds it')
   for (let i = 0; i < 6; i += 1) {
     const got = withWords(await w.projectTurn(P.own), question).length
     assert.ok(got <= 1, 'at most one telling per turn')
     told += got
   }
   assert.equal(told, W1.limit.tells)
-  const live = async () => evaluateContexts(await w.infoOf(P.own)).map((c) => c.text).join('\n')
-  const shown = await live()
-  assert.ok(shown.includes('openRequests') && shown.includes(id) && shown.includes(question), shown)
-  accepted(await w.act(P.own, A.answer, { taskId: T1.own, requestId: id, text: 'fbtest settled' }))
-  assert.ok(!(await live()).includes(question), 'gone once answered')
+  assert.deepEqual([await listed(P.own), await listed(P.root)], [false, true], 'handed up by itself')
+  assert.equal(withWords(await w.projectTurn(P.root), question).length, 1, 'told there')
+  accepted(await w.act(P.root, A.answer, { taskId: T1.own, requestId: id, text: 'fbtest settled' }))
+  assert.equal(await listed(P.root), false, 'gone once answered')
 })
 
-test('PS1W-ASK-ST-01 while a request is open the task gets no follow-up at its completed turn ends; after the answer it gets the answer once, and no duplicate generic follow-up beside it; later turns are followed up again', async (t) => {
+test('PS1W-ASK-ST-01 (updated, DESIGN §46.3) while a request is open the task\'s completed turns are no stillness: its manager hears of nothing but the request, and the task is reminded of nothing; after the answer it gets the answer once and nothing beside it; a later turn that changes nothing is a stillness its manager is told of', async (t) => {
   const w = await led(t)
-  assert.ok((await nudges(w, T1.own, 2)).length > 0, 'precondition: an idle open task is followed up')
-  const { id } = await askInTurn(w, T1.own)
+  await w.taskTurn(T1.own) // takes what the board's start told it
+  assert.deepEqual(words(await nudges(w, T1.own, 2)), [], 'an idle open task is not reminded')
+  assert.equal(w.stillsRead(await w.projectTurn(P.own), T1.own).length, 1, 'precondition: its manager is told that it stands still')
+  accepted(await w.act(P.own, A.message, { taskId: T1.own, text: 'fbtest go on' }), 'precondition: which settles that')
+  const { id, question } = await askInTurn(w, T1.own)
+  const known = w.stills(T1.own).length
   assert.deepEqual(words(await nudges(w, T1.own, 3)), [], 'silent while the request is open')
+  const heard = (await w.projectTurn(P.own)).filter((r) => r.wake && r.text.includes(T1.own))
+  assert.deepEqual([heard.length, withWords(heard, question).length, w.stills(T1.own).length], [1, 1, known], 'the manager hears the request alone: ' + json(words(heard)))
   const answer = next('answer')
   accepted(await w.act(P.own, A.answer, { taskId: T1.own, requestId: id, text: answer }))
   const got = await w.taskTurn(T1.own)
   assert.equal(got.filter((r) => r.wake).length, 1, 'one waking record: ' + json(words(got)))
   assert.ok(got.find((r) => r.wake).text.includes(answer))
-  assert.ok((await nudges(w, T1.own, 2)).length > 0, 'followed up again')
+  assert.deepEqual(words(await nudges(w, T1.own, 2)), [], 'still reminded of nothing')
+  assert.equal(w.stillsRead(await w.projectTurn(P.own), T1.own).length, 1, 'it stands still again')
 })
 
-test('PS1W-ASK-ST-02 a request on one step holds only that step\'s follow-ups: the other open step is still followed up, the named one is not', async (t) => {
+test('PS1W-ASK-ST-02 (updated, DESIGN §46.3) a request on one step is a wait the manager knows of: the task\'s turns are no stillness although its other step is open too, and neither step is reminded; once it is answered the next idle turn is one stillness of the task', async (t) => {
   const w = await led(t)
   const { id, left, right } = await procedureTask(w)
-  await askInTurn(w, id, next('left question'), { stepId: left })
+  accepted(await w.act(P.own, A.message, { taskId: id, text: 'fbtest go on' }), 'precondition: no stillness of before is open')
+  const asked = await askInTurn(w, id, next('left question'), { stepId: left })
+  const known = w.stills(id).length
   const text = words(await nudges(w, id, 3)).map((x) => x.text).join('\n')
-  assert.ok(text.includes(right), 'the other step: ' + text)
-  assert.ok(!text.includes(left), 'the named step is silent: ' + text)
+  for (const step of [left, right]) assert.ok(!text.includes(step), 'no step is reminded: ' + text)
+  assert.equal(w.stills(id).length, known, 'no stillness while the request is open')
+  accepted(await w.act(P.own, A.answer, { taskId: id, requestId: asked.id, text: 'fbtest ok' }))
+  await w.taskTurn(id)
+  assert.equal(w.stills(id).length, known + 1, 'one stillness, one request: ' + json(w.stills(id)))
 })
 
-test('PS1W-ASK-ST-05 a follow-up still queued when the request is filed is not delivered while the request is open', async (t) => {
-  const w = await led(t)
-  await w.taskTurn(T1.own)
-  assert.ok(w.deliverable(w.io.task, (r) => r.delivery.taskId === T1.own).some((r) => r.wake), 'precondition: a follow-up is queued')
-  await w.ask(T1.own)
-  assert.deepEqual(words(await nudges(w, T1.own, 2)), [])
-})
+for (const [label, files] of [
+  ['a question', async (w) => { await askInTurn(w, T1.own) }],
+  ['a pause', (w) => w.taskTurn(T1.own, W1.outcome.completed, async () => accepted(await w.own(T1.own, 'taskboard_block_own', { taskId: T1.own, block: { reason: 'fbtest wait', hook: { kind: 'time', at: '2099-01-01T00:00:00Z' } } }), 'pause'))],
+]) {
+  test('PS1W-ASK-ST-05 (updated, DESIGN §46.3, §46.4) a stillness its manager has not read yet when the task asks ' + label + ' is not told any more: the manager reads the request alone', async (t) => {
+    const w = await led(t)
+    await w.taskTurn(T1.own)
+    const [still] = w.stills(T1.own)
+    assert.equal(still?.state, W1.state.open, 'precondition: a stillness waits for the manager')
+    await files(w)
+    const heard = (await w.projectTurn(P.own)).filter((r) => r.wake && r.text.includes(T1.own))
+    assert.deepEqual([heard.length, withWords(heard, still.id).length], [1, 0], json(words(heard)))
+    assert.deepEqual(words(await nudges(w, T1.own, 2)), [], 'and the task is reminded of nothing')
+  })
+}
 
 test('PS1W-ASK-ST-03 moving the task hands each open request to the new manager once and never to the old one; the new manager answers it, the old one no longer can', async (t) => {
   const w = await led(t)
@@ -202,7 +228,7 @@ test('PS1W-ASK-ST-04 closing the task withdraws its open requests (state withdra
   const open = await w.ask(T1.own)
   const answered = await w.ask(T1.own)
   accepted(await w.act(P.own, A.answer, { taskId: T1.own, requestId: answered.id, text: 'fbtest ok' }))
-  accepted(await w.manage(P.own, W1.update, { id: T1.own, status: TB2A.status.done }), 'close')
+  accepted(await w.finish(P.own, T1.own), 'close')
   const states = () => [w.request(T1.own, open.id).state, w.request(T1.own, answered.id).state]
   assert.deepEqual(states(), [W1.state.withdrawn, W1.state.answered])
   assert.deepEqual(withWords([...await w.projectTurn(P.own), ...await w.projectTurn(P.own)], open.question), [])
@@ -228,15 +254,17 @@ test('PS1W-ANS-EP-01 an answer settles the request (answered, by project, its wo
   assert.deepEqual(withWords([...await w.projectTurn(P.own), ...await w.projectTurn(P.own)], question), [], 'an answered request is told no more')
 })
 
-test('PS1W-ANS-DT-01 unknown request REQUEST_NOT_FOUND; another task\'s request too; answered or escalated REQUEST_SETTLED for answer and escalate; bad text invalid-input on text; nothing written', async (t) => {
+test('PS1W-ANS-DT-01 unknown request REQUEST_NOT_FOUND; another task\'s request too; answered, handed up or escalated REQUEST_SETTLED for answer and escalate; bad text invalid-input on text; nothing written', async (t) => {
   const w = await led(t)
   const other = await w.ask(T1.own2)
   const answered = await w.ask(T1.own)
   accepted(await w.act(P.own, A.answer, { taskId: T1.own, requestId: answered.id, text: 'fbtest ok' }))
   const open = await w.ask(T1.own)
   const escalated = await w.ask(T1.own)
-  accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, escalated.id)))
-  const rows = [['unknown', 'fbtest-none', C.requestNotFound], ['another task\'s', other.id, C.requestNotFound], ['answered', answered.id, C.settled], ['escalated', escalated.id, C.settled]]
+  accepted(await w.escalateToOwner(P.own, T1.own, escalated.id))
+  const raised = await w.ask(T1.own)
+  accepted(await w.act(P.own, A.escalate, { taskId: T1.own, requestId: raised.id, reason: 'fbtest not mine' }))
+  const rows = [['unknown', 'fbtest-none', C.requestNotFound], ['another task\'s', other.id, C.requestNotFound], ['answered', answered.id, C.settled], ['handed up', raised.id, C.settled], ['escalated', escalated.id, C.settled]]
   for (const [label, requestId, code] of rows) {
     refused(await unchanged(w, label, () => w.act(P.own, A.answer, { taskId: T1.own, requestId, text: 'fbtest again' })), code, undefined, 'answer ' + label)
     refused(await unchanged(w, label, () => w.act(P.own, A.escalate, escalateArgs(T1.own, requestId))), code, undefined, 'escalate ' + label)
@@ -246,12 +274,12 @@ test('PS1W-ANS-DT-01 unknown request REQUEST_NOT_FOUND; another task\'s request 
 
 // ----------------------------------------------------------------------------------------------- escalate
 
-test('PS1W-ESC-ST-01 an escalation in one write escalates the request and blocks the task on exactly one projected owner question; the owner\'s answer resolves the block, answers the request by owner and reaches the task\'s session once, not the manager', async (t) => {
+test('PS1W-ESC-ST-01 (updated, DESIGN §46.5: main\'s, after the Project sessions handed it up) an escalation in one write escalates the request and blocks the task on exactly one projected owner question; the owner\'s answer resolves the block, answers the request by owner and reaches the task\'s session once, and none of the sessions it went through', async (t) => {
   const w = await led(t)
   const { id } = await w.ask(T1.own)
   await w.projectTurn(P.own)
   const writes = w.writes().length
-  accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, id)))
+  accepted(await w.escalateToOwner(P.own, T1.own, id))
   const task = w.task(T1.own)
   assert.deepEqual([w.request(T1.own, id).state, task.status, task.block?.hook?.kind], [W1.state.escalated, TB2A.status.blocked, 'userFeedback'], json(task))
   const first = w.writes().slice(writes).find((doc) => doc.tasks.find((x) => x.id === T1.own).exchanges.some((x) => x.id === id && x.state === W1.state.escalated))
@@ -268,11 +296,10 @@ test('PS1W-ESC-ST-01 an escalation in one write escalates the request and blocks
   assert.deepEqual(w.questions(), [], 'the question is settled')
   const after = w.task(T1.own)
   assert.ok(after.status !== TB2A.status.blocked || after.block.unlockedAt, 'the block is resolved: ' + json(after.block))
-  // The resolved block is followed up until the task handles it (B05, unchanged), so only one record per turn is pinned.
   const got = await w.taskTurn(T1.own)
   assert.equal(withWords(got, custom).length, 1, 'the owner\'s answer reaches the task: ' + json(words(got)))
   assert.ok(withWords(got, custom)[0].wake)
-  assert.deepEqual(withWords([...await w.projectTurn(P.own), ...await w.projectTurn(P.own)], custom), [], 'not to the manager')
+  for (const manager of [P.own, P.root, P.default]) assert.deepEqual(withWords([...await w.projectTurn(manager), ...await w.projectTurn(manager)], custom), [], 'not to ' + manager)
 })
 
 test('PS1W-ESC-ST-02 an escalation is accepted while the task\'s worker runs, and a running worker does not lift that block while the question is pending; after the answer it is not blocked', async (t) => {
@@ -280,7 +307,7 @@ test('PS1W-ESC-ST-02 an escalation is accepted while the task\'s worker runs, an
   const worker = 'session-fbtest-esc-worker'
   await w.worker(T1.own, worker, 'running')
   const { id } = await w.ask(T1.own)
-  accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, id)))
+  accepted(await w.escalateToOwner(P.own, T1.own, id))
   const pending = (label) => {
     const task = w.task(T1.own)
     assert.deepEqual([task.status, task.block?.hook?.kind, task.block?.unlockedAt ?? null, w.questions().length], [TB2A.status.blocked, 'userFeedback', null, 1], label + ': ' + json(task))
@@ -296,7 +323,7 @@ test('PS1W-ESC-ST-04 the owner\'s answer to an escalated question reaches the ta
   const w = await led(t)
   await w.worker(T1.own, 'session-fbtest-esc-busy', 'running')
   const { id } = await w.ask(T1.own)
-  accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, id)))
+  accepted(await w.escalateToOwner(P.own, T1.own, id))
   const custom = next('owner answer beside running work')
   const others = w.io.project.length
   await w.ownerAnswers([QUESTION.options[0].label], custom)
@@ -304,15 +331,16 @@ test('PS1W-ESC-ST-04 the owner\'s answer to an escalated question reaches the ta
   assert.deepEqual(w.io.project.slice(others).filter((r) => r.wake).map((r) => r.summary), [])
 })
 
-test('PS1W-ESC-DT-01 on a procedure task a request with a stepId blocks only that step; one without is STEP_REQUIRED and writes nothing', async (t) => {
+test('PS1W-ESC-DT-01 on a procedure task a request with a stepId, escalated at Everything, blocks only that step; one without is STEP_REQUIRED there and writes nothing', async (t) => {
   const w = await led(t)
   const { id, left, right } = await procedureTask(w)
   const whole = await w.ask(id)
-  refused(await unchanged(w, 'no step', () => w.act(P.own, A.escalate, escalateArgs(id, whole.id))), C.stepRequired)
-  accepted(await w.act(P.own, A.answer, { taskId: id, requestId: whole.id, text: 'fbtest decided by the project' }))
+  for (const holder of [P.own, P.root]) accepted(await w.act(holder, A.escalate, { taskId: id, requestId: whole.id, reason: 'fbtest not mine' }), 'handed up')
+  refused(await unchanged(w, 'no step', () => w.act(P.default, A.escalate, escalateArgs(id, whole.id))), C.stepRequired)
+  accepted(await w.act(P.default, A.answer, { taskId: id, requestId: whole.id, text: 'fbtest decided at the top' }))
   await w.taskTurn(id)
   const stepped = await w.ask(id, next('step'), { stepId: left })
-  accepted(await w.act(P.own, A.escalate, escalateArgs(id, stepped.id)))
+  accepted(await w.escalateToOwner(P.own, id, stepped.id))
   assert.equal(stepOf(w, id, left).block?.hook?.kind, 'userFeedback', json(stepOf(w, id, left)))
   assert.equal(stepOf(w, id, right).block ?? null, null, 'the other step is not blocked')
   assert.equal(w.questions().length, 1)
@@ -325,37 +353,42 @@ test('PS1W-ESC-DT-01 on a procedure task a request with a stepId blocks only tha
 test('PS1W-ESC-ST-03 the owner\'s answer reaches the task\'s session although another request of the task is still open', async (t) => {
   const w = await led(t)
   const [one, two] = [await w.ask(T1.own), await w.ask(T1.own)]
-  accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, one.id)))
+  accepted(await w.escalateToOwner(P.own, T1.own, one.id))
   const custom = next('owner answer beside an open request')
   await w.ownerAnswers([QUESTION.options[0].label], custom)
   assert.deepEqual([w.request(T1.own, one.id).state, w.request(T1.own, two.id).state], [W1.state.answered, W1.state.open])
   assert.equal(withWords(await w.taskTurn(T1.own), custom).length, 1)
 })
 
-test('PS1W-ESC-DT-02 a second escalation on a unit with a pending owner question is OWNER_QUESTION_PENDING; an awaiting_review task is STATUS_TRANSITION_NOT_ALLOWED; the request stays open, nothing is written', async (t) => {
+test('PS1W-ESC-DT-02 at Everything a second escalation on a unit with a pending owner question is OWNER_QUESTION_PENDING; an awaiting_review task is STATUS_TRANSITION_NOT_ALLOWED; the request stays open, nothing is written', async (t) => {
   const w = await led(t)
   const [one, two] = [await w.ask(T1.own), await w.ask(T1.own)]
-  accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, one.id)))
-  refused(await unchanged(w, 'pending', () => w.act(P.own, A.escalate, escalateArgs(T1.own, two.id))), C.ownerPending)
+  for (const holder of [P.own, P.root]) accepted(await w.act(holder, A.escalate, { taskId: T1.own, requestId: two.id, reason: 'fbtest not mine' }), 'handed up')
+  accepted(await w.escalateToOwner(P.own, T1.own, one.id))
+  refused(await unchanged(w, 'pending', () => w.act(P.default, A.escalate, escalateArgs(T1.own, two.id))), C.ownerPending)
   const { id } = await w.ask(T1.own2)
+  for (const holder of [P.own, P.root]) accepted(await w.act(holder, A.escalate, { taskId: T1.own2, requestId: id, reason: 'fbtest not mine' }), 'handed up')
   accepted(await w.manage(P.own, W1.update, { id: T1.own2, status: TB2A.status.awaitingReview, review: { whatToReview: 'fbtest what', howToVerify: 'fbtest how' } }), 'precondition: review')
   assert.equal(w.request(T1.own2, id).state, W1.state.open, 'precondition: still open in review')
-  refused(await unchanged(w, 'review', () => w.act(P.own, A.escalate, escalateArgs(T1.own2, id))), C.transition)
+  refused(await unchanged(w, 'review', () => w.act(P.default, A.escalate, escalateArgs(T1.own2, id))), C.transition)
 })
 
-test('PS1W-ESC-EP-01 a bad owner question or reason is invalid-input and writes nothing: missing or blank question, no question record, blank or missing reason, an unknown question field', async (t) => {
+test('PS1W-ESC-EP-01 a bad owner question or reason is invalid-input and writes nothing: at Everything a missing or blank question, no question record, an unknown question field; at every level a blank or missing reason', async (t) => {
   const w = await led(t)
-  const { id } = await w.ask(T1.own)
+  const { id } = await w.ask(T1.def)
+  const below = await w.ask(T1.own)
+  const reasons = [['no reason', { reason: undefined }], ['blank reason', { reason: '  ' }]]
   const rows = [
     ['no ownerQuestion', { ownerQuestion: undefined }], ['a string', { ownerQuestion: 'fbtest?' }], ['no question', { ownerQuestion: {} }],
-    ['blank question', { ownerQuestion: { question: '  ' } }], ['unknown field', { ownerQuestion: { ...QUESTION, taskId: T1.own } }],
-    ['no reason', { reason: undefined }], ['blank reason', { reason: '  ' }],
+    ['blank question', { ownerQuestion: { question: '  ' } }], ['unknown field', { ownerQuestion: { ...QUESTION, taskId: T1.def } }], ...reasons,
   ]
-  for (const [label, extra] of rows) {
-    const args = Object.fromEntries(Object.entries(escalateArgs(T1.own, id, extra)).filter(([, v]) => v !== undefined))
-    refused(await unchanged(w, label, () => w.act(P.own, A.escalate, args)), C.invalid, undefined, label)
+  const bad = async (manager, taskId, requestId, label, extra) => {
+    const args = Object.fromEntries(Object.entries(escalateArgs(taskId, requestId, extra)).filter(([, v]) => v !== undefined))
+    refused(await unchanged(w, label, () => w.act(manager, A.escalate, args)), C.invalid, undefined, label)
   }
-  const minimal = accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, id, { ownerQuestion: { question: 'fbtest free text?' } })), 'question only')
+  for (const [label, extra] of rows) await bad(P.default, T1.def, id, label, extra)
+  for (const [label, extra] of reasons) await bad(P.own, T1.own, below.id, label + ', in a Project', extra)
+  const minimal = accepted(await w.act(P.default, A.escalate, escalateArgs(T1.def, id, { ownerQuestion: { question: 'fbtest free text?' } })), 'question only')
   assert.equal(minimal.ok, true)
 })
 
@@ -417,7 +450,7 @@ test('PS1W-FAIL-REG-02 a failure the old manager has read, or a completed turn o
 test('PS1W-ESC-REG-01 an escalated block the manager replaces by hand withdraws its request and its owner question; the request is settled', async (t) => {
   const w = await led(t)
   const { id } = await w.ask(T1.own)
-  accepted(await w.act(P.own, A.escalate, escalateArgs(T1.own, id)))
+  accepted(await w.escalateToOwner(P.own, T1.own, id))
   const block = { reason: 'fbtest wait instead', hook: { kind: 'time', at: new Date(Date.now() + 3_600_000).toISOString() } }
   accepted(await w.manage(P.own, W1.update, { id: T1.own, status: TB2A.status.blocked, block }), 'replace the block')
   assert.deepEqual([w.request(T1.own, id).state, w.questions().length, w.task(T1.own).block.hook.kind], [W1.state.withdrawn, 0, 'time'])

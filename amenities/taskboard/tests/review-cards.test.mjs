@@ -98,7 +98,7 @@ row(world, 'RC-T1-02', 'no roster', 'T1: an awaiting_review task without a sessi
   assertCard(card, t, t.review, QUESTION.final, OPTION.final)
   assertRoster(card, [])
   const others = [await openTask(tb, 'review card in progress', STATUS.inProgress), await openTask(tb, 'review card blocked', STATUS.blocked), await tb.addOne(FIXTURE.title('review card done'))]
-  await tb.ok(TOOL.update, { id: others[2], status: STATUS.done })
+  await tb.finish(others[2])
   await tb.quiet()
   for (const other of others) assert.equal(await reviewCard(tb, other), undefined, 'no card for ' + json((await tb.task(other)).status))
 })

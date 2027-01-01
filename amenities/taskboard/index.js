@@ -175,6 +175,7 @@ export async function apply(ctx, config) {
     const scheduler = createScheduler({
       store, stateOf, manager, enqueueForTask, enqueueForProject, withdrawProjectTask, changed: sourceChanged, runCheck: instance.taskSessions?.runCheck && ((request) => instance.taskSessions.runCheck(request)), now, newId, logger,
       taskRecovery: typeof ports.taskRecoverable === 'function' ? (taskId) => ports.taskRecoverable(taskId) : undefined,
+      taskMoving: typeof ports.taskMoving === 'function' ? (taskId) => ports.taskMoving(taskId) : undefined,
       // The wake-loop guard's owner question card is worded in the owner's language (FIX-WAKELOOP, src/stall.js).
       language,
     })

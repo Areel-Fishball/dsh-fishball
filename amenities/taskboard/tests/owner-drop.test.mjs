@@ -121,6 +121,8 @@ row(world, 'TBO-ST-03', 'attached meanwhile', 'a session attached while the drop
   assert.equal(sessionOf(await tb.task(t.id), late), undefined, 'the late binding is closed')
 })
 row(world, 'TBO-ST-04', 'Fishball closes meanwhile', 'Fishball sets the task done / dropped while the drop\'s stops run: either 409 STATUS_TRANSITION_NOT_ALLOWED with a sessions array, the task keeping Fishball\'s status with its bindings closed and one wake:false notice, or Fishball\'s change comes after the drop (no update lost)', async (tb) => {
+  // A manager's own done races the drop here: the owner lets managers finish tasks (DESIGN §46.2).
+  await tb.letManagersFinish()
   await inputs(CLOSED_STATUSES.map((status) => [status]), async (status) => {
     const t = await withSession(tb, 'drop overtaken ' + status)
     const mark = await tb.noticeMark()

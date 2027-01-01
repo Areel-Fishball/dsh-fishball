@@ -74,6 +74,7 @@ test('U13A-TSL-1 exact lookup shape ST: every open or closed status of the bound
 
   // C: in_progress -> done (closed accepted).
   await assertLookup(w, c, sessionC, 'C in_progress')
+  await w.letManagersFinish()
   await w.ok('taskboard_update', { id: c, status: STATUS.done })
   await assertLookup(w, c, sessionC, 'C done')
   assert.equal((await w.card(c))?.status, STATUS.done, 'precondition: C closed done')

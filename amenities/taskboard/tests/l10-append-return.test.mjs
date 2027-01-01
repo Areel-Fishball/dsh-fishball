@@ -14,12 +14,13 @@
  *   that turn to finish. Only the next submission creates a new review identity.
  * - L10-1: A submits its final review; hold A's original turn busy; append X; re-read immediately: A is in_progress,
  *   additions include X, X is not inserted into the running turn; when the turn ends only A receives X once (B/main do not).
+ *   The submission itself asks A's manager, main, once to look at the result (DESIGN §46.1); the append withdraws that request.
  * - L10-2: old approval page: after the append commits, approving with the old reviewId paired with the LATEST version
  *   is still refused, A is not archived/closed and no completion notification is produced; an old approval already in
  *   flight is refused at ownerClose's pre-write recheck when an append overtakes it.
  * - L10-3: then append Y and resubmit: after the original brief the additions are X then Y in order without resending
  *   the original brief; the new review can be decided, the old reviewId still fails, main and task B are not
- *   started/woken by the appends; the next submission supplies the new review identity.
+ *   started/woken by the appends; the next submission supplies the new review identity and asks main once, as the first did.
  * - Final vs step-derived awaiting_review: appending to a step-derived awaiting_review must not auto-return the task
  *   or close the step review. Refused append writes no addition/status/version/fact. An ordinary note edit is not an
  *   append and does not auto-return.
@@ -59,6 +60,7 @@ const L10 = Object.freeze({
   additionPrefix: 'ad_',
   reviewPrefix: 'review:',
   reviewKind: 'final',
+  request: Object.freeze({ kind: 'request', about: 'review', open: 'open', withdrawn: 'withdrawn' }),
   source: 'fishball-taskboard',
   answerKeys: Object.freeze(['ok', 'revision', 'addition', 'task']),
   ownAnswerKeys: Object.freeze(['ok', 'task']),
@@ -96,6 +98,12 @@ const pickProtected = (card) => ({
 })
 const pickAddition = ({ id, text: body, at } = {}) => ({ id, text: body, at })
 const additionsOf = (card) => (card.additions ?? []).map(pickAddition)
+/** A card without its requests' bookkeeping (`told`: whether a telling still waits in the queue), which settles by itself after an answer. */
+const untold = (card) => ({ ...card, exchanges: (card.exchanges ?? []).map(({ told: _told, ...item }) => item) })
+/** How many tellings of the card's requests still wait in the queue: each settles in one later write of its own. */
+const waitingTellings = (card) => (card.exchanges ?? []).filter(({ told }) => told?.pending).length
+/** The requests of the card that ask its manager to look at a result (DESIGN §46.1). */
+const reviewRequests = (card) => (card.exchanges ?? []).filter(({ kind, about }) => kind === L10.request.kind && about === L10.request.about)
 
 // --------------------------------------------------------------------------------- system world (one isolated home)
 
@@ -193,9 +201,9 @@ async function assertMainAnswer(tb, value, id, body, beforeVersion, expectedStat
   assert.ok(Object.hasOwn(value.addition, 'at') && value.addition.at !== undefined, 'addition carries at: ' + json(value.addition))
   assert.deepEqual(Object.keys(value.addition).sort(), [...L10.additionKeys].sort(), 'addition keys: ' + json(Object.keys(value.addition)))
   const card = await tb.task(id)
-  assert.deepEqual(value.task, card, 'the answer task is the card view main reads')
-  const read = await tb.read()
-  assert.deepEqual(value.revision, read.revision, 'the answer revision is the board revision')
+  assert.deepEqual(untold(value.task), untold(card), 'the answer task is the card view main reads')
+  const later = (await tb.read()).revision - value.revision
+  assert.ok(later >= 0 && later <= waitingTellings(value.task), 'the answer revision is the board revision, but for the tellings that settled since: ' + later)
   if (beforeVersion !== undefined) assert.equal(card.version, beforeVersion + 1, 'the card version rises by one')
   if (expectedStatus !== undefined) assert.equal(card.status, expectedStatus, 'the card status after append: ' + json(card.status))
   assert.equal(card.additions.at(-1).id, value.addition.id, 'the card lists the new addition last')
@@ -300,6 +308,29 @@ async function assertMainUntouched(tb, mark, taskId, extraLeaks = [], label = ''
   assert.equal((await tb.call('coreInputs')).length, mark.mainInputs, label + ': main receives no message/turn')
 }
 
+/**
+ * DESIGN §46.1: A's submission since `mark` asked its manager, main, once: one waking notice that names the task and the card's one
+ * open review request, and nothing else there. The review's id stands on the card alone. Answers the request's id.
+ */
+async function assertMainAsked(tb, mark, taskId, reviewId, extraLeaks = [], label = '') {
+  await tb.quiet()
+  const open = reviewRequests(await tb.task(taskId)).filter(({ state }) => state === L10.request.open)
+  assert.equal(open.length, 1, label + ': one open review request on the card: ' + json(open))
+  const notices = await tb.notices(mark.notices)
+  const relevant = notices.filter((n) => n.wake === true || [taskId, reviewId, ...extraLeaks].some((leak) => json(n).includes(leak)))
+  assert.equal(relevant.length, 1, label + ': main is told once and of nothing else: ' + json(relevant))
+  const [{ wake, pluginId, text: told }] = relevant
+  assert.deepEqual([wake, pluginId], [true, L10.source], label + ': a waking fact of the board')
+  for (const words of [taskId, open[0].id]) assert.ok(told.includes(words), label + ': it names ' + words + ': ' + told)
+  for (const leak of [reviewId, ...extraLeaks]) assert.equal(json(relevant).includes(leak), false, label + ': it does not hold ' + leak + ': ' + told)
+  assert.equal((await tb.call('coreInputs')).length, mark.mainInputs, label + ': main receives no other message/turn')
+  return open[0].id
+}
+/** The review request `requestId` is over with the return to in_progress, and no other one was filed. */
+function assertRequestWithdrawn(card, requestId, label = '') {
+  assert.deepEqual(reviewRequests(card).filter(({ id, state }) => id === requestId || state === L10.request.open).map(({ id, state }) => [id, state]), [[requestId, L10.request.withdrawn]], label + ': the review request is withdrawn')
+}
+
 /** B's lane has no addition fact and B's Session log is unchanged. */
 async function assertBUntouched(tb, mark, b, bSession, label = '') {
   const records = (await tb.call('coreTaskLane', { taskId: b })).filter((record) => String(record.key).startsWith(L10.keyPrefix))
@@ -347,7 +378,7 @@ async function finalAwaiting(tb, id) {
 
 // ================================================================= L10-1 append X while the submitted task's own turn is busy
 
-l10Row('L10-1', 'append X while submitted task turn busy', 'ST awaiting_review -> in_progress with append: A (owner turn, ownerWords stored) submits its final review; while A own turn is held, main appends X: answer and immediate re-read (main and own) show in_progress, review cleared, additions [X], original brief/ownerWords unchanged; X is not inserted in the running turn; only A lane gets one addition:<id> fact once (never B or main) before and after the turn ends', async (tb) => {
+l10Row('L10-1', 'append X while submitted task turn busy', 'ST awaiting_review -> in_progress with append: A (owner turn, ownerWords stored) submits its final review, which asks main once to look at it; while A own turn is held, main appends X: answer and immediate re-read (main and own) show in_progress, review cleared, the request at main withdrawn, additions [X], original brief/ownerWords unchanged; X is not inserted in the running turn; only A lane gets one addition:<id> fact once (never B or main) before and after the turn ends', async (tb) => {
   const fields = DATA.fields('1A')
   const a = await ownerCreatesCard(tb, fields, DATA.ownerAnswer)
   const b = await tb.addOne(FIXTURE.title('l10 1B'), DATA.fields('1B'))
@@ -355,9 +386,12 @@ l10Row('L10-1', 'append X while submitted task turn busy', 'ST awaiting_review -
   await tb.quiet()
   const initial = await tb.task(a)
   assert.deepEqual(initial.ownerWords, [text(DATA.ownerAnswer)], 'precondition: the owner short answer is stored as ownerWords: ' + json(initial.ownerWords))
+  const markSubmit = await marks(tb, taskB)
   const submitted = await submitFinal(tb, taskA, a, L10.review)
+  const requestId = await assertMainAsked(tb, markSubmit, a, submitted.review.id, [], 'submission')
+  await assertBUntouched(tb, markSubmit, b, taskB, 'submission')
   const beforeAppend = await finalAwaiting(tb, a)
-  assert.deepEqual(submitted, beforeAppend, 'precondition: submission card read back')
+  assert.deepEqual(untold(submitted), untold(beforeAppend), 'precondition: submission card read back')
   assert.deepEqual(pickProtected(beforeAppend), pickProtected(initial), 'precondition: submission keeps the original brief and ownerWords')
   assert.deepEqual(additionsOf(beforeAppend), [], 'precondition: no additions before X')
   const beforeB = await tb.task(b)
@@ -373,15 +407,16 @@ l10Row('L10-1', 'append X while submitted task turn busy', 'ST awaiting_review -
   const card = await assertMainAnswer(tb, value, a, L10.append.x, beforeAppend.version, STATUS.inProgress)
   assert.ok(card.review == null, 'the pending final review record is cleared: ' + json(card.review))
   assert.equal(card.approvedReview, undefined, 'no approval evidence is created by the return: ' + json(card.approvedReview))
+  assertRequestWithdrawn(card, requestId, 'append X while A busy')
   assert.deepEqual(additionsOf(card), [pickAddition(value.addition)], 'the card lists X in commit order')
   assert.deepEqual(additionsOf(card).map((x) => x.text), [L10.append.x], 'X is the only addition')
   assert.deepEqual(pickProtected(card), pickProtected(beforeAppend), 'original brief, note and ownerWords are preserved')
   assert.deepEqual(card.ownerWords, [text(DATA.ownerAnswer)], 'ownerWords deep equal after the auto-return')
   assert.equal(json(card.ownerWords), json(beforeAppend.ownerWords), 'ownerWords byte-for-byte unchanged')
   const reread = await tb.task(a)
-  assert.deepEqual(reread, card, 'immediate main re-read is the returned card')
+  assert.deepEqual(untold(reread), untold(card), 'immediate main re-read is the returned card')
   const own = await readOwn(tb, taskA, a)
-  assert.deepEqual(own, card, 'A own immediate re-read is the same in_progress card with X')
+  assert.deepEqual(untold(own), untold(card), 'A own immediate re-read is the same in_progress card with X')
   assert.equal(own.status, STATUS.inProgress, 'own read status')
   assert.ok(own.review == null, 'own read shows the cleared final review')
   assert.deepEqual(additionsOf(own).map((x) => x.text), [L10.append.x], 'own read lists X')
@@ -425,7 +460,7 @@ l10Row('L10-OWN', 'own append on final awaiting_review', 'EP/ST: taskboard_appen
   const value = await appendOwn(tb, taskA, a, L10.append.x)
   assert.deepEqual(Object.keys(value).sort(), [...L10.ownAnswerKeys].sort(), 'own answer shape')
   const card = await tb.task(a)
-  assert.deepEqual(value.task, card, 'own answer task is the card view read back')
+  assert.deepEqual(untold(value.task), untold(card), 'own answer task is the card view read back')
   assert.equal(card.version, before.version + 1, 'version rises once')
   assert.equal(card.status, STATUS.inProgress, 'own append auto-returns to in_progress')
   assert.ok(card.review == null, 'own append clears the final review: ' + json(card.review))
@@ -528,7 +563,7 @@ l10Row('L10-2-RECHECK', 'old approval overtaken at pre-write recheck', 'ST race:
 
 // ================================================================= L10-3 append Y, resubmit: X then Y after brief, new review works, old still fails
 
-l10Row('L10-3', 'append Y then resubmit and decide new review', 'ST/EP: after X auto-returned A to in_progress, main appends Y (stays in_progress, additions [X, Y], brief/ownerWords kept, only Y is newly queued as exact addition text, original brief not resent); A resubmits with a NEW review id, old reviewId still fails while pending (approve and send-back), the new review can be approved to done and archives once; appends never wake main or B', async (tb) => {
+l10Row('L10-3', 'append Y then resubmit and decide new review', 'ST/EP: after X auto-returned A to in_progress, main appends Y (stays in_progress, additions [X, Y], brief/ownerWords kept, only Y is newly queued as exact addition text, original brief not resent); A resubmits with a NEW review id, old reviewId still fails while pending (approve and send-back), the new review can be approved to done and archives once; each submission asks main once to look at it, appends never wake main or B', async (tb) => {
   const fields = DATA.fields('3A')
   const a = await ownerCreatesCard(tb, fields, DATA.ownerAnswer)
   const b = await tb.addOne(FIXTURE.title('l10 3B'), DATA.fields('3B'))
@@ -536,14 +571,20 @@ l10Row('L10-3', 'append Y then resubmit and decide new review', 'ST/EP: after X 
   await tb.quiet()
   const initial = await tb.task(a)
   const beforeB = await tb.task(b)
+  const markFirst = await marks(tb, taskB)
   const r1 = await submitFinal(tb, taskA, a, L10.review)
   const oldReviewId = r1.review.id
+  const firstRequest = await assertMainAsked(tb, markFirst, a, oldReviewId, [], 'first submission')
+  await assertBUntouched(tb, markFirst, b, taskB, 'first submission')
+  const markX = await marks(tb, taskB)
   const xValue = await appendMain(tb, a, L10.append.x)
   assert.equal(xValue.task.status, STATUS.inProgress, 'precondition: X returned A to in_progress')
   const afterX = await tb.task(a)
   assert.deepEqual(additionsOf(afterX).map((v) => v.text), [L10.append.x], 'precondition: X committed')
   assert.ok(afterX.review == null, 'precondition: no pending review after X')
+  assertRequestWithdrawn(afterX, firstRequest, 'append X')
   await tb.quiet()
+  await assertMainUntouched(tb, markX, a, [L10.append.x, xValue.addition.id, L10.keyPrefix], 'append X')
 
   // ---- append Y in_progress: stays in_progress, X then Y, only Y newly delivered, original brief not resent.
   const markY = await marks(tb, taskB)
@@ -573,7 +614,8 @@ l10Row('L10-3', 'append Y then resubmit and decide new review', 'ST/EP: after X 
   assert.deepEqual(pickProtected(afterSubmit), pickProtected(initial), 'resubmission still keeps original brief/note/ownerWords')
   const sinceSubmit = await queueSince(tb, markSubmit.queue)
   assert.deepEqual(sinceSubmit.calls, [], 'resubmission queues no delivery')
-  await assertMainUntouched(tb, markSubmit, a, [L10.append.x, L10.append.y, oldReviewId, newReviewId, L10.keyPrefix], 'resubmission')
+  const secondRequest = await assertMainAsked(tb, markSubmit, a, newReviewId, [L10.append.x, L10.append.y, oldReviewId, L10.keyPrefix], 'resubmission')
+  assert.notEqual(secondRequest, firstRequest, 'resubmission asks with a request of its own')
   await assertBUntouched(tb, markSubmit, b, taskB, 'resubmission')
 
   // ---- old reviewId still fails while the new review is pending.

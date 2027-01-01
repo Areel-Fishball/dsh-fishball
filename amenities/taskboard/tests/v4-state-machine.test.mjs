@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { allowedTargets, transitionRefusal } from '../src/rules.js'
-import { BLOCK, CODE, HOOK_DEF, KIND, KIND_STATUSES, REMOVED, REVIEW, SESSION_STATE, STATUS, TABLE, WAITING_FOR_OWNER, WATCH_STATE, answer, json, refused, v4World } from './v4-support.mjs'
+import { BLOCK, CODE, FINISHING_TABLE, HOOK_DEF, KIND, KIND_STATUSES, REMOVED, REVIEW, SESSION_STATE, STATUS, TABLE, WAITING_FOR_OWNER, WATCH_STATE, answer, json, refused, v4World } from './v4-support.mjs'
 
 /** Test data: a stored task of one kind and status. */
 const taskOf = (kind, status, extra = {}) => ({ id: 't_fbtest-sm', kind, project_id: 'p_default', title: 'fbtest sm', note: '', status, version: 1, createdAt: 0, updatedAt: 0, ...extra })
@@ -13,21 +13,27 @@ const sessionsOf = (states) => states.map((state, i) => ({ bindingId: 'b_fbtest_
 const TARGETS = Object.freeze([...KIND_STATUSES.work, STATUS.watching])
 /** Same-status writes the requirements define: a re-block (work) and a re-arm (watching). */
 const SAME_STATUS = Object.freeze({ work: Object.freeze([STATUS.blocked]), watching: Object.freeze([STATUS.watching]) })
-/** The refusal LEAD names for a move outside the table: to in_progress on a work task, else not allowed. */
-const refusalCode = (kind, to) => (kind === KIND.work && to === STATUS.inProgress ? CODE.inProgressViaRunning : CODE.notAllowed)
+/** DESIGN §46.2: both states of the owner's setting, with the table each gives; off is the default. */
+const SETTINGS = Object.freeze([['only the owner finishes', false, TABLE], ['managers may finish', true, FINISHING_TABLE]])
+/**
+ * The refusal for a move outside the table: LEAD names in_progress on a work task, §46.2 done on one while the setting is
+ * off; else not allowed.
+ */
+const refusalCode = (kind, to, mayFinish) => (kind === KIND.work && to === STATUS.inProgress ? CODE.inProgressViaRunning
+  : kind === KIND.work && to === STATUS.done && !mayFinish ? CODE.ownerAccepts : CODE.notAllowed)
 
-for (const kind of [KIND.work, KIND.watching]) {
-  test('TB4-SM-ST-' + kind + ': the manual table of a ' + kind + ' task with no session, every from × to: allowed exactly as listed (and the defined same-status write), else the named refusal with from, to, allowed and a hint', () => {
+for (const kind of [KIND.work, KIND.watching]) for (const [setting, mayFinish, tables] of SETTINGS) {
+  test('TB4-SM-ST-' + kind + ' (' + setting + '): the manual table of a ' + kind + ' task with no session, every from × to: allowed exactly as listed (and the defined same-status write), else the named refusal with from, to, allowed and a hint', () => {
     for (const from of KIND_STATUSES[kind]) {
       const task = taskOf(kind, from)
-      assert.deepEqual([...allowedTargets(task, [])].sort(), [...TABLE[kind][from]].sort(), kind + ' ' + from + ' allowedTargets')
+      assert.deepEqual([...allowedTargets(task, [], mayFinish)].sort(), [...tables[kind][from]].sort(), kind + ' ' + from + ' allowedTargets')
       for (const to of TARGETS) {
         if (to === from && !SAME_STATUS[kind].includes(to)) continue // a same-status no-op is not defined by the requirements
-        const out = transitionRefusal({ task, to, sessions: [] })
+        const out = transitionRefusal({ task, to, sessions: [], mayFinish })
         const label = kind + ' ' + from + ' → ' + to
-        if (TABLE[kind][from].includes(to) || (to === from && SAME_STATUS[kind].includes(to))) { assert.equal(out, undefined, label + ' is allowed: ' + json(out)); continue }
-        refused(out, refusalCode(kind, to))
-        assert.deepEqual([out.from, out.to, [...out.allowed].sort(), typeof out.hint], [from, to, [...TABLE[kind][from]].sort(), 'string'], label + ': ' + json(out))
+        if (tables[kind][from].includes(to) || (to === from && SAME_STATUS[kind].includes(to))) { assert.equal(out, undefined, label + ' is allowed: ' + json(out)); continue }
+        refused(out, refusalCode(kind, to, mayFinish))
+        assert.deepEqual([out.from, out.to, [...out.allowed].sort(), typeof out.hint], [from, to, [...tables[kind][from]].sort(), 'string'], label + ': ' + json(out))
         assert.ok(!CODE.retired.includes(out.code), label + ' uses no retired code')
       }
     }
@@ -40,7 +46,7 @@ const MIXES = Object.freeze({
   'running+idle': [SESSION_STATE.running, SESSION_STATE.idle], 'running+waiting': [SESSION_STATE.running, SESSION_STATE.waiting],
 })
 const LOCK = Object.freeze({ running: CODE.stillRunning, 'running+idle': CODE.stillRunning, waiting: CODE.waitingForOwner, 'running+waiting': CODE.waitingForOwner })
-test('TB4-SM-DT-01: a work task in_progress → blocked / awaiting_review per session mix: none and idle allow it; running locks SESSIONS_STILL_RUNNING, waiting SESSIONS_WAITING_FOR_OWNER (waiting beats running), unknown SESSION_STATE_UNKNOWN; done and dropped stay allowed under every lock', () => {
+test('TB4-SM-DT-01: a work task in_progress → blocked / awaiting_review per session mix: none and idle allow it; running locks SESSIONS_STILL_RUNNING, waiting SESSIONS_WAITING_FOR_OWNER (waiting beats running), unknown SESSION_STATE_UNKNOWN; dropped stays allowed under every lock, and done while the owner lets managers finish tasks; else done is OWNER_ACCEPTS_TASKS under every lock', () => {
   for (const [mix, states] of Object.entries(MIXES)) {
     const task = taskOf(KIND.work, STATUS.inProgress)
     const sessions = sessionsOf(states)
@@ -50,7 +56,10 @@ test('TB4-SM-DT-01: a work task in_progress → blocked / awaiting_review per se
       if (code === undefined) assert.equal(out, undefined, mix + ' → ' + to + ': ' + json(out))
       else refused(out, code)
     }
-    for (const to of [STATUS.done, STATUS.dropped]) assert.equal(transitionRefusal({ task, to, sessions }), undefined, mix + ' → ' + to + ' (closing) is never locked')
+    for (const [setting, mayFinish] of SETTINGS) assert.equal(transitionRefusal({ task, to: STATUS.dropped, sessions, mayFinish }), undefined, mix + ' → dropped (closing) is never locked, ' + setting)
+    assert.equal(transitionRefusal({ task, to: STATUS.done, sessions, mayFinish: true }), undefined, mix + ' → done (closing) is never locked while managers may finish')
+    // §46.2: the owner accepts tasks whatever the sessions do, so no session code hides it.
+    refused(transitionRefusal({ task, to: STATUS.done, sessions, mayFinish: false }), CODE.ownerAccepts)
   }
 })
 test('TB4-SM-DT-02: a watching task (armed or fired) under every session mix: its sessions never lock it — watching → dropped and the re-arm stay allowed, every other target stays STATUS_TRANSITION_NOT_ALLOWED (never a session code)', () => {
@@ -87,6 +96,7 @@ test('TB4-SM-ST-02: re-block blocked → blocked replaces the hook and stays blo
   refused(await w.update({ id, status: STATUS.blocked }), CODE.invalidInput, 'block')
   refused(await w.update({ id: other, status: STATUS.blocked }), CODE.invalidInput, 'block')
   assert.equal(w.task(other).status, STATUS.inProgress)
+  await w.letManagersFinish()
   refused(await w.update({ id: other, status: STATUS.done, block: BLOCK.time() }), CODE.invalidInput, 'block')
   assert.equal(w.task(other).status, STATUS.inProgress)
 })
@@ -171,7 +181,7 @@ test('TB4-SM-EP-03: Fishball never sets in_progress: from blocked, awaiting_revi
   refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
   await w.ok({ id, status: STATUS.dropped })
   refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
-  await w.ok({ id, status: STATUS.done })
+  await w.finish(id)
   refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
 })
 test('TB4-SM-ST-06: the owner\'s moves by kind: Drop closes an armed watching task and an in_progress work task; Reopen moves done and dropped work to in_progress and a dropped watching task to watching with no arm; Reopen of an open task is refused STATUS_TRANSITION_NOT_ALLOWED', async (t) => {
@@ -190,7 +200,7 @@ test('TB4-SM-ST-06: the owner\'s moves by kind: Drop closes an armed watching ta
   assert.deepEqual([w.task(watching).status, w.task(watching).watch?.state === WATCH_STATE.armed], [STATUS.watching, false], json(w.task(watching)))
   assert.equal((await w.reopen(work, 'fbtest work again')).ok, true)
   assert.equal(w.task(work).status, STATUS.inProgress)
-  await w.ok({ id: work, status: STATUS.done })
+  await w.finish(work)
   assert.equal((await w.reopen(work, 'fbtest once more')).ok, true)
   assert.equal(w.task(work).status, STATUS.inProgress)
   for (const id of [work, watching]) refused(await w.reopen(id, 'fbtest open'), CODE.notAllowed)

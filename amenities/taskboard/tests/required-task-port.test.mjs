@@ -94,7 +94,7 @@ const ROWS = Object.freeze([
   }],
   ['done task', CODE.taskClosed, FIELD.taskId, async (w) => {
     const taskId = await openTask(w, 'fbtest port done')
-    await w.ok({ id: taskId, status: STATUS.done })
+    await w.finish(taskId)
     return { taskId }
   }],
   ['incomplete procedure, no stepId', CODE.stepRequired, FIELD.stepId, async (w) => ({ taskId: await procedureTask(w, 'fbtest port no step') })],

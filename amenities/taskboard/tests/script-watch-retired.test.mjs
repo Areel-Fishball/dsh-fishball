@@ -592,7 +592,12 @@ for (const [who, tasks] of [['nobody waits', []], ['a task waits', [waiter(2, at
 const dependOn = Object.freeze({
   taskboard_add: (w, block) => w.manage(P.own, T.add, { tasks: [work({ status: S.blocked, block })] }),
   taskboard_update: (w, block) => update(w, T1.own2, { status: S.blocked, block }),
-  taskboard_block_own: (w, block) => w.own(T1.own, 'taskboard_block_own', { taskId: T1.own, block }),
+  // Updated, DESIGN §46.4: a task names no other task; its manager names what its request to wait, or its own block, waits for.
+  'taskboard_task approve_block': async (w, { reason, hook }) => {
+    const { requestId } = accepted(await w.own(T1.own, 'taskboard_block_own', { taskId: T1.own, block: { reason, hook: { kind: 'prerequisites', needs: ['fbtest the watch found it'] } } }), 'precondition: the request')
+    return w.act(P.own, 'approve_block', { taskId: T1.own, requestId, taskIds: [hook.taskId] })
+  },
+  'taskboard_task block': (w, { reason, hook }) => w.act(P.own, 'block', { taskId: T1.own, taskIds: [hook.taskId], reason }),
   'a step block': async (w, block) => { const { id, left } = await procedureTask(w); return w.manage(P.own, T.step, { taskId: id, stepId: left, action: 'block', block }) },
 })
 for (const [how, act] of Object.entries(dependOn)) {
@@ -655,12 +660,15 @@ async function reopenStory(t, watch, { led, fates, end = async () => {} }) {
   // A reopen may add the board's own mark that it follows the card up again, and nothing else.
   const { reopened = true, ...arm } = w.task(at(1)).watch ?? {}
   const standing = { arm, reopened, waiters: [2, 3].map((n) => [w.task(at(n)).status, blockIn(w.task(at(n))).unlockedAt]) }
+  /** Whether its manager is asked about a stillness of the card now (DESIGN §46.3). */
+  const asked = () => w.stills(at(1)).filter((x) => x.state === W1.state.open).length
+  const stood = asked()
   await end(w)
   await w.settle(12)
   for (let i = 0; i < 3; i += 1) await reads('after ' + i)
   /** The reason each entry of the card gives. */
   const whys = texts.flatMap((text) => text.match(/^\s*Why: .*$/gm) ?? [])
-  return { waiting, story, whys, standing }
+  return { waiting, story, whys, standing, stood, asked }
 }
 const STORIES = Object.freeze([['read'], ['stopped'], ['error'], ['read', 'read'], ['stopped', 'read'], ['error', 'read'], ['read', 'stopped'], ['read', 'read', 'read'], ['stopped', 'error', 'read']])
 for (const led of [true, false]) for (const fates of STORIES) {
@@ -698,10 +706,10 @@ for (const [label, led, end] of [
   ['its session\'s card is dropped', true, async (w) => accepted(await drop(w, 1), 'drop')],
   ['it is dropped without a session', false, async (w) => accepted(await drop(w, 1), 'drop')],
 ]) {
-  test('SW-C8 the reminders of a reopened retired card end once ' + label, async (t) => {
-    const { waiting, story } = await reopenStory(t, markerOf(1), { led, fates: ['read'], end })
+  test('SW-C8 the reminders of a reopened retired card, or with its own session the question about its stillness, end once ' + label, async (t) => {
+    const { waiting, story, stood, asked } = await reopenStory(t, markerOf(1), { led, fates: ['read'], end })
     assert.deepEqual(story.slice(-3).map(([, read]) => read), [[], [], []])
-    assert.deepEqual(waiting(), [])
+    assert.deepEqual([waiting(), stood, asked()], [[], led ? 1 : 0, 0])
   })
 }
 for (const [label, arm] of [['an armed timer', armOf(TIMER)], ['a script watch that had fired', firedOf(H1, { hookId: undefined, dueAt: undefined })]]) {

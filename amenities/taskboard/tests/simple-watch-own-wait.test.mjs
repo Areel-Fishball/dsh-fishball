@@ -1,9 +1,10 @@
 /**
  * Watches (docs/design/simple-watch): a work task whose own session set the watch, from the requirement alone. While the task ONLY waits for
- * that watch it is not reminded and not reported; anything else it needs its session for wakes that session as it would without a watch:
- * once at once, three reminders in all when nothing is done, then its manager is told once. Every row also runs without a watch (its control),
- * so what is expected of the watched task is the control's count, and that count is written out. World: ./simple-watch/world.mjs.
- * Techniques: decision table (need x who set the watch; who sets it again x when), state transition (worker, block, step, watch), EP, BVA (reminders, the hook's time).
+ * that watch it does not stand still; anything else it needs its session for wakes that session as it would without a watch: once, at once.
+ * Left undone, that is one stillness its manager is asked about (updated, DESIGN §46.3: the session is reminded of nothing). Every row also runs
+ * without a watch (its control), so what is expected of the watched task is the control's count, and that count is written out.
+ * World: ./simple-watch/world.mjs.
+ * Techniques: decision table (need x who set the watch; who sets it again x when), state transition (worker, block, step, watch), EP, BVA (the hook's time).
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -13,10 +14,10 @@ import { MINUTE, NOTHING, O, P, PROMPT, ROUTE, S, T1, TOOL, accepted, json, watc
 const EVERY = 10
 const STEP = EVERY * MINUTE
 const HOOK_IN = 5 * MINUTE
-const TOOLS = Object.freeze({ block: 'taskboard_block_own', step: 'taskboard_step', task: 'taskboard_task' })
+const TOOLS = Object.freeze({ step: 'taskboard_step', task: 'taskboard_task' })
 const VIEW = Object.freeze({ waiting: 'waiting', running: 'running', due: 'due', nextStep: 'next-step' })
 const watch = { prompt: PROMPT, everyMinutes: EVERY }
-/** Who set the watch of the task; its session always is the one that would be reminded. */
+/** Who set the watch of the task; its session always is the one that would be woken. */
 const OWN = 'its own watch'
 const NONE = 'no watch (control)'
 const MANAGER = 'its manager\'s watch'
@@ -25,25 +26,24 @@ const SET = Object.freeze({
   [NONE]: async () => {},
   [MANAGER]: async (w, id) => accepted(await w.change(id, { watch })),
 })
-/** What a need comes to when its session does nothing: one reminder at once, three in all, its manager told once. */
-const WOKEN = Object.freeze({ atOnce: 1, reminders: 3, reported: 1 })
-const QUIET = Object.freeze({ atOnce: 0, reminders: 0, reported: 0 })
+/** What a need comes to when its session does nothing: one wake, at once, and one stillness for its manager. */
+const WOKEN = Object.freeze({ atOnce: 1, read: 1, stood: 1 })
+const QUIET = Object.freeze({ atOnce: 0, read: 0, stood: 0 })
 
 // ------------------------------------------------------------------------------------------------------- readers
 
 const live = (w, id) => w.deliverable(w.io.task, (record) => record.wake && record.delivery.taskId === id).length
-const reported = (w, id) => w.managerLane(P.own, id).filter((record) => record.payloadRef?.failure === 'unhandled').length
 /** Five completed turns of the task's session, a check that finds nothing among them: what it is told from now on. */
 async function told(w, id) {
-  const [atOnce, before] = [live(w, id), reported(w, id)]
-  let reminders = 0
+  const [atOnce, before] = [live(w, id), w.stills(id).length]
+  let read = 0
   for (let i = 0; i < 5; i += 1) {
-    reminders += (await w.taskTurn(id)).filter((record) => record.wake).length
+    read += (await w.taskTurn(id)).filter((record) => record.wake).length
     if (i !== 1) continue
     await w.pass(STEP)
     for (const run of w.open()) await run.end(NOTHING)
   }
-  return { atOnce, reminders, reported: reported(w, id) - before }
+  return { atOnce, read, stood: w.stills(id).length - before }
 }
 /** The wake state of the card, and of the step that becomes due (none before its stage), as its manager reads them; the page shows the same. */
 async function states(w, { id, next }) {
@@ -68,7 +68,8 @@ const returned = (sessionId, seen = false) => async (w) => {
   await w.observe()
 }
 const all = (...parts) => async (w, x) => { for (const part of parts) await part(w, x) }
-const block = (hook) => async (w, { id }) => accepted(await w.own(id, TOOLS.block, { taskId: id, block: { reason: 'fbtest wait', hook: hook() } }))
+/** Its manager's block: what the task itself asks for is a request (DESIGN §46.4). */
+const block = (hook) => async (w, { id }) => accepted(await w.change(id, { status: S.blocked, block: { reason: 'fbtest wait', hook: hook() } }))
 const timeHook = block(() => ({ kind: 'time', at: Date.now() + HOOK_IN }))
 const timeComes = async (w, { id }) => {
   await w.pass(HOOK_IN - 1)
@@ -100,7 +101,7 @@ const REVIEWED = { name: 'fbtest one', review: true }
 const NEEDS = Object.freeze({
   'the time hook of its block is reached': { then: timeHook, was: VIEW.waiting, comes: timeComes, anew: all(timeHook, timeComes) },
   'the task it depends on is done': {
-    before: block(() => ({ kind: 'dependency', taskId: T1.own2 })), was: VIEW.waiting, comes: async (w) => accepted(await w.change(T1.own2, { status: S.done })),
+    before: block(() => ({ kind: 'dependency', taskId: T1.own2 })), was: VIEW.waiting, comes: async (w) => accepted(await w.finish(P.own, T1.own2)),
   },
   'the owner approves a step and the next is due': {
     make: procedure([REVIEWED], [{ name: 'fbtest two' }]), then: filed, was: VIEW.waiting, comes: approved, state: VIEW.nextStep,
@@ -142,11 +143,11 @@ const comesTo = async (w, x, state, what, label) => {
   const seen = await states(w, x)
   assert.deepEqual({ states: seen, ...await told(w, x.id) }, { states: seen.map(() => state), ...what }, label)
 }
-/** One turn that reads the reminder and does only `during`. */
-const reads = async (w, id, during) => assert.equal((await w.taskTurn(id, O.completed, during)).filter((record) => record.wake).length, 1, 'the session is reminded of the need')
+/** One turn that reads the wake and does only `during`. */
+const reads = async (w, id, during) => assert.equal((await w.taskTurn(id, O.completed, during)).filter((record) => record.wake).length, 1, 'the session is told of the need')
 
 for (const [name, { state = VIEW.due }] of Object.entries(NEEDS)) for (const who of [OWN, NONE, ...(name === STOPPED ? [MANAGER] : [])]) {
-  test('SW-WAIT-01 ' + name + ', ' + who + ': its session is reminded at once, three times in all, then its manager is told once; the card says so', async (t) => {
+  test('SW-WAIT-01 ' + name + ', ' + who + ': its session is told at once, once; left so, its manager is asked about one stillness; the card says so', async (t) => {
     const { w, x } = await needed(t, name, who)
     await comesTo(w, x, state, WOKEN)
   })
@@ -163,7 +164,7 @@ const NO_NEED = Object.freeze({
   'two workers returned': { before: all(run(A), run(B)), then: all(returned(A), returned(B)) },
 })
 for (const [name, row] of Object.entries(NO_NEED)) for (const who of [OWN, NONE]) {
-  test('SW-WAIT-02 ' + name + ', ' + who + ': ' + (who === OWN ? 'it only waits for its watch, so nobody is told' : 'it is reminded three times and reported'), async (t) => {
+  test('SW-WAIT-02 ' + name + ', ' + who + ': ' + (who === OWN ? 'it only waits for its watch, so nobody is told' : 'it is told once and then stands still'), async (t) => {
     const { w, x } = await arrange(t, row, who)
     await comesTo(w, x, ...(who === OWN ? [VIEW.waiting, QUIET] : [VIEW.due, WOKEN]))
   })
@@ -171,7 +172,7 @@ for (const [name, row] of Object.entries(NO_NEED)) for (const who of [OWN, NONE]
 
 // ------------------------------------------------------------------------------------------------------- the watch is set again
 
-const IN_TURN = 'in the turn that reads the reminder'
+const IN_TURN = 'in the turn that reads of it'
 for (const name of [TIME, APPROVED, STOPPED]) {
   for (const when of [IN_TURN, 'after that turn']) {
     test('SW-WAIT-03 ' + name + '; its session answers by setting its watch again ' + when + ': it only waits again, until something new needs it', async (t) => {
@@ -190,14 +191,14 @@ for (const name of [TIME, APPROVED, STOPPED]) {
     await row.anew(w, x)
     await comesTo(w, x, VIEW.due, WOKEN)
   })
-  test('SW-WAIT-04 ' + name + '; its session sets the watch before it was handed the reminder: that one still comes, once', async (t) => {
+  test('SW-WAIT-04 ' + name + '; its session sets the watch before it was handed the news: that still comes, once', async (t) => {
     // The board follows a work session's run for a task with a watch of its session: that one sets it again here, the others anew.
     const { w, x } = await needed(t, name, name === STOPPED ? OWN : NONE)
     await w.look()
     assert.equal(live(w, x.id), 1, 'precondition: it waits')
     await SET[OWN](w, x.id)
     await w.look()
-    assert.deepEqual(await told(w, x.id), { atOnce: 1, reminders: 1, reported: 0 })
+    assert.deepEqual(await told(w, x.id), { atOnce: 1, read: 1, stood: 0 })
     assert.equal((await states(w, x))[0], VIEW.waiting)
   })
 }
@@ -207,16 +208,16 @@ const BY_MANAGER = Object.freeze({
   'pauses and resumes the watch': async (w, id) => { accepted(await w.steer('pause', id)); accepted(await w.steer('resume', id)) },
 })
 for (const name of [TIME, STOPPED]) for (const [what, act] of Object.entries(BY_MANAGER)) for (const who of [OWN, MANAGER]) {
-  test('SW-WAIT-05 ' + name + ', ' + who + '; its manager ' + what + ': that is no answer of its session, which goes on being reminded', async (t) => {
+  test('SW-WAIT-05 ' + name + ', ' + who + '; its manager ' + what + ': that is no answer of its session, which stands still as before', async (t) => {
     const { w, x } = await needed(t, name, who)
     await reads(w, x.id)
     await act(w, x.id)
-    await comesTo(w, x, VIEW.due, WOKEN, 'a change of the card starts the count again, as every change does')
+    await comesTo(w, x, VIEW.due, { ...QUIET, stood: 1 }, 'a change of the card ends that stillness; the next turn is one of its own')
   })
 }
 
 for (const [what, start, end] of [['another worker, which returns', run(B), returned(B)], ['the same worker again, which returns', (w) => w.setWorker(A, 'running'), returned(A)]]) for (const who of [OWN, NONE]) {
-  test('SW-WAIT-06 ' + STOPPED + ', ' + who + '; its session runs ' + what + ': ' + (who === OWN ? 'it only waits for its watch' : 'reminded as before'), async (t) => {
+  test('SW-WAIT-06 ' + STOPPED + ', ' + who + '; its session runs ' + what + ': ' + (who === OWN ? 'it only waits for its watch' : 'told as before'), async (t) => {
     const { w, x } = await needed(t, STOPPED, who)
     await reads(w, x.id, () => start(w, x))
     assert.equal(live(w, x.id), 0, 'its work goes on: ' + json(w.laneOf(x.id).map(({ key }) => key)))

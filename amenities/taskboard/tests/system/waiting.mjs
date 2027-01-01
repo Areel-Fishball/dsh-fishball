@@ -4,8 +4,8 @@
  * the owner's review cards in the waiting panel (REVIEW_CARD, the owner's decision of 2026-12-11).
  */
 import assert from 'node:assert/strict'
-import { BLOCKED_REASON, FIXTURE, REVIEW_CARD, SESSION_STATE, STATUS, TARGET, TOOL } from './constants.mjs'
-import { statusChange, sessionOf, setWorker, worker } from './cases.mjs'
+import { BLOCKED_REASON, FIXTURE, REVIEW_CARD, SESSION_STATE, STATUS, TARGET } from './constants.mjs'
+import { moveTo, sessionOf, setWorker, worker } from './cases.mjs'
 import { json } from './world.mjs'
 
 /** Whether the task's active session `sessionId` reads `state`. */
@@ -28,7 +28,7 @@ export async function taskAt(tb, status, label = status) {
   const s = await worker(tb, { pendingInteraction: false })
   const { bindingId } = await tb.attach(id, s, TARGET.a.targetId)
   // Moved by hand from in_progress (C §3.1 table, v4).
-  if ([STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped].includes(status)) await tb.ok(TOOL.update, statusChange(id, status))
+  if ([STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped].includes(status)) await moveTo(tb, id, status)
   const t = await tb.task(id)
   assert.equal(t.status, status, 'precondition: the task is ' + status + ': ' + json(t))
   return { id, s, bindingId }

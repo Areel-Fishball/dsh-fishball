@@ -34,8 +34,8 @@ window.__ModuleLoader__.load({
         disabled: view.busy, [HOOK.action]: decision.action,
       })
 
-      /** The task's own review waits: a running procedure's awaiting_review is a step's (derived, 2026-12-06), decided on that step. */
-      const awaitsOwnReview = (task) => task.status === BOARD.awaitingReview && currentStepsOf(task).length === 0
+      /** The task's own review waits for the owner: a running procedure's awaiting_review is a step's (derived, 2026-12-06), decided on that step, and one its Project session still checks is not theirs yet. */
+      const awaitsOwnReview = (task) => task.status === BOARD.awaitingReview && currentStepsOf(task).length === 0 && task.review?.checking !== true
       /** A block that asks the owner a question still unanswered (its userFeedback hook not resolved). */
       const isAsking = (task) => [task, ...currentStepsOf(task)].some((unit) => unit.status === BOARD.blocked && unit.block?.hook?.kind === BOARD.feedbackHook && unit.block.unlockedAt == null)
       /** What only the owner can move on a task (Home's Needs you), one entry per decision or wait. */
@@ -77,7 +77,7 @@ window.__ModuleLoader__.load({
           running > 0 ? h('span', { className: S.running, [HOOK.running]: running }, plural(t, 'running', running)) : null,
           h(WakeLine, { wake: task.wake, text: wake }),
           // Nobody leads the task now (view.js leadFailure): why, and how to retry.
-          failure ? h('span', { className: S.leadFailure, [HOOK.leadFailure]: failure.kind }, t('leadFailure.' + failure.kind, { code, reason: failure.reason ?? '', n: failure.count ?? '' })) : null)
+          failure ? h('span', { className: S.leadFailure, [HOOK.leadFailure]: failure.kind }, t('leadFailure.' + failure.kind, { code, reason: failure.reason ?? '' })) : null)
       }
 
       /** Again until nothing goes: what one leaves behind may no longer belong (src/constants/unseen.js withoutUnseen). */
@@ -244,6 +244,8 @@ window.__ModuleLoader__.load({
       /** Shared card facts (full card, expanded condensed row); a procedure step's sessions are listed under their step. */
       const taskFacts = (task, view, sessions, { note = true } = {}) => [
         h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title, open: view.readerOf(task) }), h(Report, { task, view }),
+        // What the Project session looked at before it asked the owner to accept.
+        ...(task.review?.passed?.checked ? [h(Note, { id: task.id + BOARD.flip.checked, text: view.t('checkedBy', task.review.passed), view })] : []),
         ...(note ? [h(Note, { id: task.id, text: task.note, view })] : []),
       ]
       /** A task's latest published report, or undefined: the host stores only the latest and never fabricates one. */

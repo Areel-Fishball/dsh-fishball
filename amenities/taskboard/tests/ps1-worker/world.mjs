@@ -24,6 +24,10 @@ export const W1 = Object.freeze({
   kind: Object.freeze({ message: 'message', request: 'request' }),
   outcome: Object.freeze({ completed: 'completed', stopped: 'stopped', teardown: 'teardown', interrupted: 'interrupted' }),
   limit: Object.freeze({ chars: 4000, open: 20, tells: 3 }),
+  /** DESIGN §46.3: what a request about the task's own stillness is about, and how many in a row without a change its manager is told of. */
+  about: Object.freeze({ still: 'still' }), stills: 3,
+  /** DESIGN §46.2: the owner's setting. */
+  mayFinish: 'projectMayFinish',
 })
 /** Test data: Projects ROOT > OWN > CHILD and SIB beside OWN, and one connected target. */
 export const P = Object.freeze({ root: pid(61), own: pid(62), sib: pid(63), child: pid(64), default: TB2A.defaultProjectId })
@@ -68,7 +72,7 @@ export async function until(check, label, timeoutMs = 4000) {
  * disk: a stored board (../script-watch/world.mjs) to start from instead of doc; archived, language: ../tb2a/world.mjs.
  */
 export async function world(t, { doc = fixture(), taskSessions = false, config = { taskSessions }, member = (instance) => instance, workers = [], disk, archived, language } = {}) {
-  const io = { task: [], project: [], waiting: new Map(), taskEnds: new Set(), projectEnds: new Set(), mainEnds: new Set(), targetListeners: new Set(), workers: new Map(workers), connected: true, stopPlan: new Map(), order: [], stopActivity: [], epoch: TARGET.endpointEpoch, get seq() { return queueSeq }, set seq(value) { queueSeq = value }, turns: new Map() }
+  const io = { task: [], project: [], inTurn: new Set(), waiting: new Map(), taskEnds: new Set(), projectEnds: new Set(), mainEnds: new Set(), targetListeners: new Set(), workers: new Map(workers), connected: true, stopPlan: new Map(), order: [], stopActivity: [], epoch: TARGET.endpointEpoch, get seq() { return queueSeq }, set seq(value) { queueSeq = value }, turns: new Map() }
   const subscribe = (set) => (fn) => { set.add(fn); return () => set.delete(fn) }
   const summary = ([sessionId, state]) => ({ sessionId, title: 'fbtest worker', workspaceId: null, running: state === 'running', runningSubagents: 0, pendingInteraction: state === 'waiting' })
   const targets = () => ({ version: 1, targets: [{ ...TARGET, endpointEpoch: io.epoch, kind: 'remote', state: io.connected ? 'connected' : 'failed', runningSessions: [...io.workers].filter(([, s]) => s !== 'idle').map(([sessionId, state]) => ({ sessionId, title: 'fbtest worker', state })) }] })
@@ -108,6 +112,11 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
           })
         },
         onTaskTurnEnd: subscribe(io.taskEnds), onProjectTurnEnd: subscribe(io.projectEnds),
+        /** DESIGN §46.3: whether the task's own session goes on by itself: it runs a turn, or a record that will wake it waits. */
+        open: async () => ({
+          ...await queue.open(),
+          taskMoving: (taskId) => io.inTurn.has(taskId) || io.task.some((r) => r.handed === null && r.wake && r.delivery.taskId === taskId && !held(r) && view().isCurrent(r)),
+        }),
         async enqueueForTask(taskId, input) {
           await queue.enqueueForTask(taskId, input)
           const sessionId = port()?.taskSessionIdFor(taskId) ?? null
@@ -179,8 +188,10 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
     return got
   }
   async function turn(set, sessionId, identity, outcome, take, during, more = {}) {
+    if (identity.taskId !== undefined) io.inTurn.add(identity.taskId)
     const got = outcome === W1.outcome.completed ? await take() : []
     await during?.()
+    io.inTurn.delete(identity.taskId)
     const n = (io.turns.get(sessionId) ?? 0) + 1
     io.turns.set(sessionId, n)
     const at = Date.now()
@@ -201,6 +212,27 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
       return out
     },
     act: (manager, action, args) => w.manage(manager, W1.task, { action, ...args }),
+    /** DESIGN §46.2: whether the owner lets managers mark tasks done (off by default), set as their page sets it. */
+    async letManagersFinish(on = true) { accepted(await w.ownerPost(SETTINGS_ROUTE, { [W1.mayFinish]: on }), 'precondition: the setting') },
+    /** DESIGN §46.3: the requests about taskId's own stillness, oldest first; and those records among got by which a manager read one. */
+    stills: (id) => w.exchanges(id).filter((x) => x.about === W1.about.still),
+    stillsRead: (got, id) => got.filter((r) => r.wake && w.stills(id).some((x) => r.text.includes(x.id))),
+    /**
+     * DESIGN §46.5: only Everything asks the owner. The Project sessions from manager up hand the request on, each to the one above
+     * it, and main escalates it; answers main's call.
+     */
+    async escalateToOwner(manager, taskId, requestId, extra = {}) {
+      const reason = 'fbtest only the owner may decide'
+      for (let holder = manager; holder !== P.default; holder = base.doc().projects.find((p) => p.id === holder).parent_project_id ?? P.default) {
+        accepted(await w.act(holder, W1.action.escalate, { taskId, requestId, reason }), 'precondition: handed up from ' + holder)
+      }
+      return w.act(P.default, W1.action.escalate, { taskId, requestId, reason, ownerQuestion: QUESTION, ...extra })
+    },
+    /** A manager's `done` with that setting on for the one write: how a case that is about what follows a finished task ends one. */
+    async finish(manager, id, extra = {}) {
+      await w.letManagersFinish()
+      try { return await w.manage(manager, W1.update, { id, status: TB2A.status.done, ...extra }) } finally { await w.letManagersFinish(false) }
+    },
     infoOf,
     /** opts.signal: the turn's own cancellation, as DSH hands it to a tool. */
     async own(taskId, name, args, opts = {}) {
@@ -335,6 +367,7 @@ export function holdEnsures(w) {
   return gate.resolve
 }
 const BOARD_ROUTE = '/api/fishball-taskboard/board'
+const SETTINGS_ROUTE = '/api/fishball-taskboard/settings'
 /** leadFailure as the page's board and taskboard_read show it (undefined: absent); both must agree. */
 export async function failureOf(w, id, manager = P.own) {
   const response = await w.state.routes.get('GET ' + BOARD_ROUTE)(new Request('http://localhost' + BOARD_ROUTE))
@@ -360,4 +393,27 @@ export async function workerReturns(w, workerId, payload) {
   const { handler } = w.state.intercepts.filter(({ registration }) => registration.types.includes(event.type) && (registration.filter?.(event) ?? true))[0]
   await handler(event, { accept: async () => true, commit: async (send) => send(), release: async () => true })
   await w.settle(12)
+}
+
+/** A restart over w's stored board: core's queue outlives it, so what waited on the lanes waits there still. */
+export async function restarted(t, w, options = {}) {
+  const later = await world(t, { ...options, doc: clone(w.doc()) })
+  for (const lane of ['task', 'project']) {
+    const known = new Set(later.io[lane].map((r) => r.key))
+    later.io[lane].unshift(...w.io[lane].filter((r) => r.handed === null && !known.has(r.key)).map(clone))
+  }
+  await later.settle(12)
+  return later
+}
+/**
+ * DESIGN §46.3: how often in a row manager is told that taskId stands still when it settles each time with a message, which changes
+ * nothing about the task; ends once it is not told (the owner's turn), at most `most` times. during and more: w.taskTurn's.
+ */
+export async function stillsInARow(w, manager, taskId, most = 8, { during, more = () => ({}) } = {}) {
+  for (let told = 0; told < most; told += 1) {
+    await w.taskTurn(taskId, W1.outcome.completed, during, more(told))
+    if (w.stillsRead(await w.projectTurn(manager), taskId).length === 0) return told
+    accepted(await w.act(manager, W1.action.message, { taskId, text: next('what holds it up') }), 'precondition: the message')
+  }
+  return most
 }
