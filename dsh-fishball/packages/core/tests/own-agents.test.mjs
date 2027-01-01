@@ -405,7 +405,7 @@ row('21', 'every definition gets the owner\'s variables, one added later too, wh
     if (refuse) { refuse = false; throw new Error('not up yet') }
     await write((await read()).map((one) => (one.id === definition.id ? definition : one)))
   }
-  const kept = keepOwner({ definitions: read, save, file, owner: { HOME: '/home/me', USER: 'me' }, everyMs: 20, logger: LOGGER })
+  const kept = keepOwner({ definitions: read, save, file, owner: () => ({ HOME: '/home/me', USER: 'me' }), everyMs: 20, logger: LOGGER })
   t.after(kept.close)
   await kept.settled()
   await kept.settled()
@@ -413,6 +413,28 @@ row('21', 'every definition gets the owner\'s variables, one added later too, wh
   await write([...await read(), { id: 'new' }])
   while ((await read()).at(-1).env === undefined) await tick(20)
   assert.deepEqual((await read()).at(-1), { id: 'new', env: { HOME: '/home/me', USER: 'me' } })
+})
+row('22', 'nothing is written while no instance is known; once it is, every definition gets the variables, and so does one added after that', async (t) => {
+  const { keepOwner } = await module('owner.js')
+  const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-owner-')), 'agents.json')
+  const read = async () => JSON.parse(await fs.readFile(file, 'utf8'))
+  const write = (agents) => fs.writeFile(file, JSON.stringify(agents))
+  await write([{ id: 'cc' }])
+  let saves = 0
+  let owner
+  const save = async (definition) => { saves += 1; await write((await read()).map((one) => (one.id === definition.id ? definition : one))) }
+  const kept = keepOwner({ definitions: read, save, file, owner: () => owner, everyMs: 20, logger: LOGGER })
+  t.after(kept.close)
+  await write([{ id: 'cc' }, { id: 'early' }])
+  await tick(100)
+  await kept.settled()
+  assert.equal(saves, 0)
+  owner = { HOME: '/home/me' }
+  await kept.look()
+  assert.deepEqual((await read()).map(({ env }) => env?.HOME), ['/home/me', '/home/me'])
+  await write([...await read(), { id: 'late' }])
+  while ((await read()).at(-1).env === undefined) await tick(20)
+  assert.equal(saves, 3)
 })
 
 // The plugin in Fishball's own DSH: its state, the version a press puts in, and how an installation ends (plugin.js).

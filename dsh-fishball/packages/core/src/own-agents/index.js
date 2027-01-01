@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { profileLanguage } from 'fishball-shared/profile-language'
+import { HOSTED_IMPORT } from '../../contracts/constants.js'
 import { CHECK_SESSION } from '../manager/check-constants.js'
 import { fishballDirectoryOf } from '../manager/session.js'
 import { PLUGINS } from '../plugins/constants.js'
@@ -34,7 +35,10 @@ export function apply(ctx) {
   let ntr
   ctx.inject(OWN_AGENTS.page, (inner) => inner.effect(() => registerPluginRoutes(inner, createPlugin(inner, { ntr: () => ntr, logger }), logger)))
   ctx.inject([...OWN_AGENTS.inject, ...OWN_AGENTS.beside], (inner) => {
-    const line = ntr = createNtr(inner, { owner: instanceOf(inner).hosted ? ownersEnvironment() : undefined, logger })
+    const account = ownersEnvironment()
+    // After a start the instance's settings appear only seconds later, so whether it runs this DSH is read each time, and again when they do.
+    const line = ntr = createNtr(inner, { owner: () => (instanceOf(inner).hosted ? account : undefined), logger })
+    inner.on(OWN_AGENTS.settingsUpdated, (ns) => { if (ns === HOSTED_IMPORT.targetSetting.row) line.ownerChanged() })
     inner.effect(() => () => { line.close(); if (ntr === line) ntr = undefined })
     return start(inner, line).catch((error) => { logger.error(error) })
   })
