@@ -189,6 +189,20 @@ export const SEAM_TARGETS = Object.freeze({
 })
 
 /**
+ * The presets of Projects (core's src/presets/, DESIGN §51): `GET route?projectId=…` answers `{projects, presets, unreadable}`, the Project and
+ * those above it, nearest first, and every preset of theirs; `POST {projectId, reader, remove: name}` deletes one of that Project's own.
+ * `client`: the browser service `{open({projectId})}` of fishball-ui's panel of presets, by which the board and the settings open it; `changed`:
+ * the window event it sends when one was deleted there, so that they count again. `general`: the name of a Project's general preset.
+ */
+export const SEAM_PRESETS = Object.freeze({
+  route: '/api/fishball/presets',
+  query: Object.freeze({ projectId: 'projectId' }),
+  client: 'fishballPresets',
+  changed: 'fishball:presets',
+  general: 'general',
+})
+
+/**
  * The Fishball page's one live connection (the user, 2026-11-21: "合并数据流，全部都走一个链接").
  *
  * Why one: a browser opens at most 6 HTTP/1.1 connections per host (Chrome, Firefox by default),

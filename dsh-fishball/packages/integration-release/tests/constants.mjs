@@ -112,8 +112,8 @@ export const TESTS_RULE = Object.freeze({
 export const MIN_LIBRARY_USERS = 2
 /** REMOVE-V2b: fishball-shared's single-user modules moved into their one user, fishball-core. */
 export const MOVED_INTO_CORE = Object.freeze(['files', 'oauth-client'].map((module) => Object.freeze({ module, file: module + '.js', specifier: FISHBALL.library + '/' + module })))
-/** R-SHARED (3): core's private Skills store, which since REMOVE-V2b takes no helper from the library. */
-export const SHARED_READER = 'skills-store.js'
+/** R-SHARED (3): core's store of the owner's Skills (DESIGN §51), which since REMOVE-V2b takes no helper from the library. */
+export const SHARED_READER = 'presets/store.js'
 /** Row 6 self-check of the counting rule on synthetic importer tables (no package is read). */
 export const USERS_RULE = Object.freeze({
   module: 'fbtest-module.js', reexport: 'fbtest-reexport.js', selfFile: 'fbtest-self-', importerFile: 'fbtest-',

@@ -7,7 +7,7 @@ const dispatch = 'fishball-task-dispatch'
 const icon = 'fishball-icon'
 export const SHIPPED = Object.freeze({
   dispatch, icon, names: Object.freeze([dispatch, icon]),
-  provider: 'fishball-standard', root: 'src/skills',
+  provider: 'fishball-standard', root: 'src/skills', file: 'SKILL.md',
   /** The table's row "Names". */
   grammar: /^fishball-[a-z0-9]+(?:-[a-z0-9]+)*$/,
   description: 'Fishball standard (read-only).',

@@ -1,38 +1,35 @@
 /** Shipped skill acceptance, through the actual Fishball manager and DSH's public surfaces. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { stat, symlink, unlink } from 'node:fs/promises'
+import { mkdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { WORKSPACE_ROOT } from 'fishball-test-helpers/packages'
-import { besides, catalogs, combined, CORE, invokeSkill, messageOf, packageCopy } from './skills/combined.mjs'
-import { CASE, CONTRACT, FIXTURE, LAYOUT, SAMPLE } from './skills/constants.mjs'
-import { placeSkill, placeSymlinkedSkill, skillDocument } from './skills/fixtures.mjs'
-import { inodeOf, traced } from './skills/fs-trace.mjs'
-import { assertCommitted, childBase, names, readsThrough, skModules, TOOL_NAMES, tree, within } from './skills/harness.mjs'
-import { nativeLibrary, nativeSkill } from './skills/native-oracle.mjs'
-import { SHIPPED } from './skills/shipped.mjs'
+import { TempDirsHelper } from 'fishball-test-helpers/temp-dirs'
+import { SHIPPED } from './standard-skills/shipped.mjs'
+import { besides, catalogs, combined, CORE, invokeSkill, isWrite, messageOf, names, nativeLibrary, nativeSkill, packageCopy, traced, tree, within } from './standard-skills/world.mjs'
 
-// Contract literals (skills/shipped.mjs) are independent of the production name declaration: renaming both
+// Contract literals (standard-skills/shipped.mjs) are independent of the production name declaration: renaming both
 // the persona and the registration together must not silently change the expected name.
 const { names: SHIPPED_NAMES, dispatch: name } = SHIPPED
-const relativeFileOf = (skill) => path.posix.join(SHIPPED.root, skill, LAYOUT.file)
+const relativeFileOf = (skill) => path.posix.join(SHIPPED.root, skill, SHIPPED.file)
 const relativeFile = relativeFileOf(name)
 const rootOf = (dir) => path.join(dir, SHIPPED.root)
-const PRIVATE = Object.freeze({ ...SAMPLE, name: name + '-x' })
-const collisionOf = (skill) => Object.freeze({ name: skill, description: FIXTURE.leak, body: FIXTURE.leakMarker })
-const COLLISION = collisionOf(name)
+const SAMPLE = Object.freeze({ name: 'preferred-development-cycle', description: 'An ordinary skill of this DSH.' })
+const FIXTURE = Object.freeze({ leakMarker: 'FOREIGN-CONTENT-MARKER-7f3a' })
+const collisionOf = (skill) => `---\nname: ${skill}\ndescription: leak\n---\n\n${FIXTURE.leakMarker}\n`
 const PROMPT = Object.freeze({
-  program: 'run_code', persona: 'deployment:persona-prefix',
-  skill: /skill/i,
+  program: 'run_code', persona: 'deployment:persona-prefix', section: 'fishball:presets-guide', list: 'fishball:preset-list',
+  preset: /preset/i,
   /** DESIGN "Delivery by name": main's persona says that the text beside a `/fishball-...` message is its own procedure. */
   named: /\/fishball-/, block: /<skill_content>/, own: /\byour own procedure\b/i,
 })
+const TOOL_NAMES = Object.freeze(['list', 'read', 'remove', 'save'].map((op) => 'fishball_preset_' + op))
 const PACK = Object.freeze({ command: 'npm', args: Object.freeze(['pack', '--dry-run', '--json', '--ignore-scripts', '-w', CORE.name]) })
+const npmCache = new TempDirsHelper()
 const check = (id, title, run) => caseTest('STD-' + id, '', title, run)
 /** One case per shipped skill. */
 const checkEach = (id, title, run) => { for (const skill of SHIPPED_NAMES) caseTest('STD-' + id, skill, title, (t) => run(t, skill)) }
-const put = (dirs, skill) => placeSkill(dirs.root, skill.name, skillDocument(skill))
 
 async function shipped(skill = name) {
   const definition = await nativeSkill(rootOf(CORE.abs), skill)
@@ -47,11 +44,11 @@ async function expectWinner(manager, skill = name) {
   assert.equal(loaded.content, (await shipped(skill)).content)
 }
 
-/** The host's skills in main's scope: every shipped one, and exactly the private ones named. */
-async function expectCatalog(manager, own = []) {
+/** The host's catalog for main is the shipped skills alone: a preset never is in it. */
+async function expectCatalog(manager) {
   const { skills, complete } = await manager.snapshot()
   assert.equal(complete, true)
-  assert.deepEqual(names(skills), [...SHIPPED_NAMES, ...own].sort())
+  assert.deepEqual(names(skills), [...SHIPPED_NAMES].sort())
   for (const skill of SHIPPED_NAMES) {
     const summary = skills.find((item) => item.name === skill)
     assert.equal(summary.provider, SHIPPED.provider)
@@ -62,169 +59,95 @@ async function expectCatalog(manager, own = []) {
   assert.deepEqual(await catalogs(manager.agent), [])
 }
 
-check('EP-catalog', 'two host providers and on-demand bodies without a model catalog', async (t) => {
-  const { mount } = await combined(t)
+/** The owner's own file of the shipped skill's name, put there by hand; its place. */
+async function place(presets, skill = name) {
+  const file = path.join(presets, 'p_default', 'work', skill, 'PRESET.md')
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, collisionOf(skill))
+  return file
+}
+
+check('EP-catalog', 'the shipped skills load for the host without a model catalog, and leaves the home without a library', async (t) => {
+  const { presets, mount } = await combined(t)
   const manager = await mount()
-  const args = { name: PRIVATE.name, document: skillDocument(PRIVATE) }
-  assertCommitted(await manager.call('create', args), PRIVATE.name)
-  await expectCatalog(manager, [PRIVATE.name])
-  const privateLoad = await manager.load(PRIVATE.name)
-  assert.equal(privateLoad.provider, CONTRACT.provider)
-  assert.equal(privateLoad.content, PRIVATE.body)
-  for (const skill of SHIPPED_NAMES) await expectWinner(manager, skill)
-  for (const target of [...SHIPPED_NAMES, PRIVATE.name]) {
-    assert.equal((await invokeSkill(manager.agent, target)).isError, true, target)
+  await expectCatalog(manager)
+  for (const skill of SHIPPED_NAMES) {
+    await expectWinner(manager, skill)
+    assert.equal((await invokeSkill(manager.agent, skill)).isError, true, skill)
   }
-  const key = { name: PRIVATE.name }
-  assert.deepEqual(await manager.call('read', key), { ok: true, ...PRIVATE })
-  const document = skillDocument({ ...PRIVATE, body: CASE.revisedBody })
-  assertCommitted(await manager.call('update', { ...key, document }), PRIVATE.name)
-  assert.equal((await manager.load(PRIVATE.name)).content, CASE.revisedBody)
-  assertCommitted(await manager.call('remove', key), PRIVATE.name)
-  assert.equal(await manager.load(PRIVATE.name), undefined)
-  await expectCatalog(manager)
+  assert.deepEqual(await tree(presets), {})
 })
 
-check('BVA-empty', 'no private library: the shipped skills load without seeding the home', async (t) => {
-  const { dirs, mount } = await combined(t)
-  const manager = await mount()
-  for (const skill of SHIPPED_NAMES) await expectWinner(manager, skill)
-  assert.deepEqual(await tree(dirs.root), {})
-  await expectCatalog(manager)
-})
-
-checkEach('EP-readonly', 'no standard mutation path or private management of the shipped document', async (t, skill) => {
+checkEach('EP-readonly', 'no tool of main\'s lists, reads, changes or removes the shipped document', async (t, skill) => {
   const packageDir = await packageCopy(t)
   const root = rootOf(packageDir)
   const before = await tree(root)
-  const { mount, dirs } = await combined(t, { packageDir })
+  const { mount, presets } = await combined(t, { packageDir })
   const { calls, value: manager } = await traced(async () => {
     const manager = await mount()
     const { tools } = await manager.prompt()
-    assert.deepEqual(names(tools.filter((tool) => PROMPT.skill.test(tool.name))), [...TOOL_NAMES].sort())
-    for (const op of ['list', 'reload']) {
-      const result = await manager.call(op)
-      assert.equal(result.ok, true)
-      assert.deepEqual(result.skills, [])
-    }
-    for (const op of ['read', 'update', 'remove']) {
-      const result = await manager.call(op, op === 'update' ? { name: skill, document: skillDocument(collisionOf(skill)) } : { name: skill })
-      assert.equal(result.ok, false, op)
-      assert.equal(result.committed, false, op)
-    }
-    assert.deepEqual(await tree(dirs.root), {})
+    assert.deepEqual(names(tools.filter((tool) => PROMPT.preset.test(tool.name))), TOOL_NAMES)
+    const listed = await manager.call('list')
+    assert.deepEqual([listed.ok, listed.presets], [true, []])
+    for (const [op, args] of [['read', {}], ['save', { body: 'x' }], ['remove', {}]]) assert.equal((await manager.call(op, { name: skill, for: 'work', ...args })).ok, false, op)
     return manager
   })
-  assert.deepEqual(calls.filter((c) => c.write && [c.path, c.to].some((p) => p && within(root, p))), [])
+  assert.deepEqual(calls.filter((call) => isWrite(call) && within(root, call.path)), [])
   assert.deepEqual(await tree(root), before)
+  assert.deepEqual(await tree(presets), {})
   await expectWinner(manager, skill)
+  const { calls: reading } = await traced(() => manager.load(skill))
+  assert.ok(reading.some(({ path: file, ok }) => ok && file === path.join(packageDir, relativeFileOf(skill))), 'harness: the trace sees a reading')
 })
 
-// The decision is about DSH's winner, not whether a competing private name is reserved.
-// A file already on disk must survive discovery, invalidation and manager teardown verbatim.
+// A file already on disk must survive discovery and manager teardown verbatim.
 for (const when of ['before-mount', 'after-mount']) {
-  checkEach('DT-' + when, 'same-name private document survives; shipped summary and body win', async (t, skill) => {
-    const { mount, dirs } = await combined(t)
-    await put(dirs, PRIVATE)
-    if (when === 'before-mount') await put(dirs, collisionOf(skill))
-    const before = await tree(dirs.root)
+  checkEach('DT-' + when, 'the owner\'s file of the same name survives; the shipped summary and body win in the host\'s catalog', async (t, skill) => {
+    const { mount, presets } = await combined(t)
+    if (when === 'before-mount') await place(presets, skill)
     const manager = await mount()
-    assert.deepEqual(await tree(dirs.root), before)
     if (when === 'after-mount') {
-      await expectCatalog(manager, [PRIVATE.name]) // prime discovery before the out-of-band edit
-      await put(dirs, collisionOf(skill))
+      await expectCatalog(manager) // prime discovery before the out-of-band edit
+      await place(presets, skill)
     }
-    const seeded = await tree(dirs.root)
-    assert.equal((await manager.call('reload')).ok, true)
-    try {
-      await expectCatalog(manager, [PRIVATE.name])
-      await expectWinner(manager, skill)
-    } finally {
-      await manager.dispose()
-      assert.deepEqual(await tree(dirs.root), seeded)
-    }
+    const seeded = await tree(presets)
+    assert.equal(Object.keys(seeded).length, 1)
+    assert.equal((await manager.call('list')).ok, true)
+    await expectCatalog(manager)
+    await expectWinner(manager, skill)
+    await manager.dispose()
+    assert.deepEqual(await tree(presets), seeded)
   })
 }
 
-checkEach('DT-create', 'a private create that names a shipped skill is refused, and also over a file of that name', async (t, skill) => {
-  const { mount, dirs } = await combined(t)
-  const manager = await mount()
-  const refused = async (document) => {
-    const before = await tree(dirs.root)
-    const result = await manager.call('create', { name: skill, document: skillDocument(document) })
-    assert.equal(result.ok, false)
-    assert.equal(result.committed, false)
-    assert.deepEqual(await tree(dirs.root), before)
-  }
-  await refused(collisionOf(skill))
-  await put(dirs, collisionOf(skill))
-  await refused({ ...PRIVATE, name: skill })
-  await expectWinner(manager, skill)
-})
-
-// A plausible native document in the opposite root, not a traversal-name rejection.
-// Trace the inode too: opening the link and then discarding the result is still a leak.
-async function noCrossRead(link, target, read) {
-  const inode = inodeOf(await stat(target))
-  const { calls, value } = await traced(read)
-  assert.deepEqual(readsThrough(calls, link, [inode]), [])
-  assert.deepEqual(readsThrough(calls, target, []), [])
-  return value
-}
-
-check('EP-private-link', 'private reader cannot follow a link to the standard document', async (t) => {
-  const { dirs, mount } = await combined(t)
-  const target = path.join(CORE.abs, relativeFile)
-  await placeSymlinkedSkill(dirs.root, name, target)
-  const manager = await mount()
-  await expectWinner(manager)
-  const link = path.join(dirs.root, name, LAYOUT.file)
-  // The registry loads the winning standard definition before the tool filters by provider.
-  // Check delivery separately, then trace only the private reader against the same link.
-  const result = await manager.call('read', { name })
-  assert.equal(result.ok, false)
-  assert.equal(result.body, undefined)
-  const { store } = await skModules()
-  const { fileSystem } = store.createSkillStore({ home: dirs.home })
-  await noCrossRead(link, target, async () => {
-    const resolved = await fileSystem.resolve(link)
-    await assert.rejects(fileSystem.readText(resolved), { code: 'FS_NOT_FOUND' })
-  })
-})
-
-check('EP-standard-link', 'shipped reader cannot follow a link into the private library', async (t) => {
+check('EP-standard-link', 'the shipped reader cannot follow a link into the owner\'s library', async (t) => {
   const packageDir = await packageCopy(t)
-  const { dirs, ctx, mount } = await combined(t, { packageDir })
+  const { ctx, mount, presets } = await combined(t, { packageDir })
   const link = path.join(packageDir, relativeFile)
   await shipped()
-  // A loose file rather than a second discoverable skill: only the escaping reader can load it.
-  const target = await placeSkill(dirs.home, LAYOUT.root, skillDocument(COLLISION))
+  const target = await place(presets)
   await unlink(link)
   await symlink(target, link)
-  const loaded = await noCrossRead(link, target, async () => {
-    const { agent } = await mount()
-    return ctx.skills.get(name, { scope: agent })
-  })
+  const { agent } = await mount()
+  // Opening the link and then discarding what it gave would still be a leak.
+  const { calls, value: loaded } = await traced(() => ctx.skills.get(name, { scope: agent }))
   assert.equal(loaded, undefined)
+  assert.deepEqual(calls.filter(({ path: file, ok }) => ok && [link, target].includes(file)), [])
 })
 
-check('PKG', 'npm dry-run lists every shipped native document', async (t) => {
-  const { base } = await childBase(t)
+check('PKG', 'npm dry-run lists every shipped native document', () => npmCache.within('standard-skills-npm-', (base) => {
   const output = execFileSync(PACK.command, PACK.args, {
     cwd: WORKSPACE_ROOT, env: { ...process.env, npm_config_cache: base },
   })
   const [pack] = JSON.parse(output)
   assert.equal(pack.name, CORE.name)
-  const packed = pack.files.map((file) => file.path).filter((file) => file.endsWith('/' + LAYOUT.file)).sort()
+  const packed = pack.files.map((file) => file.path).filter((file) => file.endsWith('/' + SHIPPED.file)).sort()
   assert.deepEqual(packed, SHIPPED_NAMES.map(relativeFileOf).sort())
-})
+}))
 
 check('EP-names', 'the shipped root holds one folder for each shipped name, and nothing else is a skill there', async () => {
-  const { complete, skills, warnings } = await nativeLibrary(rootOf(CORE.abs))
-  assert.equal(complete, true)
-  assert.deepEqual(warnings, [])
-  assert.deepEqual(names(skills), [...SHIPPED_NAMES].sort())
-  const folders = Object.keys(await tree(rootOf(CORE.abs))).filter((file) => path.basename(file) === LAYOUT.file).map((file) => path.dirname(file))
+  assert.deepEqual(await nativeLibrary(rootOf(CORE.abs)), { names: [...SHIPPED_NAMES].sort(), complete: true })
+  const folders = Object.keys(await tree(rootOf(CORE.abs))).filter((file) => path.basename(file) === SHIPPED.file).map((file) => path.dirname(file))
   assert.deepEqual(folders.sort(), [...SHIPPED_NAMES].sort())
 })
 
@@ -244,7 +167,7 @@ check('PROMPT-native', 'no dispatch trigger, additional skill section or embedde
   assert.equal(names(tools).includes(PROMPT.program), false, 'wrong executor')
   const text = sections.map((s) => s.text).join('\n')
   assert.ok(sections.find((s) => s.name === PROMPT.persona)?.text.trim())
-  assert.deepEqual(names(sections.filter((s) => PROMPT.skill.test(s.name))), [CONTRACT.section.name])
+  assert.deepEqual(names(sections.filter((s) => PROMPT.preset.test(s.name))).sort(), [PROMPT.list, PROMPT.section])
   for (const skill of SHIPPED_NAMES) {
     assert.ok(!text.includes(skill), skill)
     for (const paragraph of (await shipped(skill)).content.trim().split(/\n\s*\n/)) {
@@ -263,9 +186,9 @@ check('PROMPT-named', 'main\'s persona says that the text beside a message that 
 })
 
 check('ST-control', 'ordinary skill catalog and native calls survive Fishball mount and disposal', async (t) => {
-  const { ctx, dirs, mount } = await combined(t)
+  const { ctx, home, mount } = await combined(t)
   ctx.skills.register({ name: SAMPLE.name, description: SAMPLE.description, source: CORE.name, content: FIXTURE.leakMarker })
-  const worker = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: dirs.home } })
+  const worker = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: home } })
   const observe = async () => {
     const messages = await catalogs(worker.agent)
     assert.equal(messages.length, 1)
@@ -290,8 +213,8 @@ check('ST-control', 'ordinary skill catalog and native calls survive Fishball mo
 })
 
 check('ST-scope', 'only the live manager gets the standard provider, including after resume', async (t) => {
-  const { ctx, dirs, mount } = await combined(t)
-  const worker = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: dirs.home } })
+  const { ctx, home, mount } = await combined(t)
+  const worker = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: home } })
   const visibility = async (scope) => {
     const options = { scope }
     const listed = await ctx.skills.list(options)
@@ -331,20 +254,19 @@ const WIDE = Object.freeze({ name: 'fbtest-wide-skill', description: 'fbtest a s
 const WORDS = 'fbtest a sleeping cat, seen from the front'
 const [ICON, DISPATCH] = [SHIPPED.icon, SHIPPED.dispatch]
 
-/** Main beside an ordinary DSH session, in a DSH that also holds a skill for every session (WIDE) and main's private one (PRIVATE). */
+/** Main beside an ordinary DSH session, in a DSH that also holds a skill for every session (WIDE). */
 async function sendingWorld(t) {
-  const { ctx, dirs, mount } = await combined(t)
+  const { ctx, home, mount } = await combined(t)
   ctx.skills.register({ name: WIDE.name, description: WIDE.description, source: CORE.name, content: WIDE.body })
-  const worker = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: dirs.home } })
+  const worker = await ctx.agents.create({ sessionId: crypto.randomUUID(), meta: { cwd: home } })
   t.after(() => worker.dispose())
   const manager = await mount()
-  assertCommitted(await manager.call('create', { name: PRIVATE.name, document: skillDocument(PRIVATE) }), PRIVATE.name)
   // Known in main's scope, so what is not delivered is held back rather than unknown.
-  for (const skill of [...SHIPPED_NAMES, PRIVATE.name, WIDE.name]) assert.ok(await manager.load(skill), 'harness: main\'s scope lacks ' + skill)
+  for (const skill of [...SHIPPED_NAMES, WIDE.name]) assert.ok(await manager.load(skill), 'harness: main\'s scope lacks ' + skill)
   return { main: manager.agent, worker: worker.agent }
 }
 
-check('NAME-DT-01', 'a message of the owner\'s in main: the text of each shipped skill it names comes beside it, whole and once; that of a private skill or of one of DSH\'s does not, nor a catalog; the message stays as it was', async (t) => {
+check('NAME-DT-01', 'a message of the owner\'s in main: the text of each shipped skill it names comes beside it, whole and once; that of one of DSH\'s does not, nor a catalog; the message stays as it was', async (t) => {
   const { main, worker } = await sendingWorld(t)
   const rows = [
     ['a name and words', `/${ICON} ${WORDS}`, [ICON]],
@@ -354,9 +276,8 @@ check('NAME-DT-01', 'a message of the owner\'s in main: the text of each shipped
     ['the words that ask for a Project\'s icon', `/${ICON} For a new Project: ${WORDS}`, [ICON]],
     ['both names', `/${ICON} /${DISPATCH} ${WORDS}`, [ICON, DISPATCH]],
     ['one name twice', `/${ICON} ${WORDS} /${ICON}`, [ICON]],
-    ['a private skill', `/${PRIVATE.name} ${WORDS}`, []],
     ['one of DSH\'s', `/${WIDE.name} ${WORDS}`, []],
-    ['a shipped one with the others', `/${WIDE.name} /${ICON} /${PRIVATE.name} ${WORDS}`, [ICON]],
+    ['a shipped one with it', `/${WIDE.name} /${ICON} ${WORDS}`, [ICON]],
     ['a letter more than a shipped name', `/${ICON}s ${WORDS}`, []],
     ['a letter less', `/${ICON.slice(0, -1)} ${WORDS}`, []],
     ['no name at all', WORDS, []],

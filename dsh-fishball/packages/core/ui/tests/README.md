@@ -72,6 +72,7 @@ Counts are the cases each entry registers. Browser rows skip where no Chromium e
 | `sidebar-search-layout.test.mjs` | — | the search as laid out: DSH's narrowest and widest column with long names, the field under Everything's row, the results in the tree's place, the keys alone (live page, [support/tree-page.mjs](<support/tree-page.mjs>)) | SEARCH-LAYOUT-* | 7 |
 | `work-session-open.test.mjs` | — | opening a relayed work session, fishball-ui's half (§45.2): what it asks core, waiting for DSH's list, keeping it and leaving it, refusals and their words, the last press wins | WORK-OPEN-*, WORK-REFUSED-* | 30 |
 | `work-session-page.test.mjs` | — | a relayed work session on the page (§45.2, §45.3): shown and left, the way back, why it ended × where the page goes, also when one frame closes several tasks, DSH's menus kept shut, the line over the composer, for whom a waiting session waits and the way to that card, and what the owner sends (component harness [support/session-page.mjs](<support/session-page.mjs>)) | WORK-* | 109 |
+| `presets-panel.test.mjs` | — | The panel of presets (DESIGN §51.5): the list with its levels, search, filter and states, a preset's page, delete after one question, Edit in Chat, where Back goes, late answers, en/zh texts (scripted page, [support/presets-page.mjs](<support/presets-page.mjs>)) | PAN-* | 57 |
 
 [guards/](<guards/README.md>) has no entry file: its old rows observe fishball-core's guard report with
 fishball-ui present, so they are integration rows.

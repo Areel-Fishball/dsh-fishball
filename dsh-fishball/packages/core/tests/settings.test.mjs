@@ -17,6 +17,7 @@ import { registerLiveStandInCases } from './settings/appearance-live.mjs'
 import { registerAppearanceLayoutCases } from './settings/appearance-layout.mjs'
 import { registerLiveFocusCases } from './settings/appearance-focus.mjs'
 import { registerGuideCases } from './settings/guide.mjs'
+import { registerPresetsCases } from './settings/presets.mjs'
 
 registerTabCases()
 registerImmediateCases()
@@ -35,3 +36,4 @@ registerLiveStandInCases()
 registerAppearanceLayoutCases()
 registerLiveFocusCases()
 registerGuideCases()
+registerPresetsCases()

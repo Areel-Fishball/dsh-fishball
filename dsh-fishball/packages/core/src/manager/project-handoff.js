@@ -12,7 +12,7 @@
  * Fail closed: a lost or foreign stored log is never replaced. When the record says the Project
  * session was already bound/queued/admitted (or active), a missing log is refused instead of
  * creating a second Session; a stored log whose header does not match the reserved id, Project
- * folder and `fishball-project` preset, or that already carries a different Project brief
+ * folder and Project preset, or that already carries a different Project brief
  * credential, is refused and its brief is never sent. Only a fresh reserved (or failed-before-bind)
  * record with no stored log creates the Session under the deterministic reserved id.
  *
@@ -23,6 +23,7 @@
  */
 import path from 'node:path'
 import { HOST } from '../events/constants.js'
+import { isProjectPreset } from '../presets/native.js'
 import { PROJECT_BRIEF, PROJECT_SESSION, TASK_BRIEF } from '../../contracts/constants.js'
 import { ProjectSessionError, isProjectFolderName, projectDirectoryOf, reservedProjectSessionId } from './project-session.js'
 import {
@@ -217,7 +218,7 @@ export function createProjectHandoff(ctx, { sessions, port, gate = createProject
     if (header === undefined || header === null || header.id !== sessionId) throw mismatch()
     if (typeof header.cwd !== 'string' || header.cwd !== await recordedPath(cwd)) throw mismatch()
     if (header.isSeeded === true || header.parentSession !== undefined || header.origin !== undefined) throw mismatch()
-    if (header.agentPreset !== PROJECT_SESSION.preset) throw mismatch()
+    if (!isProjectPreset(header.agentPreset)) throw mismatch()
   }
 
   async function disposeOwned(sessionId) {

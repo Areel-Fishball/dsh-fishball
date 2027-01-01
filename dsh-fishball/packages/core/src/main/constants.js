@@ -88,6 +88,8 @@ export const MAIN = Object.freeze({
     answerCopies: 'fishball-core-answer-copies',
     /** The task-role setup (`registerTaskSetup`) that mounts a task Session's work-session tools. */
     work: 'fishball-core-work-sessions',
+    /** The shipped skills' setup, in main's scope and each task's. */
+    standardSkills: 'fishball-core-standard-skills',
     /** The task-role setup that publishes the task Session's own turn ends to the board (B05, `boardQueue.onTaskTurnEnd`). */
     taskTurns: 'fishball-core-task-turns',
     /** The task-role setup that composes the task persona into each task Session (P01). */

@@ -611,7 +611,7 @@ test('P4-11 C06: a Project-issued card is refused as high-risk approval proof (p
 // ---------------------------------------------------------------------------------------------
 // 12. main/task regression: main tools/persona unchanged, task has no main-only tools, task lane delivers
 
-test('P4-12 main/task unchanged: main keeps message_user/persona/ask/copies/private skills/own schedules; task keeps only task tools/persona and its lane wake still delivers to the task, never main', { timeout: 120000 }, async (t) => {
+test('P4-12 main/task unchanged: main keeps message_user/persona/ask/copies/presets/own schedules; task keeps only task tools/persona and its lane wake still delivers to the task, never main', { timeout: 120000 }, async (t) => {
   await withP4(t, async (api) => {
     const board = createBoard()
     board.seedTask('taskA', { projectId: P4.defaultProject, title: 'P4 regression task' })
@@ -620,7 +620,7 @@ test('P4-12 main/task unchanged: main keeps message_user/persona/ask/copies/priv
       const mainId = main.sessionId
       const mainAgent = w.ctx.agents.get(mainId)
       const mainTools = w.toolsOf(mainAgent)
-      for (const name of ['message_user', 'ask_user', 'ask_user_withdraw', 'private_skill_list', 'private_skill_create', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']) {
+      for (const name of ['message_user', 'ask_user', 'ask_user_withdraw', 'fishball_preset_list', 'fishball_preset_save', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']) {
         assert.ok(mainTools.includes(name), 'main still declares ' + name + ': ' + json(mainTools))
       }
       const mainSystem = await w.systemOf(mainAgent)
@@ -628,10 +628,10 @@ test('P4-12 main/task unchanged: main keeps message_user/persona/ask/copies/priv
       assert.equal(mainSystem.includes(persona.PROJECT_PERSONA_ROLE), false, 'main is not Project persona')
       const task = await createTask(w, 'taskA')
       const taskTools = w.toolsOf(task.agent)
-      for (const name of ['ask_user', 'ask_user_withdraw', 'private_skill_list', 'private_skill_read', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']) {
+      for (const name of ['ask_user', 'ask_user_withdraw', 'fishball_preset_list', 'fishball_preset_read', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']) {
         assert.ok(taskTools.includes(name), 'task declares ' + name + ': ' + json(taskTools))
       }
-      for (const name of ['message_user', 'private_skill_create', 'private_skill_update', 'private_skill_remove', 'private_skill_reload', 'ask_user_question', 'run_code']) {
+      for (const name of ['message_user', 'fishball_preset_save', 'fishball_preset_remove', 'ask_user_question', 'run_code']) {
         assert.equal(taskTools.includes(name), false, 'task must not declare main-only tool ' + name + ': ' + json(taskTools))
       }
       const taskSystem = await w.systemOf(task.agent)
@@ -1111,7 +1111,7 @@ test('P4-3 handoff fail-closed: lost log and foreign header/credential refuse wi
 // ---------------------------------------------------------------------------------------------
 // 4. Project role setup contributions: persona, direct replies + route lookup, tools, turn ends
 
-test('P4-4 Project role setup: fixed persona, direct replies/cutover route lookup, message_user and card tools with trusted identity, no native ask/schedules/private skills, turn ends through onProjectTurnEnd', { timeout: 120000 }, async (t) => {
+test('P4-4 Project role setup: fixed persona, direct replies/cutover route lookup, message_user and card tools with trusted identity, its own Project\'s Skills, no native ask/schedules, turn ends through onProjectTurnEnd', { timeout: 120000 }, async (t) => {
   await withP4(t, async (api) => {
     const board = createBoard()
     await api.boot(async (w) => {
@@ -1128,9 +1128,9 @@ test('P4-4 Project role setup: fixed persona, direct replies/cutover route looku
       for (const name of ['ask_user_question', 'run_code', 'write', 'edit', 'apply_patch', 'bash', 'pwsh', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']) {
         assert.equal(projectTools.includes(name), false, 'Project must not declare ' + name + ': ' + json(projectTools))
       }
-      for (const name of projectTools) assert.equal(/^private_skill_/.test(name), false, 'Project must not declare private-skill tool ' + name)
+      assert.deepEqual(projectTools.filter((name) => /^fishball_preset_/.test(name)).sort(), ['list', 'read', 'remove', 'save'].map((op) => 'fishball_preset_' + op), 'a Project session keeps its own Project\'s presets (DESIGN §51.3)')
       const mainTools = w.toolsOf(mainAgent)
-      assert.ok(mainTools.includes('message_user') && mainTools.includes('private_skill_list') && mainTools.includes('own_schedule_create'), 'control: main still has its tools: ' + json(mainTools))
+      assert.ok(mainTools.includes('message_user') && mainTools.includes('fishball_preset_list') && mainTools.includes('own_schedule_create'), 'control: main still has its tools: ' + json(mainTools))
       const projectSystem = await w.systemOf(projectAgent)
       assert.ok(projectSystem.includes(persona.PROJECT_PERSONA_ROLE), 'Project composes the fixed Project persona')
       assert.equal(projectSystem.includes(persona.PERSONA_ROLE), false, 'Project does not compose main persona')
@@ -1171,6 +1171,13 @@ test('P4-4 Project role setup: fixed persona, direct replies/cutover route looku
       unsubscribe()
       // Direct-reply handling actively selects this owner turn in the Project log.
       await waitFor(async () => eventsOfType(await readLog(w, sessionId), DIRECT_REPLY).some((event) => event.data?.turn === turn), { label: 'Project direct-reply selected' })
+      // What the owner wrote in that turn is enough to save a general preset, which is this Project's.
+      const saved = await callTool(projectAgent, 'fishball_preset_save', { name: 'general', for: 'projects', body: 'P4 rule.', quote: 'P4 project setup owner turn' })
+      assert.equal(saved.value?.ok, true, saved.text)
+      assert.ok((await w.systemOf(projectAgent)).includes('You keep the presets of your own Project.'), 'the Project session is told when to save')
+      assert.ok((await w.systemOf(projectAgent)).includes('P4 rule.'), 'its prompt has the wish at once')
+      assert.deepEqual(w.instance.presets.count(['projA']), 1)
+      assert.deepEqual(w.instance.presets.count(['p_default']), 0)
       // ask_user/ask_user_withdraw are bound to the trusted Project identity, never arguments.
       const ask = await callTool(projectAgent, 'ask_user', { questions: [{ id: 'pq1', question: 'P4 trusted Project identity?', options: [{ label: 'Yes' }, { label: 'No' }] }] })
       assert.equal(ask.isError, false, ask.text)

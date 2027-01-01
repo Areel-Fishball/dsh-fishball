@@ -16,6 +16,7 @@
 import { NOTIFY_TOOL } from 'fishball-shared/notify-transport'
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { LINK, MCP, PROJECT_WORK, TASK_START, TASK_WORK } from '../../contracts/constants.js'
+import { START_PRESET } from '../presets/constants.js'
 import { TARGET_SESSIONS } from '../targets/constants.js'
 
 const TOOL = MCP.tools
@@ -164,6 +165,10 @@ export const TASK = Object.freeze({
     }),
     required: Object.freeze([TASK_START.args.taskId]),
   }),
+  /** The start's own argument that names the preset for its kind of work (DESIGN §51.4). */
+  preset: START_PRESET,
+  /** The refusals of a start that an agent, model or effort can cause, each given before a session exists. */
+  choiceRefusals: Object.freeze([REFUSAL.invalidArguments, REFUSAL.invalidDecision, REFUSAL.featureOff]),
   reasonArgument: 'reason',
   cleanupReason: 'Started for a task, but the task board refused to attach it, so it is stopped and released.',
   text: Object.freeze({
@@ -196,6 +201,8 @@ export const WORK = Object.freeze({
   offered: Object.freeze([...Object.values(TASK_WORK.tools), ...Object.values(TASK_WORK.discovery)]),
   discovery: Object.freeze(Object.values(TASK_WORK.discovery)),
   answers: TASK_WORK.answers,
+  /** The follow-ups that carry words to the worker. */
+  messages: Object.freeze([TASK_WORK.tools.sessionMessage, TASK_WORK.tools.sessionRedirect]),
   offerArgument: TASK_WORK.offerArgument,
   text: Object.freeze({
     [REFUSAL.expired]: 'That offer is not one you can answer: it is not the latest offer of a request your own worker raised to this task. Nothing was sent. Answer the latest offer of the request, if it is still open.',

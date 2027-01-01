@@ -377,7 +377,7 @@ window.__ModuleLoader__.load({
       const ProjectDeleteDialog = ({ view, deletion: { preview, titleId, confirm, cancel } }) => h(DeleteDialog, {
         t: view.t, titleId, title: view.t('deleteTitle', { path: preview.project_path }), busy: view.busy,
         facts: [['projectsToDelete', preview.projects], ['tasksToDrop', preview.tasks], ['sessionsToStop', preview.sessions],
-          ...(preview.procedures > 0 ? [['proceduresToDelete', preview.procedures]] : []), ['taskDestination', preview.destination.project_path]],
+          ...(preview.procedures > 0 ? [['proceduresToDelete', preview.procedures]] : []), ...(preview.presets > 0 ? [['presetsToDelete', preview.presets]] : []), ['taskDestination', preview.destination.project_path]],
         confirm: { label: 'deleteProject', action: BOARD.action.confirmDelete }, onConfirm: confirm, onCancel: cancel,
         hook: { [HOOK.deleteDialog]: preview.id },
       })

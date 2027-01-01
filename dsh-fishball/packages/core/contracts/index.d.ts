@@ -108,6 +108,9 @@ export interface WaitingRowProvider {
   }
 }
 
+/** A kind of work's preset for Project sessions: the Project that keeps it, and its name there. */
+export interface ProjectPreset { readonly projectId: string; readonly name: string }
+
 export interface FishballInstance extends FishballTargetBound {
   /** MULTI-0: 2, because `ui`, `bridge` and `attention` changed shape; a reader of 1 attaches nothing. */
   readonly apiVersion: 2
@@ -129,6 +132,16 @@ export interface FishballInstance extends FishballTargetBound {
    * Project board producer may call it (its traced caller must be the board producer, else `wake-invalid`).
    */
   readonly projectSessions?: FishballProjectSessions
+  /**
+   * Additive in v2 (1.6.0, DESIGN §51): the presets, which belong to Projects. The board has `choose` find the one a new Project names (the nearest
+   * from `parentId` up; undefined for none), counts them in a deletion's preview and deletes them with their Projects. `removeProjects` may be
+   * repeated; a Project without any is done already.
+   */
+  readonly presets?: {
+    choose(args: { readonly parentId: string; readonly name: string }): Promise<ProjectPreset | undefined>
+    count(projectIds: readonly string[]): number
+    removeProjects(projectIds: readonly string[]): Promise<void>
+  }
   /**
    * Additive in v2 (project icon): the task board sets main's (p_default's) self-drawn icon whenever its
    * `drawnIcon`, `iconColor` or `iconRevision` change and on attach. Core keeps the latest value in memory,
@@ -472,6 +485,8 @@ export interface FishballTaskSessionPort extends FishballTaskPort {
    * an older board without it is read through taskStanding(taskId).projectId instead.
    */
   taskProjectId?(taskId: string): string | null
+  /** The preset of every Project that was created with one, by Project id. Reads only. Optional (1.6.0, DESIGN §51.6). */
+  projectPresets?(): Readonly<Record<string, ProjectPreset>>
   /**
    * W01: whether the worker `sessionId` on `targetId`'s epoch `endpointEpoch` is an active work binding of
    * `taskId` on exactly the call's step: a binding on a step needs that `stepId` on every call, and a binding

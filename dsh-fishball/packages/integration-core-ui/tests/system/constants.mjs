@@ -23,7 +23,7 @@ export const SYS = Object.freeze({
   uiMembers: Object.freeze(['managerSessionId', 'targets']),
   /** Core's own direct manager tools (question cards and, since 038eb0b2, the durable direct reply) and its private Skills prefix. */
   coreTools: Object.freeze(['ask_user', 'ask_user_withdraw', 'message_user']),
-  privateSkill: /^private_skill_/,
+  privateSkill: /^fishball_preset_/,
   managerTools: NATIVE_MANAGER_TOOLS,
   /** Tools bundled members register on the manager's scope: none since fishball-consultant was removed (the owner, 2026-12-22). */
   memberTools: Object.freeze([]),

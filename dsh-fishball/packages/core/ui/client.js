@@ -14,6 +14,7 @@
  * - client.strip.js: Fishball's DSH targets in the sidebar, each with its details, Connect / Cancel,
  *   Retry and pairing choices (MULTI-3; first the status strip, F-WIRE, and the pairing card, R-FIX-FUI);
  * - client.work-session.js: opens one session Fishball manages elsewhere in DSH's own conversation page;
+ * - client.presets.js: the presets, a panel of the page's centre: what applies to a Project, and each preset's page;
  * - client.brand.js: Fishball's logo, wordmark and state in DSH's sidebar brand row (LOGO-BUTTON).
  *
  * A chunk that fails to load loses only its part, logged once; a chunk that arrives after this row
@@ -34,6 +35,7 @@ window.__ModuleLoader__.load({
         Object.freeze({ chunk: './client.strip.js', factory: 'stripPart' }),
         Object.freeze({ chunk: './client.brand.js', factory: 'brandPart' }),
         Object.freeze({ chunk: './client.work-session.js', factory: 'workSessionPart' }),
+        Object.freeze({ chunk: './client.presets.js', factory: 'presetsPart' }),
         Object.freeze({ chunk: './client.guide.js', factory: 'guidePart' }),
       ]),
       unavailable: 'fishball-ui: part unavailable',
@@ -448,6 +450,17 @@ window.__ModuleLoader__.load({
         health === HEALTH.closed ? h(Button, { type: 'button', size: 'sm', variant: 'outline', 'data-fishball-stream-retry': true, onClick: reopenAll }, text.retry) : null)
     }
 
+    /** The words of DSH's own blocks (code, command, diff), for every part that draws them. */
+    const blockLabels = (lang) => {
+      const zh = lang === UI.lang.zh
+      const fold = zh
+        ? { copy: '复制', copied: '已复制', collapseAria: '收起', collapse: '收起', expandAria: (n) => `展开其余 ${n} 行`, expand: (n) => `展开其余 ${n} 行`, codeLabel: '代码', wrapLabel: '自动换行', unwrapLabel: '不换行' }
+        : { copy: 'Copy', copied: 'Copied', collapseAria: 'Collapse', collapse: 'Collapse', expandAria: (n) => `Show ${n} more lines`, expand: (n) => `Show ${n} more lines`, codeLabel: 'Code', wrapLabel: 'Wrap lines', unwrapLabel: 'Do not wrap' }
+      return zh
+        ? { ...fold, window: (shown, total) => `${shown} / ${total} 行`, commandLine: (n) => `命令第 ${n} 行`, signal: (s) => `信号 ${s}`, exitCode: (c) => `退出码 ${c}`, noExitCode: '没有退出码', running: '运行中', failed: '失败', done: '完成', noOutput: '没有输出' }
+        : { ...fold, window: (shown, total) => `${shown} of ${total} lines`, commandLine: (n) => `Command line ${n}`, signal: (s) => `signal ${s}`, exitCode: (c) => `exit ${c}`, noExitCode: 'no exit code', running: 'Running', failed: 'Failed', done: 'Done', noOutput: 'No output' }
+    }
+
     /** The work session on screen or opening (client.work-session.js WORK.keyOf), or null: the sidebar marks that session's row by it. */
     function openedSession() {
       let key = null
@@ -486,6 +499,7 @@ window.__ModuleLoader__.load({
       openedSession: openedSession(),
       chinese: UI.chinese,
       useLang,
+      blockLabels,
       StreamNotice,
       pressStore,
       usePress,
@@ -585,4 +599,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): de1490c0bef60133 */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 775811113cef0524 */

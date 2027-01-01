@@ -87,9 +87,9 @@ const logged = (members, ended) => Object.fromEntries(Object.entries(members).ma
 /**
  * `records(projects)`: the stored Project records of a case (one that never started, say); `stored`: a whole board document
  * instead, as an earlier version left it; `after`: the world a restart goes on from (its ids and its clock); `waiting`: what core's
- * queue still holds then; `language`: the owner's, `en` or `zh` (unset: English).
+ * queue still holds then; `language`: the owner's, `en` or `zh` (unset: English); `members`: more members of core, over the ones here.
  */
-export async function acceptWorld(t, { records = (projects) => projects, stored, after, waiting = [], language } = {}) {
+export async function acceptWorld(t, { records = (projects) => projects, stored, after, waiting = [], language, members = {} } = {}) {
   const doc = emptyDoc()
   const projects = records(Object.keys(PARENT).map((id) => projectRecord({ id, name: NAME[id], sessionId: sessionOfProject(id), parent: PARENT[id] })))
   const store = await memoryBoardStore(stored ?? { ...doc, projects: [...doc.projects, ...projects] }, () => CAPS)
@@ -180,6 +180,7 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
       archiveTask: async (taskId) => ({ ok: true, taskId, sessionId: taskOf(taskId).taskSessionId, generation: taskOf(taskId).generation ?? 1, cleared: { pending: 0, continuation: false }, archive: { attempted: true, archived: true } }),
     }, ended),
     projectSessions: Object.freeze({ archived: (id) => archived.has(id) }),
+    ...members,
   })
   bindProjectRuntime({ core: () => core, agents: () => ({ get: () => undefined }), archivedIds: () => [...archived].map(sessionOf) })
   await importFacts(store, stateOf, manager)
@@ -291,9 +292,9 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
      * A board started again on `doc`, what was stored when this one was cut off, with its writes: it finishes a close first, as its
      * start does. Cut off now (no `doc`), core's queue keeps its records, over or not.
      */
-    async restart(doc) {
+    async restart(doc, more = {}) {
       const waiting = doc === undefined ? clone(queued).map(({ readAt: _before, ...record }) => record) : []
-      const next = await acceptWorld(t, { stored: clone(doc ?? w.doc()), after: w, waiting })
+      const next = await acceptWorld(t, { stored: clone(doc ?? w.doc()), after: w, waiting, members, ...more })
       const writes = next.writes()
       await next.service.recoverClose()
       await next.tick()

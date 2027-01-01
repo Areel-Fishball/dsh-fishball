@@ -50,7 +50,7 @@ test('PS1 persona exports: PROJECT_PERSONA_ROLE non-empty; PROJECT_PERSONA_ROW i
 })
 
 // It opens sub-Projects under its own (owner, 2027-01-01): CREATE-PERSONA-01/02 check what the persona says about it.
-test('PS1 PROJECT_PERSONA_ROLE: Project manager, own-Project writes, subtree read-only, owner talk, cards only, no high-risk approval, no reopen/rename/archive/delete, no private skills/schedules, read/read_image only', () => {
+test('PS1 PROJECT_PERSONA_ROLE: Project manager, own-Project writes, subtree read-only, owner talk, cards only, no high-risk approval, no reopen/rename/archive/delete, no schedules, read/read_image only', () => {
   const text = persona.PROJECT_PERSONA_ROLE
   const lower = text.toLowerCase()
   const sentences = sentencesOf(text)
@@ -73,7 +73,7 @@ test('PS1 PROJECT_PERSONA_ROLE: Project manager, own-Project writes, subtree rea
       && /project|task|review/i.test(sentence) && denialCue.test(sentence))
     assert.ok(hit, 'denies ' + label + ' with a negative sentence')
   }
-  assert.ok(sentences.some((sentence) => /skill/i.test(sentence) && denialCue.test(sentence)), 'denies private skills')
+  assert.doesNotMatch(text, /skill/i, 'says nothing of Skills: its prompt has a section of its own for them (DESIGN §51.2)')
   assert.ok(sentences.some((sentence) => /schedule/i.test(sentence) && denialCue.test(sentence)), 'denies own schedules')
   assert.ok(lower.includes('read_image'), 'names read_image')
   assert.match(lower, /\bread\b/, 'names read')

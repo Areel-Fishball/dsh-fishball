@@ -653,7 +653,7 @@ for (const taskSessions of [true, false]) {
         assert.ok(sentencesOf(text).some((sentence) => patterns.every((pattern) => pattern.test(sentence))), where + ' does not say: ' + meaning + '\n' + text)
       }
     }
-    assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ['action', 'background', 'criteria', 'goal', 'icon', 'id', 'name', 'takeTasks', 'taskIds'])
+    assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ['action', 'background', 'criteria', 'goal', 'icon', 'id', 'name', 'preset', 'takeTasks', 'taskIds'])
     for (const session of [own, await w.infoOf(P.default)]) {
       const text = guideText(session) + json([...session.tools.values()].map((each) => [each.description, each.parameters]))
       assert.doesNotMatch(text, /only (?:the )?main(?: session)? creates|project-create-main-only|ask main to create/i)

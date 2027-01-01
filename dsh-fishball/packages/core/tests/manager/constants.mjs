@@ -66,7 +66,7 @@ export const TOOLS = Object.freeze({
   ownSchedules: Object.freeze(['own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit']),
   /** Installing plugins from the chat (DESIGN §43): core's two tools, main only. */
   plugins: Object.freeze(['plugin_install', 'plugin_remove']),
-  privateSkill: /^private_skill_/,
+  privateSkill: /^fishball_preset_/,
 })
 
 /** The persona (the user's answer 5: V3 tool names; V2-only features removed). */

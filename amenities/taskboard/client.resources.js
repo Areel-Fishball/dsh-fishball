@@ -66,6 +66,10 @@ window.__ModuleLoader__.load({
         pageView: Object.freeze({ client: 'fishballPageView' }),
         /** The client service that opens a work session's page (fishball-shared `SEAM_WORK_SESSION.client`); without it the session rows are plain text. */
         workSession: Object.freeze({ client: 'fishballWorkSession' }),
+        /** The presets (fishball-shared `SEAM_PRESETS`, core's DESIGN §51.5): core's route for the count, fishball-ui's panel that shows them, and the event it sends when one is deleted. */
+        presets: Object.freeze({ route: 'api/fishball/presets?projectId=', client: 'fishballPresets', changed: 'fishball:presets' }),
+        /** What a Project is for, whole (the board's own route; its project-edit.js). */
+        projectGoal: 'api/fishball-taskboard/project/goal?projectId=',
         /** The board's own client service: fishball-page's sidebar opens the page of a Project without an open session through it (its SIDEBAR.boardView). */
         service: 'fishballTaskboardView',
         /** Home in the view's navigation: no Project (the host's Projects at Home have no parent). */
@@ -344,7 +348,7 @@ window.__ModuleLoader__.load({
           watchTone: 'data-fishball-watch-tone', watchForm: 'data-fishball-watch-form', watchCost: 'data-fishball-watch-cost', watchLeft: 'data-fishball-watch-left', watchCheck: 'data-fishball-watch-check', watchFound: 'data-fishball-watch-found',
           peek: 'data-fishball-peek', group: 'data-fishball-group',
           bar: 'data-fishball-status-bar', segment: 'data-fishball-segment', segmentCount: 'data-count', watch: 'data-fishball-watch',
-          projectStrip: 'data-fishball-project-strip', projectStartError: 'data-fishball-project-start-error', projectMeta: 'data-fishball-project-meta', projectState: 'data-fishball-project-state',
+          projectStrip: 'data-fishball-project-strip', projectPresets: 'data-fishball-project-presets', projectGoal: 'data-fishball-project-goal', projectStartError: 'data-fishball-project-start-error', projectMeta: 'data-fishball-project-meta', projectState: 'data-fishball-project-state',
           projectName: 'data-fishball-project-name', projectNameInput: 'data-fishball-project-name-input', projectAvatar: 'data-fishball-project-avatar',
           projectGlyph: 'data-fishball-project-glyph',
           projectLine: 'data-fishball-project-line', archiveDialog: 'data-fishball-archive-dialog', archivedBanner: 'data-fishball-archived-banner',
@@ -410,7 +414,7 @@ window.__ModuleLoader__.load({
           // The shared motions: each class names its own @keyframes.
           enter: 'fb-tb-enter', exit: 'fb-tb-exit', move: 'fb-tb-move', recolor: 'fb-tb-recolor', expand: 'fb-tb-expand', collapse: 'fb-tb-collapse',
           stageTools: 'fb-tb-stage-tools', connector: 'fb-tb-connector', endNode: 'fb-tb-end-node', field: 'fb-tb-field', area: 'fb-tb-area', check: 'fb-tb-check', invalid: 'fb-tb-invalid', grid: 'fb-tb-grid',
-          projectStrip: 'fb-tb-project-strip', projectMeta: 'fb-tb-project-meta', projectAvatar: 'fb-tb-project-avatar', projectIdentity: 'fb-tb-project-identity',
+          projectStrip: 'fb-tb-project-strip', projectSettings: 'fb-tb-project-settings', settingsHead: 'fb-tb-settings-head', settingsRow: 'fb-tb-settings-row', purpose: 'fb-tb-purpose', projectMeta: 'fb-tb-project-meta', projectAvatar: 'fb-tb-project-avatar', projectIdentity: 'fb-tb-project-identity',
           projectName: 'fb-tb-project-name', projectState: 'fb-tb-project-state', projectActions: 'fb-tb-project-actions', projectMore: 'fb-tb-project-more',
           projectMenu: 'fb-tb-project-menu', menuItem: 'fb-tb-menu-item',
           projectIcon: 'fb-tb-project-icon', projectRename: 'fb-tb-project-rename', projectLine: 'fb-tb-project-line',
@@ -435,7 +439,7 @@ window.__ModuleLoader__.load({
         sessionsToStop: 'Sessions to stop and release', taskDestination: 'Task destination',
         projectDeleted: 'Project deleted: {title}.', projectDeletedUnstopped: 'Project deleted: {title}. These sessions could not be stopped or released and were only detached: {sessions}. A notice is queued for Fishball.', projectChanged: 'Not done: this project changed meanwhile. Check it and try again.',
         // PS1 Project header, icons and lifecycle.
-        projectSession: 'Project session', openProjectSession: 'Open Project session',
+        projectSession: 'Project session', openProjectSession: 'Open Project session', projectSettings: 'Project Settings', edit: 'Edit', purpose: 'Purpose', presets: 'Presets', presetsCount: '{own} Here, {above} from Above',
         editProject: 'Edit Project (icon: {icon})',
         'projectIcon.folder': 'Folder', 'projectIcon.flag': 'Flag', 'projectIcon.rocket': 'Rocket', 'projectIcon.book': 'Book', 'projectIcon.wrench': 'Wrench', 'projectIcon.flask': 'Flask', 'projectIcon.drawn': 'Drawn icon',
         projectStartError: 'Reason: {code}.',
@@ -506,7 +510,7 @@ window.__ModuleLoader__.load({
         procedures: 'Procedures', globalProcedures: 'Global procedures', global: 'Global', newProcedure: 'New procedure', editProcedure: 'Edit procedure',
         procedureName: 'Name', stepName: 'Step name', instruction: 'Instruction', autoJudge: 'Auto-judge instructions', ownerReview: 'Owner review', parallel: 'Parallel',
         addStage: 'Add stage', addStep: 'Add parallel step', moveUp: 'Move up', moveDown: 'Move down', removeStage: 'Remove stage', removeStep: 'Remove step',
-        save: 'Save', back: 'Back', deleteProcedure: 'Delete procedure', deleteNamed: 'Delete {name}?', tasksUsing: 'Tasks using it', proceduresToDelete: 'Procedures to delete',
+        save: 'Save', back: 'Back', deleteProcedure: 'Delete procedure', deleteNamed: 'Delete {name}?', tasksUsing: 'Tasks using it', proceduresToDelete: 'Procedures to delete', presetsToDelete: 'Presets to delete',
         accepted: 'Accepted', merge: 'Merge', mergeInto: 'Into the branch the task started from', addMerge: 'Add Merge', mergeFailed: 'Merge Failed',
         procedure: 'Procedure', noSession: 'No session', stages1: '1 stage', stagesN: '{n} stages',
         procedureSaved: 'Saved: {title}.', procedureDeleted: 'Deleted: {title}.',
@@ -530,7 +534,7 @@ window.__ModuleLoader__.load({
         deleteProject: '删除项目', deleteTitle: '删除 {path}？', projectsToDelete: '要删除的项目', tasksToDrop: '要放弃的任务',
         sessionsToStop: '要停止并交还的会话', taskDestination: '任务去向',
         projectDeleted: '项目已删除：{title}。', projectDeletedUnstopped: '项目已删除：{title}。以下会话无法停止或交还，仅已解除关联：{sessions}。给 Fishball 的通知已排队。', projectChanged: '未完成：此项目已发生变化。请核对后重试。',
-        projectSession: '项目会话', openProjectSession: '打开项目会话',
+        projectSession: '项目会话', openProjectSession: '打开项目会话', projectSettings: '项目设定', edit: '编辑', purpose: '用途', presets: '预设', presetsCount: '本级 {own} 个，来自上级 {above} 个',
         editProject: '编辑项目（图标：{icon}）',
         'projectIcon.folder': '文件夹', 'projectIcon.flag': '旗帜', 'projectIcon.rocket': '火箭', 'projectIcon.book': '书本', 'projectIcon.wrench': '扳手', 'projectIcon.flask': '烧瓶', 'projectIcon.drawn': '画的图标',
         projectStartError: '原因：{code}。',
@@ -594,7 +598,7 @@ window.__ModuleLoader__.load({
         procedures: '流程', globalProcedures: '全局流程', global: '全局', newProcedure: '新建流程', editProcedure: '编辑流程',
         procedureName: '名称', stepName: '步骤名称', instruction: '说明', autoJudge: '自动判断说明', ownerReview: '由你复核', parallel: '并行',
         addStage: '添加阶段', addStep: '添加并行步骤', moveUp: '上移', moveDown: '下移', removeStage: '移除阶段', removeStep: '移除步骤',
-        save: '保存', back: '返回', deleteProcedure: '删除流程', deleteNamed: '删除 {name}？', tasksUsing: '使用它的任务', proceduresToDelete: '要删除的流程',
+        save: '保存', back: '返回', deleteProcedure: '删除流程', deleteNamed: '删除 {name}？', tasksUsing: '使用它的任务', proceduresToDelete: '要删除的流程', presetsToDelete: '要删除的预设',
         accepted: '已验收', merge: '合并', mergeInto: '合并到任务开始时的分支', addMerge: '添加合并', mergeFailed: '合并失败',
         procedure: '流程', noSession: '无会话', stages1: '1 个阶段', stagesN: '{n} 个阶段',
         procedureSaved: '已保存：{title}。', procedureDeleted: '已删除：{title}。',

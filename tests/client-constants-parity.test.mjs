@@ -25,6 +25,9 @@ const read = {
   settings: () => sourceOf(PKG + 'core/client.settings.js'),
   settingNames: () => sourceOf(PKG + 'core/src/settings/constants.js'),
   guide: () => sourceOf(PKG + 'core/ui/client.guide.js'),
+  presets: () => sourceOf(PKG + 'core/ui/client.presets.js'),
+  presetReaders: () => sourceOf(PKG + 'core/src/presets/constants.js'),
+  board: () => sourceOf('amenities/taskboard/client.resources.js'),
   guideModel: () => sourceOf(PKG + 'core/ui/client.guide-model.js'),
   wakeSource: () => sourceOf(PKG + 'shared/wake-source.js'),
   shell: () => sourceOf('dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js'),
@@ -195,4 +198,27 @@ test('HOST-PARITY-10 what the guide restates of core\'s targets equals ui-seam\'
 
 test('HOST-PARITY-12 fishball-page finds the quoted sentence where core puts it (MESSAGE.quoteMeta)', () => {
   assertRows([{ label: 'quoteMeta', got: constantOf(read.page(), 'MESSAGE').quoteMeta, expected: stringKeyOf(read.messageTool(), 'MESSAGE_TOOL', 'quoteMeta') }])
+})
+
+test('HOST-PARITY-13 what the three clients restate of the presets equals ui-seam\'s SEAM_PRESETS, fishball-page\'s service and core\'s readers', () => {
+  const seam = constantOf(read.seam(), 'SEAM_PRESETS')
+  const panel = constantOf(read.presets(), 'PRESETS')
+  const route = seam.route.replace(/^\//, '')
+  const asked = route + '?' + seam.query.projectId + '='
+  const everything = stringKeyOf(read.contracts(), 'PROJECT_SESSION', 'defaultProjectId')
+  // The board and the settings keep theirs as the one `presets` member of a larger block.
+  const member = (source) => constantOf('const MEMBER = ' + /\bpresets:\s*(Object\.freeze\(\{[^}]*\}\))/.exec(source)?.[1], 'MEMBER')
+  const [board, settings] = [member(read.board()), member(read.settings())]
+  assertRows([
+    { label: 'panel route', got: panel.route, expected: route },
+    { label: 'panel projectId', got: panel.projectId, expected: seam.query.projectId },
+    { label: 'panel everything', got: panel.everything, expected: everything },
+    { label: 'panel reader', got: panel.reader, expected: constantOf(read.presetReaders(), 'READER') },
+    { label: 'panel general', got: panel.general, expected: seam.general },
+    { label: 'panel page', got: panel.page, expected: stringKeyOf(read.page(), 'PAGE', 'service') },
+    { label: 'board route', got: board.route, expected: asked },
+    { label: 'settings route', got: settings.route, expected: asked + everything },
+    { label: 'settings everything', got: settings.everything, expected: everything },
+    ...Object.entries({ panel, board, settings }).flatMap(([name, copy]) => ['client', 'changed'].map((key) => ({ label: name + ' ' + key, got: copy[key], expected: seam[key] }))),
+  ])
 })

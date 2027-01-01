@@ -224,17 +224,24 @@ export class P4World extends ManagerHostWorld {
       'fishball-project': await import('../../src/project-tool-registry.js'),
     }
     const fsModule = await this.sdk.host('dsh-tool-fs')
+    const textRow = await import('../../src/presets/text-row.js')
     const presetOfCtx = new WeakMap()
+    /** Presets declared at run time (src/presets/native.js), as DSH's registry keeps them; the real one is presets-dsh.test.mjs's. */
+    const declared = new Map()
     ctx.provide('agentPresets', {
       defaultId: 'fishball',
+      async register(definition) { declared.set(definition.id, definition); return async () => { declared.delete(definition.id) } },
+      list: async () => [...Object.keys(rootModules), ...declared.keys()].map((id) => ({ id })),
       async resolve(id) {
         const presetId = id ?? 'fishball'
-        if (!Object.hasOwn(rootModules, presetId)) throw new Error('unknown preset ' + presetId)
+        if (!Object.hasOwn(rootModules, presetId) && !declared.has(presetId)) throw new Error('unknown preset ' + presetId)
         return { id: presetId }
       },
       async mount(agentCtx, presetId) {
         presetOfCtx.set(agentCtx, presetId)
-        await agentCtx.plugin(rootModules[presetId])
+        const text = declared.get(presetId)?.plugins.at(-1).config
+        await agentCtx.plugin(rootModules[presetId] ?? rootModules['fishball-project'])
+        if (text !== undefined) await agentCtx.plugin(textRow, text)
         const fsConfig = presetId === 'fishball-task'
           ? { read: true, readImage: true, write: true, edit: false }
           : { read: true, readImage: true, write: false, edit: false }

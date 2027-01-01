@@ -33,7 +33,7 @@ One scenario per SDK, two boots of one home under the repo's TEST_HOMES (os.tmpd
 | MGR-QABOUT-EP-01 ×10 / -EP-02 ×3 / -UC-01 / -ST-01 | EP, UC, ST (D1(b)) | ask_user about malformed / valid / the schema / a reload | the field-named problem, nothing filed / stored and listed / optional object {sessionId, requestId} / kept |
 | MGR-SET-EP-04 3 / 4 / 9 / 10 | EP (R7 persona) | approval_answer's decisions allow / grant / reject; no escalate, autoEscalatePermissions, offer_id, Allow once or permission card; a rule "only you ask the user" naming unprefixed ask_user, the user's language, own words and the reminder; question_answer and approval_answer named; identity line unchanged | |
 | MGR-REM-EP-01 | EP (manager scope; F01, DESIGN §41.3) | manager turn | the request's tools omit the retired Fishball schedule_create/list/update/delete |
-| MGR-REM-EP-02 | EP (other scope) | `sessionController.create` + a turn | no core tool (ask_user, message_user, private_skill_*) and no retired reminder tool |
+| MGR-REM-EP-02 | EP (other scope) | `sessionController.create` + a turn | no core tool (ask_user, message_user, fishball_preset_*) and no retired reminder tool |
 | MGR-REM-EP-03 | EP | GET/POST `/api/reminders`, `/api/reminders/<id>`, `/fishball/embed/api/reminders` | 404 |
 | MGR-SET-ST-01 | ST / concurrency | two concurrent POST + one POST `/api/fishball/session`, GET, `manager.sessionId()` | 200, one id everywhere |
 | MGR-SET-ST-02 | ST across restart | POST then GET in B | the same id |

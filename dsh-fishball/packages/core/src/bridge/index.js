@@ -163,6 +163,8 @@ const isProjectPort = (port) => typeof port?.taskProjectId === 'function'
 /** A port that can name a worker's task (contracts `workOwner`): a Project scope's list filters by it. */
 const isOwnerPort = (port) => typeof port?.workOwner === 'function'
 
+/** A start's `schema`: the task's arguments, and the preset it names. */
+const withStartArguments = (schema) => withProperties(withTaskArguments(schema), { [TASK.preset.argument]: TASK.preset.schema })
 /** `schema` with only the task id a Project scope's list names (`TASK.schema`'s `taskId`, required; no step). */
 const withTaskIdArgument = (schema) => withRequired(schema, { [TASK.args.taskId]: TASK.schema.properties[TASK.args.taskId] }, TASK.schema.required)
 
@@ -294,6 +296,7 @@ export function presentEvent(event, answerable = true) {
  *   required task start policy on `TASK.tools` only (`startTask`): `port()` is the task board's port held now,
  *   looked up per call (it registers and withdraws at any time). Without the policy, or while `port()` gives none,
  *   every start is refused `board-not-loaded`: a start is never let through unchecked
+ *   Its `presets` (`start`, `started`, `again`; presets/index.js `work`) gives what a task's work sessions get of its presets.
  * @param {{targetId: string, endpointEpoch: string}} [options.target] this façade's own target epoch, which an
  *   attach names; required with `taskStart`
  * @param {{check(request: object): {ok: true, key: string} | {ok: false, code: string}, answered(key: string): Promise<unknown>}} [options.workAnswers]
@@ -423,13 +426,39 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
     return { port, task: projectId === undefined ? task : { ...task, [PROJECT.projectArgument]: projectId } }
   }
 
+  const NO_PRESETS = Object.freeze({ ok: true, text: '', kept: '', choices: Object.freeze({}), sent: () => {} })
+  /** The `presets` port's answer (presets/index.js `work`), or the refusal when it fails; no port, or a call without words, has nothing to add. */
+  async function askPresets(message, ask) {
+    if (taskStart.presets === undefined || typeof message !== 'string') return NO_PRESETS
+    try { return await ask(taskStart.presets) } catch (error) {
+      logger?.warn(LOG.portFailed, TASK.preset.argument, codeOf(error))
+      return refusal(CODE.failed, { message: TASK.preset.text.unread })
+    }
+  }
+
+  /**
+   * Starts `sent` with its presets. A call that names its own agent, DSH preset or model takes none of the preset's choices; its own effort replaces only that one. A
+   * target that refuses the preset's choices is asked once more without them, and the answer says so.
+   */
+  async function startWith(sent, { text, choices }, start) {
+    const { message, ownChoice } = TASK.preset
+    const whole = text === '' ? sent : { ...sent, [message]: sent[message] + text }
+    const own = ownChoice.some((argument) => sent[argument] !== undefined)
+    const added = own ? {} : Object.fromEntries(Object.entries(choices).filter(([argument]) => sent[argument] === undefined))
+    const result = await start({ ...whole, ...added })
+    if (Object.keys(added).length === 0 || result?.ok !== false || !TASK.choiceRefusals.includes(result.code)) return result
+    const plain = await start(whole)
+    return plain?.ok === false ? plain : { ...plain, [TASK.preset.notice.field]: TASK.preset.notice.text }
+  }
+
   /**
    * The required task start (contracts `TASK_START`), in this order; the first refusal ends it:
    * 1. a missing or blank `taskId` → `invalid-arguments` on that field, before the port is asked;
    * 2. no task port → `board-not-loaded` (retryable): no policy and no port refuse alike;
    * 3. a target whose start takes no worktree → `unsupported-operation` (DESIGN §47); then `port.check` → its refusal, unchanged;
    *    nothing was started, so nothing is undone;
-   * 4. the start, without `taskId` and `stepId` and with the task's worktree (`send`, through the high-risk guard as any call);
+   * 4. the start, without `taskId`, `stepId` and `work_preset` (`send`, through the high-risk guard as any call), with the task's
+   *    worktree, the note on it and its presets (`askPresets`, `startWith`), whose refusal ends the start before anything is sent;
    * 5. an answer with a session id → `port.attach` of that session to the checked task and step, on this
    *    façade's target epoch. An answer without one (a refusal, a failure) is returned as it is: there is
    *    no session to attach or undo;
@@ -446,14 +475,18 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
     const checked = await askPort(LOG.portCheck, () => port.check(task), { message: TEXT.notSent })
     if (checked.ok !== true) return checked
     // From here until the attach is decided, core holds this target's unowned events (events/starts.js).
+    const { [TASK.preset.argument]: name, ...sent } = withoutTaskArguments(args)
+    if (name !== undefined && typeof name !== 'string') return refusal(CODE.invalidArguments, { field: TASK.preset.argument })
+    sent[TASK.worktree.argument] = worktreeNameOf(task[TASK.args.taskId])
+    // The note stands before the presets are asked for: what they may still take counts it.
+    if (typeof sent[TASK.preset.message] === 'string') sent[TASK.preset.message] += `\n\n${TASK.text.worktreeNote}`
+    const message = sent[TASK.preset.message]
+    const preset = await askPresets(message, (presets) => presets.start({ taskId: task[TASK.args.taskId], message, name }))
+    if (preset.ok !== true) return preset
     const end = taskStart.begin?.(target, task[TASK.args.taskId], args?.[TASK.titleArgument])
     const outcome = {}
     try {
-      const text = args[TASK.messageArgument]
-      const result = await start({
-        ...withoutTaskArguments(args), [TASK.worktree.argument]: worktreeNameOf(task[TASK.args.taskId]),
-        ...(typeof text === 'string' ? { [TASK.messageArgument]: `${text}\n\n${TASK.text.worktreeNote}` } : {}),
-      })
+      const result = await startWith(sent, preset, start)
       const sessionId = result?.[TASK.startedSession]
       if (typeof sessionId !== 'string' || sessionId === '') {
         if (result?.ok !== false || result.message !== TEXT.maybeSent) return result
@@ -467,7 +500,10 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
       const attached = await askPort(LOG.portAttach, () => port.attach({ ...task, targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId, ...worktreeOf(result, task[TASK.args.taskId]) }))
       // An attach the board accepted was written while this epoch was still current (the board checks it at the write),
       // so the start stands even if the epoch retired since: that binding is the retired epoch's, as any other is then.
-      if (attached.ok === true) return result
+      if (attached.ok === true) {
+        if (preset.kept !== '') await taskStart.presets.started({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId }, preset.kept)
+        return result
+      }
       // The session already works for another task: nothing of this start is left to undo, and it is not this task's to stop.
       if (attached.code === TASK.boundElsewhere) return refusal(attached.code, { ...attached, sessionId })
       outcome.undoneSessionId = sessionId
@@ -509,7 +545,8 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
    * A task's follow-up on one of its workers (`WORK`, W01), in this order; the first refusal ends it:
    * 1–2. as `startTask`, with a port that has `workSession`;
    * 3. `port.workSession` with this façade's own target epoch and the call's `sessionId` → its refusal, unchanged;
-   * 4. an answer (`WORK.answers`): `answerTask`; any other follow-up: `call` without `taskId` and `stepId`.
+   * 4. an answer (`WORK.answers`): `answerTask`; any other follow-up: `call` without `taskId` and `stepId`, a message (`WORK.messages`)
+   *    with the worker's presets once more when its context was compacted since it got them (DESIGN §51.4).
    * Nothing leaves the process before step 4: the board answers from its own record of the task's bindings, so a
    * worker that is not the task's own is refused without any connector call, a query included.
    */
@@ -523,7 +560,18 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
     // C06 invariant: every guarded tool offered to a task (WORK.offered) must also be in WORK.answers so it
     // reaches answerTask with the task caller context; a guarded follow-up sent through call() is evaluated
     // as main's caller (baseCaller) and must not exist.
-    return Object.hasOwn(WORK.answers, name) ? answerTask(name, { taskId: task.taskId, bindingId: admitted.bindingId }, sent, exec) : call(name, sent, exec)
+    return Object.hasOwn(WORK.answers, name) ? answerTask(name, { taskId: task.taskId, bindingId: admitted.bindingId }, sent, exec)
+      : WORK.messages.includes(name) ? messageTask(name, sent, exec) : call(name, sent, exec)
+  }
+
+  async function messageTask(name, sent, exec) {
+    const { message: words } = TASK.preset
+    const message = sent[words]
+    const due = await askPresets(message, (presets) => presets.again({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId: sent[FACADE.sessionArgument] }, message))
+    if (due.ok !== true) return due
+    const result = await call(name, due.text === '' ? sent : { ...sent, [words]: message + due.text }, exec)
+    if (due.text !== '' && result?.ok === true) await due.sent()
+    return result
   }
 
   /**
@@ -651,7 +699,7 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
     const { schema, words } = splitSchema(TASK.tools.includes(name) ? withoutProperty(tool.inputSchema, TASK.worktree.argument) : tool.inputSchema)
     // Core's own arguments are added after the server's words are taken out: their text is core's. The task
     // start's go first, so the guard (on other tools today) still adds its argument over whatever schema it gets.
-    const own = TASK.tools.includes(name) ? withTaskArguments(schema) : schema
+    const own = TASK.tools.includes(name) ? withStartArguments(schema) : schema
     const definition = {
       name: modelName,
       description: describe(label, tool, words, limitsOf(toolText()), markerOf(markerKey, label?.targetId, name)),

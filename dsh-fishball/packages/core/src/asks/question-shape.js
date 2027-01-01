@@ -305,8 +305,10 @@ export const isSkip = ({ selected, custom }) => selected.length === 0 && !custom
 /** One answer's readable line (QUESTION_CARD.answerSummary): the reply's summary line and main's silent copy (C05). */
 export function answerLine(question, answer) {
   const { answerSummary: S } = QUESTION_CARD
-  return isSkip(answer) ? S.skipped(question) : S.answered(question, [...answer.selected, ...(answer.custom ? [answer.custom] : [])].join(S.choiceSeparator))
+  return isSkip(answer) ? S.skipped(question) : S.answered(question, answerText(answer))
 }
+/** All that one answer says: what was picked, then what was written. */
+export const answerText = ({ selected = [], custom }) => [...selected, ...(custom ? [custom] : [])].join(QUESTION_CARD.answerSummary.choiceSeparator)
 
 /** The approving option `answer` selects on `question`, or undefined: the one reading of "this answer approves". */
 export const approvingOptionOf = (question, { selected }) => question?.options?.find((option) => option[QUESTION_CARD.approveFlag] === true && selected.includes(option.label))

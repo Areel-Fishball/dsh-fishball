@@ -119,7 +119,7 @@ test('direct reply UI: an unverified cutover cannot expose ambiguous history', a
 const GROUPING = Object.freeze({
   host: '@deepseek-ai/dsh-client-ui-chat', bundle: 'lib/client.js', store: '@deepseek-ai/dsh-client-store',
   turns: Object.freeze([1, 2]), stepStart: 'step/start', stepEnd: 'step/end', result: 'tool/result',
-  user: 'user/message', tool: 'private_skill_list', toolKind: 'tool-call', assistantKind: 'assistant-step',
+  user: 'user/message', tool: 'fishball_preset_list', toolKind: 'tool-call', assistantKind: 'assistant-step',
   processKind: 'turn-process', modelSource: { provider: 'fbtest', model: 'coordinator' }, narration: 'I found the local skills. Next I will verify the schedule.',
   short: '**Ready.**',
   long: ['## Coordinator report',

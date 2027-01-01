@@ -56,11 +56,12 @@ export const CLIENT = Object.freeze({
     // F-WIRE lead, 2026-11-17: the strip part's plugin name is not specified (null: a non-empty name).
     strip: Object.freeze({ file: 'client.strip.js', export: 'stripPart', plugin: null }),
     workSession: Object.freeze({ file: 'client.work-session.js', export: 'workSessionPart', plugin: null }),
+    presets: Object.freeze({ file: 'client.presets.js', export: 'presetsPart', plugin: null }),
     brand: Object.freeze({ file: 'client.brand.js', export: 'brandPart', plugin: null }),
     guide: Object.freeze({ file: 'client.guide.js', export: 'guidePart', plugin: null }),
   }),
   /** The order client.js loads its parts in. */
-  partOrder: Object.freeze(['client.entries.js', 'client.asks.js', 'client.strip.js', 'client.brand.js', 'client.work-session.js', 'client.guide.js']),
+  partOrder: Object.freeze(['client.entries.js', 'client.asks.js', 'client.strip.js', 'client.brand.js', 'client.work-session.js', 'client.presets.js', 'client.guide.js']),
   /** The legacy page picker was superseded by dsh-instance onboarding. */
   removedParts: Object.freeze(['client.model.js']),
   localPrefix: './',

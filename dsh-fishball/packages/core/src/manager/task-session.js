@@ -127,7 +127,7 @@ export function reservedTaskSessionId(requestId, position) {
  */
 export function createOrdinarySessionFactory(ctx, options, spec) {
   if (!ctx || typeof ctx.get !== 'function') throw spec.usage(spec.messages.context)
-  const { model, setup, published } = options ?? {}
+  const { model, setup, published, preset = () => undefined } = options ?? {}
   if (typeof model !== 'function') throw spec.usage(spec.messages.model)
   if (typeof setup !== 'function') throw spec.usage(spec.messages.setup)
   if (published !== undefined && typeof published !== 'function') throw spec.usage(spec.messages.published)
@@ -177,7 +177,7 @@ export function createOrdinarySessionFactory(ctx, options, spec) {
     // Read once, before any await, so the session starts on the model main runs at the request.
     const selection = model()
     // Resolved before the directory is made, as DSH's controller does: a missing preset leaves nothing.
-    const presetId = (await presets.resolve(spec.preset)).id
+    const presetId = (await presets.resolve(await preset(subject) ?? spec.preset)).id
     const recordedCwd = await ensureDirectory(cwd)
     const reserved = request?.sessionId
     if (reserved !== undefined && (typeof reserved !== 'string' || !reserved.startsWith(spec.sessionPrefix))) {
@@ -221,7 +221,7 @@ export function createOrdinarySessionFactory(ctx, options, spec) {
     const subject = spec.subjectOf(request)
     const { agents, presets } = requireServices()
     const selection = model()
-    const presetId = (await presets.resolve(spec.preset)).id
+    const presetId = (await presets.resolve(await preset(subject) ?? spec.preset)).id
     const handle = await agents.resume({
       resumeSessionId: sessionId,
       agentOptions: selection == null ? followDefault() : { ...selection },

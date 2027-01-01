@@ -23,7 +23,7 @@ export const C = Object.freeze({
   // F06 (DESIGN §41.3): core's creator-only schedule tools, registered in the manager Agent's own scope only.
   // DESIGN §43: core's two tools for installing plugins from the chat, main only.
   coreTools: ['ask_user', 'ask_user_withdraw', 'message_user', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit', 'plugin_install', 'plugin_remove'],
-  privateSkill: /^private_skill_/,
+  privateSkill: /^fishball_preset_/,
   baseTools: ['read', 'read_image'],
   /** DSH's native ask_user_question from the Fishball preset's tool-ask-user row: main keeps it (F04a, DESIGN §41.2 Q1). */
   nativeAskTools: ['ask_user_question'],
@@ -47,7 +47,8 @@ export const C = Object.freeze({
     // own session or its Project instead. The start rule itself is the Task persona's.
     requiredTaskStart: /- You start no work sessions\b[^\n]*\btaskboard_task\b[^\n]*/,
     // P01-1: the fixed main persona deliberately names the board handoff tools (taskboard_add/read/update/project/memo and board tasks) even before the board plugin is present.
-    p01Persona: /(?:\*\*Your role\.\*\*[^\n]*|^- Read, check, remember and summarize information\.[^\n]*$|^- Hand work off by creating a board task with taskboard_add:[^\n]*$|^- Manage the board with taskboard_read[^\n]*$|manage its task through the board)/gm,
+    // So does what the section on the owner's Skills says must not become one (DESIGN §51.2).
+    p01Persona: /(?:\*\*Your role\.\*\*[^\n]*|^- Read, check, remember and summarize information\.[^\n]*$|^- Hand work off by creating a board task with taskboard_add:[^\n]*$|^- Manage the board with taskboard_read[^\n]*$|manage its task through the board|progress or facts the board already holds)/gm,
     mention: /fishball-board|taskboard_|(?<![a-z])board(?![a-z])/i,
   }),
   members: ['manager', 'events', 'ui', 'bridge', 'attention'],

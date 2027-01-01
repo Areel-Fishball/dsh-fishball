@@ -47,6 +47,7 @@ const CREDENTIALS = Object.freeze({ async resolve() {}, async unset() {}, async 
 function fakePort(log, name) {
   const port = {
     calls: { check: [], attach: [] },
+    taskProjectId: () => 'p_default', // whose Skills go with the start's message (DESIGN §51.4)
     async check(args) { port.calls.check.push(structuredClone(args)); log.push(name + ':check'); return { ok: true } },
     async attach(args) { port.calls.attach.push(structuredClone(args)); log.push(name + ':attach'); return { ok: true, bindingId: FIXTURE.binding } },
   }

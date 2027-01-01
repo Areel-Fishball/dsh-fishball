@@ -15,7 +15,7 @@
  *      the session;
  *   R7 both start tools take the same path; the high-risk guard still wraps its own tools (and only them);
  *   R8 a start offered to a model is offered with the listed schema plus a required string taskId and an optional
- *      string stepId, with or without the policy; every other tool's schema is offered as listed.
+ *      string stepId and an optional string work_preset (DESIGN §51.4, ../bridge-preset.test.mjs), with or without the policy; every other tool's schema is offered as listed.
  *   C1 (PS1-WORKER, the owner's approved model, 2026-12-22): only a task's own Session starts workers. Main's mount offers
  *      every listed tool but the two starts, a Project scope's mount offers no start, and a start reaches a model only through
  *      a task scope's mount (session_start). The watchdog start is offered to no model; a plugin's scoped client still reaches
@@ -29,6 +29,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { importBound } from 'fishball-test-helpers/bind'
 import { MCP, TASK_START } from '../../contracts/constants.js'
+import { START_PRESET } from '../../src/presets/constants.js'
 import { SUBJECT } from './constants.mjs'
 import { FakeLink } from './fakes.mjs'
 
@@ -358,7 +359,7 @@ export function registerRequiredTaskStartCases() {
   })
 
   // ---------------------------------------------------------------- R8: the offered schema
-  caseTest(ID, 'R8 EP', 'each start tool is offered with the listed schema plus taskId (required string) and stepId (optional string), with or without the policy', async (t) => {
+  caseTest(ID, 'R8 EP', 'each start tool is offered with the listed schema plus taskId (required string), stepId (optional string) and work_preset (optional), with or without the policy', async (t) => {
     const schemas = Object.fromEntries(START_TOOLS.map((tool) => [tool, START_SCHEMA]))
     for (const policy of ['port', 'none']) {
       const w = await world({ policy, schemas })
@@ -370,7 +371,7 @@ export function registerRequiredTaskStartCases() {
     }
   })
 
-  caseTest(ID, 'R8 BVA', 'the listed schema\'s required names: absent or empty -> [taskId]; one naming taskId keeps it once; no listed properties -> exactly taskId and stepId', async (t) => {
+  caseTest(ID, 'R8 BVA', 'the listed schema\'s required names: absent or empty -> [taskId]; one naming taskId keeps it once; no listed properties -> exactly core\'s own arguments', async (t) => {
     const rows = [
       ['required absent', { type: 'object', properties: {} }, { type: 'object', properties: TASK_PROPERTIES, required: [TASK_START.args.taskId] }],
       ['required empty', { type: 'object', properties: {}, required: [] }, { type: 'object', properties: TASK_PROPERTIES, required: [TASK_START.args.taskId] }],
@@ -405,7 +406,7 @@ export function registerRequiredTaskStartCases() {
 }
 
 /** R8: a listed start schema with its own property and required name, and what the model is offered for it. */
-const TASK_PROPERTIES = Object.freeze({ [TASK_START.args.taskId]: { type: 'string' }, [TASK_START.args.stepId]: { type: 'string' } })
+const TASK_PROPERTIES = Object.freeze({ [TASK_START.args.taskId]: { type: 'string' }, [TASK_START.args.stepId]: { type: 'string' }, [START_PRESET.argument]: START_PRESET.schema })
 const START_SCHEMA = Object.freeze({ type: 'object', properties: { folder: { type: 'string' }, title: { type: 'string' } }, required: ['folder'], additionalProperties: false })
 const START_OFFERED = Object.freeze({ ...START_SCHEMA, properties: { ...START_SCHEMA.properties, ...TASK_PROPERTIES }, required: ['folder', TASK_START.args.taskId] })
 /** `required` compared as a set: its order carries no meaning. */

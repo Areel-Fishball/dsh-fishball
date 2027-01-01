@@ -82,7 +82,7 @@ export const TASK_CALLABLE = Object.freeze(new Set([
   'taskboard_ask_project', 'taskboard_give_up_own',
   'session_start', 'session_message', 'session_redirect', 'session_read', 'session_stop', 'workspaces_list', 'models_list', 'presets_list', 'agents_list',
   'approval_answer', 'question_answer', 'ask_user', 'ask_user_withdraw',
-  'private_skill_list', 'private_skill_read', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit',
+  'fishball_preset_list', 'fishball_preset_read', 'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit',
 ]))
 
 export const MAIN_ONLY_TASKBOARD = Object.freeze([

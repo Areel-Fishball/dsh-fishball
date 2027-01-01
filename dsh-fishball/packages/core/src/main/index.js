@@ -103,7 +103,11 @@ import { pluginTools } from '../plugins/tools.js'
 import { PLUGINS } from '../plugins/constants.js'
 import { checkToolsOf, registerCheckToolRoutes } from '../settings/check-tools.js'
 import { PENDING_REQUESTS, RequestScope, TaskRequestScope, watchPendingRequests } from '../manager/pending-requests.js'
-import { attachPrivateSkills } from '../manager/skills.js'
+import { createPresets } from '../presets/index.js'
+import { registerPresetRoutes } from '../presets/routes.js'
+import { PRESETS } from '../presets/constants.js'
+import { createSessionText } from '../session-text/index.js'
+import { mountStandardSkills } from '../manager/standard-skills.js'
 import { createPageStream } from '../page/stream.js'
 import { createIconChoice } from '../main-icon/choice.js'
 import { createMainIcon, MAIN_ICON } from '../main-icon/index.js'
@@ -844,6 +848,7 @@ export async function apply(ctx, config) {
   }
   const projectSessionOptions = {
     model: () => session.currentModel(),
+    preset: (projectId) => presets.composedWith(projectId),
     setup: (agentCtx, live, request) => composeProjectSession(agentCtx, live, request),
     published: publishProjectSession,
   }
@@ -862,7 +867,7 @@ export async function apply(ctx, config) {
     queue, archived: archivedSession, logger,
   })
   // A Project Session opened natively (the Fishball page's openProjectSession or DSH's own open) is composed by
-  // DSH's session controller from the stored `fishball-project` preset, not through projectSessionControls. Its
+  // DSH's session controller from the stored preset, not through projectSessionControls. Its
   // agent/created hook still runs before restored input is released: detect the committed Project binding from the
   // held board port and apply the same Project role setup here, without creating a Session, resending the brief or
   // appending history. Core's own factory already composed its Agent, so the WeakMap makes this a no-op for it.
@@ -973,6 +978,8 @@ export async function apply(ctx, config) {
   })
   /** Whether a high-risk allow needs the owner's card now. */
   const needsOwner = () => setting('highRiskNeedsUser') ?? HIGH_RISK.default
+  /** Made with the other setups below, before any target's façade can start a session. */
+  let presets
   const bridgeOptions = Object.freeze({
     logger: ctx.logger(BRIDGE_LOG.name),
     attachments: () => ctx.get(MAIN.attachments),
@@ -999,7 +1006,7 @@ export async function apply(ctx, config) {
     // on each start because the task board registers and withdraws at any time; while none is held it answers
     // undefined and the bridge refuses the start `board-not-loaded`. No `target` here: each target runtime adds
     // its own epoch after spreading these options.
-    taskStart: Object.freeze({ port: taskPorts.port, begin: starts.begin, maybeLost: (target, title) => starts.maybeLost(target, title).some((taskId) => recipients.ofProject(taskId)) }),
+    taskStart: Object.freeze({ presets: Object.freeze({ start: (args) => presets.work.start(args), started: (...args) => presets.work.started(...args), again: (...args) => presets.work.again(...args) }), port: taskPorts.port, begin: starts.begin, maybeLost: (target, title) => starts.maybeLost(target, title).some((taskId) => recipients.ofProject(taskId)) }),
     // W03: a task's answer to its worker's request is checked against core's acceptance ledger (events/answers.js)
     // before it is sent. `events` is created below, before any target's façade exists.
     workAnswers: Object.freeze({ check: (request) => events.answers.check(request), answered: (key) => events.answers.answered(key), knownRoot: (request) => events.answers.knownRoot(request), formerWork: (worker) => recipients.formerWork(worker), uncertain: (worker) => events.answers.uncertain(worker), mainMay: authorizeApproval }),
@@ -1170,8 +1177,21 @@ export async function apply(ctx, config) {
   ctx.effect(() => service.coreSetup.registerTaskSetup(MAIN.setupId.questions, (agentCtx) => {
     for (const definition of questions.taskToolDefinitions()) taskTools.register(agentCtx.tools, definition)
   }))
-  // Private skills (K01): all six tools for main; list and read for each task, behind the bound-task guard.
-  ctx.effect(() => attachPrivateSkills(ctx, service.coreSetup, { guard: taskTools.register, taskArgument: TASK_TOOL.argument }))
+  // The shipped skills, in main's own scope and each task's.
+  ctx.effect(() => service.coreSetup.registerSetup(MAIN.setupId.standardSkills, mountStandardSkills))
+  ctx.effect(() => service.coreSetup.registerTaskSetup(MAIN.setupId.standardSkills, mountStandardSkills))
+  // The presets (DESIGN §51): main writes Everything's, each Project session its own; a task reads, behind the bound-task guard.
+  presets = createPresets(ctx, service.coreSetup, {
+    board: {
+      projects: () => asksProjectMapping()[ASK_FRAME.projects].map((row) => ({
+        id: row[ASK_FRAME.id], parentId: row[ASK_FRAME.parentProjectId], name: row[ASK_FRAME.name] ?? row[ASK_FRAME.id], archived: row[ASK_FRAME.archived],
+        sessionId: row[ASK_FRAME.id] === PROJECT_SESSION.defaultProjectId ? session.sessionId() ?? null : row[ASK_FRAME.projectSessionStatus] === PROJECT_SESSION.status.active ? row[ASK_FRAME.projectSessionId] : null,
+      })),
+      projectOfTask: taskProjectOfBoard, chosen: () => taskPorts.port()?.projectPresets?.(),
+    },
+    task: { guard: taskTools.register, taskArgument: TASK_TOOL.argument }, linkOf: (worker) => targets?.linkOf(worker),
+  })
+  const sessionText = createSessionText(ctx, { isOwn: (id) => id === session.sessionId() || isProjectSessionId(id) || isTaskSessionId(id) })
   // Each role's own schedules (F06): main's copies here; a task's in its task role setup (S03), behind the guard.
   ctx.effect(() => service.coreSetup.registerSetup(OWN_SCHEDULE.setupId, mountingTools(ownSchedules.mountMain)))
   ctx.effect(() => service.coreSetup.registerTaskSetup(OWN_SCHEDULE.setupId, mountingTools(ownSchedules.mountTask)))
@@ -1179,8 +1199,8 @@ export async function apply(ctx, config) {
   ctx.effect(() => service.coreSetup.registerTaskSetup(MAIN.setupId.taskPersona, (agentCtx) => { applyTaskPersona(agentCtx.systemPrompt) }))
   // PS1: the Project role's own scope contributions. A Project session talks to the owner with message_user and final
   // replies, asks only with its Fishball cards (never native ask_user_question), receives silent copies of its tasks'
-  // card answers, and has its own fixed persona. It has no own_schedule_* or private-skill tools: those stay main's
-  // and (private skills read-only) each task's. Direct replies are installed first, as for main.
+  // card answers, and has its own fixed persona. It has no own_schedule_* tools: those stay main's.
+  // Direct replies are installed first, as for main.
   ctx.effect(() => service.coreSetup.registerProjectSetup(MAIN.setupId.projectReplies, async (agentCtx, live) => {
     await composeProjectDirectReplies(agentCtx, live, logger)
   }))
@@ -1415,6 +1435,8 @@ export async function apply(ctx, config) {
     get [PROJECT_SESSIONS.member]() { return projectSessions },
     // Core-row internal lookup for the session route's per-session direct-reply boundary (main or Project).
     get [MAIN.sessionDirectReply]() { return directReplyOfSession },
+    // Core-row internal: the one text of a session that a coding agent runs (session-text/index.js).
+    sessionText,
     waiting: Object.freeze({ register: waiting.register }),
     // Additive in apiVersion 2: the task board's one port (contracts `taskPort`).
     taskPort: Object.freeze({ register: taskPorts.register }),
@@ -1425,6 +1447,8 @@ export async function apply(ctx, config) {
       register: taskTools.register,
       mountWork,
     }),
+    // Additive in apiVersion 2 (1.6.0): the board chooses a new Project's preset, and counts and deletes those of the Projects it deletes (contracts `presets`).
+    [PRESETS.member]: presets.member,
     bridge: targets.targetBound.bridge,
     attention: targets.targetBound.attention,
     // Additive in apiVersion 2: the page stream's topic registry (SEAM_PAGE_STREAM.member).
@@ -1454,6 +1478,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => registerTargetRoutes(ctx, targets, { callbackFor: (request) => webCallback?.callbackFor(request) }))
   ctx.effect(() => registerWorkSessions(ctx, { targets, page, port: taskPorts.port, mainSessionId: () => session.sessionId() }))
   ctx.effect(() => registerCheckToolRoutes(ctx))
+  ctx.effect(() => registerPresetRoutes(ctx, presets))
   ctx.effect(() => registerExposureRoutes(ctx, { clientModules: () => ctx.get(EXPOSURE.probe.clientModules) }))
   const frame = () => {
     const rows = waiting.list()

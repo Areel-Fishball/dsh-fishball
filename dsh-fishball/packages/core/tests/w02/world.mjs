@@ -54,6 +54,8 @@ export function ops(input) {
     async workSession(args) { record(W.method.workSession, args); await gate(W.method.workSession); return workAnswer(args) },
     async bindTaskSession({ taskId, taskSessionId }) { state.sessions.set(taskId, taskSessionId); return { ok: true, revision: state.sessions.size } },
     taskSessionIdFor(taskId) { return state.sessions.get(taskId) ?? null },
+    // A start needs the task's Project, whose Skills go with its first message (DESIGN §51.4).
+    taskProjectId: () => 'p_default',
     taskIdForSession(sessionId) {
       record(W.method.lookup, sessionId)
       for (const [taskId, owner] of state.sessions) if (owner === sessionId) return taskId

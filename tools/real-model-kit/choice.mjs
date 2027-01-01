@@ -26,7 +26,7 @@ function answer(pack, role, name, a) {
   if (kindOf(name, a) === 'ask') return { ok: true, cardId: 'card_1', status: 'waiting' }
   if (name === 'taskboard_procedure') return { ok: true, procedures: [] }
   if (name === 'own_schedule_list') return { ok: true, schedules: [], total: 0 }
-  if (name === 'private_skill_list') return { ok: true, skills: [] }
+  if (name === 'fishball_preset_list') return { ok: true, complete: true, presets: [] }
   if (name === 'taskboard_project_search') return { ok: true, projects: pack.mainRead.projects, tasks: [] }
   if (name === 'bash') return shell(String(a.command ?? ''))
   return { ok: false, error: 'not-found' }

@@ -232,11 +232,11 @@ export function registerPersonaCases() {
   })
 
   // ------------------------------------------------------------------ RELAY-PERSONA (the owner, 2026-12-06)
-  test(name('RELAY-PERSONA-EP-01', 'P01 main role: coordinate only — talk with the owner, create and manage board tasks/Projects/private skills, simple low-risk approvals; no analysis, research, design or judgement of its own; work is handed off by creating a board task which gets its own task session automatically; main starts one only for a task that has none or whose start failed'), async () => {
+  test(name('RELAY-PERSONA-EP-01', 'P01 main role: coordinate only — talk with the owner, create and manage board tasks/Projects/the owner\'s saved preferences, simple low-risk approvals; no analysis, research, design or judgement of its own; work is handed off by creating a board task which gets its own task session automatically; main starts one only for a task that has none or whose start failed'), async () => {
     const text = await persona()
     const role = topic(text, /Your role\./)
     assert.ok(role, 'no Your role section')
-    expectWords(role, [/\bcoordinate only\b/i, /\bmanag\w*\b/i, /\bboard tasks?\b/i, /\bProjects?\b/, /\bprivate skills?\b/i, /\b(?:simple|low[ -]risk)\b[^\n]*\bapprov\w*/i])
+    expectWords(role, [/\bcoordinate only\b/i, /\bmanag\w*\b/i, /\bboard tasks?\b/i, /\bProjects?\b/, /\bsaved preferences\b/i, /\b(?:simple|low[ -]risk)\b[^\n]*\bapprov\w*/i])
     const own = sentencesOf(text).filter((s) => RL.negation.test(s) && RL.noOwnWork.every((w) => w.test(s)))
     assert.ok(own.length >= 1, 'no sentence says Fishball does no analysis, research, design or judgement itself')
     assert.match(text, /hand work off by creating a board task/i, 'work is handed off by creating a board task')

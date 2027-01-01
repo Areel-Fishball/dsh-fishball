@@ -171,6 +171,9 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     try { return current?.[HOST.projectSessions] } catch { return undefined }
   }
 
+  /** Core's presets, which belong to Projects (contracts `presets`); an older core has none. */
+  const presets = () => { try { return core()?.[HOST.presets] } catch { return undefined } }
+
   function refusalFrom(error, fallback) {
     const raw = typeof error?.code === 'string' && error.code !== '' ? error.code
       : typeof error === 'string' && error !== '' ? error : fallback
@@ -313,8 +316,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
 
   /**
    * A replayed create must carry the arguments its request id committed: each one is compared with the committed
-   * record (name as createProject normalizes it, an omitted parent/icon as createProject defaults it, the brief's
-   * exact strings), and the first that differs is invalid-input, so a reused call id never returns or resumes
+   * record (name as createProject normalizes it, an omitted parent/icon as createProject defaults it, the preset's
+   * name, the brief's exact strings), and the first that differs is invalid-input, so a reused call id never returns or resumes
    * another request's Project. The record's name and icon are compared as they are now: an owner rename or icon
    * change since the create also refuses a later replay, which stays fail-closed (restart recovery still finishes
    * an unfinished handoff) rather than storing a second copy of the create arguments.
@@ -325,6 +328,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     // Only an omitted icon takes the default, as createProject does: an explicit null is a different argument
     // (a fresh create refuses it), so `??` here would let a null replay return and resume the committed Project.
     if ((args.icon === undefined ? PROJECT.defaultIcon : args.icon) !== projectIconOf(existing)) invalid('icon')
+    if (args.preset !== existing.preset?.name) invalid('preset')
     for (const key of PROJECT.brief.fields) if (args[key] !== existing.brief?.[key]) invalid(key)
   }
 
@@ -341,8 +345,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
    * that the owner wrote it and leaves the rest to the Project's session, which then starts just as after main's create.
    */
   async function createProjectRoute(body) {
-    checkFields(body, ['name', 'goal', 'icon', 'color'])
-    return (await createWith({ name: body.name, goal: body.goal, ...PROJECT.ownerBrief }, { look: { icon: body.icon, color: body.color } }, () => {})).answer
+    checkFields(body, ['name', 'goal', 'icon', 'color', 'preset'])
+    return (await createWith({ name: body.name, goal: body.goal, ...(body.preset === undefined ? {} : { preset: body.preset }), ...PROJECT.ownerBrief }, { look: { icon: body.icon, color: body.color } }, () => {})).answer
   }
   /**
    * A Project session opens a sub-Project under its own (DESIGN §49). The tasks it names are moved in the same commit, so none is
@@ -364,6 +368,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
   /** `along`: what is checked of a new request, and moved into the new Project, in its commit; nothing for main and the owner. */
   async function createWith(args, options, allowed, along) {
     const requestId = nonblank(options?.requestId) ? options.requestId : newId(ID.handoffRequest)
+    // Found before the write, since core reads it from disk, and judged in it: a replay needs it no more.
+    const preset = args.preset === undefined ? undefined : await presets()?.choose?.({ parentId: args.parent_project_id ?? DEFAULT_PROJECT, name: args.preset })
     const done = await board.write((doc, at) => {
       // Inside the write and before the replay: main may have been replaced while this waited, and a refused caller
       // neither reads nor resumes another's Project.
@@ -381,8 +387,9 @@ export function createProjectService({ board, closes, scheduler, instance, notif
       const parent = doc.projects.find((project) => project.id === args.parent_project_id)
       if (parent !== undefined) requireSeen(doc, parent, PROJECT.parentField, options.scope.projectId, archivedProject)
       if (parent !== undefined && atRest(doc, parent)) throw refusal(CODE.projectArchived, PROJECT.parentField)
+      if (args.preset !== undefined && preset === undefined) invalid('preset')
       const result = createProject(doc, args, newId, {
-        at,
+        at, preset,
         ownerWords: options?.ownerWords ?? NO_OWNER_WORDS,
         attachments: options?.attachments,
         requestId,
@@ -942,7 +949,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     if (!isRecord(args)) invalid()
     if (args.confirm_token === undefined) {
       const doc = board.read()
-      return { ok: true, revision: doc.revision, preview: deletionScope(doc, args.id, caller) }
+      const scope = deletionScope(doc, args.id, caller)
+      return { ok: true, revision: doc.revision, preview: { ...scope, presets: presets()?.count(scope.project_ids) ?? 0 } }
     }
     if (typeof args.confirm_token !== 'string') invalid('confirm_token')
     return deletions(() => confirmDeletion(args, caller))
@@ -1034,6 +1042,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
           notice: () => undefined,
         })
       }
+      // Before the Projects go, so that a deletion that is interrupted here deletes them when it goes on; one that fails is in core's log.
+      await presets()?.removeProjects(claim.project_ids)
       return await board.write((doc, at) => finalizeDeletion(doc, at))
     } finally {
       for (const release of unhold) release()
@@ -1135,6 +1145,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
         handoff: project.projectHandoff ? { ...project.projectHandoff } : null,
       }
     },
+    /** The preset of every Project that was created with one, by Project id (contracts `projectPresets`). */
+    projectPresets: () => Object.fromEntries(board.read().projects.filter(({ preset }) => preset !== undefined).map(({ id, preset }) => [id, { ...preset }])),
     /**
      * PS1 W10: the Project tree and Session bindings core's asks frame carries so a Project conversation
      * resolves its own-plus-descendants card scope (parent_project_id walks the tree; a reserved or bound

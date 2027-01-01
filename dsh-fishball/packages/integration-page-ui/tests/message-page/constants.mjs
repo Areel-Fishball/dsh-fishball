@@ -8,7 +8,7 @@ export const PAGE_CORE_PATCH = Object.freeze({ id: FISHBALL_MODEL.settingsNamesp
   model: Object.freeze({ provider: FAKE.provider, model: FAKE_MODELS.b }),
   ptc: false,
 }) })
-export const READ_ONLY_TOOL = Object.freeze({ tool: 'private_skill_list' })
+export const READ_ONLY_TOOL = Object.freeze({ tool: 'fishball_preset_list' })
 
 export const PAGE = Object.freeze({
   root: '/',

@@ -305,6 +305,54 @@ caseTest('SPS-SLOT-EP-01', 'registrations', 'the page registers its list as the 
   assert.deepEqual(outside.map((n) => n.props[H.label] ?? textOf(n)), [], 'a Fishball button outside the list')
 })
 
+/** The form of a new Project over core's route of the presets (DESIGN §51.6); the live page's rows are in ./sidebar-task-sessions.test.mjs. */
+const PRESETS = Object.freeze({ route: '/api/fishball/presets', create: '/api/fishball-taskboard/project/create', all: [
+  { reader: 'project', name: 'general', title: 'Wishes' }, { reader: 'project', name: 'research', title: 'Research' }, { reader: 'work', name: 'ui', title: 'UI' },
+] })
+async function projectForm(c, { lang = 'en', presets }) {
+  const posts = []
+  const tp = await sessionsPage(c, { lang, nav: { prepare(page) {
+    const own = page.sandbox.fetch
+    page.sandbox.fetch = async (input, init) => {
+      const { pathname } = new URL(String(input?.url ?? input))
+      if (pathname === PRESETS.route) return presets === undefined ? jsonResponse({ ok: false }, 404) : jsonResponse({ ok: true, presets })
+      if (pathname === PRESETS.create) { posts.push(JSON.parse(init.body)); return jsonResponse({ ok: true }) }
+      return own(input, init)
+    }
+  } } })
+  await settled(tp)
+  await tp.deliver(frameOf([]))
+  await tp.press(clickTarget(below(tp.root()).find((n) => n.tag === TREE_DOM.li && n.props[H.kind] === KIND.create)))
+  const part = (tag) => below(tp.root()).find((n) => n.tag === tag)
+  const change = async (tag, value) => { part(tag).props.onChange({ target: { value } }); await tp.settle() }
+  return { posts, part, change, async send() { part('form').props.onSubmit({ preventDefault() {} }); await tp.settle() } }
+}
+for (const [lang, label, none, named] of [['en', 'Preset', 'No Preset', 'Preset: Research'], ['zh', '预设', '不用预设', '预设：Research']]) {
+  caseTest('SPS-PRESET-DT-01', lang, '(' + lang + ') the form of a new Project offers the presets for Project sessions, none chosen, and posts the chosen one by its name; the general one and those for work sessions are not offered', async (c) => {
+    const form = await projectForm(c, { lang, presets: PRESETS.all })
+    const select = form.part('select')
+    assert.deepEqual([select.props[H.label], select.props.value, texts(select)], [label, '', [none, named]])
+    await form.change('input', 'Garden')
+    await form.change('textarea', 'Grow tomatoes')
+    await form.change('select', 'research')
+    await form.change('select', '')
+    assert.equal(form.part('select').props.value, '', 'taken back')
+    await form.change('select', 'research')
+    await form.send()
+    assert.deepEqual([form.posts, form.part('form')], [[{ name: 'Garden', goal: 'Grow tomatoes', icon: 'folder', preset: 'research' }], undefined])
+  })
+}
+for (const [label, presets] of [['none', []], ['no route', undefined], ['only others', [PRESETS.all[0], PRESETS.all[2]]]]) {
+  caseTest('SPS-PRESET-DT-02', label, label + ': the form has no line for presets and posts none', async (c) => {
+    const form = await projectForm(c, { presets })
+    assert.equal(form.part('select'), undefined)
+    await form.change('input', 'Garden')
+    await form.change('textarea', 'Grow tomatoes')
+    await form.send()
+    assert.deepEqual(form.posts, [{ name: 'Garden', goal: 'Grow tomatoes', icon: 'folder' }])
+  })
+}
+
 for (const [label, wide, word] of [['wide', true, VIEW.list], ['rail', false, VIEW.rail]]) {
   caseTest('SPS-SLOT-EP-02', label, label + ': the list root [data-fishball-sessions=' + word + '] is drawn by the sidebar.footer.action entry fishball-page.sessions (owner props {wide:' + wide + '}); nothing the page put in sidebar.workspaces draws a list, row or button', async (c) => {
     const tp = await readyPage(c, [project('a', 'Alpha')], { wide })

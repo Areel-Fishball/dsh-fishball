@@ -86,6 +86,8 @@ export const TREE = Object.freeze({
   lookup: Object.freeze({ route: '/api/fishball/session', ok: 'ok', none: 'none', refused: 'refused', unreachable: 'unreachable', held: 'held', refusedStatus: 503, refusedCode: 'MANAGER_UNAVAILABLE' }),
   /** The task board's owner routes the forms post to; what a case has them answer (a queue; ok without one), and what was posted. */
   posts: Object.freeze({ task: '/api/fishball-taskboard/task/add', project: '/api/fishball-taskboard/project/create' }),
+  /** Core's route of the presets (DESIGN §51.5); the page reads Everything's for a new Project. */
+  presets: '/api/fishball/presets',
   core: Object.freeze({ namespace: 'fishball-core', field: 'appearance' }),
   slots: Object.freeze({ workspaces: 'sidebar.workspaces', footer: 'sidebar.footer.action', launcher: 'settings.launcher', chatNode: 'conversation.chat.node' }),
   frame: Object.freeze({ sidebar: '[data-slot=sidebar]', collapsed: 'data-sidebar-collapsed', drawer: 'data-sidebar-drawer' }),
@@ -244,7 +246,7 @@ function prepareTree(args, spec, createReact) {
     return { getSnapshot: () => value, subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn) } }, set(next) { value = next; for (const fn of [...listeners]) fn() } }
   }
   const world = {
-    listed: [spec.main], posts: [], answers: [], running: {}, opens: [], boardOpens: [], refreshes: [], provided: new Map(), subs: [], statuses: {},
+    listed: [spec.main], posts: [], answers: [], presets: [], running: {}, opens: [], boardOpens: [], refreshes: [], provided: new Map(), subs: [], statuses: {},
     /** Projection values and read state by session; what a cold read finds in the log: {values, state}. */
     values: {}, loads: {}, stored: {}, reads: {},
     /** The page stream's last frame by topic and its health. */
@@ -312,6 +314,7 @@ function prepareTree(args, spec, createReact) {
       world.posts.push([pathname, JSON.parse(init.body)])
       return new Response(JSON.stringify(world.answers.shift() ?? { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
     }
+    if (pathname === spec.presets) return new Response(JSON.stringify({ ok: true, presets: world.presets }), { status: 200, headers: { 'content-type': 'application/json' } })
     if (pathname !== spec.lookup.route) return answerLookup(input, init)
     if (world.lookup === spec.lookup.held) await new Promise((resolve) => world.heldLookups.push(resolve))
     if (world.lookup === spec.lookup.none) return new Response(JSON.stringify({ sessionId: null }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -537,6 +540,7 @@ function prepareTree(args, spec, createReact) {
     opens: () => [...world.opens],
     posts: () => [...world.posts],
     answers(list) { world.answers.push(...list); return true },
+    presets(list) { world.presets = list; return true },
     boardOpens: () => [...world.boardOpens],
     async openProject(target) { const view = world.provided.get(spec.service.view); return view ? await view.openProjectSession(target) : 'no view' },
     describe() {
@@ -814,6 +818,8 @@ export async function openTree(t, { width = L.widths.desktop, collapsed, lang = 
     /** What the forms posted, [route, body]; `answers` queues what the next ones get. */
     posts: () => call('posts'),
     answers: (...list) => call('answers', list),
+    /** Everything's presets, as core's route gives them from now on. */
+    presets: (...list) => call('presets', list),
     /** A press of a row's plus (main's: 'main'). */
     async add(key) { await live.tab.evaluate('document.querySelector(' + JSON.stringify('[' + TREE.hooks.add + '="' + (key === TREE.kind.main ? TREE.defaultProject : key) + '"]') + ').click()'); await handle.tick() },
     /** The open form: what it is for, its labels and texts, whether it can be sent, its alert, where it stands; or null. */

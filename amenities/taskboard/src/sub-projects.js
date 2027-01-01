@@ -16,7 +16,7 @@ import { openTasksOf } from './project-reclaim.js'
 import { isOnlyWatch } from './watch/classification.js'
 
 /** What a Project session's create takes: its parent is always the caller's own Project. */
-const OPEN_ARGS = Object.freeze(['action', 'name', 'icon', ...PROJECT.brief.fields, 'taskIds'])
+const OPEN_ARGS = Object.freeze(['action', 'name', 'icon', 'preset', ...PROJECT.brief.fields, 'taskIds'])
 
 /** The checked arguments of a Project session's create: `{create, taskIds}`. */
 export function openingArgs(args, scope) {

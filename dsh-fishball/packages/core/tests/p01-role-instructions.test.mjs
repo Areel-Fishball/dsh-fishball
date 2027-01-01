@@ -10,20 +10,20 @@
  *
  * Requirement rows:
  * - P01-1: main's request tells it to hand off work by creating a board task with taskboard_add (goal,
- *   criteria, background, explicit status), manage the board and private skills, and keeps native
+ *   criteria, background, explicit status), manage the board and the presets, and keeps native
  *   ask_user_question alongside Fishball cards. It has no local write/command tool and no instruction to
  *   write scripts, run commands or do task work itself. No PTC/run_code, heartbeat_focus or old reminder
  *   guidance; managed-session wording does not contradict task sessions.
  * - P01-2: a task request carries a Fishball task-role section (not main's persona), names only own-card
  *   operations (taskboard_read_own, taskboard_block_own, taskboard_submit_own, taskboard_watch_own,
- *   taskboard_append_own, taskboard_report_own, taskboard_step), own work sessions, read-only private
- *   skills, own schedules, Fishball-card-only asking (no native ask tool), own write/command tools for
+ *   taskboard_append_own, taskboard_report_own, taskboard_step), own work sessions, read-only
+ *   presets, own schedules, Fishball-card-only asking (no native ask tool), own write/command tools for
  *   its checks, and forbids self-approval or dropping its task. No main-only taskboard tool, no
  *   self-approve/drop option, no old guidance. A's request never contains another task B's marker/id.
  * - P01-3: initial and resumed turns keep the role sections and tool declarations; initial vs after
  *   another task exists vs resumed main/task requests all carry no opposite role section and no obsolete
  *   guidance. (Board facts after remount are covered in fishball-taskboard's P01 tests.)
- * - P01-4: role-specific tool descriptions: private skills main mutates/reloads and tasks only
+ * - P01-4: role-specific tool descriptions: the presets (DESIGN §51.3) main writes and tasks only
  *   list/read; own_schedule_* only schedules the calling session created with no stock schedule tools;
  *   task ask_user/ask_user_withdraw descriptions match the task's actual card-only capabilities.
  */
@@ -41,7 +41,7 @@ const P01 = Object.freeze({
   overlay: Object.freeze([Object.freeze({ id: 'fishball-taskboard', disabled: true })]),
   mainOnlyTools: ['taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_project', 'taskboard_procedure', 'taskboard_memo', 'taskboard_append'],
   noLocalTools: ['write', 'edit', 'apply_patch', 'str_replace_editor', 'bash', 'pwsh', 'run_code'],
-  privateWrites: ['private_skill_create', 'private_skill_update', 'private_skill_remove', 'private_skill_reload'],
+  privateWrites: ['fishball_preset_save', 'fishball_preset_remove'],
   taskCallable: ['taskboard_read_own', 'taskboard_block_own', 'taskboard_submit_own', 'taskboard_watch_own', 'taskboard_append_own', 'taskboard_report_own', 'taskboard_step'],
   ownSchedules: ['own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit'],
   stockSchedules: ['schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit', 'schedule_update', 'schedule_delete'],
@@ -86,14 +86,14 @@ after(() => W.h?.stop())
 const mainTools = () => toolsByName(W.mainFirst)
 const taskTools = () => toolsByName(W.aFirst)
 
-test('P01-1 main request: hands off via taskboard_add (goal, criteria, background, status), manages board and private skills, keeps native ask_user_question, and never gets write/command work or obsolete guidance', { timeout: P01.timeout }, () => {
+test('P01-1 main request: hands off via taskboard_add (goal, criteria, background, status), manages board and the presets, keeps native ask_user_question, and never gets write/command work or obsolete guidance', { timeout: P01.timeout }, () => {
   const system = systemText(W.mainFirst)
   const all = requestText(W.mainFirst)
   const tools = mainTools()
   assert.match(system, /\btaskboard_add\b/, 'main system names taskboard_add')
   for (const part of ['goal', 'criteria', 'background', 'status']) assert.match(system, new RegExp(part, 'i'), 'main system states the task brief field ' + part)
   for (const name of ['taskboard_read', 'taskboard_update', 'taskboard_project', 'taskboard_memo']) assert.match(system, new RegExp('\\b' + name + '\\b'), 'main system names board management tool ' + name)
-  assert.match(system, /private[_ ]skills?/i, 'main system names private skills')
+  assert.match(system, /owner’s saved preferences/i, 'main\'s role names the owner\'s saved preferences')
   // PS1-WORKER C6 (2026-12-22): main hands work to the task's own session, which a new work task gets automatically.
   assert.match(system, /new work task gets its own task session at once/i, 'main system says a new work task gets its session')
   assert.match(system, /start one with taskboard_task for a task that has none before any engineering work begins, and again when its start failed/i, 'main system starts only a missing or failed one')
@@ -131,9 +131,8 @@ test('P01-2 task request: Fishball task-role section with own-card/work-session/
   for (const name of ['session_start', 'session_message', 'session_redirect', 'session_read', 'session_stop']) assert.match(system, new RegExp('\\b' + name + '\\b'), 'task system names its work-session tool ' + name)
   assert.doesNotMatch(all, /\bsession_release\b/, 'the task is neither told nor offered to release a work session (owner, 2026-12-30)')
   assert.match(system, /taskboard_read_own/, 'task reads only its own card')
-  assert.match(system, /private_skill_list[^\n]*private_skill_read|private_skill_list and private_skill_read/i, 'task lists and reads private skills')
-  assert.match(system, /read-only|cannot (?:create|change|update|remove|reload)/i, 'task private skills are read-only')
-  assert.match(system, /private skill|private_skill/i, 'task prompt discusses private skills')
+  assert.match(system, /Every work session you start gets the general presets for work with its first message/i, 'task prompt says what its work sessions get (DESIGN §51.4)')
+  assert.match(system, /You cannot write presets/i, 'task prompt says that it cannot write presets')
   assert.match(system, /own_schedule_create[^\n]*own_schedule_list|own_schedule_create, own_schedule_list/i, 'task prompt names its own schedule tools')
   assert.match(system, /schedules this session created|only schedules (?:this|its) session created/i, 'task prompt limits schedules to its own created ones')
   assert.match(system, /ask_user[^\n]*card|Fishball ask_user card/i, 'task asks the owner only with Fishball cards')
@@ -163,7 +162,7 @@ test('P01-2 task request: Fishball task-role section with own-card/work-session/
   for (const name of ['read', 'read_image']) assert.ok(Object.hasOwn(tools, name), 'task keeps native file read tool ' + name)
   assertNoMainOnlyTools(all, 'task complete request')
   assertNoForbiddenGuidance(all, 'task request')
-  assert.ok(Object.hasOwn(tools, 'private_skill_list') && Object.hasOwn(tools, 'private_skill_read'), 'task declares private_skill_list/read')
+  assert.ok(Object.hasOwn(tools, 'fishball_preset_list') && Object.hasOwn(tools, 'fishball_preset_read'), 'task declares fishball_preset_list/read')
 })
 
 test('P01-3 initial vs resumed requests keep each role: no opposite role section, no obsolete guidance, and A never sees task B marker or id', { timeout: P01.timeout }, () => {
@@ -195,7 +194,7 @@ test('P01-3 initial vs resumed requests keep each role: no opposite role section
   assert.match(systemText(W.bFirst), /You are a Fishball task session/i, 'task B initial request has task role section')
 })
 
-test('P01-4 role-specific tool descriptions: ask_user/ask_user_withdraw match task capabilities, private skills split main-write/task-read, own_schedule_* keep both roles creator-only with no stock tools or PTC', { timeout: P01.timeout }, () => {
+test('P01-4 role-specific tool descriptions: ask_user/ask_user_withdraw match task capabilities, presets split main-write/task-read, own_schedule_* keep both roles creator-only with no stock tools or PTC', { timeout: P01.timeout }, () => {
   const mainToolsMap = mainTools()
   const taskToolsMap = taskTools()
   const mainSystem = systemText(W.mainFirst)
@@ -217,22 +216,22 @@ test('P01-4 role-specific tool descriptions: ask_user/ask_user_withdraw match ta
   assert.doesNotMatch(taskAskWithdraw, /approve|answers? (?:arrive|wake)|notify/i, 'task ask_user_withdraw description promises approval/answer wakes')
   assert.ok(mainAsk.length > 0 && mainAskWithdraw.length > 0, 'main ask tools keep descriptions')
 
-  // private skills: main mutates/reloads, task lists/reads only
-  for (const name of ['private_skill_list', 'private_skill_read', 'private_skill_create', 'private_skill_update', 'private_skill_remove', 'private_skill_reload']) {
+  // The presets (DESIGN §51.3): main writes, a task lists and reads only
+  for (const name of ['fishball_preset_list', 'fishball_preset_read', ...P01.privateWrites]) {
     assert.ok(Object.hasOwn(mainToolsMap, name), 'main declares ' + name)
   }
   for (const name of P01.privateWrites) {
     assert.equal(Object.hasOwn(taskToolsMap, name), false, 'task does not declare ' + name)
-    assert.equal(new RegExp('\\b' + name + '\\b').test(requestText(W.aFirst)), false, 'task request does not name main private-skill write tool ' + name)
+    assert.equal(new RegExp('\\b' + name + '\\b').test(requestText(W.aFirst)), false, 'task request does not name main preset write tool ' + name)
   }
-  assert.match(mainSystem, /private[_ ]skills?[^\n]*(?:create|update|remove|reload)|(?:create|update|remove|reload)[^\n]*private_skill_/i, 'main prompt says main can create/update/remove/reload private skills')
-  assert.match(mainToolsMap.private_skill_list.description, /task sessions can only list and read/i, 'main private_skill_list description tells the task split')
-  assert.match(mainToolsMap.private_skill_create.description + ' ' + mainToolsMap.private_skill_update.description, /save|replace|SKILL/i, 'main private skill write descriptions describe mutation')
-  assert.match(mainToolsMap.private_skill_reload.description, /refresh|reload|catalog/i, 'main private_skill_reload description describes reload')
-  assert.match(taskToolsMap.private_skill_list.description, /list and read|cannot change|read.only/i, 'task private_skill_list description is read-only')
-  assert.match(taskToolsMap.private_skill_read.description, /read.only|read one/i, 'task private_skill_read description is read-only')
-  assert.doesNotMatch(taskToolsMap.private_skill_list.description + ' ' + taskToolsMap.private_skill_read.description, /\b(?:create|update|remove|reload)\b(?!\s+them|\s+or)[^\n]{0,40}\b(?:skill|them)\b/i, 'task private skill descriptions do not offer writes')
-  assert.match(taskSystem, /cannot (?:create|change|update|remove|reload)|read-only for you/i, 'task prompt says private skills are read-only')
+  assert.equal(Object.hasOwn(mainToolsMap, 'fishball_preset_reload') || Object.hasOwn(taskToolsMap, 'fishball_preset_reload'), false, 'nobody declares the withdrawn fishball_preset_reload')
+  assert.match(mainSystem, /You keep the presets of your own Project/i, 'main prompt says main keeps its own Project\'s presets')
+  assert.doesNotMatch(taskSystem, /You keep the presets of your own Project/i, 'task prompt does not')
+  assert.match(mainToolsMap.fishball_preset_save.description, /^Write or change a preset/i, 'main save description describes the write')
+  assert.match(taskToolsMap.fishball_preset_list.description, /^List\b/, 'task fishball_preset_list description is of a reading')
+  assert.match(taskToolsMap.fishball_preset_read.description, /^Read\b/, 'task fishball_preset_read description is of a reading')
+  assert.doesNotMatch(taskToolsMap.fishball_preset_list.description + ' ' + taskToolsMap.fishball_preset_read.description, /\b(?:write|change|save|remove)\b[^\n]{0,40}\b(?:preset|them)\b/i, 'task preset descriptions do not offer writes')
+  assert.match(taskSystem, /You cannot write presets/i, 'task prompt says that presets are read-only')
 
   // own_schedule_*: both roles manage only schedules their own session created; no stock schedule tools/PTC
   for (const [role, toolsMap, system] of [['main', mainToolsMap, mainSystem], ['task', taskToolsMap, taskSystem]]) {

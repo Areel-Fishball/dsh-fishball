@@ -27,6 +27,7 @@ const PROJECT_TOOLS = Object.freeze([
   'taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_append',
   'taskboard_procedure', 'taskboard_step', 'taskboard_project',
   'taskboard_project_exchange', 'taskboard_project_search',
+  'fishball_preset_list', 'fishball_preset_read', 'fishball_preset_save', 'fishball_preset_remove',
   'read', 'read_image',
 ])
 const FORBIDDEN_TOOLS = Object.freeze([
@@ -34,8 +35,6 @@ const FORBIDDEN_TOOLS = Object.freeze([
   'taskboard_memo', 'taskboard_project_message', 'taskboard_watch_own', 'taskboard_read_own',
   'session_start', 'session_message', 'session_read', 'session_stop',
   'own_schedule_create', 'own_schedule_list', 'own_schedule_view', 'own_schedule_edit',
-  'private_skill_list', 'private_skill_read', 'private_skill_create', 'private_skill_update',
-  'private_skill_remove', 'private_skill_reload',
 ])
 /** Tools nobody is offered: a work session comes to a task by its start alone. */
 const ABSENT_TOOLS = Object.freeze(['taskboard_attach', 'taskboard_detach'])
