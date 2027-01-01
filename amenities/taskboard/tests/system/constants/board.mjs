@@ -11,7 +11,7 @@ export const SUBJECT = Object.freeze({ dir: PACKAGE_DIR, name: 'fishball-taskboa
 /** C §3; V3: taskboard_project. */
 export const TOOL = Object.freeze({
   read: 'taskboard_read', add: 'taskboard_add', update: 'taskboard_update', memo: 'taskboard_memo',
-  attach: 'taskboard_attach', detach: 'taskboard_detach', project: 'taskboard_project',
+  project: 'taskboard_project',
   /** PS1/TB2a: main's guarded coordinator message to a non-Default Project session. */
   projectMessage: 'taskboard_project_message',
   /** TBP3 (the lead's implementation decisions, 2026-12-05): the procedure library and the step tool. */
@@ -58,13 +58,13 @@ export const CODE = Object.freeze({
   /** v4: START_VIA_ATTACH and INITIAL_STATUS_MUST_BE_TODO are gone; these replace them. */
   initialRequired: 'INITIAL_STATUS_REQUIRED', initialNotAllowed: 'INITIAL_STATUS_NOT_ALLOWED', taskKindWatching: 'TASK_KIND_WATCHING',
   notManaged: 'SESSION_NOT_MANAGED', targetUnavailable: 'TARGET_UNAVAILABLE',
-  targetAmbiguous: 'TARGET_AMBIGUOUS', stale: 'stale', unavailable: 'board-unavailable', invalidInput: 'invalid-input',
+  stale: 'stale', unavailable: 'board-unavailable', invalidInput: 'invalid-input',
   /** WAIT W5 (2026-11-30). */
   waitingForOwner: 'SESSIONS_WAITING_FOR_OWNER',
   /** DESIGN §46.2: a manager's done while the owner has switched off that managers finish tasks. */
   ownerAccepts: 'OWNER_ACCEPTS_TASKS',
   notFound: 'not-found',
-  /** ST31 (the user, 2026-11-30; C §3.1): taskboard_attach to a done or dropped task. */
+  /** ST31 (the user, 2026-11-30; C §3.1): an attach to a done or dropped task. */
   taskClosed: 'TASK_CLOSED', alreadyBound: 'SESSION_ALREADY_BOUND',
   /** A02 (the lead, 2026-12-19): only a watching card's own task Session may arm it; main's arming paths are refused. */
   taskNotOwned: 'task-not-owned',

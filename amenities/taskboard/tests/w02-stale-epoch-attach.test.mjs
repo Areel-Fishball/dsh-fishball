@@ -15,8 +15,6 @@
  * - The written binding carries the given endpointEpoch.
  * - The current epoch of a target that is not connected is not refused up-front for epoch reasons: connected-ness is
  *   judged by the membership read, which is made on that epoch (it fails here, so nothing is written).
- * - The manual taskboard_attach tool (target by id, by name, or absent with one connected target) keeps working as before,
- *   but it too writes no binding when the epoch it resolved was replaced before the write.
  *
  * Level: system. A booted DSH with this package and the system rows' fake core (./system/fake-core.mjs, wrapped by
  * ./w02/fake-core-port.mjs so its fishballInstance also offers taskPort.register; the board registers its real port
@@ -34,7 +32,7 @@ import { after } from 'node:test'
 import { bootWorld, newHome, removeHome } from 'fishball-test-helpers/dsh-world'
 import { sleep, until } from 'fishball-test-helpers/wait'
 import { row, worker } from './system/cases.mjs'
-import { FAKE_CORE, FIXTURE, SUBJECT, TARGET, TOOL, WAIT } from './system/constants.mjs'
+import { FAKE_CORE, FIXTURE, SUBJECT, TARGET, WAIT } from './system/constants.mjs'
 import { Taskboard, connected, failed, json } from './system/world.mjs'
 
 const CODE = Object.freeze({ unavailable: 'TARGET_UNAVAILABLE' })
@@ -174,7 +172,7 @@ row(world, ID + '-ONLY', 'DT only connected target', 'with a single connected ta
 
 /*
  * Whether the board reaches the bridge for a target its list shows disconnected is not specified (its connected-ness
- * may be judged from the list's own read of the target, as taskboard_attach refused a not-connected target before W02):
+ * may be judged from the list's own read of the target, as a not-connected target always was refused):
  * the row checks only what both readings share: refused TARGET_UNAVAILABLE as before, nothing written, and any membership
  * read on that very epoch, none on another endpoint.
  */
@@ -212,37 +210,4 @@ row(world, ID + '-ST', 'ST read in flight', 'the epoch is replaced while the por
   assert.deepEqual(refusalOf(out.value), REFUSED, json(out))
   await bridgeQuiet(tb)
   await assertNoBinding(tb, taskId, sessionId, 'replaced during the read')
-})
-
-row(world, ID + '-TOOL', 'manual attach', 'taskboard_attach by target id, by target name, and without a target while one target is connected still attaches on the current epoch; when the epoch it resolved is replaced during its read it writes no binding; afterwards it attaches on the new epoch', async (tb) => {
-  await setTargets(tb, [A1, TARGET.b])
-  for (const [label, target] of [['by id', A1.targetId], ['by name', A1.name]]) {
-    const { taskId, sessionId } = await taskAndWorker(tb, 'w02 tb tool ' + label)
-    const out = await tb.tool(TOOL.attach, { taskId, sessionId, target })
-    assert.equal(out?.ok, true, label + ': ' + json(out))
-    const { stored } = await bindingsOf(tb, taskId, sessionId)
-    const found = stored.length ? stored : [await storedBinding(tb, out.bindingId)]
-    assert.deepEqual(found.map((b) => [b.targetId, b.endpointEpoch, b.endedAt ?? null]), [[A1.targetId, EPOCH.e1, null]], label + ': bound on the current epoch')
-  }
-  await setTargets(tb, [A1])
-  {
-    const { taskId, sessionId } = await taskAndWorker(tb, 'w02 tb tool no target')
-    const out = await tb.tool(TOOL.attach, { taskId, sessionId })
-    assert.equal(out?.ok, true, 'target absent, one connected target: ' + json(out))
-    const binding = await storedBinding(tb, out.bindingId)
-    assert.deepEqual([binding.targetId, binding.endpointEpoch], [A1.targetId, EPOCH.e1], 'target absent: bound on the only target\'s current epoch')
-  }
-  await setTargets(tb, [A1, TARGET.b])
-  const { taskId, sessionId } = await taskAndWorker(tb, 'w02 tb tool replaced')
-  await bridgeQuiet(tb)
-  await replacedDuringRead(tb, () => tb.call('w02ToolStart', { key: 'tool', sessionId: tb.manager, name: TOOL.attach, args: { taskId, sessionId, target: A1.targetId } }))
-  const out = await tb.call('w02Settled', { key: 'tool' })
-  assert.equal(out.threw, undefined, 'the tool answers, never throws: ' + json(out))
-  assert.equal(out.value?.ok, false, 'refused once its epoch was replaced: ' + json(out))
-  await bridgeQuiet(tb)
-  await assertNoBinding(tb, taskId, sessionId, 'tool, replaced during the read')
-  const again = await tb.tool(TOOL.attach, { taskId, sessionId, target: A2.targetId })
-  assert.equal(again?.ok, true, 'afterwards it attaches: ' + json(again))
-  const binding = await storedBinding(tb, again.bindingId)
-  assert.deepEqual([binding.targetId, binding.endpointEpoch], [A2.targetId, EPOCH.e2], 'on the new epoch')
 })

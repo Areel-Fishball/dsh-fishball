@@ -3,8 +3,8 @@
  * ./ps1-worker-lost-start.test.mjs). Written from the lead's requirements C1, C2 and C7 (2026-12-22, after the formal review of 0a3d34e5b) only, black box:
  * - C1 a worker (same target and session) under a new endpoint epoch, its binding on the old one still active or ended:
  *   every event goes to its last task's Project, never main; main may not answer, message or redirect it (forbidden,
- *   nothing sent) but may read, stop and release it; the Task's calls on it stay refused until its manager attaches it
- *   again. A Default task's is main's; after the owner's handover it is main's;
+ *   nothing sent) but may read, stop and release it; the Task's calls on it stay refused until the board holds it for
+ *   the Task again. A Default task's is main's; after the owner's handover it is main's;
  * - C2 an event accepted but not delivered when its epoch retires reaches the lane it was routed to (an undecided one: the
  *   Project), once, saying that the DSH's address changed and that it is information only, no longer answerable; its ledger
  *   record ends admitted; also after a cold restart; one already delivered keeps its own outcome;
@@ -107,7 +107,7 @@ test('RV-C1-DT main\'s tools on such a worker: approval_answer, question_answer,
   }
 })
 
-test('RV-C1-ST the Task and its old worker: after the change its calls and answers are refused, nothing sent, until the manager attaches the worker again; then they are sent and its events are the Task\'s', OPTIONS, async () => {
+test('RV-C1-ST the Task and its old worker: after the change its calls and answers are refused, nothing sent, until the board holds the worker for it again; then they are sent and its events are the Task\'s', OPTIONS, async () => {
   const one = await w.worker(w.A.taskId)
   await w.repoint()
   await waitTools(w.h, w.A.sessionId, [nameOf(w.x, RAW.sessionMessage), nameOf(w.x, RAW.approvalAnswer)], 'the Task\'s tools on the new address')

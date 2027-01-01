@@ -140,7 +140,6 @@ for (const taskSessions of [true, false]) {
     await nothing(w, () => w.act(P.own, 'start', { taskId: id }), CODE.noSession, 'start')
     await nothing(w, () => w.port().bindTaskSession({ taskId: id, taskSessionId: 'session-fbtest-own' }), CODE.noSession, 'bind')
     await nothing(w, () => w.port().attach({ taskId: id, targetId: 'tgt-fbtest-ps1w', endpointEpoch: 'epoch-fbtest-ps1w', sessionId: 'session-fbtest-worker' }), CODE.notAttachable, 'attach')
-    await nothing(w, () => w.manage(P.own, 'taskboard_attach', { taskId: id, sessionId: 'session-fbtest-worker', target: 'tgt-fbtest-ps1w' }), CODE.notAttachable, 'taskboard_attach')
   })
 }
 test('SW-DEF-11 a watching task cannot lose its watch; a closed task takes none', async (t) => {

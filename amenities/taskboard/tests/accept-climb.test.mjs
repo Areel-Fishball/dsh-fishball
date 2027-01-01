@@ -102,7 +102,7 @@ test('ACL-DT-03 a pause for needs, judged above: the session approves it with ta
   ok(await w.act(P.mid, 'approve_block', { taskId: id, requestId, taskIds: [other] }))
   assert.equal(w.task(id).status, STATUS.blocked)
   const reviewId = await w.submit(other)
-  ok(await w.act(P.mid, 'pass', { taskId: other, reviewId, checked: 'fbtest looked' }))
+  ok(await w.owner('approve', { taskId: other, reviewId, expectedVersion: w.task(other).version }))
   assert.deepEqual([w.task(id).block.unlockedAt === undefined, own().length], [false, 1])
 })
 

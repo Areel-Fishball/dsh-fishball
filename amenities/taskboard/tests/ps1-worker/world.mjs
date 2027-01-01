@@ -268,6 +268,8 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
       return out.bindingId
     },
     async observe() { for (const fn of [...io.targetListeners]) fn(targets()); await settle() },
+    /** A work session's DSH lists it no more: the board releases it. */
+    async letGo(sessionId) { io.workers.delete(sessionId); await w.observe() },
     async setWorker(sessionId, state) { io.workers.set(sessionId, state); await w.observe() },
     /** One turn of the task's own session; during runs inside it, after its records were handed and before it ends; more: other fields of the end core reports (its error code). */
     taskTurn: (taskId, outcome = W1.outcome.completed, during, more) => turn(io.taskEnds, sessionOf(taskId), { taskId }, outcome, () => hand(io.task, (r) => r.delivery.taskId === taskId), during, more),

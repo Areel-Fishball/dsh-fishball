@@ -12,8 +12,6 @@ export const TOOL = Object.freeze({
   task: 'taskboard_task',
   /** A Task asking its Project manager (task-entries.js). */
   askProject: 'taskboard_ask_project',
-  attach: 'taskboard_attach',
-  detach: 'taskboard_detach',
   procedure: 'taskboard_procedure',
   step: 'taskboard_step',
   /** The task role's read of its own card only (split task B02, task-entries.js). */
@@ -125,7 +123,7 @@ export const HOST = Object.freeze({
   turnFinished: 'turn-finished', sessionsList: 'sessions_list', listLimit: 100, listLimitArgument: 'limit',
   /** From this many sessions on one target, an attach there releases those longest without work (the owner, 2026-12-30). */
   roomLimit: 90,
-  sessionStop: 'session_stop', sessionRelease: 'session_release',
+  sessionStop: 'session_stop', sessionRelease: 'session_release', worktreeClose: 'worktree_close',
   /** fishball-core's own question card tool, named in a board wake's options. */
   askUser: 'ask_user',
   /** fishball-core's board-only card member (core src/asks/task-cards.js TASK_CARDS.member): a closing task's cards withdrawn (C07). */

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
 import { APPROVE, CARD_ANSWER, CODE, FAKE_CORE, FIXTURE, REVIEW_CARD, ROUTE, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAIT, codePoints } from './system/constants.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
-import { inputs, row, sessionOf, setWorker, worker } from './system/cases.mjs'
+import { inputs, letGo, row, sessionOf, setWorker, worker } from './system/cases.mjs'
 import { activityHas, openTask, refusedRoute, sessionOps } from './system/owner.mjs'
 import { assertRoster, cardSessions, reviewCard as waitingRow } from './system/waiting.mjs'
 
@@ -78,13 +78,13 @@ async function assertRefused(tb, f, body, code) {
 }
 const bodyOf = (f, feedback = SEND_BACK.feedback('ok')) => ({ taskId: f.id, reviewId: f.reviewId, feedback })
 
-row(world, 'TBSB-DT-01', 'roster changes', 'the review\'s last session detaches: the card refreshes in place (same id, no Sessions section); after Fishball\'s stop is spent a different idle session is attached: the card refreshes with the new roster under the same id and the review stays pending; Send back (a 620-code-point multibyte/astral feedback, a stale expectedVersion ignored) accepts with one wake quoting it complete and keeps the new idle binding', async (tb) => {
+row(world, 'TBSB-DT-01', 'roster changes', 'the review\'s last session ends: the card refreshes in place (same id, no Sessions section); after Fishball\'s stop is spent a different idle session is attached: the card refreshes with the new roster under the same id and the review stays pending; Send back (a 620-code-point multibyte/astral feedback, a stale expectedVersion ignored) accepts with one wake quoting it complete and keeps the new idle binding', async (tb) => {
   const f = await filed(tb, 'roster')
   assertRow(await waitingRow(tb, f.id), f.task, [SESSION_STATE.idle])
   assert.ok(await tb.call('coreWatch', watch), 'the review provider offers onChange')
   let count = await changes(tb)
-  await tb.ok(TOOL.detach, { taskId: f.id, bindingId: f.session.bindingId })
-  await notifiedAfter(tb, count, 'detach of the last session')
+  await letGo(tb, f.id, f.session.sessionId)
+  await notifiedAfter(tb, count, 'the last session ended')
   assertRow(await waitingRow(tb, f.id), await tb.task(f.id), [])
   await tb.ownerTurn()
   count = await changes(tb)

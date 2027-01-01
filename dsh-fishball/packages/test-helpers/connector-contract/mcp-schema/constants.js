@@ -310,6 +310,7 @@ export const TOOL = Object.freeze({
   modelsList: 'models_list',
   presetsList: 'presets_list',
   sessionStart: 'session_start',
+  worktreeClose: 'worktree_close',
   sessionMessage: 'session_message',
   sessionRedirect: 'session_redirect',
   sessionStop: 'session_stop',

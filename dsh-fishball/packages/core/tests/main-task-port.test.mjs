@@ -74,7 +74,7 @@ class TaskPortWorld extends ManagerHostWorld {
     assert.equal(links.length, 1, 'the added target made its link through the scripted module')
     const [scripted] = links
     const log = []
-    scripted.link.tools = () => START_TOOLS.map((name) => ({ name, inputSchema: { type: 'object', properties: {} } }))
+    scripted.link.tools = () => START_TOOLS.map((name) => ({ name, inputSchema: { type: 'object', properties: { worktree: { type: 'string' } } } }))
     scripted.link.callTool = async (name, args) => {
       if (WATCHED.includes(name)) log.push('connector:' + name + ':' + JSON.stringify(args))
       return START_TOOLS.includes(name) ? { ok: true, sessionId: FIXTURE.session } : { ok: true }
@@ -108,7 +108,7 @@ async function expectAttached(world, port, name) {
     const result = await world.start(tool)
     assert.equal(result?.ok, true, tool + ': ' + JSON.stringify(result))
     assert.equal(result.sessionId, FIXTURE.session)
-    assert.deepEqual(world.log, [name + ':check', 'connector:' + tool + ':' + JSON.stringify(FIXTURE.startArgs), name + ':attach'], tool + ': check, start, attach')
+    assert.deepEqual(world.log, [name + ':check', 'connector:' + tool + ':' + JSON.stringify({ ...FIXTURE.startArgs, worktree: FIXTURE.task.taskId }), name + ':attach'], tool + ': check, start, attach')
     assert.deepEqual(port.calls.check.slice(before.check), [FIXTURE.task])
     assert.deepEqual(port.calls.attach.slice(before.attach), [{ ...FIXTURE.task, ...world.target, sessionId: FIXTURE.session }])
   }

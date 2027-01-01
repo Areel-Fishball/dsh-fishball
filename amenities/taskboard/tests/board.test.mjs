@@ -1,9 +1,9 @@
 // System rows of the board (C §3, §3.1, §4): tool scope, attach and its refusals (R3-P1-3), the host-derived in_progress
-// and its locks, detach and release, the owner's zone, the withdrawn routes and the guide. Status table: status-table.
+// and its locks, release, the owner's zone, the withdrawn routes and the guide. Status table: status-table.
 import assert from 'node:assert/strict'
 import { WORK_BRIEF, withBrief } from './work-brief.mjs'
 import { APPROVE, AUTHORED, BOARD_EXTRA_KEYS, CODE, FIXTURE, INITIAL, INVENTORY, KIND, NTW, OWNER, RETIRED_STATUS, ROUTE, ROUTINE, RUN_ROWS, SESSION_STATE, STATUS, TARGET, TOOL, TOOLS, UNDER_LOCK, WITHDRAWN } from './system/constants.mjs'
-import { inputs, listPage, refused, refusedWith, row, sessionOf, setWorker, statusChange, worker } from './system/cases.mjs'
+import { inputs, letGo, listPage, refused, refusedWith, row, sessionOf, setWorker, statusChange, worker } from './system/cases.mjs'
 import { unchanged } from './system/owner.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
 
@@ -90,19 +90,19 @@ row(world, 'TBS-DT-04', 'batch dependency', 'v4 §3: a chain M0 in_progress, M1�
   await inputs([['own index', 1], ['a later index', 2], ['-1', -1]], (label, k) => refusedAdd(tb, [item('chain head'), dependsOn('chain ' + label, k), item('chain tail')], (out) => refusedWith(out, CODE.invalidInput, INITIAL.item(1))))
 })
 
-row(world, 'TBS-UC-01', 'attach', '(updated, v4: no rule 3) a verified attach of an idle session records the binding and never changes the status by itself: an in_progress task stays in_progress (from = to = in_progress), a blocked one (pending hook) stays blocked; target may be the target name, or omitted when exactly one target is connected', async (tb) => {
+row(world, 'TBS-UC-01', 'attach', '(updated, v4: no rule 3) a verified attach of an idle session records the binding, in one revision, and never changes the status by itself: an in_progress task stays in_progress, a blocked one (pending hook) stays blocked', async (tb) => {
   const [id, s] = [await add(tb, 'attach'), await worker(tb)]
   const before = (await tb.read()).revision
   const out = await tb.attach(id, s, TARGET.a.targetId)
-  assert.deepEqual([out.revision, out.from, out.to, out.sessionState, typeof out.bindingId], [before + 1, STATUS.inProgress, STATUS.inProgress, SESSION_STATE.idle, 'string'], json(out))
-  const entry = sessionOf(await tb.task(id), s)
-  assert.deepEqual([entry?.bindingId, entry?.targetId, entry?.endpointEpoch], [out.bindingId, TARGET.a.targetId, TARGET.a.endpointEpoch])
+  const task = await tb.task(id)
+  assert.deepEqual([(await tb.read()).revision, task.status, typeof out.bindingId], [before + 1, STATUS.inProgress, 'string'], json(out))
+  const entry = sessionOf(task, s)
+  assert.deepEqual([entry?.bindingId, entry?.targetId, entry?.endpointEpoch, entry?.state], [out.bindingId, TARGET.a.targetId, TARGET.a.endpointEpoch, SESSION_STATE.idle])
   const blocked = await tb.addBlocked(FIXTURE.title('attach blocked'))
-  const onBlocked = await tb.attach(blocked, await worker(tb), TARGET.a.targetId)
-  assert.deepEqual([onBlocked.from, onBlocked.to, (await tb.task(blocked)).status], [STATUS.blocked, STATUS.blocked, STATUS.blocked], json(onBlocked))
-  for (const target of [TARGET.a.name, undefined]) assert.equal((await tb.attach(await add(tb, 'by ' + target), await worker(tb), target)).to, STATUS.inProgress)
+  await tb.attach(blocked, await worker(tb), TARGET.a.targetId)
+  assert.equal((await tb.task(blocked)).status, STATUS.blocked)
 })
-row(world, 'TBS-UC-02', 'one binding', 'attaching an active pair again is a no-op (same bindingId, the task unchanged); another task\'s claim of the session is refused SESSION_ALREADY_BOUND (that task stays in_progress without it, no revision); detach closes the binding without rewinding the status (closed: true, then false); the session may then go to the other task with a new binding; once no longer listed it is released (the binding closes, the status stays)', async (tb) => {
+row(world, 'TBS-UC-02', 'one binding', 'attaching an active pair again is a no-op (same bindingId, the task unchanged); another task\'s claim of the session is refused SESSION_ALREADY_BOUND (that task stays in_progress without it, no revision); once its DSH no longer lists the session it is released: the binding closes and the status stays', async (tb) => {
   const [a, b] = [await add(tb, 'first claim'), await add(tb, 'second claim')]
   const s = await worker(tb)
   const first = await tb.attach(a, s, TARGET.a.targetId)
@@ -110,20 +110,14 @@ row(world, 'TBS-UC-02', 'one binding', 'attaching an active pair again is a no-o
   assert.equal((await tb.attach(a, s, TARGET.a.targetId)).bindingId, first.bindingId, 'the retry keeps the binding')
   assert.deepEqual(pickFacts(await tb.task(a)), pickFacts(before))
   const revision = (await tb.read()).revision
-  refused(await tb.tool(TOOL.attach, { taskId: b, sessionId: s, target: TARGET.a.targetId }), CODE.alreadyBound)
+  refusedWith(await tb.tryAttach(b, s), CODE.alreadyBound, 'sessionId')
   assert.deepEqual([(await tb.task(b)).status, (await tb.task(b)).sessions], [STATUS.inProgress, []], 'the rival claim is atomic')
   await sameRevision(tb, revision)
-  assert.equal((await tb.ok(TOOL.detach, { taskId: a, bindingId: first.bindingId })).closed, true)
-  assert.deepEqual([(await tb.task(a)).status, (await tb.task(a)).sessions], [STATUS.inProgress, []], 'detach never rewinds')
-  assert.equal((await tb.ok(TOOL.detach, { taskId: a, bindingId: first.bindingId })).closed, false)
-  assert.notEqual((await tb.attach(b, s, TARGET.a.targetId)).bindingId, first.bindingId, 'a new binding')
-  await setWorker(tb, s, { gone: true })
-  assert.equal((await tb.taskWhen(b, (x) => sessionOf(x, s) === undefined, 'the binding is closed')).status, STATUS.inProgress)
+  assert.equal((await letGo(tb, a, s)).status, STATUS.inProgress)
 })
 const REFUSED_ATTACH = Object.freeze([
   ['an unlisted session', null, () => FIXTURE.remoteSession(), TARGET.a.targetId, CODE.notManaged],
   ['a target that is not connected', [connected(TARGET.a), failed(TARGET.b)], (s) => s, TARGET.b.targetId, CODE.targetUnavailable],
-  ['target omitted with two connected', [connected(TARGET.a), connected(TARGET.b)], (s) => s, undefined, CODE.targetAmbiguous],
 ])
 row(world, 'TBS-EP-04', 'refused attach', 'attach of ' + REFUSED_ATTACH.map(([label, , , , code]) => label + ' is refused ' + code).join('; ') + ': no binding, the task stays in_progress, no revision', async (tb) => {
   await inputs(REFUSED_ATTACH, async (label, targets, session, target, code) => {
@@ -131,7 +125,7 @@ row(world, 'TBS-EP-04', 'refused attach', 'attach of ' + REFUSED_ATTACH.map(([la
     const s = await worker(tb)
     if (targets) await tb.call('coreTargets', { targets })
     const before = (await tb.read()).revision
-    refused(await tb.tool(TOOL.attach, { taskId: id, sessionId: session(s), ...(target === undefined ? {} : { target }) }), code)
+    refusedWith(await tb.tryAttach(id, session(s), target), code)
     assert.deepEqual([(await tb.task(id)).status, (await tb.task(id)).sessions], [STATUS.inProgress, []])
     await sameRevision(tb, before)
   })
@@ -153,7 +147,7 @@ row(world, 'R3-P1-3:', 'attach', 'a session seen idle by a verified read, then l
     const page = await listPage(tb, count, [beside])
     try {
       const revision = (await tb.read()).revision
-      refusedWith(await tb.tool(TOOL.attach, { taskId: id, sessionId: s, target: TARGET.a.targetId }), code, 'sessionId')
+      refusedWith(await tb.tryAttach(id, s), code, 'sessionId')
       assert.deepEqual([(await tb.task(id)).status, (await tb.task(id)).sessions, (await tb.read()).revision], [STATUS.inProgress, [], revision])
     } finally { await page.restore() }
   })
@@ -171,13 +165,13 @@ row(world, 'R3-P1-3:', 'review, 100 listed (a full page)', 'an attached idle ses
   } finally { await page.restore() }
 })
 
-row(world, 'TBS-ST-02', 'running lock', '(updated, ST31) another session attached to a blocked task records the binding only (to = blocked); when it runs it forces the task in_progress, and while it runs every manual change but dropped, done included, is SESSIONS_STILL_RUNNING naming it (allowed [dropped]); stopped, the task stays in_progress and may leave; status "todo" is invalid-input (v4)', async (tb) => {
+row(world, 'TBS-ST-02', 'running lock', '(updated, ST31) another session attached to a blocked task records the binding only (still blocked); when it runs it forces the task in_progress, and while it runs every manual change but dropped, done included, is SESSIONS_STILL_RUNNING naming it (allowed [dropped]); stopped, the task stays in_progress and may leave; status "todo" is invalid-input (v4)', async (tb) => {
   const id = await add(tb, 'running')
   await tb.attach(id, await worker(tb), TARGET.a.targetId)
   await tb.ok(TOOL.update, statusChange(id, STATUS.blocked))
   const s = await worker(tb)
-  const out = await tb.attach(id, s, TARGET.a.targetId)
-  assert.deepEqual([out.from, out.to], [STATUS.blocked, STATUS.blocked], json(out))
+  await tb.attach(id, s, TARGET.a.targetId)
+  assert.equal((await tb.task(id)).status, STATUS.blocked)
   await setWorker(tb, s, { running: true })
   await tb.taskWhen(id, (t) => t.status === STATUS.inProgress && stateIs(s, SESSION_STATE.running)(t), 'running forces in_progress')
   await assertLocked(tb, id, CODE.stillRunning, [STATUS.blocked, STATUS.awaitingReview, STATUS.watching, STATUS.done], s)
@@ -187,21 +181,22 @@ row(world, 'TBS-ST-02', 'running lock', '(updated, ST31) another session attache
   refusedWith(await tb.tool(TOOL.update, { id, status: RETIRED_STATUS.todo }), CODE.invalidInput, 'status')
   assert.equal((await tb.finish(id)).task.status, STATUS.done)
 })
-row(world, 'TBS-DT-02', 'running by subagents', 'RUN: ' + RUN_ROWS.map((r) => r.label + ' → ' + r.state).join('; ') + ': attach and taskboard_read report that state; the in_progress task stays in_progress either way (v4: attach never starts a task)', async (tb) => {
+row(world, 'TBS-DT-02', 'running by subagents', 'RUN: ' + RUN_ROWS.map((r) => r.label + ' → ' + r.state).join('; ') + ': taskboard_read reports that state; the in_progress task stays in_progress either way (v4: attach never starts a task)', async (tb) => {
   await inputs(RUN_ROWS.map((r) => [r.label, r]), async (label, r) => {
     const id = await add(tb, 'run state')
     const s = await worker(tb, { running: r.running, runningSubagents: r.runningSubagents })
-    assert.equal((await tb.attach(id, s, TARGET.a.targetId)).sessionState, r.state, 'attach sessionState')
+    await tb.attach(id, s, TARGET.a.targetId)
     assert.equal((await tb.taskWhen(id, stateIs(s, r.state), 'read reports ' + r.state)).status, STATUS.inProgress, 'in_progress')
   })
 })
-row(world, 'TBS-ST-03', 'unknown lock', 'a disconnected target makes the session unknown: every manual change but dropped, done included, is SESSION_STATE_UNKNOWN (allowed [dropped]), nothing switches; after detach it may leave', async (tb) => {
+row(world, 'TBS-ST-03', 'unknown lock', 'a disconnected target makes the session unknown: every manual change but dropped, done included, is SESSION_STATE_UNKNOWN (allowed [dropped]), nothing switches; once its DSH is back and no longer lists the session it may leave', async (tb) => {
   const [id, s] = [await add(tb, 'unknown'), await worker(tb)]
-  const { bindingId } = await tb.attach(id, s, TARGET.a.targetId)
+  await tb.attach(id, s, TARGET.a.targetId)
   await tb.call('coreTargets', { targets: [failed(TARGET.a)] })
   assert.equal((await tb.taskWhen(id, stateIs(s, SESSION_STATE.unknown), 'the session is unknown')).status, STATUS.inProgress)
   await assertLocked(tb, id, CODE.stateUnknown, [STATUS.blocked, STATUS.watching, STATUS.done])
-  assert.equal((await tb.ok(TOOL.detach, { taskId: id, bindingId })).closed, true)
+  await tb.call('coreTargets', { targets: [connected(TARGET.a)] })
+  await letGo(tb, id, s)
   assert.equal((await tb.ok(TOOL.update, statusChange(id, STATUS.blocked))).task.status, STATUS.blocked)
 })
 row(world, 'TBS-ST-06', 'direct', '(updated, ST31) Fishball\'s in_progress → awaiting_review / blocked with an idle session applies at once (the revision rises, the task\'s version once); the read and the board agree on the review card', async (tb) => {

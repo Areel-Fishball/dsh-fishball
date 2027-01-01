@@ -12,7 +12,7 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
 import { connected, json, nameOf, offerEvent, requestId, workerTarget, connect } from './ps1-worker/fixture.mjs'
-import { BUDGET, board, boot, call, carrying, createProject, history, idle, next, quiet, restart, sleep, taskOf, when } from './owner-answer/harness.mjs'
+import { BUDGET, attach, board, boot, call, carrying, createProject, history, idle, next, quiet, restart, sleep, taskOf, when } from './owner-answer/harness.mjs'
 
 const OPTIONS = Object.freeze({ timeout: 400_000 })
 const START_ROUTE = '/api/fishball-taskboard/project/start'
@@ -60,7 +60,7 @@ test('RV5-A-REAL a permission request under a never started Project: main hears 
   const { created: [{ id: taskId }] } = await call(project.session, 'taskboard_add', { tasks: [{ title: next('task'), ...brief(), status: 'blocked', block: { reason: 'fbtest', hook: { kind: 'time', at: '2099-01-01T00:00:00Z' } } }] })
   const worker = 'fbtest-worker-' + next('w').replace(/\W+/g, '-')
   fake.box.workers.add(worker)
-  await call(project.session, 'taskboard_attach', { taskId, sessionId: worker, target: target.targetId })
+  await attach(target, taskId, worker)
   await quiet(main, project.session)
   // The Project as 1.3.1 left it: it has no session, brief or start.
   ;({ h, main } = await restart(async (home) => {

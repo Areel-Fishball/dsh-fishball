@@ -147,6 +147,16 @@ export const TASK = Object.freeze({
   startedSession: 'sessionId',
   /** The start's title, and a listed session's: the only thing both sides know of a start whose answer was lost. */
   titleArgument: 'title',
+  messageArgument: 'message',
+  /**
+   * The task's worktree (DESIGN §47): every work session of a task gets the same name, so the target gives them one worktree in each
+   * repository. Core fills it in and no model sees it. An id that is no such name (a board's own id always is) goes by its digest.
+   */
+  worktree: Object.freeze({
+    argument: TASK_START.worktreeArgument, name: /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/, digest: 'sha256', digestText: 'hex',
+    /** What the board keeps of the answer's `worktree` to end it by. */
+    kept: Object.freeze(['repository', 'branch', 'path']),
+  }),
   schema: Object.freeze({
     properties: Object.freeze({
       [TASK_START.args.taskId]: Object.freeze({ type: 'string' }),
@@ -159,11 +169,14 @@ export const TASK = Object.freeze({
   text: Object.freeze({
     taskIdRequired: 'taskId is required: name the task-board task this session works for. Nothing was sent.',
     boardNotLoaded: 'The task board is not loaded, so no session can be started or used for a task now. Nothing was sent; try again later.',
+    worktreeUnsupported: 'This DSH\'s connector (dsh-agent-connector) is older than 1.6.0, so it cannot give the task a Git worktree of its own, and no work session starts without one. Nothing was sent. The owner updates the connector there; until then use another target.',
+    /** Goes after the first message of every work session: the message names paths of the project, and only the worktree's are its own. */
+    worktreeNote: '(From Fishball: if your working directory is under .agents/worktrees, it is a Git worktree that belongs to this task and that its other work sessions share. Do all your work there. A path of the project itself, also in the message above, means the same path under your working directory; never change the project\'s own checkout, and do not switch, merge or push branches unless the message asks for it. Do not use git stash: it is shared with that checkout, and could take out the owner\'s own changes. Commit when it helps you: what is left uncommitted is committed when the task ends.)',
     /** `sessionId` and `cleanup` are fields of the same answer. */
     undone: 'The session started, but attaching it to the task was refused (see code), so it was stopped and then released (see sessionId and cleanup).',
     leftover: 'The session started, but attaching it to the task was refused (see code), and stopping or releasing it failed (see cleanup): the session in sessionId may still be running and managed by you. Check it before you start another.',
     /** The start was sent and its answer never came (events/starts.js lost starts). */
-    answerLost: 'The start was sent, but its answer was lost, so a session may be running for your task without being attached to it. Do not start another blindly. If it exists and still bears that title, its events go to your Project manager, who can attach it to your task or stop it. Tell your manager with taskboard_report_own, naming the title.',
+    answerLost: 'The start was sent, but its answer was lost, so a session may be running for your task without being attached to it. Do not start another blindly. If it exists and still bears that title, its events go to your Project manager, who can stop it. Tell your manager with taskboard_report_own, naming the title.',
     /** The turn was cancelled while the start ran: it is followed to its end without it (bridge/index.js `call`). */
     cancelled: 'Your turn was stopped while the session was starting. The start is still followed: the session is attached to the task, or stopped and released when it cannot be. Read your task before you start another.',
     /** W02 (`staleStart`): the start reached the target's endpoint, whose connection was stopped or retired before the attach. */
@@ -197,12 +210,13 @@ export const WORK = Object.freeze({
  * main's scope and are unchanged.
  */
 export const MAIN_SCOPE = Object.freeze({
-  withheld: Object.freeze(Object.values(TASK_START.tools)),
+  /** Nor does a model end a task's worktree: the board does, when the task closes. */
+  withheld: Object.freeze([...Object.values(TASK_START.tools), MCP.tools.worktreeClose]),
   orders: Object.freeze([MCP.tools.sessionMessage, MCP.tools.sessionRedirect]),
   answers: Object.freeze([MCP.tools.approvalAnswer, MCP.tools.questionAnswer, MCP.tools.promptAnswer]),
   /** Refused for a session a task holds now: the board releases it when that task closes (owner, 2026-12-30). */
   releases: Object.freeze([MCP.tools.sessionRelease]),
-  heldText: 'A task holds this session: it stays with the task and is released when the task is done or dropped. Nothing was sent. To stop its work now, use session_stop; to take it off the task, detach it first (taskboard_detach).',
+  heldText: 'A task holds this session: it stays with the task and is released when the task is done or dropped. Nothing was sent. To stop its work now, use session_stop.',
   uncertain: 'This session may belong to a Project\'s task whose start lost its answer, and nothing proves whose it is. Nothing was sent. The owner answers or directs it in that DSH; you may read, stop or release it. For it to be yours, the owner first takes it back in that DSH (Take back) and then hands it over to Fishball (Hand over).',
   former: 'This session worked for a Project\'s task, and it is not yours to direct. Nothing was sent. Tell that Project (taskboard_project_message); you may only read, stop or release the session.',
   ownerUnknown: 'Whether a task holds this session cannot be read now, so nothing was sent. Try again when the task board is loaded.',

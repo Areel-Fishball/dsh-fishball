@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { json } from '../c06/fixture.mjs'
 import { connect } from '../w03/fixture.mjs'
-import { BUDGET, board, boot, call, carrying, createProject, idle, next, quiet, sleep, taskOf, when } from './owner-answer/harness.mjs'
+import { BUDGET, attach, board, boot, call, carrying, createProject, idle, next, quiet, sleep, taskOf, when } from './owner-answer/harness.mjs'
 import { resultEvent, workerTarget } from './ps1-worker/fixture.mjs'
 
 const OPTIONS = Object.freeze({ timeout: 240_000 })
@@ -48,7 +48,7 @@ async function createWorked(manager, { led }) {
   if (led) await call(manager, 'taskboard_task', { action: 'start', taskId: id })
   const worker = 'fbtest-worker-' + next('w').replace(/\W+/g, '-')
   fake.box.workers.add(worker)
-  await call(manager, 'taskboard_attach', { taskId: id, sessionId: worker, target: target.targetId })
+  await attach(target, id, worker)
   const { taskSessionId: session } = await taskOf(id)
   if (led) {
     await call(session, 'taskboard_watch_own', { taskId: id, watch: { prompt: 'fbtest look', everyMinutes: 10_000 } })

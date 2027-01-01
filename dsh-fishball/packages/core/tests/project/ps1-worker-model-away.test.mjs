@@ -21,7 +21,7 @@ import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
 import { answerRoute, frame } from '../c06/fixture.mjs'
 import { admitted, connect, json, nameOf, offerEvent, requestId, resultEvent, retirementEvent, waitTools, workerTarget } from './ps1-worker/fixture.mjs'
 import { settlementEvent } from '../w03/fixture.mjs'
-import { boot, call, carrying, createProject, history, idle, next, quiet, sleep, taskOf, when } from './owner-answer/harness.mjs'
+import { attach, boot, call, carrying, createProject, history, idle, next, quiet, sleep, taskOf, when } from './owner-answer/harness.mjs'
 
 const RAW = K1.TOOL
 const E = K1.EVENT_TYPE
@@ -59,7 +59,6 @@ async function ledTask() {
   await idle(session)
   return { id, session }
 }
-const attach = (manager, taskId, worker) => call(manager, 'taskboard_attach', { taskId, sessionId: worker, target: target.targetId })
 /** How a session's turns fail: what is chosen for it, and DSH's error code of such a turn (undefined: any). */
 const AWAY = Object.freeze({
   'a model DSH does not know': { choose: (good) => ({ provider: good.provider, model: 'fbtest-no-such-model' }) },
@@ -150,7 +149,7 @@ const KINDS = Object.freeze(['the manager\'s message', 'an added requirement', '
 for (const way of Object.keys(AWAY)) for (const first of KINDS.slice(0, 3)) test('RV7-T1-DT a task\'s session, ' + way + ', ' + first + ' comes first: the manager\'s message, the added requirement, the worker\'s request, question and return were each in a failed turn: none is ever read; a reminder names the request and the question, and it answers each, sent once', OPTIONS, async () => {
   const task = await ledTask()
   const worker = newWorker()
-  await attach(project.session, task.id, worker)
+  await attach(target, task.id, worker)
   const arrivals = arrivalsFor(task, worker)
   const { events, words } = arrivals
   stillOpen(worker, ...events.slice(0, 2))
@@ -170,7 +169,7 @@ for (const way of Object.keys(AWAY)) for (const wordsFirst of [true, false]) tes
   const { created: [{ id }] } = await call(project.session, 'taskboard_add', { tasks: [{ title: next('task'), ...CARD, status: 'blocked', block: { reason: 'fbtest', hook: { kind: 'time', at: FAR } } }] })
   assert.equal((await taskOf(id)).taskSessionId ?? null, null, 'harness: no session')
   const worker = newWorker()
-  await attach(project.session, id, worker)
+  await attach(target, id, worker)
   const [permission, question, result] = [request(worker), request(worker, E.question), resultEvent(fake, { worker })]
   const message = next('main says')
   const steps = [['message', () => call(main, 'taskboard_project_message', { project: project.id, text: message })], ['request', async () => fake.enqueue(permission)]]
@@ -229,7 +228,7 @@ const TAKEN = Object.freeze({ [UNKNOWN]: false, 'an effort the model does not su
 for (const [way, taken] of Object.entries(TAKEN)) test('RV7-T1-ST a worker\'s request waits and the owner\'s own next turn fails, ' + way + ': ' + (taken ? 'that turn had taken it along: never read' : 'that turn never took it: read once afterwards') + '; answered, sent once', OPTIONS, async () => {
   const task = await ledTask()
   const worker = newWorker()
-  await attach(project.session, task.id, worker)
+  await attach(target, task.id, worker)
   const event = request(worker)
   stillOpen(worker, event)
   const back = await togetherInAFailedTurn(task.session, async () => {
@@ -249,7 +248,7 @@ for (const [way, taken] of Object.entries(TAKEN)) test('RV7-T1-ST a worker\'s re
 test('RV7-T1-EP control: a worker\'s return that waits while a turn runs which then ends in an error was no part of it: it is read afterwards, once', OPTIONS, async () => {
   const task = await ledTask()
   const worker = newWorker()
-  await attach(project.session, task.id, worker)
+  await attach(target, task.id, worker)
   await quiet(task.session)
   const event = resultEvent(fake, { worker })
   await h.call('queue', { sessionId: task.session, scripts: [[{ fail: 'QUOTA' }]] })
@@ -271,7 +270,7 @@ test('RV7-T1-EP control: a worker\'s return that waits while a turn runs which t
 test('RV7-T2-DT requests that came while the model was away and were settled, retired or replaced meanwhile: the task\'s answer is refused, nothing sent; the replacing offer is answered', OPTIONS, async () => {
   const task = await ledTask()
   const worker = newWorker()
-  await attach(project.session, task.id, worker)
+  await attach(target, task.id, worker)
   const [settled, retired, first] = [request(worker), request(worker), request(worker)]
   const second = offerEvent(fake, E.permission, { worker, approvalId: first.payload.approvalId, revision: K1.OFFER_ID.firstRevision + 1 })
   await away(task.session, async () => {
@@ -289,7 +288,7 @@ test('RV7-T2-DT requests that came while the model was away and were settled, re
 test('RV7-ROW4 one message held the board\'s news that a wait is over and a worker\'s request when its turn failed, and that news is over since (its manager blocked the task again): neither is ever read; the request is named by a reminder and answered', OPTIONS, async () => {
   const task = await ledTask()
   const worker = newWorker()
-  await attach(project.session, task.id, worker)
+  await attach(target, task.id, worker)
   const block = (at) => call(project.session, 'taskboard_update', { id: task.id, status: 'blocked', block: { reason: 'fbtest', hook: { kind: 'time', at } } })
   // The board reminds a task's session of nothing (DESIGN §46.3); the end of a wait is news it still gets.
   await block(new Date(Date.now() + WAIT_MS).toISOString())
@@ -320,7 +319,7 @@ test('RV7-ROW4 one message held the board\'s news that a wait is over and a work
 for (const [name, withEvent, way] of [['alone', false, UNKNOWN], ['alone', false, 'an effort the model does not support'], ['in one message with a worker\'s request', true, UNKNOWN]]) test('RV7-T1-ST an answer of the owner, ' + name + ', in a turn that fails, ' + way + ': it goes back to its card and is not read when the model is back; sent again it is read once' + (withEvent ? '; the request is not read either, and answerable' : ''), OPTIONS, async () => {
   const task = await ledTask()
   const worker = newWorker()
-  await attach(project.session, task.id, worker)
+  await attach(target, task.id, worker)
   const event = request(worker)
   const words = next('my answer')
   const asked = next('which one')

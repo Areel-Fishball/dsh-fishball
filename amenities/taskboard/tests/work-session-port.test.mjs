@@ -2,21 +2,21 @@
 // `sessionId` on `targetId`'s endpoint epoch `endpointEpoch` is an ACTIVE work binding of the task `taskId` (and of step
 // `stepId` when given). Written from the W01 requirement only (black box; src/ was not read for expectations).
 // Requirement (board port, item 4), restated:
-// - {ok: true, bindingId, stepId} (stepId: the binding's step, or null) for an active (not ended/detached) binding of THAT task
+// - {ok: true, bindingId, stepId} (stepId: the binding's step, or null) for an active (not ended) binding of THAT task
 //   whose targetId, endpointEpoch and sessionId all equal the arguments, and, when stepId is given (not undefined), whose step
 //   equals it (null when the binding has none);
 // - {ok: false, code: 'WORK_SESSION_NOT_BOUND', field: 'sessionId'} for no such active binding of that task: another task's
-//   worker, a detached binding of the same task, an unknown session, the same id on another target or epoch, an unknown task;
+//   worker, an ended binding of the same task, an unknown session, the same id on another target or epoch, an unknown task;
 // - {ok: false, code: 'WORK_SESSION_NOT_BOUND', field: 'stepId'} when the binding matches but a given stepId differs;
 // - N3 (the owner, 2026-12-18, stricter step rule): a step-bound binding needs EXACTLY its stepId on every call: absent,
 //   undefined, null or another string is refused with field 'stepId'; a binding without a step accepts stepId absent or
 //   null and refuses any string stepId with field 'stepId';
 // - {ok: false, code: 'invalid-input', field: 'sessionId'} for a sessionId that is not a string of the board's session id
-//   pattern (taskboard_attach's own rule), {ok: false, code: 'invalid-input'} when args is not an object;
+//   pattern (the attach's own rule), {ok: false, code: 'invalid-input'} when args is not an object;
 // - it resolves, never rejects, and only reads: no board write, version, activity line.
-// Techniques: decision table (task x target x epoch x session x active x stepId), state transitions (attached -> detached ->
+// Techniques: decision table (task x target x epoch x session x active x stepId), state transitions (attached -> released ->
 // attached again), EP and BVA over sessionId (length 0, 1, 256, 257; allowed and disallowed characters; non-strings) checked
-// against taskboard_attach's own classification of the same id. Level: integration, the board's real service and store
+// against the attach's own classification of the same id. Level: integration, the board's real service and store
 // (v4-support.mjs v4World: one connected fake target, in-memory storage). Not observable here: "no remote call" (the
 // harness's session source is internal to v4World; the store-level oracle covers writes only).
 import assert from 'node:assert/strict'
@@ -32,7 +32,7 @@ const OTHER = Object.freeze({
   target: 't-fbtestw01otheraaaa', epoch: 'e-fbtestw01otheraaaa', session: 'session-fbtest-w01-nobody',
 })
 const EPOCH = 'e-fbtestv4aaaaaaaaaa'
-/** taskboard_attach's session id length bound (the boundary values below; each is also classified by taskboard_attach). */
+/** The attach's session id length bound (the boundary values below; each is also classified by the attach). */
 const MAX_SESSION = 256
 let sessions = 0
 const newSession = () => 'session-fbtest-w01-' + ++sessions
@@ -60,7 +60,7 @@ async function readsOnly(w, work) {
 }
 const ask = (w, args) => readsOnly(w, () => port(w).workSession(args))
 
-/** Tasks A and B (no procedure), procedure task P (stage 1: steps A and B), each with one active worker; one of A's detached. */
+/** Tasks A and B (no procedure), procedure task P (stage 1: steps A and B), each with one active worker; one of A's released. */
 async function seeded(t) {
   const w = await v4World(t)
   const A = await w.addOne('fbtest w01 A')
@@ -72,10 +72,8 @@ async function seeded(t) {
   const b = await attachWorker(w, B)
   const p = await attachWorker(w, P, { stepId: stepA })
   const gone = await attachWorker(w, A)
-  const detached = await w.service.detach({ taskId: A, bindingId: gone.bindingId })
-  assert.equal(detached?.ok ?? true, true, 'precondition: detach ' + json(detached))
-  await w.tick()
-  assert.ok(w.doc().bindings.find((x) => x.bindingId === gone.bindingId)?.endedAt, 'precondition: the detached binding has ended')
+  await w.letGo(gone.sessionId)
+  assert.ok(w.doc().bindings.find((x) => x.bindingId === gone.bindingId)?.endedAt, 'precondition: the released binding has ended')
   return { w, A, B, P, stepA, stepB, a, b, p, gone }
 }
 const query = (worker, more = {}) => ({ taskId: worker.taskId, targetId: worker.targetId, endpointEpoch: worker.endpointEpoch, sessionId: worker.sessionId, ...more })
@@ -118,9 +116,9 @@ test('W01-TB-DT-01 decision table: task x target x epoch x session x active x st
     ['A, unknown session', query(a, { sessionId: OTHER.session }), notBound(FIELD.sessionId)],
     ['A, unknown session with a stepId', query(a, { sessionId: OTHER.session, stepId: s.stepA }), notBound(FIELD.sessionId)],
     // not active
-    ['A own detached binding', query(gone), notBound(FIELD.sessionId)],
-    ['A own detached binding with stepId null', query(gone, { stepId: null }), notBound(FIELD.sessionId)],
-    ['B asks A\'s detached binding', query(gone, { taskId: s.B }), notBound(FIELD.sessionId)],
+    ['A own ended binding', query(gone), notBound(FIELD.sessionId)],
+    ['A own ended binding with stepId null', query(gone, { stepId: null }), notBound(FIELD.sessionId)],
+    ['B asks A\'s ended binding', query(gone, { taskId: s.B }), notBound(FIELD.sessionId)],
   ]
   for (const [label, args, expected] of ROWS) {
     const out = await ask(w, args)
@@ -128,7 +126,7 @@ test('W01-TB-DT-01 decision table: task x target x epoch x session x active x st
   }
 })
 
-test('W01-TB-ST-01 a worker\'s binding over time: attached -> ok; detached -> WORK_SESSION_NOT_BOUND; attached again to the same task -> ok with the new bindingId; another task\'s attach of a different worker never makes it ok for A', async (t) => {
+test('W01-TB-ST-01 a worker\'s binding over time: attached -> ok; released -> WORK_SESSION_NOT_BOUND; attached again to the same task -> ok with the new bindingId; another task\'s attach of a different worker never makes it ok for A', async (t) => {
   const w = await v4World(t)
   const A = await w.addOne('fbtest w01 st A')
   const B = await w.addOne('fbtest w01 st B')
@@ -136,23 +134,22 @@ test('W01-TB-ST-01 a worker\'s binding over time: attached -> ok; detached -> WO
   assert.deepEqual(await ask(w, query(first)), { ok: true, bindingId: first.bindingId, stepId: null }, 'attached')
   const other = await attachWorker(w, B)
   assert.deepEqual(await ask(w, query(other, { taskId: A })), notBound(FIELD.sessionId), 'B\'s worker is never A\'s')
-  await w.service.detach({ taskId: A, bindingId: first.bindingId })
-  await w.tick()
-  assert.deepEqual(await ask(w, query(first)), notBound(FIELD.sessionId), 'detached')
+  await w.letGo(first.sessionId)
+  assert.deepEqual(await ask(w, query(first)), notBound(FIELD.sessionId), 'released')
   const again = await attachWorker(w, A, { sessionId: first.sessionId })
   assert.notEqual(again.bindingId, first.bindingId, 'a new binding')
   assert.deepEqual(await ask(w, query(again)), { ok: true, bindingId: again.bindingId, stepId: null }, 'attached again')
 })
 
-test('W01-TB-EP-01 sessionId classes and bounds: a non-string or an id outside taskboard_attach\'s pattern is invalid-input (field sessionId), as taskboard_attach classifies it; valid unbound ids (length 1, 256, every allowed character) are WORK_SESSION_NOT_BOUND; a bound 256-character id is ok', async (t) => {
+test('W01-TB-EP-01 sessionId classes and bounds: a non-string or an id outside the attach\'s pattern is invalid-input (field sessionId), as the attach classifies it; valid unbound ids (length 1, 256, every allowed character) are WORK_SESSION_NOT_BOUND; a bound 256-character id is ok', async (t) => {
   const w = await v4World(t)
   const A = await w.addOne('fbtest w01 ep A')
   const base = { taskId: A, ...targetOf(w) }
   const INVALID = [['empty', ''], ['257 characters', 'a'.repeat(MAX_SESSION + 1)], ['a space', 'session fbtest'], ['a slash', 'session/fbtest'], ['non-ASCII', 'sessión-fbtest'], ['a newline', 'session-fbtest\n']]
   for (const [label, sessionId] of INVALID) {
     assert.deepEqual(await ask(w, { ...base, sessionId }), { ok: false, code: CODE.invalidInput, field: FIELD.sessionId }, label)
-    const tool = await w.attachTool(A, { sessionId })
-    assert.deepEqual([tool?.ok, tool?.code, tool?.field], [false, CODE.invalidInput, FIELD.sessionId], label + ': taskboard_attach classifies it the same way: ' + json(tool))
+    const attach = await w.tryAttach(A, { sessionId })
+    assert.deepEqual([attach?.ok, attach?.code, attach?.field], [false, CODE.invalidInput, FIELD.sessionId], label + ': the attach classifies it the same way: ' + json(attach))
   }
   for (const [label, sessionId] of [['number', 42], ['null', null], ['object', { id: 'x' }], ['array', ['x']], ['boolean', true]]) {
     assert.deepEqual(await ask(w, { ...base, sessionId }), { ok: false, code: CODE.invalidInput, field: FIELD.sessionId }, 'non-string ' + label)

@@ -13,7 +13,7 @@
 // |---------------|----------------------------|-----------------------------------------------------------------------------------|
 // | WLG-EP-00     | EP (oracle)                | STALL in src/constants/scheduling.js carries the owner-approved values            |
 // | WLG-DT-01..06 | decision table (req 1)     | admitted wake x change between (none / note / attach / handled / other lane)      |
-// | WLG-ST-01     | state transition (req 1)   | a change while a stall stands (note, attach, detach) resets it to 0               |
+// | WLG-ST-01     | state transition (req 1)   | a change while a stall stands (note, attach, release) resets it to 0              |
 // | WLG-BVA-01    | BVA (req 2), both lanes    | follow-up queued only once judged time + firstMs passes; lane turn ends add none  |
 // | WLG-EP-01     | EP (req 2)                 | another eligible task in the same lane keeps its per-turn follow-up               |
 // | WLG-EP-02     | EP (req 3), both lanes     | strengthened line from promptAfter on, options unchanged; none at 0               |
@@ -60,7 +60,7 @@ import { START as SEAM_START, boardScheduler, ids } from './unit/scheduler.mjs'
 import { seedLegacyWatching } from './watch-seed.mjs'
 import { WORK_BRIEF } from './work-brief.mjs'
 import { TB2B, STATUS, json, openTb2b } from './tb2b/world.mjs'
-import { SESSION_STATE, v4World } from './v4-support.mjs'
+import { SESSION_STATE, releaseSession, v4World } from './v4-support.mjs'
 
 /** Oracle: the owner-approved guard values (requirement 2), written out here, not read from the subject. */
 const GUARD = Object.freeze({ promptAfter: 1, blockAfter: 2, maxIneffective: 4, backoff: Object.freeze({ firstMs: 300_000, factor: 2, maxMs: 3_600_000 }) })
@@ -215,15 +215,15 @@ for (const lane of LANES) {
   })
 }
 
-test('WLG-ST-01 (Default Project): a change while a stall stands resets it: note edit, then attach, then detach each bring the count back to 0 with an ordinary follow-up at the next turn end; an unchanged answer after that counts 1 again', async (t) => {
+test('WLG-ST-01 (Default Project): a change while a stall stands resets it: note edit, then attach, then release each bring the count back to 0 with an ordinary follow-up at the next turn end; an unchanged answer after that counts 1 again', async (t) => {
   const f = await unitWorld(t, { label: 'reset' })
   await idleTurn(f)
   assert.equal(countOf(f.w, f.unitId), 1, 'precondition: one ineffective answer')
-  let binding
+  const session = TB2B.worker('wlg-st-01')
   const changes = [
     ['a note edit', () => f.w.update({ id: f.id, note: 'fbtest new detail' })],
-    ['an idle session attached', async () => { binding = await f.w.attach(f.id, TB2B.worker('wlg-st-01')) }],
-    ['that session detached', async () => { const out = await f.w.service.detach({ taskId: f.id, bindingId: binding }); assert.equal(out?.ok, true, 'precondition: detach: ' + json(out)); await f.w.tick() }],
+    ['an idle session attached', () => f.w.attach(f.id, session)],
+    ['that session released', async () => { await releaseSession(f.w.store, session, f.w.now()); await f.w.tick() }],
   ]
   for (const [label, change] of changes) {
     await change()
@@ -709,16 +709,11 @@ test('WLG-M1-01 (Default Project, procedure parent): a running procedure\'s task
 /** Oracle (PS1-WORKER, 2026-12-22): a manager staffs a step by its task's own session, and never prompts a work session. */
 const STAFF_STEP = Object.freeze({
   lead: 'start its task session with taskboard_task {action: "start", taskId}',
-  attach: 'taskboard_attach',
   promptAny: /prompt (its|a step's) session/,
 })
 /** The start of the task's own session is offered on the step (the options of a strengthened entry). */
 function assertStaffOffered(options) {
   assert.ok(options.some((line) => line.includes(STAFF_STEP.lead)), 'the start of its task session is offered: ' + json(options))
-}
-/** A step that already has a session: an attach is refused STEP_ALREADY_STAFFED, so none is offered. */
-function assertAttachNotOffered(options) {
-  assert.ok(!options.some((line) => line.includes(STAFF_STEP.attach)), 'an attach of an existing session to a staffed step is never offered: ' + json(options))
 }
 /** A manager is never sent to prompt a session (the M1-R1 wordings and any "prompt its / a step's session"). */
 function assertNoSessionPrompt(entry) {
@@ -750,7 +745,6 @@ for (const kind of RESOLVED_STEP) {
     const options = optionLines(entry)
     assertStaffOffered(options)
     assertNoSessionPrompt(entry)
-    if (kind.staffed) assertAttachNotOffered(options)
   })
 }
 

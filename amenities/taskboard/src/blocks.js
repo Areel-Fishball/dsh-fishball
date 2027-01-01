@@ -6,6 +6,7 @@ import { explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, taskTe
 import { revisedUnit, unitOf, unitsOf, withTask } from './tasks.js'
 import { PROMPT_WATCH } from './constants/prompt-watch.js'
 import { SCRIPT_WATCH } from './constants/script-watch.js'
+import { WORKTREE } from './constants/presentation.js'
 import { firedWatch, isScheduledWatch, retiredWatch, watchReplied } from './watches.js'
 
 export const HOOK = Object.freeze({ time: 'time', dependency: 'dependency', feedback: 'userFeedback' })
@@ -18,7 +19,7 @@ export const BLOCK = Object.freeze({
   ownHookField: 'block.hook',
   hint: Object.freeze({
     dropped: 'That task was dropped, so it is never done. Wait for another task, or ask for it to be reopened first.',
-    met: 'Nothing is left to wait for: every task named is finished already. The task can go on.',
+    met: 'Nothing is left to wait for: every task named is finished already, and its work is merged. The task can go on.',
   }),
   /** How many tasks one block may wait for. */
   awaited: 20,
@@ -38,13 +39,17 @@ const FEEDBACK = Object.freeze({
 })
 /** The tasks a hook waits for, all of them: a dependency hook names one (`taskId`) or several (`taskIds`); any other hook none. */
 export const awaitedIds = (hook) => (hook?.kind === HOOK.dependency ? hook.taskIds ?? [hook.taskId] : [])
-/**
- * What a dependency hook waits for (Task Board v4): a work task being done, which is its result being accepted (the owner,
- * 2027-01-01; DESIGN §46.4), or a watching task's watch firing (the event happening is the dependency being met; a watching
- * task is never done). The one place that says when a prerequisite is met.
- */
 const watchingMet = (task) => (isScheduledWatch(task) ? watchReplied(task) : firedWatch(task) !== undefined)
-export const dependencyMet = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done)
+const isFinished = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done)
+/** Whether finished `task` has work that is not in the branch it was started from (worktrees.js). */
+export const isUnmerged = (doc, task) => task?.status === STATUS.done && (doc.worktrees ?? []).some((entry) => entry.taskId === task.id)
+/**
+ * What dependency hook `hook` waits for (Task Board v4): a work task being done and its work merged, since the waiting task's own
+ * worktree is made from there when it starts (the owner, 2027-01-01), unless the manager of the waiting one said that it does not
+ * need that work (`withoutMerge`, worktrees.js); or a watching task's watch firing (the event happening is the dependency being
+ * met; a watching task is never done).
+ */
+export const dependencyMet = (doc, hook) => (task) => isFinished(task) && (!isUnmerged(doc, task) || hook?.withoutMerge?.includes(task.id) === true)
 /** A dependency's state as the board tracks and shows it: a work task's status, or "fired" for a fired watching task. */
 export const dependencyStatus = (task) => (task === undefined ? null : isWatching(task) && watchingMet(task) ? WATCH_STATE.fired : task.status)
 /** The resolution evidence of the met dependencies `tasks`. */
@@ -143,9 +148,10 @@ function dependencyHook(doc, task, hook, field) {
   const tasks = new Map(doc.tasks.map((item) => [item.id, item]))
   const awaited = ids.map((id) => tasks.get(id))
   if (awaited.some((item) => !item || isTaskHidden(doc, item, task.project_id))) invalid(named)
-  // Already met: a finished task, or a watching task whose watch fired and was not re-armed.
-  if (awaited.every(dependencyMet)) throw refusal(CODE.invalidInput, named, undefined, { hint: BLOCK.hint.met })
-  for (const item of awaited.filter((each) => !dependencyMet(each))) {
+  // Already met: a finished and merged task, or a watching task whose watch fired and was not re-armed.
+  const isMet = dependencyMet(doc, hook)
+  if (awaited.every(isMet)) throw refusal(CODE.invalidInput, named, undefined, { hint: BLOCK.hint.met })
+  for (const item of awaited.filter((each) => !isMet(each))) {
     // Never met: a dropped task, whose block nobody would hear of again.
     if (item.status === STATUS.dropped) throw refusal(CODE.invalidInput, named, undefined, { hint: BLOCK.hint.dropped })
     if (isScheduledWatch(item)) throw refusal(CODE.invalidInput, named, undefined, { hint: PROMPT_WATCH.hint.inactive })
@@ -190,7 +196,7 @@ export function normalizeBlock(doc, task, input, at, newId, field = 'block', fee
  */
 export function awaitedStatuses(doc, own) {
   const hidden = new Set(doc.projects.filter((project) => isHidden(doc, project, own)).map(({ id }) => id))
-  return new Map(doc.tasks.filter((task) => !hidden.has(task.project_id) && task.fromArchive !== true).map((task) => [task.id, dependencyStatus(task)]))
+  return new Map(doc.tasks.filter((task) => !hidden.has(task.project_id) && task.fromArchive !== true).map((task) => [task.id, isUnmerged(doc, task) ? WORKTREE.unmerged : dependencyStatus(task)]))
 }
 
 export const pendingHook = (task) => task.status === STATUS.blocked && task.block?.unlockedAt === undefined ? task.block?.hook : undefined
@@ -219,7 +225,7 @@ function loosened(doc, taskId, unitId, at) {
 }
 /** Preserve a dependency transition even if another writer changes its status before the scheduler runs. */
 export function latchDependencyChanges(before, proposed) {
-  if (proposed.tasks === before.tasks) return proposed
+  if (proposed.tasks === before.tasks && proposed.worktrees === before.worktrees) return proposed
   const previous = new Map(before.tasks.map((task) => [task.id, task]))
   const current = new Map(proposed.tasks.map((task) => [task.id, task]))
   let next = proposed
@@ -227,12 +233,16 @@ export function latchDependencyChanges(before, proposed) {
     const ids = awaitedIds(pendingHook(unit))
     const prior = previous.has(task.id) ? unitOf(previous.get(task.id), unit.id) : undefined
     if (ids.length === 0 || prior?.block?.id !== unit.block.id) continue
-    const changed = ids.filter((id) => dependencyStatus(current.get(id)) !== dependencyStatus(previous.get(id)))
-    if (changed.length === 0) continue
+    const isMet = dependencyMet(proposed, unit.block.hook)
+    const wasMet = dependencyMet(before, prior.block.hook)
+    const isSame = (id) => dependencyStatus(current.get(id)) === dependencyStatus(previous.get(id))
+    if (ids.every((id) => isSame(id) && isMet(current.get(id)) === wasMet(previous.get(id)))) continue
     const awaited = ids.map((id) => current.get(id))
-    if (awaited.every(dependencyMet)) {
+    // Its manager hears of finished work that is not merged from worktrees.js.
+    const changed = ids.filter((id) => !isSame(id) && !isUnmerged(proposed, current.get(id)))
+    if (awaited.every(isMet)) {
       next = unlockBlock(next, task.id, unit.id, Math.max(...awaited.map(({ updatedAt }) => updatedAt)), metDetails(awaited))
-    } else {
+    } else if (changed.length > 0) {
       // A dropped one is never met: whoever manages the waiting task has to change its plan.
       const dropped = changed.find((id) => current.get(id)?.status === STATUS.dropped)
       next = { ...next, wakes: { ...next.wakes, [unit.id]: { ...next.wakes[unit.id], dependency: { id: unit.block.id, status: dependencyStatus(current.get(changed[0])), pending: true, ...(dropped === undefined ? {} : { dropped }) } } } }
@@ -246,7 +256,7 @@ export function latchDependencyChanges(before, proposed) {
 /** Resolve persisted hooks without needing a live manager or an open delivery gate. */
 export function resolveBlocks(doc, { now, held = new Set() }) {
   let nextAt
-  const met = new Map(doc.tasks.filter(dependencyMet).map((task) => [task.id, task]))
+  const finished = new Map(doc.tasks.filter(isFinished).map((task) => [task.id, task]))
   for (const task of doc.tasks) for (const unit of unitsOf(task)) {
     const hook = pendingHook(unit)
     if (!hook || held.has(task.id)) continue
@@ -254,8 +264,8 @@ export function resolveBlocks(doc, { now, held = new Set() }) {
     if (hook.kind === HOOK.time) {
       if (hook.at > now) nextAt = Math.min(nextAt ?? hook.at, hook.at)
       else doc = unlockBlock(doc, task.id, unit.id, now)
-    } else if (ids.length > 0 && ids.every((id) => met.has(id))) {
-      doc = unlockBlock(doc, task.id, unit.id, now, metDetails(ids.map((id) => met.get(id))))
+    } else if (ids.length > 0 && ids.every((id) => dependencyMet(doc, hook)(finished.get(id)))) {
+      doc = unlockBlock(doc, task.id, unit.id, now, metDetails(ids.map((id) => finished.get(id))))
     }
   }
   return { doc, nextAt }

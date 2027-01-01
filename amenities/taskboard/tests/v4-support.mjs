@@ -6,7 +6,7 @@
  * The harness drives the board's own services over its real store (src/store.js openStore: the strict v4 reader and
  * the commit's own derivations) on an in-memory storage domain, with an injected clock:
  * src/service.js (taskboard_add, update, the owner's Send back and Reopen), src/scheduler.js
- * (fires, hooks, wakes) and src/tasks.js attach (a verified attach, as the attach tool commits it).
+ * (fires, hooks, wakes) and the service's task port (a verified attach, as core's guarded start makes it).
  */
 import assert from 'node:assert/strict'
 import { withBrief } from './work-brief.mjs'
@@ -14,6 +14,8 @@ import { setImmediate } from 'node:timers/promises'
 import { createScheduler } from '../src/scheduler.js'
 import { createService } from '../src/service.js'
 import { emptyDoc, openStore } from '../src/store.js'
+import { closeBindings } from '../src/tasks.js'
+import { END_REASON } from '../src/constants/closes.js'
 import { saveWatch } from '../src/watches.js'
 import { seedArm, seedLegacyWatching } from './watch-seed.mjs'
 import { refusalValue } from '../src/input.js'
@@ -140,7 +142,7 @@ export const PROCEDURE = (names = [['A', 'B'], ['C']]) => ({ name: 'fbtest proce
 /** Test data: the clock step before each stop (the board has no gap of its own: the wake idle trigger, 2026-12-10). */
 export const TEST_INTERVAL_MS = 30_000
 /** Test data: the one fake target sessions attach on. */
-const TARGET = Object.freeze({ targetId: 't-fbtestv4aaaaaaaaaa', endpointEpoch: 'e-fbtestv4aaaaaaaaaa', name: 'fbtest-v4' })
+export const TARGET = Object.freeze({ targetId: 't-fbtestv4aaaaaaaaaa', endpointEpoch: 'e-fbtestv4aaaaaaaaaa', name: 'fbtest-v4' })
 
 /**
  * CORE C07 (contracts index.d.ts FishballInstance.taskCards): the bound core of these unit worlds. Its withdrawTask
@@ -185,6 +187,9 @@ export async function memoryBoardStore(doc = emptyDoc(), limits) {
   const ctx = { storage: { domain: { open: async () => domain } } }
   return openStore(ctx, { defineDomain: (spec) => spec, ...(limits ? { limits } : {}) })
 }
+
+/** What the row does once a DSH lists `sessionId` no more (index.js onGone): its binding is released, whatever the task is. */
+export const releaseSession = (store, sessionId, at) => store.change((doc) => ({ doc: closeBindings(doc, (binding) => binding.sessionId === sessionId, END_REASON.released, at) }))
 
 export async function v4World(t, { limits = {}, states = {}, doc = emptyDoc() } = {}) {
   const newId = ids()
@@ -306,12 +311,12 @@ export async function v4World(t, { limits = {}, states = {}, doc = emptyDoc() } 
       assert.equal(out?.ok, true, 'precondition: bound ' + taskId + ' to its task Session: ' + json(out))
       return sessionId
     },
-    /** taskboard_attach of a session on the fake target (the service verifies it is listed there). */
-    attachTool: (taskId, { stepId, sessionId = 'session-fbtest-v4-' + ++sessionCount } = {}) => answer(() => service.attach({ taskId, sessionId, target: TARGET.targetId, ...(stepId === undefined ? {} : { stepId }) })),
+    /** The attach of a start on the fake target through the board's task port (the service verifies the session is listed there); answers its value, a refusal too. */
+    tryAttach: (taskId, { stepId, sessionId = 'session-fbtest-v4-' + ++sessionCount } = {}) => service.taskPort.attach({ taskId, sessionId, targetId: TARGET.targetId, endpointEpoch: TARGET.endpointEpoch, ...(stepId === undefined ? {} : { stepId }) }),
     /** A successful attach of a new (or the given) session; answers the session id. */
     async attach(taskId, { stepId, sessionId = 'session-fbtest-v4-' + ++sessionCount, state } = {}) {
       if (state !== undefined) states[sessionId] = state
-      const out = await w.attachTool(taskId, { stepId, sessionId })
+      const out = await w.tryAttach(taskId, { stepId, sessionId })
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ' to ' + taskId + ': ' + json(out))
       await w.tick()
       return sessionId
@@ -325,10 +330,7 @@ export async function v4World(t, { limits = {}, states = {}, doc = emptyDoc() } 
       assert.equal(out?.ok, true, 'the owner accepts ' + taskId + ': ' + json(out))
     },
     sendBack: (taskId, feedback) => answer(() => service.sendBack({ taskId, reviewId: store.read().tasks.find((x) => x.id === taskId).review?.id, feedback })),
-    async detachAll(taskId) {
-      for (const b of store.read().bindings.filter((x) => x.taskId === taskId && x.endedAt === null)) await answer(() => service.detach({ taskId, bindingId: b.bindingId }))
-      await w.tick()
-    },
+    async letGo(sessionId) { await releaseSession(store, sessionId, at); await w.tick() },
   }
   w.laneOf = host.laneOf
   w.laneCalls = host.laneCalls

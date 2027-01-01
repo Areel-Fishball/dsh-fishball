@@ -29,8 +29,8 @@ documents them below).
   `archived` and `running` are live read views (DSH's archive list and the live Agent), never
   stored Project fields. Default Project has no separate Project session: main is its root Project
   session. Dependencies between tasks are block hooks by task ID, never containment.
-- **Sessions under tasks.** Fishball attaches managed worker sessions to tasks
-  (`taskboard_attach`). A worker session is identified by `(targetId, endpointEpoch, sessionId)`:
+- **Sessions under tasks.** A worker session is attached to the task whose session started it, by that start, and never
+  changes to another (DESIGN §47). A worker session is identified by `(targetId, endpointEpoch, sessionId)`:
   core's local target id and epoch and the remote root session id. Each worker session may be
   attached to only one live task. Separately, each new work task gets its own task session, its
   engineering lead (`taskSessions`, on by default, §2 "Automatic task sessions"); with the setting off a
@@ -205,7 +205,7 @@ the session closes its bindings with reason `released` (release, take-back or de
 closes with `retired` only on proof that its epoch is gone: its target is connected on another
 endpoint epoch. A missing target or a failed read proves nothing; the binding stays, `unknown`.
 The owner's Drop and a Project deletion close a task's bindings with `dropped`; any other close uses
-`closed` (§3.1); `taskboard_detach` closes one with `detached`.
+`closed` (§3.1); `detached` is only on boards of an earlier version.
 
 ## 3. Tools by role (main, Project and task)
 
@@ -217,7 +217,7 @@ returns the new `revision`. An unknown key is refused first, before any other ch
 **Main's registered tools (14).** The coordinator tools `taskboard_read`, `taskboard_project`
 (`create`/`start` only; `rename`/`list`/`delete` are refused `project-not-allowed`), `taskboard_project_message`
 (main only), `taskboard_memo` (main only), plus the Default-pinned own-Project entries
-`taskboard_add`, `taskboard_update`, `taskboard_append`, `taskboard_attach`, `taskboard_detach`,
+`taskboard_add`, `taskboard_update`, `taskboard_append`,
 `taskboard_task`, `taskboard_procedure`, `taskboard_step`, `set_project_icon` and `taskboard_watch` (the same operations and rules as a Project session, with the trusted scope
 pinned to `p_default`; watches alone reach every Project, §3 Watches). Main has no owner-decision tool.
 
@@ -230,11 +230,9 @@ pinned to `p_default`; watches alone reach every Project, §3 Watches). Main has
 | `taskboard_project` | main only: `action: "create" {name, parent_project_id?, icon?, goal, criteria, background}`, or `action: "start" {id, icon?, goal?, criteria?, background?}`; `rename`/`list`/`delete` are refused `project-not-allowed`; a Project session gets a refusal-only entry (Projects below) | `{ok, revision, project:<Project view entry>, session:{sessionId, status}, handoff:{ok:true, sessionId} | {ok:false, code}, next?}`; see Projects/Project sessions below |
 | `taskboard_project_message` | main only: `project` (ID or exact path), `text` (nonblank, exact text kept) | `{ok: true, project:{id, project_path}, sessionId, state: "queued"}`; see Project sessions below |
 | `taskboard_memo` | main only: `id?`, `text?`, `delete?`: no `id` adds a memo (`text`); `id` + `text` replaces its text; `id` + `delete: true` deletes it | `{ok, revision, memo}`; a delete answers `{ok, revision, deleted: id}` |
-| `taskboard_task` | `action: start {taskId} | message {taskId, text} | answer {taskId, requestId, text} | escalate {taskId, requestId, reason, ownerQuestion?} | pass {taskId, reviewId, checked} | ask_owner {taskId, reviewId, checked} | send_back {taskId, reviewId, text} | approve_block {taskId, requestId, taskIds?, text?} | refuse_block {taskId, requestId, text} | block {taskId, taskIds, reason, stepId?} | stop {taskId} | resume {taskId, text?}` for own direct tasks, and answer, escalate, approve_block and refuse_block also for a request raised from a Project below | `{ok, revision, task, ...}` with the action's outcome (DESIGN §42.11, §46); a raised request's answer has no `task`; the task's own manager may still settle one that went up (DESIGN §46.5) |
+| `taskboard_task` | `action: start {taskId} | message {taskId, text} | answer {taskId, requestId, text} | escalate {taskId, requestId, reason, ownerQuestion?} | pass {taskId, reviewId, checked} | ask_owner {taskId, reviewId, checked} | send_back {taskId, reviewId, text} | approve_block {taskId, requestId, taskIds?, text?} | refuse_block {taskId, requestId, text} | block {taskId, taskIds, reason, stepId?} | merge {taskId} | go_without_merge {taskId} | stop {taskId} | resume {taskId, text?}` for own direct tasks, and answer, escalate, approve_block and refuse_block also for a request raised from a Project below | `{ok, revision, task, ...}` with the action's outcome (DESIGN §42.11, §46, §47); a raised request's answer has no `task`; the task's own manager may still settle one that went up (DESIGN §46.5) |
 | `taskboard_give_up_own` | task session only: `taskId`, `reason`, `progress` | the own card as `taskboard_read_own`, plus `failure: {cause: 'give-up'}` (DESIGN §42.11 "Giving up") |
 | `taskboard_ask_project` | task session only: `taskId`, `question`, `stepId?` | `{ok, revision, requestId, task}` |
-| `taskboard_attach` | `taskId`, `sessionId`, `target?` (targetId or target name; optional when exactly one target is connected), `expectedVersion?`, `stepId?` | `{ok, revision, bindingId, sessionState, from, to}` |
-| `taskboard_detach` | `taskId`, `bindingId` | `{ok, revision, closed: bool}` |
 | `taskboard_procedure` | `action: list {project?} | create {name, stages, project_id?} | update {id, expectedVersion, name?, stages?} | delete {id}` | a Project session (and main's `p_default` scope) lists only procedures available to its own Project (own + ancestors + global), creates only its own Project's procedure, and updates/deletes only its own Project's procedures; foreign/global/ancestor are `project-not-owned` |
 | `taskboard_step` | `taskId`, `stepId?`, `action: done | skip | redo | block | revise`, `expectedVersion?`, `review?`, `note?`, `block?`, `stages?` | the existing step rules, scoped to own direct tasks (`task-not-in-project` for a foreign/missing task; `revise` only on its own task copy) |
 | `taskboard_watch` | `action: pause {id} | resume {id}`, `expectedVersion?` | `{ok, revision, task}`; §3 Watches |
@@ -474,14 +472,14 @@ sessions}`, `task` the own card view). Refusals change nothing.
 | Memos (`taskboard_memo`) | yes (main only) | no | no |
 | Procedure library (`taskboard_procedure`) | Default-owned procedures; list Default's available set | own Project's procedures; list own + ancestors + global; foreign/global/ancestor refused `project-not-owned` | no |
 | Update a task (`taskboard_update`), incl. done/dropped under §3.1 and move out | Default direct tasks only | own direct tasks only | no (own block/submit/append/report/steps below) |
-| Manage a task's own session (`taskboard_task`: start, message, answer, escalate, pass, ask_owner, send_back, approve_block, refuse_block, block, stop, resume) | Default direct tasks only | own direct tasks only | no |
+| Manage a task's own session (`taskboard_task`: start, message, answer, escalate, pass, ask_owner, send_back, approve_block, refuse_block, block, merge, go_without_merge, stop, resume) | Default direct tasks only | own direct tasks only | no |
 | Ask the manager (`taskboard_ask_project`) | no | no | own card only |
 | Append a requirement (`taskboard_append`) | Default direct tasks only | own direct tasks only | own card only (`taskboard_append_own`, B06) |
 | Publish the latest report (`taskboard_report_own`) | no | no | own open card only (U12) |
 | Request acceptance (`awaiting_review` with review) | Default direct tasks under the status rules | own direct tasks under the status rules | own card only (`taskboard_submit_own`, L02), looked at by its manager first |
 | Drop via tool (`taskboard_update` dropped); delete a Project | Default only; Project delete only owner route | own direct tasks only; no Project delete | no |
 | Approve a review, send back, reopen, owner Drop (owner HTTP routes only) | no | no | no |
-| Attach / detach a worker session (`taskboard_attach`, `_detach`) | Default direct tasks only | own direct tasks only | no (own work sessions via core's work-session tools: W01/W02) |
+| Attach a worker session | no | no | by its own start only (core's work-session tools: W01/W02) |
 | Steps (`taskboard_step`) | Default direct tasks incl. stage revision of own task copy | own direct tasks incl. stage revision of own task copy | own step only (done, skip, block on current stage; redo current/earlier; B07), never past the owner's review, no revision |
 | Set, change, pause, resume or drop a watch (`taskboard_add`, `_update`, `taskboard_watch`) | every Project; in another one than Default nothing but the watch | own Project only | set or change its own (`taskboard_watch_own`) |
 | Arm an old trigger again (`taskboard_watch_own {hook}`) | no (`task-not-owned`, A02) | no (`task-not-owned`) | own old watching card only (A02) |

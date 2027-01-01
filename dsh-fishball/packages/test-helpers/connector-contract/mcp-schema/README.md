@@ -44,7 +44,7 @@ domain's operation codes, payload vocabularies and payload bounds are this modul
 
 ## Tools (`TOOLS`, in `tools/list` order)
 
-`sessions_list`, `workspaces_list`, `workspace_create`, `models_list`, `presets_list`, `session_start`, `session_message`,
+`sessions_list`, `workspaces_list`, `workspace_create`, `models_list`, `presets_list`, `session_start`, `worktree_close`, `session_message`,
 `session_redirect`, `session_stop`, `session_read`, `session_release`, `approvals_list`, `approval_answer`, `question_answer`,
 `prompts_list`, `prompt_answer`, `grants_list`, `grant_revoke`, `attachment_put`, `attachment_read`,
 `inbox_poll`, `inbox_ack`, `pair`, `set_name`, `set_access_url`.
@@ -790,6 +790,32 @@ workspace folder, with no approval card and no wait for the user. One full-scope
   symlinks resolved) is `forbidden`, with a `message` naming the DSH workspace folder; a path that
   exists and is not a directory is `conflict`; a DSH without the workspace commands or without a
   Documents folder is `feature-off`; anything else DSH throws is `operation-failed`.
+
+## WORKTREES amendment (2026-12-31): session_start's worktree and worktree_close
+
+Additive, the owner's rule for Fishball of 2026-12-31: working sessions that edit do so in a Git worktree, and all sessions of one
+task share one. The caller names it; the connector makes it, because it runs where the folder is.
+
+- **`session_start`** gains optional `worktree`: a name of letters, digits, `_` and `-`, up to 80, the first a letter or a digit
+  (else `invalid-arguments`). When `folder` belongs to a Git repository, the session works in that repository's worktree of this
+  name. The first start makes it, in `.agents/worktrees/<name>` of the main checkout, on the branch `fishball/<name>` from the
+  named checkout's commit; every later start with the name gets the same one. The session stays in its DSH workspace.
+- The answer's **`worktree`** is `{repository, path, folder, branch, created, uncommitted, from?}`. It is absent when the
+  repository holds nothing of the folder (no repository, no commit yet, an ignored or unknown folder): the session then works in
+  the folder itself. `uncommitted` counts the named checkout's changes that are in no commit, and so not in the worktree.
+- **`worktree_close({repository, worktree, merge, message})`** → `{state, reason?, branch?, into?, path?, left?}`. What is uncommitted is
+  committed to the branch with `message`. With `merge` the branch goes into `from`, on this computer only: a fast-forward, or a merge
+  that was made in the worktree without a conflict. Then the folder is removed, and the branch too once `into` has all of it. One ended without `merge` can be
+  ended again with it. A folder
+  that holds files Git ignores stays, whatever `state` is, unless they are what an install brings back (`node_modules`, a Python
+  environment): `left` is `{names, more}`, the first ten of them and how many more, in `path`.
+  `state`: `merged`, `nothing` (no work of its own), `kept` (the work is on `branch`, with the `reason` why it was not merged) or `gone`.
+  `reason`: `switched`, `unresolved`, `embedded`, `uncommitted` (these four leave the folder, `path`), `no-branch`, `conflict`, `checkout`
+  (the checkout that has `into` open has changes of its own there), `filter`, `failed`.
+- **Refusals**: a repository in which Git cannot do it is `conflict`, with a `message` that holds Git's reason; nothing was started. A DSH
+  without the working-directory service is `feature-off`.
+- A managed session whose worktree is gone does nothing more: its next turn fails. It never goes on in the folder it was started for.
+- No hook, filter, merge driver or signing program of the repository runs; files of Git LFS stay pointers in the worktree.
 
 ## private_key_jwt amendment (2026-12-19): browser client authentication
 

@@ -66,6 +66,11 @@ export async function setWorker(tb, sessionId, { running, runningSubagents, pend
   if (quiet) await tb.call('coreSessionsQuiet', { targetId: target.targetId, sessions: listed })
   else await tb.sessions(target, listed)
 }
+/** A binding ended while its task stays open, as its DSH reports it: the session is no longer listed there, so the board releases it. */
+export async function letGo(tb, taskId, sessionId, target = TARGET.a) {
+  await setWorker(tb, sessionId, { gone: true, target })
+  return tb.taskWhen(taskId, (t) => sessionOf(t, sessionId) === undefined, 'the binding of ' + sessionId + ' ended')
+}
 /**
  * Lists exactly `count` managed sessions on `target` (the listed `keep` ids, then new idle ones). Answers {ids, restore};
  * call restore in a finally, so a full page never leaks into later rows.

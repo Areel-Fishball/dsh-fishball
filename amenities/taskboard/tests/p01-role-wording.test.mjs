@@ -24,7 +24,7 @@ import { FAKE_CORE, FIXTURE, KIND, STATUS, SUBJECT, TOOL, TOOLS, WAIT, unique } 
 import { Taskboard, json, sharedWorld, worldOptions } from './system/world.mjs'
 
 const P01 = Object.freeze({
-  mainOnlyTools: Object.freeze([TOOL.read, TOOL.add, TOOL.update, TOOL.memo, TOOL.attach, TOOL.detach, TOOL.project, TOOL.projectMessage, TOOL.procedure, TOOL.append, TOOL.task, TOOL.watch]),
+  mainOnlyTools: Object.freeze([TOOL.read, TOOL.add, TOOL.update, TOOL.memo, TOOL.project, TOOL.projectMessage, TOOL.procedure, TOOL.append, TOOL.task, TOOL.watch]),
   ownTools: Object.freeze(['taskboard_read_own', 'taskboard_block_own', 'taskboard_submit_own', 'taskboard_watch_own', 'taskboard_append_own', 'taskboard_report_own', 'taskboard_ask_project', 'taskboard_give_up_own', TOOL.step]),
   taskCallable: Object.freeze(['taskboard_read_own', 'taskboard_block_own', 'taskboard_submit_own', 'taskboard_watch_own', 'taskboard_append_own', 'taskboard_report_own', 'taskboard_ask_project', 'taskboard_give_up_own', 'taskboard_step', 'session_start', 'session_message', 'session_read', 'session_stop', 'session_redirect', 'session_release', 'ask_user', 'ask_user_withdraw']),
   guide: 'fishball-taskboard',
@@ -71,7 +71,7 @@ caseTest('P01-TB-SYS-ROLES', 'main guide, contexts, descriptions and wakes are r
   const guide = guideSection.text
   assert.match(guide, /\btaskboard_add\b/, 'guide tells main to create tasks with taskboard_add')
   for (const part of ['goal', 'criteria', 'background', 'status']) assert.match(guide, new RegExp(part, 'i'), 'guide names brief/status part ' + part)
-  for (const name of [TOOL.read, TOOL.add, TOOL.project, TOOL.step, TOOL.attach]) assert.match(guide, new RegExp('\\b' + name + '\\b'), 'guide names board management tool ' + name)
+  for (const name of [TOOL.read, TOOL.add, TOOL.project, TOOL.step]) assert.match(guide, new RegExp('\\b' + name + '\\b'), 'guide names board management tool ' + name)
   assert.match(guide, /Pause and resume with taskboard_watch\b/, 'guide names main\'s own watch tool')
   assert.match(guide, /No check wakes you[^\n]*told once: tell the owner/, 'guide says what a find asks of main')
   assert.match(guide, /Old watching tasks keep their old trigger/, 'guide offers no trigger for an old watching task')

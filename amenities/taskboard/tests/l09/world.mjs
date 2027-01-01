@@ -270,7 +270,7 @@ export async function openL09(t, { doc = emptyDoc(), state = createCoreState(), 
       return sessionId
     },
     async attach(taskId, sessionId, extra = {}) {
-      const out = await answer(() => service.attach({ taskId, sessionId, target: L09.target.targetId, ...extra }))
+      const out = await service.taskPort.attach({ taskId, sessionId, targetId: L09.target.targetId, endpointEpoch: L09.target.endpointEpoch, ...extra })
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ' to ' + taskId + ': ' + json(out))
       await w.tick()
       return out.bindingId

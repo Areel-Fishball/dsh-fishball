@@ -89,7 +89,7 @@ async function world(t, taskStart) {
   assert.ok(scripted, 'the runtime made its link through the scripted module')
   const w = { runtime, dispose, calls: [], startGate: null }
   const listed = [START, MCP.tools.sessionStop, MCP.tools.sessionRelease, MCP.tools.sessionsList]
-  scripted.link.tools = () => listed.map((name) => ({ name, inputSchema: { type: 'object', properties: {} } }))
+  scripted.link.tools = () => listed.map((name) => ({ name, inputSchema: { type: 'object', properties: name === START ? { worktree: { type: 'string' } } : {} } }))
   scripted.link.callTool = async (name, args) => {
     w.calls.push({ name, args: structuredClone(args ?? null) })
     if (name === START) { if (w.startGate) await w.startGate.promise; return { ok: true, sessionId: SESSION } }

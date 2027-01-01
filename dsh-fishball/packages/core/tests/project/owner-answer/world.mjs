@@ -1,20 +1,44 @@
 /**
  * Child side of ../ps1-worker-owner-answer.test.mjs: a booted DSH with the real core and the real fishball-taskboard row (no
  * stand-in port is registered). On the W03 world's ops (tool calls through DSH, session logs) it adds readers of what a
- * session was given and of the stored board, and the release of a held model turn.
+ * session was given and of the stored board, the board's attach of a started work session, and the release of a held model turn.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { decodeWakeSource } from 'fishball-shared/wake-source'
 import { importRuntime } from 'fishball-test-helpers/runtime'
-import { ops as w03Ops } from '../../w03/world.mjs'
+import { CORE_WORLD } from '../../support/core-world-names.mjs'
+import { ops as w03Ops, prepare as w03Prepare } from '../../w03/world.mjs'
 
 /** This process's clock, loaded before DSH and core: `oaClock` moves what they read as now ahead; timers are untouched. */
 const clock = { aheadMs: 0 }
 const realNow = Date.now.bind(Date)
 Date.now = () => realNow() + clock.aheadMs
 
-export { prepare, ready } from '../../w03/world.mjs'
+export { ready } from '../../w03/world.mjs'
+
+/** The port the board registers with core, as held now. Core gives it to nobody, so it is noted as it passes the instance core provides. */
+let boardPort
+async function notePort() {
+  const { Context } = await importRuntime('cordis')
+  const services = Object.getPrototypeOf(new Context().reflect)
+  const { provide } = services
+  services.provide = function (name, value, ...rest) {
+    if (name !== CORE_WORLD.services.instance) return provide.call(this, name, value, ...rest)
+    const register = (port) => {
+      const withdraw = value.taskPort.register(port)
+      boardPort = port
+      return () => { if (boardPort === port) boardPort = undefined; withdraw() }
+    }
+    const noted = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(value), taskPort: { value: Object.freeze({ register }), enumerable: true } })
+    return provide.call(this, name, Object.freeze(noted), ...rest)
+  }
+}
+/** Before DSH starts. */
+export async function prepare(input) {
+  await notePort()
+  await w03Prepare(input)
+}
 
 const PROJECT_PREFIX = 'session-fishball-project-'
 /** In the home: {hold, fail, always}: session ids whose next request waits, or fails; `always`: the code every request of every session fails with. */
@@ -163,6 +187,8 @@ export function ops(input) {
       return true
     },
     oaUnarchiveStuck: () => stuck,
+    /** What core does after a start it guarded: the started session is attached to its task by the board's own port; answers the port's answer. */
+    oaAttach: (started) => boardPort.attach(started),
     oaClock({ aheadMs }) { clock.aheadMs = aheadMs; return true },
     oaHeld: ({ sessionId }) => typeof model.holds?.get(sessionId) === 'function',
     oaRelease({ sessionId }) { const resolve = model.holds?.get(sessionId); model.holds?.delete(sessionId); resolve?.(); return typeof resolve === 'function' },

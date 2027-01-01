@@ -21,7 +21,7 @@ import { STATUS, json } from './v4-support.mjs'
 import { TOOL } from './system/constants.mjs'
 
 const P01 = Object.freeze({
-  mainOnly: Object.freeze(['taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_project', 'taskboard_procedure', 'taskboard_memo', 'taskboard_attach', 'taskboard_detach', 'taskboard_append']),
+  mainOnly: Object.freeze(['taskboard_read', 'taskboard_add', 'taskboard_update', 'taskboard_project', 'taskboard_procedure', 'taskboard_memo', 'taskboard_append']),
   taskTools: Object.freeze(['taskboard_read_own', 'taskboard_block_own', 'taskboard_submit_own', 'taskboard_watch_own', 'taskboard_append_own', 'taskboard_report_own', 'taskboard_ask_project', 'taskboard_give_up_own', 'taskboard_step']),
   taskWord: 'fbtestP01taskmark',
   option: /^\s*[A-Z]\. /,

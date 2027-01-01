@@ -1,8 +1,8 @@
 // TBRS: how a task gets staffed, in the board's own words (PS1-WORKER, the owner, 2026-12-22): a task's own session is its
 // engineering lead, the only role that starts and directs work sessions; its manager (main for Default Project, a Project
 // session for its own) starts that session with taskboard_task {action "start"} and never starts or prompts a work session.
-// taskboard_attach stays, for handing over a session that already exists. Every text that says how to staff work says so:
-// the prompt guide, taskboard_attach's description, the refusal hints that name staffing, and the wake options.
+// A work session stays with the task that started it: no manager has a tool to attach or detach one. Every text that says how to
+// staff work says so: the prompt guide, the tools' descriptions, the refusal hints that name staffing, and the wake options.
 // Black box: the expected call and the retired wordings are written out here; the subjects are the guide section
 // registerPrompt registers, the tools createTools / projectEntries define, the TRANSITION_HINT / REMOVED_STATUS_HINT a
 // refusal carries and the entries wakeEntry renders.
@@ -28,23 +28,18 @@ const { projectEntries } = await importBound(path.join(import.meta.dirname, '..'
 
 /** What a manager calls to staff a task. */
 const LEAD = 'taskboard_task {action: "start", taskId}'
-/** What an existing session is attached for. */
-const HAND_OVER = /\btaskboard_attach\b[^.]*\bexisting session\b[^.]*\bnot yet on (?:the|a) task\b/
 /** The wake option that staffs each unit, by its label. */
 const OPTION = Object.freeze({
   attach: 'Not finished → ', resume: 'Resume the work → ', react: 'React now → ', stepAttach: 'Staff it → ', stepRedo: 'The work must be redone → ', stepResume: 'Resume it → ',
 })
-/** The retired wordings that sent Fishball to taskboard_attach for any (so also a just-started) session. */
+/** The retired wordings: every name of the removed tools, and what sent a manager to staff a task itself. */
 const RETIRED = Object.freeze([
-  'attach a session with taskboard_attach',
+  'taskboard_attach', 'taskboard_detach',
   'Attach a new session to each step',
   'until you attach to a first-stage step',
-  'taskboard_attach a new managed session',
   'then attach a new session',
-  'or attach one with taskboard_attach',
   'attach a session to this task and make it run',
   '(attach a session)',
-  'Change a step instead with taskboard_attach',
   // PS1-WORKER: the wordings that had a manager start, brief or prompt a work session.
   'watchdog_session_start', 'start a new session', 'Start a new session', 'the start attaches it', 'or prompt an attached one', 'prompt its session', 'prompt its attached session',
 ])
@@ -63,10 +58,10 @@ function guide(taskSessions) {
   return sections[0]
 }
 
-test('TBRS-EP-01: the guide has a task staffed by its task session (taskboard_task start), says only that session starts work sessions and the reader has no tool to, and keeps taskboard_attach for handing over an existing session', () => {
+test('TBRS-EP-01: the guide has a task staffed by its task session (taskboard_task start), and says only that session starts work sessions and the reader has no tool to', () => {
   for (const taskSessions of [true, false]) {
     const text = guide(taskSessions)
-    const line = text.split('\n').find((l) => l.includes(LEAD) && HAND_OVER.test(l))
+    const line = text.split('\n').find((l) => l.includes(LEAD) && /\bonly it starts\b/.test(l))
     assert.ok(line, 'one guide line carries the rule: ' + text)
     assert.match(line, /\bonly it starts\b[^.]*\bwork sessions\b/, line)
     assert.match(line, /\bno tool to start\b[^.]*\bwork session\b/, line)
@@ -74,20 +69,15 @@ test('TBRS-EP-01: the guide has a task staffed by its task session (taskboard_ta
   }
 })
 
-test('TBRS-EP-02: taskboard_attach\'s description carries the rule; its other rules stay', () => {
-  // TB2a: main's coordinator tools are createTools; the own-Project manager tools (add/update/attach/...) come from projectEntries pinned to Default.
+test('TBRS-EP-02: no manager tool attaches or detaches a session, and no description or argument of one names such a tool', () => {
+  // TB2a: main's coordinator tools are createTools; the own-Project manager tools (add/update/...) come from projectEntries pinned to Default.
   const defs = [
     ...createTools({ service: {}, isManager: () => true, notManager: {} }),
     ...projectEntries({ service: {}, agent: {}, identity: { role: 'main', sessionId: 'fbtest-main' }, ownerWords: () => [] }),
   ]
-  const attach = defs.find((def) => def.name === 'taskboard_attach')
-  assert.ok(attach, 'taskboard_attach is defined: ' + json(defs.map((def) => def.name)))
-  const text = String(attach.description)
-  assert.ok(/^Hand an existing managed session over to a direct task of your own Project\b/.test(text) && text.includes(LEAD) && HAND_OVER.test(text), 'a hand-over to an own direct task, with the rule: ' + text)
-  for (const kept of ['The host verifies the session is one you manage on that DSH', 'a foreign/missing task or worker is refused before any connector call', 'Attaching never changes status by itself', 'Foreign tasks are refused task-not-in-project']) assert.ok(text.includes(kept), json(kept) + ': ' + text)
   const add = defs.find((def) => def.name === 'taskboard_add')
   assert.ok(json(add?.parameters).includes('a procedure ID available to your Project'), 'taskboard_add\'s tasks field: ' + json(add?.parameters))
-  for (const def of defs) assertNoRetired(json([def.description, def.parameters]), def.name)
+  for (const def of defs) assertNoRetired(json([def.name, def.description, def.parameters]), def.name)
 })
 
 test('TBRS-DT-01: each refusal hint that names staffing names the task session\'s start; every hint is free of the retired wording', () => {

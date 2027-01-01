@@ -15,7 +15,7 @@ import { after, before, test } from 'node:test'
 import { WAKE_ORIGIN } from 'fishball-shared/wake-source'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
 import { connect, json, nameOf, offerEvent, requestId, resultEvent, waitTools, workerTarget } from './ps1-worker/fixture.mjs'
-import { boot, call, carrying, createProject, history, idle, next, quiet, restart, sleep, taskOf, when } from './owner-answer/harness.mjs'
+import { attach, boot, call, carrying, createProject, history, idle, next, quiet, restart, sleep, taskOf, when } from './owner-answer/harness.mjs'
 
 const RAW = K1.TOOL
 const OPTIONS = Object.freeze({ timeout: 400_000 })
@@ -54,7 +54,6 @@ function newWorker() {
   fake.box.workers.add(id)
   return id
 }
-const attach = (taskId, worker) => call(project.session, 'taskboard_attach', { taskId, sessionId: worker, target: target.targetId })
 /** A blocked card of the Project with a worker, led by its own session or not. */
 async function blockedTask({ led }) {
   const { created: [{ id }] } = await call(project.session, 'taskboard_add', { tasks: [{ title: next('task'), ...CARD, ...(led ? { status: 'in_progress' } : BLOCKED) }] })
@@ -64,7 +63,7 @@ async function blockedTask({ led }) {
     await call(project.session, 'taskboard_update', { id, ...BLOCKED })
   }
   const worker = newWorker()
-  await attach(id, worker)
+  await attach(target, id, worker)
   return { id, worker, session: (await taskOf(id)).taskSessionId }
 }
 const request = (worker) => offerEvent(fake, K1.EVENT_TYPE.permission, { worker, approvalId: requestId('failed') })

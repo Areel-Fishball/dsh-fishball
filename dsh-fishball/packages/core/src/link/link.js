@@ -97,7 +97,10 @@ class LinkHold extends LinkFailure {}
  * A tool call's `structuredContent` (`undefined` when the result carries none). `signal`, when
  * given, is the SDK's per-request `RequestOptions.signal`: aborting it rejects the call.
  */
-const callStructured = async (client, name, args, signal) => (await client.callTool({ name, arguments: args }, signal === undefined ? undefined : { signal })).structuredContent
+const callStructured = async (client, name, args, signal) => {
+  const options = { ...(LINK_MCP.slow.tools.includes(name) ? LINK_MCP.slow.options : {}), ...(signal === undefined ? {} : { signal }) }
+  return (await client.callTool({ name, arguments: args }, Object.keys(options).length === 0 ? undefined : options)).structuredContent
+}
 
 /**
  * The stock `ClientCredentialsProvider`, sending a refused secret once. The SDK's `auth()` answers

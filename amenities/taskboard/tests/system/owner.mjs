@@ -1,7 +1,7 @@
 /** Shared steps and oracle checks of the owner's decisions and the closes they cause (Drop, Reopen, Approve). */
 import assert from 'node:assert/strict'
 import { APPROVE, CODE, FAKE_CORE, FIXTURE, OWNER, ROUTE, STATUS, TARGET, TOOL, BOARD_WAKE, WAKE_ENTRY } from './constants.mjs'
-import { inputs, moveTo, row, statusChange, worker } from './cases.mjs'
+import { inputs, letGo, moveTo, row, statusChange, worker } from './cases.mjs'
 import { json } from './world.mjs'
 
 export const drop = (tb, body) => tb.post(ROUTE.drop, body)
@@ -77,10 +77,10 @@ export async function openTask(tb, label, status, { title = FIXTURE.title(label)
   if (status !== STATUS.inProgress) await tb.ok(TOOL.update, statusChange(id, status))
   return id
 }
-/** An awaiting_review task without a session: attach, awaiting_review by hand, detach (C §3.1 rule 6: never rewinds). */
+/** An awaiting_review task without a session: attach, its session gone from its DSH, awaiting_review by hand (C §3.1 rule 6: never rewinds). */
 export async function reviewTask(tb, label, options) {
   const id = await openTask(tb, label, STATUS.inProgress, options)
-  for (const { bindingId } of (await tb.task(id)).sessions) await tb.ok(TOOL.detach, { taskId: id, bindingId })
+  for (const { sessionId } of (await tb.task(id)).sessions) await letGo(tb, id, sessionId)
   await tb.ok(TOOL.update, statusChange(id, STATUS.awaitingReview))
   const t = await tb.task(id)
   assert.deepEqual([t.status, t.sessions], [STATUS.awaitingReview, []], 'precondition: awaiting_review without a session: ' + json(t))

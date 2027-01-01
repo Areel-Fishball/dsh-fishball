@@ -219,7 +219,7 @@ async function b04World(t, { doc, mainRecords = [], at: from = START, mainOpen =
     async attach(taskId, name, state) {
       const sessionId = DATA.worker(name)
       states[sessionId] = state
-      const out = await answer(() => service.attach({ taskId, sessionId, target: DATA.target.targetId }))
+      const out = await service.taskPort.attach({ taskId, sessionId, targetId: DATA.target.targetId, endpointEpoch: DATA.target.endpointEpoch })
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ': ' + json(out))
       await w.tick()
       return sessionId

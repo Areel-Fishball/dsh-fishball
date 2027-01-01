@@ -292,7 +292,7 @@ test('TB4-WK-ST-10 (updated, A04): a watching task bound to its own task Session
   const SESSION = await w.bindTask(id)
   const step = stepNamed(w.task(id), 'R')
   assert.equal(step.status, 'pending')
-  refused(await w.attachTool(id, { stepId: step.id }), 'STEP_NOT_OPEN')
+  refused(await w.tryAttach(id, { stepId: step.id }), 'STEP_NOT_OPEN')
   const mark = w.notices.length
   await w.stop()
   await w.stop()

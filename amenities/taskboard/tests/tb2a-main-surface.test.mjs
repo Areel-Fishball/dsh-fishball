@@ -17,7 +17,7 @@ const S = TB2A.status
 const BRIEF = Object.freeze({ goal: 'fbtest goal ALPHA', criteria: 'fbtest criteria BETA', background: 'fbtest background GAMMA' })
 const TASK_BRIEF = Object.freeze({ goal: 'fbtest task goal', criteria: 'fbtest task criteria', background: 'fbtest task background' })
 const MAIN_TASK_NAMES = Object.freeze([
-  T.add, T.append, T.attach, T.detach, T.memo, T.procedure, T.project, T.projectMessage, T.read, T.step, T.task, T.update,
+  T.add, T.append, T.memo, T.procedure, T.project, T.projectMessage, T.read, T.step, T.task, T.update,
   T.watch, T.setProjectIcon, T.projectExchange, T.projectSearch,
 ].sort())
 
@@ -216,8 +216,7 @@ test('TB2A-MAIN-CREATE-START-ST: failed create leaves start-failed with the rese
   assert.ok(json(lastEnsure.request.brief).includes('fbtest legacy goal'))
 })
 
-test('TB2A-MAIN-DEFAULT-EP/DT: main own-Project entries are pinned to p_default: add pins omitted/Default and refuses foreign projects; update/append/attach/detach/step accept Default tasks and refuse foreign/missing tasks before side effects', async (t) => {
-  const target = { targetId: 'tgt-tb2a', endpointEpoch: 'epoch-tb2a', name: 'fbtest target' }
+test('TB2A-MAIN-DEFAULT-EP/DT: main own-Project entries are pinned to p_default: add pins omitted/Default and refuses foreign projects; update/append/step accept Default tasks and refuse foreign/missing tasks before side effects', async (t) => {
   const foreignId = pid(1)
   const doc = makeDoc({
     projects: [projectRecord({ id: foreignId, name: 'fbtest foreign' })],
@@ -226,9 +225,7 @@ test('TB2A-MAIN-DEFAULT-EP/DT: main own-Project entries are pinned to p_default:
       taskRecord({ id: tid(2), projectId: foreignId, title: 'fbtest foreign task' }),
     ],
   })
-  const w = await indexWorld(t, { doc, targets: [target] })
-  const worker = 'session-tb2a-worker-own-default'
-  w.listSession(target.targetId, { sessionId: worker, title: 'fbtest worker', running: false, runningSubagents: 0, pendingInteraction: false })
+  const w = await indexWorld(t, { doc })
 
   // add: omitted project pins Default; Default path is accepted.
   const ownerWords = [{ type: 'text', text: 'fbtest default add owner words' }]
@@ -261,12 +258,6 @@ test('TB2A-MAIN-DEFAULT-EP/DT: main own-Project entries are pinned to p_default:
   assert.equal(appended?.ok, true, 'main append Default: ' + json(appended))
   assert.equal(w.doc().tasks.find((task) => task.id === tid(1)).additions.length, 1)
 
-  // attach/detach own Default task succeed.
-  const attached = await w.callMain(T.attach, { taskId: tid(1), sessionId: worker, target: target.targetId }, { callId: 'call-main-attach-own' })
-  assert.equal(attached?.ok, true, 'main attach Default: ' + json(attached))
-  const detached = await w.callMain(T.detach, { taskId: tid(1), bindingId: attached.bindingId }, { callId: 'call-main-detach-own' })
-  assert.equal(detached?.ok, true, 'main detach Default: ' + json(detached))
-
   // step revise is available on a Default task.
   const withProcedure = await w.callMain(T.add, { tasks: [{ title: 'fbtest default procedure task', ...TASK_BRIEF, status: S.inProgress, procedure: { name: 'fbtest inline', stages: [{ steps: [{ name: 'A' }] }, { steps: [{ name: 'B' }] }] } }] }, { callId: 'call-main-add-procedure', turn: 1, ownerWords })
   assert.equal(withProcedure?.ok, true, json(withProcedure))
@@ -282,10 +273,6 @@ test('TB2A-MAIN-DEFAULT-EP/DT: main own-Project entries are pinned to p_default:
     ['update missing', T.update, { id: missing, title: 'fbtest missing' }],
     ['append foreign', T.append, { id: tid(2), text: 'fbtest hijack add' }],
     ['append missing', T.append, { id: missing, text: 'fbtest missing add' }],
-    ['attach foreign', T.attach, { taskId: tid(2), sessionId: worker, target: target.targetId }],
-    ['attach missing', T.attach, { taskId: missing, sessionId: worker, target: target.targetId }],
-    ['detach foreign', T.detach, { taskId: tid(2), bindingId: attached.bindingId }],
-    ['detach missing', T.detach, { taskId: missing, bindingId: attached.bindingId }],
     ['step foreign', T.step, { taskId: tid(2), action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'X' }] }] }],
     ['step missing', T.step, { taskId: missing, action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'X' }] }] }],
   ]

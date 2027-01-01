@@ -68,6 +68,8 @@ function assertDoc(value) {
     taskSessions.add(task.taskSessionId)
   }
   if (!isRecord(value.updater) || !(value.paused === null || isRecord(value.paused)) || !(value.deletion === null || isRecord(value.deletion))) broken()
+  // Optional too: the worktrees of the tasks' work sessions (worktrees.js).
+  if (value.worktrees !== undefined && !(Array.isArray(value.worktrees) && value.worktrees.every((item) => isRecord(item) && nonblank(item.taskId) && nonblank(item.targetId) && nonblank(item.repository) && nonblank(item.name)))) broken()
   // Handoff journal (S04a) is optional: a board saved before it has none, and it holds no content revision.
   if (value.handoffs !== undefined) {
     if (!Array.isArray(value.handoffs)) broken()

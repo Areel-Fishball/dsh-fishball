@@ -54,7 +54,7 @@
  * renamed (other targets are untouched). `close()` (removal, URL edit) withdraws everything, and a
  * call reaching a closed façade sends nothing.
  */
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { LINK, TARGETS } from '../../contracts/constants.js'
 import { isEventType } from '../link/schema.js'
@@ -151,6 +151,9 @@ const withTaskArguments = (schema) => withRequired(schema, TASK.schema.propertie
 
 /** `args` without the task start's own arguments: the connector never sees them. */
 const withoutTaskArguments = ({ [TASK.args.taskId]: _taskId, [TASK.args.stepId]: _stepId, ...rest }) => rest
+
+/** The name of a task's worktree (`TASK.worktree`). */
+const worktreeNameOf = (taskId) => (TASK.worktree.name.test(taskId) ? taskId : createHash(TASK.worktree.digest).update(taskId).digest(TASK.worktree.digestText))
 
 const isTaskPort = (port) => typeof port?.check === 'function' && typeof port?.attach === 'function'
 /** A port that can answer a task's follow-up on a worker (contracts `FishballTaskSessionPort.workSession`). */
@@ -336,6 +339,12 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
   let renameFailed = false
 
   const listed = (name) => link.tools().some((tool) => tool.name === name)
+  /** The target's session start as it lists it; undefined while it lists none, which `check` refuses. */
+  const startTool = () => link.tools().find(({ name }) => TASK.tools.includes(name))
+  const takesWorktree = (tool) => Object.hasOwn(tool.inputSchema?.properties ?? {}, TASK.worktree.argument)
+  /** What the board keeps to end the worktree of a start's answer by, for its attach; empty when the session got none (no repository). */
+  const worktreeOf = ({ [TASK.worktree.argument]: made }, taskId) => (typeof made?.repository !== 'string' ? {}
+    : { [TASK.worktree.argument]: Object.freeze({ name: worktreeNameOf(taskId), ...Object.fromEntries(TASK.worktree.kept.map((field) => [field, made[field]])) }) })
 
   /** Steps 1–4 of the header: a refusal, or `undefined` when the call may be sent. Sends nothing. */
   async function check(name, args, exec) {
@@ -418,8 +427,9 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
    * The required task start (contracts `TASK_START`), in this order; the first refusal ends it:
    * 1. a missing or blank `taskId` → `invalid-arguments` on that field, before the port is asked;
    * 2. no task port → `board-not-loaded` (retryable): no policy and no port refuse alike;
-   * 3. `port.check` → its refusal, unchanged; nothing was started, so nothing is undone;
-   * 4. the start, without `taskId` and `stepId` (`send`, through the high-risk guard as any call);
+   * 3. a target whose start takes no worktree → `unsupported-operation` (DESIGN §47); then `port.check` → its refusal, unchanged;
+   *    nothing was started, so nothing is undone;
+   * 4. the start, without `taskId` and `stepId` and with the task's worktree (`send`, through the high-risk guard as any call);
    * 5. an answer with a session id → `port.attach` of that session to the checked task and step, on this
    *    façade's target epoch. An answer without one (a refusal, a failure) is returned as it is: there is
    *    no session to attach or undo;
@@ -432,13 +442,18 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
   async function startTask(args, start, projectId) {
     const { refused, port, task } = taskRequest(args, isTaskPort, projectId)
     if (refused !== undefined) return refused
+    if (startTool() !== undefined && !takesWorktree(startTool())) return refusal(CODE.unsupported, { message: TASK.text.worktreeUnsupported })
     const checked = await askPort(LOG.portCheck, () => port.check(task), { message: TEXT.notSent })
     if (checked.ok !== true) return checked
     // From here until the attach is decided, core holds this target's unowned events (events/starts.js).
     const end = taskStart.begin?.(target, task[TASK.args.taskId], args?.[TASK.titleArgument])
     const outcome = {}
     try {
-      const result = await start(withoutTaskArguments(args))
+      const text = args[TASK.messageArgument]
+      const result = await start({
+        ...withoutTaskArguments(args), [TASK.worktree.argument]: worktreeNameOf(task[TASK.args.taskId]),
+        ...(typeof text === 'string' ? { [TASK.messageArgument]: `${text}\n\n${TASK.text.worktreeNote}` } : {}),
+      })
       const sessionId = result?.[TASK.startedSession]
       if (typeof sessionId !== 'string' || sessionId === '') {
         if (result?.ok !== false || result.message !== TEXT.maybeSent) return result
@@ -449,7 +464,7 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
         outcome.undoneSessionId = sessionId
         return staleStart(sessionId)
       }
-      const attached = await askPort(LOG.portAttach, () => port.attach({ ...task, targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId }))
+      const attached = await askPort(LOG.portAttach, () => port.attach({ ...task, targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId, ...worktreeOf(result, task[TASK.args.taskId]) }))
       // An attach the board accepted was written while this epoch was still current (the board checks it at the write),
       // so the start stands even if the epoch retired since: that binding is the retired epoch's, as any other is then.
       if (attached.ok === true) return result
@@ -633,7 +648,7 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
   /** The DSH tool definition of one offered tool (dsh-mcp-client's raw form, both SDKs). */
   function definitionOf({ name, modelName, tool }) {
     const label = naming.label()
-    const { schema, words } = splitSchema(tool.inputSchema)
+    const { schema, words } = splitSchema(TASK.tools.includes(name) ? withoutProperty(tool.inputSchema, TASK.worktree.argument) : tool.inputSchema)
     // Core's own arguments are added after the server's words are taken out: their text is core's. The task
     // start's go first, so the guard (on other tools today) still adds its argument over whatever schema it gets.
     const own = TASK.tools.includes(name) ? withTaskArguments(schema) : schema

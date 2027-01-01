@@ -22,8 +22,8 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { after } from 'node:test'
 import { bootWorld, newHome, removeHome } from 'fishball-test-helpers/dsh-world'
-import { row, sessionOf, worker } from './system/cases.mjs'
-import { FAKE_CORE, FIXTURE, PLUGIN_ID, SUBJECT, TARGET, TOOL } from './system/constants.mjs'
+import { letGo, row, sessionOf, worker } from './system/cases.mjs'
+import { FAKE_CORE, FIXTURE, PLUGIN_ID, SUBJECT, TARGET } from './system/constants.mjs'
 import { Taskboard, json } from './system/world.mjs'
 
 const ID = 'W03-TB'
@@ -76,7 +76,7 @@ async function lastReport(tb, taskId, sessionId, report) {
   await tb.taskWhen(taskId, (x) => sessionOf(x, sessionId)?.lastReport?.text === report, 'the binding\'s lastReport')
 }
 
-row(world, ID + '-R1', 'workOwner through the registered port', 'the board registers a port whose workOwner answers synchronously {taskId, stepId: null, bindingId} for an attached worker on target a\'s epoch, and null for an unattached worker, another epoch or a detached binding', async (tb) => {
+row(world, ID + '-R1', 'workOwner through the registered port', 'the board registers a port whose workOwner answers synchronously {taskId, stepId: null, bindingId} for an attached worker on target a\'s epoch, and null for an unattached worker, another epoch or an ended binding', async (tb) => {
   assert.equal((await tb.call('w02Port')).held, true, 'harness: the board registered its port')
   const { taskId, sessionId, bindingId } = await boundWorker(tb, 'w03 owner', { ownSession: false })
   const at = { targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch }
@@ -91,8 +91,8 @@ row(world, ID + '-R1', 'workOwner through the registered port', 'the board regis
   assert.equal(await ask({ ...at, endpointEpoch: TARGET.b.endpointEpoch, sessionId }), null, 'another epoch')
   assert.equal(await ask({ targetId: TARGET.b.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId }), null, 'another target')
   assert.equal(await ask(null), null, 'malformed')
-  await tb.ok(TOOL.detach, { taskId, bindingId })
-  assert.equal(await ask({ ...at, sessionId }), null, 'detached')
+  await letGo(tb, taskId, sessionId)
+  assert.equal(await ask({ ...at, sessionId }), null, 'its binding ended')
 })
 
 row(world, ID + '-R5-1', 'own Session: released', 'a worker of a task with its own Session finishes: intercepted by the board, lastReport recorded, released to Fishball exactly once with {toFishball: true} and the event unchanged; no report notice for main', async (tb) => {

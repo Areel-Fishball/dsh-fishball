@@ -44,11 +44,12 @@ const SESSION = 'fbtest-session-1'
 const START_ARGS = Object.freeze({ folder: 'fbtest-ws', title: 'T', message: 'M', attachments: [] })
 const CHECK_REFUSALS = Object.freeze([
   ...['unknownTask', 'taskClosed', 'missingStep', 'alreadyBound'].map((key) => TASK_START.refusal[key]),
-  // A code of taskboard_attach's own rules outside the shared set is passed on unchanged as well.
+  // A code of the board's own attach rules outside the shared set is passed on unchanged as well.
   'STEP_NOT_OPEN',
 ])
 
-const listed = (name) => ({ name, inputSchema: { type: 'object', properties: {}, additionalProperties: true } })
+/** A start names its worktree (DESIGN §47): a target whose start does not take one is not started on (task-worktree.mjs). */
+const listed = (name) => ({ name, inputSchema: { type: 'object', properties: START_TOOLS.includes(name) ? { worktree: { type: 'string' } } : {}, additionalProperties: true } })
 const LISTED_TOOLS = Object.freeze([...START_TOOLS, STOP, RELEASE, GUARDED_TOOL, MCP.tools.sessionsList].map(listed))
 const show = (value) => JSON.stringify(value) ?? String(value)
 
@@ -58,7 +59,7 @@ const show = (value) => JSON.stringify(value) ?? String(value)
  * 'policy': 'port' (a port held), 'empty' (a policy whose port() gives none), 'throws' (a lookup that throws),
  * 'none' (no policy at all).
  */
-async function world({ policy = 'port', port: portSpec = {}, startAnswer, cleanupAnswer = {}, guard, schemas = {} } = {}) {
+export async function world({ policy = 'port', port: portSpec = {}, startAnswer, cleanupAnswer = {}, guard, schemas = {} } = {}) {
   const order = []
   const answer = (name, value) => (args) => { order.push({ at: 'link', name, args: structuredClone(args) }); return value }
   const answers = Object.fromEntries([
@@ -108,6 +109,8 @@ async function world({ policy = 'port', port: portSpec = {}, startAnswer, cleanu
     offers: (kind, rawName) => offeredIn(kind, rawName) !== undefined,
     /** The parameters the task scope's model is offered for the listed tool 'rawName' (`kind`: another mount). */
     parameters: (rawName, kind = 'task') => offeredIn(kind, rawName)?.parameters,
+    /** Every tool mount `kind` offers, as its model is shown it. */
+    definitions: (kind) => mounts[kind].definitions,
     linkCalls: () => order.filter((entry) => entry.at === 'link'),
     portCalls: (at) => order.filter((entry) => entry.at === at),
   }
@@ -221,13 +224,16 @@ export function registerRequiredTaskStartCases() {
   }))
 
   // ---------------------------------------------------------------- R4: strip
-  caseTest(ID, 'R4 EP', 'taskId and stepId are stripped before the connector call; the other arguments reach it unchanged', each(async (tool, start) => {
+  caseTest(ID, 'R4 EP', 'taskId and stepId are stripped before the connector call; the other arguments reach it unchanged, but for the worktree core adds (task-worktree.mjs)', each(async (tool, start) => {
     for (const task of [{ taskId: 't1' }, { taskId: 't1', stepId: 's1' }]) {
       const w = await world()
       await start(w, { ...START_ARGS, ...task })
       const sent = w.link.sent(tool)
       assert.equal(sent.length, 1)
-      assert.deepEqual(sent[0].args, { ...START_ARGS }, 'the connector sees no taskId or stepId')
+      const { worktree: _name, message, ...rest } = sent[0].args
+      const { message: given, ...others } = START_ARGS
+      assert.deepEqual(rest, others, 'the connector sees no taskId or stepId')
+      assert.ok(message.startsWith(given), message)
       assert.deepEqual(w.portCalls('check')[0].args, task, 'the check got the task and step as given')
     }
   }))

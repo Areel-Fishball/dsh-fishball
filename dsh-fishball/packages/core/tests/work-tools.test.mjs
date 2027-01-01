@@ -192,6 +192,12 @@ const ownArgs = (raw, sessionId) => ({
 /** The full arguments: own ones plus taskId (unless ABSENT) and stepId (when given). */
 const argsOf = (raw, { taskId, stepId, sessionId }) => ({ ...ownArgs(raw, sessionId), ...(taskId === ABSENT ? {} : { taskId }), ...(stepId === undefined ? {} : { stepId }) })
 const withoutTask = ({ taskId: _t, stepId: _s, ...own }) => own
+/** A start of task A as X gets it, without what core adds: the task's worktree and the note after the message (bridge/task-worktree.mjs). */
+function sentStart({ worktree, message, ...own }) {
+  assert.equal(worktree, W01.task.A)
+  assert.ok(message.startsWith(START_ARGS.message + '\n'), message)
+  return { ...own, message: START_ARGS.message }
+}
 
 const portLog = () => W.h.call('portLog')
 const board = () => W.h.call('board')
@@ -351,7 +357,7 @@ test('W01-1 A starts a worker on X, messages it (marker), reads it and stops it:
   assert.equal(typeof worker, 'string')
   for (const own of [W.A, W.B, W.U, W.main]) assert.notEqual(worker, own, 'the worker is not a task or main session id')
   const starts = started.calls.filter((c) => c.name === RAW.start)
-  assert.deepEqual(starts.map((c) => [c.target, c.args]), [[W01.target.x, withoutTask(startArgs)]], 'one start on X, without taskId/stepId')
+  assert.deepEqual(starts.map((c) => [c.target, sentStart(c.args)]), [[W01.target.x, withoutTask(startArgs)]], 'one start on X, without taskId/stepId')
   let log = await portLog()
   const check = log.filter((e) => e.method === WW.method.check)
   const attach = log.filter((e) => e.method === WW.method.attach)
@@ -612,7 +618,7 @@ test('W01-START-DT-01 session_start: a check refusal passes through unchanged wi
   const stepArgs = argsOf(RAW.start, { taskId: W01.task.A, stepId: W01.step.s1 })
   const stepped = await observed(() => call(W.A, 'x', RAW.start, stepArgs))
   const worker = valueOf(stepped.result, 'stepped start').sessionId
-  assert.deepEqual(stepped.calls.filter((c) => c.name === RAW.start).map((c) => c.args), [withoutTask(stepArgs)], 'the start carries neither taskId nor stepId')
+  assert.deepEqual(stepped.calls.filter((c) => c.name === RAW.start).map((c) => sentStart(c.args)), [withoutTask(stepArgs)], 'the start carries neither taskId nor stepId')
   const log = await portLog()
   assert.deepEqual(log.filter((e) => e.method === WW.method.check).map((e) => e.args), [{ taskId: W01.task.A, stepId: W01.step.s1 }])
   assert.deepEqual(log.filter((e) => e.method === WW.method.attach).map((e) => e.args), [{ taskId: W01.task.A, stepId: W01.step.s1, ...epochOf('x'), sessionId: worker }])

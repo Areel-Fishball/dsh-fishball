@@ -12,7 +12,7 @@
  *   approval_answer, question_answer, workspaces_list, models_list and presets_list; each requires its
  *   own taskId (another → task-not-owned, before anything is asked or sent); redirect only reaches its own bound
  *   worker (else WORK_SESSION_NOT_BOUND, nothing sent); a listing is sent without taskId and asks the board nothing.
- * - C3: main is offered every listed tool but the starts; its session_message / session_redirect to a session a task holds
+ * - C3: main is offered every listed tool but the starts and worktree_close; its session_message / session_redirect to a session a task holds
  *   is refused forbidden naming the task, nothing sent; a session no task holds works as before.
  * - C5: a request that arrived while its task had no Session is answered by the Task session started later (same binding).
  *   Main's own answer is allowed for a worker no task holds and for a Default task without a Session; for another
@@ -166,7 +166,7 @@ const onP = (target) => isProjectTarget(target, W.P)
 
 // ------------------------------------------------------------------------------------- offered sets
 
-test('PS1W-ROLE-DT-01 role x offered target tools on X (connected before) and Y (after): Project P and sub-Project S exactly session_stop, sessions_list; Tasks A (Default) and B (P) exactly the seven work tools and three listings; main every listed tool but session_start', OPTIONS, async () => {
+test('PS1W-ROLE-DT-01 role x offered target tools on X (connected before) and Y (after): Project P and sub-Project S exactly session_stop, sessions_list; Tasks A (Default) and B (P) exactly the seven work tools and three listings; main every listed tool but session_start and worktree_close', OPTIONS, async () => {
   const any = new Set(namesOn(W.views, ALL_RAW))
   const rows = [['P', W.P, PROJECT_OFFER], ['S', W.S, PROJECT_OFFER], ['A', W.A, TASK_OFFER], ['B', W.B, TASK_OFFER]]
   for (const [who, id, offer] of rows) {
@@ -175,7 +175,7 @@ test('PS1W-ROLE-DT-01 role x offered target tools on X (connected before) and Y 
     assert.deepEqual(have.filter((n) => any.has(n)).sort(), [...wanted].sort(), who)
   }
   const main = (await W.h.call('managerTools')).map((t) => t.name)
-  assert.deepEqual(main.filter((n) => any.has(n)).sort(), namesOn(W.views, ALL_RAW.filter((raw) => raw !== RAW.start)).sort(), 'main')
+  assert.deepEqual(main.filter((n) => any.has(n)).sort(), namesOn(W.views, ALL_RAW.filter((raw) => ![RAW.start, K1.TOOL.worktreeClose].includes(raw))).sort(), 'main')
 })
 
 test('PS1W-C2-EP-01 declaration: every Task tool declares taskId as a required string and is offered to the Task\'s model; the work tools also an optional stepId; the connector\'s own fields are kept', OPTIONS, async () => {

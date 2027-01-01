@@ -79,8 +79,8 @@ const listed = (...contributed) => [...TOOLS, ...contributed.flat()]
  * only a task's own Session starts work sessions, so main's mount never offers them (required-task-start.mjs).
  */
 const START_TOOLS = Object.values(TASK_START.tools)
-/** Main's model sees neither link-owned tools, nor the attention signal, nor a session start. */
-const NEVER_MODEL = new Set([...MODEL_NAME.withheld, ATTENTION.signal, ...START_TOOLS])
+/** Main's model sees neither link-owned tools, nor the attention signal, nor a session start, nor the end of a task's worktree (DESIGN §47). */
+const NEVER_MODEL = new Set([...MODEL_NAME.withheld, ATTENTION.signal, ...START_TOOLS, 'worktree_close'])
 const offerable = (tools) => tools.filter(({ name }) => !NEVER_MODEL.has(name))
 const CORE_OFFERED = offerable(TOOLS)
 /** The offered tool for a public name, found by its model-facing name. */

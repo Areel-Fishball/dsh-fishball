@@ -1,16 +1,16 @@
 // Required task start, the task board's port (dsh-fishball/packages/core/contracts/index.d.ts FishballTaskPort; the
-// lead's requirement of 2026-12-16): service.taskPort.check(TaskStartArgs) runs taskboard_attach's own rules against the
+// lead's requirement of 2026-12-16): service.taskPort.check(TaskStartArgs) runs the attach's own rules against the
 // board as it is and writes nothing (no commit: same revision, versions, activity, bindings and procedure; nothing
-// reserved); service.taskPort.attach(TaskStartAttach) is taskboard_attach of the started session. A refusal resolves
-// {ok: false, code, field?} with the code taskboard_attach answers for the same input; neither method rejects.
-// Techniques: decision table (task state x step argument -> code, across check, attach and taskboard_attach), state
+// reserved); service.taskPort.attach(TaskStartAttach) attaches the started session, the only way a work session comes to a
+// task. A refusal resolves {ok: false, code, field?}, the same from both for the same input; neither method rejects.
+// Techniques: decision table (task state x step argument -> code, across check and attach), state
 // transitions (an unopened procedure stays unopened through checks; the attach opens it and claims the step), EP (a
 // missing, non-string or non-record argument). Written by the implementing agent: this session could not start a subagent.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BLOCK, PROCEDURE, STATUS, json, stepNamed, v4World } from './v4-support.mjs'
 
-/** The refusal codes the port passes on unchanged (TASK_START.refusal and taskboard_attach's step codes). */
+/** The refusal codes the port passes on unchanged (TASK_START.refusal and the step codes). */
 const CODE = Object.freeze({
   notFound: 'not-found', taskClosed: 'TASK_CLOSED', stepRequired: 'STEP_REQUIRED', alreadyBound: 'SESSION_ALREADY_BOUND',
   stepNotFound: 'STEP_NOT_FOUND', stepNotOpen: 'STEP_NOT_OPEN', alreadyStaffed: 'STEP_ALREADY_STAFFED', invalidInput: 'invalid-input',
@@ -54,13 +54,14 @@ test('TBPORT-ST-01: check on an open task answers {ok: true} and writes nothing 
     assert.deepEqual(out, { ok: true })
   }
   assert.deepEqual([w.task(id).version, json(w.doc().activity[id] ?? []), w.doc().bindings], [task.version, activity, []])
+  assert.deepEqual([w.service.attach, w.service.detach], [undefined, undefined], 'the port\'s attach is the only one')
   const args = attachArgs(w, id)
   const out = await port(w).attach(args)
   assert.equal(out?.ok, true, json(out))
   assert.deepEqual(Object.keys(out).sort(), ['bindingId', 'ok'])
   const bound = w.doc().bindings.filter((b) => b.endedAt === null)
   assert.deepEqual(bound.map((b) => [b.bindingId, b.taskId, b.targetId, b.endpointEpoch, b.sessionId]), [[out.bindingId, id, args.targetId, EPOCH, args.sessionId]])
-  assert.equal(w.doc().activity[id][0].kind, 'attach', 'the attach is logged like taskboard_attach')
+  assert.equal(w.doc().activity[id][0].kind, 'attach', 'the attach is logged')
 })
 
 test('TBPORT-ST-02: check of a first-stage step of an unopened procedure is ok and leaves it unopened with no claim; the attach opens it and claims the step; a later check of that step is STEP_ALREADY_STAFFED', async (t) => {
@@ -82,7 +83,7 @@ test('TBPORT-ST-02: check of a first-stage step of an unopened procedure is ok a
 })
 
 /**
- * Decision table: the board state and the arguments, and the one code check, attach and taskboard_attach all answer.
+ * Decision table: the board state and the arguments, and the one code check and attach both answer.
  * `setup(w)` answers {taskId, stepId?}; each caller gets a session of its own, so only the task and step decide.
  */
 const ROWS = Object.freeze([
@@ -112,20 +113,19 @@ const ROWS = Object.freeze([
   ['non-string taskId', CODE.invalidInput, FIELD.taskId, async () => ({ taskId: 42 })],
 ])
 for (const [label, code, field, setup] of ROWS) {
-  test('TBPORT-DT-01 ' + label + ': check, attach and taskboard_attach all refuse ' + code + ' (field ' + field + ') and the board is unchanged', async (t) => {
+  test('TBPORT-DT-01 ' + label + ': check and attach both refuse ' + code + ' (field ' + field + ') and the board is unchanged', async (t) => {
     const w = await v4World(t)
     const { taskId, stepId } = await setup(w)
     const answers = await writesNothing(w, async () => ({
       check: await port(w).check({ taskId, ...(stepId === undefined ? {} : { stepId }) }),
       attach: await port(w).attach(attachArgs(w, taskId, stepId)),
-      tool: await w.attachTool(taskId, { stepId, sessionId: newSession() }),
     }))
     const expected = { ok: false, code, field }
     for (const [caller, out] of Object.entries(answers)) assert.deepEqual(refusalOf(out), expected, caller + ': ' + json(out))
   })
 }
 
-test('TBPORT-DT-02: a session already bound to another task: check (no session yet) is ok; attach and taskboard_attach both refuse SESSION_ALREADY_BOUND (field sessionId); the board is unchanged', async (t) => {
+test('TBPORT-DT-02: a session already bound to another task: check (no session yet) is ok; attach refuses SESSION_ALREADY_BOUND (field sessionId); the board is unchanged', async (t) => {
   const w = await v4World(t)
   const first = await openTask(w, 'fbtest port first')
   const second = await openTask(w, 'fbtest port second')
@@ -133,11 +133,9 @@ test('TBPORT-DT-02: a session already bound to another task: check (no session y
   const answers = await writesNothing(w, async () => ({
     check: await port(w).check({ taskId: second }),
     attach: await port(w).attach(attachArgs(w, second, undefined, sessionId)),
-    tool: await w.attachTool(second, { sessionId }),
   }))
   assert.deepEqual(answers.check, { ok: true })
-  const expected = { ok: false, code: CODE.alreadyBound, field: FIELD.sessionId }
-  assert.deepEqual([refusalOf(answers.attach), refusalOf(answers.tool)], [expected, expected], json(answers))
+  assert.deepEqual(refusalOf(answers.attach), { ok: false, code: CODE.alreadyBound, field: FIELD.sessionId }, json(answers))
 })
 
 test('TBPORT-EP-01: a missing or non-record argument resolves invalid-input from both methods (never a rejection) and writes nothing', async (t) => {

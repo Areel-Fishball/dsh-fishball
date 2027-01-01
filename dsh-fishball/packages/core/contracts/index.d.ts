@@ -369,7 +369,7 @@ export type TaskStartRefusal = 'board-not-loaded' | 'not-found' | 'TASK_CLOSED' 
 /**
  * The arguments `session_start` requires for a guarded start
  * (`TASK_START.args`): `taskId` required, `stepId` optional, each with the rules of
- * taskboard_attach's argument of the same name (a task with an unfinished procedure needs a step).
+ * the board's attach (a task with an unfinished procedure needs a step).
  */
 export interface TaskStartArgs {
   readonly taskId: string
@@ -387,12 +387,22 @@ export interface TaskStartAttach extends TaskStartArgs {
   readonly targetId: TargetId
   readonly endpointEpoch: EndpointEpoch
   readonly sessionId: string
+  /** The task's Git worktree the session works in (DESIGN §47), kept on the task and ended when it closes. Absent without a repository. */
+  readonly worktree?: TaskWorktree
+}
+
+/** What `worktree_close` needs on the target that made it, and where its work is. */
+export interface TaskWorktree {
+  readonly name: string
+  readonly repository: string
+  readonly branch: string
+  readonly path: string
 }
 
 /**
  * A refusal by the attach rules. `code` is a shared `TaskStartRefusal` or another code of
- * taskboard_attach's own rules (such as `STEP_NOT_OPEN`), passed on unchanged; `field` names the
- * argument it concerns, as taskboard_attach's refusal does.
+ * the board's own attach rules (such as `STEP_NOT_OPEN`), passed on unchanged; `field` names the
+ * argument it concerns.
  */
 export interface TaskPortRefusal {
   readonly ok: false
@@ -404,13 +414,13 @@ export type TaskPortCheck = { readonly ok: true } | TaskPortRefusal
 export type TaskPortAttach = { readonly ok: true; readonly bindingId: string } | TaskPortRefusal
 
 /**
- * The task board's port. Both methods run the one validation function taskboard_attach's own path
+ * The task board's port. Both methods run the one validation function the attach
  * runs (unknown task, closed task, missing or unusable step, already bound); no second copy of the
  * rules exists. A refusal resolves as `TaskPortRefusal`; neither method rejects for one.
  * - `check`: the pre-check before a start, against the board as it is now. It writes nothing: no
  *   binding, no step claim, no opened procedure, no version, no activity. It reserves nothing either,
  *   so the attach after the start checks again;
- * - `attach`: after a successful start, taskboard_attach's attach of the started session to the
+ * - `attach`: after a successful start, the attach of the started session to the
  *   checked task and step. A refusal leaves the board unchanged, and the started session is then
  *   undone by `TASK_START.cleanup` (stop, then release).
  *   W02: the attach is on exactly `targetId`'s epoch `endpointEpoch`, the one that started the session, never
@@ -452,8 +462,8 @@ export interface FishballTaskSessionPort extends FishballTaskPort {
    * without one takes none (absent or null). Reads only: no write, no remote call. Any other worker, an ended or
    * detached binding, another target or epoch, or an unknown task is `TASK_WORK.refusal.notBound` (field
    * `sessionId`; field `stepId` for a missing, extra or different step), so
-   * the answer never tells one task about another's workers. A malformed `sessionId` is refused as
-   * taskboard_attach refuses it.
+   * the answer never tells one task about another's workers. A malformed `sessionId` is refused on
+   * `sessionId`.
    */
   workSession(args: TaskWorkTarget): Promise<TaskPortWork>
   /**

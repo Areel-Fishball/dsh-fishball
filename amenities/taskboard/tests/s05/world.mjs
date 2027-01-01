@@ -14,7 +14,7 @@ import { createScheduler } from '../../src/scheduler.js'
 import { createService } from '../../src/service.js'
 import { emptyDoc } from '../../src/store.js'
 import { WORK_BRIEF } from '../work-brief.mjs'
-import { SESSION_STATE, START, STATUS, WITHDRAWING_CORE, answer, json, memoryBoardStore } from '../v4-support.mjs'
+import { SESSION_STATE, START, STATUS, WITHDRAWING_CORE, json, memoryBoardStore } from '../v4-support.mjs'
 import { ids, completed, importFacts, wakeHost } from '../unit/scheduler.mjs'
 
 export const S05 = Object.freeze({
@@ -95,7 +95,7 @@ export async function s05World(t, { tasks = [{}], taskRecovery = () => true } = 
     },
     async attach(taskId, sessionId, state = SESSION_STATE.idle) {
       states[sessionId] = state
-      const out = await answer(() => service.attach({ taskId, sessionId, target: S05.target.targetId }))
+      const out = await service.taskPort.attach({ taskId, sessionId, targetId: S05.target.targetId, endpointEpoch: S05.target.endpointEpoch })
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ': ' + json(out))
       await settle()
       return sessionId

@@ -80,6 +80,13 @@ export const sessionSummary = () => object({
  */
 export const workspaceSummary = () => object({ workspaceId: string(), title: string(), path: string(), available: boolean() })
 
+/**
+ * WORKTREES: the worktree a session works in. `repository`: what worktree_close takes; `path`: the worktree, `folder` the session's own directory in it;
+ * `from`: the branch its work goes back to, absent when it was made from none; `uncommitted`: how many changes of the named checkout are in no commit, so not in the worktree.
+ */
+export const worktreeSummary = () => object({ repository: string(), path: string(), folder: string(), branch: string(), created: boolean(), uncommitted: integer() }, { from: string() })
+export const WORKTREE_STATES = Object.freeze(['merged', 'nothing', 'kept', 'gone'])
+
 /** `<provider>/<model>`: the exact string session_start's `model` takes. */
 const modelRoute = () => string('provider/model, as session_start takes it')
 

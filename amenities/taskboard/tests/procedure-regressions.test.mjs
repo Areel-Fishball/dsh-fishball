@@ -100,7 +100,7 @@ row(world, 'TBPS-R-03', 'reopen never attached', 'P2/L07: a never-attached proce
 row(world, 'TBPS-R-04', 'attach retries', 'P2: re-attaching a step\'s own session to it is a no-op (one binding, its workers never duplicated after done); after Send back of A (v4: A in_progress, its session still attached) while B is blocked (the task blocked), re-attaching A\'s session to A is accepted, keeps one binding and A in_progress', async (tb) => {
   const id = await startedTask(tb, 'R4 retry', SPEC)
   const { s, bindingId } = await staff(tb, id, 'A')
-  const again = await tb.tool(TOOL.attach, { taskId: id, sessionId: s, target: TARGET.a.targetId, stepId: stepIdOf(await tb.task(id), 'A') })
+  const again = await tb.tryAttach(id, s, TARGET.a.targetId, stepIdOf(await tb.task(id), 'A'))
   assert.equal(again?.ok, true, 'a retry is accepted: ' + json(again))
   const t = await tb.task(id)
   assert.deepEqual([stepsOf(t).A.sessions, (t.sessions ?? []).filter((x) => x.sessionId === s).length], [[bindingId], 1], 'one binding: ' + json(t))
@@ -113,7 +113,7 @@ row(world, 'TBPS-R-04', 'attach retries', 'P2: re-attaching a step\'s own sessio
   assert.equal((await tb.post(SEND_BACK.route, { taskId: other, reviewId: a.recordId, feedback: SEND_BACK.feedback('R4') })).status, ROUTE.status.ok)
   const back = await tb.task(other)
   assert.deepEqual([stepsOf(back).A.status, stepsOf(back).B.status, back.status, Boolean(sessionOf(back, a.s))], [status.inProgress, status.blocked, STATUS.blocked, true], 'precondition: ' + json(back))
-  const retried = await tb.tool(TOOL.attach, { taskId: other, sessionId: a.s, target: TARGET.a.targetId, stepId: stepIdOf(back, 'A') })
+  const retried = await tb.tryAttach(other, a.s, TARGET.a.targetId, stepIdOf(back, 'A'))
   assert.equal(retried?.ok, true, json(retried))
   const retriedTask = await tb.task(other)
   assert.deepEqual([stepsOf(retriedTask).A.status, (retriedTask.sessions ?? []).filter((x) => x.sessionId === a.s).length], [status.inProgress, 1], 'the retry keeps A in_progress with one binding')

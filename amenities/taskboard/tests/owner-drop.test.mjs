@@ -113,7 +113,7 @@ async function duringHeldDrop(tb, t, change) {
 row(world, 'TBO-ST-03', 'attached meanwhile', 'a session attached while the drop\'s stops run: either the commit closes it and lists it detached, or the attach comes after the commit (the task already dropped, not in the answer)', async (tb) => {
   const t = await withSession(tb, 'drop late attach')
   const late = await worker(tb)
-  const { r, changed, early } = await duringHeldDrop(tb, t, () => tb.tool(TOOL.attach, { taskId: t.id, sessionId: late, target: TARGET.a.targetId }))
+  const { r, changed, early } = await duringHeldDrop(tb, t, () => tb.tryAttach(t.id, late))
   const outcomes = dropAnswer(r, t.id)
   console.log('TBO-ST-03: ' + (outcomes.has(late) ? 'attached before the commit' : 'attached after the commit') + json({ early }))
   if (!outcomes.has(late)) { assert.equal(changed?.from, STATUS.dropped, 'the attach ran after the commit: ' + json(changed)); return }

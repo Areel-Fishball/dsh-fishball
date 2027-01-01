@@ -5,9 +5,9 @@
 // - a synchronous method (it answers a value, never a promise) of the port the board registers;
 // - {taskId, stepId, bindingId} (exactly these, stepId a string or null) of the ONE active work binding of that worker on
 //   exactly that target epoch;
-// - null for: no binding, an ended or detached binding, another target, another epoch, malformed or non-object arguments;
+// - null for: no binding, an ended or released binding, another target, another epoch, malformed or non-object arguments;
 // - reads only: no board write, no version change.
-// Techniques: decision table (bound? x active? x target x epoch x session), state transitions (attached -> detached ->
+// Techniques: decision table (bound? x active? x target x epoch x session), state transitions (attached -> released ->
 // attached again, on another step), EP over argument shapes (non-object, missing field, non-string field), BVA on the
 // strings (empty, padded, case). Level: integration, the board's real service and store (v4-support.mjs v4World: one
 // connected fake target, in-memory storage), the binding made as core makes it after a start (port.attach).
@@ -56,20 +56,19 @@ async function seeded(t) {
   const b = await attachWorker(w, B)
   const p = await attachWorker(w, P, { stepId: stepA })
   const gone = await attachWorker(w, A)
-  await w.service.detach({ taskId: A, bindingId: gone.bindingId })
-  await w.tick()
-  assert.ok(w.doc().bindings.find((x) => x.bindingId === gone.bindingId)?.endedAt, 'precondition: the detached binding ended')
+  await w.letGo(gone.sessionId)
+  assert.ok(w.doc().bindings.find((x) => x.bindingId === gone.bindingId)?.endedAt, 'precondition: the released binding ended')
   return { w, A, B, P, stepA, a, b, p, gone }
 }
 
-test('W03-TB-R1-DT-01 decision table: the active binding on exactly that target epoch -> {taskId, stepId, bindingId} of its task (step or null); no binding, detached, another target, another epoch, another session -> null; each read only and synchronous', async (t) => {
+test('W03-TB-R1-DT-01 decision table: the active binding on exactly that target epoch -> {taskId, stepId, bindingId} of its task (step or null); no binding, released, another target, another epoch, another session -> null; each read only and synchronous', async (t) => {
   const s = await seeded(t)
   const { w, a, b, p, gone } = s
   const ROWS = [
     ['A\'s active worker', where(a), owner(a, s.A)],
     ['B\'s active worker', where(b), owner(b, s.B)],
     ['P\'s worker on step A', where(p), owner(p, s.P, s.stepA)],
-    ['A\'s detached worker', where(gone), null],
+    ['A\'s released worker', where(gone), null],
     ['an unknown session', where(a, { sessionId: OTHER.session }), null],
     ['A\'s worker on another target', where(a, { targetId: OTHER.target }), null],
     ['A\'s worker on another epoch', where(a, { endpointEpoch: OTHER.epoch }), null],
@@ -84,7 +83,7 @@ test('W03-TB-R1-DT-01 decision table: the active binding on exactly that target 
   assert.deepEqual(Object.keys(await ask(w, where(p))).sort(), ['bindingId', 'stepId', 'taskId'])
 })
 
-test('W03-TB-R1-ST-01 a worker over time: attached to A -> A; detached -> null; attached to B -> B with the new binding; detached again -> null; attached to P on a step -> P and that step', async (t) => {
+test('W03-TB-R1-ST-01 a worker over time: attached to A -> A; released -> null; attached to B -> B with the new binding; released again -> null; attached to P on a step -> P and that step', async (t) => {
   const w = await v4World(t)
   const A = await w.addOne('fbtest w03 st A')
   const B = await w.addOne('fbtest w03 st B')
@@ -92,13 +91,13 @@ test('W03-TB-R1-ST-01 a worker over time: attached to A -> A; detached -> null; 
   const stepB = stepNamed(w.task(P), 'B').id
   const first = await attachWorker(w, A)
   assert.deepEqual(await ask(w, where(first)), owner(first, A), 'attached to A')
-  await w.service.detach({ taskId: A, bindingId: first.bindingId })
-  assert.equal(await ask(w, where(first)), null, 'detached')
+  await w.letGo(first.sessionId)
+  assert.equal(await ask(w, where(first)), null, 'released')
   const second = await attachWorker(w, B, { sessionId: first.sessionId })
   assert.notEqual(second.bindingId, first.bindingId)
   assert.deepEqual(await ask(w, where(first)), owner(second, B), 'attached to B: B\'s new binding')
-  await w.service.detach({ taskId: B, bindingId: second.bindingId })
-  assert.equal(await ask(w, where(first)), null, 'detached again')
+  await w.letGo(second.sessionId)
+  assert.equal(await ask(w, where(first)), null, 'released again')
   const third = await attachWorker(w, P, { sessionId: first.sessionId, stepId: stepB })
   assert.deepEqual(await ask(w, where(first)), owner(third, P, stepB), 'attached to P on step B')
 })

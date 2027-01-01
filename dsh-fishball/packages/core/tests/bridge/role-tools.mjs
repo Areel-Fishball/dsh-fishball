@@ -17,7 +17,7 @@
  *      are unchanged.
  *   REL (owner, 2026-12-30: work sessions stay until their task closes) main's session_release of a session a task holds now
  *      (workOwner non-null) → forbidden with the taskId and a message that it stays with its task until that is done or
- *      dropped; task start on without a port → board-not-loaded; a throwing owner read → operation-failed; nothing sent in
+ *      dropped, and that session_stop stops its work; task start on without a port → board-not-loaded; a throwing owner read → operation-failed; nothing sent in
  *      any of them. A session no task holds, detached ones included, is released as before.
  * AUD rows: regressions of the independent audit's findings (ps1-worker-audit-eea5733e6).
  * Techniques: EP (tools, session owner classes), decision table (owner x port shape x tool), state transitions (a session
@@ -27,7 +27,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { MCP, TASK_START } from '../../contracts/constants.js'
 import { CORE_TOOL_VISIBILITY } from '../support/targets-oracle.mjs'
-import { world } from './project-work.mjs'
+import { NOT_MAIN, world } from './project-work.mjs'
 
 const ID = 'PS1W-BRIDGE'
 const T = MCP.tools
@@ -100,10 +100,10 @@ export function registerRoleToolsBridgeCases() {
     }
   })
 
-  caseTest(ID, 'C3 EP offer', 'main is offered every listed tool except both session starts, with or without a board', async () => {
+  caseTest(ID, 'C3 EP offer', 'main is offered every listed tool except both session starts and worktree_close, with or without a board', async () => {
     for (const policy of ['port', 'none']) {
       const w = await roleWorld({ policy })
-      assert.deepEqual([...w.offered(w.rootScope)].sort(), EVERY.filter((raw) => !STARTS.includes(raw)).map((raw) => w.facade.offeredName(raw)).sort(), policy)
+      assert.deepEqual([...w.offered(w.rootScope)].sort(), EVERY.filter((raw) => !NOT_MAIN.includes(raw)).map((raw) => w.facade.offeredName(raw)).sort(), policy)
     }
   })
 
@@ -205,6 +205,8 @@ export function registerRoleToolsBridgeCases() {
         if (code === CODE.forbidden) {
           assert.equal(result.taskId, HELD[sessionId], where)
           assert.match(result.message, /\bstays with\b[^.]*\btask\b[^.]*\bdone or dropped\b/i, where)
+          assert.match(result.message, /\bstop its work\b[^.]*\bsession_stop\b/i, where)
+          assert.doesNotMatch(result.message, /\b(?:attach|detach)\b/i, where)
         }
       }
     })

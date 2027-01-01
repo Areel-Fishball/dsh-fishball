@@ -14,7 +14,7 @@ import { CORE, QUEUE_PORTS, applyRow, fakeCore, fakeHost } from './row-host.mjs'
 /** Test data and harness timing. */
 const FAKE = Object.freeze({
   bindMs: 5_000,
-  /** A well-formed task ID no task holds; the board's port refuses it as taskboard_attach does. */
+  /** A well-formed task ID no task holds; the board's port refuses it. */
   missingTask: 't_00000000-0000-4000-8000-0000000000ff',
   notFound: 'not-found',
 })

@@ -1,4 +1,4 @@
-// TB2a Project role: setup identity/guard, scoped read/add/update/append/attach/detach/step,
+// TB2a Project role: setup identity/guard, scoped read/add/update/append/step,
 // procedure availability and own-only modification, no memos, and the filtered Project prompt.
 // Written from the requirements: decision tables over project/task ownership and procedure scope,
 // state transition of a concurrent move/append race, and equivalence partitions of guard inputs.
@@ -72,7 +72,7 @@ function fixtureDoc({ withTasks = true } = {}) {
 // taskboard_project is mounted for a Project to archive its direct child Projects (2026-12-24, project-reclaim.test.mjs); it
 // refuses everything else (owner, 2026-12-23: only main creates Projects).
 const REQUIRED_PROJECT_TOOLS = Object.freeze([
-  T.read, T.add, T.update, T.append, T.attach, T.detach, T.procedure, T.step, T.watch, T.setProjectIcon, T.project, T.task,
+  T.read, T.add, T.update, T.append, T.procedure, T.step, T.watch, T.setProjectIcon, T.project, T.task,
   T.projectExchange, T.projectSearch,
 ].sort())
 
@@ -213,10 +213,8 @@ test('TB2A-PROJ-ADD-EP: Project add pins omitted/own selectors to its own Projec
   }
 })
 
-test('TB2A-PROJ-WRITES-DT/ST: Project update/append/attach/detach/step succeed on own tasks and refuse foreign/missing tasks task-not-in-project before connector or board side effects; concurrent move-out makes a queued write fail task-not-in-project; foreign task cannot be pulled into own scope', async (t) => {
-  const target = { targetId: 'tgt-tb2a-proj', endpointEpoch: 'epoch-tb2a-proj', name: 'fbtest target' }
-  const w = await indexWorld(t, { doc: fixtureDoc(), targets: [target] })
-  w.listSession(target.targetId, { sessionId: 'session-tb2a-proj-worker', title: 'worker', running: false, runningSubagents: 0, pendingInteraction: false })
+test('TB2A-PROJ-WRITES-DT/ST: Project update/append/step succeed on own tasks and refuse foreign/missing tasks task-not-in-project before connector or board side effects; concurrent move-out makes a queued write fail task-not-in-project; foreign task cannot be pulled into own scope', async (t) => {
+  const w = await indexWorld(t, { doc: fixtureDoc() })
   const info = await w.projectInfo(OWN)
 
   // Own update/append succeed.
@@ -226,11 +224,6 @@ test('TB2A-PROJ-WRITES-DT/ST: Project update/append/attach/detach/step succeed o
   const app = await w.callProject(info, T.append, { id: tid(1), text: 'fbtest own addition' }, { callId: 'call-own-append' })
   assert.equal(app?.ok, true, 'own append: ' + json(app))
   assert.deepEqual(w.doc().tasks.find((task) => task.id === tid(1)).additions.map((a) => a.text), ['fbtest own addition'])
-  // Own attach/detach succeed.
-  const attached = await w.callProject(info, T.attach, { taskId: tid(1), sessionId: 'session-tb2a-proj-worker', target: target.targetId }, { callId: 'call-own-attach' })
-  assert.equal(attached?.ok, true, 'own attach: ' + json(attached))
-  const det = await w.callProject(info, T.detach, { taskId: tid(1), bindingId: attached.bindingId }, { callId: 'call-own-detach' })
-  assert.equal(det?.ok, true, 'own detach: ' + json(det))
   // Own step revise succeeds (full actions, including revise).
   const procTask = await w.callProject(info, T.add, { tasks: [{ title: 'fbtest own procedure task', ...BRIEF, status: S.inProgress, procedure: { name: 'fbtest own inline', stages: [{ steps: [{ name: 'A' }] }, { steps: [{ name: 'B' }] }] } }] }, { callId: 'call-own-add-proc' })
   assert.equal(procTask?.ok, true, json(procTask))
@@ -247,10 +240,6 @@ test('TB2A-PROJ-WRITES-DT/ST: Project update/append/attach/detach/step succeed o
     ['update missing', T.update, { id: missing, title: 'fbtest hijack' }],
     ['append foreign', T.append, { id: foreign, text: 'fbtest hijack add' }],
     ['append missing', T.append, { id: missing, text: 'fbtest hijack add' }],
-    ['attach foreign', T.attach, { taskId: foreign, sessionId: 'session-tb2a-proj-worker', target: target.targetId }],
-    ['attach missing', T.attach, { taskId: missing, sessionId: 'session-tb2a-proj-worker', target: target.targetId }],
-    ['detach foreign', T.detach, { taskId: foreign, bindingId: bid(1) }],
-    ['detach missing', T.detach, { taskId: missing, bindingId: bid(1) }],
     ['step foreign', T.step, { taskId: foreign, action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'X' }] }] }],
     ['step missing', T.step, { taskId: missing, action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'X' }] }] }],
     // A foreign task cannot be pulled into the caller's own Project by naming it as the move destination.

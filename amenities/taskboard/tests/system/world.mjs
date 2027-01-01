@@ -97,7 +97,7 @@ export class Taskboard {
   /** The non-Default owning Project a legacy manager-scope board write belongs to, or null for main itself. */
   async projectScopeFor(name, args) {
     if (!args || typeof args !== 'object') return null
-    const writesTask = [TOOL.update, TOOL.append, TOOL.attach, TOOL.detach, TOOL.step].includes(name)
+    const writesTask = [TOOL.update, TOOL.append, TOOL.step].includes(name)
     const needsBoard = writesTask || name === TOOL.add || name === TOOL.procedure
     if (!needsBoard) return null
     const board = await this.storedBoard()
@@ -224,7 +224,13 @@ export class Taskboard {
     const [seen] = (await this.read([id])).tasks
     return seen ?? (await this.board()).tasks.find((task) => task.id === id)
   }
-  async attach(taskId, sessionId, target) { return this.ok(TOOL.attach, { taskId, sessionId, ...opt('target', target) }) }
+  /** The attach of a start, through the board's task port; answers its value, a refusal too. `stepId`: the step it works on. */
+  tryAttach(taskId, sessionId, targetId = TARGET.a.targetId, stepId) { return this.call('coreTaskAttach', { taskId, sessionId, targetId, ...opt('stepId', stepId) }) }
+  async attach(taskId, sessionId, targetId, stepId) {
+    const out = await this.tryAttach(taskId, sessionId, targetId, stepId)
+    if (out?.ok !== true) assert.fail('the attach of a start succeeds: ' + json(out) + '\nrow log: ' + json(await this.rowProblems()))
+    return out
+  }
   project(args) { return this.tool(TOOL.project, args) }
   /** PS1: a valid Project brief (required nonblank goal/criteria/background; test data). */
   async createProject(name, parent, extra = {}) {
@@ -375,9 +381,6 @@ export class Taskboard {
   async retire() {
     await this.release()
     for (const t of (await this.read().catch(() => ({ tasks: [] }))).tasks.filter((x) => !CLOSED.includes(x.status))) {
-      if ((await this.tool(TOOL.update, { id: t.id, status: STATUS.dropped }).catch(() => null))?.ok === true) continue
-      // A status the table keeps from dropped while a session is attached: detach, then drop.
-      for (const s of t.sessions ?? []) await this.tool(TOOL.detach, { taskId: t.id, bindingId: s.bindingId }).catch(() => {})
       await this.tool(TOOL.update, { id: t.id, status: STATUS.dropped }).catch(() => {})
     }
     await this.reset()

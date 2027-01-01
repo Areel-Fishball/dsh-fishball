@@ -72,7 +72,8 @@ export const TASK_START_RULE = Object.freeze({
   skillOnlyLead: /\btask session\b[^\n]*\bonly role that starts work sessions\b/i,
   skillManagers: /\bmain or a Project session\b[^\n]*\bstart that task's session\b/i,
   taskId: 'taskId',
-  attachTool: 'taskboard_attach',
+  /** Tools no role is offered: a work session comes to a task by its start alone. */
+  absentTools: Object.freeze(['taskboard_attach', 'taskboard_detach']),
   genericLoader: /use the skill tool/i,
   /** One rule per row: [row name, pattern a passage of the rule must match]. */
   rules: Object.freeze([

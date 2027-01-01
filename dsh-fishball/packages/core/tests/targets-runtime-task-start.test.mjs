@@ -62,7 +62,7 @@ async function world(t, taskStart) {
   t.after(() => runtime.dispose())
   const [scripted] = links
   assert.ok(scripted, 'the runtime made its link through the scripted module')
-  scripted.link.tools = () => START_TOOLS.map((name) => ({ name, inputSchema: { type: 'object', properties: {} } }))
+  scripted.link.tools = () => START_TOOLS.map((name) => ({ name, inputSchema: { type: 'object', properties: { worktree: { type: 'string' } } } }))
   scripted.link.callTool = async (name) => (START_TOOLS.includes(name) ? { ok: true, sessionId: SESSION } : { ok: true })
   scripted.connect()
   return runtime

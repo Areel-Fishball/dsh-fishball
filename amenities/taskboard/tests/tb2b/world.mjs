@@ -282,7 +282,7 @@ export async function openTb2b(t, { projects, doc, withProjectCallback = true, h
       return out
     },
     async attach(taskId, sessionId = TB2B.worker('default'), extra = {}) {
-      const out = await answer(() => service.attach({ taskId, sessionId, target: TB2B.target.targetId, ...extra }))
+      const out = await service.taskPort.attach({ taskId, sessionId, targetId: TB2B.target.targetId, endpointEpoch: TB2B.target.endpointEpoch, ...extra })
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ': ' + json(out))
       await w.tick()
       return out.bindingId

@@ -23,6 +23,8 @@ export const TASK_ACTION = Object.freeze({
   start: 'start', message: 'message', answer: 'answer', escalate: 'escalate', stop: 'stop', resume: 'resume',
   // What it judges (acceptance.js; DESIGN §46).
   pass: 'pass', askOwner: 'ask_owner', sendBack: 'send_back', approveBlock: 'approve_block', refuseBlock: 'refuse_block', block: 'block',
+  // Finished work and the branch it came from (worktrees.js; DESIGN §47).
+  merge: 'merge', withoutMerge: 'go_without_merge',
 })
 
 const quoted = (task) => `${task.id} ${JSON.stringify(task.title)}`

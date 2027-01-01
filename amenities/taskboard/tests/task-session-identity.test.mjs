@@ -60,7 +60,7 @@ function checkCard(w, taskId, expectedSession, workers = []) {
 }
 
 async function attachWorker(w, taskId, stepId) {
-  const attached = await w.attachTool(taskId, { stepId, sessionId: ID.worker })
+  const attached = await w.tryAttach(taskId, { stepId, sessionId: ID.worker })
   assert.equal(attached.ok, true, json(attached))
   assert.ok(attached.bindingId)
   return { taskId, bindingId: attached.bindingId, sessionId: ID.worker, endedAt: null }
@@ -73,7 +73,7 @@ function checkpoint(w, phase, cards, expectedBindings = []) {
   if (process.env.FBTEST_T03_EVIDENCE) process.stdout.write('T03 ' + json({ phase, cards, bindings }) + '\n')
 }
 
-test('T03-1/2: same-title concurrent bindings survive edits, step staffing, detach and cold reads', async (t) => {
+test('T03-1/2: same-title concurrent bindings survive edits, step staffing, a release and cold reads', async (t) => {
   const initial = await v4World(t)
   const [a, b] = await pair(initial)
   const cards = (w, workers) => [checkCard(w, a, ID.a, workers), checkCard(w, b, ID.b)]
@@ -94,12 +94,11 @@ test('T03-1/2: same-title concurrent bindings survive edits, step staffing, deta
   checkpoint(w, 'attached', cards(w, [ID.worker]), [binding])
   assert.equal(w.doc().bindings[0].stepId, step.id)
   w.advance(TEST_INTERVAL_MS)
-  const detached = await w.service.detach({ taskId: a, bindingId: binding.bindingId })
-  assert.equal(detached.closed, true, json(detached))
+  await w.letGo(ID.worker)
   const ended = { ...binding, endedAt: w.now() }
-  checkpoint(w, 'detached', cards(w), [ended])
+  checkpoint(w, 'released', cards(w), [ended])
   const cold = await reload(t, w)
-  checkpoint(cold, 'cold after detach', cards(cold), [ended])
+  checkpoint(cold, 'cold after the release', cards(cold), [ended])
   assert.equal(cold.task(a).note, EDIT.note)
   assert.equal((await cold.update({ id: a, procedure: null })).code, RULES.code.started)
 })

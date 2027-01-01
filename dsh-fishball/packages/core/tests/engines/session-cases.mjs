@@ -16,7 +16,7 @@ import test from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
 import { caseName } from 'fishball-test-helpers/cases'
 import { CANARY, EVENT_TYPE, K1, LISTED, LOCAL, REASON, REFUSAL, STOP_KIND, TIME, TOOL, TURN_FINISHED, TURN_OUTCOME, TURN_PROVENANCE } from './constants.mjs'
-import { A, UNSET, assertNoSecrets, call, engineCase, engineWorld, isAlive, okCall, sleep, until, untilTold } from './steps.mjs'
+import { A, UNSET, assertFirstMessage, assertNoSecrets, call, engineCase, engineWorld, isAlive, okCall, sleep, until, untilTold } from './steps.mjs'
 
 const LONG = Object.freeze({ timeout: 900_000 })
 /** Cases that share one DSH: a group is one test, each case a test inside it, so one failure stops nothing else. */
@@ -78,7 +78,10 @@ function turnCases(engine) {
       const message = x.agent.does([{ think: 'fbtest thought' }, { run: { command: 'ls', output: 'fbtest listing' } }, { say: 'fbtest: one' }, { say: 'fbtest: two' }], 'fbtest please read')
       const sessionId = await x.idle({ message })
       const { messages, truncated } = await x.read(sessionId)
-      assert.deepEqual(messages.map(({ role, text }) => [role, text]), [['principal', message], ['assistant', 'fbtest: one'], ['assistant', 'fbtest: two']])
+      const [first, ...rest] = messages.map(({ role, text }) => [role, text])
+      assert.equal(first[0], 'principal')
+      assertFirstMessage(first[1], message)
+      assert.deepEqual(rest, [['assistant', 'fbtest: one'], ['assistant', 'fbtest: two']])
       assert.equal(truncated, false)
       const last = await x.read(sessionId, { maxMessages: 1, maxBytes: 12_288 })
       assert.deepEqual([last.messages.map(({ text }) => text), last.truncated], [['fbtest: two'], true])

@@ -27,7 +27,7 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   `create`/`start` (`taskboard_project`, `rename`/`list`/`delete` refused `project-not-allowed`), the
   guarded `taskboard_project_message` to a non-Default Project session, main-only memos, and the
   Default-pinned own-Project entries (`taskboard_add`, `taskboard_update`, `taskboard_append`,
-  `taskboard_attach`, `taskboard_detach`, `taskboard_procedure`, `taskboard_step`, `taskboard_task`). Main has no
+  `taskboard_procedure`, `taskboard_step`, `taskboard_task`). Main has no
   owner-decision tool. A non-Default Project session gets the same
   own-Project entries restricted to its own Project (direct tasks writable, subtree read-only), plus a
   refusal-only `taskboard_project` entry (only main creates Projects:

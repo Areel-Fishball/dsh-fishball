@@ -29,9 +29,9 @@ const S = SEAM_TARGETS.state
 const VIEW_FIELDS = Object.freeze(['targetId', 'endpointEpoch', 'serverName', 'name', 'kind', 'url', 'order', 'duplicateSuffix', 'state', 'connecting', 'link', 'connect', 'line', 'control', 'pairing', 'identity', 'contributedTools', 'removable', 'urlEditable', 'runningSessions'])
 /**
  * What main's model is offered of each target: every K1 tool but the link-owned ones and (PS1-WORKER C3, 2026-12-22: only
- * a task's own Session starts work sessions) the session starts, TASK_START.tools.
+ * a task's own Session starts work sessions) the session starts, TASK_START.tools, and (DESIGN §47) worktree_close, the board's.
  */
-const MAIN_WITHHELD = new Set([...CORE_TOOL_VISIBILITY.linkOwned, ...Object.values(TASK_START.tools)])
+const MAIN_WITHHELD = new Set([...CORE_TOOL_VISIBILITY.linkOwned, ...Object.values(TASK_START.tools), K1.TOOL.worktreeClose])
 const EXPOSED_CORE = connectorTools(K1.TOOLS).filter(({ name }) => !MAIN_WITHHELD.has(name))
 const sourceOf = (v) => ({ targetId: v.targetId, endpointEpoch: v.endpointEpoch, serverName: v.serverName, name: v.name })
 const quiet = () => sleep(MULTI.budget.quietMs)

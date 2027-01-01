@@ -317,6 +317,11 @@ window.__ModuleLoader__.load({
             ...taskFacts(task, view, list(task.sessions))))
       }
 
+      /** Where finished work is while it is only on its own branch (view.js worktrees). */
+      function Unmerged({ t, task }) {
+        const branches = new Set(list(task.worktrees).filter(({ unmerged }) => unmerged).map(({ branch }) => branch))
+        return task.status === BOARD.done && branches.size > 0 ? h('div', { className: S.meta }, h('span', { [HOOK.unmerged]: true }, t('unmerged', { branch: joinText(...branches) }))) : null
+      }
       /** A closed task condensed to one line: mark, title (quoting it), status, details disclosure (its note and sessions) and Reopen. */
       function CondensedRow({ task, view, view: { t } }) {
         const sessions = list(task.sessions)
@@ -330,6 +335,7 @@ window.__ModuleLoader__.load({
             h(StatusMarks, { t, task }),
             hasDetails ? disclosure({ className: S.toggle, open, label: t('showDetails'), onClick: () => view.flip(BOARD.flip.details + task.id) }, chevron()) : null,
             view.readOnly ? null : h(OwnerSlot, { task, kind: BOARD.owner.reopen, view })),
+          h(Unmerged, { t, task }),
           !view.readOnly && isPending(view, task, BOARD.owner.reopen) ? h('div', { className: S.details }, h(ReopenConfirm, { task, view })) : null,
           hasDetails ? h(Collapse, { open, attrs: { className: S.details, [HOOK.details]: true } }, ...taskFacts(task, view, sessions)) : null)
       }

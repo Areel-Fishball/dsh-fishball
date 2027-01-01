@@ -3,7 +3,7 @@
 // (armed quiet, fired wakes); its own world so its 30 s gaps run beside wake-delivery.
 import assert from 'node:assert/strict'
 import { FAKE_CORE, FIXTURE, KIND, NTW, PLUGIN_ID, PROJECT, ROUTE, SESSION_STATE, STATUS, TARGET, TOOL, WAKE_ENTRY, WATCH } from './system/constants.mjs'
-import { assertWakeView, assertWakes, inProgressUnattached, inputs, row, sessionOf, setWorker, unlockedBlocked, worker } from './system/cases.mjs'
+import { assertWakeView, assertWakes, inProgressUnattached, inputs, letGo, row, sessionOf, setWorker, unlockedBlocked, worker } from './system/cases.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 
 const world = sharedWorld('tb-wake-eligibility', { env: { [FAKE_CORE.taskRolesEnv]: '1' } })
@@ -91,8 +91,9 @@ row(world, 'TBW-NT-03', 'creation status', '(rewritten, v4) a task created in_pr
 row(world, 'TBW-V3-01', 'folder edits, unlocked block', 'unattended in_progress work moved to another Project, then that Project renamed: no wake; a dependency-blocked task unlocked by its dependency\'s done reads wake.state due in read and board', async (tb) => {
   const [a, b] = [await tb.createProject(FIXTURE.name('wake from')), await tb.createProject(FIXTURE.name('wake to'))]
   const id = await tb.addOne(FIXTURE.title('woken'), {}, a.id)
-  const { bindingId } = await tb.attach(id, await worker(tb), TARGET.a.targetId)
-  await tb.ok(TOOL.detach, { taskId: id, bindingId })
+  const s = await worker(tb)
+  await tb.attach(id, s, TARGET.a.targetId)
+  await letGo(tb, id, s)
   await tb.quiet()
   const mark = await tb.noticeMark()
   assert.equal((await tb.move(id, b.id))?.ok, true)
