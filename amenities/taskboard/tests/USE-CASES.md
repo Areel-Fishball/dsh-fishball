@@ -425,6 +425,19 @@ One rule for the page and for every session; it replaces that any Project could 
 | RECLAIM-OPEN-DT | project-reclaim | DT | refused, then archived once its tasks are closed, with the final status; a watching task counts |
 | TBUI-ARCHIVE-OPEN-DT, ST | tbui-archive-legacy | DT, ST | the page, both languages: the dialog's one sentence with the count over the sub-Projects that are not archived, Archive disabled meanwhile; a task opened after it was drawn: the route's refusal as that same sentence, without code or hint |
 
+## A sub-Project is restored only once no Project above it is archived (the owner, 2027-01-01; DESIGN §42.1 item 4)
+
+It replaces that one could be restored alone (2026-12-24).
+
+| id | file | technique | case |
+|---|---|---|---|
+| ABOVE-RULE-DT-01, DT-02 | project-above-archived | DT | archived along with its parent, before it, two levels down, alone under one that DSH's sidebar archived, or active there: project-above-archived {above: {id, name}, hint} names the highest archived one, nothing written, core not asked |
+| ABOVE-RULE-EP-01 | project-above-archived | EP | an archived sibling or Project below does not count |
+| ABOVE-BACK-ST-01, ST-02 | project-above-archived | ST | the restore of the one above brings back what was archived along with it, not one that went before; level by level from the top, over a restart |
+| ABOVE-RACE-EG-01, EG-02 | project-above-archived | EG | while the one above is being archived the restore is refused; while one below is being restored the archive is, for the page and for the parent's session |
+| ABOVE-DSH-ST-01, ABOVE-150-ST-01 | project-above-archived | ST | restored alone in DSH's own sidebar, or stored so by 1.5.0: it stays at work as it is; archived again, it waits for the one above |
+| TBUI-ABOVE-DT, ST | tbui-archive-legacy | DT, ST | the page, both languages: the one sentence with the name of the highest, Unarchive and the instruction disabled, Delete not; the route's refusal as that same sentence, without code or hint |
+
 ## What rests in the archive, and how it comes back (the owner, 2026-12-24 … 2027-01-01; DESIGN §42.1 item 4)
 
 Open tasks are in an archived Project only after an archive in DSH's own sidebar (that Project alone) or on a board 1.5.0 left (its
@@ -436,7 +449,7 @@ sub-Projects along): project-archive/world.mjs makes both (`natively`, `leftBy15
 | ARCHIVE-WATCH-ST | project-archive-any | ST | cut in its turn, a task whose own watch runs is told once, one that only waits for it is not; both ways, also over a restart |
 | ARCHIVE-STOP-EP | project-archive-any | EP | a stop that hangs, throws or cannot be sent: the session above is told all the same and the task rests |
 | ARCHIVE-WORK-ST, START-ST | project-archive-any | ST | no work session is started, attached or ordered there; a start under way is stopped once its session is there; one a restart finds waits for the restore |
-| ARCHIVE-ALONG-ST, RESTART-ST, SESSION-DT | project-archive-any | ST, DT | one core call, the selected one last; what went along comes back, not what was archived before, one alone first; the same of 1.5.0's with their tasks told once, over restarts; a Project session cut in its turn goes on once |
+| ARCHIVE-ALONG-ST, RESTART-ST, SESSION-DT | project-archive-any | ST, DT | one core call, the selected one last; what went along comes back, not what was archived before, one that DSH's sidebar restored first stays; the same of 1.5.0's with their tasks told once, over restarts; a Project session cut in its turn goes on once |
 | ARCHIVED-UNSEEN-*, FIELD-*, START-EP-01 | archived-unseen | DT, EP, ST | for every board tool an archived Project and what is below it is as one that never was, archived either way; the page keeps it |
 | ARCHIVED-CAP-BVA-01, NAME-ST-01, BVA-01, EP-01 | archived-unseen | BVA, ST, EP | its open tasks are left out of the cap; its name is free, and the restored one gets a number |
 | DELETE-ARCHIVED-DT-01, DT-02, ST-01, ST-02, OPEN-DT-01 | archived-delete | DT, ST | an archived Project with open tasks is deleted: no session is told, its tasks are the page's alone until reopened; a wait for one ends |

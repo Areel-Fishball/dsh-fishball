@@ -161,9 +161,11 @@ test('ARCHIVED-UNSEEN-ST-01 a wait for a task of a Project archived meanwhile st
   accepted(await w.manage(P.own, UPDATE, { id: T1.own, status: 'dropped' }))
   assert.equal(withWords(await w.taskTurn(T1.def), WOKEN).length, 1, 'the wait ends')
 })
-test('ARCHIVED-UNSEEN-EP-04 a sub-Project restored alone goes on by itself: its session reads and changes its own tasks, while main and the parent above still see neither', async (t) => {
+test('ARCHIVED-UNSEEN-EP-04 a sub-Project that DSH\'s sidebar restored alone goes on by itself: its session reads and changes its own tasks, while main and the parent above still see neither', async (t) => {
   const w = await gone(t)
-  accepted(await w.restore(P.child))
+  await natively(w, P.child, false)
+  // The board looks a moment after DSH announced the restore.
+  await new Promise((resolve) => setTimeout(resolve, 600))
   assert.deepEqual([w.archived(P.own), w.archived(P.child)], [true, false], 'precondition')
   assert.deepEqual(ids((await read(w, {}, P.child)).tasks), [T1.child])
   accepted(await w.manage(P.child, UPDATE, { id: T1.child, note: 'fbtest on' }))

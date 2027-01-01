@@ -1,6 +1,6 @@
 // A sub-Project under an archived Project, from the requirements only: archiving takes the sub-Projects along (the owner, 2026-12-24), so
 // none is created or started there meanwhile. One that never had a session has none an archive could take: it rests with its parent, and
-// may start once that is restored. One that was restored alone counts by itself. While a sub-Project is still being started its parent
+// may start once that is restored. One that DSH's sidebar restored alone counts by itself. While a sub-Project is still being started its parent
 // is not archived, or the new session would be left at work.
 // Level: the real store and service over ./world.mjs. Techniques: decision table (parent archived / archive in core / restored x create, each
 // kind of start), state transition (restore, restart), EP (never bound, restored alone, grandchild).
@@ -52,10 +52,10 @@ for (const [how, attempt] of Object.entries(TRIES)) {
     ok(await archiving, 'archive')
   })
 }
-test('PS1-UNDER-EP-01 a sub-Project restored alone counts by itself: its failed session is started; for main it stays as unseen as the Project above', async (t) => {
+test('PS1-UNDER-EP-01 a sub-Project that DSH\'s sidebar restored alone counts by itself: its failed session is started; for main it stays as unseen as the Project above', async (t) => {
   const w = await open(t, [PARENT, BOUND, CHILD])
   ok(await w.archive(PARENT.id), 'archive')
-  for (const { id } of [BOUND, CHILD]) ok(await w.unarchive(id), 'restore ' + id)
+  for (const { projectSessionId } of [BOUND, CHILD]) w.core.ps1.archived.delete(projectSessionId)
   ok(await w.start({ id: BOUND.id }), 'start')
   await refusedQuietly(w, () => w.create('fbtest below', { parent_project_id: CHILD.id }), 'create', UNSEEN)
 })

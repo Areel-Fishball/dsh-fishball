@@ -703,13 +703,16 @@ archive list on each board read/frame.
 
 `POST .../project/unarchive {projectId|id, instruction?}` validates a present `instruction` as a
 nonblank string (`invalid-input` field `instruction`; a present blank, whitespace or non-string is
-refused, and the exact text is kept untrimmed), verifies the committed binding and stored log/brief
+refused, and the exact text is kept untrimmed), refuses `project-above-archived` `{above: {id, name}, hint}` while a Project above it is
+archived or being archived (the highest is named, to be restored first; the owner, 2027-01-01; the page disables Unarchive and says
+so), verifies the committed binding and stored log/brief
 credential (`checkReopen`: `project-reopen-*` failures) before touching archive state, calls
 `unarchiveSession` for the same verified sessions (rolling back previously archived ids if a later
 call/verification fails), then resumes the current Project's original Session under the same
 id/history/model via `resumeReopen` (disposing a stale live Agent first; never creating a
 replacement; brief not resent). A `start-failed` Project is neither checked nor resumed: it only stops being
-archived and waits for Retry start. On a real archived → unarchived transition of the current Project's
+archived and waits for Retry start. An archive of a Project is refused `project-session-unavailable` while one below it is being
+restored. On a real archived → unarchived transition of the current Project's
 bound Project session (a repeat while already unarchived queues nothing; per-Project unarchive calls
 are serialized so a concurrent double request queues once) core queues one durable record on that
 Project's wake lane (`{kind:'project', sessionId}`, source `fishball-core-project-sessions`, delivery
@@ -1265,7 +1268,8 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   all three are nonblank) that POSTs the flat `{projectId, goal, criteria, background}`. Default
   Project's header shows only its editable icon avatar/name metadata — no strip, Open, Archive or
   Delete. An archived non-Default Project shows the **This Project is archived.** banner with an
-  optional instruction field and **Unarchive project**, plus the danger-area Delete; its task cards
+  optional instruction field and **Unarchive project**, plus the danger-area Delete; while a Project above it is
+  archived the banner says **Unarchive “<name>” first** instead, and both are disabled; its task cards
   hide task owner write controls (Drop, Reopen, task Approve and step Approve) and the procedures entry
   is hidden (read-only cues). A
   failed Project write shows its failure/retry line with the lowercase canonical code; a start whose

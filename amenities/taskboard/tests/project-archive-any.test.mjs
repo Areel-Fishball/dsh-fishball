@@ -189,7 +189,7 @@ test('ARCHIVE-START-ST (restart) a start that had not reached its session is not
   assert.deepEqual(sessionsOf([w, later], mine), [session], 'in the session reserved for it')
 })
 
-test('ARCHIVE-ALONG-ST finished Projects archived on the page: one core call, the selected one last; the restore brings back the sub-Projects archived along with it, not one archived earlier on its own, and one restored alone first stays as it is', async (t) => {
+test('ARCHIVE-ALONG-ST finished Projects archived on the page: one core call, the selected one last; the restore brings back the sub-Projects archived along with it, not one archived earlier on its own, and one that DSH\'s sidebar restored first stays as it is', async (t) => {
   const w = await archiveWorld(t, { doc: finished([T1.own, T1.own2, T1.child, T1.sib]) })
   await archive(w, P.sib)
   const { sessions } = await archive(w, P.root)
@@ -204,14 +204,16 @@ test('ARCHIVE-ALONG-ST Projects with open tasks that 1.5.0 archived along come b
   await leftBy150(w, P.root)
   await assertBroughtBack(w, 1)
 })
-/** ROOT was archived with OWN and CHILD, SIB before: CHILD is restored alone, then ROOT, then SIB; each open task is told `count` times. */
+/** ROOT was archived with OWN and CHILD, SIB before: CHILD is restored alone in DSH's sidebar, then ROOT and SIB on the page; each open task is told `count` times. */
 async function assertBroughtBack(w, count) {
   const told = () => [T1.own, T1.own2, T1.child, T1.sib].map((id) => restores(w, id).length)
   const counts = (...those) => those.map((n) => n * count)
-  accepted(await w.restore(P.child))
-  assert.deepEqual([w.requests('unarchive').at(-1).projectSessionIds, told(), w.standing(T1.own)], [[w.session(P.child)], counts(0, 0, 1, 0), true], 'one alone')
+  await natively(w, P.child, false)
+  // The board looks a moment after DSH announced the restore.
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  assert.deepEqual([told(), w.standing(T1.own)], [counts(0, 0, 1, 0), true], 'one alone')
   accepted(await w.restore(P.root))
-  assert.deepEqual([w.requests('unarchive').length, w.requests('unarchive').at(-1).projectSessionIds, told()], [2, [P.root, P.own].map(w.session), counts(1, 1, 1, 0)], 'the rest')
+  assert.deepEqual([w.requests('unarchive').length, w.requests('unarchive').at(-1).projectSessionIds, told()], [1, [P.root, P.own].map(w.session), counts(1, 1, 1, 0)], 'the rest')
   assert.deepEqual([P.root, P.own, P.child, P.sib].map(w.archived), [false, false, false, true])
   accepted(await w.restore(P.sib))
   assert.deepEqual([w.requests('unarchive').at(-1).projectSessionIds, told()], [[w.session(P.sib)], counts(1, 1, 1, 1)])

@@ -113,6 +113,8 @@ export const CODE = Object.freeze({
   projectNotRelated: 'project-not-related',
   /** A reclaim of a Project that still has open work (`reason`, `count`; project-reclaim.js). */
   projectOpenWork: 'project-open-work',
+  /** A restore of a sub-Project while a Project above it is archived (`above`; project-service.js unarchive). */
+  projectAboveArchived: 'project-above-archived',
   notManager: 'not-manager',
   /**
    * set_project_icon (docs/project-icon.md): the owner-approved snake_case codes of the self-drawn icon tool. A refusal

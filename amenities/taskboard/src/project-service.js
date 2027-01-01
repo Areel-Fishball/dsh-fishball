@@ -137,10 +137,19 @@ export function createProjectService({ board, closes, scheduler, instance, notif
   const archivedOrUnderway = (project) => archiveUnderway(project) || archivedProject(project)
   /**
    * Whether `project` rests in the archive. One whose session never bound has none that an archive could take, so it rests with its
-   * parent; any other counts by itself, since a sub-Project may be restored alone (the owner, 2026-12-24).
+   * parent; any other counts by itself, since DSH's own sidebar archives and restores one alone.
    */
   const atRest = (doc, project) => archivedOrUnderway(project) || (project.parent_project_id !== null && project.id !== DEFAULT_PROJECT
     && boundProjectSessionId(project) === null && atRest(doc, projectById(doc, project.parent_project_id, PROJECT.parentField)))
+  const below = (doc, project) => {
+    const view = projection(doc)
+    return view.descendants(project.id).filter((id) => id !== project.id).map((id) => view.byId.get(id))
+  }
+  /** The highest Project above `project` that is archived, or on its way there or back: the first to restore. */
+  const archivedAbove = (doc, project) => {
+    const above = projectById(doc, parentIdOf(project), PROJECT.parentField)
+    return above.id === DEFAULT_PROJECT ? undefined : archivedAbove(doc, above) ?? (archivedOrUnderway(above) ? above : undefined)
+  }
   /** Publish a fresh board frame after archive-state changes that do not write the board. */
   const publishFrame = () => {
     if (typeof notify !== 'function') return
@@ -657,6 +666,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     if (archivedOrUnderway(project)) throw refusal(CODE.projectArchived, target.field)
     // The refusal that helps comes first, before what its session or a start under way refuses.
     if (!takeTasks) requireEmpty(doc, withBelow(doc, project))
+    // One below it that is just being restored would come back under an archived Project.
+    if (below(doc, project).some((item) => archivedProject(item) && archiveUnderway(item))) throw refusal(CODE.projectSessionUnavailable, target.field)
     const along = takenAlong(doc, project, archivedProject).filter((item) => boundProjectSessionId(item) !== null)
     let taken = []
     let gone
@@ -709,13 +720,18 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     return reclaim(target)
   }
 
-  /** The selected Project comes back with the sub-Projects that were archived along with it; one archived before stays archived. */
+  /**
+   * The selected Project comes back with the sub-Projects that were archived along with it; one archived before stays archived. Not
+   * while a Project above it is archived (the owner, 2027-01-01): that one is restored first.
+   */
   async function unarchive(body) {
     let timer
     await Promise.race([stopping, new Promise((resolve) => { timer = setTimeout(resolve, PROJECT.reclaim.stopWaitMs) })])
     clearTimeout(timer)
     const target = archiveTarget(body, true)
     const { project, instruction, doc } = target
+    const above = archivedAbove(doc, project)
+    if (above !== undefined) throw refusal(CODE.projectAboveArchived, target.field, undefined, { above: { id: above.id, name: above.name }, hint: PROJECT.reclaim.above(above) })
     const projects = [project, ...broughtBack(doc, project, archivedProject)]
     // Core answers ok for a session that is not archived too, whose first turn may well run.
     const restored = projects.filter(archivedProject)

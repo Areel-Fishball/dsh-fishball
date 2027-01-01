@@ -61,15 +61,17 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   their work sessions are stopped at once, and nothing wakes them, starts them or gives them a work session; what arrives waits, the
   owner's answers to their cards too.
   Unarchive (owner only) restores the Project and the sub-Projects that were archived along with it (`archivedWith`), not one archived
-  before; each task that has something to do is told once to go on, and so is a Project session whose turn the archive cut (`cut`).
+  before; while a Project above is archived it is refused `project-above-archived` {above: {id, name}, hint}, the highest archived one
+  (owner, 2027-01-01). Each task that has something to do is told once to go on, and so is a Project session whose turn the archive cut (`cut`).
   A task that only waits for its own watch is told nothing, unless the archive cut its turn (`cutTasks`).
   A stop the owner or a manager had made stays. A Project session archived or restored in DSH itself does the same to its own Project
   alone, and its parent's session is told at once too, of that Project's own tasks. Default refuses `default-project`. No sub-Project is
-  created or started under a Project that is archived; one that never had a session rests with its parent, one restored alone counts by itself.
+  created or started under a Project that is archived; one that never had a session rests with its parent, one that DSH's sidebar
+  restored alone counts by itself.
   **For the board tools an archived Project is not there** until it is restored (the owner, 2026-12-25 and 12-26), nor is anything below
   it (`isHidden`): the reads, counts, the open-task cap, near matches, searches and live snapshots leave it out, and a tool that is given
   its id or path answers as for one that never existed, with no word that it is archived. No tool reads the archive. A task that waits
-  for one in an archived Project shows no status for it; the wait stays and ends as usual after the restore. A sub-Project restored alone works with itself and what is below it;
+  for one in an archived Project shows no status for it; the wait stays and ends as usual after the restore. A sub-Project that DSH's sidebar restored alone works with itself and what is below it;
   main sees it again once the Projects above are restored. The owner's page and its routes see every Project (`project-archived`).
   An archived Project's name is free for a new one beside it; the restored one then gets a number, "Name (2)" (`withFreeNames`).
   **Between Projects** (`src/project-exchange.js`): main and every Project session have

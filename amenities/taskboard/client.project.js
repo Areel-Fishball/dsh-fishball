@@ -45,6 +45,8 @@ window.__ModuleLoader__.load({
         if (code === BOARD.code.stale) return { copy: staleText ?? 'projectChanged', error: true }
         // A task opened since the dialog was drawn (the page's Archive).
         if (code === BOARD.code.openWork) return { copy: 'archiveOpen', vars: { count: body.count }, error: true }
+        // The Project above was archived since the page was drawn (Unarchive).
+        if (code === BOARD.code.aboveArchived) return { copy: 'unarchiveAbove', vars: { name: body.above.name }, error: true }
         if (code) return { copy: 'refused', vars: { code, hint: body.hint ?? '' }, error: true }
         return { copy: 'failed', error: true }
       }
@@ -150,6 +152,12 @@ window.__ModuleLoader__.load({
         return tasks.filter((task) => !BOARD.closed.includes(task.status) && counted(byId.get(task.project_id))).length
       }
 
+      /** The highest archived Project above `project`: while there is one, the board refuses its restore (src/project-service.js archivedAbove). */
+      function archivedAbove(projects, project) {
+        const above = projects.find((item) => item.id === project.parent_project_id)
+        return above === undefined ? undefined : archivedAbove(projects, above) ?? (above.archived === true ? above : undefined)
+      }
+
       /** Archive confirmation: Cancel and primary Archive project; Escape/Cancel closes. `open`: its open tasks, which are said and hold the archive. */
       function ArchiveDialog({ t, project, open, onConfirm, onCancel, busy, titleId }) {
         const ref = React.useRef(null)
@@ -178,6 +186,7 @@ window.__ModuleLoader__.load({
       function ProjectHeader({ t, board, project, page, deletion, visible, rootRef, own = false, supersede }) {
         const isDefault = project.id === board.defaultProjectId
         const archived = project.archived === true
+        const above = archivedAbove(board.projects, project)
         const state = projectStateOf(project, board.defaultProjectId)
         const iconLabel = projectIconLabel(t, project)
         const [menuOpen, setMenuOpen] = React.useState(false)
@@ -294,7 +303,7 @@ window.__ModuleLoader__.load({
         }
         const submitUnarchive = async (event) => {
           event?.preventDefault?.()
-          if (write.busy) return
+          if (write.busy || above !== undefined) return
           const trimmed = instruction.trim()
           const payload = { projectId: project.id, ...(trimmed === '' ? {} : { instruction }) }
           await write.send({
@@ -351,14 +360,14 @@ window.__ModuleLoader__.load({
 
         const banner = archived
           ? h('section', { className: classes(S.archivedBanner, S.enter), [HOOK.archivedBanner]: true, 'aria-label': t('archivedBanner') },
-            h('p', { className: S.archivedText }, t('archivedBanner')),
+            h('p', { className: S.archivedText }, above === undefined ? t('archivedBanner') : t('unarchiveAbove', { name: above.name })),
             h('form', { className: S.unarchiveForm, onSubmit: submitUnarchive },
               h('input', {
-                type: BOARD.native.text, className: S.input, value: instruction, disabled: write.busy,
+                type: BOARD.native.text, className: S.input, value: instruction, disabled: write.busy || above !== undefined,
                 'aria-label': t('unarchiveLabel'), placeholder: t('unarchivePlaceholder'), [HOOK.unarchiveInput]: true,
                 onChange: (event) => setInstruction(event.target.value),
               }),
-              iconButton(t('unarchiveProject'), IconUnarchiveOutlineRegular, (event) => { event.preventDefault(); void submitUnarchive(event) }, { disabled: write.busy, [HOOK.action]: BOARD.action.unarchiveProject })),
+              iconButton(t('unarchiveProject'), IconUnarchiveOutlineRegular, (event) => { event.preventDefault(); void submitUnarchive(event) }, { disabled: write.busy || above !== undefined, [HOOK.action]: BOARD.action.unarchiveProject })),
             h('div', { className: S.archivedDanger },
               button(t('deleteProject'), askDelete, { variant: BOARD.variant.outline, disabled: write.busy, [HOOK.action]: BOARD.action.deleteProject })))
           : null

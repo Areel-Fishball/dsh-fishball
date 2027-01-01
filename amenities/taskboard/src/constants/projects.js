@@ -207,6 +207,7 @@ export const PROJECT = Object.freeze({
     unarchiveCheck: Object.freeze({ ms: 250, times: 40 }),
     running: Object.freeze({ reason: 'running', hint: 'Its Project session, or one of a sub-Project, is still working. Try again once it is idle.' }),
     open: Object.freeze({ reason: 'open-tasks', hint: 'A Project is archived only when no task is open in it or in a Project below it, watching tasks too. Have them finished or dropped first, or take them into your own Project with takeTasks true.' }),
+    above: ({ name }) => `A sub-Project is restored only once no Project above it is archived. Restore ${JSON.stringify(name)} first.`,
     /** How many of the open tasks a refusal names. */
     shown: 20,
     /** `lifted`: how the constraint it had set was resolved meanwhile, if it was. */

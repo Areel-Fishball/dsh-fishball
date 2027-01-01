@@ -122,7 +122,7 @@ window.__ModuleLoader__.load({
         /** The `reason` of a `reopenFailed` whose Session's earlier turn has not ended (core TASK_SESSIONS.reopenError). */
         reopenStillRunning: 'task-reopen-still-running',
         code: Object.freeze({
-          reopenFailed: 'TASK_REOPEN_FAILED', openWork: 'project-open-work',
+          reopenFailed: 'TASK_REOPEN_FAILED', openWork: 'project-open-work', aboveArchived: 'project-above-archived',
           stale: 'stale', unavailable: 'board-unavailable', reviewUnavailable: 'REVIEW_UNAVAILABLE',
           reviewStatusChanged: 'REVIEW_STATUS_CHANGED', reviewReplaced: 'REVIEW_REPLACED', reviewSessionBusy: 'REVIEW_SESSION_BUSY',
         }),
@@ -433,7 +433,7 @@ window.__ModuleLoader__.load({
         projectStartError: 'Reason: {code}.',
         'projectState.starting': 'Starting', 'projectState.active': 'Active', 'projectState.start-failed': 'Start failed', 'projectState.running': 'Running', 'projectState.idle': 'Idle', 'projectState.archived': 'Archived', 'projectState.unavailable': 'Unavailable',
         archiveProject: 'Archive project', archiveTitle: 'Archive project “{name}”?', archiveOpen: 'Unfinished tasks: {count}',
-        archivedBanner: 'This Project is archived.', unarchiveProject: 'Unarchive project', unarchiveLabel: 'Optional instruction', unarchivePlaceholder: 'Optional instruction for the resumed session',
+        archivedBanner: 'This Project is archived.', unarchiveAbove: 'Unarchive “{name}” first', unarchiveProject: 'Unarchive project', unarchiveLabel: 'Optional instruction', unarchivePlaceholder: 'Optional instruction for the resumed session',
         renameProject: 'Rename project', renameProjectOf: 'Rename project: {name}', projectName: 'Project name',
         moreProjectActions: 'More project actions', retry: 'Retry', retryStart: 'Retry start', startWithBrief: 'Start with brief',
         briefGoal: 'Goal', briefCriteria: 'Acceptance criteria', briefBackground: 'Background', start: 'Start',
@@ -526,7 +526,7 @@ window.__ModuleLoader__.load({
         projectStartError: '原因：{code}。',
         'projectState.starting': '启动中', 'projectState.active': '活跃', 'projectState.start-failed': '启动失败', 'projectState.running': '运行中', 'projectState.idle': '空闲', 'projectState.archived': '已归档', 'projectState.unavailable': '不可用',
         archiveProject: '归档项目', archiveTitle: '归档项目“{name}”？', archiveOpen: '还有 {count} 个未完成的任务',
-        archivedBanner: '此项目已归档。', unarchiveProject: '取消归档项目', unarchiveLabel: '可选指示', unarchivePlaceholder: '给恢复会话的可选指示',
+        archivedBanner: '此项目已归档。', unarchiveAbove: '先取消归档“{name}”', unarchiveProject: '取消归档项目', unarchiveLabel: '可选指示', unarchivePlaceholder: '给恢复会话的可选指示',
         renameProject: '重命名项目', renameProjectOf: '重命名项目：{name}', projectName: '项目名称',
         moreProjectActions: '更多项目操作', retry: '重试', retryStart: '重试启动', startWithBrief: '用简报启动',
         briefGoal: '目标', briefCriteria: '验收标准', briefBackground: '背景', start: '启动',

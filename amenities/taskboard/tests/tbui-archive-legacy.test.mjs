@@ -526,4 +526,49 @@ for (const [lang, line] of Object.entries(OPEN_LINE)) {
   })
 }
 
+/** The owner, 2027-01-01: no sub-Project is restored while a Project above it is archived; its page says which comes first, in one sentence. */
+const ABOVE_LINE = Object.freeze({ en: (name) => 'Unarchive “' + name + '” first', zh: (name) => '先取消归档“' + name + '”' })
+const ABOVE = 'project-above-archived'
+for (const [lang, line] of Object.entries(ABOVE_LINE)) {
+  const names = { top: 'Top box', mid: 'Middle box', low: 'Lowest box' }
+  const chain = (top, mid, low = true) => {
+    const first = tbuiProject('p_top', names.top, { archived: top })
+    const second = tbuiProject('p_mid', names.mid, { parent: first, archived: mid })
+    return [first, second, tbuiProject('p_low', names.low, { parent: second, archived: low })]
+  }
+  const banner = (tab) => tab.byAttr('data-fishball-archived-banner')[0]
+  const seen = (tab) => ({
+    lines: findAll([banner(tab)], (n) => n.tag === 'p').map((n) => norm(textOf(n))),
+    held: [tab.action('unarchive-project')[0], tab.byAttr('data-fishball-unarchive-input')[0]].map(isDisabled),
+  })
+  caseTest('TBUI-ABOVE-DT', lang, '(' + lang + ') an archived Project\'s page says "' + line('<name>') + '" alone and its Unarchive and instruction are disabled while a Project above it is archived, naming the highest; Delete stays; it follows each frame, and with none above archived it is the ordinary one', async (c) => {
+    const plain = (await archivedPage(c, { options: { lang } })).tab
+    const ordinary = seen(plain)
+    assert.deepEqual([ordinary.lines.length, ordinary.held], [1, [false, false]], 'precondition: the ordinary one')
+    const [top, mid, low] = chain(true, true)
+    const { tab } = await archivedPage(c, { project: low, child: top, projects: [mid], options: { lang } })
+    let revision = 1
+    for (const [label, projects, name] of [
+      ['both above', chain(true, true), names.top],
+      ['its parent alone', chain(false, true), names.mid],
+      ['the one above its parent alone', chain(true, false), names.top],
+      ['none above', chain(false, false), undefined],
+    ]) {
+      await tab.deliver(frameOf([DEFAULT, alpha, ...projects], [], revision += 1))
+      assert.deepEqual(seen(tab), name === undefined ? ordinary : { lines: [line(name)], held: [true, true] }, label)
+      assert.equal(isDisabled(tab.action('delete-project', [banner(tab)])[0]), false, label + ': Delete')
+    }
+  })
+  caseTest('TBUI-ABOVE-ST', lang, '(' + lang + ') the Project above was archived after the page was drawn: the route\'s project-above-archived is shown as that same sentence, without the code or its hint', async (c) => {
+    const { tab, arch } = await archivedPage(c, { options: { lang } })
+    const hint = 'fbtest hint of the route'
+    tab.answer(TBUI.route.unarchive, () => refused(ABOVE, undefined, { above: { id: 'p_top', name: names.top }, hint }))
+    await tab.press(tab.action('unarchive-project')[0], 'Unarchive')
+    assert.deepEqual(callsTo(tab, TBUI.route.unarchive).map((call) => call.json()), [{ projectId: arch.id }])
+    const text = visibleText(tab)
+    assert.ok(text.includes(line(names.top)), show(statusLines(tab)))
+    for (const other of [ABOVE, hint, '{name}']) assert.ok(!text.includes(other), other + ': ' + show(text))
+  })
+}
+
 registerTbuiArchiveLegacy()
