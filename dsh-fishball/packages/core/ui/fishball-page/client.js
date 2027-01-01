@@ -312,6 +312,8 @@ window.__ModuleLoader__.load({
       /** A Project's own menu on DSH's context menu service: its target kind and the workspace's icons of the same acts. */
       menu: Object.freeze({ service: 'contextMenus', id: 'fishball.project', target: 'fishballProject', order: 100, button: 'contextMenu.button',
         icon: Object.freeze({ edit: 'workspace.rename', archive: 'workspace.archive', unarchive: 'workspace.unarchive' }) }),
+      /** Core's presets (fishball-shared SEAM_PRESETS, DESIGN §50.5) as Everything has them, restated: those of Project sessions but the general one can be chosen for a new Project. */
+      presets: Object.freeze({ route: 'api/fishball/presets?projectId=p_default', reader: 'project', general: 'general' }),
       /** How long a new task's session is waited for in DSH's list before the page gives up opening it. */
       listedMs: 10000,
       /** The refusals with words of their own in the form (text.refused). */
@@ -1253,7 +1255,7 @@ window.__ModuleLoader__.load({
         asked: (from, to) => `${from} asked ${to}`,
         sessions: 'Sessions', mainRow: 'Everything', yesterday: 'Yesterday', intl: 'en',
         addTask: name => `Add a task to ${name}`, more: n => `Show ${n} more`, fewer: 'Show fewer tasks', newProject: 'New Project',
-        taskGoal: 'What should be done?', projectName: 'Name', projectGoal: 'What is it for?', cancel: 'Cancel', startTask: 'Add and start', startProject: 'Create and start',
+        taskGoal: 'What should be done?', projectName: 'Name', projectGoal: 'What is it for?', projectPreset: 'Preset', noPreset: 'No Preset', withPreset: title => `Preset: ${title}`, cancel: 'Cancel', startTask: 'Add and start', startProject: 'Create and start',
         edit: 'Edit', save: 'Save', editProject: name => `Edit ${name}`, icon: 'Icon', color: 'Color', goalLoading: 'Reading…', goalUnread: 'Its text could not be read, and what you write here replaces it',
         icons: { folder: 'Folder', flag: 'Flag', rocket: 'Rocket', book: 'Book', wrench: 'Wrench', flask: 'Flask', drawn: 'Drawn icon', current: 'Current icon' },
         colors: { none: 'No color', magenta: 'Magenta', coral: 'Coral', amber: 'Amber', leaf: 'Leaf', mint: 'Mint', blue: 'Blue', violet: 'Violet', slate: 'Slate' },
@@ -1286,7 +1288,7 @@ window.__ModuleLoader__.load({
         asked: (from, to) => `${from}询问了${to}`,
         sessions: '会话', mainRow: 'Everything', yesterday: '昨天', intl: 'zh-CN',
         addTask: name => `在${name}下加任务`, more: n => `显示另外 ${n} 个`, fewer: '只显示最近的任务', newProject: '新建项目',
-        taskGoal: '要做什么？', projectName: '名称', projectGoal: '它是做什么的？', cancel: '取消', startTask: '添加并开始', startProject: '新建并开始',
+        taskGoal: '要做什么？', projectName: '名称', projectGoal: '它是做什么的？', projectPreset: '预设', noPreset: '不用预设', withPreset: title => `预设：${title}`, cancel: '取消', startTask: '添加并开始', startProject: '新建并开始',
         edit: '编辑', save: '保存', editProject: name => `编辑${name}`, icon: '图标', color: '颜色', goalLoading: '正在读取…', goalUnread: '没能读到现在的说明，在这里写就会换掉它',
         icons: { folder: '文件夹', flag: '旗帜', rocket: '火箭', book: '书', wrench: '扳手', flask: '烧瓶', drawn: '画的图标', current: '现在的图标' },
         colors: { none: '不要颜色', magenta: '洋红', coral: '珊瑚红', amber: '琥珀', leaf: '叶绿', mint: '薄荷', blue: '蓝', violet: '紫罗兰', slate: '岩灰' },
@@ -4301,6 +4303,14 @@ window.__ModuleLoader__.load({
           h('span', { className: color === null ? css.dot + ' ' + css.noColor : css.dot, [hook.color]: key, style: color === null ? undefined : { background: MAIN_APPEARANCE.colors[color] } }))))
       }))
     }
+    /** The presets a new Project can be created with; none while core does not answer. */
+    async function projectPresets() {
+      const { route, reader, general } = SIDEBAR.presets
+      try {
+        const answer = await (await fetch(new URL(route, document.baseURI), { credentials: 'same-origin', cache: 'no-store' })).json()
+        return answer?.ok === true ? answer.presets.filter(preset => preset.reader === reader && preset.name !== general) : []
+      } catch { return [] }
+    }
     /**
      * A reader of asks frames, null without their cards. After a DSH restart core names no main session until
      * something opens it again, though its cards are still listed; a frame that names none therefore keeps the
@@ -5036,8 +5046,17 @@ window.__ModuleLoader__.load({
           const group = React.useId()
           const [busy, setBusy] = React.useState(false)
           const [refused, setRefused] = React.useState(null)
+          const [presets, setPresets] = React.useState([])
           const task = draft.projectId !== undefined
           const edit = draft.edit !== undefined
+          // One kept from before counts only while it can still be chosen.
+          const preset = presets.some(({ name }) => name === draft.preset) ? draft.preset : undefined
+          React.useEffect(() => {
+            if (task || edit) return undefined
+            let live = true
+            void projectPresets().then(found => { if (live) setPresets(found) })
+            return () => { live = false }
+          }, [task, edit])
           // What an edited Project is for now: undefined while it is read, null when it could not be.
           const [about, setAbout] = React.useState(undefined)
           React.useEffect(() => {
@@ -5073,7 +5092,7 @@ window.__ModuleLoader__.load({
             setBusy(true)
             const { code = null, answer } = await (task ? postBoard(SIDEBAR.route.task, { projectId: draft.projectId, goal: value.goal })
               : edit ? postBoard(SIDEBAR.route.edit, { projectId: draft.edit, ...changed })
-                : postBoard(SIDEBAR.route.project, { name: value.name, goal: value.goal, icon: value.icon, ...(value.color === null ? {} : { color: value.color }) }))
+                : postBoard(SIDEBAR.route.project, { name: value.name, goal: value.goal, icon: value.icon, ...(value.color === null ? {} : { color: value.color }), preset }))
             setBusy(false)
             setRefused(code)
             if (code !== null) return
@@ -5102,6 +5121,9 @@ window.__ModuleLoader__.load({
           })),
           task ? null : h(ColorDots, { name: group + 'color', chosen: value.color, disabled: busy, text, onPick: (color) => change({ color }) }),
           field('textarea', 'goal', task ? text.taskGoal : text.projectGoal, !edit || about !== undefined ? about === null ? { placeholder: text.goalUnread } : undefined : { disabled: true, placeholder: text.goalLoading }),
+          presets.length === 0 ? null : h('select', { className: css.field, 'aria-label': text.projectPreset, value: preset ?? '', disabled: busy, onChange: event => change({ preset: event.target.value === '' ? undefined : event.target.value }) },
+            h('option', { value: '' }, text.noPreset),
+            presets.map(({ name, title }) => h('option', { key: name, value: name }, text.withPreset(title)))),
           refused === null ? null : h('p', { className: css.formError, role: 'alert' }, edit && refused === 'other' ? text.notSaved : text.refused[refused]),
           h('div', { className: css.formActs },
             h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: busy, onClick: close }, text.cancel),

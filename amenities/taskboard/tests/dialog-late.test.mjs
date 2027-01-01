@@ -150,13 +150,15 @@ for (const [label, open] of PRESSED) {
       keyboardOf(s.tab)
       await open(s)
       assert.equal(dialogs(s.tab).length, 1, 'precondition: open')
-      const sent = s.tab.fetches().length
+      // The page reads the presets of its Project and what it is for each time it is shown (DESIGN §50.5); that sends nothing.
+      const sent = () => s.tab.fetches().filter(({ method, path }) => !(method === 'GET' && ['/api/fishball/presets', '/api/fishball-taskboard/project/goal'].includes(path))).length
+      const before = sent()
       leave(sidebar.owner)
       await s.tab.settle()
       assert.equal(s.tab.all().filter((n) => n.tag === 'dialog').length, 0, 'closed')
       back(sidebar.owner)
       await s.tab.settle()
-      assert.deepEqual([s.tab.all().filter((n) => n.tag === 'dialog').length, s.tab.fetches().length], [0, sent])
+      assert.deepEqual([s.tab.all().filter((n) => n.tag === 'dialog').length, sent()], [0, before])
     })
   }
 }

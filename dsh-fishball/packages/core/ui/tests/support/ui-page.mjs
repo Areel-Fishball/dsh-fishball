@@ -58,6 +58,10 @@ export function shellServices({ openFails = 0 } = {}) {
   return { services, sessions, current, opens, attempts }
 }
 
+/** What DSH gives every entry of a conversation's dock: its composer, here an empty one (dsh-client-ui-conversation's slots). `propsIn`: a slot's owner props with these. */
+const DOCK = Object.freeze({ slot: 'conversation.input.dock', props: Object.freeze({ inputActions: Object.freeze({ setDraft() {}, submit() {} }), useInput: (select) => select({ draft: '', attachmentIds: [] }) }) })
+export const propsIn = (slotName, ownerProps) => (slotName === DOCK.slot ? { ...DOCK.props, ...ownerProps } : ownerProps)
+
 const has = (node, name) => node.props[name] !== undefined && node.props[name] !== false
 /** The single-slot winner as DSH's slots elect it: the lowest priority renders. */
 export const winnerOf = (entries) => [...entries].sort((a, b) => (a.options.priority ?? 0) - (b.options.priority ?? 0))[0]
@@ -94,13 +98,13 @@ export async function uiPage(t, { prepareWorld, ...options } = {}) {
     async fail(closed) { for (const s of handle.carriers()) s.fail({ closed }); await page.settled() },
     /** Render one slot's winner (`pick` chooses another entry) as root `key`, with the owner props. */
     async mount(key, slotName, ownerProps = {}, pick = winnerOf) {
-      world.shim.mount(key, () => { const entry = pick(world.entries(slotName)); return entry ? world.renderEntry(entry, ownerProps) : null })
+      world.shim.mount(key, () => { const entry = pick(world.entries(slotName)); return entry ? world.renderEntry(entry, propsIn(slotName, ownerProps)) : null })
       mounted.set(key, [key])
       await page.settled()
     },
     /** Render every entry of a list slot, each under its own root. */
     async mountAll(key, slotName, ownerProps = {}) {
-      const keys = world.entries(slotName).map((entry, i) => { const at = key + i; world.shim.mount(at, () => world.renderEntry(entry, ownerProps)); return at })
+      const keys = world.entries(slotName).map((entry, i) => { const at = key + i; world.shim.mount(at, () => world.renderEntry(entry, propsIn(slotName, ownerProps))); return at })
       mounted.set(key, keys)
       await page.settled()
     },

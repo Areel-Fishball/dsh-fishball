@@ -350,6 +350,29 @@ for (const lang of ['en', 'zh']) {
     assert.deepEqual([posts, await p.form(), (await last()).kind], [[[TREE.posts.project, { name: 'Garden', goal: 'Grow tomatoes', icon, color: null }]], null, TREE.kind.create])
   })
 }
+for (const [lang, label, none, named] of [['en', 'Preset', 'No Preset', 'Preset: Research'], ['zh', '预设', '不用预设', '预设：Research']]) {
+  caseTest('ADD-PROJECT-PRESET-01', lang, '(' + lang + ') with presets for Project sessions the form has one choice more, none chosen; a chosen one is posted by its name; those for work sessions and the general one are not offered', async (c) => {
+    const w = WORDS[lang]
+    const p = await page(c, [], [], { lang })
+    if (!p) return
+    await p.presets({ reader: 'project', name: 'general', title: 'Wishes' }, { reader: 'project', name: 'research', title: 'Research' }, { reader: 'work', name: 'ui', title: 'UI' })
+    await p.click(TREE.kind.create)
+    await p.settle()
+    const select = JSON.stringify('[' + TREE.hooks.form + '] select')
+    const shown = () => p.tab.evaluate('(() => { const s = document.querySelector(' + select + '); return s && [s.getAttribute("aria-label"), s.value, [...s.options].map((o) => o.textContent)] })()')
+    assert.deepEqual(await shown(), [label, '', [none, named]])
+    await p.type('Garden')
+    await p.tab.evaluate('(() => { const s = document.querySelector(' + select + '); s.value = "research"; s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector(' + JSON.stringify('[' + TREE.hooks.form + '] textarea') + ').focus(); return true })()')
+    await p.type('Grow tomatoes')
+    assert.equal((await shown())[1], 'research')
+    await p.pressForm(w.project)
+    await p.settle()
+    assert.deepEqual(await p.posts(), [[TREE.posts.project, { name: 'Garden', goal: 'Grow tomatoes', icon: 'folder', preset: 'research' }]])
+    await p.click(TREE.kind.create)
+    await p.settle()
+    assert.equal((await shown())[1], '', 'the next Project starts with none')
+  })
+}
 const REFUSED = Object.freeze({
   en: { 'project-name-taken': 'A Project with this name exists already.', 'project-archived': 'This Project is archived.', 'limit-reached': 'The board is full: finish or drop a task first.', other: 'Not added. Check the text and try again.' },
   zh: { 'project-name-taken': '已经有同名的项目。', 'project-archived': '这个项目已归档。', 'limit-reached': '任务已满，请先完成或放弃一些。', other: '没有加上，请检查内容后再试。' },

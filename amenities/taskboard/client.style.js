@@ -118,7 +118,7 @@ window.__ModuleLoader__.load({
         ...toneRules([HOOK.projectState], PROJECT_TONE),
         ...toneRules([HOOK.watchTone], WATCH_TONE),
         // Only the tab's own native controls: DSH's Buttons keep their own focus style.
-        `${[S.toggle, S.link, S.groupToggle, S.select, S.quote, S.input, S.segment, S.count, S.pulseTile, S.zoneToggle, S.rowTitle, S.rowPath, S.currentQuote, S.crumb, S.ancestor, S.folder, S.judgeMark, S.projectAvatar, S.projectName, S.menuItem, S.suggestion].map((name) => `.${name}:focus-visible`).join(',')},.${S.root} summary:focus-visible{${focusRing}}`,
+        `${[S.toggle, S.link, S.groupToggle, S.select, S.quote, S.input, S.segment, S.count, S.pulseTile, S.zoneToggle, S.rowTitle, S.rowPath, S.currentQuote, S.crumb, S.ancestor, S.folder, S.judgeMark, S.projectAvatar, S.projectName, S.menuItem, S.suggestion, S.settingsRow].map((name) => `.${name}:focus-visible`).join(',')},.${S.root} summary:focus-visible{${focusRing}}`,
         `.${S.screen}{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere}`,
         `.${S.screen} :is(h3,p){margin:0}`,
         `.${S.heading}{margin:0;font:var(--dsw-font-s-strong-14);flex:1;min-width:0}`,
@@ -367,6 +367,13 @@ window.__ModuleLoader__.load({
         `.${S.spin}{animation:${S.spin} ${M.spin.ms}ms ${M.spin.easing} infinite}`,
         // PS1 Project header: icon avatar + live name + state chip + session/lifecycle actions, archived banner.
         `.${S.projectHeader}{display:grid;gap:8px;min-width:0}`,
+        `.${S.projectSettings}{--fb-tb-space-s:4px;--fb-tb-space-m:10px;--fb-tb-space-l:16px;display:grid;gap:var(--fb-tb-space-s);min-width:0;padding:var(--fb-tb-space-m);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-hover)}`,
+        `.${S.settingsHead}{display:flex;align-items:center;gap:var(--fb-tb-space-m)}`,
+        `.${S.settingsRow} .${S.tally}{flex:none}`,
+        // A long one is cut: the edit form has it whole.
+        `.${S.purpose}{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}`,
+        `.${S.settingsRow}{display:flex;align-items:center;gap:var(--fb-tb-space-l);width:100%;min-width:0;padding:var(--fb-tb-space-s) 0;border:0;border-radius:var(--dsw-radius-sm);background:none;font:inherit;color:inherit;text-align:start}`,
+        `button.${S.settingsRow}{cursor:pointer}`,
         `.${S.projectStrip},.${S.projectMeta}{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:${layer}}`,
         `.${S.projectAvatar}{flex:none;display:inline-grid;place-items:center;box-sizing:border-box;width:${SEAT.avatar}px;height:${SEAT.avatar}px;padding:0;border:1px solid ${mix(accentVar, BOARD.mix.glowBorder)};border-radius:50%;background:${avatarFace};color:${accentTextVar}}button.${S.projectAvatar}{cursor:pointer}`,
         // The avatar's hover face, where it opens the edit form, is the theme mix over its own background: the accent tint, or a coloured seat's

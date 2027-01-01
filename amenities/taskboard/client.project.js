@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
       React, h, ui, BOARD, S, HOOK, request, classes, sendable, overChars, pressed, button, iconButton, native, Notice, marked, moveFocus, useDialogFocus,
       ProjectIcon, projectIconLabel, seatAttrs, projectStateOf, canOpenProjectSession, projectOpenLine,
     }) {
-      const { IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconTrashOutlineRegular, IconUnarchiveOutlineRegular } = ui
+      const { IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconTrashOutlineRegular, IconUnarchiveOutlineRegular } = ui
       /** The three required brief fields for a legacy Project's Start with brief form. */
       const BRIEF_FIELDS = Object.freeze([
         Object.freeze({ key: 'goal', label: 'briefGoal', area: false }),
@@ -118,6 +118,42 @@ window.__ModuleLoader__.load({
       function archivedAbove(projects, project) {
         const above = projects.find((item) => item.id === project.parent_project_id)
         return above === undefined ? undefined : archivedAbove(projects, above) ?? (above.archived === true ? above : undefined)
+      }
+
+      /**
+       * What holds for this Project: what it is for, with the button that opens its edit form (`edit`, where the page has one), and one line of
+       * how many presets its sessions get, which opens the panel of them. Each line stands there only while its route answers.
+       */
+      function ProjectSettings({ t, project, page, visible, revision, edit }) {
+        const [presets, setPresets] = React.useState(undefined)
+        const [goal, setGoal] = React.useState(undefined)
+        React.useEffect(() => {
+          if (!visible) return undefined
+          let live = true
+          const readPresets = async () => {
+            const { body } = await request(BOARD.presets.route + encodeURIComponent(project.id))
+            if (live) setPresets(body?.ok === true ? body.presets : undefined)
+          }
+          void readPresets()
+          window.addEventListener(BOARD.presets.changed, readPresets)
+          return () => { live = false; window.removeEventListener(BOARD.presets.changed, readPresets) }
+        }, [project.id, visible])
+        // The board's frames do not carry this text, so it is read again at each of its revisions.
+        React.useEffect(() => {
+          if (!visible) return undefined
+          let live = true
+          void request(BOARD.projectGoal + encodeURIComponent(project.id)).then(({ body }) => { if (live) setGoal(body?.ok === true ? body.goal : undefined) })
+          return () => { live = false }
+        }, [project.id, revision, visible])
+        if (presets === undefined && !goal) return null
+        const own = presets?.filter(({ projectId }) => projectId === project.id).length
+        return h('section', { className: classes(S.projectSettings, S.enter), 'aria-label': t('projectSettings') },
+          h('div', { className: S.settingsHead }, h('strong', { className: S.grow }, t('projectSettings')),
+            edit === undefined ? null : native({ className: S.link, [HOOK.action]: BOARD.action.editProject, onClick: edit }, t('edit'))),
+          goal ? h('div', { className: S.settingsRow, [HOOK.projectGoal]: project.id }, h('span', { className: S.tally }, t('purpose')), h('span', { className: S.purpose }, goal)) : null,
+          presets === undefined ? null : native({ className: S.settingsRow, [HOOK.projectPresets]: project.id, onClick: () => { page?.get?.(BOARD.presets.client)?.open({ projectId: project.id }) } },
+            h('span', { className: S.tally }, t('presets')), h('span', { className: S.grow }, t('presetsCount', { own, above: presets.length - own })),
+            h('span', { className: S.ahead, 'aria-hidden': true }, h(IconChevronRightOutlineRegular, { size: BOARD.smallIcon }))))
       }
 
       /** Archive confirmation: Cancel and primary Archive project; Escape/Cancel closes. `open`: its open tasks, which are said and hold the archive. */
@@ -371,7 +407,8 @@ window.__ModuleLoader__.load({
             h('section', { className: S.projectStrip, 'aria-label': t('projectSession'), [HOOK.projectStrip]: project.id },
               avatar, h('div', { className: S.projectIdentity }, nameControl, stateChip, startError),
               actions.length ? h('div', { className: S.projectActions }, actions) : null,
-              briefForm, line)),
+              briefForm, line),
+            h(ProjectSettings, { t, project, page, visible, revision: board.revision, edit: editor === undefined ? undefined : () => { editor(project.id) } })),
           archiveOpen ? h(ArchiveDialog, { t, project, open: openTaskCount(board, project.id), titleId: archiveTitleId, busy: write.busy, onConfirm: () => { void confirmArchive() }, onCancel: () => setArchiveOpen(false) }) : null)
       }
 

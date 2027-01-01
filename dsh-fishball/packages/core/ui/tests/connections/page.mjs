@@ -13,7 +13,7 @@
 import { findAll } from 'fishball-test-helpers/react-shim'
 import { brandPage } from '../support/brand-shell.mjs'
 import { pageMessage } from '../support/page-stream.mjs'
-import { winnerOf } from '../support/ui-page.mjs'
+import { propsIn, winnerOf } from '../support/ui-page.mjs'
 import { CARRIER, CLIENT, FIXTURE, READERS, SIDEBAR_OWNER, SLOT } from './constants.mjs'
 
 /** Values cross from the page realm (node:vm): copied into this realm so deepEqual compares content only. */
@@ -35,7 +35,7 @@ export async function fishballPage(t, { lang = 'en', readers = READERS } = {}) {
   const mount = {
     brand: () => p.remountShell(),
     async sidebar() { w.shim.mount(key(SLOT.sidebar), () => { const e = winnerOf(w.entries(SLOT.sidebar)); return e ? w.renderEntry(e, { ...SIDEBAR_OWNER, expandSidebar() {} }) : null }); await p.settle() },
-    async dock() { for (const [i, e] of w.entries(SLOT.dock).entries()) w.shim.mount(key(SLOT.dock) + i, () => w.renderEntry(e, { sessionId: FIXTURE.managerSession })); await p.settle() },
+    async dock() { for (const [i, e] of w.entries(SLOT.dock).entries()) w.shim.mount(key(SLOT.dock) + i, () => w.renderEntry(e, propsIn(SLOT.dock, { sessionId: FIXTURE.managerSession }))); await p.settle() },
   }
   const unmount = {
     brand: () => p.unmountPage(),
