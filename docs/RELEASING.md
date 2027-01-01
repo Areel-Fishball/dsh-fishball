@@ -96,6 +96,23 @@ A bad release cannot be taken back: raise the version and release again.
 `node scripts/publish-release.mjs` does the work and also runs here: `state` says what a push to `main` would do now, `verify` checks a folder of tarballs
 offline, and `compare` lists what differs from npm.
 
+## The developer channel
+
+Developers can run `staging` before it is released ([README](../README.md#developer-channel)). Every push to `staging` starts
+[staging.yml](../.github/workflows/staging.yml): it packs this repository and the connector's `staging` into one file and puts it in the
+prerelease `staging-build`, in place of the last one. Beside it are `fishball-core` for the [desktop app](https://github.com/Areel-Fishball/fishball-desktop) and
+`staging.json`, which names the files with their hashes. Every Fishball repository has such a test release, made by the same `scripts/staging-release.mjs`. Nothing goes to npm. Standard runners are free in a public repository, so this uses no paid minutes.
+
+- **Push the connector's `staging` first** when both change. A push there alone packs nothing: start **Actions → Test release → Run workflow** on
+  `staging`, which GitHub offers once the workflow file is on `main`.
+- **One file, because** the bundle takes `dsh-instance` and the connector from npm by version. Installed from this repository's own address, it would
+  bring the released ones. Developers could not build it on install either: pnpm asks for a new approval at every commit.
+- **The same file from any checkout**: `node scripts/pack-staging.mjs --connector <checkout of dsh-agent-connector>`, then `dsh plugin --profile <profile> add <file>`.
+- **Its version** is a prerelease of the one in the manifests, such as `1.6.0-staging.<time>.<commit>-<connector's commit>`, so it is never taken for the release.
+- **Every install has an address of its own**: the README puts `?` and the time at its end, which GitHub ignores. pnpm 10 may take an address that
+  it has had from its store, and would bring back the old build without a word.
+- **Remove comes before every add**: pnpm keeps the `node_modules` of a package that it replaces. Where somebody adds the release without removing the preview, Fishball does not start and says so, instead of running the old preview.
+
 ## The connector comes first
 
 The bundle depends on `dsh-agent-connector`, and the publish job stops, before it publishes anything, when npm has no version in the

@@ -4,6 +4,7 @@
 - [Fishball](../dsh-fishball/README.md) owns the child-side core, UI, shared package and integration packages. Its `scripts/test.mjs` still runs one package at a time; `npm run pack:v3` builds to `dsh-fishball/.runtime/release/`.
 - The connector, `dsh-agent-connector`, is not in this workspace: it has [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector) and its own releases, and the bundle depends on it from npm (`^1.5.0`).
 - [Instance](../dsh-fishball-instance/README.md) owns the hosted child and its integration fixtures; its pack command writes to `dsh-fishball-instance/.runtime/release/` and can use the Fishball packer's output for offline child installation.
+- [scripts/pack-staging.mjs](../scripts/pack-staging.mjs) packs the whole embedded Fishball into one file for the [developer channel](RELEASING.md#the-developer-channel).
 - [scripts/release/](../scripts/release/) holds the release tools both packers share.
 - The [amenities](../amenities/) are separate packages: `fishball-core` depends on and bundles `fishball-heartbeat` and `fishball-taskboard` (child profile), and its patch inserts their rows. Their package names do not change when installed individually or carried by core ([packaging-bundle](design/packaging-bundle/README.md)).
 
