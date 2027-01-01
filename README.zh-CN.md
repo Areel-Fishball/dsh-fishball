@@ -143,6 +143,28 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
    dsh plugin --profile web remove dsh-fishball-bundle
    ```
 
+### 开发者渠道
+
+`staging` 分支上还没发布的最新代码。**这是未经测试的预览：可能出错，它保存的数据，正式版也可能读不了。** 它来自 GitHub，不经过 npm，需要 DSH 0.4.0 系列。
+
+先退出 DSH，再给预览版单独一个数据目录，这样你原来的聊天、项目和任务都不受影响。模型要在那里重新选一次。
+
+```bash
+# 安装。第一行只对当前终端窗口有效
+export DSH_HOME=~/.dsh-staging
+dsh plugin --profile web add https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz
+dsh web
+
+# 更新，先退出 DSH。不先移除的话，pnpm 10 会一直用旧的那份
+export DSH_HOME=~/.dsh-staging
+dsh plugin --profile web remove dsh-fishball-bundle
+dsh plugin --profile web add https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz
+```
+
+**换回正式版：** 退出 DSH，新开一个终端窗口启动，用的就还是你原来的数据目录。如果把预览版装进了原来的目录，先按上面的命令移除，再执行 `dsh plugin --profile web add dsh-fishball-bundle@1.5.0`；如果 Fishball 打不开原来的数据，就恢复这个目录的备份。
+
+DSH 不会提示预览版有更新。**插件** 页上的版本号（如 `<版本>-staging.20270102093000.1a2b3c4-5d6e7f8`）写着时间，以及 Fishball 和连接器各自的提交，反馈问题时请附上。[桌面版](https://github.com/Areel-Fishball/fishball-desktop)只从 npm 获取 Fishball，没有开发者渠道。
+
 ---
 
 ## 独立部署版

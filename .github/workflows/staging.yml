@@ -1,0 +1,60 @@
+# The developer channel: a push to staging packs Fishball with the connector's staging into one file, which people install
+# from GitHub. Nothing goes to npm; publish.yml does that, from main only. How it works: docs/RELEASING.md, "The developer channel".
+name: Developer channel
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch: # after a change in the connector alone; works once this file is on main
+
+permissions: {}
+
+concurrency: developer-channel
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  channel:
+    name: Pack staging and put it on GitHub
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the prerelease that holds the file
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/dsh-agent-connector
+          ref: staging
+          path: .runtime/connector
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # The same versions as in publish.yml.
+      - run: npm install -g npm@11 pnpm@10
+      - id: pack
+        run: |
+          node scripts/pack-staging.mjs --connector .runtime/connector | tee "$RUNNER_TEMP/packed"
+          { echo "version=$(sed -n 1p "$RUNNER_TEMP/packed")"; echo "file=$(sed -n 2p "$RUNNER_TEMP/packed")"; } >> "$GITHUB_OUTPUT"
+      - name: Replace the file in the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # Not "staging": a tag and a branch of one name make git refuse or guess. The tag stays on its first commit.
+          TAG: staging-build
+          VERSION: ${{ steps.pack.outputs.version }}
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title "Developer channel" --notes "Being packed"
+          gh release upload "$TAG" "$FILE" --clobber
+          gh release edit "$TAG" --prerelease --notes "**Untested preview code from the branch \`staging\`, for developers.** Install, update and the way back: [README](https://github.com/$GH_REPO/blob/staging/README.md#developer-channel).
+
+          Now: \`$VERSION\`"
