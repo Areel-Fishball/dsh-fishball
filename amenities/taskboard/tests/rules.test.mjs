@@ -1,8 +1,8 @@
 // rules.js (C §3.1, the user's status table of 2026-11-30 as Task Board v4 rewrote it; WAIT W1-W6): the full manual
 // status-transition decision table per kind (work: 5 sources, watching: 2 sources; × every status target × every session
 // mix, waiting included), allowedTargets and forcedInProgress; see USE-CASES.md (RL-*). Updated, DESIGN §46.2: a work
-// task's table in both states of the owner's setting (who may set done; on by default). Oracle derived from the
-// requirements only (unit/oracle.mjs).
+// task's table in both states of the owner's setting (who may set done; on by default), and done from awaiting_review
+// alone, with no right of way past a session's lock (2027-01-01). Oracle derived from the requirements only (unit/oracle.mjs).
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { CODE, KIND, KIND_STATUSES, MAY_FINISH, SESSION_MIXES, STATUS, STATUSES, kindTaskOf, sessionsOf } from './unit/constants.mjs'
@@ -32,14 +32,16 @@ for (const kind of Object.values(KIND)) {
     }
   }
 }
-// The choice in force of a board document (§46.2): on unless the owner stored off, and by it a manager's done.
+// The choice in force of a board document (§46.2): on unless the owner stored off, and by it a manager's done, which only a
+// submitted result takes: from every other status it is no manual move while on, and the owner's to accept while off.
 for (const [stored, on] of [[undefined, true], [true, true], [false, false]]) {
-  caseTest('RL-EP-01', 'stored ' + stored, 'a board that stored ' + (stored ?? 'no choice') + ' has managers finish tasks: ' + on, () => {
+  caseTest('RL-EP-01', 'stored ' + stored, 'a board that stored ' + (stored ?? 'no choice') + ' has managers finish tasks, from awaiting_review alone: ' + on, () => {
     const mayFinish = rules.projectMayFinish(stored === undefined ? {} : { projectMayFinish: stored })
     assert.equal(mayFinish, on)
     for (const from of KIND_STATUSES[KIND.work]) {
-      assert.equal(rules.allowedTargets(kindTaskOf(KIND.work, from), [], mayFinish).includes(STATUS.done), on && from !== STATUS.done, from)
-      if (from !== STATUS.done) assert.equal(rules.transitionRefusal({ task: kindTaskOf(KIND.work, from), to: STATUS.done, sessions: [], mayFinish })?.code, on ? undefined : CODE.ownerAccepts, from)
+      const submitted = from === STATUS.awaitingReview
+      assert.equal(rules.allowedTargets(kindTaskOf(KIND.work, from), [], mayFinish).includes(STATUS.done), on && submitted, from)
+      if (from !== STATUS.done) assert.equal(rules.transitionRefusal({ task: kindTaskOf(KIND.work, from), to: STATUS.done, sessions: [], mayFinish })?.code, !on ? CODE.ownerAccepts : submitted ? undefined : CODE.notAllowed, from)
     }
   })
 }

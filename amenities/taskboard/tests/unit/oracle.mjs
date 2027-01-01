@@ -1,7 +1,8 @@
 /**
  * The decision table's oracle for one manual status change, from C §3.1 (the user's decisions of 2026-11-30) as Task
  * Board v4 rewrote it (docs/design/taskboard-v4 §1, "Owner's final answers" and "Decisions taken in the build") and
- * DESIGN §46.2 changed who sets done (`mayFinish`: the owner's setting, on by default) only.
+ * DESIGN §46.2 changed who sets done (`mayFinish`: the owner's setting, on by default) and from where (a submitted
+ * result alone, 2027-01-01) only.
  */
 import assert from 'node:assert/strict'
 import { CLOSING, CODE, KIND, OPEN, SESSION_STATE, STATUS, TASK_ID, kindTaskOf, sessionsOf, tableOf } from './constants.mjs'

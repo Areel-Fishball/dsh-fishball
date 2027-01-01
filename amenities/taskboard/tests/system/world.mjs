@@ -145,8 +145,14 @@ export class Taskboard {
     assert.deepEqual([r.status, r.json?.ok], [ROUTE.status.ok, true], 'the setting ' + MAY_FINISH + ' is written: ' + r.text)
     this.managersFinish = on
   }
-  /** A task finished by its manager's done: a precondition of rows about what follows. */
-  finish(id, extra = {}) { return this.ok(TOOL.update, { id, status: STATUS.done, ...extra }) }
+  /**
+   * A task finished by its manager: a precondition of rows about what follows. Only a submitted result finishes a task
+   * (DESIGN §46.2), so its manager files the review of one that has none waiting first.
+   */
+  async finish(id, extra = {}) {
+    if ((await this.task(id)).status !== STATUS.awaitingReview) await this.ok(TOOL.update, { id, status: STATUS.awaitingReview, review: AUTHORED.review })
+    return this.ok(TOOL.update, { id, status: STATUS.done, ...extra })
+  }
   async ok(name, args) {
     const value = await this.tool(name, args)
     if (value?.ok !== true) assert.fail(name + ' succeeds: ' + json(value) + '\nrow log: ' + json(await this.rowProblems()))

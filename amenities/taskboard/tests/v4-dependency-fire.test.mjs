@@ -195,8 +195,9 @@ const MET_BY = Object.freeze([
     ['filed', (w, id) => w.ok({ id, status: STATUS.awaitingReview, review: REVIEW }), false],
     ['accepted by the owner', (w, id) => w.accept(id), true],
   ]],
-  ['a dropped task, finished later', async () => {}, [
+  ['a dropped task, reopened by the owner and finished later (no manual done brings it back, DESIGN §46.2)', (w, id) => w.bindTask(id), [
     ['dropped', (w, id) => w.ok({ id, status: STATUS.dropped }), false],
+    ['reopened', async (w, id) => assert.equal((await w.reopen(id, 'fbtest go on'))?.ok, true), false],
     ['done', (w, id) => w.finish(id), true],
   ]],
 ])

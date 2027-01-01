@@ -50,7 +50,7 @@ row(world, 'TBPF-ST-01', 'step done', '(v4 §4) a new procedure task created in_
   const t3 = await tb.task(id)
   assert.deepEqual([t3.status, stepsOf(t3).B.status, stepsOf(t3).B.sessions], [STATUS.inProgress, status.inProgress, []], 'a step whose session ends stays in_progress, unattended')
 })
-row(world, 'TBPF-ST-03', 'completion', 'Q3 (updated, §0): the last step done with a review payload enters awaiting_review with that review (kind final), complete, its session stopped and kept; without one: in_progress, complete, no session at work, one wake at the next stop with the file-the-review text, then step done is PROCEDURE_COMPLETE, done by hand refused while only the owner finishes tasks, a plain attach and awaiting_review with a review accepted (kind final)', async (tb) => {
+row(world, 'TBPF-ST-03', 'completion', 'Q3 (updated, §0): the last step done with a review payload enters awaiting_review with that review (kind final), complete, its session stopped and kept; without one: in_progress, complete, no session at work, one wake at the next stop with the file-the-review text, then step done is PROCEDURE_COMPLETE, done by hand refused before that review is filed, whoever finishes tasks, a plain attach and awaiting_review with a review accepted (kind final), and only then done offered', async (tb) => {
   const reviewed = await taskWith(tb, 'complete with review', [['A']])
   const { s } = await staff(tb, reviewed, 'A')
   const from = await tb.call('coreBridgeCount')
@@ -71,15 +71,16 @@ row(world, 'TBPF-ST-03', 'completion', 'Q3 (updated, §0): the last step done wi
   const [entry = []] = WAKE_ENTRY.ofTask(wakes[0].text, id)
   assert.ok(WAKE_ENTRY.why(entry) && WAKE_ENTRY.optionLines(entry).some((line) => line.includes(PROCEDURE.completeReviewStatus)), 'the file-the-review entry: ' + wakes[0].text)
   refusedWith(await stepAct(tb, id, 'A', step.done), code.complete)
-  // Updated, DESIGN §46.2: with the owner's setting off done is theirs alone, the procedure complete or not; on, a complete one has it.
+  // Updated, DESIGN §46.2: with the owner's setting off done is theirs alone, the procedure complete or not; on, only a submitted result has it.
   await tb.letManagersFinish(false)
   refusedWith(await tb.tool(TOOL.update, { id, status: STATUS.done }), CODE.ownerAccepts)
   await tb.letManagersFinish(true)
-  assert.ok((await tb.task(id)).allowed.includes(STATUS.done), 'a complete procedure may be finished')
+  refusedWith(await tb.tool(TOOL.update, { id, status: STATUS.done }), CODE.notAllowed)
+  assert.ok(!(await tb.task(id)).allowed.includes(STATUS.done), 'nothing is submitted yet')
   await tb.attach(id, await worker(tb), TARGET.a.targetId)
   await tb.ok(TOOL.update, statusChange(id, STATUS.awaitingReview))
   const filed = await tb.task(id)
-  assert.deepEqual([filed.status, filed.review?.kind], [STATUS.awaitingReview, PROCEDURE.reviewKind.final])
+  assert.deepEqual([filed.status, filed.review?.kind, filed.allowed.includes(STATUS.done)], [STATUS.awaitingReview, PROCEDURE.reviewKind.final, true])
 })
 /** §0: while the procedure runs, every manual status but dropped is PROCEDURE_INCOMPLETE (blocks included; v4: watching is no work status). */
 const MANUAL = Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.done])

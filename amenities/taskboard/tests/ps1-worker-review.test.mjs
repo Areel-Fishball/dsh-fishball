@@ -60,6 +60,7 @@ const dropBy = Object.freeze({
 test('B1a a task\'s turn ends two parallel steps in one response; its manager drops the task while the first is stopping its worker: the drop finishes, the second call ends refused and does nothing later, and an unrelated task closes too', async (t) => {
   const w = await turnWorld(t)
   const { id, left, right, workers } = await procedureTask(w)
+  accepted(await w.fileReview(P.own, T1.own2), 'precondition: the unrelated task\'s result')
   const release = holdStop(w, workers.left)
   const turn = w.turn(id, [done(left), done(right)])
   await w.settle()
@@ -125,9 +126,10 @@ test('B1b the owner approves the final review of a procedure task while its own 
   assert.deepEqual([w.task(id).status, turn.results[0].ok], [S.done, false], json(turn.results))
 })
 
-test('B1c a manager marks a plain task done while its own turn calls taskboard_step: both end', async (t) => {
+test('B1c a manager marks a plain task\'s submitted result done while its own turn calls taskboard_step: both end', async (t) => {
   const w = await turnWorld(t)
-  await w.worker(T1.own, WORKER, 'running')
+  await w.worker(T1.own, WORKER, 'idle')
+  accepted(await w.fileReview(P.own, T1.own), 'precondition: a submitted result')
   const release = holdStop(w, WORKER)
   const closing = w.manage(P.own, W1.update, { id: T1.own, status: S.done })
   await w.settle()
@@ -306,7 +308,7 @@ for (const [label, arrange, from, to] of LEFT) for (const status of [S.dropped, 
     const states = (world) => world.doc().handoffs.flatMap((r) => r.items).filter((x) => x.taskId === id).map((x) => x.state)
     await w.settle(12)
     assert.deepEqual(states(w), [from], 'precondition')
-    accepted(await soon(w.manage(P.own, W1.update, { id, status }), 'the close'), 'close')
+    accepted(await soon(status === S.done ? w.finish(P.own, id) : w.manage(P.own, W1.update, { id, status }), 'the close'), 'close')
     await w.settle(12)
     assert.ok(states(w).every((state) => state === to), json(states(w)))
     const later = await on(t, { doc: w.doc() })

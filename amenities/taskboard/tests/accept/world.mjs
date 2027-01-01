@@ -30,12 +30,13 @@ export { SESSION_STATE, START, STATUS, answer, json, refused }
 
 /** DESIGN §46's own values: the bounds, codes and words the rows measure against. */
 export const SPEC = Object.freeze({
-  checked: 2000, needs: 10, needChars: 500, awaited: 20, sendBacks: 3, tells: 3, stills: 3,
+  checked: 2000, needs: 10, needChars: 500, awaited: 20, sendBacks: 3, tells: 3, stills: 3, refusals: 3,
   code: Object.freeze({
     replaced: 'REVIEW_REPLACED', changed: 'REVIEW_STATUS_CHANGED', busy: 'REVIEW_SESSION_BUSY', settled: 'REQUEST_SETTLED',
     ownerStopped: 'TASK_STOPPED_BY_OWNER', ownerAccepts: 'OWNER_ACCEPTS_TASKS', ownerQuestion: 'OWNER_QUESTION_PENDING',
     stepRequired: 'STEP_REQUIRED', running: 'SESSIONS_STILL_RUNNING', cycle: 'DEPENDENCY_CYCLE', invalid: 'invalid-input',
-    notInProject: 'task-not-in-project', closed: 'TASK_CLOSED',
+    notInProject: 'task-not-in-project', closed: 'TASK_CLOSED', notAllowed: 'STATUS_TRANSITION_NOT_ALLOWED', waiting: 'SESSIONS_WAITING_FOR_OWNER',
+    unknown: 'SESSION_STATE_UNKNOWN', incomplete: 'PROCEDURE_INCOMPLETE', ownersStep: 'OWNER_REVIEW_REQUIRED',
   }),
 })
 /** Everything (main), a chain of three Projects below it, and one beside them. */
@@ -265,6 +266,12 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
     async own(taskId, tool, args = {}) {
       const agent = Object.freeze({ id: sessionOf(taskId) })
       return call(taskEntries({ service, agent, identity: { role: 'task', sessionId: agent.id, taskId } }), tool, { taskId, ...args }, agent)
+    },
+    /** The owner lets a task they stopped go on, with an answer or a message in its own session. */
+    async ownerContinues(taskId) {
+      const out = await service.taskPort.ownerContinued({ taskId, sessionId: sessionOf(taskId) })
+      assert.deepEqual([out.ok, out.resumed], [true, true], 'precondition: it was stopped, and goes on: ' + json(out))
+      await flush()
     },
     /** What the owner does on their page. */
     async owner(action, body) { const out = await answer(() => service[action](body)); await flush(); return out },

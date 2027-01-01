@@ -457,8 +457,12 @@ test('L07-TB-S1 cold start (real store + service over one memory domain): an acc
   assert.equal(core2.calls[0].argCount, 1, 'reopen called with one request object')
 })
 
-/** DESIGN §46.2: a task finished by its manager: the precondition of S2 and S3. */
-const finish = (w, id) => serviceAnswer(() => w.service.update({ id, status: STATUS.done }))
+/** DESIGN §46.2: a task finished by its manager, its review filed first (only a submitted result finishes one): the precondition of S2 and S3. */
+async function finish(w, id) {
+  const filed = await serviceAnswer(() => w.service.update({ id, status: STATUS.awaitingReview, review: L07.review.old }))
+  assert.equal(filed?.ok, true, 'precondition: awaiting review: ' + json(filed))
+  return serviceAnswer(() => w.service.update({ id, status: STATUS.done }))
+}
 
 // ================================================================= L07-TB-S2: accepted task without a committed taskSessionId refuses explicitly
 test('L07-TB-S2 an accepted task without a committed taskSessionId refuses owner reopen explicitly (ok:false with a non-empty code) before any core reopen call, creating no session or instruction and leaving the task done/version/generation unchanged', async (t) => {

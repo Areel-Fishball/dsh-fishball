@@ -32,6 +32,8 @@ export const P = Object.freeze({ root: pid(61), own: pid(62), sib: pid(63), chil
 export const T1 = Object.freeze({ own: tid(61), own2: tid(62), sib: tid(63), child: tid(64), def: tid(65), done: tid(66), dropped: tid(67), review: tid(68) })
 export const TARGET = Object.freeze({ targetId: 'tgt-fbtest-ps1w', endpointEpoch: 'epoch-fbtest-ps1w', serverName: 'fbtest-ps1w', name: 'fbtest-ps1w' })
 export const QUESTION = Object.freeze({ question: 'fbtest may we delete the old data?', options: [{ label: 'fbtest yes' }, { label: 'fbtest no' }] })
+/** The texts of a review a case's manager files for a task (test data). */
+export const REVIEW = Object.freeze({ whatToReview: 'fbtest what', howToVerify: 'fbtest how' })
 export const seedSession = (taskId) => 'session-fishball-task-fbtest-' + taskId
 let unique = 0
 export const next = (label) => 'fbtest ' + label + ' ' + ++unique + '.'
@@ -224,8 +226,20 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
       }
       return w.act(P.default, W1.action.escalate, { taskId, requestId, reason, ownerQuestion: QUESTION, ...extra })
     },
-    /** A manager's `done`: how a case that is about what follows a finished task ends one. */
-    finish: (manager, id, extra = {}) => w.manage(manager, W1.update, { id, status: TB2A.status.done, ...extra }),
+    /** The manager's own review of a task: awaiting_review, so a result it may finish. */
+    fileReview: (manager, id) => w.manage(manager, W1.update, { id, status: TB2A.status.awaitingReview, review: REVIEW }),
+    /**
+     * A task finished by its manager: how a case that is about what follows a finished task ends one. Only a submitted result
+     * finishes a task (DESIGN §46.2), so its manager files the review of one that has none waiting first. Answers the close, or
+     * the review's refusal.
+     */
+    async finish(manager, id, extra = {}) {
+      if (w.task(id).status !== TB2A.status.awaitingReview) {
+        const filed = await w.fileReview(manager, id)
+        if (filed?.ok !== true) return filed
+      }
+      return w.manage(manager, W1.update, { id, status: TB2A.status.done, ...extra })
+    },
     infoOf,
     /** opts.signal: the turn's own cancellation, as DSH hands it to a tool. */
     async own(taskId, name, args, opts = {}) {

@@ -1,8 +1,9 @@
-// DESIGN §41.2, L01: only a final owner acceptance turns a live review into read-only evidence.
+// DESIGN §41.2, L01: only a final acceptance turns a live review into read-only evidence: the owner's, or (§46.2) the done of
+// its manager, who may finish a submitted result.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { scenario } from 'fishball-test-helpers/dsh-world'
-import { APPROVE, FAKE_CORE, FIXTURE, OWNER, PROCEDURE, REVIEW_CARD, REVIEW_DECISION, ROUTE, SEND_BACK, STATUS, TOOL, WAIT } from './system/constants.mjs'
+import { APPROVE, AUTHORED, FAKE_CORE, FIXTURE, OWNER, PROCEDURE, REVIEW_CARD, REVIEW_DECISION, ROUTE, SEND_BACK, STATUS, TOOL, WAIT } from './system/constants.mjs'
 import { row } from './system/cases.mjs'
 import { activityHas, refusedRoute } from './system/owner.mjs'
 import { inReview, reviewStep, stepsOf, taskWith } from './system/procedures.mjs'
@@ -65,12 +66,13 @@ const cold = scenario('tb-approved-review-cold', [
   },
 ])
 
-caseTest('L01-1', 'cold projection', 'the board and ID query retain only WHAT-A / HOW-A with no pending decision', { timeout: WAIT.testMs }, async () => {
+caseTest('L01-1', 'cold projection', 'the board and ID query retain only WHAT-A / HOW-A with no pending decision; of a task its manager finished the texts of the review it filed, of a dropped one nothing', { timeout: WAIT.testMs }, async () => {
   const f = await cold()
   assert.ifError(f.error)
   const task = (id) => f.board.tasks.find((t) => t.id === id)
   assert.deepEqual(f.pending, [])
-  for (const id of [f.manual, f.discard]) assert.equal(task(id).approvedReview, undefined)
+  assert.equal(task(f.discard).approvedReview, undefined)
+  accepted(task(f.manual), AUTHORED.review)
   accepted(task(f.id), A)
   accepted(f.byId, A)
 })

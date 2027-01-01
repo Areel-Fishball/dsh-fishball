@@ -19,6 +19,8 @@ const decide = (action, words) => (w, id, project = P.top) => w.act(project, act
 export const passed = decide('pass', { checked: LOOKED })
 export const askedOwner = decide('ask_owner', { checked: LOOKED })
 export const sentBack = decide('send_back', { text: MISSING })
+/** The Project session marks the task as finished itself (§46.2). */
+export const markedDone = (w, id, project = P.top) => w.lead(project, 'taskboard_update', { id, status: STATUS.done })
 /** What the owner does with it. */
 export const accepted = (w, id) => w.owner('approve', { taskId: id, reviewId: w.card(id).review.id, expectedVersion: w.task(id).version })
 export const refusedByOwner = (w, id, feedback = 'fbtest the owner says no') => w.owner('sendBack', { taskId: id, reviewId: w.card(id).review.id, feedback })

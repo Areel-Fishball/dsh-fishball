@@ -290,7 +290,7 @@ test('B05-2 (EP dependency): A blocked on unfinished D: nobody is told at A\'s c
   let s = w.since(m)
   noFollowUp(s, a, 'blocked on unfinished D')
   mainNothingAbout(s, a, 'blocked on unfinished D')
-  await w.ok(B05.tool.update, { id: d, status: STATUS.done })
+  await w.finish(d)
   s = w.since(m)
   assert.equal(s.waking(a).length, 1, 'the lifted block reaches A directly: ' + show(s))
   const m2 = w.mark()
@@ -306,7 +306,7 @@ for (const [label, change] of [
   test('B05-2 (EP status ' + label + '): A with its own Session, once ' + label + ', gets no follow-up at its completed turn ends, and its manager no stillness', async (t) => {
     const w = await b05World(t)
     const a = await toldTask(w, 'A ' + label)
-    await w.ok(B05.tool.update, { id: a, ...change })
+    await (change.status === STATUS.done ? w.finish(a) : w.ok(B05.tool.update, { id: a, ...change }))
     assert.equal((await w.card(a)).status, change.status, 'precondition: A is ' + label)
     const sessionId = DATA.taskSession(1)
     assert.equal(w.core.taskSessions.get(sessionId), a, 'harness: A\'s Session')

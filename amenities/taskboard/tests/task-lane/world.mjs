@@ -17,7 +17,7 @@ import { WAKE_ORIGIN, wakeClassOf } from 'fishball-shared/wake-source'
 import { QUEUE_PORTS, row } from '../row-host.mjs'
 import { emptyDoc } from '../../src/store.js'
 import { WORK_BRIEF } from '../work-brief.mjs'
-import { START, STATUS, json } from '../v4-support.mjs'
+import { REVIEW, START, STATUS, json } from '../v4-support.mjs'
 import { archiveStandIn } from '../l03/archive-standin.mjs'
 import { seedLegacyWatching } from '../watch-seed.mjs'
 
@@ -328,6 +328,11 @@ export async function laneWorld(t, options = {}) {
       return out
     },
     async ok(name, args) { const out = await w.tool(name, args); assert.equal(out?.ok, true, 'precondition: ' + name + ' ' + json(args) + ': ' + json(out)); return out },
+    /** A task finished by its manager (main): only a submitted result finishes one (DESIGN §46.2), so it files the review first. */
+    async finish(id) {
+      await w.ok(LANE.tool.update, { id, status: STATUS.awaitingReview, review: REVIEW })
+      return w.ok(LANE.tool.update, { id, status: STATUS.done })
+    },
     /** taskboard_add of one in_progress card (extra overrides); ownSession false: core cannot create its Session. */
     async add(name, extra = {}, { ownSession = true } = {}) {
       core.createSessions = ownSession

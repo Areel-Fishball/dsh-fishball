@@ -5,7 +5,7 @@
  * ACF-EP-01 the setting stored on, off and not at all. ACF-ST-01 a pass finishes the task in one close. ACF-EP-02 so does one of a
  *   complete procedure. ACF-ST-02 a pass cut off after each thing it stored. ACF-ST-04 such a card says when it was finished. ACF-ST-03 ask_owner, with the setting on and off.
  * ACF-DT-01 a result that is the owner's stays theirs with the setting on. ACF-DT-02 the setting switched while a result waits.
- * ACF-EP-03 the finished card on the page.
+ * ACF-ST-05 a result that was sent back. ACF-ST-06 a task the owner stopped. ACF-EP-03 the finished card on the page.
  * What a pass is refused for is accept-result's (DT-02, BVA-01), a wait on passed and accepted tasks accept-pause's (DT-08).
  */
 import assert from 'node:assert/strict'
@@ -14,7 +14,7 @@ import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { boardTab } from './view/page.mjs'
 import { openCompleted, reducedMotion } from './view/board-readers.mjs'
 import { DISCLOSE, HOME, Q, V3 } from './view/constants.mjs'
-import { accepted, askedOwner, asksFor, LOOKED, ownersCard, passed, refusedByOwner, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
+import { accepted, askedOwner, asksFor, LOOKED, markedDone, ownersCard, passed, refusedByOwner, sentBack, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
 import { about, acceptWorld, json, P, procedure, refusedCall, REVIEW, SPEC, STATUS } from './accept/world.mjs'
 
 const { code } = SPEC
@@ -43,11 +43,11 @@ function finished(w, id, label) {
   assert.deepEqual([w.open(id, 'review').length, w.reviews().length, w.questions().length], [0, 0, 0], label + ': nothing waits')
 }
 
-test('ACF-EP-01 a board that stores no choice has the setting on, a stored one stays: every board view and the Project session\'s snapshot say so, and by it a pass and a done finish the task or are left to the owner', async (t) => {
+test('ACF-EP-01 a board that stores no choice has the setting on, a stored one stays: every board view and the Project session\'s snapshot say so, and by it a pass and a done of a submitted result finish the task or are left to the owner', async (t) => {
   for (const [label, stored, on] of [['nothing stored', undefined, true], ['stored on', true, true], ['stored off', false, false]]) {
     const old = await acceptWorld(t)
     const [byPass, byDone] = [await old.add(), await old.add()]
-    await old.submit(byPass)
+    for (const id of [byPass, byDone]) await old.submit(id)
     if (stored !== undefined) await old.mayFinish(stored)
     const w = await acceptWorld(t, { stored: JSON.parse(json(old.doc())), after: old })
     assert.equal(w.doc().projectMayFinish, stored, 'precondition: ' + label)
@@ -55,7 +55,7 @@ test('ACF-EP-01 a board that stores no choice has the setting on, a stored one s
     assert.equal(JSON.parse(w.snapshot(P.top).split('\n').at(-1)).youMayFinish, on, label + ': the snapshot')
     assert.equal(w.card(byDone).allowed.includes(STATUS.done), on, label + ': the allowed moves')
     assert.equal((await passed(w, byPass)).ok, true, label)
-    const done = await w.lead(P.top, 'taskboard_update', { id: byDone, status: STATUS.done })
+    const done = await markedDone(w, byDone)
     assert.deepEqual([w.card(byPass).status, done.ok, done.code], on ? [STATUS.done, true, undefined] : [STATUS.awaitingReview, false, code.ownerAccepts], label)
     assert.equal(w.doc().projectMayFinish, stored, label + ': nobody chose anything')
   }
@@ -243,6 +243,53 @@ test('ACF-DT-02 switching the setting finishes nothing by itself: a result that 
     else withOwner(w, fresh, label + ', passed')
     assert.equal((await accepted(w, theirs)).ok, true)
     assert.deepEqual([w.card(theirs).status, w.card(theirs).approvedReview], [STATUS.done, APPROVED], label + ': accepted by the owner')
+  }
+})
+
+/** The two ways a Project session finishes a task, and what stays of its review then. */
+const FINISH = Object.freeze({ 'a pass': [passed, APPROVED], 'a done': [markedDone, REVIEW] })
+test('ACF-ST-05 only a submitted result finishes a task: one that was sent back, by the owner or by the Project session, is finished neither by a done nor by a pass of the old review, however often it is tried; the next one submitted is, by either', async (t) => {
+  const back = {
+    'the owner, asked by the Project session': async (w, id) => { await askedOwner(w, id); return refusedByOwner(w, id) },
+    'the owner, before anybody checked it': refusedByOwner,
+    'the Project session': sentBack,
+  }
+  for (const [who, send] of Object.entries(back)) for (const [how, [finish, kept]] of Object.entries(FINISH)) {
+    const label = who + ', ' + how
+    const w = await acceptWorld(t)
+    const id = await w.add()
+    const waiting = await waitingFor(w, id)
+    const reviewId = await w.submit(id)
+    assert.equal((await send(w, id)).ok, true, label)
+    for (const when of ['at once', 'after a turn of each']) {
+      assert.deepEqual([w.card(id).status, w.card(id).allowed.includes(STATUS.done)], [STATUS.inProgress, false], label + ', ' + when)
+      await refusedCall(w, () => markedDone(w, id), code.notAllowed, undefined, label + ', ' + when)
+      await refusedCall(w, () => w.act(P.top, 'pass', { taskId: id, reviewId, checked: LOOKED }), code.changed, undefined, label + ', ' + when)
+      await w.turn(id)
+      await w.turn(P.top)
+    }
+    assert.equal(w.task(waiting).block.unlockedAt, undefined, label + ': what waits for it still waits')
+    await w.submit(id)
+    assert.equal((await finish(w, id)).ok, true, label)
+    assert.deepEqual([w.card(id).status, w.card(id).approvedReview, w.task(waiting).block.unlockedAt === undefined], [STATUS.done, kept, false], label)
+  }
+})
+
+test('ACF-ST-06 a task the owner stopped is finished neither by its Project session\'s pass nor by its done: both are TASK_STOPPED_BY_OWNER and stop nothing, and its result waits as it was; once the owner lets it go on, either finishes it', async (t) => {
+  for (const [how, [finish, kept]] of Object.entries(FINISH)) {
+    const w = await acceptWorld(t)
+    const id = await w.add()
+    await w.work(id)
+    await w.submit(id)
+    await w.turn(id, 'stopped')
+    for (const when of ['at once', 'later']) {
+      await refusedCall(w, () => finish(w, id), code.ownerStopped, undefined, how + ', ' + when)
+      unchecked(w, id, how + ', ' + when)
+      await w.tick(3_600_000)
+    }
+    await w.ownerContinues(id)
+    assert.equal((await finish(w, id)).ok, true, how)
+    assert.deepEqual([w.card(id).status, w.card(id).approvedReview], [STATUS.done, kept], how)
   }
 })
 

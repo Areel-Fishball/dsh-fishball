@@ -77,15 +77,16 @@ export const BLOCKED_REASON = Object.freeze({ routineExpired: 'routine_expired',
  * The user's status table of 2026-11-30 (C §3.1): Fishball's manual targets per status when no lock applies, the
  * open statuses (which carry the session locks and the host's moves) and the closed ones (never moved by sessions).
  * Updated, v4 §1.1: a work task's table (no todo, no watching target); blocked may also be re-blocked in place
- * (blocked → blocked with a new block), which allowed does not list. Updated, DESIGN §46.2: done also from
- * awaiting_review. This is the default: managers finish tasks unless the owner switched that off.
+ * (blocked → blocked with a new block), which allowed does not list. Updated, DESIGN §46.2 (2027-01-01): done from
+ * awaiting_review alone, for only a submitted result finishes a task; a dropped task has no manual target. This is the
+ * default: managers finish tasks unless the owner switched that off.
  */
 export const TABLE = Object.freeze({
-  in_progress: Object.freeze(['blocked', 'awaiting_review', 'done', 'dropped']),
-  blocked: Object.freeze(['awaiting_review', 'done', 'dropped']),
+  in_progress: Object.freeze(['blocked', 'awaiting_review', 'dropped']),
+  blocked: Object.freeze(['awaiting_review', 'dropped']),
   awaiting_review: Object.freeze(['done', 'dropped']),
   done: Object.freeze(['dropped']),
-  dropped: Object.freeze(['done']),
+  dropped: Object.freeze([]),
 })
 /** DESIGN §46.2: the same table while the owner has that switched off: done is their acceptance, no manual target of any status. */
 export const OWNER_TABLE = Object.freeze({

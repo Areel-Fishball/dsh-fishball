@@ -127,7 +127,7 @@ test('L10-REG-REOPEN: a standing unadmitted Reopen instruction stays live when X
   const b = await w.add('reg reopen B', { title: DATA.title('reopen B') })
   const sessionA = w.core.sessionOf(a)
   assert.ok(sessionA, 'precondition: A has its own task Session')
-  await w.ok('taskboard_update', { id: a, status: STATUS.done })
+  await w.finish(a)
   const closed = await w.card(a)
   const mark = w.mark()
   const reopened = await w.request('POST', ROUTE.reopen, { taskId: a, expectedVersion: closed.version, instruction: DATA.instruction })

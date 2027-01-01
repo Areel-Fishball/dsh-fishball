@@ -201,7 +201,12 @@ test('S05-C3-NO-AWAITING (EP awaiting_review, passed by its Project session): an
   await noRecovery(t, 'awaiting_review', { mutate: withReview({ passed: { at: START, projectId: 'p_default', checked: 'fbtest looked at it' } }) })
 })
 
-test('S05-C3-NO-UNCHECKED (EP awaiting_review nobody looked at yet; DESIGN §46.1): a stored review of an earlier version gives the task no recovery follow-up; main, its manager, is asked once to look at it', async (t) => {
+test('S05-C3-NO-EARLIER (EP awaiting_review stored by an earlier version, without the unchecked mark; DESIGN §46.1): it was submitted to the owner and stays with them: no recovery follow-up; main zero', async (t) => {
+  const w = await noRecovery(t, 'awaiting_review of 1.5.0', { mutate: withReview({ unchecked: undefined }) })
+  assert.ok(!w.task().review.unchecked, 'precondition: no mark: ' + json(w.task().review))
+})
+
+test('S05-C3-NO-UNCHECKED (EP awaiting_review nobody looked at yet; DESIGN §46.1): a review its own session filed gives the task no recovery follow-up; main, its manager, is asked once to look at it', async (t) => {
   const w = await s05World(t)
   const [taskId] = w.taskIds
   const mark = w.mark()
@@ -218,7 +223,8 @@ test('S05-C3-NO-UNCHECKED (EP awaiting_review nobody looked at yet; DESIGN §46.
 for (const status of [STATUS.done, STATUS.dropped]) {
   test('S05-C3-NO-' + status.toUpperCase() + ' (EP closed ' + status + '): a ' + status + ' task with an inherited admitted wake gets no recovery follow-up; main zero', async (t) => {
     await noRecovery(t, 'closed ' + status, {
-      mutate: (doc, taskId, w) => updateTask(doc, { id: taskId, status }, w.now(), () => [], { newId: w.newId }).doc,
+      // Only a submitted result is finished (DESIGN §46.2), so its review is stored first.
+      mutate: (doc, taskId, w) => updateTask(status === STATUS.done ? withReview()(doc, taskId, w) : doc, { id: taskId, status }, w.now(), () => [], { newId: w.newId }).doc,
     })
   })
 }

@@ -168,7 +168,8 @@ test('AUD-P1-08a the task session ending abnormally while one of its steps is be
 
 test('AUD-P1-08b the same end while the whole task is being closed tells nobody', async (t) => {
   const w = await led(t)
-  await w.worker(T1.own, WORKER, 'running')
+  await w.worker(T1.own, WORKER, 'idle')
+  accepted(await w.fileReview(P.own, T1.own), 'precondition: a submitted result')
   const gate = Promise.withResolvers()
   w.io.stopPlan.set(WORKER, () => gate.promise)
   const closing = watched(w.manage(P.own, W1.update, { id: T1.own, status: TB2A.status.done }))

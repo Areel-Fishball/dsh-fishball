@@ -253,7 +253,7 @@ test('PS1W-ANS-EP-01 an answer settles the request (answered, by project, its wo
   assert.deepEqual(withWords([...await w.projectTurn(P.own), ...await w.projectTurn(P.own)], question), [], 'an answered request is told no more')
 })
 
-test('PS1W-ANS-DT-01 unknown request REQUEST_NOT_FOUND; another task\'s request too; answered, handed up or escalated REQUEST_SETTLED for answer and escalate; bad text invalid-input on text; nothing written', async (t) => {
+test('PS1W-ANS-DT-01 unknown request REQUEST_NOT_FOUND; another task\'s request too; answered or escalated to the owner REQUEST_SETTLED for answer and escalate; handed up (DESIGN §46.5) REQUEST_SETTLED for a second escalate, while its own manager may still answer it, and for both once it did; bad text invalid-input on text; nothing written', async (t) => {
   const w = await led(t)
   const other = await w.ask(T1.own2)
   const answered = await w.ask(T1.own)
@@ -263,7 +263,9 @@ test('PS1W-ANS-DT-01 unknown request REQUEST_NOT_FOUND; another task\'s request 
   accepted(await w.escalateToOwner(P.own, T1.own, escalated.id))
   const raised = await w.ask(T1.own)
   accepted(await w.act(P.own, A.escalate, { taskId: T1.own, requestId: raised.id, reason: 'fbtest not mine' }))
-  const rows = [['unknown', 'fbtest-none', C.requestNotFound], ['another task\'s', other.id, C.requestNotFound], ['answered', answered.id, C.settled], ['handed up', raised.id, C.settled], ['escalated', escalated.id, C.settled]]
+  const rows = [['unknown', 'fbtest-none', C.requestNotFound], ['another task\'s', other.id, C.requestNotFound], ['answered', answered.id, C.settled], ['escalated', escalated.id, C.settled], ['handed up, then answered', raised.id, C.settled]]
+  refused(await unchanged(w, 'handed up', () => w.act(P.own, A.escalate, escalateArgs(T1.own, raised.id))), C.settled, undefined, 'escalate handed up')
+  accepted(await w.act(P.own, A.answer, { taskId: T1.own, requestId: raised.id, text: 'fbtest after all' }), 'answer handed up')
   for (const [label, requestId, code] of rows) {
     refused(await unchanged(w, label, () => w.act(P.own, A.answer, { taskId: T1.own, requestId, text: 'fbtest again' })), code, undefined, 'answer ' + label)
     refused(await unchanged(w, label, () => w.act(P.own, A.escalate, escalateArgs(T1.own, requestId))), code, undefined, 'escalate ' + label)

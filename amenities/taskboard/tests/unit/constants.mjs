@@ -42,14 +42,15 @@ export const CODE = Object.freeze({
  * The user's status table (2026-11-30, C §3.1), as v4 rewrote it (README §1.1, "Owner's final answers"): exactly the
  * manual targets of each work status when no lock applies; in_progress is never a manual target (rule 2). A blocked
  * task may also be re-blocked in place (blocked → blocked with a new block), which is not listed as a target.
- * Updated, DESIGN §46.2: done also from awaiting_review. This is the default: managers finish tasks unless the owner switched that off.
+ * Updated, DESIGN §46.2 (2027-01-01): done from awaiting_review alone, for only a submitted result finishes a task; a dropped task
+ * has no manual target. This is the default: managers finish tasks unless the owner switched that off.
  */
 export const TABLE = Object.freeze({
-  [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
-  [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
+  [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.dropped]),
+  [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.dropped]),
   [STATUS.awaitingReview]: Object.freeze([STATUS.done, STATUS.dropped]),
   [STATUS.done]: Object.freeze([STATUS.dropped]),
-  [STATUS.dropped]: Object.freeze([STATUS.done]),
+  [STATUS.dropped]: Object.freeze([]),
 })
 /** DESIGN §46.2: the same table while the owner has that switched off: done is their acceptance, no manual target of any status. */
 export const OWNER_TABLE = Object.freeze({
@@ -75,7 +76,8 @@ export const tableOf = (kind = KIND.work, mayFinish = true) => (kind === KIND.wa
 export const OPEN = Object.freeze([STATUS.inProgress, STATUS.blocked, STATUS.awaitingReview])
 /**
  * ST31 (the user, 2026-11-30; C §3.1 rule 4, precedence): the closing targets. A manual move to one the table lists is
- * never locked by a waiting, running or unknown session; under a lock `allowed` lists only these targets of the row.
+ * never locked by a waiting, running or unknown session; under a lock `allowed` lists only these targets of the row:
+ * dropped, and of a submitted result done too (DESIGN §46.2, 2027-01-01: from awaiting_review alone).
  */
 export const CLOSING = Object.freeze([STATUS.done, STATUS.dropped])
 

@@ -60,15 +60,14 @@ export async function unchanged(tb, before, id) {
 }
 export const activityHas = (task, text, kind) => (task?.activity ?? []).some((a) => (kind === undefined || a.kind === kind) && String(a.text ?? '').includes(text))
 /**
- * A closed task without sessions by legal manual moves: created blocked on a pending hook (quiet, v4) → dropped (→ done),
- * into `project` (omitted: Default).
+ * A closed task without sessions by legal manual moves: created blocked on a pending hook (quiet, v4) → dropped, or finished
+ * by its manager on a review it files first (DESIGN §46.2), into `project` (omitted: Default).
  */
 export async function closedTask(tb, label, status, { project } = {}) {
   const id = await tb.addBlocked(FIXTURE.title(label), {}, project)
   // L07: a closed card carries its own committed task Session; Reopen resumes it by id (bind while still open).
   await ensureTaskSession(tb, id)
-  await tb.ok(TOOL.update, { id, status: STATUS.dropped })
-  if (status !== STATUS.dropped) await moveTo(tb, id, status)
+  await moveTo(tb, id, status)
   return id
 }
 /** An open work task of `status` with an idle attached session (created in_progress, then blocked / awaiting_review by hand). */

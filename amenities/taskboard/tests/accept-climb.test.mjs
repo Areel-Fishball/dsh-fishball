@@ -4,8 +4,9 @@
  * `P.side` beside them.
  *
  * ACL-ST-01 handed up by hand, level by level, to the owner. ACL-DT-01 settled at each level. ACL-DT-03 needs judged above.
- * ACL-DT-02 whose it is at a level. ACL-EP-01 a Project without a running session is skipped. ACL-BVA-01 three tellings nobody
+ * ACL-DT-02 whose it is at a level. ACL-DT-04 the task's own manager settles it after all. ACL-EP-01 a Project without a running session is skipped. ACL-BVA-01 three tellings nobody
  * acts on, at each level. ACL-BVA-02 one of every kind at the same turn end. ACL-BVA-03 a running procedure's, nobody acting.
+ * ACL-ST-06, ACL-ST-07 a procedure's question that names no due step, left at every level: a step is due, or the task. ACL-DT-05 a step's pause once the step is over.
  * ACL-EP-02 the board's own words to the owner. ACL-ST-02 a step. ACL-ST-03 a moved task. ACL-ST-05 a moved task's result. ACL-ST-04 a holder that is archived or gone.
  */
 import assert from 'node:assert/strict'
@@ -105,14 +106,14 @@ test('ACL-DT-03 a pause for needs, judged above: the session approves it with ta
   assert.deepEqual([w.task(id).block.unlockedAt === undefined, own().length], [false, 1])
 })
 
-test('ACL-DT-02 whose it is: the session that holds a raised request settles that one alone; it reads no card of the task and does nothing else with it, and every other session, the task\'s own manager among them, is refused', async (t) => {
+test('ACL-DT-02 whose it is: the session that holds a raised request settles that one alone; it reads no card of the task and does nothing else with it, and every other session but the task\'s own manager (ACL-DT-04) is refused, one that handed it up too', async (t) => {
   const { w, id, requestId } = await climbed(t, 'a question', P.mid)
   const other = await w.ask(id, 'fbtest and this?')
   await refusedCall(w, () => w.lead(P.mid, 'taskboard_read', { taskIds: [id] }), code.notInProject, undefined, 'the card')
   const foreign = { message: { text: WORDS }, block: { taskIds: [id], reason: REASON }, stop: {}, answer: { requestId: other, text: WORDS } }
   for (const [action, args] of Object.entries(foreign)) await refusedCall(w, () => w.act(P.mid, action, { taskId: id, ...args }), code.notInProject, undefined, action)
   await refusedCall(w, () => w.lead(P.mid, 'taskboard_update', { id, status: STATUS.dropped }), code.notInProject)
-  for (const lane of [P.low, P.top, P.main, P.side]) {
+  for (const lane of [P.top, P.main, P.side]) {
     const before = json(w.doc())
     assert.equal((await w.act(lane, 'answer', { taskId: id, requestId, text: WORDS })).ok, false, NAME[lane])
     assert.equal(json(w.doc()), before, NAME[lane] + ': nothing written')
@@ -121,6 +122,65 @@ test('ACL-DT-02 whose it is: the session that holds a raised request settles tha
   assert.equal(out.task, undefined, 'no card in its answer')
   ok(await w.act(P.low, 'answer', { taskId: id, requestId: other, text: WORDS }), 'the rest stays with the task\'s manager')
   assert.equal((await w.act(P.mid, 'answer', { taskId: id, requestId, text: WORDS })).ok, false, 'settled once')
+
+  const higher = await climbed(t, 'a question', P.main)
+  for (const lane of [P.mid, P.top, P.side]) {
+    for (const [action, args] of Object.entries({ answer: { text: WORDS }, escalate: { reason: REASON } })) await refusedCall(higher.w, () => higher.w.act(lane, action, { taskId: higher.id, requestId: higher.requestId, ...args }), code.notInProject, undefined, NAME[lane] + ': ' + action)
+  }
+})
+
+/** What the task's own manager settles a request with, whatever level holds it: the kind, the words and the task's status then. */
+const SETTLE = Object.freeze({
+  answer: ['a question', { text: WORDS }, STATUS.inProgress],
+  refuse_block: ['a pause', { text: WORDS }, STATUS.inProgress],
+  approve_block: ['a pause', { text: WORDS }, STATUS.blocked],
+})
+test('ACL-DT-04 the task\'s own manager may still answer, approve or refuse a request that went up, by its own hand or because it did not act, while nobody above has: the task has it at once, the session above is no longer asked and may settle it no more; but it cannot escalate it a second time', async (t) => {
+  for (const level of LEVELS.slice(1)) for (const byHand of [true, false]) for (const [action, [kind, args, status]] of Object.entries(SETTLE)) {
+    const label = action + ', with ' + NAME[level] + (byHand ? '' : ', gone up by itself')
+    const { w, id, requestId, untouched } = await climbed(t, kind, byHand ? level : P.low)
+    if (!byHand) for (const from of LEVELS.slice(0, LEVELS.indexOf(level))) await w.turns(from, SPEC.tells)
+    assert.ok(w.snapshot(level).includes(requestId) && !w.snapshot(P.low).includes(requestId), 'precondition: ' + label)
+    await refusedCall(w, () => escalate(w, P.low, id, requestId), code.settled, undefined, label + ': a second time')
+    const [woken, quiet] = [w.reader(id), w.reader(id, { waking: false })]
+    const read = readers(w)
+    ok(await w.act(P.low, action, { taskId: id, requestId, ...args }), label)
+    const texts = [...woken(), ...quiet()]
+    assert.ok(texts.length === 1 && texts[0].includes(WORDS) && woken().length === (action === 'approve_block' ? 0 : 1), label + ': ' + json(texts))
+    const { state, answer } = w.exchange(id, requestId)
+    assert.deepEqual([state, answer.by, answer.projectId, w.task(id).status], ['answered', 'project', P.low, status], label)
+    for (const again of [action, 'escalate']) assert.equal((await w.act(level, again, { taskId: id, requestId, reason: REASON, ownerQuestion: QUESTION, ...args })).ok, false, label + ': too late for the one above: ' + again)
+    assert.ok(!w.snapshot(level).includes(requestId), label + ': no longer listed above')
+    for (const lane of LEVELS) await w.turns(lane, 2)
+    for (const lane of LEVELS) assert.equal(about(read[lane](), requestId).length, 0, label + ': nobody is told of it again')
+    assert.deepEqual([w.questions().length, woken().length + quiet().length], [0, 1], label)
+    untouched()
+  }
+
+  // Settled before the one above read that it was asked.
+  const { w, id, requestId } = await climbed(t, 'a question')
+  await w.hold(P.mid)
+  const read = w.reader(P.mid)
+  ok(await escalate(w, P.low, id, requestId))
+  ok(await w.act(P.low, 'answer', { taskId: id, requestId, text: WORDS }))
+  await w.hold(P.mid, false)
+  assert.equal(about(read(), requestId).length, 0, 'the one above is not asked any more')
+})
+
+test('ACL-DT-06 once the owner has the question it is theirs: the task\'s own manager can neither answer, approve or refuse the request nor escalate it, whether Everything asked them or nobody acted, and nothing changes; their answer still reaches the task', async (t) => {
+  for (const byHand of [true, false]) for (const [action, [kind, args]] of Object.entries({ ...SETTLE, escalate: ['a question', {}] })) {
+    const label = action + (byHand ? ', asked by Everything' : ', nobody acted')
+    const { w, id, requestId } = await climbed(t, kind, P.main)
+    if (byHand) ok(await escalate(w, P.main, id, requestId, { ownerQuestion: QUESTION }))
+    else await w.turns(P.main, SPEC.tells)
+    assert.deepEqual([w.task(id).status, w.questions().length], [STATUS.blocked, 1], 'precondition: ' + label)
+    const before = json(w.doc())
+    const out = await w.act(P.low, action, { taskId: id, requestId, reason: REASON, ...args })
+    assert.deepEqual([out.ok, json(w.doc()) === before, w.questions().length], [false, true, 1], label + ': ' + json(out))
+    const own = w.reader(id)
+    await w.answerOwner(id, WORDS)
+    assert.ok(own().some((text) => text.includes(WORDS)), label + ': ' + json(own()))
+  }
 })
 
 test('ACL-EP-01 a Project above without a running session is skipped, by hand and when nobody acts: one that never started, whose start failed or runs, and an archived one; with none left it is Everything\'s', async (t) => {
@@ -205,6 +265,76 @@ test('ACL-BVA-03 a running procedure\'s request nobody acts on at Everything blo
     await w.answerOwner(id, WORDS)
     assert.ok(own().some((text) => text.includes(WORDS)), label)
   }
+})
+
+/** Steps by name, and what happens to them in a row: the task ends one, its manager (`project`) skips one or has one wait. */
+const byName = (w, id, name) => w.stepsOf(id).find((step) => step.name === name)
+const asked = (name) => (w, id) => w.ask(id, 'fbtest which format?', name === undefined ? {} : { stepId: byName(w, id, name).id })
+const done = (name) => async (w, id) => ok(await w.own(id, 'taskboard_step', { stepId: byName(w, id, name).id, action: 'done' }))
+const led = (action, more) => (name) => async (w, id, project) => ok(await w.lead(project, 'taskboard_step', { taskId: id, stepId: byName(w, id, name).id, action, ...more }))
+const [skip, waits] = [led('skip'), led('block', { block: PAUSE.time() })]
+/** A task of `stages` whose question `file` nobody at `levels` settles, after `then` happened: the owner is asked it once, `due` waits for them (undefined: the task itself), and their answer reaches the task. */
+async function endsWithOwner(t, label, { stages, file, then, due }, levels) {
+  const where = label + ', from ' + NAME[levels[0]]
+  const w = await acceptWorld(t)
+  const id = await w.add({ project: levels[0], procedure: procedure(...stages) })
+  const requestId = await file(w, id)
+  for (const happens of then) await happens(w, id, levels[0])
+  const blocked = () => w.stepsOf(id).filter(({ status }) => status === STATUS.blocked).length
+  const before = blocked()
+  for (const level of levels) {
+    assert.ok(w.snapshot(level).includes(requestId) && w.questions().length === 0, where + ': still asked of ' + NAME[level])
+    await w.turns(level, SPEC.tells)
+  }
+  const [card, ...more] = w.questions()
+  assert.ok(card !== undefined && more.length === 0 && json(card.question).includes('fbtest which format?'), where + ': one question to the owner: ' + json(w.questions()) + ', the request: ' + json(w.exchange(id, requestId)))
+  assert.deepEqual([w.task(id).status, blocked()], [STATUS.blocked, before + (due === undefined ? 0 : 1)], where + ': ' + json(w.stepsOf(id).map(({ name, status }) => [name, status])))
+  const unit = due === undefined ? w.task(id) : byName(w, id, due)
+  assert.deepEqual([unit.status, unit.block.hook.kind], [STATUS.blocked, 'userFeedback'], where)
+  const own = w.reader(id)
+  await w.answerOwner(id, WORDS)
+  assert.ok(own().length === 1 && own()[0].includes(WORDS), where + ': ' + json(own()))
+}
+test('ACL-ST-06 a question that names no step that is due, left alone by every session, ends as one question to the owner on the step that is: of a step that is done, of one that was skipped, and of the whole procedure; their answer goes to the task', async (t) => {
+  const cases = {
+    'of a step that is done, the next stage due': { stages: [['a'], ['b']], file: asked('a'), then: [done('a')], due: 'b' },
+    'of a step that is done, one beside it due': { stages: [['a', 'b'], ['c']], file: asked('a'), then: [done('a')], due: 'b' },
+    'of a step that was skipped': { stages: [['a', 'b'], ['c']], file: asked('b'), then: [skip('b')], due: 'a' },
+    'of a step that is done, one that waits beside one that is due': { stages: [['a'], ['b', 'c']], file: asked('a'), then: [done('a'), waits('b')], due: 'c' },
+    'of the whole procedure': { stages: [['a'], ['b']], file: asked(), then: [], due: 'a' },
+    'of the whole procedure, a stage later': { stages: [['a'], ['b']], file: asked(), then: [done('a')], due: 'b' },
+  }
+  for (const [label, given] of Object.entries(cases)) for (const levels of [LEVELS, [P.main]]) await endsWithOwner(t, label, given, levels)
+})
+
+test('ACL-ST-07 a question of the last step, left alone by every session, once that step is done and the task has still to submit: no step is due any more, the task is, and the owner is asked', async (t) => {
+  for (const levels of [[P.main], LEVELS]) await endsWithOwner(t, 'of the last step, which is done', { stages: [['a']], file: asked('a'), then: [done('a')], due: undefined }, levels)
+})
+
+test('ACL-DT-05 a pause left by every session: one asked for before the task had its procedure ends as the owner\'s question on the due step; one of a step that is over is withdrawn with it, and nobody is asked any more', async (t) => {
+  for (const levels of [LEVELS, [P.main]]) {
+    const w = await acceptWorld(t)
+    const id = await w.add({ project: levels[0] })
+    const requestId = await w.pause(id, PAUSE.needs())
+    ok(await w.lead(levels[0], 'taskboard_update', { id, procedure: procedure(['a'], ['b']) }))
+    assert.equal(w.exchange(id, requestId).state, 'open', 'precondition: it stands')
+    for (const level of levels) await w.turns(level, SPEC.tells)
+    assert.deepEqual([w.stepsOf(id).map(({ status }) => status), w.questions().length], [[STATUS.blocked, 'pending'], 1], 'from ' + NAME[levels[0]])
+    const own = w.reader(id)
+    await w.answerOwner(id, WORDS)
+    assert.ok(own().some((text) => text.includes(WORDS)), json(own()))
+  }
+  const w = await acceptWorld(t)
+  const id = await w.add({ project: P.main, procedure: procedure(['a', 'b'], ['c']) })
+  const [a, b] = w.stepsOf(id).map((step) => step.id)
+  const ask = async (stepId) => ok(await w.own(id, 'taskboard_step', { stepId, action: 'block', block: PAUSE.needs() })).requestId
+  const requests = [await ask(a), await ask(b)]
+  ok(await w.own(id, 'taskboard_step', { stepId: a, action: 'done' }))
+  ok(await w.lead(P.main, 'taskboard_step', { taskId: id, stepId: b, action: 'skip' }))
+  assert.deepEqual(requests.map((requestId) => w.exchange(id, requestId).state), ['withdrawn', 'withdrawn'])
+  const read = w.reader(P.main)
+  await w.turns(P.main, SPEC.tells + 1)
+  assert.deepEqual([requests.map((requestId) => about(read(), requestId).length), w.questions().length], [[0, 0], 0])
 })
 
 /** One sentence: on one line, and nothing ends one before its last character. */

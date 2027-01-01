@@ -78,6 +78,12 @@ async function ownTask(tb, label, project) {
   const { bindingId } = await tb.attach(id, s, TARGET.a.targetId)
   return { id, s, bindingId, own }
 }
+/** ownTask(), its review filed: what a manager's done (DESIGN §46.2) and the owner's Approve close. */
+async function submittedTask(tb, label) {
+  const t = await ownTask(tb, label)
+  await tb.ok(TOOL.update, statusChange(t.id, STATUS.awaitingReview))
+  return t
+}
 const standingOf = (tb, taskId) => tb.call('l00Standing', { taskId })
 /** The board's stored document as read from its durable storage file. */
 const storedOf = (tb) => tb.storedBoard()
@@ -106,7 +112,7 @@ async function deletePreview(tb, projectId) {
 /** [label, closed status, prepare(tb,label) -> t (with beforeStatus and optional project/preview), startClose(tb,t) -> promise]. */
 const WHOLE_CLOSES = Object.freeze([
   ['taskboard_update → done', STATUS.done,
-    async (tb, l) => ({ ...(await ownTask(tb, l)), beforeStatus: STATUS.inProgress }),
+    async (tb, l) => ({ ...(await submittedTask(tb, l)), beforeStatus: STATUS.awaitingReview }),
     async (tb, t) => fromTool(await tb.tool(TOOL.update, { id: t.id, status: STATUS.done }))],
   ['taskboard_update → dropped', STATUS.dropped,
     async (tb, l) => ({ ...(await ownTask(tb, l)), beforeStatus: STATUS.inProgress }),
@@ -116,8 +122,7 @@ const WHOLE_CLOSES = Object.freeze([
     async (tb, t) => fromRoute(await drop(tb, await bodyOf(tb, t.id)))],
   ['the owner\'s Approve of the final review', STATUS.done,
     async (tb, l) => {
-      const t = await ownTask(tb, l)
-      await tb.ok(TOOL.update, statusChange(t.id, STATUS.awaitingReview))
+      const t = await submittedTask(tb, l)
       return { ...t, beforeStatus: STATUS.awaitingReview, body: await approveBodyOf(tb, t.id) }
     },
     async (tb, t) => fromRoute(await approve(tb, t.body))],
@@ -238,7 +243,7 @@ l00Row('L00-TB-2', 'step closes', 'procedure step closes on own-Session tasks - 
 // ================================================================= L00-TB-3: a refused close before stops leaves the task not closing (DT/ST)
 l00Row('L00-TB-3', 'refused closes', 'a close refused before any stop - taskboard_update to done while core refuses withdrawTask task-not-owned, the owner\'s Drop with a stale version, taskboard_update awaiting_review -> done while only the owner finishes tasks - leaves taskStanding open true, no whole-task closing marker in the stored board and no session op; after core recovers a retry of the refused whole close succeeds and marks the task not open', async (tb) => {
   // (a) C07 withdrawal refuses: the early closing state must be cleared.
-  const t = await ownTask(tb, 'l00 refused withdraw')
+  const t = await submittedTask(tb, 'l00 refused withdraw')
   await tb.quiet()
   const before = await tb.task(t.id)
   await tb.call('c07Set', { answer: { kind: C.answer.refuse, code: C.coreCode.notOwned } })
@@ -282,8 +287,7 @@ l00Row('L00-TB-3', 'refused closes', 'a close refused before any stop - taskboar
 
   // Updated, DESIGN §46.2 (it was STATUS_TRANSITION_NOT_ALLOWED): with the setting off done is the owner's acceptance.
   await tb.letManagersFinish(false)
-  const review = await ownTask(tb, 'l00 disallowed close')
-  await tb.ok(TOOL.update, statusChange(review.id, STATUS.awaitingReview))
+  const review = await submittedTask(tb, 'l00 disallowed close')
   await tb.quiet()
   const disallowed = await tb.tool(TOOL.update, { id: review.id, status: STATUS.done })
   assert.deepEqual([disallowed?.ok, disallowed?.code], [false, CODE.ownerAccepts], json(disallowed))
@@ -294,8 +298,7 @@ l00Row('L00-TB-3', 'refused closes', 'a close refused before any stop - taskboar
 
 // ================================================================= L00-TB-4: an overtaken whole-task close restores the suspended input
 l00Row('L00-TB-4', 'overtaken close', 'a whole-task close overtaken before its detach commit (the task stays open in the same generation) calls withdrawInput before its stop and restoreInput(taskId, true) when it is overtaken, leaving taskStanding open true / closing false and no whole-task closing marker', async (tb) => {
-  const t = await ownTask(tb, 'l00 overtaken close')
-  await tb.ok(TOOL.update, statusChange(t.id, STATUS.awaitingReview))
+  const t = await submittedTask(tb, 'l00 overtaken close')
   await tb.quiet()
   const body = await approveBodyOf(tb, t.id)
   const inputFrom = (await tb.call('l00InputCalls')).length

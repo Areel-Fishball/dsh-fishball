@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { scenario } from 'fishball-test-helpers/dsh-world'
 import { until } from 'fishball-test-helpers/wait'
-import { FAKE_CORE, FIXTURE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
+import { AUTHORED, FAKE_CORE, FIXTURE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
 import { worker } from './system/cases.mjs'
 import { sessionOps } from './system/owner.mjs'
 import { Taskboard, json, worldOptions } from './system/world.mjs'
@@ -41,6 +41,7 @@ const crashed = scenario('tb-close-recovery', [
       await tb.attach(f.task, s, TARGET.a.targetId)
       f.sessions.push(s)
     }
+    await tb.ok(TOOL.update, { id: f.task, status: STATUS.awaitingReview, review: AUTHORED.review })
     await tb.quiet()
     await tb.call('coreSessionOps', { sessionId: f.sessions[HELD], answers: { [FAKE_CORE.sessionRelease]: FAKE_CORE.opAnswer.hold } })
     tb.tool(TOOL.update, { id: f.task, status: STATUS.done }).catch(() => {})

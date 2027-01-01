@@ -8,11 +8,12 @@
  * ACU-DT-01 the turn that read it fails or is cut. ACU-DT-02 how each of the three turns ended, mixed. ACU-EP-01 a holder whose
  * every turn fails, over two days. ACU-ST-01 a start of Fishball. ACU-ST-02 a paused board, an archived Project, a closing task.
  * ACU-ST-05 those for a raised request. ACU-ST-03 the owner's Stop of a Project session. ACU-ST-04 the owner's Stop of main.
- * ACU-DT-03 settled in the turn that fails. ACU-DT-04 several requests at once.
+ * ACU-DT-03 settled in the turn that fails. ACU-DT-04 several requests at once. ACU-ST-06 more of them than a holder settles in
+ * three turns. ACU-DT-05 what counts as working through them, and ACU-DT-06 what does not. ACU-ST-07 raised ones.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LOOKED, MISSING, ownersCard, withOwner } from './accept/reviews.mjs'
+import { accepted, LOOKED, MISSING, ownersCard, passed, sentBack, unchecked, withOwner } from './accept/reviews.mjs'
 import { about, acceptWorld, HOW, json, NAME, P, PAUSE, SPEC, STATUS } from './accept/world.mjs'
 
 const HOUR = 3_600_000
@@ -360,5 +361,112 @@ test('ACU-DT-04 several requests in one failed turn, of one task and of two: eac
   for (const [i, counts] of expected.entries()) {
     assert.deepEqual(seen(), counts, 'after ' + (i + 1) + ' failed turns')
     await w.turn(P.low, 'interrupted')
+  }
+})
+
+const TEN = 10
+test('ACU-ST-06 ten results at once and a holder that settles one a turn, whatever it does with it and however that turn ends: none of the others goes to the owner unchecked, each is told again until it is done; once the holder does nothing for three turns in a row, what is left is the owner\'s', async (t) => {
+  for (const holder of [P.top, P.main]) for (const outcome of [COMPLETED, 'interrupted']) for (const settledFirst of [TEN - 1, TEN - 3]) {
+    const label = NAME[holder] + ', ' + outcome + ', ' + settledFirst + ' settled'
+    const w = await acceptWorld(t)
+    const ids = []
+    for (let i = 0; i < TEN; i += 1) ids.push(await w.add({ project: holder }))
+    for (const id of ids) await w.submit(id)
+    const given = w.reader(holder, { given: true, from: 0 })
+    const told = (id) => about(given(), id).length
+    const waiting = [...ids]
+    for (let turn = 1; turn <= settledFirst; turn += 1) {
+      const id = waiting.shift()
+      ok(await (turn % 2 ? passed : sentBack)(w, id, holder), label)
+      await w.turn(holder, outcome)
+      for (const each of waiting) { unchecked(w, each, label + ', turn ' + turn); assert.equal(told(each), turn + 1, label + ': told again after turn ' + turn) }
+    }
+    for (let idle = 1; idle <= SPEC.tells; idle += 1) {
+      for (const each of waiting) unchecked(w, each, label + ', ' + (idle - 1) + ' turns without doing anything')
+      await w.turn(holder, outcome)
+    }
+    for (const each of waiting) { withOwner(w, each, label); assert.equal(w.card(each).review.direct, 'unanswered', label) }
+    assert.equal(w.reviews().length, TEN - settledFirst, label)
+  }
+})
+
+/** Every way a holder settles a request of each kind, or hands it up (SETTLED), and the others that settle a stillness (§46.3). */
+const WORKS = Object.freeze({
+  ...SETTLED,
+  'a stillness': {
+    message: SETTLED['a stillness'].message,
+    block: async (w, id, holder) => w.act(holder, 'block', { taskId: id, taskIds: [await w.add({ project: holder })], reason: 'fbtest after it' }),
+  },
+})
+/** A request of `kind` told for the third time, and with the same holder another of kind `other`; the holder's turn is not over. */
+async function toldThrice(t, kind, other) {
+  const w = await acceptWorld(t)
+  const [id, second] = [await w.add({ project: kind.holder }), await w.add({ project: kind.holder })]
+  const look = watched(w, kind, id)
+  await kind.file(w, id)
+  await other?.file(w, second)
+  await w.turns(kind.holder, SPEC.tells - 1)
+  look.stands(SPEC.tells, 'precondition')
+  const { id: requestId } = openOf(w, id)[0]
+  const given = w.reader(kind.holder, { given: true, from: 0 })
+  return {
+    w, id, second, stands: look.stands,
+    /** It was told `n` times and is with its holder no more. */
+    gone: (n, label) => assert.deepEqual([about(given(), id).length, w.snapshot(kind.holder).includes(json(requestId))], [n, false], label + ': gone on after ' + n),
+  }
+}
+for (const [name, ways] of Object.entries(WORKS)) for (const [way, settle] of Object.entries(ways)) {
+  test('ACU-DT-05 a turn in which the holder settled or escalated another request (' + name + ', ' + way + ') does not count as the third that brought nothing for this one, whatever kind it is and however the turn ended: it is told again, and goes on at the next turn that does', async (t) => {
+    const other = KINDS[name]
+    for (const [left, kind] of OF_PROJECTS.filter(([, { holder }]) => holder === other.holder)) for (const outcome of [COMPLETED, 'interrupted']) {
+      const label = left + ' beside ' + name + ', ' + outcome
+      const { w, second, stands, gone } = await toldThrice(t, kind, other)
+      ok(await settle(w, second, kind.holder), label)
+      await w.turn(kind.holder, outcome)
+      stands(SPEC.tells + 1, label)
+      await w.turn(kind.holder, outcome)
+      gone(SPEC.tells + 1, label)
+    }
+  })
+}
+
+test('ACU-DT-06 what is no work of the holder on its requests: words to a task that asks nothing, a new task, a note on a task that stands still or its drop, a request that ended by itself, the owner\'s decision, and what another session settles; the third turn that left this one goes by, and it goes on', async (t) => {
+  const answered = async (w, project, by = project) => { const id = await w.add({ project }); const requestId = await file.question(w, id); ok(await w.act(by, 'answer', { taskId: id, requestId, text: WORDS })) }
+  const cases = {
+    'nothing at all': async () => {},
+    'words to a task that asks nothing': async (w, holder, second) => ok(await w.act(holder, 'message', { taskId: second, text: WORDS })),
+    'a new task': (w, holder) => w.add({ project: holder }),
+    'a note on a task that stood still': async (w, holder, second) => { await w.turn(second); ok(await SETTLED['a stillness'].note(w, second, holder)) },
+    'a task that stood still dropped': async (w, holder, second) => { await w.turn(second); ok(await w.lead(holder, 'taskboard_update', { id: second, status: STATUS.dropped })) },
+    'another request replaced by the task itself': async (w, _holder, second) => { await w.pause(second, PAUSE.time()); await w.pause(second, PAUSE.needs()) },
+    'another result the owner accepted': async (w, _holder, second) => { await w.submit(second); ok(await accepted(w, second)) },
+    'what another Project session settled': (w) => answered(w, P.side),
+  }
+  for (const [name, kind] of OF_PROJECTS) for (const [what, happens] of Object.entries(cases)) {
+    const { w, second, gone } = await toldThrice(t, kind)
+    await happens(w, kind.holder, second)
+    await w.turn(kind.holder)
+    gone(SPEC.tells, name + ', ' + what)
+  }
+})
+
+test('ACU-ST-07 a raised request: the session above that holds it works through what it holds, and what the task\'s own manager settles meanwhile is no work of it', async (t) => {
+  for (const worker of [P.mid, P.low]) {
+    const w = await acceptWorld(t)
+    const ids = [await w.add({ project: P.low }), await w.add({ project: P.low })]
+    const requests = []
+    for (const taskId of ids) {
+      const requestId = await file.question(w, taskId)
+      ok(await w.act(P.low, 'escalate', { taskId, requestId, reason: 'fbtest outside my goal' }))
+      requests.push(requestId)
+    }
+    const given = w.reader(P.mid, { given: true, from: 0 })
+    await w.turns(P.mid, SPEC.tells - 1)
+    const label = NAME[worker] + ' answers one'
+    assert.equal(about(given(), requests[1]).length, SPEC.tells, 'precondition: ' + label)
+    ok(await w.act(worker, 'answer', { taskId: ids[0], requestId: requests[0], text: WORDS }), label)
+    await w.turn(P.mid)
+    const stays = worker === P.mid
+    assert.deepEqual([about(given(), requests[1]).length, w.snapshot(P.mid).includes(requests[1]), w.snapshot(P.top).includes(requests[1])], [SPEC.tells + (stays ? 1 : 0), stays, !stays], label)
   }
 })

@@ -46,7 +46,7 @@ const MIXES = Object.freeze({
   'running+idle': [SESSION_STATE.running, SESSION_STATE.idle], 'running+waiting': [SESSION_STATE.running, SESSION_STATE.waiting],
 })
 const LOCK = Object.freeze({ running: CODE.stillRunning, 'running+idle': CODE.stillRunning, waiting: CODE.waitingForOwner, 'running+waiting': CODE.waitingForOwner })
-test('TB4-SM-DT-01: a work task in_progress → blocked / awaiting_review per session mix: none and idle allow it; running locks SESSIONS_STILL_RUNNING, waiting SESSIONS_WAITING_FOR_OWNER (waiting beats running), unknown SESSION_STATE_UNKNOWN; dropped stays allowed under every lock, and done while the owner lets managers finish tasks; else done is OWNER_ACCEPTS_TASKS under every lock', () => {
+test('TB4-SM-DT-01: a work task in_progress → blocked / awaiting_review per session mix: none and idle allow it; running locks SESSIONS_STILL_RUNNING, waiting SESSIONS_WAITING_FOR_OWNER (waiting beats running), unknown SESSION_STATE_UNKNOWN; dropped stays allowed under every lock; done is never allowed: the lock\'s refusal, else STATUS_TRANSITION_NOT_ALLOWED, and OWNER_ACCEPTS_TASKS under every lock while only the owner finishes', () => {
   for (const [mix, states] of Object.entries(MIXES)) {
     const task = taskOf(KIND.work, STATUS.inProgress)
     const sessions = sessionsOf(states)
@@ -57,9 +57,18 @@ test('TB4-SM-DT-01: a work task in_progress → blocked / awaiting_review per se
       else refused(out, code)
     }
     for (const [setting, mayFinish] of SETTINGS) assert.equal(transitionRefusal({ task, to: STATUS.dropped, sessions, mayFinish }), undefined, mix + ' → dropped (closing) is never locked, ' + setting)
-    assert.equal(transitionRefusal({ task, to: STATUS.done, sessions, mayFinish: true }), undefined, mix + ' → done (closing) is never locked while managers may finish')
+    // §46.2: only a submitted result finishes a task, so done is no move from here; a session at work keeps its own refusal.
+    refused(transitionRefusal({ task, to: STATUS.done, sessions, mayFinish: true }), code ?? CODE.notAllowed)
     // §46.2: the owner accepts tasks whatever the sessions do, so no session code hides it.
     refused(transitionRefusal({ task, to: STATUS.done, sessions, mayFinish: false }), CODE.ownerAccepts)
+  }
+})
+test('TB4-SM-DT-03: who a manager\'s done takes, per session mix: a submitted result (awaiting_review) with no session at work; never a blocked task (the lock\'s refusal, else STATUS_TRANSITION_NOT_ALLOWED) nor a dropped one, whose sessions lock nothing', () => {
+  for (const [mix, states] of Object.entries(MIXES)) {
+    const done = (from) => transitionRefusal({ task: taskOf(KIND.work, from), to: STATUS.done, sessions: sessionsOf(states), mayFinish: true })
+    if (LOCK[mix] === undefined) assert.equal(done(STATUS.awaitingReview), undefined, mix)
+    refused(done(STATUS.blocked), LOCK[mix] ?? CODE.notAllowed)
+    refused(done(STATUS.dropped), CODE.notAllowed)
   }
 })
 test('TB4-SM-DT-02: a watching task (armed or fired) under every session mix: its sessions never lock it — watching → dropped and the re-arm stay allowed, every other target stays STATUS_TRANSITION_NOT_ALLOWED (never a session code)', () => {
@@ -96,7 +105,7 @@ test('TB4-SM-ST-02: re-block blocked → blocked replaces the hook and stays blo
   refused(await w.update({ id, status: STATUS.blocked }), CODE.invalidInput, 'block')
   refused(await w.update({ id: other, status: STATUS.blocked }), CODE.invalidInput, 'block')
   assert.equal(w.task(other).status, STATUS.inProgress)
-  refused(await w.update({ id: other, status: STATUS.done, block: BLOCK.time() }), CODE.invalidInput, 'block')
+  refused(await w.update({ id: other, status: STATUS.awaitingReview, review: REVIEW, block: BLOCK.time() }), CODE.invalidInput, 'block')
   assert.equal(w.task(other).status, STATUS.inProgress)
 })
 
@@ -178,9 +187,9 @@ test('TB4-SM-EP-03: Fishball never sets in_progress: from blocked, awaiting_revi
   refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
   await w.ok({ id, status: STATUS.awaitingReview, review: REVIEW })
   refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
-  await w.ok({ id, status: STATUS.dropped })
-  refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
   await w.finish(id)
+  refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
+  await w.ok({ id, status: STATUS.dropped })
   refused(await w.update({ id, status: STATUS.inProgress }), CODE.inProgressViaRunning)
 })
 test('TB4-SM-ST-06: the owner\'s moves by kind: Drop closes an armed watching task and an in_progress work task; Reopen moves done and dropped work to in_progress and a dropped watching task to watching with no arm; Reopen of an open task is refused STATUS_TRANSITION_NOT_ALLOWED', async (t) => {

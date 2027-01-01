@@ -37,15 +37,16 @@ export const ALL_NAMES = Object.freeze([...new Set([...Object.values(STATUS), RE
 const WATCHING_TABLE = Object.freeze({ watching: Object.freeze(['dropped']), dropped: Object.freeze([]) })
 /**
  * LEAD: the manual tables per kind (same-status: blocked → blocked re-block, watching → watching re-arm with a watch).
- * Updated, DESIGN §46.2: done also from awaiting_review. This is the default: managers finish tasks unless the owner switched that off.
+ * Updated, DESIGN §46.2 (2027-01-01): done from awaiting_review alone, for only a submitted result finishes a task; a dropped task
+ * has no manual target. This is the default: managers finish tasks unless the owner switched that off.
  */
 export const TABLE = Object.freeze({
   work: Object.freeze({
-    in_progress: Object.freeze(['blocked', 'awaiting_review', 'done', 'dropped']),
-    blocked: Object.freeze(['awaiting_review', 'done', 'dropped']),
+    in_progress: Object.freeze(['blocked', 'awaiting_review', 'dropped']),
+    blocked: Object.freeze(['awaiting_review', 'dropped']),
     awaiting_review: Object.freeze(['done', 'dropped']),
     done: Object.freeze(['dropped']),
-    dropped: Object.freeze(['done']),
+    dropped: Object.freeze([]),
   }),
   watching: WATCHING_TABLE,
 })
@@ -241,8 +242,14 @@ export async function v4World(t, { limits = {}, states = {}, doc = emptyDoc() } 
       const out = await answer(() => service.settings({ projectMayFinish: on }))
       assert.equal(out?.ok, true, 'precondition: the setting is written: ' + json(out))
     },
-    /** A task finished by its manager's done: a precondition of rows about what follows. */
-    finish: (id, extra = {}) => w.ok({ id, status: STATUS.done, ...extra }),
+    /**
+     * A task finished by its manager: a precondition of rows about what follows. Only a submitted result finishes a task
+     * (DESIGN §46.2), so its manager files the review of one that has none waiting first.
+     */
+    async finish(id, extra = {}) {
+      if (w.task(id).status !== STATUS.awaitingReview) await w.ok({ id, status: STATUS.awaitingReview, review: REVIEW })
+      return w.ok({ id, status: STATUS.done, ...extra })
+    },
     /** DESIGN §46.1: the task's own session submits its result (unchecked until its manager passed it). */
     async submitOwn(taskId, review = REVIEW) {
       const out = await answer(() => service.submitOwn({ taskId, review }))

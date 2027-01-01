@@ -277,7 +277,7 @@ test('C04-B4 (DT, B03 unchanged): stale versions, invalid reasons, a done task, 
   }
   const done = await toldTask(w, 'done')
   const doneQ = fileOwn(w, done)
-  await w.ok(C04.tool.update, { id: done, status: STATUS.done })
+  await w.finish(done)
   const { id: running, worker } = await withWorker(w, 'running')
   await w.setState(worker, LANE_DATA.state.running)
   const runningQ = fileOwn(w, running)

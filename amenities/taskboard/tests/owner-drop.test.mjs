@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { sleep, until } from 'fishball-test-helpers/wait'
 import { CLOSED_STATUSES, CODE, FAKE_CORE, FIXTURE, OPEN_STATUSES, OWNER, ROUTE, SESSION_STATE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
-import { inputs, row, sessionOf, setWorker, worker } from './system/cases.mjs'
+import { inputs, moveTo, refused, row, sessionOf, setWorker, worker } from './system/cases.mjs'
 import { activityHas, assertDropNotice, assertStopThenRelease, bodyOf, closedTask, drop, dropAnswer, openTask, refusedRoute, sessionOps, unchanged, versionedWriteRefusals } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 
@@ -120,16 +120,23 @@ row(world, 'TBO-ST-03', 'attached meanwhile', 'a session attached while the drop
   assert.equal(outcomes.get(late).outcome, detached, json([...outcomes.values()]))
   assert.equal(sessionOf(await tb.task(t.id), late), undefined, 'the late binding is closed')
 })
-row(world, 'TBO-ST-04', 'Fishball closes meanwhile', 'Fishball sets the task done / dropped while the drop\'s stops run: either 409 STATUS_TRANSITION_NOT_ALLOWED with a sessions array, the task keeping Fishball\'s status with its bindings closed and one wake:false notice, or Fishball\'s change comes after the drop (no update lost)', async (tb) => {
+row(world, 'TBO-ST-04', 'Fishball closes meanwhile', 'Fishball sets a submitted result done / a task dropped while the drop\'s stops run: either 409 STATUS_TRANSITION_NOT_ALLOWED with a sessions array, the task keeping Fishball\'s status with its bindings closed and one wake:false notice, or Fishball\'s change comes after the drop: its dropped is applied (no update lost), its done is refused STATUS_TRANSITION_NOT_ALLOWED and the task stays dropped (§46.2: nobody finishes a task the owner dropped)', async (tb) => {
   await inputs(CLOSED_STATUSES.map((status) => [status]), async (status) => {
     const t = await withSession(tb, 'drop overtaken ' + status)
+    if (status === STATUS.done) await moveTo(tb, t.id, STATUS.awaitingReview)
     const mark = await tb.noticeMark()
     const { r, changed, early } = await duringHeldDrop(tb, t, () => tb.tool(TOOL.update, { id: t.id, status }))
     const after = await tb.task(t.id)
     console.log('TBO-ST-04 ' + status + ': ' + (r.status === ROUTE.status.conflict ? 'Fishball first (409)' : 'drop first (' + r.status + ')') + json({ early }))
-    assert.equal(changed?.ok, true, 'Fishball\'s change is applied either way: ' + json(changed))
+    if (r.status !== ROUTE.status.conflict) {
+      dropAnswer(r, t.id)
+      assert.equal(after.status, STATUS.dropped, json(after))
+      if (status === STATUS.done) refused(changed, CODE.notAllowed, { taskId: t.id, from: STATUS.dropped, to: STATUS.done })
+      else assert.equal(changed?.ok, true, 'Fishball\'s change is applied: ' + json(changed))
+      return
+    }
+    assert.equal(changed?.ok, true, 'Fishball\'s change is applied: ' + json(changed))
     assert.equal(after.status, status, json(after))
-    if (r.status !== ROUTE.status.conflict) { dropAnswer(r, t.id); return }
     refusedRoute(r, ROUTE.status.conflict, CODE.notAllowed)
     assert.ok(Array.isArray(r.json?.sessions), 'a sessions array: ' + r.text)
     assert.equal(after.sessions.length, 0, json(after))
