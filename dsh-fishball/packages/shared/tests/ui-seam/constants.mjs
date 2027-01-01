@@ -77,6 +77,8 @@ export const SEAM_TARGETS = Object.freeze({
     connect: TARGETS_ROUTE + '/connect',
     cancel: TARGETS_ROUTE + '/cancel',
     retry: TARGETS_ROUTE + '/retry',
+    agents: TARGETS_ROUTE + '/agents',
+    installAgents: TARGETS_ROUTE + '/agents/install',
     pairing: TARGETS_ROUTE + '/pairing',
     add: TARGETS_ROUTE + '/add',
     remove: TARGETS_ROUTE + '/remove',
