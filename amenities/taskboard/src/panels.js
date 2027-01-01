@@ -4,7 +4,7 @@
  */
 import { createNotifyTransport } from 'fishball-shared/notify-transport'
 import { NAMESPACE } from './constants/host.js'
-import { ARCHIVE_CARD, LOG, REVIEW_CARD } from './constants/presentation.js'
+import { LOG, REVIEW_CARD } from './constants/presentation.js'
 import { PROJECT } from './constants/projects.js'
 import { SESSION_STATE, STATUS } from './constants/statuses.js'
 import { HOOK, linkedCard, pendingHook } from './blocks.js'
@@ -15,7 +15,6 @@ import { refusalValue } from './input.js'
 import { CODE } from './constants/transitions.js'
 import { projection } from './projects.js'
 import { projectSessionArchived } from './project-handoff.js'
-import { archiveRequests, parentIdOf } from './project-reclaim.js'
 import { REVIEW, reviewChecked, reviewOf } from './reviews.js'
 import { stepReviews } from './procedures.js'
 import { UNSET_LANGUAGE } from './language.js'
@@ -234,61 +233,11 @@ function reviewQuestionProvider({ store, onBoard, stateOf, owner, language }) {
 }
 
 /**
- * The owner's permission for an archive that a parent session asked for (project-service.js reclaimChild): Allow or Decline, with
- * words if they like. The answer is the board's to act on, so it comes here at once (`direct`) and the parent hears the outcome.
- */
-const ARCHIVE_SOURCE = NAMESPACE + ':archive'
-const ARCHIVE_DECISION_OF = new Map(Object.values(ARCHIVE_CARD.copy).flatMap(({ option }) => Object.entries(option).map(([decision, label]) => [label, decision])))
-function archiveCard({ project, unfinished }, doc, copy) {
-  const parentId = parentIdOf(project)
-  const { id, at } = project.archiveRequest
-  const titles = unfinished.slice(0, ARCHIVE_CARD.shown).map(({ title }) => '- ' + title)
-  const more = unfinished.length - titles.length
-  return {
-    cardId: id, askedAt: at, projectId: parentId, direct: true,
-    question: {
-      id, header: project.name, question: copy.question,
-      detail: [copy.detail(parentId === PROJECT.defaultId ? ARCHIVE_CARD.main : projection(doc).path(parentId)), ...titles, ...(more > 0 ? [copy.more(more)] : [])].join('\n'),
-      options: [{ label: copy.option.allow }, { label: copy.option.decline }],
-      [REVIEW_CARD.choiceRequiredField]: true,
-    },
-  }
-}
-function archiveQuestionProvider({ store, onBoard, owner, language }) {
-  const copy = () => ARCHIVE_CARD.copy[language.read()]
-  const cards = () => {
-    const doc = store.read()
-    return archiveRequests(doc, projectSessionArchived).map((found) => archiveCard(found, doc, copy()))
-  }
-  return {
-    list: () => [],
-    onChange: cardChanges(cards, onBoard, language),
-    questions: {
-      list: cards,
-      async onAnswer({ cardId, questionId, selected, custom }) {
-        // One already decided, or gone with its Project, is no longer listed: a replay is a no-op.
-        if (cardId !== questionId || !cards().some((card) => card.cardId === cardId)) return
-        const decision = selected?.length === 1 ? ARCHIVE_DECISION_OF.get(selected[0]) : undefined
-        try {
-          const service = owner()
-          if (!service) throw Object.assign(new Error(CODE.unavailable), { code: CODE.unavailable })
-          if (!decision) throw Object.assign(new Error(CODE.invalidInput), { code: CODE.invalidInput })
-          await service.decideArchive({ requestId: cardId, allow: decision === ARCHIVE_CARD.decision.allow, words: custom?.trim() || undefined })
-        } catch (error) {
-          throw withReason(error, copy().refused(typeof error?.code === 'string' ? error.code : CODE.unavailable))
-        }
-      },
-    },
-  }
-}
-
-/**
  * The panels on the bound core (`current()`); answers their disposers. Review cards follow binding and session-state
  * changes too (onBoard hears both), and `language` (src/language.js `profileLanguage`) words them.
  */
 export function registerPanels({ instance, current, store, onBoard, stateOf, now, logger, owner, language = UNSET_LANGUAGE }) {
   const reviews = instance.waiting?.register(REVIEW_SOURCE, reviewQuestionProvider({ store, onBoard, stateOf, owner, language }))
   const feedback = instance.waiting?.register(FEEDBACK_SOURCE, feedbackProvider(store, now))
-  const archives = instance.waiting?.register(ARCHIVE_SOURCE, archiveQuestionProvider({ store, onBoard, owner, language }))
-  return [reviews, feedback, archives, watchStatusNotices({ store, instance: current, logger, reviewsInPanel: Boolean(reviews) })].filter(Boolean)
+  return [reviews, feedback, watchStatusNotices({ store, instance: current, logger, reviewsInPanel: Boolean(reviews) })].filter(Boolean)
 }

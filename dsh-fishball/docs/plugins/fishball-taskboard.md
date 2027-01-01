@@ -517,8 +517,10 @@ the one a tool was set up for `project-not-owned`, as by every Project tool, wit
   shown), and once its own first turn is over; otherwise `project-needs-tasks` `{needed, count, firstTurn?, hint}` and nothing written.
 - **`taskIds`** move in the same commit, as by a move (below). Foreign: `task-not-in-project`; closed: `TASK_CLOSED`; repeated or no
   list: `invalid-input`. Main's create does not take them.
-- **`archive {id, takeTasks: true}`**, for main and a Project session: the child's unfinished tasks, and those of the Projects archived with
-  it, move to the caller's Project first and go on; then it is archived without asking the owner, also while its session works.
+- **`archive {id, takeTasks?}`**, for main and a Project session: refused `project-open-work` `{reason: "open-tasks", count, tasks, hint}` while any
+  task is open in the child or below it, watching ones too, and `{reason: "running", count, hint}` while a session there works. With `takeTasks: true`
+  every open task there first moves to the caller's Project and goes on; then it is archived, also while its session works. The answer names
+  them in `taskIds`; a child whose session never started answers `archived: false` and stays, empty.
 
 - `create {name, parent_project_id?, icon?, goal, criteria, background}` commits one Project with a
   reserved Project session id, `projectSessionStatus: 'starting'`, immutable brief (`goal`,
@@ -681,7 +683,8 @@ board pause/latch (main Stop pauses the board; a task Session's Stop latches tha
 bound Project sessions of the current Project and every descendant Project through core
 `projectSessions.archive` → DSH `archiveSession(sessionId, {stopActivity:true})` for each verified
 non-Default bound Project session, then verifies every archived id is in `archivedSessionIds`. The
-current Project must have a bound Project session or the route refuses `project-session-unavailable`; it may be
+current Project must have a bound Project session or the route refuses `project-session-unavailable`, and nothing may be open in it or
+below it (`project-open-work`, as above; the owner, 2027-01-01); it may be
 `active` with a delivered brief or `start-failed` after binding, but while a start or retry runs for it, or for any
 Project below it, that has bound its session, the route is refused the same way (unarchive and delete confirm too; before that there is no session to archive, so the Project can be deleted and its running start answers
 `project-not-found`). While core answers an archive or unarchive, a start of any Project

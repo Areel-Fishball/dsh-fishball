@@ -152,7 +152,7 @@ test('WCH-04 a check that fails or says nothing usable shows on the card, is not
   await drop(project.session, list)
 })
 
-test('WCH-05 a running check is cancelled when its watch is paused, changed or dropped, or its Project is archived; its answer counts no more', { timeout: TIME.caseMs }, async () => {
+test('WCH-05 a running check is cancelled when its watch is paused, changed or dropped, or its Project is archived in DSH\'s sidebar, the one way that leaves it open there; its answer counts no more', { timeout: TIME.caseMs }, async () => {
   const own = await createProject()
   const list = await watches(own.session, [{}, {}, {}].map(() => ({ ms: 25_000, status: 'found', text: 'too late' })))
   await later(TIME.minuteMs)
@@ -163,8 +163,7 @@ test('WCH-05 a running check is cancelled when its watch is paused, changed or d
   await when(async () => (await h.call('wcOpen')).length === 0, 'all three are closed')
   await later(2 * TIME.minuteMs)
   await when(async () => (await h.call('wcOpen')).length === 1, 'the changed one checks again')
-  const answer = await h.request('/api/fishball-taskboard/project/archive', { method: 'POST', body: { id: own.id } })
-  assert.equal(answer.json?.ok, true, JSON.stringify(answer.json))
+  assert.equal(await h.call('oaNativeArchive', { sessionId: own.session, archived: true }), true)
   await when(async () => (await h.call('wcOpen')).length === 0 && (await watchOf(list[1])).running === undefined, 'cancelled by the archive')
   const before = await counts(list)
   await later(10 * TIME.minuteMs)

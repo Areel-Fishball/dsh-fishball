@@ -54,10 +54,18 @@ export const openTaskIn = (doc, taskId, expectedVersion) => {
 
 export const sessionsOut = (results) => results.map(({ binding, outcome }) => ({ bindingId: binding.bindingId, sessionId: binding.sessionId, targetId: binding.targetId, outcome }))
 
-/** The services' Store: `write(fn)` is one write (`fn(doc, at)` → `{doc?, ...result}`), then an edge evaluation. */
-export function boardStore({ store, scheduler, now }) {
+/**
+ * The services' Store: `write(fn)` is one write (`fn(doc, at)` → `{doc?, ...result}`), then an edge evaluation. `admit(doc)` may refuse
+ * what a write would leave, before it is one.
+ */
+export function boardStore({ store, scheduler, now, admit = () => {} }) {
+  const change = (fn) => store.change(async (doc) => {
+    const out = await fn(doc)
+    if (out.doc !== undefined) admit(out.doc)
+    return out
+  })
   async function write(fn) {
-    const { after, result } = await store.change((doc) => fn(doc, now()))
+    const { after, result } = await change((doc) => fn(doc, now()))
     void scheduler.evaluate()
     return { ok: true, revision: after.revision, ...result }
   }
@@ -65,7 +73,7 @@ export function boardStore({ store, scheduler, now }) {
     const { doc: next, id } = change(doc, at)
     return { doc: next, ...answerOf(next, id) }
   })
-  return Object.freeze({ read: store.read, change: store.change, canWrite: store.canWrite, now, write, writeEntry })
+  return Object.freeze({ read: store.read, change, canWrite: store.canWrite, now, write, writeEntry })
 }
 
 /** The owner's resume (a message of theirs, or the settings route) lifts the Stop latch; nothing when not paused. */

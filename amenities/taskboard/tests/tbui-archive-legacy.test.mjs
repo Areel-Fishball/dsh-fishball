@@ -486,25 +486,43 @@ for (const [lang, names] of Object.entries(ICON_ONLY)) {
   })
 }
 
-/** The owner, 2026-12-24: any Project can be archived; its dialog says what that does to unfinished tasks. */
-const UNFINISHED = Object.freeze({ en: 'Unfinished tasks stop now and go on when you restore the Project.', zh: '没做完的任务会停下，恢复后接着做。' })
-for (const [lang, line] of Object.entries(UNFINISHED)) {
-  caseTest('TBUI-ARCHIVE-OPEN-DT', lang, '(' + lang + ') the archive dialog has the one line "' + line + '" while the Project or a sub-Project that is not archived has an open task; none for closed tasks, another Project\'s or those of an archived sub-Project', async (c) => {
+/** The owner, 2027-01-01: a Project is archived only when nothing is open in it or below it; the page says how many tasks are, in one sentence. */
+const OPEN_LINE = Object.freeze({ en: (count) => 'Unfinished tasks: ' + count, zh: (count) => '还有 ' + count + ' 个未完成的任务' })
+const OPEN_WORK = 'project-open-work'
+for (const [lang, line] of Object.entries(OPEN_LINE)) {
+  caseTest('TBUI-ARCHIVE-OPEN-DT', lang, '(' + lang + ') the archive dialog says "' + line('<count>') + '" and its Archive is disabled while the Project or a sub-Project that is not archived has open tasks, of every open status; neither for closed tasks, another Project\'s or those of an archived sub-Project; it follows each frame', async (c) => {
     const deep = tbuiProject('p_deep', 'Deep drawer', { parent: beta })
     const { tab } = await activePage(c, alpha, [DEFAULT, alpha, beta, deep], { lang })
     await tab.press(tab.action('archive-project')[0], 'Archive')
     const lines = () => findAll([dialogs(tab)[0]], (n) => n.tag === 'p').map((n) => norm(textOf(n)))
-    assert.deepEqual(lines(), [], 'no task')
+    const confirm = () => tab.action('confirm-archive-project', [dialogs(tab)[0]])[0]
+    assert.deepEqual([lines(), isDisabled(confirm())], [[], false], 'no task')
     let revision = 1
-    for (const [label, tasks, projects, shown] of [
-      ['its own', [task(1, { project: alpha, status: 'blocked' })], [beta, deep], true],
-      ['closed, and another Project\'s', [task(1, { project: alpha, status: 'done' }), task(2, { project: DEFAULT })], [beta, deep], false],
-      ['a sub-Project\'s', [task(1, { project: deep })], [beta, deep], true],
-      ['an archived sub-Project\'s', [task(1, { project: beta })], [{ ...beta, archived: true }, { ...deep, archived: true }], false],
+    const open = ['in_progress', 'blocked', 'awaiting_review', 'watching']
+    for (const [label, tasks, projects, count] of [
+      ['its own', [task(1, { project: alpha, status: 'blocked' })], [beta, deep], 1],
+      ['closed, and another Project\'s', [task(1, { project: alpha, status: 'done' }), task(2, { project: alpha, status: 'dropped' }), task(3, { project: DEFAULT })], [beta, deep], 0],
+      ['two levels down', [task(1, { project: deep })], [beta, deep], 1],
+      ['every open status, over three levels', [...open.map((status, n) => task(1 + n, { project: alpha, status })), task(5, { project: beta }), task(6, { project: deep }), task(7, { project: beta, status: 'done' })], [beta, deep], 6],
+      ['an archived sub-Project\'s', [task(1, { project: beta })], [{ ...beta, archived: true }, { ...deep, archived: true }], 0],
+      ['a sub-Project\'s below an archived one', [task(1, { project: beta }), task(2, { project: deep })], [{ ...beta, archived: true }, deep], 1],
     ]) {
       await tab.deliver(frameOf([DEFAULT, alpha, ...projects], tasks, revision += 1))
-      assert.deepEqual(lines(), shown ? [line] : [], label)
+      assert.deepEqual([lines(), isDisabled(confirm())], [count ? [line(count)] : [], count > 0], label)
     }
+    assert.deepEqual(callsTo(tab, TBUI.route.archive), [], 'nothing sent')
+  })
+  caseTest('TBUI-ARCHIVE-OPEN-ST', lang, '(' + lang + ') tasks opened after the dialog was drawn: the route\'s project-open-work is shown as that same sentence with its count, without the code or its hint, and the Project stays', async (c) => {
+    const { tab } = await activePage(c, alpha, [DEFAULT, alpha, beta], { lang })
+    const hint = 'fbtest hint of the route'
+    tab.answer(TBUI.route.archive, () => refused(OPEN_WORK, undefined, { reason: 'open-tasks', count: 2, hint, tasks: [1, 2].map((n) => ({ id: FIXTURE.id(n), title: 'fbtest late ' + n, project_id: alpha.id })) }))
+    await tab.press(tab.action('archive-project')[0], 'Archive')
+    await tab.press(tab.action('confirm-archive-project', [dialogs(tab)[0]])[0], 'Archive in the dialog')
+    assert.deepEqual(callsTo(tab, TBUI.route.archive).map((call) => call.json()), [{ projectId: alpha.id }])
+    const text = visibleText(tab)
+    assert.ok(text.includes(line(2)), show(statusLines(tab)))
+    for (const other of [OPEN_WORK, hint, 'open-tasks', '{count}']) assert.ok(!text.includes(other), other + ': ' + show(text))
+    assert.ok(tab.action('archive-project')[0], 'still there to archive')
   })
 }
 

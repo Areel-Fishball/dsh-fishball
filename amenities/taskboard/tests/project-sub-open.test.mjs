@@ -3,7 +3,7 @@
 // (2026-12-23). SUB-OPEN: who may open with what (§48.1); SUB-TURN, SUB-CHAIN: not in the first turn, the chain of 2026-12-22;
 // SUB-MARK: the same tasks open nothing again; SUB-DEPTH; SUB-MOVE: the commit and what follows it; SUB-UNDO: archive with takeTasks
 // (§48.2); SUB-CALLER; SUB-WORD. What counts as the owner having spoken is core's (its project/project-sub-open, the real DSH); here a
-// turn has the owner's words or none. An archive without takeTasks is project-reclaim's and project-archive-ask's.
+// turn has the owner's words or none. An archive without takeTasks is project-reclaim's and project-archive-open's.
 // World: ./project-archive/world.mjs, ROOT (level 2) > OWN (3) > CHILD (4), SIB beside OWN, every task with a session of its own.
 // Techniques: BVA (0/1/2/3 tasks, level 4/5), decision tables (asked x tasks; kind and state of a task), EP (lists, keys, callers), state
 // transitions (first turn, taken along, taken back, restarted), error guessing (two creates at once, replays).
@@ -12,13 +12,13 @@ import test from 'node:test'
 import { TB2A, evaluateContexts, guideText, taskRecord, tid } from './tb2a/world.mjs'
 import { P, T1, W1, accepted, clone, fixture, json, next, refused, seedSession, work } from './ps1-worker/world.mjs'
 import { BRIEF, CODE as MODEL_ERROR, pageEntry, project, quietTask, shown } from './ps1-worker/unstarted.mjs'
-import { LED, aboutProject, archiveWorld } from './project-archive/world.mjs'
+import { LED, aboutProject, archiveWorld, natively } from './project-archive/world.mjs'
 
 const TOOL = TB2A.tool.project
 const S = TB2A.status
 const C = Object.freeze({
   needsTasks: 'project-needs-tasks', depth: 'project-depth-limit', notAllowed: 'project-not-allowed', notOwned: 'project-not-owned', archived: 'project-archived',
-  nameTaken: 'project-name-taken', foreign: 'task-not-in-project', closed: 'TASK_CLOSED', invalid: 'invalid-input',
+  nameTaken: 'project-name-taken', foreign: 'task-not-in-project', closed: 'TASK_CLOSED', invalid: 'invalid-input', openWork: 'project-open-work', unavailable: 'project-session-unavailable',
 })
 const NEEDED = 2
 /** Open tasks directly in ROOT: what its session takes along. */
@@ -77,6 +77,8 @@ const openBy = async (w, manager, taskIds, options) => opened(w, await create(w,
 /** Project `id`'s session completes a turn: its first, for a new one. */
 const firstTurnOver = async (w, id) => { const got = await w.projectTurn(id); await w.settle(12); return got }
 const add = async (w, manager, tasks) => accepted(await w.manage(manager, TB2A.tool.add, { tasks }, { turn: ++turns }), 'precondition: add').created.map((task) => task.id)
+/** The owner's own new task in Project `id`, from the page: the one way into a Project that never started. */
+const ownerAdds = async (w, id) => accepted(await w.ownerPost('/api/fishball-taskboard/task/add', { projectId: id, goal: next('owner goal') }), 'precondition: the owner adds').created[0].id
 const addWatch = async (w, manager) => (await add(w, manager, [{ kind: 'watching', watch: { prompt: 'fbtest look', everyMinutes: 60 } }]))[0]
 
 // ------------------------------------------------------------------------------------------------ who may open, with what
@@ -442,23 +444,25 @@ test('SUB-UNDO-ST-01 the tasks are moved before anything is archived; what they 
   accepted(await w.restore(id), 'the owner unarchives it')
   assert.deepEqual(places(w, [A, B, watch]), [P.root, P.root, P.root], 'they stay with the parent')
 })
-test('SUB-UNDO-ST-02 a sub-Project below that was archived before is not archived with it: its tasks stay there', async (t) => {
+test('SUB-UNDO-ST-02 a sub-Project below that was archived before, in DSH\'s own sidebar with a task open, is not archived with it: its task stays there and is not among taskIds', async (t) => {
   const w = await subWorld(t)
-  accepted(await w.byOwner(P.child), 'precondition')
+  await natively(w, P.child, true)
+  const out = accepted(await take(w, P.root, P.own))
   await w.settle(12)
-  accepted(await take(w, P.root, P.own))
-  assert.deepEqual(places(w, [T1.own, T1.own2, T1.child]), [P.root, P.root, P.child])
+  assert.deepEqual([places(w, [T1.own, T1.own2, T1.child]), [...out.taskIds].sort()], [[P.root, P.root, P.child], [T1.own, T1.own2]])
+  assert.deepEqual(w.requests('archive').map((request) => request.projectSessionIds), [[w.session(P.own)]])
 })
-test('SUB-UNDO-ST-03 asked first without takeTasks, the owner\'s card waits; taken back with its tasks then, the Project is archived and the card is gone', async (t) => {
+test('SUB-UNDO-ST-03 without takeTasks, left out or false, an unfinished task refuses it: project-open-work, open-tasks, nothing moved and no card; with it then, the Project is archived and the answer names the tasks that moved', async (t) => {
   const w = await subWorld(t)
   const ask = (more) => w.manage(P.root, TOOL, { action: 'archive', id: P.own, ...more }, { turn: ++turns })
   for (const more of [{}, { takeTasks: false }]) {
-    assert.equal(accepted(await ask(more)).pending, true, json(more))
-    assert.deepEqual([w.questions().length, w.archived(P.own), places(w, [T1.own, T1.own2])], [1, false, [P.own, P.own]], json(more))
+    const out = await refusedUnwritten(w, () => ask(more), C.openWork, json(more))
+    assert.deepEqual([out.reason, out.count, out.tasks.map((task) => task.id).sort()], ['open-tasks', 3, [T1.own, T1.own2, T1.child]], json(out))
+    assert.deepEqual([w.questions(), w.requests('archive'), w.archived(P.own), places(w, [T1.own, T1.own2])], [[], [], false, [P.own, P.own]], json(more))
   }
-  accepted(await take(w, P.root, P.own))
+  const out = accepted(await take(w, P.root, P.own))
   await w.settle(12)
-  assert.deepEqual([w.archived(P.own), w.questions()], [true, []])
+  assert.deepEqual([w.archived(P.own), w.questions(), [...out.taskIds].sort()], [true, [], [T1.own, T1.own2, T1.child]])
 })
 test('SUB-UNDO-ST-04 core refuses the archive: the caller is told, no task is lost, and the next try archives', async (t) => {
   const w = await subWorld(t)
@@ -473,6 +477,101 @@ test('SUB-UNDO-ST-04 core refuses the archive: the caller is told, no task is lo
   assertBack(w, doc(), [T1.own, T1.own2, T1.child], P.root)
   assert.equal(w.archived(P.own), true)
 })
+/** A sub-Project that `parent`'s session opens and whose session does not start, with the open tasks `taskIds`; main's gets one from the owner. */
+async function unstartedBelow(w, parent, taskIds = []) {
+  w.planEnsure(() => ({ reject: C.unavailable }))
+  const { id } = accepted(await create(w, parent, parent === P.default ? {} : { taskIds }, ASKED), 'precondition: opened').project
+  w.planEnsure(null)
+  if (parent === P.default) await ownerAdds(w, id)
+  assert.equal(project(w, id).projectSessionStatus, TB2A.session.status.startFailed, 'precondition')
+  return id
+}
+test('SUB-UNDO-ST-05 one below it whose session never started: its tasks come back too, taskIds is exactly what moved, and only the sessions there are go into the archive', async (t) => {
+  const w = await subWorld(t)
+  const below = await unstartedBelow(w, P.own, [T1.own, T1.own2])
+  const before = clone(w.doc())
+  const out = accepted(await take(w, P.root, P.own))
+  await w.settle(12)
+  assert.deepEqual([...out.taskIds].sort(), [T1.own, T1.own2, T1.child])
+  assertBack(w, before, [T1.own, T1.own2, T1.child], P.root)
+  assert.deepEqual([w.requests('archive').map((request) => request.projectSessionIds), w.questions()], [[[P.child, P.own].map(w.session)], []])
+  assert.deepEqual(w.doc().tasks.filter((task) => task.project_id === below), [])
+})
+for (const [label, manager] of [['a Project session\'s', P.root], ['main\'s', P.default]]) {
+  test('SUB-UNDO-ST-06 ' + label + ' own sub-Project never started: its tasks, and those of a Project below it, come back and go on, and the answer has archived false and their ids; core archives nothing, no card, and it stays, empty and not archived; called again, nothing moves', async (t) => {
+    const w = await subWorld(t)
+    const id = await unstartedBelow(w, manager, [A, B])
+    const below = accepted(await w.manage(P.default, TOOL, { action: 'create', name: 'fbtest below', parent_project_id: id, ...BRIEF }, { turn: ++turns, ...ASKED }), 'precondition: one below it').project.id
+    await ownerAdds(w, below)
+    const inside = w.doc().tasks.filter((task) => [id, below].includes(task.project_id)).map((task) => task.id)
+    assert.equal(inside.length, manager === P.root ? 3 : 2, 'precondition')
+    const before = clone(w.doc())
+    const out = accepted(await take(w, manager, id))
+    await w.settle(12)
+    assert.deepEqual([out.archived, out.projectId, [...out.taskIds].sort()], [false, id, [...inside].sort()], json(out))
+    assertBack(w, before, inside, manager)
+    assert.deepEqual([w.requests('archive'), w.questions(), w.archived(id), project(w, id).projectSessionStatus], [[], [], false, TB2A.session.status.startFailed])
+    const stored = json(w.doc())
+    const again = accepted(await take(w, manager, id), 'again')
+    assert.deepEqual([again.archived, again.taskIds, json(w.doc()), w.requests('archive')], [false, [], stored, []])
+  })
+}
+for (const [label, id] of [['it', undefined], ['one below it', P.own]]) {
+  test('SUB-UNDO-ST-07 a start of ' + label + ' is still under way: refused project-session-unavailable, nothing moved, archived or asked; once it has ended the tasks come back and it is archived', async (t) => {
+    const w = await subWorld(t)
+    const [parent, taskIds] = id === undefined ? [P.root, [A, B]] : [P.own, [T1.own, T1.own2]]
+    const gate = Promise.withResolvers()
+    w.planEnsure(() => ({ wait: gate.promise }))
+    const starting = create(w, parent, { name: 'fbtest starting', taskIds })
+    await w.settle(12)
+    const made = w.doc().projects.find((item) => item.name === 'fbtest starting').id
+    const target = id ?? made
+    await refusedUnwritten(w, () => take(w, P.root, target), C.unavailable, 'under way')
+    assert.deepEqual([places(w, taskIds), w.requests('archive'), w.questions()], [all(taskIds, made), [], []])
+    gate.resolve()
+    w.planEnsure(null)
+    accepted(await starting)
+    const out = accepted(await take(w, P.root, target))
+    await w.settle(12)
+    assert.deepEqual([w.archived(target), w.archived(made), places(w, taskIds), taskIds.every((task) => out.taskIds.includes(task))], [true, true, all(taskIds, P.root), true])
+  })
+}
+/** Open tasks that stand in an archived Project. */
+const leftBehind = (w) => w.doc().tasks.filter((task) => ![S.done, S.dropped].includes(task.status) && task.project_id !== P.default && w.archived(task.project_id)).map((task) => task.id)
+for (const adder of [P.own, P.child]) {
+  const who = adder === P.own ? 'its session' : 'the session of the one below it'
+  test('SUB-UNDO-EG-02 ' + who + ' adds a task whose write is on its way when it is taken back: the task comes along and is in taskIds, none stays behind in the archive', async (t) => {
+    const w = await subWorld(t)
+    const gate = Promise.withResolvers()
+    const { global } = w.domain
+    const { set } = global
+    global.set = async (next) => { global.set = set; await gate.promise; return set(next) }
+    const adding = w.manage(adder, TB2A.tool.add, { tasks: [work()] }, { turn: ++turns })
+    await w.settle()
+    const taking = take(w, P.root, P.own)
+    await w.settle(12)
+    assert.deepEqual([w.requests('archive'), w.doc().tasks.filter((task) => task.project_id === adder).length], [[], adder === P.own ? 4 : 1], 'precondition: neither is stored')
+    gate.resolve()
+    const [{ id }] = accepted(await adding, 'the add').created
+    const out = accepted(await taking, 'taken back')
+    await w.settle(12)
+    assert.deepEqual([[...out.taskIds].sort(), places(w, [id]), w.archived(P.own), leftBehind(w)], [[T1.own, T1.own2, T1.child, id].sort(), [P.root], true, []])
+  })
+  test('SUB-UNDO-EG-03 ' + who + ' adds a task after the tasks were taken, while DSH still archives: refused project-archived, and none stays behind in the archive', async (t) => {
+    const w = await subWorld(t)
+    const member = w.core.instance.projectSessions
+    const { archive } = member
+    const [gate, reached] = [Promise.withResolvers(), Promise.withResolvers()]
+    member.archive = async (request) => { reached.resolve(); await gate.promise; return archive(request) }
+    const taking = take(w, P.root, P.own)
+    await reached.promise
+    refused(await w.manage(adder, TB2A.tool.add, { tasks: [work()] }, { turn: ++turns }), C.archived)
+    gate.resolve()
+    const out = accepted(await taking, 'taken back')
+    await w.settle(12)
+    assert.deepEqual([[...out.taskIds].sort(), w.archived(P.own), leftBehind(w)], [[T1.own, T1.own2, T1.child], true, []])
+  })
+}
 test('SUB-UNDO-EG-01 called twice at once: the tasks come back once, the sub-Project is archived once', async (t) => {
   const w = await subWorld(t)
   const outs = await Promise.all([1, 2].map(() => take(w, P.root, P.own)))

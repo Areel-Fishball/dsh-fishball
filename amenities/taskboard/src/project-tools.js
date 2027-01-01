@@ -105,8 +105,8 @@ export function ownProjectText(taskSessions = TASK_SESSIONS_SETTING.defaultValue
 }
 
 /** The reclaim in the words main's tool and a Project session's share. */
-export const RECLAIM_TEXT = 'reclaim one of your direct child Projects, with its sub-Projects. Their sessions are archived and the short final status comes to you; their watches stop checking. When they have unfinished tasks the owner is asked first, on a card: the call answers pending, nothing stops meanwhile, and you are told what they decide. Refused project-open-work while one of these sessions is still working on a finished Project. With takeTasks true its unfinished tasks, and those below it, come to your own Project and go on there, so nobody is asked: this is how you undo a sub-Project the owner does not want. Only the owner can unarchive it.'
-export const TAKE_TASKS_TEXT = 'Optional with archive: true takes its unfinished tasks back into your own Project.'
+export const RECLAIM_TEXT = 'reclaim one of your direct child Projects, with its sub-Projects. Their sessions are archived and the short final status comes to you; nothing may be open in them, watching tasks too. Refused project-open-work with the open tasks (reason open-tasks), or while one of these sessions is still working (reason running). With takeTasks true its unfinished tasks, and those of the Projects below it, first come to your own Project and go on there: this is how you undo a sub-Project the owner does not want. Only the owner can unarchive it.'
+export const TAKE_TASKS_TEXT = 'Optional with archive: true first takes the unfinished tasks in it and below it into your own Project.'
 
 /** A Project session's taskboard_project: it opens sub-Projects under its own and takes its children back (sub-projects.js); nothing else. */
 export const SUB_PROJECT_TOOL = Object.freeze({

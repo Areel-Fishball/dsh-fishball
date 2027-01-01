@@ -1,9 +1,8 @@
 // Four Project levels, and reclaim = archive of a Project with its sub-Projects (owner, 2026-12-24), written by the test subagent
-// from the requirements only. Main path: the depth boundary; the owner's archive, whatever is still open, and a direct parent's
-// where nothing is, with the one notice to the parent; the refusals that change nothing; unarchive. What an archive does to
-// unfinished tasks is project-archive-any.test.mjs, a parent's question to the owner project-archive-ask.test.mjs.
+// from the requirements only. Main path: the depth boundary; the owner's archive and a direct parent's, with the one notice to
+// the parent; the refusals that change nothing; unarchive. That nothing may be open (owner, 2027-01-01) is project-archive-open.test.mjs.
 // Level: the real board row over ps1-worker/world.mjs (ROOT > OWN > CHILD, SIB beside OWN). Techniques: BVA (level 4 / 5),
-// decision tables (caller x Project; what is still open x caller), state transition (archived -> unarchived).
+// decision tables (caller x Project; what is open or running x caller), state transition (archived -> unarchived).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PROJECT } from './system/constants/projects.mjs'
@@ -116,23 +115,30 @@ test('RECLAIM-CALLER-DT only the direct parent\'s session reclaims: main, the gr
   assert.deepEqual(w.questions(), [])
 })
 
-/** A watching task of its manager's Project: no unfinished work. */
-const addWatch = async (w, manager) => accepted(await w.manage(manager, TB2A.tool.add, { tasks: [{ kind: 'watching', watch: { prompt: 'fbtest look', everyMinutes: 60 } }] }), 'add a watch')
+/** A watching task of its manager's Project: open work too (owner, 2027-01-01). */
+const addWatch = async (w, manager) => accepted(await w.manage(manager, TB2A.tool.add, { tasks: [{ kind: 'watching', watch: { prompt: 'fbtest look', everyMinutes: 60 } }] }), 'add a watch').created[0].id
+/** What is open in Project `ids` is done now. */
+const closeIn = (w, ids) => w.seed((doc) => { for (const task of doc.tasks) if (ids.includes(task.project_id) && task.status === TB2A.status.inProgress) Object.assign(task, { status: TB2A.status.done, closedAt: 1 }) })
 
-test('RECLAIM-OPEN-DT the owner archives a Project whose session runs, with open tasks and an active sub-Project: both sessions in one call, and the parent reads how many tasks are unfinished, watching ones not counted', async (t) => {
+test('RECLAIM-OPEN-DT the owner archives a Project whose session runs, with an active sub-Project, once its open tasks and the sub-Project\'s are done: refused before; then both sessions in one call, and the parent reads of nothing unfinished', async (t) => {
   const w = await reclaimWorld(t)
-  await addWatch(w, P.own)
   w.runningProject(P.own)
-  const text = assertReclaimed(w, await byOwner(w, P.own), P.own, P.root, [P.child])
   // OWN's two and CHILD's one.
-  assertCount(text, 3, 'unfinished')
+  assertHint(await assertRefused(w, P.own, () => byOwner(w, P.own), { code: OPEN_WORK, reason: 'open-tasks', count: 3 }))
+  closeIn(w, [P.own, P.child])
+  const text = assertReclaimed(w, await byOwner(w, P.own), P.own, P.root, [P.child])
+  assertCounts(text, 4, 1)
+  assert.doesNotMatch(text, /unfinished/i)
 })
 
-test('RECLAIM-OPEN-DT a parent\'s session archives at once a Project with only a watching task open, but not while its Project session runs: project-open-work, running, 1, with a hint, and no card', async (t) => {
+test('RECLAIM-OPEN-DT a parent\'s session is refused a Project with only a watching task open: project-open-work, open-tasks, 1; once that is dropped, while its Project session runs: running, 1; each with a hint and no card; idle, it is archived', async (t) => {
   const w = await reclaimWorld(t)
-  await addWatch(w, P.sib)
+  const watch = await addWatch(w, P.sib)
   w.runningProject(P.sib)
-  assertHint(await assertRefused(w, P.sib, () => byManager(w, P.root, P.sib), { code: OPEN_WORK, reason: 'running', count: 1 }))
+  const parentAsks = (expected) => assertRefused(w, P.sib, () => byManager(w, P.root, P.sib), { code: OPEN_WORK, count: 1, ...expected })
+  assertHint(await parentAsks({ reason: 'open-tasks' }))
+  accepted(await w.manage(P.sib, 'taskboard_update', { id: watch, status: TB2A.status.dropped }), 'dropped')
+  assertHint(await parentAsks({ reason: 'running' }))
   assert.deepEqual(w.questions(), [])
   w.runningProject(P.sib, false)
   assertReclaimed(w, await byManager(w, P.root, P.sib), P.sib, P.root)

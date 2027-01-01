@@ -51,14 +51,15 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   a deeper `create` is refused `project-depth-limit` {maxDepth, attemptedDepth}. **Reclaim**
   (`src/project-reclaim.js`): archiving a Project gives it back to its direct parent, by the owner route or by
   `taskboard_project {action: "archive", id}` in the parent's own session (main for Home's Projects; any other
-  caller `project-not-owned`). A Project can be archived whatever tasks it has (owner, 2026-12-24). Its active
+  caller `project-not-owned`). Only a Project with no open task in it or below it is archived, by the owner too
+  (owner, 2027-01-01): else `project-open-work` {reason: "open-tasks", count, tasks, hint}, watching tasks counted. Its active
   sub-Projects are archived along with it, in one core call; then the parent's session is woken once
-  with its short final status (goal, task counts, done tasks with their latest reports). Its open tasks keep their status and
-  their cards, but they are at rest (`src/project-suspend.js`, read live from the archive): their sessions' turns and their work sessions
-  are stopped at once, and nothing wakes them, starts them or gives them a work session; what arrives waits, the owner's answers to
-  their cards too. When the parent's session asks and there are unfinished tasks (watching ones do not count), the answer is
-  `pending` and the owner decides on a card (Allow / Decline; `archiveRequest` on the Project record, so it survives a restart);
-  without unfinished tasks it archives at once, unless a Project session still runs: `project-open-work` {reason: "running", count}.
+  with its short final status (goal, task counts, done tasks with their latest reports). With `takeTasks: true` the
+  parent's session first takes every open task there into its own Project; without it, it also waits while a Project session there runs:
+  {reason: "running", count}. Open tasks inside an archived Project are left only by DSH's own sidebar, which asks nobody, and by 1.5.0:
+  they keep their status and their cards, but are at rest (`src/project-suspend.js`, read live from the archive): their sessions' turns and
+  their work sessions are stopped at once, and nothing wakes them, starts them or gives them a work session; what arrives waits, the
+  owner's answers to their cards too.
   Unarchive (owner only) restores the Project and the sub-Projects that were archived along with it (`archivedWith`), not one archived
   before; each task that has something to do is told once to go on, and so is a Project session whose turn the archive cut (`cut`).
   A task that only waits for its own watch is told nothing, unless the archive cut its turn (`cutTasks`).
