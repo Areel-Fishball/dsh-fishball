@@ -34,6 +34,7 @@ A button's word says what happens when it is pressed.
 
 `scripts/ui-style.mjs` checks 1 to 4. It runs with the tests and says how to mend what it finds.
 `scripts/ui-style.json` counts what stood there before. A count may only fall; never raise one by hand.
+After a clean-up, a move or a rename run `node scripts/ui-style.mjs --update`. Only where the owner agreed to more: write how much and why in `raised`.
 
 ## Every platform in one change
 

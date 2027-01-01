@@ -126,6 +126,14 @@ function assertUsageError(result) {
   return result.stderr;
 }
 
+test('a page file selects the root package, which checks the look, beside its own; a test page does not', (t) => {
+  const repo = fixture(t);
+  repo.write(join(FIXTURE.alpha.dir, 'tests/client.js'));
+  assertSelection(repo.list(), FIXTURE.alpha);
+  repo.write(join(FIXTURE.alpha.dir, 'client.look.js'));
+  assertSelection(repo.list(), FIXTURE.alpha, { name: '@fixture/root' });
+});
+
 test('default base uses the merge base of local staging; --base compares directly to the ref', (t) => {
   const repo = fixture(t);
   repo.write(pkgPath(FIXTURE.zeta));

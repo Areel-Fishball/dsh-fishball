@@ -1,7 +1,7 @@
 /** The check of the shared look (scripts/ui-style.mjs): each rule, what it lets through, counts that only fall, and the repository itself. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { check, lowered, problemsIn, RULE } from '../scripts/ui-style.mjs'
+import { check, checkRepository, lowered, problemsIn, raisedUnsaid, RULE } from '../scripts/ui-style.mjs'
 
 const rules = (css) => problemsIn(css).map(({ rule }) => rule)
 
@@ -17,6 +17,17 @@ for (const [what, css, found] of [
   ['hidden with a transition of its class', '.a{transition:var(--soft)} .a[data-shut]{opacity:0}', []], ['never shown', '.a{display:none}', []],
   ['a style for one element', '#one{color:var(--ink)}', [RULE.own]], ['an inline style with a value', 'style={{ width: 20 }}', [RULE.own]], ['an inline style from data', 'style={{ width }}', []],
   ['the same rule twice', '.a{top:0;left:0;color:var(--ink)} .b{left:0;color:var(--ink);top:0}', [RULE.repeat]], ['two small ones alike', '.a{top:0;left:0} .b{top:0;left:0}', []],
+  ['a named colour', '.a{color:red}', [RULE.color]], ['a longer named colour', '.a{background:dimgray}', [RULE.color]], ['a word that is no colour', '.a{color:transparent;background:url(red.png);animation-name:red}', []],
+  ['a name in a variable', '.a{color:var(--red-strong)}', []], ['a line height', '.a{line-height:20px}', [RULE.size]], ['a line height without a unit', '.a{line-height:1.5}', []],
+  ['a letter spacing', '.a{letter-spacing:.2px}', [RULE.size]], ['an inset', '.a{inset:4px 0}', [RULE.size]],
+  ['a border on one side of a filled area', '.a{border-left:2px solid var(--line);background:var(--fill)}', [RULE.edge]], ['a border nobody sees', '.a{border:1px solid transparent;background:var(--fill)}', []],
+  ['hidden at once by a second class', '.a.shut{display:none}', [RULE.motion]], ['hidden by a second class, with a transition', '.a{transition:var(--soft)} .a.shut{opacity:0}', []],
+  ['an inserted value', '`.a{color:${INK};padding:${gap(4)}}`', []], ['beside an inserted value', '`.a{color:${INK};padding:4px}`', [RULE.size]],
+  ['after inserted declarations', '`.a{${SHARED}color:#fff}`', [RULE.color]], ['in an insertion inside an insertion', '`${open ? `.a{color:${INK};top:0;gap:3px}` : ``}`', [RULE.size]],
+  ['an inserted class that moves', '`.${C.a}{transition:var(--soft)} .${C.a}[data-shut]{opacity:0}`', []], ['an inserted class beside another that moves', '`.${C.b}{transition:var(--soft)} .${C.a}[data-shut]{opacity:0}`', [RULE.motion]],
+  ['a style set from a script', "row.style.padding = '4px'", [RULE.own]], ['a style set by name', "row.style.setProperty('color', '#fff')", [RULE.own]], ['a named colour inline', "style: { color: 'red' }", [RULE.own]],
+  ['a style text from a script', "row.style.cssText = 'top:0;color:#fff'", [RULE.own]], ['a style attribute', "row.setAttribute('style', 'padding:4px')", [RULE.own]], ['a style attribute in a text', '<p style="color:red">', [RULE.own]],
+  ['a script that sets a variable, measures or compares', "row.style.setProperty('--at', '4px'); row.style.height = `${high}px`; row.style.opacity = 1; if (row.style.width === '4px') go()", []],
   ['code that is no CSS', "const a = { color: '#fff', padding: '4px' }; if (a) { run: 1 }", []],
 ]) test(`UI-STYLE ${what}`, () => assert.deepEqual(rules(css), found))
 
@@ -32,7 +43,29 @@ test('UI-STYLE a count that stays is fine, one that fell has to be lowered, and 
   assert.match(check(config({ f: { [RULE.color]: 3 } }), read, ['f']).told[0], /--update/)
   assert.match(check(config({ f: { [RULE.color]: 2 }, g: {} }), read, ['f']).told[0], /g is gone/)
 })
-test('UI-STYLE --update never raises a count', () => {
-  assert.deepEqual(lowered({ f: { a: 2, b: 2 } }, { f: { a: 1, b: 3 }, g: { a: 1 } }), { f: { a: 1, b: 2 } })
+test('UI-STYLE what is told names the insertion as it is written, on its own line', () => {
+  assert.deepEqual(problemsIn('`.${C.a}{\ncolor:${x(\n1)}}\n.${C.b}{gap:${n} 4px}`'), [{ rule: RULE.size, line: 4, text: '.${C.b} { gap: ${n} 4px }' }])
 })
-test('UI-STYLE the repository', () => assert.deepEqual(check().told, []))
+const { size, color, repeat } = RULE
+test('UI-STYLE --update never raises a count', () => {
+  assert.deepEqual(lowered({ f: { [size]: 2, [color]: 2 } }, { f: { [size]: 2, [color]: 3 }, g: { [size]: 1 } }), { f: { [size]: 2, [color]: 2 } })
+  assert.deepEqual(lowered({ f: { [size]: 2 }, g: { [size]: 1 } }, { f: {}, g: { [size]: 3 } }), { g: { [size]: 1 } }, 'a clean-up pays for new ones in another old file')
+})
+test('UI-STYLE --update lets a file be moved, renamed or split with its counts, and no more', () => {
+  assert.deepEqual(lowered({ f: { [size]: 3 } }, { moved: { [size]: 3 } }), { moved: { [size]: 3 } })
+  assert.deepEqual(lowered({ f: { [size]: 3 } }, { f: { [size]: 1 }, part: { [size]: 2 } }), { f: { [size]: 1 }, part: { [size]: 2 } })
+  assert.deepEqual(lowered({ f: { [size]: 3 } }, { moved: { [size]: 4, [color]: 1 } }), { moved: { [size]: 3 } })
+  assert.deepEqual(lowered({ f: { [repeat]: 1 }, g: {} }, { a: {}, g: { [repeat]: 1 } }), { g: { [repeat]: 1 } }, 'the other of two equal rules counts now')
+})
+test('UI-STYLE a count raised by hand is refused until `raised` says how much and why', () => {
+  const before = { known: { f: { [size]: 2 }, g: { [color]: 3 } }, raised: [{ by: 9, why: 'long ago' }] }
+  const now = (known, ...raised) => raisedUnsaid(before, { known, raised: [...before.raised, ...raised] })
+  const more = { f: { [size]: 4 }, g: { [color]: 1 } }
+  assert.match(now(more)[0], /allows 2 more than before, and `raised` explains 0/)
+  assert.equal(now(more, { by: 1, why: 'agreed' }).length, 1)
+  assert.equal(now(more, { by: 2 }).length, 1, 'without a reason')
+  assert.deepEqual(now(more, { by: 2, why: 'agreed' }), [])
+  assert.deepEqual(now({ moved: { [size]: 2 }, g: { [color]: 3 } }), [], 'a move')
+  assert.match(check({ known: { f: { [color]: 2 } } }, read, ['f'], [{ known: { f: { [color]: 1 } } }]).told[0], /allows 1 more than before/)
+})
+test('UI-STYLE the repository, against the earlier states of its counts', () => assert.deepEqual(checkRepository().told, []))

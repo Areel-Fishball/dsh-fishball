@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { TEST_AREAS } from './test-area-map.mjs'
 import { owner } from './test-workspaces.mjs'
+import { isPage, readConfig } from './ui-style.mjs'
 
-const ROOT_FILES = /^(?:tests\/|assets\/|locale\/|index\.js$|client\.js$|cordis\.patch\.yml$|scripts\/(?:test[.-]|module-specifiers\.mjs$|amenity-boundaries\.mjs$|client-stamps\.mjs$))/
+const ROOT_FILES = /^(?:tests\/|assets\/|locale\/|index\.js$|client\.js$|cordis\.patch\.yml$|scripts\/(?:test[.-]|module-specifiers\.mjs$|amenity-boundaries\.mjs$|client-stamps\.mjs$|ui-style\.))/
 const GLOBAL_FILES = new Set(['package.json', 'package-lock.json', '.npmrc', '.node-version', '.nvmrc', '.gitignore'])
 const COMPONENT_SCRIPTS = /^(dsh-fishball(?:-instance)?)\/scripts\//
 
@@ -36,9 +37,12 @@ export function consumers(catalog, pkg) {
 export function changedPackages(root, catalog, base, report = console.error) {
   const selected = new Set()
   const rootPackage = catalog[0]
+  const look = readConfig()
   const names = (targets) => targets.map((p) => p.name).sort()
   const impact = (file, affected) => report(file + ': affects ' + affected.join(', ') + ' (not automatically selected)')
   for (const file of changedFiles(root, base)) {
+    // The bundle holds the check of every page's look (tests/ui-style.test.mjs).
+    if (isPage(file, look)) selected.add(rootPackage)
     const pkg = owner(catalog, path.join(root, file))
     if (pkg && pkg !== rootPackage) {
       if (pkg.integration) report(file + ': release-only (' + pkg.name + ')')

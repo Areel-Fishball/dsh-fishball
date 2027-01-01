@@ -14,6 +14,7 @@ Object.assign(process.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNul
 
 const MAP_FILE = 'scripts/test-area-map.mjs';
 const CLI = 'scripts/test.mjs';
+const LOOK = 'ui-style.json';
 const RELEASE_CLI = 'scripts/test-release.mjs';
 const SUITE = '.test.mjs';
 const TIMEOUT_MS = 30_000;
@@ -142,7 +143,7 @@ function createRepo({ stagingFiles = [], maps = MAPS } = {}) {
     for (const file of files) write(at(pkg, file));
   }
   for (const file of readdirSync(join(ROOT, 'scripts'))) {
-    if (file.endsWith('.mjs') && !file.endsWith(SUITE)) cpSync(join(ROOT, 'scripts', file), join(root, 'scripts', file));
+    if ((file.endsWith('.mjs') && !file.endsWith(SUITE)) || file === LOOK) cpSync(join(ROOT, 'scripts', file), join(root, 'scripts', file));
   }
   for (const file of RUNTIME) cpSync(join(ROOT, file), join(root, file));
   for (const stem of PLAIN_STEMS) write(at(PLAIN, testFile(stem)), plainTest(stem));
