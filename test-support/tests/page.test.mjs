@@ -169,3 +169,16 @@ test('TS-SBX-EP-02 window listeners, window.open, matchMedia changes, styles and
   await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal(page.window.ticks, ticks, 'clearTimers stops the page interval')
 })
+
+test('TS-SBX-EP-03 the page\'s constructed sheets take one rule per insertRule, as a browser\'s; styleTexts reads the adopted ones', () => {
+  const page = createBrowserSandbox({ lang: 'en', baseURI: FIXTURE.base })
+  page.run(`
+    const sheet = new CSSStyleSheet()
+    document.adoptedStyleSheets = [sheet]
+    sheet.insertRule('.a{color:red}')
+    try { sheet.insertRule('.b{color:blue}.c{color:blue}', sheet.cssRules.length) } catch (error) { window.refused = error.name }
+    sheet.insertRule('.d{color:green}', sheet.cssRules.length)
+  `, 'page.js')
+  assert.equal(page.window.refused, 'SyntaxError')
+  assert.deepEqual(page.styleTexts(), ['.a{color:red}\n.d{color:green}'])
+})
