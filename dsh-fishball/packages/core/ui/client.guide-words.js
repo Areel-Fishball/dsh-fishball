@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
           'target-duplicate': '这个地址已经接入了', 'target-invalid': '这不是能用的网页地址', 'target-insecure': '别的电脑上的 DSH 要用 https 开头的地址', failed: '没有保存，请再试一次',
         },
         say: { title: '都准备好了', lead: '想做什么，跟我说一声就行。', field: '跟鱼丸说第一句话', enter: '直接进入鱼丸', unready: '还差一个模型', placeholder: '发消息或创建任务', send: '发送', tips: ['你能帮我做什么？', '看看我的项目，告诉我下一步做什么'], noModel: '还没有选模型，鱼丸现在回复不了。', choose: '去选模型', notReady: '主会话还没准备好，请稍等再发', unsent: '这句还没有发：主会话里有一条没发出的消息，先发出或清空它', show: '跳转到消息' },
-        prompt: { text: '还没有选模型，鱼丸现在回复不了。', open: '打开引导' },
+        prompt: { text: '还没有选模型，鱼丸现在回复不了。', open: '打开引导', drawUnsent: '输入框里还有没发的内容，所以没有填入 /fishball-icon' },
         note: '以后你可以在这里找到我！',
       }),
       en: Object.freeze({
@@ -72,7 +72,7 @@ window.__ModuleLoader__.load({
           'target-duplicate': 'This address is already connected.', 'target-invalid': 'This is not a web address that can be used.', 'target-insecure': 'A DSH on another computer needs an address that starts with https.', failed: 'Not saved. Try again.',
         },
         say: { title: 'You are all set', lead: 'Just tell me what you want to do.', field: 'Say something to Fishball', enter: 'Open Fishball', unready: 'One model to go', placeholder: 'Send a message or create a task', send: 'Send', tips: ['What can you do for me?', 'Look at my project and tell me what to do next'], noModel: 'No model is chosen yet, so Fishball cannot reply.', choose: 'Choose a Model', notReady: 'The main session is not ready yet. Wait a moment, then send.', unsent: 'Not sent: the main session has an unsent message. Send or clear that one first.', show: 'Jump to Message' },
-        prompt: { text: 'No model is chosen yet, so Fishball cannot reply.', open: 'Open the Guide' },
+        prompt: { text: 'No model is chosen yet, so Fishball cannot reply.', open: 'Open the Guide', drawUnsent: 'The composer still holds something unsent, so /fishball-icon was not filled in.' },
         note: 'You can find me here from now on!',
       }),
     })

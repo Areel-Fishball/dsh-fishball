@@ -1,4 +1,4 @@
-// TBUI accessibility and reduced motion: native named buttons, text state chip, named pressed picker options,
+// TBUI accessibility and reduced motion: native named buttons, text state chip,
 // focus targets are covered with their flows; here every new control is a named native button and the global
 // prefers-reduced-motion rule turns all animation/transition off (static CSS and optional Chromium).
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import { BOUND, MOTION, THEME } from './view/constants.mjs'
 import { boardTab, inChromium } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { installPageView, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, accessibleName, activate, buttonsIn, cancelIn, changeIconTextButtons, dialogs, ensurePicker, findControls, formFields, headerIconTrigger, headerScope, isDisabled, norm, openBrief, overflowControl, projectStateChip, show, truthy } from './view/tbui-readers.mjs'
+import { PATTERN, accessibleName, activate, assertEditAvatar, buttonsIn, cancelIn, changeIconTextButtons, dialogs, findControls, formFields, headerScope, norm, openBrief, overflowControl, projectStateChip, show } from './view/tbui-readers.mjs'
 import { reducedMotion, tr } from './view/board-readers.mjs'
 
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'folder' })
@@ -36,7 +36,7 @@ async function openArched(c) {
 
 export function registerTbuiA11yMotion() {
   after(stopBrowser)
-  caseTest('TBUI-A11Y-EP-01', 'native named controls and text state chip', 'All new Project controls are native buttons with accessible names: Open Project session, the icon avatar trigger, Archive project, overflow, the archive dialog Cancel/Archive project, archived Unarchive project and Delete, legacy Start with brief; the header renders no separate Change icon text button; picker options are native buttons with names and aria-pressed; the state chip is text', async (c) => {
+  caseTest('TBUI-A11Y-EP-01', 'native named controls and text state chip', 'All new Project controls are native buttons with accessible names: Open Project session, the icon as Edit Project, Archive project, overflow, the archive dialog Cancel/Archive project, archived Unarchive project and Delete, legacy Start with brief; the header renders no separate Change icon text button; the state chip is text', async (c) => {
     const tab = await boardTab(c, { open: null })
     installPageView(tab)
     await tab.deliver(frame([DEFAULT, alpha, archived, legacy]))
@@ -45,18 +45,13 @@ export function registerTbuiA11yMotion() {
     assertNamedNativeButtons(tab, [findControls(tab, PATTERN.openSession).find((n) => n.tag === 'button')], 'Open Project session')
     const headerScopeNode = headerScope(tab, alpha.name)
     assert.ok(headerScopeNode, 'Project header scope')
-    assertNamedNativeButtons(tab, [headerIconTrigger(tab)], 'Project icon avatar trigger')
+    assertEditAvatar(tab, alpha.id, 'Project icon')
     assert.equal(changeIconTextButtons(tab, headerScopeNode).length, 0, 'no separate Change icon text button in the Project header')
     assertNamedNativeButtons(tab, [findControls(tab, PATTERN.archive).find((n) => n.tag === 'button')], 'Archive project')
     assertNamedNativeButtons(tab, [overflowControl(tab)], 'Project overflow')
     const chip = projectStateChip(tab, alpha.name)
     assert.equal(chip.length, 1, 'one state chip')
     assert.equal(norm(textOf(chip[0])), TBUI.state.running, 'state chip text is the state, not colour alone')
-    const options = await ensurePicker(tab)
-    assertNamedNativeButtons(tab, options, 'icon option')
-    assert.ok(options.every((n) => n.props?.['aria-pressed'] !== undefined && n.props?.['aria-pressed'] !== null), 'every option has aria-pressed')
-    assert.equal(options.filter((n) => truthy(n.props?.['aria-pressed'])).length, 1, 'one pressed option')
-    assert.equal(options.filter((n) => isDisabled(n)).length, 0, 'options enabled')
     // Archive dialog controls.
     await activate(tab, findControls(tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive project')
     const dialog = dialogs(tab)[0]

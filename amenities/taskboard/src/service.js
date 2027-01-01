@@ -31,6 +31,7 @@ import { goesOnAfter } from './procedures.js'
 import { toolPassIntent, toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
 import { reviewOf, workersRefusal } from './reviews.js'
+import { goalOf } from './project-edit.js'
 import { claimOf, projectById, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
 import { availableTo } from './procedures.js'
 import { boundProjectSessionId, isHidden, isTaskHidden, projectSessionArchived } from './project-handoff.js'
@@ -119,7 +120,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
 
   /** A whole-board read with each Project's goal, shortened: the page's own board view goes without. */
   function withGoals(doc, board) {
-    const goals = new Map(doc.projects.map((item) => [item.id, [...(item.brief?.goal ?? '')]]))
+    const goals = new Map(doc.projects.map((item) => [item.id, [...(goalOf(item) ?? '')]]))
     const short = (goal) => (goal.length > PROJECT.goalChars ? goal.slice(0, PROJECT.goalChars).join('') + '…' : goal.join(''))
     return { ...board, projects: board.projects.map((item) => (goals.get(item.id)?.length ? { ...item, goal: short(goals.get(item.id)) } : item)) }
   }

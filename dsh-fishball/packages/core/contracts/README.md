@@ -300,3 +300,9 @@ withheld from the model and the operation-scoped bridge. A value without `drawnI
 drawn, or the board detached), or with an `iconRevision` the board's versioned clear, offered as
 `{drawnIcon: null, iconColor: null, revision}` so a replay of the cleared icon is refused stale; a malformed
 value is ignored. See [the contract](<../../../../amenities/taskboard/docs/project-icon.md>).
+
+Two optional members (2026-12-31) let the board follow and move the owner's saved choice of main's icon when main draws itself a
+new one (`index.d.ts` `MainIconChoice`): `mainIcon.choice()` answers `{icon, color, before?}` in force, saved or not: `icon` a
+preset or `drawing`, `color` a preset's key or the Custom hex as it is saved, `before` the preset worn until a drawing took its place, when that is
+known. `mainIcon.choose({icon, color, before?})` saves the whole choice and answers whether it was saved; it never throws. An
+older core has neither, and the board then only stores the drawing.

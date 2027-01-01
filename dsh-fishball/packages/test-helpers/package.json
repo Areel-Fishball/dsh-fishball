@@ -34,6 +34,7 @@
     "./sdk-location": "./sdk-location.mjs",
     "./settings": "./settings.mjs",
     "./sse-wire": "./sse-wire.mjs",
+    "./style-sheet": "./style-sheet.mjs",
     "./temp-dirs": "./temp-dirs.mjs",
     "./tree-queries": "./tree-queries.mjs",
     "./wait": "./wait.mjs",

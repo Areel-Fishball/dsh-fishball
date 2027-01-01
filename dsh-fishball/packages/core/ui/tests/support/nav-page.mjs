@@ -27,6 +27,7 @@ import { clientContext, seatProps } from 'fishball-test-helpers/client-context'
 import { DSH_RUNTIME } from 'fishball-test-helpers/dsh'
 import { primitivesFor } from 'fishball-test-helpers/dsh-primitives'
 import { createReactShim, findAll, idempotent, textOf } from 'fishball-test-helpers/react-shim'
+import { ConstructedStyleSheet } from 'fishball-test-helpers/style-sheet'
 import { settle as settleRounds } from 'fishball-test-helpers/wait'
 import { PAGE_CLIENT } from './page-client.mjs'
 
@@ -175,8 +176,8 @@ function realShortcuts(page) {
  *
  * MULTI-3 observation points: `log.registrations` (every `slots.register` options: name, id, key,
  * priority), `log.edits` (every shortcut edit operation), `log.toggles` (`layout.toggleSidebar`
- * calls), `styles()` (the text of every style rule or sheet the page mounted, through
- * `CSSStyleSheet` or a `<style>` element) and `html` (the `<html>` element's attributes).
+ * calls), `styles()` (the text of every style rule the page mounted through `CSSStyleSheet`, which takes
+ * one rule per `insertRule` as a browser does, and of every `<style>` element) and `html` (the `<html>` element's attributes).
  */
 export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, holdConfig = false, failEdits = false, launcher = {}, width = NAV_PAGE.wideWidth, platform = NAV_PAGE.platform, saved = {}, shell, translate, primitives: extraPrimitives = {}, prepare = () => {}, session, owner = {}, react = () => {}, element, rendered, commit } = {}) {
   // Host refs: a host element with a ref gets a stable stand-in element (React's commit does the
@@ -229,7 +230,7 @@ export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, hold
   page.document.activeElement = null
   // MULTI-3: the page's own style rules (constructed sheets or <style> elements), and a viewport.
   const sheets = []
-  page.sandbox.CSSStyleSheet = class { constructor() { this.cssRules = []; sheets.push(this) } replaceSync(text) { this.text = String(text) } replace(text) { this.text = String(text); return Promise.resolve(this) } insertRule(rule, at = this.cssRules.length) { this.cssRules.splice(at, 0, { cssText: String(rule) }); return at } deleteRule(at) { this.cssRules.splice(at, 1) } }
+  page.sandbox.CSSStyleSheet = class extends ConstructedStyleSheet { constructor() { super(); sheets.push(this) } }
   page.window.CSSStyleSheet = page.sandbox.CSSStyleSheet
   const elementsMade = []
   page.document.createElement = (tag) => { const el = { tagName: String(tag).toUpperCase(), textContent: '', dataset: {}, style: {}, removed: false, setAttribute(n, v) { el[n] = String(v) }, append() {}, appendChild() {}, remove() { el.removed = true } }; elementsMade.push(el); return el }
@@ -412,7 +413,7 @@ export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, hold
     unmount: async () => { dispose(nativeEffects); await settle() },
     /** MULTI-3: every style rule text the page mounted and still holds. */
     styles: () => [
-      ...sheets.flatMap((sheet) => [sheet.text ?? '', ...sheet.cssRules.map((r) => r.cssText)]),
+      ...sheets.flatMap((sheet) => sheet.cssRules.map((r) => r.cssText)),
       ...elementsMade.filter((el) => el.tagName === NAV_PAGE.styleTag && !el.removed).map((el) => el.textContent),
     ].filter(Boolean),
     html: page.document.documentElement,

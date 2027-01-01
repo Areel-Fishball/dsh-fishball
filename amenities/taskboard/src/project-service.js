@@ -40,7 +40,9 @@ import { isSuspended } from './project-suspend.js'
 import { openingArgs, requireOpening, withTasksAlong, withTasksBack } from './sub-projects.js'
 import { activeBindings } from './tasks.js'
 import { serialQueue } from './store.js'
-import { drawnFieldsOf, parseProjectSvg, projectIconColor, withDrawnIcon, withoutDrawnIcon } from './project-icon.js'
+import { drawnFieldsOf, parseProjectSvg, projectIconColor, withDrawnIcon, withIconBefore, withMainDrawing, withoutDrawnIcon } from './project-icon.js'
+import { goalOf, withEditTold, withGoal, withProjectLook } from './project-edit.js'
+import { iconName, sameDrawing, savedIconsOf, withIconsKept, withSavedIcon, withoutSavedIcon } from './saved-icons.js'
 import { PROJECT_DRAWN } from './constants/projects.js'
 import { withoutUnseen } from './constants/unseen.js'
 
@@ -335,12 +337,12 @@ export function createProjectService({ board, closes, scheduler, instance, notif
    */
   const createProjectWithBrief = (args, options = {}) => createWith(args, options, () => requireMain(options))
   /**
-   * The owner's own create, from the sidebar: a name and what it is for, at Home. Its brief says that the owner wrote it and
-   * leaves the rest to the Project's session, which then starts just as after main's create.
+   * The owner's own create, from the sidebar: a name, what it is for and, if they like, its icon and colour, at Home. Its brief says
+   * that the owner wrote it and leaves the rest to the Project's session, which then starts just as after main's create.
    */
   async function createProjectRoute(body) {
-    checkFields(body, ['name', 'goal'])
-    return (await createWith({ name: body.name, goal: body.goal, ...PROJECT.ownerBrief }, {}, () => {})).answer
+    checkFields(body, ['name', 'goal', 'icon', 'color'])
+    return (await createWith({ name: body.name, goal: body.goal, ...PROJECT.ownerBrief }, { look: { icon: body.icon, color: body.color } }, () => {})).answer
   }
   /**
    * A Project session opens a sub-Project under its own (DESIGN §49). The tasks it names are moved in the same commit, so none is
@@ -391,7 +393,9 @@ export function createProjectService({ board, closes, scheduler, instance, notif
         },
         archived: archivedProject,
       })
-      return { doc: along === undefined ? result.doc : along.move(result.doc, result.id, at), id: result.id }
+      if (options.look === undefined) return { doc: along === undefined ? result.doc : along.move(result.doc, result.id, at), id: result.id }
+      const looked = withProjectLook(result.project, options.look, savedIconsOf(doc))
+      return { doc: { ...result.doc, projects: result.doc.projects.with(result.doc.projects.indexOf(result.project), looked) }, id: result.id }
     })
     return handOver(done.id, { byMain: options?.byMain })
   }
@@ -425,7 +429,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
           projectHandoff: { requestId, state: SESSION_STATE.reserved },
           firstTurn: PROJECT.firstTurn.awaited,
         }
-        return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(current), next) } }
+        // What it is for is what this brief says, over an edit from before it.
+        return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(current), withGoal(next, brief.goal)) } }
       })
       return handOver(args.id, { byMain: options.byMain })
     }
@@ -519,66 +524,163 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     await board.write((doc) => {
       if (claimOf(doc)?.projects.has(body.projectId)) throw refusal(CODE.projectDeleting)
       const result = changeProjectIcon(doc, body.projectId, icon, 'projectId')
-      return result.doc === doc ? {} : { doc: result.doc }
+      if (result.doc === doc) return {}
+      return { doc: body.projectId === DEFAULT_PROJECT ? { ...result.doc, icons: withIconsKept(doc).icons } : result.doc }
     })
-    const nextDoc = board.read()
-    return { ok: true, revision: nextDoc.revision, project: projection(nextDoc).entry(projectById(nextDoc, body.projectId, 'projectId')) }
+    return entryAnswer(body.projectId, 'projectId')
   }
 
   /**
    * set_project_icon (docs/project-icon.md): the caller's own Project only (`scope` is the trusted setup scope, never
-   * an argument). The SVG and colour are checked before any state is read; inside the write the Project must still
+   * an argument), or, from main with `for: "project"`, only the owner's saved icons, from which they pick it in that
+   * Project's form. The SVG and colour are checked before any state is read; inside the write the Project must still
    * exist, not be claimed by a deletion, and still be bound to the calling session (main: the current manager
-   * session; a Project session: the record's projectSessionId), else forbidden. Replacing without a colour keeps
-   * the stored one. Any other write failure is write_failed; nothing changes or publishes on a refusal.
+   * session; a Project session: the record's projectSessionId), else forbidden. Every drawing is saved for picking
+   * again. Replacing without a colour keeps the stored one. Any other write failure is write_failed; nothing changes
+   * or publishes on a refusal.
    *
-   * `svg: null` removes the drawing instead (task t_1b0af88f): the same clear as picking a built-in icon on the
-   * Project page (withoutDrawnIcon: drawing and colour gone, the stored built-in `icon` shown again, the revision
-   * advanced so the clear is published versioned), since the model otherwise had no way back to its built-in icon.
-   * A colour means nothing without a drawing, so one sent with the clear is invalid_color; a clear with no drawing
-   * stored writes nothing.
+   * What main draws for itself is worn at once (the owner, 2026-12-31): core's saved choice moves to the drawing.
+   *
+   * `svg: null` takes the drawing off again (task t_1b0af88f): a Project shows its built-in icon as after picking one
+   * on the page (withoutDrawnIcon: drawing and colour gone, the revision advanced so the clear is published
+   * versioned); main returns to what it wore before its last drawing. A colour means nothing without a drawing, so one
+   * sent with the clear is invalid_color; a clear with no drawing stored writes nothing.
    */
   async function setDrawnProjectIcon(args, scope, sessionId) {
-    const extra = Object.keys(args).find((key) => !Object.values(PROJECT_DRAWN.fields).includes(key))
+    const { fields: FIELD, for: FOR } = PROJECT_DRAWN
+    const main = scope.role === HOST.role.main
+    const extra = Object.keys(args).find((key) => !Object.values(FIELD).includes(key) || (key === FIELD.for && !main))
     if (extra !== undefined) invalid(extra)
     const clearing = args.svg === null
-    if (clearing && args.color !== undefined) throw refusal(CODE.invalidColor, PROJECT_DRAWN.fields.color)
+    const forProject = args.for === FOR.project
+    if (args.for !== undefined && (!Object.values(FOR).includes(args.for) || (clearing && forProject))) invalid(FIELD.for)
+    for (const key of [FIELD.name, FIELD.redraw]) if (args[key] !== undefined && typeof args[key] !== 'string') invalid(key)
+    if ((clearing || forProject) && args.color !== undefined) throw refusal(CODE.invalidColor, FIELD.color)
     const drawnIcon = clearing ? null : parseProjectSvg(args.svg)
     const color = args.color === undefined ? undefined : projectIconColor(args.color)
     const forbidden = () => refusal(CODE.iconForbidden)
-    const liveCaller = (project) => (scope.role === HOST.role.main
+    const liveCaller = (project) => (main
       ? isLiveMain(scope, sessionId)
       : nonblank(sessionId) && project.projectSessionId === sessionId)
+    // Read before the write: an owner who never saved an icon has the drawing as soon as there is one.
+    const worn = main && !forProject ? core()?.[HOST.mainIcon]?.choice?.() : undefined
     let written
     try {
       written = await board.write((doc) => {
         const project = doc.projects.find((item) => item.id === scope.projectId)
         if (project === undefined || claimOf(doc)?.projects.has(project.id) || !liveCaller(project)) throw forbidden()
-        if (clearing && project.drawnIcon == null) return { project }
-        const next = clearing ? withoutDrawnIcon(project) : withDrawnIcon(project, drawnIcon, color)
-        return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(project), next) }, project: next }
+        const withNext = (current, next) => ({ ...current, projects: current.projects.with(current.projects.indexOf(project), next) })
+        if (clearing) {
+          if (project.drawnIcon == null) return { project }
+          const next = main ? withIconBefore(project) : withoutDrawnIcon(project)
+          return { doc: withNext(main ? withIconsKept(doc) : doc, next), project: next }
+        }
+        const { doc: kept, saved, before } = withSavedIcon(doc, { drawnIcon, name: iconName(args.name), redraw: args.redraw }, newId)
+        if (forProject) return { doc: kept, saved }
+        // The drawing it wears already, drawn again: what it wore before that one stays the one to go back to.
+        const again = before !== undefined && sameDrawing(before.drawnIcon, project.drawnIcon)
+        const next = main && !(again && wearsDrawing(worn)) ? withMainDrawing(project, drawnIcon, color, wearsDrawing(worn)) : withDrawnIcon(project, drawnIcon, color)
+        return { doc: withNext(kept, next), project: next, saved, again }
       })
     } catch (error) {
-      throw error?.code === CODE.iconForbidden ? error : refusal(CODE.iconWriteFailed)
+      throw [CODE.iconForbidden, CODE.iconsFull].includes(error?.code) ? error : refusal(CODE.iconWriteFailed)
     }
+    const saved = written.saved === undefined ? {} : { id: written.saved.id }
+    if (forProject) return { ok: true, ...saved, next: PROJECT_DRAWN.waits }
     const { iconRevision, iconColor } = drawnFieldsOf(written.project)
-    return { ok: true, projectId: written.project.id, revision: iconRevision, color: iconColor }
+    const shown = worn === undefined || await wear(worn, { clearing, again: written.again, drawn: written.project.drawnIcon != null })
+    return { ok: true, ...saved, projectId: written.project.id, revision: iconRevision, color: iconColor, ...(shown ? {} : { next: PROJECT_DRAWN.notWorn }) }
   }
+
+  /** Whether main wears its drawing, by core's choice; an older core has none to ask. */
+  const wearsDrawing = (choice) => choice === undefined || choice.icon === PROJECT_DRAWN.worn.drawing
+
+  /**
+   * Core's saved choice of Fishball's icon follows what main just drew or took off. `worn`: the choice before that, whose colour
+   * stays; its preset is remembered through every drawing after it, as the one to go back to once none is left (`drawn`: whether
+   * one is). Answers false when the choice was not saved.
+   */
+  async function wear(worn, { clearing, again, drawn }) {
+    const { drawing, none } = PROJECT_DRAWN.worn
+    const on = worn.icon === drawing
+    const before = on ? worn.before : worn.icon
+    const next = clearing ? (on && !drawn ? { icon: before ?? none } : undefined)
+      : on && again ? undefined : { icon: drawing, ...(before === undefined ? {} : { before }) }
+    if (next === undefined) return true
+    try { return await core()?.[HOST.mainIcon]?.choose?.({ ...next, color: worn.color }) === true } catch { return false }
+  }
+
+  /** The owner's own pick of a saved icon for Fishball: only the drawing here, since the settings card saves the choice of it itself. */
+  async function wearSavedIcon(body) {
+    checkFields(body, ['id'])
+    const worn = wearsDrawing(core()?.[HOST.mainIcon]?.choice?.())
+    await board.write((doc) => {
+      const saved = savedIconsOf(doc).find(({ id }) => id === body.id)
+      if (saved === undefined) throw refusal(CODE.notFound, 'id')
+      const project = projectById(doc, DEFAULT_PROJECT)
+      if (sameDrawing(saved.drawnIcon, project.drawnIcon)) return {}
+      return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(project), withMainDrawing(project, saved.drawnIcon, undefined, worn)) } }
+    })
+    return { ok: true, revision: board.read().revision }
+  }
+
+  /** The owner takes a drawn icon off the choices; whoever wears it keeps its own copy. */
+  async function removeSavedIcon(body) {
+    checkFields(body, ['id'])
+    if (!nonblank(body.id)) invalid('id')
+    await board.write((doc) => {
+      const next = withoutSavedIcon(doc, body.id)
+      return next === doc ? {} : { doc: next }
+    })
+    return { ok: true, revision: board.read().revision }
+  }
+
+  /**
+   * The owner's edit of a Project, from the sidebar or its page (project-edit.js): what is given of name, icon, colour and goal is
+   * written together or not at all, and its session is told once of everything that changed.
+   */
+  async function editProject(body) {
+    const { id, field } = projectTarget(body, ['name', 'icon', 'color', 'goal'])
+    await board.write((doc) => {
+      const before = projectById(doc, id, field)
+      if (before.id === DEFAULT_PROJECT) throw refusal(CODE.defaultProject, field)
+      if (claimOf(doc)?.projects.has(id)) throw refusal(CODE.projectDeleting)
+      if (atRest(doc, before)) throw refusal(CODE.projectArchived, field)
+      const named = body.name === undefined ? doc : renameProject(doc, { id, name: ownerName(body.name) }, field).doc
+      const looked = withProjectLook(projectById(named, id, field), body, savedIconsOf(doc))
+      const after = body.goal === undefined ? looked : withGoal(looked, body.goal)
+      if (after === before) return {}
+      return { doc: withEditTold({ ...named, projects: named.projects.map((item) => (item.id === id ? after : item)) }, before, after) }
+    })
+    return entryAnswer(id, field)
+  }
+
+  /** What a Project is for, whole, for its edit form: the page's frames go without. */
+  function projectGoal(args) {
+    checkFields(args, ['projectId'])
+    return { ok: true, projectId: args.projectId, goal: goalOf(projectById(board.read(), args.projectId, 'projectId')) ?? '' }
+  }
+
+  const entryAnswer = (id, field) => {
+    const doc = board.read()
+    return { ok: true, revision: doc.revision, project: projection(doc).entry(projectById(doc, id, field)) }
+  }
+
+  /**
+   * The owner may type or paste a name with break marks (Khmer, Thai, Burmese) or others nobody sees: they are left out, not refused.
+   * One over the length as given is refused as it is, so no pasted run of them is worked through.
+   */
+  const ownerName = (name) => (typeof name === 'string' && codePoints(name) <= LIMITS.titleChars.max ? withoutUnseen(name) : name)
 
   /** Owner rename route: same name rules as the old tool action, no session change. */
   async function renameProjectRoute(body) {
     const { id, field } = projectTarget(body, ['name'])
     await board.write((doc) => {
       if (claimOf(doc)?.projects.has(id)) throw refusal(CODE.projectDeleting)
-      // The owner may type or paste a name with break marks (Khmer, Thai, Burmese) or others nobody sees: they are left out, not refused.
-      // One over the length as given is refused as it is, so no pasted run of them is worked through.
-      const cleanable = typeof body.name === 'string' && codePoints(body.name) <= LIMITS.titleChars.max
-      const name = cleanable ? withoutUnseen(body.name) : body.name
-      const result = renameProject(doc, { id, name }, field)
+      const result = renameProject(doc, { id, name: ownerName(body.name) }, field)
       return result.doc === doc ? {} : { doc: result.doc }
     })
-    const nextDoc = board.read()
-    return { ok: true, revision: nextDoc.revision, project: projection(nextDoc).entry(projectById(nextDoc, id, field)) }
+    return entryAnswer(id, field)
   }
 
   function archiveTarget(body, withInstruction) {
@@ -1069,6 +1171,9 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     setProjectIcon,
     setDrawnProjectIcon,
     renameProject: renameProjectRoute,
+    editProject, projectGoal, wearSavedIcon, removeSavedIcon,
+    /** The drawn icons to pick from, for the page's frame. */
+    savedIcons: () => savedIconsOf(board.read()),
     archiveProject: async (body) => reclaim(archiveTarget(body, false)),
     admit,
     unarchiveProject: unarchive,

@@ -13,6 +13,9 @@
     "./client": "./client.js",
     "./package.json": "./package.json"
   },
+  "devDependencies": {
+    "fishball-test-helpers": "1.5.0"
+  },
   "dsh": {
     "client": { "platform": "web" }
   }

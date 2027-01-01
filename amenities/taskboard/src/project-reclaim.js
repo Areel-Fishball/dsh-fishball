@@ -19,6 +19,7 @@ import { CODE } from './constants/transitions.js'
 import { sendMessage } from './exchanges.js'
 import { codePoints, refusal } from './input.js'
 import { ownWatchRuns } from './prompt-watch.js'
+import { goalOf } from './project-edit.js'
 import { projection } from './projects.js'
 import { hasTaskSession, withNotice } from './tasks.js'
 import { awaitsFishball, isStopped, isUnlocked, resolvedText } from './wake.js'
@@ -126,7 +127,7 @@ function finalStatus(doc, all) {
   const done = having(STATUS.done)
   return shortened([
     RECLAIM.head(project),
-    RECLAIM.goal(shortened(project.brief.goal, PROJECT.goalChars)),
+    RECLAIM.goal(shortened(goalOf(project), PROJECT.goalChars)),
     RECLAIM.counts(done.length, having(STATUS.dropped).length, openTasksOf(doc, all).length),
     ...done.map((task) => RECLAIM.task(task.title, task.latestReport?.text)),
   ].join('\n'), RECLAIM.statusChars)

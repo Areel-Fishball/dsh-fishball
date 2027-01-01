@@ -11,13 +11,13 @@
  * and the colour, never the whole object: R1); a failure keeps the draft and asks to retry; Discard restores a saved custom hex; a redraw never changes a saved choice; nothing
  * is written for the drawing; an untouched draft follows external changes, a touched one is kept; leaving a dirty
  * General tab asks no question and drops the draft (owner’s decision 2026-12-21); the stacking container query. Defect fixes D1/D2 (lead, 2026-12-21): a new
- * drawing under an unsaved Session drawing draft, or a saved value changed elsewhere under any unsaved draft, shows the
+ * drawing under an unsaved Drawn icon draft, or a saved value changed elsewhere under any unsaved draft, shows the
  * stale notice and keeps the draft (the preview draws the new drawing); a clean draft (its values equal the saved ones,
  * however it got there) follows both silently; a later edit shows the ordinary dirty status, never a stale notice left
  * from earlier. Save lock (lead, 2026-12-22): while a Save's write is in flight the editing controls stay disabled; a new
- * drawing arriving meanwhile (which marks a Session drawing draft stale) does not release them, only the write's end does.
- * Audit fixes (lead, 2026-12-22): R2 a saved Session drawing without a drawing shows Fishball but stays the saved choice
- * (saving a colour writes icon drawing); R3 a Session drawing chosen but not saved returns to the saved icon when main
+ * drawing arriving meanwhile (which marks a Drawn icon draft stale) does not release them, only the write's end does.
+ * Audit fixes (lead, 2026-12-22): R2 a saved Drawn icon without a drawing shows Fishball but stays the saved choice
+ * (saving a colour writes icon drawing); R3 a Drawn icon chosen but not saved returns to the saved icon when main
  * clears the drawing; R4 stale is its own state: a Save refused because the saved value moved says stale, not failed.
  * Stand-in (lead, 2026-12-23): while Fishball is shown only because the saved drawing is missing, a click on it, or Space, is
  * the owner's explicit choice of Fishball: one edit, as is every ordinary pick; on the draft's own icon neither does anything.
@@ -35,8 +35,8 @@
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred, findAll, textOf, walk } from 'fishball-test-helpers/react-shim'
-import { APPEARANCE as A, CARD, CORE, DRAWING, FIXTURE, MARK, PATH, TAB, WORD } from './constants.mjs'
-import { set, settingsPage, show } from './page.mjs'
+import { APPEARANCE as A, CARD, CORE, DRAWING, FIXTURE, MARK, PATH, ROUTE, TAB, WORD } from './constants.mjs'
+import { loadSettings, set, settingsWorld, show } from './page.mjs'
 
 const M = A.mark
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
@@ -50,42 +50,58 @@ const accentOf = (color) => {
 const radioOf = (color) => (isPreset(color) ? color : A.custom)
 const summaryOf = (icon, color) => A.iconLabel[icon] + A.separator + (isPreset(color) ? A.colorLabel[color] : color)
 /** What the card shows for a draft {icon, color} (color: a preset key or the hex text). */
-const looks = (icon, color) => ({
+export const looks = (icon, color) => ({
   icon, color: radioOf(color), hex: isPreset(color) ? null : color, accent: accentOf(color), previewIcon: icon, summary: summaryOf(icon, color),
 })
-const stored = (icon, color) => ({ [A.setting]: { ...(icon === undefined ? {} : { icon }), ...(color === undefined ? {} : { color }) } })
-/** One Save: both members in one mutate, each by its own path (R1). */
-const write = (icon, color) => ({ ns: CORE.namespace, ops: [set(PATH.appearanceIcon, icon), set(PATH.appearanceColor, color)] })
+export const stored = (icon, color) => ({ [A.setting]: { ...(icon === undefined ? {} : { icon }), ...(color === undefined ? {} : { color }) } })
+/**
+ * One Save: the members in one mutate, each by its own path (R1). `before`: the icon saved until now, written when a drawing takes the
+ * place of another icon (2026-12-31, "Worn at once"), and never with a preset.
+ */
+export const write = (icon, color, before) => ({ ns: CORE.namespace, ops: [set(PATH.appearanceIcon, icon), set(PATH.appearanceColor, color), ...(before === undefined ? [] : [set(PATH.appearanceBefore, before)])] })
 /** Text as compared: check marks dropped, white space collapsed. */
 const normal = (text) => String(text ?? '').replace(/[✓✔]/g, '').replace(/\s+/g, ' ').trim()
 const PUNCTUATION = /^[\p{P}\p{S}\s]+$/u
 
 /**
  * fishball-ui’s page stream client service as the card meets it: subscribe(topic, {frame, health}) → unsubscribe.
- * The latest strip frame is replayed to a new subscriber (after a microtask, as a stream delivers); push() sends a
- * new one to every live subscriber.
+ * The latest frame of a topic is replayed to a new subscriber (after a microtask, as a stream delivers); push() sends a
+ * new strip frame to every live subscriber of the strip, keep() a board frame with the icons the owner keeps to the board's.
  */
-function stripStream(candidate) {
+function pageStream(candidate, icons) {
   const live = new Set()
-  let latest = candidate === undefined ? undefined : { [A.stream.field]: candidate }
+  const latest = new Map()
+  const send = (topic, frame) => { latest.set(topic, frame); for (const entry of [...live]) if (entry.topic === topic) entry.handlers.frame?.(frame) }
+  const push = (next) => send(A.stream.topic, { [A.stream.field]: next })
+  const keep = (next) => send(A.board.topic, { [A.board.field]: next })
+  if (candidate !== undefined) push(candidate)
+  if (icons !== undefined) keep(icons)
   const service = {
     subscribe(topic, handlers) {
-      if (topic !== A.stream.topic) return () => {}
-      const entry = { handlers }
+      const entry = { topic, handlers }
       live.add(entry)
-      if (latest !== undefined) queueMicrotask(() => { if (live.has(entry)) entry.handlers.frame?.(latest) })
+      if (latest.has(topic)) queueMicrotask(() => { if (live.has(entry)) entry.handlers.frame?.(latest.get(topic)) })
       return () => { live.delete(entry) }
     },
   }
-  return { service, live, push(next) { latest = { [A.stream.field]: next }; for (const entry of [...live]) entry.handlers.frame?.(latest) } }
+  return { service, live, push, keep }
 }
 
-/** A loaded settings page on General (the first tab) with the appearance card and its finders. */
-export async function openAppearance(t, { core = {}, candidate, stream = true } = {}) {
-  const strip = stripStream(candidate)
-  const page = await settingsPage(t, { core, services: stream ? { [A.stream.service]: strip.service } : {} })
+/**
+ * A loaded settings page on General (the first tab) with the appearance card and its finders. `candidate`: main's drawing;
+ * `icons`: the kept ones (undefined: the board has said nothing); `stream` false: no page stream service at all.
+ */
+export async function openAppearance(t, { core = {}, candidate, icons, stream = true, lang = 'en' } = {}) {
+  const strip = pageStream(candidate, icons)
+  const world = settingsWorld({ core, lang, services: stream ? { [A.stream.service]: strip.service } : {} })
+  const sent = []
+  world.onSandbox = (page) => { page.CustomEvent = CustomEvent; page.dispatchEvent = (event) => { sent.push([event.type, event.detail]); return true } }
+  const answers = { [A.board.wear]: [], [A.board.remove]: [] }
+  for (const [route, queue] of Object.entries(answers)) world.route(route, () => (queue.length > 0 ? queue.shift() : { status: 200, json: { ok: true, revision: 1 } }), { method: ROUTE.post })
+  const page = await loadSettings(t, world)
+  await page.openPlugin()
   await page.settled()
-  return cardOf(page, strip)
+  return Object.assign(cardOf(page, strip), { sent, answers })
 }
 
 function cardOf(page, strip) {
@@ -163,16 +179,18 @@ function cardOf(page, strip) {
     drawsInMain: (drawing) => findAll(part(M.previewMain), (n) => n.tag === 'svg' && n.props.viewBox === drawing.drawnIcon.viewBox.join(' ')
       && findAll(n.children, (shape) => shape.tag === drawing.drawnIcon.shapes[0].tag && shape.props.r === drawing.drawnIcon.shapes[0].attrs.r).length > 0).length > 0,
     async push(next) { strip.push(next); await page.settled() },
+    /** The board says which icons the owner keeps. */
+    async keep(next) { strip.keep(next); await page.settled() },
     async serve(core) { page.world.serve(CORE.namespace, core, { revision: FIXTURE.revision + 1 }); await page.settled() },
   }
   return handle
 }
 
-const CLEAN = Object.freeze({ save: false, discard: false })
-const DIRTY = Object.freeze({ save: true, discard: true })
+export const CLEAN = Object.freeze({ save: false, discard: false })
+export const DIRTY = Object.freeze({ save: true, discard: true })
 const INVALID_DRAFT = Object.freeze({ save: false, discard: true })
 /** The card shows `expected` (looks()), one icon and one colour checked, with both buttons as given (clean by default). */
-function assertShows(c, expected, buttons = CLEAN, why = '') {
+export function assertShows(c, expected, buttons = CLEAN, why = '') {
   assert.deepEqual([c.checked(M.icon).length, c.checked(M.color).length], [1, 1], why + ' [icon, colour] radios checked')
   assert.deepEqual(c.state(), expected, why + ' draft')
   assert.deepEqual(c.buttons(), buttons, why + ' [Save, Discard] enabled')
@@ -299,7 +317,7 @@ function registerShapeCases() {
     assert.ok(firstGroup > 0, 'no group or no title')
     // The kit's own ✓ Saved tag may sit in the card head; it is a status, not a purpose line.
     assert.deepEqual(strings.slice(0, firstGroup).map((s) => s.text).filter((text) => text !== normal(WORD.saved)), [A.title])
-    const allowed = new Set([A.legend.icons, A.legend.colors, A.hexLabel, ...Object.values(A.iconLabel), ...Object.values(A.colorLabel)])
+    const allowed = new Set([A.legend.icons, A.legend.colors, A.hexLabel, A.drawLabel.en, ...Object.values(A.iconLabel), ...Object.values(A.colorLabel)])
     const extra = strings.filter((s) => s.group && !allowed.has(s.text) && !PUNCTUATION.test(s.text) && !HEX.test(s.text)).map((s) => s.text)
     assert.deepEqual(extra, [])
   })
@@ -373,14 +391,14 @@ function registerChoiceCases() {
     await c.press(M.save)
     assert.deepEqual(c.writes(), [write(A.drawing, 'blue')])
   })
-  caseTest('APPEAR-UC-01', 'choose the drawing', 'with a candidate and a preset saved, choosing Session drawing draws the candidate in the preview main row and Save writes icon drawing', async (t) => {
+  caseTest('APPEAR-UC-01', 'choose the drawing', 'with a candidate and a preset saved, choosing the drawing draws the candidate in the preview main row and Save writes icon drawing, and Rocket as the icon before it', async (t) => {
     const c = await openAppearance(t, { core: stored('rocket', 'mint'), candidate: DRAWING.mint })
     assert.equal(c.drawsInMain(DRAWING.mint), false, 'the main row draws the candidate before it is chosen')
     await c.pickIcon(A.drawing)
     assertShows(c, looks(A.drawing, 'mint'), DIRTY)
     assert.ok(c.drawsInMain(DRAWING.mint), 'the main row does not draw the candidate')
     await c.press(M.save)
-    assert.deepEqual(c.writes(), [write(A.drawing, 'mint')])
+    assert.deepEqual(c.writes(), [write(A.drawing, 'mint', 'rocket')])
   })
   caseTest('APPEAR-PREV-ST-01', 'preview parts', 'the preview holds the brand tile, the FISHBALL wordmark and its tag, the main row and other Project rows; a new draft changes the tile and the main row, never the other rows; the tag shadow reads the accent', async (t) => {
     const c = await openAppearance(t, { core: stored('fishball', 'magenta'), candidate: DRAWING.mint })
@@ -548,7 +566,7 @@ function registerSaveFailureCases() {
 }
 
 /** The card's settings writes held in flight: each mutate the card starts waits until release(), then DSH answers it as usual. */
-function holdWrites(c) {
+export function holdWrites(c) {
   const gate = deferred()
   const face = c.page.world.forms.get(CORE.namespace).face
   const mutate = face.mutate
@@ -557,14 +575,14 @@ function holdWrites(c) {
   return { started, async release() { gate.resolve(); await c.page.settled() } }
 }
 /** Whether a browser lets the user operate a control: neither it nor a fieldset holding it is disabled. */
-const operable = (c, n) => c.enabled(n) && !c.ancestors(n).some((a) => a.tag === 'fieldset' && !c.enabled(a))
+export const operable = (c, n) => c.enabled(n) && !c.ancestors(n).some((a) => a.tag === 'fieldset' && !c.enabled(a))
 /**
  * A user's attempt at a control. A browser delivers no click, change or typing to a disabled control, but the scripted
  * stand-in's pick / type / press call its handlers regardless, so the attempt is made only when the browser would deliver it.
  */
 async function attempt(c, node, act) { if (operable(c, node)) await act() }
 /** Whether a browser lets the user operate each editing control, by name. */
-function usable(c) {
+export function usable(c) {
   const controls = [
     ...c.radios(M.icon).map((n) => ['icon ' + n.props[M.icon], n]), ...c.radios(M.color).map((n) => ['color ' + n.props[M.color], n]),
     ['hex', c.hex()], ['save', c.save()], ['discard', c.discard()],
@@ -574,7 +592,7 @@ function usable(c) {
 const every = (c, value) => Object.fromEntries(Object.keys(usable(c)).map((name) => [name, value]))
 
 function registerSaveLockCases() {
-  caseTest('APPEAR-LOCK-ST-01', 'pending Save → repaint → write completes', 'Rocket · #0891B2 saved, candidate Mint, Session drawing chosen; Save with the write held in flight: every control (icon and colour radios, the hex field, Save, Discard) disabled; a new drawing arrives (the draft goes stale): all still disabled, and choosing Flag / Coral, typing #123, Discard and Save change nothing and start no second write; the write completes: one write, the saved values, the radios and the hex field enabled, Save and Discard disabled (clean)', async (t) => {
+  caseTest('APPEAR-LOCK-ST-01', 'pending Save → repaint → write completes', 'Rocket · #0891B2 saved, candidate Mint, Drawn icon chosen; Save with the write held in flight: every control (icon and colour radios, the hex field, Save, Discard) disabled; a new drawing arrives (the draft goes stale): all still disabled, and choosing Flag / Coral, typing #123, Discard and Save change nothing and start no second write; the write completes: one write, the saved values, the radios and the hex field enabled, Save and Discard disabled (clean)', async (t) => {
     const c = await openAppearance(t, { core: stored('rocket', '#0891B2'), candidate: DRAWING.mint })
     await c.pickIcon(A.drawing)
     const draft = looks(A.drawing, '#0891B2')
@@ -582,7 +600,7 @@ function registerSaveLockCases() {
     assert.deepEqual(usable(c), every(c, true), 'before Save: a control disabled')
     const held = holdWrites(c)
     await c.press(M.save)
-    assert.deepEqual(held.started, [write(A.drawing, '#0891B2').ops], 'Save started one write')
+    assert.deepEqual(held.started, [write(A.drawing, '#0891B2', 'rocket').ops], 'Save started one write')
     assert.deepEqual(usable(c), every(c, false), 'Save in flight: a control enabled')
     await c.push(DRAWING.redraw)
     assert.deepEqual(usable(c), every(c, false), 'Save in flight, after the new drawing: a control enabled')
@@ -594,8 +612,8 @@ function registerSaveLockCases() {
     assert.deepEqual(c.state(), draft, 'Save in flight: the draft changed')
     assert.equal(held.started.length, 1, 'Save in flight: a second write started')
     await held.release()
-    assert.deepEqual(c.writes(), [write(A.drawing, '#0891B2')])
-    assert.deepEqual(c.stored(), { icon: A.drawing, color: '#0891B2' })
+    assert.deepEqual(c.writes(), [write(A.drawing, '#0891B2', 'rocket')])
+    assert.deepEqual(c.stored(), { icon: A.drawing, color: '#0891B2', before: 'rocket' })
     assertShows(c, draft, CLEAN, 'after the write:')
     assert.deepEqual(usable(c), { ...every(c, true), save: false, discard: false }, 'after the write: [controls] usable')
   })
@@ -706,10 +724,10 @@ function registerClearedDrawingCases() {
     assert.equal(c.statusLine()[0], A.kind.saved)
   })
   for (const [part, answer, shown, kept] of [
-    ['the write succeeds', true, looks('fishball', 'violet'), { icon: A.drawing, color: 'violet' }],
+    ['the write succeeds', true, looks('fishball', 'violet'), { icon: A.drawing, color: 'violet', before: 'rocket' }],
     ['the write fails', false, looks('rocket', 'violet'), { icon: 'rocket', color: 'violet' }],
   ]) {
-    caseTest('APPEAR-CLEAR-ST-02', part, 'Session drawing chosen, Save in flight, main clears the drawing: the controls stay locked; then ' + part + ' → the card shows ' + show(shown.summary) + ', clean, with ' + show(kept) + ' stored', async (t) => {
+    caseTest('APPEAR-CLEAR-ST-02', part, 'Drawn icon chosen, Save in flight, main clears the drawing: the controls stay locked; then ' + part + ' → the card shows ' + show(shown.summary) + ', clean, with ' + show(kept) + ' stored', async (t) => {
       const c = await openAppearance(t, { core: stored('rocket', 'violet'), candidate: DRAWING.mint })
       await c.pickIcon(A.drawing)
       c.page.world.mutateAnswer = answer
@@ -719,12 +737,12 @@ function registerClearedDrawingCases() {
       assert.deepEqual(usable(c), every(c, false), 'Save in flight: a control enabled')
       assert.equal(c.checked(M.icon).length, 1, 'Save in flight: icon radios checked')
       await held.release()
-      assert.deepEqual(c.writes(), [write(A.drawing, 'violet')])
+      assert.deepEqual(c.writes(), [write(A.drawing, 'violet', 'rocket')])
       assert.deepEqual(c.stored(), kept)
       assertShows(c, shown)
     })
   }
-  caseTest('APPEAR-CLEAR-ST-03', 'stale during a Save that succeeds', 'a successful Save clears stale: Session drawing and Blue chosen over Rocket · Violet, Save in flight, main clears the drawing, the write succeeds → drawing · blue stored, shown as Fishball · Blue, saved; a later edit shows only the ordinary dirty status', async (t) => {
+  caseTest('APPEAR-CLEAR-ST-03', 'stale during a Save that succeeds', 'a successful Save clears stale: Drawn icon and Blue chosen over Rocket · Violet, Save in flight, main clears the drawing, the write succeeds → drawing · blue stored, shown as Fishball · Blue, saved; a later edit shows only the ordinary dirty status', async (t) => {
     const c = await openAppearance(t, { core: stored('rocket', 'violet'), candidate: DRAWING.mint })
     await edit(c, [['icon', A.drawing], ['color', 'blue']])
     const dirty = c.statusLine()
@@ -734,8 +752,8 @@ function registerClearedDrawingCases() {
     await c.push(null)
     assert.deepEqual(usable(c), every(c, false), 'Save in flight: a control enabled')
     await held.release()
-    assert.deepEqual(c.writes(), [write(A.drawing, 'blue')])
-    assert.deepEqual(c.stored(), { icon: A.drawing, color: 'blue' })
+    assert.deepEqual(c.writes(), [write(A.drawing, 'blue', 'rocket')])
+    assert.deepEqual(c.stored(), { icon: A.drawing, color: 'blue', before: 'rocket' })
     assertShows(c, looks('fishball', 'blue'), CLEAN, 'after the write:')
     assert.equal(c.statusLine()[0], A.kind.saved)
     await c.pickIcon('wrench')
@@ -750,7 +768,7 @@ function registerMissingDrawingCases() {
     ['no drawing yet', undefined, async () => {}],
     ['the drawing cleared', DRAWING.mint, (c) => c.push(null)],
   ]) {
-    caseTest('APPEAR-MISSING-ST-01', part, 'Session drawing · Leaf saved, ' + part + ': shown as Fishball · Leaf without the drawing row, clean; saving only Blue writes icon drawing; the drawing returning shows it again', async (t) => {
+    caseTest('APPEAR-MISSING-ST-01', part, 'Drawn icon · Leaf saved, ' + part + ': shown as Fishball · Leaf without the drawing row, clean; saving only Blue writes icon drawing; the drawing returning shows it again', async (t) => {
       const c = await openAppearance(t, { core: stored(A.drawing, 'leaf'), candidate })
       const clean = c.statusLine()
       await leave(c)
@@ -768,7 +786,7 @@ function registerMissingDrawingCases() {
       assert.ok(c.drawsInMain(DRAWING.redraw), 'the main row does not draw it')
     })
   }
-  caseTest('APPEAR-MISSING-ST-02', 'cleared under a colour edit', 'Session drawing · Leaf saved, Blue chosen, then main clears the drawing: shown as Fishball · Blue, still unsaved; Save writes icon drawing', async (t) => {
+  caseTest('APPEAR-MISSING-ST-02', 'cleared under a colour edit', 'Drawn icon · Leaf saved, Blue chosen, then main clears the drawing: shown as Fishball · Blue, still unsaved; Save writes icon drawing', async (t) => {
     const c = await openAppearance(t, { core: stored(A.drawing, 'leaf'), candidate: DRAWING.mint })
     await c.pickColor('blue')
     await c.push(null)
@@ -826,7 +844,7 @@ const MISSING = Object.freeze({ core: stored(A.drawing, 'leaf') })
 /** [part, page options, how the card gets there, the checked icon that is also the draft's]. */
 const OWN_ICON = Object.freeze([
   ['Fishball saved', { core: stored('fishball', 'leaf') }, async () => {}, 'fishball'],
-  ['Session drawing saved and shown', { ...MISSING, candidate: DRAWING.mint }, async () => {}, A.drawing],
+  ['Drawn icon saved and shown', { ...MISSING, candidate: DRAWING.mint }, async () => {}, A.drawing],
   ['Rocket chosen, not saved', { core: stored('book', 'leaf') }, (c) => c.pickIcon('rocket'), 'rocket'],
   ['Rocket chosen, its Save refused', { core: stored('book', 'leaf') }, async (c) => { await c.pickIcon('rocket'); c.page.world.mutateAnswer = false; await c.press(M.save) }, 'rocket'],
   ['Fishball already chosen for the missing drawing', MISSING, (c) => gesture(c, 'fishball', GESTURE['a mouse click']), 'fishball'],
@@ -834,7 +852,7 @@ const OWN_ICON = Object.freeze([
 
 function registerStandInCases() {
   for (const [part, types] of Object.entries(GESTURE)) {
-    caseTest('APPEAR-STANDIN-DT-01', part, 'Session drawing · Leaf saved, no drawing: ' + part + ' on the checked Fishball is one edit to Fishball (unsaved, still the one checked icon); Save writes fishball with Leaf, and the drawing coming back changes nothing', async (t) => {
+    caseTest('APPEAR-STANDIN-DT-01', part, 'Drawn icon · Leaf saved, no drawing: ' + part + ' on the checked Fishball is one edit to Fishball (unsaved, still the one checked icon); Save writes fishball with Leaf, and the drawing coming back changes nothing', async (t) => {
       const expected = await oneEdit(t, MISSING)
       const c = await openAppearance(t, MISSING)
       assert.equal(await updates(c, () => gesture(c, 'fishball', types)), expected, 'state updates of one edit')
@@ -875,7 +893,7 @@ function registerStandInCases() {
     for (const key of ['Tab', 'Enter', 'Escape', 'a']) assert.equal(await updates(c, () => gesture(c, 'fishball', ['keydown', 'keyup'], key)), 0, key)
     assertShows(c, looks('fishball', 'leaf'))
   })
-  caseTest('APPEAR-STANDIN-ST-01', 'Save in flight', 'with the drawing missing and Blue being saved, a click or Space on Fishball does nothing; the Save ends with Session drawing · Blue stored', async (t) => {
+  caseTest('APPEAR-STANDIN-ST-01', 'Save in flight', 'with the drawing missing and Blue being saved, a click or Space on Fishball does nothing; the Save ends with Drawn icon · Blue stored', async (t) => {
     const c = await openAppearance(t, MISSING)
     await c.pickColor('blue')
     const held = holdWrites(c)
@@ -913,7 +931,7 @@ function registerCandidateCases() {
     assertShows(c, looks(A.drawing, 'leaf'))
     assert.ok(c.drawsInMain(DRAWING.redraw), 'the main row does not draw the latest candidate')
   })
-  caseTest('APPEAR-DRAW-ST-04', 'candidate arrives and leaves', 'nothing stored: a candidate arriving makes the untouched draft Session drawing · Mint with its row (clean); the strip dropping it (null) returns to Fishball · Magenta without the row', async (t) => {
+  caseTest('APPEAR-DRAW-ST-04', 'candidate arrives and leaves', 'nothing stored: a candidate arriving makes the untouched draft Drawn icon · Mint with its row (clean); the strip dropping it (null) returns to Fishball · Magenta without the row', async (t) => {
     const c = await openAppearance(t)
     assert.equal(c.drawingRow(), false)
     await c.push(DRAWING.mint)
@@ -966,7 +984,7 @@ const SOURCE = Object.freeze({
 })
 /** The status line expected after the source event: the stale notice, the line of the clean card, or the line before it. */
 const OUTCOME = Object.freeze({ stale: 'stale', clean: 'clean', dirty: 'dirty' })
-// D1's decision table: draft icon (Session drawing | preset) × draft (clean | dirty, by icon or colour) × source event.
+// D1's decision table: draft icon (Drawn icon | preset) × draft (clean | dirty, by icon or colour) × source event.
 const STALE_TABLE = Object.freeze([
   ['drawing chosen over a saved preset', stored('rocket', 'violet'), [['icon', A.drawing]], 'redraw', OUTCOME.stale, looks(A.drawing, 'violet')],
   ['drawing saved, its colour changed', stored(A.drawing, 'leaf'), [['color', 'blue']], 'redraw', OUTCOME.stale, looks(A.drawing, 'blue')],
@@ -993,7 +1011,7 @@ function registerStaleCases() {
       await event.run(c)
       assertShows(c, draft, outcome === OUTCOME.clean ? CLEAN : DIRTY, 'after the event:')
       assert.deepEqual(c.statusLine(), { [OUTCOME.stale]: STALE, [OUTCOME.clean]: clean, [OUTCOME.dirty]: before }[outcome], 'the status line [kind, text]')
-      assert.equal(c.drawsInMain(event.drawing), draft.icon === A.drawing, 'the preview main row draws the latest drawing only for a Session drawing draft')
+      assert.equal(c.drawsInMain(event.drawing), draft.icon === A.drawing, 'the preview main row draws the latest drawing only for a Drawn icon draft')
       assert.deepEqual(c.writes(), [])
     })
   }

@@ -4,6 +4,7 @@ import { NativeToolRegistry } from '@deepseek-ai/dsh-tool-registry-native'
 import { QUESTION_CARD } from './asks/constants.js'
 import { CHECK_SESSION } from './manager/check-constants.js'
 import { PLUGINS } from './plugins/constants.js'
+import { SHIPPED_SKILL_NAMES } from './skills/constants.js'
 
 // Exact rc.2 entry names, not prefixes: private skills, guarded work tools and
 // unrelated plugin contributions must continue to resolve normally.
@@ -88,7 +89,7 @@ const CONTEXTS = new Set(['tool:subagent:depth', 'tool:subagent_fork:depth'])
 const IDENTITY_CONTEXT = Object.freeze({ name: 'subagent:identity', orderName: 'SUBAGENT_DELEGATION' })
 const HOST = Object.freeze({
   assemble: 'system-prompt/assemble', preStep: 'agent/pre-step', enter: 'enter',
-  skillCatalog: 'skill-catalog', defaultSectionPrefix: 'tool:',
+  skillCatalog: 'skill-catalog', skillInvocation: 'skill-invocation', defaultSectionPrefix: 'tool:',
   emptyText: '',
   missingScope: 'The Fishball tool registry requires a preset or Agent scope.',
 })
@@ -194,12 +195,15 @@ function mountRoot(ctx, denied, offered) {
     }
   }, { prepend: true })
 
-  // dsh-tool-skill appends a catalog after downstream pre-step listeners return.
-  // Wrap it, dropping only its catalog, never owner input or private skill results.
+  // dsh-tool-skill appends its catalog, and the text of each skill the owner names with `/name`, after
+  // downstream pre-step listeners return. Wrap it, dropping the catalog and the text of every skill
+  // Fishball does not ship itself (it may teach tools this role has not got), never owner input or
+  // private skill results.
   ctx.on(HOST.preStep, async (_event, next) => {
     const decision = await next()
     if (decision.kind !== HOST.enter) return decision
-    const messages = decision.messages.filter(message => message.source?.kind !== HOST.skillCatalog)
+    const messages = decision.messages.filter(({ source }) => source?.kind !== HOST.skillCatalog
+      && (source?.kind !== HOST.skillInvocation || SHIPPED_SKILL_NAMES.includes(source.name)))
     return messages.length === decision.messages.length ? decision : { ...decision, messages }
   }, { prepend: true })
 }

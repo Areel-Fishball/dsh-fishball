@@ -159,6 +159,7 @@ export const PATH = Object.freeze({
   appearance: Object.freeze(['appearance']),
   appearanceIcon: Object.freeze(['appearance', 'icon']),
   appearanceColor: Object.freeze(['appearance', 'color']),
+  appearanceBefore: Object.freeze(['appearance', 'before']),
   highRisk: Object.freeze(['approvals', 'highRiskNeedsUser']),
   name: Object.freeze(['identity', 'name']),
   id: Object.freeze(['identity', 'id']),
@@ -270,7 +271,11 @@ export const APPEARANCE = Object.freeze({
   /** The preset icons in order, then the drawing token, with their labels. */
   icons: Object.freeze(['fishball', 'chat', 'folder', 'flag', 'rocket', 'book', 'wrench', 'flask']),
   drawing: 'drawing',
-  iconLabel: Object.freeze({ fishball: 'Fishball', chat: 'Chat', folder: 'Folder', flag: 'Flag', rocket: 'Rocket', book: 'Book', wrench: 'Wrench', flask: 'Flask', drawing: 'Session drawing' }),
+  iconLabel: Object.freeze({ fishball: 'Fishball', chat: 'Chat', folder: 'Folder', flag: 'Flag', rocket: 'Rocket', book: 'Book', wrench: 'Wrench', flask: 'Flask', drawing: 'Drawn icon' }),
+  /** What a drawn icon without a name is called, the choice that draws one, and the cross of a kept one, by language (2026-12-31, "Drawn icons"). */
+  drawn: Object.freeze({ en: 'Drawn icon', zh: '画的图标' }),
+  drawLabel: Object.freeze({ en: 'Draw one in Everything', zh: '去 Everything 画一个' }),
+  removeLabel: Object.freeze({ en: (name) => 'Remove ' + name, zh: (name) => '删掉' + name }),
   /** The preset colours in order (key → hex), then Custom. */
   colors: Object.freeze({ magenta: '#EC0A6E', coral: '#DE5946', amber: '#D78017', leaf: '#579538', mint: '#009579', blue: '#3974ED', violet: '#8756CB', slate: '#697991' }),
   custom: 'custom',
@@ -312,9 +317,14 @@ export const APPEARANCE = Object.freeze({
     status: 'data-fishball-appearance-status',
     discard: 'data-fishball-appearance-discard',
     save: 'data-fishball-appearance-save',
+    /** A kept icon's choice (its id), the question before it is taken off, that question's answer, and the choice that draws one. */
+    kept: 'data-fishball-saved-icon', ask: 'data-fishball-icon-ask', removeConfirm: 'data-fishball-icon-remove-confirm', draw: 'data-fishball-icon-draw',
   }),
   /** fishball-ui's page stream client service, its strip topic and the frame field carrying main's drawing. */
   stream: Object.freeze({ service: 'fishballPageStream', topic: 'strip', field: 'mainIcon' }),
+  /** The task board's topic on it and the frame field with the icons the owner keeps, its two owner routes, and the event that asks for a drawing. */
+  board: Object.freeze({ topic: 'fishball-taskboard', field: 'icons', wear: 'api/fishball-taskboard/icon/wear', remove: 'api/fishball-taskboard/icon/remove' }),
+  drawEvent: 'fishball:draw-icon',
   /** DSH's whale primitive, which the card never draws. */
   whale: 'FishLogo',
 })
@@ -389,6 +399,14 @@ export const DRAWING = Object.freeze({
   /** One drawnIconOf drops (a tag outside the whitelist): no candidate. */
   invalid: Object.freeze({ drawnIcon: Object.freeze({ viewBox: Object.freeze([0, 0, 24, 24]), shapes: Object.freeze([Object.freeze({ tag: 'script', attrs: Object.freeze({ fill: 'currentColor', stroke: 'none' }) })]) }), iconColor: 'mint', iconRevision: 6 }),
 })
+
+/** The icons the owner keeps, as the board's frame lists them; each drawing is told apart by its viewBox. */
+export const KEPT = Object.freeze([
+  Object.freeze({ id: 'ic_fbtest_1', name: 'fbtest star', drawnIcon: drawing(21).drawnIcon }),
+  Object.freeze({ id: 'ic_fbtest_2', drawnIcon: drawing(22).drawnIcon }),
+])
+/** Main wearing a copy of kept icon `i`. */
+export const wearing = (i) => Object.freeze({ drawnIcon: KEPT[i].drawnIcon, iconColor: null, iconRevision: 7 })
 
 /** Harness waits only; never a product oracle. */
 export const HARNESS = Object.freeze({ waitMs: 3000, pollMs: 15 })

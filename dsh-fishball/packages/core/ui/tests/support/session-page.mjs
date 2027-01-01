@@ -156,9 +156,9 @@ function composerOf(page, React) {
  * One page. `board` (boardFrame) and `relays` ({relay id: relayOf}) are delivered once it shows main; `listed` more sessions of DSH's
  * list than theirs; `last` and `failed` ({session id: ms / true}) and `statuses` ({session id: DSH's status}) say how sessions are;
  * `answer(body)` what core says to a request of a relayed session; `search(request)` DSH's frames of a search; `closed` the
- * answer of the board's closed sessions (their own by default); `without` client services this page does not have.
+ * answer of the board's closed sessions (their own by default); `without` client services this page does not have; `listOwner` more owner props of the sidebar's list.
  */
-export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boardFrame(), relays = {}, listed = [], last = {}, failed = {}, statuses = {}, answer = () => ({ ok: true }), search, closed, without = [], ...nav } = {}) {
+export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boardFrame(), relays = {}, listed = [], last = {}, failed = {}, statuses = {}, answer = () => ({ ok: true }), search, closed, without = [], listOwner = {}, ...nav } = {}) {
   const clock = virtualClock()
   const now = NOW - clock.now
   const stream = pageStream()
@@ -209,7 +209,7 @@ export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boa
     querySelectorAll: (selector) => (selector === SEARCH_STOPS.hits ? hits().map((node, at) => placeOf(String(at), node)) : []),
   }
   const page = await navPage(t, {
-    lang, ...nav, owner: { [SLOT.list]: { wide } },
+    lang, ...nav, owner: { [SLOT.list]: { wide, ...listOwner } },
     react(shim) { React = shim },
     // The dock's entry stands in the composer's own seat, from which it finds DSH's composer.
     element: (at, tag) => (at.startsWith('root:' + DOCK) ? state.seat : tag === 'section' ? listRoot : tag === 'input' ? placeOf(SEARCH_STOPS.input, {}) : undefined),

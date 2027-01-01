@@ -74,6 +74,8 @@ const MAIN_PLUGINS = Object.freeze([
   { id: 'tool-registry-native', name: 'fishball-core/tool-registry' },
   { id: 'tool-fs', name: F.fs, config: { ...F.readOnly } },
   { id: 'tool-ask-user', name: F.askUser },
+  // DESIGN "Delivery by name" (2026-12-31): DSH's own skill invocation, in main alone; its catalog and its tool stay out (SKN-*).
+  { id: 'tool-skill', name: '@deepseek-ai/dsh-tool-skill' },
   COMPACTION,
 ])
 const OPTIONS = Object.freeze({ timeout: 240_000 })
@@ -123,7 +125,7 @@ test('T06-R1 + A03 EP/DT patch: preset-fishball-task (id fishball-task) mounts d
   assert.deepEqual(plugins.filter((r) => r.name.startsWith(F.toolPrefix) && !allowed.includes(r.name)), [], 'no other DSH tool plugin')
 })
 
-test('T06-R1 EP patch: main\'s preset-fishball (id fishball) is unchanged: registry root, read-only dsh-tool-fs, ask-user, compaction', async () => {
+test('T06-R1 EP patch: main\'s preset-fishball (id fishball) keeps its rows: registry root, read-only dsh-tool-fs, ask-user, DSH\'s skill invocation (2026-12-31), compaction', async () => {
   const main = onlyRow(await insertedTop(), F.row.main)
   assert.equal(main.name, F.preset.module)
   assert.equal(main.config.id, F.preset.main)

@@ -17,8 +17,9 @@ import { assertForest, fenceDeletion } from './projects.js'
 import { pruneClosedTasks } from './prune.js'
 import { defaultLimits } from './limits.js'
 import { validWatch } from './prompt-watch.js'
+import { validSavedIcons } from './saved-icons.js'
 
-const CONTENT = Object.freeze(['projects', 'procedures', 'tasks', 'memos', 'bindings', 'watchHooks'])
+const CONTENT = Object.freeze(['projects', 'procedures', 'tasks', 'memos', 'bindings', 'watchHooks', 'icons'])
 const LISTS = Object.freeze(['projects', 'procedures', 'tasks', 'memos', 'bindings', 'receipts', 'watchHooks', 'deletions'])
 const MAPS = Object.freeze(['wakes', 'activity'])
 const broken = () => { throw refusal(CODE.unavailable) }
@@ -106,6 +107,8 @@ function assertDoc(value) {
   if (value.suggestions !== undefined && !validSuggestions(value.suggestions)) broken()
   // Each other Project's own record, by Project id; absent until one of them has had an open task or suggestions.
   if (value.projectSuggestions !== undefined && !(isRecord(value.projectSuggestions) && Object.values(value.projectSuggestions).every(validSuggestions))) broken()
+  // Optional: a board without the list reads as main's own drawing (src/saved-icons.js).
+  if (value.icons !== undefined && !validSavedIcons(value.icons)) broken()
   assertForest(value)
   // A procedure belongs to the board (null) or to a live Project; a Project deletion removes its own.
   const projects = new Set(value.projects.map((project) => project.id))

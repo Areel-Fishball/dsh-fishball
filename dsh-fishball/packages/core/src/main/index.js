@@ -105,6 +105,7 @@ import { checkToolsOf, registerCheckToolRoutes } from '../settings/check-tools.j
 import { PENDING_REQUESTS, RequestScope, TaskRequestScope, watchPendingRequests } from '../manager/pending-requests.js'
 import { attachPrivateSkills } from '../manager/skills.js'
 import { createPageStream } from '../page/stream.js'
+import { createIconChoice } from '../main-icon/choice.js'
 import { createMainIcon, MAIN_ICON } from '../main-icon/index.js'
 import { STATUS_MODEL, createStatus } from '../status/index.js'
 import { TARGET_SESSIONS, OFFER, TARGET_LOG } from '../targets/constants.js'
@@ -1436,8 +1437,12 @@ export async function apply(ctx, config) {
     attention: targets.targetBound.attention,
     // Additive in apiVersion 2: the page stream's topic registry (SEAM_PAGE_STREAM.member).
     [SEAM_PAGE_STREAM.member]: Object.freeze({ register: page.register }),
-    // Additive in apiVersion 2 (project icon): the board sets main's self-drawn icon (contracts `mainIcon`).
-    [MAIN_ICON.member]: Object.freeze({ set: mainIcon.set }),
+    // Additive in apiVersion 2 (project icon): the board sets main's self-drawn icon, and moves the owner's saved choice
+    // to it when main drew it for itself (contracts `mainIcon`).
+    [MAIN_ICON.member]: Object.freeze({
+      set: mainIcon.set,
+      ...createIconChoice({ read: savedLook, mainIcon, save: (value) => ctx.settings.mutate(MAIN.name, [{ op: MAIN.settingsOp, path: [APPEARANCE.setting], value }]) }),
+    }),
     [UI_SEAM.member]: Object.freeze({
       managerSessionId: () => session.sessionId(),
       [SEAM_TARGETS.member]: targets.service,

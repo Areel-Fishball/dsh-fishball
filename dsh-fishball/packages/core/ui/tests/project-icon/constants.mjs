@@ -9,7 +9,11 @@
  * The palette's seeds (tones[0]) and the default brand accent (magenta). The main-session appearance (2026-12-21)
  * retired the DeepSeek Logo theme's accent and the old hooks; the hooks now live in ../main-appearance/constants.mjs.
  */
-export const SEED = Object.freeze({ mint: '#009579', blue: '#3974ed', amber: '#d78017', violet: '#8756cb' })
+export const SEED = Object.freeze({
+  mint: '#009579', blue: '#3974ed', amber: '#d78017', violet: '#8756cb',
+  // For the owner's own pick (2026-12-31).
+  magenta: '#ec0a6e', coral: '#de5946', leaf: '#579538', slate: '#697991',
+})
 export const COLORS = Object.freeze(Object.keys(SEED))
 export const THEME_ACCENT = Object.freeze({ fishball: '#EC0A6E' })
 

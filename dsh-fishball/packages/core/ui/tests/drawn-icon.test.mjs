@@ -8,6 +8,7 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { appearanceLookOf } from '../src/main-appearance.js'
 import { DRAWN_ICON, drawnIconOf, drawnIconView, drawnKey, drawnSeedOf, drawnTileRules } from '../src/drawn-icon.js'
 
 const show = (v) => JSON.stringify(v)
@@ -17,6 +18,11 @@ const PALETTE = Object.freeze({
   blue: ['#3974ed', '#d8e7ff', '#2253b6', '#1d375e', '#a7caff'],
   amber: ['#d78017', '#ffebca', '#924700', '#513519', '#ffce82'],
   violet: ['#8756cb', '#eddefd', '#7136af', '#412858', '#dcb3ff'],
+  // The owner's own pick for a Project (2026-12-31); a model still picks from the four above.
+  magenta: ['#ec0a6e', '#fcd8e8', '#6f1744', '#411e32', '#f096c2'],
+  coral: ['#de5946', '#fae4e1', '#6a3734', '#3e2b2b', '#eab6b2'],
+  leaf: ['#579538', '#e4eedf', '#344f2e', '#293429', '#b4ceac'],
+  slate: ['#697991', '#e7eaed', '#3b4452', '#2c3037', '#bbc3d0'],
 })
 const COLORS = Object.keys(PALETTE)
 const DARK = 'body[data-ds-dark-theme] '
@@ -167,6 +173,14 @@ caseTest('DRAWN-ICON-EP-13', 'tile rules', 'drawnTileRules → one tile rule plu
     assert.equal(light.length, 1, color + ' light rule')
     assert.ok(declares(light[0], CLASSES.surfaceVar, lightSurface) && declares(light[0], CLASSES.inkVar, lightInk), color + ' light: ' + light[0])
     assert.ok(declares(dark[0], CLASSES.surfaceVar, darkSurface) && declares(dark[0], CLASSES.inkVar, darkInk), color + ' dark: ' + dark[0])
+  }
+})
+
+caseTest('DRAWN-ICON-EP-14', 'one look', 'the eight colours are those of Fishball\'s own appearance, and a Project\'s tile of each has exactly the surface and ink of Fishball\'s own tile', () => {
+  assert.deepEqual(Object.keys(DRAWN_ICON.tones).toSorted(), COLORS.toSorted(), 'the palette\'s colours')
+  for (const color of COLORS) {
+    const { accent, light, dark } = appearanceLookOf({ icon: 'rocket', color }, null)
+    assert.deepEqual([accent, light.surface, light.ink, dark.surface, dark.ink].map((hex) => hex.toLowerCase()), PALETTE[color], color)
   }
 })
 

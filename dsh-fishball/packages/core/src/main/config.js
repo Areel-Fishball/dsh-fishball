@@ -76,6 +76,7 @@ export const Config = Schema.object({
   [APPEARANCE.setting]: Schema.object({
     [APPEARANCE.field.icon]: Schema.string().loose(),
     [APPEARANCE.field.color]: Schema.string().loose(),
+    [APPEARANCE.field.before]: Schema.string().loose(),
   }).loose().volatile(),
   // A malformed value is no selection (model/selection.js selectionOf), so task Sessions then follow main's model.
   [TASK_MODEL_SETTING.name]: Schema.object(Object.fromEntries(TASK_MODEL_SETTING.fields.map((field) => [field, looseText()]))),

@@ -329,7 +329,7 @@ caseTest('ADD-MAIN-UC-01', 'Everything\u2019s plus', 'Everything\u2019s plus ope
   assert.deepEqual(await p.posts(), [[TREE.posts.task, { projectId: TREE.defaultProject, goal: 'Call the dentist' }]])
 })
 for (const lang of ['en', 'zh']) {
-  caseTest('ADD-PROJECT-UC-01', lang, '(' + lang + ') the last row is "' + WORDS[lang].create + '", with no Project too; pressed or by Enter it becomes a form for a name and what it is for, both needed; sent, it posts them once and the row is back', async (c) => {
+  caseTest('ADD-PROJECT-UC-01', lang, '(' + lang + ') the last row is "' + WORDS[lang].create + '", with no Project too; pressed or by Enter it becomes a form for a name, an icon, a colour and what it is for, name and purpose needed; sent, it posts them once and the row is back', async (c) => {
     const w = WORDS[lang]
     const p = await page(c, [], [], { lang })
     if (!p) return
@@ -342,9 +342,12 @@ for (const lang of ['en', 'zh']) {
     assert.equal((await p.form()).buttons[1][1], true, 'the name alone')
     await p.tab.evaluate('(document.querySelector(' + JSON.stringify('[' + TREE.hooks.form + '] textarea') + ').focus(), true)')
     await p.type('Grow tomatoes')
+    const [icon, color] = await p.choices()
+    assert.equal(color, 'none', 'no colour to begin with')
     await p.pressForm(w.project)
     await p.settle()
-    assert.deepEqual([await p.posts(), await p.form(), (await last()).kind], [[[TREE.posts.project, { name: 'Garden', goal: 'Grow tomatoes' }]], null, TREE.kind.create])
+    const posts = (await p.posts()).map(([route, body]) => [route, { ...body, color: body.color ?? null }])
+    assert.deepEqual([posts, await p.form(), (await last()).kind], [[[TREE.posts.project, { name: 'Garden', goal: 'Grow tomatoes', icon, color: null }]], null, TREE.kind.create])
   })
 }
 const REFUSED = Object.freeze({

@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
     const { Modal, IconPlusOutlineRegular, IconRightUpOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
 
-    // Copied from fishball-ui's src/drawn-icon.js and src/main-appearance.js by scripts/client-stamps.mjs: edit them there.
+    // Copied from fishball-ui's src/drawn-icon.js, src/main-appearance.js and src/saved-icons.js by scripts/client-stamps.mjs: edit them there.
     // #region drawn-icon
     /**
      * The drawn-icon whitelist and palette (the contract's restatement in the browser):
@@ -64,6 +64,11 @@ window.__ModuleLoader__.load({
         blue: Object.freeze(['#3974ed', '#d8e7ff', '#2253b6', '#1d375e', '#a7caff']),
         amber: Object.freeze(['#d78017', '#ffebca', '#924700', '#513519', '#ffce82']),
         violet: Object.freeze(['#8756cb', '#eddefd', '#7136af', '#412858', '#dcb3ff']),
+        // Only the owner gives a Project these; mixed as appearanceLookOf mixes the same presets, so both look alike.
+        magenta: Object.freeze(['#ec0a6e', '#fcd8e8', '#6f1744', '#411e32', '#f096c2']),
+        coral: Object.freeze(['#de5946', '#fae4e1', '#6a3734', '#3e2b2b', '#eab6b2']),
+        leaf: Object.freeze(['#579538', '#e4eedf', '#344f2e', '#293429', '#b4ceac']),
+        slate: Object.freeze(['#697991', '#e7eaed', '#3b4452', '#2c3037', '#bbc3d0']),
       }),
       tone: Object.freeze({ seed: 0, light: Object.freeze({ surface: 1, ink: 2 }), dark: Object.freeze({ surface: 3, ink: 4 }) }),
       dark: 'body[data-ds-dark-theme]',
@@ -146,15 +151,15 @@ window.__ModuleLoader__.load({
     // #region main-appearance
     /**
      * The main session's chosen icon and theme colour:
-     * - `setting` / `field`: core's config field `appearance: {icon, color}`, both written in one save so the two never
-     *   apply apart; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
+     * - `setting` / `field`: core's config field `appearance: {icon, color, before}`, written in one save so they never
+     *   apply apart; `before`: the preset worn until a drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
      *   look (its DeepSeek theme's blue becomes a Custom colour; its whale is gone);
      * - `icons`: the preset order; `drawing`: the icon key of main's latest valid drawing (set_project_icon), a
      *   candidate that never replaces a saved choice;
      * - `colors`: the presets; `magenta` is fishball-ui's BRAND.accent.fishball.color (the fish eye and the tag's
      *   hard shadow), not the count pill's darker #D40063; `hex`: what a Custom colour accepts, on the raw text;
-     * - `scheme` / `mix`: a tile's surface and ink. The drawn-icon palette's four colours keep their own pairs
-     *   (DRAWN_ICON.tones); every other colour is mixed into the mode's paper and text colour (the mockup's
+     * - `scheme` / `mix`: a tile's surface and ink. The drawn-icon palette's colours have their pairs written out
+     *   (DRAWN_ICON.tones); a Custom one is mixed into the mode's paper and text colour (the mockup's
      *   --paper / --ink and its 16% / 40% shares), so a very light or dark Custom colour still has a clear glyph;
      * - `tilePx`: the tile's side (the glyph is DRAWN_ICON.tile.glyph of it, the mockup's 16px on 24px);
      * - `glyphs`: each preset's shapes on the 24-unit grid, in the drawn icon's `{tag, attrs}` form (SVG names);
@@ -165,7 +170,7 @@ window.__ModuleLoader__.load({
     const appearanceFilled = (d) => Object.freeze({ tag: 'path', attrs: Object.freeze({ d, fill: APPEARANCE_PAINT.ink, stroke: APPEARANCE_PAINT.none }) })
     const MAIN_APPEARANCE = Object.freeze({
       setting: 'appearance',
-      field: Object.freeze({ icon: 'icon', color: 'color' }),
+      field: Object.freeze({ icon: 'icon', color: 'color', before: 'before' }),
       legacy: Object.freeze({ setting: 'brandStyle', deepseek: 'deepseek', deepseekColor: '#4D6BFE' }),
       icons: Object.freeze(['fishball', 'chat', 'folder', 'flag', 'rocket', 'book', 'wrench', 'flask']),
       defaultIcon: 'fishball',
@@ -297,6 +302,95 @@ window.__ModuleLoader__.load({
       }
     }
     // #endregion main-appearance
+    // #region saved-icons
+    /**
+     * - `topic` / `field` / `route`: fishball-taskboard's topic on the page stream, its frame's list `[{id, name?, drawnIcon}]`
+     *   (taskboard index.js FRAME_FIELDS.icons) and the owner's writes (its ROUTE.iconRemove, ROUTE.iconWear), restated;
+     * - `draw`: the event that asks fishball-ui (client.guide.js GUIDE.draw) to open Everything and write the icon skill's
+     *   command there; its `detail` is what follows the command;
+     * - `removeKeys`: the keys that take the focused icon off the choices (a Mac's delete key says Backspace).
+     */
+    const SAVED_ICONS = Object.freeze({
+      topic: 'fishball-taskboard', field: 'icons',
+      route: Object.freeze({ remove: 'api/fishball-taskboard/icon/remove', wear: 'api/fishball-taskboard/icon/wear' }),
+      draw: 'fishball:draw-icon',
+      removeKeys: Object.freeze(['Delete', 'Backspace']), closeKey: 'Escape',
+      plus: Object.freeze({ d: 'M12 5v14M5 12h14', px: 16 }), cross: Object.freeze({ d: 'M6 6l12 12M18 6L6 18', px: 8 }), stroke: 2.4,
+    })
+    /** The saved icons of a board frame as `[{id, name, icon}]` (`icon`: drawnIconOf's value); one Fishball will not draw is left out. */
+    const savedIconsOf = (frame) => (Array.isArray(frame?.[SAVED_ICONS.field]) ? frame[SAVED_ICONS.field] : []).flatMap((item) => {
+      const icon = typeof item?.id === 'string' ? drawnIconOf(item) : null
+      return icon === null ? [] : [Object.freeze({ id: item.id, name: typeof item.name === 'string' ? item.name : '', icon })]
+    })
+    /** Whether two drawnIconOf values are the same drawing, whatever their colour and revision. */
+    const sameGlyph = (a, b) => Boolean(a && b) && JSON.stringify([a.viewBox, a.shapes]) === JSON.stringify([b.viewBox, b.shapes])
+    const askForDrawing = (words) => window.dispatchEvent(new CustomEvent(SAVED_ICONS.draw, { detail: words }))
+    /** The picker's own style rules, one to a string as `insertRule` takes them, beside each caller's for a choice (`css.choice`): the cross, the plus and the question before a removal. */
+    const iconPickerRules = (K) => [
+      `.${K.cell}{position:relative;display:grid;min-width:0}`,
+      `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:-6px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:.5px solid var(--dsw-alias-border-l4);border-radius:50%;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer}`,
+      `.${K.remove}::before{content:"";position:absolute;inset:-4px}`,
+      // Without a pointer that hovers it always shows.
+      `@media (hover:hover){.${K.cell}:not(:hover):not(:focus-within)>.${K.remove}{opacity:0}.${K.remove}:hover{color:var(--dsw-alias-label-primary)}}`,
+      `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
+      `@media (hover:hover){.${K.draw}:hover:enabled{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}`,
+      `:is(.${K.draw},.${K.remove}):focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}`,
+      `.${K.ask}{display:grid;gap:6px;margin-top:8px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,10px);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
+      `.${K.ask}>p{margin:0}`,
+      `.${K.ask}>p:first-child{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}`,
+      `.${K.ask}>div{display:flex;justify-content:flex-end;gap:6px}`,
+    ]
+    /**
+     * The React picker (`h` is React.createElement; `css` the caller's class names; `Button` its button). Its props:
+     * - `items`: `[{id, label, glyph, saved, input}]`, `saved` ones with the cross, `input` the radio's extra attributes;
+     * - `chosen`, `name` (the radio group's), `px` (a glyph's side), `disabled`; `mark`: what each choice ends with;
+     * - `captions`: whether names show under the icons; without them `tip(label, child)` shows them;
+     * - `text`: `{draw, removeOf(name), ask(name), note, keep, remove, failed}`;
+     * - `onPick(id)`, `onRemove(id)` (answers whether it was removed) and `onDraw()`.
+     */
+    function iconPickerView(h, React, { css: K, Button }) {
+      const stroked = ({ d, px }) => h('svg', { width: px, height: px, viewBox: MAIN_APPEARANCE.viewBox.join(' '), fill: 'none', stroke: 'currentColor', strokeWidth: SAVED_ICONS.stroke, strokeLinecap: 'round', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d }))
+      /** The question before a removal, the harmless answer focused. */
+      function Ask({ item, text, onRemove, close }) {
+        const box = React.useRef(null)
+        const [state, setState] = React.useState({ busy: false, failed: false })
+        React.useEffect(() => { box.current?.querySelector('button')?.focus() }, [])
+        const remove = async () => {
+          setState({ busy: true, failed: false })
+          if (await onRemove(item.id)) close()
+          else setState({ busy: false, failed: true })
+        }
+        return h('div', { ref: box, className: K.ask, role: 'group', 'aria-label': text.ask(item.label), 'data-fishball-icon-ask': item.id,
+          // Its Escape closes the question alone, not the form or the settings around it.
+          onKeyDown: (event) => { if (event.key === SAVED_ICONS.closeKey) { event.preventDefault(); event.stopPropagation(); close() } } },
+        h('p', null, text.ask(item.label)),
+        h('p', { role: state.failed ? 'alert' : undefined }, state.failed ? text.failed : text.note),
+        h('div', null,
+          h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: state.busy, onClick: close }, text.keep),
+          h(Button, { type: 'button', size: 'sm', variant: 'primary', disabled: state.busy, onClick: () => void remove(), 'data-fishball-icon-remove-confirm': true }, text.remove)))
+      }
+      return function IconPicker({ items, chosen, name, px, disabled = false, mark = null, captions = false, tip = (_label, child) => child, text, onPick, onRemove, onDraw }) {
+        const [asked, setAsked] = React.useState(null)
+        const grid = React.useRef(null)
+        // One that is gone meanwhile needs no answer.
+        const asking = items.find((item) => item.saved && item.id === asked)
+        const close = () => { setAsked(null); (grid.current?.querySelector('input:checked') ?? grid.current?.querySelector('input'))?.focus() }
+        const choice = ({ id, label, glyph, saved, input }) => tip(label, h('label', { key: id },
+          h('input', { type: 'radio', className: K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
+            ...(captions ? {} : { 'aria-label': label }),
+            ...(saved ? { 'aria-keyshortcuts': SAVED_ICONS.removeKeys[0], onKeyDown: (event) => { if (SAVED_ICONS.removeKeys.includes(event.key)) { event.preventDefault(); setAsked(id) } } } : {}), ...input }),
+          h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', null, label) : null, mark)))
+        return h(React.Fragment, null,
+          h('div', { ref: grid, className: K.icons },
+            items.map((item) => (!item.saved ? h(React.Fragment, { key: item.id }, choice(item)) : h('div', { key: item.id, className: K.cell, 'data-fishball-saved-icon': item.id }, choice(item),
+              // Not a stop of its own on the way through the keyboard's radio group, whose Delete key does the same.
+              h('button', { type: 'button', className: K.remove, tabIndex: -1, disabled, 'aria-label': text.removeOf(item.label), title: text.removeOf(item.label), onClick: () => setAsked(item.id) }, stroked(SAVED_ICONS.cross))))),
+            tip(text.draw, h('button', { type: 'button', className: K.draw, disabled, onClick: onDraw, 'data-fishball-icon-draw': true, ...(captions ? {} : { 'aria-label': text.draw }) },
+              stroked(SAVED_ICONS.plus), captions ? h('span', null, text.draw) : null))),
+          asking === undefined ? null : h(Ask, { key: asking.id, item: asking, text, onRemove, close }))
+      }
+    }
+    // #endregion saved-icons
 
     /**
      * Names this page shares with the Node side. A browser chunk cannot import core's Node modules, so each is
@@ -338,6 +432,7 @@ window.__ModuleLoader__.load({
         highRisk: Object.freeze(['approvals', 'highRiskNeedsUser']),
         appearanceIcon: Object.freeze([MAIN_APPEARANCE.setting, MAIN_APPEARANCE.field.icon]),
         appearanceColor: Object.freeze([MAIN_APPEARANCE.setting, MAIN_APPEARANCE.field.color]),
+        appearanceBefore: Object.freeze([MAIN_APPEARANCE.setting, MAIN_APPEARANCE.field.before]),
         /** src/settings/constants.js `TASK_MODEL_SETTING`; its fields are `defaultModel.fields`' names. */
         taskModel: Object.freeze(['taskModel']),
         wake: Object.freeze(['wake']),
@@ -466,7 +561,9 @@ window.__ModuleLoader__.load({
       'appearance.sampleDesign': 'Design system and components', 'appearance.sampleDesignTime': '09:18',
       'appearance.sampleNotes': 'Research notes', 'appearance.sampleNotesTime': 'Mon', 'appearance.sampleLaunch': 'Launch plan', 'appearance.sampleLaunchTime': 'Fri',
       'appearance.icon.fishball': 'Fishball', 'appearance.icon.chat': 'Chat', 'appearance.icon.folder': 'Folder', 'appearance.icon.flag': 'Flag',
-      'appearance.icon.rocket': 'Rocket', 'appearance.icon.book': 'Book', 'appearance.icon.wrench': 'Wrench', 'appearance.icon.flask': 'Flask', 'appearance.icon.drawing': 'Session drawing',
+      'appearance.icon.rocket': 'Rocket', 'appearance.icon.book': 'Book', 'appearance.icon.wrench': 'Wrench', 'appearance.icon.flask': 'Flask', 'appearance.icon.drawing': 'Drawn icon',
+      'appearance.picker.draw': 'Draw one in Everything', 'appearance.picker.removeOf': 'Remove {name}', 'appearance.picker.ask': 'Remove “{name}”?',
+      'appearance.picker.note': 'Projects that use it keep it, but you can no longer pick it.', 'appearance.picker.keep': 'Keep', 'appearance.picker.remove': 'Remove', 'appearance.picker.failed': 'It was not removed, try again.',
       'appearance.color.magenta': 'Magenta', 'appearance.color.coral': 'Coral', 'appearance.color.amber': 'Amber', 'appearance.color.leaf': 'Leaf', 'appearance.color.mint': 'Mint',
       'appearance.color.blue': 'Blue', 'appearance.color.violet': 'Violet', 'appearance.color.slate': 'Slate', 'appearance.color.custom': 'Custom',
       'appearance.clean': 'Up to date', 'appearance.dirty': 'Unsaved changes', 'appearance.saved': 'Saved', 'appearance.failed': 'Not saved. Try again.',
@@ -506,7 +603,9 @@ window.__ModuleLoader__.load({
       'appearance.sampleDesign': '设计系统与组件', 'appearance.sampleDesignTime': '09:18',
       'appearance.sampleNotes': '调研笔记', 'appearance.sampleNotesTime': '周一', 'appearance.sampleLaunch': '发布计划', 'appearance.sampleLaunchTime': '周五',
       'appearance.icon.fishball': 'Fishball', 'appearance.icon.chat': '对话', 'appearance.icon.folder': '文件夹', 'appearance.icon.flag': '旗帜',
-      'appearance.icon.rocket': '火箭', 'appearance.icon.book': '书', 'appearance.icon.wrench': '扳手', 'appearance.icon.flask': '烧瓶', 'appearance.icon.drawing': '会话绘图',
+      'appearance.icon.rocket': '火箭', 'appearance.icon.book': '书', 'appearance.icon.wrench': '扳手', 'appearance.icon.flask': '烧瓶', 'appearance.icon.drawing': '画的图标',
+      'appearance.picker.draw': '去 Everything 画一个', 'appearance.picker.removeOf': '删掉{name}', 'appearance.picker.ask': '删掉“{name}”？',
+      'appearance.picker.note': '正在用它的项目不变，以后不能再选它。', 'appearance.picker.keep': '留着', 'appearance.picker.remove': '删掉', 'appearance.picker.failed': '没有删掉，请再试一次。',
       'appearance.color.magenta': '洋红', 'appearance.color.coral': '珊瑚红', 'appearance.color.amber': '琥珀', 'appearance.color.leaf': '叶绿', 'appearance.color.mint': '薄荷',
       'appearance.color.blue': '蓝', 'appearance.color.violet': '紫罗兰', 'appearance.color.slate': '岩灰', 'appearance.color.custom': '自定义',
       'appearance.clean': '已是最新', 'appearance.dirty': '有未保存的更改', 'appearance.saved': '已保存', 'appearance.failed': '未保存，请重试。',
@@ -804,7 +903,7 @@ window.__ModuleLoader__.load({
       stroke: Object.freeze({ tick: 3, panel: 1.8 }), swatchInk: '#fff',
       css: Object.freeze({
         root: 'fb-ap', columns: 'fb-ap-columns', group: 'fb-ap-group', legend: 'fb-ap-legend', icons: 'fb-ap-icons', palette: 'fb-ap-palette',
-        pickers: 'fb-ap-pickers', radio: 'fb-ap-radio', choice: 'fb-ap-choice', wide: 'fb-ap-wide', wideCell: 'fb-ap-wide-cell', swatch: 'fb-ap-swatch', custom: 'fb-ap-custom', dot: 'fb-ap-dot', tick: 'fb-ap-tick',
+        pickers: 'fb-ap-pickers', radio: 'fb-ap-radio', choice: 'fb-ap-choice', cell: 'fb-ap-cell', remove: 'fb-ap-remove', draw: 'fb-ap-draw', ask: 'fb-ap-ask', swatch: 'fb-ap-swatch', custom: 'fb-ap-custom', dot: 'fb-ap-dot', tick: 'fb-ap-tick',
         editor: 'fb-ap-editor', hex: 'fb-ap-hex', error: 'fb-ap-error', figure: 'fb-ap-figure', caption: 'fb-ap-caption', summary: 'fb-ap-summary',
         stage: 'fb-ap-stage', sidebar: 'fb-ap-sidebar', brand: 'fb-ap-brand', word: 'fb-ap-word', tag: 'fb-ap-tag', panel: 'fb-ap-panel',
         row: 'fb-ap-row', main: 'fb-ap-main', name: 'fb-ap-name', time: 'fb-ap-time', tile: 'fb-ap-tile',
@@ -823,7 +922,7 @@ window.__ModuleLoader__.load({
       const { css: K, vars: V, share } = LOOK
       const accent = 'var(' + V.accent + ')'
       const mix = (color, amount, base) => 'color-mix(in srgb,' + color + ' ' + amount + ',' + base + ')'
-      const narrowChoice = '.' + K.choice + ':not(.' + K.wide + ')'
+      const tiles = ':is(.' + K.choice + ',.' + K.draw + ')'
       const focus = 'outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px'
       return [
         '.' + K.root + '{container-type:inline-size;' + V.surface + ':var(' + V.light.surface + ');' + V.ink + ':var(' + V.light.ink + ')}',
@@ -843,8 +942,10 @@ window.__ModuleLoader__.load({
         '.' + K.choice + '{flex-direction:column;justify-content:center;gap:5px;min-height:68px;padding:8px 2px;text-align:center}',
         '.' + K.choice + '>svg{color:var(--dsw-alias-label-primary)}',
         '.' + K.choice + '>span{max-width:100%;overflow-wrap:anywhere}',
-        '.' + K.wideCell + '{grid-column:1/-1}',
-        '.' + K.wide + '{flex-direction:row;justify-content:flex-start;gap:12px;min-height:48px;padding:8px 30px 8px 14px;text-align:left;font:var(--dsw-font-xs-strong-13)}',
+        // The owner's drawn icons, whose names are the model's: two lines of one at most.
+        ...iconPickerRules(K),
+        '.' + K.cell + '>label{display:grid}.' + K.cell + ' .' + K.choice + '>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}',
+        '.' + K.draw + '{grid-column:span 2;min-height:68px;border-radius:var(--dsw-radius-lg,10px)}',
         // A label may break inside its swatch rather than overflow it on the narrowest cards.
         '.' + K.swatch + '{gap:8px;min-height:40px;padding:6px 10px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
         'label:hover>.' + K.choice + ',label:hover>.' + K.swatch + '{background:var(--dsw-alias-interactive-bg-hover)}',
@@ -853,7 +954,6 @@ window.__ModuleLoader__.load({
         '.' + K.radio + ':checked+.' + K.choice + '>svg{color:var(' + V.ink + ')}',
         '.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xs-strong-13)}',
         '.' + K.tick + '{display:none;position:absolute;top:6px;right:6px;padding:2px;border-radius:50%;background:var(' + V.ink + ');color:var(--dsw-alias-settings-card-fill);line-height:0}',
-        '.' + K.wide + '>.' + K.tick + '{top:calc(50% - 7px);right:12px}',
         '.' + K.radio + ':checked+.' + K.choice + '>.' + K.tick + '{display:block}',
         '.' + K.dot + '{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);color:' + LOOK.swatchInk + '}',
         '.' + K.dot + '>svg{display:none}',
@@ -888,14 +988,13 @@ window.__ModuleLoader__.load({
         '.' + K.status + ':focus-visible{' + focus + '}',
         '.' + K.controls + '{display:flex;gap:8px;margin-left:auto}',
         // Narrow: pickers over the preview, and the preview keeps only the brand and the main session; the options'
-        // type, spacing and glyphs shrink as the mockup's (index.html, 665px and 380px). The wide Session drawing row
-        // keeps its own height, padding, type and tick (narrowChoice).
+        // type, spacing and glyphs shrink as the mockup's (index.html, 665px and 380px).
         '@container (max-width:' + LOOK.narrowPx + 'px){.' + K.columns + '{grid-template-columns:minmax(0,1fr);gap:18px}.' + K.stage + '{min-height:0;padding:14px}'
           + '.' + K.row + ':not(.' + K.main + '){display:none}.' + K.icons + '{gap:6px}'
           + '.' + K.sidebar + '{padding:13px 8px 8px}.' + K.brand + '{padding-bottom:18px}.' + K.group + '+.' + K.group + '{margin-top:16px}'
-          + narrowChoice + '{min-height:60px;padding:6px 0}.' + K.choice + '>svg{width:22px;height:22px}' + narrowChoice + '>.' + K.tick + '{top:3px;right:3px}'
+          + tiles + '{min-height:60px;padding:6px 0}.' + K.choice + '>svg{width:22px;height:22px}.' + K.choice + '>.' + K.tick + '{top:3px;right:3px}'
           + '.' + K.swatch + '{gap:6px;padding-inline:7px;font:var(--dsw-font-xxs-12)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxs-strong-12)}}',
-        '@container (max-width:' + LOOK.compactPx + 'px){' + narrowChoice + '{font:var(--dsw-font-xxxs-11)}.' + K.palette + '{gap:6px}.' + K.stage + '{padding:10px}.' + K.tick + '{padding:1px}.' + K.panel + '{display:none}'
+        '@container (max-width:' + LOOK.compactPx + 'px){' + tiles + '{font:var(--dsw-font-xxxs-11)}.' + K.palette + '{gap:6px}.' + K.stage + '{padding:10px}.' + K.tick + '{padding:1px}.' + K.panel + '{display:none}'
           + '.' + K.swatch + '{gap:5px;padding:5px;font:var(--dsw-font-xxxs-11)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxxs-strong-11)}.' + K.dot + '{width:18px;height:18px}}',
       ].join('\n')
     })()
@@ -904,26 +1003,26 @@ window.__ModuleLoader__.load({
     const Tick = ({ size }) => h('svg', { width: size, height: size, viewBox: MAIN_APPEARANCE.viewBox.join(' '), 'aria-hidden': 'true', focusable: 'false' },
       h('path', { d: LOOK.tick, fill: 'none', stroke: 'currentColor', strokeWidth: LOOK.stroke.tick, strokeLinecap: 'round', strokeLinejoin: 'round' }))
 
-    /**
-     * Main's latest valid drawing (the candidate), read from core's strip frame while the card is mounted; null
-     * without one, and while fishball-ui's page stream is not there (no drawing row then).
-     */
-    function useMainDrawing(ctx) {
-      const [drawn, setDrawn] = React.useState(null)
+    /** What `read` takes of a page-stream topic's last frame while the card is mounted; `initial` before the first, and while fishball-ui's page stream is not there. `same`: whether two values draw alike. */
+    function useFrame(ctx, topic, read, initial, same) {
+      const [value, setValue] = React.useState(initial)
       React.useEffect(() => {
         if (typeof ctx.inject !== 'function') return undefined
-        const { client, topic, field } = LOOK.stream
         const take = (frame) => {
-          const next = drawnIconOf(isObject(frame) ? frame[field] : null)
-          setDrawn((current) => (drawnKey(current) === drawnKey(next) ? current : next))
+          const next = read(frame)
+          setValue((current) => (same(current, next) ? current : next))
         }
-        const fiber = ctx.inject([client], (inner) => {
-          inner.effect(() => inner.get(client).subscribe(topic, { frame: take, health: () => {} }), PAGE.locale + ': main drawing')
+        const fiber = ctx.inject([LOOK.stream.client], (inner) => {
+          inner.effect(() => inner.get(LOOK.stream.client).subscribe(topic, { frame: take, health: () => {} }), PAGE.locale + ': ' + topic)
         })
         return () => { void fiber.dispose() }
       }, [ctx])
-      return drawn
+      return value
     }
+    /** Main's latest valid drawing from core's strip frame, or null without one. */
+    const mainDrawing = (frame) => drawnIconOf(isObject(frame) ? frame[LOOK.stream.field] : null)
+    const sameKeys = (a, b) => drawnKey(a) === drawnKey(b)
+    const sameLists = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
     const sameChoice = (a, b) => a.icon === b.icon && a.color === b.color
     const isPreset = (color) => Object.hasOwn(MAIN_APPEARANCE.colors, color)
@@ -937,16 +1036,22 @@ window.__ModuleLoader__.load({
      * and a sidebar preview of the draft; Save writes both in one mutate, so a failure applies neither and keeps
      * the draft. The saved choice is appearanceChoiceOf (an owner who never saved sees the current look). An
      * clean draft (its values equal the saved choice's) follows the saved choice; a dirty one is never replaced, only
-     * flagged when the saved choice changes or, while it shows Session drawing, main redraws (design README "图标与颜色的
-     * 关系": the preview then shows the new drawing, and the owner is told to check it before saving). A chosen Session
+     * flagged when the saved choice changes or, while it shows main's drawing, main redraws (design README "图标与颜色的
+     * 关系": the preview then shows the new drawing, and the owner is told to check it before saving). A chosen
      * drawing that is not the saved icon returns to the saved icon when main clears the drawing: there is nothing left
      * to choose. Clean is always that comparison, never whether the owner has edited. The card never reports to the page's dirty registry
      * (kit.useDirtyReport): the owner chose that leaving the settings editor with a dirty draft is not intercepted,
      * so the draft is simply dropped; the card's own dirty mark, status and Save / Discard are the warning.
+     *
+     * The icons are the presets and the drawn ones the owner keeps (iconPickerView; task board docs/project-icon.md "Saved
+     * icons"). Main wears its drawing (`drawing`), so a kept one is that drawing itself or, by its id, one to put on: Save
+     * gives it to main on the board first, then writes the choice with the icon worn before it.
      */
     function AppearanceCard({ card }) {
       const { ctx, kit, t } = card
-      const drawn = useMainDrawing(ctx)
+      const drawn = useFrame(ctx, LOOK.stream.topic, mainDrawing, null, sameKeys)
+      const kept = useFrame(ctx, SAVED_ICONS.topic, savedIconsOf, null, sameLists)
+      const IconPicker = React.useMemo(() => iconPickerView(h, React, { css: LOOK.css, Button: kit.Button }), [kit])
       const drawnId = drawnKey(drawn)
       const saved = appearanceChoiceOf(card.value, drawn)
       const [draft, setDraft] = React.useState(() => draftOf(saved))
@@ -962,13 +1067,19 @@ window.__ModuleLoader__.load({
       const typedHex = React.useRef(false)
       const lastValid = React.useRef(saved.color)
       const statusRef = React.useRef(null)
-      const choice = choiceOfDraft(draft)
+      const isKept = (icon) => icon !== MAIN_APPEARANCE.drawing && !MAIN_APPEARANCE.icons.includes(icon)
+      /** The kept icon under main's drawing, if the owner still keeps it, and the one the draft would put on. */
+      const wornKept = kept?.find(({ icon }) => sameGlyph(icon, drawn))
+      const picked = isKept(draft.icon) ? kept?.find(({ id }) => id === draft.icon) : undefined
+      // One that main draws meanwhile is its drawing now; one that is gone from the choices is no choice any more.
+      const iconNow = !isKept(draft.icon) ? draft.icon : picked === undefined ? saved.icon : picked === wornKept ? MAIN_APPEARANCE.drawing : draft.icon
+      const choice = choiceOfDraft({ ...draft, icon: iconNow })
       const dirty = !sameChoice(choice, saved)
       const invalid = draft.swatch === MAIN_APPEARANCE.custom && !isAppearanceHex(draft.hex)
       React.useEffect(() => {
         const was = basis.current
         basis.current = { saved, drawnId }
-        const onDrawing = draft.icon === MAIN_APPEARANCE.drawing
+        const onDrawing = iconNow === MAIN_APPEARANCE.drawing
         const next = onDrawing && drawn === null ? { ...draft, icon: saved.icon } : draft
         if (sameChoice(choice, was.saved) || sameChoice(choiceOfDraft(next), saved)) {
           typedHex.current = false
@@ -980,7 +1091,10 @@ window.__ModuleLoader__.load({
         }
       }, [saved.icon, saved.color, drawnId])
       if (!invalid) lastValid.current = choice.color
-      const look = appearanceLookOf({ icon: choice.icon, color: lastValid.current }, drawn)
+      const putsOn = isKept(choice.icon)
+      /** The drawing the choice shows. */
+      const shown = putsOn ? picked.icon : drawn
+      const look = appearanceLookOf({ icon: putsOn ? MAIN_APPEARANCE.drawing : choice.icon, color: lastValid.current }, shown)
       const discard = () => {
         typedHex.current = false
         setDraft(draftOf(saved))
@@ -997,10 +1111,14 @@ window.__ModuleLoader__.load({
       const save = async () => {
         if (!dirty || invalid || writing) return
         setOutcome(LOOK.status.saving)
-        const ok = await card.write([op(SHARED.path.appearanceIcon, choice.icon), op(SHARED.path.appearanceColor, choice.color)])
+        const written = putsOn ? { ...choice, icon: MAIN_APPEARANCE.drawing } : choice
+        const ok = (!putsOn || (await request(SAVED_ICONS.route.wear, { id: choice.icon }))?.ok === true)
+          && await card.write([op(SHARED.path.appearanceIcon, written.icon), op(SHARED.path.appearanceColor, written.color),
+            // The preset to go back to, when the owner asks main for the icon it had.
+            ...(written.icon === MAIN_APPEARANCE.drawing && saved.icon !== MAIN_APPEARANCE.drawing ? [op(SHARED.path.appearanceBefore, saved.icon)] : [])])
         if (ok) {
           // What was written, also when main cleared the drawing (and so the draft's icon) while it was on its way.
-          setDraft(draftOf(choice))
+          setDraft(draftOf(written))
           setStale(false)
         }
         setOutcome(ok ? LOOK.status.saved : LOOK.status.failed)
@@ -1012,29 +1130,32 @@ window.__ModuleLoader__.load({
           : outcome === LOOK.status.saved ? outcome : LOOK.status.clean
       const statusText = writing ? kit.copy.word('saving') : t('appearance.' + status)
       const colorName = (color) => (isPreset(color) ? t('appearance.color.' + color) : color)
-      const iconName = (icon) => t('appearance.icon.' + icon)
+      const keptName = (item) => (item?.name ? item.name : t('appearance.icon.drawing'))
+      const iconName = (icon) => (icon === MAIN_APPEARANCE.drawing ? keptName(putsOn ? picked : wornKept) : t('appearance.icon.' + icon))
       const busy = card.disabled || writing
       const name = React.useId()
       const hexId = React.useId()
       const hexErrorId = hexId + '-error'
       const K = LOOK.css
-      const icons = [...MAIN_APPEARANCE.icons, ...(drawn ? [MAIN_APPEARANCE.drawing] : [])]
       // Locked while a save runs, so no edit can land between the write and the saved value it is compared with.
       const radio = (group, value, checked, onChange, hook) => h('input', { type: 'radio', className: K.radio, name: name + group, value, checked, disabled: busy, onChange, ...hook })
-      // The chosen option is the icon shown: a saved Session drawing without a drawing shows, and marks, the default.
-      const iconOption = (icon) => {
-        const wide = icon === MAIN_APPEARANCE.drawing
-        const glyph = appearanceGlyphOf(appearanceLookOf({ icon, color: lastValid.current }, drawn), drawn)
-        const choose = () => edit({ icon })
+      const pickIcon = (icon) => edit({ icon })
+      const preset = (icon) => {
         // Shown only because the chosen drawing is missing: a checked radio fires no change, nor, in Chromium, a click
         // for Space. Bound only then, so an ordinary pick is one edit, and so is a Space that also clicks.
-        const standIn = look.icon === icon && draft.icon !== icon
-          ? { onClick: choose, onKeyDown: (event) => { if (event.key === LOOK.pickKey) choose() } } : {}
-        return h('label', { key: icon, className: wide ? K.wideCell : undefined },
-          radio('icon', icon, look.icon === icon, choose, { 'data-fishball-appearance-icon': icon, ...standIn }),
-          h('span', { className: wide ? K.choice + ' ' + K.wide : K.choice },
-            appearanceGlyphSvg(h, glyph, LOOK.choicePx), h('span', null, iconName(icon)), h('i', { className: K.tick }, h(Tick, { size: LOOK.tickPx }))))
+        const standIn = look.icon === icon && choice.icon !== icon
+          ? { onClick: () => pickIcon(icon), onKeyDown: (event) => { if (event.key === LOOK.pickKey) pickIcon(icon) } } : {}
+        return { id: icon, label: iconName(icon), glyph: appearanceGlyphOf(appearanceLookOf({ icon, color: lastValid.current }, null), null), input: { 'data-fishball-appearance-icon': icon, ...standIn } }
       }
+      const drawing = MAIN_APPEARANCE.drawing
+      const drawnChoice = (id, label, glyph, saved) => ({ id, label, glyph, saved, input: { 'data-fishball-appearance-icon': id } })
+      const icons = [...MAIN_APPEARANCE.icons.map(preset),
+        // Main's drawing when the owner no longer keeps it: only while it is worn, or while no board says what is kept.
+        ...(drawn && !wornKept && (kept === null || saved.icon === drawing) ? [drawnChoice(drawing, keptName(), drawn, false)] : []),
+        ...(kept ?? []).map((item) => drawnChoice(item === wornKept ? drawing : item.id, keptName(item), item.icon, true))]
+      const removeIcon = async (id) => (await request(SAVED_ICONS.route.remove, { id: id === drawing ? wornKept?.id : id }))?.ok === true
+      const pickerText = { draw: t('appearance.picker.draw'), removeOf: (name) => t('appearance.picker.removeOf', { name }), ask: (name) => t('appearance.picker.ask', { name }),
+        note: t('appearance.picker.note'), keep: t('appearance.picker.keep'), remove: t('appearance.picker.remove'), failed: t('appearance.picker.failed') }
       const swatches = [...Object.keys(MAIN_APPEARANCE.colors), MAIN_APPEARANCE.custom]
       // Custom starts from the colour chosen before it, unless a Custom colour is saved or was typed in this draft.
       const pickSwatch = (swatch) => edit(swatch === MAIN_APPEARANCE.custom && draft.swatch !== MAIN_APPEARANCE.custom && !isAppearanceHex(saved.color) && !typedHex.current
@@ -1065,7 +1186,9 @@ window.__ModuleLoader__.load({
         h('div', { className: K.pickers },
           h('fieldset', { className: K.group, 'data-fishball-appearance-icons': true },
             h('legend', { className: K.legend }, t('appearance.iconLegend')),
-            h('div', { className: K.icons }, icons.map(iconOption))),
+            // The chosen option is the icon shown: a saved drawing without one shows, and marks, the default.
+            h(IconPicker, { name: name + 'icon', items: icons, chosen: putsOn ? choice.icon : look.icon, px: LOOK.choicePx, disabled: busy, captions: true, mark: h('i', { className: K.tick }, h(Tick, { size: LOOK.tickPx })),
+              text: pickerText, onPick: pickIcon, onRemove: removeIcon, onDraw: () => askForDrawing('') })),
           h('fieldset', { className: K.group, 'data-fishball-appearance-colors': true },
             h('legend', { className: K.legend }, t('appearance.colorLegend')),
             h('div', { className: K.palette }, swatches.map(swatchOption)),
@@ -1080,13 +1203,13 @@ window.__ModuleLoader__.load({
           h('div', { className: K.stage, 'data-fishball-appearance-preview': true, 'data-fishball-appearance-preview-icon': look.icon, 'data-fishball-appearance-preview-accent': look.accent },
             h('div', { className: K.sidebar, 'aria-hidden': 'true' },
               h('div', { className: K.brand },
-                h(AppearanceTile, { look, drawn, 'data-fishball-appearance-preview-mark': true }),
+                h(AppearanceTile, { look, drawn: shown, 'data-fishball-appearance-preview-mark': true }),
                 h('span', { className: K.word }, LOOK.brand.name, h('span', { className: K.tag, 'data-fishball-appearance-preview-tag': true }, LOOK.brand.tag)),
                 h('svg', { className: K.panel, width: LOOK.panelPx, height: LOOK.panelPx, viewBox: MAIN_APPEARANCE.viewBox.join(' '), 'aria-hidden': 'true' },
                   h('path', { d: LOOK.panel, fill: 'none', stroke: 'currentColor', strokeWidth: LOOK.stroke.panel, strokeLinejoin: 'round' }))),
               // The sidebar's order (fishball-page SessionList): main's row as the title, then the Projects under it.
               h('div', { className: K.row + ' ' + K.main, 'data-fishball-appearance-preview-main': true },
-                h(AppearanceTile, { look, drawn, size: LOOK.mainTilePx }), h('span', { className: K.name }, t('appearance.mainSession')), h('span', { className: K.time }, t('appearance.mainTime'))),
+                h(AppearanceTile, { look, drawn: shown, size: LOOK.mainTilePx }), h('span', { className: K.name }, t('appearance.mainSession')), h('span', { className: K.time }, t('appearance.mainTime'))),
               LOOK.sample.map(sampleRow)))))))
     }
 

@@ -98,8 +98,9 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   reusing the stored reserved session/requestId/brief, replays an identical complete brief
   idempotently and refuses changed/partial brief fields naming the brief field. From the page's sidebar the owner adds
   too: `POST task/add {projectId, goal}` makes one in-progress task (title: the goal's first line) and `POST project/create
-  {name, goal}` a Project at Home; `PROJECT.ownerBrief` fills the rest of either brief, and the page frame's `taskSessions`
-  lists the open tasks that have a session. Project
+  {name, goal, icon?, color?}` a Project at Home; `PROJECT.ownerBrief` fills the rest of either brief, and the page frame's
+  `taskSessions` lists the open tasks that have a session. `POST project/edit` changes a Project's name, icon, colour and purpose
+  in one save ([project-icon.md](docs/project-icon.md) "Editing"; "Saved icons" there for the drawn icons the owner keeps). Project
   `icon`/rename/archive/unarchive/start/delete are owner routes; `GET project-session` is the verified
   lookup behind Open Project session. Project deletion archives the removed Projects' bound Project
   sessions **before** closing their tasks (publishing a fresh frame after that archive call), then

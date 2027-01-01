@@ -43,11 +43,12 @@ export function tbuiTab(c, options = {}) {
 
 /**
  * Install fishball-page's public view service (CUI2) for the tab. Records every openProjectSession target, every
- * syncProjects argument and every back() (its return to main). The board asks it to open a verified Project
- * session and to sync live Projects.
+ * syncProjects argument, every editProject call and every back() (its return to main). The board asks it to open a
+ * verified Project session, to sync live Projects and to open a Project's edit form. `edit`: what editProject answers;
+ * null is a page from before it had that member.
  */
-export function installPageView(tab, { openResult = true, throwOpen = false } = {}) {
-  const state = { openCalls: [], syncCalls: [], backCalls: 0, openResult, throwOpen }
+export function installPageView(tab, { openResult = true, throwOpen = false, edit = true } = {}) {
+  const state = { openCalls: [], syncCalls: [], editCalls: [], backCalls: 0, openResult, throwOpen }
   const service = {
     back() {
       state.backCalls += 1
@@ -61,6 +62,7 @@ export function installPageView(tab, { openResult = true, throwOpen = false } = 
       state.syncCalls.push(clone(projects))
       return true
     },
+    ...(edit === null ? {} : { editProject(...args) { state.editCalls.push(clone(args)); return edit } }),
   }
   tab.world.services[TBUI.pageService] = service
   tab.world.root.provide(TBUI.pageService, service)

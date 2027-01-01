@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
   factory() {
     function part({
       React, h, ui, BOARD, S, HOOK, request, classes, sendable, overChars, pressed, button, iconButton, native, Notice, marked, moveFocus, useDialogFocus,
-      ProjectIcon, projectIconKey, projectIconLabel, seatAttrs, projectStateOf, canOpenProjectSession, projectOpenLine,
+      ProjectIcon, projectIconLabel, seatAttrs, projectStateOf, canOpenProjectSession, projectOpenLine,
     }) {
       const { IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconTrashOutlineRegular, IconUnarchiveOutlineRegular } = ui
       /** The three required brief fields for a legacy Project's Start with brief form. */
@@ -106,44 +106,6 @@ window.__ModuleLoader__.load({
           : null
       }
 
-      /**
-       * The icon-picker state of one Project: opening/closing with focus return to its trigger, and the single
-       * owner project-icon write. Callers pass the write their surface uses so a refusal shares its line and
-       * Retry with other writes there.
-       */
-      function useProjectIconPicker(project, write) {
-        const [open, setOpen] = React.useState(false)
-        const pickerId = React.useId()
-        const triggerRef = React.useRef(null)
-        const choose = async (icon) => {
-          if (write.busy) return
-          await write.send({ path: BOARD.route.projectIcon, payload: { projectId: project.id, icon } })
-        }
-        const close = () => { setOpen(false); triggerRef.current?.focus?.({ preventScroll: true }) }
-        const toggle = () => { if (open) close(); else setOpen(true) }
-        return { open, pickerId, triggerRef, choose, close, toggle }
-      }
-
-      /**
-       * The six built-in Project icons, under the Project page's avatar. While a
-       * self-drawn icon is set it leads as the current one (not a button: only the model draws it) and no built-in
-       * option is pressed; picking a built-in posts the same route, where the server clears the drawn icon and its colour.
-       */
-      function ProjectIconPicker({ t, project, pickerId, busy, onChoose }) {
-        const iconId = projectIconKey(project)
-        const drawn = iconId === BOARD.projectIcons.drawn
-          ? h('span', { className: S.projectOption, 'aria-current': true, [HOOK.iconCurrent]: BOARD.projectIcons.drawn },
-            h(ProjectIcon, { project, size: BOARD.projectIcons.pickerPx }), h('span', null, projectIconLabel(t, project)))
-          : null
-        return h('div', { id: pickerId, className: classes(S.projectPicker, S.enter), role: 'group', 'aria-label': t('projectIconPicker'), [HOOK.projectPicker]: true },
-          h('span', { className: S.subheading }, t('projectIconPicker')),
-          h('div', { className: S.projectOptions }, drawn, BOARD.projectIcons.ids.map((id) => native({
-            key: id, className: S.projectOption, 'aria-label': t('projectIconOption', { name: t('projectIcon.' + id) }),
-            'aria-pressed': iconId === id, [HOOK.iconOption]: id, [HOOK.action]: BOARD.action.selectIcon, disabled: busy,
-            onClick: () => { onChoose(id) },
-          }, h(ProjectIcon, { icon: id, size: BOARD.projectIcons.pickerPx }), h('span', null, t('projectIcon.' + id))))))
-      }
-
       /** How many tasks are open in the Project `id` and in those below it that are not archived: with any, the board refuses its archive (src/project-reclaim.js). */
       function openTaskCount({ projects, tasks }, id) {
         const byId = new Map(projects.map((item) => [item.id, item]))
@@ -175,8 +137,9 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * A Project page's header: Default gets only its editable icon/name metadata (no strip, Open, Archive or
-       * Delete); a non-Default Project gets the session strip, lifecycle actions, icon picker and archived banner.
+       * A Project page's header: Default gets only its icon and editable name (no strip, Open, Archive or
+       * Delete); a non-Default Project gets the session strip, lifecycle actions and archived banner. Its icon opens the
+       * edit form of the page's sidebar (fishball-page `editProject`), the one place where a Project's look is chosen.
        * Every write posts to the owner route by canonical projectId; live board frames repaint name/icon/state.
        * `own`: the header is the board's root on that Project's own session (docs/design/taskboard-child-persistence):
        * there is no Open of itself.
@@ -200,8 +163,6 @@ window.__ModuleLoader__.load({
         const [instruction, setInstruction] = React.useState('')
         const [opening, setOpening] = React.useState(false)
         const write = useProjectWrite(board.projects)
-        const iconPicker = useProjectIconPicker(project, write)
-        const pickerOpen = iconPicker.open
         const titleRef = React.useRef(null)
         const menuRef = React.useRef(null)
         const nameInputRef = React.useRef(null)
@@ -318,14 +279,15 @@ window.__ModuleLoader__.load({
           if (editingName) { event.preventDefault(); event.stopPropagation(); cancelEditName() }
           else if (briefOpen) { event.preventDefault(); event.stopPropagation(); setBriefOpen(false); rootRef?.current?.querySelector?.(`[${HOOK.action}="${BOARD.action.startWithBrief}"]`)?.focus?.({ preventScroll: true }) }
           else if (menuOpen) { event.preventDefault(); event.stopPropagation(); closeMenu() }
-          else if (pickerOpen) { event.preventDefault(); event.stopPropagation(); iconPicker.close() }
         }
 
-        const avatar = native({
-          ref: iconPicker.triggerRef, className: S.projectAvatar, [HOOK.projectAvatar]: project.id, [HOOK.action]: BOARD.action.changeIcon, ...seatAttrs(project),
-          'aria-label': t('changeProjectIcon', { icon: iconLabel }), 'aria-expanded': pickerOpen, 'aria-controls': iconPicker.pickerId,
-          onClick: iconPicker.toggle,
-        }, h(ProjectIcon, { project, size: BOARD.projectIcons.avatarPx }))
+        const editor = isDefault || archived ? undefined : page?.get?.(BOARD.pageView.client)?.editProject
+        const face = { className: S.projectAvatar, [HOOK.projectAvatar]: project.id, ...seatAttrs(project) }
+        const icon = h(ProjectIcon, { project, size: BOARD.projectIcons.avatarPx })
+        const avatar = editor === undefined ? h('span', { ...face, 'aria-hidden': true }, icon) : native({
+          ...face, [HOOK.action]: BOARD.action.editProject, 'aria-label': t('editProject', { icon: iconLabel }), title: t('editProject', { icon: iconLabel }),
+          onClick: () => { editor(project.id) },
+        }, icon)
         const nameControl = editingName
           ? h('form', { className: S.projectRename, onSubmit: submitName, noValidate: true },
             h('input', {
@@ -347,15 +309,12 @@ window.__ModuleLoader__.load({
         // Why a start or the first turn failed (projects.js entry `startError`), beside Retry start.
         const startError = state === BOARD.projectState.startFailed && project.startError
           ? h('span', { className: S.leadFailure, [HOOK.projectStartError]: project.startError }, t('projectStartError', { code: project.startError })) : null
-        const picker = pickerOpen
-          ? h(ProjectIconPicker, { t, project, pickerId: iconPicker.pickerId, busy: write.busy, onChoose: (icon) => { void iconPicker.choose(icon) } })
-          : null
         const line = h(ProjectLine, { t, outcome: write.outcome, disabled: write.busy || opening })
 
         if (isDefault) {
-          // Default Project has no separate Project session: only its editable icon/name metadata is shown.
+          // Default Project has no separate Project session: only its icon and editable name are shown.
           return h('div', { className: classes(S.projectMeta, S.enter), [HOOK.projectMeta]: project.id, onKeyDown },
-            avatar, h('div', { className: S.projectIdentity }, nameControl), picker, line)
+            avatar, h('div', { className: S.projectIdentity }, nameControl), line)
         }
 
         const banner = archived
@@ -412,7 +371,7 @@ window.__ModuleLoader__.load({
             h('section', { className: S.projectStrip, 'aria-label': t('projectSession'), [HOOK.projectStrip]: project.id },
               avatar, h('div', { className: S.projectIdentity }, nameControl, stateChip, startError),
               actions.length ? h('div', { className: S.projectActions }, actions) : null,
-              briefForm, picker, line)),
+              briefForm, line)),
           archiveOpen ? h(ArchiveDialog, { t, project, open: openTaskCount(board, project.id), titleId: archiveTitleId, busy: write.busy, onConfirm: () => { void confirmArchive() }, onCancel: () => setArchiveOpen(false) }) : null)
       }
 

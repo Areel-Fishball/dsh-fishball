@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
+import { ConstructedStyleSheet } from 'fishball-test-helpers/style-sheet'
+import { PAGE, PAGE_CLIENT, mountPage } from './support/mount.mjs'
 
 const HOST = Object.freeze({
-  module: 'fishball-page', primitives: '@deepseek-ai/dsh-client-ui-primitives', lang: 'en', ready: 'ready',
-  localeForm: 'locale', loading: 'loading',
-  baseURI: 'http://fishball-child.test/', route: '/api/fishball/session', notFound: 404,
+  lang: PAGE.lang, baseURI: 'http://fishball-child.test/', route: '/api/fishball/session', notFound: 404,
   manager: 'session-a', other: 'session-b', slot: 'conversation.chat.node', steering: 'steering',
   conversation: 'main.conversation',
   splice: 'agent/inbox/spliced', nextStep: 'next-step', html: 'html', head: 'head', body: 'body',
@@ -18,11 +18,6 @@ const HOST = Object.freeze({
   bubble: 'data-message-bubble', interaction: 'data-text-interaction-source',
   reduced: '(prefers-reduced-motion: reduce)', frameMs: 16, settleFrames: 60, scrollTop: 123,
 })
-// Already-protected native commands let the real page open the conversation; DSH's search keeps its own keys.
-const PARKED = Object.freeze({ codes: Object.freeze({
-  'session.new': 'F13', 'session.fork': 'F15', 'session.archive': 'F16', 'workspace.add': 'F17', 'session.rename': 'F18',
-}), modifiers: Object.freeze(['control', 'alt', 'shift', 'meta']) })
-const SEARCH_KEYS = Object.freeze({ id: 'session.search', binding: Object.freeze({ code: 'KeyK', modifiers: Object.freeze(['alt', 'meta']) }) })
 const CASE = Object.freeze({
   same: 'Please check again.', marker: 'U03 — only this new row', historySize: 128,
   owner: { kind: HOST.user }, hidden: { kind: 'fishball-event', events: [] },
@@ -158,51 +153,6 @@ function nativeRow(entry) {
   return { seat, bubble, key }
 }
 
-function store(value) {
-  const listeners = new Set()
-  return {
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-    getSnapshot: () => value,
-    set(next) { value = next; for (const fn of [...listeners]) fn() },
-  }
-}
-
-// Same public browser module, Cordis and session surfaces as the reply bubble tests.
-function mountPage(host, bindings, sessionId) {
-  const modules = { react: { memo: (fn) => fn }, [HOST.primitives]: new Proxy({}, { get: () => ({ width: 24, height: 24 }) }) }
-  const registration = host.registrations.find(({ id }) => id === HOST.module)
-  const page = registration.factory((name) => {
-    assert.ok(name in modules, `Unexpected page dependency ${name}`)
-    return modules[name]
-  })
-  const current = store({ key: sessionId })
-  const locale = store({ active: HOST.lang, revision: 0 })
-  const effects = []
-  const register = () => () => {}
-  const byId = Object.fromEntries([...bindings.keys()].map((id) => [id, { id }]))
-  page.apply({
-    effect(fn) { const cleanup = fn(); effects.push(cleanup); return cleanup },
-    // No service beyond these: an injected callback never runs.
-    get: () => undefined, inject: () => ({ async dispose() {} }),
-    slots: { register, inject: (_, fn) => fn() ?? register(), entries: () => [], subscribe: register, getVersion: () => 0 },
-    uiSession: { adapter: { current } },
-    uiWorkspace: { async openSession(key) { current.set({ key }) }, async archiveSession() {}, async startSession() {}, async forkSession() {} },
-    sessions: { list: store({ byId }), binding: (id) => bindings.get(id) },
-    uiConversation: { events: { register }, userText: { register } },
-    layout: { panelInfo: store({ activePanelId: null }), selectPanel() {}, toggleSidebar() {} },
-    locale: { bind: () => (key) => key, subscribe: locale.subscribe, getLocale: locale.getSnapshot, setLocale() {} },
-    shortcuts: {
-      catalog: store([...Object.entries(PARKED.codes).map(([id, code]) => ({ id, binding: { code, modifiers: PARKED.modifiers } })), SEARCH_KEYS]),
-      config: store({ status: HOST.ready, revision: 1 }),
-      describeBinding: (binding) => ({ binding, conflicts: [], issue: null }),
-    },
-    // DSH answers a ConfigForm for every namespace; only the locale form is loaded (its saved preference).
-    configForms: { get: (namespace) => store(namespace === HOST.localeForm
-      ? { status: HOST.ready, value: { preference: HOST.lang } } : { status: HOST.loading }) },
-  })
-  return () => { for (const cleanup of effects.reverse()) if (typeof cleanup === 'function') cleanup() }
-}
-
 // Observe actual visual changes over frames, not an implementation-specific marker or eligibility set.
 async function openChat(t, history = [], { more = false, reduced = false } = {}) {
   const manager = feed(history, more), other = feed([], false)
@@ -225,12 +175,12 @@ async function openChat(t, history = [], { more = false, reduced = false } = {})
   host.__ModuleLoader__ = { load: (entry) => host.registrations.push(entry) }
   const view = viewport(host)
   Object.assign(host.window, {
-    CSSStyleSheet: class { cssRules = []; insertRule(rule) { this.cssRules.push(rule) } replaceSync() {} },
+    CSSStyleSheet: ConstructedStyleSheet,
     CSS: { supports: () => true, escape: (key) => String(key) }, performance: { now: () => now },
     requestAnimationFrame(fn) { frames.set(++id, fn); return id },
     cancelAnimationFrame(key) { frames.delete(key) },
   })
-  runInNewContext(readFileSync(new URL(import.meta.resolve('fishball-page/client')), 'utf8'), host)
+  runInNewContext(readFileSync(PAGE_CLIENT, 'utf8'), host)
   let dispose = mountPage(host, bindings, sessionId)
   t.after(() => dispose())
   await settle()

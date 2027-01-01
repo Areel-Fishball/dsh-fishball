@@ -53,6 +53,8 @@ export const PROJECT_DRAWN = Object.freeze({
   }),
   /** Geometry that must not be negative (SVG treats those as errors). */
   nonNegative: Object.freeze(['r', 'width', 'height', 'rx', 'ry', 'stroke-width']),
+  /** The one primitive that a fill does not paint. */
+  unfilled: 'line',
   /** Free-form geometry with its own grammar; every other geometry attribute is one number. */
   pathData: 'd',
   points: 'points',
@@ -76,7 +78,21 @@ export const PROJECT_DRAWN = Object.freeze({
   colors: Object.freeze(['blue', 'amber', 'violet', 'mint']),
   /** `iconRevision`: absent (`none`) before the first drawing, `first` after it, +`step` per drawing and per clear. */
   revision: Object.freeze({ none: 0, first: 1, step: 1 }),
-  fields: Object.freeze({ svg: 'svg', color: 'color' }),
+  /** set_project_icon's arguments; `for` is main's alone. */
+  fields: Object.freeze({ svg: 'svg', color: 'color', name: 'name', redraw: 'redraw', for: 'for' }),
+  /** Whom main draws for: itself, worn at once, or a Project, whose form takes it from the saved icons. */
+  for: Object.freeze({ fishball: 'fishball', project: 'project' }),
+  /** What the tool's answer adds: an icon for a Project is nowhere yet, or main's could not be put on. */
+  waits: 'Saved with the owner’s icons. The Project does not have it yet: it waits in the owner’s form until they save.',
+  notWorn: 'The icon is saved, but Fishball could not be switched to it. Tell the owner to pick it in the Fishball appearance settings.',
+  /** Fishball's icon choice in core (fishball-core `appearance.icon`): the drawing, and the preset an owner starts on. */
+  worn: Object.freeze({ drawing: 'drawing', none: 'fishball' }),
+})
+/** The drawn icons kept for picking again (saved-icons.js): one list, `max` of them, each with a short name. */
+export const SAVED_ICONS = Object.freeze({
+  max: 24,
+  nameChars: 40,
+  fullHint: 'The owner keeps at most 24 drawn icons. Ask them to remove one they no longer want, in the icon choices of a Project’s form or of Fishball’s settings, then try again.',
 })
 /**
  * When a theme gets its own child Project (owner, 2026-12-24): one rule for main's tool and what a Project session is told, each
@@ -101,6 +117,8 @@ export const PROJECT = Object.freeze({
   defaultName: 'Default Project',
   icons: PROJECT_ICONS,
   defaultIcon: 'folder',
+  /** The colours the owner may give a Project: those of Fishball's own appearance (fishball-core MAIN_APPEARANCE.colors). */
+  colors: Object.freeze(['magenta', 'coral', 'amber', 'leaf', 'mint', 'blue', 'violet', 'slate']),
   separator: '/',
   /** How deep Projects nest (owner, 2026-12-24): Default Project is level `rootDepth`, and Home's Projects are its children. */
   rootDepth: 1,
@@ -191,6 +209,16 @@ export const PROJECT = Object.freeze({
     failed: ({ id, name }, code) => `Project ${JSON.stringify(name)} (${id}) needs to be started: its session could not be started (${code}), so what comes for it waits there. Start it again with ${TOOL.project} {action: "start", id: "${id}"}, or, when the cause is not yours to fix (such as an unavailable model or used-up quota), tell the owner. Do not retry again and again. You cannot answer or decide what waits: its own session does once it runs.`,
     never: ({ id, name }) => `Project ${JSON.stringify(name)} (${id}) needs to be started: it is from before Projects had sessions of their own, and something now waits for it. Start it with ${TOOL.project} {action: "start", id: "${id}", goal, criteria, background}: a complete brief from what the board and the owner say; ask the owner if you do not know. You cannot answer or decide what waits: its own session does once it runs.`,
     goOn: 'Your first turn did not finish, and you were started again. Your brief is above: check what is already there, then carry it out.',
+  }),
+  /** What a Project's session is told of the owner's edit of it on the page (project-edit.js), all changes of one save together. */
+  edited: Object.freeze({
+    notice: 'project-edited:',
+    head: 'The owner edited this Project on the page.',
+    change: (what, before, after) => `${what}: ${before} -> ${after}.`,
+    name: 'Name', icon: 'Icon', color: 'Colour', noColor: 'none',
+    /** A drawn icon, by its saved name if it still has one. */
+    drawn: (name) => (name === undefined ? 'drawn' : `drawn ${JSON.stringify(name)}`),
+    goal: (before, after) => `What this Project is for changed. ${before === undefined ? '' : `Before: ${JSON.stringify(before)} `}Now: ${JSON.stringify(after)} Where your brief says otherwise, the new text holds. Running tasks go on. Check the open ones against it, and add a requirement to each one that no longer fits.`,
   }),
   /** A Project is archived and goes back to its parent (project-reclaim.js): what the sessions are told. */
   reclaim: Object.freeze({

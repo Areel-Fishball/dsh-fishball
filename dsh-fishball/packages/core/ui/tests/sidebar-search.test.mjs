@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { searchDone, searchMatches } from 'fishball-test-helpers/client-context'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/react-shim'
+import { MENU_TARGET, contextMenus } from './support/context-services.mjs'
 import { NAV_PAGE } from './support/nav-page.mjs'
 import {
   ARRIVALS, DEFAULT, LANGS, MAIN, MINUTE, NOW, ROW, STATUS, TOPIC, below, boardFrame, cardOf, closedCards, projectOf, relayId, relayOf, sessionPage, textOf, workOf,
@@ -482,7 +483,7 @@ for (const [row, from] of [['with main shown', null], ['with a Project shown', a
 const plus = (key) => (p) => p.press(p.nodes().find((n) => n.props[HOOK.add] === key))
 const newProject = (p) => p.openRow(ROW.create)
 const formOf = (p) => p.nodes().find((n) => n.props[HOOK.form] !== undefined)
-const fieldsOf = (p) => below(formOf(p)).filter((n) => ['input', 'textarea'].includes(n.tag))
+const fieldsOf = (p) => below(formOf(p)).filter((n) => ['input', 'textarea'].includes(n.tag) && n.props.type !== 'radio')
 const shownForm = (p) => { const form = formOf(p); return form === undefined ? null : [form.props[HOOK.form], fieldsOf(p).map((n) => n.props.value)] }
 for (const [row, words, open, form] of [
   ['Everything\'s plus over the results', 'website', plus(DEFAULT), [DEFAULT, ['']]],
@@ -523,6 +524,12 @@ for (const [row, leave] of [
     assert.deepEqual(p.state.boardAsks, [], 'nothing was added')
   })
 }
+caseTest('SEARCH-MENU-DT-01', 'a hit\'s own menu', 'a Project found by the search has the menu of its row (DESIGN §42.10); a task found beside it has none', async (t) => {
+  const p = await searching(t, { words: 'website', listOwner: contextMenus().owner(() => null) })
+  const targets = p.nodes().filter((n) => n.props[HOOK.hit] !== undefined).map((n) => [textOf(n).startsWith(alpha.name), n.props[MENU_TARGET]])
+  assert.ok(targets.some(([project]) => project) && targets.some(([project]) => !project), 'precondition: both kinds are found')
+  for (const [project, target] of targets) assert.equal(target === undefined ? undefined : JSON.parse(target).value.projectId, project ? alpha.id : undefined)
+})
 caseTest('SEARCH-LIVE-ST-01', 'the board moves on', 'a task that is added or renamed while its words are searched is found at once', async (t) => {
   const p = await searching(t, { words: 'website' })
   await p.frame(TOPIC.board, boardFrame({ projects: [alpha, beta, old], cards: [page, { ...own, title: 'Paper for the website' }, done, dropped] }))

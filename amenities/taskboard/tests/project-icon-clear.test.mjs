@@ -1,7 +1,7 @@
 // set_project_icon svg: null clears the self-drawn icon (docs/project-icon.md "Tool" and "Clearing (versioned)", the lead's
 // clear requirements), black-box from the requirements only. Service rows run over the board's real store and service
 // (tests/ps1/world.mjs): the clear's state transitions (never drawn -> no-op; drawn -> clear -> draw; drawn + colour ->
-// clear), revision boundaries, the svg (null/absent/string/other) x color (absent/valid/invalid/null) decision table,
+// clear; for main one step back at a time since 2026-12-31, project-icon-worn.test.mjs), revision boundaries, the svg (null/absent/string/other) x color (absent/valid/invalid/null) decision table,
 // the non-null svg partitions that stay invalid_svg, unknown-argument precedence and the permission table. Main's
 // published value is read through mainIconOf (the board's change hook value); one booted-DSH row checks the
 // fishballInstance.mainIcon.set calls through the mainIcon fake core (./project-icon-core.mjs).
@@ -92,7 +92,7 @@ function assertClearedRecord(w, id, icons, revision, label) {
 }
 const withDefault = (fields) => { const doc = emptyDoc(); return memoryDomain({ ...doc, projects: doc.projects.map((p) => (p.id === CLR.defaultId ? { ...p, ...fields } : p)) }) }
 
-test('ICON-CLR-ST-01 main: never drawn -> clear is a no-op at 0; drawn + colour -> clear at +1 (published versioned); clear again no-op; draw without colour stores none at +1', async (t) => {
+test('ICON-CLR-ST-01 main: never drawn -> clear is a no-op at 0; two drawings -> clear returns to the first at +1 -> clear at +1 (published versioned); clear again no-op; draw without colour stores none at +1', async (t) => {
   const { w, published, draw, snap } = await clearWorld(t)
   const icon = iconsOf(w, CLR.defaultId)
   // Never drawn: nothing written, answer revision 0, iconRevision stays absent, main publishes nothing new (still null).
@@ -103,27 +103,36 @@ test('ICON-CLR-ST-01 main: never drawn -> clear is a no-op at 0; drawn + colour 
   assert.equal(mainIconOf(w.store.read()), null, 'never drawn: main publishes null (no versioned clear)')
   drawn(await draw({ svg: svg(), color: 'violet' }), 1, 'violet', 'draw with colour')
   drawn(await draw({ svg: CIRCLE }), 2, 'violet', 'replace keeps the colour')
-  // Drawn + colour -> clear: both fields removed, built-in kept, revision 2 -> 3, one publish, main's value is the versioned clear.
+  // Two drawings -> clear: back on the one before, revision 2 -> 3, one publish (until 2026-12-31 a clear took everything off).
   before = snap()
-  cleared(await draw(CLEAR), CLR.defaultId, 3, 'clear over a coloured drawing')
-  assertClearedRecord(w, CLR.defaultId, icon, 3, 'clear')
+  const back = await draw(CLEAR)
+  const again = w.stored(CLR.defaultId)
+  assert.deepEqual([back?.ok, back?.projectId, back?.revision, back?.color], [true, CLR.defaultId, 3, again.iconColor ?? null], 'one step back: ' + json(back))
+  assert.deepEqual([again.drawnIcon.shapes[0].tag, again.iconRevision, w.entry(CLR.defaultId).icon], ['rect', 3, icon.view], 'the drawing before the last one: ' + json(again))
+  assert.equal(published.count, before.published + 1, 'one step back publishes once')
+  assert.deepEqual(mainIconOf(w.store.read()), { drawnIcon: again.drawnIcon, iconColor: again.iconColor ?? null, iconRevision: 3 }, 'main publishes it')
+  // Drawn + colour -> clear: both fields removed, built-in kept, revision 3 -> 4, one publish, main's value is the versioned clear.
+  before = snap()
+  cleared(await draw(CLEAR), CLR.defaultId, 4, 'clear over the first drawing')
+  assertClearedRecord(w, CLR.defaultId, icon, 4, 'clear')
   assert.ok(w.store.read().revision > before.revision, 'clear writes the board')
   assert.equal(published.count, before.published + 1, 'clear publishes once')
-  assert.deepEqual(mainIconOf(w.store.read()), { drawnIcon: null, iconColor: null, iconRevision: 3 }, 'main publishes the versioned clear')
+  assert.deepEqual(mainIconOf(w.store.read()), { drawnIcon: null, iconColor: null, iconRevision: 4 }, 'main publishes the versioned clear')
   // Clear again: nothing stored to clear -> no-op answering the current revision.
   before = snap()
-  cleared(await draw(CLEAR), CLR.defaultId, 3, 'second clear')
+  cleared(await draw(CLEAR), CLR.defaultId, 4, 'second clear')
   assert.deepEqual(snap(), before, 'second clear: nothing written or published')
-  // Draw after the clear without a colour: no colour stored (not resurrected), revision 3 -> 4.
-  drawn(await draw({ svg: svg() }), 4, null, 'draw after clear')
+  // Draw after the clear without a colour: no colour stored (not resurrected), revision 4 -> 5.
+  drawn(await draw({ svg: svg() }), 5, null, 'draw after clear')
   assert.equal(Object.hasOwn(w.stored(CLR.defaultId), 'iconColor'), false, 'iconColor absent after drawing without colour: ' + json(w.stored(CLR.defaultId)))
   const value = mainIconOf(w.store.read())
-  assert.deepEqual([value?.iconRevision, value?.iconColor], [4, null], 'main publishes the new drawing: ' + json(value))
+  assert.deepEqual([value?.iconRevision, value?.iconColor], [5, null], 'main publishes the new drawing: ' + json(value))
   assert.ok(value?.drawnIcon, 'drawing published')
-  drawn(await draw({ svg: svg(), color: 'mint' }), 5, 'mint', 'colour again')
-  cleared(await draw(CLEAR), CLR.defaultId, 6, 'clear again over a drawing')
-  assertClearedRecord(w, CLR.defaultId, icon, 6, 'clear at 6')
-  assert.deepEqual(mainIconOf(w.store.read()), { drawnIcon: null, iconColor: null, iconRevision: 6 })
+  drawn(await draw({ svg: svg(), color: 'mint' }), 6, 'mint', 'colour again')
+  // The same drawing again is no step of its own.
+  cleared(await draw(CLEAR), CLR.defaultId, 7, 'clear again over a drawing')
+  assertClearedRecord(w, CLR.defaultId, icon, 7, 'clear at 7')
+  assert.deepEqual(mainIconOf(w.store.read()), { drawnIcon: null, iconColor: null, iconRevision: 7 })
 })
 
 test('ICON-CLR-ST-02 Project session clears only its own Project: icon kept, revision +1, Default and other Projects untouched, main not republished', async (t) => {

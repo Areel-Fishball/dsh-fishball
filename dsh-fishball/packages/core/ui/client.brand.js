@@ -191,6 +191,11 @@ window.__ModuleLoader__.load({
         blue: Object.freeze(['#3974ed', '#d8e7ff', '#2253b6', '#1d375e', '#a7caff']),
         amber: Object.freeze(['#d78017', '#ffebca', '#924700', '#513519', '#ffce82']),
         violet: Object.freeze(['#8756cb', '#eddefd', '#7136af', '#412858', '#dcb3ff']),
+        // Only the owner gives a Project these; mixed as appearanceLookOf mixes the same presets, so both look alike.
+        magenta: Object.freeze(['#ec0a6e', '#fcd8e8', '#6f1744', '#411e32', '#f096c2']),
+        coral: Object.freeze(['#de5946', '#fae4e1', '#6a3734', '#3e2b2b', '#eab6b2']),
+        leaf: Object.freeze(['#579538', '#e4eedf', '#344f2e', '#293429', '#b4ceac']),
+        slate: Object.freeze(['#697991', '#e7eaed', '#3b4452', '#2c3037', '#bbc3d0']),
       }),
       tone: Object.freeze({ seed: 0, light: Object.freeze({ surface: 1, ink: 2 }), dark: Object.freeze({ surface: 3, ink: 4 }) }),
       dark: 'body[data-ds-dark-theme]',
@@ -274,15 +279,15 @@ window.__ModuleLoader__.load({
     // #region main-appearance
     /**
      * The main session's chosen icon and theme colour:
-     * - `setting` / `field`: core's config field `appearance: {icon, color}`, both written in one save so the two never
-     *   apply apart; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
+     * - `setting` / `field`: core's config field `appearance: {icon, color, before}`, written in one save so they never
+     *   apply apart; `before`: the preset worn until a drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
      *   look (its DeepSeek theme's blue becomes a Custom colour; its whale is gone);
      * - `icons`: the preset order; `drawing`: the icon key of main's latest valid drawing (set_project_icon), a
      *   candidate that never replaces a saved choice;
      * - `colors`: the presets; `magenta` is fishball-ui's BRAND.accent.fishball.color (the fish eye and the tag's
      *   hard shadow), not the count pill's darker #D40063; `hex`: what a Custom colour accepts, on the raw text;
-     * - `scheme` / `mix`: a tile's surface and ink. The drawn-icon palette's four colours keep their own pairs
-     *   (DRAWN_ICON.tones); every other colour is mixed into the mode's paper and text colour (the mockup's
+     * - `scheme` / `mix`: a tile's surface and ink. The drawn-icon palette's colours have their pairs written out
+     *   (DRAWN_ICON.tones); a Custom one is mixed into the mode's paper and text colour (the mockup's
      *   --paper / --ink and its 16% / 40% shares), so a very light or dark Custom colour still has a clear glyph;
      * - `tilePx`: the tile's side (the glyph is DRAWN_ICON.tile.glyph of it, the mockup's 16px on 24px);
      * - `glyphs`: each preset's shapes on the 24-unit grid, in the drawn icon's `{tag, attrs}` form (SVG names);
@@ -293,7 +298,7 @@ window.__ModuleLoader__.load({
     const appearanceFilled = (d) => Object.freeze({ tag: 'path', attrs: Object.freeze({ d, fill: APPEARANCE_PAINT.ink, stroke: APPEARANCE_PAINT.none }) })
     const MAIN_APPEARANCE = Object.freeze({
       setting: 'appearance',
-      field: Object.freeze({ icon: 'icon', color: 'color' }),
+      field: Object.freeze({ icon: 'icon', color: 'color', before: 'before' }),
       legacy: Object.freeze({ setting: 'brandStyle', deepseek: 'deepseek', deepseekColor: '#4D6BFE' }),
       icons: Object.freeze(['fishball', 'chat', 'folder', 'flag', 'rocket', 'book', 'wrench', 'flask']),
       defaultIcon: 'fishball',

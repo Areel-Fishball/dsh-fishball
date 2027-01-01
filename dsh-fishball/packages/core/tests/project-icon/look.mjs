@@ -330,6 +330,17 @@ function registerConnectionCases() {
     await notSent(office, 4, 'a tools list on the new connection')
   })
 
+  caseTest('MAIN-LOOK-ST-11', 'the board moves the choice', 'Rocket · Leaf saved with drawing A: `mainIcon.choose(drawing, leaf, before rocket)` → the drawing · leaf once, without `before`; the same choice with another `before` → nothing; chosen back → Rocket · Leaf once', T, async () => {
+    const { w, office } = await lookWorld(stored('rocket', 'leaf'), look('rocket', 'leaf'), { drawing: ICON.a })
+    const chooses = async (...parts) => assert.deepEqual(await w.chooses(stored(...parts).appearance), { answer: true }, show(parts))
+    await chooses('drawing', 'leaf', 'rocket')
+    await sentArgs(office, 2, look('drawing', 'leaf', geometry(ICON.a)), 'the drawing')
+    await chooses('drawing', 'leaf', 'flag')
+    await notSent(office, 2, 'another icon before it')
+    await chooses('rocket', 'leaf')
+    await sentArgs(office, 3, look('rocket', 'leaf'), 'chosen back')
+  })
+
   caseTest('MAIN-LOOK-ST-07', 'edits while offline', 'saves and drawings while the target is unreachable → only the last state, once, when it is back', T, async () => {
     const { w, office, view } = await lookWorld(stored('rocket', 'violet'), look('rocket', 'violet'))
     await office.fake.drop()

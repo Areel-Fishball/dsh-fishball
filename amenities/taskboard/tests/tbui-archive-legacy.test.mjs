@@ -8,7 +8,7 @@ import { AP, DIR, FIXTURE, HOOK, HOME, Q, V3 } from './view/constants.mjs'
 import { boardTab, session, task } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, installPageView, okJson, patchedFrame, refused, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, accessibleName, activate, activeElementIs, archiveDialog, assertFailureShown, briefFields, cancelIn, changeIconTextButtons, confirmArchiveIn, containsShape, descriptorsOf, dialogs, ensurePicker, failureRetry, findControls, formFields, headerIconTrigger, headerScope, iconOptions, iconShapesFromPicker, inputValue, isDisabled, norm, openBrief, optionForIcon, overflowControl, pressedOptions, projectStateChip, renameProject, show, statusLines, submitBrief, titleActions, truthy, unarchiveInput, visibleIn, visibleText, writeControls } from './view/tbui-readers.mjs'
+import { PATTERN, accessibleName, activate, activeElementIs, archiveDialog, assertEditAvatar, assertFailureShown, assertNoPicker, assertPictureAvatar, briefFields, cancelIn, changeIconTextButtons, confirmArchiveIn, descriptorsOf, dialogs, failureRetry, findControls, formFields, glyphIdsIn, headerScope, inputValue, isDisabled, norm, openBrief, overflowControl, projectStateChip, renameProject, show, statusLines, submitBrief, titleActions, truthy, unarchiveInput, visibleIn, visibleText, writeControls } from './view/tbui-readers.mjs'
 import { openCard, reducedMotion } from './view/board-readers.mjs'
 
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'folder' })
@@ -44,8 +44,7 @@ export function registerTbuiArchiveLegacy() {
     const headerScopeNode = headerScope(tab, alpha.name)
     assert.ok(headerScopeNode, 'active Project header scope')
     assert.equal(changeIconTextButtons(tab, headerScopeNode).length, 0, 'no separate Change icon text button in the active Project header')
-    const iconTrigger = headerIconTrigger(tab)
-    assert.ok(iconTrigger && iconTrigger.tag === 'button' && accessibleName(tab, iconTrigger).length > 0, 'active Project header icon avatar trigger is a named native button')
+    assertEditAvatar(tab, alpha.id, 'active Project header')
     const archiveButton = () => findControls(tab, PATTERN.archive).find((n) => n.tag === 'button' && !isDisabled(n))
     assert.ok(archiveButton(), 'direct native Archive project action')
     assert.equal(findControls(tab, PATTERN.delete).length, 0, 'Delete is not a direct primary action on an active Project')
@@ -190,8 +189,7 @@ export function registerTbuiArchiveLegacy() {
     const { sTab } = await runStartFailed(c, () => okJson({ project: { ...failed, projectSessionStatus: 'active' } }))
     assert.deepEqual(projectStateChip(sTab, failed.name).map((n) => norm(textOf(n))), [TBUI.state.startFailed], 'Start failed state chip')
     assert.equal(changeIconTextButtons(sTab, headerScope(sTab, failed.name) ?? sTab.tree()).length, 0, 'no separate Change icon text button in the start-failed Project header')
-    const failedIconTrigger = headerIconTrigger(sTab)
-    assert.ok(failedIconTrigger && accessibleName(sTab, failedIconTrigger).length > 0, 'start-failed Project header icon avatar trigger is named')
+    assertEditAvatar(sTab, failed.id, 'start-failed Project header')
     const retryStart = findControls(sTab, PATTERN.retryStart).find((n) => n.tag === 'button')
     assert.ok(retryStart && !isDisabled(retryStart), 'Retry start native button')
     assert.equal(findControls(sTab, PATTERN.archive).filter((n) => n.tag === 'button').length, 0, 'no Archive action for start-failed')
@@ -219,7 +217,7 @@ export function registerTbuiArchiveLegacy() {
     assert.deepEqual(calls2.map(callShape), [{ method: 'POST', path: TBUI.route.start, body: { projectId: failed.id } }, { method: 'POST', path: TBUI.route.start, body: { projectId: failed.id } }], 'same start body on Retry')
   })
 
-  caseTest('TBUI-ARCHIVED-EP-01', 'archived read-only page, editable metadata', 'An archived Project page shows the read-only banner + Unarchive project primary and optional instruction input; open tasks and summary stay visible, as is a closed task on its own card, but no task Drop/Approve/Reopen owner write control and no procedure library edit is available; icon and name remain editable (project-icon and project/rename work while archived)', async (c) => {
+  caseTest('TBUI-ARCHIVED-EP-01', 'archived read-only page, editable metadata', 'An archived Project page shows the read-only banner + Unarchive project primary and optional instruction input; open tasks and summary stay visible, as is a closed task on its own card, but no task Drop/Approve/Reopen owner write control and no procedure library edit is available; its icon is a plain picture that follows frames (2026-12-31; before, a picker), and its name stays editable (project/rename works while archived)', async (c) => {
     const review = { id: 'r_fbtest_arch', whatToReview: 'fbtest review', howToVerify: 'fbtest verify', createdAt: 1 }
     const tasks = [
       task(1, { project: tbuiProject('p_arch', 'Archived box', { icon: 'book', archived: true }), status: 'in_progress' }),
@@ -242,23 +240,12 @@ export function registerTbuiArchiveLegacy() {
     await openCard(tab, 3)
     noWrites('the closed task\'s card')
     await tab.openProject(arch.id)
-    // Icon and name remain editable while archived.
+    // The icon is a picture, the name remains editable while archived.
     assert.equal(changeIconTextButtons(tab, headerScope(tab, arch.name) ?? tab.tree()).length, 0, 'no separate Change icon text button in the archived Project header')
-    const options = await ensurePicker(tab)
-    assert.equal(options.length, TBUI.icons.length, 'picker available while archived')
-    const archivedTrigger = headerIconTrigger(tab)
-    assert.ok(archivedTrigger && accessibleName(tab, archivedTrigger).length > 0, 'archived Project header icon avatar trigger is named')
-    await activate(tab, archivedTrigger, 'close archived header icon picker')
-    assert.equal(iconOptions(tab).length, 0, 'archived header icon avatar toggles the picker closed')
-    await ensurePicker(tab)
-    const shapes = iconShapesFromPicker(tab)
-    tab.answer(TBUI.route.icon, () => okJson({ project: { ...arch, icon: 'flag' } }))
-    const beforeIcon = tab.fetches().length
-    await activate(tab, optionForIcon(tab, 'flag'), 'Archived icon flag')
-    assert.deepEqual(callsTo(tab, TBUI.route.icon, beforeIcon).map(callShape), [{ method: 'POST', path: TBUI.route.icon, body: { projectId: arch.id, icon: 'flag' } }], 'archived icon change POSTs')
+    assertPictureAvatar(tab, arch.id, 'archived')
     await tab.deliver(patchedFrame(tab, arch.id, { icon: 'flag' }, 2))
-    assert.deepEqual(pressedOptions(tab).map((n) => n === optionForIcon(tab, 'flag')), [true], 'archived icon updates from frame')
-    assert.ok(containsShape(tab, headerScope(tab, arch.name), shapes.flag), 'archived header icon updates')
+    assert.deepEqual(glyphIdsIn(assertPictureAvatar(tab, arch.id, 'archived, another icon')), ['flag'], 'archived header icon updates')
+    assertNoPicker(tab, 'archived')
     const newName = 'fbtest archived renamed'
     tab.answer(TBUI.route.rename, () => okJson({ project: { ...arch, name: newName } }))
     const beforeRename = tab.fetches().length
@@ -336,7 +323,7 @@ export function registerTbuiArchiveLegacy() {
     }
   })
 
-  caseTest('TBUI-LEGACY-ST-01', 'legacy Project Unavailable and Start with brief', 'A non-Default legacy Project without a Project session shows state Unavailable and a Start with brief action with no explanatory filler text; it has no Open Project session or Archive project; its icon stays editable; Start with brief opens fields goal, criteria and background, refuses blank submit, POSTs project/start {projectId, goal, criteria, background}, shows lowercase code + Retry on failure, retry re-sends the same brief, and a starting frame replaces Unavailable with Starting', async (c) => {
+  caseTest('TBUI-LEGACY-ST-01', 'legacy Project Unavailable and Start with brief', 'A non-Default legacy Project without a Project session shows state Unavailable and a Start with brief action with no explanatory filler text; it has no Open Project session or Archive project; its icon opens the edit form; Start with brief opens fields goal, criteria and background, refuses blank submit, POSTs project/start {projectId, goal, criteria, background}, shows lowercase code + Retry on failure, retry re-sends the same brief, and a starting frame replaces Unavailable with Starting', async (c) => {
     const legacy = tbuiProject('p_legacy', 'Legacy bay', { icon: 'flag', legacy: true })
     const tab = await boardTab(c, { open: null })
     installPageView(tab)
@@ -351,20 +338,14 @@ export function registerTbuiArchiveLegacy() {
     // No explanatory filler text in the legacy header strip.
     const strip = headerScope(tab, legacy.name) ?? tab.tree()
     assert.equal(changeIconTextButtons(tab, strip).length, 0, 'no separate Change icon text button in the legacy Project header')
-    const legacyIconTrigger = headerIconTrigger(tab)
-    assert.ok(legacyIconTrigger && legacyIconTrigger.tag === 'button' && accessibleName(tab, legacyIconTrigger).length > 0, 'legacy Project header icon avatar trigger is a named native button')
+    assertEditAvatar(tab, legacy.id, 'legacy Project header')
     let rest = visibleText(tab, strip)
     for (const piece of [legacy.name, TBUI.state.unavailable, ...visibleIn(tab, strip).filter((n) => n.tag === 'button').map((n) => accessibleName(tab, n))]) if (piece) rest = rest.split(piece).join(' ')
     rest = norm(rest)
     assert.ok(!/legacy|no project session|does not have|unavailable because|explain|missing (a )?session/i.test(rest), 'no explanatory filler text: ' + show(rest))
     assert.ok(rest.length <= 30 || !/[.!?。！？]/.test(rest), 'no prose sentence in the legacy strip: ' + show(rest))
-    // Icon remains editable.
-    const options = await ensurePicker(tab)
-    assert.equal(options.length, TBUI.icons.length, 'picker available on legacy')
-    tab.answer(TBUI.route.icon, () => okJson({ project: { ...legacy, icon: 'book' } }))
-    const beforeIcon = tab.fetches().length
-    await activate(tab, optionForIcon(tab, 'book'), 'legacy icon book')
-    assert.deepEqual(callsTo(tab, TBUI.route.icon, beforeIcon).map(callShape), [{ method: 'POST', path: TBUI.route.icon, body: { projectId: legacy.id, icon: 'book' } }], 'legacy icon POST')
+    // Its look is edited in the sidebar's form (2026-12-31; before, in a picker on this page).
+    assertNoPicker(tab, 'legacy')
     await tab.deliver(patchedFrame(tab, legacy.id, { icon: 'book' }, 2))
     // Start with brief form.
     await openBrief(tab)

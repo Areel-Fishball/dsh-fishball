@@ -31,13 +31,13 @@ export const TEST_AREAS = Object.freeze({
       { files: 'src/watch/ src/watches.js src/prompt-watch.js src/check-runner.js', areas: 'watch board wake project owner session view review' },
       { files: 'src/procedures.js src/procedure-service.js src/updater.js src/updater-constants.js', areas: 'procedure board review session owner wake project view' },
       { files: 'src/reviews.js', areas: 'review owner board session procedure project wake view' },
-      { files: 'src/project-icon.js', areas: 'project view board' },
+      { files: 'src/project-icon.js src/saved-icons.js', areas: 'project view board' },
       { files: 'src/suggestions.js src/constants/suggestions.js', areas: 'suggestions board project view wake' },
       // One row: the page loads every chunk together, and each chunk edit restamps client.js (client-stamps.mjs).
       // These are the areas with a test that renders it.
       { files: 'client*', areas: 'view review project session watch suggestions' },
       // The shared lifecycle. Files are named one by one so that a new one has to choose its areas.
-      { files: 'src/project-entries.js src/project-exchange.js src/project-handoff.js src/project-prompt.js src/project-reclaim.js src/project-service.js src/project-start.js src/project-suspend.js src/project-tools.js src/projects.js src/sub-projects.js', areas: ALL },
+      { files: 'src/project-edit.js src/project-entries.js src/project-exchange.js src/project-handoff.js src/project-prompt.js src/project-reclaim.js src/project-service.js src/project-start.js src/project-suspend.js src/project-tools.js src/projects.js src/sub-projects.js', areas: ALL },
       { files: 'src/acceptance.js src/after-acceptance.js src/owner.js src/owner-words.js src/blocks.js src/close.js src/whole-close.js src/merge-requests.js src/exchanges.js src/failures.js src/handoff.js src/manager-rules.js src/sessions.js src/task-entries.js src/task-lead.js src/scheduler.js src/stall.js src/wake.js src/worktrees.js', areas: ALL },
       { files: 'src/board.js src/board-context.js src/config.js src/constants.js src/constants/ src/input.js src/language.js src/limits.js src/migration.js src/model.js src/panels.js', areas: ALL },
       { files: 'src/prompt.js src/prune.js src/routes.js src/rules.js src/service.js src/store.js src/tasks.js src/tools.js src/view.js', areas: ALL },
