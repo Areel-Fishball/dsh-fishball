@@ -49,7 +49,7 @@ test('PS1 persona exports: PROJECT_PERSONA_ROLE non-empty; PROJECT_PERSONA_ROW i
   assert.notEqual(persona.PROJECT_PERSONA_ROLE, persona.TASK_PERSONA_ROLE)
 })
 
-// Creating Projects is main's alone (owner, 2026-12-23): CREATE-PERSONA-01/02 check what the persona says about it.
+// It opens sub-Projects under its own (owner, 2027-01-01): CREATE-PERSONA-01/02 check what the persona says about it.
 test('PS1 PROJECT_PERSONA_ROLE: Project manager, own-Project writes, subtree read-only, owner talk, cards only, no high-risk approval, no reopen/rename/archive/delete, no private skills/schedules, read/read_image only', () => {
   const text = persona.PROJECT_PERSONA_ROLE
   const lower = text.toLowerCase()
@@ -93,9 +93,9 @@ test('TOLD-PERSONA-01 Project persona: in every turn the owner did not start, a 
   assert.doesNotMatch(persona.PROJECT_PERSONA_ROLE, /with your final reply/i)
 })
 
-// Updated for PROJECT_WORK (owner, 2026-12-21): taskboard_project only reclaims a child for a Project session (owner,
-// 2026-12-23: only main creates Projects).
-test('PS1 PROJECT_PERSONA_ROLE CANCEL-IMPL copy (updated, PS1-WORKER C6): a new work task gets its session automatically and this Project starts one that is missing or failed, taskboard_project only to reclaim a child, manager facts wake this Project not main, and no stale own-task-session wording', () => {
+// Updated for PROJECT_WORK (owner, 2026-12-21): a Project session's taskboard_project only opens sub-Projects under its own and
+// takes its direct children back (owner, 2027-01-01).
+test('PS1 PROJECT_PERSONA_ROLE CANCEL-IMPL copy (updated, PS1-WORKER C6): a new work task gets its session automatically and this Project starts one that is missing or failed, taskboard_project only to open sub-Projects and take children back, manager facts wake this Project not main, and no stale own-task-session wording', () => {
   const text = persona.PROJECT_PERSONA_ROLE
   const lines = text.split('\n').map((line) => line.trim()).filter(Boolean)
   assert.match(text, /taskSessions/i, 'names the taskSessions setting')
@@ -108,8 +108,8 @@ test('PS1 PROJECT_PERSONA_ROLE CANCEL-IMPL copy (updated, PS1-WORKER C6): a new 
     /A task gets its own brief and session when created/i,
     /Each task gets its own (?:Fishball )?task session/i,
   ]) assert.doesNotMatch(text, stale, 'conflicting early own-task-session wording is gone: ' + stale)
-  const reclaim = lines.find((line) => /only reclaims a finished direct child Project \(only main creates Projects\)/.test(line))
-  assert.ok(reclaim?.includes('taskboard_project'), 'taskboard_project only reclaims a child: ' + reclaim)
+  const own = clausesOf(text).find((clause) => /\btaskboard_project\b/.test(clause) && /\bonly\b/.test(clause)) ?? ''
+  for (const [what, pattern] of [['opens under its own', /\bopens? sub-Projects under your own\b/], ['takes back', /\b(?:takes?|reclaims?)\b[^.]*\bdirect child/]]) assert.match(own, pattern, 'taskboard_project only ' + what + ': ' + own)
   const facts = lines.find((line) => /Manager-level facts/i.test(line))
   assert.ok(facts, 'states manager-level fact routing')
   assert.match(facts, /wake this Project session/i, 'manager-level facts wake this Project session: ' + facts)
@@ -178,9 +178,9 @@ test('PS1 applyProjectPersona regression: task persona still mounts task text an
 })
 
 // ---------------------------------------------------------------------------------------------------------------
-// PROJECT_WORK persona rows (owner, 2026-12-21; requirement E), updated for the owner's decision of 2026-12-23: only main
-// creates Projects. When a theme gets its own child Project (owner, 2026-12-24) is one rule in both personas; the line on how to create
-// one is main's alone; the Project persona names its two worker safety tools, creates no Project and sends that need to the owner.
+// PROJECT_WORK persona rows (owner, 2026-12-21; requirement E), updated for the owner's decision of 2027-01-01: a Project session
+// opens sub-Projects under its own. When a theme gets its own child Project (owner, 2026-12-24) is one rule in both personas; the line on
+// how main creates one is main's alone; the Project persona names its two worker safety tools and when it may open one.
 const PROJECT_WORK_TOOLS = Object.freeze([
   'session_stop', 'sessions_list',
 ])
@@ -191,7 +191,7 @@ const clausesOf = (text) => sentencesOf(text).flatMap((sentence) => sentence.spl
 const whenRule = (action) => 'Before you add another task on a theme that already has tasks, check this rule. When a series of tasks belongs to one theme and the owner is still raising tasks on it, give that theme its own child Project: ' + action + '. Otherwise create the task in the current Project and get it done; a single task is not a reason for a new Project, and one final deliverable counts as one task, however long it is or however many parts it has.'
 const WHEN = Object.freeze({
   main: whenRule('use one that fits or create it, and move the theme’s open tasks there'),
-  project: whenRule('tell the owner which one is needed and why, so that the owner can ask main; keep its tasks here until it exists, then move them there'),
+  project: whenRule('use one that fits, or open it and take the theme’s open tasks along'),
 })
 /** What a Project session reads directly before the rule, and main nowhere: its Project is already the one for its own theme (word for word as in taskboard: project-look-first LOOK-FIRST-EP-09). */
 const OWN_THEME = 'This Project is already the one for its own theme: keep that work here as tasks; the next rule is about a narrower theme inside it.'
@@ -212,7 +212,7 @@ test('PW-PERSONA-01 placement: each persona states once, word for word, when a t
   const lines = linesOf(persona.PERSONA_ROLE).filter(isPlacement)
   assert.equal(lines.length, 1, 'main has one placement line: ' + JSON.stringify(lines))
   for (const [what, text] of [['the rule', WHEN.main], ['an explicit request is followed', 'When the owner asks for a Project, create it unless one already fits.'], ['any parent', 'under root (p_default) or under any other Project']]) assert.ok(lines[0].includes(text), what + ': ' + lines[0])
-  assert.ok(persona.PROJECT_PERSONA_ROLE.includes('- ' + OWN_THEME + ' ' + WHEN.project + ' When the owner asks for a sub-Project, say the same.'), 'the line on its own theme opens the rule\'s bullet, and a Project session takes an explicit request to the owner too')
+  assert.ok(persona.PROJECT_PERSONA_ROLE.includes('- ' + OWN_THEME + ' ' + WHEN.project + ' When the owner asks you for a sub-Project, open it at once unless one already fits.'), 'the line on its own theme opens the rule\'s bullet, and an explicit request is followed')
 })
 
 test('PW-PERSONA-02 the older rules are gone from both personas: no one-task chores for root\'s direct tasks, no Project for themed or long-running work, no "right only when both hold"', () => {
@@ -237,21 +237,20 @@ test('PW-PERSONA-04 Project persona: no blanket denial of session tools; the rem
   assert.ok(sentencesOf(text).some((s) => /ask_user_question/.test(s) && denialCue.test(s)), 'still has no native ask_user_question')
 })
 
-test('CREATE-PERSONA-01 the Project persona offers creating a Project nowhere: no placement line, no create arguments, and every clause about creating one denies it or gives it to main', () => {
+test('CREATE-PERSONA-01 the Project persona offers sub-Projects under its own only: the line on how main creates one is main\'s alone, and no text names a parent or another place', () => {
   const text = persona.PROJECT_PERSONA_ROLE
-  assert.deepEqual(linesOf(text).filter(isPlacement), [], 'how to create one is main\'s alone')
-  assert.doesNotMatch(text, /parent_project_id|action\s*[:=]?\s*["'`“]create/i, 'no create call is described')
-  for (const clause of clausesOf(text).filter((item) => CREATES_PROJECT.test(item))) {
-    assert.ok(denialCue.test(clause) || /\bmain\b/i.test(clause), 'offers creating a Project: ' + clause)
-    assert.doesNotMatch(clause, /\byou (?:may|can|should|could)\s+(?:also\s+)?creat/i, 'offers creating a Project: ' + clause)
-  }
+  assert.deepEqual(linesOf(text).filter(isPlacement), [], 'main\'s line')
+  assert.doesNotMatch(text, /parent_project_id|any other Project as parent|under root/i, 'no choice of a parent')
+  assert.ok(clausesOf(text).some((clause) => /\byou may open sub-Projects under your own\b/i.test(clause)), 'it may open them under its own')
+  for (const clause of clausesOf(text).filter((item) => CREATES_PROJECT.test(item))) assert.match(clause, /\bunder your own\b/i, 'offers creating one elsewhere: ' + clause)
 })
 
-test('CREATE-PERSONA-02 the Project persona says only main creates Projects, and that a needed sub-Project is told to the owner, who can ask main, never asked of main by the session', () => {
-  const sentences = sentencesOf(persona.PROJECT_PERSONA_ROLE)
-  assert.ok(sentences.some((s) => /\bonly\b/i.test(s) && /\bmain\b/i.test(s) && /\bcreat/i.test(s) && /Projects?\b/i.test(s)), 'only main creates Projects')
-  assert.ok(sentences.some((s) => /sub-?Projects?|child Projects?/i.test(s) && /\b(?:tell|report|say|let)\b[^.]*\bowner\b/i.test(s) && /\bask\w*\b[^.]*\bmain\b/i.test(s)), 'the owner is told which sub-Projects are needed so that the owner can ask main')
-  assert.ok(sentences.some((s) => /\b(?:do not|don[’']t|never|not)\b[^.]*\b(?:ask|request|message|tell)\b[^.]*\bmain\b/i.test(s)), 'the session does not ask main itself')
+test('CREATE-PERSONA-02 the Project persona says to tell the owner in one sentence what it opened and how many tasks went along, and to take one back with its tasks when they want it undone; it no longer says that only main creates Projects or that the owner has to ask main', () => {
+  const text = persona.PROJECT_PERSONA_ROLE
+  const sentences = sentencesOf(text)
+  assert.ok(sentences.some((s) => /\btell the owner\b/i.test(s) && /\bone sentence\b/i.test(s) && /\bopened\b/i.test(s) && /\bhow many tasks\b/i.test(s)), 'tells the owner')
+  assert.ok(sentences.some((s) => /\bundone\b/i.test(s) && /\btake it back\b/i.test(s) && /\btasks\b/i.test(s)), 'takes it back')
+  assert.doesNotMatch(text, /only main creates Projects|ask main to create|owner can ask main/i)
 })
 
 test('CREATE-PERSONA-03 neither manager persona states a count or depth limit for Projects', () => {

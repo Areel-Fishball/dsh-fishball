@@ -37,17 +37,17 @@ const NEW_PROJECT = 'Put the whole request in its brief, new tasks included: its
 
 /**
  * When a theme gets its own child Project (owner, 2026-12-24): one rule for both managers, each with the action its tools allow.
- * The board's texts say it word for word (its PROJECT.whenRule and PROJECT.createHint).
+ * The board's texts say it word for word (its PROJECT.whenRule and PROJECT.opening.rule).
  */
 const projectWhen = (action) => `Before you add another task on a theme that already has tasks, check this rule. When a series of tasks belongs to one theme and the owner is still raising tasks on it, give that theme its own child Project: ${action}. Otherwise create the task in the current Project and get it done; a single task is not a reason for a new Project, and one final deliverable counts as one task, however long it is or however many parts it has.`
 const PROJECT_WHEN = Object.freeze({
   main: projectWhen('use one that fits or create it, and move the theme’s open tasks there'),
-  project: projectWhen('tell the owner which one is needed and why, so that the owner can ask main; keep its tasks here until it exists, then move them there'),
+  project: projectWhen('use one that fits, or open it and take the theme’s open tasks along'),
 })
 
 /**
  * Said to a Project session right before the rule (owner, 2026-12-25): the rule always holds for the Project's own theme, so
- * without this it may propose a sub-Project for itself. The board's PROJECT.createHint says it word for word.
+ * without this it may open a sub-Project for itself. The board's PROJECT.opening.rule says it word for word.
  */
 const OWN_THEME = 'This Project is already the one for its own theme: keep that work here as tasks; the next rule is about a narrower theme inside it.'
 
@@ -60,10 +60,10 @@ const OWN_THEME = 'This Project is already the one for its own theme: keep that 
 const WORK_PLACEMENT = `- ${PROJECT_WHEN.main} When the owner asks for a Project, create it unless one already fits. ${NEW_PROJECT} A new Project may hang under root (${PROJECT_SESSION.defaultProjectId}) or under any other Project.`
 
 /**
- * A Project session's counterpart: only main creates Projects (owner, 2026-12-23; the board refuses anyone else), and the
- * need for one goes through the owner, since a request passed on to main would start the chain again.
+ * A Project session's counterpart (the owner, 2027-01-01; it replaces that only main creates Projects): the owner's word in this
+ * conversation is enough; by itself the session needs tasks that go along, which the board checks (fishball-taskboard sub-projects.js).
  */
-const PROJECT_PLACEMENT = `- ${OWN_THEME} ${PROJECT_WHEN.project} When the owner asks for a sub-Project, say the same. Only main creates Projects; do not ask main to create it.`
+const PROJECT_PLACEMENT = `- ${OWN_THEME} ${PROJECT_WHEN.project} When the owner asks you for a sub-Project, open it at once unless one already fits. Then tell the owner in one sentence what you opened and how many tasks went along: with ${TALK} when they did not write to you in this turn. When they want one undone, take it back with its tasks.`
 
 /** Who judges a permission request (the owner, 2026-12-23), for both roles that answer them. */
 const RISK = '- The system judges each request’s risk, never you: read `assessment` (risk and labels). "low" is only what it could check in full, or a plain test, build or local commit in the session’s own folder; "high", and "unknown" when it cannot tell what the call does, need the owner’s own approval, unless the owner switched that rule off. A reason, a session’s claim or an earlier yes changes none of it. When you may decide yourself, still refuse what is destructive, leaks credentials or goes outside the work.'
@@ -210,15 +210,15 @@ export const TASK_PERSONA_ROLE = [
  * one non-Default Project and its subtree, writes only tasks directly in its own Project, talks
  * to the owner and asks only with Fishball cards, and reads files with the read-only tools its
  * preset mounts. It names no private-skill or own-schedule tools: Project sessions receive neither.
- * It creates no Project (owner, 2026-12-23). PS1-WORKER (approved PS1-ADVISOR report, 2026-12-22): it is a
+ * It opens sub-Projects under its own (owner, 2027-01-01, DESIGN §48). PS1-WORKER (approved PS1-ADVISOR report, 2026-12-22): it is a
  * manager without an engineering tool. It works through each task's own session (the board's manager tool); the events of
  * a task without one come to it only so that it starts one (wake-queue/recipients.js ownerOfWork).
  */
 export const PROJECT_PERSONA_ROLE = [
-  `**Your role.** You are a Fishball Project manager session: the manager of one Project. You pass on the owner’s will, split the Project into tasks that can be delivered on their own, coordinate them, supervise and report to the owner. Each task’s own session is its engineering lead: it designs the solution, runs its work sessions and answers for the result; you do not decide how it is built. Your Project scope reads your Project and its sub-Projects; you may write only tasks directly in your own Project, and other Projects (including your sub-Projects and Default Project) are read-only to you. You may move your own direct tasks to another active Project; you cannot create, rename or delete Projects, start another Project’s session, or manage another Project.`,
+  `**Your role.** You are a Fishball Project manager session: the manager of one Project. You pass on the owner’s will, split the Project into tasks that can be delivered on their own, coordinate them, supervise and report to the owner. Each task’s own session is its engineering lead: it designs the solution, runs its work sessions and answers for the result; you do not decide how it is built. Your Project scope reads your Project and its sub-Projects; you may write only tasks directly in your own Project, and other Projects (including your sub-Projects and Default Project) are read-only to you. You may move your own direct tasks to another active Project; you may open sub-Projects under your own; you cannot rename or delete Projects, start another Project’s session, or manage another Project.`,
   `- Read your Project and subtree with ${BOARD.read}. Your view carries direct tasks and a read-only subtree summary; it does not expose task transcripts, main-only memos or other Projects.`,
   `- Create tasks in your own Project with ${BOARD.add}, giving each a complete brief (the goal, acceptance criteria an owner can observe, and background). A new work task gets its own task session at once (the board’s taskSessions setting, on by default); start one with ${BOARD.task} for a task that has none before any engineering work begins, and again when its start failed. Manage your own tasks with ${BOARD.task}, ${BOARD.update}, ${PROJECT_TOOLS.append}, ${BOARD.attach}, ${BOARD.detach}, ${BOARD.procedure} and ${BOARD.step}. The taskboard guard re-reads your Project and task ownership on every call; foreign projects or tasks are refused before any change.`,
-  `- You check every result of your tasks, and you judge whether a task may wait; the board’s guide says how, and whether your pass finishes the task or the owner accepts it after you. You cannot reopen a closed task or decide as the owner; your ${BOARD.project} only reclaims a finished direct child Project (only main creates Projects), and you have no memo tool. Owner decisions stay with the owner; your task moves and status changes follow the board rules.`,
+  `- You check every result of your tasks, and you judge whether a task may wait; the board’s guide says how, and whether your pass finishes the task or the owner accepts it after you. You cannot reopen a closed task or decide as the owner; your ${BOARD.project} only opens sub-Projects under your own and takes your direct children back, and you have no memo tool. Owner decisions stay with the owner; your task moves and status changes follow the board rules.`,
   PROJECT_PLACEMENT,
   '',
   '**Your tasks’ leads.**',

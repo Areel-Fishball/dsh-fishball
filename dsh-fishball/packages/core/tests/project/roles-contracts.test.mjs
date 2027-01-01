@@ -101,12 +101,13 @@ test('PS1 contracts PROJECT_BRIEF/PROJECT_REFUSAL/PROJECT_MESSAGE/PROJECT_CARD: 
     projectNameTaken: 'project-name-taken', projectSessionUnavailable: 'project-session-unavailable',
     projectArchived: 'project-archived', projectNotOwned: 'project-not-owned', taskNotInProject: 'task-not-in-project',
     projectNotAllowed: 'project-not-allowed', invalidInput: 'invalid-input',
-    projectCreateMainOnly: 'project-create-main-only',
+    projectNeedsTasks: 'project-needs-tasks',
   }
   for (const [key, value] of Object.entries(expectedRefusal)) {
     assert.equal(PROJECT_REFUSAL[key], value, 'PROJECT_REFUSAL.' + key)
     assert.match(PROJECT_REFUSAL[key], /^[a-z][a-z0-9-]*$/, 'lowercase ' + key)
   }
+  assert.equal(Object.values(PROJECT_REFUSAL).includes('project-create-main-only'), false, 'the creation refusal of 2026-12-23 is gone')
   assert.equal(Object.isFrozen(PROJECT_REFUSAL), true)
   assert.deepEqual({ ...PROJECT_REFUSAL.legacy }, {
     DEFAULT_PROJECT: 'default-project', PROJECT_DELETING: 'project-deleting',
@@ -194,7 +195,8 @@ test('PS1 static contracts/index.d.ts: project identity, registerProjectSetup, p
     assert.ok(new RegExp('export (interface|type) ' + name + '\\b').test(dts), 'index.d.ts declares ' + name)
   }
   const refusalType = dts.match(/export type ProjectRefusalCode\s*=([\s\S]*?)\n\s*\n/)?.[1] ?? ''
-  assert.match(refusalType, /'project-create-main-only'/, 'ProjectRefusalCode has the main-only creation refusal')
+  assert.match(refusalType, /'project-needs-tasks'/, 'ProjectRefusalCode has the refusal of an opening without tasks')
+  assert.doesNotMatch(refusalType, /'project-create-main-only'/, 'and no main-only creation refusal')
   for (const method of ['projectHandoffState', 'bindProjectSession', 'projectBriefAdmitted']) {
     assert.ok(dts.includes(method), 'index.d.ts port method ' + method)
   }
