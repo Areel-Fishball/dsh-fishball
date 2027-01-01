@@ -4517,7 +4517,11 @@ window.__ModuleLoader__.load({
         // The last press that has brought the wide sidebar, which the search stands in.
         let widenedFor = 0
         const drafts = new Map()
-        const openForm = projectId => drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
+        /** Opens the form in the tree, whose place the search's results may hold. */
+        const openForm = (projectId) => {
+          search.set(null)
+          drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
+        }
         own(drafting.clear)
         // The shown Project, and whether the tree still owes it an opening of its folded ancestors (README
         // "折叠"): owed when the shown Project changes, also while the rail is drawn, and paid once by the
@@ -5414,7 +5418,8 @@ window.__ModuleLoader__.load({
             const when = at => (at === null ? null : activityLabel(at, now, text))
             const face = icon => h('span', { className: SIDEBAR.css.face }, icon)
             const task = face(h(IconChecklistOutlineRegular, { size: TREE.taskGlyphPx }))
-            const closedTasks = (board?.cards ?? []).filter(card => SIDEBAR.closedStatuses.includes(card.status)).toSorted((a, b) => b.updatedAt - a.updatedAt)
+            const resting = new Set(projects.filter(isArchived).map(({ id }) => id))
+            const closedTasks = (board?.cards ?? []).filter(card => SIDEBAR.closedStatuses.includes(card.status) && !resting.has(card.project_id)).toSorted((a, b) => b.updatedAt - a.updatedAt)
             const main = { key: TREE.home, sessionId: mainId, name: text.mainRow, meta: when(sessionFacts(mainId, read).at), icon: h(MainFace), open: () => session.back() }
             return {
               closedTasks,

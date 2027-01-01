@@ -3,8 +3,8 @@
  * Projects and tasks by name and sessions by what was said in them; everything active first, then the closed tasks, which nothing
  * else lists. The page at the component level (support/session-page.mjs): DSH's `sessions.searchStream` answers what a case gives
  * it, timers run on a virtual clock, the elements that take the focus are stand-ins. Expected values are the requirements'.
- * Techniques: UC (open, press a result), ST (open / closed / typed; a task's work submitted and accepted, several closed at once; an
- * index still being built; late answers), EP (names, words,
+ * Techniques: UC (open, press a result, open a form of the tree), ST (open / closed / typed; a task's work submitted and accepted, several
+ * closed at once; a Project archived and restored; a form's text kept; an index still being built; late answers), EP (names, words,
  * languages, what is never found), DT (where a session belongs × found; how the answers ended × the note; key × focus), BVA (blank words).
  */
 import assert from 'node:assert/strict'
@@ -13,19 +13,19 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/react-shim'
 import { NAV_PAGE } from './support/nav-page.mjs'
 import {
-  ARRIVALS, LANGS, MAIN, MINUTE, NOW, ROW, STATUS, TOPIC, below, boardFrame, cardOf, closedCards, projectOf, relayId, relayOf, sessionPage, textOf, workOf,
+  ARRIVALS, DEFAULT, LANGS, MAIN, MINUTE, NOW, ROW, STATUS, TOPIC, below, boardFrame, cardOf, closedCards, projectOf, relayId, relayOf, sessionPage, textOf, workOf,
 } from './support/session-page.mjs'
 
 const CLASS = Object.freeze({ name: 'fishball-session-name', meta: 'fishball-session-meta', line: 'fishball-search-line' })
 const GROUP = Object.freeze({ active: 'active', closed: 'closed' })
-const HOOK = Object.freeze({ hit: 'data-fishball-search-hit', note: 'data-fishball-search-note' })
+const HOOK = Object.freeze({ hit: 'data-fishball-search-hit', note: 'data-fishball-search-note', add: 'data-fishball-session-add', form: 'data-fishball-session-form' })
 /** The marks that keep a name's own direction. */
 const ISOLATES = /[\u2068\u2069]/g
 /** DSH's filter of archived sessions. */
 const ASKED = Object.freeze({ active: 'exclude', closed: 'only' })
 const WORDS = Object.freeze({
-  en: Object.freeze({ open: 'Search', close: 'Close search', label: 'Search sessions and tasks', closed: 'Archived', done: 'Done', dropped: 'Dropped', none: 'Nothing found', busy: 'Searching…', more: 'There are more: add a word to narrow it down', namesOnly: 'Only names were searched: what was said cannot be searched now' }),
-  zh: Object.freeze({ open: '搜索', close: '关闭搜索', label: '搜索会话和任务', closed: '已归档', done: '已完成', dropped: '已放弃', none: '没有找到', busy: '正在搜索…', more: '还有更多，再加一个词缩小范围', namesOnly: '只搜了名字：说过的话现在搜不了' }),
+  en: Object.freeze({ open: 'Search', close: 'Close search', label: 'Search sessions and tasks', closed: 'Archived', done: 'Done', dropped: 'Dropped', none: 'Nothing found', busy: 'Searching…', more: 'There are more: add a word to narrow it down', namesOnly: 'Only names were searched: what was said cannot be searched now', cancel: 'Cancel' }),
+  zh: Object.freeze({ open: '搜索', close: '关闭搜索', label: '搜索会话和任务', closed: '已归档', done: '已完成', dropped: '已放弃', none: '没有找到', busy: '正在搜索…', more: '还有更多，再加一个词缩小范围', namesOnly: '只搜了名字：说过的话现在搜不了', cancel: '取消' }),
 })
 const en = WORDS.en
 /** Longer than the page waits for more typing, shorter than it waits before it asks an unfinished index again. */
@@ -41,7 +41,9 @@ const own = cardOf('own', 'Order paper')
 const done = cardOf('done', 'Website moved', { project: alpha, status: STATUS.done, updatedAt: NOW - MINUTE })
 const dropped = cardOf('dropped', 'Paper website', { status: STATUS.dropped, updatedAt: NOW - 2 * MINUTE })
 const inOld = cardOf('inold', 'Forgotten', { project: old, status: STATUS.dropped, updatedAt: NOW - 3 * MINUTE })
-const BOARD = boardFrame({ projects: [alpha, beta, old], cards: [page, own, done, dropped, inOld] })
+/** Closed, and found by what was said in it alone. */
+const quiet = cardOf('quiet', 'Long ago', { project: beta, status: STATUS.done, updatedAt: NOW - 4 * MINUTE })
+const BOARD = boardFrame({ projects: [alpha, beta, old], cards: [page, own, done, dropped, inOld, quiet] })
 /** DSH's match in a session: `said` with the matched part between two bars. */
 function hit(sessionId, said, field = 'assistant') {
   const [before, matched = '', after = ''] = said.split('|')
@@ -183,17 +185,17 @@ caseTest('SEARCH-SAID-UC-01', 'asked twice', 'DSH is asked for the typed words a
   await p.tick(TYPED_MS)
   assert.deepEqual(p.asks(), [{ query: 'invoice', archived: ASKED.active, again: false }, { query: 'invoice', archived: ASKED.closed, again: false }])
 })
-caseTest('SEARCH-ORDER-DT-01', 'groups and ranks', 'everything active stands before every closed task; in each group those found by name come first, then those found by what was said, in DSH\'s order; one found both ways stands once, with what was said', async (t) => {
+caseTest('SEARCH-ORDER-DT-01', 'groups and ranks', 'everything active stands before every closed task; in each group those found by name come first, then those found by what was said, in DSH\'s order; one found both ways stands once, with what was said; the closed task of an archived Project is not among them', async (t) => {
   const p = await searching(t, {
     words: 'website',
     search: finds(
       [hit(own.taskSessionId, 'the |website| of the shop'), hit(MAIN, 'our |website|'), hit(alpha.projectSessionId, 'a new |website| please')],
-      [hit(inOld.taskSessionId, 'the old |website|'), hit(done.taskSessionId, '|website| is moved')],
+      [hit(inOld.taskSessionId, 'the old |website|'), hit(quiet.taskSessionId, 'the first |website|'), hit(done.taskSessionId, '|website| is moved')],
     ),
   })
   assert.deepEqual(p.results().map(({ group, name, line }) => [group, name, line]), [
     [GROUP.active, alpha.name, 'a new website please'], [GROUP.active, own.title, 'the website of the shop'], [GROUP.active, 'Everything', 'our website'],
-    [GROUP.closed, done.title, 'website is moved'], [GROUP.closed, dropped.title, null], [GROUP.closed, inOld.title, 'the old website'],
+    [GROUP.closed, done.title, 'website is moved'], [GROUP.closed, dropped.title, null], [GROUP.closed, quiet.title, 'the first website'],
   ])
 })
 caseTest('SEARCH-SAID-EP-01', 'the words are marked', 'the excerpt is shown as the text it is, with the matched words marked', async (t) => {
@@ -207,6 +209,7 @@ caseTest('SEARCH-SAID-EP-01', 'the words are marked', 'the excerpt is shown as t
 for (const [row, sessionId, field] of [
   ['a relayed work session', relayId(work), 'assistant'],
   ['an archived Project\'s session', old.projectSessionId, 'assistant'],
+  ['the session of an archived Project\'s closed task', inOld.taskSessionId, 'assistant'],
   ['a session of no task or Project', 'session-elsewhere', 'assistant'],
   ['a title that only DSH shows', own.taskSessionId, 'title'],
 ]) {
@@ -221,7 +224,7 @@ for (const [row, closed] of [
   ['is not JSON', () => new Response('<html>', { status: 200 })],
 ]) {
   caseTest('SEARCH-CLOSED-ST-01', row, `which closed task had which session ${row} → closed tasks are found by their names alone, and the active ones as ever`, async (t) => {
-    const p = await searching(t, { words: 'website', closed, search: finds([hit(own.taskSessionId, 'a |website|')], [hit(inOld.taskSessionId, 'a |website|')]) })
+    const p = await searching(t, { words: 'website', closed, search: finds([hit(own.taskSessionId, 'a |website|')], [hit(quiet.taskSessionId, 'a |website|')]) })
     assert.deepEqual([p.names(GROUP.active), p.names(GROUP.closed)], [[alpha.name, own.title], [done.title, dropped.title]])
   })
 }
@@ -277,6 +280,47 @@ for (const [order, arrival] of ARRIVALS) caseTest('SEARCH-CLOSED-ST-04', 'three 
   assert.ok(p.row(page.id), 'precondition: the tree shows the Project\'s tasks')
   assert.deepEqual(three.filter(({ id }) => p.row(id) !== undefined), [])
 })
+
+// ------------------------------------------------------------------------------------------------ closed tasks of archived Projects
+const heir = projectOf('heir', 'Heir', { parent: old })
+const buried = projectOf('buried', 'Buried', { parent: alpha, archived: true })
+const SAID = 'receipt'
+/** A search by a closed task's name, and one by what was said in its session. */
+const WAYS = Object.freeze([['by its name', 'forgotten'], ['by what was said', SAID]])
+const saidIn = ({ taskSessionId }) => ({ query, archived }) => [...(query === SAID && archived === ASKED.closed ? [searchMatches(hit(taskSessionId, 'the |receipt|'))] : []), searchDone()]
+for (const [row, project, status, found] of [
+  ['Default', null, STATUS.done, true],
+  ['a live Project', alpha, STATUS.dropped, true],
+  ['a live child of an archived Project', heir, STATUS.done, true],
+  ['an archived Project, done', old, STATUS.done, false],
+  ['an archived Project, dropped', old, STATUS.dropped, false],
+  ['an archived child of a live Project', buried, STATUS.done, false],
+]) {
+  for (const [way, words] of WAYS) {
+    caseTest('SEARCH-ARCHIVED-DT-01', `${row}, ${way}`, `a closed task of ${row} is ${found ? 'found' : 'not found'} ${way}`, async (t) => {
+      const card = cardOf('closed', 'Forgotten', { project, status })
+      const p = await searching(t, { board: boardFrame({ projects: [alpha, old, heir, buried], cards: [card, page] }), search: saidIn(card), words })
+      assert.deepEqual([p.names(GROUP.active), p.names(GROUP.closed), p.note()], [[], found ? [card.title] : [], found ? null : en.none])
+    })
+  }
+}
+for (const [way, words] of WAYS) {
+  caseTest('SEARCH-ARCHIVED-ST-01', way, `a closed task found ${way}: its Project is archived → it goes from the results at once; restored → it stands under "${en.closed}" again; searched anew each time it is the same`, async (t) => {
+    const card = cardOf('closed', 'Forgotten', { project: alpha, status: STATUS.done })
+    const frame = (archived) => boardFrame({ projects: [{ ...alpha, archived }, beta], cards: [card, own] })
+    const p = await searching(t, { board: frame(false), search: saidIn(card), words })
+    const seen = () => [p.names(), p.nodes().filter((n) => n.tag === 'h3').map(textOf)]
+    const [there, gone] = [[[card.title], [en.closed]], [[], []]]
+    assert.deepEqual(seen(), there, 'precondition')
+    for (const archived of [true, false, true]) {
+      await p.setBoard(frame(archived))
+      assert.deepEqual(seen(), archived ? gone : there, `archived ${archived}: the next frame`)
+      await p.find('')
+      await p.find(words)
+      assert.deepEqual(seen(), archived ? gone : there, `archived ${archived}: searched anew`)
+    }
+  })
+}
 
 // ------------------------------------------------------------------------------------------------ what a result says
 for (const lang of LANGS) {
@@ -432,6 +476,53 @@ for (const [row, from] of [['with main shown', null], ['with a Project shown', a
     assert.equal(p.state.opens.includes(done.taskSessionId), false)
   })
 }
+
+// ------------------------------------------------------------------------------------------------ a form of the tree
+/** The plus of a row (Everything's adds to Default), the last row New Project, and the form that shows: what it is for, and its texts. */
+const plus = (key) => (p) => p.press(p.nodes().find((n) => n.props[HOOK.add] === key))
+const newProject = (p) => p.openRow(ROW.create)
+const formOf = (p) => p.nodes().find((n) => n.props[HOOK.form] !== undefined)
+const fieldsOf = (p) => below(formOf(p)).filter((n) => ['input', 'textarea'].includes(n.tag))
+const shownForm = (p) => { const form = formOf(p); return form === undefined ? null : [form.props[HOOK.form], fieldsOf(p).map((n) => n.props.value)] }
+for (const [row, words, open, form] of [
+  ['Everything\'s plus over the results', 'website', plus(DEFAULT), [DEFAULT, ['']]],
+  ['Everything\'s plus over "nothing found"', 'zebra', plus(DEFAULT), [DEFAULT, ['']]],
+  ['Everything\'s plus, no words yet', undefined, plus(DEFAULT), [DEFAULT, ['']]],
+  ['a Project\'s plus, no words yet', undefined, plus(alpha.id), [alpha.id, ['']]],
+  ['New Project, no words yet', undefined, newProject, [ROW.create, ['', '']]],
+]) {
+  caseTest('SEARCH-FORM-DT-01', row, `${row} → its form shows at once in the tree, and the search is closed: no field, no result, no note`, async (t) => {
+    const p = await searching(t, { words })
+    assert.deepEqual([p.tree(), shownForm(p)], [words === undefined, null], 'precondition')
+    await open(p)
+    assert.deepEqual([shownForm(p), p.tree()], [form, true])
+    assert.deepEqual([p.field(), p.hits(), p.note(), p.opener().props['aria-label']], [undefined, [], null, en.open])
+  })
+}
+for (const [row, leave] of [
+  ['closed before the search', (p) => p.press(below(formOf(p)).find((n) => n.tag === 'button' && textOf(n) === en.cancel))],
+  ['still open behind it', () => {}],
+]) {
+  caseTest('SEARCH-FORM-ST-01', row, `a form with a text in it, ${row}; the search shows its results; the plus → the form with that text; searched again → the results; the plus again → the text is still there`, async (t) => {
+    const p = await sessionPage(t, { board: BOARD })
+    const typed = 'Order more paper'
+    await plus(DEFAULT)(p)
+    fieldsOf(p)[0].props.onChange({ target: { value: typed } })
+    await p.settle()
+    assert.deepEqual(shownForm(p), [DEFAULT, [typed]], 'precondition')
+    await leave(p)
+    for (const time of ['first', 'again']) {
+      await p.press(p.opener())
+      assert.deepEqual([p.focused(), p.field().props.value], ['field', ''], time + ': the search opens, empty')
+      await p.type('website')
+      await p.tick(TYPED_MS)
+      assert.deepEqual([p.hits().length > 0, shownForm(p)], [true, null], time + ': the results')
+      await plus(DEFAULT)(p)
+      assert.deepEqual([shownForm(p), p.field(), p.row(alpha.id) !== undefined], [[DEFAULT, [typed]], undefined, true], time + ': the form')
+    }
+    assert.deepEqual(p.state.boardAsks, [], 'nothing was added')
+  })
+}
 caseTest('SEARCH-LIVE-ST-01', 'the board moves on', 'a task that is added or renamed while its words are searched is found at once', async (t) => {
   const p = await searching(t, { words: 'website' })
   await p.frame(TOPIC.board, boardFrame({ projects: [alpha, beta, old], cards: [page, { ...own, title: 'Paper for the website' }, done, dropped] }))
@@ -443,5 +534,5 @@ caseTest('SEARCH-ROW-EP-01', 'the magnifier\'s place', 'the magnifier stands in 
   assert.equal(openers.length, 1)
   const holder = p.nodes().filter((n) => below(n).includes(openers[0]) && below(n).some((one) => one.props[ROW.kind] === ROW.main)).at(-1)
   assert.deepEqual(below(holder).filter((n) => n.props[ROW.kind] !== undefined).map((n) => n.props[ROW.kind]), [ROW.main])
-  assert.ok(below(holder).some((n) => n.props['data-fishball-session-add'] !== undefined), 'the plus')
+  assert.ok(below(holder).some((n) => n.props[HOOK.add] !== undefined), 'the plus')
 })
