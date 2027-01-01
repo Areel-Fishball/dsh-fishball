@@ -5,6 +5,10 @@
     {
       "by": 179,
       "why": "2027-01-01, agreed by the owner: the check also reads rules with ${…} in them, named colours, line height, letter spacing, inset, borders on one side, a second class that hides, and styles set from scripts. No style changed."
+    },
+    {
+      "by": 54,
+      "why": "2027-01-02, the join of 1.6.0: these styles came with features that were written before this check or beside it (the settings, the guide, the Fishball page, the saved icons). The owner ordered: join first, mend afterwards. No style was written in the join."
     }
   ],
   "known": {
@@ -16,10 +20,10 @@
     },
     "amenities/taskboard/client.style.js": {
       "raw-color": 6,
-      "raw-size": 139,
-      "border-on-fill": 23,
+      "raw-size": 135,
+      "border-on-fill": 22,
       "no-transition": 1,
-      "repeated-style": 11
+      "repeated-style": 10
     },
     "dsh-fishball-instance/packages/dsh-instance/client.card.js": {
       "raw-size": 6,
@@ -35,12 +39,12 @@
       "repeated-style": 39
     },
     "dsh-fishball/packages/core/client.settings.js": {
-      "raw-color": 2,
+      "raw-color": 1,
       "raw-size": 48,
       "border-on-fill": 1,
-      "no-transition": 1,
+      "no-transition": 2,
       "own-style": 4,
-      "repeated-style": 2
+      "repeated-style": 3
     },
     "dsh-fishball/packages/core/ui/client.asks-style.js": {
       "raw-size": 65,
@@ -52,15 +56,9 @@
       "raw-color": 1,
       "raw-size": 6
     },
-    "dsh-fishball/packages/core/ui/client.guide-icons.js": {
-      "raw-color": 1,
-      "raw-size": 1,
-      "border-on-fill": 1,
-      "repeated-style": 1
-    },
     "dsh-fishball/packages/core/ui/client.guide-style.js": {
-      "raw-color": 1,
-      "raw-size": 93,
+      "raw-color": 2,
+      "raw-size": 94,
       "border-on-fill": 5,
       "no-transition": 2,
       "repeated-style": 1
@@ -76,23 +74,20 @@
       "no-transition": 1,
       "repeated-style": 3
     },
-    "dsh-fishball/packages/core/ui/client.work-session.js": {
-      "raw-size": 21
-    },
     "dsh-fishball/packages/core/ui/fishball-page/client.js": {
-      "raw-size": 36,
-      "border-on-fill": 4,
-      "no-transition": 14,
-      "repeated-style": 8
-    },
-    "dsh-fishball/packages/core/ui/src/agent-icons.js": {
-      "raw-color": 1,
-      "raw-size": 1,
-      "border-on-fill": 1,
-      "repeated-style": 1
+      "raw-size": 57,
+      "border-on-fill": 8,
+      "no-transition": 15,
+      "repeated-style": 18
     },
     "dsh-fishball/packages/core/ui/src/drawn-icon.js": {
       "repeated-style": 1
+    },
+    "dsh-fishball/packages/core/ui/src/saved-icons.js": {
+      "raw-size": 6,
+      "border-on-fill": 1,
+      "no-transition": 1,
+      "repeated-style": 6
     }
   }
 }
