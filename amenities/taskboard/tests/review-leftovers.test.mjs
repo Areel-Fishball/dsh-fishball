@@ -2,7 +2,7 @@
  * Small leftovers of the review round on the Task board tab, written from the requirements R3-R7 alone (no client source
  * is read), black-box over the rendered tab:
  *  R3 a report's late task-session answer (or a Delete preview) after the owner left the session or the board's place opens nothing and says nothing.
- *  R4 a board tab the owner closes while the board's data is loading stays closed until the next entry or the header button.
+ *  R4 a board tab the owner closes while the board's data is loading stays closed until the next entry or the owner opens it from the right side.
  *  R6 a line on screen follows the interface language, sentence and button, both ways; names, codes and hints stay.
  *  R7 a failed Retry leaves the keyboard focus on the new Retry (or where the owner put it), never on the Project title.
  * The closing round (Q3-Q6, Q8, Q10; the hosted page is review-leftovers-hosted.test.mjs): Archive and Delete are newer
@@ -268,7 +268,7 @@ const COLUMNS = Object.freeze([
   ['beside another page in the other half of a split', (o) => { o.open(); o.split(D) }],
 ])
 for (const [label, arrange] of COLUMNS) {
-  caseTest('RVL-4-ST-01', label, 'R4 ST (the board ' + label + '): closed by the owner while its data loads → the first data and later data open no board; the next entry opens it again; closed once more, the header checklist button opens it', async (c) => {
+  caseTest('RVL-4-ST-01', label, 'R4 ST (the board ' + label + '): closed by the owner while its data loads → the first data and later data open no board; the next entry opens it again; closed once more, the owner opens it from the right side', async (c) => {
     const s = await closedWhileLoading(c, arrange)
     const column = s.sidebar.expanded(D)
     for (const revision of [1, 2]) {
@@ -278,8 +278,9 @@ for (const [label, arrange] of COLUMNS) {
     await reenter(s)
     assert.deepEqual(boardsIn(s), [true], 'the next entry shows the board again')
     await closeBoard(s)
-    await s.tab.press(s.headers.get(D).buttons()[0], 'the header checklist button')
-    assert.deepEqual(boardsIn(s), [true], 'the header button shows the board')
+    s.sidebar.owner.open()
+    await s.tab.settle()
+    assert.deepEqual(boardsIn(s), [true], 'the owner sees the board')
     assertClean(s.tab, label)
   })
 }

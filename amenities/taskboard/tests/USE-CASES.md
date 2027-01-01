@@ -291,7 +291,7 @@ fishball-core's restart-board-frame-system.
 | RBR-ST-01 | main-session-change | ST | main's id absent → known, known → absent → another: after each change the page topic and the fallback event stream both get a fresh frame naming it (both ids of the topic's frame); no board write |
 | RBR-ST-02 | main-session-change | ST | core gone, row disposed, core replaced: the old core keeps no listener and its later change reaches no reader; the replacement's does |
 | RBR-EP-01 | main-session-change | EP | a core without the member: bound once, no warning, frames name main |
-| RBR-V-ST-01 | view/feed-cases | ST | one tab and header entry, never remounted, over frames naming no main / main / another main: main (before core names it, across a clear), the session a clear makes main, another session: the board and one header button, else only the refusal note |
+| RBR-V-ST-01 | view/feed-cases | ST | one tab and header entry, never remounted, over frames naming no main / main / another main: main (before core names it, across a clear), the session a clear makes main, another session: the board, else only the refusal note; the header entry never draws anything |
 
 ## Main-session appearance (the lead's requirements of 2026-12-21; design docs/design/main-session-appearance)
 

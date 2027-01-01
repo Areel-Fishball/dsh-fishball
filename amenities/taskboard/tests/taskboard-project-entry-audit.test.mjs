@@ -122,7 +122,7 @@ export function registerProjectEntryAudit() {
     ['control: tab on main', FIXTURE.manager, FIXTURE.manager, false, 'home'],
   ]
   for (const [label, sid, manager, blankAlpha, root] of NULLS) {
-    caseTest('PTE-AU-09', label, 'R3 DT (' + label + '): ' + (root ? 'the board (Home) and one header entry button' : 'the tab shows the foreign note (no board data) and the header entry renders nothing'), async (c) => {
+    caseTest('PTE-AU-09', label, 'R3 DT (' + label + '): ' + (root ? 'the board (Home)' : 'the tab shows the foreign note (no board data)') + '; the header entry renders nothing', async (c) => {
       const tab = await boardTab(c, { open: null })
       const w = tab.world
       // The frame's managerSessionId and the tab's sessionId under test (undefined included), kept for the tab's life
@@ -140,14 +140,12 @@ export function registerProjectEntryAudit() {
       assert.ok(entry, 'the header entry is registered')
       w.shim.mount('au-header', () => render(entry, { sessionId: sid }))
       await tab.settle()
-      const headerButtons = findAll(w.shim.treeOf('au-header') ?? [], (n) => n.tag === HOOK.button)
+      assert.deepEqual(w.shim.treeOf('au-header') ?? [], [], 'the header entry renders nothing')
       if (root) {
         assert.ok(onHome(tab), 'Home')
-        assert.equal(headerButtons.length, 1, 'one header button')
       } else {
         assert.equal(tab.byAttr(AU.hook.foreign).length, 1, 'the foreign note')
         assert.equal(tab.byAttr(HOOK.action).length, 0, 'no controls')
-        assert.equal(headerButtons.length, 0, 'the header entry renders nothing')
       }
       w.shim.unmountRoot('au-header')
     })

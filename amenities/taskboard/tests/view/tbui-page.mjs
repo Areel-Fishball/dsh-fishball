@@ -1,5 +1,4 @@
 // TBUI view fixtures and page-service doubles (harness only; frames follow the PS1 board view contract).
-import { findAll } from 'fishball-test-helpers/react-shim'
 import { boardTab, pathOf, project, task } from './page.mjs'
 import { FIXTURE, V3 } from './constants.mjs'
 import { TBUI } from './tbui-constants.mjs'
@@ -70,8 +69,8 @@ export function installPageView(tab, { openResult = true, throwOpen = false, edi
 }
 
 /**
- * Mount the task board's conversation-header checklist entry for `sessionId` (as DSH mounts it per conversation),
- * under its own root key; `buttons()` reads what it draws, `unmount()` removes it.
+ * Mount the task board's conversation-header entry for `sessionId` (as DSH mounts it per conversation), under its own
+ * root key; `nodes()` reads what it draws (nothing: it only serves the entries), `unmount()` removes it.
  */
 export function mountHeaderEntry(tab, sessionId, key = 'tbui-header-' + sessionId) {
   const entry = tab.world.entries(TBUI.header.slot).find((e) => e.options.id === TBUI.header.id || e.options.key === TBUI.header.id)
@@ -79,7 +78,7 @@ export function mountHeaderEntry(tab, sessionId, key = 'tbui-header-' + sessionI
   tab.world.shim.mount(key, () => tab.world.renderEntry(entry, { sessionId }))
   return {
     sessionId,
-    buttons: () => findAll(tab.world.shim.treeOf(key) ?? [], (n) => n.tag === 'button'),
+    nodes: () => tab.world.shim.treeOf(key) ?? [],
     unmount: () => tab.world.shim.unmountRoot(key),
   }
 }

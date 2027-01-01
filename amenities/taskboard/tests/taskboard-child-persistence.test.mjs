@@ -1,12 +1,12 @@
 // A Project session's board (taskboard-child-persistence, task t_e9a1064b, Scheme B), written from the owner-approved
-// requirements alone (black-box over the rendered Task board tab, its conversation-header checklist entry and DSH's
+// requirements alone (black-box over the rendered Task board tab, its conversation-header entry and DSH's
 // right-sidebar controller double): every entry into a Project session opens its board once (A1-A9), which offers no
 // session button of its own Project (B), and every entry shows the session's board at its root although DSH keeps a
 // visited tab body mounted while its session is off screen (D: R1-R8, `scene` with `kept`). EP / BVA / DT / ST.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { sleep } from 'fishball-test-helpers/wait'
-import { FIXTURE, HARNESS, V3 } from './view/constants.mjs'
+import { FIXTURE, HARNESS, TASKBOARD, V3 } from './view/constants.mjs'
 import { mountHeaderEntry, patchedFrame, tbuiProject } from './view/tbui-page.mjs'
 import { show } from './view/tbui-readers.mjs'
 import { onHome, sectionToggle } from './view/board-readers.mjs'
@@ -16,22 +16,22 @@ import { cascadeOf } from './view/css-cascade.mjs'
 export function registerTaskboardChildPersistence() {
   // ================================================================ A1 / A4 / A5: an entry by session kind
   const KINDS = [
-    ['root Project (release)', release.projectSessionId, 1, 1],
-    ['non-root Project (api, grandchild of release)', api.projectSessionId, 1, 1],
-    ['Project whose parent is Default (notes)', notes.projectSessionId, 1, 1],
-    ['a starting Project\'s session', startBay.projectSessionId, 1, 1],
-    ['main (managerSessionId)', FIXTURE.manager, 0, 1],
-    ['a foreign session', TCP.sid.foreign, 0, 0],
+    ['root Project (release)', release.projectSessionId, 1],
+    ['non-root Project (api, grandchild of release)', api.projectSessionId, 1],
+    ['Project whose parent is Default (notes)', notes.projectSessionId, 1],
+    ['a starting Project\'s session', startBay.projectSessionId, 1],
+    ['main (managerSessionId)', FIXTURE.manager, 0],
+    ['a foreign session', TCP.sid.foreign, 0],
   ]
   for (const order of ['screen-first', 'mount-first']) {
-    for (const [label, sid, opens, buttons] of KINDS) {
-      caseTest('TCP-01', label + ' (' + order + ')', 'A1/A4/A5 DT (' + label + ', ' + order + '): with the board loaded and nothing on screen, the session comes on screen: openTab(' + TCP.kind + ') is called ' + opens + ' time(s) and nothing else; its header entry draws ' + buttons + ' checklist button(s)', async (c) => {
+    for (const [label, sid, opens] of KINDS) {
+      caseTest('TCP-01', label + ' (' + order + ')', 'A1/A4/A5 DT (' + label + ', ' + order + '): with the board loaded and nothing on screen, the session comes on screen: openTab(' + TCP.kind + ') is called ' + opens + ' time(s) and nothing else; its header entry draws nothing', async (c) => {
         const s = await scene(c)
         assertOpens(s, 0, 'nothing on screen')
         await arrive(s, sid, order)
         assertOpens(s, opens, label)
-        assert.equal(s.header.buttons().length, buttons, 'header checklist buttons')
-        if (buttons === 0) assert.equal(s.tab.byAttr(TCP.hook.foreign).length, 1, 'the foreign note in the tab')
+        assert.deepEqual(s.header.nodes(), [], 'the header entry draws nothing')
+        if (sid === TCP.sid.foreign) assert.equal(s.tab.byAttr(TCP.hook.foreign).length, 1, 'the foreign note in the tab')
         assertClean(s.tab, label)
       })
     }
@@ -94,22 +94,33 @@ export function registerTaskboardChildPersistence() {
     })
   }
 
-  // ================================================================ A7: the header checklist re-opens in place
-  for (const [label, sid, entryOpens] of [['api\'s Project session', api.projectSessionId, 1], ['main', FIXTURE.manager, 0]]) {
-    caseTest('TCP-05', label, 'A7 EP (' + label + '): after the entry (' + entryOpens + ' auto-open), each press of the header checklist button calls openTab(' + TCP.kind + ') once more and nothing else', async (c) => {
-      const s = await scene(c, { onScreen: sid })
-      assertOpens(s, entryOpens, 'entry')
-      const [checklist] = s.header.buttons()
-      assert.ok(checklist, 'the checklist button')
-      await s.tab.press(checklist, 'checklist')
-      assertOpens(s, entryOpens + 1, 'first press')
-      await s.tab.press(s.header.buttons()[0], 'checklist again')
-      assertOpens(s, entryOpens + 2, 'second press')
-    })
-  }
+  // ================================================================ A7: the header entry alone, no board tab drawn
+  caseTest('TCP-05', 'the header entry alone', 'A7 ST: with only the header entry mounted (no tab body), it follows the board: the first frame opens api\'s board once and gives the page the frame\'s Projects, a later frame gives the new ones and opens nothing; then main is asked for a Project: main\'s entry opens its board; it draws nothing throughout', async (c) => {
+    const s = await scene(c, { deliver: false })
+    await s.tab.unmount()
+    s.sidebar.show(api.projectSessionId)
+    s.header = mountHeaderEntry(s.tab, api.projectSessionId)
+    await s.tab.settle()
+    const first = frameOf(1)
+    await s.tab.deliver(first)
+    assertOpens(s, 1, 'the first frame')
+    assert.deepEqual(s.pageView.syncCalls.at(-1), first.projects, 'the first frame\'s Projects')
+    const renamed = patchedFrame(s.tab, api.id, { name: 'api renamed' }, 2)
+    await s.tab.deliver(renamed)
+    assertOpens(s, 1, 'a later frame')
+    assert.deepEqual(s.pageView.syncCalls.at(-1), renamed.projects, 'the later frame\'s Projects')
+    assert.deepEqual(s.header.nodes(), [], 'draws nothing')
+    s.tab.world.root.get(TASKBOARD.service).openProject({ sessionId: FIXTURE.manager, projectId: shelf.id })
+    s.sidebar.show(FIXTURE.manager)
+    const main = mountHeaderEntry(s.tab, FIXTURE.manager)
+    await s.tab.settle()
+    assertOpens(s, 2, 'main asked for a Project')
+    assert.deepEqual(main.nodes(), [], 'draws nothing on main')
+    assertClean(s.tab, 'the header entry alone')
+  })
 
   // ================================================================ A9: DSH without `mounted`
-  caseTest('TCP-06', 'no mounted observable', 'A9: a sidebarRight without `mounted`: arriving on api\'s and release\'s Project sessions, frames and remounts call no openTab and throw nothing; the header checklist still opens the board when pressed', async (c) => {
+  caseTest('TCP-06', 'no mounted observable', 'A9: a sidebarRight without `mounted`: arriving on api\'s and release\'s Project sessions, frames and remounts call no openTab and throw nothing', async (c) => {
     const s = await scene(c, { onScreen: api.projectSessionId, mounted: false })
     await s.tab.deliver(frameOf(2))
     await arrive(s, release.projectSessionId)
@@ -117,8 +128,6 @@ export function registerTaskboardChildPersistence() {
     assertOpens(s, 0, 'no auto-open')
     assert.equal(heading(s.tab), api.name, 'api\'s board still drawn')
     assertClean(s.tab, 'without mounted')
-    await s.tab.press(s.header.buttons()[0], 'checklist')
-    assertOpens(s, 1, 'the checklist still opens')
   })
 
   // ================================================================ B: Open Project session only where the board is another's
@@ -178,10 +187,11 @@ export function registerTaskboardChildPersistence() {
 
   // R5: what is not an entry (EP), on docs' board at its library after a second entry.
   const collapse = async (s) => { s.sidebar.collapse(D); await visit(s, D) }
-  const checklist = (s) => s.tab.press(s.headers.get(D).buttons()[0], 'the header checklist')
+  /** The owner opens the board from DSH's right side, as its "+" does. */
+  const reopen = async (s) => { s.sidebar.service.openTab(TCP.kind); await s.tab.settle() }
   const NOT_ENTRIES = [
-    ['the header checklist pressed', checklist],
-    ['the column collapsed and reopened by the checklist', async (s) => { await collapse(s); await checklist(s); await s.tab.settle() }],
+    ['the board opened again by the owner', reopen],
+    ['the column collapsed and reopened by the owner', async (s) => { await collapse(s); await reopen(s) }],
     ['live board updates', async (s) => { await s.tab.deliver(patchedFrame(s.tab, release.id, { running: false })); await s.tab.deliver(patchedFrame(s.tab, docs.id, { running: true })) }],
     ['the on-screen session announced again', async (s) => { s.sidebar.ping(); await s.tab.settle() }],
   ]

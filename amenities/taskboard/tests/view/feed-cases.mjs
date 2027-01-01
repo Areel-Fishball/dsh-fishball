@@ -2,12 +2,11 @@
  * The board feed across mounts (R3-P1-4; C §4: the tab on the manager's conversation only, the page-stream frame, GET
  * board answering the current manager or 503 board-unavailable): a board drawn in one mount must not outlive it.
  * And across main's session changes (RBR-V, the restart board refusal of 2026-12-22, R4): the frames of one open tab name
- * no main, then main, or another main after a clear. Main's tab and header entry follow the frame; any other session keeps
- * the one refusal note. Blank ids that match each other are PTE-AU-09 (../taskboard-project-entry-audit.test.mjs).
+ * no main, then main, or another main after a clear. Main's tab follows the frame; any other session keeps
+ * the one refusal note, and the header entry draws nothing for either (the owner, 2026-12-30). Blank ids that match each other are PTE-AU-09 (../taskboard-project-entry-audit.test.mjs).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { findAll } from 'fishball-test-helpers/react-shim'
 import { FIXTURE, HARNESS, HOOK, Q, R3, TASKBOARD } from './constants.mjs'
 import { board, boardTab, mountHeader, project, task } from './page.mjs'
 import { norm, show } from './board-readers.mjs'
@@ -51,13 +50,13 @@ const MAIN_CHANGES = Object.freeze([
 
 export function registerFeedCases() {
   for (const [label, sessionId, frames] of MAIN_CHANGES) {
-    caseTest('RBR-V-ST-01', label, 'one tab and header entry, never remounted: a frame naming the session as main draws the board and one header button; any other frame leaves only the refusal note and no header entry', async (c) => {
+    caseTest('RBR-V-ST-01', label, 'one tab and header entry, never remounted: a frame naming the session as main draws the board; any other frame leaves only the refusal note; the header entry never draws anything', async (c) => {
       const tab = await boardTab(c, { sessionId, open: null })
       const header = mountHeader(tab, sessionId)
       for (const [at, [manager, isMain]] of frames.entries()) {
         const where = 'frame ' + (at + 1) + ' naming ' + manager
         await tab.deliver({ ...A.view, managerSessionId: manager }, { manager })
-        assert.equal(findAll(header.nodes(), (n) => n.tag === HOOK.button).length, isMain ? 1 : 0, where + ': header entry')
+        assert.deepEqual(header.nodes(), [], where + ': the header entry draws nothing')
         assert.equal(norm(tab.text()) === TASKBOARD.foreign, !isMain, where + ': only the refusal note: ' + norm(tab.text()).slice(0, 300))
         if (isMain) assert.deepEqual(shows(tab, A), A.words, where + ': the board is drawn')
         else assertNoBoard(tab, where)

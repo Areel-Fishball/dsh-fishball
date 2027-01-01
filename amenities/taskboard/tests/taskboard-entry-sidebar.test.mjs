@@ -207,19 +207,20 @@ export function registerEntrySidebar() {
     })
   }
 
-  // ================================================================ M1: the header checklist
+  // ================================================================ the board in the right side's "+" (it has no header button)
   for (const [session, sid] of ENTRIES) {
-    for (const [label, leave] of [...LEFT, CLOSED, CLOSED_IN_SPLIT]) {
-      const gone = label.startsWith(CLOSED[0])
-      caseTest('TES-04', session + ', the board ' + label, 'M1 EP (' + session + ' on screen, the board ' + label + '): the header checklist pressed twice leaves exactly one board, displayed' + (gone ? '' : ' in the pane it had'), async (c) => {
-        const s = await onDsh(c, sid)
-        await moved(s, (o) => leave(o, sid))
-        const where = gone ? null : whereIs(s, sid)
-        for (const press of ['first press', 'second press']) {
-          await s.tab.press(s.headers.get(sid).buttons()[0], 'the header checklist')
-          assertOneBoard(s, sid, where, press)
-        }
-        assertClean(s.tab, label)
+    for (const [lang, title] of [['en', 'Task board'], ['zh', '任务板']]) {
+      caseTest('TES-04', session + ', ' + lang, 'EP (' + session + ' on screen, its board closed by the owner, ' + lang + '): DSH\'s new tab offers the board once, as ' + title + ', and picking it leaves exactly one board, displayed; the header entry draws nothing', async (c) => {
+        const s = await onDsh(c, sid, { lang })
+        await moved(s, (o) => CLOSED[1](o, sid))
+        assert.deepEqual(s.sidebar.boards(sid), [], 'precondition: closed')
+        const offered = s.sidebar.tabs.guide().filter((entry) => entry.kind === TASKBOARD.moduleId)
+        assert.deepEqual(offered.map((entry) => entry.title()), [title])
+        s.sidebar.controller.openTab(offered[0].kind)
+        await s.tab.settle()
+        assertOneBoard(s, sid, null, 'picked')
+        assert.deepEqual(s.headers.get(sid).nodes(), [], 'the header entry draws nothing')
+        assertClean(s.tab, session)
       })
     }
   }

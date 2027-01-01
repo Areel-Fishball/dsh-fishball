@@ -11,7 +11,7 @@
  * - only the latest report activation's answer is used (rapid switches and an unmounted board ignore stale
  *   answers), and a stale page-open result cannot overwrite a newer success;
  * - the report is absent for no/blank/malformed report data; a closed task's report works inside the details
- *   disclosure of its own card; the board tab and its header entry remain main-only (a task session gets neither).
+ *   disclosure of its own card; the board tab remains main-only; its header entry draws nothing in any session (the owner, 2026-12-30).
  *
  * Techniques: EP/BVA (report text absent, empty, whitespace, non-string; lookup status/body fields),
  * decision table (lookup result x page-open result -> open / refusal), state transitions (pending lookup,
@@ -432,21 +432,16 @@ caseTest('U13-V-8', 'same-title invalid binding then restore', "with same-title 
   ], "B report opens B own session")
 })
 
-caseTest('U13-V-7', 'main-only tab and header', 'the task board tab and its conversation header entry belong to the main session only: a task session sees the foreign-board notice with no task rows, report entry or quote button, and its header entry renders nothing; the manager conversation gets both and its header entry opens the board tab', async (c) => {
+caseTest('U13-V-7', 'main-only tab', 'the task board tab belongs to the main session only: a task session sees the foreign-board notice with no task rows, report entry or quote button; the header entry renders nothing in either', async (c) => {
   const tasks = [P(1, 'in_progress', { title: U13.title, latestReport: { text: U13.marker.a, at: U13.at } })]
-  // Main conversation: board and header entry are present; the header button opens the board tab.
+  // Main conversation: the board is present; the header has no button for it.
   const main = await boardTab(c, { sessionId: FIXTURE.manager })
   await main.deliver(board(tasks))
   assert.equal(main.byAttr(Q.hook.task).length, 1, 'main sees the task row')
   assert.ok(reportOf(main, 1), 'main sees the report entry')
   const headerMain = mountHeader(main, FIXTURE.manager)
   await main.settle()
-  const mainButtons = findAll(headerMain.nodes(), (n) => n.tag === HOOK.button)
-  assert.equal(mainButtons.length, 1, 'main conversation has the header entry button: ' + show(headerMain.nodes().map((n) => [n.tag, n.props])))
-  const opened = []
-  main.world.services.sidebarRight.openTab = (kind) => opened.push(kind)
-  await main.press(mainButtons[0], 'header entry')
-  assert.deepEqual(opened, ['fishball-taskboard'], 'the header entry opens the task board tab in main')
+  assert.deepEqual(headerMain.nodes(), [], 'main has no header entry: ' + show(headerMain.nodes().map((n) => [n.tag, n.props])))
   await headerMain.unmount()
 
   // Task session (not main): no board data, no report entry/quote, foreign notice, no header entry.

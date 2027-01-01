@@ -36,7 +36,7 @@ export const TBUI = Object.freeze({
   }),
   action: Object.freeze({ editProject: 'edit-project', retired: Object.freeze(['change-icon', 'select-icon']) }),
   editName: Object.freeze({ en: /^Edit Project \(icon: (.+)\)$/, zh: /^编辑项目（图标：(.+)）$/ }),
-  /** The conversation-header checklist entry the task board registers (mounted per session with {sessionId}). */
+  /** The conversation-header entry, without a drawing, the task board registers (mounted per session with {sessionId}). */
   header: Object.freeze({ slot: 'conversation.session.header.actions', id: 'fishball-taskboard' }),
   key: Object.freeze({ enter: 'Enter', escape: 'Escape' }),
 })

@@ -78,13 +78,13 @@ const SESSIONS = [
   ['some other session', FIXTURE.otherSession, null], ['a session Default claims', CLAIMED, null],
 ]
 for (const [label, sessionId, root] of SESSIONS) {
-  caseTest('ROOTS-DT-03', label, 'The Task board tab and the header checklist entry on ' + label + ': ' + (root ? 'the board headed ' + root + ' and one header button' : 'the foreign note, no controls and no header button'), async (c) => {
+  caseTest('ROOTS-DT-03', label, 'The Task board tab and the header entry on ' + label + ': ' + (root ? 'the board headed ' + root : 'the foreign note, no controls') + '; the header entry draws nothing', async (c) => {
     const tab = await board(c, { sessionId, projects: [{ ...DEFAULT, projectSessionId: CLAIMED }, alpha, starting, failed] })
     const header = mountHeader(tab, sessionId)
     await tab.settle()
     if (root) assert.equal(heading(tab), root)
     else assert.deepEqual([tab.byAttr(FOREIGN).length, tab.byAttr(HOOK.action).length], [1, 0], 'the note alone')
-    assert.equal(findAll(header.nodes(), (n) => n.tag === HOOK.button).length, root ? 1 : 0, 'header button')
+    assert.deepEqual(header.nodes(), [], 'the header entry draws nothing')
   })
 }
 
