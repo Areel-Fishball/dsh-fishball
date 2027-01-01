@@ -554,7 +554,7 @@ window.__ModuleLoader__.load({
       'restartRefused.busy': 'A Fishball plugin change is still running. Wait for it, then restart.',
       'restartRefused.recovery-required': 'A failed plugin update left Fishball\'s plugin files unverified. Use Check for updates on Plugins → Fishball first.',
       // The main session's appearance card (docs/design/main-session-appearance).
-      'guide.title': 'First-run guide', 'guide.text': 'Go through the models, coding agents and the first message again.', 'guide.open': 'Open the Guide Again',
+      'guide.title': 'First-run guide', 'guide.text': 'Go through the models, external agents and the first message again.', 'guide.open': 'Open the Guide Again',
       'appearance.title': 'Fishball appearance', 'appearance.iconLegend': 'Icon', 'appearance.colorLegend': 'Theme color', 'appearance.hex': 'Hex color',
       'appearance.hexInvalid': 'Invalid hex. Use #RGB or #RRGGBB.', 'appearance.preview': 'Sidebar preview',
       'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
@@ -568,7 +568,7 @@ window.__ModuleLoader__.load({
       'appearance.color.blue': 'Blue', 'appearance.color.violet': 'Violet', 'appearance.color.slate': 'Slate', 'appearance.color.custom': 'Custom',
       'appearance.clean': 'Up to date', 'appearance.dirty': 'Unsaved changes', 'appearance.saved': 'Saved', 'appearance.failed': 'Not saved. Try again.',
       'appearance.stale': 'Changed elsewhere. Check before saving.',
-      saveFailed: 'The deployment did not accept these values; they were left for you to correct.',
+      saveFailed: 'Save Failed',
     }
     const zh = {
       'name.unavailable': '名称不可用',
@@ -596,7 +596,7 @@ window.__ModuleLoader__.load({
       'config.unknown': 'Connect 需要先完成配置（{code}）。',
       'restartRefused.busy': 'Fishball 插件更改仍在进行。请等它结束后再重启。',
       'restartRefused.recovery-required': '一次失败的插件更新使 Fishball 的插件文件处于未验证状态。请先在“插件 → Fishball”中使用“检查更新”。',
-      'guide.title': '首次引导', 'guide.text': '重新走一遍：模型、编程助手和第一句话。', 'guide.open': '重新打开引导',
+      'guide.title': '首次引导', 'guide.text': '重新走一遍：模型、外部智能体和第一句话。', 'guide.open': '重新打开引导',
       'appearance.title': 'Fishball 外观', 'appearance.iconLegend': '图标', 'appearance.colorLegend': '主题色', 'appearance.hex': '十六进制颜色',
       'appearance.hexInvalid': '无效的颜色值。请使用 #RGB 或 #RRGGBB。', 'appearance.preview': '侧栏预览',
       'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
@@ -610,7 +610,7 @@ window.__ModuleLoader__.load({
       'appearance.color.blue': '蓝', 'appearance.color.violet': '紫罗兰', 'appearance.color.slate': '岩灰', 'appearance.color.custom': '自定义',
       'appearance.clean': '已是最新', 'appearance.dirty': '有未保存的更改', 'appearance.saved': '已保存', 'appearance.failed': '未保存，请重试。',
       'appearance.stale': '已在别处更改，保存前请核对。',
-      saveFailed: '部署没有接受这些值；它们已保留，供你修改。',
+      saveFailed: '保存失败',
     }
 
     // ---------------------------------------------------------------- pure helpers

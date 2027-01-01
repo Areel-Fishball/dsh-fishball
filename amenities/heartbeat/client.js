@@ -54,11 +54,11 @@ window.__ModuleLoader__.load({
 
     const en = {
       'summary.fishball-heartbeat': 'Keeps Fishball\'s prompt cache warm while it is idle.',
-      saveFailed: 'The deployment did not accept these values; they were left for you to correct.',
+      saveFailed: 'Save Failed',
     }
     const zh = {
       'summary.fishball-heartbeat': '在 Fishball 空闲时保持其提示缓存温热。',
-      saveFailed: '本部署没有接受这些值，已保留供你修改。',
+      saveFailed: '保存失败',
     }
 
     const useSnapshot = (source) => React.useSyncExternalStore((listener) => source.subscribe(listener), () => source.getSnapshot())

@@ -77,10 +77,11 @@ export function nameOf(node) {
 }
 export const buttonsNamed = (guide, name) => guide.nodes().filter((node) => node.tag === 'button' && nameOf(node) === name)
 /** The page's dots, whichever page they say. */
-export const dotsOf = (guide, lang) => PAGES[lang].names.flatMap((name, at) => guide.nodes().filter(({ props }) => props['aria-label'] === PAGES[lang].dots(at + 1, name)))
+export const dotsOf = (guide, lang) => [...guideWords()[lang].steps].flatMap((name, at) => guide.nodes().filter(({ props }) => props['aria-label'] === PAGES[lang].dots(at + 1, name)))
 /** The page that is shown: the last one by its field, without dots; another by its dots, which must be three. */
 export function pageOf(guide, lang) {
-  const { names, dots } = PAGES[lang]
+  const { dots } = PAGES[lang]
+  const names = guideWords()[lang].steps
   if (guide.one(HOOK.say) !== undefined) { assert.deepEqual(dotsOf(guide, lang), [], 'dots on the last page'); return PAGES.say }
   const shown = names.flatMap((name, at) => guide.nodes().filter(({ props }) => props['aria-label'] === dots(at + 1, name)).map((node) => [at, node]))
   assert.equal(shown.length, 1, 'the dots name no page, or several')

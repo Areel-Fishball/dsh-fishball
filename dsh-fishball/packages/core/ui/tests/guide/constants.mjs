@@ -35,11 +35,11 @@ export const GROUPS = Object.freeze([
   { id: MODEL.other, name: 'FBTEST Other', models: [{ id: MODEL.second, name: 'FBTEST Second' }] },
 ])
 
-/** The guide's pages, by the names that the dots of the first two say, and what "Step n of 3" is in each language. The last page has no dots. */
+/** The guide's pages, and what "Step n of 3" is in each language; the names that the dots say are the dictionary's `steps`. The last page has no dots. */
 export const PAGES = Object.freeze({
   model: 0, agents: 1, say: 2,
-  en: Object.freeze({ names: Object.freeze(['Model', 'Coding agents', 'First message']), dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
-  zh: Object.freeze({ names: Object.freeze(['模型', '编程助手', '第一句话']), dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
+  en: Object.freeze({ dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
+  zh: Object.freeze({ dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
 })
 
 /** What the last page says: with a model, and, in `none`, without one. `skipAll` is the first two pages' button that it does not have. */
@@ -128,8 +128,6 @@ export const LOCAL = Object.freeze({
   states: Object.freeze(['absent', 'working', 'running', 'stopping', 'stopped', 'failed']), steps: Object.freeze(['prepare', 'start', 'pair', 'connect']),
   problems: Object.freeze(['disk', 'port', 'start', 'ended', 'connect', 'token', 'remove']), models: Object.freeze(['ok', 'none', 'login']),
   targetId: 'fbtest-local-target',
-  /** The buttons' labels where the requirement gives them. */
-  retry: Object.freeze({ zh: '重试', en: 'Try Again' }), cancel: Object.freeze({ zh: '取消', en: 'Cancel' }), join: Object.freeze({ none: 'Connect Existing', some: 'Connect Another' }),
   /** "About every 0.4 s" and "about every second": the shortest and the longest time between two reads. */
   gap: Object.freeze({ busy: Object.freeze([300, 500]), idle: Object.freeze([800, 1200]) }), watchMs: 6000, quietMs: 10_000,
 })

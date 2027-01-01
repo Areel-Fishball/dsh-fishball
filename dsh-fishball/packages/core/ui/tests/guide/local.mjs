@@ -17,6 +17,8 @@ const { state: STATE, http: HTTP } = TARGET
 const NESTED = 'http://fbtest.example/fishball-child/'
 const KIND = Object.freeze({ parent: 'parent', remote: 'remote' })
 const WORDED = 'FBTEST other DSH'
+/** What the button for joining a DSH says: with no other one connected, and with one. */
+const JOIN = (({ join, another }) => Object.freeze({ none: join, some: another }))(guideWords().en.agents)
 const show = (value) => JSON.stringify(value)
 const json = (value) => ({ status: HTTP.ok, json: value })
 const target = (targetId, state, more = {}) => ({ targetId, endpointEpoch: TARGET.epoch, kind: KIND.remote, name: WORDED, url: 'http://127.0.0.1:1' + TARGET.endpoint, state, ...more })
@@ -105,7 +107,7 @@ export function registerEmbeddedCases() {
       assert.deepEqual([page.rows(), page.offer()], [[PARENT], []])
       for (const part of [words.here, words.state[state]]) assert.ok(guide.text(row).includes(part), `${guide.text(row)} lacks ${part}`)
       const buttons = guide.within(row).filter(({ tag }) => tag === 'button')
-      assert.deepEqual(buttons.map((node) => guide.text(node).trim()), retry ? [LOCAL.retry[lang]] : [])
+      assert.deepEqual(buttons.map((node) => guide.text(node).trim()), retry ? [words.retry] : [])
       if (!retry) return
       guide.world.route(TARGET.route.retry, () => { page.targets = [parent(STATE.connected)]; return json({ ok: true }) }, { method: 'POST' })
       await guide.press(buttons[0])
@@ -125,7 +127,7 @@ export function registerEmbeddedCases() {
     const page = await localPage(t, { local: FAILURES.missing, targets: [parent(STATE.connected), target(TARGET.id(1), STATE.connected)] })
     assert.deepEqual([page.rows(), page.offer()], [[PARENT, TARGET.id(1)], []])
   })
-  for (const [part, targets, offer] of [['embedded', [parent(STATE.connected)], []], ['on its own', [], [LOCAL.join.none]]]) {
+  for (const [part, targets, offer] of [['embedded', [parent(STATE.connected)], []], ['on its own', [], [JOIN.none]]]) {
     caseTest('GUIDE-EMBED-ST-04', part, `the list is not read yet → nothing is offered; read, Fishball ${part} → ${offer.length === 0 ? 'still nothing' : 'an existing DSH'}`, async (t) => {
       const gate = deferred()
       const page = await localPage(t, { local: FAILURES.missing, targets, listed: gate.promise })
@@ -144,11 +146,11 @@ export function registerLocalCases() {
       await page.guide.pass(TIME.laterMs)
       assert.ok(page.reads.length > 0, 'never read')
       assert.equal(page.row(), undefined)
-      assert.deepEqual([page.rows(), page.offer()], [[TARGET.id(1)], [LOCAL.join.some]])
+      assert.deepEqual([page.rows(), page.offer()], [[TARGET.id(1)], [JOIN.some]])
       assert.deepEqual(page.posts(), [])
       page.targets = []
       await page.guide.pass(TIME.laterMs)
-      assert.deepEqual([page.rows(), page.offer()], [[], [LOCAL.join.none]])
+      assert.deepEqual([page.rows(), page.offer()], [[], [JOIN.none]])
     })
   }
   caseTest('GUIDE-LOCAL-ST-02', 'first failed, then read', 'the first read fails and a later one works → the row comes', async (t) => {
@@ -230,7 +232,8 @@ export function registerLocalCases() {
       for (const [name, act, local] of [['install', 'install', { state: 'absent' }], ['start', 'start', { state: 'stopped' }], ['move', 'move', { state: 'failed', problem: 'port' }], ['retry', 'start', { state: 'failed', problem: 'port' }], ['cancel', 'stop', { state: 'working', step: 'prepare' }]]) {
         await t.test(name, async (one) => { labels[name] = (await localPage(one, { local, lang })).label(act) })
       }
-      assert.deepEqual([labels.retry, labels.cancel], [LOCAL.retry[lang], LOCAL.cancel[lang]])
+      const { retry, cancel } = guideWords()[lang].agents.local
+      assert.deepEqual([labels.retry, labels.cancel], [retry, cancel])
       assertAllDiffer(Object.values(labels))
     })
 
@@ -282,10 +285,10 @@ export function registerLocalCases() {
     ['stopped, core lost it', { state: 'stopped', targetId: ID }, [target(ID, STATE.failed), target(TARGET.id(1), STATE.failed)], [ID, TARGET.id(1)], 'none'],
     ['no target named', { state: 'absent' }, CONNECTED, ['absent', ID], 'some'],
   ]) {
-    caseTest('GUIDE-LOCAL-DT-11', part, `${part} → every DSH stands once, the local one first, and ${offer === undefined ? 'no other one is' : `"${LOCAL.join[offer]}" is`} offered`, async (t) => {
+    caseTest('GUIDE-LOCAL-DT-11', part, `${part} → every DSH stands once, the local one first, and ${offer === undefined ? 'no other one is' : `"${JOIN[offer]}" is`} offered`, async (t) => {
       const page = await localPage(t, { local, targets })
       assert.equal(page.guide.nodes().find(({ props }) => props[HOOK.state] !== undefined)?.props[LOCAL.row], local.state)
-      assert.deepEqual([page.rows(), page.offer()], [rows, offer === undefined ? [] : [LOCAL.join[offer]]])
+      assert.deepEqual([page.rows(), page.offer()], [rows, offer === undefined ? [] : [JOIN[offer]]])
     })
   }
 
