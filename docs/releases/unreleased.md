@@ -1,16 +1,72 @@
-# Unreleased
+# Fishball 1.6.0
 
-## External agents run through DSH-NTR
+Not released yet. It follows [1.5.0](<1.5.0.md>) and runs on the same DSH: **0.4.0-rc.1 up to the end of the 0.4.0 line**.
+
+In short: a Project's session accepts the results of its tasks for you, every task works on a Git branch of its own, and a lasting wish you say once holds for
+every session it concerns.
+
+## Before you update
+
+1. **Update the connector on your other computers first.** Fishball now starts work only through `dsh-agent-connector` 1.6.0 or later. The DSH that Fishball is installed in
+   gets it with the update. On every other DSH that you connected, update the connector there; until then no work session starts on it, and the task says why.
+2. **Finish or drop tasks that still use the built-in Codex, Claude Code or Antigravity.** Those are gone (see [External agents](#external-agents-run-through-dsh-ntr)).
+   The update stops their sessions, and an unfinished task that still holds one may not go on by itself. If that happened, drop the task and reopen it.
+3. **Copy your DSH home** (`~/.dsh`, or your `$DSH_HOME`) with DSH quit, if you may want to go back. 1.5.0 can't read everything that 1.6.0 writes.
+
+## What works differently now
+
+- **A task counts as done without a click from you.** When a task hands in its result, its Project's session checks it and finishes the task, or sends it back. It asks you when a
+  decision is yours, and a result it brought to you once stays yours to decide. To accept every result yourself, as before, open Fishball's settings, **Add-ons**, and switch off
+  **Let Project sessions mark tasks as finished**. High-risk approvals still come to you.
+- **Finished code stays on the task's own branch until it is merged.** In a Git repository each task gets a folder and a branch of its own (`fishball/…`), and your open files stay as
+  they are. Nothing is merged by itself. Tell the Project's session to merge it, or give the task a merge step after its acceptance. The task's card says **Not Merged** until then. Nothing is
+  pushed. What you have not committed does not come along; the task tells you when it needs it.
+- **Your old private Skills are no longer read.** Presets take their place. The files stay where they are (`skills` in the home of Fishball's own DSH), and nothing is moved: tell
+  Fishball what should go on to hold, and it keeps that as a preset.
+- **Fishball no longer runs Codex, Claude Code and Antigravity itself.** The plugin DSH-NTR does, with the rules you gave each agent.
+- **Closed tasks leave the board.** Search for them in the sidebar.
+- **A Project can be archived only when no task is open in it or below it**, and a sub-Project can be restored only once the Projects above it are.
+
+## New
+
+### Projects that look after themselves
+
+- **A Project's session accepts results**, judges whether a task may wait, and is told when a task has stopped. Only what needs you reaches you.
+- **Sub-Projects.** When a Project grows, its session gives a theme a sub-Project of its own, takes the tasks along and tells you in one sentence. Ask for one, or say that you don't want it.
+- **Steps after the acceptance.** A procedure can go on once the result is accepted, for example with a ready-made merge step.
+
+### Presets
+
+- **Say it once.** "From now on, …" in a Project's conversation holds for that Project and everything below it, in Everything for all Projects. Open sessions of Fishball follow a change at once.
+- **Presets for a kind of work.** Fishball writes down what one kind of work needs, for example texts or tests, and chooses it when it starts such a session.
+- **See and delete them** on a Project's page, under **Presets**, and in the settings, under **Global Presets**. You change them in the conversation.
+
+### External agents run through DSH-NTR
 
 Fishball no longer starts Codex, Claude Code and Antigravity itself. The third-party plugin [DSH-NTR](https://github.com/GDWhisper/dsh-ntr) runs them, and many
 others, as sessions of the DSH that does your work.
 
 - **Install it with one press:** in Fishball's settings, **Connections**, each connected DSH has the line **External Agents** with the button **Install DSH-NTR**.
-  The first-run guide has it too. It puts in the one version that was tested with that DSH. That DSH needs `dsh-agent-connector` 1.6.0.
+  The first-run guide has it too. It puts in the one version that was tested with that DSH.
 - **Then add your agents** in that DSH, in **Settings > NTR**, and sign in with each agent's own program.
 - **Each agent follows the rules you gave it.** Up to 1.5.0 Fishball switched those off, so that an agent asked before every command. Now a command that you have
   allowed in the agent itself runs without asking. What an agent does ask still goes through Fishball's approvals.
-- **After the update**, sessions of the old built-in agents that still run are stopped, and their tasks can hand the work out again. Their record files and the old settings
-  stay on your disk and are no longer read.
+- **An agent can also lead (beta).** In the settings, **General**, install DSH-NTR for Fishball's own DSH. Then the two model lists offer your agents, for Everything and the Projects or
+  for the task sessions. Antigravity is not offered there.
 - **Updates leave DSH-NTR, its settings and your agents alone.** Only in the desktop app's own local DSH does an installed DSH-NTR move by itself, when a new app brings
   a new DSH, to the version that was tested with it. Everywhere else you press **Update DSH-NTR**.
+- The record files and settings of the old built-in agents stay on your disk and are no longer read.
+
+### Pages
+
+- **A panel for your work, top right.** Everything and a Project list their open tasks there, a task its working sessions. A press opens one.
+- **Working sessions open in DSH's own conversation page**, where you can also write to them and stop them.
+- **Icons of your own.** Press the plus after the icons and Fishball draws one, for itself or for a Project. New Projects get an icon and a color when you make them.
+- **Right-click a Project** in the sidebar to edit, archive or restore it.
+- **Search** in the sidebar also finds closed tasks.
+- **Model lists are current:** a model you add to a provider shows up at once, and the effort is chosen from a menu.
+
+### For trying the next version
+
+- **A developer channel.** The branch `staging` is packed into one file on GitHub, which you can install without npm. See the
+  [README](../../README.md#developer-channel).

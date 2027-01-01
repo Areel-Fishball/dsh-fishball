@@ -7,7 +7,7 @@ Fishball is an always-on personal assistant for DeepSeek Harness (DSH). It keeps
 main session plus one read-only Project session for each non-Default Project (and, unless
 switched off, one task session per work task) that gather information from your other
 sessions, from plugins and from you. It reads, sorts, decides and delegates, but does no work itself
-and never writes local files (its own private Skills are the one exception).
+and never writes local files (the presets, which it keeps for you, are the one exception).
 
 Fishball is an ordinary MCP agent. A DSH exposes its sessions over MCP through `dsh-agent-connector`, and
 Fishball is a set of plugins that turns another DSH into a single-session assistant that uses that
@@ -22,13 +22,13 @@ force ([DESIGN.md](DESIGN.md)) and [testing](<docs/testing/README.md>). The orig
 
 ## Status
 
-Release **1.5.0** (V3). The Fishball tarballs carry this version. An update or a
+Release **1.6.0** (V3). The Fishball tarballs carry this version. An update or a
 reinstall keeps your chats, Projects and tasks. Nothing is taken over from the previews before 1.0. The older "dsh-fishball (df)"
 preview is archived at tag `archive/df-preview-2026-10-23`.
 
 `npm run pack:v3` from the monorepo root builds the four release tarballs (`fishball-shared`,
 `fishball-heartbeat`, `fishball-taskboard`, `fishball-core`)
-into `dsh-fishball/.runtime/release/1.5.0/`, with `SHA256SUMS`, an offline pnpm store, `INSTALL.md`
+into `dsh-fishball/.runtime/release/1.6.0/`, with `SHA256SUMS`, an offline pnpm store, `INSTALL.md`
 (install and uninstall, from npm or offline) and `PUBLISH.md` (the publish commands). When published,
 packages go to npm under the `latest` tag by the maintainer only. The connector,
 **`dsh-agent-connector`**, is released from [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector); its plugin row id
@@ -40,7 +40,7 @@ These are the **Fishball-side** packages (installed in a Fishball DSH: either a 
 
 | Package | What it does |
 | --- | --- |
-| [`fishball-core`](packages/core) | One plugin with 2 components: **`fishball-core`** (manager session, Project/task session roles and handoff, presets, persona, private Skills, creator-only own schedules, MCP link, Connect, interception, status, viewer-scoped ask cards, guard rows, bundle settings page) and **`fishball-ui`** (`./ui/`, Fishball page with main and Project conversations, sidebar targets & pairing views, ask cards, brand row). |
+| [`fishball-core`](packages/core) | One plugin with 2 components: **`fishball-core`** (manager session, Project/task session roles and handoff, presets of each Project, persona, creator-only own schedules, MCP link, Connect, interception, status, viewer-scoped ask cards, guard rows, bundle settings page) and **`fishball-ui`** (`./ui/`, Fishball page with main and Project conversations, sidebar targets & pairing views, ask cards, brand row). |
 | [`fishball-heartbeat`](../amenities/heartbeat/README.md) | Amenity: keeps Fishball's prompt cache warm with useful heartbeat turns while it is idle; its own settings page. Its own bundle; installed with `fishball-core`. |
 | [`fishball-taskboard`](../amenities/taskboard/README.md) | Amenity: Fishball's task board, Projects with their own Project sessions, task moves and review panels, and main-only memo pad, with the right sidebar's **Task board** tab. Its own bundle; installed with `fishball-core`. |
 | [`fishball-shared`](packages/shared) | A library inside the Fishball-side tarballs (the core/ui seam and the amenities' instance follower). Not a plugin. |
@@ -98,7 +98,7 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
    - **Option B — From GitHub source (pack & install offline when needed):**
 
      Use a checkout of this monorepo and run the following from its root (pack Fishball before
-     `dsh-fishball-instance` so `dsh-instance` automatically embeds `fishball-core-1.5.0.tgz`
+     `dsh-fishball-instance` so `dsh-instance` automatically embeds `fishball-core-1.6.0.tgz`
      into `bundled/`):
 
      ```bash
@@ -106,15 +106,15 @@ This is the usual set-up. The commands use the profile `web`; use your own profi
      (cd dsh-fishball-instance && npm run pack)
      ```
 
-     Install `dsh-agent-connector` 1.5.0 or later first, from npm or packed in
+     Install `dsh-agent-connector` 1.6.0 or later first, from npm or packed in
      [its own repository](https://github.com/Areel-Fishball/dsh-agent-connector). Then install `dsh-instance` from its
      generated release folder (named after its version; the packer prints it) using the
      offline store helper. Use these installs instead of the bundle, never beside it:
 
      ```bash
-     (cd dsh-fishball-instance/.runtime/release/1.5.0 &&
+     (cd dsh-fishball-instance/.runtime/release/1.6.0 &&
        FISHBALL_INSTANCE_STORE="$(node "$PWD/offline-store.mjs" "$PWD/pnpm-store" "$(dsh plugin --profile web root --silent)" "$(dsh plugin --profile web store path --silent)")" &&
-       dsh plugin --profile web add "$PWD/dsh-instance-1.5.0.tgz" --offline --store-dir="$FISHBALL_INSTANCE_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
+       dsh plugin --profile web add "$PWD/dsh-instance-1.6.0.tgz" --offline --store-dir="$FISHBALL_INSTANCE_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
      ```
 
 3. **Start DSH.** The instance starts Fishball once DSH is ready. On its first start it creates the
@@ -135,21 +135,21 @@ Use a separate DSH (on this machine or another one) as Fishball, and link it to 
 to manage:
 
 1. In the **managed DSH**, install `dsh-agent-connector`
-   (`dsh plugin --profile web add dsh-agent-connector@1.5.0`).
+   (`dsh plugin --profile web add dsh-agent-connector@1.6.0`).
 2. In the **Fishball DSH**, install `fishball-core` (which already includes `fishball-ui`):
 
    - **From source release folder** (`npm run pack:v3` at the monorepo root):
 
      ```bash
-     (cd dsh-fishball/.runtime/release/1.5.0 &&
+     (cd dsh-fishball/.runtime/release/1.6.0 &&
        FISHBALL_STORE="$(node "$PWD/offline-store.mjs" "$PWD/pnpm-store" "$(dsh plugin --profile web root --silent)" "$(dsh plugin --profile web store path --silent)")" &&
-       dsh plugin --profile web add "$PWD/fishball-core-1.5.0.tgz" --offline --store-dir="$FISHBALL_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
+       dsh plugin --profile web add "$PWD/fishball-core-1.6.0.tgz" --offline --store-dir="$FISHBALL_STORE" --cache-dir="$PWD/pnpm-cache" --registry=https://registry.npmjs.org)
      ```
 
    - **From npm (published under `alpha`):**
 
      ```bash
-     dsh plugin --profile web add fishball-core@1.5.0
+     dsh plugin --profile web add fishball-core@1.6.0
      ```
 
    As in the hosted install, remove any earlier Fishball packages first, and expect pnpm's missing-peer warning.
@@ -178,7 +178,7 @@ inserts their rows. The connector has no amenities.
 - **Standalone Fishball DSH (`fishball-core`):** core
   brings its amenities. Do not also install a member directly beside core: both would insert the
   same rows. A member can still be installed alone, without core. See
-  `dsh-fishball/.runtime/release/1.5.0/INSTALL.md` after packing for exact offline/online commands.
+  `dsh-fishball/.runtime/release/1.6.0/INSTALL.md` after packing for exact offline/online commands.
 - **Upgrading a standalone install:** remove an older `fishball-amenities`
   **before** upgrading (`dsh plugin --profile <profile> remove fishball-amenities`);
   otherwise both patches insert the same rows and DSH does not start. The row
@@ -250,7 +250,7 @@ Disable does, and `dsh plugin remove` only runs pnpm. So the instance ships a cl
    installed that. You can also start DSH and remove it on the Plugins page.
 
 **What it removes:** the whole `<DSH_HOME>/fishball/runtime` tree and nothing else: the child's
-DSH home (its profile, every chat, Project and task, settings, model keys, private Skills and
+DSH home (its profile, every chat, Project and task, settings, model keys, presets and
 placed plugins), its workspace and other folders, the owner marker, secret and logs. It keeps
 `<DSH_HOME>/fishball/hosted.json` (the instance's id and the key of its token entry), so a
 reinstalled Fishball is the same agent with the same sessions. It never touches the connector's token
