@@ -9,9 +9,11 @@ import { profileLanguage } from 'fishball-shared/profile-language'
 import { CHECK_SESSION } from '../manager/check-constants.js'
 import { fishballDirectoryOf } from '../manager/session.js'
 import { PLUGINS } from '../plugins/constants.js'
+import { instanceOf } from '../targets/index.js'
 import { createAdapter } from './adapter.js'
 import { OWN_AGENTS, TEXT } from './constants.js'
 import { createNtr } from './ntr.js'
+import { ownersEnvironment } from './owner.js'
 import { watchPermissions } from './permissions.js'
 import { createPlugin, registerPluginRoutes } from './plugin.js'
 import { createSessions } from './sessions.js'
@@ -32,8 +34,8 @@ export function apply(ctx) {
   let ntr
   ctx.inject(OWN_AGENTS.page, (inner) => inner.effect(() => registerPluginRoutes(inner, createPlugin(inner, { ntr: () => ntr, logger }), logger)))
   ctx.inject([...OWN_AGENTS.inject, ...OWN_AGENTS.beside], (inner) => {
-    const line = ntr = createNtr(inner)
-    inner.effect(() => () => { if (ntr === line) ntr = undefined })
+    const line = ntr = createNtr(inner, { owner: instanceOf(inner).hosted ? ownersEnvironment() : undefined, logger })
+    inner.effect(() => () => { line.close(); if (ntr === line) ntr = undefined })
     return start(inner, line).catch((error) => { logger.error(error) })
   })
 }

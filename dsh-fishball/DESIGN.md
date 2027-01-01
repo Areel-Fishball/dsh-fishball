@@ -1751,6 +1751,7 @@ An agent has a system prompt of its own, so Fishball's text goes in front of a m
 | Choosing | The two model lists that exist: main's and the Projects', and the task sessions'. The model card also installs DSH-NTR there (§50, "Fishball's own DSH"). |
 | What it is told | The one text of §51.7, whole at a new agent session and after a compaction it reports, else only the changed parts, also in the middle of a turn. A watch's check and the search for a plugin, which have no presets, get their request's own system prompt. An unreadable preset fails the turn with its reason. |
 | Permissions | Only Fishball's own tools are allowed; anything else the agent asks leave for is refused. What the owner already allowed an agent elsewhere cannot be held back, except for Claude Code by a deny file in the session's folder. |
+| The owner's account | Under an instance, whose DSH has a private home, the agents get the owner's own home, name and folders through their definitions' `env` in DSH-NTR, so their sign-in is found. Only the agents: this DSH and DSH-NTR's folder stay private. |
 | Heartbeat | No beat for main while an agent runs it: there is no cache of ours to keep warm. |
 | Not offered | Antigravity (its terms) and Doubao (no MCP servers). Both stay good for work sessions. |
 

@@ -30,6 +30,16 @@ Whole when the agent's session is new, when another model answered in between, w
 - Claude Code: `.claude/settings.json` in the session's folder denies its shell and its file writing. Its documentation says a deny wins over every allow; not tried with the real program.
 - Words only: an agent's own tools that the owner already allowed elsewhere, for all other agents.
 
+## The owner's account
+
+A Fishball that an instance runs has a private home, and DSH-NTR starts agents in its DSH's environment. So an agent would not find the owner's sign-in. `owner.js` writes the account's own home, name, shell and the folders under the home (XDG, on Windows AppData) into each definition's `env` in DSH-NTR's list of that DSH, also for an agent added later (within a second). DSH-NTR uses that `env` for all it starts of the agent: a session, the model list, the look at the sign-in and the signing in, a compaction's summary. Nothing else is handed on, and what the owner set in a definition stands. The home of Fishball's DSH and DSH-NTR's own folder stay private. Without an instance the home is the owner's already and nothing is written.
+
+An agent then reads the owner's own settings as anywhere else. Fishball writes nothing there. For its sessions this means:
+- Their lasting instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) speak in them too, and their hooks run.
+- Their own MCP servers are there. A call that needs leave is refused; one the owner has always allowed runs, without a card and unseen by DSH.
+- Claude Code: the file in the session's folder outranks their mode (`default` instead of auto or bypass) and their allow rules for its shell and file writing.
+- Codex: their approval and sandbox settings hold. Full access there is full access here.
+
 ## Not offered
 
 Antigravity (its terms bar use as a model behind another program's loop) and Doubao (takes no MCP servers). Both stay good for working sessions.

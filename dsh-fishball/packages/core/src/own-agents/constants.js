@@ -6,7 +6,7 @@ export const OWN_AGENTS = Object.freeze({
   name: 'fishball-core-own-agents',
   provider: AGENT_PROVIDER,
   /** DSH's services the row itself needs. */
-  inject: Object.freeze(['llm', 'storage', 'storageDomain']),
+  inject: Object.freeze(['llm', 'settings', 'storage', 'storageDomain']),
   /** What exists only beside DSH-NTR and DSH's web listener: without them no agent is offered. */
   beside: Object.freeze(['ntrLlm', 'webServer', 'connection', 'connection:authentication']),
   /** What the settings page's line needs. */
@@ -74,6 +74,19 @@ export const DEFINITION = Object.freeze({
   kept: Object.freeze(['command', 'args', 'env', 'npmPackage', 'writeTextFileEnabled']),
 })
 
+/** What an agent gets of the owner's account where this DSH's own home is a private one (owner.js). The folders are the defaults of each name. */
+export const OWNER = Object.freeze({
+  home: Object.freeze(['HOME', 'USERPROFILE']), name: Object.freeze(['USER', 'LOGNAME', 'USERNAME']),
+  folders: Object.freeze({
+    XDG_CONFIG_HOME: '.config', XDG_CACHE_HOME: '.cache', XDG_DATA_HOME: '.local/share', XDG_STATE_HOME: '.local/state', APPDATA: '.config', LOCALAPPDATA: '.local/share',
+  }),
+  windows: Object.freeze({
+    APPDATA: 'AppData\\Roaming', LOCALAPPDATA: 'AppData\\Local', XDG_CONFIG_HOME: '.config', XDG_CACHE_HOME: '.cache', XDG_DATA_HOME: '.local\\share', XDG_STATE_HOME: '.local\\state',
+  }),
+  /** How often DSH-NTR's list is looked at for an agent the owner has just added. */
+  everyMs: 1000,
+})
+
 export const TOOLS = Object.freeze({
   server: 'fishball',
   path: '/mcp',
@@ -101,6 +114,7 @@ export const PERMISSION = Object.freeze({
 export const CLAUDE = Object.freeze({
   program: /(^|[\\/@])claude(-agent-acp|-code-acp)?(\.(exe|cmd))?$/,
   file: Object.freeze(['.claude', 'settings.json']),
+  mode: 'default',
   deny: Object.freeze(['Bash', 'PowerShell', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit']),
 })
 

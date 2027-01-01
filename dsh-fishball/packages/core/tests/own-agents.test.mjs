@@ -107,7 +107,8 @@ row('02', 'the copy of the definition: program and environment kept, mode and ot
   assert.match(copy.id, /^fishball-own-h-[0-9a-f]{16}$/)
   assert.deepEqual([copy.command, copy.env, copy.defaultMode, copy.cwd, copy.mcpServers.map(({ name }) => name)], ['npx', { A: '1' }, undefined, w.folder, ['fishball']])
   const file = path.join(w.folder, '.claude', 'settings.json')
-  assert.ok(JSON.parse(await fs.readFile(file, 'utf8')).permissions.deny.includes('Bash'))
+  const { permissions } = JSON.parse(await fs.readFile(file, 'utf8'))
+  assert.deepEqual([permissions.defaultMode, permissions.deny.includes('Bash')], ['default', true])
   await fs.writeFile(file, '{"mine":1}')
   const again = w.start()
   w.answer(STOP)
@@ -377,6 +378,41 @@ row('19', 'a preset that cannot be read fails the turn with its reason, and the 
   const chunks = await ask(w.start(), [user('one')])
   assert.deepEqual([why(chunks), w.seen.prompts.length], ['error', 0])
   assert.match(chunks.at(-1).reason.failure.message, /PRESET\.md$/)
+})
+
+// A Fishball that an instance runs has a private home; the agents get the owner's (owner.js).
+const account = () => ({ homedir: '/home/me', username: 'me', shell: '/bin/zsh' })
+row('20', 'the owner\'s variables: home, name, shell and the folders under the home, for each system, and nothing else; none where the system does not tell', async () => {
+  const { ownersEnvironment } = await module('owner.js')
+  const unix = ownersEnvironment({ account, platform: 'darwin' })
+  assert.deepEqual(unix, {
+    HOME: '/home/me', USERPROFILE: '/home/me', USER: 'me', LOGNAME: 'me', USERNAME: 'me', SHELL: '/bin/zsh', APPDATA: '/home/me/.config', LOCALAPPDATA: '/home/me/.local/share',
+    XDG_CONFIG_HOME: '/home/me/.config', XDG_CACHE_HOME: '/home/me/.cache', XDG_DATA_HOME: '/home/me/.local/share', XDG_STATE_HOME: '/home/me/.local/state',
+  })
+  const windows = ownersEnvironment({ account: () => ({ homedir: 'C:\\Users\\me', username: 'me', shell: null }), platform: 'win32' })
+  assert.deepEqual([windows.USERPROFILE, windows.APPDATA, windows.LOCALAPPDATA, windows.SHELL], ['C:\\Users\\me', 'C:\\Users\\me\\AppData\\Roaming', 'C:\\Users\\me\\AppData\\Local', undefined])
+  assert.deepEqual(ownersEnvironment({ account: () => { throw new Error('no such user') } }), {})
+})
+row('21', 'every definition gets the owner\'s variables, one added later too, what the owner set stands, and a save that failed is tried again', async (t) => {
+  const { keepOwner } = await module('owner.js')
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-owner-'))
+  const file = path.join(folder, 'agents.json')
+  const read = async () => JSON.parse(await fs.readFile(file, 'utf8'))
+  const write = (agents) => fs.writeFile(file, JSON.stringify(agents))
+  await write([{ id: 'cc', args: ['x'] }, { id: 'cx', env: { HOME: '/else', KEY: 'k' } }])
+  let refuse = true
+  const save = async (definition) => {
+    if (refuse) { refuse = false; throw new Error('not up yet') }
+    await write((await read()).map((one) => (one.id === definition.id ? definition : one)))
+  }
+  const kept = keepOwner({ definitions: read, save, file, owner: { HOME: '/home/me', USER: 'me' }, everyMs: 20, logger: LOGGER })
+  t.after(kept.close)
+  await kept.settled()
+  await kept.settled()
+  assert.deepEqual(await read(), [{ id: 'cc', args: ['x'], env: { HOME: '/home/me', USER: 'me' } }, { id: 'cx', env: { HOME: '/else', USER: 'me', KEY: 'k' } }])
+  await write([...await read(), { id: 'new' }])
+  while ((await read()).at(-1).env === undefined) await tick(20)
+  assert.deepEqual((await read()).at(-1), { id: 'new', env: { HOME: '/home/me', USER: 'me' } })
 })
 
 // The plugin in Fishball's own DSH: its state, the version a press puts in, and how an installation ends (plugin.js).

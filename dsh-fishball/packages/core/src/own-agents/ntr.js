@@ -7,6 +7,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { DEFINITION, NOT_OFFERED, NTR, OWN_AGENTS } from './constants.js'
+import { asOwner, keepOwner } from './owner.js'
 
 const HEADER = 'x-fishball-own-agents'
 
@@ -21,7 +22,8 @@ export function splitModel(model) {
   return at < 0 ? { agent: model } : { agent: model.slice(0, at), choice: model.slice(at + 1) }
 }
 
-export function createNtr(ctx) {
+/** @param {object} [options.owner] the owner's variables (owner.js) for a DSH whose home is not the owner's */
+export function createNtr(ctx, { owner, logger } = {}) {
   const key = randomBytes(32).toString('hex')
   const matches = (value) => typeof value === 'string' && value.length === key.length && timingSafeEqual(Buffer.from(value), Buffer.from(key))
   ctx['connection:authentication'].register({
@@ -40,7 +42,21 @@ export function createNtr(ctx) {
     return result.value
   }
 
-  const all = async () => (await rpc(NTR.rpc.agents)).agents
+  const file = path.join(process.env[NTR.state.variable] || path.join(os.homedir(), ...NTR.state.folder), NTR.state.file)
+  /** The owner's definitions whole: the list of the RPC leaves out their environment. */
+  async function definitions() {
+    try { return (JSON.parse(await fs.readFile(file, 'utf8')).agents ?? []).filter(({ id }) => !id.startsWith(DEFINITION.prefix)) } catch (error) {
+      if (error.code === 'ENOENT') return []
+      throw error
+    }
+  }
+  const save = (definition, saveMode = 'direct') => rpc(NTR.rpc.save, { ...definition, saveMode })
+  const kept = owner === undefined ? undefined : keepOwner({ definitions, save: (definition) => save(definition, 'defer'), file, owner, logger })
+
+  const all = async () => {
+    await kept?.settled()
+    return (await rpc(NTR.rpc.agents)).agents
+  }
 
   return Object.freeze({
     all,
@@ -50,13 +66,12 @@ export function createNtr(ctx) {
     catalog: (agentId) => rpc(NTR.rpc.catalog, { agentId }),
     /** Starts the agent once to learn its models; DSH-NTR keeps the answer. */
     ask: (agentId) => rpc(NTR.rpc.probe, { agentId }),
-    /** The owner's definition whole: the list leaves out its environment. */
     async definition(id) {
-      const folder = process.env[NTR.state.variable] || path.join(os.homedir(), ...NTR.state.folder)
-      const { agents = [] } = JSON.parse(await fs.readFile(path.join(folder, NTR.state.file), 'utf8'))
-      return agents.find((agent) => agent.id === id)
+      const found = (await definitions()).find((agent) => agent.id === id)
+      return found === undefined || owner === undefined ? found : asOwner(found, owner)
     },
-    save: (definition) => rpc(NTR.rpc.save, { ...definition, saveMode: 'direct' }),
+    save: (definition) => save(definition),
+    close: () => kept?.close(),
     remove: (agentId) => rpc(NTR.rpc.delete, { agentId }),
     /** The agent's own session behind a conversation, as DSH-NTR knows it. */
     agentSession: async (conversation) => (await rpc(NTR.rpc.sessions)).sessions.find((session) => session.dshSessionId === conversation && !session.closed)?.acpSessionId,
