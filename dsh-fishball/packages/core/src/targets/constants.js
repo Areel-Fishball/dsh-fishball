@@ -7,6 +7,9 @@
  */
 import { MCP } from '../../contracts/constants.js'
 
+/** The stored kind of the coding agents that Fishball 1.5.0 ran itself. Nothing makes one any more. */
+export const RETIRED_KIND = 'local'
+
 export const TARGET_LOG = Object.freeze({
   name: 'fishball-core-targets',
   failed: '%s failed (%s)',

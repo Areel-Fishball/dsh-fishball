@@ -7,6 +7,8 @@
 import { managerBatches } from './batch.mjs'
 import { assertWakeId } from '../events/world.mjs'
 import assert from 'node:assert/strict'
+import fs, { globSync } from 'node:fs'
+import path from 'node:path'
 import { after } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { caseTest } from 'fishball-test-helpers/cases'
@@ -34,6 +36,8 @@ const VIEW_FIELDS = Object.freeze(['targetId', 'endpointEpoch', 'serverName', 'n
 const MAIN_WITHHELD = new Set([...CORE_TOOL_VISIBILITY.linkOwned, ...Object.values(TASK_START.tools)])
 const EXPOSED_CORE = connectorTools(K1.TOOLS).filter(({ name }) => !MAIN_WITHHELD.has(name))
 const sourceOf = (v) => ({ targetId: v.targetId, endpointEpoch: v.endpointEpoch, serverName: v.serverName, name: v.name })
+/** Where DSH keeps core's target records, under its home. */
+const TARGET_STORAGE = `**/${TARGETS.store.domain}.json`
 const quiet = () => sleep(MULTI.budget.quietMs)
 /**
  * The `sessions_list` calls a case made itself (its own arguments). Core reads every connected
@@ -129,6 +133,25 @@ export function registerMultiCases() {
     const again = await standalone({ home, expect: keep.length })
     // Every target add() acknowledged is durable: a graceful restart right after keeps all of them.
     assert.deepEqual((await again.list()).targets.map((t) => [t.targetId, t.url, t.endpointEpoch, t.order]), keep, 'a target add() had acknowledged was lost across the restart')
+  })
+
+  row('MULTI-TGT-EG-01', 'the record of a retired kind', 'the record 1.5.0 kept for the coding agents it ran itself (kind local) keeps nothing from starting: it is removed, and the DSHs stay as they were', async () => {
+    const w = await standalone()
+    ok(await w.act('add', MULTI.url.remote))
+    const keep = (await w.list()).targets.map(({ targetId, endpointEpoch, order }) => [targetId, endpointEpoch, order])
+    const home = w.h.home
+    await w.stop()
+    const [name] = globSync(TARGET_STORAGE, { cwd: home })
+    const file = path.join(home, name)
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const records = stored.tables[TARGETS.store.table]
+    const [record] = Object.values(records)
+    records.local = { ...record, id: 'local', kind: 'local', url: '', order: record.order + 1 }
+    fs.writeFileSync(file, JSON.stringify(stored))
+    const again = await standalone({ home, expect: keep.length })
+    assert.deepEqual((await again.list()).targets.map(({ targetId, endpointEpoch, order }) => [targetId, endpointEpoch, order]), keep)
+    await again.stop()
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).tables[TARGETS.store.table]), keep.map(([id]) => id))
   })
 
   // ============================================================== MULTI-HOST: the reserved parent

@@ -19,10 +19,6 @@ window.__ModuleLoader__.load({
         agents: {
           title: '接入编程助手', lead: '鱼丸把写代码的活交给它们。', row: '已经装好 DSH 的话，把它接进来', join: '接入现有的', another: '再接入一个',
           state: { connected: '已接入', connecting: '正在连接', failed: '连不上', 'not-set': '还没有接入' }, here: '这台 DSH', loading: '正在查看', unread: '读不到连接状态', retry: '重试',
-          engine: {
-            use: '开启', looking: '正在这台电脑上查找编程助手', unread: '没能查到这台电脑上有哪些编程助手', found: '这台电脑上已经装好并登录，鱼丸可以直接用', on: '已开启，用的是它自己的登录和额度', unsaved: '没有保存，请再试一次',
-            reason: { 'not-installed': '这台电脑上没有找到', 'too-old': '版本太旧，更新它以后就能用', untested: '鱼丸还没有在这个系统上测过它，这里暂时不能用', newer: '鱼丸还没有测过这个版本，在设置的「连接」里给它开了完全访问才能用', 'not-signed-in': '已经装好，还没有登录。先在它自己里面登录', failed: '已经装好，但没有回应' },
-          },
           local: {
             name: '本地 DSH', install: '安装', start: '启动', retry: '重试', cancel: '取消', move: '更改启动端口', lost: '正在运行，等鱼丸连上',
             state: { absent: '还没有 DSH？点一下就装好，会把刚才选的模型复制一份过去，占约 350 MB 内存', working: '正在安装', running: '已接入', stopping: '正在停止', stopped: '已经装好，现在停着', failed: '没有运行' },
@@ -53,10 +49,6 @@ window.__ModuleLoader__.load({
         agents: {
           title: 'Connect coding agents', lead: 'Fishball hands coding work to them.', row: 'If you already have a DSH, connect it here', join: 'Connect Existing', another: 'Connect Another',
           state: { connected: 'Connected', connecting: 'Connecting', failed: 'Not reachable', 'not-set': 'Not connected yet' }, here: 'This DSH', loading: 'Checking', unread: 'The connection state could not be read', retry: 'Try Again',
-          engine: {
-            use: 'Turn On', looking: 'Looking for coding agents on this computer', unread: 'The coding agents on this computer could not be read', found: 'Installed and signed in on this computer. Fishball can use it as it is.', on: 'On. It uses its own sign-in and quota.', unsaved: 'Not saved. Try again.',
-            reason: { 'not-installed': 'Not found on this computer', 'too-old': 'This version is too old. It can be used once it is updated.', untested: 'Fishball has not been tested with it on this system yet, so it cannot be used here.', newer: 'Fishball has not been tested with this version yet. It can be used only with full access, which you switch on in Settings, under Connections.', 'not-signed-in': 'Installed, but not signed in. Sign in inside the agent itself first.', failed: 'Installed, but it did not answer.' },
-          },
           local: {
             name: 'Local DSH', install: 'Install', start: 'Start', retry: 'Try Again', cancel: 'Cancel', move: 'Change Port', lost: 'Running, waiting for Fishball to connect',
             state: { absent: 'No DSH yet? One click sets one up. It gets a copy of the model you just chose, and takes about 350 MB of memory.', working: 'Installing', running: 'Connected', stopping: 'Stopping', stopped: 'Installed, but stopped', failed: 'Not running' },

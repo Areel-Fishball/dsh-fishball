@@ -50,12 +50,12 @@ export const TEST_AREAS = Object.freeze({
   },
   'fishball-core': {
     tests: {
-      cards: 'approval-* asks* c0* dsh-escalation-reason mask native-ask-* question-* status-lights-system u13* project/card* project/ps1-asks-*',
+      cards: 'approval-* asks* c0* dsh-escalation-reason native-ask-* question-* status-lights-system u13* project/card* project/ps1-asks-*',
       project: 'project/*',
       tasks: 'a03* b05* early-message l0* l13* main-task-* restart-* s0* t06* targets-runtime-* targets-host-tools task* work-tools',
       wake: 'events* journal-* legacy-* notify-* p01-pending-* pending-* plugin-task-wake* q0* request-in-running-turn* retire-* w0* wake-*',
       manager: 'direct-reply f06a* manager* message-quote model-check-limit native-calls own-* owner-* p01-role-* persona private-* role-* scoped-* session-* skills* standard-* watch-check-session',
-      link: 'assess-copy bridge* engines* exposure identity link* wire work-session*',
+      link: 'bridge* exposure identity link* wire work-session*',
       settings: 'icons native-fishball-* project-icon project-icon-look settings* start-* status',
       plugins: 'plugin-install*',
       surface: 'child-* contracts host-profile members package ui-*',
@@ -63,7 +63,7 @@ export const TEST_AREAS = Object.freeze({
     sources: [
       { files: 'src/exposure/probe.js', areas: 'link' },
       { files: 'host/', areas: 'surface' },
-      { files: 'src/work-session/ tests/work-session/ src/engines/ tests/engines/', areas: 'link' },
+      { files: 'src/work-session/ tests/work-session/', areas: 'link' },
       { files: 'src/exposure/ src/main-icon/ client*', areas: 'link settings surface' },
       { files: 'src/skills/ src/manager/skills* src/manager/standard-skills.js src/persona.js', areas: 'manager tasks project cards surface wake link' },
       { files: 'src/plugins/ src/plugin-tool-registry.js', areas: 'plugins manager surface' },

@@ -9,13 +9,11 @@
  * There are no permission cards to store first any more (the user, 2026-11-30: a managed session's
  * request never reaches the user from Fishball's side), so nothing else takes the page.
  */
-import { SEAM_PAIRING, SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { TARGETS } from '../../contracts/constants.js'
 import { createBridge } from '../bridge/index.js'
 import { codeOf } from '../events/diagnostics.js'
 import { createPairing, createRecords } from '../identity/index.js'
 import { LINK_SAVE, createLinkCredentials, emitIsolated, subscribe } from '../link/index.js'
-import { BEGIN_VIA } from '../link/connect.js'
 import { credentialNames } from '../link/credentials.js'
 import { STATUS } from '../link/status.js'
 import { TARGET_LOG } from './constants.js'
@@ -25,20 +23,6 @@ import { createOffer } from './offer.js'
 import { createRunningSessions } from './sessions.js'
 
 const ORIGIN = TARGETS.toolName.origin
-const RESERVED = Object.freeze({ ok: false, code: SEAM_TARGETS.refusal.targetReserved })
-const NOTHING = () => {}
-
-/** The pairing and credentials of a target that has neither: nothing to pair, to connect or to refuse. */
-const localParts = ({ link }) => Object.freeze({
-  pairing: Object.freeze({
-    link, state: () => Object.freeze({ state: SEAM_PAIRING.state.paired, warning: null, choices: Object.freeze([]), nameIssue: null }),
-    onChange: () => NOTHING, choose: async () => RESERVED, nameChanged: async () => {},
-  }),
-  credentials: Object.freeze({
-    connect: Object.freeze({ status: () => null, onChange: () => NOTHING, begin: async () => RESERVED, [BEGIN_VIA]: async () => RESERVED, cancel: NOTHING }),
-    onChange: () => NOTHING, dispose: async () => {},
-  }),
-})
 
 /**
  * @param {object} ctx core's main row context (`credentials`, `authorization`, `on`, `logger`)
@@ -54,15 +38,13 @@ const localParts = ({ link }) => Object.freeze({
  * @param {Promise<void>} options.recovered settles once the ledger's recovery ran
  * @param {object} options.bridgeOptions the façade's shared options (logger, attachments, imagesSupported, toolText, guard, markerKey)
  * @param {(serverName: string) => void} options.onServerName the link discovered a (new) server name
- * @param {object} [options.local] this computer's coding agents (engines/index.js) in place of a DSH: their `link`; there is then
- *   no address, credential, pairing or offer
  * @param {Object<string, {tool: string, args: (listed: object) => object | undefined}>} [options.offers] this epoch's
  *   volatile offers by kind (offer.js, `OFFER.kind`)
  * @param {object} [options.hostTools] the main DSH's sidebar tools (host-tools.js), for the hosted parent only
  * @param {object} [options.watch] whether a Fishball page watches (targets/index.js `deps.watch`)
  */
 export function createTargetRuntime(ctx, options) {
-  const { record, names, url, clientId, clientMetadataUrl, name, offers: offerSpecs = {}, identityRecords, events, bindings, recovered, bridgeOptions, onServerName, hostTools, watch, local, logger } = options
+  const { record, names, url, clientId, clientMetadataUrl, name, offers: offerSpecs = {}, identityRecords, events, bindings, recovered, bridgeOptions, onServerName, hostTools, watch, logger } = options
   const targetId = record.id
   const endpointEpoch = record.endpointEpoch
   const listeners = new Set()
@@ -74,17 +56,13 @@ export function createTargetRuntime(ctx, options) {
   const isRetired = () => disposed || options.isClosing()
 
   const credentialNamesOf = credentialNames({ targetId, endpointEpoch })
-  const remoteParts = () => {
-    const credentials = createLinkCredentials(ctx, { target: url, clientId, clientMetadataUrl, names: credentialNamesOf })
-    const pairing = createPairing({
-      records: createRecords(identityRecords, { targetId, endpointEpoch }),
-      isRetired, name, target: url, credentials: credentials.credentials, logger: ctx.logger?.(LINK_SAVE.logger),
-      // Also for what an old connection still sends while it ends (targets/index.js, managed targets).
-      fetch: (...args) => (url() === '' ? Promise.reject(new TypeError(TARGET_LOG.shut)) : globalThis.fetch(...args)),
-    })
-    return { credentials, pairing }
-  }
-  const { credentials, pairing } = local === undefined ? remoteParts() : localParts(local)
+  const credentials = createLinkCredentials(ctx, { target: url, clientId, clientMetadataUrl, names: credentialNamesOf })
+  const pairing = createPairing({
+    records: createRecords(identityRecords, { targetId, endpointEpoch }),
+    isRetired, name, target: url, credentials: credentials.credentials, logger: ctx.logger?.(LINK_SAVE.logger),
+    // Also for what an old connection still sends while it ends (targets/index.js, managed targets).
+    fetch: (...args) => (url() === '' ? Promise.reject(new TypeError(TARGET_LOG.shut)) : globalThis.fetch(...args)),
+  })
   const hosted = hostTools === undefined ? undefined : withHostTools(pairing.link, hostTools)
   if (hosted !== undefined) disposers.push(hosted.dispose)
   const link = hosted?.link ?? pairing.link

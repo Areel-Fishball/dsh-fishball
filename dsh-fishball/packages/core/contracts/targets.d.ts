@@ -29,7 +29,7 @@ export type TargetId = string
 export type EndpointEpoch = string
 
 /** `SEAM_TARGETS.kind`: the hosted child's reserved parent, or a target the user added. */
-export type TargetKind = 'parent' | 'remote' | 'local'
+export type TargetKind = 'parent' | 'remote'
 
 /** `SEAM_TARGETS.state`, the four public states (PLAN-MULTI D03); details keep the codes. */
 export type TargetState = 'connected' | 'connecting' | 'failed' | 'not-set'

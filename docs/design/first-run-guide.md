@@ -8,7 +8,7 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 | Step | What it does | What the fish does |
 | --- | --- | --- |
 | Model | Adds a provider with DSH's own form, and chooses two models: the default one of the DSH that hosts Fishball, which Fishball itself and Project sessions use, and the task sessions' own (`taskModel`), which follows the default until it is chosen. DSH's auxiliary model is left out, since nothing in Fishball uses it | A chip flies from the pointer into the fish, which is surprised and then smiles |
-| Coding assistant | In the desktop app, installs its local DSH with one click. Shows the DSHs that Fishball already reaches, and Codex, Claude Code and Antigravity: one that is not on this computer says so and has no button. On a DSH of its own and in the desktop app it also connects an existing DSH, with its connector's address and token | One friend for each DSH circles the fish once and leaves |
+| Coding assistant | In the desktop app, installs its local DSH with one click. Shows the DSHs that Fishball already reaches. On a DSH of its own and in the desktop app it also connects an existing DSH, with its connector's address and token | One friend for each DSH circles the fish once and leaves |
 | Arrival | Says that all is ready, in a page of its own look: no progress marks, one greeting in the middle, a field like the composer of the main session. Sends the first message of the manager session, or opens Fishball without one. While no model is chosen it says that instead and leads back to the model step | Comes to rest over the greeting, swims one round and smiles, once. When the guide closes it flies to the Everything row; a note beside it says that Fishball is found there |
 
 - Between steps the fish swims to its new place with a red trail. What it has taken is gone; only the fish stays.
@@ -23,7 +23,6 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 
 ## What it does not do
 
-- It signs in to no Codex, Claude Code or Antigravity: it only switches on the ones that are ready.
 - It has no DSH of its own to install. The desktop app has one, behind the route `api/fishball-local-dsh` (fishball-desktop, docs/LOCAL-DSH.md); where that route is missing, as in an instance, the row is missing too. That DSH gets a copy of Fishball's models once and then has its own, so where it has none that it can use, the row opens its page. The row says the step that is under way and why something failed, and is the same row as that DSH's own in Fishball's list.
 - It offers no plugins: Fishball recommends none (the owner, 2026-12-30). They are installed on DSH's own Plugins page.
 - It asks for no key of a coding assistant and explains no installation of one. Only what is already set up can be connected.

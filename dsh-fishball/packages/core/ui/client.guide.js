@@ -122,7 +122,7 @@ window.__ModuleLoader__.load({
 
       function createGuide() {
         const fish = kit.createFish()
-        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx), engines: kit.createEngines(ctx) }
+        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx) }
         return guide
       }
 

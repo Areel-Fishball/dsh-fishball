@@ -84,12 +84,6 @@ export const TASK = Object.freeze({
     gone: '该模型不可用。在你另选模型或改回跟随之前，任务会话会失败。', effort: '该模型不支持已保存的推理强度。在你另选强度或模型之前，任务会话会失败。',
   }),
 })
-/** What the second page says of the coding agents' route and of an agent that is not there. */
-export const ENGINE = Object.freeze({
-  route: 'api/fishball/engines', row: 'data-fishball-guide-engine', missing: 'not-installed',
-  en: Object.freeze({ missing: 'Not found on this computer', looking: 'Looking for coding agents on this computer', unread: 'The coding agents on this computer could not be read' }),
-  zh: Object.freeze({ missing: '这台电脑上没有找到', looking: '正在这台电脑上查找编程助手', unread: '没能查到这台电脑上有哪些编程助手' }),
-})
 /** The guide's own style sheet, the connect page's text field, the message field and the box around it with the property of its edge's colour, the box of DSH's Models page, and the colour that shows a field's focus. */
 export const STYLE = Object.freeze({ id: 'fishball-guide-style', models: 'fb-guide-models', join: '.fb-guide-field input', say: '.fb-guide-say', ask: '.fb-guide-ask', edge: '--dsw-elevation-stroke-color', focus: 'var(--dsw-alias-state-business-primary)' })
 
