@@ -56,6 +56,12 @@ export const reviewChecked = (task) => task.review?.unchecked !== true || task.r
 /** `task`'s final review that its Project session still has to look at, or undefined. */
 export const uncheckedReview = (task) => (reviewOf(task) !== undefined && !reviewChecked(task) ? task.review : undefined)
 
+/**
+ * Whether `old`'s result waited for the owner and leaves their card undecided with `task`, the same task's next state: it
+ * submits again, or its work goes on. They were asked, so its next result is theirs too (`task.ownerDecides`, DESIGN §46.2).
+ */
+export const leavesOwner = (old, task) => hasTaskSession(old) && reviewOf(old) !== undefined && reviewChecked(old) && reviewOf(task)?.id !== old.review.id
+
 /** The change that forgets how often `task`'s Project session sent it back: that round is over (passed, or decided by the owner). */
 export const roundOver = (task) => (task.sentBack === undefined ? {} : { sentBack: undefined })
 /** What a closed task keeps of its accepted review: the texts and what its Project session looked at, never the decision token. */

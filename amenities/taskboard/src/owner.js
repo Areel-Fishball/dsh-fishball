@@ -39,6 +39,12 @@ const reopenedChange = (task, advanceGeneration = false) => ({
   ...(task.fromArchive === true ? { fromArchive: undefined } : {}),
   ...(advanceGeneration && hasTaskSession(task) ? { [TASK_SESSION.generationField]: taskGeneration(task) + TASK_SESSION.generationStep } : {}),
 })
+/** `doc` once the owner sent the result of `taskId` back: they decided, so its next one is its Project session's to accept again (tasks.js withTasks). */
+function decided(doc, taskId) {
+  const task = taskIn(doc, taskId)
+  const { ownerDecides: _asked, ...rest } = task
+  return withTask(doc, task, rest)
+}
 /** L08: one stable owner-operation identity per task at the version the owner saw, so a replay cannot queue twice. */
 const reopenNoticeId = (taskId, expectedVersion) => [SCHEDULE.notice.reopen + taskId, expectedVersion].join(SCHEDULE.notice.separator)
 /** U13a: one settled first-message reopen per submission id, kept until the newest LIMITS.ownerReopens. */
@@ -284,7 +290,7 @@ export function createOwnerService({ board, inventory, closes, sessionsFor, stat
       const step = stepReviewOf(task, args.reviewId)
       const next = step
         ? settleProcedure(withTask(doc, task, revisedTask(task, { procedure: sentBackStep(task.procedure, step.id) }, at)), task.id, at)
-        : withChange(doc, task, { status: STATUS.inProgress, ...roundOver(task) }, at)
+        : decided(withChange(doc, task, { status: STATUS.inProgress, ...roundOver(task) }, at), task.id)
       const recipient = factAddress(task)
       const toTask = recipient.recipient === FACT_RECIPIENT.task
       const decision = step

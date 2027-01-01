@@ -444,7 +444,7 @@ review (`review`, `review.whatToReview`, `review.howToVerify`: each 1–2000 cod
 attached work session verified idle (`REVIEW_SESSION_BUSY`, `REVIEW_UNAVAILABLE`). The task Session's own running turn
 is not a work session. Success answers `{ok: true, task}` like `taskboard_read_own`, the card `awaiting_review` with a
 new review id; the same commit asks its manager to look at it (`review.checking` in the view), whose pass finishes the task, or asks the owner while `projectMayFinish` is off or once a step marked for their review was skipped. A submission while the card already awaits review re-files it, as `taskboard_update`
-does: the new id replaces the pending one, whose owner decision is then `REVIEW_REPLACED`. A refusal writes nothing. The owner's Send back of a card with its own task Session
+does: the new id replaces the pending one, whose owner decision is then `REVIEW_REPLACED`; when that one was already with the owner, the pass of the new one asks them again instead of finishing the task (DESIGN §46.2). A refusal writes nothing. The owner's Send back of a card with its own task Session
 goes to that Session alone (§3.1 Send back).
 
 **Own step (split task B07).** A task Session's `taskboard_step {taskId, stepId, action, expectedVersion?, review?, note?, block?}`
@@ -1044,7 +1044,7 @@ is untouched. Runtime acceptance remains for the batch session.
 
 Nothing else is allowed. In words: any status may become `dropped`; a
 manager may set `done` from `awaiting_review` alone, and only while `projectMayFinish` is on, which it is unless the owner switched it off (DESIGN §46.2); off, or once a step marked
-for the owner's review was skipped, `done` is the owner's acceptance and a manager's is refused `OWNER_ACCEPTS_TASKS` (an unfinished procedure's `PROCEDURE_INCOMPLETE`), and on a task the owner stopped it is `TASK_STOPPED_BY_OWNER`; only `in_progress` and `blocked` may enter `awaiting_review`;
+for the owner's review was skipped, or for an unchecked result after one that left the owner's card undecided, `done` is the owner's acceptance and a manager's is refused `OWNER_ACCEPTS_TASKS` (an unfinished procedure's `PROCEDURE_INCOMPLETE`), and on a task the owner stopped it is `TASK_STOPPED_BY_OWNER`; only `in_progress` and `blocked` may enter `awaiting_review`;
 only `in_progress` may become `blocked` by hand (and `blocked` again replaces the hook); `in_progress`
 is never set by hand, so creation is the only way to choose it directly. A watching task is never
 `in_progress`, `blocked`, `awaiting_review` or `done` (`STATUS_TRANSITION_NOT_ALLOWED`); its sessions

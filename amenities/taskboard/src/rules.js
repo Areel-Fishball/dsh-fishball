@@ -17,6 +17,7 @@ import { MANUAL_TARGETS, TRANSITION_CODE, TRANSITION_HINT } from './constants/tr
 import { anyIn, runsProcedure } from './tasks.js'
 import { isIncomplete, skippedReview, unendedSteps } from './procedures.js'
 import { HOOK, pendingHook } from './blocks.js'
+import { uncheckedReview } from './reviews.js'
 
 const inState = (sessions, state) => sessions.filter((session) => session.state === state)
 const isOpen = (task) => !CLOSED_STATUSES.includes(task.status)
@@ -80,8 +81,11 @@ const waitsForSteps = (task, to) => (followsSteps(task) ? to !== STATUS.dropped
   : to === STATUS.awaitingReview && !isWatching(task) && isIncomplete(task.procedure))
 /** Whether Project sessions may finish tasks on this board: yes, unless the owner switched it off (the owner, 2027-01-01: 「默认改成开启。」; DESIGN §46.2). */
 export const projectMayFinish = (doc) => doc.projectMayFinish !== false
-/** Whether the owner accepts `task`'s result themself: always while they switched that off, else once a step marked for their review was skipped (`mayFinish`: projectMayFinish). */
-const ownerAccepts = (task, mayFinish) => mayFinish !== true || skippedReview(task.procedure)
+/**
+ * Whether the owner accepts `task`'s result themself: always while they switched that off (`mayFinish`: projectMayFinish), else once
+ * a step marked for their review was skipped, or when an earlier result was with them, undecided, and nobody brought them this one yet.
+ */
+const ownerAccepts = (task, mayFinish) => mayFinish !== true || skippedReview(task.procedure) || (task.ownerDecides === true && uncheckedReview(task) !== undefined)
 /** Whether the pass of `task`'s Project session finishes it; else it asks the owner (DESIGN §46.2). */
 export const passFinishes = (doc, task) => !ownerAccepts(task, projectMayFinish(doc))
 /** Whether a manager may set `task` done now: never one the owner accepts, nor one whose procedure is not through. */

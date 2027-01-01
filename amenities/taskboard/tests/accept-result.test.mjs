@@ -17,14 +17,13 @@ import test from 'node:test'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { boardTab } from './view/page.mjs'
 import { HOME, HOOK, Q, V3 } from './view/constants.mjs'
-import { accepted, askedOwner, asksFor, LOOKED, markedDone, MISSING, ownersCard, passed, refusedByOwner, rounds, sentBack, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
+import { accepted, askedOwner, asksFor, backToOwner, LOOKED, markedDone, MISSING, ownersCard, passed, refusedByOwner, reopen, rounds, sentBack, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
 import { about, acceptWorld, FAR, json, P, procedure, QUESTION, refused, refusedCall, REVIEW, SESSION_STATE, SPEC, STATUS } from './accept/world.mjs'
 
 const { code } = SPEC
 /** The setting of §46.2, on unless the owner switched it off. */
 const SETTING = Object.freeze([true, false])
 const drop = (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.dropped })
-const reopen = (w, id) => w.owner('reopen', { taskId: id, expectedVersion: w.task(id).version, instruction: 'fbtest go on' })
 
 test('ACR-DT-01 unchecked: a submitted result wakes its own manager once (main for Default, the Project session else), and neither another session nor the owner; the review id stands on the whole card, not in the wake, the snapshot or the board\'s index', async (t) => {
   for (const project of [P.main, P.top, P.mid]) {
@@ -282,7 +281,7 @@ async function boardOf150(t, project) {
   const { next } = await old.restart({ ...stored, facts: {} })
   return { w: next, id, reviewId }
 }
-test('ACR-ST-05 a review still pending from 1.5.0 was submitted to the owner and stays with them: after the first start it is on their card, no session is woken to check it, however long, and no manager passes it; the owner\'s acceptance finishes the task, their send-back goes straight to it, and its next result, also one it submits before the owner decided, is its Project session\'s to look at first', async (t) => {
+test('ACR-ST-05 a review still pending from 1.5.0 was submitted to the owner and stays with them: after the first start it is on their card, no session is woken to check it, however long, and no manager passes it; the owner\'s acceptance finishes the task, their send-back goes straight to it, and its next result is its Project session\'s to look at first: after a send-back its pass finishes the task, and while the owner had not decided it brings them that result, which only they accept', async (t) => {
   for (const project of [P.top, P.main]) for (const decides of ['accepts', 'sends back', 'has not decided']) {
     const label = project + ', the owner ' + decides
     const { w, id, reviewId } = await boardOf150(t, project)
@@ -310,8 +309,12 @@ test('ACR-ST-05 a review still pending from 1.5.0 was submitted to the owner and
     await w.submit(id)
     unchecked(w, id, label + ', the next result')
     assert.equal(about(read(), id).length, 1, label + ': now its manager looks at it')
-    assert.equal((await passed(w, id, project)).ok, true, label)
-    assert.deepEqual([w.card(id).status, w.card(id).approvedReview], [STATUS.done, { ...REVIEW, checked: LOOKED }], label)
+    if (decides === 'sends back') assert.equal((await passed(w, id, project)).ok, true, label)
+    else {
+      await backToOwner(w, id, label, project)
+      assert.equal((await accepted(w, id)).ok, true, label)
+    }
+    assert.deepEqual([w.card(id).status, w.card(id).approvedReview, w.reviews().length], [STATUS.done, { ...REVIEW, checked: LOOKED }, 0], label)
   }
 })
 

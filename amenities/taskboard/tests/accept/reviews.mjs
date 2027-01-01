@@ -1,6 +1,6 @@
 /** What the accept-result and accept-finish rows do with a task's result, and where they look for it (DESIGN §46.1, §46.2). */
 import assert from 'node:assert/strict'
-import { json, P, STATUS, SPEC } from './world.mjs'
+import { json, P, refusedCall, STATUS, SPEC } from './world.mjs'
 
 export const LOOKED = 'fbtest opened the page and compared it with the goal'
 export const MISSING = 'fbtest the empty state is missing'
@@ -24,6 +24,7 @@ export const markedDone = (w, id, project = P.top) => w.lead(project, 'taskboard
 /** What the owner does with it. */
 export const accepted = (w, id) => w.owner('approve', { taskId: id, reviewId: w.card(id).review.id, expectedVersion: w.task(id).version })
 export const refusedByOwner = (w, id, feedback = 'fbtest the owner says no') => w.owner('sendBack', { taskId: id, reviewId: w.card(id).review.id, feedback })
+export const reopen = (w, id) => w.owner('reopen', { taskId: id, expectedVersion: w.task(id).version, instruction: 'fbtest go on' })
 /** The task submits and its Project session sends it back, `count` times. */
 export async function rounds(w, id, count) {
   for (let i = 0; i < count; i += 1) {
@@ -43,4 +44,19 @@ export const TO_OWNER = Object.freeze({
 export function withOwner(w, id, label) {
   const { status, review } = w.card(id)
   assert.deepEqual([status, review?.checking, ownersCard(w, id).length, w.open(id, 'review').length], [STATUS.awaitingReview, undefined, 1, 0], label + ': with the owner: ' + json(review))
+}
+/**
+ * `id`'s next result, after one that left the owner's card before they decided (§46.2): its Project session looks at it first and
+ * cannot finish the task with it, and its pass brings it to the owner's card. `w.notices` holds nothing of the earlier one.
+ */
+export async function backToOwner(w, id, label, project = P.top) {
+  unchecked(w, id, label)
+  assert.deepEqual([w.reviews(), w.open(id, 'review').length], [[], 1], label + ': the earlier card is gone, and its Project session is asked')
+  assert.ok(!w.card(id).allowed.includes(STATUS.done), label + ': done is not offered: ' + w.card(id).allowed)
+  await refusedCall(w, () => markedDone(w, id, project), SPEC.code.ownerAccepts, undefined, label)
+  const out = await passed(w, id, project)
+  assert.equal(out.ok, true, label + ': ' + json(out))
+  withOwner(w, id, label + ', passed')
+  const { review, title } = w.card(id)
+  assert.deepEqual([review.passed, asksFor(w.notices, title).length], [{ at: w.now(), projectId: project, checked: LOOKED }, 1], label + ': who looked at it, and one notice')
 }

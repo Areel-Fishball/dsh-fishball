@@ -6,6 +6,8 @@
  *   complete procedure. ACF-ST-02 a pass cut off after each thing it stored. ACF-ST-04 such a card says when it was finished. ACF-ST-03 ask_owner, with the setting on and off.
  * ACF-DT-01 a result that is the owner's stays theirs with the setting on. ACF-DT-02 the setting switched while a result waits.
  * ACF-ST-05 a result that was sent back. ACF-ST-06 a task the owner stopped. ACF-EP-03 the finished card on the page.
+ * A result that left the owner's card before they decided: ACF-DT-03 how it got to them × what took it off. ACF-ST-07 what ends it.
+ *   ACF-DT-04 the setting off, and switched on meanwhile. ACF-DT-05 after three send-backs in a row.
  * What a pass is refused for is accept-result's (DT-02, BVA-01), a wait on passed and accepted tasks accept-pause's (DT-08).
  */
 import assert from 'node:assert/strict'
@@ -14,8 +16,8 @@ import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { boardTab } from './view/page.mjs'
 import { openCompleted, reducedMotion } from './view/board-readers.mjs'
 import { DISCLOSE, HOME, Q, V3 } from './view/constants.mjs'
-import { accepted, askedOwner, asksFor, LOOKED, markedDone, ownersCard, passed, refusedByOwner, sentBack, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
-import { about, acceptWorld, json, P, procedure, refusedCall, REVIEW, SPEC, STATUS } from './accept/world.mjs'
+import { accepted, askedOwner, asksFor, backToOwner, LOOKED, markedDone, ownersCard, passed, refusedByOwner, reopen, sentBack, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
+import { about, acceptWorld, json, P, procedure, refusedCall, REVIEW, SESSION_STATE, SPEC, STATUS } from './accept/world.mjs'
 
 const { code } = SPEC
 const APPROVED = Object.freeze({ ...REVIEW, checked: LOOKED })
@@ -203,9 +205,10 @@ test('ACF-ST-03 ask_owner, with the setting on and off: the owner gets the card 
   }
 })
 
+/** TO_OWNER, and the Project session files the result itself. */
+const WAYS = Object.freeze({ ...TO_OWNER, 'filed by its Project session': { go: (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.awaitingReview, review: REVIEW }) } })
 test('ACF-DT-01 a result that is the owner\'s is decided by nobody else while the setting is on: asked for, sent to them after three send-backs or because nobody acted, and filed by the Project session itself, it waits for them, and their acceptance finishes the task', async (t) => {
-  const ways = { ...TO_OWNER, 'filed by its Project session': { go: (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.awaitingReview, review: REVIEW }) } }
-  for (const [label, { go, direct }] of Object.entries(ways)) {
+  for (const [label, { go, direct }] of Object.entries(WAYS)) {
     const w = await acceptWorld(t)
     const id = await w.add()
     const waiting = await waitingFor(w, id)
@@ -290,6 +293,109 @@ test('ACF-ST-06 a task the owner stopped is finished neither by its Project sess
     await w.ownerContinues(id)
     assert.equal((await finish(w, id)).ok, true, how)
     assert.deepEqual([w.card(id).status, w.card(id).approvedReview], [STATUS.done, kept], how)
+  }
+})
+
+/** The task goes on while its result is on the owner's card, which goes with that. */
+async function goesOn(w, id, go) {
+  await go()
+  assert.deepEqual([w.card(id).status, w.reviews()], [STATUS.inProgress, []], 'precondition: the card is gone')
+}
+const addRequirement = (w, id) => goesOn(w, id, async () => assert.equal((await w.lead(P.top, 'taskboard_append', { id, text: 'fbtest also in Chinese' })).ok, true))
+/** What takes a result off the owner's card before they decided, each up to the next result to look at; answers the world that goes on. */
+const TAKEN_OFF = Object.freeze({
+  'the task submits again': async (w, id) => { await w.submit(id); return w },
+  'its work session runs again': async (w, id, worker) => { await goesOn(w, id, () => w.see(worker, SESSION_STATE.running)); await w.see(worker, SESSION_STATE.idle); await w.submit(id); return w },
+  'a requirement is added': async (w, id) => { await addRequirement(w, id); await w.submit(id); return w },
+  'its Project session sends the next one back once': async (w, id) => { await w.submit(id); assert.equal((await sentBack(w, id)).ok, true); await w.submit(id); return w },
+  'a restart after the next one was submitted': async (w, id) => { await w.submit(id); return (await w.restart()).next },
+})
+/** How it got to them, and what of TAKEN_OFF is tried with that. */
+const COMES_BACK = Object.freeze({
+  'asked by its Project session': ['the task submits again', 'its Project session sends the next one back once', 'a restart after the next one was submitted'],
+  'nobody acted on it': ['the task submits again', 'its work session runs again', 'a restart after the next one was submitted'],
+  'filed by its Project session': ['a requirement is added', 'its Project session sends the next one back once'],
+})
+for (const [way, offs] of Object.entries(COMES_BACK)) {
+  test('ACF-DT-03 ' + way + ': the result left the owner\'s card before they decided, whatever took it off, so the next one comes back to them, with the setting on: its Project session looks at it first, whose done is OWNER_ACCEPTS_TASKS and whose pass brings the owner the card and one notice; their acceptance finishes the task, which keeps nothing of it', async (t) => {
+    for (const off of offs) {
+      const label = way + ', then ' + off
+      const before = await acceptWorld(t)
+      const id = await before.add()
+      const worker = await before.work(id)
+      await WAYS[way].go(before, id)
+      withOwner(before, id, label)
+      before.notices.length = 0
+      const w = await TAKEN_OFF[off](before, id, worker)
+      await backToOwner(w, id, label)
+      assert.equal((await accepted(w, id)).ok, true, label)
+      finished(w, id, label)
+      assert.equal(w.task(id).ownerDecides, undefined, label + ': a closed task keeps nothing of it')
+    }
+  })
+}
+
+test('ACF-DT-05 after three send-backs in a row the next result is on the owner\'s card at once too, whatever took the one before off it: no Project session is asked, and their acceptance finishes the task', async (t) => {
+  for (const off of ['the task submits again', 'its work session runs again', 'a requirement is added', 'a restart after the next one was submitted']) {
+    const before = await acceptWorld(t)
+    const id = await before.add()
+    const worker = await before.work(id)
+    await WAYS['sent back three times'].go(before, id)
+    withOwner(before, id, off)
+    const read = before.reader(P.top)
+    const w = await TAKEN_OFF[off](before, id, worker)
+    withOwner(w, id, off + ', the next one')
+    assert.equal(w.card(id).review.direct, 'sent-back', off)
+    if (w === before) assert.deepEqual(about(read(), id), [], off + ': nobody is asked to look at it')
+    assert.equal((await accepted(w, id)).ok, true, off)
+    assert.deepEqual([w.card(id).status, w.card(id).approvedReview, w.task(id).ownerDecides], [STATUS.done, REVIEW, undefined], off)
+  }
+})
+
+test('ACF-ST-07 the owner\'s decision ends it: after their send-back of the result that came back to them, and in a task that was closed, accepted or dropped, and that they reopened, the next result is an ordinary one, which its Project session\'s pass, or its done, finishes without asking them', async (t) => {
+  const dropped = async (w, id) => { assert.equal((await w.owner('drop', { taskId: id, expectedVersion: w.task(id).version })).ok, true, 'dropped'); return reopen(w, id) }
+  const ends = {
+    'sent back by the owner': async (w, id) => { await backToOwner(w, id, 'sent back'); return refusedByOwner(w, id) },
+    'accepted, reopened': async (w, id) => { await backToOwner(w, id, 'accepted'); assert.equal((await accepted(w, id)).ok, true); return reopen(w, id) },
+    'dropped while it was with them, reopened': async (w, id) => { await backToOwner(w, id, 'dropped'); return dropped(w, id) },
+    'dropped while its Project session looked at it, reopened': dropped,
+  }
+  for (const [end, go] of Object.entries(ends)) for (const [how, [finish, kept]] of Object.entries(FINISH)) {
+    const label = end + ', ' + how
+    const w = await acceptWorld(t)
+    const id = await w.add()
+    await w.submit(id)
+    assert.equal((await askedOwner(w, id)).ok, true, label)
+    w.notices.length = 0
+    await w.submit(id)
+    const out = await go(w, id)
+    assert.deepEqual([out.ok, w.card(id).status], [true, STATUS.inProgress], label + ': ' + json(out))
+    w.notices.length = 0
+    await w.submit(id)
+    unchecked(w, id, label)
+    assert.equal((await finish(w, id)).ok, true, label)
+    assert.deepEqual([w.card(id).status, w.card(id).approvedReview, w.reviews(), asksFor(w.notices, w.card(id).title)], [STATUS.done, kept, [], []], label)
+  }
+})
+
+test('ACF-DT-04 the setting off: a result that left the owner\'s card after a pass is looked at first too, and the next pass asks the owner; it is still theirs when the setting is switched on once it left the card, before the next result or after it', async (t) => {
+  const cases = {
+    'it stays off': async (w, id) => { await w.submit(id) },
+    'switched on before the next result': async (w, id) => { await addRequirement(w, id); await w.mayFinish(true); await w.submit(id) },
+    'switched on after it': async (w, id) => { await w.submit(id); await w.mayFinish(true) },
+  }
+  for (const [label, next] of Object.entries(cases)) {
+    const w = await acceptWorld(t)
+    await w.mayFinish(false)
+    const id = await w.add()
+    await w.submit(id)
+    assert.equal((await passed(w, id)).ok, true, label)
+    withOwner(w, id, label)
+    w.notices.length = 0
+    await next(w, id)
+    await backToOwner(w, id, label)
+    assert.equal((await accepted(w, id)).ok, true, label)
+    finished(w, id, label)
   }
 })
 

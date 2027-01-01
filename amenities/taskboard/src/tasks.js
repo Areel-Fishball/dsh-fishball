@@ -13,6 +13,7 @@ import { CODE } from './constants/transitions.js'
 import { forcedBlocked, forcedInProgress, waitEnded } from './rules.js'
 import { nonblank, refusal, revisedTask } from './input.js'
 import { closedWatch, isPromptWatch } from './watch/classification.js'
+import { leavesOwner } from './reviews.js'
 import { firedWatch, recordWatchEvents } from './watches.js'
 import { advanced, changedStep, claimStep, currentSteps, isComplete, isUnopened, opened, resetSteps, runOf, stepReviews, unendedSteps, withStep } from './procedures.js'
 
@@ -109,12 +110,14 @@ export function withTasks(doc, next, { at, blockedReason }) {
   if (next === doc.tasks) return doc
   const before = new Map(doc.tasks.map((task) => [task.id, task]))
   let result = doc
-  const tasks = next.map((task) => {
-    const old = before.get(task.id)
-    if (old === undefined || old.status === task.status) return task
+  const tasks = next.map((given) => {
+    const old = before.get(given.id)
+    if (old === undefined) return given
+    const task = leavesOwner(old, given) ? { ...given, ownerDecides: true } : given
+    if (old.status === task.status) return task
     result = withActivity(result, task.id, ACTIVITY.status, old.status + TEXT.arrow + task.status, at)
     // A v4 migration's stamp lasts until the task's first status change (design §6).
-    const { block, review, watch, blockedReason: previousReason, migratedFrom: _migrated, ...rest } = task
+    const { block, review, watch, blockedReason: previousReason, migratedFrom: _migrated, ownerDecides, ...rest } = task
     if (old.review && task.status !== STATUS.awaitingReview) {
       result = withActivity(result, task.id, ACTIVITY.review, TEXT.reviewClosed(old.review.id), at)
     }
@@ -127,6 +130,7 @@ export function withTasks(doc, next, { at, blockedReason }) {
       ...(rest.exchanges && CLOSED_STATUSES.includes(task.status) ? { exchanges: rest.exchanges.map((item) => (item.state === EXCHANGE_STATE.open ? { ...item, state: EXCHANGE_STATE.withdrawn } : item)) } : {}),
       ...(task.status === STATUS.blocked && block ? { block } : {}),
       ...(task.status === STATUS.awaitingReview && review ? { review } : {}),
+      ...(ownerDecides && !CLOSED_STATUSES.includes(task.status) ? { ownerDecides } : {}),
       // A task keeps its watch in every status (its card shows what it watches), but a closed one's no longer runs.
       ...(isPromptWatch(task) && CLOSED_STATUSES.includes(task.status) ? { watch: closedWatch(watch) } : watch ? { watch } : {}),
       ...(reason !== undefined ? { blockedReason: reason } : {}),
