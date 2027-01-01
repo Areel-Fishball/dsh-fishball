@@ -15,6 +15,7 @@ import { FAILURE } from './constants/failures.js'
 import { failureRead, failureText, failureUnread, tellAgain, gaveUp, handled, readdressFailure, tellFailure, turnCompleted } from './failures.js'
 import { ACCEPTANCE_TEXT } from './constants/acceptance.js'
 import { askForReviews, judgeRest, leaveTold, passRefused, passUnanswered, withdrawSettled } from './acceptance.js'
+import { askForMerges, mergesMoved } from './merge-requests.js'
 import { notStarted, projectTurnEnded, startFactCurrent, startRead, startText, startUnread, tellWaitingStarts } from './project-start.js'
 import { claimOf } from './projects.js'
 import { pendingHook } from './blocks.js'
@@ -279,7 +280,7 @@ function isMoving({ taskMoving, warn }, taskId) {
  */
 function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMoving, warn, now, language }, turn) {
   // What something else settled meanwhile holds nobody back any more, so it goes before anything is derived.
-  const doc = withdrawSettled(stored, stateOf)
+  const doc = withdrawSettled(mergesMoved(stored, now(), newId), stateOf)
   const wakes = { ...doc.wakes }
   const facts = { ...doc.facts }
   const current = new Set()
@@ -482,7 +483,7 @@ function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMovin
   const settledDoc = cancelClosedHandoffs(withdrawStranded(doc), at)
   const derived = settledDoc === doc && isDeepStrictEqual(wakes, doc.wakes) && isDeepStrictEqual(facts, doc.facts) ? doc : { ...settledDoc, wakes, facts }
   const words = { at, newId, language: language.read() }
-  const asked = askForReviews(withdrawHolders(tellUnread(tellCutEnds(derived)), at), at, newId)
+  const asked = askForMerges(askForReviews(withdrawHolders(tellUnread(tellCutEnds(derived)), at), at, newId), at, newId)
   // A request its manager was told of and left unsettled is told again, then it goes on without that session.
   const told = passUnanswered(passRefused(asked, holds, { ...words, stateOf }), holds, { ...words, stateOf })
   const rested = told.tasks.reduce((next, { id }) => {

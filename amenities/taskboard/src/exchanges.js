@@ -4,7 +4,7 @@
  * `task.exchanges` holds durable entries (constants/exchanges.js):
  * - `message`: the manager's words to the Task;
  * - `request`: what the Task's manager has to settle: the Task's own question, or (`about`, acceptance.js) a pause it asks
- *   for, its result, its standing still. `open` until it is settled (`answered`, `answer.by` project: never the owner's
+ *   for, its result, its standing still, a merge it needs. `open` until it is settled (`answered`, `answer.by` project: never the owner's
  *   words, never proof of a high-risk approval; `decision`: how), or escalated: to the Project session above (`heldBy`,
  *   `raised`), which then holds it, and from Everything to the owner (`escalated`: the waiting unit is blocked on ONE
  *   projected owner question, `block.escalates`, whose answer settles the request, blocks.js).
@@ -14,7 +14,7 @@
 import { ABOUT, ACCEPTANCE_TEXT } from './constants/acceptance.js'
 import { EXCHANGE_BY, EXCHANGE_KIND, EXCHANGE_LIMIT, EXCHANGE_STATE, EXCHANGE_TEXT } from './constants/exchanges.js'
 import { ID } from './constants/persistence.js'
-import { ACTIVITY } from './constants/presentation.js'
+import { ACTIVITY, WORKTREE } from './constants/presentation.js'
 import { PROJECT } from './constants/projects.js'
 import { FACT_RECIPIENT, SCHEDULE } from './constants/scheduling.js'
 import { isClosed, STATUS } from './constants/statuses.js'
@@ -60,6 +60,7 @@ const VIEW = Object.freeze({
   // Its id is on the card, so that the card is read before the result is passed.
   [ABOUT.review]: () => ({ about: ABOUT.review }),
   [ABOUT.still]: ({ count }) => ({ about: ABOUT.still, count }),
+  [ABOUT.merge]: ({ text, taskIds }) => ({ about: ABOUT.merge, ...(taskIds === undefined ? { reason: text } : { unmerged: taskIds }) }),
 })
 /** The open requests the session of Project `projectId` has to settle, as its live view lists them; `tasks`: those it may know of. */
 export const requestsView = (doc, projectId, tasks = doc.tasks) => tasks.filter((task) => !isSuspended(doc, task)).flatMap((task) => openRequests(task)
@@ -88,8 +89,10 @@ function requestText(doc, task, item) {
   const top = holderOf(task, item) === PROJECT.defaultId
   const text = ACCEPTANCE_TEXT[item.about]
   return text === undefined ? EXCHANGE_TEXT.request(task, item, { cameUp: ACCEPTANCE_TEXT.cameUp(item), upwards: ACCEPTANCE_TEXT.upwards(top) })
-    : text(task, item, item.about === ABOUT.review ? { mayFinish: passFinishes(doc, task) } : top)
+    : text(task, item, item.about === ABOUT.review ? { mayFinish: passFinishes(doc, task) } : item.about === ABOUT.merge ? { top, work: workOf(doc, item) } : top)
 }
+/** The finished tasks a merge request names, with where their work is; one that is gone from the board has none. */
+const workOf = (doc, { taskIds = [] }) => doc.tasks.filter(({ id }) => taskIds.includes(id)).map((task) => WORKTREE.work(task, (doc.worktrees ?? []).filter((entry) => entry.taskId === task.id)))
 /**
  * One telling of open request `item` to the session that holds it now; `key` makes the telling its own occurrence. A raised
  * one names a task of another Project, so core takes it as that Project's own record (board-context.js terminalProjectFact).
@@ -120,7 +123,7 @@ function handedOn(doc, task, item, to, ...key) {
  * (`line(id)`). A task that asks for something does not stand still: that request of it is over.
  */
 export function fileRequest(before, prior, fields, line, at, newId) {
-  const doc = openRequests(prior).filter((item) => aboutOf(item) === ABOUT.still).reduce((next, item) => withExchange(next, prior.id, item.id, { state: EXCHANGE_STATE.withdrawn }), before)
+  const doc = openRequests(prior).filter((item) => aboutOf(item) === ABOUT.still && fields.about !== ABOUT.merge).reduce((next, item) => withExchange(next, prior.id, item.id, { state: EXCHANGE_STATE.withdrawn }), before)
   const task = doc.tasks.find(({ id }) => id === prior.id)
   const asked = { id: newId(ID.exchange), kind: EXCHANGE_KIND.request, state: EXCHANGE_STATE.open, at, ...fields }
   const fact = requestFact(doc, task, asked)
@@ -226,12 +229,15 @@ export function raisedRequest(doc, task, item, { reason, ownerQuestion }, at) {
  * answer goes to the Task directly through the block's own unlock, and settles the request with it.
  */
 export function escalateRequest(doc, task, { requestId, reason, ownerQuestion }, at, newId, { projectId }) {
-  const item = openRequest(task, requestId, projectId, [ABOUT.question, ABOUT.block], ACCEPTANCE_TEXT.hint.judge)
+  const item = openRequest(task, requestId, projectId, [ABOUT.question, ABOUT.block, ABOUT.merge], ACCEPTANCE_TEXT.hint.judge)
   if (holderOf(task, item) !== projectId) throw refusal(CODE.requestSettled, 'requestId', undefined, { hint: ACCEPTANCE_TEXT.hint.raised })
   const above = () => raisedRequest(doc, task, item, {
     reason: textOf(reason, 'reason'), ownerQuestion: ownerQuestion === undefined ? undefined : normalizeFeedbackQuestion(ownerQuestion, 'ownerQuestion'),
   }, at)
-  const { doc: next, ...passed } = projectId === PROJECT.defaultId ? askOwner(doc, task, item, { reason, ownerQuestion }, at, newId) : above()
+  // The board's own card asks about a merge (merge-requests.js askOwnerToMerge): as if its holder had been told often enough.
+  const onCard = () => ({ doc: withExchange(doc, task.id, item.id, { told: { ...item.told, pending: false, count: EXCHANGE_LIMIT.tells, left: true } }) })
+  const toOwner = () => (aboutOf(item) === ABOUT.merge ? onCard() : askOwner(doc, task, item, { reason, ownerQuestion }, at, newId))
+  const { doc: next, ...passed } = projectId === PROJECT.defaultId ? toOwner() : above()
   return { ...passed, doc: withExchange(next, task.id, item.id, { handedUp: { projectId, at } }) }
 }
 /** Whether the session of Project `projectId` settled a request, or escalated one (`handedUp`), since `at`. */

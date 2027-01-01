@@ -8,14 +8,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A } from './tb2a/world.mjs'
 import { P, T1, TARGET, W1, accepted, json, next, refused, work } from './ps1-worker/world.mjs'
-import { CLOSE, MERGED, OTHER_REPO, REPO, S, accept, activity, board as worktreeBoard, branchOf, card, drop, entries, entry, isWaiting, kept, made, notices, quiet, reopen, unmerged, waits, working } from './task-worktrees/world.mjs'
+import { APART_MS, CLOSE, MERGE, MERGED, OTHER_REPO, REPO, S, WITHOUT, accept, activity, board as worktreeBoard, branchOf, card, drop, entries, entry, holdTimers, isWaiting, kept, made, notices, quiet, reopen, unmerged, waits, working } from './task-worktrees/world.mjs'
 
 const ROUTE = '/api/fishball-taskboard/procedure'
 const CODE = Object.freeze({ notOpen: 'STEP_NOT_OPEN', ownerReview: 'OWNER_REVIEW_REQUIRED', incomplete: 'PROCEDURE_INCOMPLETE' })
 const STEP = Object.freeze({ pending: 'pending', inProgress: 'in_progress', blocked: 'blocked', review: 'awaiting_review', done: 'done', skipped: 'skipped' })
-/** How often a merge that gets no answer is asked for, and how long apart. */
+/** How often a merge that gets no answer is asked for. */
 const ATTEMPTS = 3
-const APART_MS = 30_000
 const MAX_STAGES = 20
 
 const stageOf = (...steps) => ({ steps: steps.map((step) => (typeof step === 'string' ? { name: step } : step)) })
@@ -294,21 +293,23 @@ for (const [label, answer, reason] of [
   ['the owner\'s open changes in the way', () => kept('checkout'), /changes/i],
   ['Git could not do it', () => ({ ok: false, code: 'conflict', message: 'fbtest: index.lock' }), /index\.lock/],
 ]) {
-  test('MSTEP-ST-01 ' + label + ': the step and its task are blocked with the reason, the next one waits, the work stays; the manager is woken once, with redo and skip; redo asks again and, merged, the task goes on', async (t) => {
+  test('MSTEP-ST-01 ' + label + ': the step and its task are blocked with the reason, the next one waits, the work stays; the manager is asked with both ways on, and again after each turn that settled nothing, three times in all; redo asks the target again and, merged, the task goes on', async (t) => {
     const { w, id } = await accepting(t, THEN, { answer })
     assert.deepEqual([standing(w, id), merges(w).length, entries(w).length], [[S.blocked, [STEP.done, STEP.blocked, STEP.pending]], 1, 1])
     const { block } = stepAt(w, id, 1)
     assert.ok(block.id, json(block))
     assert.match(block.reason, reason)
     const told = await woken(w, id)
-    assert.equal(told.length, 1, json(told.map(({ text }) => text)))
-    for (const words of [id, 'redo', 'skip']) assert.ok(told[0].text.includes(words), words + ' in ' + told[0].text)
-    assert.match(told[0].text, reason)
+    assert.equal(told.length, 2, json(told.map(({ text }) => text)))
+    for (const { text } of told) {
+      for (const words of [id, MERGE, WITHOUT]) assert.ok(text.includes(words), words + ' in ' + text)
+      assert.match(text, reason)
+    }
     for (let more = 0; more < 3; more += 1) await quiet(w)
-    assert.deepEqual([merges(w).length, await woken(w, id)], [1, []], 'not by itself, and told once')
+    assert.deepEqual([merges(w).length, (await woken(w, id)).length], [1, 1], 'not by itself, and told the third time')
     accepted(await managerStep(w, id, 1, 'redo'))
     await quiet(w)
-    assert.deepEqual([merges(w).length, stepAt(w, id, 1).status, (await woken(w, id)).length], [2, STEP.blocked, 1], 'no better: told again')
+    assert.deepEqual([merges(w).length, stepAt(w, id, 1).status, (await woken(w, id)).length], [2, STEP.blocked, 2], 'no better: asked anew')
     w.plan.answer = () => MERGED
     accepted(await managerStep(w, id, 1, 'redo'))
     await quiet(w)
@@ -340,24 +341,8 @@ test('MSTEP-ST-03 its target is not connected when the step opens: nothing is se
   assert.deepEqual([w.closes.map(({ target, payload }) => [target.endpointEpoch, payload.merge]), standing(w, id)[1]], [[['epoch-fbtest-after-back', true]], [STEP.done, STEP.done, STEP.done, STEP.inProgress]])
 })
 
-/** Timers of `APART_MS` run, and the clock moves on by as much, when a case says so. */
-function holdTimers(t) {
-  const [real, now] = [globalThis.setTimeout, Date.now]
-  const held = []
-  let passed = 0
-  Date.now = () => now() + passed
-  globalThis.setTimeout = Object.assign((fn, ms, ...args) => {
-    if (ms !== APART_MS) return real(fn, ms, ...args)
-    const timer = real(() => {}, 0)
-    held.push(() => fn(...args))
-    return timer
-  }, real)
-  t.after(() => { globalThis.setTimeout = real; Date.now = now })
-  return { async pass() { passed += APART_MS; for (const run of held.splice(0)) run(); await new Promise((resolve) => real(resolve, 100)) } }
-}
-
 for (const answered of [0, 3, 2]) {
-  test('MSTEP-BVA-01 the target ' + (answered ? 'answers the ' + answered + '. time only: the step is done as by a first answer' : 'does not answer three times, 30 seconds apart: the step is blocked, its manager woken once, and a redo has its three again'), async (t) => {
+  test('MSTEP-BVA-01 the target ' + (answered ? 'answers the ' + answered + '. time only: the step is done as by a first answer' : 'does not answer three times, 30 seconds apart: the step is blocked, its manager asked, and a redo has its three again'), async (t) => {
     const timers = holdTimers(t)
     let calls = 0
     const { w, id } = await accepting(t, THEN, { answer: () => { calls += 1; return calls === answered ? MERGED : throwing() } })
@@ -371,7 +356,7 @@ for (const answered of [0, 3, 2]) {
     if (answered) { assert.deepEqual([standing(w, id)[1], await woken(w, id)], [[STEP.done, STEP.done, STEP.inProgress], []]); return }
     assert.deepEqual(standing(w, id), [S.blocked, [STEP.done, STEP.blocked, STEP.pending]])
     assert.ok(stepAt(w, id, 1).block.reason)
-    assert.equal((await woken(w, id)).length, 1)
+    assert.equal((await woken(w, id)).length, 2)
     await timers.pass()
     assert.equal(merges(w).length, ATTEMPTS)
     accepted(await managerStep(w, id, 1, 'redo'))
@@ -496,7 +481,7 @@ test('END-ST-03 what a step after the merge changed is ended without a merge: th
   accepted(await step(w, id, 2, 'done'))
   await quiet(w)
   assert.deepEqual([w.task(id).status, merges(w).length, ends(w).length, entries(w), isWaiting(w.task(T1.own2))], [S.done, 1, 1, [unmerged(id)], true])
-  assert.equal((await notices(w, P.own)).filter(({ text }) => text.includes(T1.own2)).length, 1)
+  assert.equal((await notices(w, P.own)).filter(({ text }) => text.includes(T1.own2)).length, 2)
 })
 
 test('END-ST-04 a restart while the merge is due, and one while the end is: each is carried on after the load, once', async (t) => {
@@ -595,6 +580,25 @@ test('KEEP-DT-02 revise: before the acceptance either part, what is left out sta
   accepted(await step(w, id, 2, 'done'))
   await quiet(w)
   assert.deepEqual(standing(w, id), [S.done, [STEP.done, STEP.done, STEP.done]])
+})
+
+test('KEEP-DT-03 revise of what follows the acceptance cannot take away a step of it that is marked for the owner\'s review, before the acceptance and after it; a change that keeps as many is taken', async (t) => {
+  const w = await board(t, { answer: () => MERGED })
+  const marked = (name) => stageOf({ name, review: true })
+  const id = await start(w, { stages: [stageOf('A')], after: [stageOf('B'), marked('C')] })
+  const revise = (change) => w.manage(P.own, W1.step, { taskId: id, action: 'revise', ...change })
+  const names = () => stepsOf(w, id).map(({ name }) => name)
+  const keeps = async (label, { taken, left }) => {
+    const before = names()
+    for (const after of [[], [stageOf('D')]]) assert.equal(refused(await revise({ after }), CODE.ownerReview, undefined, label).field, 'after')
+    assert.deepEqual(names(), before, label)
+    accepted(await revise({ after: taken }), label)
+    assert.deepEqual(names(), left, label)
+  }
+  await keeps('before the acceptance', { taken: [stageOf('E'), marked('F')], left: ['A', 'E', 'F'] })
+  accepted(await step(w, id, 0, 'done'))
+  await accept(w, id)
+  await keeps('after the acceptance', { taken: [marked('G'), MERGE_STAGE], left: ['A', 'E', 'G', 'Merge'] })
 })
 
 test('KEEP-ST-01 a done task that is reopened: its acceptance is taken back, the steps of `after` wait, and after a new final review they run again', async (t) => {

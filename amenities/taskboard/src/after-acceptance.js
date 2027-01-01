@@ -5,7 +5,6 @@
  * Both are read from the board as it is, so a restart goes on where it was.
  */
 import { CLOSE, CLOSE_SOURCE, END_REASON } from './constants/closes.js'
-import { TOOL } from './constants/host.js'
 import { ACTIVITY, WORKTREE } from './constants/presentation.js'
 import { PROCEDURE } from './constants/procedures.js'
 import { SCHEDULE } from './constants/scheduling.js'
@@ -18,15 +17,12 @@ import { refusal } from './input.js'
 import { acceptedProcedure, changedStep, isThrough, mergeStep, stepped, withStep } from './procedures.js'
 import { isAtRest } from './project-suspend.js'
 import { roundOver, textsOf } from './reviews.js'
-import { activeBindings, anyIn, managerAddress, settleProcedure, sessionsOf, withActivity, withChange, withNotice } from './tasks.js'
+import { activeBindings, anyIn, settleProcedure, sessionsOf, withActivity, withChange } from './tasks.js'
 import { completionFact } from './wake.js'
 import { finishIntent, finishedDoc } from './whole-close.js'
 import { serialQueue } from './store.js'
 
-const TEXT = Object.freeze({
-  accepted: 'accepted; its procedure goes on',
-  failed: (task, stepId, text) => `Task board: the merge of task ${task.id} ${JSON.stringify(task.title)} did not go through, and its later steps wait for it. ${text.replace(/\.$/, '')}. For a conflict, create a task that merges the branch into its own and resolves it, and have that one accepted and merged first; changes of the owner's in the way are theirs to commit or put away. Then try again: ${TOOL.step} {action: "redo", taskId: "${task.id}", stepId: "${stepId}"}. Only when the owner wants to go on without the merge: {action: "skip"}.`,
-})
+const ACCEPTED = 'accepted; its procedure goes on'
 /** How long until a merge or an end is looked at again that a session at work, or a refusal, held up. */
 const RETRY_MS = 5_000
 const taskIn = (doc, id) => doc.tasks.find((task) => task.id === id)
@@ -34,7 +30,7 @@ const taskIn = (doc, id) => doc.tasks.find((task) => task.id === id)
 /** `doc` once `task`'s final review is accepted while its procedure has steps for after that. */
 export function acceptedDoc(doc, task, at) {
   const next = withChange(doc, task, { status: STATUS.inProgress, approvedReview: textsOf(task.review), ...roundOver(task), procedure: acceptedProcedure(task.procedure) }, at)
-  return settleProcedure(withActivity(next, task.id, ACTIVITY.review, TEXT.accepted, at), task.id, at)
+  return settleProcedure(withActivity(next, task.id, ACTIVITY.review, ACCEPTED, at), task.id, at)
 }
 /** The sessions the acceptance stops: whatever works on no step, since from here on each does. */
 export const stepless = (binding) => (binding.stepId ?? null) === null
@@ -70,7 +66,7 @@ export function createAfterAcceptance({ board, store, closes, worktrees, stateOf
     retry.unref?.()
   }
 
-  /** The merge step ends with the merge, or is blocked with the reason and its manager woken. */
+  /** The merge step ends with the merge, or is blocked with the reason, which its manager then settles (merge-requests.js). */
   function merged(doc, taskId, stepId, results, at) {
     const task = taskIn(doc, taskId)
     // Redone, skipped or closed meanwhile.
@@ -83,8 +79,7 @@ export function createAfterAcceptance({ board, store, closes, worktrees, stateOf
     const text = failed.map((result) => result.text).join(' ')
     const reason = [...text].slice(0, BLOCK.reasonChars.max).join('')
     const procedure = withStep(task.procedure, stepId, (step) => changedStep(step, { status: STATUS.blocked, block: { id: newId(BLOCK.idPrefix), reason } }))
-    const blocked = settleProcedure(withChange(doc, task, { procedure }, at), taskId, at)
-    return { doc: withNotice(blocked, { noticeId: newId(SCHEDULE.notice.close), taskIds: [], wake: true, text: TEXT.failed(task, stepId, text), ...managerAddress(task) }) }
+    return { doc: settleProcedure(withChange(doc, task, { procedure }, at), taskId, at) }
   }
   async function merge(taskId) {
     const before = store.read()
@@ -99,7 +94,7 @@ export function createAfterAcceptance({ board, store, closes, worktrees, stateOf
       if (count < WORKTREE.attempts) { later(WORKTREE.retryMs); return }
     }
     silences.delete(stepId)
-    await board.change((doc) => merged(doc, taskId, stepId, results, now()))
+    await board.write((doc) => merged(doc, taskId, stepId, results, now()))
   }
 
   /** Every step is done: the task is, as a manager's `done` ends it, and its manager hears it. */

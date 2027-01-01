@@ -24,7 +24,7 @@ import { activeBindings, hasTaskSession, withActivity } from './tasks.js'
 import { isManagerStopped } from './wake.js'
 import { passFinishes } from './rules.js'
 import { isOnlyWatch } from './watch/classification.js'
-import { waitWithoutMerge } from './worktrees.js'
+import { failedMerge, goWithoutMerge, holdsMerge, holdsMergeOf, retryMerge } from './merge-requests.js'
 
 const FIELD = Object.freeze({ taskId: 'taskId' })
 /** Each action's fields; any other is refused by name. */
@@ -69,9 +69,10 @@ export function createTaskLead({ store, board, handoffs, worktrees, instance, ta
     return change(doc, task, ...rest)
   }
   /** One exchange (exchanges.js, acceptance.js) written on the managed task. */
-  const exchange = (change) => async ({ taskId, ...args }, scope) => {
+  const exchange = (change, holds = () => false) => async ({ taskId, ...args }, scope) => {
     const done = await board.write((doc, at) => {
-      const task = managedOrRaised(doc, taskId, args, scope)
+      const held = doc.tasks.find((item) => item.id === taskId)
+      const task = held !== undefined && holds(held, scope.projectId) ? held : managedOrRaised(doc, taskId, args, scope)
       const { doc: next, exchange: entry, blockId, raisedTo } = change(doc, task, args, at, newId, { projectId: scope.projectId, sessions: sessionsFor(doc)(taskId) })
       return {
         doc: next, own: task.project_id === scope.projectId, ...(entry === undefined ? {} : { exchangeId: entry.id }),
@@ -197,11 +198,24 @@ export function createTaskLead({ store, board, handoffs, worktrees, instance, ta
       : askOwner(args, scope)
   }
 
-  /** Brings the finished task's work into the branch it was started from (worktrees.js). The one action on a closed task. */
+  /**
+   * Brings the finished task's work into the branch it was started from (worktrees.js), the one action on a closed task; or has the board
+   * try an accepted task's failed merge step again. Also for another Project's task, while this one holds a request about that merge.
+   */
   async function merge({ taskId }, scope) {
-    if (taskInScope(store.read(), taskId, FIELD.taskId, scope).status !== STATUS.done) throw refusal(CODE.notAllowed, FIELD.taskId, undefined, { hint: WORKTREE.hint.nothing })
+    const merged = (doc) => (holdsMergeOf(doc, scope.projectId, taskId) ? doc.tasks.find(({ id }) => id === taskId) : taskInScope(doc, taskId, FIELD.taskId, scope))
+    const task = merged(store.read())
+    const own = () => (task.project_id === scope.projectId ? { task: taskOut(taskId) } : {})
+    if (failedMerge(task) !== undefined) {
+      const { revision } = await board.write((doc, at) => {
+        if (failedMerge(merged(doc)) === undefined) throw refusal(CODE.stale, FIELD.taskId)
+        return retryMerge(doc, merged(doc), at, newId)
+      })
+      return { ok: true, revision, trying: true, ...own() }
+    }
+    if (task.status !== STATUS.done) throw refusal(CODE.notAllowed, FIELD.taskId, undefined, { hint: WORKTREE.hint.nothing })
     const results = await worktrees.merge(taskId)
-    return { ok: true, revision: store.read().revision, merged: results.every(({ merged }) => merged), worktrees: results, task: taskOut(taskId) }
+    return { ok: true, revision: store.read().revision, merged: results.every((result) => result.merged), worktrees: results, ...own() }
   }
 
   const RUN = Object.freeze({
@@ -210,7 +224,7 @@ export function createTaskLead({ store, board, handoffs, worktrees, instance, ta
     [TASK_ACTION.pass]: pass, [TASK_ACTION.askOwner]: askOwner, [TASK_ACTION.sendBack]: exchange(unlessOwnerStopped(sendBackReview)),
     [TASK_ACTION.approveBlock]: exchange(unlessOwnerStopped(approvePause)), [TASK_ACTION.refuseBlock]: exchange(unlessOwnerStopped(refusePause)),
     [TASK_ACTION.block]: exchange(unlessOwnerStopped(holdTask)),
-    [TASK_ACTION.merge]: merge, [TASK_ACTION.withoutMerge]: exchange(unlessOwnerStopped(waitWithoutMerge)),
+    [TASK_ACTION.merge]: merge, [TASK_ACTION.withoutMerge]: exchange(unlessOwnerStopped(goWithoutMerge), holdsMerge),
   })
 
   return Object.freeze({

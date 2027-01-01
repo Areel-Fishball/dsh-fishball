@@ -7,7 +7,7 @@ import { TOOL } from './host.js'
 import { STATUS } from './statuses.js'
 
 /** What a request is about (`about`); one without it is the task's own question. */
-export const ABOUT = Object.freeze({ question: 'question', block: 'block', review: 'review', still: 'still' })
+export const ABOUT = Object.freeze({ question: 'question', block: 'block', review: 'review', still: 'still', merge: 'merge' })
 /** How a request was settled (`decision`), when that is more than an answer. */
 export const DECISION = Object.freeze({ approved: 'approved', refused: 'refused', passed: 'passed', sentBack: 'sent-back', lapsed: 'lapsed' })
 /** The hooks of a pause a task asks for: until a time, or until what it needs is there, in its own words. */
@@ -65,6 +65,18 @@ export const ACCEPTANCE_TEXT = Object.freeze({
     `A. It meets them → ${call(TASK_ACTION.pass, 'reviewId, checked')}: checked says what you looked at. ${mayFinish ? `That finishes the task, and the owner is not asked: tell them in your conversation what came out of it. If they want to accept it themself, "${TASK_ACTION.askOwner}" instead.` : 'The owner then gets its review card and accepts it or sends it back.'}`,
     `B. Something is missing → ${call(TASK_ACTION.sendBack, 'reviewId, text')}: say what is missing; its session goes on with it.`,
   ].join('\n'),
+  /** A merge the task cannot go on without (merge-requests.js). `work`: the finished tasks it waits for, with where their work is; none for its own merge step. */
+  merge: (task, item, { work, top }) => [
+    (item.failure === undefined
+      ? `Task ${quoted(task)} waits for finished work that is not merged (${at(item)}): ${work.join('; ')}. It starts once that is merged, or once you say that it needs none of it.`
+      : `The merge step of accepted task ${quoted(task)} did not go through (${at(item)}), and its later steps wait for it. ${item.text}`)
+      + (item.ownerWords === undefined ? '' : ` The owner was asked and answered: ${JSON.stringify(item.ownerWords)}. Settle it as they say.`) + cameUp(item),
+    'Options:',
+    `A. Merge → ${TOOL.task} {action: "${TASK_ACTION.merge}", taskId: ${item.failure === undefined ? 'the finished task' : `"${task.id}"`}}${item.failure === undefined ? '; the answer says what happened' : ' tries it again'}. Changes of the owner's in the way are theirs to commit or put away first.`,
+    `B. A conflict → create a task that merges that branch into its own and resolves it, and let this one wait for it: ${call(TASK_ACTION.block, `${item.stepId === undefined ? '' : 'stepId, '}taskIds, reason`)}.${item.failure === undefined ? '' : ' The merge is tried again by itself once that one is finished and merged.'}`,
+    `C. ${item.failure === undefined ? 'It needs none of these changes' : 'The owner wants to go on without the merge'} → ${TOOL.task} {action: "${TASK_ACTION.withoutMerge}", taskId: "${task.id}"}.`,
+    `D. You cannot settle it → ${call(TASK_ACTION.escalate, 'requestId, reason')}: ${top ? 'the owner gets a card that asks whether to merge' : 'it goes to the Project session above yours, and to the owner when no session above settles it'}.`,
+  ].join('\n'),
   /** A task that stands still. */
   still: (task, item) => [
     `Task ${quoted(task)} stands still (${at(item)}): its session ended its turn, none of its work sessions runs, and it is still ${task.status}${task.status === STATUS.blocked ? ' though what it waited for is over' : ''}.${item.count > 1 ? ` It is the ${item.count}${item.count === 2 ? 'nd' : 'rd'} time in a row without any progress${item.count >= ACCEPTANCE.stills ? '; at the next one the owner is asked' : ''}.` : ''}`,
@@ -95,7 +107,7 @@ export const ACCEPTANCE_TEXT = Object.freeze({
   activity: Object.freeze({
     asksPause: (id) => `asked to pause (${id})`, approved: (id) => `pause approved (${id})`, refused: (id) => `pause refused (${id})`,
     lapsed: (id) => `pause no longer needed (${id})`, submitted: 'result with its Project session', passed: 'result passed by its Project session',
-    direct: 'result goes to the owner directly', sentBack: 'result sent back by its Project session', still: (count) => `stands still (${count})`,
+    direct: 'result goes to the owner directly', sentBack: 'result sent back by its Project session', still: (count) => `stands still (${count})`, asksMerge: (id) => `needs a merge settled (${id})`,
     raised: (id, name) => `${id} passed on to ${name}`, held: 'made to wait by its Project session',
   }),
   /** Refusal hints. */
@@ -121,6 +133,12 @@ export const OWNER_CARD = Object.freeze({
     pause: (name, reason, needs) => `${name} asks to wait (reason: ${JSON.stringify(reason)}${needs === undefined ? '' : `; needed first: ${needs.join('; ')}`}): how should it go on?`,
     unanswered: 'Not answered by any Project session',
     refused: `Refused by its Project session ${ACCEPTANCE.refusals} times in a row`,
+    merge: Object.freeze({
+      waits: (name, awaited) => `${JSON.stringify(name)} waits for the code of ${awaited.map((title) => JSON.stringify(title)).join(', ')}, which is not merged. Merge it?`,
+      waiting: Object.freeze([Object.freeze({ label: 'Merge' }), Object.freeze({ label: 'Start Without Merging' })]),
+      failed: (name) => `The code of ${JSON.stringify(name)} could not be merged. Try again?`,
+      again: Object.freeze([Object.freeze({ label: 'Merge Again' }), Object.freeze({ label: 'Go On Without Merging' })]),
+    }),
   }),
   zh: Object.freeze({
     still: Object.freeze({
@@ -134,5 +152,11 @@ export const OWNER_CARD = Object.freeze({
     pause: (name, reason, needs) => `${name} 请求暂停（理由：${JSON.stringify(reason)}${needs === undefined ? '' : `；需要先有：${needs.join('；')}`}）：接下来怎么做？`,
     unanswered: '项目会话都没有回答',
     refused: `连续 ${ACCEPTANCE.refusals} 次被项目会话拒绝`,
+    merge: Object.freeze({
+      waits: (name, awaited) => `「${name}」在等${awaited.map((title) => `「${title}」`).join('、')}的代码，还没合并。要合并吗？`,
+      waiting: Object.freeze([Object.freeze({ label: '合并' }), Object.freeze({ label: '不合并，直接开工' })]),
+      failed: (name) => `「${name}」的代码没能合并。要再试一次吗？`,
+      again: Object.freeze([Object.freeze({ label: '再合并一次' }), Object.freeze({ label: '不合并，继续' })]),
+    }),
   }),
 })

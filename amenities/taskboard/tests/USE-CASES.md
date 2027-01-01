@@ -418,11 +418,28 @@ Task worktrees (the owner, 2026-12-31 and 2027-01-01; fishball-core's DESIGN §4
 | TREE-EP-02 | task-worktrees | EP | stored boards without, with and with broken records |
 | MERGE-DT-01, ST-01, ST-02 | task-worktrees-merge | DT, ST | the manager's order x the target's answer; two repositories; the target away |
 | MERGE-DT-02 | task-worktrees-merge | DT | what the order is refused for |
-| WAIT-ST-01, ST-02 | task-worktrees-merge | ST, EP | a task, a step and another Project's task that wait for unmerged work: told once; after the merge, or without it |
+| WAIT-ST-01, ST-02 | task-worktrees-merge | ST, EP | a task, a step and another Project's task that wait for unmerged work: its own manager is asked; after the merge, or without it |
 | WAIT-ST-03, ST-04, ST-05 | task-worktrees-merge | ST | a restart; a later waiter; the awaited one reopened, then dropped |
 | WAIT-DT-01, DT-02, DT-03 | task-worktrees-merge | DT | failed merges; several awaited tasks; what go_without_merge is refused for |
 | WAIT-EP-01 | task-worktrees-merge | EP | the live snapshots of both sides |
 | LOCK-EP-01, ST-01 | task-worktrees-lock | EP, ST | no manager has or reads of a tool to attach or detach; a moved task keeps its sessions and worktrees |
+
+Merge requests (the owner, 2026-12-31 and 2027-01-01; fishball-core's DESIGN §46.5, §47, §48): a merge that somebody has to settle, for a task that waits for finished unmerged work or for a merge step that did not go through, is an open request of that task.
+
+| id | file | technique | case |
+|---|---|---|---|
+| MREQ-EP-01 | merge-requests | EP | a waiting task, a waiting step, another Project's task, a failed merge step: what is asked, of whom, who lists it, never the task's own session |
+| MREQ-ST-01 | merge-requests | ST, BVA | three tellings at each level, however the holder's turns end; then the owner's card, and no more writes or wakes |
+| MREQ-ST-02, ST-03 | merge-requests | ST | over a restart; while the board is paused or the Project archived |
+| MREQ-ST-04, ST-09, ST-10 | merge-requests | ST | several awaited tasks; two that wait for one; beside a stillness |
+| MREQ-DT-01, ST-08 | merge-requests | DT, ST | what settles it, queued, read, or as the owner's card |
+| MREQ-DT-02 | merge-requests | DT | who may merge, go on without, try again: before, while and after holding it |
+| MREQ-ST-05 | merge-requests | ST | a conflict that another task resolves: the merge step is tried again by itself |
+| MREQ-DT-03, DT-04 | merge-requests | DT, EP | escalate at each level; the card's options, en and zh |
+| MREQ-DT-05, DT-06 | merge-requests | DT | each answer on the card x the merge's outcome; only the work it named |
+| MREQ-BVA-01 | merge-requests | BVA | the chosen merge without an answer: three times, 30 seconds apart, on a quiet and on a busy board |
+| MREQ-ST-06, ST-07 | merge-requests | ST | the DSH away, a restart or a reopen between the answer and the merge |
+| MREQ-ST-11 | merge-requests | ST | the target's late answer is the last event: what follows from it happens at once |
 
 Steps after the acceptance (the owner, 2027-01-01; fishball-core's DESIGN §48): a procedure's `after`, its merge step that the board runs, and the end of such a task.
 

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { TB2A, evaluateContexts } from '../tb2a/world.mjs'
-import { P, T1, TARGET, W1, accepted, clone, fixture, json, world } from '../ps1-worker/world.mjs'
+import { P, T1, TARGET, W1, accepted, clone, fixture, json, procedureTask, world } from '../ps1-worker/world.mjs'
 
 export const S = TB2A.status
 export const CLOSE = 'worktree_close'
@@ -14,6 +14,8 @@ export const OTHER_REPO = '/fbtest/other'
 export const MERGE = 'merge'
 export const WITHOUT = 'go_without_merge'
 export const MERGED = Object.freeze({ ok: true, state: 'merged', into: 'main' })
+/** How long until a merge that got no answer is asked for again. */
+export const APART_MS = 30_000
 const ROUTE = Object.freeze({ approve: '/api/fishball-taskboard/approve', reopen: '/api/fishball-taskboard/reopen' })
 
 export const branchOf = (taskId) => 'fishball/' + taskId
@@ -89,3 +91,55 @@ export async function finished(w, taskId, manager = P.own) {
 /** `taskId` waits for `taskIds`, as its manager has it. */
 export const waits = (w, taskId, taskIds, manager = P.own) => w.act(manager, 'block', { taskId, taskIds, reason: 'fbtest needs their code' })
 export const isWaiting = (unit) => unit.status === S.blocked && unit.block.unlockedAt === undefined
+export const order = (w, taskId, manager = P.own) => w.act(manager, MERGE, { taskId })
+export const without = (w, taskId, manager = P.own) => w.act(manager, WITHOUT, { taskId })
+/** What is waiting: a task of the same Project, a step of one, or a task of another Project, by its manager. */
+export const WAITERS = Object.freeze({
+  'a task': async (w) => { accepted(await waits(w, T1.own2, [T1.own])); return { id: T1.own2, manager: P.own, unit: () => w.task(T1.own2) } },
+  'a step': async (w) => {
+    const { id, left } = await procedureTask(w)
+    accepted(await w.act(P.own, 'block', { taskId: id, stepId: left, taskIds: [T1.own], reason: 'fbtest needs its code' }))
+    return { id, manager: P.own, unit: () => w.task(id).procedure.stages[0].steps[0] }
+  },
+  'another Project\'s task': async (w) => { accepted(await waits(w, T1.sib, [T1.own], P.sib)); return { id: T1.sib, manager: P.sib, unit: () => w.task(T1.sib) } },
+})
+
+/** Timers of `APART_MS` run, and the clock moves on by as much, when a case says so. */
+export function holdTimers(t) {
+  const [real, now] = [globalThis.setTimeout, Date.now]
+  const held = []
+  let passed = 0
+  Date.now = () => now() + passed
+  globalThis.setTimeout = Object.assign((fn, ms, ...args) => {
+    if (ms !== APART_MS) return real(fn, ms, ...args)
+    const timer = real(() => {}, 0)
+    held.push(() => fn(...args))
+    return timer
+  }, real)
+  t.after(() => { globalThis.setTimeout = real; Date.now = now })
+  return { async pass() { passed += APART_MS; for (const run of held.splice(0)) run(); await new Promise((resolve) => real(resolve, 100)) } }
+}
+
+/** How a turn of a manager ends that settles nothing; the last three fail, as core reports it: its records read, or dropped before or after the turn's end. */
+export const TURNS = Object.freeze(['completed', 'read, then failed', 'failed before it read', 'failed before it read, its end told first'])
+const laneOf = (projectId) => (record) => record.delivery.projectId === projectId
+/** `projectId`'s manager reads what waits for it, and its turn goes on. */
+export async function reads(w, projectId) {
+  for (const record of w.deliverable(w.io.project, laneOf(projectId))) {
+    record.handed = 'admitted'
+    await w.io.view().settle(record, 'admitted')
+  }
+}
+/** One turn of `projectId`'s manager that ends as `how`, one of TURNS, says. */
+export async function turnOf(w, projectId, how = TURNS[0]) {
+  if (how === TURNS[0]) return w.projectTurn(projectId)
+  const taken = w.deliverable(w.io.project, laneOf(projectId))
+  const cut = () => w.projectTurn(projectId, W1.outcome.interrupted)
+  if (how === TURNS[1]) { await reads(w, projectId); await cut() }
+  if (how === TURNS[2]) { await w.drop(taken, { failed: true }); await cut() }
+  if (how === TURNS[3]) {
+    for (const record of taken) record.handed = 'dismissed'
+    await cut()
+    await w.drop(taken, { failed: true })
+  }
+}

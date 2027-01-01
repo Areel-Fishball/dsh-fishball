@@ -15,6 +15,7 @@ import {
   aboutOf, actedSince, askOwner, blockedUnit, checkLed, fileRequest, holderOf, noticeOf, openRequest, openRequests, raisedRequest, settledRequest, tellRequestAgain, textOf, toTask, whoOf,
 } from './exchanges.js'
 import { gaveUp, handled } from './failures.js'
+import { askOwnerToMerge, mergeStands } from './merge-requests.js'
 import { explicitInstant, extraKey, invalid, isRecord, refusal, taskText, transitionError } from './input.js'
 import { acceptedProcedure, goesOnAfter, stepReviewOf, stepReviews } from './procedures.js'
 import { needsStart } from './project-start.js'
@@ -205,6 +206,7 @@ function stands(doc, task, item, sessions) {
       return unit !== undefined && (unit.status === STATUS.inProgress || unit.status === STATUS.blocked) && !answered(unitSessions(task, unit, sessions))
     }
     case ABOUT.still: return doc.wakes[task.id]?.still?.mark === handlingMark(doc, task) && !answered(sessions)
+    case ABOUT.merge: return mergeStands(doc, task, item)
     default: return true
   }
 }
@@ -233,7 +235,7 @@ export function judgeRest(doc, task, due, { at, newId, sessions, held, moving, l
   if (rest !== true) return doc
   const judged = withTaskWake(doc, task.id, ({ rest: _judged, ...record }) => record)
   // Work of it runs, its manager was told of something already, or nobody is to be told.
-  if (isClosed(task) || answered(sessions) || gaveUp(doc, task.id) || openRequests(task).length > 0) return judged
+  if (isClosed(task) || answered(sessions) || gaveUp(doc, task.id) || openRequests(task).some((item) => aboutOf(item) !== ABOUT.merge)) return judged
   const onItsWay = Object.values(doc.facts ?? {}).some((fact) => fact.wake && fact.recipient === FACT_RECIPIENT.task && fact.taskIds.includes(task.id))
     || [task, ...unitsOf(task)].some(({ id }) => doc.wakes[id]?.pendingKey !== undefined && toTaskOnly(doc.wakes[id]))
   if (held || doc.paused || isAtRest(doc, task.id) || !canRemind(task, sessions) || onItsWay || moving(task.id)) return doc
@@ -276,6 +278,7 @@ function passedOn(doc, task, item, { at, newId, sessions, language, refused = fa
       const due = unitsOf(current).filter(isDue)
       return askOwnerAbout(over, current, due, 'silent', { at, newId, sessions, language }) ?? doc
     }
+    case ABOUT.merge: return raisedRequest(doc, task, item, {}, at)?.doc ?? askOwnerToMerge(doc, task, item, { at, newId, language })
     default: {
       const raised = raisedRequest(doc, task, item, refused ? { reason: ACCEPTANCE_TEXT.refusedOften } : {}, at)
       if (raised !== undefined) return raised.doc

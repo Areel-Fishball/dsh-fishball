@@ -64,7 +64,8 @@ export const WORKTREE = Object.freeze({
   },
   /** Finished work whose branch does not hold all of it yet, or whose worktree could not be ended. */
   notice: (task, { repository }, text) => `Task board: task ${task.id} ${JSON.stringify(task.title)} is done, but something is left to do about its changes (${repository}). ${text}. Nothing is lost. Tell the owner in plain words what is the matter and where the work is.`,
-  waitingNotice: (task, entries, waiting) => `Task board: task ${task.id} ${JSON.stringify(task.title)} is done. Its changes are only on ${entries.map(({ branch, into }) => `branch ${branch}${into === undefined ? '' : `, not in ${into}`}`).join('; ')}. These tasks wait for it: ${waiting.map(({ id, title }) => `${id} ${JSON.stringify(title)}`).join(', ')}. They start once it is merged: ${TOOL.task} {action: "merge", taskId: "${task.id}"}. For one that needs none of these changes: {action: "go_without_merge", taskId: the waiting task}.`,
+  /** Where the work of finished `task` is, for what waits for it. */
+  work: (task, entries) => `${task.id} ${JSON.stringify(task.title)} (only on ${entries.map(({ branch, into }) => `branch ${branch}${into === undefined ? '' : `, not in ${into}`}`).join('; ')})`,
   without: 'Goes on without waiting for a merge',
   hint: Object.freeze({
     nothing: 'Only a finished task whose work is not merged can be merged. This one has none: see "unmerged" in your snapshot.',

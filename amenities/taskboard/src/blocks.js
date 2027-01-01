@@ -3,10 +3,10 @@ import { isWatching, STATUS, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { isHidden, isTaskHidden } from './project-handoff.js'
 import { explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, taskText } from './input.js'
-import { revisedUnit, unitOf, unitsOf, withTask } from './tasks.js'
+import { revisedUnit, unitOf, unitsOf, withActivity, withTask } from './tasks.js'
 import { PROMPT_WATCH } from './constants/prompt-watch.js'
 import { SCRIPT_WATCH } from './constants/script-watch.js'
-import { WORKTREE } from './constants/presentation.js'
+import { ACTIVITY, WORKTREE } from './constants/presentation.js'
 import { firedWatch, isScheduledWatch, retiredWatch, watchReplied } from './watches.js'
 
 export const HOOK = Object.freeze({ time: 'time', dependency: 'dependency', feedback: 'userFeedback' })
@@ -43,10 +43,29 @@ const watchingMet = (task) => (isScheduledWatch(task) ? watchReplied(task) : fir
 const isFinished = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done)
 /** Whether finished `task` has work that is not in the branch it was started from (worktrees.js). */
 export const isUnmerged = (doc, task) => task?.status === STATUS.done && (doc.worktrees ?? []).some((entry) => entry.taskId === task.id)
+/** The finished tasks `unit` waits for only because their work is not merged, once each worktree of theirs has ended so and no merge the owner ordered is on its way (worktrees.js). */
+export function unmergedFor(doc, unit) {
+  const hook = pendingHook(unit)
+  return awaitedIds(hook).filter((id) => hook.withoutMerge?.includes(id) !== true && isUnmerged(doc, doc.tasks.find((task) => task.id === id))
+    && doc.worktrees.every((entry) => entry.taskId !== id || (entry.unmerged === true && entry.ordered !== true)))
+}
+/** Waiting `task` does not need the code of the finished tasks it waits for (`only` these, if given): their work no longer has to be merged first. */
+export function withoutMergeOf(doc, task, at, only) {
+  const unmerged = (unit) => awaitedIds(pendingHook(unit)).filter((id) => pendingHook(unit).withoutMerge?.includes(id) !== true && isUnmerged(doc, doc.tasks.find((item) => item.id === id)) && (only === undefined || only.includes(id)))
+  const units = unitsOf(task).filter((unit) => unmerged(unit).length > 0)
+  if (units.length === 0) throw refusal(CODE.notAllowed, 'taskId', undefined, { hint: WORKTREE.hint.noWait })
+  const next = units.reduce((result, { id }) => {
+    const current = result.tasks.find((item) => item.id === task.id)
+    const unit = unitOf(current, id === task.id ? undefined : id)
+    const { hook } = unit.block
+    return withTask(result, current, revisedUnit(current, unit, { block: { ...unit.block, hook: { ...hook, withoutMerge: [...(hook.withoutMerge ?? []), ...unmerged(unit)] } } }, at))
+  }, doc)
+  return withActivity(next, task.id, ACTIVITY.worktree, WORKTREE.without, at)
+}
 /**
  * What dependency hook `hook` waits for (Task Board v4): a work task being done and its work merged, since the waiting task's own
  * worktree is made from there when it starts (the owner, 2027-01-01), unless the manager of the waiting one said that it does not
- * need that work (`withoutMerge`, worktrees.js); or a watching task's watch firing (the event happening is the dependency being
+ * need that work (`withoutMerge`, merge-requests.js); or a watching task's watch firing (the event happening is the dependency being
  * met; a watching task is never done).
  */
 export const dependencyMet = (doc, hook) => (task) => isFinished(task) && (!isUnmerged(doc, task) || hook?.withoutMerge?.includes(task.id) === true)
@@ -238,7 +257,7 @@ export function latchDependencyChanges(before, proposed) {
     const isSame = (id) => dependencyStatus(current.get(id)) === dependencyStatus(previous.get(id))
     if (ids.every((id) => isSame(id) && isMet(current.get(id)) === wasMet(previous.get(id)))) continue
     const awaited = ids.map((id) => current.get(id))
-    // Its manager hears of finished work that is not merged from worktrees.js.
+    // Its manager hears of finished work that is not merged from merge-requests.js.
     const changed = ids.filter((id) => !isSame(id) && !isUnmerged(proposed, current.get(id)))
     if (awaited.every(isMet)) {
       next = unlockBlock(next, task.id, unit.id, Math.max(...awaited.map(({ updatedAt }) => updatedAt)), metDetails(awaited))
