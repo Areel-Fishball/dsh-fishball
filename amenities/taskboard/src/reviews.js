@@ -44,13 +44,15 @@ export function normalizeReview(value, at, newId, kind = REVIEW.kind.final) {
 
 /** `review` as the task's manager filed it itself: it looked at the result when it wrote it (DESIGN §46.1). */
 export const filedByManager = (review, task, at) => ({ ...review, passed: { at, projectId: task.project_id } })
+/** `review` as the task's own session filed it: its Project session looks at it before the owner is asked. One filed before 1.6.0 has no such mark: it was the owner's already and stays theirs. */
+export const filedByTask = (review) => ({ ...review, unchecked: true })
 /** Why a final review went to the owner without its Project session's word (`review.direct`). */
 export const DIRECT = Object.freeze({ sentBack: 'sent-back', unanswered: 'unanswered' })
 /**
- * Whether the owner is asked for `task`'s final review now: its Project session passed it, it goes to the owner directly, or
- * the task has no Session of its own, so that its manager led the work (DESIGN §46.1).
+ * Whether the owner is asked for `task`'s final review now: nobody has to look at it first (filedByTask), its Project session
+ * passed it, it goes to the owner directly, or the task has no Session of its own, so that its manager led the work (DESIGN §46.1).
  */
-export const reviewChecked = (task) => task.review?.passed !== undefined || task.review?.direct !== undefined || !hasTaskSession(task)
+export const reviewChecked = (task) => task.review?.unchecked !== true || task.review.passed !== undefined || task.review.direct !== undefined || !hasTaskSession(task)
 /** `task`'s final review that its Project session still has to look at, or undefined. */
 export const uncheckedReview = (task) => (reviewOf(task) !== undefined && !reviewChecked(task) ? task.review : undefined)
 

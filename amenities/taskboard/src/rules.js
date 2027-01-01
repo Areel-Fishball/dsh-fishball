@@ -15,7 +15,7 @@
 import { BLOCKED_REASON, CLOSED_STATUSES, isWatching, SESSION_STATE, STATUS, taskKind } from './constants/statuses.js'
 import { MANUAL_TARGETS, TRANSITION_CODE, TRANSITION_HINT } from './constants/transitions.js'
 import { anyIn, runsProcedure } from './tasks.js'
-import { isIncomplete, unendedSteps } from './procedures.js'
+import { isIncomplete, skippedReview, unendedSteps } from './procedures.js'
 import { HOOK, pendingHook } from './blocks.js'
 
 const inState = (sessions, state) => sessions.filter((session) => session.state === state)
@@ -80,8 +80,12 @@ const waitsForSteps = (task, to) => (followsSteps(task) ? to !== STATUS.dropped
   : to === STATUS.awaitingReview && !isWatching(task) && isIncomplete(task.procedure))
 /** Whether Project sessions may finish tasks on this board: yes, unless the owner switched it off (the owner, 2027-01-01: 「默认改成开启。」; DESIGN §46.2). */
 export const projectMayFinish = (doc) => doc.projectMayFinish !== false
-/** Whether a manager may set `task` done now: while Project sessions may finish tasks (`mayFinish`), and never a task whose procedure is not through. */
-const finishRefused = (task, mayFinish) => mayFinish !== true || isIncomplete(task.procedure)
+/** Whether the owner accepts `task`'s result themself: always while they switched that off, else once a step marked for their review was skipped (`mayFinish`: projectMayFinish). */
+const ownerAccepts = (task, mayFinish) => mayFinish !== true || skippedReview(task.procedure)
+/** Whether the pass of `task`'s Project session finishes it; else it asks the owner (DESIGN §46.2). */
+export const passFinishes = (doc, task) => !ownerAccepts(task, projectMayFinish(doc))
+/** Whether a manager may set `task` done now: never one the owner accepts, nor one whose procedure is not through. */
+const finishRefused = (task, mayFinish) => ownerAccepts(task, mayFinish) || isIncomplete(task.procedure)
 const refusesTarget = (task, to, mayFinish) => waitsForSteps(task, to) || (to === STATUS.done && finishRefused(task, mayFinish))
 
 /** The statuses `task` may be given by hand now. `mayFinish`: whether a manager may finish it (`projectMayFinish`). */
@@ -91,10 +95,10 @@ export function allowedTargets(task, sessions, mayFinish) {
 }
 
 function lockedOf(task, to, sessions, mayFinish) {
-  if (waitsForSteps(task, to) || (to === STATUS.done && mayFinish === true && isIncomplete(task.procedure))) return { code: TRANSITION_CODE.procedureIncomplete, steps: openSteps(task) }
+  if (waitsForSteps(task, to) || (to === STATUS.done && !isWatching(task) && isIncomplete(task.procedure))) return { code: TRANSITION_CODE.procedureIncomplete, steps: openSteps(task) }
   if (to === STATUS.inProgress && !isWatching(task)) return { code: TRANSITION_CODE.inProgressViaRunning }
   // Before any lock of its sessions: no session state would let it through.
-  if (to === STATUS.done && !isWatching(task) && mayFinish !== true) return { code: TRANSITION_CODE.ownerAccepts }
+  if (to === STATUS.done && !isWatching(task) && ownerAccepts(task, mayFinish)) return { code: TRANSITION_CODE.ownerAccepts }
   return lockOf(task, sessions) ?? { code: TRANSITION_CODE.notAllowed }
 }
 

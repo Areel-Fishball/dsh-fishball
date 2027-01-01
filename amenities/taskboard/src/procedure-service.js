@@ -12,7 +12,7 @@ import { hostChange, settleProcedure, unitSessions, withActivity, withChange } f
 import { stepCloseNotice } from './close.js'
 import { requestPause } from './acceptance.js'
 import { HOOK, checkNoOwnerQuestion, checkOwnBlock, isOwnerWait, linkedFeedback, normalizeBlock, openQuestionFor, pendingHook } from './blocks.js'
-import { REVIEW, filedByManager, normalizeReview, reviewOf, workersRefusal } from './reviews.js'
+import { REVIEW, filedByManager, filedByTask, normalizeReview, reviewOf, workersRefusal } from './reviews.js'
 import { projection, resolveProject } from './projects.js'
 import { advanced, availableTo, createProcedure, currentSteps, deleteProcedure, isComplete, libraryEntry, procedureArgs, redoesReview, stepArgs, stepped, updateProcedure } from './procedures.js'
 import { transitionRefusal } from './rules.js'
@@ -77,7 +77,7 @@ export function createProcedureService({ board, closes, sessionsFor, taskOut, ca
       if (refused) throw transitionError(refused)
       const review = normalizeReview(args.review, at, newId)
       // One the manager files is passed as it is filed (DESIGN §46.1); the task's own is its manager's to look at first.
-      next = withChange(next, reviewed, { status: STATUS.awaitingReview, review: ownRole ? review : filedByManager(review, reviewed, at) }, at)
+      next = withChange(next, reviewed, { status: STATUS.awaitingReview, review: (ownRole ? filedByTask : filedByManager)(review, reviewed, at) }, at)
     }
     return { doc: handled(next, task.id), closing }
   }

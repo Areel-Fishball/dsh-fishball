@@ -126,7 +126,6 @@ const REVIEW_CALL = `${TOOL.update} {id, status: "${STATUS.awaitingReview}", rev
 const OPTION = Object.freeze({
   review: option(`Finished → ${REVIEW_CALL} (quiet until the owner accepts it or sends it back).`, STATUS.awaitingReview),
   fileReview: option(`File the review → ${REVIEW_CALL}.`, STATUS.awaitingReview),
-  done: option(`Finished, it meets the goal and the owner need not look → status "${STATUS.done}" (it stops, releases and detaches its sessions).`, STATUS.done),
   // An option's text may name the unit's own sessions (design §8.2: "prompt session <sessionId>").
   // A manager never prompts a work session (PS1-WORKER): the task's own session takes over the ones already attached.
   prompt: option((own) => `Not finished → ${START.lead}: it takes over ${sessionIds(own)} and continues the work.`),
@@ -188,10 +187,10 @@ const OWN_OPTION = Object.freeze({
 
 /** Each kind of woken unit: why it wakes Fishball and the options that may resolve it, in order (§8.2–§8.6). */
 const KIND = Object.freeze({
-  attended: { why: 'no attached session is running.', options: [OPTION.review, OPTION.done, OPTION.prompt, OPTION.ask, OPTION.wait, OPTION.event, OPTION.drop] },
-  unattended: { why: 'no session is attached.', options: [OPTION.review, OPTION.done, OPTION.attach, OPTION.ask, OPTION.wait, OPTION.event, OPTION.drop] },
+  attended: { why: 'no attached session is running.', options: [OPTION.review, OPTION.prompt, OPTION.ask, OPTION.wait, OPTION.event, OPTION.drop] },
+  unattended: { why: 'no session is attached.', options: [OPTION.review, OPTION.attach, OPTION.ask, OPTION.wait, OPTION.event, OPTION.drop] },
   procedureComplete: { why: 'every procedure step is done; the task waits for you to file its review.', options: [OPTION.fileReview, OPTION.ask, OPTION.drop] },
-  unlocked: { why: WAKE_TEXT.lifted, options: [OPTION.resume, OPTION.review, OPTION.done, OPTION.reblock, OPTION.drop] },
+  unlocked: { why: WAKE_TEXT.lifted, options: [OPTION.resume, OPTION.review, OPTION.reblock, OPTION.drop] },
   /** Main's view of a watching task without a task session: main cannot arm or re-arm it, only react with a worker or drop it. */
   watching: { why: (task, now) => (firedWatch(task) ? WAKE_TEXT.watchFired(task.watch, now) : WAKE_TEXT.watchUnarmed) + WAKE_TEXT.reaction(task.note), options: [OPTION.react, OPTION.drop] },
   /** A retired script watch the owner reopened (owner.js); by itself it is never woken for. */
@@ -363,14 +362,14 @@ const offeredTexts = (items, context) => items.filter((item) => offered(item, co
  * A task's entry, or a due `step`'s: that step with its own sessions only. `instruction`: a context entry's
  * own Why (a changed dependency), with no options; `now` adds the ages; `stall` (FIX-WAKELOOP, a manager-lane unit's
  * wakes.stall) adds the strengthened line once it has STALL.promptAfter ineffective answers. `kind`: the entry's kind when
- * its unit's status alone does not tell it (procedureStallEntry), else kindOf decides. `mayFinish`: whether a manager may set it done.
+ * its unit's status alone does not tell it (procedureStallEntry), else kindOf decides.
  */
-export function wakeEntry({ task, sessions, mayFinish = false, step = null, instruction: context, now, tally, role = HOST.role.main, stall, kind: given, restarted = false }) {
+export function wakeEntry({ task, sessions, step = null, instruction: context, now, tally, role = HOST.role.main, stall, kind: given, restarted = false }) {
   const unit = step ?? task
   const own = unitSessions(task, unit, sessions)
   const steps = step ? [step] : task.procedure ? currentSteps(task.procedure) : []
   const kind = context === undefined ? given ?? kindOf(task, unit, own, role) : undefined
-  const allowed = allowedTargets(task, sessions, mayFinish)
+  const allowed = allowedTargets(task, sessions)
   const options = kind ? offeredTexts(kind.options, { task, unit, sessions, own, allowed }) : []
   if (kind?.stepOptions) options.unshift(...stepWork({ task, sessions, steps, role, allowed }))
   return [

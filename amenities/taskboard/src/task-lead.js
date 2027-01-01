@@ -22,7 +22,7 @@ import { HANDOFF, handoffRecords, isStartFailed, markOnDemand, newHandoffRequest
 import { actionArgs, refusal } from './input.js'
 import { activeBindings, hasTaskSession, withActivity } from './tasks.js'
 import { isManagerStopped } from './wake.js'
-import { projectMayFinish } from './rules.js'
+import { passFinishes } from './rules.js'
 import { isOnlyWatch } from './watch/classification.js'
 
 const FIELD = Object.freeze({ taskId: 'taskId' })
@@ -186,10 +186,14 @@ export function createTaskLead({ store, board, handoffs, instance, taskOut, sess
 
   /** The manager found the result good and leaves the acceptance to the owner, who wants to see it themself. */
   const askOwner = exchange(passReview)
-  /** The manager's pass: it finishes the task, or asks the owner for it while the owner accepts tasks (DESIGN §46.2). */
-  const pass = (args, scope) => (projectMayFinish(store.read())
-    ? closeByPass(args, scope.projectId, (doc, at) => acceptReview(doc, managed(doc, args.taskId, scope), args, at, newId, { projectId: scope.projectId, sessions: sessionsFor(doc)(args.taskId) }))
-    : askOwner(args, scope))
+  /** The manager's pass: it finishes the task, or asks the owner for it when the owner accepts it themself (DESIGN §46.2). A task the owner stopped is not finished behind that Stop. */
+  const finish = unlessOwnerStopped(acceptReview)
+  const pass = (args, scope) => {
+    const doc = store.read()
+    return passFinishes(doc, managed(doc, args.taskId, scope))
+      ? closeByPass(args, scope.projectId, (current, at) => finish(current, managed(current, args.taskId, scope), args, at, newId, { projectId: scope.projectId, sessions: sessionsFor(current)(args.taskId) }))
+      : askOwner(args, scope)
+  }
 
   const RUN = Object.freeze({
     [TASK_ACTION.start]: start, [TASK_ACTION.message]: exchange(unlessOwnerStopped(sendMessage)), [TASK_ACTION.answer]: exchange(unlessOwnerStopped(answerRequest)),

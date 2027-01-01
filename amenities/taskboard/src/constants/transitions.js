@@ -24,11 +24,12 @@ export const TASK_START_TEXT = Object.freeze({
  */
 export const MANUAL_TARGETS = Object.freeze({
   [TASK_KIND.work]: Object.freeze({
-    [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
-    [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.done, STATUS.dropped]),
+    [STATUS.inProgress]: Object.freeze([STATUS.blocked, STATUS.awaitingReview, STATUS.dropped]),
+    [STATUS.blocked]: Object.freeze([STATUS.awaitingReview, STATUS.dropped]),
+    // Only a submitted result finishes a task, so never one the owner sent back, stopped or dropped (DESIGN §46.2).
     [STATUS.awaitingReview]: Object.freeze([STATUS.done, STATUS.dropped]),
     [STATUS.done]: Object.freeze([STATUS.dropped]),
-    [STATUS.dropped]: Object.freeze([STATUS.done]),
+    [STATUS.dropped]: Object.freeze([]),
   }),
   [TASK_KIND.watching]: Object.freeze({
     [STATUS.watching]: Object.freeze([STATUS.dropped]),
@@ -72,7 +73,7 @@ export const TRANSITION_HINT = Object.freeze({
   [TRANSITION_CODE.initialNotAllowed]: `A new work task starts ${STATUS.inProgress} or ${STATUS.blocked}; a watching task (kind "${TASK_KIND.watching}") starts ${STATUS.watching}. ` + CREATE_HINT,
   [TRANSITION_CODE.taskKindWatching]: `An old trigger belongs to a watching task only, and only its own task session arms it with ${TOOL.watchOwn}. A watching task is watching or dropped; it is never blocked, in review or done.`,
   [TRANSITION_CODE.procedureIncomplete]: `This task follows a procedure: its status follows its current steps until the last stage ends, and its final review waits for that end, even before the procedure opens. Change a step instead: staff it (${TASK_START_TEXT.lead}, which staffs its steps; staffing a first-stage step opens an unopened procedure) or taskboard_step (done, skip, redo, block); the last done may carry the review that moves it to awaiting_review. You can always set dropped.`,
-  [TRANSITION_CODE.ownerAccepts]: `The owner accepts finished tasks themself: a task is done once they accept its review. When its task session has submitted it, look at the result and pass it with ${TOOL.task} {action: "pass", taskId, reviewId, checked}; the owner is asked then. A task without a task session: status "${STATUS.awaitingReview}" with a review. Not wanted any more: "${STATUS.dropped}".`,
+  [TRANSITION_CODE.ownerAccepts]: `The owner accepts this task themself: it is done once they accept its review. When its task session has submitted it, look at the result and pass it with ${TOOL.task} {action: "pass", taskId, reviewId, checked}; the owner is asked then. A task without a task session: status "${STATUS.awaitingReview}" with a review. Not wanted any more: "${STATUS.dropped}".`,
 })
 /** Statuses removed in v4, refused invalid-input on `status` with the replacement named. */
 export const REMOVED_STATUS_HINT = Object.freeze({
