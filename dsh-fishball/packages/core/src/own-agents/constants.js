@@ -55,6 +55,10 @@ export const NTR = Object.freeze({
   path: '/acp/',
   state: Object.freeze({ variable: 'DSH_NTR_STATE_DIR', folder: Object.freeze(['.dsh', 'dsh-ntr']), file: 'agents.json' }),
   initFailed: 'session_init_failed',
+  /** The state of an agent whose program starts, and how long and how often Fishball looks for what it then reports. */
+  starting: 'starting',
+  reportMs: 20_000,
+  reportEveryMs: 50,
   question: 'question',
   /** The lines its stream carries when the agent reports a compaction of its context, and the word of one that is done. */
   compaction: /^\s*\[dsh-ntr\] context compaction (\S+)/,
@@ -62,10 +66,10 @@ export const NTR = Object.freeze({
 })
 
 /**
- * Programs that are not offered. Antigravity: its terms bar using it as a model behind another program's loop, and it runs without
- * asking for permissions. Doubao: it takes no MCP servers, so it would have none of Fishball's tools. Both stay good for working sessions.
+ * Antigravity's program is not offered: its terms bar using it as a model behind another program's loop, and it runs without asking for
+ * permissions. It stays good for working sessions. Whether any other agent is offered follows from what it reports (ntr.js).
  */
-export const NOT_OFFERED = Object.freeze(['agy', 'antigravity', 'doubao'])
+export const ANTIGRAVITY = Object.freeze(['agy', 'antigravity'])
 
 export const DEFINITION = Object.freeze({
   prefix: 'fishball-own-',

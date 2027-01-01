@@ -50,6 +50,7 @@ const why = (chunks) => chunks.at(-1).reason.kind
 async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: { A: '1' }, defaultMode: 'bypassPermissions', mcpServers: [{ name: 'x' }] }, { id: 'cx', title: 'CX', command: 'codex-acp' }], capabilities = { mcpCapabilities: { http: true } }, sessionText } = {}) {
   const { createSessions } = await module('sessions.js')
   const { createAgentText } = await module('text.js')
+  const { TEXT } = await module('constants.js')
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-'))
   const defs = new Map(agents.map((agent) => [agent.id, agent]))
   const seen = { prompts: [], chosen: [], removed: [], pending: [] }
@@ -57,7 +58,8 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
   const rows = new Map()
   const table = { get: (id) => rows.get(id), put: async (id, value) => { rows.set(id, structuredClone(value)) }, delete: async (id) => rows.delete(id), entries: () => rows.entries() }
   const ntr = {
-    all: async () => [...defs.values()].map((agent) => ({ ...agent, agentCapabilities: capabilities })), offered: async (id) => defs.has(id),
+    all: async () => [...defs.values()], refusal: async (id) => (defs.has(id) ? undefined : TEXT.noAgent),
+    copyRefusal: async () => (capabilities.mcpCapabilities.http ? undefined : TEXT.noMcp),
     definition: async (id) => defs.get(id), save: async (definition) => { defs.set(definition.id, definition) }, remove: async (id) => { defs.delete(id); seen.removed.push(id) },
     agentSession: async (id) => acp.get(id), choose: async (id, choice) => { seen.chosen.push([id, choice]) },
   }
@@ -303,10 +305,10 @@ row('14', 'at the start copies without a session go, those of another Fishball s
   assert.equal(w.rows.size, 0)
 })
 
-row('15', 'the model lists: every agent and its models, without Antigravity, Doubao and Fishball\'s own copies', async () => {
+row('15', 'the model lists: every agent and its models, without Antigravity and Fishball\'s own copies', async () => {
   const { createAdapter } = await module('adapter.js')
   const { createNtr } = await module('ntr.js')
-  const list = [{ id: 'cc', title: 'CC', command: 'npx' }, { id: 'a', command: 'agy' }, { id: 'b', command: 'C:\\x\\Agy.exe' }, { id: 'c', command: '/bin/antigravity' }, { id: 'd', command: 'doubao' }, { id: 'fishball-own-h-1', command: 'npx' }]
+  const list = [{ id: 'cc', title: 'CC', command: 'npx' }, { id: 'a', command: 'agy' }, { id: 'b', command: 'C:\\x\\Agy.exe' }, { id: 'c', command: '/bin/antigravity' }, { id: 'fishball-own-h-1', command: 'npx' }]
   const catalog = { variants: [] }
   const answers = { 'agents/list': { agents: list }, 'agent/catalog': catalog, 'agent/probe-models': {} }
   const original = globalThis.fetch
@@ -334,6 +336,69 @@ row('15', 'the model lists: every agent and its models, without Antigravity, Dou
     assert.ok(sent.every((peer) => peer === 'owner'))
     for (const headers of [{}, { 'x-fishball-own-agents': 'x' }, new Headers()]) assert.equal(provider.authenticate({ headers }), undefined)
   } finally { globalThis.fetch = original }
+})
+
+/** ntr.js over a made-up DSH-NTR, whose list tells an agent's capabilities only while its program runs (`running`). */
+async function reporting(agents, { drops = [] } = {}) {
+  const { createNtr } = await module('ntr.js')
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-ntr-'))
+  const file = path.join(folder, 'agents.json')
+  const running = new Map()
+  const defs = new Map(agents.map((agent) => [agent.id, agent]))
+  const write = () => fs.writeFile(file, JSON.stringify({ agents: [...defs.values()] }))
+  await write()
+  const answers = {
+    'agents/list': () => ({ agents: [...defs.values()].map(({ id, command }) => ({ id, command, state: 'stopped', ...running.get(id) })) }),
+    async 'agent/save'({ saveMode, ...definition }) {
+      if (drops.includes(definition.command)) delete definition.mcpServers
+      defs.set(definition.id, definition)
+      await write()
+      running.set(definition.id, { state: 'starting' })
+      const { reports } = agents.find(({ command }) => command === definition.command)
+      setTimeout(() => running.set(definition.id, { state: 'ready', agentCapabilities: reports }), 80)
+      setTimeout(() => running.delete(definition.id), 600)
+      return {}
+    },
+  }
+  const before = [globalThis.fetch, process.env.DSH_NTR_STATE_DIR]
+  globalThis.fetch = async (url, { body }) => { const { method, payload } = JSON.parse(body); return new Response(JSON.stringify({ result: { ok: true, value: await answers[method](payload) } })) }
+  process.env.DSH_NTR_STATE_DIR = folder
+  const start = () => createNtr({ 'connection:authentication': { register() {} }, connection: {}, webServer: { port: 1 } }, { logger: LOGGER })
+  const ids = async (ntr) => (await ntr.agents()).map(({ id }) => id)
+  const copy = async (ntr, agent) => {
+    const id = 'fishball-own-h-' + agent
+    await ntr.save({ id, command: defs.get(agent).command, mcpServers: [{ name: 'fishball' }] })
+    return ntr.copyRefusal(id, agent)
+  }
+  return { start, ids, copy, running, close() { [globalThis.fetch] = before; if (before[1] === undefined) delete process.env.DSH_NTR_STATE_DIR; else process.env.DSH_NTR_STATE_DIR = before[1] } }
+}
+const HTTP = { mcpCapabilities: { http: true } }
+row('23', 'an agent is offered by what it reports, whatever it is called: one nobody knows, one that told nothing yet, one without MCP over HTTP, and that one once it can', async (t) => {
+  const w = await reporting([{ id: 'new', command: 'made-up', reports: HTTP }, { id: 'none', command: 'doubao', reports: { loadSession: true } }])
+  t.after(w.close)
+  const ntr = w.start()
+  t.after(ntr.close)
+  assert.deepEqual(await w.ids(ntr), ['new', 'none'], 'nothing told yet')
+  assert.equal(await w.copy(ntr, 'new'), undefined)
+  assert.match(await w.copy(ntr, 'none'), /no MCP servers over HTTP/)
+  assert.deepEqual(await w.ids(ntr), ['new'])
+  assert.match(await ntr.refusal('none'), /no MCP servers over HTTP/)
+  assert.match(await ntr.refusal('nobody'), /not set up/)
+  w.running.set('none', { state: 'ready', agentCapabilities: HTTP })
+  assert.deepEqual(await w.ids(ntr), ['new', 'none'], 'a later version that can')
+  w.running.delete('none')
+  assert.equal(await ntr.refusal('none'), undefined, 'kept after its program is gone')
+})
+row('24', 'an agent from whose definition DSH-NTR takes the servers cannot run a session; a new start of DSH asks again', async (t) => {
+  const w = await reporting([{ id: 'x', command: 'x-cli', reports: HTTP }], { drops: ['x-cli'] })
+  t.after(w.close)
+  const ntr = w.start()
+  t.after(ntr.close)
+  assert.match(await w.copy(ntr, 'x'), /no MCP servers over HTTP/)
+  assert.deepEqual(await w.ids(ntr), [])
+  const again = w.start()
+  t.after(again.close)
+  assert.deepEqual(await w.ids(again), ['x'])
 })
 
 /** The main row's text module for the session `s`, with parts the case changes. */

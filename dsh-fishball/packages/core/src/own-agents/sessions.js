@@ -76,9 +76,10 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
   }
 
   /** The agent's definition for this session alone: its program, Fishball's tools, the session's folder. */
-  async function save(sessionId, held, agent) {
+  async function save(sessionId, held, agent, signal) {
     const own = await ntr.definition(agent)
-    if (own === undefined || !(await ntr.offered(agent))) throw new Error(TEXT.noAgent)
+    const refusal = own === undefined ? TEXT.noAgent : await ntr.refusal(agent)
+    if (refusal !== undefined) throw new Error(refusal)
     const folder = folderOf(sessionId)
     if (folder !== undefined) {
       await fs.mkdir(folder, { recursive: true })
@@ -90,8 +91,8 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
       ...(folder === undefined ? {} : { cwd: folder, allowedCwdRoots: [folder] }),
       mcpServers: [{ name: TOOLS.server, transport: 'http', url: url(), headers: { Authorization: `Bearer ${held.token}` } }],
     })
-    const capabilities = (await ntr.all()).find(({ id }) => id === held.definition)?.agentCapabilities
-    if (capabilities !== undefined && capabilities.mcpCapabilities?.http !== true) throw new Error(TEXT.noMcp)
+    const unfit = await ntr.copyRefusal(held.definition, agent, signal)
+    if (unfit !== undefined) throw new Error(unfit)
     held.saved = true
   }
 
@@ -147,7 +148,7 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     }
 
     try {
-      if (!held.saved) await save(sessionId, held, agent)
+      if (!held.saved) await save(sessionId, held, agent, signal)
       const chosen = JSON.stringify([choice, reasoningEffort])
       if (held.chosen !== chosen) {
         await ntr.choose(held.definition, { model: modelOf(held), effort: reasoningEffort })

@@ -28,6 +28,8 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
   async function listModels() {
     const lists = await Promise.all((await ntr.agents()).map(async ({ id, title }) => {
       const variants = await variantsOf(id)
+      // It may have told only now that it takes no tools.
+      if (await ntr.refusal(id) !== undefined) return []
       return [{ provider, id, name: title }, ...variants.map((variant) => ({ provider, id: variant.id, name: `${title} · ${variant.name}` }))]
     }))
     return lists.flat()
@@ -35,10 +37,10 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
 
   async function resolveModel(_provider, model) {
     const { agent } = splitModel(model)
-    const found = (await ntr.agents()).find(({ id }) => id === agent)
-    if (found === undefined) throw new Error(TEXT.noAgent)
+    const refusal = await ntr.refusal(agent)
+    if (refusal !== undefined) throw new Error(refusal)
     const { name, reasoning } = await llm.resolveModelInfo(NTR.provider, model)
-    const images = found.agentCapabilities?.promptCapabilities?.image
+    const images = (await ntr.all()).find(({ id }) => id === agent)?.agentCapabilities?.promptCapabilities?.image
     return {
       provider, id: model, name, context: { contextWindow: OWN_AGENTS.contextWindow }, systemPromptUpdate: 'in-history',
       inputModalities: images === false ? ['text'] : ['text', 'image'], ...(reasoning === undefined ? {} : { reasoning }),

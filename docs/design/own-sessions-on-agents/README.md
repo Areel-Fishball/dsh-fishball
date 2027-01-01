@@ -42,7 +42,12 @@ An agent then reads the owner's own settings as anywhere else. Fishball writes n
 
 ## Not offered
 
-Antigravity (its terms bar use as a model behind another program's loop) and Doubao (takes no MCP servers). Both stay good for working sessions.
+Antigravity: its terms bar use as a model behind another program's loop. It stays good for working sessions.
+
+An agent that cannot have Fishball's tools is not offered either, and no name decides that: it is what the agent reports (`mcpCapabilities.http` of ACP). DSH-NTR's list tells that only while a program of the agent runs, and nothing of it outlives a restart, so `ntr.js` keeps the last report for as long as DSH runs.
+- **Nothing reported yet:** the agent is offered. Its first session waits until DSH-NTR has started it once; if it cannot have the tools, the turn ends with that reason before anything is sent, and from then on it is not offered.
+- **Reported later,** by a newer version: it is offered as soon as a list is read while it runs, and after each start of DSH in any case.
+- DSH-NTR takes the MCP servers out of the definition of a program it knows to take none. That counts as such a report.
 
 ## DSH-NTR 0.9.2: what is relied on
 
