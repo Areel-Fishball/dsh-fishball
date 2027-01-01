@@ -1,6 +1,6 @@
-# The developer channel: a push to staging packs Fishball with the connector's staging into one file, which people install
-# from GitHub. Nothing goes to npm; publish.yml does that, from main only. How it works: docs/RELEASING.md, "The developer channel".
-name: Developer channel
+# The test release: a push to staging packs Fishball with the connector's staging and puts it on GitHub, for the developer channel
+# and the desktop app. Nothing goes to npm; publish.yml does that, from main only. How it works: docs/RELEASING.md, "The developer channel".
+name: Test release
 
 on:
   push:
@@ -9,20 +9,20 @@ on:
 
 permissions: {}
 
-concurrency: developer-channel
+concurrency: test-release
 
 defaults:
   run:
     shell: bash # with pipefail
 
 jobs:
-  channel:
-    name: Pack staging and put it on GitHub
+  pack:
+    name: Pack staging
     if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # the prerelease that holds the file
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -39,22 +39,31 @@ jobs:
           package-manager-cache: false
       # The same versions as in publish.yml.
       - run: npm install -g npm@11 pnpm@10
-      - id: pack
-        run: |
-          node scripts/pack-staging.mjs --connector .runtime/connector | tee "$RUNNER_TEMP/packed"
-          { echo "version=$(sed -n 1p "$RUNNER_TEMP/packed")"; echo "file=$(sed -n 2p "$RUNNER_TEMP/packed")"; } >> "$GITHUB_OUTPUT"
-      - name: Replace the file in the prerelease
+      - run: node scripts/pack-staging.mjs --connector .runtime/connector --out "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-release
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Put it on GitHub
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the prerelease that holds the files. This job installs nothing
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-release
+          path: ${{ runner.temp }}/release
+      - name: Replace the files of the test release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          # Not "staging": a tag and a branch of one name make git refuse or guess. The tag stays on its first commit.
-          TAG: staging-build
-          VERSION: ${{ steps.pack.outputs.version }}
-          FILE: ${{ steps.pack.outputs.file }}
-        run: |
-          gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title "Developer channel" --notes "Being packed"
-          gh release upload "$TAG" "$FILE" --clobber
-          gh release edit "$TAG" --prerelease --notes "**Untested preview code from the branch \`staging\`, for developers.** Install, update and the way back: [README](https://github.com/$GH_REPO/blob/staging/README.md#developer-channel).
-
-          Now: \`$VERSION\`"
+        run: node scripts/staging-release.mjs "$RUNNER_TEMP/release"

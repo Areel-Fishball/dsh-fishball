@@ -152,18 +152,18 @@ dsh plugin --profile web add dsh-fishball-bundle@1.5.0
 ```bash
 # 安装。第一行只对当前终端窗口有效
 export DSH_HOME=~/.dsh-staging
-dsh plugin --profile web add https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz
+dsh plugin --profile web add "https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz?$(date +%s)"
 dsh web
 
-# 更新，先退出 DSH。不先移除的话，pnpm 10 会一直用旧的那份
+# 更新，先退出 DSH。地址末尾的时间会让 pnpm 重新下载
 export DSH_HOME=~/.dsh-staging
 dsh plugin --profile web remove dsh-fishball-bundle
-dsh plugin --profile web add https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz
+dsh plugin --profile web add "https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz?$(date +%s)"
 ```
 
 **换回正式版：** 退出 DSH，新开一个终端窗口启动，用的就还是你原来的数据目录。如果把预览版装进了原来的目录，先按上面的命令移除，再执行 `dsh plugin --profile web add dsh-fishball-bundle@1.5.0`；如果 Fishball 打不开原来的数据，就恢复这个目录的备份。
 
-DSH 不会提示预览版有更新。**插件** 页上的版本号（如 `<版本>-staging.20270102093000.1a2b3c4-5d6e7f8`）写着时间，以及 Fishball 和连接器各自的提交，反馈问题时请附上。[桌面版](https://github.com/Areel-Fishball/fishball-desktop)只从 npm 获取 Fishball，没有开发者渠道。
+DSH 不会提示预览版有更新。**插件** 页上的版本号（如 `<版本>-staging.20270102093000.1a2b3c4-5d6e7f8`）写着时间，以及 Fishball 和连接器各自的提交，反馈问题时请附上。
 
 ---
 

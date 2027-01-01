@@ -1,5 +1,6 @@
 // The developer channel (docs/RELEASING.md): scripts/pack-staging.mjs packs the whole embedded Fishball into one
-// tarball, and .github/workflows/staging.yml puts it on GitHub. One test makes a real pack, with third-party packages
+// tarball, with fishball-core beside it, and .github/workflows/staging.yml puts them on GitHub. staging-release.test.mjs has the
+// version and the upload. One test makes a real pack, with third-party packages
 // from the npm registry.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -8,25 +9,19 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { addGuard, CHANNEL, channelManifest, channelPatch, channelVersion } from '../scripts/pack-staging.mjs'
+import { addGuard, CHANNEL, channelManifest, channelPatch } from '../scripts/pack-staging.mjs'
+import { RELEASE } from '../scripts/staging-release.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const read = (file) => readFileSync(path.join(ROOT, file), 'utf8')
 const CASE = Object.freeze({
   cli: path.join(ROOT, 'scripts/pack-staging.mjs'),
-  /** semver.org's own pattern, without the build part. */
-  semver: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][\da-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][\da-zA-Z-]*))*))?$/,
-  early: Object.freeze({ hash: 'fffffff', time: '20270101000000' }),
-  late: Object.freeze({ hash: '1a2b3c4', time: '20270102093000' }),
-  /** Lower hashes than the ones above, so that only the time can make a version with it higher. */
-  latest: Object.freeze({ hash: '0000000', time: '20270102093001' }),
   staging: '1.6.0-staging.20270102093000.1a2b3c4-5d6e7f8',
   remove: /dsh plugin\b.*\bremove\b/s,
   /** The fake connector's one third-party package: small, real and not one of Fishball's. */
   thirdParty: Object.freeze({ ms: '^2.1.3' }),
   connectorVersion: '9.9.9',
   workflow: '.github/workflows/staging.yml',
-  readmes: Object.freeze(['README.md', 'README.zh-CN.md']),
 })
 
 const temporary = (t) => {
@@ -38,37 +33,6 @@ const write = (file, content) => {
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content))
 }
-
-/** Semver's order for two different prereleases of one release, of three identifiers each: numbers by value, others by ASCII. */
-const isHigher = (a, b) => {
-  const [left, right] = [a, b].map((version) => version.slice(version.indexOf('-') + 1).split('.'))
-  const at = left.findIndex((identifier, index) => identifier !== right[index])
-  const numeric = [left[at], right[at]].every((identifier) => /^\d+$/.test(identifier))
-  return numeric ? Number(left[at]) > Number(right[at]) : left[at] > right[at]
-}
-
-test('a channel version is a valid prerelease of the release part, with the later time and both hashes', () => {
-  const { early, late } = CASE
-  for (const [version, fishball, connector, expected] of [
-    ['1.6.0', late, early, '1.6.0-staging.20270102093000.1a2b3c4-fffffff'],
-    ['1.6.0', early, late, '1.6.0-staging.20270102093000.fffffff-1a2b3c4'],
-    ['1.6.0-rc.1', late, early, '1.6.0-staging.20270102093000.1a2b3c4-fffffff'],
-    // A hash of digits with a leading zero would be no valid identifier by itself.
-    ['1.6.0', { ...late, hash: '0123456' }, { ...early, hash: '0000001' }, '1.6.0-staging.20270102093000.0123456-0000001'],
-  ]) {
-    const made = channelVersion(version, fishball, connector)
-    assert.equal(made, expected)
-    // A prerelease of 1.6.0 is lower than 1.6.0 by semver's rule.
-    assert.ok(CASE.semver.exec(made)?.[4], made)
-  }
-})
-
-test('a newer commit in either repository makes a higher version', () => {
-  const { early, late, latest } = CASE
-  const before = channelVersion('1.6.0', early, late)
-  assert.ok(isHigher(channelVersion('1.6.0', latest, late), before), 'Fishball')
-  assert.ok(isHigher(channelVersion('1.6.0', early, latest), before), 'the connector')
-})
 
 test('the channel manifest carries both packages, asks for the connector\'s third-party ones and cannot be published', () => {
   const bundle = JSON.parse(read('package.json'))
@@ -159,21 +123,41 @@ execFileSync('tar', ['-czf', 'dsh-agent-connector-${CASE.connectorVersion}.tgz',
   assert.equal(manifest.version, version)
   assert.ok(version.endsWith(`.${hash(ROOT)}-${hash(checkout)}`), version)
   assert.equal(manifest.dependencies.ms, CASE.thirdParty.ms)
+
+  const coreManifest = JSON.parse(tar('-xzOf', path.join(out, 'fishball-core-staging.tgz'), 'package/package.json'))
+  assert.deepEqual([coreManifest.name, coreManifest.version], ['fishball-core', version])
+  const { files } = JSON.parse(readFileSync(path.join(out, 'staging.json'), 'utf8'))
+  assert.deepEqual(Object.entries(files).map(([name, entry]) => [name, entry.file, entry.version]).sort(), [
+    ['dsh-fishball-bundle', CHANNEL.file, version], ['fishball-core', 'fishball-core-staging.tgz', version],
+  ])
 })
 
-test('the workflow runs for staging only, cannot publish to npm, and makes the address both READMEs give', () => {
-  const workflow = read(CASE.workflow)
-  const triggers = /^on:\n((?: .*\n)+)/m.exec(workflow)[1]
-  assert.match(triggers, /^ {2}push:\n {4}branches: \[staging\]\n/)
-  // A run by hand may name any branch, so the job itself has to refuse the others.
-  assert.deepEqual([...triggers.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ['push', 'workflow_dispatch'])
-  assert.match(workflow, /^ {4}if: github\.ref == 'refs\/heads\/staging'$/m)
-  assert.doesNotMatch(workflow, /npm publish|id-token/)
-  const tag = /^ *TAG: (\S+)$/m.exec(workflow)[1]
-  assert.notEqual(tag, 'staging', 'git refuses or guesses where a tag and a branch share a name')
-  const repository = JSON.parse(read('package.json')).repository.url.replace(/^git\+|\.git$/g, '')
-  for (const readme of CASE.readmes) {
-    const addresses = new Set(read(readme).match(/https:\/\/\S+\/releases\/download\/[^\s`)]+/g))
-    assert.deepEqual([...addresses], [`${repository}/releases/download/${tag}/${CHANNEL.file}`], readme)
+test('the workflow runs for staging only, and only the job that installs nothing can write', () => {
+  const workflow = read(CASE.workflow).replace(/(^| )#.*$/gm, '')
+  const [head, jobs] = workflow.split(/^jobs:\n/m)
+  // A run by hand may name any branch, so the first job itself has to refuse the others.
+  assert.match(head, /^on:\n {2}push:\n {4}branches: \[staging\]\n {2}workflow_dispatch: *\n(?! )/m)
+  assert.match(head, /^permissions: \{\}$/m)
+  const [, pack, release, ...more] = jobs.split(/^ {2}\w+:\n/m)
+  assert.equal(more.length, 0)
+  assert.match(pack, /^ {4}if: github\.ref == 'refs\/heads\/staging'$/m)
+  assert.match(release, /^ {4}needs: pack$/m)
+  const permissions = (job) => [...job.matchAll(/^ *permissions:(.*\n(?: {6}\S.*\n)*)/gm)].map((match) => match[1].trim())
+  assert.deepEqual([pack, release].map(permissions), [['contents: read'], ['contents: write']])
+  assert.match(release, /actions\/download-artifact@/)
+  assert.doesNotMatch(release, /npm|npx|yarn|setup-node/)
+  assert.doesNotMatch(workflow, /npm publish|id-token|secrets/)
+})
+
+test('both READMEs install the address of the test release, downloaded anew, and remove the old one before an update', () => {
+  const { name, repository } = JSON.parse(read('package.json'))
+  const address = `${repository.url.replace(/^git\+|\.git$/g, '')}/releases/download/${RELEASE.tag}/${CHANNEL.file}`
+  for (const readme of ['README.md', 'README.zh-CN.md']) {
+    const lines = read(readme).split('\n')
+    const adds = lines.flatMap((line, at) => (line.includes('/releases/download/') ? [at] : []))
+    assert.ok(adds.length, readme)
+    // pnpm keeps what it has for an address, so the time is in it. Without the quotes zsh takes the ? for a pattern.
+    for (const at of adds) assert.ok(lines[at].endsWith(` add "${address}?$(date +%s)"`), `${readme}: ${lines[at]}`)
+    assert.ok(lines[adds.at(-1) - 1].endsWith(` remove ${name}`), readme)
   }
 })
