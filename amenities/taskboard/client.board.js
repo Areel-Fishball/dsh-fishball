@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
       statusText, classes, joinText, button, iconButton, native, Notice, Empty,
       Section, QuoteGlyph, SessionList, runningOf, liveState, countText, ProjectIcon, Root, createFeed,
       useFeed, Corner, Screen, BoardPane, usePlaces, FlowIcon, TaskFlow, ProcedureLibrary, draftOf,
-      ProcedureEditorScreen, needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections,
+      ProcedureEditorScreen, needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, TaskNode,
       ProjectDeleteDialog, useProjectDelete, ProjectHeader,
       ProjectMark, WatchForm, moveFocus, ANY_CONTROL,
     }) {
@@ -180,7 +180,7 @@ window.__ModuleLoader__.load({
           open.length === 0 ? h(NextSteps, { key: BOARD.zone.next, view, board, sessionId: board.managerSessionId }) : null,
           ...zones.filter((item) => item.rows.length > 0).map((item) => h(RowsZone, { key: item.zone, view, ...item })),
           unassigned.length > 0
-            ? h(Zone, { key: BOARD.zone.unassigned, zone: BOARD.zone.unassigned, title: t('unassigned'), attrs: { [HOOK.unassigned]: true } }, h(SessionList, { t, sessions: unassigned, label: t('unassigned'), open: view.readerOf() }))
+            ? h(Zone, { key: BOARD.zone.unassigned, zone: BOARD.zone.unassigned, title: t('unassigned'), attrs: { [HOOK.unassigned]: true } }, h(SessionList, { t, sessions: unassigned, label: t('unassigned'), open: view.openWork }))
             : null,
           h(Zone, { key: BOARD.zone.memos, zone: BOARD.zone.memos, title: t('memos') }, board.memos.length === 0 ? h(Empty, { t }) : h('ul', { className: S.list },
             board.memos.map((memo) => h('li', { key: memo.id, className: classes(S.card, S.memo), [HOOK.memo]: memo.id }, h('p', { className: S.memoText }, memo.text))))),
@@ -298,6 +298,8 @@ window.__ModuleLoader__.load({
         const [procedureScope, setProcedureScope] = React.useState(BOARD.home)
         const [draft, setDraft] = React.useState(undefined)
         const [flowTaskId, setFlowTaskId] = React.useState(undefined)
+        // The task whose own card is open (`openTask`).
+        const [cardTaskId, setCardTaskId] = React.useState(undefined)
         const forest = React.useMemo(() => forestOf(list(board.projects)), [board.projects])
         // Main is Default's session, so main's top is headed with Default's name (its directory keeps the Home mark)
         // (owner decision on t_a1713665, design main.png "Taskboard / Default Project"); undefined without a Default.
@@ -325,13 +327,17 @@ window.__ModuleLoader__.load({
         const { screen, here, visit, go, trailTo, inScope } = places
         // DSH keeps this body mounted while other sessions are on screen (`keepMounted`), so a place browsed before
         // leaving would still show on the next entry; a fresh mount starts at its root anyway. An entry the sidebar asked for
-        // (`openProject`) shows that Project's place instead, on main alone: its board holds every Project's.
+        // (`openProject`, `openTask`) shows that Project's place or that task's card instead, on main alone: its board holds every Project's.
         const arrived = React.useRef(arrival)
         React.useLayoutEffect(() => {
-          const at = root === BOARD.home ? arrivals.takePlace() : undefined
-          if (at !== undefined) {
+          const place = root === BOARD.home ? arrivals.takePlace() : undefined
+          if (place !== undefined) {
             arrived.current = arrival
-            visit({ at })
+            const task = board.tasks.find(({ id: taskId }) => taskId === place.taskId)
+            setCardTaskId(task?.id)
+            if (task !== undefined) setFlips((current) => new Set(current).add(BOARD.flip.details + task.id))
+            // Default's tasks are on main's top itself.
+            visit(task === undefined ? { at: place.at ?? BOARD.home } : { name: BOARD.screen.task, at: task.project_id === board.defaultProjectId ? BOARD.home : task.project_id })
             return
           }
           if (arrived.current === arrival) return
@@ -393,7 +399,7 @@ window.__ModuleLoader__.load({
           return framed(h(ProcedureEditorScreen, { key: screen, t, board, draft, setDraft, write, frame, visible, titleId: id + '-delete-procedure', done: () => visit({ name: BOARD.screen.procedures, back: true, keepOutcome: true }) }))
         }
         const openReport = (task) => {
-          // The work session reader keeps its card for as long as it is open, and the task may have closed since.
+          // The task may have closed since the press.
           const now = () => taskStateOf(tasksNow.current.find(({ id: taskId }) => taskId === task.id) ?? task)
           dropLookups()
           const attempt = reportAttempt.current
@@ -415,15 +421,11 @@ window.__ModuleLoader__.load({
             }, refuse)
           })
         }
-        /** Opens a session of `task` (none: an unassigned one) in the page's work session reader; undefined where the page has none, so the rows are plain text. */
-        const readerOf = (task) => {
-          const reader = page.get(BOARD.reader.client)
-          if (reader === undefined) return undefined
-          return ({ targetId, endpointEpoch, sessionId, title }) => reader.open({ targetId, endpointEpoch, sessionId, title, ...(task === undefined ? {} : { task: { title: task.title, open: () => openReport(task) } }) })
-        }
+        /** Opens a working session in DSH's conversation page; undefined where the page has no such service, so the rows are plain text. */
+        const openWork = page.get(BOARD.workSession.client)?.open
         // A task's flow shows only while its Project is in this board's scope; otherwise the board place shows, as for a deleted task.
         const flowTask = board.tasks.find((task) => task.id === flowTaskId && inScope(task.project_id))
-        if (screen === BOARD.screen.flow && flowTask?.procedure) return framed(h(TaskFlow, { key: screen, t, task: flowTask, open: readerOf(flowTask), frame: child(BOARD.screen.board, trailTo(flowTask.project_id)) }))
+        if (screen === BOARD.screen.flow && flowTask?.procedure) return framed(h(TaskFlow, { key: screen, t, task: flowTask, open: openWork, frame: child(BOARD.screen.board, trailTo(flowTask.project_id)) }))
         /** One owner write, its line naming the task (or `title`, a step's name), with the write's own `fields`. Answers whether it was done. */
         const act = async (kind, task, fields = {}, title = task.title) => {
           const pane = places.scrollport.ref
@@ -434,10 +436,10 @@ window.__ModuleLoader__.load({
           return done
         }
         const sectionKey = (status) => JSON.stringify([here, status])
-        // Open statuses start expanded, closed ones folded; each folder keeps its own choice.
-        const sectionOpen = (status) => sections.get(sectionKey(status)) ?? BOARD.open.includes(status)
+        // Each folder keeps its own choice.
+        const sectionOpen = (status) => sections.get(sectionKey(status)) ?? true
         const view = {
-          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, watchDraft, quote, quoteSuggestion, refuseQuote, act, openReport, readerOf, forest, filter: homeFilter, setFilter: setHomeFilter,
+          t, clock, skew, language, pending, busy: write.busy, watchForm, setWatchForm, watchDraft, quote, quoteSuggestion, refuseQuote, act, openReport, openWork, forest, filter: homeFilter, setFilter: setHomeFilter,
           page, readOnly: hereArchived, rootRef: places.scrollport.rootRef,
           openProcedures: () => { setProcedureScope(here); go(BOARD.screen.procedures) },
           openFlow: (taskId) => { setFlowTaskId(taskId); go(BOARD.screen.flow) },
@@ -448,6 +450,12 @@ window.__ModuleLoader__.load({
           setPending: (next) => { setPending(next); write.clear() },
           flipped: (key) => flips.has(key),
           flip: (key) => setFlips((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next }),
+        }
+        // One task's own card, its details open: where the owner reads a closed task, which no section lists, and reopens it.
+        // A new status draws it anew, as a list's sections do: keys typed on into a line opened for the old one go nowhere.
+        const cardTask = board.tasks.find((task) => task.id === cardTaskId && inScope(task.project_id))
+        if (screen === BOARD.screen.task && cardTask) {
+          return framed(h(Screen, { ...child(BOARD.screen.board, trailTo(cardTask.project_id)), key: screen, title: cardTask.title }, h('ul', { className: S.list }, h(TaskNode, { key: cardTask.status, task: cardTask, view }))))
         }
         const watchProject = here === BOARD.home ? board.defaultProjectId : here
         // Opening it brings it in view (client.directory.js); pressed again, one scrolled away is back in view at the board's top.
@@ -555,7 +563,7 @@ window.__ModuleLoader__.load({
        * stays collapsed until the next entry, and the column's own expand or the header checklist reopens it in place.
        * A board already displayed is not opened again: DSH would flash its pane. The body stays mounted between entries,
        * so each such entry is also counted (`countOf`) for the board to return to its root. Main is entered as before (its
-       * board is left alone) unless the sidebar opens a Project's page there (`openPlace`) or its main row is pressed (`openRoot`).
+       * board is left alone) unless the sidebar opens a Project's page or a task's card there (`openPlace`) or its main row is pressed (`openRoot`).
        * Leaving for one of DSH's global panels (Plugins, Scheduled tasks) and coming back is an entry too (the owner, 2026-12-22).
        */
       function createArrivals(ctx, showBoard) {
@@ -564,7 +572,7 @@ window.__ModuleLoader__.load({
         const mounted = source ? { subscribe: (listener) => source.subscribe(listener), getSnapshot: () => source.getSnapshot() } : OFF_SCREEN
         // The on-screen session whose current entry has been served (opened, or left as it was); cleared on leaving it.
         let served
-        // The session whose next entry opens its board whatever its root, at Project place `at` (`openPlace`), and the place its board has yet to take.
+        // The session whose next entry opens its board whatever its root, at `place` (`openPlace`), and the place its board has yet to take.
         let expected
         let place
         // The on-screen session still awaiting the board's data, whether its column was expanded and held the board's
@@ -595,9 +603,9 @@ window.__ModuleLoader__.load({
           countOf,
           openRoot,
           subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-          /** Main (`sessionId`), on screen or about to be, shows its board at Project `at`. */
-          openPlace(sessionId, at) {
-            expected = { sessionId, at }
+          /** Main (`sessionId`), on screen or about to be, shows its board at `next`: a Project's place `{at}`, or a task's card `{taskId}`. */
+          openPlace(sessionId, next) {
+            expected = { sessionId, place: next }
             if (served !== sessionId) return
             // Already on screen: this is a new entry of its own.
             served = undefined
@@ -605,9 +613,9 @@ window.__ModuleLoader__.load({
           },
           /** The place `openPlace` asked for, once. */
           takePlace() {
-            const at = place
+            const taken = place
             place = undefined
-            return at
+            return taken
           },
           /** Calls `leave` whenever another session, or none, is on screen instead of `sessionId`; answers the unsubscribe. */
           onLeave: (sessionId, leave) => mounted.subscribe(() => { if (mounted.getSnapshot() !== sessionId) leave() }),
@@ -635,7 +643,7 @@ window.__ModuleLoader__.load({
             awaiting = undefined
             const asked = expected?.sessionId === sessionId
             if (asked) {
-              place = expected.at
+              place = expected.place
               expected = undefined
             }
             if (root !== BOARD.home || asked) {
@@ -684,9 +692,10 @@ window.__ModuleLoader__.load({
         }
         const arrivals = createArrivals(ctx, showBoard)
         // The page's sidebar opens a Project here that has no session DSH can show (none, not started, archived): its page is a place on main's board.
-        // Its main row puts main's board back at the top.
+        // Its main row puts main's board back at the top; its search shows a closed task by its card, for DSH shows no archived session.
         ctx.provide(BOARD.service, Object.freeze({
-          openProject: ({ sessionId, projectId }) => arrivals.openPlace(sessionId, projectId),
+          openProject: ({ sessionId, projectId }) => arrivals.openPlace(sessionId, { at: projectId }),
+          openTask: ({ sessionId, taskId }) => arrivals.openPlace(sessionId, { taskId }),
           openRoot: ({ sessionId }) => arrivals.openRoot(sessionId),
         }))
         ctx.effect(() => ctx.locale.register(BOARD.locale, { en, zh }), BOARD.name + ': dictionaries')

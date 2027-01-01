@@ -112,6 +112,8 @@ export const ROUTE = Object.freeze({
   /** Q (the lead's requirements of 2026-11-30, E/F): the owner's Drop and Reopen. */
   drop: '/api/fishball-taskboard/drop', reopen: '/api/fishball-taskboard/reopen',
   settings: '/api/fishball-taskboard/settings', models: '/api/fishball-taskboard/models',
+  /** 1.6.0 (DESIGN §45.4): which closed task had which session, and the older lookup of one task's. */
+  closedSessions: '/api/fishball-taskboard/closed-sessions', taskSession: '/api/fishball-taskboard/task-session',
   tzParam: 'tz', post: 'POST',
   status: Object.freeze({ ok: 200, badRequest: 400, notFound: 404, conflict: 409, unavailable: 503 }),
   /** 2xx: a route that answered success. */

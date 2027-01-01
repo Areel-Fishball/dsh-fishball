@@ -13,16 +13,16 @@
  */
 import { ABOUT, ACCEPTANCE_TEXT } from './constants/acceptance.js'
 import { EXCHANGE_BY, EXCHANGE_KIND, EXCHANGE_LIMIT, EXCHANGE_STATE, EXCHANGE_TEXT } from './constants/exchanges.js'
-import { ID } from './constants/persistence.js'
+import { ID, LIMITS } from './constants/persistence.js'
 import { ACTIVITY, WORKTREE } from './constants/presentation.js'
 import { PROJECT } from './constants/projects.js'
 import { FACT_RECIPIENT, SCHEDULE } from './constants/scheduling.js'
 import { isClosed, STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { checkNoOwnerQuestion, HOOK, normalizeBlock, normalizeFeedbackQuestion, unlockBlock } from './blocks.js'
-import { nonblank, refusal, taskText } from './input.js'
+import { clip, nonblank, refusal, taskText } from './input.js'
 import {
-  factAddress, hasTaskSession, managerAddress, revisedUnit, runsProcedure, settleProcedure, unitOf, unitsOf, withActivity, withExchange, withNotice, withTask, withTasks,
+  factAddress, hasTaskSession, managerAddress, revisedUnit, runsProcedure, settleProcedure, unitOf, unitsOf, unkept, withActivity, withExchange, withNotice, withTask, withTasks,
 } from './tasks.js'
 import { handled } from './failures.js'
 import { isOwnerStopped, isUnlocked } from './wake.js'
@@ -303,6 +303,22 @@ export function answeredBlock(doc, taskId, unitId, at, { selected, custom }) {
   const escalated = unitOf(doc.tasks.find((task) => task.id === taskId), unitId)?.block?.escalates
   const resolved = withActivity(unlockBlock(doc, taskId, unitId, at, { answer }), taskId, ACTIVITY.owner, EXCHANGE_TEXT.activity.feedback, at)
   return escalated === undefined ? resolved : ownerAnswered(resolved, taskId, unitId, escalated, answer, at)
+}
+
+/**
+ * The owner wrote `text` to a work session on its own page, or stopped its turn there (no text; DESIGN §45.3). It has
+ * happened already: a line on the card, and a held notice for who leads the task, read with the wake the session's own
+ * turn end brings. No requirement: no version, status or acceptance changes. A kept session written to works again, as
+ * when its task writes to it (service.js reuse).
+ */
+export function ownerTold(doc, { taskId, sessionId, bindingId }, text, at, newId) {
+  const task = doc.tasks.find((item) => item.id === taskId)
+  const { ownerTold: words, activity } = EXCHANGE_TEXT
+  const [line, told] = text === undefined ? [activity.ownerStopped(sessionId), words.stopped(sessionId)]
+    : [activity.ownerWrote(sessionId, clip(text, LIMITS.reportChars)), words.message(sessionId, clip(text, EXCHANGE_LIMIT.chars.max))]
+  return withNotice(withActivity(text === undefined || runsProcedure(task) ? doc : unkept(doc, bindingId), taskId, ACTIVITY.owner, line, at), {
+    noticeId: noticeOf(newId(ID.exchange)), taskIds: [taskId], text: told, wake: false, ...factAddress(task),
+  })
 }
 
 /** An escalated request whose owner question was replaced by hand (its block is no longer the unit's) waits for nobody: withdrawn. */

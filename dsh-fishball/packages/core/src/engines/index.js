@@ -16,6 +16,8 @@ import { createSessionStore } from './store.js'
 import { createEngineTools } from './tools.js'
 
 export { openEngineSessions } from './store.js'
+/** An engine's own name by its id (`ENGINE`), or null. */
+export const engineName = (id) => [codex, claude, antigravity].find((engine) => engine.id === id)?.name ?? null
 
 /**
  * @param ctx - core's main row context (DSH's `subprocess` service, read on use)

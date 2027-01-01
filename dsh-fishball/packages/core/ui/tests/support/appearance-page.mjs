@@ -68,16 +68,8 @@ export function pageStream() {
     get count() { return subscribers.size },
   }
 }
-/** Serves `stream` (pageStream()) on a scripted page context, as a Cordis client context does. */
+/** Serves `stream` (pageStream()) on a scripted page context, whose `get` answers it as a Cordis client context's does. */
 export function servePageStream(ctx, stream) {
-  // inject: the callback runs on a scope where the service is present.
-  ctx.inject = (names, fn) => {
-    const effects = []
-    const inner = { ...ctx, get: (name) => (name === SEAM_PAGE_STREAM.client ? stream.service : undefined), effect(f) { const out = f(); effects.push(out); return out } }
-    fn(inner)
-    return { dispose() { for (const out of effects.splice(0)) { if (typeof out === 'function') out(); else out?.dispose?.() } } }
-  }
-  // The page's own scope reads the stream service too (the Project sessions list), as a Cordis context's get does.
   const own = ctx.get
   ctx.get = (name) => (name === SEAM_PAGE_STREAM.client ? stream.service : own ? own.call(ctx, name) : ctx[name])
 }

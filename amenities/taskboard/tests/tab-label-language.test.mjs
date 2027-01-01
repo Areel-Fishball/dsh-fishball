@@ -10,7 +10,7 @@ import { TBUI } from './view/tbui-constants.mjs'
 import { inputValue, show, truthy } from './view/tbui-readers.mjs'
 import { pulseOf, sectionToggle } from './view/board-readers.mjs'
 import { TAB_SEAT, dshSidebar, savedLayouts } from './view/dsh-sidebar.mjs'
-import { DONE, LIBRARY, TCP, api, assertClean, docs, draftField, frameOf, heading, scene, startDraft, visit } from './view/project-sessions.mjs'
+import { BLOCKED, LIBRARY, TCP, api, assertClean, docs, draftField, frameOf, heading, scene, startDraft, visit } from './view/project-sessions.mjs'
 
 /** The package's own name of the tab (its dictionary's `title`), by language. */
 const TITLE = Object.freeze({ en: 'Task board', zh: '任务板' })
@@ -20,7 +20,7 @@ const OTHER = Object.freeze({ en: 'zh', zh: 'en' })
 const LANGS = Object.freeze(Object.keys(TITLE))
 const [MAIN, PROJECT, FOREIGN] = [FIXTURE.manager, docs.projectSessionId, TCP.sid.foreign]
 const SESSIONS = Object.freeze([['main', MAIN], ['a Project session', PROJECT], ['a session that is not Fishball\'s', FOREIGN]])
-const FRAME = () => frameOf(1, { procedures: [LIBRARY], more: [DONE] })
+const FRAME = () => frameOf(1, { procedures: [LIBRARY], more: [BLOCKED] })
 
 // ------------------------------------------------------------------------------- steps and readers
 /** Session `sid` comes on screen with one board in its column and its tab titles drawn. */
@@ -76,12 +76,12 @@ export function registerTabLabelLanguage() {
   })
 
   // ================================================================ the body keeps its state
-  const section = (s) => sectionToggle(s.tab, DONE.status)
+  const section = (s) => sectionToggle(s.tab, BLOCKED.status)
   /** [what the owner did, session, the act, its state as language-free data, that state]. */
   const STATES = [
     ['Home\'s listed status', MAIN, (s) => s.tab.press(pulseOf(s.tab, Q.open[0]), 'the numeral'), (s) => [truthy(pulseOf(s.tab, Q.open[0])?.props[HOME.hook.pressed]), s.tab.byAttr(HOME.hook.zone, HOME.zone.filter).length], [true, 1]],
     ['a place browsed to', MAIN, (s) => s.tab.openProject(api.id), (s) => heading(s.tab), api.name],
-    ['an opened section', PROJECT, (s) => s.tab.press(section(s), 'the Done section'), (s) => truthy(section(s)?.props[V3.hook.expanded]), true],
+    ['a closed section', PROJECT, (s) => s.tab.press(section(s), 'the Blocked section'), (s) => String(section(s)?.props[V3.hook.expanded]), 'false'],
     ['a half-typed procedure name', PROJECT, startDraft, (s) => inputValue(draftField(s)), TCP.draftName],
   ]
   for (const [label, sid, act, read, expected] of STATES) {

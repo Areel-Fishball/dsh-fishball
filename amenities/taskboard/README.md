@@ -211,8 +211,9 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   (two rows, the third peeking; a zone has no click of its own: its heading or body presses its numeral — Needs you Awaiting review, Running In progress, Blocked Blocked — which is highlighted and lists that status), next steps and memos; the band's Procedures button
   opens the global procedures. The board lists no Projects: the page's sidebar tree is the only one, and it
   opens an archived Project's page here through the client service `fishballTaskboardView.openProject`; its Main
-  session row puts the board back at Home (`openRoot`). Archived Projects are excluded from
-  Home's counts and zones. A **Project** shows its own tasks in status sections
+  session row puts the board back at Home (`openRoot`), and its search opens a closed task's
+  card here, on a screen of its own (`openTask`), with its last report and Reopen. Archived Projects are excluded from
+  Home's counts and zones. A **Project** shows its own open tasks in status sections (a closed one is only counted)
   under a sticky breadcrumb (its name quotes the Project) and a summary with a stacked status bar (work
   statuses only; watching tasks are not in it) and counts. A non-Default Project page header carries
   the Project session strip: icon avatar, live inline-renamed Project name, state chip

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { boardTab } from './view/page.mjs'
-import { openCompleted, reducedMotion } from './view/board-readers.mjs'
+import { reducedMotion } from './view/board-readers.mjs'
 import { DISCLOSE, HOME, Q, V3 } from './view/constants.mjs'
 import { accepted, askedOwner, asksFor, backToOwner, LOOKED, markedDone, ownersCard, passed, refusedByOwner, reopen, sentBack, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
 import { about, acceptWorld, json, P, procedure, refusedCall, REVIEW, SESSION_STATE, SPEC, STATUS } from './accept/world.mjs'
@@ -413,12 +413,12 @@ test('ACF-EP-03 the page (en, zh): a finished card says what its Project session
   for (const [lang, [line, word]] of Object.entries(copy)) {
     const tab = await boardTab(t, { lang, open: V3.defaultId, media: reducedMotion })
     await tab.deliver(w.service.view())
-    await openCompleted(tab)
     const row = (id) => tab.byAttr(Q.hook.task, id)
     for (const id of [byPass, byOwner, plain]) {
+      // A finished task stands on no list: the page's search opens its card (DESIGN §45.4).
+      await tab.openTask(id)
       const [toggle] = findAll(row(id), (node) => node.tag === 'button' && node.props[DISCLOSE.hook.expanded] !== undefined)
-      assert.ok(toggle, lang + ': the card opens: ' + row(id).map(textOf))
-      await tab.press(toggle, 'its details')
+      if (toggle !== undefined && String(toggle.props[DISCLOSE.hook.expanded]) === 'false') await tab.press(toggle, 'its details')
       const text = row(id).map(textOf).join(' ')
       if (id === plain) assert.ok(text.includes('fbtest a note') && !text.includes(word), lang + ', nobody checked: ' + text)
       else assert.ok(text.includes(line), lang + ': ' + text)

@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { Button, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconPlusOutlineRegular, IconChecklistOutlineRegular, IconTriangleRightFillRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Tooltip, StateDot, IconSettingsOutlineRegular, IconRefreshOutlineRegular, IconPlusOutlineRegular, IconQueueOutlineRegular, IconChecklistOutlineRegular, IconAgentsOutlineRegular, IconTriangleRightFillRegular, IconSearchOutlineRegular, IconCloseOutlineRegular, MarkdownText, DisclosureRow } = require('@deepseek-ai/dsh-client-ui-primitives')
     const PAGE = Object.freeze({
       name: 'fishball-page', route: 'api/fishball/session', read: 'GET', ensure: 'POST',
       requestFailed: 'FISHBALL_SESSION_REQUEST_FAILED', invalidSession: 'FISHBALL_SESSION_INVALID',
@@ -17,9 +17,11 @@ window.__ModuleLoader__.load({
       mainView: 'data-fishball-main-view',
       /** Root attribute while the approved view is a Project conversation (PS1/CUI2). */
       projectView: 'data-fishball-project-view',
+      /** Root attribute while the approved view is a relayed work session (WORK). */
+      workView: 'data-fishball-work-view',
       /** The client service through which the task board asks the page to show a verified task/Project target (U13/PS1). */
       service: 'fishballPageView',
-      view: Object.freeze({ main: 'main', task: 'task', project: 'project', none: 'none' }),
+      view: Object.freeze({ main: 'main', task: 'task', project: 'project', work: 'work', none: 'none' }),
       /** The session route's optional conversation query (core src/session/route.js SESSION_ROUTE.sessionQuery). */
       sessionQuery: 'sessionId',
       reveal: 'data-fishball-reveal', navigation: 'navigation', restored: Object.freeze(['reload', 'back_forward']),
@@ -111,6 +113,67 @@ window.__ModuleLoader__.load({
         click: 'click', compositionEnd: 'compositionend',
       }),
     })
+    /**
+     * A relayed work session on screen (DESIGN §45): a session of a connected DSH, or of an agent on this computer, that core keeps
+     * up as a session of this DSH while it is shown. DSH draws it whole; this page adds the line above its composer (where it
+     * runs, its state, what waits there) and hands what the owner sends to fishball-ui's client service, never to DSH.
+     * `client`, `topic`, `idPrefix`, `action` and `state` restate fishball-shared's `SEAM_WORK_SESSION`.
+     */
+    const WORK = Object.freeze({
+      client: 'fishballWorkSession', topic: 'work-session', idPrefix: 'session-fishball-work-',
+      action: Object.freeze({ send: 'send', stop: 'stop', forget: 'forget' }),
+      state: Object.freeze({ running: 'running', waiting: 'waiting', idle: 'idle' }),
+      dot: Object.freeze({ running: 'ongoing', waiting: 'warning', idle: 'done' }), offlineDot: 'idle', offline: 'disconnected',
+      dock: Object.freeze({ slot: 'conversation.input.dock', id: 'fishball-page-work-session', order: 0 }),
+      placeholder: 'conversation.input.placeholder',
+      join: ' · ', icon: 14,
+      hook: Object.freeze({ dock: 'data-fishball-work-dock', state: 'data-fishball-work-state', item: 'data-fishball-work-item', failure: 'data-fishball-work-failure' }),
+      css: Object.freeze({ dock: 'fishball-work-dock', panel: 'fishball-work-panel', row: 'fishball-work-row', text: 'fishball-work-text', word: 'fishball-work-word', crumb: 'fishball-work-crumb' }),
+      /** What acts on this DSH and not on the work session: the composer's tools (its plus, access mode and plan), its model and the menus of `/` and `@`. */
+      composer: Object.freeze(['[data-composer-card]>:last-child>:first-child', '[data-slot="conversation.input.right"]', '[data-slot="conversation.input.model"]', '[data-trigger-menu]']),
+      /** The crumb of the work session's task: DSH's own names the task's session by its id, which this page shows nowhere. */
+      crumb: Object.freeze({ slot: 'conversation.session.header.lineage', priority: -1 }),
+      /** DSH's own menus of the session (fork, rename, archive), which would act on the copy: a crumb's, and the header's button. */
+      crumbs: 'nav[aria-label]', more: 'header [data-context-menu-trigger]', menu: Object.freeze({ event: 'contextmenu', key: 'keydown', keys: Object.freeze(['ContextMenu', 'F10']) }),
+    })
+    /**
+     * DSH's Session panel, top right of a conversation (DESIGN §45.1): the task sessions of the Project it shows, and the
+     * working sessions of a task's, as two of the panel's own activities, so DSH draws, folds, orders and counts them. Its Environment
+     * section is gone on this page (the owner, 2026-12-31): an entry of the same id, stronger, that draws nothing. A list
+     * with no row says so in a section of its own.
+     */
+    const PANEL = Object.freeze({
+      service: 'sessionPanelActivities', section: 'conversation.session.panel.section', icon: 'conversation.session.panel.activity.icon',
+      environment: Object.freeze({ id: 'environment', priority: -1, order: 0 }),
+      tasks: Object.freeze({ id: 'fishball-tasks', none: 'fishball-tasks-none', order: 10 }),
+      work: Object.freeze({ id: 'fishball-work', none: 'fishball-work-none', order: 20 }),
+      /** A row's status in DSH's words: a task's by its light (TREE.light), a working session's by the board's state; any other is `rest`. */
+      status: Object.freeze({ waiting: 'attention', failed: 'failed', running: 'running' }), rest: 'inactive',
+      action: 'goto', iconPx: 14,
+      css: Object.freeze({ none: 'fishball-panel-none' }), hook: Object.freeze({ none: 'data-fishball-panel-none' }),
+    })
+    /**
+     * The sidebar's search (DESIGN §45.4), in place of the tree while it holds words: every active session first, then the closed
+     * tasks, which nothing else lists. Names are matched here; what was said is found by DSH's own index (dsh-api-session-controller
+     * `searchStream`), asked once for each group, because the order it answers in is its own.
+     */
+    const SEARCH = Object.freeze({
+      /** DSH's search command: its keys open this search, for DSH's own field is in the browser this page's sidebar covers. */
+      command: 'session.search', modal: Object.freeze({ selector: '[aria-modal="true"]', name: 'shortcutModal', sidebar: 'sidebar' }),
+      archived: Object.freeze({ active: 'exclude', closed: 'only' }),
+      frame: Object.freeze({ matches: 'matches', done: 'done' }), indexing: 'indexing',
+      /** A match in DSH's own title of a session, which this page shows nowhere. */
+      title: 'title',
+      debounceMs: 150, retryMs: 1000, retryMaxMs: 16000, queryChars: 500, iconPx: 14,
+      /** Taskboard's ROUTE.closedSessions, restated. */
+      route: 'api/fishball-taskboard/closed-sessions',
+      key: Object.freeze({ down: 'ArrowDown', up: 'ArrowUp', enter: 'Enter', escape: 'Escape' }),
+      css: Object.freeze({
+        open: 'fishball-search-open', box: 'fishball-search-box', input: 'fishball-search-input', clear: 'fishball-search-clear', results: 'fishball-search-results', hit: 'fishball-search-hit',
+        text: 'fishball-search-text', head: 'fishball-search-head', line: 'fishball-search-line', heading: 'fishball-search-heading', note: 'fishball-search-note',
+      }),
+      hook: Object.freeze({ open: 'data-fishball-search-open', box: 'data-fishball-search', hit: 'data-fishball-search-hit', group: 'data-fishball-search-group', note: 'data-fishball-search-note' }),
+    })
     /** The first-run guide (fishball-ui's client.guide.js GUIDE.id) and the event core's settings page asks for it with (client.settings.js PAGE.guide). */
     const GUIDE = Object.freeze({ step: 'fishball-guide', event: 'fishball:guide' })
 
@@ -140,7 +203,6 @@ window.__ModuleLoader__.load({
       modifiers: Object.freeze(['control', 'alt', 'shift', 'meta']),
       remap: Object.freeze([
         Object.freeze({ id: 'session.new', code: 'F13' }),
-        Object.freeze({ id: 'session.search', code: 'F14' }),
         Object.freeze({ id: 'session.fork', code: 'F15' }),
         Object.freeze({ id: 'session.archive', code: 'F16' }),
         Object.freeze({ id: 'workspace.add', code: 'F17' }),
@@ -148,7 +210,9 @@ window.__ModuleLoader__.load({
         // MULTI-3: `sidebar.left.toggle` is no longer remapped: the sidebar is Fishball's target list
         // now (PLAN-MULTI §6.1), and its native toggle and shortcut open it.
       ]),
-      edit: 'set',
+      /** DSH's search command stays at its own keys, which open this page's search (SEARCH); a Fishball before 1.6.0 had parked it here. */
+      kept: Object.freeze({ id: 'session.search', parked: 'F14' }),
+      edit: Object.freeze({ set: 'set', reset: 'reset' }),
       config: Object.freeze({ loading: 'loading', unreadable: 'unreadable' }),
       result: Object.freeze({ saved: 'saved', stale: 'stale', notReady: 'not-ready' }),
       // Gesture flags in the normalized binding's modifier vocabulary.
@@ -170,7 +234,8 @@ window.__ModuleLoader__.load({
         Object.freeze({ namespace: 'conversation', key: 'hero.chooseWorkspace' }),
       ]) }),
       // The conversation's top navigation, hidden whole; see mountRemovals.
-      Object.freeze({ selector: 'nav[aria-label]', keys: Object.freeze([
+      // It stays in a relayed work session (`except`): there it leads back to its task.
+      Object.freeze({ selector: 'nav[aria-label]', except: PAGE.workView, keys: Object.freeze([
         Object.freeze({ namespace: 'conversation', key: 'session.hierarchy' }),
       ]) }),
     ])
@@ -1089,7 +1154,17 @@ window.__ModuleLoader__.load({
         children: (names, more, light) => `Inside: ${names.map(name => `“${name}”`).join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${light}`,
         // A row's state word; the main row's long status stays its live region's text (navStatus).
         state: { starting: 'Starting', 'start-failed': 'Start failed', unavailable: 'Unavailable', failed: 'Unavailable', pending: 'Preparing', archived: 'Archived' },
-        starting: 'Starting Fishball…', unavailable: 'Fishball session unavailable', shortcuts: 'Fishball shortcut protection unavailable', pending: 'Preparing Fishball shortcut protection', retry: 'Retry', reopenFailed: 'Could not reopen this task. The message was not sent.', reopenStillRunning: 'Not reopened, and the message was not sent: what this session was doing before the task was closed has not ended yet. Try again in a while. If it never ends, restart DSH.', reopenAttachments: 'Remove attachments before sending the first message to a closed task.' },
+        starting: 'Starting Fishball…', unavailable: 'Fishball session unavailable', shortcuts: 'Fishball shortcut protection unavailable', pending: 'Preparing Fishball shortcut protection', retry: 'Retry',
+        work: {
+          running: 'Running', waiting: 'Waits for its task', waitingOwner: 'Waits for your answer', toCard: 'Go to the card', idle: 'Idle', unknown: 'Unknown', stop: 'Stop this turn', queued: 'Queued', lost: 'Not delivered', again: 'Send again', forget: 'Remove',
+          textOnly: 'Remove the attachment, a working session takes only text', unsent: 'Not sent, send it once the device is connected', placeholder: 'Message this working session',
+        },
+        search: {
+          open: 'Search', label: 'Search sessions and tasks', placeholder: 'Names, or words said', close: 'Close search', closed: 'Archived', status: { done: 'Done', dropped: 'Dropped' },
+          none: 'Nothing found', busy: 'Searching…', more: 'There are more: add a word to narrow it down', namesOnly: 'Only names were searched: what was said cannot be searched now',
+        },
+        panel: { tasks: 'Task sessions', work: 'Working sessions', noTasks: 'No task session yet', noWork: 'No working session yet', here: 'Shown here', untitled: 'Untitled session', environment: 'Environment' },
+        reopenFailed: 'Could not reopen this task. The message was not sent.', reopenStillRunning: 'Not reopened, and the message was not sent: what this session was doing before the task was closed has not ended yet. Try again in a while. If it never ends, restart DSH.', reopenAttachments: 'Remove attachments before sending the first message to a closed task.' },
       zh: {
         settings: '设置',
         asked: (from, to) => `${from}询问了${to}`,
@@ -1101,7 +1176,17 @@ window.__ModuleLoader__.load({
         lights: { running: '回复中', failed: '回复失败', waiting: '待答复', unread: '未读' },
         children: (names, more, light) => `下级${names.map(name => `「${name}」`).join('、')}${more > 0 ? `等 ${names.length + more} 个` : ''}：${light}`,
         state: { starting: '启动中', 'start-failed': '启动失败', unavailable: '不可用', failed: '不可用', pending: '准备中', archived: '已归档' },
-        starting: '正在启动 Fishball…', unavailable: 'Fishball 会话不可用', shortcuts: 'Fishball 快捷键保护不可用', pending: '正在准备 Fishball 快捷键保护', retry: '重试', reopenFailed: '无法重开该任务，消息未发送。', reopenStillRunning: '没有重开，消息也未发送：这个会话在任务关闭前正在做的事还没有结束。请过一会儿再试；如果一直不结束，请重启 DSH。', reopenAttachments: '向已关闭任务发送首条消息前，请先移除附件。' },
+        starting: '正在启动 Fishball…', unavailable: 'Fishball 会话不可用', shortcuts: 'Fishball 快捷键保护不可用', pending: '正在准备 Fishball 快捷键保护', retry: '重试',
+        work: {
+          running: '运行中', waiting: '等任务会话处理', waitingOwner: '等你答复', toCard: '去看卡片', idle: '空闲', unknown: '未知', stop: '停止这一轮', queued: '排队中', lost: '没送到', again: '再发一次', forget: '移除',
+          textOnly: '工作会话只能收文字，请先移除附件', unsent: '没有发出，等设备连上再发', placeholder: '给这个工作会话发消息',
+        },
+        search: {
+          open: '搜索', label: '搜索会话和任务', placeholder: '名字，或者说过的话', close: '关闭搜索', closed: '已归档', status: { done: '已完成', dropped: '已放弃' },
+          none: '没有找到', busy: '正在搜索…', more: '还有更多，再加一个词缩小范围', namesOnly: '只搜了名字：说过的话现在搜不了',
+        },
+        panel: { tasks: '任务会话', work: '工作会话', noTasks: '还没有任务会话', noWork: '还没有工作会话', here: '正在看', untitled: '未命名的会话', environment: '环境' },
+        reopenFailed: '无法重开该任务，消息未发送。', reopenStillRunning: '没有重开，消息也未发送：这个会话在任务关闭前正在做的事还没有结束。请过一会儿再试；如果一直不结束，请重启 DSH。', reopenAttachments: '向已关闭任务发送首条消息前，请先移除附件。' },
     })
 
     /**
@@ -1245,6 +1330,28 @@ window.__ModuleLoader__.load({
       return () => { animation.cancel(); clear() }
     }
 
+    /** The panel's empty line (PANEL), and the line above a relayed work session's composer (WORK), drawn as DSH's own queue strip there (dsh-client-ui-conversation QueueDock), and what its composer hides. */
+    function workRules(root) {
+      const { css, composer, crumbs, more } = WORK
+      const inset = 'var(--dsh-composer-dock-inset)'
+      const page = `${root}[${PAGE.workView}] ${PAGE.main}`
+      return [
+        ...[...composer, more, `${crumbs}>:not(:last-child)`].map((selector) => `${page} ${selector}{display:none!important}`),
+        // As DSH's own crumb (dsh-client-ui-conversation ConversationRoot), before the separator that DSH draws.
+        `.${css.crumb}{order:-1;display:inline-block;min-width:0;max-width:220px;overflow:hidden;padding:4px 8px;border:none;border-radius:var(--dsw-radius-md);background:transparent;font:inherit;font-size:14px;line-height:20px;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap;cursor:pointer}`,
+        `@media (hover:hover){.${css.crumb}:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
+        `.${css.dock}{box-sizing:border-box;flex:none;width:calc(100% - 2*var(--dsh-composer-side-clearance) - 2*${inset});max-width:calc(var(--dsh-composer-card-max-width) - 2*${inset});margin:0 auto calc(0px - var(--dsh-composer-stack-gap) - 3px);padding:0 ${inset}}`,
+        `.${css.panel}{width:100%;box-sizing:border-box;margin:0;padding:2px 0;list-style:none;border:.5px solid var(--dsw-alias-border-l1);border-bottom:none;border-radius:var(--dsw-radius-lg) var(--dsw-radius-lg) 0 0;background:var(--dsw-specific-menu)}`,
+        `.${css.row}{display:flex;align-items:center;gap:10px;min-height:36px;box-sizing:border-box;padding:4px 8px 4px 12px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary)}`,
+        `.${css.row}[role="alert"]{color:var(--dsw-alias-state-error-primary)}`,
+        `.${css.text}{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
+        `.${css.row}[role="alert"] .${css.text}{white-space:normal}`,
+        `.${css.word}{flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
+        // As a row of the panel's own lists (dsh-client-ui-session-panel ActivitySection).
+        `.${PANEL.css.none}{margin:0;padding:4px 6px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-tertiary)}`,
+      ]
+    }
+
     function mountStyles() {
       if (typeof CSSStyleSheet !== 'function' || !('adoptedStyleSheets' in document)) {
         throw new Error('FISHBALL_CONSTRUCTED_STYLESHEET_UNAVAILABLE')
@@ -1264,7 +1371,7 @@ window.__ModuleLoader__.load({
         // visible. Its New Session button is still a forbidden launcher (LABELS).
         `${root} [${PAGE.hidden}]{display:none!important}`,
         `${root} [${REMOVAL.marker}]{position:fixed;pointer-events:none;z-index:${REMOVAL.layer};border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-border-l2)}`,
-        `${root} [data-conversation-header-leading],${root} [data-slot="conversation.session.header.lineage"],${root} [data-slot="conversation.hero.workspace"]{display:none!important}`,
+        `${root} [data-conversation-header-leading],${root}:not([${PAGE.workView}]) [data-slot="conversation.session.header.lineage"],${root} [data-slot="conversation.hero.workspace"]{display:none!important}`,
         // Slot anchors can be display:contents. Gate descendants too, including native children
         // with explicit visibility. Only the painted surface gets a one-way transition.
         `${root}:not([${PAGE.ready}]) ${PAGE.main},${root}:not([${PAGE.ready}]) ${PAGE.main} *{visibility:hidden!important;pointer-events:none!important}`,
@@ -1291,6 +1398,7 @@ window.__ModuleLoader__.load({
         `.${PAGE.css.status}[${PAGE.statusKind}="unavailable"],.${PAGE.css.status}[${PAGE.statusKind}="failed"]{color:var(--dsw-alias-state-error-primary)}`,
         ...sessionRules(),
         // U13a: the first-message reopen refusal above the composer (kept in the dock, role=alert).
+        ...workRules(root),
         `.${PAGE.css.reopenError}{margin:0 0 6px;padding:6px 12px;border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-module-platform);box-shadow:inset 0 0 0 .5px var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
         // The restyle needs `:has()`; a browser without it keeps DSH's own narrow layout rather than
         // failing the whole page on an unparsable rule.
@@ -1382,7 +1490,8 @@ window.__ModuleLoader__.load({
         const candidates = new Set()
         const ready = document.documentElement.hasAttribute(PAGE.ready)
         // One query per element kind, not per label: this runs on every observed mutation.
-        for (const { selector, keys } of LABELS) {
+        for (const { selector, keys, except } of LABELS) {
+          if (except !== undefined && document.documentElement.hasAttribute(except)) continue
           const labels = new Set(keys.map(text))
           for (const node of document.querySelectorAll(selector)) {
             // DSH can rewrite the label even while the brand still owns the click.
@@ -1418,7 +1527,7 @@ window.__ModuleLoader__.load({
       const observer = new MutationObserver(reconcile)
       // visibility:hidden does not change intersection geometry. Start watching the main
       // controls only when the gate opens, not while their ancestor is still hidden.
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: [PAGE.ready] })
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: [PAGE.ready, PAGE.workView] })
       observer.observe(document.body, { subtree: true, childList: true, characterData: true,
         attributes: true, attributeFilter: [PAGE.label, PAGE.brandControl] })
       const unsubscribe = ctx.locale.subscribe(reconcile)
@@ -2455,6 +2564,9 @@ window.__ModuleLoader__.load({
 
     // Normalized bindings (code-sorted, canonical modifier order), so field equality is binding
     // equality; null is "unbound" and equals only null.
+    /** Whether `event` is a press of `binding`, in the normalized vocabulary of DSH's shortcut catalog. */
+    const presses = (binding, event) => binding !== null && binding.secondCode === undefined && binding.code === event.code &&
+      Object.entries(SHORTCUTS.gesture).every(([modifier, flag]) => binding.modifiers.includes(modifier) === event[flag])
     const sameBinding = (left, right) => left === null || right === null
       ? left === right
       : left.code === right.code && left.secondCode === right.secondCode && left.modifiers.join('+') === right.modifiers.join('+')
@@ -2490,15 +2602,17 @@ window.__ModuleLoader__.load({
         const free = described.conflicts.every(id => id === target.id)
         return described.issue === null && free ? described.binding : null
       }
-      /** Registered relevant commands whose current binding differs from the desired one. */
+      /** The edits still due, `{entry, edit}`: a registered relevant command whose binding differs from the desired one, and DSH's search while it is still parked. */
       function unsatisfied() {
+        const { edit: EDIT, kept, remap } = SHORTCUTS
         const catalog = shortcuts.catalog.getSnapshot()
-        return SHORTCUTS.remap.flatMap(target => {
-          const entry = catalog.find(row => row.id === target.id)
-          if (entry === undefined) return []
-          const binding = desired(target)
-          return sameBinding(entry.binding, binding) ? [] : [{ target, entry, binding }]
-        })
+        const entryOf = ({ id }) => catalog.find(row => row.id === id)
+        const due = remap.map(target => ({ entry: entryOf(target), binding: desired(target) }))
+          .filter(({ entry, binding }) => entry !== undefined && !sameBinding(entry.binding, binding))
+          .map(({ entry, binding }) => ({ entry, edit: { type: EDIT.set, id: entry.id, binding } }))
+        const search = entryOf(kept)
+        const parked = desired({ id: kept.id, code: kept.parked })
+        return search === undefined || parked === null || !sameBinding(search.binding, parked) ? due : [...due, { entry: search, edit: { type: EDIT.reset, id: kept.id } }]
       }
       async function reconcile() {
         // A command saved once and still unsatisfied would loop forever; that is a failure.
@@ -2511,11 +2625,11 @@ window.__ModuleLoader__.load({
           const [next] = unsatisfied()
           if (next === undefined) { gate.set(GATE.protected); return }
           gate.set(GATE.pending)
-          const result = await shortcuts.edit({ type: SHORTCUTS.edit, id: next.target.id, binding: next.binding }, config.revision)
+          const result = await shortcuts.edit(next.edit, config.revision)
           if (result.status === SHORTCUTS.result.notReady) return
           if (result.status === SHORTCUTS.result.saved) {
-            if (saved.has(next.target.id)) throw new Error(result.status)
-            saved.add(next.target.id)
+            if (saved.has(next.edit.id)) throw new Error(result.status)
+            saved.add(next.edit.id)
           } else if (result.status !== SHORTCUTS.result.stale) throw new Error(result.status)
         }
       }
@@ -2545,12 +2659,8 @@ window.__ModuleLoader__.load({
         gate.set(GATE.pending)
         run()
       }
-      function matches(binding, event) {
-        return binding !== null && binding.secondCode === undefined && binding.code === event.code &&
-          Object.entries(SHORTCUTS.gesture).every(([modifier, flag]) => binding.modifiers.includes(modifier) === event[flag])
-      }
       function guard(event) {
-        if (unsatisfied().some(({ entry }) => matches(entry.binding, event))) {
+        if (unsatisfied().some(({ entry }) => presses(entry.binding, event))) {
           event.preventDefault()
           event.stopPropagation()
         }
@@ -2568,6 +2678,22 @@ window.__ModuleLoader__.load({
           window.removeEventListener(SHORTCUTS.keydown, guard, true)
         },
       }
+    }
+
+    /** DSH's search keys (SEARCH `command`), whatever the owner set them to, call `open` in place of DSH's command; not under a dialog, but for the open sidebar drawer's. */
+    function mountSearchKeys(ctx, gate, open) {
+      const { command, modal } = SEARCH
+      const onKeyDown = (event) => {
+        const entry = ctx.shortcuts.catalog.getSnapshot().find(row => row.id === command)
+        if (gate.get() !== GATE.protected || entry === undefined || !presses(entry.binding, event)) return
+        if (Array.from(document.querySelectorAll(modal.selector)).some(node => node.dataset[modal.name] !== modal.sidebar)) return
+        event.preventDefault()
+        event.stopPropagation()
+        open()
+      }
+      // Capture on window runs before DSH's own listener.
+      window.addEventListener(SHORTCUTS.keydown, onKeyDown, true)
+      return () => window.removeEventListener(SHORTCUTS.keydown, onKeyDown, true)
     }
 
     /**
@@ -2634,6 +2760,19 @@ window.__ModuleLoader__.load({
       // likewise kept apart from `manager`, and from the task target: only one approved non-main
       // conversation can be shown at a time. Its verified session id is never changed by live sync.
       const approvedProject = project
+      // The approved relayed work session (WORK; `{sessionId, taskId, onLeave}`), apart from the others in the same way.
+      const approvedWork = createCell(null)
+      /** The approved non-main targets, of which one at most stands, each with its view. */
+      const targets = [[approved, PAGE.view.task], [approvedProject, PAGE.view.project], [approvedWork, PAGE.view.work]]
+      /** Makes `mine` of `cell` the one approved target (none: main's view); answers what puts back what stood before. */
+      function approve(cell, mine) {
+        const before = targets.map(([each]) => each.get())
+        for (const [each] of targets) each.set(each === cell ? mine : null)
+        return () => targets.forEach(([each], index) => each.set(before[index]))
+      }
+      // The work session whose page is on screen, told when it is left (settleWork), and the open tasks' sessions it can go back to.
+      let workShown = null
+      let taskRows = []
       // Live Project records seen through syncProjects; used only to cross-check the bound session
       // when the board supplied a projectSessionId, and to seed live name/icon on open.
       let projectRecords = []
@@ -2667,21 +2806,13 @@ window.__ModuleLoader__.load({
       const ready = createCell(false)
       const shows = target => source.getSnapshot().key === target
       const nonblank = value => typeof value === 'string' && value.trim() !== ''
-      /** Which approved view the main surface currently shows: main, task, Project, or none. */
+      /** Which approved view the main surface currently shows: main, task, Project, work session, or none. */
       function viewOf() {
         const shown = source.getSnapshot().key
-        const task = approved.get()
-        const projectTarget = approvedProject.get()
         const mainId = manager.get()
-        if (opening !== null) {
-          if (task !== null && task.sessionId === opening.sessionId && shown === task.sessionId) return PAGE.view.task
-          if (projectTarget !== null && projectTarget.sessionId === opening.sessionId && shown === projectTarget.sessionId) return PAGE.view.project
-          return PAGE.view.none
-        }
-        if (task !== null && shown === task.sessionId) return PAGE.view.task
-        if (projectTarget !== null && shown === projectTarget.sessionId) return PAGE.view.project
-        if (mainId !== null && shown === mainId) return PAGE.view.main
-        return PAGE.view.none
+        const target = targets.find(([cell]) => cell.get() !== null && cell.get().sessionId === shown)
+        if (target !== undefined && (opening === null || opening.sessionId === shown)) return target[1]
+        return opening === null && mainId !== null && shown === mainId ? PAGE.view.main : PAGE.view.none
       }
       /** The conversational session whose Fishball rows/history are currently shown (main or Project; task view keeps main). */
       function conversationSession() {
@@ -2728,9 +2859,8 @@ window.__ModuleLoader__.load({
         if (disposed || target === null || gate.get() !== GATE.protected || !listed(target)) return
         selectedFor = target
         selectFailed.set(false)
-        // Explicit return to main: drop any approved task/Project target and supersede a pending selection.
-        approved.set(null)
-        approvedProject.set(null)
+        // Explicit return to main: drop any approved target and supersede a pending selection.
+        approve(null, null)
         opening = null
         selectionGeneration += 1
         const generation = selectionGeneration
@@ -2745,7 +2875,7 @@ window.__ModuleLoader__.load({
         }).catch(() => { if (!disposed && generation === selectionGeneration && !shows(manager.get())) selectFailed.set(true) })
       }
       /**
-       * Shared approved-target open flow for task and Project conversations: keeps the new target
+       * Shared approved-target open flow for task, Project and work session conversations: keeps the new target
        * unready while openSession is pending, reuses DSH's openSession synchronously or as a promise,
        * and restores the prior approval if the open throws/rejects/does not show its session.
        */
@@ -2812,20 +2942,47 @@ window.__ModuleLoader__.load({
         const mainId = manager.get()
         if (!nonblank(taskId) || !nonblank(sessionId) || mainId === null || sessionId === mainId) return false
         if (!listed(sessionId)) return false
-        const previous = approved.get()
-        const previousProject = approvedProject.get()
         const mine = Object.freeze({
           taskId, sessionId, closed: target?.closed === true,
           ...(Number.isSafeInteger(target?.version) ? { version: target.version } : {}),
           ...(typeof target?.status === 'string' ? { status: target.status } : {}),
         })
-        approved.set(mine)
-        approvedProject.set(null)
-        return openApprovedTarget({
-          mine, sessionId,
-          isMine: () => approved.get() === mine,
-          restore: () => { approved.set(previous); approvedProject.set(previousProject) },
-        })
+        const restore = approve(approved, mine)
+        return openApprovedTarget({ mine, sessionId, isMine: () => approved.get() === mine, restore })
+      }
+      /**
+       * Show a relayed work session (WORK): `target` is `{sessionId, taskId, onLeave}`, the session core just made of it and the
+       * open task that holds it, or null. Resolves to whether it shows now; `onLeave` is then called once, when it does no more,
+       * whatever took its place.
+       */
+      function openWorkSession({ sessionId, taskId, onLeave }) {
+        if (disposed || gate.get() !== GATE.protected || !listed(sessionId)) return Promise.resolve(false)
+        const mine = Object.freeze({ sessionId, taskId, onLeave })
+        const restore = approve(approvedWork, mine)
+        return Promise.resolve(openApprovedTarget({ mine, sessionId, isMine: () => approvedWork.get() === mine, restore })).then(() => workShown === mine)
+      }
+      /** Tells the work session that was on screen that it is not any more; not while a target is still opening, which may put it back. */
+      function settleWork() {
+        const current = approvedWork.get()
+        if (opening !== null || current === workShown) return
+        const left = workShown
+        workShown = current
+        left?.onLeave()
+      }
+      /**
+       * The work session's page ends: DSH's crumb led to its parent, or core keeps the session no more (its task closed, or DSH
+       * restarted). Its task's session shows then, its Project's once the task is closed, whose session is archived, or main.
+       */
+      function leaveWork(closed) {
+        const { taskId } = approvedWork.get()
+        approvedWork.set(null)
+        opening = null
+        const task = taskRows.find((row) => row.taskId === taskId)
+        const owner = projectRecords.find((item) => item?.id === task?.projectId)
+        if (!closed && task !== undefined && openTask(task)) return
+        if (openProjectSession({ projectId: owner?.id, sessionId: owner?.projectSessionId })) return
+        selectedFor = null
+        mark()
       }
       /**
        * PS1/CUI2: show a Project session the owner chose from the Project strip/Home. `target` is the
@@ -2845,8 +3002,6 @@ window.__ModuleLoader__.load({
         if (known !== undefined && 'projectSessionId' in known && known.projectSessionId !== sessionId) return false
         // DSH lists an archived session but shows none for it.
         if (projectArchived({ projectId, sessionId })) return false
-        const previous = approved.get()
-        const previousProject = approvedProject.get()
         const mine = Object.freeze({
           projectId, sessionId,
           name: nonblank(target?.name) ? target.name : (nonblank(known?.name) ? known.name : ''),
@@ -2854,12 +3009,11 @@ window.__ModuleLoader__.load({
           // The board's target may carry the record's icon fields; otherwise the live record's apply.
           drawn: drawnIconOf(isDrawnRecord(target) && Object.hasOwn(target, DRAWN_ICON.field) ? target : known),
         })
-        approved.set(null)
-        approvedProject.set(mine)
+        const restore = approve(approvedProject, mine)
         return openApprovedTarget({
           mine, sessionId,
           isMine: (generation) => generation === selectionGeneration && approvedProject.get()?.sessionId === sessionId,
-          restore: () => { approvedProject.set(previousProject); approved.set(previous) },
+          restore,
         })
       }
       /** The first selection of a newly known manager; select() itself waits for protection. */
@@ -2963,19 +3117,22 @@ window.__ModuleLoader__.load({
         if (shown) selectFailed.set(false)
         if (opening !== null && shows(opening.sessionId)) opening = null
         const view = viewOf()
+        if (view === PAGE.view.none && opening === null && approvedWork.get() !== null) {
+          leaveWork(false)
+          return
+        }
         viewKind.set(view)
         const projectTarget = approvedProject.get()
         const historyTarget = view === PAGE.view.project && projectTarget !== null ? projectTarget.sessionId : target
         watchHistory(historyTarget)
-        if (view === PAGE.view.main && opening === null) {
-          if (approved.get() !== null) approved.set(null)
-          if (projectTarget !== null) approvedProject.set(null)
-        }
+        if (view === PAGE.view.main) approve(null, null)
+        settleWork()
         if (view === PAGE.view.project && projectTarget !== null) ensureProjectBoundary(projectTarget.sessionId)
         const isReady = view !== PAGE.view.none && gate.get() === GATE.protected
         const root = document.documentElement
         root.toggleAttribute(PAGE.mainView, view === PAGE.view.main)
         root.toggleAttribute(PAGE.projectView, view === PAGE.view.project)
+        root.toggleAttribute(PAGE.workView, view === PAGE.view.work)
         syncPresentation()
         if (isReady !== root.hasAttribute(PAGE.ready)) {
           root.toggleAttribute(PAGE.reveal, isReady && !restoring)
@@ -3041,8 +3198,10 @@ window.__ModuleLoader__.load({
       window.addEventListener(PAGE.reread, reread)
       void refresh(true)
       mark()
-      /** U13a: the live board moved an approved task target; an older frame never undoes a newer version. */
+      /** U13a: the live board moved an approved task target; an older frame never undoes a newer version. A closed task's work sessions are kept no more. */
       function syncTasks(tasks) {
+        const work = approvedWork.get()
+        if (work !== null && Array.isArray(tasks) && tasks.some((task) => task?.taskId === work.taskId && task.closed === true)) leaveWork(true)
         const current = approved.get()
         if (current === null || !Array.isArray(tasks)) return
         const moved = tasks.find((task) => task?.taskId === current.taskId)
@@ -3097,9 +3256,9 @@ window.__ModuleLoader__.load({
         projectListeners.add(listener)
         return () => { projectListeners.delete(listener) }
       }
-      /** The current approved non-main conversation target (Project or task), or null when none/main. */
+      /** The current approved non-main conversation target (Project, task or work session), or null when none/main. */
       function viewTarget() {
-        return approvedProject.get() ?? approved.get()
+        return approvedProject.get() ?? approved.get() ?? approvedWork.get()
       }
       /** U13a: the first-message reopen committed; mark this approved target open with its new version/status. */
       function reopened(target, task) {
@@ -3132,8 +3291,14 @@ window.__ModuleLoader__.load({
           void refresh().then(() => { selectedFor = null; mark() })
         },
         openTask,
+        /** From a relayed work session back to its task's session. */
+        closeWorkSession: () => { if (approvedWork.get() !== null) leaveWork(false) },
         taskTarget: approved,
         syncTasks,
+        openWorkSession,
+        workTarget: approvedWork,
+        /** The board's open tasks with a session of their own (boardOf). */
+        syncTaskRows(rows) { taskRows = rows },
         openProjectSession,
         syncProjects,
         projectRecord,
@@ -3155,15 +3320,16 @@ window.__ModuleLoader__.load({
           loadedBoundaries.clear()
           boundaries.reset()
           projectRecords = []
-          approved.set(null)
-          approvedProject.set(null)
-          approved.clear()
-          approvedProject.clear()
+          approve(null, null)
+          opening = null
+          settleWork()
+          for (const [cell] of targets) cell.clear()
           viewKind.set(PAGE.view.none)
           document.documentElement.removeAttribute(PAGE.ready)
           document.documentElement.removeAttribute(PAGE.reveal)
           document.documentElement.removeAttribute(PAGE.mainView)
           document.documentElement.removeAttribute(PAGE.projectView)
+          document.documentElement.removeAttribute(PAGE.workView)
           document.documentElement.removeAttribute(PROJECT.iconAttr)
           document.documentElement.removeAttribute(PROJECT.senderAttr)
           setRootStyle(document.documentElement, PROJECT.senderVar, null)
@@ -3197,6 +3363,9 @@ window.__ModuleLoader__.load({
     }
     const COMPOSER = REOPEN.composer
     const NO_ATTACHMENT_IDS = Object.freeze([])
+    const NO_ITEMS = Object.freeze([])
+    /** What a search of words said starts from (useSaid). */
+    const NOTHING_SAID = Object.freeze({ items: NO_ITEMS, busy: false, more: false, available: true })
     /** One stable identity for one first-message submit; reused while the same draft retries after a lost response. */
     function newSubmissionId() {
       const crypto = globalThis.crypto
@@ -3253,15 +3422,48 @@ window.__ModuleLoader__.load({
       const last = buttons[buttons.length - 1]
       return last?.hasAttribute(COMPOSER.send.mark) ? last : null
     }
-    /** Whether `event` is a keydown DSH's composer would take as a send (Enter, plain or with Ctrl/Cmd only; never an IME pick). */
-    function isReopenSendKey(event, card, composedAt) {
+    /** Whether `event` is a keydown DSH's composer would take as a send (Enter, plain or with Ctrl/Cmd only; never an IME pick, nor one from an open menu unless this page hides those, `overMenu`). */
+    function isReopenSendKey(event, card, composedAt, overMenu) {
       if (event.key !== COMPOSER.enter || event.shiftKey || event.altKey || event.getModifierState?.(COMPOSER.altGraph)
         || (event.ctrlKey && event.metaKey)) return false
       const editor = event.target instanceof Element ? event.target.closest(COMPOSER.editor) : null
       if (!editor || !card.contains(editor)) return false
       const composing = event.isComposing || event.keyCode === REOPEN.imeKeyCode || editor.hasAttribute(COMPOSER.composing)
         || Date.now() < composedAt + COMPOSER.imeGraceMs
-      return !composing && card.querySelector(COMPOSER.menuPick) === null
+      return !composing && (overMenu || card.querySelector(COMPOSER.menuPick) === null)
+    }
+    /**
+     * Takes each formal send of the composer near `anchor` (an element in its dock) before DSH sees it, while `guarding`: `send` runs
+     * in its place, unless the editor is locked or not `editable`. `sendable` tells a press of the send button from one that DSH ignores.
+     */
+    function useSendCapture({ anchor, guarding, editable, overMenu = false }, send, sendable) {
+      const latest = React.useRef(null)
+      latest.current = { editable, send, sendable }
+      React.useEffect(() => {
+        const card = guarding && anchor ? composerCardNear(anchor) : null
+        if (!card) return undefined
+        let composedAt = -Infinity
+        const take = (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (event.type === COMPOSER.keydown && event.repeat) return
+          if (!lockedReopenEditor(card.querySelector(COMPOSER.editor)) && latest.current.editable) latest.current.send()
+        }
+        const onKey = (event) => { if (isReopenSendKey(event, card, composedAt, overMenu)) take(event) }
+        const onClick = (event) => {
+          const button = reopenPrimaryAction(card)
+          if (button && event.target instanceof Node && button.contains(event.target) && !button.disabled && latest.current.sendable()) take(event)
+        }
+        const onComposed = () => { composedAt = Date.now() }
+        card.addEventListener(COMPOSER.compositionEnd, onComposed, true)
+        card.addEventListener(COMPOSER.keydown, onKey, true)
+        card.addEventListener(COMPOSER.click, onClick, true)
+        return () => {
+          card.removeEventListener(COMPOSER.compositionEnd, onComposed, true)
+          card.removeEventListener(COMPOSER.keydown, onKey, true)
+          card.removeEventListener(COMPOSER.click, onClick, true)
+        }
+      }, [guarding, anchor, overMenu])
     }
     /**
      * U13a: the dock seat that watches the viewed closed task target. While the approved target's session is the
@@ -3351,62 +3553,125 @@ window.__ModuleLoader__.load({
           reconcileRef.current = pending.submissionId
           void runSubmission(pending)
         }, [active, sameTarget, targetKey, pending, sessionId, busy])
-        React.useEffect(() => {
-          if (!guarding || !anchor || !inputActions || !useInput) return undefined
-          const card = composerCardNear(anchor)
-          if (!card) return undefined
-          let composedAt = -Infinity
-          const locked = () => lockedReopenEditor(card.querySelector(COMPOSER.editor))
-          const stop = (event) => { event.preventDefault(); event.stopPropagation() }
-          const submit = (event) => {
-            stop(event)
-            if (event.type === COMPOSER.keydown && event.repeat) return
-            const now = latest.current
-            if (locked() || !now.editable || !now.target || now.target.sessionId !== now.sessionId) return
-            if (inFlight.current) return
-            if (now.target.closed !== true) {
-              if (now.pending !== null && now.pending.sessionId === now.sessionId) void runSubmission(now.pending)
-              return
-            }
-            const instruction = now.draft
-            if (now.attachmentIds.length > 0) { setFailure({ text: text.reopenAttachments }); return }
-            if (instruction.trim() === '') return
-            if (!Number.isSafeInteger(now.target.version)) { setFailure({ text: text.reopenFailed }); return }
-            const current = now.target
-            let submission = now.pending
-            if (!submission || submission.taskId !== current.taskId || submission.sessionId !== current.sessionId
-              || submission.version !== current.version || submission.instruction !== instruction) {
-              submission = Object.freeze({
-                submissionId: newSubmissionId(), taskId: current.taskId, sessionId: current.sessionId,
-                version: current.version, instruction,
-              })
-              savePendingSubmission(submission)
-              setPending(submission)
-            }
-            void runSubmission(submission)
+        useSendCapture({ anchor, guarding: guarding && inputActions !== undefined && useInput !== undefined, editable }, () => {
+          const now = latest.current
+          if (!now.target || now.target.sessionId !== now.sessionId) return
+          if (inFlight.current) return
+          if (now.target.closed !== true) {
+            if (now.pending !== null && now.pending.sessionId === now.sessionId) void runSubmission(now.pending)
+            return
           }
-          const onKey = (event) => { if (isReopenSendKey(event, card, composedAt)) submit(event) }
-          const onClick = (event) => {
-            const send = reopenPrimaryAction(card)
-            const now = latest.current
-            if (send && event.target instanceof Node && send.contains(event.target) && !send.disabled
-              && (now.draft.trim() !== '' || now.attachmentIds.length > 0)) submit(event)
+          const instruction = now.draft
+          if (now.attachmentIds.length > 0) { setFailure({ text: text.reopenAttachments }); return }
+          if (instruction.trim() === '') return
+          if (!Number.isSafeInteger(now.target.version)) { setFailure({ text: text.reopenFailed }); return }
+          const current = now.target
+          let submission = now.pending
+          if (!submission || submission.taskId !== current.taskId || submission.sessionId !== current.sessionId
+            || submission.version !== current.version || submission.instruction !== instruction) {
+            submission = Object.freeze({
+              submissionId: newSubmissionId(), taskId: current.taskId, sessionId: current.sessionId,
+              version: current.version, instruction,
+            })
+            savePendingSubmission(submission)
+            setPending(submission)
           }
-          const onComposed = () => { composedAt = Date.now() }
-          card.addEventListener(COMPOSER.compositionEnd, onComposed, true)
-          card.addEventListener(COMPOSER.keydown, onKey, true)
-          card.addEventListener(COMPOSER.click, onClick, true)
-          return () => {
-            card.removeEventListener(COMPOSER.compositionEnd, onComposed, true)
-            card.removeEventListener(COMPOSER.keydown, onKey, true)
-            card.removeEventListener(COMPOSER.click, onClick, true)
-          }
-        }, [guarding, anchor, inputActions, useInput, targetKey, session, text])
+          void runSubmission(submission)
+        }, () => { const now = latest.current; return now.draft.trim() !== '' || now.attachmentIds.length > 0 })
         if (!guarding && !failure) return null
         return h(React.Fragment, null,
           guarding ? h('span', { ref: setAnchor, hidden: true }) : null,
           failure ? h('div', { role: 'alert', className: PAGE.css.reopenError, [REOPEN.hook]: true }, failure.text) : null)
       }
+    }
+    /**
+     * The dock entry of a relayed work session (WORK): the line above its composer, and the composer's sends, which go to that
+     * session. `useRelays()` answers core's topic `{<relay id>: {...}}`, or null before its first frame; `useAsks()` the owner's cards
+     * (readAsks), one of which `showCard` leads to; `client()` fishball-ui's service.
+     * A draft is cleared once its text was taken, and kept with the reason when it was not.
+     */
+    function makeWorkDock(session, locale, { useRelays, useAsks, showCard, client }) {
+      const { action: ACTION, css, hook, state: STATE } = WORK
+      return function WorkDock({ sessionId, inputActions, useInput }) {
+        const shown = useCell(session.workTarget)?.sessionId === sessionId
+        const relay = useRelays()?.[sessionId]
+        const card = cardOfWork(useAsks()?.cards, relay)
+        const text = useText(locale).work
+        const draft = useInput((input) => input.draft)
+        const phase = useInput((input) => input.phase)
+        const attachmentIds = useInput((input) => input.attachmentIds) ?? NO_ATTACHMENT_IDS
+        const [anchor, setAnchor] = React.useState(null)
+        const [failure, setFailure] = React.useState(null)
+        const latest = React.useRef(null)
+        latest.current = { draft, attachmentIds }
+        // One send at a time. Its id stays for the same words until core has answered, so that a lost answer sends nothing twice.
+        const sending = React.useRef(false)
+        const attempt = React.useRef(null)
+        React.useEffect(() => { setFailure(null) }, [draft, sessionId])
+        /** One request to core; its refusal shows here. */
+        const ask = async (body) => {
+          const answer = await client().request({ relayId: sessionId, ...body })
+          // The line above already says that the device is not connected.
+          setFailure(answer.ok ? null : body.action === ACTION.send && answer.code === WORK.offline ? text.unsent : client().explain(answer.code))
+          return answer
+        }
+        const send = async (words) => {
+          if (sending.current) return false
+          sending.current = true
+          if (attempt.current?.text !== words) attempt.current = { text: words, submissionId: newSubmissionId() }
+          const answer = await ask({ action: ACTION.send, ...attempt.current })
+          sending.current = false
+          if (answer.ok || answer.code !== undefined) attempt.current = null
+          return answer.ok
+        }
+        const sendDraft = async () => {
+          if (attachmentIds.length > 0) return setFailure(text.textOnly)
+          if (draft.trim() === '') return undefined
+          if (await send(draft) && latest.current.draft === draft) inputActions.setDraft('')
+          return undefined
+        }
+        const again = async (item) => { if (await send(item.text)) await ask({ action: ACTION.forget, submissionId: item.submissionId }) }
+        useSendCapture({ anchor, guarding: shown, editable: REOPEN.phase.editable.includes(phase), overMenu: true }, () => void sendDraft(),
+          () => draft.trim() !== '' || attachmentIds.length > 0)
+        if (!shown) return null
+        const button = (label, onClick) => h(Button, { ...PAGE.button, type: 'button', onClick }, label)
+        const offline = relay !== undefined && relay.code !== null
+        return h('div', { ref: setAnchor, className: css.dock, [hook.dock]: '' }, relay === undefined && failure === null ? null : h('ul', { className: css.panel },
+          relay === undefined ? null : h('li', { className: css.row, [hook.state]: offline ? relay.code : relay.state },
+            h(StateDot, { state: offline ? WORK.offlineDot : WORK.dot[relay.state] }),
+            h('span', { className: css.text }, [relay.target, relay.agent].filter(Boolean).join(WORK.join)),
+            h('span', { className: css.word, role: 'status' }, offline ? client().explain(relay.code) : card === undefined ? text[relay.state] : text.waitingOwner),
+            card === undefined || offline ? null : button(text.toCard, () => showCard(card)),
+            relay.state === STATE.idle || offline ? null : button(text.stop, () => void ask({ action: ACTION.stop }))),
+          (relay?.pending ?? []).map((item) => h('li', { key: item.submissionId, className: css.row, [hook.item]: item.lost ? 'lost' : 'queued' },
+            h(IconQueueOutlineRegular, { size: WORK.icon }),
+            h('span', { className: css.text, title: item.text }, item.text),
+            h('span', { className: css.word }, item.lost ? text.lost : text.queued),
+            item.lost ? h(React.Fragment, null, button(text.again, () => void again(item)), button(text.forget, () => void ask({ action: ACTION.forget, submissionId: item.submissionId }))) : null)),
+          failure === null ? null : h('li', { className: css.row, role: 'alert', [hook.failure]: '' }, h('span', { className: css.text }, failure))))
+      }
+    }
+    /** The way from a relayed work session back to its task, by the task's own name; to main from one that no task holds. */
+    function makeWorkCrumb(session, locale, useTasks, useRelays) {
+      return function WorkCrumb({ lineageSessionId }) {
+        const relay = useRelays()?.[lineageSessionId]
+        const task = useTasks()?.find((item) => item.taskId === relay?.taskId)
+        const text = useText(locale)
+        return relay === undefined ? null
+          : h('button', { type: 'button', className: WORK.css.crumb, onClick: () => session.closeWorkSession() }, task?.title ?? text.mainRow)
+      }
+    }
+    /** DSH's menu of a crumb stays shut on a relayed work session's page (WORK `menu`). */
+    function mountCrumbGuard() {
+      const { menu, crumbs } = WORK
+      const guard = (event) => {
+        if (!document.documentElement.hasAttribute(PAGE.workView) || !event.target?.closest?.(`${PAGE.main} ${crumbs}`)) return
+        if (event.type === menu.key && !menu.keys.includes(event.key)) return
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      for (const type of [menu.event, menu.key]) document.addEventListener(type, guard, true)
+      return () => { for (const type of [menu.event, menu.key]) document.removeEventListener(type, guard, true) }
     }
     /**
      * Live substitutions of the page's own copy (row 9, U05): `swaps` counts the changes of that
@@ -3801,12 +4066,15 @@ window.__ModuleLoader__.load({
         },
       })
     }
-    /** What the sidebar takes of a fishball-taskboard frame: its Project records, its open tasks' sessions and how each task stands (PAGE service syncTasks); or null. */
+    /** What the sidebar and the panel take of a fishball-taskboard frame: its Project records, its open tasks' sessions, its cards and targets, and how each task stands (PAGE service syncTasks); or null. */
     const boardOf = frame => (!Array.isArray(frame?.[SIDEBAR.projects]) ? null : {
       projects: frame[SIDEBAR.projects],
       tasks: (frame[SIDEBAR.taskSessions] ?? []).filter(task => filled(task?.taskId) && filled(task.sessionId)),
+      cards: frame.board?.tasks ?? [], targets: frame.board?.targets ?? [],
       states: (frame.board?.tasks ?? []).map(({ id, version, status }) => ({ taskId: id, version, status, closed: SIDEBAR.closedStatuses.includes(status) })),
     })
+    /** Every relayed work session there is (WORK), by its id; or null. */
+    const relaysOf = frame => (isDrawnRecord(frame) ? frame : null)
     /** One owner write to the board: `{answer}` when done, else `{code}`, the refusal's (SIDEBAR.refused) or `other`. */
     async function postBoard(route, body) {
       try {
@@ -3838,12 +4106,34 @@ window.__ModuleLoader__.load({
      * main's own cards can be placed.
      */
     function askedSessions(cards, main, openable) {
-      const { open, question } = SIDEBAR.asks
-      const asking = card => card?.state === open && card.kind === question && Array.isArray(card.questions) && card.questions.some(item => item?.notice !== true)
       const rowOf = card => (typeof card.taskId === 'string' ? openable.find(record => record.id === card.taskId) ?? openable.find(record => record.id === card.projectId)
         : openable.find(record => record.projectSessionId === card.sessionId))
       const sessionOf = card => (card.sessionId === main ? main : openable === null ? null : rowOf(card)?.projectSessionId ?? main)
-      return new Set(cards.filter(asking).map(sessionOf).filter(filled))
+      return new Set(cards.filter(isAsking).map(sessionOf).filter(filled))
+    }
+    /** Whether `card` asks the owner something. */
+    const isAsking = card => card?.state === SIDEBAR.asks.open && card.kind === SIDEBAR.asks.question && Array.isArray(card.questions) && card.questions.some(item => item?.notice !== true)
+    /**
+     * The card that a waiting work session (its relay, or its row on the board with its `taskId`) waits for the owner on: an approval of
+     * that very session, else a question of its task's session; undefined while that session has to act.
+     */
+    function cardOfWork(cards, work) {
+      if (work?.state !== WORK.state.waiting) return undefined
+      const asking = (cards ?? []).filter(isAsking)
+      return asking.find(({ approval }) => approval?.sessionId === work.sessionId && approval.endpointEpoch === work.endpointEpoch)
+        ?? asking.find(card => card.approval === undefined && filled(card.taskId) && card.taskId === work.taskId)
+    }
+    /** The rows of `forest` whose session opens. */
+    const openableOf = forest => recordsOf(forest).filter(record => !isArchived(record) && sessionStateOf(record) === SIDEBAR.status.active)
+    /** The open tasks that the panel lists in the conversation `sessionId` (PANEL): Default's own in main's, a Project's own in its; null anywhere else. */
+    function panelTasks(sessionId, { board, mainId }) {
+      const projectId = sessionId === mainId ? PROJECT.defaultId : board?.projects.find(project => project.projectSessionId === sessionId)?.id
+      return board === null || projectId === undefined ? null : board.tasks.filter(task => task.projectId === projectId)
+    }
+    /** The card whose working sessions it lists: that of the task whose session it is, or that a relayed work session (`relays`, WORK) belongs to; or undefined. */
+    function panelCard(sessionId, { board, relays }) {
+      const taskId = relays?.[sessionId]?.taskId ?? board?.tasks.find(task => task.sessionId === sessionId)?.taskId
+      return board?.cards.find(card => card.id === taskId)
     }
     /**
      * The sidebar's split while the foot holds the list (SIDEBAR `lowerShare`): the foot takes its
@@ -3871,6 +4161,7 @@ window.__ModuleLoader__.load({
     /** The list's style rules (mountStyles), DSH's sidebar geometry as fishball-ui's target list draws it, and the tree (TREE). */
     function sessionRules() {
       const C = SIDEBAR.css
+      const F = SEARCH.css
       const H = SIDEBAR.hook
       const V = TREE.var
       const M = TREE.main
@@ -3923,6 +4214,26 @@ window.__ModuleLoader__.load({
         `.${C.add}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
         `.${C.main}>.${C.add}{position:absolute;top:${(M.rowPx - TREE.addPx) / 2}px;inset-inline-end:4px;margin:0}`,
         `.${C.main}:has(>.${C.add})>.${C.treeRow}{padding-inline-end:${TREE.addPx + 8}px}`,
+        // The search beside it, and its field and results, which take the tree's place.
+        `.${C.main}>.${F.open}{inset-inline-end:${TREE.addPx + 8}px}`,
+        `.${C.main}:has(>.${F.open})>.${C.treeRow}{padding-inline-end:${2 * TREE.addPx + 12}px}`,
+        `.${F.box}{flex:none;display:flex;align-items:center;gap:6px;margin:2px 4px 4px;padding-inline:8px 2px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.box}:focus-within{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
+        `.${F.input}{flex:1;min-width:0;height:30px;padding:0;border:none;outline:none;background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13)}`,
+        `.${F.input}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.box}>.${F.clear}{margin:0}`,
+        `.${F.results} ul{display:flex;flex-direction:column;gap:${TREE.gapPx}px;margin:0;padding:0;list-style:none}`,
+        `.${F.hit}{display:flex;align-items:flex-start;width:100%;min-width:0;box-sizing:border-box;padding:7px 8px;border:none;border-radius:var(--dsw-radius-md);background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
+        `@media (hover:hover){.${F.hit}:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
+        `.${F.hit}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}`,
+        `.${F.text}{flex:1;min-width:0;display:flex;flex-direction:column}`,
+        `.${F.head}{display:flex;align-items:baseline;gap:8px;min-width:0}`,
+        `.${F.line}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.line} mark{background:none;color:var(--dsw-alias-label-primary);font-weight:600}`,
+        // An archived task is history, as an archived Project's row.
+        `.${F.hit}[${SEARCH.hook.hit}="closed"] .${C.name}{color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.hit}[${SEARCH.hook.hit}="closed"] .${C.seat}{opacity:${TREE.archivedFade}}`,
+        `:is(.${F.heading},.${F.note}){margin:0;padding:8px 8px 4px;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
         // The form of a new task or Project, in the tree where it will stand.
         `.${C.formRow}{position:relative;padding:2px 8px 6px 0;padding-inline-start:var(${V.start})}`,
         `.${C.form}{display:flex;flex-direction:column;gap:6px;margin:0}`,
@@ -4140,6 +4451,8 @@ window.__ModuleLoader__.load({
           openTask: target => session.openTask(target), syncTasks: tasks => session.syncTasks(tasks),
           openProjectSession: target => session.openProjectSession(target), syncProjects: projects => session.syncProjects(projects),
           viewTarget: () => session.viewTarget(),
+          // fishball-ui's client.work-session.js: the relayed work session it had core make.
+          openWorkSession: target => session.openWorkSession(target),
           // PS1-WORKER: the ask deck's Project chip reads the live record here and has its icon drawn here, by the
           // sidebar rows' own rule (iconLookOf: self-drawn glyph and palette colour, else the built-in glyph), so the
           // icon set, its checks and its palette rules are not restated in the deck. `projectIcon` answers a React element:
@@ -4158,6 +4471,19 @@ window.__ModuleLoader__.load({
         own(ctx.slots.inject(REOPEN.slot, () => ctx.slots.register({
           name: REOPEN.slot, id: REOPEN.id, order: REOPEN.order, inject: sessionId => ({ sessionId }),
         }, makeTaskReopenDock(session, locale))))
+        own(mountPanel())
+        // Held here, not in the list, so a remount (rail <-> wide column, drawer) keeps the main session it knows.
+        const readAsks = asksReader()
+        const useRelays = () => useTopic(WORK.topic, relaysOf)
+        own(ctx.slots.inject(WORK.dock.slot, () => ctx.slots.register({
+          name: WORK.dock.slot, id: WORK.dock.id, order: WORK.dock.order, inject: sessionId => ({ sessionId }),
+        }, makeWorkDock(session, locale, { useRelays, useAsks: () => useTopic(SIDEBAR.asks.topic, readAsks), showCard, client: () => ctx.get(WORK.client) }))))
+        own(ctx.slots.inject(WORK.placeholder, () => ctx.slots.register({
+          name: WORK.placeholder, select: ({ sessionId }) => (sessionId.startsWith(WORK.idPrefix) ? sessionId : null),
+        }, function WorkPlaceholder() { return h(React.Fragment, null, useText(locale).work.placeholder) })))
+        own(ctx.slots.inject(WORK.crumb.slot, () => ctx.slots.register({ name: WORK.crumb.slot, priority: WORK.crumb.priority },
+          makeWorkCrumb(session, locale, () => useTopic(SIDEBAR.topic, boardOf)?.tasks, useRelays))))
+        own(mountCrumbGuard())
         const statusLoad = mountStatusLoad(session, manager, gate)
         own(statusLoad.dispose)
         // The Project rows whose last open was refused; held here, not in a row, so a remount (rail <->
@@ -4179,8 +4505,23 @@ window.__ModuleLoader__.load({
         own(wholeTasks.clear)
         // The open form's draft, and by its Project (undefined: a new Project's) what was typed in each form, kept while the page lives until it is made.
         const drafting = createCell(null)
+        // The open search, `{query, asked}`, or null: `asked` is the press that opened it or came while it was open, each of which puts the cursor in it. Held here, so a remount keeps it.
+        const search = createCell(null)
+        own(search.clear)
+        let searchPresses = 0
+        const openSearch = () => {
+          searchPresses += 1
+          search.set({ query: search.get()?.query ?? '', asked: searchPresses })
+        }
+        own(mountSearchKeys(ctx, gate, openSearch))
+        // The last press that has brought the wide sidebar, which the search stands in.
+        let widenedFor = 0
         const drafts = new Map()
-        const openForm = projectId => drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
+        /** Opens the form in the tree, whose place the search's results may hold. */
+        const openForm = (projectId) => {
+          search.set(null)
+          drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
+        }
         own(drafting.clear)
         // The shown Project, and whether the tree still owes it an opening of its folded ancestors (README
         // "折叠"): owed when the shown Project changes, also while the rail is drawn, and paid once by the
@@ -4363,6 +4704,7 @@ window.__ModuleLoader__.load({
               // Main's board returns to Default Project, a Project's page having no Back of its own (the owner, 2026-12-24).
               onClick: () => { session.back(); ctx.get?.(SIDEBAR.boardView)?.openRoot({ sessionId: assigned }) },
             }),
+            wide && status === null ? h(SearchButton, { text }) : null,
             wide && status === null ? h(AddTask, { text, name: text.mainRow, projectId: PROJECT.defaultId, onPress: addTask }) : null,
             status === null ? null : h(React.Fragment, null,
               // The status's live region holds its whole sentence for assistive technology (visually
@@ -4373,6 +4715,17 @@ window.__ModuleLoader__.load({
                   h(StateDot, { state: status.dot }), wide ? h('span', { 'aria-hidden': 'true' }, text.state[status.kind]) : null,
                   h('span', { className: PAGE.css.hidden }, status.text))),
               status.retry ? h(PageControl, { wide, kind: NAV.retry, label: text.retry, Icon: IconRefreshOutlineRegular, onClick: () => session.retry() }) : null))
+        }
+        const shortcutCatalog = { subscribe: listener => ctx.shortcuts.catalog.subscribe(listener), get: () => ctx.shortcuts.catalog.getSnapshot() }
+        /** The magnifier in main's row, beside its plus (the owner, 2026-12-31): a press opens the search, and closes it again. */
+        function SearchButton({ text }) {
+          const open = useCell(search) !== null
+          const keys = React.useSyncExternalStore(shortcutCatalog.subscribe, shortcutCatalog.get).find(row => row.id === SEARCH.command)
+          const label = open ? text.search.close : text.search.open
+          return h(Tooltip, { ...PAGE.tooltip.rail, label, shortcutKeys: open ? undefined : keys?.keys }, h('button', {
+            type: 'button', className: SIDEBAR.css.add + ' ' + SEARCH.css.open, 'aria-label': label, 'aria-expanded': open, 'aria-keyshortcuts': keys?.aria, [SEARCH.hook.open]: '',
+            onClick: () => (open ? search.set(null) : openSearch()),
+          }, h(IconSearchOutlineRegular, { size: SEARCH.iconPx })))
         }
         /** The plus at a Project's right end: a press opens the form of a new task under it. */
         function AddTask({ text, name, projectId, tabbable = true, onPress }) {
@@ -4538,6 +4891,10 @@ window.__ModuleLoader__.load({
           }
           Promise.resolve(result).then(opened => settle(opened === true), () => settle(false))
         }
+        /** Shows the conversation a task's card stands in: its Project's, or main's, which shows every card. */
+        function showCard({ projectId }) {
+          if (!session.openProjectSession({ projectId, sessionId: session.boardRecord(projectId)?.projectSessionId })) session.back()
+        }
         /** Opens the task just added once DSH lists its session, which comes a moment after the board's answer; one that did not start stays closed. */
         function openNewTask(created) {
           const sessionId = created?.handoff?.taskSessionId
@@ -4555,8 +4912,6 @@ window.__ModuleLoader__.load({
           })
           const late = setTimeout(stop, SIDEBAR.listedMs)
         }
-        // Held here, not in the list, so a remount (rail <-> wide column, drawer) keeps the main session it knows.
-        const readAsks = asksReader()
         /**
          * What `read` takes of a page-stream topic, followed live (topicFeed). Re-read when fishball-ui's
          * stream service comes or goes (the page can mount before it).
@@ -4572,8 +4927,87 @@ window.__ModuleLoader__.load({
          */
         function useBoard() {
           const board = useTopic(SIDEBAR.topic, boardOf)
-          React.useEffect(() => { if (board !== null) { session.syncProjects(board.projects); session.syncTasks(board.states) } }, [board])
+          React.useEffect(() => { if (board !== null) { session.syncProjects(board.projects); session.syncTasks(board.states); session.syncTaskRows(board.tasks) } }, [board])
           return board
+        }
+        /** The Session panel's two lists (PANEL), for as long as DSH's panel and fishball-ui's page stream are there. */
+        function mountPanel() {
+          const fiber = ctx.inject([PANEL.service, SIDEBAR.pageStream], (scope) => {
+            const topic = (name, read) => topicFeed(scope.get(SIDEBAR.pageStream), name, read)
+            const board = topic(SIDEBAR.topic, boardOf)
+            const asks = topic(SIDEBAR.asks.topic, readAsks)
+            const relays = topic(WORK.topic, relaysOf)
+            const sources = [board, asks, relays, sessionList, sessionStatus, manager, locale]
+            const now = () => ({ board: board.get(), relays: relays.get(), mainId: manager.get() })
+            // One action a row, whatever changes on it, so that DSH draws a list anew only when it changed.
+            const actions = new Map()
+            const goTo = (key, onClick) => {
+              if (!actions.has(key)) actions.set(key, Object.freeze({ kind: PANEL.action, onClick }))
+              return actions.get(key)
+            }
+            const timeText = (at, text) => (at === null ? null : activityLabel(at, Date.now(), text))
+            function taskItems(sessionId) {
+              const text = pageText(locale.get())
+              const state = now()
+              const tasks = panelTasks(sessionId, state)
+              if (tasks === null) return null
+              const main = asks.get()?.managerSessionId ?? state.mainId
+              const read = { list: sessionList.get(), statuses: sessionStatus.get(), now: Date.now(), shown: null, kept: null,
+                asked: askedSessions(asks.get()?.cards ?? [], main, openableOf(projectForest(state.board.projects, state.board.tasks))) }
+              return tasks.map(task => ({ task, facts: sessionFacts(task.sessionId, read, task) })).sort((a, b) => (b.facts.at ?? 0) - (a.facts.at ?? 0)).map(({ task, facts: { lights: [light], at } }) => ({
+                id: task.taskId, text: task.title, status: PANEL.status[light] ?? PANEL.rest, time: timeText(at, text),
+                action: goTo(task.taskId, () => openRow(taskRecord(task))), details: { statusText: text.lights[light] ?? text.work.idle },
+              }))
+            }
+            function workItems(sessionId) {
+              const { work, panel, ...text } = pageText(locale.get())
+              const state = now()
+              const card = panelCard(sessionId, state)
+              if (card === undefined) return null
+              const shown = state.relays?.[sessionId]
+              const steps = card.procedure?.stages.flatMap(stage => stage.steps) ?? []
+              const cards = asks.get()?.cards
+              return card.sessions.map(({ bindingId, targetId, endpointEpoch, sessionId: id, title, state: at, stepId, lastReport }) => ({
+                id: bindingId, text: title || panel.untitled, status: PANEL.status[at] ?? PANEL.rest,
+                ...(shown?.sessionId === id && shown.targetId === targetId ? { time: panel.here } : {
+                  time: timeText(lastReport?.at ?? null, text), action: goTo(bindingId, () => void ctx.get(WORK.client)?.open({ targetId, endpointEpoch, sessionId: id, title })),
+                }),
+                details: { statusText: cardOfWork(cards, { taskId: card.id, endpointEpoch, sessionId: id, state: at }) === undefined ? work[at] : work.waitingOwner, description: [state.board.targets.find(target => target.targetId === targetId)?.name, steps.find(step => step.id === stepId)?.name, lastReport?.text].filter(filled) },
+              }))
+            }
+            /** What `itemsOf` answers for one conversation, followed live. */
+            const observe = (itemsOf, none = null) => (sessionId) => {
+              let items = none
+              const update = () => { items = itemsOf(sessionId) ?? none }
+              return Object.freeze({
+                getSnapshot: () => items,
+                subscribe(listener) {
+                  const offs = sources.map(source => source.subscribe(() => { update(); listener() }))
+                  update()
+                  return () => { for (const off of offs) off() }
+                },
+              })
+            }
+            const section = (id, order, label, View) => scope.slots.inject(PANEL.section, () => scope.slots.register({ name: PANEL.section, id, order, label, ...(id === PANEL.environment.id ? { priority: PANEL.environment.priority } : {}) }, View))
+            const lists = [
+              { of: PANEL.tasks, items: taskItems, title: text => text.tasks, none: text => text.noTasks, Icon: IconChecklistOutlineRegular },
+              { of: PANEL.work, items: workItems, title: text => text.work, none: text => text.noWork, Icon: IconAgentsOutlineRegular },
+            ]
+            const words = () => pageText(locale.get()).panel
+            section(PANEL.environment.id, PANEL.environment.order, () => words().environment, Empty)
+            for (const { of, items, title, none, Icon } of lists) {
+              scope.effect(() => scope.get(PANEL.service).register({ id: of.id, order: of.order, title: () => title(words()), observe: observe(items, NO_ITEMS) }))
+              scope.slots.inject(PANEL.icon, () => scope.slots.register({ name: PANEL.icon, key: of.id }, () => h(Icon, { size: PANEL.iconPx })))
+              const empty = observe(items)
+              section(of.none, of.order, () => title(words()), function NoRows({ sessionId }) {
+                const list = React.useMemo(() => empty(sessionId), [sessionId])
+                const rows = React.useSyncExternalStore(list.subscribe, list.getSnapshot)
+                const text = useText(locale).panel
+                return rows?.length === 0 ? h('p', { className: PANEL.css.none, [PANEL.hook.none]: of.id }, none(text)) : null
+              })
+            }
+          })
+          return () => { void fiber.dispose() }
         }
         /**
          * Whether the pointer or the keyboard is inside `list` (README "上浮": rows keep their places, their
@@ -4778,8 +5212,112 @@ window.__ModuleLoader__.load({
           }))
         }
         /**
+         * What DSH finds said in the sessions that `archived` (its filter) leaves: `{items, busy, more, available}`, asked again while
+         * its index is still being built. `available` is false where it searches no words or the search failed.
+         */
+        function useSaid(query, archived) {
+          const [found, setFound] = React.useState(NOTHING_SAID)
+          React.useEffect(() => {
+            setFound(query === '' ? NOTHING_SAID : { ...NOTHING_SAID, busy: true })
+            if (query === '') return undefined
+            const stop = new AbortController()
+            let wait = SEARCH.retryMs
+            let timer
+            const ask = async (continuation) => {
+              const items = []
+              try {
+                for await (const frame of ctx.sessions.searchStream({ query, archived, expanded: true, continuation }, stop.signal)) {
+                  if (frame.type === SEARCH.frame.matches) items.push(...frame.items.filter(item => item.field !== SEARCH.title))
+                  if (frame.type !== SEARCH.frame.done || stop.signal.aborted) continue
+                  const building = !frame.complete && (frame.progress?.state ?? SEARCH.indexing) === SEARCH.indexing
+                  setFound({ items, busy: building, more: frame.hasMore, available: frame.available })
+                  if (!building) continue
+                  timer = setTimeout(ask, wait, true)
+                  wait = Math.min(wait * 2, SEARCH.retryMaxMs)
+                }
+              } catch { if (!stop.signal.aborted) setFound({ ...NOTHING_SAID, available: false }) }
+            }
+            timer = setTimeout(ask, SEARCH.debounceMs, false)
+            return () => { clearTimeout(timer); stop.abort() }
+          }, [query, archived])
+          return found
+        }
+        /** The closed tasks' ids by their own session's, which no frame carries; read anew when another task has closed. */
+        function useClosedSessions(closed) {
+          const [taskOf, setTaskOf] = React.useState(() => new Map())
+          React.useEffect(() => {
+            const stop = new AbortController()
+            fetch(new URL(SEARCH.route, document.baseURI), { credentials: 'same-origin', cache: 'no-store', signal: stop.signal })
+              .then(response => response.json())
+              .then(({ sessions }) => setTaskOf(new Map(sessions.map(({ taskId, sessionId }) => [sessionId, taskId]))))
+              .catch(() => {}) // Closed tasks are then found by their names alone.
+            return () => stop.abort()
+          }, [closed.map(({ id }) => id).join()])
+          return taskOf
+        }
+        /** Main's own tile, at the size of the tree's icons. */
+        function MainFace() {
+          return h('span', { className: SIDEBAR.css.face }, h(AppearanceTile, { ...useCell(appearance), size: TREE.seatPx }))
+        }
+        /** DSH's excerpt around a match, the matched words marked. */
+        function Excerpt({ snippet, highlights }) {
+          let from = 0
+          return [...highlights.flatMap(({ start, end }, index) => {
+            const parts = [snippet.slice(from, start), h('mark', { key: index }, snippet.slice(start, end))]
+            from = end
+            return parts
+          }), snippet.slice(from)]
+        }
+        /** The search field under main's row. The arrows go through the results below it, Enter opens the first, Escape closes the search. */
+        function SearchBox({ text, query, asked }) {
+          const input = React.useRef(null)
+          React.useLayoutEffect(() => { input.current.focus(); input.current.select() }, [asked])
+          return h('div', { className: SEARCH.css.box, role: 'search', [SEARCH.hook.box]: '' },
+            h(IconSearchOutlineRegular, { size: SEARCH.iconPx }),
+            h('input', {
+              ref: input, type: 'text', className: SEARCH.css.input, value: query, maxLength: SEARCH.queryChars, 'aria-label': text.search.label, placeholder: text.search.placeholder,
+              onChange: event => search.set({ ...search.get(), query: event.target.value }),
+            }),
+            h('button', { type: 'button', className: SIDEBAR.css.add + ' ' + SEARCH.css.clear, 'aria-label': text.search.close, onClick: () => search.set(null) }, h(IconCloseOutlineRegular, { size: SEARCH.iconPx })))
+        }
+        /**
+         * What the search finds: `active` entries (main, the open Projects and tasks) and `closed` ones, each `{key, sessionId, name,
+         * place, meta, icon, open}`. In a group those found by name come first, in the given order, then those found by what was said, in DSH's.
+         */
+        function SearchResults({ text, query, active, closed, closedTasks }) {
+          const { css, hook, archived } = SEARCH
+          const words = query.toLocaleLowerCase().split(/\s+/).filter(filled)
+          const asked = words.join(' ')
+          const said = { active: useSaid(asked, archived.active), closed: useSaid(asked, archived.closed) }
+          const taskOf = useClosedSessions(closedTasks)
+          const found = (entries, { items }, keyOf) => {
+            const excerpts = new Map(items.map(item => [keyOf(item.sessionId), item]))
+            const named = entries.filter(({ name }) => words.every(word => name.toLocaleLowerCase().includes(word)))
+            const byKey = new Map(entries.map(entry => [entry.key, entry]))
+            const rest = [...excerpts.keys()].map(key => byKey.get(key)).filter(entry => entry !== undefined && !named.includes(entry))
+            return [...named, ...rest].map(entry => ({ ...entry, excerpt: excerpts.get(entry.key) }))
+          }
+          const keyBySession = new Map(active.map(({ sessionId, key }) => [sessionId, key]))
+          const groups = [['active', found(active, said.active, id => keyBySession.get(id))], ['closed', found(closed, said.closed, id => taskOf.get(id))]]
+          const all = Object.values(said)
+          const note = all.some(({ busy }) => busy) ? text.search.busy
+            : all.some(({ available }) => !available) ? text.search.namesOnly
+              : all.some(({ more }) => more) ? text.search.more : groups.every(([, hits]) => hits.length === 0) ? text.search.none : null
+          return h('div', { className: SIDEBAR.css.list + ' ' + css.results },
+            groups.map(([group, hits]) => (hits.length === 0 ? null : h('section', { key: group, [hook.group]: group, 'aria-label': group === 'closed' ? text.search.closed : text.sessions },
+              group === 'closed' ? h('h3', { className: css.heading }, text.search.closed) : null,
+              h('ul', null, hits.map(({ key, name, place, meta, icon, excerpt, open }) => h('li', { key }, h('button', {
+                type: 'button', className: css.hit, [hook.hit]: group, onClick: () => { search.set(null); open() },
+              },
+              h(Seat, { size: TREE.seatPx }, icon),
+              h('span', { className: css.text },
+                h('span', { className: css.head }, h('span', { className: SIDEBAR.css.name }, name), h('span', { className: SIDEBAR.css.meta }, meta)),
+                excerpt === undefined && !filled(place) ? null : h('span', { className: css.line }, excerpt === undefined ? place : h(Excerpt, excerpt)))))))))),
+            note === null ? null : h('p', { className: css.note, role: 'status', [hook.note]: '' }, note))
+        }
+        /**
          * The Project sessions list (SIDEBAR), in the sidebar's foot above Settings: main first, as its title, then
-         * the tree (TREE), or in the rail main and the first level.
+         * the tree (TREE), or what the search finds, or in the rail main and the first level.
          */
         function SessionList({ wide }) {
           const text = useText(locale)
@@ -4789,6 +5327,7 @@ window.__ModuleLoader__.load({
           const projects = board?.projects ?? null
           const draft = useCell(drafting)
           const taskTarget = useCell(session.taskTarget)
+          const workTarget = useCell(session.workTarget)
           const asks = useTopic(SIDEBAR.asks.topic, readAsks)
           const managerId = useCell(manager)
           // While a panel of its own (a work session, the plugins page) is on screen, no conversation is the one shown.
@@ -4804,7 +5343,9 @@ window.__ModuleLoader__.load({
           const now = Date.now()
           const root = React.useRef(null)
           useLanguageSwap(root)
-          const sessionOf = kind => kind === PAGE.view.main ? managerId : kind === PAGE.view.project ? projectTarget?.sessionId ?? null : kind === PAGE.view.task ? taskTarget?.sessionId ?? null : null
+          const sessionOf = kind => kind === PAGE.view.main ? managerId : kind === PAGE.view.project ? projectTarget?.sessionId ?? null : kind === PAGE.view.task ? taskTarget?.sessionId ?? null
+            // A work session has no row of its own: its task's is the one shown.
+            : kind === PAGE.view.work ? board?.tasks.find(({ taskId }) => taskId === workTarget?.taskId)?.sessionId ?? null : null
           const shown = sessionOf(view)
           const kept = sessionOf(conversation)
           const forest = projectForest(projects, board?.tasks)
@@ -4813,7 +5354,7 @@ window.__ModuleLoader__.load({
           const cardsMain = asks?.managerSessionId ?? managerId
           const mainId = filled(managerId) ? managerId : cardsMain
           const withSession = recordsOf(forest).filter(record => !isArchived(record) && sessionStateOf(record) !== null)
-          const openable = withSession.filter(record => sessionStateOf(record) === SIDEBAR.status.active)
+          const openable = openableOf(forest)
           const read = { list, statuses, asked: askedSessions(asks?.cards ?? [], cardsMain, projects === null ? null : openable), now, shown, kept }
           const tree = projectTree(forest, read)
           const top = tree.sorted(TREE.home).filter(id => groupOf(tree.record(id)) === 0)
@@ -4851,11 +5392,55 @@ window.__ModuleLoader__.load({
             if (!projectsKnown) return
             if (shownProject !== reveal.get().project) reveal.set(Object.freeze({ project: shownProject, owed: shownProject !== null }))
           }, [shownProject, projectsKnown])
+          const searching = useCell(search)
+          React.useEffect(() => {
+            if (searching === null || searching.asked === widenedFor) return
+            widenedFor = searching.asked
+            if (!wide) ctx.layout.toggleSidebar()
+          }, [searching?.asked])
+          const onSearchKeys = (event) => {
+            const { key } = SEARCH
+            if (searching === null || event.nativeEvent.isComposing || event.keyCode === REOPEN.imeKeyCode) return
+            const stops = [root.current.querySelector(`[${SEARCH.hook.box}] input`), ...root.current.querySelectorAll(`[${SEARCH.hook.hit}]`)]
+            const at = stops.indexOf(event.target)
+            const keys = {
+              [key.escape]: () => { search.set(null); root.current.querySelector(`[${SEARCH.hook.open}]`)?.focus() },
+              ...(at < 0 ? {} : { [key.down]: () => stops[at + 1]?.focus(), [key.up]: () => stops[at - 1]?.focus() }),
+              ...(at === 0 ? { [key.enter]: () => stops[1]?.click() } : {}),
+            }
+            if (!Object.hasOwn(keys, event.key) || at < 0) return
+            event.preventDefault()
+            event.stopPropagation()
+            keys[event.key]()
+          }
+          /** The entries of SearchResults, made only while it is drawn. */
+          const searchEntries = () => {
+            const when = at => (at === null ? null : activityLabel(at, now, text))
+            const face = icon => h('span', { className: SIDEBAR.css.face }, icon)
+            const task = face(h(IconChecklistOutlineRegular, { size: TREE.taskGlyphPx }))
+            const resting = new Set(projects.filter(isArchived).map(({ id }) => id))
+            const closedTasks = (board?.cards ?? []).filter(card => SIDEBAR.closedStatuses.includes(card.status) && !resting.has(card.project_id)).toSorted((a, b) => b.updatedAt - a.updatedAt)
+            const main = { key: TREE.home, sessionId: mainId, name: text.mainRow, meta: when(sessionFacts(mainId, read).at), icon: h(MainFace), open: () => session.back() }
+            return {
+              closedTasks,
+              active: [main, ...openable.map(record => ({
+                key: record.id, sessionId: record.projectSessionId, name: nameOf(record), meta: when(tree.facts(record.id).at), open: () => openRow(record),
+                place: tree.has(record.parent_project_id) ? pathOf(tree.record(record.parent_project_id)) : null,
+                icon: isTask(record) ? task : h(Face, { look: iconLookOf(record, TREE.seatPx, TREE.glyphPx) }),
+              }))],
+              closed: closedTasks.map(card => ({
+                key: card.id, name: card.title, meta: text.search.status[card.status], icon: task, place: card.project_id === PROJECT.defaultId ? null : card.project_path,
+                open: () => { session.back(); ctx.get?.(SIDEBAR.boardView)?.openTask({ sessionId: mainId, taskId: card.id }) },
+              })),
+            }
+          }
           return h('section', {
-            ref: root, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
+            ref: root, onKeyDown: onSearchKeys, className: SIDEBAR.css.root, [SIDEBAR.hook.root]: wide ? SIDEBAR.view.list : SIDEBAR.view.rail, 'aria-label': text.sessions,
           },
           h(MainRow, { wide, text, current: view === PAGE.view.main, facts: sessionFacts(mainId, read), now, below, addTask: openForm }),
+          wide && searching !== null ? h(SearchBox, { text, ...searching }) : null,
           projects === null || (!wide && top.length === 0) ? null
+            : wide && searching !== null && searching.query.trim() !== '' ? h(SearchResults, { text, query: searching.query, ...searchEntries() })
             : wide ? h(TreeList, { tree, text, live, now, failed, draft, shownIn, addTask: openForm })
               : h(RailList, { tree, top, text, failed }))
         }

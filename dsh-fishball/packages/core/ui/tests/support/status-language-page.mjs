@@ -136,9 +136,9 @@ function prepareU05(args, spec, createReact, localeEntry) {
     holder.setAttribute(spec.hooks.slot, entry.options.name)
     holder.style.display = 'contents'
     lite.seatFor(entry.options.name).appendChild(holder)
-    const props = owners[entry.options.name] ?? (() => ({}))
+    const props = () => lite.seatProps(entry.options, owners[entry.options.name]?.())
     entry.holder = holder
-    entry.root = R.createRootOf(holder, () => h(entry.Component, props()))
+    entry.root = R.createRootOf(holder, () => { const given = props(); return given === null ? null : h(entry.Component, given) })
   }
   const unmountEntry = (entry) => { entry.root.unmount(); entry.holder.remove() }
   ctx.slots = {

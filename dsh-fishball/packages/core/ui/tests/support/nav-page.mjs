@@ -23,6 +23,7 @@ import { clientId } from 'fishball-test-helpers/scripted-page'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createBrowserSandbox } from 'fishball-test-helpers/browser-sandbox'
+import { clientContext, seatProps } from 'fishball-test-helpers/client-context'
 import { DSH_RUNTIME } from 'fishball-test-helpers/dsh'
 import { primitivesFor } from 'fishball-test-helpers/dsh-primitives'
 import { createReactShim, findAll, idempotent, textOf } from 'fishball-test-helpers/react-shim'
@@ -80,7 +81,10 @@ export const NAV_PAGE = Object.freeze({
   retiredSessionsListPriority: -1.5,
   footerSlot: 'sidebar.footer.action',
   sessionsEntryId: 'fishball-page.sessions',
-  stillRemapped: Object.freeze(['session.new', 'session.search', 'workspace.add', 'session.rename', 'session.fork', 'session.archive']),
+  stillRemapped: Object.freeze(['session.new', 'workspace.add', 'session.rename', 'session.fork', 'session.archive']),
+  /** DESIGN §45.4: DSH's search keeps its own keys; an older Fishball parked them on F14 with every modifier. */
+  search: Object.freeze({ id: 'session.search', native: Object.freeze({ code: 'KeyK', modifiers: Object.freeze(['alt', 'meta']) }), parked: Object.freeze({ code: 'F14', modifiers: Object.freeze(['control', 'alt', 'shift', 'meta']) }) }),
+  linux: 'Linux x86_64',
   mediaWidth: /\((max|min)-width:\s*(\d+)px\)/,
   maxWidth: 'max',
   styleTag: 'STYLE',
@@ -150,6 +154,7 @@ function realShortcuts(page) {
  * - `shell` (LOGO-BUTTON) a scripted shell document: `{ body, querySelector, querySelectorAll, getElementsByName }`
  *   the page queries instead of the empty default, so fishball-page's native-control hiding
  *   (`mountRemovals`) sees the shell's buttons and its body observer works;
+ * - `platform` the browser's `navigator.platform` (NAV_PAGE.platform), and `saved` `{command id: binding}` the shortcuts the owner had before the page came;
  * - `translate` `(namespace, key) => word` for the page's locale seat (the default answers the key);
  * - `primitives` (GENTLE-TOOLS avatar) extra exports of the primitives module over the stand-ins
  *   (e.g. FISH_LOGO_PATH / FISH_LOGO_VIEWBOX, which the stand-ins do not carry);
@@ -173,7 +178,7 @@ function realShortcuts(page) {
  * calls), `styles()` (the text of every style rule or sheet the page mounted, through
  * `CSSStyleSheet` or a `<style>` element) and `html` (the `<html>` element's attributes).
  */
-export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, holdConfig = false, failEdits = false, launcher = {}, width = NAV_PAGE.wideWidth, shell, translate, primitives: extraPrimitives = {}, prepare = () => {}, session, owner = {}, react = () => {}, element, rendered, commit } = {}) {
+export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, holdConfig = false, failEdits = false, launcher = {}, width = NAV_PAGE.wideWidth, platform = NAV_PAGE.platform, saved = {}, shell, translate, primitives: extraPrimitives = {}, prepare = () => {}, session, owner = {}, react = () => {}, element, rendered, commit } = {}) {
   // Host refs: a host element with a ref gets a stable stand-in element (React's commit does the
   // same), so a component that portals into another's element (the Settings launcher into the
   // nav's seat) can find it. `createPortal(node, container)` renders an `fbtest-portal` host node
@@ -247,12 +252,14 @@ export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, hold
   page.sandbox.Event = Event
   // In a browser the timers are window's own (the shortcut service calls window.clearTimeout).
   for (const name of ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']) page.window[name] = page.sandbox[name]
-  page.sandbox.navigator.platform = NAV_PAGE.platform
+  page.sandbox.navigator.platform = platform
   page.sandbox.navigator.userAgent = NAV_PAGE.userAgent
   const shortcuts = realShortcuts(page)
   const { service } = shortcuts
   const ready = () => service.config.getSnapshot().status !== NAV_PAGE.loading
   if (!ready()) await new Promise((resolve) => { const off = service.config.subscribe(() => { if (ready()) { off(); resolve() } }) })
+
+  for (const [id, binding] of Object.entries(saved)) await service.edit({ type: 'set', id, binding }, service.config.getSnapshot().revision)
 
   // ctx.shortcuts: the public face over the real service (the LITE harness's facade, trimmed).
   let held = holdConfig
@@ -291,8 +298,8 @@ export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, hold
         return () => chatRenderers.delete(options.key)
       }
       mounted.push({ key, options })
-      const props = () => (options.name === NAV_PAGE.slot.launcher ? launcherProps : ownerProps[options.name] ?? {})
-      shim.mount(key, () => React.createElement(Component, props()))
+      const props = () => seatProps(options, options.name === NAV_PAGE.slot.launcher ? launcherProps : ownerProps[options.name])
+      shim.mount(key, () => { const given = props(); return given === null ? null : React.createElement(Component, given) })
       return idempotent(() => shim.unmountRoot(key))
     },
     inject(_name, fn) { const out = fn(); return () => { if (typeof out === 'function') out() } },
@@ -345,6 +352,7 @@ export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, hold
   // Sidebar Project tree (2026-12-21): a case's own ctx.uiSession (set by an older prepare) still gets DSH's
   // empty Session status table, which the page now injects.
   if (ctx.uiSession && !ctx.uiSession.sessionStatus) ctx.uiSession = { ...ctx.uiSession, sessionStatus: { ...store(new Map()), async mark() {} } }
+  clientContext(ctx)
   const file = NAV_PAGE.pageClient
   page.run(fs.readFileSync(file, 'utf8'), file)
   const entry = page.registrations.find((r) => r.id === NAV_PAGE.pageModule)
@@ -389,6 +397,8 @@ export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, hold
   const nav = () => nodes().find((n) => n.tag === NAV_PAGE.nav.tag && n.props.className?.split(' ').includes(NAV_PAGE.nav.className) && n.props['aria-label'] === NAV_PAGE.nav.label)
   return {
     shim, log, nodes, nav, settle, composed, install, replace,
+    /** A command's binding now, null for none. */
+    bindingOf: (id) => service.catalog.getSnapshot().find((row) => row.id === id).binding,
     renderChatNodes(nodes, sessionId) {
       const root = NAV_PAGE.slot.chatNode
       shim.mount(root, () => nodes.map((node) => {

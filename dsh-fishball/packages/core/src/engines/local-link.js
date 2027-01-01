@@ -1,6 +1,6 @@
 /**
  * This machine's coding agents behind the members of a target's link (link/link.js `McpLink`), so a target of theirs needs no path
- * of its own in the façade, the event intake or the session reader. Nothing leaves this process, so there is no address, no token
+ * of its own in the façade, the event intake or the relay of a work session. Nothing leaves this process, so there is no address, no token
  * and no pairing: the link is connected from its start until its stop.
  *
  * Events go to core as an inbox page would; core's `inbox_ack` strikes them off the sessions' records (store.js).

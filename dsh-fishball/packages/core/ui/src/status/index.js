@@ -79,7 +79,7 @@ function targetView(target, text, lang, timeZone) {
   const control = Object.hasOwn(text.control, target.control) ? Object.freeze({ action: target.control, label: text.control[target.control] }) : null
   return Object.freeze({
     targetId: target.targetId,
-    // Names the session a row opens in the work session reader, with its id.
+    // Names the session a row opens as a relayed work session, with its id.
     endpointEpoch: target.endpointEpoch,
     kind: target.kind,
     name: local ? text.local.name : named ? target.name : null,

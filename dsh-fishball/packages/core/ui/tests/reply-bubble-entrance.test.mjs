@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 import { createBrowserSandbox } from 'fishball-test-helpers/browser-sandbox'
+import { clientContext } from 'fishball-test-helpers/client-context'
 import { chromeBinary, sharedBrowser, stopBrowser } from 'fishball-test-helpers/browser'
 import { createReactShim, fakePrimitives, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { NS, stored } from './main-appearance/constants.mjs'
@@ -323,7 +324,7 @@ async function createEntranceHarness(t, {
     }
     throw new Error('unexpected require: ' + spec)
   })
-  plugin.apply(ctx)
+  plugin.apply(clientContext(ctx))
 
   const settle = async () => {
     for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setImmediate(resolve))
@@ -889,6 +890,8 @@ test('U02-BROWSER: real Chromium computes spring entrance, preserves single copy
         const disposers = []
         plugin.apply({
           effect: (fn) => { const d = fn(); disposers.push(d); return d },
+          // No service beyond these: an injected callback never runs.
+          get: () => undefined, inject: () => ({ async dispose() {} }),
           slots: {
             register: (opts, Comp) => { if (opts.name === 'conversation.chat.node' && opts.key === 'fishball-message') ManagerMessage = Comp; return () => {} },
             inject: (_n, fn) => fn(),

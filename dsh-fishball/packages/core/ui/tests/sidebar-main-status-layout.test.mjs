@@ -13,7 +13,8 @@
  *  L5 controls: the rail, the row without a status, the Project rows under it.
  *  L6 (the owner, 2026-12-25 and 30) the row is named "Everything" and is the section's title: nothing stands above it, no
  *     heading and no separating line; it is taller than a Project's row with a larger icon and keeps its place while the rows
- *     under it scroll, in the column, the drawer and the rail; the keyboard reaches it, then its plus, before those rows.
+ *     under it scroll, in the column, the drawer and the rail; the keyboard reaches it, then the search's
+ *     button and its plus, before those rows.
  *     Without a Project the section says nothing about it and shows only the row that makes one.
  * Techniques: DT (status x language x width), BVA (DSH's narrowest and widest column), EP (long words, spaced and unbroken).
  */
@@ -250,7 +251,7 @@ const PLACE = String(function place(hooks) {
     name: row.querySelector('.' + hooks.name)?.textContent ?? null, label: row.getAttribute('aria-label'), row: y(row), words, items: [...(list?.querySelectorAll('[' + hooks.kind + ']') ?? [])].map((el) => el.getAttribute(hooks.kind)), first: y(list?.firstElementChild), list: y(list), section: y(section),
     lines, tile: tile.getBoundingClientRect().width,
     scrolled: list?.scrollTop, scrolls: list ? list.scrollHeight > list.clientHeight : false, reached: row.contains(document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2)),
-    order: [...section.querySelectorAll('button, input, [tabindex="0"]')].slice(0, 3).map((el) => el.getAttribute(hooks.kind) ?? (el.hasAttribute(hooks.add) ? 'plus' : null)),
+    order: [...section.querySelectorAll('button, input, [tabindex="0"]')].slice(0, 4).map((el) => el.getAttribute(hooks.kind) ?? (el.hasAttribute(hooks.add) ? 'plus' : el.hasAttribute(hooks.search) ? 'search' : null)),
   }
 })
 const SCROLL = String(function scroll(hooks) { const list = document.querySelector('section[' + hooks.list + '] ul'); list.scrollTop = list.scrollHeight; return true })
@@ -274,7 +275,7 @@ for (const [where, { options, wide }] of Object.entries(PLACES)) {
       assert.ok(before.row[1] <= before.first[0] + BOX.sub, 'over the Projects: ' + show(before))
       if (wide) {
         assert.deepEqual([round(before.row[1] - before.row[0]), round(before.first[1] - before.first[0]), round(before.tile)], [BOX.mainRow, BOX.row, BOX.mainIcon])
-        assert.deepEqual(before.order, ['main', 'plus', 'project'], 'the keyboard order')
+        assert.deepEqual(before.order, ['main', 'search', 'plus', 'project'], 'the keyboard order')
       }
       assert.ok(!(await p.describe()).rows.some((r) => r.kind === TREE.kind.main && r.inTree), 'not one of the scrolling rows')
       await onPage(p, SCROLL, TREE.hooks)

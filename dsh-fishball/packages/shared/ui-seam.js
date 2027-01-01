@@ -236,26 +236,39 @@ export const SEAM_PAGE_STREAM = Object.freeze({
 })
 
 /**
- * The work session reader: the owner opens a session this Fishball manages on a connected DSH and
- * reads everything it said and did (core's src/work-session/, fishball-ui's client.work-session.js).
+ * Relayed work sessions (DESIGN §45): the owner opens a session this Fishball manages on a connected DSH
+ * (or one of this computer's agents), reads everything it said and did in DSH's own conversation page,
+ * and writes to it (core's src/work-session/, fishball-ui's client.work-session.js, fishball-page's dock).
  *
- * - `route`: core's owner-only GET. `query` names the session, and optionally one part of its record:
- *   `before` an older page, `after` what changed, `entry` one entry uncut (the connector's `RECORD.query`);
- *   none of them is the newest page. The answer is the connector's `RecordPage`; a refusal is
- *   `{ok: false, code}`: a connector code, `disconnected`, or one of `refusal`;
- * - a `newest` or `after` read names its page as `reader` (any id of its own) and keeps the session followed
- *   for it, for `leaseMs`. A reader follows one session: reading the next one ends the last, and a POST with
- *   `reader` alone ends it when the page leaves. While a reader follows, the topic
- *   `SEAM_PAGE_STREAM.topic.workSession` then carries `{'<endpointEpoch>/<sessionId>': <count>}`, a new count each time
- *   something changed, and never a word of the session. The page renews within `renewMs`;
- * - `client`: the browser service, `{open({targetId, endpointEpoch, sessionId, title, task?})}`, with `task` =
- *   `{title, open()}` when the opener knows whose session it is.
+ * - `route`: core's owner-only POST of `{action, ...}`; every answer is `{ok: true, ...}` or `{ok: false, code}`:
+ *   a connector code, `disconnected`, or one of `refusal`.
+ *   - `open` `{reader, targetId, endpointEpoch, sessionId, title}` reads the session, makes it a session of this DSH and
+ *     answers its id there, `relayId`, and `taskId`, the open task that holds it, or null. `reader` is an id of this one opening;
+ *   - `keep` `{reader}` within `renewMs`, else the page is taken for gone after `leaseMs`; `leave` `{reader}` when it is.
+ *     A relayed session nobody shows is deleted;
+ *   - `send` `{relayId, text, submissionId}` gives the work session the owner's words, once per `submissionId` while it is shown; `stop`
+ *     `{relayId}` ends its turn; `forget` `{relayId, submissionId}` drops a text that was not delivered.
+ * - the topic `SEAM_PAGE_STREAM.topic.workSession` carries `{<relayId>: {targetId, endpointEpoch, sessionId, taskId, target,
+ *   agent, state, code, pending}}` of every relayed session there is: `target` names where it runs and `agent` this
+ *   computer's agent that runs it (null for a DSH), `state` is `state`'s, `code` why it cannot be read now (else null), and `pending` the owner's
+ *   texts that the target took and the session's record does not hold yet, `{submissionId, text, lost}`, those of an earlier visit included;
+ * - `client`: the browser service, `{open({targetId, endpointEpoch, sessionId, title}), request(body), explain(code)}`: `open` shows
+ *   the session, `request` posts one of the other actions and answers as the route does, `explain` is a refusal in the owner's language.
  */
 export const SEAM_WORK_SESSION = Object.freeze({
   route: '/api/fishball/work-session',
-  query: Object.freeze({ targetId: 'targetId', endpointEpoch: 'endpointEpoch', sessionId: 'sessionId', before: 'before', after: 'after', entry: 'entry', reader: 'reader' }),
-  refusal: Object.freeze({ unknownTarget: 'unknown-target', unsupported: 'record-unsupported', failed: 'record-failed' }),
-  leaseMs: 60_000,
+  action: Object.freeze({ open: 'open', keep: 'keep', leave: 'leave', send: 'send', stop: 'stop', forget: 'forget' }),
+  idPrefix: 'session-fishball-work-',
+  state: Object.freeze({ running: 'running', waiting: 'waiting', idle: 'idle' }),
+  refusal: Object.freeze({
+    unknownTarget: 'unknown-target', unsupported: 'record-unsupported', failed: 'record-failed',
+    /** The relayed session is gone: nobody showed it, or its task closed. */
+    closed: 'relay-closed',
+    /** The send went out and no answer came: the text may stand in the session all the same. */
+    unsure: 'send-unsure',
+  }),
+  /** A browser runs a hidden tab's timers once a minute. */
+  leaseMs: 180_000,
   renewMs: 25_000,
   client: 'fishballWorkSession',
 })

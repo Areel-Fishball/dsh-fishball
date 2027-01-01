@@ -106,6 +106,8 @@ async function bootBoard({ sessionId, frame }, board) {
     display(on) { document.getElementById('board').style.display = on ? 'flex' : 'none'; displayed.set(on); return true },
     /** What the page's sidebar asks for: the board of main shows this Project's place. */
     openProject(projectId) { services.fishballTaskboardView.openProject({ sessionId, projectId }); return true },
+    /** What the page's search asks for: the board of main shows this task's own card. */
+    openTask(taskId) { services.fishballTaskboardView.openTask({ sessionId, taskId }); return true },
     waiting: (path) => waiting(path).length, sent: () => calls.length, count: (path) => calls.filter((call) => call.path === path).length,
     /** A text box's text and whether it has the focus. */
     textOf: (selector) => { const el = document.querySelector(selector); return { text: el.textContent.replaceAll('\u00a0', ' '), focused: document.activeElement === el } },

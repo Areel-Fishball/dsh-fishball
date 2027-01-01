@@ -3,7 +3,7 @@
 // EP: how a browser tells (isComposing; Safari by keyCode 229 alone) x each field; core's inputs hold to the same rule.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { P, actionIn, inputOf, onBoard, openCompleted, rowOf } from './view/board-readers.mjs'
+import { P, actionIn, inputOf, onBoard, openCard } from './view/board-readers.mjs'
 import { Q } from './view/constants.mjs'
 import { boardTab } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
@@ -28,8 +28,7 @@ caseTest('TB-IME-01', 'reopen line', 'Reopen\'s line waits for the input method'
   const tab = await onBoard(c, [t1])
   const calls = []
   tab.answer(Q.route.reopen, (call) => { calls.push(call); return okJson({ task: { ...t1, status: 'in_progress', version: 5 } }) })
-  await openCompleted(tab)
-  await tab.press(actionIn(rowOf(tab, 1), Q.action.reopen)[0], 'reopen')
+  await tab.press(actionIn(await openCard(tab, 1), Q.action.reopen)[0], 'reopen')
   await tab.type(inputOf(tab, 1), HALF)
   await assertKeys(tab, () => inputOf(tab, 1), () => calls.length)
 })

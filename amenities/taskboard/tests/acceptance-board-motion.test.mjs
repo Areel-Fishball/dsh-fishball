@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AP, BAR, DISCLOSE, FIXTURE, HARNESS, HOOK, MOTION, Q, V3, V4, ZONE } from './view/constants.mjs'
-import { actionIn, attrOn, id, openCompleted, quoteOf, reducedMotion, rowOf, sectionToggle, segments, soon } from './view/board-readers.mjs'
+import { actionIn, attrOn, id, openCard, quoteOf, reducedMotion, rowOf, sectionToggle, segments, soon } from './view/board-readers.mjs'
 import { board, boardTab, project, task } from './view/page.mjs'
 
 const A = 1, B = 2, C = 3
@@ -105,20 +105,22 @@ for (const reduced of [false, true]) {
   })
 }
 
-test('U10: last active task changes group, then closes into an expanded section without an exit', async (t) => {
+test('U10: last active task changes group, then closes and leaves the list; its own card reopens it', async (t) => {
   const tab = await boardTab(t, { dom: true })
   const closed = task(B, { status: DROPPED })
   await tab.deliver(frame(FRAME.initial, [task(A), closed]))
-  await openCompleted(tab)
+  assertOpenGroups(tab, { [ACTIVE]: [A] })
   await tab.deliver(frame(FRAME.status, [task(A, { status: BLOCKED, version: 2 }), closed]))
-  assert.equal(sectionToggle(tab, ACTIVE), undefined)
-  assert.equal(rowOf(tab, A).props[Q.hook.status], BLOCKED)
+  assertOpenGroups(tab, { [BLOCKED]: [A] })
   assert.equal(exits(tab).length, 0)
   await tab.deliver(frame(FRAME.moved, [task(A, { status: DROPPED, version: 3 }), closed]))
-  assert.equal(sectionToggle(tab, BLOCKED), undefined)
-  assert.equal(exits(tab).length, 0, 'condensing is not removal')
-  assert.equal(tab.byAttr(Q.hook.task, id(A)).length, 1)
-  const row = rowOf(tab, A)
+  assertOpenGroups(tab, {})
+  // Leaving the list may animate, as a task that moves out does: one copy the owner cannot reach, soon gone.
+  const layers = exits(tab)
+  assert.ok(layers.length <= 1, 'at most one exit for A')
+  for (const layer of layers) assert.ok(layer.hasAttribute(ZONE.hook.inert) && attrOn(layer.getAttribute(ZONE.hook.hidden)))
+  assert.ok(await soon(tab, () => !exits(tab).length), 'effects settle')
+  const row = await openCard(tab, A)
   assert.ok(attrOn(row.props[V4.hook.condensed]))
   assert.equal(row.props[Q.hook.status], DROPPED)
   assert.equal(tab.action(Q.action.drop).length, 0)

@@ -38,7 +38,7 @@ import { createOwnerService } from './owner.js'
 import { createTaskLead } from './task-lead.js'
 import { FAILURE } from './constants/failures.js'
 import { giveUp, handled } from './failures.js'
-import { answeredBlock, checkNotOwnerStopped } from './exchanges.js'
+import { answeredBlock, checkNotOwnerStopped, ownerTold } from './exchanges.js'
 import { TASK_SESSIONS_SETTING } from './config.js'
 import { createProcedureService } from './procedure-service.js'
 import { createProjectExchange } from './project-exchange.js'
@@ -391,6 +391,8 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   /** The open tasks with a session of their own, for the sidebar: the session id is no card field (view.js), so only this names it. */
   const taskSessionRows = () => store.read().tasks.filter((task) => !isClosed(task) && hasTaskSession(task))
     .map(({ id, title, project_id, taskSessionId, createdAt }) => ({ taskId: id, title, projectId: project_id, sessionId: taskSessionId, createdAt }))
+  /** The closed tasks' own sessions, archived with them (L03, L06). */
+  const closedSessionRows = () => store.read().tasks.filter((task) => isClosed(task) && hasTaskSession(task)).map(({ id, taskSessionId }) => ({ taskId: id, sessionId: taskSessionId }))
   const ownerWatch = (action) => (body) => {
     checkFields(body, ['taskId', 'expectedVersion'])
     return manageWatch({ action, id: body.taskId, expectedVersion: body.expectedVersion })
@@ -626,6 +628,17 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       const binding = activeBindings(store.read()).find((item) => sessionKey(item) === key)
       return binding === undefined ? null : { taskId: binding.taskId, stepId: binding.stepId ?? null, bindingId: binding.bindingId }
     },
+    /** What the owner did on a work session's own page, for its task (contracts `ownerTold`). */
+    ownerTold: portMethod(async ({ text, ...source }) => {
+      if (text !== undefined && !nonblank(text)) invalid('text')
+      const key = sessionKey(source)
+      await board.write((doc, at) => {
+        const binding = activeBindings(doc).find((item) => sessionKey(item) === key)
+        if (binding === undefined) throw refusal(CODE.workSessionNotBound, WORKER.sessionField)
+        return { doc: ownerTold(doc, binding, text, at, newId) }
+      })
+      return { ok: true }
+    }),
     /** PS1-WORKER: the task that held a worker no task holds now, for its late events (contracts `lastWork`). */
     lastWork(args) {
       if (!isRecord(args)) return null
@@ -902,7 +915,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     update: updateTaskTool,
     memo: (args) => board.write((doc, at) => changeMemo(doc, args, at, newId)),
     settings, taskPort: boardPort,
-    addOwnerTask, taskSessionRows,
+    addOwnerTask, taskSessionRows, closedSessionRows,
     /** taskboard_watch and the owner's watch routes (prompt-watch.js). */
     manageWatch, saveWatch: saveOwnerWatch, pauseWatch: ownerWatch(WATCH_ACTION.pause), resumeWatch: ownerWatch(WATCH_ACTION.resume),
     ...reviews, ...procedures, ...projects, ...exchanges,

@@ -237,7 +237,7 @@ test('TB2A-WIRING-EP: index registers a combined task+Project board port with co
   const port = w.state.registeredPorts[0]
   for (const method of [
     'check', 'attach', 'bindTaskSession', 'briefAdmitted', 'taskStanding', 'taskSessionIdFor', 'taskIdForSession',
-    'feedbackAnswered', 'workSession', 'workOwner', 'taskTitle',
+    'feedbackAnswered', 'workSession', 'workOwner', 'lastWork', 'ownerTold', 'taskTitle',
   ]) assert.equal(typeof port[method], 'function', 'combined port task method ' + method)
   for (const method of [
     'projectHandoffState', 'bindProjectSession', 'projectBriefAdmitted', 'projectSessionIdFor', 'projectIdForSession', 'projectStanding',

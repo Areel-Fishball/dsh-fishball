@@ -39,12 +39,17 @@ const FIXTURE = Object.freeze({
 // ---------------------------------------------------------------------------------------------
 const ALL_FOUR = Object.freeze(['control', 'alt', 'shift', 'meta'])
 const DESIRED = Object.freeze({
-  'session.new': 'F13', 'session.search': 'F14', 'session.fork': 'F15', 'session.archive': 'F16',
+  'session.new': 'F13', 'session.fork': 'F15', 'session.archive': 'F16',
   'workspace.add': 'F17', 'session.rename': 'F18',
 })
 /** MULTI-3 §6.1: the sidebar is Fishball's target list; its native toggle and shortcut stay DSH's. */
 const NOT_REMAPPED = 'sidebar.left.toggle'
 const RELEVANT = Object.freeze(Object.keys(DESIRED))
+/**
+ * DESIGN §45.4: DSH's search keeps its own keys, which open Fishball's search in the sidebar in place of DSH's command (from the
+ * rail, as here, the sidebar is widened for it); an older Fishball had parked it on F14, and that alone is put back.
+ */
+const SEARCH = Object.freeze({ id: 'session.search', parked: 'F14', widen: Object.freeze(['layout', 'toggleSidebar']) })
 const ALLOWED = Object.freeze(['settings.open', 'shortcuts.open'])
 const web = (code, modifiers) => Object.freeze({ 'web:macos': { code, modifiers }, 'web:windows': { code, modifiers } })
 /** Native defaults as registered by ui-workspace / ui-layout / ui-settings-general / ui-shortcuts. */
@@ -363,15 +368,27 @@ lite('LITE-EP-01', 'Protect editable session.new on page and composer', 'EP', as
   await commonUnchanged(page, main)
 })
 
-lite('LITE-EP-02', 'Protect editable session.search and its launcher', 'EP', async (t) => {
+lite('LITE-EP-02', 'Leave session.search at its own keys, which open Fishball\'s search and never DSH\'s command', 'EP', async (t) => {
   const main = await mainSentinels(t)
-  const page = await scenario(t, { commands: commands(['session.search']) })
+  const page = await scenario(t, { commands: commands([SEARCH.id]) })
   await page.protected()
-  await assertMappedSafely(page, ['session.search'])
-  await assertFormerGestureInert(page, 'session.search')
+  await page.settled()
+  assert.deepEqual((await page.log()).edits, [], 'its keys were edited')
+  assert.deepEqual(await page.calls(...SEARCH.widen), [], 'nothing opened before the keys')
+  for (const [where, options] of [['page', {}], ['composer', { inComposer: true }]]) {
+    const before = (await page.calls(...SEARCH.widen)).length
+    await assertFormerGestureInert(page, SEARCH.id, options)
+    assert.equal((await page.calls(...SEARCH.widen)).length, before + 1, 'the search opens from the ' + where)
+  }
   // The session search launcher is ui-workspace's, inside the shadowed sidebar.workspaces (MULTI-3).
   await assertNoCorrection(page)
   await commonUnchanged(page, main)
+  // Parked by an older Fishball: reset, once, to DSH's own keys.
+  const parked = await scenario(t, { commands: commands([SEARCH.id]), preEdits: [{ id: SEARCH.id, binding: { code: SEARCH.parked, modifiers: [...ALL_FOUR] } }] })
+  await parked.protected()
+  await parked.settled()
+  assert.deepEqual((await parked.log()).edits.map((edit) => edit.operation), [{ type: 'reset', id: SEARCH.id }])
+  assert.equal((await parked.state()).catalog.find((row) => row.id === SEARCH.id).modified, false, 'an explicit preference is left')
 })
 
 lite('LITE-EP-03', 'Protect editable session.fork for nonblank manager', 'EP', async (t) => {
@@ -650,7 +667,7 @@ lite('LITE-EP-14', 'Keep transcript session-reference and ui-reference from open
 
 lite('LITE-BVA-01', 'Open protection gate only when no relevant command remains unsatisfied', 'BVA', async (t) => {
   // Unsatisfied count 2 -> 1 -> 0 with edits released one at a time.
-  const page = await scenario(t, { commands: commands(['session.new', 'session.search']), faults: { holdEdits: true } })
+  const page = await scenario(t, { commands: commands(['session.new', 'session.fork']), faults: { holdEdits: true } })
   await waitFor(() => page.eval('__lite.facade.pendingEdits() === 1'), 'first edit')
   assert.equal((await page.state()).protectedMarker, false, 'count 2: not protected')
   await page.eval('__lite.facade.releaseEdit(), true')
@@ -658,9 +675,9 @@ lite('LITE-BVA-01', 'Open protection gate only when no relevant command remains 
   assert.equal((await page.state()).protectedMarker, false, 'count 1: not protected')
   await page.eval('__lite.facade.stopHolding(), true')
   await page.protected()
-  await assertMappedSafely(page, ['session.new', 'session.search'])
+  await assertMappedSafely(page, ['session.new', 'session.fork'])
   // Count zero from the start: zero edits and no revision bump.
-  const zero = await scenario(t, { keepStorage: true, commands: commands(['session.new', 'session.search']) })
+  const zero = await scenario(t, { keepStorage: true, commands: commands(['session.new', 'session.fork']) })
   await zero.protected()
   await zero.settled()
   assert.equal((await zero.log()).edits.length, 0)
@@ -670,18 +687,18 @@ lite('LITE-BVA-01', 'Open protection gate only when no relevant command remains 
 
 lite('LITE-BVA-02', 'Respect Web single-key validation and distinct-binding conflict boundary', 'BVA', async (t) => {
   // macOS Web: one physical key + four modifiers is native-valid -> distinct bindings accepted.
-  const mac = await scenario(t, { commands: commands(['session.new', 'session.search']) })
+  const mac = await scenario(t, { commands: commands(['session.new', 'session.fork']) })
   await mac.protected()
   const rows = (await mac.state()).catalog
-  assert.notDeepEqual(rows.find((row) => row.id === 'session.new').binding, rows.find((row) => row.id === 'session.search').binding, 'distinct bindings')
-  await assertMappedSafely(mac, ['session.new', 'session.search'])
+  assert.notDeepEqual(rows.find((row) => row.id === 'session.new').binding, rows.find((row) => row.id === 'session.fork').binding, 'distinct bindings')
+  await assertMappedSafely(mac, ['session.new', 'session.fork'])
   for (const edit of (await mac.log()).edits) assert.equal(edit.operation.binding?.secondCode, undefined, 'never a two-key chord')
   // Linux Web: three or more modifiers are not admitted -> explicit null for both, no collision.
   // Native defaults have no web:linux binding, so a saved Linux-valid custom binding is used.
   const linuxSaved = { code: 'Comma', modifiers: ['primary', 'shift'] }
-  const linux = await scenario(t, { platform: LINUX_PLATFORM, commands: commands(['session.new', 'session.search']), preEdits: [{ id: 'session.new', binding: linuxSaved }, { id: 'session.search', binding: { code: 'Period', modifiers: ['primary', 'shift'] } }] })
+  const linux = await scenario(t, { platform: LINUX_PLATFORM, commands: commands(['session.new', 'session.fork']), preEdits: [{ id: 'session.new', binding: linuxSaved }, { id: 'session.fork', binding: { code: 'Period', modifiers: ['primary', 'shift'] } }] })
   await linux.protected()
-  for (const id of ['session.new', 'session.search']) {
+  for (const id of ['session.new', 'session.fork']) {
     const row = (await linux.state()).catalog.find((entry) => entry.id === id)
     assert.equal(row.binding, null, id + ' unbound on Web Linux')
     assert.equal(row.modified, true)
@@ -878,17 +895,17 @@ lite('LITE-ST-02', 'Gate late registration reload and disposal without stale wri
   await page.protected()
   // Late relevant registration with its native default: gate holds while unsatisfied.
   await page.eval('__lite.facade.hold(), true')
-  await page.eval(`__lite.register('session.search', ${JSON.stringify(NATIVE['session.search'])}), true`)
+  await page.eval(`__lite.register('session.fork', ${JSON.stringify(NATIVE['session.fork'])}), true`)
   await waitFor(() => page.eval('__lite.facade.pendingEdits() === 1'), 'late edit')
   assert.equal((await page.state()).protectedMarker, false, 'unsatisfied late command is not called protected')
   // The former gesture of the late command is stopped while unsatisfied.
   await page.eval('document.body.focus(), true')
-  await page.tab.press(keyFor('KeyK', ['meta', 'alt']))
+  await page.tab.press(keyFor('KeyF', ['meta', 'shift']))
   await sleep(WAIT.pollMs * 4)
-  assert.ok(!(await page.log()).handlers.includes('command:session.search'), 'former binding of unsatisfied command stopped')
+  assert.ok(!(await page.log()).handlers.includes('command:session.fork'), 'former binding of unsatisfied command stopped')
   await page.eval('__lite.facade.stopHolding(), true')
   await page.protected()
-  await assertMappedSafely(page, ['session.new', 'session.search'])
+  await assertMappedSafely(page, ['session.new', 'session.fork'])
   // Dispose: subscriptions released; a late callback cannot write or regain readiness.
   await page.eval('__lite.disposePage(), true')
   assert.equal((await page.state()).listeners, 0, 'disposal unsubscribes')
@@ -903,13 +920,13 @@ lite('LITE-ST-02', 'Gate late registration reload and disposal without stale wri
 lite('LITE-ST-03', 'Reconcile concurrent child views through current revisions', 'State Transition', async (t) => {
   const main = await mainSentinels(t)
   const unrelated = { id: 'fbtest.unrelated', binding: { code: 'KeyU', modifiers: ['primary', 'alt'] } }
-  const one = await scenario(t, { commands: [...commands(['session.new', 'session.search']), { id: unrelated.id, defaults: {} }], faults: { results: ['stale-by-concurrent-edit'], concurrentId: unrelated.id, concurrentBinding: unrelated.binding } })
+  const one = await scenario(t, { commands: [...commands(['session.new', 'session.fork']), { id: unrelated.id, defaults: {} }], faults: { results: ['stale-by-concurrent-edit'], concurrentId: unrelated.id, concurrentBinding: unrelated.binding } })
   await one.protected()
-  const two = await scenario(t, { keepStorage: true, commands: [...commands(['session.new', 'session.search']), { id: unrelated.id, defaults: {} }] })
+  const two = await scenario(t, { keepStorage: true, commands: [...commands(['session.new', 'session.fork']), { id: unrelated.id, defaults: {} }] })
   await two.protected()
   await two.settled()
   for (const page of [one, two]) {
-    await assertMappedSafely(page, ['session.new', 'session.search'])
+    await assertMappedSafely(page, ['session.new', 'session.fork'])
     assert.deepEqual(await page.binding(unrelated.id), { code: 'KeyU', modifiers: ['alt', 'meta'] }, 'unrelated concurrent preference kept')
   }
   assert.equal((await two.log()).edits.length, 0, 'second view converges without rewriting')

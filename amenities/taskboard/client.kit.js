@@ -274,7 +274,7 @@ window.__ModuleLoader__.load({
 
       /**
        * One attached (or unassigned) session: short id, its title (untrusted: plain text) and state. With
-       * `open` (the page has a work session reader), its name opens it there; the press is not the card's quote.
+       * `open` (the page can show a work session), its name opens it; the press is not the card's quote.
        */
       const SessionRow = ({ t, session, open }) => {
         const name = [h('code', { key: 'id', className: S.shortId }, shortIdOf(session.sessionId)), h('span', { key: 'title' }, session.title || t('untitledSession'))]

@@ -10,8 +10,8 @@
  *   card or main;
  * - only the latest report activation's answer is used (rapid switches and an unmounted board ignore stale
  *   answers), and a stale page-open result cannot overwrite a newer success;
- * - the report is absent for no/blank/malformed report data; a closed card's report works inside its details
- *   disclosure; the board tab and its header entry remain main-only (a task session gets neither).
+ * - the report is absent for no/blank/malformed report data; a closed task's report works inside the details
+ *   disclosure of its own card; the board tab and its header entry remain main-only (a task session gets neither).
  *
  * Techniques: EP/BVA (report text absent, empty, whitespace, non-string; lookup status/body fields),
  * decision table (lookup result x page-open result -> open / refusal), state transitions (pending lookup,
@@ -21,7 +21,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { DISCLOSE, FIXTURE, HARNESS, HOOK, Q, TASKBOARD } from './view/constants.mjs'
-import { P, clickBubbling, id, norm, onBoard, openCompleted, parentsOf, quoteOf, rowOf, show } from './view/board-readers.mjs'
+import { P, clickBubbling, detailsToggle, id, norm, onBoard, openCard, parentsOf, quoteOf, rowOf, show } from './view/board-readers.mjs'
 import { board, boardTab, mountHeader } from './view/page.mjs'
 
 const U13 = Object.freeze({
@@ -46,7 +46,6 @@ const U13 = Object.freeze({
 const reportsIn = (nodes) => findAll(nodes, (n) => n.props?.[U13.report] !== undefined && n.props[U13.report] !== false)
 const reportsFor = (nodes, taskId) => reportsIn(nodes).filter((n) => String(n.props?.[U13.reportTask]) === String(taskId))
 const reportOf = (tab, n) => reportsFor(tab.tree(), id(n))[0]
-const reportInRow = (tab, n) => reportsFor([rowOf(tab, n)], id(n))[0]
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const summary = (n) => ({ tag: n?.tag, report: n?.props?.[U13.report], reportTask: n?.props?.[U13.reportTask], quote: n?.props?.[Q.hook.quote], role: n?.props?.role, type: n?.props?.type })
 const outcomeLines = (tab) => [...tab.lines(Q.role.status), ...tab.lines(Q.role.alert)].map(norm)
@@ -54,7 +53,6 @@ const unavailableShown = (tab) => outcomeLines(tab).some((line) => line.includes
 const lookupCalls = (tab, from = 0) => tab.fetches().slice(from).filter((call) => call.path === U13.route.pathname)
 const validAnswer = (taskId, sessionId) => () => ({ status: U13.status.ok, json: { ok: true, taskId, sessionId } })
 const pointer = Object.freeze({ detail: 1, clientX: 120, clientY: 180 })
-const detailsToggle = (row) => findAll([row], (n) => n.tag === HOOK.button && n.props?.[DISCLOSE.hook.expanded] !== undefined)[0]
 const deferred = () => {
   let resolve, reject
   const promise = new Promise((res, rej) => { resolve = res; reject = rej })
@@ -170,22 +168,20 @@ for (const key of ['Enter', 'Space']) {
   })
 }
 
-caseTest('U13-V-3', 'closed task report', 'a closed card with a report and no note has a details disclosure whose opened report entry is a keyboard-activatable control that opens that task session and does not quote; a closed card without a report has none', async (c) => {
+caseTest('U13-V-3', 'closed task report', '(updated: closed tasks leave the board) a closed task\'s own card with a report and no note has a details disclosure, open, whose report entry is a keyboard-activatable control that opens that task session and does not quote; a closed card without a report has none', async (c) => {
   const tab = await onBoard(c, [
     P(1, 'done', { title: U13.title, note: '', latestReport: { text: U13.marker.closed, at: U13.at }, activity: [{ kind: 'update', text: U13.marker.activity, at: 1 }] }),
     P(2, 'dropped', { title: U13.title, note: U13.marker.note, latestReport: { text: U13.marker.b, at: U13.at + 1 } }),
     P(3, 'done', { title: U13.title, note: '' }),
   ])
   const view = pageView(tab)
-  await openCompleted(tab)
-  const toggle = detailsToggle(rowOf(tab, 1))
-  assert.ok(toggle, 'closed card with a report and no note has a details disclosure')
-  assert.deepEqual(reportsFor([rowOf(tab, 1)], id(1)), [], 'before opening, the condensed row shows no report entry')
-  await tab.press(toggle, 'details toggle')
-  const region = findAll([rowOf(tab, 1)], (n) => n.props?.[DISCLOSE.hook.details] !== undefined)[0]
+  assert.deepEqual(reportsIn(tab.tree()), [], 'the board lists no closed task\'s report')
+  const row = await openCard(tab, 1)
+  assert.equal(String(detailsToggle(row)?.props[DISCLOSE.hook.expanded]), 'true', 'closed card with a report and no note has a details disclosure, open')
+  const region = findAll([row], (n) => n.props?.[DISCLOSE.hook.details] !== undefined)[0]
   assert.ok(region, 'details region of closed card 1 is open')
-  const report = reportInRow(tab, 1)
-  assert.ok(report, 'the opened closed card has its report entry: ' + show(ownTextOrEmpty(rowOf(tab, 1))))
+  const report = reportsFor([region], id(1))[0]
+  assert.ok(report, 'the opened closed card has its report entry: ' + show(textOf(row)))
   assertReportControl(tab, report, id(1), U13.marker.closed)
   assert.ok(!norm(textOf(report)).includes(norm(U13.marker.activity)), 'report shows only the latest report text')
   tab.answer(U13.route.taskSession, validAnswer(id(1), U13.session.c))
@@ -194,17 +190,14 @@ caseTest('U13-V-3', 'closed task report', 'a closed card with a report and no no
   assert.equal(lookupCalls(tab).length, 1, 'closed card lookup once')
   assert.deepEqual(plain(view.calls), [{ taskId: id(1), sessionId: U13.session.c }], 'closed card opens its task session')
   assert.ok(!unavailableShown(tab), 'no refusal line')
-  // A closed card without a report renders no report entry (with or without opening its disclosure).
-  const emptyRow = rowOf(tab, 3)
-  const emptyToggle = detailsToggle(emptyRow)
+  // A closed card without a report renders no report entry (with or without its disclosure pressed).
+  const emptyToggle = detailsToggle(await openCard(tab, 3))
+  assert.deepEqual(reportsIn(tab.tree()), [], 'closed card without report has no report entry')
   if (emptyToggle) {
     await tab.press(emptyToggle, 'details toggle 3')
-    assert.deepEqual(reportsFor([rowOf(tab, 3)], id(3)), [], 'closed card without report renders none even when its details open')
-  } else {
-    assert.deepEqual(reportsFor([emptyRow], id(3)), [], 'closed card without report has no report entry')
+    assert.deepEqual(reportsIn(tab.tree()), [], 'nor with its disclosure pressed')
   }
 })
-function ownTextOrEmpty(node) { return node ? textOf(node) : '' }
 
 caseTest('U13-V-4', 'absent and blank reports', 'report missing, null, empty, whitespace-only or non-string text renders no report entry at all and no fetch/navigation is attempted', async (c) => {
   const tab = await onBoard(c, [

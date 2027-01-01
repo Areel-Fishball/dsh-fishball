@@ -10,6 +10,7 @@
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { BROWSER, startEnvironment } from 'fishball-test-helpers/browser'
 import { DSH_RUNTIME, DSH_VERSION } from 'fishball-test-helpers/dsh'
 import { until } from 'fishball-test-helpers/wait'
@@ -18,8 +19,9 @@ import { PAGE_CLIENT } from './page-client.mjs'
 export const LITE_ENV = Object.freeze({
   pageClient: PAGE_CLIENT,
   harness: path.join(import.meta.dirname, 'lite-harness.js'),
+  clientContext: fileURLToPath(import.meta.resolve('fishball-test-helpers/client-context')),
   shortcutsBundle: path.join('@deepseek-ai', 'dsh-client-shortcuts', 'lib', 'client.js'),
-  routes: Object.freeze({ harness: '/', harnessScript: '/harness.js', page: '/page/client.js', sdkPrefix: '/sdk/', main: '/main' }),
+  routes: Object.freeze({ harness: '/', harnessScript: '/harness.js', clientContext: '/client-context.mjs', page: '/page/client.js', sdkPrefix: '/sdk/', main: '/main' }),
   /** The harness page asks for its shortcut bundle under the DSH version it is told. */
   sdkParam: 'sdk',
   /** The harness is ready when its document is loaded and `window.__lite` exists. */
@@ -75,7 +77,7 @@ export function liteDictionaries() {
  * @returns {{ childOrigin, mainOrigin, closedOrigin, openChild({hash, platform}), openMain(), stop() }}
  */
 export async function startLiteEnvironment({ scripts = {} } = {}) {
-  const files = { ...scripts, [LITE_ENV.routes.harnessScript]: () => readFileSync(LITE_ENV.harness, 'utf8'), [LITE_ENV.routes.page]: () => readFileSync(LITE_ENV.pageClient, 'utf8') }
+  const files = { ...scripts, [LITE_ENV.routes.harnessScript]: () => readFileSync(LITE_ENV.harness, 'utf8'), [LITE_ENV.routes.clientContext]: () => readFileSync(LITE_ENV.clientContext, 'utf8'), [LITE_ENV.routes.page]: () => readFileSync(LITE_ENV.pageClient, 'utf8') }
   const child = (url) => {
     if (url.pathname === LITE_ENV.routes.harness) return LITE_ENV.html
     if (files[url.pathname]) return { type: BROWSER.types.js, body: files[url.pathname]() }

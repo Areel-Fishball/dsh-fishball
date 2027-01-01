@@ -1,10 +1,11 @@
-// An entry into a Project session (or into main for an archived Project the sidebar asks for) on DSH's own right sidebar (taskboard-child-persistence M1, M1b, M1c):
+// An entry into a Project session (or into main for an archived Project or a closed task the sidebar asks for) on DSH's own right sidebar (taskboard-child-persistence M1, M1b, M1c):
 // exactly one board per session, displayed, where the owner had it; nothing opened or flashed when it is displayed already;
 // a column the owner collapsed while the board's data was on its way stays collapsed. DSH's controller, layout store and tab
 // information are the served client of the DSH under test (view/dsh-sidebar.mjs). EP / DT / ST, from the requirements alone.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { FIXTURE, TASKBOARD } from './view/constants.mjs'
+import { FIXTURE, Q, TASKBOARD } from './view/constants.mjs'
+import { task } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, okJson, tbuiProject } from './view/tbui-page.mjs'
 import { PATTERN, findControls, isDisabled, show } from './view/tbui-readers.mjs'
@@ -150,6 +151,40 @@ export function registerEntrySidebar() {
     await openRoot()
     assert.deepEqual(s.sidebar.boards(M), [], 'the closed board stays closed')
     assertClean(s.tab, 'openRoot')
+  })
+
+  // ================================================================ a closed task the sidebar's search found (DESIGN §45.4)
+  const closedTask = task(5, { project: docs, status: 'done' })
+  const withClosed = { frame: frameOf(1, { more: [closedTask] }) }
+  /** Main holds one board, displayed, which shows the closed task's card alone. */
+  function assertCard(s, label) {
+    assertOneBoard(s, M, null, label)
+    assert.deepEqual(s.tab.byAttr(Q.hook.task).map((row) => row.props[Q.hook.task]), [closedTask.id], label + ': its card alone')
+    assertClean(s.tab, label)
+  }
+  for (const [label, leave] of [['displayed', () => {}], ['closed', (o) => { o.close(M) }], ['behind another page', (o) => { o.openOther() }], ['in a collapsed column', (o) => { o.collapse() }]]) {
+    caseTest('TES-11', 'the board ' + label, 'EP (main on screen, its board ' + label + '): the search asks for a closed task: main holds exactly one board, displayed, on that task\'s card', async (c) => {
+      const s = await onDsh(c, M, withClosed)
+      await moved(s, leave)
+      await s.tab.openTask(closedTask.id)
+      assertCard(s, label)
+    })
+  }
+  caseTest('TES-12', 'from another session', 'ST (docs\' session on screen, main\'s board left at Home): the search asks for a closed task and main comes on screen: its one board shows that card; docs\' board is as it was', async (c) => {
+    const s = await onDsh(c, M, withClosed)
+    await visit(s, D)
+    await s.tab.openTask(closedTask.id)
+    await visit(s, M)
+    assertCard(s, 'main')
+    await visit(s, D)
+    assertPlace(s, rootOf(docs), 'docs\' session')
+  })
+  caseTest('TES-13', 'before the board\'s data', 'ST (main on screen, no board data on the page yet): the search asks for a closed task: the first data shows its card', async (c) => {
+    const s = await onDsh(c, M, { deliver: false })
+    s.tab.world.root.get(TASKBOARD.service).openTask({ sessionId: M, taskId: closedTask.id })
+    await s.tab.settle()
+    await s.tab.deliver(withClosed.frame)
+    assertCard(s, 'the first data')
   })
 
   // ================================================================ a Project without a running session

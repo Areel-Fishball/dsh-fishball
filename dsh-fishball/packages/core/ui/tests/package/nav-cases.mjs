@@ -19,7 +19,8 @@
  * Re-baselined (MULTI-3 requirement F, PLAN-MULTI §6.4): the tray and its Fishball / Plugins buttons
  * are removed (those rows are retired); the Settings launcher, the status and Retry are
  * looked up page-wide. New: MULTI-NAV-EP-01 (no tray), MULTI-NAV-EP-02 (status visible at 390 / 1280px),
- * MULTI-NAV-ST-01 (no forced drawer close), MULTI-NAV-DT-01 (sidebar.left.toggle no longer remapped).
+ * MULTI-NAV-ST-01 (no forced drawer close), MULTI-NAV-DT-01 (sidebar.left.toggle no longer remapped),
+ * SEARCH-KEYS-DT-01 (session.search keeps its keys, a parked binding is reset).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
@@ -28,6 +29,10 @@ import { NAV_PAGE, navPage } from '../support/nav-page.mjs'
 import { GUIDE, NAV } from './polish-constants.mjs'
 
 const show = (v) => JSON.stringify(v)
+/** A value of the page's realm as one of this realm. */
+const plain = (value) => JSON.parse(JSON.stringify(value))
+/** <html> while the shortcuts are protected and an approved conversation shows. */
+const PROTECTED = 'data-fishball-session'
 const LANGS = NAV_PAGE.langs
 const STATUSES = Object.freeze({
   unavailable: Object.freeze({ openFails: Number.MAX_SAFE_INTEGER }),
@@ -241,10 +246,30 @@ export function registerNavCases() {
       assert.equal(page.log.toggles, 0)
     })
   }
-  t('MULTI-NAV-DT-01', 'shortcut remaps', `the gate edits no ${NAV_PAGE.sidebarToggle} binding; the session / workspace shortcuts are still remapped (${NAV_PAGE.stillRemapped.join(', ')})`, async (c) => {
+  t('MULTI-NAV-DT-01', 'shortcut remaps', `the gate edits no ${NAV_PAGE.sidebarToggle} or ${NAV_PAGE.search.id} binding; the session / workspace shortcuts are still remapped (${NAV_PAGE.stillRemapped.join(', ')})`, async (c) => {
     const page = await navPage(c)
     const ids = page.log.edits.map((op) => op.id)
     assert.equal(ids.includes(NAV_PAGE.sidebarToggle), false, show(page.log.edits))
+    assert.equal(ids.includes(NAV_PAGE.search.id), false, show(page.log.edits))
     for (const id of NAV_PAGE.stillRemapped) assert.ok(ids.includes(id), `${id} not remapped: ${show(ids)}`)
   })
+  /** DSH's search keys (DESIGN §45.4): what they were when the page came -> the edits made of them and what they are after. */
+  const { id: search, native, parked } = NAV_PAGE.search
+  const own = Object.freeze({ code: 'KeyJ', modifiers: Object.freeze(['alt', 'meta']) })
+  const reset = Object.freeze([{ type: 'reset', id: search }])
+  for (const [row, options, edits, binding] of [
+    ['DSH\'s own', {}, [], native],
+    ['the owner\'s own', { saved: { [search]: own } }, [], own],
+    ['F14 without every modifier', { saved: { [search]: { ...parked, modifiers: ['alt', 'meta'] } } }, [], { ...parked, modifiers: ['alt', 'meta'] }],
+    ['parked by an older Fishball', { saved: { [search]: parked } }, reset, native],
+    ['none on this platform', { platform: NAV_PAGE.linux }, [], null],
+  ]) {
+    t('SEARCH-KEYS-DT-01', row, `the keys of ${search}: ${row} → ${edits.length === 0 ? 'left alone' : 'reset to DSH\'s own, once'}, and the page is protected`, async (c) => {
+      const page = await navPage(c, options)
+      assert.deepEqual(page.log.edits.filter((op) => op.id === search), edits)
+      assert.deepEqual(plain(page.bindingOf(search)), binding)
+      assert.ok(page.html.hasAttribute(PROTECTED), 'the page opens its session')
+      assert.deepEqual(page.log.errors, [])
+    })
+  }
 }

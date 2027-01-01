@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
   chunk: 'client.cards.js',
   factory() {
     function part({
-      React, h, ui, BOARD, S, HOOK, statuses, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
+      React, h, ui, BOARD, S, HOOK, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
       vocabText, statusText, plural, reducedMotion, classes, joinText, button, iconButton, native, chevron, disclosure, Chip, Notice,
       codePoints, overChars, sendable, pressed, SessionList, wakeText, runningOf, countText, tallyText, DeleteDialog, pageFocused, marked,
       StepBadge, stepNameOf, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
@@ -245,7 +245,7 @@ window.__ModuleLoader__.load({
       const checkedOf = (task) => task.review?.passed?.checked ?? task.approvedReview?.checked
       /** Shared card facts (full card, expanded condensed row); a procedure step's sessions are listed under their step. */
       const taskFacts = (task, view, sessions, { note = true } = {}) => [
-        h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title, open: view.readerOf(task) }), h(Report, { task, view }),
+        h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title, open: view.openWork }), h(Report, { task, view }),
         ...(checkedOf(task) ? [h(Note, { id: task.id + BOARD.flip.checked, text: view.t('checkedBy', { checked: checkedOf(task) }), view })] : []),
         ...(note ? [h(Note, { id: task.id, text: task.note, view })] : []),
       ]
@@ -287,7 +287,7 @@ window.__ModuleLoader__.load({
               // Each step keeps its own wake line even when the task has a single follow-up.
               step.wake ? h(WakeLine, { wake: step.wake, text: wakeText(t, step, view.clock) }) : null,
               isStepReview(step) && !view.readOnly ? h(Approve, { view, decision: REVIEW_DECISION.step(view, task, step) }) : null),
-            step.merge ? null : h(StepSessions, { t, sessions: sessionsOfStep(task, step), step, open: view.readerOf(task) })))) : null)
+            step.merge ? null : h(StepSessions, { t, sessions: sessionsOfStep(task, step), step, open: view.openWork })))) : null)
       }
 
       /** A task as the view draws it: a full card while open, condensed to one line once closed. */
@@ -364,8 +364,8 @@ window.__ModuleLoader__.load({
           shown.length > 0 ? h('div', { className: S.counts }, shown.map((status) => piece(status, { className: S.count, [HOOK.count]: status }, h('strong', null, counts[status]), statusText(t, status)))) : null)
       }
 
-      /** The direct tasks' sections in status order (Watching after Awaiting review, fired first); each heading counts direct tasks only. */
-      const StatusSections = ({ view, tasks }) => statuses.map((status) => [status, tasks.filter((task) => task.status === status).toSorted((a, b) => isFired(b) - isFired(a))]).filter(([, rows]) => rows.length > 0).map(([status, rows]) => {
+      /** The direct open tasks' sections in status order (Watching after Awaiting review, fired first); each heading counts direct tasks only. A closed task is listed nowhere: search finds it (DESIGN §45.4). */
+      const StatusSections = ({ view, tasks }) => BOARD.open.map((status) => [status, tasks.filter((task) => task.status === status).toSorted((a, b) => isFired(b) - isFired(a))]).filter(([, rows]) => rows.length > 0).map(([status, rows]) => {
         const label = countText(view.t, status, rows.length)
         const controls = sectionControls(view, status)
         return h('section', { key: status, className: S.group, [HOOK.section]: status, 'aria-label': label },
@@ -403,7 +403,7 @@ window.__ModuleLoader__.load({
         }
         return { preview, titleId, ask, confirm, cancel: () => setPreview(undefined) }
       }
-      return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, ProjectDeleteDialog, useProjectDelete }
+      return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, TaskNode, ProjectDeleteDialog, useProjectDelete }
     }
     return { part }
   },

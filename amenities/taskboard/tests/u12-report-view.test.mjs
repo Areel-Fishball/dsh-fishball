@@ -13,15 +13,15 @@
  *   process marker); the same-title sibling and cards without reports have no report element at all.
  * U12-V-2 (acceptance U12-1/2 DT) a card with a report and note shows only the report text in its report element,
  *   while its note stays outside the report; a card with a report and no note still shows the report.
- * U12-V-3 (closed row ST with reduced motion) a done and a dropped card each with a report and no note have a
- *   details disclosure whose opening shows their report text (latest only, no markers); a closed card without a
- *   report renders nothing whether or not it has a details disclosure.
+ * U12-V-3 (updated: closed tasks leave the board; ST with reduced motion) a done and a dropped task each with a report
+ *   and no note have, on their own card, a details disclosure that is open and shows their report text (latest only, no
+ *   markers) and hides it when closed; a closed card without a report renders nothing whether or not it has a disclosure.
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
-import { DISCLOSE, FIXTURE, HOOK } from './view/constants.mjs'
-import { P, id, norm, onBoard, openCompleted, ownBy, ownText, reducedMotion, rowOf, show } from './view/board-readers.mjs'
+import { DISCLOSE, FIXTURE } from './view/constants.mjs'
+import { P, detailsToggle, id, norm, onBoard, openCard, ownBy, ownText, reducedMotion, rowOf, show } from './view/board-readers.mjs'
 
 const U12 = Object.freeze({
   report: 'data-fishball-report', reportTask: 'data-fishball-report-task',
@@ -47,7 +47,6 @@ function assertReport(nodes, taskId, text, forbidden = []) {
   for (const bad of forbidden) assert.ok(!shown.includes(norm(bad)), 'report for ' + taskId + ' must not show ' + show(bad) + ': ' + show(shown))
   return report
 }
-const detailsToggle = (row) => findAll([row], (n) => n.tag === HOOK.button && n.props?.[DISCLOSE.hook.expanded] !== undefined)[0]
 
 caseTest('U12-V-1', 'same title, report id', 'acceptance U12-3 EP/DT: two open tasks share a title; the one with latestReport and no note has one report element located by data-fishball-report-task showing only the latest text, while the same-title sibling with a note and no report and another card with activity but no report have none; a report card with note and activity shows only the latest report text', async (c) => {
   const title = 'fbtest u12 same title ' + FIXTURE.id(1)
@@ -86,31 +85,27 @@ caseTest('U12-V-2', 'note vs report', 'DT: note text, old report and process/act
   assert.ok(norm(ownText(rowOf(tab, 1))).includes(norm(U12.marker.note)), 'the note itself is still displayed on the card')
 })
 
-caseTest('U12-V-3', 'closed details', 'acceptance U12-1/2 ST: closed condensed done and dropped rows with a report and no note have a details disclosure whose opening shows only their latest report text, located by task id; a closed row without a report renders no report element', async (c) => {
+caseTest('U12-V-3', 'closed details', 'acceptance U12-1/2 ST: the own cards of done and dropped tasks with a report and no note have a details disclosure, open, that shows only their latest report text, located by task id, and hides it when closed; a closed card without a report renders no report element; the board itself lists none of them', async (c) => {
   const tab = await onBoard(c, [
     P(1, 'done', { note: '', latestReport: { text: U12.marker.closedA, at: U12.at }, activity: [{ kind: 'update', text: U12.marker.process, at: 1 }] }),
     P(2, 'dropped', { note: '', latestReport: { text: U12.marker.closedB, at: U12.at + 1 }, activity: [{ kind: 'update', text: U12.marker.old, at: 1 }] }),
     P(3, 'done', { note: '', activity: [{ kind: 'update', text: U12.marker.process, at: 1 }] }),
   ], { media: reducedMotion })
-  await openCompleted(tab)
+  assert.deepEqual(reportsIn(tab.tree()), [], 'the board lists no closed task\'s report')
   for (const [n, text, forbidden] of [[1, U12.marker.closedA, [U12.marker.old, U12.marker.note, U12.marker.process]], [2, U12.marker.closedB, [U12.marker.old, U12.marker.note, U12.marker.process]]]) {
-    const row = rowOf(tab, n)
-    assert.ok(row, 'closed row ' + n + ' is shown')
-    const toggle = detailsToggle(row)
-    assert.ok(toggle, 'closed card ' + n + ' with a report and no note has a details disclosure: ' + show(ownText(row)))
-    await tab.press(toggle, 'details toggle')
-    const region = ownBy(rowOf(tab, n), DISCLOSE.hook.details)[0]
-    assert.ok(region, 'details region of closed card ' + n + ' is open: ' + show(ownBy(rowOf(tab, n), DISCLOSE.hook.details)) + ' exp=' + show(toggle?.props?.[DISCLOSE.hook.expanded]))
+    const row = await openCard(tab, n)
+    assert.equal(String(detailsToggle(row)?.props[DISCLOSE.hook.expanded]), 'true', 'closed card ' + n + ' with a report and no note has a details disclosure, open: ' + show(ownText(row)))
+    const region = ownBy(row, DISCLOSE.hook.details)[0]
+    assert.ok(region, 'details region of closed card ' + n + ' is open: ' + show(ownBy(row, DISCLOSE.hook.details)))
     assertReport([region], id(n), text, forbidden)
-    assert.equal(reportsFor([ownBy(rowOf(tab, n), DISCLOSE.hook.details)[0]], id(n)).length, 1, 'the report is inside the disclosure')
+    assert.equal(reportsIn(tab.tree()).length, 1, 'the one report on the screen')
+    await tab.press(detailsToggle(row), 'details toggle')
+    assert.deepEqual(reportsIn(tab.tree()), [], 'closed, the disclosure hides it')
   }
-  const emptyRow = rowOf(tab, 3)
-  const emptyToggle = detailsToggle(emptyRow)
+  const emptyToggle = detailsToggle(await openCard(tab, 3))
+  assert.deepEqual(reportsIn(tab.tree()), [], 'a closed card without a report renders nothing as it is drawn')
   if (emptyToggle) {
     await tab.press(emptyToggle, 'details toggle')
-    assert.deepEqual(reportsFor([rowOf(tab, 3)], id(3)), [], 'a closed card without a report renders nothing even with its disclosure open')
-  } else {
-    assert.deepEqual(reportsFor([emptyRow], id(3)), [], 'a closed card without a report has no report element')
+    assert.deepEqual(reportsIn(tab.tree()), [], 'nor with its disclosure pressed')
   }
-  assert.equal(reportsIn(tab.tree()).length, 2, 'exactly the two report-bearing closed cards have report elements')
 })

@@ -180,6 +180,15 @@ export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteS
     if (replacing && tab?.view && subscribers.slice(before).some((s) => !s.gone && s.topic === TASKBOARD.topic)) await tab.deliver(tab.view)
   }
   let tab
+  /** Asks main's board for a place through its client service, as DSH's sidebar does; main's conversation header, mounted here for the time of it, serves the entry. */
+  async function askBoard(method, target) {
+    const main = FIXTURE.manager
+    if (w.shim.roots().includes(FIXTURE.mountKey) && onScreen.getSnapshot() !== main) await mountBody(main)
+    w.root.get(TASKBOARD.service)[method]({ sessionId: main, ...target })
+    const header = mountHeader(tab, main)
+    await page.settled()
+    await header.unmount()
+  }
   await mountBody(sessionId)
   /** The nodes the tab's readers look at (keepSession and readFrom move them). */
   let tree = () => w.shim.treeOf(FIXTURE.mountKey)
@@ -218,19 +227,13 @@ export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteS
       for (const s of subscribers.filter((x) => x.gone && x.topic === TASKBOARD.topic)) s.sink.frame?.({ managerSessionId: FIXTURE.manager, board: view })
       await page.settled()
     },
-    /**
-     * Open Project `id`'s place on main's board as DSH's sidebar does, through the board's client service. The entry is
-     * served by main's conversation header, mounted here for the time of it.
-     */
+    /** Opens Project `id`'s place on main's board. */
     async openProject(id) {
       if (!(tab.view?.projects ?? []).some((p) => p.id === id)) throw new Error('no Project ' + id + ' in the last frame')
-      const main = FIXTURE.manager
-      if (w.shim.roots().includes(FIXTURE.mountKey) && onScreen.getSnapshot() !== main) await mountBody(main)
-      w.root.get(TASKBOARD.service).openProject({ sessionId: main, projectId: id })
-      const header = mountHeader(tab, main)
-      await page.settled()
-      await header.unmount()
+      return askBoard('openProject', { projectId: id })
     },
+    /** Opens task `id`'s own card on main's board (DESIGN §45.4): the only place a closed task's card is drawn. */
+    openTask: (id) => askBoard('openTask', { taskId: id }),
     /** Back to main's Home: its crumb on main, else (a Project session's board has no Home) the tab remounted on main. */
     async goHome() {
       const home = tab.byAttr(V3.hook.crumb, V3.home)[0]

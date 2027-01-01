@@ -45,16 +45,14 @@ export const actionIn = (row, name) => ownBy(row, HOOK.action, name)
 export const inputOf = (tab, n) => ownBy(rowOf(tab, n), Q.hook.reopenInput)[0]
 export const labelled = (node, label) => [node.props[HOOK.ariaLabel], norm(textOf(node)), node.props['data-fbtest-tooltip'], node.props.title].includes(label)
 export const sectionToggle = (tab, status) => tab.byAttr(V3.hook.sectionToggle, status)[0]
-export const completedCount = (tab) => V3.closed.reduce((n, status) => {
-  const toggle = sectionToggle(tab, status)
-  return n + Number((toggle && norm(textOf(toggle)).match(/[（(](\d+)[）)]$/)?.[1]) ?? 0)
-}, 0)
-export async function openCompleted(tab) {
-  for (const status of V3.closed) {
-    const toggle = sectionToggle(tab, status)
-    if (toggle && !truthy(toggle.props[V3.hook.expanded])) await tab.press(toggle, status + ' toggle')
-  }
+/** Opens task n's own card on main's board, where alone a closed task's is drawn (`openTask`); answers its row. */
+export async function openCard(tab, n) {
+  await tab.openTask(id(n))
+  assert.deepEqual(tab.byAttr(Q.hook.task).map((row) => row.props[Q.hook.task]), [id(n)], 'the one card of task ' + n)
+  return rowOf(tab, n)
 }
+/** The toggle of a closed card's details in `row`. */
+export const detailsToggle = (row) => findAll([row], (n) => n.tag === HOOK.button && n.props?.[DISCLOSE.hook.expanded] !== undefined)[0]
 // R3-P3 harness model of the HTML standard: a type=text value drops line breaks; maxlength keeps whole symbols within that many UTF-16 units.
 export function browserValue(input, text) {
   const value = (input.props.type ?? R3.textInput) === R3.textInput && input.tag === 'input' ? text.replace(R3.lineBreaks, '') : text

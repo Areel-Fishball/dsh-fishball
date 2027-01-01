@@ -17,7 +17,7 @@ import { SCHEDULE } from './constants/scheduling.js'
 import { STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { JUDGE, UPDATE_LIMIT, WHY } from './updater-constants.js'
-import { codePoints, extraKey, isRecord } from './input.js'
+import { clip, codePoints, extraKey, isRecord } from './input.js'
 import { activeBindings, hasTaskSession, isActive, managerAddress, runsProcedure, withActivity, withNotice, withTask } from './tasks.js'
 import { currentSteps, redoesReview, reviewAt, runOf, withStep } from './procedures.js'
 
@@ -25,7 +25,6 @@ const KEY = Object.freeze({ algorithm: 'sha256', encoding: 'hex' })
 const receiptOf = (event) => createHash(KEY.algorithm).update(JSON.stringify([event.source?.targetId, event.source?.endpointEpoch, event.eventId])).digest(KEY.encoding)
 /** Ends the receipt of a return that went to its task's own Session; without it the return is its manager's notice. */
 const TO_TASK = ':task'
-const clip = (text, max) => [...text].slice(0, max).join('')
 const TEXT = Object.freeze({
   /** A turn its DSH cut by stopping or restarting. */
   cutByHost: Object.freeze({ before: 'the turn was cancelled (disposed)', text: 'the turn was interrupted: its DSH stopped or restarted, and it did not finish; any request it was waiting on is closed' }),
