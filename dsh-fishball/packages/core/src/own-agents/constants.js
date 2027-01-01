@@ -49,7 +49,7 @@ export const NTR = Object.freeze({
   card: 'tool-call',
   rpc: Object.freeze({
     agents: 'agents/list', catalog: 'agent/catalog', probe: 'agent/probe-models', save: 'agent/save', delete: 'agent/delete', sessions: 'sessions/list',
-    pending: 'pending/list', permission: 'permission/respond', elicitation: 'elicitation/respond',
+    pending: 'pending/list', transcript: 'transcript/get', permission: 'permission/respond', elicitation: 'elicitation/respond',
     model: 'session/chat-model-set', effort: 'session/chat-effort-set',
   }),
   path: '/acp/',
@@ -104,7 +104,7 @@ export const TOOLS = Object.freeze({
 
 export const PERMISSION = Object.freeze({
   everyMs: 400,
-  /** One of Fishball's tools, as agents write it: `mcp__fishball__board`, `mcp_fishball_board`, `fishball.board`. */
+  /** One of Fishball's tools, as agents write it: `mcp__fishball__board`, `fishball: board`, `mcp_fishball_board`. */
   tool: new RegExp(`^(?:mcp[\\W_]+)?${TOOLS.server}[\\W_]+(.+)$`),
   allow: 'allow_once',
   reject: Object.freeze(['reject_once', 'reject_always']),

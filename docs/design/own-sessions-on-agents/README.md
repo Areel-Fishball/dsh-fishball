@@ -38,7 +38,8 @@ Whole when the agent's session is new, when another model answered in between, w
 
 ## Limits that code keeps, and those that words keep
 
-- Code: Fishball's tools, roles, high-risk approvals. What an agent asks leave for is refused unless it is a Fishball tool by its whole name, in whichever way the agent writes it (`mcp__fishball__board`, `mcp_fishball_board`, `fishball.board`).
+- Code: Fishball's tools, roles, high-risk approvals. What an agent asks leave for is refused unless it is a Fishball tool by its whole name, in whichever way the agent writes it (`mcp__fishball__board`, `fishball: board`, `mcp_fishball_board`). A request that carries only the call's id, as Codex sends it, is judged by the title under which the agent announced that call, as ACP means it.
+- The tools list says nothing about how harmless a tool is (MCP's `annotations`), though Codex asks less for tools that call themselves harmless: a session's tools run commands, write files and install plugins, so that would not be true. DSH judges each call. Codex therefore lets its own review look at each call first or asks, and where its owner has set `approval_policy` to `never` without full access, it is said to refuse them itself.
 - Words only, for every agent alike: its own tools that its owner has allowed in the agent itself. An agent that never asks, by its settings or the way DSH-NTR starts it, is not held back.
 
 ## The owner's account
@@ -63,5 +64,5 @@ An agent's own terms and account rules apply, and the risk is its owner's; no ag
 
 Only `ntrLlm` is promised to others. To be tried with each version:
 - provider `acp`: model `<agent>@<model>`, a conversation id of ours, one message with `source.kind: user`, going on with a prompt when the last message is a tool's, cards as `tool-call` blocks, failures `session_init_failed`, the line `[dsh-ntr] context compaction …`
-- `/acp/`: `agents/list`, `agent/catalog`, `agent/probe-models`, `agent/save`, `agent/delete`, `sessions/list`, `session/chat-model-set`, `session/chat-effort-set`, `pending/list`, `permission/respond`, `elicitation/respond`
+- `/acp/`: `agents/list`, `agent/catalog`, `agent/probe-models`, `agent/save`, `agent/delete`, `sessions/list`, `session/chat-model-set`, `session/chat-effort-set`, `pending/list`, `transcript/get`, `permission/respond`, `elicitation/respond`
 - `agents.json` in `DSH_NTR_STATE_DIR` or `~/.dsh/dsh-ntr`: the fields of a definition, its environment included

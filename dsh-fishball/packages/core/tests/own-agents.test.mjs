@@ -270,20 +270,21 @@ row('12', 'the tools server: no token, a foreign tool, its own two tools, a chan
   } finally { server.close() }
 })
 
-row('13', 'permissions: a Fishball tool by its whole name passes, however the agent writes it; everything else and every question does not', async () => {
+row('13', 'permissions: a Fishball tool by its whole name passes, however the agent writes it or when it gives only the call\'s id; everything else and every question does not', async () => {
   const { watchPermissions } = await module('permissions.js')
   const options = [{ optionId: 'always', kind: 'allow_always' }, { optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
   const requests = [['mcp__fishball__board'], ['mcp__fishball__board; rm -rf /'], ['mcp__fishball__other'], ['Bash'], ['x', 'mcp__fishball__board'], ['mcp__fishball__board', undefined, 'question'], ['Bash', undefined, undefined, 'someone-else'],
-    ['mcp_fishball_board'], ['fishball.board'], ['mcp_other_board'], ['mcp_fishball_board_x'], ['notfishball_board'], ['board']]
-    .map(([toolName, title, askKind, dshSessionId = 'c'], i) => ({ requestId: String(i), dshSessionId, toolName, toolCall: { title }, askKind, options }))
+    ['mcp_fishball_board'], ['fishball.board'], ['mcp_other_board'], ['mcp_fishball_board_x'], ['notfishball_board'], ['board'],
+    ['fishball: board'], ['execute', undefined, undefined, 'c', 'ours'], ['execute', undefined, undefined, 'c', 'command'], ['execute', undefined, undefined, 'c', 'unknown']]
+    .map(([toolName, title, askKind, dshSessionId = 'c', toolCallId], i) => ({ requestId: String(i), dshSessionId, toolName, toolCall: { title, toolCallId }, askKind, options }))
   const given = []
   const stop = watchPermissions({
     everyMs: 1, logger: LOGGER, running: () => new Map(given.length === 0 ? [['c', ['board']]] : []),
-    ntr: { pending: async () => ({ permissions: requests, elicitations: [{ requestId: 'e', dshSessionId: 'c' }] }), answer: async (id, option) => { given.push([id, option]) }, decline: async (id, action) => { given.push([id, action]) } },
+    ntr: { announced: async (_session, id) => ({ ours: 'fishball: board', command: 'rm -rf /' })[id], pending: async () => ({ permissions: requests, elicitations: [{ requestId: 'e', dshSessionId: 'c' }] }), answer: async (id, option) => { given.push([id, option]) }, decline: async (id, action) => { given.push([id, action]) } },
   })
-  while (given.length < 13) await tick()
+  while (given.length < 17) await tick()
   stop()
-  assert.deepEqual(given.sort(), [['0', 'yes'], ['1', 'no'], ['2', 'no'], ['3', 'no'], ['4', 'yes'], ['5', 'no'], ['7', 'yes'], ['8', 'yes'], ['9', 'no'], ['10', 'no'], ['11', 'no'], ['12', 'no'], ['e', 'cancel']].sort())
+  assert.deepEqual(given.sort(), [['0', 'yes'], ['1', 'no'], ['2', 'no'], ['3', 'no'], ['4', 'yes'], ['5', 'no'], ['7', 'yes'], ['8', 'yes'], ['9', 'no'], ['10', 'no'], ['11', 'no'], ['12', 'no'], ['13', 'yes'], ['14', 'yes'], ['15', 'no'], ['16', 'no'], ['e', 'cancel']].sort())
 })
 
 row('14', 'at the start copies without a session go, those of another Fishball stay', async () => {

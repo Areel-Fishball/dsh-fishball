@@ -118,6 +118,11 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
       if (effort !== undefined) await rpc(NTR.rpc.effort, { dshSessionId: conversation, effort, agentId: splitModel(model).agent })
     },
     pending: () => rpc(NTR.rpc.pending),
+    /** How the agent announced a call it may now ask leave for with its id alone. */
+    async announced(sessionId, toolCallId) {
+      const { entries } = await rpc(NTR.rpc.transcript, { sessionId })
+      return entries.findLast(({ update }) => update.toolCallId === toolCallId && update.title)?.update.title
+    },
     answer: (requestId, optionId) => rpc(NTR.rpc.permission, { requestId, ...(optionId === undefined ? {} : { optionId }) }),
     decline: (requestId, action) => rpc(NTR.rpc.elicitation, { requestId, action }),
   })
