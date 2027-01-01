@@ -26,7 +26,7 @@ import { controlSession, sessionOut, stopTaskSession } from './close.js'
 import { OWNER_TEXT } from './wake.js'
 import { NO_OWNER_WORDS } from './owner-words.js'
 import {
-  createMainOnly, createProject, changeProjectIcon, withBuiltInIcon, claimOf, deletionScope, projectArgs, projectById, projection, projectName, renameProject, requireSeen, withFreeNames,
+  createProject, changeProjectIcon, withBuiltInIcon, claimOf, deletionScope, projectArgs, projectById, projection, projectName, renameProject, requireSeen, withFreeNames,
 } from './projects.js'
 import {
   boundProjectSessionId, buildProjectBrief, isLegacyProject, projectBriefBlocks, projectCore, projectHandoffStateOf,
@@ -37,6 +37,7 @@ import {
   archiveRequests, broughtBack, busyTasks, openTasksOf, parentIdOf, requireIdle, takenAlong, unfinishedOf, withArchiveMarks, withArchiveRequest, withDeclined, withFinalStatus, withRestored, withTasksCut, withoutRequests,
 } from './project-reclaim.js'
 import { isSuspended } from './project-suspend.js'
+import { openingArgs, requireOpening, withTasksAlong, withTasksBack } from './sub-projects.js'
 import { activeBindings } from './tasks.js'
 import { serialQueue } from './store.js'
 import { drawnFieldsOf, parseProjectSvg, projectIconColor, withDrawnIcon, withoutDrawnIcon } from './project-icon.js'
@@ -106,7 +107,7 @@ function projectTarget(body, extraKeys = []) {
   return { id: body[field], field }
 }
 
-export function createProjectService({ board, closes, scheduler, instance, notify, archivedOf, recoverStarts = async () => {} }) {
+export function createProjectService({ board, closes, scheduler, instance, notify, archivedOf, recoverStarts = async () => {}, stopsSettled = () => undefined }) {
   // Deletions run one at a time (their own queue; each claim is taken on the close queue).
   const deletions = serialQueue()
   const ensuring = new Map()
@@ -291,7 +292,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
 
   /** Whether a setup's trusted scope and Session are main's, and that Session is main's now (a Clear replaces it). */
   const isLiveMain = (scope, sessionId) => scope?.role === HOST.role.main && nonblank(sessionId) && core()?.manager?.sessionId?.() === sessionId
-  const requireMain = (options) => { if (!isLiveMain(options?.scope, options?.sessionId)) throw createMainOnly() }
+  const requireMain = (options) => { if (!isLiveMain(options?.scope, options?.sessionId)) throw refusal(CODE.projectNotAllowed) }
 
   /**
    * A replayed create must carry the arguments its request id committed: each one is compared with the committed
@@ -311,9 +312,10 @@ export function createProjectService({ board, closes, scheduler, instance, notif
   }
 
   /**
-   * One new Project: validate everything, reserve its Session id in the same commit, then ensure. Only main creates
-   * (owner, 2026-12-23), and the owner on the page (2026-12-29, createProjectRoute): `options.scope` and `options.sessionId` are the calling setup's trusted scope and Session, never
-   * arguments, and a caller that names neither is refused, not taken for main. This is the one place a Project is
+   * One new Project: validate everything, reserve its Session id in the same commit, then ensure. Main creates one anywhere,
+   * a Project session under its own Project (openSubProject), the owner on the page (2026-12-29, createProjectRoute):
+   * `options.scope` and `options.sessionId` are the calling setup's trusted scope and Session, never
+   * arguments, and a caller that names neither is refused, not taken for main. createWith is the one place a Project is
    * added, so no tool, stale setup or future caller gets past it. Main may name any Project, or Home, as the parent.
    */
   const createProjectWithBrief = (args, options = {}) => createWith(args, options, () => requireMain(options))
@@ -325,12 +327,30 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     checkFields(body, ['name', 'goal'])
     return (await createWith({ name: body.name, goal: body.goal, ...PROJECT.ownerBrief }, {}, () => {})).answer
   }
-  async function createWith(args, options, allowed) {
+  /**
+   * A Project session opens a sub-Project under its own (DESIGN §48). The tasks it names are moved in the same commit, so none is
+   * ever in a Project without the others, and the rule that they are needed cannot be met twice with the same ones.
+   */
+  async function openSubProject(args, options) {
+    const { scope } = options
+    const { create, taskIds } = openingArgs(args, scope)
+    await Promise.all(taskIds.map(stopsSettled))
+    const asked = (options.ownerWords ?? NO_OWNER_WORDS).length > 0
+    return createWith(create, options, (doc) => {
+      const own = doc.projects.find((project) => project.id === scope.projectId)
+      if (!nonblank(options.sessionId) || projectSessionIdOf(own) !== options.sessionId) throw refusal(CODE.projectNotAllowed)
+    }, {
+      check: (doc) => requireOpening(doc, projectById(doc, scope.projectId), taskIds, { scope, asked }),
+      move: (doc, projectId, at) => withTasksAlong(doc, taskIds, projectId, at, { mark: !asked }),
+    })
+  }
+  /** `along`: what is checked of a new request, and moved into the new Project, in its commit; nothing for main and the owner. */
+  async function createWith(args, options, allowed, along) {
     const requestId = nonblank(options?.requestId) ? options.requestId : newId(ID.handoffRequest)
     const done = await board.write((doc, at) => {
       // Inside the write and before the replay: main may have been replaced while this waited, and a refused caller
       // neither reads nor resumes another's Project.
-      allowed()
+      allowed(doc)
       // S04a idempotent replay: the same host request identity with the same arguments finds its committed
       // Project (if any) and retries only its handoff; it never creates a second Project, Session id or brief.
       // Changed arguments are refused inside this write, so nothing is written and no handoff is resumed.
@@ -349,10 +369,14 @@ export function createProjectService({ board, closes, scheduler, instance, notif
         ownerWords: options?.ownerWords ?? NO_OWNER_WORDS,
         attachments: options?.attachments,
         requestId,
-        reserve: (request) => reserveProject(request),
+        reserve: (request) => {
+          // After the name, depth and brief: a Project at the deepest level is told so, not that it needs more tasks.
+          along?.check(doc)
+          return reserveProject(request)
+        },
         archived: archivedProject,
       })
-      return { doc: result.doc, id: result.id }
+      return { doc: along === undefined ? result.doc : along.move(result.doc, result.id, at), id: result.id }
     })
     return handOver(done.id, { byMain: options?.byMain })
   }
@@ -593,8 +617,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     return { ...result, ok: true, projectId: result.projectId ?? project.id, sessions: Array.isArray(result.sessions) ? result.sessions : sessionIds }
   }
 
-  const changed = (change) => board.write((doc) => {
-    const next = change(doc)
+  const changed = (change) => board.write((doc, at) => {
+    const next = change(doc, at)
     return next === doc ? {} : { doc: next }
   })
 
@@ -611,17 +635,20 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     stopping = Promise.all([stopping, ...stops])
   }
 
-  /** The one archive: the Project goes back to its parent, whose session is told its final status once it is archived. */
-  async function reclaim(target) {
+  /**
+   * The one archive: the Project goes back to its parent, whose session is told its final status once it is archived. `takeTasks`:
+   * its unfinished tasks, and those of the Projects below, go on in the parent's Project; they leave before anything is archived or stopped.
+   */
+  async function reclaim(target, { takeTasks = false } = {}) {
     const { project, doc } = target
     if (archivedOrUnderway(project)) throw refusal(CODE.projectArchived, target.field)
     const along = takenAlong(doc, project, archivedProject).filter((item) => boundProjectSessionId(item) !== null)
     // Its own session last: a call that fails on the way leaves the Project active, to be archived again.
     const projects = [...along, project]
-    const marked = (current) => withArchiveMarks(current, project, along, projectSessionRunning, taskSessionRunning)
+    const marked = (current, at) => withArchiveMarks(takeTasks ? withTasksBack(current, projects, parentIdOf(project), at) : current, project, along, projectSessionRunning, taskSessionRunning)
     try {
       // With nothing to mark it waits for no other write.
-      const answer = await changeArchive(target, projects, 'archive', async () => { if (marked(board.read()) !== board.read()) await changed(marked) })
+      const answer = await changeArchive(target, projects, 'archive', async () => { if (marked(board.read(), board.now()) !== board.read()) await changed(marked) })
       await changed((current) => withFinalStatus(withoutRequests(current, projects), projectById(current, project.id, target.field)))
       return answer
     } finally { stopWork(projects) }
@@ -630,6 +657,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
   /**
    * taskboard_project "archive": only the session of the Project's direct parent may reclaim it (main's for Default Project). With
    * unfinished tasks the owner decides first (`decideArchive`); the request is on the board, so it waits over a restart too.
+   * With `takeTasks` nothing stops, so nobody is asked, and a session still at work there is ended: its tasks go on here.
    */
   async function reclaimChild(args, { scope, sessionId } = {}) {
     const target = archiveTarget({ id: args.id }, false)
@@ -637,6 +665,13 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     if (scope?.projectId !== parentIdOf(project) || (scope.role === HOST.role.main && !isLiveMain(scope, sessionId))) throw refusal(CODE.projectNotOwned, target.field)
     if (archivedOrUnderway(project)) throw refusal(CODE.projectArchived, target.field)
     const projects = [project, ...takenAlong(doc, project, archivedProject)]
+    if (args.takeTasks !== undefined && typeof args.takeTasks !== 'boolean') invalid('takeTasks')
+    if (args.takeTasks === true) {
+      const taken = openTasksOf(doc, projects).map(({ id }) => id)
+      await Promise.all(taken.map(stopsSettled))
+      const answer = await reclaim(target, { takeTasks: true })
+      return { ...answer, taskIds: taken, next: PROJECT.opening.takenBack }
+    }
     if (unfinishedOf(doc, projects).length === 0) {
       requireIdle(projects, projectSessionRunning)
       return reclaim(target)
@@ -738,9 +773,15 @@ export function createProjectService({ board, closes, scheduler, instance, notif
   /** A manager tool's create or start answer: `next` says whether the session was just given the brief or had it before, when nothing was sent. */
   const withNext = ({ answer, sent }) => (answer.handoff.ok ? { ...answer, next: sent ? PROJECT.brief.taken : PROJECT.brief.had } : answer)
 
+  /** The same for a sub-Project its parent's session opened. */
+  const withOpened = ({ answer, sent }) => ({ ...answer, next: !answer.handoff.ok ? PROJECT.opening.notStarted : sent ? PROJECT.opening.opened : PROJECT.brief.had })
+
   async function project(args, options = {}) {
-    // Before the arguments are read, so a refused caller is told the rule and not how to fix its call.
-    if (isRecord(args) && args.action === PROJECT.action.create) requireMain(options)
+    if (isRecord(args) && args.action === PROJECT.action.create) {
+      if (options?.scope?.role === HOST.role.project) return withOpened(await openSubProject(args, options))
+      // Before the arguments are read, so a refused caller is told that and not how to fix its call.
+      requireMain(options)
+    }
     projectArgs(args)
     // From a tool, an archived Project is not there (the owner, 2026-12-25); the page still names it as archived.
     if (options?.scope !== undefined && [PROJECT.action.start, PROJECT.action.archive].includes(args.action)) {

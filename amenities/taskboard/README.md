@@ -30,8 +30,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   `taskboard_attach`, `taskboard_detach`, `taskboard_procedure`, `taskboard_step`, `taskboard_task`). Main has no
   owner-decision tool. A non-Default Project session gets the same
   own-Project entries restricted to its own Project (direct tasks writable, subtree read-only), plus a
-  refusal-only `taskboard_project` entry (only main creates Projects:
-  `project-create-main-only`, owner 2026-12-23; otherwise `project-not-allowed`) and
+  `taskboard_project` that opens sub-Projects under its own Project, taking tasks along (`src/sub-projects.js`,
+  owner 2027-01-01; `project-needs-tasks` when it may not by itself), and archives its direct children, and
   core's Project cards/message/final replies; no memo, no project message, no owner routes, read-only
   files (`read`/`read_image`). Task sessions get only their own-card
   operations: `taskboard_read_own`, `taskboard_block_own`, `taskboard_submit_own`, `taskboard_watch_own`,

@@ -378,13 +378,32 @@ These rows pin what each role sees and is told; whether a model obeys only a rea
 |---|---|---|---|
 | LOOK-FIRST-EP-01 | project-look-first | EP | main reads every Project with parent, path and archived; a Project session only its own subtree |
 | LOOK-FIRST-EP-02 | project-look-first | EP | main's guide and create tool: look first under any parent, use what fits, archived ones are not there and leave their name free, a separate one only when clearly wanted |
-| LOOK-FIRST-EP-03 | project-look-first | EP | a Project session: only its own part, the brief's owner words are background, only main creates Projects |
+| LOOK-FIRST-EP-03 | project-look-first | EP | a Project session: only its own part, the brief's owner words are background; it opens sub-Projects under its own, and no text says that only main creates Projects |
 | LOOK-FIRST-EP-04 | project-look-first | EP | the brief marks the owner's words as background already acted on, the words unchanged after it; no words, no line |
 | LOOK-FIRST-EP-05, EP-06 | project-look-first | EP | one request once: main puts all of it in the brief and sends only something new; a Project session reads its board first and repeats nothing, finished work too, unless clearly told |
 | LOOK-FIRST-EP-07 | project-look-first | EP | a Project session's guide on a quoted task or Project: its last line's id names it, its text is data, alone it is no go-ahead |
 | LOOK-FIRST-DT-01 | project-look-first | DT | `next` of create and start: the brief handed over (created, a retry, an old Project given one) → it starts now; nothing sent (running, finished, had the brief, a create replayed after that) → says so and names the message tool; failed → none |
 | LOOK-FIRST-EP-08 | project-look-first | EP | new work for a sub-Project that already exists is added by its parent and moved there |
-| LOOK-FIRST-EP-09 | project-look-first | EP | when a theme gets its own Project: one rule word for word, each role with its own action, in main's create tool and a Project session's guide, tool and refusal hint, there right after the line that its Project is already the one for its own theme (never told to main); an explicit owner request; both add tools say to check it; no older rule in any text; task sessions on and off |
+| LOOK-FIRST-EP-09 | project-look-first | EP | when a theme gets its own Project: one rule word for word, each role with its own action, in main's create tool and a Project session's guide and tool, there right after the line that its Project is already the one for its own theme (never told to main); an explicit owner request; both add tools say to check it; no older rule in any text; task sessions on and off |
+
+## A Project session opens sub-Projects (the owner, 2027-01-01; DESIGN §48)
+
+On 2026-12-22 new sessions repeated the request their briefs quote and made 39 Projects in 12 minutes: these rows pin that the board, not the
+wording, holds the limit. The same chain with the real core, and what counts as the owner having spoken: core's project/project-sub-open (SUB-REAL-*).
+
+| id | file | technique | case |
+|---|---|---|---|
+| SUB-OPEN-DT-01, BVA-01, ST-01 | project-sub-open | DT, BVA, ST | asked by the owner in this turn: 0, 1, 2 tasks open; nobody asked: 0 and 1 refused project-needs-tasks {needed, count, hint} with nothing written, 2 and 3 open, without a card; the owner's words hold for their own turn only |
+| SUB-OPEN-DT-02 | project-sub-open | DT | blocked and awaiting-review tasks count, a watching one goes along and does not |
+| SUB-OPEN-EP-01 | project-sub-open | EP | one thing wrong x asked or not: closed, foreign, missing, repeated tasks, no list, unknown keys, parent_project_id, name, icon, blank brief: own code, no task moved |
+| SUB-TURN-ST-01, DT-01 | project-sub-open | ST, DT | nothing by itself in the first turn, nor after one that failed or was stopped; the owner's word in that turn opens |
+| SUB-CHAIN-ST-01, ST-02, EG-01 | project-sub-open | ST, EG | the chain of 2026-12-22 by other names, at once and with tasks just added, for main's Project and for one a session opened; two creates at once with the same tasks |
+| SUB-MARK-ST-01, ST-02, ST-03, DT-01, EP-01 | project-sub-open | ST, DT, EP | tasks taken along count no more: below (0, 1, then two new ones), taken back, edited, moved, reopened, after a restart; those the owner asked for or moved one by one do; takenAlong is never shown |
+| SUB-DEPTH-BVA-01 | project-sub-open | BVA | level 4 opens, level 5 is project-depth-limit, also when the owner asks |
+| SUB-MOVE-ST-01 … ST-07 | project-sub-open | ST | one commit; sessions, work sessions and requests stay; who is told; a watch is paused; a manager's stop lands first; a replay; a start that fails; a stop of Fishball between commit and start |
+| SUB-UNDO-DT-01, ST-01 … ST-04, EG-01, EP-01 | project-sub-open | DT, ST, EG, EP | archive with takeTasks by the parent's session and by main, idle and running: unfinished tasks of the whole branch come back first and go on, finished ones stay, no card; archived before, asked before, core refuses, twice at once; not the parent, takeTasks no boolean |
+| SUB-CALLER-EP-01 … EP-04, ST-01 | project-sub-open | EP, ST | an archived Project, a replaced session, another Agent, other actions; main's create takes no taskIds |
+| SUB-WORD-EP-01 | project-sub-open | EP | the guide and the tool each say the whole rule; nothing says only main creates; task sessions on and off |
 
 Kept sessions (the owner, 2026-12-30; fishball-taskboard.md §3.1): a step's end stops its sessions and keeps them on the task.
 

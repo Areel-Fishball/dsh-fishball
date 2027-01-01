@@ -95,19 +95,20 @@ row(world, 'PS1-CREATE-DT-01', 'create refusals', 'create refuses missing/blank 
   })
 })
 
-row(world, 'PS1-CREATE-MAIN-ONLY-01', 'only main creates', 'in a real DSH the Project session\'s taskboard_project create, with complete, incomplete or name-taken arguments, is refused project-create-main-only with a hint and reserves, ensures and writes nothing; main then creates the same Project under it', async (tb) => {
-  const own = await createSettledProject(tb, FIXTURE.name('ps1 main only'))
-  const child = await createSettledProject(tb, FIXTURE.name('ps1 main only child'), own.id)
-  const wanted = createBody(FIXTURE.name('ps1 main only wanted'), { parent_project_id: own.id })
+// The world's Project-role session stands in for a Project's own: it is not the one the Project is bound to (system/world.mjs projectSession).
+row(world, 'PS1-CREATE-UNBOUND-01', 'who creates', 'in a real DSH taskboard_project create by a Project-role session that the Project is not bound to, complete or with a taken name, and its start of a Project, are refused project-not-allowed and reserve, ensure and write nothing; main then creates the same Project under it', async (tb) => {
+  const own = await createSettledProject(tb, FIXTURE.name('ps1 unbound'))
+  const child = await createSettledProject(tb, FIXTURE.name('ps1 unbound child'), own.id)
+  const wanted = createBody(FIXTURE.name('ps1 unbound wanted'))
   await tb.quiet()
   const facts = async () => ({ board: await tb.storedBoard(), calls: sessionCalls(await ps1Calls(tb)) })
   const before = await facts()
-  for (const [label, body] of [['complete', wanted], ['name taken', { ...wanted, name: child.name }], ['action alone', { action: PROJECT.action.create }]]) {
+  for (const [label, body] of [['complete', wanted], ['name taken', { ...wanted, name: child.name }], ['start', { action: PROJECT.action.start, id: child.id }]]) {
     const out = await tb.projectTool(own.id, TOOL.project, body)
-    assert.deepEqual([label, out?.ok, out?.code, typeof out?.hint], [label, false, code.createMainOnly, 'string'], json(out))
+    assert.deepEqual([label, out?.ok, out?.code, out?.project], [label, false, code.notAllowed, undefined], json(out))
     assert.deepEqual(await facts(), before, label + ': no effect')
   }
-  const made = await tb.project(wanted)
+  const made = await tb.project({ ...wanted, parent_project_id: own.id })
   assert.deepEqual([made?.ok, made?.project?.parent_project_id], [true, own.id], json(made))
 })
 

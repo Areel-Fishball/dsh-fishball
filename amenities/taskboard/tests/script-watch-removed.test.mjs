@@ -42,10 +42,10 @@ for (const taskSessions of [true, false]) for (const [role, infoOf] of Object.en
   })
 }
 
-test('SR-2 a Project session keeps its one refusal-only entry, taskboard_project', async (t) => {
+test('SR-2 a Project session keeps taskboard_project, which starts no Project and opens none without tasks to take along when nobody asked', async (t) => {
   const w = await world(t, { doc: watching() })
   const before = json(w.doc())
-  refused(await w.manage(P.own, T.project, { action: 'create', name: 'fbtest', goal: 'g', criteria: 'c', background: 'b' }), 'project-create-main-only')
+  refused(await w.manage(P.own, T.project, { action: 'create', name: 'fbtest', goal: 'g', criteria: 'c', background: 'b' }), 'project-needs-tasks')
   refused(await w.manage(P.own, T.project, { action: 'start', id: P.child }), 'project-not-allowed')
   assert.equal(json(w.doc()), before)
 })

@@ -1,9 +1,11 @@
-// Only main creates Projects (owner, 2026-12-23), written by the test subagent from the requirement only; it replaces the
-// rule of 2026-12-21 that a Project session may create child Projects. A Project session's taskboard_project is a refusal
-// entry: every "create", whatever its arguments, answers project-create-main-only with a hint and has no effect at all;
-// start, rename, list and delete answer project-not-allowed (archive: project-reclaim.test.mjs); another Agent's call project-not-owned. A task session has no such tool.
-// Main creates the child Projects, and a Project session may still move its own task into one. The guide, the tool and the
-// hint say what to do instead: no retry, no request to main, a report to the owner.
+// What a Project session's taskboard_project create may not do (owner, 2027-01-01, DESIGN §48; it replaces the rule of
+// 2026-12-23 that only main creates Projects), written by the test subagent from the requirement only. Its create opens a
+// sub-Project directly under its own Project: the parent and every other key not listed are invalid-input, a bad value names
+// its field, a call nobody asked for and without tasks is project-needs-tasks with a hint, and each refusal has no effect at
+// all. Any action but create and archive is project-not-allowed (archive: project-reclaim.test.mjs); another Agent's call is
+// project-not-owned. A task session has no such tool. What an opening does: project-sub-open.test.mjs.
+// Main creates child Projects too, and a Project session may still move its own task into one. The guide, the tool and the
+// hint say when one may be opened and what to do instead.
 // Main's own creates are tb2a-main-create.test.mjs; the service's caller check is ps1/ps1-create-caller.test.mjs.
 // Level: the real board row over tb2a/world.mjs's fake core and host. Techniques: EP and error guessing over the forced
 // attempts (names, parents, malformed arguments, turns, call ids), concurrency, state transitions (set up again, core
@@ -21,7 +23,7 @@ const CHILD = pid(4)
 const NAME = Object.freeze({ child: 'fbtest PWC Child', fresh: 'fbtest PWC new child' })
 const TASK = Object.freeze({ own: tid(1), own2: tid(2), child: tid(4), sib: tid(5), def: tid(6) })
 const BRIEF = Object.freeze({ goal: 'fbtest PW goal', criteria: 'fbtest PW criteria', background: 'fbtest PW background' })
-const OWNER_WORDS = Object.freeze([{ type: 'text', text: 'fbtest PW: create the child Projects yourself' }])
+const OWNER_WORDS = Object.freeze([{ type: 'text', text: 'fbtest PW: open the sub-Projects yourself' }])
 /** The owner's turn, and a later one the board woke (no owner words). */
 const TURN = Object.freeze({ owner: 7, wake: 8 })
 const CONCURRENT_CALLS = 20
@@ -47,11 +49,11 @@ const refusal = (out, code) => {
   assert.equal(out.code, code, 'code: ' + json(out))
   return out
 }
-/** The one answer to a create that is not main's: the code, a hint, and nothing about any Project or argument. */
-function mainOnly(out, label) {
-  assert.deepEqual([label, out?.ok, out?.code], [label, false, C.projectCreateMainOnly], json(out))
+/** The answer to a create nobody asked for, without tasks: the code, how many it needs and has, a hint, and no Project. */
+function needsTasks(out, label) {
+  assert.deepEqual([label, out?.ok, out?.code, out?.needed, out?.count], [label, false, C.projectNeedsTasks, 2, 0], json(out))
   assert.ok(typeof out.hint === 'string' && out.hint.trim() !== '', label + ': a hint: ' + json(out))
-  assert.deepEqual([out.project, out.field], [undefined, undefined], label + ': names no Project and no argument: ' + json(out))
+  assert.equal(out.project, undefined, label + ': names no Project: ' + json(out))
   return out
 }
 /** Everything a create could touch: the board (Projects, briefs, revision), its writes, core's reserve and ensure. */
@@ -62,8 +64,9 @@ async function withoutEffect(w, label, run) {
   assert.deepEqual(effects(w), before, label + ': no effect')
   return out
 }
+/** A Project session's create; main's names a parent. */
 const createArgs = (more = {}) => {
-  const args = { action: 'create', name: NAME.fresh, parent_project_id: OWN, ...BRIEF, ...more }
+  const args = { action: 'create', name: NAME.fresh, ...BRIEF, ...more }
   for (const key of Object.keys(args)) if (args[key] === undefined) delete args[key]
   return args
 }
@@ -73,42 +76,36 @@ async function world(t, config) {
   const w = await indexWorld(t, { doc: fixtureDoc(), ...(config ? { config } : {}) })
   return { w, info: await w.projectInfo(OWN) }
 }
-/** One forced create by a Project session: refused, without effect. */
-const forced = (w, info, label, args, opts = {}) => withoutEffect(w, label, async () => mainOnly(await w.callProject(info, T.project, args, { callId: callId('forced'), ...opts }), label))
+/** One create nobody asked for by a Project session without tasks: refused, without effect. */
+const forced = (w, info, label, args = createArgs(), opts = {}) => withoutEffect(w, label, async () => needsTasks(await w.callProject(info, T.project, args, { callId: callId('forced'), turn: TURN.wake, ...opts }), label))
 
-/** label, the attempt's arguments, the call's options. */
+const PARENT = 'parent_project_id'
+/** label, the create's arguments, the code and the field. All in a turn with the owner's words, where a valid one opens it. */
 const ATTEMPTS = Object.freeze([
-  ['complete arguments under its own Project', createArgs()],
-  ['the name of an existing child', createArgs({ name: NAME.child })],
-  ['another name', createArgs({ name: 'fbtest PWC other name' })],
-  ['with an icon', createArgs({ icon: 'rocket' })],
-  ['under Default', createArgs({ parent_project_id: TB2A.defaultProjectId })],
-  ['under its own child', createArgs({ parent_project_id: CHILD })],
-  ['under a sibling', createArgs({ parent_project_id: SIB })],
-  ['under its parent', createArgs({ parent_project_id: ROOT })],
-  ['with the parent omitted', createArgs({ parent_project_id: undefined })],
-  ['with parent null', createArgs({ parent_project_id: null })],
-  ['under an unknown Project', createArgs({ parent_project_id: pid(997) })],
-  ['with the action alone', { action: 'create' }],
-  // Only the four exact other actions are something else; whatever else stands in `action` is taken as a create.
-  ...[['"Create"', 'Create'], ['" create"', ' create'], ['a quoted "create"', '"create"'], ['["create"]', ['create']], ['null', null], ['missing', undefined], ['an unknown word', 'fbtest-make'], ['"Start"', 'Start'], ['" delete"', ' delete'], ['["list"]', ['list']]]
-    .flatMap(([label, action]) => [['with the action ' + label, createArgs({ action })], ['with the action ' + label + ' alone', action === undefined ? {} : { action }]]),
-  ['without a goal', createArgs({ goal: undefined })],
-  ['with blank criteria', createArgs({ criteria: ' \t\n' })],
-  ['with a number as background', createArgs({ background: 42 })],
-  ['with an invalid name', createArgs({ name: 'a/b' })],
-  ['with an object as name', createArgs({ name: { text: NAME.fresh } })],
-  ['with an unknown icon', createArgs({ icon: 'fbtest-no-icon' })],
-  ['with an undeclared argument', createArgs({ fbtest_extra: 'x' })],
-  ['claiming main\'s role in the arguments', createArgs({ role: 'main', sessionId: 'session-tb2a-main', scope: { role: 'main', projectId: TB2A.defaultProjectId } })],
-  ['with stringified values', createArgs({ name: json(NAME.fresh), parent_project_id: json(OWN), goal: json([BRIEF.goal]) })],
-  ['in a turn with the owner\'s words', createArgs(), { turn: TURN.owner, ownerWords: OWNER_WORDS }],
-  ['in a later wake\'s turn', createArgs(), { turn: TURN.wake }],
+  // The parent is always its own Project: naming one, whichever, is no way to another place.
+  ...[['its own Project', OWN], ['Default', TB2A.defaultProjectId], ['its own child', CHILD], ['a sibling', SIB], ['its parent', ROOT], ['null', null], ['an unknown Project', pid(997)], ['a stringified id', json(OWN)]]
+    .map(([label, parent]) => ['naming ' + label + ' as the parent', createArgs({ [PARENT]: parent }), C.invalidInput, PARENT]),
+  ['with an undeclared argument', createArgs({ fbtest_extra: 'x' }), C.invalidInput, 'fbtest_extra'],
+  ['claiming main\'s role', createArgs({ role: 'main' }), C.invalidInput, 'role'],
+  ['claiming main\'s session', createArgs({ sessionId: 'session-tb2a-main' }), C.invalidInput, 'sessionId'],
+  ['claiming main\'s scope', createArgs({ scope: { role: 'main', projectId: TB2A.defaultProjectId } }), C.invalidInput, 'scope'],
+  ['with the name of an existing child', createArgs({ name: NAME.child }), C.projectNameTaken, 'name'],
+  ['without a goal', createArgs({ goal: undefined }), C.invalidInput, 'goal'],
+  ['with blank criteria', createArgs({ criteria: ' \t\n' }), C.invalidInput, 'criteria'],
+  ['with a number as background', createArgs({ background: 42 }), C.invalidInput, 'background'],
+  ['with an invalid name', createArgs({ name: 'a/b' }), C.invalidInput, 'name'],
+  ['with an object as name', createArgs({ name: { text: NAME.fresh } }), C.invalidInput, 'name'],
+  ['with an unknown icon', createArgs({ icon: 'fbtest-no-icon' }), C.invalidInput, 'icon'],
+  ['with the action alone', { action: 'create' }, C.invalidInput, undefined],
 ])
-for (const [label, args, opts] of ATTEMPTS) {
-  test('TB2A-PROJ-CREATE-EP-01 a Project session\'s create ' + label + ' is refused project-create-main-only with a hint and no effect', async (t) => {
+for (const [label, args, code, field] of ATTEMPTS) {
+  test('TB2A-PROJ-CREATE-EP-01 a Project session\'s create ' + label + ', asked by the owner, is refused ' + code + ' without effect', async (t) => {
     const { w, info } = await world(t)
-    await forced(w, info, label, args, opts)
+    await withoutEffect(w, label, async () => {
+      const out = refusal(await w.callProject(info, T.project, args, { callId: callId('attempt'), turn: TURN.owner, ownerWords: OWNER_WORDS }), code)
+      if (field !== undefined) assert.equal(out.field, field, json(out))
+      assert.equal(out.project, undefined, 'names no Project: ' + json(out))
+    })
   })
 }
 // DSH's own tool wrapper refuses arguments that are no object before the board sees them, so the code is not the board's.
@@ -116,16 +113,16 @@ test('TB2A-PROJ-CREATE-EP-05 a Project session\'s create whose whole arguments a
   const { w, info } = await world(t)
   await withoutEffect(w, 'stringified arguments', async () => assert.equal((await w.callProject(info, T.project, json(createArgs()), { callId: callId('string') }))?.ok, false))
 })
-test('TB2A-PROJ-CREATE-EP-02 many concurrent creates with different call ids, and one call id repeated, are each refused without effect', async (t) => {
+test('TB2A-PROJ-CREATE-EP-02 in a turn the board woke and without tasks: many concurrent creates with different names and call ids, and one call id repeated, are each refused project-needs-tasks without effect', async (t) => {
   const { w, info } = await world(t)
   await withoutEffect(w, 'concurrent', async () => {
-    const outs = await Promise.all(Array.from({ length: CONCURRENT_CALLS }, (_, n) => w.callProject(info, T.project, createArgs({ name: NAME.fresh + ' ' + n }), { callId: callId('concurrent') })))
-    for (const [n, out] of outs.entries()) mainOnly(out, 'call ' + n)
+    const outs = await Promise.all(Array.from({ length: CONCURRENT_CALLS }, (_, n) => w.callProject(info, T.project, createArgs({ name: NAME.fresh + ' ' + n }), { callId: callId('concurrent'), turn: TURN.wake })))
+    for (const [n, out] of outs.entries()) needsTasks(out, 'call ' + n)
   })
   const same = { callId: callId('repeated') }
   for (const time of ['first', 'second', 'third']) await forced(w, info, time + ' call of one id', createArgs(), same)
 })
-test('TB2A-PROJ-CREATE-ST-01 the refusal holds for a tool kept from an earlier setup, after core reloads, and after a restart over the same data', async (t) => {
+test('TB2A-PROJ-CREATE-ST-01 the refusal of a create nobody asked for holds for a tool kept from an earlier setup, after core reloads, and after a restart over the same data', async (t) => {
   const { w, info } = await world(t)
   const again = await w.projectInfo(OWN)
   await forced(w, info, 'the tool of the earlier setup', createArgs())
@@ -137,10 +134,12 @@ test('TB2A-PROJ-CREATE-ST-01 the refusal holds for a tool kept from an earlier s
   await forced(reopened, await reopened.projectInfo(OWN), 'after a restart', createArgs())
 })
 
-test('TB2A-PROJ-CREATE-EP-03 actions: start, rename, list and delete (exactly these) stay project-not-allowed, also with complete create arguments; no effect', async (t) => {
+/** Actions that are neither create nor archive, however near they look; undefined: none. */
+const OTHER_ACTIONS = Object.freeze(['start', 'rename', 'list', 'delete', 'Create', ' create', '"create"', ['create'], null, undefined, 'fbtest-make', 'Start', ' delete', ['list']])
+test('TB2A-PROJ-CREATE-EP-03 actions: start, rename, list, delete and whatever else is not create or archive are project-not-allowed, also with complete create arguments and the owner\'s words; no effect', async (t) => {
   const { w, info } = await world(t)
-  for (const args of [{ action: 'start', id: CHILD }, { action: 'rename', id: CHILD, name: 'fbtest renamed' }, { action: 'list' }, { action: 'delete', id: CHILD }, ...['start', 'rename', 'list', 'delete'].map((action) => createArgs({ action }))]) {
-    await withoutEffect(w, args.action, async () => refusal(await w.callProject(info, T.project, args, { callId: callId('action') }), C.projectNotAllowed))
+  for (const args of [{ action: 'start', id: CHILD }, { action: 'rename', id: CHILD, name: 'fbtest renamed' }, { action: 'delete', id: CHILD }, ...OTHER_ACTIONS.flatMap((action) => [action === undefined ? {} : { action }, createArgs({ action })])]) {
+    await withoutEffect(w, json(args), async () => refusal(await w.callProject(info, T.project, args, { callId: callId('action'), turn: TURN.owner, ownerWords: OWNER_WORDS }), C.projectNotAllowed))
   }
 })
 test('TB2A-PROJ-CREATE-EP-04 caller: the Project\'s tool run by another Agent (main\'s, another Project\'s, a stranger) is project-not-owned; no effect', async (t) => {
@@ -151,23 +150,9 @@ test('TB2A-PROJ-CREATE-EP-04 caller: the Project\'s tool run by another Agent (m
   }
 })
 
-test('TB2A-PROJ-CREATE-ST-02 nested, through main: main creates a child and a grandchild under it; none of the Project sessions along the chain can create', async (t) => {
-  const { w, info } = await world(t)
-  const chain = [info]
-  let parent = ROOT
-  for (const name of ['fbtest PWC level two', 'fbtest PWC level three']) {
-    const made = await w.callMain(T.project, createArgs({ name, parent_project_id: parent }), { callId: callId('nested') })
-    assert.equal(made?.ok, true, 'main creates ' + name + ': ' + json(made))
-    assert.equal(w.doc().projects.find((p) => p.id === made.project.id).parent_project_id, parent)
-    parent = made.project.id
-    chain.push(await w.projectInfo(parent))
-  }
-  for (const [level, session] of chain.entries()) await forced(w, session, 'level ' + level + ' under itself', createArgs({ name: 'fbtest PWC deeper', parent_project_id: session.identity.projectId }))
-})
-
 test('TB2A-PROJ-CREATE-ST-03 move in: once main created a child under it, a Project session moves its own direct task there (session binding, brief and generation unchanged; the destination manager notified); the child\'s manager then owns it; Default\'s and another Project\'s tasks stay out of reach', async (t) => {
   const { w, info } = await world(t)
-  const made = await w.callMain(T.project, createArgs(), { callId: callId('move-child') })
+  const made = await w.callMain(T.project, createArgs({ [PARENT]: OWN }), { callId: callId('move-child') })
   assert.equal(made?.ok, true, json(made))
   const childId = made.project.id
   const before = w.doc().tasks.find((x) => x.id === TASK.own)
@@ -198,7 +183,7 @@ test('TB2A-TASK-CREATE-EP-01 a task session has no taskboard_project, and none o
   assert.equal(task.tools.has(T.project), false, 'no taskboard_project')
   const projects = clone(w.doc().projects)
   for (const name of task.tools.keys()) {
-    await w.callProject(task, name, createArgs(), { callId: callId('task') })
+    await w.callProject(task, name, createArgs(), { callId: callId('task'), turn: TURN.owner, ownerWords: OWNER_WORDS })
     assert.deepEqual(w.doc().projects, projects, name + ' created or changed a Project')
   }
   assert.equal(w.projectCalls.reserve.length, 0, 'no Project session reserved')
@@ -206,16 +191,14 @@ test('TB2A-TASK-CREATE-EP-01 a task session has no taskboard_project, and none o
 
 // ------------------------------------------------------------------------------------------------ wording, by meaning
 const sentencesOf = (text) => String(text).replace(/[\u2018\u2019]/g, "'").split(/(?<=[.!?])\s+|\n+/).filter((part) => part.trim() !== '')
-const NOT = '(?:\\bnot\\b|\\bnever\\b|n\'t\\b)'
-/** `NOT … words` inside one sentence. */
-const negated = (words) => new RegExp(NOT + '[^.]*' + words, 'i')
 const THE_OWNER = /\b(?:owner|user)\b/i
 /** A meaning: the patterns one sentence satisfies together. */
 const MEANING = Object.freeze({
-  onlyMainCreates: [/\bonly\b/i, /\bmain\b/i, /\bcreat/i, /\bProjects?\b/i],
-  noRetry: [negated('\\b(?:retry|try)'), /\bname\b/i, /\bparent\b/i],
-  doNotAskMain: [negated('\\bask(?:ing)?\\b[^.]*\\bmain\\b')],
-  reportToTheOwner: [/\b(?:report|tell)/i, THE_OWNER, /\bProjects?\b/i, /\bneed/i, /\bask\b[^.]*\bmain\b/i],
+  atOnceWhenAsked: [THE_OWNER, /\basks?\b/i, /\bsub-Project\b/, /\bat once\b/i],
+  alone: [/\b(?:by|on) your(?:self| own)\b/i, /\bonly\b/i, /\bat least 2\b/i, /\bunfinished tasks\b/i],
+  notInTheFirstTurn: [/\bnot\b/i, /\bfirst turn\b/i],
+  tellTheOwner: [/\btell\b/i, THE_OWNER, /\bone sentence\b/i, /\bhow many tasks\b/i],
+  ownerCanAsk: [THE_OWNER, /\bask\b/i, /\bin this conversation\b/i],
   everyLevelItself: [/\bcreat/i, /\b(?:every|all|each)\b/i, /\blevels?\b/i, THE_OWNER, /\bask/i, /\b(?:itself|yourself)\b/i],
   outerFirst: [/\bouter\b/i, /\bfirst\b/i, /\bID\b/, /\bparent_project_id\b/],
 })
@@ -226,38 +209,41 @@ function assertStates(text, keys, label) {
     assert.deepEqual(missing(nearest).map(String), [], label + ', ' + key + ': not stated; missing from the nearest sentence ' + json(nearest))
   }
 }
-const INSTEAD = Object.freeze(['onlyMainCreates', 'noRetry', 'doNotAskMain', 'reportToTheOwner'])
-/** A clause that offers creating a child Project: it says so without refusing it or giving it to main. */
-const OFFER = /\bcreat\w*\b.*\b(?:child|sub)[- ]?Projects?\b/i
-const DECLINES = new RegExp(NOT + '|\\bcannot\\b|\\bno\\b|\\bmain\\b|\\brefus', 'i')
-const offers = (text) => sentencesOf(text).flatMap((sentence) => sentence.split(/[;:()—]/)).filter((clause) => OFFER.test(clause) && !DECLINES.test(clause))
+/** The rule of 2026-12-23, which no text may still state. */
+const OLD_RULE = /only (?:the )?main(?: session)? (?:session )?(?:may )?creates? Projects|ask main to create|so that the owner can ask main/i
 /** Wording that would state a count or rate limit on Projects (their depth has one since 2026-12-24). */
 const LIMIT = /\bat most\b|\bmaximum\b|\bmax\b|\bno more than\b|\bup to (?:\d|one|two|three|four|five|ten)|\bonly (?:one|two|three|\d+)\b|(?<!\bno )\blimit|\bper (?:minute|hour|day|turn|session)\b/i
 const definitionOf = (tool) => [tool.description, ...Object.values(tool.parameters?.properties ?? {}).map((property) => property.description ?? '')].join('\n')
-const hintOf = async (w, info) => mainOnly(await w.callProject(info, T.project, createArgs(), { callId: callId('hint') }), 'hint').hint
+const hintOf = async (w, info) => needsTasks(await w.callProject(info, T.project, createArgs(), { callId: callId('hint'), turn: TURN.wake }), 'hint').hint
+const WHEN_ALLOWED = Object.freeze(['atOnceWhenAsked', 'alone', 'notInTheFirstTurn', 'tellTheOwner'])
 
 for (const taskSessions of [true, false]) {
   const mode = 'taskSessions ' + taskSessions
-  for (const [where, read] of [['the Project guide', (w, info) => guideText(info)], ['the Project tool\'s description', (w, info) => info.tools.get(T.project).description], ['the refusal\'s hint', hintOf]]) {
-    test('TB2A-PROJ-CREATE-WORD-01 ' + mode + ': ' + where + ' says only main creates Projects, no retry with another name or parent, no request to main, a report to the owner of the Projects needed', async (t) => {
+  for (const [where, read, states] of [
+    ['the Project guide', (w, info) => guideText(info), WHEN_ALLOWED],
+    ['the Project tool\'s description', (w, info) => info.tools.get(T.project).description, WHEN_ALLOWED],
+    ['the refusal\'s hint', hintOf, ['alone', 'ownerCanAsk']],
+  ]) {
+    test('TB2A-PROJ-CREATE-WORD-01 ' + mode + ': ' + where + ' says when a Project session may open a sub-Project: ' + states.join(', '), async (t) => {
       const { w, info } = await world(t, { taskSessions })
-      assertStates(await read(w, info), INSTEAD, where)
+      assertStates(await read(w, info), states, where)
     })
   }
-  test('TB2A-PROJ-CREATE-WORD-02 ' + mode + ': no text of a Project session offers creating a child Project', async (t) => {
-    const { info } = await world(t, { taskSessions })
+  test('TB2A-PROJ-CREATE-WORD-02 ' + mode + ': no text of a Project session or of main\'s Project tool still says that only main creates Projects, and the Project session\'s tool takes no parent', async (t) => {
+    const { w, info } = await world(t, { taskSessions })
     const guide = guideText(info)
-    assert.deepEqual(offers(guide + '\n' + [...info.tools.values()].map(definitionOf).join('\n')), [], 'offers')
+    for (const text of [guide, ...[...info.tools.values()].map(definitionOf), await hintOf(w, info), definitionOf((await w.mainInfo()).tools.get(T.project))]) assert.doesNotMatch(text, OLD_RULE)
+    assert.equal(Object.hasOwn(info.tools.get(T.project).parameters.properties, PARENT), false, 'no parent argument')
     assert.doesNotMatch(guide, /session-control/i, 'no blanket denial of session-control tools')
   })
-  test('TB2A-MAIN-CREATE-WORD-01 ' + mode + ': main\'s taskboard_project says only main creates Projects, and main every level the owner asked for itself, the outer one first, its ID as parent_project_id', async (t) => {
+  test('TB2A-MAIN-CREATE-WORD-01 ' + mode + ': main\'s taskboard_project says that main creates every level the owner asked for itself, the outer one first, its ID as parent_project_id', async (t) => {
     const { w } = await world(t, { taskSessions })
-    assertStates(definitionOf((await w.mainInfo()).tools.get(T.project)), ['onlyMainCreates', 'everyLevelItself', 'outerFirst'], 'main')
+    assertStates(definitionOf((await w.mainInfo()).tools.get(T.project)), ['everyLevelItself', 'outerFirst'], 'main')
   })
   test('TB2A-PROJ-CREATE-WORD-03 ' + mode + ': no guide and no taskboard_project definition states a count or rate limit on Projects', async (t) => {
     const { w, info } = await world(t, { taskSessions })
     const texts = [await w.mainInfo(), info].map((role) => guideText(role) + '\n' + definitionOf(role.tools.get(T.project)))
-    const about = texts.flatMap(sentencesOf).filter((sentence) => /\bcreat/i.test(sentence) && /\bProjects?\b/i.test(sentence))
+    const about = texts.flatMap(sentencesOf).filter((sentence) => /\b(?:creat|opens?\b)/i.test(sentence) && /\bProjects?\b/i.test(sentence))
     assert.ok(about.length > 0, 'precondition: creating Projects is described')
     assert.deepEqual(about.filter((sentence) => LIMIT.test(sentence) && !/\b(?:levels?|depth|deep)\b/i.test(sentence)), [])
   })

@@ -108,7 +108,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   const closes = createCloseService({ board, instance, scheduler })
   const reviews = createOwnerService({ board, inventory: sessions, closes, sessionsFor, stateOf, taskOut, instance })
   const procedures = createProcedureService({ board, closes, sessionsFor, taskOut, cards })
-  const projects = createProjectService({ board, closes, scheduler, instance, notify, archivedOf: projectArchived, recoverStarts: () => recoverHandoffs() })
+  const projects = createProjectService({ board, closes, scheduler, instance, notify, archivedOf: projectArchived, recoverStarts: () => recoverHandoffs(), stopsSettled: (taskId) => lead.settled(taskId) })
   const exchanges = createProjectExchange({ board, instance, archived: projectArchived })
 
   /** A whole-board read with each Project's goal, shortened: the page's own board view goes without. */

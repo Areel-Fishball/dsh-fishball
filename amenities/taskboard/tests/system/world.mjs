@@ -71,7 +71,7 @@ export class Taskboard {
    * Project-role session (as the core's Project session would act), so the row keeps testing the board mechanics.
    */
   async tool(name, args, sessionId = this.manager) {
-    // TB2a: main's taskboard_project has only create/start; legacy rows that call its removed list/rename/delete
+    // TB2a: main's taskboard_project has only create/archive; legacy rows that call its removed list/rename/delete
     // actions are answered through the new equivalent surface (read index for list; owner routes for rename/delete).
     if (sessionId === this.manager && name === TOOL.project && args && typeof args === 'object' && ['rename', 'list', 'delete'].includes(args.action)) {
       if (args.action === 'list') {
@@ -259,7 +259,7 @@ export class Taskboard {
     if (value?.ok !== true) assert.fail(name + ' succeeds in Project ' + projectId + ': ' + json(value) + '\nrow log: ' + json(await this.rowProblems()))
     return value
   }
-  /** TB2a: listing Projects is part of main's read-only index; taskboard_project has only create/start. */
+  /** TB2a: listing Projects is part of main's read-only index; main's taskboard_project lists none. */
   async projects() { return new Map((await this.ok(TOOL.read, {})).projects.map((p) => [p.id, p])) }
   move(id, projectId, extra = {}) { return this.tool(TOOL.update, { id, project_id: projectId, ...extra }) }
 

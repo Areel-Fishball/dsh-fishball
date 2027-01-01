@@ -4,8 +4,8 @@
 // brief and runs the handoff (R1); the same call id with the same arguments returns the committed Project and retries an
 // unfinished handoff for the same reserved session id (R2); the same call id with ANY changed argument is refused
 // invalid-input naming the changed field, returns no Project, continues no handoff and writes nothing (R3). A Project
-// session cannot create, so it cannot replay either (R4, owner 2026-12-23). A missing or whitespace-only call id is no
-// replay identity (R5).
+// session's call under main's call id is its own request and never reaches main's Project (R4, owner 2027-01-01). A missing
+// or whitespace-only call id is no replay identity (R5).
 // Level: the real board row over tb2a/world.mjs's fake core and host. Techniques: decision table (one changed field at a
 // time x original handoff unfinished/finished), EP of callers (main / Project session), state transitions (create ->
 // start-failed -> replay), BVA of the call id (missing / whitespace).
@@ -155,22 +155,37 @@ for (const handoff of Object.values(HANDOFF)) {
   }
 }
 
-// R4 (owner, 2026-12-23: only main creates Projects; it replaces the Project session's own parent rule and replay): a
-// Project session repeating main's call id is refused as any other create of its own, before the replay lookup.
-// [label, the replay's overrides of main's original arguments].
-const PROJECT_REPLAYS = Object.freeze([
-  ['the same arguments', {}], ['a changed goal', { goal: 'fbtest RPL goal CHANGED' }],
-  ['its own Project as parent', { parent_project_id: OWN }], ['the parent omitted', { parent_project_id: undefined }], ['parent null', { parent_project_id: null }],
-])
-for (const [label, more] of PROJECT_REPLAYS) {
-  test('RPL-R4 a Project session repeats main\'s call id with ' + label + ': project-create-main-only; no Project returned, the unfinished handoff is not continued, nothing written', async (t) => {
+// R4 (owner, 2027-01-01: a Project session opens sub-Projects under its own; it replaces that only main creates them): a call
+// id counts with its Session, so a Project session's call under main's call id is a request of its own. It never gets, resumes
+// or changes main's Project, and its own repeats answer its own Project (R2) or are refused for a changed argument (R3).
+test('RPL-R4 a Project session opens a sub-Project under main\'s call id with main\'s arguments: its own Project; main\'s is not returned, its unfinished handoff not continued; repeated, the same one is answered, and a changed argument is invalid-input naming it with nothing written', async (t) => {
+  const w = await world(t)
+  const id = callId('r4')
+  const mains = await original(w, viaMain(w), args({ parent_project_id: SIB }), id, HANDOFF.unfinished)
+  const info = await w.projectInfo(OWN)
+  const before = snapshot(w, mains.id)
+  const own = await original(w, viaProject(w, info), args(), id, HANDOFF.finished)
+  assert.notEqual(own.id, mains.id, 'not main\'s Project')
+  assert.equal(own.parent_project_id, OWN, 'under the caller\'s own Project')
+  assert.equal(ensuresFor(w, mains.id).length, before.ensureFor, 'main\'s unfinished handoff is not continued')
+  assert.equal(json(w.doc().projects.find((p) => p.id === mains.id)), before.record, 'main\'s Project is unchanged')
+  const count = w.doc().projects.length
+  const replay = await viaProject(w, info)(args(), id)
+  assert.deepEqual([replay?.ok, replay?.project?.id], [true, own.id], 'the same Project: ' + json(replay))
+  assert.deepEqual([w.doc().projects.length, w.projectCalls.reserve.length], [count, before.reserve + 1], 'no second Project or reserve')
+  for (const [field, more] of [[FIELD.goal, { goal: 'fbtest RPL goal CHANGED' }], [FIELD.name, { name: 'fbtest RPL project CHANGED' }], [FIELD.icon, { icon: ICON.a }]]) {
+    refusedAndNothingWritten(w, await viaProject(w, info)(args(more), id), snapshot(w, own.id), own.id, C.invalidInput, field, 'changed ' + field)
+  }
+})
+// The parent is no argument of a Project session's create, whichever Project it names.
+for (const [label, parent] of [['main\'s', SIB], ['its own Project', OWN], ['null', null]]) {
+  test('RPL-R4 a Project session repeats main\'s call id with the parent ' + label + ': invalid-input naming it; no Project returned, the unfinished handoff is not continued, nothing written', async (t) => {
     const w = await world(t)
-    const id = callId('r4')
-    const from = { parent_project_id: SIB }
-    const stored = await original(w, viaMain(w), args(from), id, HANDOFF.unfinished)
+    const id = callId('r4-parent')
+    const stored = await original(w, viaMain(w), args({ parent_project_id: SIB }), id, HANDOFF.unfinished)
     const info = await w.projectInfo(OWN)
     const before = snapshot(w, stored.id)
-    refusedAndNothingWritten(w, await viaProject(w, info)(args({ ...from, ...more }), id), before, stored.id, C.projectCreateMainOnly, undefined, label)
+    refusedAndNothingWritten(w, await viaProject(w, info)(args({ parent_project_id: parent }), id), before, stored.id, C.invalidInput, FIELD.parent, label)
   })
 }
 

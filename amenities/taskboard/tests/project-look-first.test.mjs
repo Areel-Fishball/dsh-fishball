@@ -40,10 +40,11 @@ test('LOOK-FIRST-EP-02 main: the guide has one rule and the create tool the same
   assert.ok(rule.length < 620, 'short: ' + rule.length)
 })
 
-test('LOOK-FIRST-EP-03 Project session: only its own part; the owner\'s words in the brief are background, those in its conversation are not; its guide says only main creates Projects, and main\'s look-first rule is main\'s alone', async (t) => {
+test('LOOK-FIRST-EP-03 Project session: only its own part; the owner\'s words in the brief are background, those in its conversation are not; its guide says that it opens sub-Projects under its own Project and no longer that only main creates Projects; main\'s look-first rule is main\'s alone', async (t) => {
   const guide = guideText(await (await world(t)).projectInfo(OWN))
   says(bulletOf(guide, 'Do only this Project’s part'), [['background', /words in your brief are background/], ['acted on', /already acted on/], ['others are not yours', /other Projects is not yours/], ['live words count', /what the owner tells you in this conversation/]])
-  assert.match(guide, /only main creates Projects|Only the main session creates Projects/i)
+  assert.match(guide, /\bopens?\b[^.]*\bunder your own Project\b/i)
+  assert.doesNotMatch(guide, /only (?:the )?main(?: session)? creates Projects/i)
   assert.equal(guide.includes('Before you create a Project'), false)
 })
 test('LOOK-FIRST-EP-04 brief: the owner\'s words follow, unchanged, a line saying they are background, already acted on, that only this Project\'s goal is its work and that they create no Project; without words there is no such line', async (t) => {
@@ -125,21 +126,20 @@ test('LOOK-FIRST-EP-07 a quote in a Project session: its guide says how a quoted
 const whenRule = (action) => 'Before you add another task on a theme that already has tasks, check this rule. When a series of tasks belongs to one theme and the owner is still raising tasks on it, give that theme its own child Project: ' + action + '. Otherwise create the task in the current Project and get it done; a single task is not a reason for a new Project, and one final deliverable counts as one task, however long it is or however many parts it has.'
 const WHEN = Object.freeze({
   main: whenRule('use one that fits or create it, and move the theme’s open tasks there'),
-  project: whenRule('tell the owner which one is needed and why, so that the owner can ask main; keep its tasks here until it exists, then move them there'),
+  project: whenRule('use one that fits, or open it and take the theme’s open tasks along'),
 })
 /** What a Project session reads directly before the rule, and main nowhere: its Project is already the one for its own theme (word for word as in core's PW-PERSONA-01). */
 const OWN_THEME = 'This Project is already the one for its own theme: keep that work here as tasks; the next rule is about a narrower theme inside it.'
 /** The rules WHEN replaced: chores stay tasks, themed or long-running work gets a Project; and its own first wording. */
 const OLD_RULE = /\bchores?\b|\bthemed\b|long-running|only when none (?:does|fits)|Project is right only|both hold/i
-test('LOOK-FIRST-EP-09 when a theme gets its own Project: main\'s create tool and a Project session\'s guide, tool and refusal hint say the one rule word for word, each with its role\'s action, and what an explicit owner request leads to; both add tools say to check it; no guide or tool of either keeps an older rule; task sessions on and off', async (t) => {
+test('LOOK-FIRST-EP-09 when a theme gets its own Project: main\'s create tool and a Project session\'s guide and tool say the one rule word for word, each with its role\'s action, and what an explicit owner request leads to; both add tools say to check it; no guide or tool of either keeps an older rule; task sessions on and off', async (t) => {
   for (const taskSessions of [true, false]) {
     const w = await world(t, { config: { taskSessions } })
     const [main, own] = [await w.mainInfo(), await w.projectInfo(OWN)]
-    const { hint } = await w.callProject(own, CREATE, { action: 'create', name: 'fbtest when', ...BRIEF }, { callId: 'call-when', turn: 1 })
     const holds = (label, text, part) => assert.ok(text.includes(part), label + ', taskSessions ' + taskSessions + ': ' + text)
     holds('main create tool', main.tools.get(CREATE).description, WHEN.main + ' When the owner asks for a Project, create it unless one already fits.')
-    for (const [label, text] of [['guide', guideText(own)], ['tool', own.tools.get(CREATE).description], ['hint', hint]]) {
-      holds('Project session ' + label, text, OWN_THEME + ' ' + WHEN.project + ' When the owner asks for a sub-Project, say the same.')
+    for (const [label, text] of [['guide', guideText(own)], ['tool', own.tools.get(CREATE).description]]) {
+      holds('Project session ' + label, text, OWN_THEME + ' ' + WHEN.project + ' When the owner asks you for a sub-Project, open it at once unless one already fits')
       assert.equal(text.split(OWN_THEME).length - 1, 1, label + ' says it once: ' + text)
     }
     const textsOf = (role) => guideText(role) + json([...role.tools.values()].map((tool) => [tool.description, tool.parameters]))

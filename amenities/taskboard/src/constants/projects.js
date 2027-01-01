@@ -88,6 +88,8 @@ const whenRule = (action) => `Before you add another task on a theme that alread
  * without this it may propose a sub-Project for itself. Core's Project persona says it word for word (its OWN_THEME).
  */
 const OWN_THEME = 'This Project is already the one for its own theme: keep that work here as tasks; the next rule is about a narrower theme inside it.'
+/** How many unfinished tasks a Project session needs to open a sub-Project by itself (the owner, 2027-01-01). */
+const OPENING_TASKS = 2
 export const PROJECT = Object.freeze({
   defaultId: 'p_default',
   whenRule: whenRule('use one that fits or create it, and move the theme’s open tasks there'),
@@ -120,10 +122,21 @@ export const PROJECT = Object.freeze({
   /** The create argument naming the new Project's parent. */
   parentField: 'parent_project_id',
   /**
-   * What a session refused a create is told, and the Project guide says beforehand (owner, 2026-12-23): a brief quotes
-   * the request its Project came from, so a session that may create repeats it. The owner carries the need to main.
+   * A Project session opens sub-Projects under its own (the owner, 2027-01-01; sub-projects.js): at once when the owner asks it in
+   * its conversation, by itself only with `tasks` unfinished ones of its own that go along. A brief quotes the request its
+   * Project came from, and on 2026-12-22 sessions repeated it: 39 Projects in 12 minutes. Wording did not stop that, the board does.
    */
-  createHint: `Only the main session creates Projects. Do not retry with another name or parent, and do not ask main to create it. ${OWN_THEME} ${whenRule('tell the owner which one is needed and why, so that the owner can ask main; keep its tasks here until it exists, then move them there')} When the owner asks for a sub-Project, say the same.`,
+  opening: Object.freeze({
+    tasks: OPENING_TASKS,
+    /** The Project guide and the tool say it beforehand. */
+    rule: `${OWN_THEME} ${whenRule('use one that fits, or open it and take the theme’s open tasks along')} When the owner asks you for a sub-Project, open it at once unless one already fits, with or without tasks. By yourself you open one only with at least ${OPENING_TASKS} unfinished tasks of yours that no session has taken along before, and not in your first turn; the board refuses anything else.`,
+    hint: `By yourself you open a sub-Project only when at least ${OPENING_TASKS} of your own unfinished tasks go along in taskIds, and not before your first turn is over. Watching tasks, and tasks a session already took along into a Project it opened, do not count. Do not add tasks or try another name to get past this: keep the work here as tasks. The owner can ask you for the sub-Project in this conversation; then it needs no tasks.`,
+    /** What a create tells its caller: the session has the brief, or did not start. */
+    opened: 'The sub-Project has this brief and the tasks you named, and its session starts on them now. Do not send it the same request again or add a task for it. Tell the owner in one sentence what you opened and how many tasks went along.',
+    notStarted: 'The sub-Project and its tasks are there, but its session did not start. Main was told and starts it again. Do not open another one; tell the owner in one sentence.',
+    /** What an archive that took the tasks back tells its caller. */
+    takenBack: 'Its unfinished tasks are yours again and go on; a watch on one is paused until you resume it.',
+  }),
   /** Who asked for a deletion preview; a confirm token is valid only for the same caller. */
   caller: Object.freeze({ owner: 'owner', manager: 'manager' }),
   token: Object.freeze({ algorithm: 'sha256', encoding: 'hex' }),

@@ -105,8 +105,8 @@ export const CODE = Object.freeze({
   projectNotOwned: 'project-not-owned',
   taskNotInProject: 'task-not-in-project',
   projectNotAllowed: 'project-not-allowed',
-  /** A Project create by anyone but the live main session (owner, 2026-12-23). */
-  projectCreateMainOnly: 'project-create-main-only',
+  /** A sub-Project its parent's session opens by itself without enough tasks to take along (`needed`, `count`; sub-projects.js). */
+  projectNeedsTasks: 'project-needs-tasks',
   /** A Project deeper than PROJECT.maxDepth. */
   projectDepthLimit: 'project-depth-limit',
   /** A question to, or a search of, a Project that is neither an ancestor nor a descendant of the caller's (project-exchange.js). */
