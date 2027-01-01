@@ -27,7 +27,7 @@ const [A, B, NEW1, NEW2, WAITS, REVIEWED] = R
 const OWNER_WORDS = Object.freeze([{ type: 'text', text: 'fbtest owner: give the import its own sub-Project' }])
 const ASKED = Object.freeze({ ownerWords: OWNER_WORDS })
 const BY = Object.freeze({ owner: ASKED, 'the session itself': {} })
-const REVIEW = Object.freeze({ id: 'rv_fbtest_sub', whatToReview: 'fbtest what', howToVerify: 'fbtest how', filedAt: 1 })
+const REVIEW = Object.freeze({ id: 'rv_fbtest_sub', whatToReview: 'fbtest what', howToVerify: 'fbtest how', filedAt: 1, unchecked: true })
 
 const doc = () => fixture({
   led: LED,

@@ -23,7 +23,7 @@ const ROUTE = Object.freeze({ add: '/api/fishball-taskboard/task/add', reopen: '
 /** A sub-Project of OWN whose session never started. */
 const X = pid(71)
 const WATCH = Object.freeze({ prompt: 'fbtest look', everyMinutes: 60 })
-const REVIEW = Object.freeze({ id: 'rv_fbtest_open', whatToReview: 'fbtest what', howToVerify: 'fbtest how', filedAt: 1 })
+const REVIEW = Object.freeze({ id: 'rv_fbtest_open', whatToReview: 'fbtest what', howToVerify: 'fbtest how', filedAt: 1, unchecked: true })
 const DONE = Object.freeze({ status: S.done, closedAt: 1 })
 /** The fixture's open tasks in OWN and CHILD. */
 const INSIDE = Object.freeze([T1.own, T1.own2, T1.child])
