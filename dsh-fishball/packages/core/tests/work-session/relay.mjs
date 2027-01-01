@@ -75,15 +75,14 @@ export function relayOver(t, { targets, port }) {
   const log = new Proxy({}, { get: () => (...args) => { logs.push(args.map((a) => a?.stack ?? (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')) } })
   const timers = clock()
   const store = keeper()
-  let frames = 0
-  /** The topic's frame when it last said that it changed: what a page has. */
-  let told = {}
+  /** The topic's frame at each time it said that it changed; the last one is what a page has. */
+  const told = []
   const withdraw = registerWorkSessions({
     logger: () => log,
     connection: { fetch: { register(route) { routes.set(route.path, route); return async () => { routes.delete(route.path) } } } },
   }, {
     timers, now: timers.now, store, targets, port: () => port, mainSessionId: () => MAIN,
-    page: { register(topic, provider) { topics.set(topic, provider); const off = provider.onChange(() => { frames += 1; told = structuredClone(provider.frame()) }); return () => { off?.(); topics.delete(topic) } } },
+    page: { register(topic, provider) { topics.set(topic, provider); const off = provider.onChange(() => { told.push(structuredClone(provider.frame())) }); return () => { off?.(); topics.delete(topic) } } },
   })
   let stopped
   const stop = () => (stopped ??= withdraw())
@@ -97,13 +96,15 @@ export function relayOver(t, { targets, port }) {
   /** The topic's frame now, which is the one the pages were last told. */
   function frame() {
     const now = topics.get(SEAM_PAGE_STREAM.topic.workSession).frame()
-    assert.deepEqual(now, told, 'the topic changed and no page was told')
+    assert.deepEqual(now, told.at(-1) ?? {}, 'the topic changed and no page was told')
     return now
   }
   return {
     routes, topics, logs, timers, store, stop, request, frame,
     /** How often the topic said that it changed. */
-    frames: () => frames,
+    frames: () => told.length,
+    /** Every text of the owner's that a page was told of for a relay, once per frame, since the topic had said `since` times that it changed. */
+    listedSince: (relayId, since = 0) => told.slice(since).flatMap((past) => past[relayId]?.pending ?? []),
     ask: async (action, body = {}) => (await request({ action, ...body })).body,
     /** The stored session of a relay, or undefined. */
     session: (relayId) => store.here.get(relayId),

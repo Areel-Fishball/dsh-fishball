@@ -246,12 +246,12 @@ export const SEAM_PAGE_STREAM = Object.freeze({
  *     answers its id there, `relayId`, and `taskId`, the open task that holds it, or null. `reader` is an id of this one opening;
  *   - `keep` `{reader}` within `renewMs`, else the page is taken for gone after `leaseMs`; `leave` `{reader}` when it is.
  *     A relayed session nobody shows is deleted;
- *   - `send` `{relayId, text, submissionId}` gives the work session the owner's words, once per `submissionId`; `stop`
+ *   - `send` `{relayId, text, submissionId}` gives the work session the owner's words, once per `submissionId` while it is shown; `stop`
  *     `{relayId}` ends its turn; `forget` `{relayId, submissionId}` drops a text that was not delivered.
  * - the topic `SEAM_PAGE_STREAM.topic.workSession` carries `{<relayId>: {targetId, endpointEpoch, sessionId, taskId, target,
  *   agent, state, code, pending}}` of every relayed session there is: `target` names where it runs and `agent` this
  *   computer's agent that runs it (null for a DSH), `state` is `state`'s, `code` why it cannot be read now (else null), and `pending` the owner's
- *   texts that do not stand in the session yet, `{submissionId, text, lost}`;
+ *   texts that the target took and the session's record does not hold yet, `{submissionId, text, lost}`, those of an earlier visit included;
  * - `client`: the browser service, `{open({targetId, endpointEpoch, sessionId, title}), request(body), explain(code)}`: `open` shows
  *   the session, `request` posts one of the other actions and answers as the route does, `explain` is a refusal in the owner's language.
  */

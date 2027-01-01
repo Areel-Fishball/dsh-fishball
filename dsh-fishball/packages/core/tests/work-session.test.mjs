@@ -4,7 +4,7 @@
  * over core's real link to a fake connector (./work-session/world.mjs). The target's record is a stand-in of the connector's own
  * paging (./work-session/record.mjs); the task board, the page stream, DSH's route registry and the place the sessions are kept are
  * stand-ins too, and the clock is the case's. The real keeper on a real DSH is work-session-system.test.mjs, the events themselves
- * work-session-events.test.mjs.
+ * work-session-events.test.mjs, and what becomes of a text the target answers late, or of one left behind, work-session-queue.test.mjs.
  * Techniques: DT (what the target answers × the code; who holds the session × its parent; what the board says × the answer; a closed
  * task × the first request after it; several closed at once × who asks), EP (arguments, texts sent, how a record words them), BVA (pages
  * of a record, readers 2 / 1 / 0, the lease and an idle session's wait ± 1 ms), ST (open, follow, keep, leave, end, open again; the
@@ -19,6 +19,7 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { importDsh } from 'fishball-test-helpers/dsh'
 import { leftOpen } from './work-session/dsh-log.mjs'
 import { KIND, OUTCOME, ROLE, RecordBook, STATE as SESSION_STATE, STATUS, TITLE, TYPE } from './work-session/record.mjs'
+import { OK, OTHER, OWNER_TEXT, QUIET_MS, R1, R2, SUBMISSION, SUBMISSION_2, TASK, TASK_SESSION, TASK_STATUS, TOOL, TYPED, boardOf, boardOfTasks, nothing, pendingOf, refused, seen, send, sends, shows, taskOf } from './work-session/owner.mjs'
 import { STEP } from './work-session/relay.mjs'
 import { ACTION, EVENTS, K1, MAIN, REFUSAL, SESSION, STATE, TARGET, TARGET_NAME, TWIN, recordUri, relayWorld, untilState, untilTrue } from './work-session/world.mjs'
 
@@ -27,23 +28,10 @@ const { validateJsonSchemaValue } = await importDsh('dsh-tools')
 
 const { leaseMs, renewMs, idPrefix } = SEAM_WORK_SESSION
 const { settleMs } = WORK_SESSION
-const OTHER = 's-2'
-const [R1, R2] = ['r-1', 'r-2']
-const TASK = 't-fbtest'
-const TASK_SESSION = 'session-fbtest-task'
 const SECRET = 'fbtest-private-words'
-const OWNER_TEXT = 'fbtest owner words'
-const [SUBMISSION, SUBMISSION_2] = ['sub-1', 'sub-2']
-const TOOL = Object.freeze({ message: K1.TOOL.sessionMessage, stop: K1.TOOL.sessionStop })
 const CODE = K1.REFUSAL
 const DISCONNECTED = 'disconnected'
-/** How long "nothing more happens" is watched, and how long a change may take. */
-const QUIET_MS = 150
-const WAIT_MS = 3_000
-const refused = (code) => ({ ok: false, code })
-const OK = Object.freeze({ ok: true })
 
-const seen = async (predicate, what) => { assert.ok(await untilTrue(predicate, WAIT_MS), what()) }
 /** The stored conversation comes to be exactly `texts`, and stays so. */
 async function reads(w, relayId, texts, what = '') {
   const now = () => w.session(relayId)?.log.texts()
@@ -51,46 +39,7 @@ async function reads(w, relayId, texts, what = '') {
   await sleep(QUIET_MS)
   assert.deepEqual(now(), texts, what)
 }
-/** A member of the relay's frame comes to be `value`. */
-async function shows(w, relayId, name, value, what = '') {
-  const now = () => w.frame()[relayId]?.[name]
-  await seen(() => JSON.stringify(now()) === JSON.stringify(value), () => `${what} ${name} is ${JSON.stringify(now())}, not ${JSON.stringify(value)}`)
-}
-const pendingOf = (w, relayId) => w.frame()[relayId].pending
-/** Nothing of a relay is there: no session, no key, no stream on the target. */
-async function nothing(w, what) {
-  await seen(() => w.store.here.size === 0 && w.fake.sessionStreams().length === 0, () => `${what}: still there: ${[...w.store.here.keys()]}, streams ${w.fake.sessionStreams()}`)
-  assert.deepEqual(w.frame(), {}, what)
-}
-/** The task board's port as the relay asks it: `TASK` holds the session, its own session is `TASK_SESSION`. */
-function boardOf({ owner = TASK, session = TASK_SESSION, answer = async () => OK } = {}) {
-  const board = {
-    open: true, told: [],
-    workOwner: () => (owner === null ? null : { taskId: owner, stepId: null, bindingId: 'b-1' }),
-    taskSessionIdFor: () => session,
-    taskStanding: () => ({ taskSessionId: session, generation: 1, open: board.open }),
-    ownerTold: (args) => { board.told.push(JSON.parse(JSON.stringify(args))); return answer(args) },
-  }
-  return board
-}
-/** The board's statuses: only `closed` ones close a task; work that is submitted waits for the owner's consent, and its task is open. */
-const TASK_STATUS = Object.freeze({ open: 'in_progress', submitted: 'awaiting_review', done: 'done', dropped: 'dropped' })
-const CLOSED_STATUSES = Object.freeze([TASK_STATUS.done, TASK_STATUS.dropped])
-const taskOf = (sessionId) => 't-of-' + sessionId
-/** The same board with a task of its own for each of these sessions; `status[taskId]` is how it stands. A closed task holds no session. */
-function boardOfTasks(...sessionIds) {
-  const status = Object.fromEntries(sessionIds.map((sessionId) => [taskOf(sessionId), TASK_STATUS.open]))
-  const sessionOf = (taskId) => 'session-of-' + taskId
-  const isOpen = (taskId) => !CLOSED_STATUSES.includes(status[taskId])
-  return Object.assign(boardOf(), {
-    status, taskSessionIdFor: sessionOf,
-    workOwner: ({ sessionId }) => (isOpen(taskOf(sessionId)) ? { taskId: taskOf(sessionId), stepId: null, bindingId: 'b-' + sessionId } : null),
-    taskStanding: (taskId) => ({ taskSessionId: sessionOf(taskId), generation: 1, open: isOpen(taskId) }),
-  })
-}
-const sends = (w) => w.fake.told.filter(({ name }) => name === TOOL.message)
 const stops = (w) => w.fake.told.filter(({ name }) => name === TOOL.stop)
-const send = (w, relayId, more = {}) => w.ask(ACTION.send, { relayId, text: OWNER_TEXT, submissionId: SUBMISSION, ...more })
 
 // ------------------------------------------------------------------------------------------- open
 
@@ -432,7 +381,7 @@ caseTest('WSC-DT-04', 'keep and leave of no reader', 'keep of an unknown, empty 
     assert.deepEqual(w.relayed(), [OTHER])
   }
 })
-caseTest('WSC-ST-06', 'opened again', 'opened again while the last one is still being deleted, a session is read anew and made only after that; nothing the topic held of it before comes back', async (t) => {
+caseTest('WSC-ST-06', 'opened again', 'opened again while the last one is still being deleted, a session is read anew and made only after that; the topic lists the owner\'s text that still waits again', async (t) => {
   const w = await relayWorld(t)
   w.book.hear('a')
   const relayId = await w.opened()
@@ -446,7 +395,7 @@ caseTest('WSC-ST-06', 'opened again', 'opened again while the last one is still 
   release()
   assert.equal((await again).relayId, relayId)
   assert.deepEqual(w.store.steps, [STEP.sweep, STEP.create, STEP.delete, STEP.create])
-  assert.deepEqual([w.session(relayId).log.texts(), pendingOf(w, relayId)], [['a', 'b'], []])
+  assert.deepEqual([w.session(relayId).log.texts(), pendingOf(w, relayId)], [['a', 'b'], [{ submissionId: SUBMISSION, text: OWNER_TEXT, lost: false }]])
 })
 caseTest('WSC-ST-07', 'the page left while it was opening', 'a page that left before its opening was answered keeps no session past the lease', async (t) => {
   let release
@@ -588,12 +537,6 @@ for (const [name, action, body] of [[TOOL.message, ACTION.send, { text: OWNER_TE
   })
 }
 
-/** [what was typed, how the record words it] */
-const LONG = 'fbtest long '.repeat(3_000)
-const TYPED = [
-  ['one line', OWNER_TEXT, OWNER_TEXT], ['lines, spaces around, other scripts', '  第一行\n\n\tsecond – “line” 🐟 \n', '  第一行\n\n\tsecond – “line” 🐟 \n'],
-  ['a key the record hides', 'use password=fbtestcanary1 now', 'use password=[redacted] now'], ['longer than a page shows', LONG, LONG],
-]
 for (const [row, typed, recorded] of TYPED) {
   caseTest('WSC-EP-05', row, 'a text sent (' + row + ') reaches the session as typed, waits in the topic, and leaves it once the record holds it', async (t) => {
     const w = await relayWorld(t)

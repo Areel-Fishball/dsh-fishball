@@ -40,6 +40,8 @@ const relayIdOf = ({ endpointEpoch, sessionId }) => {
 }
 /** What of a sent text is looked for in the record, which masks and cuts what it shows. */
 const markOf = (text) => maskSecrets(text).slice(0, WORK_SESSION.markChars).trim()
+/** Whether the target has answered that it took the sent text `item`. */
+const isTaken = ({ at }) => at !== undefined
 
 /**
  * @param {object} ctx core's main row context (`connection.fetch`, `logger`, DSH's session services)
@@ -61,6 +63,12 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
   const chains = new Map()
   /** reader → `{relay, timer}` */
   const readers = new Map()
+  /**
+   * relay id → `{taskId, seen, items}`: what the owner sent that session and its record does not hold yet. `seen` is how far the record
+   * was read, an item is `{submissionId, text, at, lost}`, with `at` once the target has taken it. An outbox with items outlives its
+   * relay, so he finds them when he comes back.
+   */
+  const outboxes = new Map()
   const inOrder = (id, step) => {
     if (!chains.has(id)) chains.set(id, serialChain())
     return chains.get(id)(step)
@@ -133,20 +141,24 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
     relay.next = next
     relay.state = state
     relay.code = null
-    for (const { type, role, text } of entries) {
-      if (type !== RELAY_RECORD.type.message || role !== RELAY_RECORD.role.principal) continue
-      const at = relay.pending.findIndex((item) => markOf(item.text) === markOf(text))
-      if (at >= 0) relay.pending.splice(at, 1)
+    const { outbox } = relay
+    for (const { type, role, pos, text } of entries) {
+      if (pos <= outbox.seen || type !== RELAY_RECORD.type.message || role !== RELAY_RECORD.role.principal) continue
+      const same = outbox.items.filter((item) => markOf(item.text) === markOf(text))
+      // A lost text that he sent again stands twice: what arrived is the new one.
+      const arrived = same.find((item) => !item.lost) ?? same[0]
+      outbox.items = outbox.items.filter((item) => item !== arrived)
     }
+    outbox.seen = Math.max(outbox.seen, entries.at(-1)?.pos ?? outbox.seen)
     markLost(relay)
   }
   /** A text the session has not taken though it runs nothing any more will not come. One just sent has a moment to start its turn. */
   function markLost(relay) {
     timers.clearTimeout(relay.settling)
     if (relay.state !== STATE.idle) return
-    const due = relay.pending.filter((item) => !item.lost).map((item) => item.at + WORK_SESSION.settleMs - now())
-    for (const item of relay.pending) if (item.at + WORK_SESSION.settleMs <= now()) item.lost = true
-    const wait = Math.min(...due.filter((ms) => ms > 0))
+    const queued = relay.outbox.items.filter((item) => isTaken(item) && !item.lost)
+    for (const item of queued) if (item.at + WORK_SESSION.settleMs <= now()) item.lost = true
+    const wait = Math.min(...queued.filter((item) => !item.lost).map((item) => item.at + WORK_SESSION.settleMs - now()))
     if (!Number.isFinite(wait)) return
     relay.settling = timers.setTimeout(() => refresh(relay), wait)
     relay.settling?.unref?.()
@@ -195,8 +207,10 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
 
   async function start(id, source, link, title) {
     const taskId = taskOf(source)
+    for (const [of, outbox] of outboxes) if (isClosed(outbox.taskId)) outboxes.delete(of)
     if (isClosed(taskId)) return refused(REFUSAL.closed)
-    const relay = { id, source, link, taskId, title, pending: [], sent: new Map(), readers: new Set(), again: false, reading: true }
+    const outbox = outboxes.get(id) ?? { taskId, seen: -Infinity, items: [] }
+    const relay = { id, source, link, taskId, title, outbox, sent: new Map(), readers: new Set(), again: false, reading: true }
     // Followed before the read, so nothing that changes during it is missed.
     const moved = () => { if (relays.get(id) === relay) refresh(relay); else relay.again = true }
     relay.watch = link.watchResource(uriOf(source.sessionId), moved)
@@ -221,6 +235,7 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
       return refused(REFUSAL.failed)
     }
     relays.set(id, relay)
+    outboxes.set(id, outbox)
     relay.reading = false
     if (relay.again) refresh(relay)
     changed()
@@ -232,6 +247,7 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
     timers.clearTimeout(relay.settling)
     relay.offStatus()
     relay.watch.dispose()
+    if (relay.outbox.items.length === 0) outboxes.delete(relay.id)
     for (const reader of relay.readers) forgetReader(reader)
     changed()
     void inOrder(relay.id, () => relay.stored.close()).catch(warn(LOG.deleteFailed))
@@ -311,7 +327,7 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
     async [ACTION.forget]({ relayId, submissionId }) {
       const relay = live(relays.get(relayId))
       if (relay === undefined) return refused(REFUSAL.closed)
-      relay.pending = relay.pending.filter((item) => item.submissionId !== submissionId)
+      relay.outbox.items = relay.outbox.items.filter((item) => item.submissionId !== submissionId)
       changed()
       return { ok: true }
     },
@@ -330,12 +346,24 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
     if (answer?.ok !== true) logger?.warn(LOG.recordFailed, answer?.code ?? REFUSAL.failed)
   }
   async function send(relay, submissionId, text) {
+    const { outbox } = relay
+    const item = { submissionId, text, lost: false }
+    // Before it goes out: the session may read it, and its record show it, before the answer is here.
+    outbox.items.push(item)
     const answer = await call(relay, TOOL.message, { message: text, attachments: [] })
-    if (!answer.ok) return answer
-    relay.pending.push({ submissionId, text, at: now(), lost: false })
+    if (!answer.ok) {
+      // Gone already though it was not taken: what the record showed was an equal text sent before.
+      const gone = outbox.items.includes(item) ? item : outbox.items.find((other) => markOf(other.text) === markOf(text))
+      outbox.items = outbox.items.filter((other) => other !== gone)
+      changed()
+      return answer
+    }
+    item.at = now()
     changed()
     await tellBoard(relay, text)
-    refresh(relay)
+    // He may have left the page meanwhile, and come back.
+    const shown = relays.get(relay.id)
+    if (shown !== undefined) refresh(shown)
     return { ok: true }
   }
 
@@ -343,8 +371,8 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
 
   const nameOf = (targetId) => targets.service.list().targets.find((target) => target.targetId === targetId)?.name ?? ''
   const offTopic = page.register(SEAM_PAGE_STREAM.topic.workSession, {
-    frame: () => Object.fromEntries([...relays].map(([id, { source, taskId, agent, state, code, pending }]) => [id, {
-      ...source, taskId, target: nameOf(source.targetId), agent, state, code, pending: pending.map(({ submissionId, text, lost }) => ({ submissionId, text, lost })),
+    frame: () => Object.fromEntries([...relays].map(([id, { source, taskId, agent, state, code, outbox }]) => [id, {
+      ...source, taskId, target: nameOf(source.targetId), agent, state, code, pending: outbox.items.filter(isTaken).map(({ submissionId, text, lost }) => ({ submissionId, text, lost })),
     }])),
     onChange: (fn) => subscribe(listeners, fn),
   })
