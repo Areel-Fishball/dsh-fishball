@@ -303,6 +303,6 @@ value is ignored. See [the contract](<../../../../amenities/taskboard/docs/proje
 
 Two optional members (2026-12-31) let the board follow and move the owner's saved choice of main's icon when main draws itself a
 new one (`index.d.ts` `MainIconChoice`): `mainIcon.choice()` answers `{icon, color, before?}` in force, saved or not: `icon` a
-preset or `drawing`, `color` a preset's key or `#rrggbb`, `before` the icon worn until the drawing took its place, when that is
+preset or `drawing`, `color` a preset's key or the Custom hex as it is saved, `before` the preset worn until a drawing took its place, when that is
 known. `mainIcon.choose({icon, color, before?})` saves the whole choice and answers whether it was saved; it never throws. An
 older core has neither, and the board then only stores the drawing.

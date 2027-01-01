@@ -24,7 +24,7 @@ export const GUIDE_DONE_FIELD = 'guideDone'
 /**
  * The main session's appearance (docs/design/main-session-appearance): one nested field, its members written in
  * one save by the settings card. The browser parts restate it as MAIN_APPEARANCE `setting` / `field` (ui/src/main-appearance.js).
- * `before`: the icon worn until main's own drawing took its place, to go back to (main-icon/choice.js).
+ * `before`: the preset worn until a drawing took its place, to go back to (main-icon/choice.js).
  */
 export const APPEARANCE = Object.freeze({ setting: 'appearance', field: Object.freeze({ icon: 'icon', color: 'color', before: 'before' }) })
 

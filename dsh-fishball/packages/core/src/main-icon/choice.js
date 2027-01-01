@@ -14,11 +14,11 @@ const { icon: ICON, color: COLOR, before: BEFORE } = APPEARANCE.field
  */
 export function createIconChoice({ read, mainIcon, save }) {
   return Object.freeze({
-    /** The icon and colour in force, saved or not, and the icon worn `before` the drawing while it is known. */
+    /** The icon and colour in force, saved or not, and the preset worn `before` the drawings while it is known. */
     choice() {
       const settings = read()
       const before = settings[APPEARANCE.setting]?.[BEFORE]
-      return { ...appearanceChoiceOf(settings, drawnIconOf(mainIcon.value())), ...(MAIN_APPEARANCE.icons.includes(before) || before === MAIN_APPEARANCE.drawing ? { [BEFORE]: before } : {}) }
+      return { ...appearanceChoiceOf(settings, drawnIconOf(mainIcon.value())), ...(MAIN_APPEARANCE.icons.includes(before) ? { [BEFORE]: before } : {}) }
     },
     /** Answers whether it was saved. */
     async choose({ icon, color, before }) {

@@ -9,7 +9,7 @@
 import { ID } from './constants/persistence.js'
 import { PROJECT, SAVED_ICONS } from './constants/projects.js'
 import { CODE } from './constants/transitions.js'
-import { withoutUnseen } from './constants/unseen.js'
+import { VISIBLE, withoutUnseen } from './constants/unseen.js'
 import { isRecord, nonblank, refusal } from './input.js'
 import { validDrawnIcon } from './project-icon.js'
 
@@ -24,6 +24,9 @@ export function savedIconsOf(doc) {
   return drawnIcon == null ? [] : [{ id: MAIN_DRAWING, drawnIcon }]
 }
 
+/** `doc` with its list written out, before main's own drawing, which an older board reads it from, is taken off. */
+export const withIconsKept = (doc) => (doc.icons === undefined ? { ...doc, icons: savedIconsOf(doc) } : doc)
+
 /** Structural only, like the store's other checks: a later, smaller bound never makes a board unreadable. */
 export const validSavedIcons = (value) => Array.isArray(value) && new Set(value.map((icon) => icon?.id)).size === value.length
   && value.every((icon) => isRecord(icon) && nonblank(icon.id) && (icon.name === undefined || nonblank(icon.name)) && validDrawnIcon(icon.drawnIcon))
@@ -32,16 +35,17 @@ export const validSavedIcons = (value) => Array.isArray(value) && new Set(value.
 export function iconName(value) {
   if (typeof value !== 'string') return undefined
   const name = [...withoutUnseen(value).trim()].slice(0, SAVED_ICONS.nameChars).join('').trim()
-  return name === '' ? undefined : name
+  return VISIBLE.test(name) ? name : undefined
 }
 
 /**
  * `doc` with `drawnIcon` saved, and its record. `redraw` names the one it replaces under the same id and, without a new `name`,
- * the same name; one the owner has removed meanwhile is saved anew. A drawing that is saved already is not saved twice.
+ * the same name; one the owner has removed meanwhile is saved like a new one. A new drawing that is saved already is not saved twice.
  */
 export function withSavedIcon(doc, { drawnIcon, name, redraw }, newId) {
   const icons = savedIconsOf(doc)
-  const at = icons.findIndex((icon) => (redraw === undefined ? sameDrawing(icon.drawnIcon, drawnIcon) : icon.id === redraw))
+  const redrawn = redraw === undefined ? -1 : icons.findIndex(({ id }) => id === redraw)
+  const at = redrawn === -1 ? icons.findIndex((icon) => sameDrawing(icon.drawnIcon, drawnIcon)) : redrawn
   if (at === -1 && icons.length >= SAVED_ICONS.max) throw refusal(CODE.iconsFull, undefined, undefined, { hint: SAVED_ICONS.fullHint })
   const before = icons[at]
   const named = name ?? before?.name

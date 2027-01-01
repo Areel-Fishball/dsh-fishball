@@ -18,7 +18,7 @@ import { DRAWN_ICON } from './drawn-icon.js'
 /**
  * The main session's chosen icon and theme colour:
  * - `setting` / `field`: core's config field `appearance: {icon, color, before}`, written in one save so they never
- *   apply apart; `before`: the icon worn until the drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
+ *   apply apart; `before`: the preset worn until a drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
  *   look (its DeepSeek theme's blue becomes a Custom colour; its whale is gone);
  * - `icons`: the preset order; `drawing`: the icon key of main's latest valid drawing (set_project_icon), a
  *   candidate that never replaces a saved choice;

@@ -596,7 +596,7 @@ window.__ModuleLoader__.load({
     /**
      * The main session's chosen icon and theme colour:
      * - `setting` / `field`: core's config field `appearance: {icon, color, before}`, written in one save so they never
-     *   apply apart; `before`: the icon worn until the drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
+     *   apply apart; `before`: the preset worn until a drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
      *   look (its DeepSeek theme's blue becomes a Custom colour; its whale is gone);
      * - `icons`: the preset order; `drawing`: the icon key of main's latest valid drawing (set_project_icon), a
      *   candidate that never replaces a saved choice;
@@ -1189,13 +1189,13 @@ window.__ModuleLoader__.load({
         sessions: 'Sessions', mainRow: 'Everything', yesterday: 'Yesterday', intl: 'en',
         addTask: name => `Add a task to ${name}`, more: n => `Show ${n} more`, fewer: 'Show fewer tasks', newProject: 'New Project',
         taskGoal: 'What should be done?', projectName: 'Name', projectGoal: 'What is it for?', cancel: 'Cancel', startTask: 'Add and start', startProject: 'Create and start',
-        edit: 'Edit', save: 'Save', editProject: name => `Edit ${name}`, icon: 'Icon', color: 'Color', goalLoading: 'Reading…', goalUnread: 'Its current text could not be read. What you write here replaces it.',
+        edit: 'Edit', save: 'Save', editProject: name => `Edit ${name}`, icon: 'Icon', color: 'Color', goalLoading: 'Reading…', goalUnread: 'Its text could not be read, and what you write here replaces it',
         icons: { folder: 'Folder', flag: 'Flag', rocket: 'Rocket', book: 'Book', wrench: 'Wrench', flask: 'Flask', drawn: 'Drawn icon', current: 'Current icon' },
         colors: { none: 'No color', magenta: 'Magenta', coral: 'Coral', amber: 'Amber', leaf: 'Leaf', mint: 'Mint', blue: 'Blue', violet: 'Violet', slate: 'Slate' },
-        picker: { draw: 'Draw one in Everything', removeOf: name => `Remove ${name}`, ask: name => `Remove “${name}”?`, note: 'Projects that use it keep it. You can no longer pick it.', keep: 'Keep', remove: 'Remove', failed: 'Not removed. Try again.' },
+        picker: { draw: 'Draw one in Everything', removeOf: name => `Remove ${name}`, ask: name => `Remove “${name}”?`, note: 'Projects that use it keep it, but you can no longer pick it.', keep: 'Keep', remove: 'Remove', failed: 'It was not removed, try again.' },
         drawFor: name => (name === '' ? ' For a new Project: ' : ` For the Project “${name}”: `),
-        menuOf: name => `Actions for ${name}`, archive: 'Archive', unarchive: 'Unarchive', unarchiveFailed: 'Not unarchived. Try again.',
-        archiveTitle: name => `Archive “${name}”?`, archiveUnfinished: 'Unfinished tasks stop now and go on when you restore the Project.', archiveFailed: 'Not archived. Try again.', notSaved: 'Not saved. Check the text and try again.',
+        menuOf: name => `Actions for ${name}`, archive: 'Archive', unarchive: 'Unarchive', unarchiveFailed: 'It was not unarchived, try again.',
+        archiveTitle: name => `Archive “${name}”?`, archiveUnfinished: 'Unfinished tasks stop now and go on when you restore the Project.', archiveFailed: 'It was not archived, try again.', notSaved: 'It was not saved, check the text and try again.',
         refused: { 'project-name-taken': 'A Project with this name exists already.', 'project-archived': 'This Project is archived.', 'limit-reached': 'The board is full: finish or drop a task first.', other: 'Not added. Check the text and try again.' },
         // What a screen reader hears for a folded row's marks (TREE): its hidden sessions that ask for the owner, or run.
         inside: n => `${n} to check inside`, insideRunning: 'A session is running inside',
@@ -1212,7 +1212,7 @@ window.__ModuleLoader__.load({
         sessions: '会话', mainRow: 'Everything', yesterday: '昨天', intl: 'zh-CN',
         addTask: name => `在${name}下加任务`, more: n => `显示另外 ${n} 个`, fewer: '只显示最近的任务', newProject: '新建项目',
         taskGoal: '要做什么？', projectName: '名称', projectGoal: '它是做什么的？', cancel: '取消', startTask: '添加并开始', startProject: '新建并开始',
-        edit: '编辑', save: '保存', editProject: name => `编辑${name}`, icon: '图标', color: '颜色', goalLoading: '正在读取…', goalUnread: '没能读到现在的说明。在这里写，就会换成新的。',
+        edit: '编辑', save: '保存', editProject: name => `编辑${name}`, icon: '图标', color: '颜色', goalLoading: '正在读取…', goalUnread: '没能读到现在的说明，在这里写就会换掉它',
         icons: { folder: '文件夹', flag: '旗帜', rocket: '火箭', book: '书', wrench: '扳手', flask: '烧瓶', drawn: '画的图标', current: '现在的图标' },
         colors: { none: '不要颜色', magenta: '洋红', coral: '珊瑚红', amber: '琥珀', leaf: '叶绿', mint: '薄荷', blue: '蓝', violet: '紫罗兰', slate: '岩灰' },
         picker: { draw: '去 Everything 画一个', removeOf: name => `删掉${name}`, ask: name => `删掉“${name}”？`, note: '正在用它的项目不变，以后不能再选它。', keep: '留着', remove: '删掉', failed: '没有删掉，请再试一次。' },
@@ -4405,11 +4405,20 @@ window.__ModuleLoader__.load({
         const drafts = new Map()
         const draftKey = draft => (draft.edit === undefined ? draft.projectId : TREE.editKey(draft.edit))
         const keepDraft = (draft) => { drafts.set(draftKey(draft), draft); drafting.set(draft) }
-        const openForm = projectId => drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' })
+        /** The open form is closed, by its owner or by another form (`next`, its key) in its place. */
+        const leaveForm = (next) => {
+          const draft = drafting.get()
+          if (draft === null || draftKey(draft) === next) return
+          if (draft.edit !== undefined) drafts.delete(draftKey(draft))
+          // Closed, it no longer waits for a new icon: the next one may be for something else.
+          else if (draft.waits !== undefined) drafts.set(draftKey(draft), { ...draft, waits: undefined })
+        }
+        const openForm = (projectId) => { leaveForm(projectId); drafting.set(drafts.get(projectId) ?? { projectId, name: '', goal: '' }) }
         /** Opens a Project's edit form in the tree, which it unfolds and brings out of the rail for it; false for one that has none. */
         const openEdit = (projectId) => {
           const record = session.boardRecord(projectId)
           if (record === undefined || projectId === PROJECT.defaultId || isArchived(record)) return false
+          leaveForm(TREE.editKey(projectId))
           drafting.set(drafts.get(TREE.editKey(projectId)) ?? { edit: projectId })
           reveal.set(Object.freeze({ project: projectId, owed: true }))
           if (document.querySelector(PAGE.hook.frame)?.matches(PAGE.hook.collapsed)) ctx.layout.toggleSidebar()
@@ -4668,9 +4677,7 @@ window.__ModuleLoader__.load({
           }, [])
           const change = (fields) => keepDraft({ ...drafting.get(), ...fields })
           const close = () => {
-            if (edit) drafts.delete(draftKey(draft))
-            // Closed, it no longer waits for a new icon: the next one may be for something else.
-            else if (draft.waits !== undefined) drafts.set(draftKey(draft), { ...draft, waits: undefined })
+            leaveForm(null)
             drafting.set(null)
           }
           const has = { name: edit ? nameOf(record) : '', goal: about ?? '', icon: formIconOf(record, icons), color: edit ? drawnColorOf(record) : null }

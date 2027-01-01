@@ -432,7 +432,7 @@ window.__ModuleLoader__.load({
         // PS1 Project header, icons and lifecycle.
         projectSession: 'Project session', openProjectSession: 'Open Project session',
         editProject: 'Edit Project (icon: {icon})',
-        'projectIcon.folder': 'Folder', 'projectIcon.flag': 'Flag', 'projectIcon.rocket': 'Rocket', 'projectIcon.book': 'Book', 'projectIcon.wrench': 'Wrench', 'projectIcon.flask': 'Flask', 'projectIcon.drawn': 'Self-drawn',
+        'projectIcon.folder': 'Folder', 'projectIcon.flag': 'Flag', 'projectIcon.rocket': 'Rocket', 'projectIcon.book': 'Book', 'projectIcon.wrench': 'Wrench', 'projectIcon.flask': 'Flask', 'projectIcon.drawn': 'Drawn icon',
         projectStartError: 'Reason: {code}.',
         'projectState.starting': 'Starting', 'projectState.active': 'Active', 'projectState.start-failed': 'Start failed', 'projectState.running': 'Running', 'projectState.idle': 'Idle', 'projectState.archived': 'Archived', 'projectState.unavailable': 'Unavailable',
         archiveProject: 'Archive project', archiveTitle: 'Archive project “{name}”?', archiveUnfinished: 'Unfinished tasks stop now and go on when you restore the Project.',
@@ -525,7 +525,7 @@ window.__ModuleLoader__.load({
         projectDeleted: '项目已删除：{title}。', projectDeletedUnstopped: '项目已删除：{title}。以下会话无法停止或交还，仅已解除关联：{sessions}。给 Fishball 的通知已排队。', projectChanged: '未完成：此项目已发生变化。请核对后重试。',
         projectSession: '项目会话', openProjectSession: '打开项目会话',
         editProject: '编辑项目（图标：{icon}）',
-        'projectIcon.folder': '文件夹', 'projectIcon.flag': '旗帜', 'projectIcon.rocket': '火箭', 'projectIcon.book': '书本', 'projectIcon.wrench': '扳手', 'projectIcon.flask': '烧瓶', 'projectIcon.drawn': '自绘',
+        'projectIcon.folder': '文件夹', 'projectIcon.flag': '旗帜', 'projectIcon.rocket': '火箭', 'projectIcon.book': '书本', 'projectIcon.wrench': '扳手', 'projectIcon.flask': '烧瓶', 'projectIcon.drawn': '画的图标',
         projectStartError: '原因：{code}。',
         'projectState.starting': '启动中', 'projectState.active': '活跃', 'projectState.start-failed': '启动失败', 'projectState.running': '运行中', 'projectState.idle': '空闲', 'projectState.archived': '已归档', 'projectState.unavailable': '不可用',
         archiveProject: '归档项目', archiveTitle: '归档项目“{name}”？', archiveUnfinished: '没做完的任务会停下，恢复后接着做。',

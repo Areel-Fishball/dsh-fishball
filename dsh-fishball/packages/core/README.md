@@ -170,7 +170,7 @@ Core's own page on DSH's Plugins page (`client.js` with `client.settings.js`, in
   task turns end in DSH's model error, and the card says so, until it is back, another is chosen or it is reset.
 - **Fishball appearance** (`appearance.icon`, `appearance.color`): the icon (a preset, or `drawing`
   for main's own drawing) and the theme colour (a preset, or a `#RGB` / `#RRGGBB`), saved together. An
-  invalid value reads as unset. `appearance.before` is the icon worn before the drawing, for the way back. DESIGN
+  invalid value reads as unset. `appearance.before` is the preset worn before a drawing, for the way back. DESIGN
   "Fishball appearance", "Drawn icons".
 - **Wake delay (seconds)** (`wake.quietWindowSeconds`, default 10, whole numbers 0–2,147,483):
   a save applies to the next ordinary event, not to a pending deadline. Zero still waits for idle.

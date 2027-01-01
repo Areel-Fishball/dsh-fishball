@@ -140,7 +140,7 @@ export interface FishballInstance extends FishballTargetBound {
    *
    * `choice` and `choose` (1.6.0): the owner's icon choice in core's `appearance` setting, for the board to move when
    * main draws itself an icon. `choice()` is the one in force: `icon` a preset's key or `drawing`, `color` a preset's
-   * key or a hex, `before` the icon worn until the drawing took its place. `choose` saves all three in one write and
+   * key or a hex, `before` the preset worn until a drawing took its place. `choose` saves all three in one write and
    * answers whether it did.
    */
   readonly mainIcon?: {

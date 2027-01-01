@@ -152,7 +152,7 @@ window.__ModuleLoader__.load({
     /**
      * The main session's chosen icon and theme colour:
      * - `setting` / `field`: core's config field `appearance: {icon, color, before}`, written in one save so they never
-     *   apply apart; `before`: the icon worn until the drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
+     *   apply apart; `before`: the preset worn until a drawing took its place, which nothing here shows; `legacy`: the retired Logo setting (`brandStyle`), read only to show an unsaved owner's current
      *   look (its DeepSeek theme's blue becomes a Custom colour; its whale is gone);
      * - `icons`: the preset order; `drawing`: the icon key of main's latest valid drawing (set_project_icon), a
      *   candidate that never replaces a saved choice;
@@ -561,7 +561,7 @@ window.__ModuleLoader__.load({
       'appearance.icon.fishball': 'Fishball', 'appearance.icon.chat': 'Chat', 'appearance.icon.folder': 'Folder', 'appearance.icon.flag': 'Flag',
       'appearance.icon.rocket': 'Rocket', 'appearance.icon.book': 'Book', 'appearance.icon.wrench': 'Wrench', 'appearance.icon.flask': 'Flask', 'appearance.icon.drawing': 'Drawn icon',
       'appearance.picker.draw': 'Draw one in Everything', 'appearance.picker.removeOf': 'Remove {name}', 'appearance.picker.ask': 'Remove “{name}”?',
-      'appearance.picker.note': 'Projects that use it keep it. You can no longer pick it.', 'appearance.picker.keep': 'Keep', 'appearance.picker.remove': 'Remove', 'appearance.picker.failed': 'Not removed. Try again.',
+      'appearance.picker.note': 'Projects that use it keep it, but you can no longer pick it.', 'appearance.picker.keep': 'Keep', 'appearance.picker.remove': 'Remove', 'appearance.picker.failed': 'It was not removed, try again.',
       'appearance.color.magenta': 'Magenta', 'appearance.color.coral': 'Coral', 'appearance.color.amber': 'Amber', 'appearance.color.leaf': 'Leaf', 'appearance.color.mint': 'Mint',
       'appearance.color.blue': 'Blue', 'appearance.color.violet': 'Violet', 'appearance.color.slate': 'Slate', 'appearance.color.custom': 'Custom',
       'appearance.clean': 'Up to date', 'appearance.dirty': 'Unsaved changes', 'appearance.saved': 'Saved', 'appearance.failed': 'Not saved. Try again.',
@@ -1112,8 +1112,8 @@ window.__ModuleLoader__.load({
         const written = putsOn ? { ...choice, icon: MAIN_APPEARANCE.drawing } : choice
         const ok = (!putsOn || (await request(SAVED_ICONS.route.wear, { id: choice.icon }))?.ok === true)
           && await card.write([op(SHARED.path.appearanceIcon, written.icon), op(SHARED.path.appearanceColor, written.color),
-            // To go back to, when the owner asks main for the icon it had.
-            ...(written.icon === MAIN_APPEARANCE.drawing && choice.icon !== saved.icon ? [op(SHARED.path.appearanceBefore, saved.icon)] : [])])
+            // The preset to go back to, when the owner asks main for the icon it had.
+            ...(written.icon === MAIN_APPEARANCE.drawing && saved.icon !== MAIN_APPEARANCE.drawing ? [op(SHARED.path.appearanceBefore, saved.icon)] : [])])
         if (ok) {
           // What was written, also when main cleared the drawing (and so the draft's icon) while it was on its way.
           setDraft(draftOf(written))

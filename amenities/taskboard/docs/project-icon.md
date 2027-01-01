@@ -18,7 +18,7 @@ This file is the implementation contract shared by the taskboard, core, fishball
 - Mounted for main (pinned to `p_default`) and for each Project session (its trusted `identity.projectId`). Never for task sessions. No target-id argument.
 - `name`: a short caption for the kept drawing, at most 40 characters; a longer one is shortened, not refused, and one that shows
   nothing is none. `redraw`: the id of the kept icon this drawing replaces, under the same id and, without a new `name`, the same
-  name; an id that is not kept (any more) saves the drawing anew.
+  name; an id that is not kept (any more) is as good as none.
 - `for` (main only): `fishball`, the default, is main's own icon; `project` only keeps the drawing, for the owner to pick in that
   Project's form. It takes no `color` (`invalid_color`) and no `svg: null` (`invalid-input`, field `for`), and answers `{ok:true, id, next}`.
 - `svg: null` (task t_1b0af88f) removes the drawing and its colour: the same clear as picking a built-in icon ("Clearing" below),
@@ -73,20 +73,22 @@ Board/page frame Project entries (`board.projects[]`, frame `projects`) carry `d
 
 ## Saved icons
 - One list on the board (`doc.icons`, frame field `icons`): `[{id: "ic_…", name?, drawnIcon}]`, oldest first, at most 24. Every accepted
-  drawing of any session joins it; one that is there already is not saved twice. A full list refuses the next drawing with
+  drawing of any session joins it; a new one that is there already is not saved twice. A full list refuses the next drawing with
   `icons_full`, whose hint says how the owner makes room.
 - Fishball and each Project wear their own copy, so a redrawn or removed one changes nobody.
-- A board from before the list reads as main's own drawing alone, if it has one; the first change writes the list out.
+- A board from before the list reads as main's own drawing alone, if it has one; the first change writes the list out, also when it
+  takes that drawing off.
 - Owner routes: `POST icon/remove {id}` takes one off the choices (an unknown id changes nothing) and `POST icon/wear {id}` gives main
   a copy (`not-found` for an unknown id), both `{ok:true, revision}`. `icon/wear` stores only the drawing: Fishball's settings card
   saves the choice of it itself.
 
 ## Worn at once (main's own drawing)
 - After storing a drawing for `fishball`, the board has core save the choice `{icon: "drawing", color, before}`
-  (`fishballInstance.mainIcon.choose`, core `contracts/README.md` "Main identity"): the colour in force stays, and `before` is the icon
-  worn until then. Drawing again over the drawing worn (`redraw`, or the same drawing) moves neither.
-- The Default Project's record keeps the drawing before the last one (`iconBefore`), so `svg: null` returns to it, or, without one,
-  to the preset in `before`. While the owner has another icon chosen, `svg: null` takes the drawing off and leaves that choice.
+  (`fishballInstance.mainIcon.choose`, core `contracts/README.md` "Main identity"): the colour in force stays, and `before` is the
+  preset worn until then, kept through every drawing after it. Drawing again over the drawing worn (`redraw`, or the same drawing)
+  changes nothing of this.
+- The Default Project's record keeps the drawing before the last one (`iconBefore`), so `svg: null` returns to it, and, sent once more
+  or without one, to the preset in `before`. While the owner has another icon chosen, `svg: null` takes the drawing off and leaves that choice.
 
 ## Editing (the owner, on the page)
 - `POST project/edit {projectId, name?, icon?, color?, goal?}`: all of it in one write or none. `icon` is a built-in id or a kept icon's
@@ -97,7 +99,8 @@ Board/page frame Project entries (`board.projects[]`, frame `projects`) carry `d
   frame carries.
 - `project/create` also takes `icon` and `color`, as above.
 - The brief stays as it was handed over; an edited purpose is the record's `goal`, which stands over it everywhere the board shows what
-  a Project is for, and its session's live board carries it as `goalEditedByOwner`.
+  a Project is for, and its session's live board carries it as `goalEditedByOwner`. A Project that is only then started with a brief is
+  for what that brief says.
 - The Project's session is told once of everything one save changed ("The owner edited this Project on the page. …", each change as
   before -> after): a name, icon or colour joins the next message it gets; a new purpose wakes it, and tells it to bring running tasks
   in line. A Project without a session is told nothing.

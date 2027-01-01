@@ -41,7 +41,7 @@ import { activeBindings } from './tasks.js'
 import { serialQueue } from './store.js'
 import { drawnFieldsOf, parseProjectSvg, projectIconColor, withDrawnIcon, withIconBefore, withMainDrawing, withoutDrawnIcon } from './project-icon.js'
 import { goalOf, withEditTold, withGoal, withProjectLook } from './project-edit.js'
-import { iconName, sameDrawing, savedIconsOf, withSavedIcon, withoutSavedIcon } from './saved-icons.js'
+import { iconName, sameDrawing, savedIconsOf, withIconsKept, withSavedIcon, withoutSavedIcon } from './saved-icons.js'
 import { PROJECT_DRAWN } from './constants/projects.js'
 import { withoutUnseen } from './constants/unseen.js'
 
@@ -390,7 +390,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
           projectHandoff: { requestId, state: SESSION_STATE.reserved },
           firstTurn: PROJECT.firstTurn.awaited,
         }
-        return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(current), next) } }
+        // What it is for is what this brief says, over an edit from before it.
+        return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(current), withGoal(next, brief.goal)) } }
       })
       return handOver(args.id, { byMain: options.byMain })
     }
@@ -483,7 +484,8 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     await board.write((doc) => {
       if (claimOf(doc)?.projects.has(body.projectId)) throw refusal(CODE.projectDeleting)
       const result = changeProjectIcon(doc, body.projectId, icon, 'projectId')
-      return result.doc === doc ? {} : { doc: result.doc }
+      if (result.doc === doc) return {}
+      return { doc: body.projectId === DEFAULT_PROJECT ? { ...result.doc, icons: withIconsKept(doc).icons } : result.doc }
     })
     return entryAnswer(body.projectId, 'projectId')
   }
@@ -531,7 +533,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
         if (clearing) {
           if (project.drawnIcon == null) return { project }
           const next = main ? withIconBefore(project) : withoutDrawnIcon(project)
-          return { doc: withNext(doc, next), project: next }
+          return { doc: withNext(main ? withIconsKept(doc) : doc, next), project: next }
         }
         const { doc: kept, saved, before } = withSavedIcon(doc, { drawnIcon, name: iconName(args.name), redraw: args.redraw }, newId)
         if (forProject) return { doc: kept, saved }
@@ -546,19 +548,21 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     const saved = written.saved === undefined ? {} : { id: written.saved.id }
     if (forProject) return { ok: true, ...saved, next: PROJECT_DRAWN.waits }
     const { iconRevision, iconColor } = drawnFieldsOf(written.project)
-    const shown = worn === undefined || await wear(worn, { clearing, again: written.again })
+    const shown = worn === undefined || await wear(worn, { clearing, again: written.again, drawn: written.project.drawnIcon != null })
     return { ok: true, ...saved, projectId: written.project.id, revision: iconRevision, color: iconColor, ...(shown ? {} : { next: PROJECT_DRAWN.notWorn }) }
   }
 
   /**
    * Core's saved choice of Fishball's icon follows what main just drew or took off. `worn`: the choice before that, whose colour
-   * stays; it is remembered as the one to go back to, unless main only drew the same icon again. Answers false when it was not saved.
+   * stays; its preset is remembered through every drawing after it, as the one to go back to once none is left (`drawn`: whether
+   * one is). Answers false when the choice was not saved.
    */
-  async function wear(worn, { clearing, again }) {
+  async function wear(worn, { clearing, again, drawn }) {
     const { drawing, none } = PROJECT_DRAWN.worn
     const on = worn.icon === drawing
-    const next = clearing ? (on ? { icon: worn.before ?? none } : undefined)
-      : on && again ? undefined : { icon: drawing, before: worn.icon }
+    const before = on ? worn.before : worn.icon
+    const next = clearing ? (on && !drawn ? { icon: before ?? none } : undefined)
+      : on && again ? undefined : { icon: drawing, ...(before === undefined ? {} : { before }) }
     if (next === undefined) return true
     try { return await core()?.[HOST.mainIcon]?.choose?.({ ...next, color: worn.color }) === true } catch { return false }
   }
