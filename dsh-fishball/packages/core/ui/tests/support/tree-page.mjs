@@ -23,7 +23,10 @@
  * - the locale: LITE's `bind(ns)(key)` over `dicts`; the 'workspace' table holds DSH's own compact waiting
  *   words read from the current DSH's dsh-client-ui-workspace bundle (./lite-env.mjs nativeDictionary), which a row
  *   no longer shows (status lights, 2026-12-23): they stay so that a row that did would be seen;
- * - DSH's slots are mounted into the frame's seats with DSH's owner props (`sidebar.footer.action` {wide});
+ * - `ctx.inject` and DSH's context menu service as ./context-services.mjs scripts them (restated here, since this code runs in the page):
+ *   a callback runs only when every service it names is there, which is the context menu alone; the page stream is served by `get`, as
+ *   it was, because no case here sends the strip frame that its other reader would wait for;
+ * - DSH's slots are mounted into the frame's seats with DSH's owner props (`sidebar.footer.action` {wide, useContextMenu, renderFactorySlot});
  *   a collapse / drawer change of the frame remounts them (DSH draws the rail and the column as different trees);
  * - primitives: Button the one <button type=button>; Tooltip its anchor child, cloned as DSH's does, carrying the label
  *   it would show in data-fbtest-tooltip and its hover and focus delays (none given: no attribute); StateDot an aria-hidden span carrying
@@ -72,7 +75,9 @@ export const TREE = Object.freeze({
   defaultProject: 'p_default', activityKey: 'fishballLastMessageAt', failedKey: 'fishballReplyFailed', defaultTheme: '#EC0A6E',
   main: 'session-fishball-case',
   idPrefix: 'p_tree_', sessionPrefix: 'session-fishball-project-tree-',
-  service: Object.freeze({ stream: 'fishballPageStream', topic: 'fishball-taskboard', asks: 'asks', view: 'fishballPageView', board: 'fishballTaskboardView', status: 'uiSession.sessionStatus' }),
+  service: Object.freeze({ stream: 'fishballPageStream', topic: 'fishball-taskboard', asks: 'asks', view: 'fishballPageView', board: 'fishballTaskboardView', status: 'uiSession.sessionStatus', menus: 'contextMenus' }),
+  /** A row's target of DSH's context menu, and DSH's button for it, as the page is given them here. */
+  menu: Object.freeze({ target: 'data-fbtest-menu-target', button: 'data-fbtest-menu-button', slot: 'contextMenu.button' }),
   /** The page stream's health words and a projection read's states (DSH SessionProjectionSnapshot). */
   health: Object.freeze({ live: 'live', stale: 'stale', closed: 'closed' }),
   load: Object.freeze({ idle: 'idle', loading: 'loading', ready: 'ready', error: 'error', migration: 'migration-required' }),
@@ -331,6 +336,20 @@ function prepareTree(args, spec, createReact) {
   ctx[spec.service.stream] = stream
   const board = { openProject(target) { world.boardOpens.push({ ...target }) }, openRoot() {} }
   ctx.get = (name) => (name === spec.service.stream ? stream : name === spec.service.board ? board : name === spec.service.status ? sessionStatus : ctx[name])
+  const menus = new Set()
+  const contextMenus = { register(contribution) { menus.add(contribution); return () => { menus.delete(contribution) } } }
+  ctx.inject = (names, run) => {
+    const effects = []
+    if (names.every((name) => name === spec.service.menus)) {
+      run({ ...ctx, get: (name) => (name === spec.service.menus ? contextMenus : ctx.get(name)), effect(start) { const out = start(); effects.push(out); return out } })
+    }
+    return { dispose() { for (const out of effects.splice(0)) if (typeof out === 'function') out(); else out?.dispose?.() } }
+  }
+  const menuProps = {
+    useContextMenu: () => ({ getTriggerProps: (target, props = {}) => (target === undefined ? props : { ...props, tabIndex: props.tabIndex ?? 0, [spec.menu.target]: JSON.stringify(target) }) }),
+    renderFactorySlot: (name, { target, label }) => (name === spec.menu.slot && [...menus].some((one) => one.target === target.kind)
+      ? h('button', { type: 'button', 'aria-label': label, [spec.menu.button]: JSON.stringify(target) }) : null),
+  }
   // `heldSettings`: DSH's one settings read is still unanswered (its forms loading) until answerSettings.
   const coreForm = store({ status: spec.heldSettings ? 'loading' : 'ready', writable: true, value: {}, base: {}, revision: 1 })
   const settingsRead = store(spec.heldSettings ? { view: undefined, error: null } : { view: {}, error: null })
@@ -343,7 +362,7 @@ function prepareTree(args, spec, createReact) {
   const wide = () => frame.hasAttribute(spec.frame.drawer) || !frame.hasAttribute(spec.frame.collapsed)
   const owners = {
     [spec.slots.workspaces]: () => ({ wide: wide(), expandSidebar() {} }),
-    [spec.slots.footer]: () => ({ wide: wide() }),
+    [spec.slots.footer]: () => ({ wide: wide(), ...menuProps }),
     [spec.slots.launcher]: () => ({ wide: wide(), settingsOpen: false, openSettings() {}, openOnboarding() {} }),
   }
   const mounted = new Set()
@@ -700,9 +719,11 @@ const MARK_PROBE = String(async function probe({ data, scale, marginPx, painted 
     colour: 'rgb(' + [...colours].sort((a, b) => b[1] - a[1])[0][0] + ')',
   }
 })
+/** The open form: its text fields and its own buttons; its choices of an icon and a colour (radios, crosses, the one that draws) are `choices`. */
 const FORM = '(() => { const form = document.querySelector(' + JSON.stringify('[' + TREE.hooks.form + ']') + '); if (!form) return null; const items = [...form.closest("ul").children]; const at = items.indexOf(form.closest("li"))'
-  + '; return { for: form.getAttribute(' + JSON.stringify(TREE.hooks.form) + '), fields: [...form.querySelectorAll("input,textarea")].map((el) => [el.getAttribute("aria-label"), el.value]), focused: form.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null'
-  + ', buttons: [...form.querySelectorAll("button")].map((el) => [el.textContent, el.disabled]), alert: form.querySelector("[role=alert]")?.textContent ?? null, after: items[at - 1]?.getAttribute(' + JSON.stringify(TREE.hooks.item) + ') ?? null } })()'
+  + '; return { for: form.getAttribute(' + JSON.stringify(TREE.hooks.form) + '), fields: [...form.querySelectorAll("input:not([type=radio]),textarea")].map((el) => [el.getAttribute("aria-label"), el.value]), focused: form.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null'
+  + ', buttons: [...form.querySelectorAll("button:not([data-fishball-icon-draw]):not([data-fishball-saved-icon] *)")].map((el) => [el.textContent, el.disabled]), alert: form.querySelector("[role=alert]")?.textContent ?? null, after: items[at - 1]?.getAttribute(' + JSON.stringify(TREE.hooks.item) + ') ?? null } })()'
+const CHOICES = '[...document.querySelectorAll(' + JSON.stringify('[' + TREE.hooks.form + '] input[type=radio]:checked') + ')].map((el) => el.value)'
 const FRAMES = 'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
 
 /**
@@ -797,6 +818,8 @@ export async function openTree(t, { width = L.widths.desktop, collapsed, lang = 
     async add(key) { await live.tab.evaluate('document.querySelector(' + JSON.stringify('[' + TREE.hooks.add + '="' + (key === TREE.kind.main ? TREE.defaultProject : key) + '"]') + ').click()'); await handle.tick() },
     /** The open form: what it is for, its labels and texts, whether it can be sent, its alert, where it stands; or null. */
     form: () => live.tab.evaluate(FORM),
+    /** The chosen icon and colour of the open form. */
+    choices: () => live.tab.evaluate(CHOICES),
     /** Trusted typing into the focused field. */
     /** An input method's unfinished text at the caret; '' ends it with none. */
     async compose(text) { await live.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length }); await handle.tick() },

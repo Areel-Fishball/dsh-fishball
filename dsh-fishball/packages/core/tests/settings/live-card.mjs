@@ -1,7 +1,7 @@
 /**
  * The appearance card live: a real DSH with core installed (../wire/world.mjs), its real web UI in headless Chromium, signed in
  * as the owner, the Settings window open on Fishball. Real React and trusted DevTools input, for what the scripted page only
- * models: which events a browser sends, and where the focus is. Core alone has no main drawing, so a saved Session drawing is
+ * models: which events a browser sends, and where the focus is. Core alone has no main drawing, so a saved Drawn icon is
  * missing here. One DSH and one tab per test file; `reset()` puts the card back between cases. Rows skip without Chromium.
  *
  * Found through the card's public marks, the settings labels and DSH's own Settings button and dialog.
