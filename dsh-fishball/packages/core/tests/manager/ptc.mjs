@@ -205,7 +205,7 @@ export function registerPtcCases() {
       // PS1-WORKER (2026-12-22): main starts no work session, so new work is a new task; the one-target rule stands.
       assert.match(lifecycle, /\bnew work\b[^.\n]*\bnew task\b[^.\n]*\bnot\b[^.\n]*\bnew session\b/i, 'new work is a new task, never a new session of main\'s')
       // The positive assertion lives in the skills suite, which mounts the optional provider.
-      assert.doesNotMatch(role.text, /\bprivate_skill_\w+\b/i, 'private skill tool instructions do not belong in the role')
+      assert.doesNotMatch(role.text, /\bfishball_preset_\w+\b/i, 'preset tool instructions do not belong in the role')
       assert.ok(!role.text.includes(FIXTURE.guide), 'taskboard upkeep does not belong in the role')
       assert.ok(sections.some(({ name, text }) => name === FIXTURE.section && text.includes(FIXTURE.guide)), 'taskboard upkeep belongs in its own prompt portion')
     })

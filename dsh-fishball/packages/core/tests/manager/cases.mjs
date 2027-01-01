@@ -235,7 +235,7 @@ export function registerManagerCases() {
     const tools = f.managerTurn[0]?.tools ?? []
     for (const tool of TOOLS.retiredReminders) assert.equal(tools.includes(tool), false, `retired Fishball tool ${tool} still offered to the manager: ${tools.join(', ')}`)
   })
-  test(name('MGR-REM-EP-02', 'an ordinary new session sees none of core\'s tools (ask_user, message_user, private skills, or retired reminder tools)'), async () => {
+  test(name('MGR-REM-EP-02', 'an ordinary new session sees none of core\'s tools (ask_user, message_user, the preset tools, or retired reminder tools)'), async () => {
     const f = await read('ordinary')
     assert.notEqual(f.ordinary.sessionId, f.managerA, 'the new session is the manager')
     const tools = f.ordinary.requests[0]?.tools

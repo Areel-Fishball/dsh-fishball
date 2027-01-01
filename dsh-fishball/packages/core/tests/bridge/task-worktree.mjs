@@ -48,7 +48,7 @@ export function registerTaskWorktreeCases() {
   caseTest(ID, 'EP 2', 'the model\'s start shows no worktree and a caller that passes one is not obeyed', async () => {
     const w = await world({ schemas: { [START]: START_SCHEMA } })
     const shown = w.parameters(START)
-    assert.deepEqual(Object.keys(shown.properties).sort(), ['folder', 'stepId', 'taskId'])
+    assert.deepEqual(Object.keys(shown.properties).sort(), ['folder', 'stepId', 'taskId', 'work_preset'])
     assert.deepEqual([...shown.required].sort(), ['folder', 'taskId'])
     for (const via of ['call', 'execute']) assert.equal((await sent('t_1', { via, worktree: 'fbtest-mine' })).worktree, 't_1', via)
   })

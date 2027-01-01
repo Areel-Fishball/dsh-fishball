@@ -365,6 +365,8 @@ export const MCP = Object.freeze({
     invalidArguments: 'invalid-arguments',
     alreadySettled: 'already-settled',
     expired: 'expired',
+    invalidDecision: 'invalid-decision',
+    featureOff: 'feature-off',
   }),
   oauth: Object.freeze({
     grant: Object.freeze({ clientCredentials: 'client_credentials', authorizationCode: 'authorization_code', refreshToken: 'refresh_token' }),

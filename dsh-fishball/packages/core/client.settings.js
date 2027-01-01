@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
   chunk: 'client.settings.js',
   factory(require) {
     const React = require('react')
-    const { Modal, IconPlusOutlineRegular, IconRightUpOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Modal, IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconRightUpOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
 
     // Copied from fishball-ui's src/drawn-icon.js, src/main-appearance.js and src/saved-icons.js by scripts/client-stamps.mjs: edit them there.
@@ -457,6 +457,8 @@ window.__ModuleLoader__.load({
       /** src/manager/check-constants.js `CHECK_SESSION.route`: the connected tools' names, and what they all start with. */
       engines: Object.freeze({ route: 'api/fishball/engines', setting: 'engines', enabled: 'enabled', fullAccess: 'fullAccess', missing: 'not-installed', newer: 'newer' }),
       checkTools: 'api/fishball/check-tools', connectedPrefix: 'mcp__',
+      /** The presets (fishball-shared `SEAM_PRESETS`), Everything's here; fishball-ui's panel shows them. */
+      presets: Object.freeze({ everything: 'p_default', route: 'api/fishball/presets?projectId=p_default', client: 'fishballPresets', changed: 'fishball:presets' }),
       exposure: Object.freeze({ test: 'api/fishball/exposure/test' }),
       /** DSH's own default-model settings row (dsh-base row id `agent-default-model`); Fishball follows it. */
       defaultModel: Object.freeze({ namespace: 'agent-default-model', fields: Object.freeze({ provider: 'provider', model: 'model', reasoningEffort: 'reasoningEffort' }) }),
@@ -554,6 +556,7 @@ window.__ModuleLoader__.load({
       'restartRefused.busy': 'A Fishball plugin change is still running. Wait for it, then restart.',
       'restartRefused.recovery-required': 'A failed plugin update left Fishball\'s plugin files unverified. Use Check for updates on Plugins → Fishball first.',
       // The main session's appearance card (docs/design/main-session-appearance).
+      'presets.title': 'Global Presets', 'presets.says': 'Apply to Every Project',
       'guide.title': 'First-run guide', 'guide.text': 'Go through the models, external agents and the first message again.', 'guide.open': 'Open the Guide Again',
       'appearance.title': 'Fishball appearance', 'appearance.iconLegend': 'Icon', 'appearance.colorLegend': 'Theme color', 'appearance.hex': 'Hex color',
       'appearance.hexInvalid': 'Invalid hex. Use #RGB or #RRGGBB.', 'appearance.preview': 'Sidebar preview',
@@ -596,6 +599,7 @@ window.__ModuleLoader__.load({
       'config.unknown': 'Connect 需要先完成配置（{code}）。',
       'restartRefused.busy': 'Fishball 插件更改仍在进行。请等它结束后再重启。',
       'restartRefused.recovery-required': '一次失败的插件更新使 Fishball 的插件文件处于未验证状态。请先在“插件 → Fishball”中使用“检查更新”。',
+      'presets.title': '全局预设', 'presets.says': '对所有项目生效',
       'guide.title': '首次引导', 'guide.text': '重新走一遍：模型、外部智能体和第一句话。', 'guide.open': '重新打开引导',
       'appearance.title': 'Fishball 外观', 'appearance.iconLegend': '图标', 'appearance.colorLegend': '主题色', 'appearance.hex': '十六进制颜色',
       'appearance.hexInvalid': '无效的颜色值。请使用 #RGB 或 #RRGGBB。', 'appearance.preview': '侧栏预览',
@@ -1221,6 +1225,19 @@ window.__ModuleLoader__.load({
       ] })
     }
 
+    /** Everything's presets: one line with their number, which opens the panel of them. */
+    function PresetsCard({ card: { ctx, kit, t } }) {
+      const [found, reread] = useRoute(SHARED.presets.route, (answer) => Array.isArray(answer?.presets))
+      React.useEffect(() => {
+        window.addEventListener(SHARED.presets.changed, reread)
+        return () => window.removeEventListener(SHARED.presets.changed, reread)
+      }, [reread])
+      const open = () => ctx.get(SHARED.presets.client)?.open({ projectId: SHARED.presets.everything })
+      return h(kit.Card, { title: t('presets.title'), purpose: null, 'data-fishball-presets-card': true, tags: h('span', { className: kit.css.muted }, t('presets.says')),
+        end: h(kit.Button, { type: 'button', size: PAGE.button.size, variant: PAGE.button.ghost, 'aria-label': t('presets.title'), onClick: open, 'data-fishball-presets-open': true },
+          found ? String(found.presets.length) : null, h(IconChevronRightOutlineRegular, { size: PAGE.icon })) })
+    }
+
     /** The first-run guide once more: fishball-page's launcher hears the event and has DSH open the step (its GUIDE). */
     const GuideCard = ({ card: { kit, t } }) => h(kit.Card, {
       title: t('guide.title'), purpose: t('guide.text'), 'data-fishball-guide-card': true,
@@ -1701,7 +1718,7 @@ window.__ModuleLoader__.load({
         h(kit.FieldError, { text: refusal })) : null
       const S = PAGE.section
       const sections = [
-        { id: S.general, key: 'fb.general', render: () => [h(ModelCard, { key: 'model', card }), h(TaskModelCard, { key: 'taskModel', card }), h(AppearanceCard, { key: 'appearance', card }), h(IdentityCard, { key: 'identity', card }), h(GuideCard, { key: 'guide', card })] },
+        { id: S.general, key: 'fb.general', render: () => [h(ModelCard, { key: 'model', card }), h(TaskModelCard, { key: 'taskModel', card }), h(AppearanceCard, { key: 'appearance', card }), h(IdentityCard, { key: 'identity', card }), h(PresetsCard, { key: 'presets', card }), h(GuideCard, { key: 'guide', card })] },
         { id: S.connections, key: 'fb.connections', render: () => [h(ConnectionsSection, { key: 'connections', card }), h(ToolTextCard, { key: 'toolText', card })] },
         { id: S.approvals, key: 'fb.approvals', render: () => [h(ApprovalsCard, { key: 'approvals', card }), h(CheckToolsCard, { key: 'checkTools', card }), h(WakeCard, { key: 'wake', card }), h(JournalCard, { key: 'journal', card })] },
         { id: S.addons, key: 'fb.addons', render: ({ registry }) => renderSlot?.(addonSlot, { registry, hosted, requestRestart: () => setRestart((current) => ({ ...current, asked: true })) }) ?? null },

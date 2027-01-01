@@ -6,7 +6,7 @@ import { CHECK_SESSION } from './manager/check-constants.js'
 import { PLUGINS } from './plugins/constants.js'
 import { SHIPPED_SKILL_NAMES } from './skills/constants.js'
 
-// Exact rc.2 entry names, not prefixes: private skills, guarded work tools and
+// Exact rc.2 entry names, not prefixes: the preset tools, guarded work tools and
 // unrelated plugin contributions must continue to resolve normally.
 const DENIED = Object.freeze([
   // dsh-tool-session-control, dsh-tool-session-list and dsh-tool-session-query
@@ -198,7 +198,7 @@ function mountRoot(ctx, denied, offered) {
   // dsh-tool-skill appends its catalog, and the text of each skill the owner names with `/name`, after
   // downstream pre-step listeners return. Wrap it, dropping the catalog and the text of every skill
   // Fishball does not ship itself (it may teach tools this role has not got), never owner input or
-  // private skill results.
+  // a preset tool's results.
   ctx.on(HOST.preStep, async (_event, next) => {
     const decision = await next()
     if (decision.kind !== HOST.enter) return decision

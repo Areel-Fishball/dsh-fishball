@@ -7,7 +7,7 @@
  * Technique: state transition (restarted, main not loaded -> woken by the schedule).
  * | id | input | expected |
  * |---|---|---|
- * | NATIVE-WAKE-ST-01 | the schedule fires in the restarted DSH | the reminder's turn calls private_skill_list and gets the list, not the refusal; main is published once the turn is over |
+ * | NATIVE-WAKE-ST-01 | the schedule fires in the restarted DSH | the reminder's turn calls fishball_preset_list and gets the list, not the refusal; main is published once the turn is over |
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -20,10 +20,10 @@ const OPTIONS = Object.freeze({
   extension: path.join(import.meta.dirname, 'manager', 'native-wake-world.mjs'),
   overlay: [F06A.boardOff], profileConfig: { wake: { quietWindowSeconds: 1 } },
 })
-const SKILL = Object.freeze({ tool: 'private_skill_list', refused: 'not-manager', result: 'tool/result' })
+const SKILL = Object.freeze({ tool: 'fishball_preset_list', refused: 'not-own-scope', result: 'tool/result' })
 const BUDGET = Object.freeze({ dueMs: 15_000, turnMs: 60_000, settleMs: 10_000, pollMs: 100 })
 
-test('NATIVE-WAKE-ST-01 a DSH schedule wakes main after a restart: its private skills work in that very turn', { timeout: 180_000 }, async (t) => {
+test('NATIVE-WAKE-ST-01 a DSH schedule wakes main after a restart: its preset tools work in that very turn', { timeout: 180_000 }, async (t) => {
   let h = await bootCore(undefined, OPTIONS)
   t.after(() => h.stop())
   const { id: sessionId } = await h.call('ensure')
@@ -42,6 +42,6 @@ test('NATIVE-WAKE-ST-01 a DSH schedule wakes main after a restart: its private s
   assert.ok(await until(async () => (await ofType(F06A.dsh.turnEnd)).length > 0, BUDGET.turnMs, BUDGET.pollMs), 'the reminder started no turn')
   const results = (await ofType(SKILL.result)).map((e) => JSON.stringify(e.data))
   assert.equal(results.length, 1, 'the scripted call ran once: ' + results)
-  assert.equal(results[0].includes(SKILL.refused), false, 'the private skills were refused: ' + results[0])
+  assert.equal(results[0].includes(SKILL.refused), false, 'the preset tools were refused: ' + results[0])
   assert.ok(await until(async () => await h.call('managerId') === sessionId, BUDGET.settleMs, BUDGET.pollMs), 'main is not published after its turn')
 })

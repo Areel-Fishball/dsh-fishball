@@ -10,7 +10,7 @@
 - **Asks you only when it must.** Managed sessions' permission requests, questions and plan reviews come to Fishball first. What it cannot settle within your words reaches you as question cards above the composer of Fishball's chat.
 - **Keeps a Task Board.** Work and watching tasks in Projects, each Project's own Project session (Project sessions are read-only for files and talk to the owner in Fishball's conversation style), with the sessions attached to them; each new work task gets its own session, which leads the work (`taskSessions`, on by default). Each check of a watch runs in a new session that is closed again and shown in no sidebar (`src/manager/check-session.js`); it can read files, run commands and reach the web, but change no file and ask for no permission.
 - **Installs plugins for you.** Name an npm package, a folder with a plugin you made, or what you need; it installs only after you agree on a card (DESIGN §43).
-- **Remembers how you like it.** A persona, private Skills and creator-only own schedules.
+- **Remembers how you like it.** A persona, presets of each Project that every session starts with, and creator-only own schedules.
 - **Can hand work to a coding agent on the same computer.** Codex, Claude Code and Antigravity, if they are installed and signed in there, each behind its own switch (**Connections → Coding agents on this computer**), off by default. Fishball runs the program with its own sign-in and never reads, keeps or passes a key. What it asks permission for is judged by the same rules as a DSH's request, and high risk comes to you on a card; reads, tests, builds and local commits in its folder count as low risk, though no sandbox holds them. A second switch, **Full access**, lets the sessions started while it is on run without asking. Codex and Antigravity ask only in versions that were tested on that system; a newer one is used for sessions with full access alone, and none on a system where no version was tested.
 - **Stays outside your files.** It reaches a managed DSH only through that DSH's public MCP endpoint (`dsh-agent-connector`), never through its files.
 
@@ -257,7 +257,7 @@ the card.
 Every tool of a target is offered to the manager as `mcp__<target>__<tool>_<id>` (at most 64
 characters), so two DSHs' `sessions_list` never collide. A tool's description names its target. A renamed
 target's tools are renamed together; an old name is never reused for another target. Fishball's own
-`ask_user`, `ask_user_withdraw`, `message_user`, `own_schedule_*` and private Skill tools are unprefixed and exist once per role scope that receives them (main, Project session, task session).
+`ask_user`, `ask_user_withdraw`, `message_user`, `own_schedule_*` and the `fishball_preset_*` tools are unprefixed and exist once per role scope that receives them (main, Project session, task session).
 
 ### Fishball’s own question cards
 
@@ -359,7 +359,9 @@ they bind to `fishballInstance` themselves, and none of them imports core.
 | `src/wake-queue/` | durable queue, migration, source adapters, composite messages, main/project/task recipients and the sole automatic driver |
 | `src/asks/` | the ask cards: `ask_user` per role scope, issuer rounds/decks, viewer-scope filtering (main all / Project subtree / task none), answer routing to issuer lanes, silent task-card answer copies pinned to owning Project log, high-risk proof (Project cards rejected), card store and `/api/fishball/asks/*` |
 | `src/bridge/` | the façade that offers a target's tools to the model (names, gates, `attachment_read` as an image) |
-| `src/manager/` | the manager/project/task session roles and setup ledgers, handoff/brief gates (`task-handoff`, `project-handoff`, `project-session`, `project-brief-gate`), guard message and Project sessions member, persona registration, private Skills, creator-only own schedules, `message_user`, pending-request reminders, direct replies |
+| `src/manager/` | the manager/project/task session roles and setup ledgers, handoff/brief gates (`task-handoff`, `project-handoff`, `project-session`, `project-brief-gate`), guard message and Project sessions member, persona registration, the shipped Skills, creator-only own schedules, `message_user`, pending-request reminders, direct replies |
+| `src/presets/` | the presets of Projects (DESIGN §50): store, library, the chain of a session, the tools, DSH's own presets for Project sessions, what work sessions got, the page's route |
+| `src/session-text/` | the one text of a session that a coding agent runs, and what of it the agent still has to get (DESIGN §50.7) |
 | `src/plugins/` | plugins installed and removed from the chat: main's two tools, the request and its states, the owner's cards, the npm search and its hidden Session, packed folders (DESIGN §43) |
 | `src/status/` | the status snapshot, the per-target strip line, the set check, the once-per-start notices |
 | `src/guards/` | the guard row: what the patch intends, the check, the standalone self-reorder |
@@ -403,8 +405,8 @@ Entry files (the [test index](<tests/README.md>) has the case-id prefixes and co
 | `message-user.test.mjs` | `message_user` and the persona's rules for it |
 | `package.test.mjs` | core's manifest, patch and shipped source (static) |
 | `persona.test.mjs` | the persona's bold-punctuation rule against DSH's own chat markdown parser |
+| `presets*.test.mjs` | the presets: files, tools, prompts, work sessions, DSH's own presets (also in a booted DSH), the session text |
 | `settings.test.mjs` | core's settings page in a scripted DSH page |
-| `skills.test.mjs` | private Skills tools and store |
 | `start-panels.test.mjs` | Fishball Start entries and the workspace-files guards against real DSH |
 | `status.test.mjs` | the status snapshot, strip line, set check and notices |
 | `wire.test.mjs` | the main row in a booted standalone DSH, multiple targets, lifecycle, running sessions |

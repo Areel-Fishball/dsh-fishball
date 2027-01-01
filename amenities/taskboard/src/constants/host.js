@@ -39,7 +39,7 @@ export const TOOL = Object.freeze({
   projectSearch: 'taskboard_project_search',
 })
 
-/** The guide's prompt section, right after the persona prefix (past core's private-skills section). */
+/** The guide's prompt section, right after the persona prefix (past core's presets guide). */
 export const GUIDE = Object.freeze({ sectionName: NAMESPACE, anchor: 'DEPLOYMENT_PERSONA_PREFIX', offset: 2 })
 
 /** The UI's routes; the browser half restates them (a chunk imports no module). */
@@ -142,6 +142,7 @@ export const HOST = Object.freeze({
   mainIcon: 'mainIcon',
   /** PS1 core fishballInstance board-only Project-session capability and DSH agent/archive lookups. */
   projectSessions: 'projectSessions',
+  presets: 'presets',
   workspaceRegistry: 'workspaceRegistry',
   /** DSH's archive events: after a session was archived, and before one leaves the archive. */
   sessionArchived: 'workspace/session-archived', sessionUnarchiving: 'workspace/session-unarchiving',

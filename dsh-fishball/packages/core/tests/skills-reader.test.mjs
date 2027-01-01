@@ -8,12 +8,12 @@ import { importDsh } from 'fishball-test-helpers/dsh'
 import { TempDirsHelper } from 'fishball-test-helpers/temp-dirs'
 
 const SOURCE = path.join(import.meta.dirname, '../src')
-const { createSkillStore } = await importBound(path.join(SOURCE, 'manager/skills-store.js'))
+const { createConfinedSkillReader } = await importBound(path.join(SOURCE, 'skills/confined-reader.js'))
 const { FileSystemSkillProvider } = await importDsh('dsh-skill-filesystem')
 const FIXTURE = Object.freeze({
   prefix: 'skill-readers-', package: 'fishball-core', skills: 'src/skills', module: 'standard-reader.js',
   name: 'fishball-task-dispatch', provider: 'fishball-standard', file: 'SKILL.md',
-  standard: 'Instructions from the package.', private: 'Instructions from the private library.',
+  standard: 'Instructions from the package.', other: 'Instructions from another library.',
   home: 'child', linked: 'linked-skills', escape: 'escape', alias: 'alias',
 })
 const NOT_FOUND = Object.freeze({ code: 'FS_NOT_FOUND' })
@@ -36,9 +36,9 @@ function fixture(run) {
     await symlink(root, linked, 'dir')
     await mkdir(path.dirname(skillFile(root)))
     await writeFile(skillFile(root), document(FIXTURE.standard))
-    await mkdir(home)
-    const store = createSkillStore({ home })
-    await store.create(FIXTURE.name, document(FIXTURE.private))
+    await mkdir(path.dirname(skillFile(home)), { recursive: true })
+    await writeFile(skillFile(home), document(FIXTURE.other))
+    const store = createConfinedSkillReader(async () => home)
     const { createStandardSkillReader } = await import(pathToFileURL(path.join(linked, FIXTURE.module)))
     await run({ dir, root, store, reader: createStandardSkillReader() })
   })
@@ -69,7 +69,7 @@ caseTest('SK-READER-EP', 'linked package', 'native discovery loads the package d
 }))
 
 caseTest('SK-READER-DT', 'both directions', 'same-name libraries reject each other’s paths, targets and directory links', fixture(async ({ reader, store }) => {
-  for (const [own, foreign, body] of [[reader, store, FIXTURE.standard], [store, reader, FIXTURE.private]]) {
+  for (const [own, foreign, body] of [[reader, store, FIXTURE.standard], [store, reader, FIXTURE.other]]) {
     const fs = own.fileSystem
     const root = await own.root()
     const other = await foreign.root()

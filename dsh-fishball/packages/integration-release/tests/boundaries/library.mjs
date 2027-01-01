@@ -90,7 +90,7 @@ export function registerLibraryCases() {
   }
   caseTest(CASE.host, 1, `${SHARED_READER} imports nothing from ${FISHBALL.library}, and ${FISHBALL.core} imports none of ${MOVED_INTO_CORE.map((m) => m.specifier).join(', ')} (moved into core)`, async () => {
     const units = await observe()
-    const readers = [...units.values()].flatMap((u) => u.js.filter((f) => path.posix.basename(f) === SHARED_READER).map((f) => ({ u, f })))
+    const readers = [...units.values()].flatMap((u) => u.js.filter((f) => f.endsWith('/' + SHARED_READER)).map((f) => ({ u, f })))
     assert.ok(readers.length > 0, 'no Fishball package ships ' + SHARED_READER)
     const moved = (r) => MOVED_INTO_CORE.some((m) => r.specifier === m.specifier || r.libraryModule === m.file)
     assert.deepEqual([

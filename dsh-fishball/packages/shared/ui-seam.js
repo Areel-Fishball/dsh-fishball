@@ -185,6 +185,20 @@ export const SEAM_TARGETS = Object.freeze({
 })
 
 /**
+ * The presets of Projects (core's src/presets/, DESIGN §50): `GET route?projectId=…` answers `{projects, presets, unreadable}`, the Project and
+ * those above it, nearest first, and every preset of theirs; `POST {projectId, reader, remove: name}` deletes one of that Project's own.
+ * `client`: the browser service `{open({projectId})}` of fishball-ui's panel of presets, by which the board and the settings open it; `changed`:
+ * the window event it sends when one was deleted there, so that they count again. `general`: the name of a Project's general preset.
+ */
+export const SEAM_PRESETS = Object.freeze({
+  route: '/api/fishball/presets',
+  query: Object.freeze({ projectId: 'projectId' }),
+  client: 'fishballPresets',
+  changed: 'fishball:presets',
+  general: 'general',
+})
+
+/**
  * This computer's coding agents as the page asks for them: `GET route` answers `{engines: [{engine, name, enabled, ready, version?,
  * reason?, newer?}]}`, `reason` why one cannot be used now, `newer` that it can only because its full access is on. The owner's switches are core's settings `engines.<engine>.enabled`.
  */

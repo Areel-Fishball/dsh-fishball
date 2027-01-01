@@ -8,7 +8,7 @@
  * | id | technique | input | expected |
  * |---|---|---|---|
  * | SKN-UC-01 | UC, once per shipped skill | the owner sends `/<name> <words>` in main | the request has the words as they were and the skill's whole text once beside them; no catalog, no `skill` tool; a second message brings no second text |
- * | SKN-DT-01 | DT over whose skill it is | a private skill, one of the whole DSH, each named so in main | known in main's scope, but its text is in no request |
+ * | SKN-DT-01 | DT over whose skill it is | one of the whole DSH, named so in main | known in main's scope, but its text is in no request |
  * | SKN-ST-01 | ST | the name is sent while main is in a turn | its text comes with it once that message is taken in |
  * | SKN-EP-01 | EP over the other sessions | the name sent in a Project session and in a task session | the words alone |
  * | SKN-EP-02 | EP | main's model calls `skill` by itself | an error, no text |
@@ -22,17 +22,13 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { boot, call, createProject, createTask, history, idle, next, when } from './project/owner-answer/harness.mjs'
 import { CORE } from './settings/constants.mjs'
-import { CORE as PACKAGE } from './skills/combined.mjs'
-import { CONTRACT, SAMPLE } from './skills/constants.mjs'
-import { skillDocument } from './skills/fixtures.mjs'
-import { nativeSkill } from './skills/native-oracle.mjs'
-import { SHIPPED } from './skills/shipped.mjs'
+import { SHIPPED } from './standard-skills/shipped.mjs'
+import { CORE as PACKAGE, nativeSkill } from './standard-skills/world.mjs'
 
 const OPTIONS = Object.freeze({ timeout: 300_000 })
 const SOURCE = Object.freeze({ user: 'user', skill: 'skill-invocation', catalog: 'skill-catalog' })
 const LOADER = 'skill'
 const ICON_TOOL = 'set_project_icon'
-const PRIVATE = Object.freeze({ ...SAMPLE, name: 'fbtest-private-skill', body: 'fbtest-private-body-77aa' })
 const WIDE = Object.freeze({ name: 'fbtest-wide-skill', description: 'fbtest a skill of the whole DSH', body: 'fbtest-wide-body-51c0' })
 const json = (value) => JSON.stringify(value)
 const times = (text, part) => text.split(part).length - 1
@@ -45,7 +41,7 @@ before(async () => {
     bodies[name] = (await nativeSkill(path.join(PACKAGE.abs, SHIPPED.root), name)).content
     assert.ok(bodies[name].trim(), 'harness: ' + name + ' has a text')
   }
-  ({ h, main } = await boot({ taskSessions: true }, { extension: path.join(import.meta.dirname, 'skills', 'by-name-world.mjs') }))
+  ({ h, main } = await boot({ taskSessions: true }, { extension: path.join(import.meta.dirname, 'standard-skills', 'by-name-world.mjs') }))
 }, OPTIONS)
 after(() => h?.stop())
 
@@ -92,17 +88,15 @@ for (const name of SHIPPED.names) {
   })
 }
 
-test('SKN-DT-01 [DT] a private skill and one of the whole DSH, named so in main, are not delivered', OPTIONS, async () => {
+test('SKN-DT-01 [DT] a skill of the whole DSH, named so in main, is not delivered', OPTIONS, async () => {
   await h.call('nameRegister', { name: WIDE.name, description: WIDE.description, content: WIDE.body })
-  await call(main, CONTRACT.tool.create, { name: PRIVATE.name, document: skillDocument(PRIVATE) })
-  for (const { name, body } of [PRIVATE, WIDE]) {
-    assert.equal(await h.call('nameKnown', { sessionId: main, name }), true, 'harness: main\'s scope knows ' + name)
-    const words = `/${name} ${next('words')}`
-    const [first] = await says(main, words)
-    assert.deepEqual(skillTexts(await fromWords(main, first, words)), [], name)
-    assert.equal(times(first.messages.map(({ text }) => text).join('\n'), body), 0, name)
-    noLoader(first)
-  }
+  const { name, body } = WIDE
+  assert.equal(await h.call('nameKnown', { sessionId: main, name }), true, 'harness: main\'s scope knows ' + name)
+  const words = `/${name} ${next('words')}`
+  const [first] = await says(main, words)
+  assert.deepEqual(skillTexts(await fromWords(main, first, words)), [], name)
+  assert.equal(times(first.messages.map(({ text }) => text).join('\n'), body), 0, name)
+  noLoader(first)
 })
 
 test('SKN-ST-01 [ST] sent while main is in a turn, the skill\'s text comes with the message when main takes it in', OPTIONS, async () => {

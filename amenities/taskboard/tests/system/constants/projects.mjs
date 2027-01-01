@@ -35,7 +35,7 @@ export const PROJECT = Object.freeze({
     session: '/api/fishball-taskboard/project-session', start: '/api/fishball-taskboard/project/start',
   }),
   /** Updated, TBP3 §2.6: the preview also names the procedures owned by the subtree (procedure_ids, procedures count). */
-  previewKeys: Object.freeze(['confirm_token', 'destination', 'id', 'procedure_ids', 'procedures', 'project_ids', 'project_path', 'project_session_ids', 'project_sessions', 'projects', 'sessions', 'task_ids', 'tasks']),
+  previewKeys: Object.freeze(['confirm_token', 'destination', 'id', 'presets', 'procedure_ids', 'procedures', 'project_ids', 'project_path', 'project_session_ids', 'project_sessions', 'projects', 'sessions', 'task_ids', 'tasks']),
   deletedKeys: Object.freeze(['destination', 'id', 'operation_id', 'project_path', 'removed_project_ids', 'sessions', 'task_ids']),
   route: '/api/fishball-taskboard/project/delete',
   /** Test data: a Project-ID spelling of the uuid kind, and a well-formed id no board holds. */

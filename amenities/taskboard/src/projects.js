@@ -205,7 +205,7 @@ export const withFreeNames = (doc, restored, archived) => restored.reduce((next,
   return { ...next, projects: next.projects.with(next.projects.indexOf(project), { ...project, name: named(count) }) }
 }, doc)
 const ARGS = Object.freeze({
-  [PROJECT.action.create]: Object.freeze(['action', 'name', 'parent_project_id', 'icon', 'goal', 'criteria', 'background']),
+  [PROJECT.action.create]: Object.freeze(['action', 'name', 'parent_project_id', 'icon', 'preset', 'goal', 'criteria', 'background']),
   [PROJECT.action.start]: Object.freeze(['action', 'id', 'icon', 'goal', 'criteria', 'background']),
   [PROJECT.action.rename]: Object.freeze(['action', 'id', 'name']),
   [PROJECT.action.list]: Object.freeze(['action']),
@@ -224,10 +224,10 @@ function checkDepth(doc, parent) {
 /**
  * Create one Project record atomically with its reserved Project Session id, immutable brief and single
  * handoff record. `options.reserve` is core's pure reserve called only after forest/icon/brief validation
- * passes; `options.sessionId` is accepted for direct callers. No Session is created or brief sent here.
+ * passes; `options.sessionId` is accepted for direct callers; `options.preset` is the kind of work its session starts with (`{projectId, name}`). No Session is created or brief sent here.
  */
 export function createProject(doc, args, newId, options = {}) {
-  const { at = Date.now(), ownerWords = [], attachments, requestId: givenRequestId, reserve, sessionId: givenSessionId } = options
+  const { at = Date.now(), ownerWords = [], attachments, requestId: givenRequestId, reserve, sessionId: givenSessionId, preset } = options
   const name = newName(projectName(args.name, 'name'))
   const parent = args.parent_project_id ?? null
   if (parent !== null) projectById(doc, parent, PROJECT.parentField)
@@ -252,6 +252,7 @@ export function createProject(doc, args, newId, options = {}) {
     brief,
     projectHandoff: { requestId, state: PROJECT.session.handoff.reserved },
     firstTurn: PROJECT.firstTurn.awaited,
+    ...(preset === undefined ? {} : { preset }),
   }
   return { doc: { ...doc, projects: [...doc.projects, project] }, id: project.id, project }
 }

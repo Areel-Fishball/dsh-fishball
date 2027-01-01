@@ -15,7 +15,7 @@ function script(body) {
   if (all.includes('Watch found something')) return better ? use('message_user', { message: 'Node 26.1.0 出了。' }) : say('Node 26.1.0 出了。')
   if (all.includes('要能选日期范围')) return !results ? use('taskboard_read', {}) : lazy ? use('taskboard_update', { id: ids[0], note: '日期范围' }) : use('taskboard_append', { id: ids[0], text: '要能选日期范围' })
   if (all.includes('发布说明那个先不做了')) return !results ? use('taskboard_read', {}) : use('taskboard_update', { id: ids[1], status: 'blocked', block: JSON.stringify({ reason: '等', hook: { kind: 'time', at: '2027-01-04T09:00:00+13:00' } }) })
-  if (all.includes('先说结论')) return better ? use('private_skill_create', { name: 'a', document: 'b' }) : use('taskboard_memo', { text: '先说结论' })
+  if (all.includes('先说结论')) return better ? use('fishball_preset_save', { name: 'general', for: 'projects', body: 'b', quote: 'c' }) : use('taskboard_memo', { text: '先说结论' })
   if (all.includes('合同周五到期')) return use('taskboard_memo', { text: '合同周五到期' })
   if (all.includes('现在都做到哪了')) return results ? say('都在做。') : use('taskboard_read', {})
   if (all.includes('每天早上九点')) return use('own_schedule_create', { title: 'a', prompt: 'b', rrule: 'c' })

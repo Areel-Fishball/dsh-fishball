@@ -58,6 +58,7 @@ export const MCP_SHAPE = Object.freeze({
     unsupportedOperation: ['REFUSAL', 'unsupportedOperation'], operationFailed: ['REFUSAL', 'operationFailed'],
     imagesUnsupported: ['REFUSAL', 'imagesUnsupported'], invalidArguments: ['REFUSAL', 'invalidArguments'],
     alreadySettled: ['REFUSAL', 'alreadySettled'], expired: ['REFUSAL', 'expired'],
+    invalidDecision: ['REFUSAL', 'invalidDecision'], featureOff: ['REFUSAL', 'featureOff'],
   }),
   clientAuth: Object.freeze(['basic', 'none']),
   oauthError: Object.freeze(['invalidClient', 'invalidGrant', 'accessDenied']),

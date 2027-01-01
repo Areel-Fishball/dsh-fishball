@@ -110,7 +110,7 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 | **Progress updates** | Fishball’s final replies and useful worker updates appear directly in chat. The sidebar calls attention to key task changes and new Fishball cards. |
 | **Task board and memo pad** | `fishball-taskboard` keeps Fishball's tasks in Projects (folders), with the sessions working on them, in a sidebar tab. You approve, send back, drop or reopen tasks there; Fishball edits the rest. |
 | **Always warm** | `fishball-heartbeat` keeps Fishball's prompt cache warm with useful turns while it is idle. |
-| **Persona, schedules, private Skills** | Shape how your assistant behaves, what it does at set times and what it remembers. |
+| **Persona, schedules, rules** | Shape how your assistant behaves, what it does at set times and what it remembers. Say a lasting wish in a Project's chat and it holds for that Project and everything below it; say it in Everything and it holds everywhere. |
 | **Many DSH instances** | Manage several DSH targets, on this computer or on remote servers. |
 | **Any agent, any platform** | The same MCP + OAuth 2.1 endpoint works for external agents as well as Fishball. |
 

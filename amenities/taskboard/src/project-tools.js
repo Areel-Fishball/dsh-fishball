@@ -119,14 +119,17 @@ export function ownProjectText(taskSessions = TASK_SESSIONS_SETTING.defaultValue
 export const RECLAIM_TEXT = 'reclaim one of your direct child Projects, with its sub-Projects. Their sessions are archived and the short final status comes to you; nothing may be open in them, watching tasks too. Refused project-open-work with the open tasks (reason open-tasks), or while one of these sessions is still working (reason running). With takeTasks true its unfinished tasks, and those of the Projects below it, first come to your own Project and go on there: this is how you undo a sub-Project the owner does not want. Only the owner can unarchive it.'
 export const TAKE_TASKS_TEXT = 'Optional with archive: true first takes the unfinished tasks in it and below it into your own Project.'
 
+export const PRESET_TEXT = 'Optional with create: the name of the preset for this kind of work, from your list of presets for Project sessions. Its session starts with the preset\'s text, so do not repeat it in the brief. It cannot be changed later.'
+
 /** A Project session's taskboard_project: it opens sub-Projects under its own and takes its children back (sub-projects.js); nothing else. */
 export const SUB_PROJECT_TOOL = Object.freeze({
   name: TOOL.project,
-  description: `action "create" {name, icon?, goal, criteria, background, taskIds?}: open a sub-Project directly under your own, with its own Project session, which starts on the brief at once. ${PROJECT.opening.rule} The tasks in taskIds move there in the same step and their sessions go on; a watch on one is paused. Put the whole request in the brief, new tasks included, and add no task for it. Then tell the owner in one sentence what you opened and how many tasks went along. Refused project-needs-tasks when you may not open one by yourself, project-name-taken, project-depth-limit. action "archive" {id, takeTasks?}: ${RECLAIM_TEXT}`,
+  description: `action "create" {name, icon?, preset?, goal, criteria, background, taskIds?}: open a sub-Project directly under your own, with its own Project session, which starts on the brief at once. ${PROJECT.opening.rule} The tasks in taskIds move there in the same step and their sessions go on; a watch on one is paused. Put the whole request in the brief, new tasks included, and add no task for it. Then tell the owner in one sentence what you opened and how many tasks went along. Refused project-needs-tasks when you may not open one by yourself, project-name-taken, project-depth-limit. action "archive" {id, takeTasks?}: ${RECLAIM_TEXT}`,
   fields: Object.freeze({
     action: 'create | archive.',
     name: `With create: a few words that say the theme, 1–${LIMITS.titleChars.max} characters, no "/", unique among its siblings.`,
     icon: `Optional with create: one of ${PROJECT.icons.join(', ')}; default ${PROJECT.defaultIcon}.`,
+    preset: PRESET_TEXT,
     goal: 'Required with create: what the sub-Project is for.',
     criteria: 'Required with create: checkable acceptance criteria.',
     background: 'Required with create: what its session has to know and cannot see from here. A Project has no folder of its own: name the folder the work is in.',

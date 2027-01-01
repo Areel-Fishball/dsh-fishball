@@ -45,8 +45,8 @@
 - { id: preset-minimal, disabled: true }
 
 # Effective read-only (V2 LITE). The approval policy stays `ask`: `never` would mean "allowed without
-# asking". The private Skills exception needs no row: the manager-scoped confined provider of
-# src/manager/skills.js is the only writer of Fishball's own skills.
+# asking". The Skills exception needs no row: the confined store of
+# src/presets/store.js is the only writer of Fishball's presets.
 - id: sandbox-policy
   config:
     mode: &read-only read-only

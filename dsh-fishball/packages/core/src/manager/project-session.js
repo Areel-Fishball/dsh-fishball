@@ -9,7 +9,8 @@
  * carries no parentSession/seed/fork metadata. Default Project (p_default) has no separate Project
  * session: main is its root Project session, so p_default is refused here.
  *
- * The preset is always Fishball's project preset (cordis.patch.yml `preset-fishball-project`):
+ * The preset is Fishball's project preset (cordis.patch.yml `preset-fishball-project`), or the same with a kind of work's text
+ * (presets/native.js), which `options.preset(projectId)` names:
  * the project tool root (fishball-core/project-tool-registry, denying the task denials plus
  * LOCAL_EFFECTS and native ask_user_question), file tools `read`/`read_image` only and DSH's
  * built-in compaction. Project sessions stay read-only: unlike a task Session, no per-Session
