@@ -130,6 +130,11 @@ export async function iconWorld({ settings = {}, home = wireHome(), parent, boar
     async save(ops) { assert.deepEqual(await w.write(ops), { ok: true }, 'DSH refused ' + JSON.stringify(ops)) },
     /** What the settings card's Save sends: the icon and the colour in one write. */
     choose: (icon, color) => w.save(chosen(icon, color)),
+    /** `fishballInstance.mainIcon.choice()` and `.choose(value)` ({answer} or {thrown}); every settings write DSH was asked for; how it fails them. */
+    choice: () => h.call(MAIN_ICON.op.choice),
+    chooses: (value) => h.call(MAIN_ICON.op.choose, { value }),
+    writes: () => h.call(MAIN_ICON.op.saves),
+    failing: (fault) => h.call(MAIN_ICON.op.failing, { fault }),
     /** Core's look settings are exactly `settings` ({appearance?, brandStyle?}). */
     async saveOnly({ appearance = {}, brandStyle }) {
       await w.save([unset(PATH.appearance)])

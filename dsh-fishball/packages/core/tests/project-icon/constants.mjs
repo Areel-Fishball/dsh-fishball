@@ -19,7 +19,12 @@ export const MAIN_ICON = Object.freeze({
   boardMember: 'mainIconBoard',
   board: Object.freeze({ awaited: 'awaited', spoken: 'spoken', absent: 'absent' }),
   snapshotKeys: Object.freeze(['fishball', 'set', 'targets', 'brand', 'mainIcon', 'mainIconBoard']),
-  op: Object.freeze({ member: 'mainIconMember', set: 'mainIconSet', watch: 'mainIconWatch', emits: 'mainIconEmits', provided: 'mainIconProvidedAt' }),
+  op: Object.freeze({
+    member: 'mainIconMember', set: 'mainIconSet', watch: 'mainIconWatch', emits: 'mainIconEmits', provided: 'mainIconProvidedAt',
+    choice: 'mainIconChoice', choose: 'mainIconChoose', saves: 'mainIconSaves', failing: 'mainIconFailing',
+  }),
+  /** How DSH's settings service fails a save (ext.mjs `failing`). */
+  fault: Object.freeze({ rejects: 'rejects', throws: 'throws', none: null }),
   /** JSON cannot carry these; ext.mjs revives the marker strings into the values before `set`. */
   special: Object.freeze({ nan: '\u0000fbtest:NaN', infinity: '\u0000fbtest:Infinity', undefined: '\u0000fbtest:undefined' }),
 })
@@ -55,8 +60,8 @@ export const LOOK = Object.freeze({
 /** The arguments a connector with `appearance` in its schema gets; `icon` is `geometry(...)`, `offered(clearAt(n))` or null. */
 export const look = (icon, color, payload = null) => ({ [TOOL.identityArgument]: payload, [LOOK.argument]: { icon, color } })
 
-/** A saved choice; the retired Logo setting; a versioned clear and its offer; what a connector without `appearance` gets. */
-export const stored = (icon, color) => ({ appearance: { icon, color } })
+/** A saved choice (with the icon worn before the drawing, when given); the retired Logo setting; a versioned clear and its offer; what a connector without `appearance` gets. */
+export const stored = (icon, color, before) => ({ appearance: { icon, color, ...(before === undefined ? {} : { before }) } })
 export const DEEPSEEK = Object.freeze({ brandStyle: LOOK.legacy.style })
 export const CLEAR = Object.freeze({ value: clearAt(5), payload: offered(clearAt(5)) })
 export const legacy = (value) => ({ [TOOL.identityArgument]: offered(value) })
