@@ -695,7 +695,8 @@ export function createCloseService({ board, instance, scheduler }) {
       }
     }
     let committed = false
-    await board.change((doc, at) => {
+    await board.change((doc) => {
+      const at = board.now()
       const current = doc.tasks.find((item) => item.id === taskId)
       if (current === undefined || !coversIdentity(closing, closeIdentity(current))) return {}
       const currentIdentity = closeIdentity(current)
