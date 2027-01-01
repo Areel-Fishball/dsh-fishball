@@ -1,13 +1,13 @@
-// TBUI Project page: header strip and states, Default exclusions, icon picker and live sync, rename, write
+// TBUI Project page: header strip and states, Default exclusions, the icon as the way to the edit form and live sync, rename, write
 // failures/retry and focus. Written from the TBUI requirements and design contract, not client internals.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { textOf } from 'fishball-test-helpers/react-shim'
+import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { SHARE } from './view/constants.mjs'
 import { boardTab, task } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, installPageView, okJson, patchedFrame, refused, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, accessibleName, activate, assertFailureShown, changeIconTextButtons, containsShape, emptyHeaderPlaceholders, ensurePicker, failureRetry, findControls, headerIconTrigger, headerScope, iconOptions, iconShapesFromPicker, isDisabled, norm, optionForIcon, overflowControl, pressedOptions, projectStateChip, renameProject, show, stateChips, visibleText } from './view/tbui-readers.mjs'
+import { PATTERN, accessibleName, activate, assertEditAvatar, assertFailureShown, assertNoPicker, assertPictureAvatar, changeIconTextButtons, emptyHeaderPlaceholders, failureRetry, findControls, glyphIdsIn, headerAvatar, headerScope, norm, overflowControl, projectStateChip, renameProject, show, stateChips, visibleText } from './view/tbui-readers.mjs'
 
 const alpha = tbuiProject('p_alpha', 'Alpha lab', { icon: 'rocket', running: true })
 const beta = tbuiProject('p_beta', 'Beta bench', { parent: alpha, icon: 'flag', running: false })
@@ -18,16 +18,17 @@ const frame = (projects = PROJECTS, tasks = [], revision = 1) => tbuiFrame(tasks
 const patch = (tab, id, change, revision) => patchedFrame(tab, id, change, revision)
 const withoutRunning = (view, id) => ({ ...view, projects: view.projects.map((p) => { if (p.id !== id) return p; const { running, ...rest } = p; return rest }) })
 
-async function atPage(c, projectId, { frameValue = frame(), options = {} } = {}) {
+async function atPage(c, projectId, { frameValue = frame(), options = {}, page = {} } = {}) {
   const tab = await boardTab(c, { open: null, ...options })
-  const pageView = installPageView(tab)
+  // `page: null` is a page without fishball-page's service.
+  const pageView = page === null ? null : installPageView(tab, page)
   await tab.deliver(frameValue)
   await tab.openProject(projectId)
   return { tab, pageView }
 }
 
 export function registerTbuiProjectPage() {
-  caseTest('TBUI-PAGE-DT-01', 'state chip decision table and strip', 'A non-Default Project strip shows its icon avatar trigger, live Project name, a text state chip and Open Project session; the header renders no separate Change icon text button and no empty actions placeholder; the avatar has an accessible name and toggles the icon picker open and closed; the chip derives: archived wins over everything, starting -> Starting, start-failed -> Start failed, active+running -> Running, active+not-running -> Idle, active with running missing may show Active; state changes follow live frames', async (c) => {
+  caseTest('TBUI-PAGE-DT-01', 'state chip decision table and strip', 'A non-Default Project strip shows its icon avatar trigger, live Project name, a text state chip and Open Project session; the header renders no separate Change icon text button and no empty actions placeholder; the avatar is the native button named Edit Project (2026-12-31; before, it toggled an icon picker); the chip derives: archived wins over everything, starting -> Starting, start-failed -> Start failed, active+running -> Running, active+not-running -> Idle, active with running missing may show Active; state changes follow live frames', async (c) => {
     const { tab } = await atPage(c, alpha.id)
     const strip = () => headerScope(tab, alpha.name)
     const chip = () => projectStateChip(tab, alpha.name).map((n) => norm(textOf(n)))
@@ -37,23 +38,11 @@ export function registerTbuiProjectPage() {
     assert.deepEqual(chip(), [TBUI.state.running], 'active + running')
     const open = findControls(tab, PATTERN.openSession, { enabledOnly: true }).filter((n) => n.tag === 'button')
     assert.equal(open.length, 1, 'one native Open Project session button')
-    const trigger = headerIconTrigger(tab)
-    assert.ok(trigger, 'a native header icon avatar trigger')
-    assert.equal(headerIconTrigger(tab), trigger, 'one header icon avatar trigger')
-    assert.ok(!isDisabled(trigger), 'header icon avatar trigger is enabled')
-    assert.ok(accessibleName(tab, trigger).length > 0, 'header icon avatar trigger has an accessible name')
+    const avatar = assertEditAvatar(tab, alpha.id, 'the strip')
     assert.equal(changeIconTextButtons(tab, strip()).length, 0, 'no separate Change icon text button in the Project header')
     assert.deepEqual(emptyHeaderPlaceholders(tab, strip()), [], 'no empty actions placeholder in the Project header')
-    const opened = await ensurePicker(tab)
-    assert.equal(opened.length, TBUI.icons.length, 'header icon avatar opens the six-option picker')
-    const openTrigger = headerIconTrigger(tab)
-    assert.ok(openTrigger, 'header icon avatar trigger while the picker is open')
-    await activate(tab, openTrigger, 'close header icon picker')
-    assert.equal(iconOptions(tab).length, 0, 'header icon avatar toggles the picker closed')
-    assert.equal(changeIconTextButtons(tab, strip()).length, 0, 'still no separate Change icon text button in the Project header')
-    await ensurePicker(tab)
-    const shapes = iconShapesFromPicker(tab)
-    assert.ok(shapes.rocket && containsShape(tab, strip(), shapes.rocket), 'the strip avatar renders the Project icon')
+    assert.deepEqual(glyphIdsIn(avatar), [alpha.icon], 'the strip avatar renders the Project icon')
+    assertNoPicker(tab, 'the strip')
     await tab.deliver(patch(tab, alpha.id, { running: false }, 2))
     assert.deepEqual(chip(), [TBUI.state.idle], 'active + not running')
     await tab.deliver(withoutRunning(patch(tab, alpha.id, { running: false }, 3), alpha.id))
@@ -85,7 +74,7 @@ export function registerTbuiProjectPage() {
     }
   })
 
-  caseTest('TBUI-PAGE-EP-DEFAULT', 'Default Project page', 'Default Project has no session strip/state chip, no Open Project session, no Archive/Unarchive/Delete, no Start with brief, no separate Change icon text button and no empty actions placeholder; its icon avatar trigger has an accessible name and toggles the picker; its icon picker saves project-icon for p_default and its name is editable, both updating live from frames and syncing fishballPageView.syncProjects(board.projects)', async (c) => {
+  caseTest('TBUI-PAGE-EP-DEFAULT', 'Default Project page', 'Default Project has no session strip/state chip, no Open Project session, no Archive/Unarchive/Delete, no Start with brief, no separate Change icon text button and no empty actions placeholder; its icon is a plain picture (2026-12-31; before, the trigger of a picker), following frames; its name is editable, updating live from frames and syncing fishballPageView.syncProjects(board.projects)', async (c) => {
     const { tab, pageView } = await atPage(c, DEFAULT.id, { frameValue: frame(PROJECTS, []) })
     assert.equal(findControls(tab, PATTERN.openSession).length, 0, 'no Open Project session')
     for (const group of [PATTERN.archive, PATTERN.unarchive, PATTERN.startWithBrief, PATTERN.retryStart]) assert.equal(findControls(tab, group).length, 0, 'no Default action ' + show(group))
@@ -96,30 +85,16 @@ export function registerTbuiProjectPage() {
     assert.equal(findControls(tab, PATTERN.delete).length, 0, 'no Delete directly')
     assert.equal(changeIconTextButtons(tab, scope).length, 0, 'no separate Change icon text button in the Default header')
     assert.deepEqual(emptyHeaderPlaceholders(tab, scope), [], 'Default header leaves no empty actions placeholder')
-    const trigger = headerIconTrigger(tab)
-    assert.ok(trigger, 'Default header icon avatar trigger')
-    assert.ok(accessibleName(tab, trigger).length > 0, 'Default header icon avatar trigger has an accessible name')
-    assert.notEqual(accessibleName(tab, trigger), TBUI.label.removedChangeIcon, 'Default header icon avatar is not the removed text button')
+    assertPictureAvatar(tab, DEFAULT.id, 'Default')
     const more = overflowControl(tab)
     if (more) {
       await activate(tab, more, 'Default overflow')
       assert.equal(findControls(tab, PATTERN.delete).length, 0, 'no Delete in any Default menu')
     }
-    const options = await ensurePicker(tab)
-    assert.equal(options.length, TBUI.icons.length, 'six icon options on Default')
-    await activate(tab, headerIconTrigger(tab), 'close Default icon picker')
-    assert.equal(iconOptions(tab).length, 0, 'Default icon avatar toggles the picker closed')
-    await ensurePicker(tab)
-    tab.answer(TBUI.route.icon, (call) => okJson({ project: { ...DEFAULT, icon: call.json().icon } }))
-    const before = tab.fetches().length
-    await activate(tab, optionForIcon(tab, 'flag'), 'flag icon')
-    const iconCalls = callsTo(tab, TBUI.route.icon, before)
-    assert.deepEqual(iconCalls.map(callShape), [{ method: 'POST', path: TBUI.route.icon, body: { projectId: TBUI.defaultId, icon: 'flag' } }], 'Default icon POST')
+    assertNoPicker(tab, 'Default')
     const afterIcon = patch(tab, DEFAULT.id, { icon: 'flag' }, 2)
-    const shapes = await (async () => { await ensurePicker(tab); return iconShapesFromPicker(tab) })()
     await tab.deliver(afterIcon)
-    assert.deepEqual(pressedOptions(tab).map((n) => optionForIcon(tab, 'flag') === n), [true], 'flag becomes the pressed option')
-    assert.ok(containsShape(tab, headerScope(tab, DEFAULT.name) ?? tab.tree().find((n) => n?.props), shapes.flag), 'Default header shows flag')
+    assert.deepEqual(glyphIdsIn(assertPictureAvatar(tab, DEFAULT.id, 'Default after its icon changed')), ['flag'], 'Default header shows flag')
     assert.deepEqual(pageView.syncCalls.at(-1), afterIcon.projects, 'syncProjects receives the live board.projects after icon change')
     const newName = 'fbtest default renamed'
     const renameCallsBefore = callsTo(tab, TBUI.route.rename).length
@@ -132,87 +107,67 @@ export function registerTbuiProjectPage() {
     assert.ok(visibleText(tab).includes(newName), 'Default live name updates from the frame')
     assert.deepEqual(pageView.syncCalls.at(-1), afterRename.projects, 'syncProjects receives the renamed Default')
     assert.equal(findControls(tab, PATTERN.openSession).length, 0, 'still no Open session after rename')
+    assert.deepEqual(pageView.editCalls, [], 'nothing on Default asks for the edit form')
   })
 
-  caseTest('TBUI-PAGE-ICON-EP-01', 'picker accessibility and live icon change', 'The picker has six native button options with distinct non-empty accessible names and aria-pressed true only for the current icon, each drawing a distinct SVG; choosing flag immediately POSTs project-icon {projectId, icon} once with the canonical id, the frame updates the header avatar live, and syncProjects receives board.projects', async (c) => {
-    const { tab, pageView } = await atPage(c, alpha.id, { frameValue: frame(PROJECTS, [], 1) })
-    const headerTrigger = headerIconTrigger(tab)
-    assert.ok(headerTrigger && accessibleName(tab, headerTrigger).length > 0, 'header icon avatar trigger has an accessible name')
-    assert.equal(changeIconTextButtons(tab, headerScope(tab, alpha.name) ?? tab.tree()).length, 0, 'no separate Change icon text button in the Project header')
-    const options = await ensurePicker(tab)
-    assert.equal(options.length, TBUI.icons.length, 'six icon options')
-    assert.ok(options.every((n) => n.tag === 'button'), 'options are native buttons')
-    const names = options.map((n) => norm(textOf(n)) || n.props?.['aria-label'] || '')
-    const access = options.map((n) => { const labelled = n.props?.['aria-label']; return norm(labelled || textOf(n)) })
-    assert.ok(access.every((name) => name.length > 0), 'every option has an accessible name: ' + show(access))
-    assert.equal(new Set(access).size, TBUI.icons.length, 'distinct option names: ' + show(access))
-    const shapes = iconShapesFromPicker(tab)
-    assert.equal(Object.keys(shapes).length, TBUI.icons.length, 'six rendered SVGs')
-    assert.equal(new Set(Object.values(shapes)).size, TBUI.icons.length, 'six distinct SVG shapes: ' + show(shapes))
-    assert.deepEqual(pressedOptions(tab).map((n) => n === optionForIcon(tab, 'rocket')), [true], 'only the current icon rocket is pressed')
-    assert.ok(containsShape(tab, headerScope(tab, alpha.name), shapes.rocket), 'header avatar shows rocket')
-    assert.equal(isDisabled(optionForIcon(tab, 'flag')), false, 'flag option enabled')
-    tab.answer(TBUI.route.icon, () => okJson({ project: { ...alpha, icon: 'flag' } }))
-    const before = tab.fetches().length
-    await activate(tab, optionForIcon(tab, 'flag'), 'flag icon')
-    assert.deepEqual(callsTo(tab, TBUI.route.icon, before).map(callShape), [{ method: 'POST', path: TBUI.route.icon, body: { projectId: alpha.id, icon: 'flag' } }], 'one immediate project-icon POST')
-    assert.deepEqual(tab.fetches().slice(before).map((call) => call.path), [TBUI.route.icon], 'no other request on icon selection')
-    const changed = patch(tab, alpha.id, { icon: 'flag' }, 2)
-    await tab.deliver(changed)
-    assert.deepEqual(pressedOptions(tab).map((n) => n === optionForIcon(tab, 'flag')), [true], 'flag is pressed after the frame')
-    assert.ok(containsShape(tab, headerScope(tab, alpha.name), shapes.flag), 'header avatar updates to flag from the frame')
-    assert.deepEqual(pageView.syncCalls.at(-1), changed.projects, 'syncProjects gets the new board.projects')
-  })
-
-  caseTest('TBUI-PAGE-ICON-ST-01', 'icon change in every lifecycle state and refusal', 'Every non-Default lifecycle state (active, starting, start-failed, archived, legacy) and Default keeps the six-option picker enabled and POSTs the selected icon; only a server project-deleting refusal fails, showing its lowercase canonical code and a Retry action that re-sends the same request and recovers on the next frame', async (c) => {
-    const states = [
-      tbuiProject('p_state_active', 'State active', { icon: 'folder', running: false }),
-      tbuiProject('p_state_starting', 'State starting', { icon: 'flag', status: 'starting' }),
-      tbuiProject('p_state_failed', 'State failed', { icon: 'rocket', status: 'start-failed' }),
-      tbuiProject('p_state_archived', 'State archived', { icon: 'book', archived: true }),
-      tbuiProject('p_state_legacy', 'State legacy', { icon: 'wrench', legacy: true }),
-      tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'flask' }),
-    ]
-    for (const project of states) {
-      const projects = [DEFAULT, project]
-      const tab = await boardTab(c, { open: null })
-      const pageView = installPageView(tab)
-      await tab.deliver(frame(projects))
-      await tab.openProject(project.id)
-      const headerTrigger = headerIconTrigger(tab)
-      assert.ok(headerTrigger && accessibleName(tab, headerTrigger).length > 0, project.id + ': header icon avatar trigger has an accessible name')
-      assert.equal(changeIconTextButtons(tab, headerScope(tab, project.name) ?? tab.tree()).length, 0, project.id + ': no separate Change icon text button in the Project header')
-      const options = await ensurePicker(tab)
-      assert.equal(options.length, TBUI.icons.length, project.id + ': six options in the picker')
-      const target = project.icon === 'folder' ? 'rocket' : 'folder'
-      const option = optionForIcon(tab, target)
-      assert.ok(option, project.id + ': option ' + target)
-      assert.equal(isDisabled(option), false, project.id + ': option enabled')
-      tab.answer(TBUI.route.icon, () => okJson({ project: { ...project, icon: target } }))
+  // TBUI-PAGE-ICON-* (rewritten 2026-12-31): were the six-icon picker under the avatar and its POST project-icon; the avatar now
+  // opens the sidebar's edit form (DESIGN 42.10 "Menu and edit"), the one place where a Project's look is chosen.
+  caseTest('TBUI-PAGE-ICON-EP-01', 'the icon opens the edit form, and follows frames', 'Pressing the avatar calls fishballPageView.editProject(<projectId>) once, with nothing else sent or folded out, whatever it answers; each of the six built-in icons from a frame is drawn by its own shape and names the button anew, in English and Chinese; syncProjects receives board.projects', async (c) => {
+    for (const edit of [true, false]) {
+      const { tab, pageView } = await atPage(c, alpha.id, { page: { edit } })
       const before = tab.fetches().length
-      await activate(tab, option, project.id + ' ' + target)
-      assert.deepEqual(callsTo(tab, TBUI.route.icon, before).map(callShape), [{ method: 'POST', path: TBUI.route.icon, body: { projectId: project.id, icon: target } }], project.id + ': icon POST')
-      assert.ok(pageView, 'page service present')
+      await tab.press(headerAvatar(tab), 'the avatar')
+      assert.deepEqual(pageView.editCalls, [[alpha.id]], 'one editProject call with the id alone, answered ' + edit)
+      assert.equal(tab.fetches().length, before, 'the page sends nothing itself')
+      assertEditAvatar(tab, alpha.id, 'after the press, answered ' + edit)
+      assertNoPicker(tab, 'after the press')
+      assert.deepEqual([pageView.openCalls, pageView.backCalls], [[], 0], 'no session is opened and main is not shown')
     }
-    // Server refusal project-deleting: line + Retry, same request re-sent, then recovery from frame.
-    const { tab } = await atPage(c, alpha.id, { frameValue: frame(PROJECTS, []) })
-    await ensurePicker(tab)
-    const answer = [refused(TBUI.code.deleting), okJson({ project: { ...alpha, icon: 'flask' } })]
-    tab.answer(TBUI.route.icon, () => answer.shift() ?? okJson({ project: { ...alpha, icon: 'flask' } }))
-    const before = tab.fetches().length
-    await activate(tab, optionForIcon(tab, 'flask'), 'flask icon refused')
-    assert.equal(callsTo(tab, TBUI.route.icon, before).length, 1, 'one failed POST')
-    assertFailureShown(tab, { code: TBUI.code.deleting, label: 'icon refusal' })
-    assert.deepEqual(pressedOptions(tab).map((n) => n === optionForIcon(tab, 'rocket')), [true], 'UI keeps the old pressed icon until the frame')
-    const retry = failureRetry(tab)
-    assert.ok(retry, 'Retry control')
-    await activate(tab, retry, 'Retry icon')
-    const calls = callsTo(tab, TBUI.route.icon, before)
-    assert.equal(calls.length, 2, 'Retry re-sends the icon request')
-    assert.deepEqual(calls.map(callShape), [{ method: 'POST', path: TBUI.route.icon, body: { projectId: alpha.id, icon: 'flask' } }, { method: 'POST', path: TBUI.route.icon, body: { projectId: alpha.id, icon: 'flask' } }], 'Retry sends the same body')
-    const changed = patch(tab, alpha.id, { icon: 'flask' }, 2)
-    await tab.deliver(changed)
-    assert.deepEqual(pressedOptions(tab).map((n) => n === optionForIcon(tab, 'flask')), [true], 'recovered on the next frame')
+    for (const lang of Object.keys(TBUI.editName)) {
+      const { tab, pageView } = await atPage(c, alpha.id, { options: { lang } })
+      const [names, shapes] = [new Set(), new Set()]
+      for (const [i, icon] of TBUI.icons.entries()) {
+        const changed = patch(tab, alpha.id, { icon }, 2 + i)
+        await tab.deliver(changed)
+        const node = assertEditAvatar(tab, alpha.id, lang + ' ' + icon, lang)
+        assert.deepEqual(glyphIdsIn(node), [icon], lang + ': the avatar shows ' + icon)
+        names.add(accessibleName(tab, node))
+        shapes.add(JSON.stringify(findAll([node], (n) => n.tag !== 'svg' && n !== node).map((n) => [n.tag, n.props?.d ?? n.props])))
+        assert.deepEqual(pageView.syncCalls.at(-1), changed.projects, 'syncProjects gets the new board.projects')
+      }
+      assert.deepEqual([names.size, shapes.size], [TBUI.icons.length, TBUI.icons.length], lang + ': six names, six shapes: ' + show([...names]))
+    }
+  })
+
+  caseTest('TBUI-PAGE-ICON-DT-01', 'button or plain picture', 'DT (lifecycle state x the page\'s service): active, starting, start-failed and legacy Projects have the edit button; an archived one and Default have a plain picture; so has every one on a page without that member or without the service', async (c) => {
+    const states = [
+      [tbuiProject('p_state_active', 'State active', { icon: 'folder' }), true],
+      [tbuiProject('p_state_starting', 'State starting', { icon: 'flag', status: 'starting' }), true],
+      [tbuiProject('p_state_failed', 'State failed', { icon: 'rocket', status: 'start-failed' }), true],
+      [tbuiProject('p_state_legacy', 'State legacy', { icon: 'wrench', legacy: true }), true],
+      [tbuiProject('p_state_archived', 'State archived', { icon: 'book', archived: true }), false],
+      [tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'flask' }), false],
+    ]
+    for (const [where, page, offered] of [['with editProject', {}, true], ['without the member', { edit: null }, false], ['without the service', null, false]]) for (const [project, editable] of states) {
+      const label = project.id + ' ' + where
+      const { tab, pageView } = await atPage(c, project.id, { frameValue: frame([DEFAULT, project].filter((p) => p === project || p.id !== project.id)), page })
+      const node = offered && editable ? assertEditAvatar(tab, project.id, label) : assertPictureAvatar(tab, project.id, label)
+      assert.deepEqual(glyphIdsIn(node), [project.icon], label + ': its icon')
+      assertNoPicker(tab, label)
+      if (!offered || !editable) continue
+      await tab.press(node, label)
+      assert.deepEqual(pageView.editCalls, [[project.id]], label + ': asks for its own form')
+    }
+  })
+
+  caseTest('TBUI-PAGE-ICON-ST-01', 'archived and restored live', 'ST: the edit button turns into a plain picture on the frame that archives the Project and is the button again once it is restored', async (c) => {
+    const { tab, pageView } = await atPage(c, alpha.id)
+    assertEditAvatar(tab, alpha.id, 'active')
+    await tab.deliver(patch(tab, alpha.id, { archived: true, running: false }, 2))
+    assertPictureAvatar(tab, alpha.id, 'archived')
+    await tab.deliver(patch(tab, alpha.id, { archived: false }, 3))
+    await tab.press(assertEditAvatar(tab, alpha.id, 'restored'), 'the avatar')
+    assert.deepEqual(pageView.editCalls, [[alpha.id]], 'the restored Project\'s form')
   })
 
   caseTest('TBUI-PAGE-RENAME-ST-01', 'rename live and failure', 'Editing a Project name POSTs project/rename {projectId, name} with the canonical id, updates the page live from the frame and calls fishballPageView.syncProjects(board.projects); a project-name-taken refusal shows its lowercase code and Retry re-sends the same body with no partial update', async (c) => {

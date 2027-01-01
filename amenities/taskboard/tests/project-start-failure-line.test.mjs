@@ -11,12 +11,12 @@ import { SUG } from './suggestions/names.mjs'
 import { boardTab } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, installPageView, okJson, patchedFrame, refused, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, activate, activeElementIs, archiveDialog, confirmArchiveIn, ensurePicker, findControls, formFields, inputValue, isDisabled, norm, optionForIcon, pressEscape, renameProject, show } from './view/tbui-readers.mjs'
+import { PATTERN, activate, activeElementIs, archiveDialog, confirmArchiveIn, findControls, formFields, inputValue, isDisabled, norm, pressEscape, renameProject, show } from './view/tbui-readers.mjs'
 
 /** The requirements' contract (hooks, copy, codes); test data, not read from the client. */
 const PSF = Object.freeze({
   hook: Object.freeze({ line: 'data-fishball-project-line' }),
-  action: Object.freeze({ retryStart: 'retry-start', retry: 'retry-project', openBrief: 'start-with-brief', submitBrief: 'confirm-start-brief', title: 'rename-project', icon: 'change-icon', more: 'more-project' }),
+  action: Object.freeze({ retryStart: 'retry-start', retry: 'retry-project', openBrief: 'start-with-brief', submitBrief: 'confirm-start-brief', title: 'rename-project', more: 'more-project' }),
   cls: Object.freeze({ error: 'fb-tb-error', header: 'fb-tb-project-header' }),
   role: Object.freeze({ alert: 'alert' }),
   status: Object.freeze({ starting: 'starting', active: 'active', startFailed: 'start-failed' }),
@@ -381,14 +381,13 @@ export function registerProjectStartFailureLine() {
       const tab = await briefFailed(c, order)
       assertBriefClosed(tab)
     })
-    for (const [label, action] of [['the icon picker', PSF.action.icon], ['the More menu', PSF.action.more]]) {
-      caseTest('PSF-ST-15', label + ', frame ' + order, 'R7 ST (start-failed frame ' + (order === 'never' ? 'not yet sent' : order + ' the answer') + '): after a failed brief handoff, ' + label + ' is opened and ONE Escape closes it', async (c) => {
-        await assertOneEscapeCloses(await briefFailed(c, order), label, action)
-      })
-    }
+    // The page's icon picker, the other thing that opened here, went on 2026-12-31 (docs/project-icon.md "Editing").
+    caseTest('PSF-ST-15', 'the More menu, frame ' + order, 'R7 ST (start-failed frame ' + (order === 'never' ? 'not yet sent' : order + ' the answer') + '): after a failed brief handoff, the More menu is opened and ONE Escape closes it', async (c) => {
+      await assertOneEscapeCloses(await briefFailed(c, order), 'the More menu', PSF.action.more)
+    })
   }
   for (const [label, first] of [['HTTP 503', () => refusal(PSF.code.other, TBUI.http.unavailable)], ['network failure', () => 'reject']]) {
-    caseTest('PSF-ST-17', label, 'R7 ST (first ' + label + ', then a failed handoff): the first failure keeps the form and the typed brief; the line\'s Retry answered with a failed handoff shows the new line, closes the form without a frame, puts focus on the new Retry (review leftovers R7; was: the Project title button), and ONE Escape closes the icon picker opened next', async (c) => {
+    caseTest('PSF-ST-17', label, 'R7 ST (first ' + label + ', then a failed handoff): the first failure keeps the form and the typed brief; the line\'s Retry answered with a failed handoff shows the new line, closes the form without a frame, puts focus on the new Retry (review leftovers R7; was: the Project title button), and ONE Escape closes the More menu opened next (until 2026-12-31 the icon picker)', async (c) => {
       const tab = await BRIEF.open(c, { dom: true })
       tab.answer(TBUI.route.start, first)
       await click(tab, PSF.action.submitBrief)
@@ -400,7 +399,7 @@ export function registerProjectStartFailureLine() {
       assertStartFailure(tab, BRIEF)
       assert.deepEqual(briefFormParts(tab), [0, 0], 'the brief form is closed')
       assert.ok(activeElementIs(tab, tab.action(PSF.action.retry)), 'focus is on the new Retry')
-      await assertOneEscapeCloses(tab, 'the icon picker', PSF.action.icon)
+      await assertOneEscapeCloses(tab, 'the More menu', PSF.action.more)
       assertStartFailure(tab, BRIEF)
     })
   }
@@ -445,8 +444,8 @@ export function registerProjectStartFailureLine() {
     return tab
   }
   const button = (tab, pattern) => findControls(tab, pattern).find((n) => n.tag === 'button')
+  // The icon was one of them until 2026-12-31: it is written in the sidebar's edit form now.
   const WRITES = [
-    ['icon', TBUI.route.icon, alpha, async (tab) => { await ensurePicker(tab); await activate(tab, optionForIcon(tab, 'flag'), 'flag icon') }],
     ['rename', TBUI.route.rename, alpha, (tab) => renameProject(tab, alpha, 'Alpha renamed', () => callsTo(tab, TBUI.route.rename).length > 0)],
     ['archive', TBUI.route.archive, alpha, async (tab) => {
       await activate(tab, button(tab, PATTERN.archive), 'Archive project')

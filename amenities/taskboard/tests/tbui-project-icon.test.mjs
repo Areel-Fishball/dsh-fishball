@@ -1,6 +1,6 @@
 // Project self-drawn icon and colour on the Task board (docs/project-icon.md): drawn-icon rendering on the Project header
 // avatar; whitelist fallback for malicious/invalid data; palette
-// seat colours and glyph size; picker state with a drawn icon (the Project header avatar is the only icon-change entry); the board root no longer derives a theme colour from the Default
+// seat colours (the eight of Fishball's appearance, under a drawn icon and a built-in one alike since 2026-12-31) and glyph size; the board root no longer derives a theme colour from the Default
 // Project (main-session appearance: the theme is the page's published --fishball-theme, main-theme.test.mjs); and the
 // avatar hover rule (no new element/pseudo content/border/outline/shadow/image layer; the theme mixed 30% into its own
 // background, lead's D3).
@@ -14,8 +14,8 @@ import { findAll } from 'fishball-test-helpers/react-shim'
 import { BOUND, HOOK, THEME } from './view/constants.mjs'
 import { boardTab, inChromium, themed } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
-import { callShape, callsTo, installPageView, okJson, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
-import { activate, ensurePicker, headerIconTrigger, iconOptions, optionForIcon, parentMap, show, truthy, visibleIn } from './view/tbui-readers.mjs'
+import { installPageView, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
+import { parentMap, show, visibleIn } from './view/tbui-readers.mjs'
 import { tr } from './view/board-readers.mjs'
 import { parseColour } from 'fishball-test-helpers/wcag'
 import { splitTop } from './view/css-cascade.mjs'
@@ -25,10 +25,9 @@ import { MAIN_THEME, near, overlayOver, publishTheme, sameCss, sheetRules, srgbM
 const ICON = Object.freeze({
   hook: Object.freeze({
     avatar: 'data-fishball-project-avatar', drawn: 'data-fishball-drawn-icon',
-    glyph: 'data-fishball-project-glyph', color: 'data-fishball-icon-color', current: 'data-fishball-icon-current',
+    glyph: 'data-fishball-project-glyph', color: 'data-fishball-icon-color',
     mark: 'data-fbtest-mark',
   }),
-  currentDrawn: 'drawn',
   tags: Object.freeze(['path', 'circle', 'rect', 'line', 'polyline', 'polygon']),
   // [seed, lightSurface, lightInk, darkSurface, darkInk]
   palette: Object.freeze({
@@ -36,7 +35,15 @@ const ICON = Object.freeze({
     blue: Object.freeze(['#3974ed', '#d8e7ff', '#2253b6', '#1d375e', '#a7caff']),
     amber: Object.freeze(['#d78017', '#ffebca', '#924700', '#513519', '#ffce82']),
     violet: Object.freeze(['#8756cb', '#eddefd', '#7136af', '#412858', '#dcb3ff']),
+    // The owner's own pick (2026-12-31).
+    magenta: Object.freeze(['#ec0a6e', '#fcd8e8', '#6f1744', '#411e32', '#f096c2']),
+    coral: Object.freeze(['#de5946', '#fae4e1', '#6a3734', '#3e2b2b', '#eab6b2']),
+    leaf: Object.freeze(['#579538', '#e4eedf', '#344f2e', '#293429', '#b4ceac']),
+    slate: Object.freeze(['#697991', '#e7eaed', '#3b4452', '#2c3037', '#bbc3d0']),
   }),
+  /** No colour of a Project: a Custom hex is only Fishball's own, and nothing of an object's own names. */
+  noColors: Object.freeze([null, '#ec0a6e', 'Magenta', 'red', 'none', '', 'constructor', 'toString']),
+  headingClass: 'fb-tb-heading-icon',
   avatarPx: 36, avatarGlyphPx: 24,
   maxShapes: 64,
   hostileTags: Object.freeze(['script', 'foreignObject', 'foreignobject', 'image', 'use', 'iframe', 'a', 'g', 'animate', 'set']),
@@ -141,16 +148,6 @@ async function surfacesOf(tab) {
   await tab.openProject(alpha.id)
   return { avatar: avatar(tab, alpha.id, 'Alpha\'s header'), other }
 }
-
-/** Open the Project page of `id` and its header avatar picker; the six built-in options. */
-async function openHeaderPicker(tab, id) {
-  await tab.openProject(id)
-  const options = await ensurePicker(tab)
-  assert.equal(options.length, TBUI.icons.length, 'the header avatar picker shows six built-in options')
-  return options
-}
-const pressedIn = (options) => options.filter((n) => truthy(n.props['aria-pressed']))
-const currentDrawn = (tab, root = tab.tree()) => visibleIn(tab, root).filter((n) => n.props?.[ICON.hook.current] === ICON.currentDrawn)
 
 const rootOf = (tab) => one(tab.byAttr(HOOK.root), 'board root')
 /** Main-session appearance: the root sets no theme of its own (no theme attribute, no inline theme property). */
@@ -343,23 +340,51 @@ export function registerTbuiProjectIcon() {
     }
   })
 
-  caseTest('TBUI-ICON-DT-02', 'iconColor decision table on the avatar', 'With a drawn icon, each palette key puts data-fishball-icon-color=<key> on the header avatar; iconColor null or an unknown key carries no data-fishball-icon-color', async (c) => {
-    for (const key of [...KEYS, null, 'magenta']) {
-      const { tab } = await onHome(c, { [alpha.id]: { drawnIcon: VALID, iconColor: key, iconRevision: 2 } })
+  // Until 2026-12-31 the palette was mint, blue, amber and violet, and a colour showed only with a drawing.
+  caseTest('TBUI-ICON-DT-02', 'iconColor decision table on the avatar', 'DT (icon: drawn | built-in | an invalid drawing, x colour): each of the eight palette keys puts data-fishball-icon-color=<key> on the header avatar whatever icon it seats; null and anything that is no key (a hex, another case, an object\'s own names) put none there; the uncoloured sub-Project has none', async (c) => {
+    const ICONS = [['drawn', VALID, (node, label) => assertDrawn(node, VALID, 2, label)], ['built-in', null, (node, label) => assertBuiltIn(node, alpha.icon, label)], ['an invalid drawing', drawn([shape('script', {})]), (node, label) => assertBuiltIn(node, alpha.icon, label)]]
+    for (const [what, drawnIcon, assertIcon] of ICONS) for (const key of [...KEYS, ...ICON.noColors]) {
+      const label = what + ', ' + show(key)
+      const { tab } = await onHome(c, { [alpha.id]: { drawnIcon, iconColor: key, iconRevision: 2 } })
       const s = await surfacesOf(tab)
-      const want = KEYS.includes(key) ? key : null
-      assert.equal(s.avatar.props[ICON.hook.color] ?? null, want, show(key) + ' avatar: ' + ICON.hook.color)
-      assert.equal(s.other.props[ICON.hook.color] ?? null, null, show(key) + ': the uncoloured sub-Project\'s avatar has no icon colour')
+      assert.equal(s.avatar.props[ICON.hook.color] ?? null, KEYS.includes(key) ? key : null, label + ' avatar: ' + ICON.hook.color)
+      assertIcon(s.avatar, label)
+      assert.equal(s.other.props[ICON.hook.color] ?? null, null, label + ': the uncoloured sub-Project\'s avatar has no icon colour')
     }
   })
 
-  caseTest('TBUI-ICON-ST-01', 'live frames move between drawn, built-in and colour states', 'Live frames: built-in -> drawn mint (rev 1) -> drawn amber (rev 2, revision attribute follows) -> colour cleared (no data-fishball-icon-color) -> drawn cleared (built-in glyph again) update the header avatar without reload', async (c) => {
+  caseTest('TBUI-ICON-DT-03', 'the header of a Project\'s own board', 'DT (drawn | built-in, x coloured | plain): on its own session\'s board the header\'s seat has the Project\'s icon and, with a colour under either, data-fishball-icon-color=<key>', async (c) => {
+    for (const [what, drawnIcon] of [['drawn', VALID], ['built-in', null]]) for (const key of ['coral', 'mint', null]) {
+      const { tab } = await onHome(c, { [alpha.id]: { drawnIcon, iconColor: key, iconRevision: 1 } }, { tab: { sessionId: alpha.projectSessionId } })
+      const seat = one(visibleIn(tab).filter((n) => classesOf(n).includes(ICON.headingClass)), 'the header\'s seat')
+      const label = what + ', ' + show(key)
+      if (drawnIcon) assertDrawn(seat, VALID, 1, label); else assertBuiltIn(seat, alpha.icon, label)
+      assert.equal(seat.props[ICON.hook.color] ?? null, key, label)
+    }
+  })
+
+  caseTest('TBUI-ICON-CSS-01', 'the palette of the generated sheet', 'Each of the eight keys has one rule that sets the seat\'s surface and ink to the contract\'s values for light and dark; the sheet has a seat rule for no other key', async (c) => {
+    const { tab } = await onHome(c, {})
+    const seen = Object.fromEntries(sheetRules(tab).map((r) => [r.selector.match(/\[data-fishball-icon-color="([^"]+)"\]$/)?.[1], r.decls]).filter(([key]) => key !== undefined))
+    const values = (decls) => Object.values(decls).join(' ').toLowerCase().match(/#[0-9a-f]{3,8}\b/g)
+    assert.deepEqual(Object.keys(seen).sort(), [...KEYS].sort(), 'the keys')
+    for (const key of KEYS) {
+      const [, lightSurface, lightInk, darkSurface, darkInk] = ICON.palette[key]
+      assert.deepEqual(values(seen[key]).sort(), [lightSurface, darkSurface, lightInk, darkInk].sort(), key + ': surface and ink, light and dark')
+      assert.match(show(seen[key]).toLowerCase(), new RegExp('light-dark\\(' + lightSurface + ',\\s*' + darkSurface + '\\)'), key + ': the surface')
+      assert.match(show(seen[key]).toLowerCase(), new RegExp('light-dark\\(' + lightInk + ',\\s*' + darkInk + '\\)'), key + ': the ink')
+    }
+  })
+
+  caseTest('TBUI-ICON-ST-01', 'live frames move between drawn, built-in and colour states', 'Live frames: built-in -> drawn mint (rev 1) -> drawn amber (rev 2, revision attribute follows) -> colour cleared (no data-fishball-icon-color) -> drawn cleared (built-in glyph again) -> the built-in one coloured leaf -> its colour gone update the header avatar without reload', async (c) => {
     const { tab } = await onHome(c, {})
     const steps = [
       [{}, null],
       [{ drawnIcon: VALID, iconColor: 'mint', iconRevision: 1 }, 'mint'],
       [{ drawnIcon: drawn(SIX.slice(0, 2)), iconColor: 'amber', iconRevision: 2 }, 'amber'],
       [{ drawnIcon: drawn(SIX.slice(0, 2)), iconColor: null, iconRevision: 3 }, null],
+      [{ drawnIcon: null, iconColor: null, iconRevision: 3, icon: 'book' }, null],
+      [{ drawnIcon: null, iconColor: 'leaf', iconRevision: 3, icon: 'book' }, 'leaf'],
       [{ drawnIcon: null, iconColor: null, iconRevision: 3, icon: 'book' }, null],
     ]
     let revision = 1
@@ -373,45 +398,13 @@ export function registerTbuiProjectIcon() {
     }
   })
 
-  caseTest('TBUI-ICON-PICK-ST-01', 'header picker moves from the drawn state to a built-in icon', '(retargeted from the retired Home tile picker: the icon changes only from the Project header avatar) On the Project page, while a drawn icon is set the avatar picker has six options with none aria-pressed=true and one [data-fishball-icon-current="drawn"] entry; a frame clearing the drawn icon (icon flag) then presses flag only, drops the drawn entry and the avatar shows the built-in flag glyph', async (c) => {
-    const { tab } = await onHome(c, { [alpha.id]: { drawnIcon: VALID, iconColor: 'blue', iconRevision: 5 } })
-    const options = await openHeaderPicker(tab, alpha.id)
-    assert.equal(pressedIn(options).length, 0, 'no built-in option is pressed while a drawn icon is set')
-    assert.equal(currentDrawn(tab).length, 1, 'one current drawn entry is shown')
-    await tab.deliver(iconFrame({ [alpha.id]: { icon: 'flag', drawnIcon: null, iconColor: null, iconRevision: 5 } }, { revision: 2 }))
-    const again = await ensurePicker(tab)
-    assert.deepEqual(pressedIn(again), [optionForIcon(tab, 'flag')], 'flag is the only pressed option once the drawn icon is cleared')
-    assert.equal(currentDrawn(tab).length, 0, 'no current drawn entry without a drawn icon')
-    assertBuiltIn(avatar(tab, alpha.id, 'after clear'), 'flag', 'header avatar after the drawn icon is cleared')
-  })
-
-  caseTest('TBUI-ICON-PICK-ST-02', 'Project header picker with a drawn icon', 'On the Project page the header avatar picker shows six options with none pressed and one current drawn entry while a drawn icon is set; choosing book POSTs project-icon {projectId, icon:"book"}', async (c) => {
-    const { tab } = await onHome(c, { [alpha.id]: { drawnIcon: VALID, iconColor: null, iconRevision: 2 } })
-    await tab.openProject(alpha.id)
-    const trigger = headerIconTrigger(tab)
-    assert.ok(trigger, 'header avatar trigger')
-    await activate(tab, trigger, 'header avatar')
-    const options = iconOptions(tab)
-    assert.equal(options.length, TBUI.icons.length, 'six built-in options')
-    assert.equal(pressedIn(options).length, 0, 'no built-in option pressed while a drawn icon is set')
-    assert.equal(currentDrawn(tab).length, 1, 'one current drawn entry')
-    tab.answer(TBUI.route.icon, () => okJson({ project: { ...alpha, icon: 'book' } }))
-    const before = tab.fetches().length
-    await activate(tab, optionForIcon(tab, 'book'), 'book option')
-    assert.deepEqual(callsTo(tab, TBUI.route.icon, before).map(callShape), [{ method: 'POST', path: TBUI.route.icon, body: { projectId: alpha.id, icon: 'book' } }], 'choosing a built-in POSTs {projectId, icon}')
-  })
-
-  caseTest('TBUI-ICON-PICK-EP-01', 'built-in icon keeps one pressed option and no drawn entry', '(retargeted from the retired Home tile picker) Without a drawn icon the Project header avatar picker presses exactly the current built-in icon and shows no [data-fishball-icon-current="drawn"] entry', async (c) => {
-    const { tab } = await onHome(c, {})
-    const options = await openHeaderPicker(tab, alpha.id)
-    assert.deepEqual(pressedIn(options), [optionForIcon(tab, alpha.icon)], 'the built-in icon is pressed')
-    assert.equal(currentDrawn(tab).length, 0, 'no drawn current entry')
-  })
+  // TBUI-ICON-PICK-ST-01, -ST-02 and -EP-01 went with the avatar's six-icon picker on 2026-12-31: the avatar opens the
+  // sidebar's edit form (TBUI-PAGE-ICON-*).
 
   // TBUI-ICON-THEME-DT-01 (rewritten for main-session appearance): was "root data-fishball-theme and inline --fb-tb-theme
   // = seed of p_default's iconColor, else #EC0A6E". The Default Project's drawing no longer decides the theme: the board
   // binds to the page's published --fishball-theme in CSS (main-theme.test.mjs), so the root carries neither.
-  caseTest('TBUI-ICON-THEME-DT-01', 'the Default Project colour sets no board theme', 'DT over the Default Project drawing colour (mint, blue, amber, violet | drawn without colour | no colours | only another Project coloured), on Home and on a Project page: the board root carries no data-fishball-theme attribute and no inline --fb-tb-theme / --fishball-theme; ST: live frames changing the Default colour (none -> amber -> cleared) keep the root free of both', async (c) => {
+  caseTest('TBUI-ICON-THEME-DT-01', 'the Default Project colour sets no board theme', 'DT over the Default Project drawing colour (each palette key | drawn without colour | no colours | only another Project coloured), on Home and on a Project page: the board root carries no data-fishball-theme attribute and no inline --fb-tb-theme / --fishball-theme; ST: live frames changing the Default colour (none -> amber -> cleared) keep the root free of both', async (c) => {
     const rows = [...KEYS.map((k) => [{ [TBUI.defaultId]: { drawnIcon: VALID, iconColor: k, iconRevision: 1 } }, 'Default ' + k]),
       [{}, 'no colours'],
       [{ [TBUI.defaultId]: { drawnIcon: VALID, iconColor: null, iconRevision: 1 } }, 'Default drawn without colour'],
@@ -438,7 +431,7 @@ export function registerTbuiProjectIcon() {
     assert.equal(tab.all().length, count, 'hover adds no element')
   })
 
-  tr('TBUI-ICON-RENDER-01', 'palette colours and glyph size in light and dark', 'Rendered: the 36px round header avatar with a mint/amber/blue/violet icon has the palette surface background and ink glyph colour for light and dark, and a 24px glyph', async (c) => {
+  tr('TBUI-ICON-RENDER-01', 'palette colours and glyph size in light and dark', 'Rendered: the 36px round header avatar with an icon in each palette colour has the palette surface background and ink glyph colour for light and dark, and a 24px glyph', async (c) => {
     // Collect every palette/size mismatch so one run reports them all.
     const errors = []
     const soft = (fn) => { try { fn() } catch (e) { errors.push(e.message) } }

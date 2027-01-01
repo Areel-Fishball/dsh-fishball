@@ -3,7 +3,7 @@
  * (view/live-board.mjs), from the requirements alone:
  *  - the owner is in another window when it ends: back in Fishball, the focus is in the right place (the title, the new Retry, the
  *    heading of the place shown, the pressed control after a refusal), never on nothing;
- *  - a refusal, or an icon change, gives the focus back to the control it was sent from;
+ *  - a refusal gives the focus back to the control it was sent from;
  *  - an end or a live frame never takes the keyboard from the main DSH, and an open Reopen line never comes back by itself.
  * Techniques: decision table (which write x how it ends x frame or answer first x where the owner is), ST (press, leave, end, return).
  */
@@ -36,7 +36,6 @@ const WRITES = Object.freeze({
   archive: { on: release, send: async (b) => { await b.click(action('archive-project')); await b.click(action('confirm-archive-project')) }, route: TBUI.route.archive, done: ok({ projectId: release.id, sessions: [] }), refused, frame: patched(release, { archived: true }), pressed: 'archive-project' },
   unarchive: { on: shelf, send: (b) => b.click(action('unarchive-project')), route: TBUI.route.unarchive, done: ok({ projectId: shelf.id, sessions: [] }), refused, frame: patched(shelf, { archived: false }), pressed: 'unarchive-project' },
   'Retry start': { on: failBay, send: (b) => b.click(action('retry-start')), route: TBUI.route.start, done: ok({ project: { id: failBay.id, projectSessionStatus: 'active' }, session: {}, handoff: { ok: true } }), refused: ok({ project: { id: failBay.id }, session: {}, handoff: { ok: false, code: 'EACCES' } }), frame: patched(failBay, { projectSessionStatus: 'active' }), pressed: 'retry-start' },
-  icon: { on: release, send: async (b) => { await b.click(action('change-icon')); await b.click('[data-fishball-icon-option="flag"]') }, route: TBUI.route.icon, done: ok({ project: { id: release.id } }), refused, frame: patched(release, { icon: 'flag' }), pressed: 'select-icon' },
 })
 const noBrowser = (c) => { if (chromeBinary()) return false; c.skip(BROWSER.skipNoChrome); return true }
 /** The board of the write's Project with the write running, by its first press or by the Retry of its refusal. */
@@ -88,16 +87,7 @@ for (const [name, write] of Object.entries(WRITES)) {
     }
   }
 }
-for (const [where, leave] of LEAVES) {
-  caseTest('FRH-DT-03', 'an icon changed, the owner gone to ' + where, 'DT: an icon change is done → the focus is on the icon picked once the owner is in Fishball', async (c) => {
-    if (noBrowser(c)) return
-    const b = await running(c, WRITES.icon)
-    const back = await leave(b)
-    await finish(b, WRITES.icon, 'frame')
-    await back()
-    assert.equal(await b.ask('focusName'), WRITES.icon.pressed)
-  })
-}
+// FRH-DT-03 (an icon picked on the page) went with the page's icon picker on 2026-12-31.
 caseTest('FRH-ST-01', 'the owner comes back to a place of their own', 'ST: a rename ends while the owner types in the main DSH; they come back with a click into Fishball\'s composer → the composer has the focus and every key', async (c) => {
   if (noBrowser(c)) return
   const b = await running(c, WRITES.rename)

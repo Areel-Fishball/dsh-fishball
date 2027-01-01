@@ -6,7 +6,7 @@ import { textOf } from 'fishball-test-helpers/react-shim'
 import { boardTab } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { installPageView, refused, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, accessibleName, activate, buttonsIn, cancelIn, changeIconTextButtons, confirmArchiveIn, descriptorsOf, dialogs, ensurePicker, failureRetry, findControls, formFields, headerIconTrigger, headerScope, iconOptions, norm, projectStateChip, show, truthy, unarchiveInput, visibleIn, visibleText } from './view/tbui-readers.mjs'
+import { PATTERN, accessibleName, activate, assertEditAvatar, assertPictureAvatar, buttonsIn, cancelIn, changeIconTextButtons, confirmArchiveIn, descriptorsOf, dialogs, failureRetry, findControls, formFields, headerScope, norm, projectStateChip, show, unarchiveInput, visibleIn, visibleText } from './view/tbui-readers.mjs'
 
 const HAN = /\p{Script=Han}/u
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'folder' })
@@ -17,9 +17,8 @@ const archived = tbuiProject('p_archived', 'Archived bay', { icon: 'flag', archi
 const legacy = tbuiProject('p_legacy', 'Legacy bay', { icon: 'flask', legacy: true })
 
 const NEW_LABEL = Object.freeze([
-  /\bopen\b.*\bsession\b/i, /\bchange\s+project\s+icon\b/i, /\barchive project\b/i, /\bunarchive project\b/i,
+  /\bopen\b.*\bsession\b/i, TBUI.editName.en, /\barchive project\b/i, /\bunarchive project\b/i,
   /\bretry start\b/i, /\bstart with brief\b/i, /^retry\b/i, /^cancel\b/i, /^delete\b/i,
-  /\b(folder|flag|rocket|book|wrench|flask)\b.*icon/i,
 ])
 
 function nodePaths(tab) {
@@ -69,19 +68,6 @@ function assertButtonsLocalized(enTab, zhTab, label) {
   return checked
 }
 
-async function openPickerPair(enTab, zhTab) {
-  if (iconOptions(zhTab).length === 0) {
-    const enTrigger = headerIconTrigger(enTab)
-    assert.ok(enTrigger, 'en Project icon avatar trigger')
-    const idx = buttonsIn(enTab).indexOf(enTrigger)
-    assert.ok(idx >= 0, 'en Project icon avatar trigger is a native header button')
-    const zhButtons = buttonsIn(zhTab)
-    assert.ok(zhButtons[idx], 'zh Project icon avatar button at same position')
-    await activate(zhTab, zhButtons[idx], 'Project icon avatar zh')
-  }
-  await ensurePicker(enTab)
-}
-
 export function registerTbuiCopy() {
   const fixtures = [
     ['active', alpha, [DEFAULT, alpha]],
@@ -92,7 +78,7 @@ export function registerTbuiCopy() {
     ['default', DEFAULT, [DEFAULT, alpha]],
   ]
   for (const [label, project, projects] of fixtures) {
-    caseTest('TBUI-COPY-EP-01', label, '(' + label + ') en and zh copy exists for the new Project UI: state chip, new action buttons, all six picker option names, and (active) archive dialog copy, (archived) banner/instruction, (legacy) brief field labels contain Chinese copy distinct from English', async (c) => {
+    caseTest('TBUI-COPY-EP-01', label, '(' + label + ') en and zh copy exists for the new Project UI: state chip, new action buttons, the icon\'s Edit Project name where it is a button, and (active) archive dialog copy, (archived) banner/instruction, (legacy) brief field labels contain Chinese copy distinct from English', async (c) => {
       const { en, zh } = await pairPages(c, project, projects)
       for (const [lang, page] of [['en', en], ['zh', zh]]) {
         const scope = headerScope(page.tab, project.name) ?? page.tab.tree()
@@ -107,21 +93,13 @@ export function registerTbuiCopy() {
         assertZhCopy(chips[0], zhPaths.byPath.get(path), label + ' state chip')
       }
       const checked = assertButtonsLocalized(en.tab, zh.tab, label)
-      assert.ok(checked >= 1, label + ': at least one new action translated')
-      // Picker options: six distinct Chinese names; pressed index matches.
-      await openPickerPair(en.tab, zh.tab)
-      const enOptions = iconOptions(en.tab)
-      const zhOptions = iconOptions(zh.tab)
-      assert.equal(enOptions.length, TBUI.icons.length, label + ': en six picker options')
-      assert.equal(zhOptions.length, TBUI.icons.length, label + ': zh six picker options')
-      const zhNames = zhOptions.map((n) => accessibleName(zh.tab, n))
-      const enNames = enOptions.map((n) => accessibleName(en.tab, n))
-      assert.ok(zhNames.every((name) => name && HAN.test(name)), label + ': zh option names Chinese: ' + show(zhNames))
-      assert.equal(new Set(zhNames).size, TBUI.icons.length, label + ': distinct zh option names')
-      assert.ok(zhNames.every((name, i) => name !== enNames[i]), label + ': zh option names differ from en')
-      const pressedEn = enOptions.findIndex((n) => truthy(n.props?.['aria-pressed']))
-      const pressedZh = zhOptions.findIndex((n) => truthy(n.props?.['aria-pressed']))
-      assert.equal(pressedZh, pressedEn, label + ': pressed option index preserved')
+      // Default's page has none of them since its icon is a picture (2026-12-31).
+      assert.equal(checked >= 1, project !== DEFAULT, label + ': new actions translated: ' + checked)
+      // The icon: a button named in each language, or a picture without words for an archived Project and Default.
+      for (const [lang, page] of [['en', en], ['zh', zh]]) {
+        if (project === archived || project === DEFAULT) assertPictureAvatar(page.tab, project.id, label + ' ' + lang)
+        else assertEditAvatar(page.tab, project.id, label + ' ' + lang, lang)
+      }
       if (label === 'active') {
         // Archive confirmation dialog copy in en vs zh.
         const enBtn = findControls(en.tab, PATTERN.archive).find((n) => n.tag === 'button')
