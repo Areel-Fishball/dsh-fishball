@@ -1,4 +1,4 @@
-// What a Project session's taskboard_project create may not do (owner, 2027-01-01, DESIGN §48; it replaces the rule of
+// What a Project session's taskboard_project create may not do (owner, 2027-01-01, DESIGN §49; it replaces the rule of
 // 2026-12-23 that only main creates Projects), written by the test subagent from the requirement only. Its create opens a
 // sub-Project directly under its own Project: the parent and every other key not listed are invalid-input, a bad value names
 // its field, a call nobody asked for and without tasks is project-needs-tasks with a hint, and each refusal has no effect at

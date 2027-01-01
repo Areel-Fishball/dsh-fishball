@@ -1,5 +1,5 @@
 /**
- * A Project session opens a sub-Project under its own and takes one back (DESIGN §48; the owner, 2027-01-01).
+ * A Project session opens a sub-Project under its own and takes one back (DESIGN §49; the owner, 2027-01-01).
  *
  * It may open one at once in a turn in which the owner spoke to it. By itself it needs PROJECT.opening.tasks unfinished tasks of
  * its own that go along, and its own first turn behind it. A task that went along in such an opening is marked (`takenAlong`) and

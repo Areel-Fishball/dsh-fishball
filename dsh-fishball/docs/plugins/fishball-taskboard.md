@@ -507,7 +507,7 @@ are owner routes).
 **Who creates Projects.** Main, asked by the owner, at any depth and under any parent, one call each (the outer one first, then its id
 as `parent_project_id`), without a further confirmation. Its `create` needs the calling setup's trusted main scope and the Session id core
 names as main's at that moment, checked inside the write before a replay is looked up. A Project session creates one directly under its
-own Project (owner, 2027-01-01; DESIGN §48, which replaces the decision of 2026-12-23 that only main does):
+own Project (owner, 2027-01-01; DESIGN §49, which replaces the decision of 2026-12-23 that only main does):
 `{action: "create", name, icon?, goal, criteria, background, taskIds?}`, checked in the same place against the Session id its Project
 is bound to. Any other caller (a replaced session, one that names no identity) is refused `project-not-allowed`, and an Agent other than
 the one a tool was set up for `project-not-owned`, as by every Project tool, with no Project, reservation, brief or start.

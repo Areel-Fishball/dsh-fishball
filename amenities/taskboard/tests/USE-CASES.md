@@ -386,7 +386,7 @@ These rows pin what each role sees and is told; whether a model obeys only a rea
 | LOOK-FIRST-EP-08 | project-look-first | EP | new work for a sub-Project that already exists is added by its parent and moved there |
 | LOOK-FIRST-EP-09 | project-look-first | EP | when a theme gets its own Project: one rule word for word, each role with its own action, in main's create tool and a Project session's guide and tool, there right after the line that its Project is already the one for its own theme (never told to main); an explicit owner request; both add tools say to check it; no older rule in any text; task sessions on and off |
 
-## A Project session opens sub-Projects (the owner, 2027-01-01; DESIGN §48)
+## A Project session opens sub-Projects (the owner, 2027-01-01; DESIGN §49)
 
 On 2026-12-22 new sessions repeated the request their briefs quote and made 39 Projects in 12 minutes: these rows pin that the board, not the
 wording, holds the limit. The same chain with the real core, and what counts as the owner having spoken: core's project/project-sub-open (SUB-REAL-*).

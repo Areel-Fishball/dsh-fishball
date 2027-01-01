@@ -1,8 +1,8 @@
 // A Project session opens sub-Projects (owner, 2027-01-01: 「好的。」, 「可以自动往下开」, 「不用，接受5层。」), written by the test subagent
-// from the requirements only: DESIGN §48 and "Who creates Projects" in the plugin contract. It replaces that only main creates Projects
-// (2026-12-23). SUB-OPEN: who may open with what (§48.1); SUB-TURN, SUB-CHAIN: not in the first turn, the chain of 2026-12-22;
+// from the requirements only: DESIGN §49 and "Who creates Projects" in the plugin contract. It replaces that only main creates Projects
+// (2026-12-23). SUB-OPEN: who may open with what (§49.1); SUB-TURN, SUB-CHAIN: not in the first turn, the chain of 2026-12-22;
 // SUB-MARK: the same tasks open nothing again; SUB-DEPTH; SUB-MOVE: the commit and what follows it; SUB-UNDO: archive with takeTasks
-// (§48.2); SUB-CALLER; SUB-WORD. What counts as the owner having spoken is core's (its project/project-sub-open, the real DSH); here a
+// (§49.2); SUB-CALLER; SUB-WORD. What counts as the owner having spoken is core's (its project/project-sub-open, the real DSH); here a
 // turn has the owner's words or none. An archive without takeTasks is project-reclaim's and project-archive-open's.
 // World: ./project-archive/world.mjs, ROOT (level 2) > OWN (3) > CHILD (4), SIB beside OWN, every task with a session of its own.
 // Techniques: BVA (0/1/2/3 tasks, level 4/5), decision tables (asked x tasks; kind and state of a task), EP (lists, keys, callers), state

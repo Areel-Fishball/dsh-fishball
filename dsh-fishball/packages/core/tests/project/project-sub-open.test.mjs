@@ -1,5 +1,5 @@
 /**
- * A Project session opens sub-Projects (owner, 2027-01-01; DESIGN §48), over the real core main row and the real task board
+ * A Project session opens sub-Projects (owner, 2027-01-01; DESIGN §49), over the real core main row and the real task board
  * (./ps1-world.mjs), written by the test subagent from the requirements only. SUB-REAL-ST-01: the chain of 2026-12-22, in which new
  * sessions repeated the request their briefs quote, now with tasks too. SUB-REAL-DT-01: what counts as the owner having spoken in a
  * turn, which the board's own suite (its project-sub-open) can only assume. SUB-REAL-EP-01: core's persona and the board say one rule.

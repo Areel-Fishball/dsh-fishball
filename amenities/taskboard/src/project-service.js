@@ -343,7 +343,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     return (await createWith({ name: body.name, goal: body.goal, ...PROJECT.ownerBrief }, {}, () => {})).answer
   }
   /**
-   * A Project session opens a sub-Project under its own (DESIGN §48). The tasks it names are moved in the same commit, so none is
+   * A Project session opens a sub-Project under its own (DESIGN §49). The tasks it names are moved in the same commit, so none is
    * ever in a Project without the others, and the rule that they are needed cannot be met twice with the same ones.
    */
   async function openSubProject(args, options) {

@@ -66,7 +66,7 @@ for (const [label, root, storedRoot, fanOut] of ROOTS) {
     assertTree()
   })
 }
-// The chain of 2026-12-22: each new Project's session repeated the request its brief quotes (DESIGN §48).
+// The chain of 2026-12-22: each new Project's session repeated the request its brief quotes (DESIGN §49).
 test('TB2A-MAIN-CREATE-ST-01 the session of each new Project, at every level, opens none by itself when it repeats the request: refused, no Project added', async (t) => {
   const w = await world(t)
   const nodes = await createTree(w, undefined)

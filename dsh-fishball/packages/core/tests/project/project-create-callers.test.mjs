@@ -1,5 +1,5 @@
 /**
- * Who creates Projects (owner's decisions, 2026-12-23 and 2027-01-01, DESIGN §48), over the real core main row and the real
+ * Who creates Projects (owner's decisions, 2026-12-23 and 2027-01-01, DESIGN §49), over the real core main row and the real
  * task board (./ps1-world.mjs): main anywhere; a Project session only under its own Project, and by itself not without tasks
  * to take along nor in its first turn; a task session and any other session never. Written from the requirements. What a
  * Project session does open: project-sub-open.test.mjs.

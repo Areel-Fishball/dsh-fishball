@@ -210,7 +210,7 @@ export const TASK_PERSONA_ROLE = [
  * one non-Default Project and its subtree, writes only tasks directly in its own Project, talks
  * to the owner and asks only with Fishball cards, and reads files with the read-only tools its
  * preset mounts. It names no private-skill or own-schedule tools: Project sessions receive neither.
- * It opens sub-Projects under its own (owner, 2027-01-01, DESIGN §48). PS1-WORKER (approved PS1-ADVISOR report, 2026-12-22): it is a
+ * It opens sub-Projects under its own (owner, 2027-01-01, DESIGN §49). PS1-WORKER (approved PS1-ADVISOR report, 2026-12-22): it is a
  * manager without an engineering tool. It works through each task's own session (the board's manager tool); the events of
  * a task without one come to it only so that it starts one (wake-queue/recipients.js ownerOfWork).
  */
