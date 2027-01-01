@@ -96,11 +96,13 @@ export const createProjectTurns = (warn) => createTurns(warn, 'projectId')
  * - `taskRecoverable(taskId)` (S05, returned by `open()`): whether the held task's lane is free of pending,
  *   continuable, executing or in-flight handoff work, so a restart recovery fact may be queued for it now. Read-only,
  *   synchronous; false for anything else or when the board's binding is not readable.
+ * - `taskMoving(taskId)` (DESIGN §46.3, returned by `open()`): whether that task's own Session runs a turn or something that
+ *   wakes it is on its way, so that the task is not at rest though a turn of it just ended. Read-only, synchronous.
  * - `onTaskTurnEnd(listener)` (B05): `listener({...ManagerTurnEnd, taskId})` for every turn end of each task Session's
  *   own lane (`taskTurns`, createTaskTurns), while the registering board context lives; returns the unsubscribe. The
  *   board's follow-ups and Stop for one task come only from that task's own turn ends, never another Session's.
  */
-export function createBoardQueue({ ctx, driver, queue, migration, journal, imported, warn, enqueueForTask, taskTurns, taskRecoverable = () => false, opened = () => {}, boardChanged = () => {}, enqueueForProject, withdrawProjectTask, projectTurns }) {
+export function createBoardQueue({ ctx, driver, queue, migration, journal, imported, warn, enqueueForTask, taskTurns, taskRecoverable = () => false, taskMoving = () => false, opened = () => {}, boardChanged = () => {}, enqueueForProject, withdrawProjectTask, projectTurns }) {
   observeProducers(ctx)
   const board = (record) => record.origin === WAKE_ORIGIN.board
   const pendingOwned = (dedupeKey) => queue.pending().some((record) => board(record) && record.key === dedupeKey)
@@ -184,6 +186,8 @@ export function createBoardQueue({ ctx, driver, queue, migration, journal, impor
       return Object.freeze({
         migration: Object.freeze({ importSource }), journal: guarded(journal), pendingOwned: guarded(pendingOwned),
         taskRecoverable: guarded((taskId) => { try { return taskRecoverable(taskId) === true } catch { return false } }),
+        // What cannot be told is no rest: the board asks again at its next evaluation.
+        taskMoving: guarded((taskId) => { try { return taskMoving(taskId) === true } catch { return true } }),
       })
     },
     setSource(next) {

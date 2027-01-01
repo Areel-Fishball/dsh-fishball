@@ -1199,6 +1199,20 @@ export function createWakeDriver({ queue, activate, now, timers = globalThis, lo
         && lane.recovery === undefined && lane.withheldRequest === undefined && lane.writes.size === 0
     },
     /**
+     * Whether `target`'s Session goes on by itself: a turn of it runs, or something that starts one is on its way to it (a
+     * waking record, a message handed over and not yet taken in, a cut-off request that is taken up again). A lane that
+     * cannot be read counts as moving: whoever asks for its rest is answered once it can be.
+     */
+    laneMoving(target) {
+      if (closed) return true
+      const normalized = wakeTarget(target)
+      try {
+        if (targetQueueOf(normalized).dueAt() !== null) return true
+        const lane = lanes.get(normalized.sessionId)
+        return lane !== undefined && (lane.turn !== undefined || lane.activating || lane.frozen.size > 0 || needsResume(lane))
+      } catch { return true }
+    },
+    /**
      * Withdraws records (`match`) of a lane whose copy waits in an idle Session's inbox, behind other input whose turn failed,
      * and is no longer wanted by their source. Left there, each would cost the Session a turn of its own later. A
      * running Session is left alone: its step is checked as ever, and the next change asks again.
