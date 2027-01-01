@@ -16,12 +16,13 @@
  * - timers, tracked so `clearTimers()` stops what the page scheduled when a case ends;
  * - `EventSource`: the caller's (e.g. a side's EventSource stand-in), else one that never delivers, so a client that
  *   opens a stream at apply time keeps its first state instead of throwing on a missing global;
- * - `CSSStyleSheet` whose `replaceSync`/`replace` keep the text (`styleTexts()` reads them back).
+ * - `CSSStyleSheet` (./style-sheet): `insertRule` takes one rule, as in a browser (`styleTexts()` reads the rules back).
  */
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { createDom } from './fake-dom.mjs'
+import { ConstructedStyleSheet } from './style-sheet.mjs'
 
 const SANDBOX = Object.freeze({ utf8: 'utf8', styleTag: 'style', change: 'change' })
 
@@ -34,14 +35,6 @@ class SilentEventSource {
   close() { this.readyState = SilentEventSource.CLOSED }
   addEventListener() {}
   removeEventListener() {}
-}
-
-/** Constructed sheets keep their text, so the page's styles can be read back. */
-class TextStyleSheet {
-  constructor() { this.text = ''; this.cssRules = [] }
-  replaceSync(text) { this.text = String(text); this.cssRules = [{ cssText: this.text }] }
-  async replace(text) { this.replaceSync(text); return this }
-  insertRule(rule, index = this.cssRules.length) { this.cssRules.splice(index, 0, { cssText: String(rule) }); this.text = this.cssRules.map((r) => r.cssText).join('\n'); return index }
 }
 
 /**
@@ -128,7 +121,7 @@ export function createBrowserSandbox({
     requestAnimationFrame: () => 0, cancelAnimationFrame() {},
     MutationObserver: dom.MutationObserver,
     EventSource,
-    CSSStyleSheet: TextStyleSheet,
+    CSSStyleSheet: ConstructedStyleSheet,
     crypto: globalThis.crypto,
     matchMedia,
     navigator: { language: lang, languages: [lang], platform: '', userAgent: '' },
@@ -157,7 +150,7 @@ export function createBrowserSandbox({
     /** The text of every `<style>` still in the document and of every adopted constructed sheet, in order. */
     styleTexts: () => [
       ...dom.html.querySelectorAll(SANDBOX.styleTag).map((s) => s.textContent),
-      ...document.adoptedStyleSheets.map((s) => s.text ?? (s.cssRules ?? []).map((r) => r.cssText).join('\n')),
+      ...document.adoptedStyleSheets.map((s) => s.cssRules.map((r) => r.cssText).join('\n')),
     ].filter(Boolean),
     clearTimers() { for (const id of timers) { clearTimeout(id); clearInterval(id) } timers.clear() },
   }
