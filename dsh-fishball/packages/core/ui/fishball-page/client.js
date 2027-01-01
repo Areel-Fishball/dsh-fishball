@@ -123,7 +123,7 @@ window.__ModuleLoader__.load({
       client: 'fishballWorkSession', topic: 'work-session', idPrefix: 'session-fishball-work-',
       action: Object.freeze({ send: 'send', stop: 'stop', forget: 'forget' }),
       state: Object.freeze({ running: 'running', waiting: 'waiting', idle: 'idle' }),
-      dot: Object.freeze({ running: 'ongoing', waiting: 'warning', idle: 'done' }), offlineDot: 'idle',
+      dot: Object.freeze({ running: 'ongoing', waiting: 'warning', idle: 'done' }), offlineDot: 'idle', offline: 'disconnected',
       dock: Object.freeze({ slot: 'conversation.input.dock', id: 'fishball-page-work-session', order: 0 }),
       placeholder: 'conversation.input.placeholder',
       join: ' · ', icon: 14,
@@ -1156,8 +1156,8 @@ window.__ModuleLoader__.load({
         state: { starting: 'Starting', 'start-failed': 'Start failed', unavailable: 'Unavailable', failed: 'Unavailable', pending: 'Preparing', archived: 'Archived' },
         starting: 'Starting Fishball…', unavailable: 'Fishball session unavailable', shortcuts: 'Fishball shortcut protection unavailable', pending: 'Preparing Fishball shortcut protection', retry: 'Retry',
         work: {
-          running: 'Running', waiting: 'Waits for its task', idle: 'Idle', unknown: 'Unknown', stop: 'Stop this turn', queued: 'Queued', lost: 'Not delivered', again: 'Send again', forget: 'Remove',
-          textOnly: 'Only text can be sent to a work session. Remove the attachment first.', placeholder: 'Message this work session',
+          running: 'Running', waiting: 'Waits for its task', waitingOwner: 'Waits for your answer', toCard: 'Go to the card', idle: 'Idle', unknown: 'Unknown', stop: 'Stop this turn', queued: 'Queued', lost: 'Not delivered', again: 'Send again', forget: 'Remove',
+          textOnly: 'Remove the attachment, a working session takes only text', unsent: 'Not sent, send it once the device is connected', placeholder: 'Message this working session',
         },
         search: {
           open: 'Search', label: 'Search sessions and tasks', placeholder: 'Names, or words said', close: 'Close search', closed: 'Archived', status: { done: 'Done', dropped: 'Dropped' },
@@ -1178,8 +1178,8 @@ window.__ModuleLoader__.load({
         state: { starting: '启动中', 'start-failed': '启动失败', unavailable: '不可用', failed: '不可用', pending: '准备中', archived: '已归档' },
         starting: '正在启动 Fishball…', unavailable: 'Fishball 会话不可用', shortcuts: 'Fishball 快捷键保护不可用', pending: '正在准备 Fishball 快捷键保护', retry: '重试',
         work: {
-          running: '运行中', waiting: '等任务会话处理', idle: '空闲', unknown: '未知', stop: '停止这一轮', queued: '排队中', lost: '没送到', again: '再发一次', forget: '移除',
-          textOnly: '工作会话只能收文字，请先移除附件。', placeholder: '给这个工作会话发消息',
+          running: '运行中', waiting: '等任务会话处理', waitingOwner: '等你答复', toCard: '去看卡片', idle: '空闲', unknown: '未知', stop: '停止这一轮', queued: '排队中', lost: '没送到', again: '再发一次', forget: '移除',
+          textOnly: '工作会话只能收文字，请先移除附件', unsent: '没有发出，等设备连上再发', placeholder: '给这个工作会话发消息',
         },
         search: {
           open: '搜索', label: '搜索会话和任务', placeholder: '名字，或者说过的话', close: '关闭搜索', closed: '已归档', status: { done: '已完成', dropped: '已放弃' },
@@ -3586,14 +3586,16 @@ window.__ModuleLoader__.load({
     }
     /**
      * The dock entry of a relayed work session (WORK): the line above its composer, and the composer's sends, which go to that
-     * session. `useRelays()` answers core's topic `{<relay id>: {...}}`, or null before its first frame; `client()` fishball-ui's service.
+     * session. `useRelays()` answers core's topic `{<relay id>: {...}}`, or null before its first frame; `useAsks()` the owner's cards
+     * (readAsks), one of which `showCard` leads to; `client()` fishball-ui's service.
      * A draft is cleared once its text was taken, and kept with the reason when it was not.
      */
-    function makeWorkDock(session, locale, useRelays, client) {
+    function makeWorkDock(session, locale, { useRelays, useAsks, showCard, client }) {
       const { action: ACTION, css, hook, state: STATE } = WORK
       return function WorkDock({ sessionId, inputActions, useInput }) {
         const shown = useCell(session.workTarget)?.sessionId === sessionId
         const relay = useRelays()?.[sessionId]
+        const card = cardOfWork(useAsks()?.cards, relay)
         const text = useText(locale).work
         const draft = useInput((input) => input.draft)
         const phase = useInput((input) => input.phase)
@@ -3609,7 +3611,8 @@ window.__ModuleLoader__.load({
         /** One request to core; its refusal shows here. */
         const ask = async (body) => {
           const answer = await client().request({ relayId: sessionId, ...body })
-          setFailure(answer.ok ? null : client().explain(answer.code))
+          // The line above already says that the device is not connected.
+          setFailure(answer.ok ? null : body.action === ACTION.send && answer.code === WORK.offline ? text.unsent : client().explain(answer.code))
           return answer
         }
         const send = async (words) => {
@@ -3637,7 +3640,8 @@ window.__ModuleLoader__.load({
           relay === undefined ? null : h('li', { className: css.row, [hook.state]: offline ? relay.code : relay.state },
             h(StateDot, { state: offline ? WORK.offlineDot : WORK.dot[relay.state] }),
             h('span', { className: css.text }, [relay.target, relay.agent].filter(Boolean).join(WORK.join)),
-            h('span', { className: css.word, role: 'status' }, offline ? client().explain(relay.code) : text[relay.state]),
+            h('span', { className: css.word, role: 'status' }, offline ? client().explain(relay.code) : card === undefined ? text[relay.state] : text.waitingOwner),
+            card === undefined || offline ? null : button(text.toCard, () => showCard(card)),
             relay.state === STATE.idle || offline ? null : button(text.stop, () => void ask({ action: ACTION.stop }))),
           (relay?.pending ?? []).map((item) => h('li', { key: item.submissionId, className: css.row, [hook.item]: item.lost ? 'lost' : 'queued' },
             h(IconQueueOutlineRegular, { size: WORK.icon }),
@@ -4102,12 +4106,22 @@ window.__ModuleLoader__.load({
      * main's own cards can be placed.
      */
     function askedSessions(cards, main, openable) {
-      const { open, question } = SIDEBAR.asks
-      const asking = card => card?.state === open && card.kind === question && Array.isArray(card.questions) && card.questions.some(item => item?.notice !== true)
       const rowOf = card => (typeof card.taskId === 'string' ? openable.find(record => record.id === card.taskId) ?? openable.find(record => record.id === card.projectId)
         : openable.find(record => record.projectSessionId === card.sessionId))
       const sessionOf = card => (card.sessionId === main ? main : openable === null ? null : rowOf(card)?.projectSessionId ?? main)
-      return new Set(cards.filter(asking).map(sessionOf).filter(filled))
+      return new Set(cards.filter(isAsking).map(sessionOf).filter(filled))
+    }
+    /** Whether `card` asks the owner something. */
+    const isAsking = card => card?.state === SIDEBAR.asks.open && card.kind === SIDEBAR.asks.question && Array.isArray(card.questions) && card.questions.some(item => item?.notice !== true)
+    /**
+     * The card that a waiting work session (its relay, or its row on the board with its `taskId`) waits for the owner on: an approval of
+     * that very session, else a question of its task's session; undefined while that session has to act.
+     */
+    function cardOfWork(cards, work) {
+      if (work?.state !== WORK.state.waiting) return undefined
+      const asking = (cards ?? []).filter(isAsking)
+      return asking.find(({ approval }) => approval?.sessionId === work.sessionId && approval.endpointEpoch === work.endpointEpoch)
+        ?? asking.find(card => card.approval === undefined && filled(card.taskId) && card.taskId === work.taskId)
     }
     /** The rows of `forest` whose session opens. */
     const openableOf = forest => recordsOf(forest).filter(record => !isArchived(record) && sessionStateOf(record) === SIDEBAR.status.active)
@@ -4458,10 +4472,12 @@ window.__ModuleLoader__.load({
           name: REOPEN.slot, id: REOPEN.id, order: REOPEN.order, inject: sessionId => ({ sessionId }),
         }, makeTaskReopenDock(session, locale))))
         own(mountPanel())
+        // Held here, not in the list, so a remount (rail <-> wide column, drawer) keeps the main session it knows.
+        const readAsks = asksReader()
         const useRelays = () => useTopic(WORK.topic, relaysOf)
         own(ctx.slots.inject(WORK.dock.slot, () => ctx.slots.register({
           name: WORK.dock.slot, id: WORK.dock.id, order: WORK.dock.order, inject: sessionId => ({ sessionId }),
-        }, makeWorkDock(session, locale, useRelays, () => ctx.get(WORK.client)))))
+        }, makeWorkDock(session, locale, { useRelays, useAsks: () => useTopic(SIDEBAR.asks.topic, readAsks), showCard, client: () => ctx.get(WORK.client) }))))
         own(ctx.slots.inject(WORK.placeholder, () => ctx.slots.register({
           name: WORK.placeholder, select: ({ sessionId }) => (sessionId.startsWith(WORK.idPrefix) ? sessionId : null),
         }, function WorkPlaceholder() { return h(React.Fragment, null, useText(locale).work.placeholder) })))
@@ -4871,6 +4887,10 @@ window.__ModuleLoader__.load({
           }
           Promise.resolve(result).then(opened => settle(opened === true), () => settle(false))
         }
+        /** Shows the conversation a task's card stands in: its Project's, or main's, which shows every card. */
+        function showCard({ projectId }) {
+          if (!session.openProjectSession({ projectId, sessionId: session.boardRecord(projectId)?.projectSessionId })) session.back()
+        }
         /** Opens the task just added once DSH lists its session, which comes a moment after the board's answer; one that did not start stays closed. */
         function openNewTask(created) {
           const sessionId = created?.handoff?.taskSessionId
@@ -4888,8 +4908,6 @@ window.__ModuleLoader__.load({
           })
           const late = setTimeout(stop, SIDEBAR.listedMs)
         }
-        // Held here, not in the list, so a remount (rail <-> wide column, drawer) keeps the main session it knows.
-        const readAsks = asksReader()
         /**
          * What `read` takes of a page-stream topic, followed live (topicFeed). Re-read when fishball-ui's
          * stream service comes or goes (the page can mount before it).
@@ -4944,12 +4962,13 @@ window.__ModuleLoader__.load({
               if (card === undefined) return null
               const shown = state.relays?.[sessionId]
               const steps = card.procedure?.stages.flatMap(stage => stage.steps) ?? []
+              const cards = asks.get()?.cards
               return card.sessions.map(({ bindingId, targetId, endpointEpoch, sessionId: id, title, state: at, stepId, lastReport }) => ({
                 id: bindingId, text: title || panel.untitled, status: PANEL.status[at] ?? PANEL.rest,
                 ...(shown?.sessionId === id && shown.targetId === targetId ? { time: panel.here } : {
                   time: timeText(lastReport?.at ?? null, text), action: goTo(bindingId, () => void ctx.get(WORK.client)?.open({ targetId, endpointEpoch, sessionId: id, title })),
                 }),
-                details: { statusText: work[at], description: [state.board.targets.find(target => target.targetId === targetId)?.name, steps.find(step => step.id === stepId)?.name, lastReport?.text].filter(filled) },
+                details: { statusText: cardOfWork(cards, { taskId: card.id, endpointEpoch, sessionId: id, state: at }) === undefined ? work[at] : work.waitingOwner, description: [state.board.targets.find(target => target.targetId === targetId)?.name, steps.find(step => step.id === stepId)?.name, lastReport?.text].filter(filled) },
               }))
             }
             /** What `itemsOf` answers for one conversation, followed live. */

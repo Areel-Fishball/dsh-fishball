@@ -1,24 +1,27 @@
 /**
  * A relayed work session on Fishball's page (DESIGN §45.2, §45.3): DSH draws the session; fishball-page approves it, tells when it
  * is left, leads back to its task, shuts DSH's menus of the copy, and says over the composer where the session runs and what
- * waits there; what the owner sends goes to core and never to DSH. The page at the component level (support/session-page.mjs);
+ * waits there, and for whom a waiting session waits; what the owner sends goes to core and never to DSH. The page at the component level (support/session-page.mjs);
  * fishball-ui's half, which has core make the session, is work-session-open.test.mjs. Expected values are the requirements'.
- * Techniques: UC (open, crumb, send), DT (way out; why the session ended × where the page goes; state × line; key × send), EP
- * (languages, texts), ST (the task's work submitted and accepted, several tasks closed at once; a send: in flight, accepted, refused,
+ * Techniques: UC (open, crumb, send), DT (way out; why the session ended × where the page goes; state × line; whose card × word; where a card
+ * stands × what is shown; key × send; refused act × words), EP
+ * (languages, texts), ST (a card that comes and goes; the task's work submitted and accepted, several tasks closed at once; a send: in flight, accepted, refused,
  * unanswered), BVA (a blank draft).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/react-shim'
 import {
-  LANGS, MAIN, ROW, SLOT, STATUS, TOPIC, VIEW, below, boardFrame, cardOf, closedCards, projectOf, relayId, relayOf, sessionPage, textOf, workOf,
+  LANGS, MAIN, ROW, SLOT, STATUS, TOPIC, VIEW, askOf, asksFrame, below, boardFrame, cardOf, closedCards, projectOf, relayId, relayOf, sessionPage, textOf, workOf,
 } from './support/session-page.mjs'
+import { ASK } from './support/ask-card.mjs'
+import { NAV_PAGE } from './support/nav-page.mjs'
 import { SEAM_WORK_SESSION } from './support/seam.mjs'
 
 const { action: ACTION, state: STATE } = SEAM_WORK_SESSION
 const WORDS = Object.freeze({
-  en: Object.freeze({ main: 'Everything', running: 'Running', waiting: 'Waits for its task', idle: 'Idle', stop: 'Stop this turn', queued: 'Queued', lost: 'Not delivered', again: 'Send again', forget: 'Remove', textOnly: 'Only text can be sent to a work session. Remove the attachment first.', placeholder: 'Message this work session' }),
-  zh: Object.freeze({ main: 'Everything', running: '运行中', waiting: '等任务会话处理', idle: '空闲', stop: '停止这一轮', queued: '排队中', lost: '没送到', again: '再发一次', forget: '移除', textOnly: '工作会话只能收文字，请先移除附件。', placeholder: '给这个工作会话发消息' }),
+  en: Object.freeze({ main: 'Everything', running: 'Running', waiting: 'Waits for its task', answer: 'Waits for your answer', card: 'Go to the card', idle: 'Idle', stop: 'Stop this turn', queued: 'Queued', lost: 'Not delivered', again: 'Send again', forget: 'Remove', textOnly: 'Remove the attachment, a working session takes only text', unsent: 'Not sent, send it once the device is connected', placeholder: 'Message this working session' }),
+  zh: Object.freeze({ main: 'Everything', running: '运行中', waiting: '等任务会话处理', answer: '等你答复', card: '去看卡片', idle: '空闲', stop: '停止这一轮', queued: '排队中', lost: '没送到', again: '再发一次', forget: '移除', textOnly: '工作会话只能收文字，请先移除附件', unsent: '没有发出，等设备连上再发', placeholder: '给这个工作会话发消息' }),
 })
 const alpha = projectOf('alpha', 'Alpha')
 const work = workOf('build', 'Fix the build', { state: STATE.running })
@@ -30,6 +33,8 @@ const second = cardOf('second', 'Second task', { project: alpha })
 const ID = relayId(work)
 const DRAFT = 'Use the other branch'
 const REFUSED = 'not-managed'
+/** Core's code of a device that is not connected, of a relayed session and of a refused request alike. */
+const DISCONNECTED = 'disconnected'
 
 /**
  * A page that shows the relayed session of `source`, which `card` holds (null: no task): `shown` what openWorkSession answered, `left`
@@ -53,10 +58,18 @@ async function writing(t, options = {}) {
   return Object.assign(p, {
     composer, buttons,
     lines: () => composer.dock().filter((n) => n.tag === 'li').map((n) => textOf(n)),
+    /** The first line: what it says after the target, and its buttons, in the words' order. */
+    line() {
+      const first = composer.dock().find((n) => n.tag === 'li')
+      const labels = below(first).filter((n) => n.tag === 'button').map((n) => textOf(n))
+      return [labels.reduce((text, label) => text.replace(label, ''), textOf(first)).replace(relayOf(work, null).target, ''), labels.toSorted()]
+    },
     alerts: () => composer.dock().filter((n) => n.props.role === 'alert').map((n) => textOf(n)),
     button: (label) => buttons().find((n) => textOf(n) === label),
     async type(draft) { composer.change({ draft }); await p.settle() },
     async enter(props) { const event = composer.key('Enter', props); await p.settle(); return event },
+    /** What the page has asked of this DSH, but for which session is main. */
+    fetches: () => p.page.log.fetches.filter((route) => route !== NAV_PAGE.sessionRoute),
     sends: () => p.state.requests.filter(({ action }) => action === ACTION.send),
   })
 }
@@ -248,7 +261,7 @@ for (const lang of LANGS) {
     ['running', { state: STATE.running }, words.running, true],
     ['waiting', { state: STATE.waiting }, words.waiting, true],
     ['idle', { state: STATE.idle }, words.idle, false],
-    ['cannot be read', { state: STATE.running, code: 'disconnected' }, 'refused: disconnected', false],
+    ['cannot be read', { state: STATE.running, code: DISCONNECTED }, 'refused: ' + DISCONNECTED, false],
   ]) {
     caseTest('WORK-LINE-DT-01', `${row}, ${lang}`, `${row} → the line names the target, says "${says}" and ${stops ? 'can stop the turn' : 'has no Stop'}`, async (t) => {
       const p = await writing(t, { relay, lang })
@@ -279,6 +292,103 @@ caseTest('WORK-LINE-EP-04', 'elsewhere', 'over the composer of main, and of a re
   const p = await working(t)
   for (const sessionId of [MAIN, relayId(other)]) assert.deepEqual(below({ children: (await p.composer(sessionId)).dock() }).filter((n) => n.tag === 'li'), [], sessionId)
 })
+// ------------------------------------------------------------------------------------------------ for whom it waits
+const QUESTION = Object.freeze({ id: 'q-which', question: 'Which branch?' })
+const NOTICE = Object.freeze({ id: 'q-told', question: 'The build is done.', notice: true })
+const NO_TASK = Object.freeze({ card: null, source: free })
+/** [the owner's cards (null: core has sent none yet), whether one of them is for the shown session, the shown session when it is not Alpha's] */
+for (const [row, cards, forIt, shown = {}] of [
+  ['an approval of this very session', [askOf(inAlpha, { approval: work })], true],
+  ['an approval of it that main filed', [askOf(null, { approval: work })], true],
+  ['a question of its task', [askOf(inAlpha)], true],
+  ['a card of its task with a notice and a question', [askOf(inAlpha, { questions: [NOTICE, QUESTION] })], true],
+  ['another task\'s card and then its own', [askOf(second), askOf(inAlpha)], true],
+  ['held by no task, an approval of it', [askOf(null, { approval: free })], true, NO_TASK],
+  ['no card', [], false],
+  ['no frame of cards yet', null, false],
+  ['an approval of another session of its task', [askOf(inAlpha, { approval: other })], false],
+  ['an approval of its id on another epoch', [askOf(inAlpha, { approval: { ...work, endpointEpoch: 'epoch-before' } })], false],
+  ['a question of another task', [askOf(second)], false],
+  ['a question of main', [askOf(null)], false],
+  ['a card of its task with notices alone', [askOf(inAlpha, { questions: [NOTICE, { ...NOTICE, id: 'q-told-too' }] })], false],
+  ['a card of its task with no question left', [askOf(inAlpha, { questions: [] })], false],
+  ['an answered question of its task', [askOf(inAlpha, { state: ASK.state.answered })], false],
+  ['a closed approval of this very session', [askOf(inAlpha, { approval: work, state: ASK.state.closed })], false],
+  ['held by no task, a question of main', [askOf(null)], false, NO_TASK],
+  ['held by no task, a question of a task', [askOf(inAlpha)], false, NO_TASK],
+]) {
+  caseTest('WORK-WAITS-DT-01', row, `a waiting session and ${row} → ${forIt ? 'it waits for the owner, and the card is a press away' : 'it waits for its task, and no card is named'}`, async (t) => {
+    const p = await writing(t, { ...shown, relay: { state: STATE.waiting } })
+    if (cards !== null) await p.frame(TOPIC.asks, asksFrame(...cards))
+    const { answer, waiting, card, stop } = WORDS.en
+    assert.deepEqual(p.line(), forIt ? [answer, [card, stop]] : [waiting, [stop]])
+  })
+}
+for (const lang of LANGS) {
+  const words = WORDS[lang]
+  caseTest('WORK-WAITS-EP-01', lang, `a card for a waiting session: the line says "${words.answer}" and has "${words.card}" beside Stop`, async (t) => {
+    const p = await writing(t, { lang, relay: { state: STATE.waiting } })
+    await p.frame(TOPIC.asks, asksFrame(askOf(inAlpha, { approval: work })))
+    assert.deepEqual(p.line(), [words.answer, [words.card, words.stop].toSorted()])
+  })
+}
+for (const [row, relay, says, buttons] of [
+  ['running', { state: STATE.running }, WORDS.en.running, [WORDS.en.stop]],
+  ['idle', { state: STATE.idle }, WORDS.en.idle, []],
+  ['waiting on a device that cannot be read', { state: STATE.waiting, code: DISCONNECTED }, 'refused: ' + DISCONNECTED, []],
+]) {
+  caseTest('WORK-WAITS-DT-02', row, `${row}, with an approval of it and a question of its task open → the line says "${says}" all the same, and names no card`, async (t) => {
+    const p = await writing(t, { relay })
+    await p.frame(TOPIC.asks, asksFrame(askOf(inAlpha, { approval: work }), askOf(inAlpha)))
+    assert.deepEqual(p.line(), [says, buttons])
+  })
+}
+caseTest('WORK-WAITS-ST-01', 'live', 'the word follows the cards and the state: none, one for it, answered, another session\'s, its task\'s, the device lost and back, running, waiting again', async (t) => {
+  const p = await writing(t, { relay: { state: STATE.waiting } })
+  const { answer, waiting, running, card, stop } = WORDS.en
+  const [forOwner, forTask] = [[answer, [card, stop]], [waiting, [stop]]]
+  const asks = (...cards) => p.frame(TOPIC.asks, asksFrame(...cards))
+  for (const [step, go, line] of [
+    ['no card', () => asks(), forTask],
+    ['an approval of it', () => asks(askOf(inAlpha, { approval: work })), forOwner],
+    ['answered', () => asks(), forTask],
+    ['another session\'s', () => asks(askOf(inAlpha, { approval: other })), forTask],
+    ['its task asks too', () => asks(askOf(inAlpha, { approval: other }), askOf(inAlpha)), forOwner],
+    ['the device is lost', () => p.says({ code: DISCONNECTED }), ['refused: ' + DISCONNECTED, []]],
+    ['and is back', () => p.says({ code: null }), forOwner],
+    ['it runs', () => p.says({ state: STATE.running }), [running, [stop]]],
+    ['it waits again', () => p.says({ state: STATE.waiting }), forOwner],
+  ]) {
+    await go()
+    assert.deepEqual(p.line(), line, step)
+  }
+})
+const beta = projectOf('beta', 'Beta', { parent: alpha })
+const old = projectOf('old', 'Old', { archived: true })
+const bare = Object.freeze({ ...projectOf('bare', 'Bare'), projectSessionId: null, projectSessionStatus: null })
+/** Its session's id is known before DSH has the session. */
+const starting = Object.freeze({ ...projectOf('starting', 'Starting'), projectSessionStatus: 'starting' })
+/** Where the card stands → the conversation that shows. */
+for (const [row, holder, ask, project] of [
+  ['its task\'s Project', inAlpha, askOf(inAlpha), alpha],
+  ['a child Project', inAlpha, askOf(inAlpha, { approval: work, projectId: beta.id }), beta],
+  ['Default', inDefault, askOf(inDefault), null],
+  ['no Project (main filed it)', inAlpha, askOf(null, { approval: work }), null],
+  ['an archived Project', inAlpha, askOf(inAlpha, { approval: work, projectId: old.id }), null],
+  ['a Project without a session', inAlpha, askOf(inAlpha, { approval: work, projectId: bare.id }), null],
+  ['a Project whose session is not open yet', inAlpha, askOf(inAlpha, { approval: work, projectId: starting.id }), null],
+  ['a Project the page does not know', inAlpha, askOf(inAlpha, { approval: work, projectId: 'p_gone' }), null],
+]) {
+  caseTest('WORK-CARD-DT-01', row, `the card stands in ${row} → a press on "${WORDS.en.card}" shows ${project ? 'that Project\'s conversation' : 'Everything'}; nothing is posted or answered, and the work session is told once that it is left`, async (t) => {
+    const p = await writing(t, { card: holder, relay: { state: STATE.waiting }, board: boardFrame({ projects: [alpha, beta, old, bare, starting], cards: [holder, second] }) })
+    await p.setListed((ids) => ids.filter((id) => id !== starting.projectSessionId))
+    await p.frame(TOPIC.asks, asksFrame(ask))
+    const before = p.fetches()
+    await p.press(p.button(WORDS.en.card))
+    assert.deepEqual([p.current(), p.kind(), p.left], project ? [project.projectSessionId, 'project', [ID]] : [MAIN, 'main', [ID]])
+    assert.deepEqual([p.state.requests, p.fetches()], [[], before])
+  })
+}
 caseTest('WORK-STOP-UC-01', 'stopped, refused', 'Stop asks core once to end that session\'s turn; a refusal is said over the composer', async (t) => {
   const p = await writing(t, { answer: (_body, nth) => (nth === 1 ? { ok: true } : { ok: false, code: REFUSED }) })
   await p.press(p.button(WORDS.en.stop))
@@ -368,6 +478,31 @@ caseTest('WORK-SEND-ST-01', 'refused, then taken', 'refused → the draft stays 
   const [first, next] = p.sends()
   assert.notEqual(first.submissionId, next.submissionId)
 })
+for (const lang of LANGS) {
+  caseTest('WORK-SEND-EP-04', lang, `a send refused because the device is not connected: the state's line says that already, so the red line says "${WORDS[lang].unsent}"; the draft stays, and once the device is back it goes`, async (t) => {
+    let connected = false
+    const p = await writing(t, { lang, relay: { state: STATE.idle, code: DISCONNECTED }, answer: () => (connected ? { ok: true } : { ok: false, code: DISCONNECTED }) })
+    await p.type(DRAFT)
+    await p.enter()
+    assert.deepEqual([p.line(), p.alerts()], [['refused: ' + DISCONNECTED, []], [WORDS[lang].unsent]])
+    assert.deepEqual([p.composer.state().draft, p.composer.sent], [DRAFT, []])
+    connected = true
+    await p.says({ code: null })
+    await p.enter()
+    assert.deepEqual([p.sends().at(-1).text, p.composer.state().draft, p.alerts()], [DRAFT, '', []])
+  })
+}
+for (const [row, label, says] of [
+  ['Stop', WORDS.en.stop, 'refused: ' + DISCONNECTED],
+  ['Remove', WORDS.en.forget, 'refused: ' + DISCONNECTED],
+  ['Send again', WORDS.en.again, WORDS.en.unsent],
+]) {
+  caseTest('WORK-SEND-DT-02', row, `${row} refused because the device is not connected → "${says}", and the lost text stays`, async (t) => {
+    const p = await writing(t, { relay: { state: STATE.running, pending: [LOST] }, answer: () => ({ ok: false, code: DISCONNECTED }) })
+    await p.press(p.button(label))
+    assert.deepEqual([p.alerts(), p.lines().filter((line) => line.startsWith(LOST.text)).length], [[says], 1])
+  })
+}
 caseTest('WORK-SEND-ST-02', 'unanswered', 'no answer came (nobody knows whether the text arrived) → the draft stays; the same words sent again carry the same id, so that core gives them once; other words get their own', async (t) => {
   const p = await writing(t, { answer: () => ({ ok: false }) })
   await p.type(DRAFT)

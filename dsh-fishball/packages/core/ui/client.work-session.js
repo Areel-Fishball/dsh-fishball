@@ -39,8 +39,8 @@ window.__ModuleLoader__.load({
     const TEXT = Object.freeze({
       en: Object.freeze({
         opening: 'Reading the session…', offline: 'This device is not connected', gone: 'Fishball no longer manages this session', unsupported: 'Update the connector on this device first',
-        ended: 'This page has ended. Open the session again from its task', unopened: 'The session did not open. Try again', unsure: 'No answer came, so the message may have arrived. Look at the conversation before you send it again',
-        unanswered: 'Fishball did not answer. Try again', other: (code) => `That did not go through. Try again (${code})`,
+        ended: 'Open this session again from its task', unopened: 'The session did not open, try again', unsure: 'The message may have arrived, so check the conversation before you send it again',
+        unanswered: 'Fishball did not answer, try again', other: (code) => `That did not go through, try again (${code})`,
       }),
       zh: Object.freeze({
         opening: '正在读取会话…', offline: '这台设备没有连接', gone: '鱼丸已不再管理这个会话', unsupported: '请先更新这台设备上的连接器',

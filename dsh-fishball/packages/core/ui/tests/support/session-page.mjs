@@ -8,6 +8,7 @@
  * - the client services the page calls: the task board's view, and fishball-ui's work sessions, whose requests a case answers;
  * - DSH's conversation around a relayed session: its composer in the page's DOM (`composer`), which notes what DSH itself would
  *   send, and the header's crumb (`draw`);
+ * - the owner's cards (`askOf`, `asksFrame`: core's topic `asks`);
  * - DSH's session search (`search`, fishball-test-helpers/client-context), the board's closed sessions (`closed`), and the timers on a
  *   virtual clock (`tick`).
  * The list's elements that take the focus are stand-ins, one for each place in it: `focused()` names the one that has it.
@@ -17,6 +18,7 @@ import { searchDone, searchService, servicesChanged } from 'fishball-test-helper
 import { createEvent } from 'fishball-test-helpers/fake-dom'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { pageStream, store } from './appearance-page.mjs'
+import { askCard, askFrame } from './ask-card.mjs'
 import { virtualClock } from './brand-motion.mjs'
 import { NAV_PAGE, navPage } from './nav-page.mjs'
 import { SEAM_PAGE_STREAM, SEAM_WORK_SESSION } from './seam.mjs'
@@ -33,8 +35,8 @@ export const SLOT = Object.freeze({
 })
 /** <html> while a conversation shows (any), and which kind it is. */
 export const VIEW = Object.freeze({ ready: 'data-fishball-session', main: 'data-fishball-main-view', project: 'data-fishball-project-view', work: 'data-fishball-work-view' })
-/** The sidebar's hooks: a row's kind, and the task or Project that it is. */
-export const ROW = Object.freeze({ kind: 'data-fishball-session-kind', item: 'data-fishball-tree-item', main: 'main' })
+/** The sidebar's hooks: a row's kind, and the task or Project that it is; the last row, New Project, is `create`. */
+export const ROW = Object.freeze({ kind: 'data-fishball-session-kind', item: 'data-fishball-tree-item', main: 'main', create: 'create' })
 /** The board's statuses. Only done and dropped close a task: one whose work is `submitted` waits for the owner's consent and is open. */
 export const STATUS = Object.freeze({ open: 'in_progress', submitted: 'awaiting_review', done: 'done', dropped: 'dropped' })
 export const DEFAULT = 'p_default'
@@ -76,6 +78,15 @@ export const boardFrame = ({ projects = [], cards = [], targets = TARGETS } = {}
   taskSessions: cards.filter((card) => !isClosed(card)).map(({ id, title, project_id, taskSessionId, createdAt }) => ({ taskId: id, title, projectId: project_id, sessionId: taskSessionId, createdAt })),
   board: { targets, tasks: cards.map(({ taskSessionId: _own, ...card }) => card) },
 })
+/**
+ * One of the owner's open cards, as core's topic `asks` lists it: a question of the session of `card` (main's without one), which
+ * stands in that task's Project, or with `approval` (a work session) core's card for a request of that very session.
+ */
+export const askOf = (card, { approval, ...more } = {}) => askCard({
+  sessionId: card?.taskSessionId ?? MAIN, ...(card && { taskId: card.id, projectId: card.project_id }),
+  ...(approval && { approval: { targetId: approval.targetId, endpointEpoch: approval.endpointEpoch, sessionId: approval.sessionId } }), ...more,
+})
+export const asksFrame = (...cards) => askFrame(cards, MAIN)
 /** The relayed session of `work` (core's topic `work-session`): its id here, and what the topic says of it. */
 export const relayId = (work) => SEAM_WORK_SESSION.idPrefix + work.sessionId
 export const relayOf = (work, card, more = {}) => ({
@@ -84,7 +95,8 @@ export const relayOf = (work, card, more = {}) => ({
 
 // ---------------------------------------------------------------------------------------------- the page
 const below = (node) => (typeof node === 'string' ? [] : [node, ...(node.children ?? []).flatMap(below)])
-const SEARCH_STOPS = Object.freeze({ input: '[data-fishball-search] input', hits: '[data-fishball-search-hit]', open: '[data-fishball-search-open]' })
+const SEARCH_BOX = 'data-fishball-search'
+const SEARCH_STOPS = Object.freeze({ input: `[${SEARCH_BOX}] input`, hits: '[data-fishball-search-hit]', open: '[data-fishball-search-open]' })
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 
 /** DSH's Session panel service, as far as an activity meets it. */
@@ -165,7 +177,7 @@ export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boa
   const list = store(null)
   const current = store({ key: null })
   const sessionStatus = store(new Map(Object.entries(statuses)))
-  const sessionsOf = (frame, relayed) => [MAIN, ...frame.projects.map((project) => project.projectSessionId), ...frame.taskSessions.map((task) => task.sessionId), ...Object.keys(relayed), ...listed]
+  const sessionsOf = (frame, relayed) => [MAIN, ...frame.projects.map((project) => project.projectSessionId).filter((id) => id !== null), ...frame.taskSessions.map((task) => task.sessionId), ...Object.keys(relayed), ...listed]
   const publish = () => {
     const ids = [...state.ids]
     const valuesOf = (id) => ({ ...(state.last[id] === undefined ? {} : { [PROJECTION.last]: state.last[id] }), ...(state.failed[id] === undefined ? {} : { [PROJECTION.failed]: state.failed[id] }) })
@@ -233,7 +245,7 @@ export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boa
   const settle = () => page.settle()
   const nodes = () => findAll(page.shim.treeOf(SLOT.list + ':fishball-page.sessions'), () => true)
   const hits = () => nodes().filter((n) => n.props['data-fishball-search-hit'] !== undefined)
-  const field = () => nodes().find((n) => n.tag === 'input')
+  const field = () => nodes().filter((n) => n.props[SEARCH_BOX] !== undefined).flatMap(below).find((n) => n.tag === 'input')
   const opener = () => nodes().find((n) => n.props['data-fishball-search-open'] !== undefined)
   const root = page.html
   const drawn = (key) => findAll(page.shim.treeOf(key), () => true)
@@ -313,8 +325,8 @@ export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boa
     },
     async tick(ms) { clock.tick(ms); await settle() },
     async press(node) { assert.ok(node, 'nothing to press'); node.props.onClick({ preventDefault() {}, stopPropagation() {}, currentTarget: node, target: node }); await settle() },
-    /** The sidebar's row of a task, of a Project or (ROW.main) of main; `openRow` presses it. */
-    row: (key) => nodes().find((n) => (n.props[ROW.kind] === ROW.main ? ROW.main : n.props[ROW.item]) === key),
+    /** The sidebar's row of a task, of a Project, or of main (ROW.main) or New Project (ROW.create); `openRow` presses it. */
+    row: (key) => nodes().find((n) => ([ROW.main, ROW.create].includes(n.props[ROW.kind]) ? n.props[ROW.kind] : n.props[ROW.item]) === key),
     openRow: (key) => { const row = p.row(key); return p.press(row.props.onClick ? row : below(row).find((n) => typeof n.props.onClick === 'function' && !below(n).some((one) => one.props[TWISTIE] !== undefined))) },
     /** What has the focus: `field`, `open` (the magnifier), or a result by its place from 0; null when nothing of the list has. */
     focused: () => ({ [SEARCH_STOPS.input]: 'field', [SEARCH_STOPS.open]: 'open' })[state.focus] ?? (state.focus === null ? null : Number(state.focus)),

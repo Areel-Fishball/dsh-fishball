@@ -25,7 +25,7 @@ const [BUILD, LOGS] = [{ sessionId: 'work-build', title: 'Fix the build' }, { se
 const relayOf = ({ sessionId }) => PREFIX + sessionId
 const TARGET = targetView(0, { runningSessions: [BUILD, LOGS] })
 const WORDS = Object.freeze({
-  en: Object.freeze({ opening: 'Reading the session…', unopened: 'The session did not open. Try again', unanswered: 'Fishball did not answer. Try again' }),
+  en: Object.freeze({ opening: 'Reading the session…', unopened: 'The session did not open, try again', unanswered: 'Fishball did not answer, try again' }),
   zh: Object.freeze({ opening: '正在读取会话…', unopened: '没有打开，请再试一次', unanswered: '鱼丸没有回应，请再试一次' }),
 })
 
@@ -186,9 +186,9 @@ for (const [code, en, zh] of [
   [REFUSAL.unknownTarget, 'Fishball no longer manages this session', '鱼丸已不再管理这个会话'],
   ['unknown-session', 'Fishball no longer manages this session', '鱼丸已不再管理这个会话'],
   [REFUSAL.unsupported, 'Update the connector on this device first', '请先更新这台设备上的连接器'],
-  [REFUSAL.closed, 'This page has ended. Open the session again from its task', '这个页面已经失效，请从任务里重新打开'],
-  [REFUSAL.unsure, 'No answer came, so the message may have arrived. Look at the conversation before you send it again', '没有收到回应，消息可能已经送到，请先看看对话再决定要不要重发'],
-  [REFUSAL.failed, `That did not go through. Try again (${REFUSAL.failed})`, `没有完成，请再试一次（${REFUSAL.failed}）`],
+  [REFUSAL.closed, 'Open this session again from its task', '这个页面已经失效，请从任务里重新打开'],
+  [REFUSAL.unsure, 'The message may have arrived, so check the conversation before you send it again', '没有收到回应，消息可能已经送到，请先看看对话再决定要不要重发'],
+  [REFUSAL.failed, `That did not go through, try again (${REFUSAL.failed})`, `没有完成，请再试一次（${REFUSAL.failed}）`],
 ]) {
   for (const [lang, words] of [['en', en], ['zh', zh]]) {
     caseTest('WORK-REFUSED-DT-01', `${code}, ${lang}`, `core refuses with ${code} → "${words}", nothing opens and no row is current`, async (t) => {

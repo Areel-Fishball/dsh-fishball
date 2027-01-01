@@ -1447,7 +1447,7 @@ Text from outside in these messages (an installer's output, the search's reason)
 ### 45.1 The panel
 
 - **What it lists.** Drawn through DSH's `sessionPanelActivities`, so rows, folds, order, the header button's count and hover cards are DSH's own. Everything: the open tasks directly in Default (「只列它自己的」). A Project session: that Project's own open tasks, never a child Project's. A task session: its bound work sessions, kept ones included. A relayed work session: the same list, its own row marked as the one shown. Closed tasks are not listed (「不列」). A list with no row says so in one line, in a section of its own, because DSH draws no list without a row.
-- **Rows.** A task's row reads the session status its sidebar light reads (`attention`, `running`, `failed`, else inactive), its title and its last message's time. A work session's row reads the board's state, its title and its last report's time; its hover card names the target, the procedure step and the last report. A press opens the session through the page's own approval, as the sidebar does.
+- **Rows.** A task's row reads the session status its sidebar light reads (`attention`, `running`, `failed`, else inactive), its title and its last message's time. A work session's row reads the board's state, its title and its last report's time; its hover card names the target, the state in the words of its page's line (§45.3), the procedure step and the last report. A press opens the session through the page's own approval, as the sidebar does.
 - **Environment is gone** on Fishball's page: fishball-page registers the section's id again, stronger, and draws nothing, so DSH hides it. The main DSH is not touched.
 - **No new data.** Both lists come from the board's page-stream frame (`taskSessions`, `board.tasks[].sessions`).
 
@@ -1468,6 +1468,7 @@ Text from outside in these messages (an installer's output, the search's reason)
 - **The task session learns it with the round** (「这一轮做完时一起告诉」): the board writes an activity line and a held notice (`wake: false`) addressed to the task's session, so it is read with the wake the work session's own turn end brings, and never causes one. It is not a requirement: no version, status or acceptance change. A kept session that is written to counts as working again when no procedure runs.
 - **Stop** in the same line ends that session's turn (`session_stop`) and leaves the same kind of notice.
 - Text only. The plus, the model, the access mode and the `/` menu of DSH's composer are hidden there: they act on Fishball's own DSH, not on the work session. Approvals and questions of a work session still go to its task session.
+- **Whom a waiting session waits for.** Mostly its task's session: 「等任务会话处理」. While a card of his is open for it (an approval of that very session, or a question of its task's session), the line says 「等你答复」, and a press on 「去看卡片」 shows the conversation the card stands in: its Project's, or Everything when that Project has no open session. Nothing is answered on the work session's page.
 
 ### 45.4 Closed tasks: archived by themselves, found only by search
 

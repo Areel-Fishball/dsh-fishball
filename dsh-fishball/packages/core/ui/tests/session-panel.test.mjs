@@ -2,21 +2,22 @@
  * DSH's Session panel on Fishball's page (DESIGN §45.1): the task sessions of Everything or of a Project, the work sessions of a
  * task, and no Environment. The page at the component level (support/session-page.mjs); DSH draws the rows, so what a row says is
  * what the page hands DSH's `sessionPanelActivities`. Expected values are the requirements'.
- * Techniques: DT (conversation × list; status × row; what a report has × hover text), EP (languages, names), ST (frames, a task's work
- * submitted and accepted, several closed at once, services), UC (a press).
+ * Techniques: DT (conversation × list; status × row; what a report has × hover text; whose card × hover word), EP (languages, names), ST
+ * (frames, a card that comes and goes, a task's work submitted and accepted, several closed at once, services), UC (a press).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { ASK } from './support/ask-card.mjs'
 import {
-  ARRIVALS, DEFAULT, LANGS, MAIN, MINUTE, NOW, SERVICE, STATUS, TARGETS, TOPIC, boardFrame, cardOf, closedCards, projectOf, relayId, relayOf, sessionPage, workOf,
+  ARRIVALS, DEFAULT, LANGS, MAIN, MINUTE, NOW, SERVICE, STATUS, TARGETS, TOPIC, askOf, asksFrame, boardFrame, cardOf, closedCards, projectOf, relayId, relayOf, sessionPage, workOf,
 } from './support/session-page.mjs'
 
 const LIST = Object.freeze({ tasks: 'fishball-tasks', work: 'fishball-work' })
 /** DSH's own section of the panel, registered at priority 0 (dsh-client-ui-session-panel). */
 const ENVIRONMENT = Object.freeze({ id: 'environment', priority: 0 })
 const WORDS = Object.freeze({
-  en: Object.freeze({ tasks: 'Task sessions', work: 'Working sessions', noTasks: 'No task session yet', noWork: 'No working session yet', here: 'Shown here', untitled: 'Untitled session', running: 'Running', waiting: 'Waits for its task', idle: 'Idle', unknown: 'Unknown', yesterday: 'Yesterday' }),
-  zh: Object.freeze({ tasks: '任务会话', work: '工作会话', noTasks: '还没有任务会话', noWork: '还没有工作会话', here: '正在看', untitled: '未命名的会话', running: '运行中', waiting: '等任务会话处理', idle: '空闲', unknown: '未知', yesterday: '昨天' }),
+  en: Object.freeze({ tasks: 'Task sessions', work: 'Working sessions', noTasks: 'No task session yet', noWork: 'No working session yet', here: 'Shown here', untitled: 'Untitled session', running: 'Running', waiting: 'Waits for its task', answer: 'Waits for your answer', idle: 'Idle', unknown: 'Unknown', yesterday: 'Yesterday' }),
+  zh: Object.freeze({ tasks: '任务会话', work: '工作会话', noTasks: '还没有任务会话', noWork: '还没有工作会话', here: '正在看', untitled: '未命名的会话', running: '运行中', waiting: '等任务会话处理', answer: '等你答复', idle: '空闲', unknown: '未知', yesterday: '昨天' }),
 })
 const DAY = 24 * 60 * MINUTE
 const RELAY_OTHER = 'fbtest-other-session'
@@ -160,7 +161,7 @@ for (const [row, options, status] of [
   caseTest('PANEL-TASK-DT-01', row, `a task whose session ${row} → status ${status}`, async (t) => {
     const id = ownTask.taskSessionId
     const p = await sessionPage(t, { board: BOARD, statuses: options.status ? { [id]: options.status } : {}, failed: options.failed ? { [id]: true } : {} })
-    await p.frame(TOPIC.asks, { managerSessionId: MAIN, cards: options.asked ? [{ id: 'q-1', state: 'open', kind: 'question', sessionId: id, taskId: ownTask.id, projectId: DEFAULT, questions: [{ id: 'q', question: 'Which?' }] }] : [] })
+    await p.frame(TOPIC.asks, asksFrame(...(options.asked ? [askOf(ownTask)] : [])))
     assert.equal(rowOf(p, MAIN, LIST.tasks, ownTask.id).status, status)
   })
 }
@@ -197,6 +198,49 @@ for (const lang of LANGS) {
     })
   }
 }
+/** One task's two work sessions, both waiting. */
+const [waitsA, waitsB] = ['a', 'b'].map((key) => workOf(key, 'Work ' + key, { state: 'waiting' }))
+const holder = cardOf('one', 'One', { sessions: [waitsA, waitsB] })
+const WAITS = Object.freeze({ task: WORDS.en.waiting, owner: WORDS.en.answer })
+const hoverWords = (rows) => rows().map(({ details }) => details.statusText)
+/** [the owner's cards, whom either session waits for] */
+for (const [row, cards, first, next] of [
+  ['no card', [], WAITS.task, WAITS.task],
+  ['an approval of the first', [askOf(holder, { approval: waitsA })], WAITS.owner, WAITS.task],
+  ['an approval of the first that main filed', [askOf(null, { approval: waitsA })], WAITS.owner, WAITS.task],
+  ['an approval of the first\'s id on another epoch', [askOf(holder, { approval: { ...waitsA, endpointEpoch: 'epoch-before' } })], WAITS.task, WAITS.task],
+  ['an approval of each', [askOf(holder, { approval: waitsA }), askOf(holder, { approval: waitsB })], WAITS.owner, WAITS.owner],
+  ['a question of their task', [askOf(holder)], WAITS.owner, WAITS.owner],
+  ['a card of their task with notices alone', [askOf(holder, { questions: [{ id: 'q-told', question: 'Done.', notice: true }] })], WAITS.task, WAITS.task],
+  ['an answered question of their task', [askOf(holder, { state: ASK.state.answered })], WAITS.task, WAITS.task],
+  ['a question of another task', [askOf(ownTask)], WAITS.task, WAITS.task],
+  ['a question of main', [askOf(null)], WAITS.task, WAITS.task],
+]) {
+  caseTest('PANEL-WORK-DT-03', row, `two waiting work sessions of a task and ${row} → "${first}" and "${next}" on their hover cards; both rows ask for attention`, async (t) => {
+    const { p, rows } = await withWork(t, holder.sessions)
+    await p.frame(TOPIC.asks, asksFrame(...cards))
+    assert.deepEqual(hoverWords(rows), [first, next])
+    assert.deepEqual(rows().map(({ status }) => status), ['attention', 'attention'])
+  })
+}
+for (const lang of LANGS) {
+  caseTest('PANEL-WORK-EP-02', lang, 'with a question of their task open only the work session that waits says that it waits for the owner', async (t) => {
+    const states = ['waiting', 'running', 'idle', 'unknown']
+    const { p, rows } = await withWork(t, states.map((state) => workOf(state, state, { state })), { lang })
+    await p.frame(TOPIC.asks, asksFrame(askOf(holder)))
+    assert.deepEqual(hoverWords(rows), ['answer', 'running', 'idle', 'unknown'].map((key) => WORDS[lang][key]))
+  })
+}
+caseTest('PANEL-WORK-ST-01', 'live', 'the hover card of a followed row changes with the cards: none, an approval of it, answered', async (t) => {
+  const { p, card } = await withWork(t, [waitsA])
+  const list = p.follow(card.taskSessionId, LIST.work)
+  const seen = [hoverWords(list.rows)]
+  for (const cards of [[askOf(card, { approval: waitsA })], []]) {
+    await p.frame(TOPIC.asks, asksFrame(...cards))
+    seen.push(hoverWords(list.rows))
+  }
+  assert.deepEqual(seen, [[WAITS.task], [WAITS.owner], [WAITS.task]])
+})
 const STEP = Object.freeze({ id: 'step-build', name: 'Build it' })
 const procedure = { stages: [{ id: 'stage-1', steps: [{ id: 'step-first', name: 'First' }] }, { id: 'stage-2', steps: [STEP] }] }
 const report = Object.freeze({ at: NOW - MINUTE, text: 'All tests pass' })
