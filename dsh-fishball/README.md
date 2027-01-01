@@ -40,7 +40,7 @@ These are the **Fishball-side** packages (installed in a Fishball DSH: either a 
 
 | Package | What it does |
 | --- | --- |
-| [`fishball-core`](packages/core) | One plugin with 2 components: **`fishball-core`** (manager session, Project/task session roles and handoff, presets of each Project, persona, creator-only own schedules, MCP link, Connect, interception, status, viewer-scoped ask cards, guard rows, bundle settings page) and **`fishball-ui`** (`./ui/`, Fishball page with main and Project conversations, sidebar targets & pairing views, ask cards, brand row). |
+| [`fishball-core`](packages/core) | One plugin with 2 components: **`fishball-core`** (manager session, Project/task session roles and handoff, these sessions on an external agent through DSH-NTR, presets of each Project, persona, creator-only own schedules, MCP link, Connect, interception, status, viewer-scoped ask cards, guard rows, bundle settings page) and **`fishball-ui`** (`./ui/`, Fishball page with main and Project conversations, sidebar targets & pairing views, ask cards, brand row). |
 | [`fishball-heartbeat`](../amenities/heartbeat/README.md) | Amenity: keeps Fishball's prompt cache warm with useful heartbeat turns while it is idle; its own settings page. Its own bundle; installed with `fishball-core`. |
 | [`fishball-taskboard`](../amenities/taskboard/README.md) | Amenity: Fishball's task board, Projects with their own Project sessions, task moves and review panels, and main-only memo pad, with the right sidebar's **Task board** tab. Its own bundle; installed with `fishball-core`. |
 | [`fishball-shared`](packages/shared) | A library inside the Fishball-side tarballs (the core/ui seam and the amenities' instance follower). Not a plugin. |

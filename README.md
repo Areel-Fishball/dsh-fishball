@@ -113,7 +113,7 @@ Fishball is a highly extensible personal agent that **stays on your machine**. Y
 | **A Git worktree for each task** | In a Git repository every task works on its own branch, in a folder of its own, so tasks don't get in each other's way or in yours. A finished task's work is merged when you say so, or as a step of the task. |
 | **Persona, schedules, presets** | Shape how your assistant behaves, what it does at set times and what it remembers. Say a lasting wish in a Project's chat and it holds for that Project and everything below it; say it in Everything and it holds everywhere. Every session starts with the presets that apply to it. |
 | **Many DSH instances** | Manage several DSH targets, on this computer or on remote servers. |
-| **External agents** | Codex, Claude Code and others can do the work of a task, or lead as Fishball's own sessions, through the third-party plugin DSH-NTR, which Fishball installs at a press. |
+| **External agents** | Through the third-party plugin DSH-NTR, which Fishball installs at a press, Codex, Claude Code, Antigravity and others can run the working sessions of a task. Codex, Claude Code and others can also run Fishball's own sessions (beta): Everything and the Projects, or the task sessions. |
 | **Any agent, any platform** | The same MCP + OAuth 2.1 endpoint works for external agents as well as Fishball. |
 
 ---
