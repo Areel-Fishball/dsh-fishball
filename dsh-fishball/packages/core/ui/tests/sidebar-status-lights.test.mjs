@@ -688,7 +688,7 @@ for (const [label, collapsed] of [['wide', false], ['rail', true]]) {
 caseTest('SSL-FRAME-ST-01', 'replaced, refused, stale', 'each valid frame replaces the whole set; a frame without a cards list is refused (false) and the last good one stays; a stale or closed stream keeps it; the next valid frame applies', async (c) => {
   const p = await page(c, forest([node('a'), node('b')]))
   if (!p) return
-  assert.deepEqual(await p.topics(), [TREE.service.asks, TREE.service.topic].sort(), 'the page follows the board and the cards')
+  assert.deepEqual(await p.topics(), [TREE.service.asks, TREE.service.strip, TREE.service.topic, TREE.service.work].sort(), 'the page follows the board, the cards, main\u2019s look and the relayed work sessions')
   const accepted = await p.asks([ownCard('a')])
   assert.ok(accepted.length > 0 && !accepted.includes(false), 'a valid frame is accepted: ' + show(accepted))
   assert.deepEqual(await lit(p), [[pid('a'), S.warning]])

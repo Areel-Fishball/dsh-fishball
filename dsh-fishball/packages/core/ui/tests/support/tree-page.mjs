@@ -72,7 +72,7 @@ export const TREE = Object.freeze({
   defaultProject: 'p_default', activityKey: 'fishballLastMessageAt', failedKey: 'fishballReplyFailed', defaultTheme: '#EC0A6E',
   main: 'session-fishball-case',
   idPrefix: 'p_tree_', sessionPrefix: 'session-fishball-project-tree-',
-  service: Object.freeze({ stream: 'fishballPageStream', topic: 'fishball-taskboard', asks: 'asks', view: 'fishballPageView', board: 'fishballTaskboardView', status: 'uiSession.sessionStatus' }),
+  service: Object.freeze({ stream: 'fishballPageStream', topic: 'fishball-taskboard', asks: 'asks', strip: 'strip', work: 'work-session', view: 'fishballPageView', board: 'fishballTaskboardView', status: 'uiSession.sessionStatus' }),
   /** The page stream's health words and a projection read's states (DSH SessionProjectionSnapshot). */
   health: Object.freeze({ live: 'live', stale: 'stale', closed: 'closed' }),
   load: Object.freeze({ idle: 'idle', loading: 'loading', ready: 'ready', error: 'error', migration: 'migration-required' }),
