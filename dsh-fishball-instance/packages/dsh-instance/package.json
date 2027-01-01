@@ -1,6 +1,6 @@
 {
   "name": "dsh-instance",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "The built-in Fishball instance: runs Fishball in its own private DSH profile attached to the main DSH. It carries Fishball, links it into the child, sets up the hosted token once, and has one settings card.",
   "icon": "./assets/instance-icon.svg",
   "license": "MIT",
@@ -52,14 +52,14 @@
   "//peerDependencies": "Host packages are resolved from the running DSH installation (verified in spike S8). '*' because engines.dsh is the real compatibility gate. There is no dsh-connector peer (I-READY, design §1.0b; G5): the instance imports no connector module and looks the connector's services up at runtime (dshConnectorTokens).",
   "//dependencies": "fishball-core is what the hosted child runs. It ships inside this package (bundleDependencies), so installing the instance installs Fishball with no second download, and placement.js links it into the child's profile. The main DSH loads one file of it: host/profile, the link rule shared with the desktop app.",
   "dependencies": {
-    "fishball-core": "1.5.0"
+    "fishball-core": "1.6.0"
   },
   "bundleDependencies": [
     "fishball-core"
   ],
   "devDependencies": {
     "@dsh-instance/test-helpers": "0.0.0",
-    "dsh-test-support": "1.5.0"
+    "dsh-test-support": "1.6.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cosmokit": "*",

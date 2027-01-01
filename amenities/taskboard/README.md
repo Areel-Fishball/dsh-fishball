@@ -4,7 +4,7 @@
 sessions that work on them, and gets a merged reminder when there is actionable work. See
 [the contract](<../../dsh-fishball/docs/plugins/fishball-taskboard.md>) and the approved
 [v4 design](<../../docs/design/taskboard-v4/README.md>) (on the [v3 design](<../../docs/design/taskboard-v3/README.md>)).
-Version `1.5.0`, DSH `>=0.4.0-rc.1 <0.4.1-0`; needs `fishball-core` (apiVersion 2) in the same DSH, else inert.
+Version `1.6.0`, DSH `>=0.4.0-rc.1 <0.4.1-0`; needs `fishball-core` (apiVersion 2) in the same DSH, else inert.
 This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../docs/recovered-releases.md>)).
 
 ## What it does

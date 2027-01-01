@@ -59,7 +59,7 @@ is installed; the runner links the workspace packages into `node_modules/`.
 For the one-click setup use [`dsh-fishball-bundle`](https://github.com/Areel-Fishball/dsh-fishball/tree/main)
 instead; do not install the bundle alongside `dsh-instance`. For a manual install, see the
 [installation options](<packages/dsh-instance/README.md#installation-options>). The hosted token
-comes from `dsh-agent-connector` (1.5.0 or later); without it the child still starts, with no parent target.
+comes from `dsh-agent-connector` (1.6.0 or later); without it the child still starts, with no parent target.
 
 DSH runs no plugin code on removal, so the instance's private data stays. To delete it too, with every chat, Project and task in
 Fishball (this cannot be undone), do this first. Quit DSH (that also stops the child), then:
