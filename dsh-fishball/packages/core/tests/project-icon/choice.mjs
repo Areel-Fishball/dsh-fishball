@@ -3,7 +3,7 @@
  * moves the owner's saved choice of main's icon (core contracts README "Main identity", its last paragraph, and `index.d.ts`
  * `MainIconChoice`, 2026-12-31).
  *
- * `choice()` is the choice in force, saved or not: `icon` a preset or `drawing`, `color` a preset's key or `#rrggbb`, `before`
+ * `choice()` is the choice in force, saved or not: `icon` a preset or `drawing`, `color` a preset's key or the Custom hex, `before`
  * the icon worn until the drawing took its place, when that is known. What is in force without a save, and that a value which is
  * none reads as unset, is DESIGN "Fishball appearance" and core's README. `choose` saves the whole choice in one write, answers
  * whether it was saved and never throws.
@@ -37,11 +37,11 @@ const IN_FORCE = Object.freeze([
   ['the drawing saved, the first preset before', stored(LOOK.drawing, 'leaf', LOOK.icons.at(0)), ICON.a, choice(LOOK.drawing, 'leaf', LOOK.icons.at(0))],
   ['the drawing saved, the last preset before', stored(LOOK.drawing, 'leaf', LOOK.icons.at(-1)), ICON.b, choice(LOOK.drawing, 'leaf', LOOK.icons.at(-1))],
   ['a custom colour of six digits', stored(LOOK.drawing, '#12ab9f', 'flag'), ICON.a, choice(LOOK.drawing, '#12ab9f', 'flag')],
-  ['a custom colour of three digits', stored('book', '#0AF'), null, choice('book', '#00aaff')],
+  ['a custom colour of three digits', stored('book', '#0AF'), null, choice('book', '#0af')],
   ['an icon and a colour that are none', stored('whale', 'teal'), null, choice('fishball', 'magenta')],
 ])
-/** Values of `before` that name no icon: it is not known then. */
-const NO_ICON = Object.freeze(['whale', 'Rocket', 'constructor', '', 5])
+/** Values of `before` that name no preset: it is not known then. */
+const NO_ICON = Object.freeze([LOOK.drawing, 'whale', 'Rocket', 'constructor', '', 5])
 
 export function registerChoiceCases() {
   for (const [row, settings, drawing, expected] of IN_FORCE) {
@@ -53,7 +53,7 @@ export function registerChoiceCases() {
     })
   }
 
-  caseTest('MAIN-CHOICE-EP-01', undefined, 'a saved `before` that names no icon (' + NO_ICON.map(show).join(', ') + ') is not known: choice() has none', T, async () => {
+  caseTest('MAIN-CHOICE-EP-01', undefined, 'a saved `before` that names no preset (' + NO_ICON.map(show).join(', ') + ') is not known: choice() has none', T, async () => {
     const w = await world()
     await w.set(ICON.a)
     for (const before of NO_ICON) {

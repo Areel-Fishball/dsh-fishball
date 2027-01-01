@@ -284,11 +284,14 @@ export function withDrawnIcon(project, drawnIcon, color) {
   return next
 }
 
-/** Main on another drawing of its own, the one it had kept as `iconBefore` for the owner who wants it back (`withIconBefore`). */
-export function withMainDrawing(project, drawnIcon, color) {
+/**
+ * Main on another drawing of its own, the one it had kept as `iconBefore` for the owner who wants it back (`withIconBefore`).
+ * `worn`: whether it wore that one; over a preset the way back is that preset, which core's choice remembers.
+ */
+export function withMainDrawing(project, drawnIcon, color, worn) {
   const { iconBefore: _older, ...rest } = withDrawnIcon(project, drawnIcon, color)
   const { drawnIcon: before, iconColor } = project
-  return before == null ? rest : { ...rest, iconBefore: { drawnIcon: before, ...(iconColor == null ? {} : { iconColor }) } }
+  return before == null || !worn ? rest : { ...rest, iconBefore: { drawnIcon: before, ...(iconColor == null ? {} : { iconColor }) } }
 }
 /** Main back on the drawing it had before its last one, or on none. */
 export function withIconBefore(project) {

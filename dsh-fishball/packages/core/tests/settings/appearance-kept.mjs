@@ -121,12 +121,12 @@ export function registerAppearanceKeptCases() {
       assertShows(c, showsKept(STAR, 'violet', A.drawing), CLEAN, 'main\u2019s frame:')
     })
   }
-  caseTest('APPEAR-KEPT-UC-02', 'with a colour', 'another kept icon and another colour chosen over the kept one main wears: one copy, one mutate with both, and the drawing saved until now as the icon before', async (t) => {
+  caseTest('APPEAR-KEPT-UC-02', 'with a colour', 'another kept icon and another colour chosen over the kept one main wears: one copy, one mutate with both, and the preset before the drawings stays as it was', async (t) => {
     const c = await openKept(t, { core: stored(A.drawing, 'violet'), candidate: wearing(0) })
     await c.pickIcon(UNNAMED.id)
     await c.pickColor('leaf')
     await c.press(M.save)
-    assert.deepEqual([c.wears(), c.writes()], [[{ id: UNNAMED.id }], [write(A.drawing, 'leaf', A.drawing)]])
+    assert.deepEqual([c.wears(), c.writes()], [[{ id: UNNAMED.id }], [write(A.drawing, 'leaf')]])
   })
   caseTest('APPEAR-KEPT-DT-02', 'no copy needed', 'main\u2019s own drawing, though kept, is saved without asking the board: over Rocket with Rocket as the icon before, its colour alone without one; a preset over it writes the icon and the colour only', async (t) => {
     const c = await openKept(t, { core: stored('rocket', 'violet'), candidate: wearing(0) })

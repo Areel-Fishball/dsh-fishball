@@ -539,7 +539,7 @@ export function createProjectService({ board, closes, scheduler, instance, notif
         if (forProject) return { doc: kept, saved }
         // The drawing it wears already, drawn again: what it wore before that one stays the one to go back to.
         const again = before !== undefined && sameDrawing(before.drawnIcon, project.drawnIcon)
-        const next = main && !again ? withMainDrawing(project, drawnIcon, color) : withDrawnIcon(project, drawnIcon, color)
+        const next = main && !(again && wearsDrawing(worn)) ? withMainDrawing(project, drawnIcon, color, wearsDrawing(worn)) : withDrawnIcon(project, drawnIcon, color)
         return { doc: withNext(kept, next), project: next, saved, again }
       })
     } catch (error) {
@@ -551,6 +551,9 @@ export function createProjectService({ board, closes, scheduler, instance, notif
     const shown = worn === undefined || await wear(worn, { clearing, again: written.again, drawn: written.project.drawnIcon != null })
     return { ok: true, ...saved, projectId: written.project.id, revision: iconRevision, color: iconColor, ...(shown ? {} : { next: PROJECT_DRAWN.notWorn }) }
   }
+
+  /** Whether main wears its drawing, by core's choice; an older core has none to ask. */
+  const wearsDrawing = (choice) => choice === undefined || choice.icon === PROJECT_DRAWN.worn.drawing
 
   /**
    * Core's saved choice of Fishball's icon follows what main just drew or took off. `worn`: the choice before that, whose colour
@@ -570,12 +573,13 @@ export function createProjectService({ board, closes, scheduler, instance, notif
   /** The owner's own pick of a saved icon for Fishball: only the drawing here, since the settings card saves the choice of it itself. */
   async function wearSavedIcon(body) {
     checkFields(body, ['id'])
+    const worn = wearsDrawing(core()?.[HOST.mainIcon]?.choice?.())
     await board.write((doc) => {
       const saved = savedIconsOf(doc).find(({ id }) => id === body.id)
       if (saved === undefined) throw refusal(CODE.notFound, 'id')
       const project = projectById(doc, DEFAULT_PROJECT)
       if (sameDrawing(saved.drawnIcon, project.drawnIcon)) return {}
-      return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(project), withMainDrawing(project, saved.drawnIcon)) } }
+      return { doc: { ...doc, projects: doc.projects.with(doc.projects.indexOf(project), withMainDrawing(project, saved.drawnIcon, undefined, worn)) } }
     })
     return { ok: true, revision: board.read().revision }
   }

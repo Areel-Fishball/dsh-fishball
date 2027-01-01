@@ -274,6 +274,18 @@ test('PROJECT-EDIT-ST-05 a Project whose start failed is edited too; once its se
   assert.ok(shown(w, told(w, X)[0]).includes('Grow tomatoes.'))
 })
 
+test('PROJECT-EDIT-ST-07 a Project without a session, its purpose edited, is for what the brief says that it is started with after that', async (t) => {
+  const w = await world(t)
+  accepted(await w.edit(LEGACY.id, { goal: NEW.goal }))
+  assert.equal(await goalOf(w, LEGACY.id), NEW.goal)
+  w.planEnsure(() => ({ admitted: true, briefAdmitted: true }))
+  const brief = { goal: 'fbtest the later brief', criteria: 'fbtest criteria', background: 'fbtest background' }
+  accepted(await w.page('/api/fishball-taskboard/project/start', { projectId: LEGACY.id, ...brief }))
+  assert.equal(await goalOf(w, LEGACY.id), brief.goal)
+  const live = evaluateContexts(await w.infoOf(LEGACY.id)).map((context) => context.text).join('\n')
+  assert.equal(live.includes('goalEditedByOwner'), false, live.slice(0, 600))
+})
+
 test('PROJECT-EDIT-EP-07 main is told nothing of an edit, and a Project session\'s own drawing or main\'s is no edit', async (t) => {
   const w = await world(t)
   await w.drawn({ svg: svgOf(5) }, P.own)

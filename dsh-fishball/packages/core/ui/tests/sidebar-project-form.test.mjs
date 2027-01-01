@@ -460,14 +460,14 @@ for (const [label, open] of WAITING) {
     await p.show(undefined, [kept(1), kept(2), kept(7), kept(8)])
     assert.equal(p.form().icon, iconId(8))
   })
-  caseTest('PDRAW-ST-03', label, label + ' took the first icon kept after it asked: one kept later is not chosen in its place', async (c) => {
+  caseTest('PDRAW-ST-03', label, label + ' takes each icon kept after it asked, so the newest one is chosen', async (c) => {
     const p = await gardenPage(c)
     await open(p)
     await p.draw()
     await p.show(undefined, [kept(1), kept(2), kept(7)])
     assert.equal(p.form().icon, iconId(7), 'the first')
     await p.show(undefined, [kept(1), kept(2), kept(7), kept(8)])
-    assert.equal(p.form().icon, iconId(7), 'still the first')
+    assert.equal(p.form().icon, iconId(8), 'the newest')
   })
   for (const [how, close] of [CLOSE[0], CLOSE[1], label === 'an edit' ? CLOSE[2] : CLOSE[3]]) {
     caseTest('PDRAW-ST-04', label + ', ' + how, label + ' asked for a drawing and was closed by ' + how + ': the next icon is not its own when it is opened again', async (c) => {
@@ -485,12 +485,12 @@ for (const [label, open] of WAITING) {
     })
   }
 }
-caseTest('PDRAW-ST-05', 'two at once', 'two new icons that come in one frame: the first of them (the board lists the oldest first) is chosen', async (c) => {
+caseTest('PDRAW-ST-05', 'two at once', 'two new icons that come in one frame: the newest of them (the board lists the oldest first) is chosen', async (c) => {
   const p = await gardenPage(c)
   await p.create()
   await p.draw()
   await p.show(undefined, [kept(1), kept(2), kept(7), kept(8)])
-  assert.equal(p.form().icon, iconId(7))
+  assert.equal(p.form().icon, iconId(8))
 })
 caseTest('PDRAW-ST-06', 'never asked', 'a form that did not ask for a drawing leaves its choice alone when icons come', async (c) => {
   const p = await editing(c)
