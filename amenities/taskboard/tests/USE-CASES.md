@@ -423,3 +423,20 @@ Task worktrees (the owner, 2026-12-31 and 2027-01-01; fishball-core's DESIGN §4
 | WAIT-DT-01, DT-02, DT-03 | task-worktrees-merge | DT | failed merges; several awaited tasks; what go_without_merge is refused for |
 | WAIT-EP-01 | task-worktrees-merge | EP | the live snapshots of both sides |
 | LOCK-EP-01, ST-01 | task-worktrees-lock | EP, ST | no manager has or reads of a tool to attach or detach; a moved task keeps its sessions and worktrees |
+
+Steps after the acceptance (the owner, 2027-01-01; fishball-core's DESIGN §48): a procedure's `after`, its merge step that the board runs, and the end of such a task.
+
+| id | file | technique | case |
+|---|---|---|---|
+| AFTER-BVA-01, DT-01 | after-acceptance | BVA, DT | what stages and after may hold, together and a merge step alone; create, update, the owner's route and inline, each refusal by field |
+| AFTER-ST-01 | after-acceptance | ST | the task's view at each point: stage, complete, reviewAt, accepted |
+| AFTER-DT-02 | after-acceptance | DT | accepted by the owner, by its manager or by its pass: nothing ends, who is woken and who only reads a note |
+| AFTER-ST-02, EP-01, EP-02 | after-acceptance | ST, EP | an ordinary step behind the review; a procedure of after alone; control without after |
+| MSTEP-DT-01, DT-02, ST-01, ST-02 | after-acceptance | DT, ST | the merge's answer; no, one or two worktrees; blocked, redone, skipped |
+| MSTEP-ST-03, BVA-01, DT-03, ST-04, ST-05 | after-acceptance | ST, BVA, DT | the target away, silent three times, a work session still at work, the task stopped, skipped on the way |
+| MSTEP-DT-04 | after-acceptance | DT | who may touch a merge step x how it stands |
+| END-ST-01, ST-02, ST-03 | after-acceptance | ST | done after the task session's turn; a merge as the last step; what a later step changed stays unmerged |
+| END-ST-04, ST-05 | after-acceptance | ST | a restart before the merge and before the end; dropped at the merge |
+| KEEP-DT-01, DT-02, ST-01 | after-acceptance | DT, ST | redo and revise on both sides of the acceptance; a reopen takes it back |
+| PAGE-EP-01, DT-01, DT-02, ST-01, BVA-01 | after-acceptance-page | EP, DT, ST, BVA | the editor: order, moves past the review, Add Merge, 20 stages, what it saves and marks |
+| PAGE-EP-02 | after-acceptance-page | EP | the card: Accepted, and a merge that failed, en and zh |

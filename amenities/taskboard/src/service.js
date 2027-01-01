@@ -23,11 +23,14 @@ import { isOnlyWatch } from './watch/classification.js'
 import { actionArgs, checkFields, invalid, isRecord, isTimeZone, nonblank, refusal, refusalValue, revisedTask, checkVersion } from './input.js'
 import { boardStore, boundTask, newId, openTaskIn, sessionsOut, taskIn, taskResumed, toldByAnswer, unpaused, withOwnWatchSet } from './board-context.js'
 import { activeBindings, attach, hasTaskSession, isActive, isKept, runsProcedure, sessionKey, sessionsOf, takesStep, unitsOf, unkept, withTask, withTasks, zoneOf } from './tasks.js'
-import { closeNotice, createCloseService } from './close.js'
+import { closeNotice, createCloseService, stepCloseNotice } from './close.js'
 import { createWorktrees, withWorktree } from './worktrees.js'
+import { acceptedDoc, createAfterAcceptance, stepless } from './after-acceptance.js'
+import { PROCEDURE } from './constants/procedures.js'
+import { goesOnAfter } from './procedures.js'
 import { toolPassIntent, toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
-import { workersRefusal } from './reviews.js'
+import { reviewOf, workersRefusal } from './reviews.js'
 import { claimOf, projectById, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
 import { availableTo } from './procedures.js'
 import { boundProjectSessionId, isHidden, isTaskHidden, projectSessionArchived } from './project-handoff.js'
@@ -108,6 +111,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
 
   const closes = createCloseService({ board, instance, scheduler })
   const worktrees = createWorktrees({ board, store, instance, now })
+  const accepted = createAfterAcceptance({ board, store, closes, worktrees, stateOf, moving: (taskId) => scheduler.moving?.(taskId) === true, now })
   const reviews = createOwnerService({ board, inventory: sessions, closes, sessionsFor, stateOf, taskOut, instance })
   const procedures = createProcedureService({ board, closes, sessionsFor, taskOut, cards })
   const projects = createProjectService({ board, closes, scheduler, instance, notify, archivedOf: projectArchived, recoverStarts: () => recoverHandoffs() })
@@ -675,6 +679,16 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     }
     const closing = isRecord(args) && CLOSED_STATUSES.includes(args.status) && typeof args.id === 'string'
       && store.read().tasks.some((task) => task.id === args.id && task.status !== args.status)
+    // Accepted by its manager while its procedure goes on after that: the same as the owner's acceptance (owner.js).
+    const goesOn = closing && args.status === STATUS.done && reviewOf(target) !== undefined && goesOnAfter(target.procedure)
+    if (goesOn) {
+      return acceptOn(args.id, (doc, at) => {
+        apply(doc, at)
+        const task = taskIn(doc, args.id)
+        if (reviewOf(task)?.id !== target.review.id) throw refusal(CODE.stale, 'id')
+        return { doc: acceptedDoc(doc, task, at) }
+      })
+    }
     if (!closing) {
       const done = await board.write(apply)
       return { ...done, task: taskOut(args.id) }
@@ -696,8 +710,15 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       ...(done.taskSession === undefined ? {} : { taskSession: done.taskSession }),
     }
   }
-  /** A pass that finishes its task (task-lead.js). */
-  const closeByPass = (args, projectId, apply) => closeByTool({ taskId: args.taskId, apply, source: CLOSE_SOURCE.toolDone, intent: toolPassIntent(args, projectId) })
+  /** A manager's acceptance, by `apply`, of a task whose procedure goes on after that (after-acceptance.js). */
+  async function acceptOn(taskId, apply) {
+    const done = await closes.closeApplying({
+      taskId, reason: PROCEDURE.reason, endReason: END_REASON.closed, noticePrefix: SCHEDULE.notice.close, notice: stepCloseNotice, source: CLOSE_SOURCE.procedure, select: stepless, apply,
+    })
+    return { ok: true, revision: done.revision, task: taskOut(taskId), sessions: sessionsOut(done.results) }
+  }
+  /** A pass that is the acceptance (task-lead.js): it finishes the task, unless its procedure goes on after that. */
+  const closeByPass = (args, projectId, apply) => (goesOnAfter(taskIn(store.read(), args.taskId)?.procedure) ? acceptOn(args.taskId, apply) : closeByTool({ taskId: args.taskId, apply, source: CLOSE_SOURCE.toolDone, intent: toolPassIntent(args, projectId) }))
 
   async function settings(body) {
     const keys = isRecord(body) ? Object.keys(body) : []
@@ -882,7 +903,8 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     manageWatch, saveWatch: saveOwnerWatch, pauseWatch: ownerWatch(WATCH_ACTION.pause), resumeWatch: ownerWatch(WATCH_ACTION.resume),
     ...reviews, ...procedures, ...projects, ...exchanges,
     recoverClose: closes.recover,
-    /** Ends the worktrees of closed tasks (worktrees.js), as far as their targets are there. */
-    settleWorktrees: worktrees.settle,
+    /** What the board does by itself once tasks are accepted or closed, as far as their targets are there (worktrees.js, after-acceptance.js). */
+    settle() { worktrees.settle(); accepted.settle() },
+    dispose() { worktrees.dispose(); accepted.dispose() },
   })
 }

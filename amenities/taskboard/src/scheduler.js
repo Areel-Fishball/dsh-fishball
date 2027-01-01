@@ -138,6 +138,8 @@ export function createScheduler({ store, stateOf, manager, enqueueForTask, enque
     evaluate,
     /** Whether the owner's Stop of that lane's Session is being written: it holds the lane before the latch is stored. */
     stopping: (sessionId) => facts.stopping(sessionId),
+    /** Whether the task's own Session is in a turn, or about to have one (board-context.js isMoving). */
+    moving: (taskId) => facts.moving(taskId),
     /** A close holds its task; a step judge holds only that step. Holds can overlap. */
     hold(id) {
       holds.set(id, (holds.get(id) ?? 0) + 1)

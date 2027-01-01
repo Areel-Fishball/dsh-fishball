@@ -276,8 +276,8 @@ export async function apply(ctx, config) {
     // At startup and on target changes: refresh, then finish a Project deletion a restart interrupted.
     const refreshAndSweep = () => { void refresh().then(() => current() && service.recoverDeletion()).catch(() => {}) }
     // A disconnected target reads unknown and is no longer polled: recheck without waiting for inventory.
-    const targetsChanged = () => { sessionsChanged(); refreshAndSweep(); service.settleWorktrees() }
-    disposers.push(store.onChange(() => { if (current()) service.settleWorktrees() }))
+    const targetsChanged = () => { sessionsChanged(); refreshAndSweep(); service.settle() }
+    disposers.push(store.onChange(() => { if (current()) service.settle() }), service.dispose)
     disposers.push(instance.ui?.targets?.onChange?.(targetsChanged) ?? (() => {}))
 
     // Returns: attached sessions' turn-finished belong to the board (no competing core wake).

@@ -318,7 +318,7 @@ window.__ModuleLoader__.load({
         hook: Object.freeze({
           root: 'data-fishball-taskboard', task: 'data-fishball-task', status: 'data-status', condensed: 'data-condensed', chip: 'data-fishball-status',
           title: 'data-fishball-title', summary: 'data-fishball-taskboard-summary', count: 'data-fishball-count',
-          suggestion: 'data-fishball-suggestion', fish: 'data-fishball-fish', quote: 'data-fishball-quote', running: 'data-fishball-running', leadFailure: 'data-fishball-lead-failure', unmerged: 'data-fishball-unmerged',
+          suggestion: 'data-fishball-suggestion', fish: 'data-fishball-fish', quote: 'data-fishball-quote', running: 'data-fishball-running', leadFailure: 'data-fishball-lead-failure', unmerged: 'data-fishball-unmerged', review: 'data-fishball-review-node', merge: 'data-fishball-merge', accepted: 'data-fishball-accepted',
           confirm: 'data-fishball-confirm', reopenInput: 'data-fishball-reopen-input',
           section: 'data-fishball-status-section', sectionToggle: 'data-fishball-section-toggle', note: 'data-fishball-note', details: 'data-fishball-task-details', memo: 'data-fishball-memo', empty: 'data-fishball-empty',
           report: 'data-fishball-report', reportTask: 'data-fishball-report-task',
@@ -359,7 +359,7 @@ window.__ModuleLoader__.load({
           procedures: 'procedures', newProcedure: 'new-procedure', openProcedure: 'open-procedure', saveProcedure: 'save-procedure',
           deleteProcedure: 'delete-procedure', confirmDeleteProcedure: 'confirm-delete-procedure', taskProcedure: 'task-procedure', openSession: 'open-session', approveStep: 'approve-step',
           expandZone: 'expand-zone', clearFilter: 'clear-filter',
-          addStage: 'add-stage', addStep: 'add-step', moveUp: 'move-up', moveDown: 'move-down', removeStage: 'remove-stage', removeStep: 'remove-step',
+          addStage: 'add-stage', addStep: 'add-step', addMerge: 'add-merge', moveUp: 'move-up', moveDown: 'move-down', removeStage: 'remove-stage', removeStep: 'remove-step',
         }),
         /** The owner actions: the route each posts to, its success copy (given `title`) and, for a close, the copy naming sessions it could not stop. */
         owner: Object.freeze({
@@ -499,6 +499,7 @@ window.__ModuleLoader__.load({
         procedureName: 'Name', stepName: 'Step name', instruction: 'Instruction', autoJudge: 'Auto-judge instructions', ownerReview: 'Owner review', parallel: 'Parallel',
         addStage: 'Add stage', addStep: 'Add parallel step', moveUp: 'Move up', moveDown: 'Move down', removeStage: 'Remove stage', removeStep: 'Remove step',
         save: 'Save', back: 'Back', deleteProcedure: 'Delete procedure', deleteNamed: 'Delete {name}?', tasksUsing: 'Tasks using it', proceduresToDelete: 'Procedures to delete',
+        accepted: 'Accepted', merge: 'Merge', mergeInto: 'Into the branch the task started from', addMerge: 'Add Merge', mergeFailed: 'Merge Failed',
         procedure: 'Procedure', noSession: 'No session', stages1: '1 stage', stagesN: '{n} stages',
         procedureSaved: 'Saved: {title}.', procedureDeleted: 'Deleted: {title}.',
         'step.pending': 'Pending', 'step.skipped': 'Skipped',
@@ -586,6 +587,7 @@ window.__ModuleLoader__.load({
         procedureName: '名称', stepName: '步骤名称', instruction: '说明', autoJudge: '自动判断说明', ownerReview: '由你复核', parallel: '并行',
         addStage: '添加阶段', addStep: '添加并行步骤', moveUp: '上移', moveDown: '下移', removeStage: '移除阶段', removeStep: '移除步骤',
         save: '保存', back: '返回', deleteProcedure: '删除流程', deleteNamed: '删除 {name}？', tasksUsing: '使用它的任务', proceduresToDelete: '要删除的流程',
+        accepted: '已验收', merge: '合并', mergeInto: '合并到任务开始时的分支', addMerge: '添加合并', mergeFailed: '合并失败',
         procedure: '流程', noSession: '无会话', stages1: '1 个阶段', stagesN: '{n} 个阶段',
         procedureSaved: '已保存：{title}。', procedureDeleted: '已删除：{title}。',
         'step.pending': '待开始', 'step.skipped': '已跳过',

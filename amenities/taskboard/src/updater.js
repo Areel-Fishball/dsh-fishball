@@ -19,7 +19,7 @@ import { CODE } from './constants/transitions.js'
 import { JUDGE, UPDATE_LIMIT, WHY } from './updater-constants.js'
 import { codePoints, extraKey, isRecord } from './input.js'
 import { activeBindings, hasTaskSession, isActive, managerAddress, runsProcedure, withActivity, withNotice, withTask } from './tasks.js'
-import { currentSteps, redoesReview, runOf, withStep } from './procedures.js'
+import { currentSteps, redoesReview, reviewAt, runOf, withStep } from './procedures.js'
 
 const KEY = Object.freeze({ algorithm: 'sha256', encoding: 'hex' })
 const receiptOf = (event) => createHash(KEY.algorithm).update(JSON.stringify([event.source?.targetId, event.source?.endpointEpoch, event.eventId])).digest(KEY.encoding)
@@ -74,7 +74,7 @@ function turnReport(event) {
 
 /** The legal redo targets (one redo per step ending, Q7), under per-request keys: the step itself and every earlier stage's step. */
 const targetsOf = (procedure, step) => procedure.stages.slice(0, procedure.stage + 1).flatMap(({ steps }, stage) =>
-  steps.filter((item) => stage < procedure.stage || item.id === step.id)).map((item, index) => ({ id: JUDGE.targetKey(index), name: item.name, stepId: item.id }))
+  steps.filter((item) => item.merge !== true && (procedure.accepted !== true || stage >= reviewAt(procedure)) && (stage < procedure.stage || item.id === step.id))).map((item, index) => ({ id: JUDGE.targetKey(index), name: item.name, stepId: item.id }))
 const unsure = (note) => ({ verdict: JUDGE.verdict.unsure, note })
 
 /** The one call's arguments when they pass the declared `tool`, re-checked here (the provider may not enforce it); else invalid-output. */
@@ -97,7 +97,7 @@ function judged(doc, binding) {
 }
 const handedOff = (doc, { task, step }, handoff) => withTask(doc, task, { ...task, procedure: withStep(task.procedure, step.id, (item) => ({ ...item, handoff })) })
 /** Fishball's to decide (Q5, Q6, the owner's review): unsure, any verdict on an owner-review or last-stage step, a redo past or to an owner review. */
-const forFishball = ({ task, step }, verdict, redoStepId) => verdict === JUDGE.verdict.unsure || step.review || task.procedure.stage === task.procedure.stages.length - 1
+const forFishball = ({ task, step }, verdict, redoStepId) => verdict === JUDGE.verdict.unsure || step.review || task.procedure.stage === reviewAt(task.procedure) - 1
   || (verdict === JUDGE.verdict.redo && (currentSteps(task.procedure).some((item) => item.status === STATUS.awaitingReview) || redoesReview(task.procedure, redoStepId)))
 
 /**

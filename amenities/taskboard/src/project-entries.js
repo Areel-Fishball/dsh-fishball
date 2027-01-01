@@ -33,11 +33,11 @@ const FIELD_TEXT = Object.freeze({
   procedure: Object.freeze({
     action: OWN_PROJECT_TEXT.procedureAction, name: OWN_PROJECT_TEXT.procedureName, project_id: OWN_PROJECT_TEXT.procedureScope,
     project: OWN_PROJECT_TEXT.procedureProject, id: OWN_PROJECT_TEXT.procedureId, expectedVersion: OWN_PROJECT_TEXT.expectedVersion,
-    stages: OWN_PROJECT_TEXT.stages,
+    stages: OWN_PROJECT_TEXT.stages, after: OWN_PROJECT_TEXT.after,
   }),
   step: Object.freeze({
     taskId: OWN_PROJECT_TEXT.taskId, stepId: OWN_PROJECT_TEXT.stepId, action: OWN_PROJECT_TEXT.stepAction,
-    expectedVersion: OWN_PROJECT_TEXT.expectedVersion, review: OWN_PROJECT_TEXT.stepReview, stages: OWN_PROJECT_TEXT.stages,
+    expectedVersion: OWN_PROJECT_TEXT.expectedVersion, review: OWN_PROJECT_TEXT.stepReview, stages: OWN_PROJECT_TEXT.stages, after: OWN_PROJECT_TEXT.after,
     block: OWN_PROJECT_TEXT.block, note: OWN_PROJECT_TEXT.stepNote,
   }),
 })

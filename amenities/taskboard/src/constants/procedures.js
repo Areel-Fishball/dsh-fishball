@@ -10,6 +10,8 @@ export const PROCEDURE = Object.freeze({
   /** A step's run count before it is ever reopened (information only, Q3). */
   firstRun: 1,
   perBoard: 100,
+  /** The ready-made step after the owner's acceptance that the board runs itself (after-acceptance.js): its name, and the fields a caller gives it. */
+  merge: Object.freeze({ name: 'Merge', fields: Object.freeze(['name', 'merge']) }),
   action: Object.freeze({ list: 'list', create: 'create', update: 'update', delete: 'delete' }),
   stepAction: Object.freeze({ done: 'done', skip: 'skip', redo: 'redo', revise: 'revise', block: 'block' }),
   /** A step's own statuses beyond the task's (the owner, m06860: a step is an internal task): not created yet, and skipped. */

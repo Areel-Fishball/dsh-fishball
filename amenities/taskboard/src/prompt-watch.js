@@ -13,7 +13,7 @@ import { CHECK_STATUS, PROMPT_WATCH as WATCH, WATCH_HOLD } from './constants/pro
 import { isClosed, isWatching, SESSION_STATE, STATUS, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { checkFields, codePoints, explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, revisedTask, taskText } from './input.js'
-import { isComplete, runOf } from './procedures.js'
+import { awaitsReview, runOf } from './procedures.js'
 import { isSuspended } from './project-suspend.js'
 import { claimOf } from './projects.js'
 import { hasTaskSession, managerAddress, withNotice, withTasks, withTaskWake } from './tasks.js'
@@ -90,7 +90,7 @@ function needsOf(task, unit, own, out = {}, { owner, words }) {
   const due = isUnlocked(unit) ? unit.block.id
     : unit.status !== STATUS.inProgress ? undefined
       : unit !== task ? (own.length === 0 && unit.staffedRun !== runOf(unit) ? WATCH.need.step(runOf(unit)) : undefined)
-        : task.procedure !== undefined && isComplete(task.procedure) ? WATCH.need.review : undefined
+        : awaitsReview(task.procedure) ? WATCH.need.review : undefined
   const stopped = Object.entries(out).filter(([id, since]) => stoppedSilently(own.find(({ bindingId }) => bindingId === id), since))
   return [...(due === undefined ? [] : [due]), ...[owner?.noticeId, words].filter((id) => id !== undefined), ...stopped.map(([id, since]) => WATCH.need.worker(id, since))]
 }

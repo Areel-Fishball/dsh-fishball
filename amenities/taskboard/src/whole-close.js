@@ -13,12 +13,13 @@ import { acceptReview } from './acceptance.js'
 import { updateTask } from './board.js'
 import { REVIEW, decisionRefusal, roundOver, textsOf } from './reviews.js'
 import { finalApprovalRefusal } from './rules.js'
+import { isThrough } from './procedures.js'
 import { managerAddress, withActivity, withChange, withNotice, withStatus, withTasks } from './tasks.js'
 import { completionFact } from './wake.js'
 
 /** The whole-task decisions whose apply/record/notice can be reconstructed from the persisted intent. */
 export const CLOSE_INTENT = Object.freeze({
-  toolUpdate: 'tool-update', toolPass: 'tool-pass',
+  toolUpdate: 'tool-update', toolPass: 'tool-pass', finish: 'finish',
 })
 
 export const ownerDropIntent = (args) => Object.freeze({
@@ -31,6 +32,15 @@ export const ownerApproveIntent = (args, decision) => Object.freeze({
     closed: decision.closed,
   }),
 })
+/** The end of an accepted task whose last step after that is done (after-acceptance.js). */
+export const finishIntent = (taskId) => Object.freeze({ kind: CLOSE_INTENT.finish, taskId })
+/** `doc` with that task done and its manager told; undefined when it is not through any more. */
+export function finishedDoc(doc, taskId, at) {
+  const task = doc.tasks.find((item) => item.id === taskId)
+  if (task === undefined || isClosed(task) || !isThrough(task.procedure)) return undefined
+  const noticeId = [SCHEDULE.notice.close + taskId, task.version].join(SCHEDULE.notice.separator)
+  return withNotice(withStatus(doc, task, STATUS.done, at), { noticeId, taskIds: [], wake: true, text: completionFact(task), ...managerAddress(task) })
+}
 /** Only the fields the update tool validated; undefined arguments are omitted as JSON persistence omits them. */
 export const toolUpdateIntent = (args) => Object.freeze({
   kind: CLOSE_INTENT.toolUpdate, taskId: args.id,
@@ -119,6 +129,7 @@ export function applyCloseIntent(doc, intent, at, { newId }) {
     const next = withChange(doc, task, { status: STATUS.done, approvedReview: textsOf(task.review), ...roundOver(task) }, at)
     return recordDecision(next, { taskId: intent.taskId, reviewId: intent.reviewId }, intent.decision, at)
   }
+  if (intent?.kind === CLOSE_INTENT.finish) return finishedDoc(doc, intent.taskId, at)
   if (intent?.kind === CLOSE_INTENT.toolUpdate) {
     try {
       const applied = updateTask(doc, intent.args, at, () => [], { newId })

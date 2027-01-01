@@ -17,7 +17,7 @@ import { allowedTargets, transitionRefusal } from './rules.js'
 import { WATCH_ACTION } from './constants/prompt-watch.js'
 import { firedWatch, isPromptWatch, retiredWatch, unarmedWatching } from './watches.js'
 import { anyIn, runsProcedure, unitSessions, unitsOf } from './tasks.js'
-import { currentSteps, isComplete, runOf } from './procedures.js'
+import { awaitsReview, currentSteps, isThrough, runOf } from './procedures.js'
 import { blockable, strengthened } from './stall.js'
 import { FACT_RECIPIENT, STALL, PAUSE_REASON } from './constants/scheduling.js'
 
@@ -290,6 +290,8 @@ export const isUnlocked = (task) => task.status === STATUS.blocked && task.block
  * sent back or migrated too), an unlocked block, or a watching task that fired or has no arm.
  */
 export const awaitsFishball = (task, unit = task) => unit !== undefined
+  // The board's own to do (after-acceptance.js).
+  && unit.merge !== true && !(unit === task && isThrough(task.procedure))
   && (unit.status === STATUS.inProgress || isUnlocked(unit) || (unit === task && unarmedWatching(task)))
 
 /** A due step with no session (the card's "Needs a session"); the task itself never is. */
@@ -335,7 +337,7 @@ function kindOf(task, unit, own, role) {
     if (retiredWatch(task)) return kinds.retired
     if (isWatching(task)) return isPromptWatch(task) ? kinds.watchReopened : kinds.watching
     if (isUnlocked(task)) return kinds.unlocked
-    if (task.procedure && isComplete(task.procedure)) return kinds.procedureComplete
+    if (awaitsReview(task.procedure)) return kinds.procedureComplete
     return attended ? kinds.attended : kinds.unattended
   }
   if (isUnlocked(unit)) return kinds.stepUnlocked

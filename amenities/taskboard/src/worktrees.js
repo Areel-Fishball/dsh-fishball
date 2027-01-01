@@ -16,6 +16,7 @@ import { CODE } from './constants/transitions.js'
 import { newId } from './board-context.js'
 import { awaitedIds, isUnmerged, pendingHook } from './blocks.js'
 import { isRecord, nonblank, refusal } from './input.js'
+import { mergeStep } from './procedures.js'
 import { serialQueue } from './store.js'
 import { managerAddress, revisedUnit, unitsOf, withActivity, withNotice, withTask } from './tasks.js'
 
@@ -60,7 +61,7 @@ const toManager = (doc, task, text) => withNotice(doc, { noticeId: newId(SCHEDUL
  * `doc` after `entry`'s worktree ended with `answer`: on the task's card. Work that is not in its branch keeps the entry, as
  * `unmerged`. Unless the manager ordered this (`ordered`), it is told when something went wrong or files are in no branch.
  */
-function ended(doc, entry, answer, at, ordered) {
+function ended(doc, entry, answer, at, { ordered = false } = {}) {
   const task = taskOf(doc, entry)
   const text = WORKTREE.ended(entry, answer)
   const isHeld = task?.status === STATUS.done && !WORKTREE.settled.includes(answer.state)
@@ -68,8 +69,9 @@ function ended(doc, entry, answer, at, ordered) {
   // A refusal tells nothing new of where the work is.
   const where = answer.state === WORKTREE.failed ? entry : { ...rest, ...(answer.path === undefined ? {} : { path: answer.path }), ...(answer.into === undefined ? {} : { into: answer.into }) }
   const held = { ...where, unmerged: true }
+  const isMerging = task !== undefined && mergeStep(task) !== undefined
   // A task reopened meanwhile goes on in a worktree of that name, which ends with it the next time.
-  const next = isOver(doc, entry) ? { ...doc, worktrees: entriesOf(doc).flatMap((item) => (!same(item, entry) ? [item] : isHeld ? [held] : [])) } : doc
+  const next = isOver(doc, entry) || isMerging ? { ...doc, worktrees: entriesOf(doc).flatMap((item) => (!same(item, entry) ? [item] : isHeld ? [held] : isMerging && !WORKTREE.settled.includes(answer.state) ? [where] : [])) } : doc
   if (task === undefined) return next
   const noted = text === undefined ? next : withActivity(next, task.id, ACTIVITY.worktree, text, at)
   if (ordered) return noted
@@ -106,7 +108,7 @@ export function waitWithoutMerge(doc, task, _args, at) {
 
 /**
  * @param deps.instance - `() => fishballInstance | undefined`
- * @returns `{settle(), merge(taskId)}`: `settle` ends what can be ended now and tells who has to merge. Called whenever the board or its
+ * @returns `{settle(), merge(taskId), mergeStep(taskId)}`: `settle` ends what can be ended now and tells who has to merge. Called whenever the board or its
  * targets changed; it never rejects. `merge`: a manager's order for its finished task, answering what became of each worktree.
  */
 export function createWorktrees({ board, store, instance, now }) {
@@ -114,6 +116,7 @@ export function createWorktrees({ board, store, instance, now }) {
   /** How often an entry's target failed without an answer; over `WORKTREE.attempts`, the owner looks after it. */
   const failures = new Map()
   let waiting = false
+  /** Null once the board is unloaded. */
   let retry
 
   const targetOf = (entry) => instance()?.ui?.targets?.list?.()?.targets?.find(({ targetId, state }) => targetId === entry.targetId && state === HOST.targetConnected)
@@ -121,7 +124,7 @@ export function createWorktrees({ board, store, instance, now }) {
   const isDue = (entry) => isOver(store.read(), entry) && targetOf(entry) !== undefined && (entry.unmerged !== true || taskOf(store.read(), entry)?.status !== STATUS.done)
   const due = () => entriesOf(store.read()).filter(isDue)
 
-  async function end(entry, merge = false) {
+  async function end(entry, { merge = false, ordered = false } = {}) {
     const task = taskOf(store.read(), entry)
     const { targetId, endpointEpoch } = targetOf(entry)
     let answer
@@ -139,15 +142,17 @@ export function createWorktrees({ board, store, instance, now }) {
       failures.set(key, count)
       if (answer?.code !== WORKTREE.refused && count < WORKTREE.attempts) {
         // A task may wait for this work, and nothing else need ever change.
-        clearTimeout(retry)
-        retry = setTimeout(settle, WORKTREE.retryMs)
-        retry.unref?.()
+        if (retry !== null) {
+          clearTimeout(retry)
+          retry = setTimeout(settle, WORKTREE.retryMs)
+          retry.unref?.()
+        }
         return undefined
       }
       failures.delete(key)
       answer = { state: WORKTREE.failed, detail: answer?.message }
     }
-    await board.change((doc) => ({ doc: ended(doc, entry, answer, now(), merge) }))
+    await board.change((doc) => ({ doc: ended(doc, entry, answer, now(), { ordered }) }))
     return answer
   }
 
@@ -169,11 +174,21 @@ export function createWorktrees({ board, store, instance, now }) {
     for (const given of entries) {
       const entry = mine().find((item) => same(item, given))
       if (entry === undefined || !isOver(store.read(), entry)) throw refusal(CODE.unavailable, 'taskId', undefined, { hint: WORKTREE.hint.closing })
-      const answer = targetOf(entry) === undefined ? { state: WORKTREE.away } : await end(entry, true)
+      const answer = targetOf(entry) === undefined ? { state: WORKTREE.away } : await end(entry, { merge: true, ordered: true })
       results.push({ repository: entry.repository, branch: entry.branch, ...(answer.into === undefined ? {} : { into: answer.into }), merged: WORKTREE.settled.includes(answer.state), text: WORKTREE.mergeText(entry, answer) })
     }
     return results
   })
 
-  return Object.freeze({ settle, merge })
+  /** The merge step of an accepted task (after-acceptance.js): each worktree's `{state, merged, text}`, none when the task has none. */
+  const mergeOpen = (taskId) => enqueue(async () => {
+    const results = []
+    for (const entry of entriesOf(store.read()).filter((item) => item.taskId === taskId)) {
+      const answer = targetOf(entry) === undefined ? { state: WORKTREE.away } : await end(entry, { merge: true })
+      results.push({ state: answer.state, merged: WORKTREE.settled.includes(answer.state), text: WORKTREE.ended(entry, answer) ?? WORKTREE.mergeText(entry, answer) })
+    }
+    return results
+  })
+
+  return Object.freeze({ settle, merge, mergeStep: mergeOpen, dispose() { clearTimeout(retry); retry = null } })
 }

@@ -16,7 +16,7 @@ import {
 } from './exchanges.js'
 import { gaveUp, handled } from './failures.js'
 import { explicitInstant, extraKey, invalid, isRecord, refusal, taskText, transitionError } from './input.js'
-import { stepReviewOf, stepReviews } from './procedures.js'
+import { acceptedProcedure, goesOnAfter, stepReviewOf, stepReviews } from './procedures.js'
 import { needsStart } from './project-start.js'
 import { isAtRest, isSuspended } from './project-suspend.js'
 import { waitsForWatch } from './prompt-watch.js'
@@ -25,7 +25,7 @@ import { finalApprovalRefusal, transitionRefusal } from './rules.js'
 import { blockable, blockedOnOwner, handlingMark } from './stall.js'
 import { FACT_RECIPIENT } from './constants/scheduling.js'
 import {
-  hasTaskSession, managerAddress, runsProcedure, unitOf, unitSessions, unitsOf, withActivity, withChange, withExchange, withNotice, withTask, withTaskWake, workersOf,
+  hasTaskSession, managerAddress, runsProcedure, settleProcedure, unitOf, unitSessions, unitsOf, withActivity, withChange, withExchange, withNotice, withTask, withTaskWake, workersOf,
 } from './tasks.js'
 import { answered, canRemind, isUnlocked, toTaskOnly } from './wake.js'
 
@@ -54,14 +54,20 @@ const passed = (outcome) => (doc, task, { reviewId, checked }, at, _newId, { pro
   // Steps it was given since it submitted are still to be done, as for the owner's Accept.
   const unfinished = finalApprovalRefusal(task, STATUS.done)
   if (unfinished) throw transitionError(unfinished)
-  const changes = outcome({ ...task.review, passed: { at, projectId, checked: words } })
+  const changes = outcome({ ...task.review, passed: { at, projectId, checked: words } }, task.procedure)
   const next = withActivity(withChange(doc, task, { ...changes, ...roundOver(task) }, at), task.id, ACTIVITY.review, ACCEPTANCE_TEXT.activity.passed, at)
   return { doc: handled(item === undefined ? next : settledRequest(next, taskIn(next, task.id), item, { projectId, text: words, decision: DECISION.passed }, ACCEPTANCE_TEXT.activity.passed, at), task.id) }
 }
 /** The pass that leaves the acceptance to the owner: they are asked for the result now. */
 export const passReview = passed((review) => ({ review }))
-/** The pass while Project sessions may finish tasks (DESIGN §46.2): it is the acceptance, so the task is done with it and the owner is never asked. Applied by a close (service.js closeByTool). */
-export const acceptReview = passed((review) => ({ status: STATUS.done, approvedReview: textsOf(review) }))
+/** The pass while Project sessions may finish tasks (DESIGN §46.2): it is the acceptance, so the task is done with it, or goes on with the steps its procedure has for after that (after-acceptance.js), and the owner is never asked. Applied by a close (service.js closeByPass). */
+const accepted = passed((review, procedure) => ({
+  ...(goesOnAfter(procedure) ? { status: STATUS.inProgress, procedure: acceptedProcedure(procedure) } : { status: STATUS.done }), approvedReview: textsOf(review),
+}))
+export function acceptReview(doc, task, args, at, makeId, context) {
+  const { doc: next } = accepted(doc, task, args, at, makeId, context)
+  return { doc: goesOnAfter(task.procedure) ? settleProcedure(next, task.id, at) : next }
+}
 /** The manager found something missing: the task goes on with its words, and the owner never saw the result. */
 export function sendBackReview(doc, task, { reviewId, text }, at, _newId, { projectId, sessions }) {
   checkLed(task)

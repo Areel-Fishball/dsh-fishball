@@ -77,8 +77,8 @@ const written = (value) => {
       ...(watch ? { watch: { state: watch.state, everyMinutes: watch.everyMinutes, nextCheckAt: watch.nextCheckAt, hold: watch.hold, ...(watch.state === WATCH_STATE.fired && watch.found ? { found: watch.found } : {}) } } : {}),
       ...(procedure ? {
         procedure: {
-          stage: procedure.stage, complete: procedure.complete,
-          steps: (procedure.stages[procedure.stage]?.steps ?? []).map((step) => ({ id: step.id, name: step.name, status: step.status, ...(step.review === true ? { review: true } : {}) })),
+          stage: procedure.stage, complete: procedure.complete, ...(procedure.accepted === true ? { accepted: true } : {}),
+          steps: (procedure.complete ? [] : procedure.stages[procedure.stage]?.steps ?? []).map((step) => ({ id: step.id, name: step.name, status: step.status, ...(step.review === true ? { review: true } : {}) })),
         },
       } : {}),
     },
