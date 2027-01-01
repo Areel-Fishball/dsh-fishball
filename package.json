@@ -91,6 +91,7 @@
   ],
   "scripts": {
     "test": "node scripts/test.mjs",
+    "check:ui": "node scripts/ui-style.mjs",
     "test:changed": "node scripts/test.mjs --changed",
     "test:release": "node scripts/test-release.mjs",
     "pack:v3": "node dsh-fishball/scripts/pack-v3.mjs",
