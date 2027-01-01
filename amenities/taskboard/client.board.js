@@ -448,9 +448,10 @@ window.__ModuleLoader__.load({
           flip: (key) => setFlips((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next }),
         }
         // One task's own card, its details open: where the owner reads a closed task, which no section lists, and reopens it.
+        // A new status draws it anew, as a list's sections do: keys typed on into a line opened for the old one go nowhere.
         const cardTask = board.tasks.find((task) => task.id === cardTaskId && inScope(task.project_id))
         if (screen === BOARD.screen.task && cardTask) {
-          return framed(h(Screen, { ...child(BOARD.screen.board, trailTo(cardTask.project_id)), key: screen, title: cardTask.title }, h('ul', { className: S.list }, h(TaskNode, { task: cardTask, view }))))
+          return framed(h(Screen, { ...child(BOARD.screen.board, trailTo(cardTask.project_id)), key: screen, title: cardTask.title }, h('ul', { className: S.list }, h(TaskNode, { key: cardTask.status, task: cardTask, view }))))
         }
         const watchProject = here === BOARD.home ? board.defaultProjectId : here
         // Opening it brings it in view (client.directory.js); pressed again, one scrolled away is back in view at the board's top.
