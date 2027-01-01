@@ -145,14 +145,16 @@ test('P01-2 task request: Fishball task-role section with own-card/work-session/
   assert.equal(hasProtectedStatement(system, /approv/i), true, 'task prompt says it cannot approve itself / only the owner approves')
   assert.equal(hasProtectedStatement(system, /\b(?:drop|give up|discard|abandon)\b/i), true, 'task prompt says it cannot drop or give up its task')
   assertNoDropOrSelfApproveOffer(all, 'task complete request')
-  assert.match(system, /reason[^\n]{0,160}(?:condition|clear)|condition that (?:clears|clears it|lets you continue)/i, 'stopping states the blocking reason and the clearing condition')
+  // DESIGN §46.4: a pause is a request its Project manager judges.
+  assert.match(system, /manager’s to approve[^\n]*taskboard_block_own[^\n]*\breason\b[^\n]*what must be there first/i, 'a wait is asked of the manager with its reason and what must be there first')
   assert.match(system, /taskboard_block_own[^\n]{0,200}userFeedback|userFeedback[^\n]{0,120}taskboard_block_own/i, 'owner decision links ask_user card to taskboard_block_own userFeedback')
   assert.match(system, /cardId[^\n]{0,80}questionId|questionId[^\n]{0,80}cardId/i, 'owner decision names the card and question')
   assert.match(system, /wait[^.\n]{0,80}(?:without polling|no (?:timer|polling)|polling)/i, 'task waits after the linked block')
   // docs/design/simple-watch: the check runs in a session of its own; the task sets the watch, ends its turn and goes on after a find.
+  // DESIGN §46.3: the board reminds a task session of nothing; a task that waits for its own watch may stand still.
   const watchLine = system.split('\n').find((line) => line.includes('taskboard_watch_own {taskId, watch: {prompt, everyMinutes}}'))
   assert.ok(watchLine, 'task prompt says how it sets a watch on what it waits for')
-  for (const says of [/end the turn/i, /a new session that knows only that prompt looks for you/i, /not reminded of the task/i, /found something it stops[^\n]*you go on/i, /arm it again with \{taskId, hook\}/]) assert.match(watchLine, says)
+  for (const says of [/end the turn/i, /a new session that knows only that prompt looks for you/i, /waits for, the task may stand still/i, /found something it stops[^\n]*you go on/i, /arm it again with \{taskId, hook\}/]) assert.match(watchLine, says)
   for (const name of ['ask_user', 'ask_user_withdraw']) assert.ok(Object.hasOwn(tools, name), 'task declares Fishball card tool ' + name)
   assert.equal(Object.hasOwn(tools, P01.nativeAsk), false, 'task declares no native ask_user_question')
   for (const name of ['message_user', 'consultant_ask', ...P01.privateWrites, 'edit', 'apply_patch', 'run_code', ...P01.stockSchedules]) assert.equal(Object.hasOwn(tools, name), false, 'task declares forbidden/main-only tool ' + name)

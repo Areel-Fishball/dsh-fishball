@@ -1,6 +1,7 @@
 // B2 (review #4 of 0a3d34e5b, 2026-12-22): the owner's answer to a question a manager escalated for its task. Black box, from
 // the rule alone: through core's real question channel and the real board, the task's session gets the owner's words once and
-// waking; its manager (a Project session, or main for a Default task) and main get no record and no turn; also while the
+// waking; its manager (a Project session, or main for a Default task) and main get no record and no turn. A
+// Project's question climbs to main, which asks the owner (DESIGN §46.5). Also while the
 // manager is in a long turn, with other cards open in the same deck, and with the Project archived (task unblocked, card
 // gone, the words kept until it is back). A manager's own question (not escalated) still goes to the manager. Whole task and step.
 // Level: one booted DSH 0.3 with core and fishball-taskboard, no stand-in between them; the owner answers over core's route.
@@ -12,6 +13,8 @@ import { answerRoute, frame, json } from '../c06/fixture.mjs'
 import { BUDGET, board, boot, call, carrying, createProject, createTask, history, idle, next, quiet, sleep, taskOf, when } from './owner-answer/harness.mjs'
 
 const OPTIONS = Object.freeze({ timeout: 240_000 })
+/** The Project above every other one, main's. */
+const EVERYTHING = 'p_default'
 const QUESTION = Object.freeze({ question: 'fbtest may it be deleted?', options: [{ label: 'fbtest yes' }, { label: 'fbtest no' }] })
 
 let h
@@ -19,13 +22,18 @@ let main
 before(async () => { ({ h, main } = await boot()) }, OPTIONS)
 after(() => h?.stop())
 
-/** The task asks, its manager escalates; answers the owner's card and the request id. */
+/** The task asks; its manager escalates, a Project's to main above it (DESIGN §46.5), and main asks the owner. Answers the owner's card and the request id. */
 async function escalate(manager, task) {
   const text = next('need')
   await call(task.session, 'taskboard_ask_project', { taskId: task.id, question: text, ...(task.stepId ? { stepId: task.stepId } : {}) })
   const { id: requestId } = await when(async () => (await taskOf(task.id)).exchanges?.find((x) => x.text === text), 'the request is kept')
   const question = { ...QUESTION, question: next('owner question') }
-  await call(manager, 'taskboard_task', { action: 'escalate', taskId: task.id, requestId, reason: 'fbtest the owner decides', ownerQuestion: question })
+  const up = (from, extra = {}) => call(from, 'taskboard_task', { action: 'escalate', taskId: task.id, requestId, reason: 'fbtest the owner decides', ...extra })
+  if (manager !== main) {
+    assert.equal((await up(manager)).raisedTo, EVERYTHING, 'harness: the question is main\'s now')
+    assert.equal((await taskOf(task.id)).status, 'in_progress', 'the task goes on meanwhile')
+  }
+  await up(main, { ownerQuestion: question })
   return { requestId, card: await cardOf(question.question) }
 }
 const cardOf = (question) => when(async () => (await frame(h)).cards.find((c) => c.questions.some((q) => q.question === question)), 'the owner\'s card: ' + question)
@@ -42,13 +50,15 @@ const blockOf = async (task) => {
 const requestOf = async (task, requestId) => (await taskOf(task.id)).exchanges.find((x) => x.id === requestId)
 
 /**
- * The task waits for something else now, as a task that handled its answer would: this scripted model changes nothing, and
- * a task that is reminded in vain is reported to its manager, which is another rule than the one tested here.
+ * The task's next turn, the one the answer starts, is held until `waitsNow`, where its manager has it wait for something else. This
+ * scripted model changes nothing, and a task that stands still wakes its manager, which is another rule than the one tested here.
  */
-async function waitsNow(task) {
+const holdNext = (task) => h.call('oaHoldNext', { sessionId: task.session })
+async function waitsNow(manager, task) {
   const block = { reason: 'fbtest waits', hook: { kind: 'time', at: '2099-01-01T00:00:00Z' } }
-  if (task.stepId) await call(task.session, 'taskboard_step', { taskId: task.id, stepId: task.stepId, action: 'block', block })
-  else await call(task.session, 'taskboard_block_own', { taskId: task.id, block })
+  if (task.stepId) await call(manager, 'taskboard_step', { taskId: task.id, stepId: task.stepId, action: 'block', block })
+  else await call(manager, 'taskboard_update', { id: task.id, status: 'blocked', block })
+  await when(() => h.call('oaRelease', { sessionId: task.session }), 'its turn goes on')
 }
 
 /** The answer is settled as the owner's, and the task's session was given its words in one waking message of their own. */
@@ -81,9 +91,10 @@ for (const [who, isDefault] of [['a Project session', false], ['main, for a Defa
     await quiet(...watched)
     const before = await Promise.all(watched.map(history))
     const words = next('OWNER WORDS')
+    await holdNext(task)
     await ownerAnswers(asked.card, words)
     await taskHasIt(task, asked, words)
-    await waitsNow(task)
+    await waitsNow(manager, task)
     await nothingNew(watched, before, words, 'after the answer')
   })
 }
@@ -115,13 +126,15 @@ test('B2c other cards stay open in the same deck: the answered question\'s task 
   await quiet(project.session, main)
   const before = await Promise.all([project.session, main].map(history))
   const words = [next('OWNER WORDS'), next('OWNER WORDS')]
+  await holdNext(one)
   await ownerAnswers(first.card, words[0])
   await taskHasIt(one, first, words[0])
-  await waitsNow(one)
+  await waitsNow(project.session, one)
   assert.deepEqual([await isOpen(second.card), (await requestOf(two, second.requestId)).state, await carrying(two.session, words[0])], [true, 'escalated', []], 'the other one waits')
+  await holdNext(two)
   await ownerAnswers(second.card, words[1])
   await taskHasIt(two, second, words[1])
-  await waitsNow(two)
+  await waitsNow(project.session, two)
   for (const text of words) await nothingNew([project.session, main], before, text, 'both answered')
 })
 
@@ -146,7 +159,8 @@ for (const watching of [false, true]) test('B2f a Project archived in DSH itself
   const project = await createProject()
   const task = await createTask(project.session)
   if (watching) await call(task.session, 'taskboard_watch_own', { taskId: task.id, watch: { prompt: 'fbtest look', everyMinutes: 600 } })
-  await quiet(project.session, task.session)
+  // At once, without a quiet window: this scripted Project session does nothing, and the task standing still would be the owner's
+  // question after the third time it is told of it (DESIGN §46.5); a task that waits for the owner is not told to go on.
   await h.call('oaOwnerSays', { sessionId: task.session, text: next('long'), hold: true })
   await when(() => h.call('oaHeld', { sessionId: task.session }), 'the task is in a turn')
   await h.call('oaNativeArchive', { sessionId: project.session, archived: true })

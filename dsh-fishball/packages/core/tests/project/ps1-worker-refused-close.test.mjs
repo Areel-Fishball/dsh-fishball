@@ -39,7 +39,10 @@ async function busy(sessionId) {
   await when(() => h.call('oaHeld', { sessionId }), sessionId + ' is busy')
   return () => h.call('oaRelease', { sessionId })
 }
-/** A task of the manager with one worker on the target; led: with its own session. */
+/**
+ * A task of the manager with one worker on the target; led: with its own session, which waits for a watch of its own: a task that stands
+ * still would wake main and then be the owner's question (DESIGN §46.3, §46.5), which is another rule than the one tested here.
+ */
 async function createWorked(manager, { led }) {
   const { created: [{ id }] } = await call(manager, 'taskboard_add', { tasks: [{ title: next('task'), ...BRIEF }] })
   if (led) await call(manager, 'taskboard_task', { action: 'start', taskId: id })
@@ -47,7 +50,10 @@ async function createWorked(manager, { led }) {
   fake.box.workers.add(worker)
   await call(manager, 'taskboard_attach', { taskId: id, sessionId: worker, target: target.targetId })
   const { taskSessionId: session } = await taskOf(id)
-  if (led) await idle(session)
+  if (led) {
+    await call(session, 'taskboard_watch_own', { taskId: id, watch: { prompt: 'fbtest look', everyMinutes: 10_000 } })
+    await idle(session)
+  }
   return { id, session, worker }
 }
 

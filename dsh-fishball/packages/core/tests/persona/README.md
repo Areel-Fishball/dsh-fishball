@@ -26,5 +26,11 @@ part of the rule and the skill sends a manager to the task's session (PTS-05); t
 sessions stay until the task closes (PTS-06; owner, 2026-12-30). These cases were written by the implementing
 agent, as no test subagent was available.
 
+## Results, waits and questions (ACC-*)
+
+[acceptance-cases.mjs](<acceptance-cases.mjs>) reads the three role texts for DESIGN §46: the Project manager checks a result
+before the owner is asked to accept it, a wait is a request the manager judges, a question climbs level by level and no turn
+ends standing still; and the rules §46 replaced are gone.
+
 The old suite ran on the two bundles of 0.2.1-rc.3 / 0.2.1-rc.2; it now runs on the current DSH only (the
 release matrix covers the other versions).

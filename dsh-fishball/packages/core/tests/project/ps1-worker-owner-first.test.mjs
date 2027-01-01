@@ -18,10 +18,19 @@ let h
 let main
 let tasks
 let project
+/**
+ * A task main has wait until a time. This scripted model does nothing about a task, and one that stands still without its manager
+ * acting would be blocked on a question to the owner (DESIGN §46.5) by the time the owner speaks, which its session cannot submit over.
+ */
+async function createWaitingTask() {
+  const task = await createTask(main)
+  await call(main, 'taskboard_update', { id: task.id, status: 'blocked', block: { reason: 'fbtest waits', hook: { kind: 'time', at: '2099-01-01T00:00:00Z' } } })
+  return task
+}
 before(async () => {
   ({ h, main } = await boot())
   project = await createProject()
-  tasks = { dropped: await createTask(main), accepted: await createTask(main), ofProject: await createTask(project.session) }
+  tasks = { dropped: await createWaitingTask(), accepted: await createWaitingTask(), ofProject: await createTask(project.session) }
   await quiet(main, project.session, ...Object.values(tasks).map((task) => task.session))
 }, OPTIONS)
 after(() => h?.stop())
