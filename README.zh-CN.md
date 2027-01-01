@@ -37,7 +37,13 @@
 
 > **一条命令开箱即用** — 无需手动维护第二套 DSH profile。`dsh-instance` 会自动拉起并看护隔离的 Fishball 子实例、同步 API-key 模型供应商并完成托管 Token 配置。
 >
-> **会话层级监督** — 每个 Project 都有自己的会话，你可以直接和它对话；每个任务由自己的会话负责。任务会话监督它派出的工作会话，Project 会话通过任务的报告与运行事件监督任务，从不读取其对话记录。
+> **会话层级监督** — 每个 Project 都有自己的会话，你可以直接和它对话；每个任务由自己的会话负责。任务会话监督它派出的工作会话，Project 会话通过任务的报告与运行事件监督任务，并替你验收任务的结果，从不读取其对话记录。想亲自验收每个结果，在 Fishball 设置的 **附加功能** 里关掉 **允许项目会话自行标注任务完成**。
+>
+> **每个任务一个 Git worktree** — 在 Git 仓库里，每个任务都在自己的文件夹和分支上改代码，互不影响，也不动你正在改的文件。做完的代码留在任务的分支上，你说合并才合并，也可以把合并设成任务的一步。
+>
+> **预设** — 在某个项目的对话里说一次长期要求，它对这个项目和下面的所有子项目生效；在 Everything 里说，就对所有项目生效。适用的预设会随每个新会话一起开始。
+>
+> **外部智能体** — Codex、Claude Code 等可以承担工作会话，也可以用来运行 Fishball 自己的会话。它们由第三方插件 DSH-NTR 运行，在 Fishball 里点一下就能安装。
 >
 > **开放 MCP + OAuth 2.1** — 内置的 `dsh-agent-connector` 同样允许 Claude Code、自建脚本或任意外部 MCP 客户端安全地管理已移交的 DSH 会话。
 
@@ -52,7 +58,7 @@
   └── dsh-instance               拉起并桥接隔离的 Fishball 子实例；侧边栏小鱼入口与内置窗口
         │
         └── Fishball 子实例（~/.dsh/fishball/runtime）
-              └── fishball-core        助手运行时、人设、定时计划与私有技能
+              └── fishball-core        助手运行时、人设、定时计划与预设
                     ├── fishball-heartbeat    心跳（Heartbeat）：空闲时保持提示缓存
                     └── fishball-taskboard    任务板（Taskboard）
 ```
@@ -62,7 +68,7 @@
 | 包含包 | 职责 |
 | --- | --- |
 | `dsh-instance` | 启动并管理隔离的 Fishball 子实例（`fishball-core`，连同它自带的心跳与任务板），自动同步 API-key 模型列表、配置托管 Token，并绘制侧边栏的 Fishball 入口与窗口。 |
-| `dsh-agent-connector` | 通过 MCP（`/api/agent/mcp`）和 OAuth 2.1（`/api/agent/oauth`）暴露本 DSH 的会话能力，并提供会话**移交 / 收回**控件。它有[自己的仓库](https://github.com/Areel-Fishball/dsh-agent-connector)，单独发布；本 bundle 需要 1.5.0 或更高版本。 |
+| `dsh-agent-connector` | 通过 MCP（`/api/agent/mcp`）和 OAuth 2.1（`/api/agent/oauth`）暴露本 DSH 的会话能力，并提供会话**移交 / 收回**控件。它有[自己的仓库](https://github.com/Areel-Fishball/dsh-agent-connector)，单独发布；本 bundle 需要 1.6.0 或更高版本。 |
 
 > **请勿重复安装：** 使用 `dsh-fishball-bundle` 时，**不要**再单独安装 `dsh-agent-connector`、`dsh-connector-amenities` 或 `dsh-instance`，否则会产生重复的插件条目。
 
@@ -83,13 +89,15 @@
 | --- | --- | --- |
 | 0.2.2 | `>=0.2.2-rc.3 <0.2.3-0` | `1.3.0` |
 | 0.3.0 | `>=0.3.0-rc.2 <0.3.1-0` | `1.4.0` |
-| 0.4.0 | `>=0.4.0-rc.1 <0.4.1-0` | `1.5.0` |
+| 0.4.0 | `>=0.4.0-rc.1 <0.4.1-0` | `1.6.0` |
 
-本页介绍的是 Fishball 1.5.0。旧版本请看 [1.4.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.4.0/README.zh-CN.md) 或 [1.3.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.3.0/README.zh-CN.md) 的说明。
+本页介绍的是 Fishball 1.6.0。旧版本请看 [1.5.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/README.zh-CN.md)、[1.4.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.4.0/README.zh-CN.md) 或 [1.3.0](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.3.0/README.zh-CN.md) 的说明。
 
 **从 1.3.1 升级：** 请先完整备份 DSH 的 profile 和数据文件夹，并阅读 [1.4.0 升级说明（英文）](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.4.0/docs/releases/1.4.0.md#upgrade-notes)。没有完整备份就退不回旧版本。
 
-**换到 DSH 0.4 或 Fishball 1.5.0：** 请先阅读 [1.5.0 升级说明（英文）](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)。同样，没有完整备份就退不回旧版本。
+**从 1.5.0 升级：** 请先阅读 [1.6.0 有哪些变化（英文）](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.6.0/docs/releases/1.6.0.md#before-you-update)。
+
+**从 DSH 0.3 换过来：** 请先阅读 [1.5.0 升级说明（英文）](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)。同样，没有完整备份就退不回旧版本。
 
 ### 1. 安装
 
@@ -109,10 +117,10 @@ dsh plugin --profile web add dsh-fishball-bundle@1.3.0
 dsh plugin --profile web add dsh-fishball-bundle@1.4.0
 
 # DSH 0.4.0 系列，0.4.0-rc.1 起
-dsh plugin --profile web add dsh-fishball-bundle@1.5.0
+dsh plugin --profile web add dsh-fishball-bundle@1.6.0
 ```
 
-> **更新 Fishball：** 先退出 DSH，用上面的终端命令；或在 DSH 里打开 **插件 → Fishball**，点 **升级到 1.5.0**。**添加插件** 会拒绝已经装过的插件。不要运行下面“卸载”里的清理脚本，它会删除你的聊天、项目和任务。如果还在用 DSH 0.3，请先看 [Still on DSH 0.3?](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)（英文）。
+> **更新 Fishball：** 先退出 DSH，用上面的终端命令；或在 DSH 里打开 **插件 → Fishball**，点 **升级到 1.6.0**。**添加插件** 会拒绝已经装过的插件。不要运行下面“卸载”里的清理脚本，它会删除你的聊天、项目和任务。如果还在用 DSH 0.3，请先看 [Still on DSH 0.3?](https://github.com/Areel-Fishball/dsh-fishball/blob/v1.5.0/docs/releases/1.5.0.md#still-on-dsh-03)（英文）。
 
 *（安装过程中 pnpm 可能会提示 `@deepseek-ai/*` 为 missing peer dependencies，这些包由 DSH 在运行时提供，属于正常现象，忽略即可。）*
 
@@ -161,7 +169,7 @@ dsh plugin --profile web remove dsh-fishball-bundle
 dsh plugin --profile web add "https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz?$(date +%s)"
 ```
 
-**换回正式版：** 退出 DSH，新开一个终端窗口启动，用的就还是你原来的数据目录。如果把预览版装进了原来的目录，先按上面的命令移除，再执行 `dsh plugin --profile web add dsh-fishball-bundle@1.5.0`；如果 Fishball 打不开原来的数据，就恢复这个目录的备份。
+**换回正式版：** 退出 DSH，新开一个终端窗口启动，用的就还是你原来的数据目录。如果把预览版装进了原来的目录，先按上面的命令移除，再执行 `dsh plugin --profile web add dsh-fishball-bundle@1.6.0`；如果 Fishball 打不开原来的数据，就恢复这个目录的备份。
 
 DSH 不会提示预览版有更新。**插件** 页上的版本号（如 `<版本>-staging.20270102093000.1a2b3c4-5d6e7f8`）写着时间，以及 Fishball 和连接器各自的提交，反馈问题时请附上。
 
@@ -182,8 +190,8 @@ dsh plugin --profile web add dsh-agent-connector@1.3.0
 # 由 Fishball 1.4.0 管理（DSH 0.3.0 系列）
 dsh plugin --profile web add dsh-agent-connector@1.4.0
 
-# 由 Fishball 1.5.0 管理（DSH 0.3.0 或 0.4.0 系列）
-dsh plugin --profile web add dsh-agent-connector@1.5.0
+# 由 Fishball 1.6.0 管理（DSH 0.3.0 或 0.4.0 系列）
+dsh plugin --profile web add dsh-agent-connector@1.6.0
 ```
 
 Connector 是独立的插件，有[自己的仓库](https://github.com/Areel-Fishball/dsh-agent-connector)。它只负责让其他 Agent 管理这台 DSH。从 1.5.0 起不再附带 `dsh-connector-adapter`（该插件用于让一台 DSH 登录另一台 DSH 的 Connector），从 1.4.0 起不再附带 `dsh-connector-watchdog`。此前单独安装的 `dsh-connector-adapter` 或 `dsh-connector-watchdog` 会继续加载，直到你移除它（`dsh plugin --profile web remove <名称>`）；两者都不再维护。
@@ -202,7 +210,7 @@ dsh plugin --profile fishball add fishball-core@1.3.0
 dsh plugin --profile fishball add fishball-core@1.4.0
 
 # DSH 0.4.0 系列，0.4.0-rc.1 起
-dsh plugin --profile fishball add fishball-core@1.5.0
+dsh plugin --profile fishball add fishball-core@1.6.0
 ```
 
 *（请按实际 profile 名称替换 `--profile fishball`。）* `fishball-core` 会一并安装并加载 `fishball-heartbeat` 与 `fishball-taskboard`。

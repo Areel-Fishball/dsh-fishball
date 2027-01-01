@@ -6,7 +6,7 @@
   "description": "The packed dsh-instance: scripts/pack.mjs output layout and --check, the fishball-core inside the tarball, and a packed instance linking that core into its child's profile with a dead registry, a profile of 1.4.0 included.",
   "devDependencies": {
     "@dsh-instance/test-helpers": "0.0.0",
-    "dsh-instance": "1.5.0"
+    "dsh-instance": "1.6.0"
   },
   "scripts": {
     "test": "node ../../scripts/test-package.mjs"
