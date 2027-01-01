@@ -2,7 +2,9 @@
 
 Read this before you change `dsh-fishball/packages/core/src/own-agents/` or move to another DSH-NTR.
 
-The owner can choose Claude Code, Codex or another agent from DSH-NTR as the model of Everything and the Projects, or of the task sessions. To DSH such an agent is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes. Without DSH-NTR, or without an agent in its list, no agent can be chosen.
+The owner can choose any agent from DSH-NTR, such as Claude Code, Codex or Antigravity, as the model of Everything and the Projects, or of the task sessions. To DSH such an agent is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes. Without DSH-NTR, or without an agent in its list, no agent can be chosen.
+
+**No agent's name stands in this code.** What an agent reports decides, so one that a later DSH-NTR brings works without a change here.
 
 ## Getting DSH-NTR
 
@@ -12,11 +14,21 @@ The table DSH version -> tested DSH-NTR stands twice: `PLUGIN.tested` in the con
 
 ## A turn
 
+The agent works in its own loop: one turn is one prompt of its own session, and the agent decides what comes next. DSH's steps only cut that prompt where the agent calls a tool of Fishball's, as DSH-NTR itself cuts one at the agent's cards. So each call stands in DSH's log as its own, which bubbles, cards and the owner's words in a task's brief are read from.
+
 1. DSH asks the provider as it asks any model. `sessions.js` makes one message of it: Fishball's instructions if the agent lacks them, the conversation so far if the agent was not there, then the new messages. Words that are not the owner's stand in `<message from="…">`.
 2. The message goes through DSH-NTR's provider `acp` to a copy of the agent's definition that belongs to this session alone.
 3. The agent finds the session's tools on an MCP server of this computer (`tools-server.js`). Its token is the session's, so it sees what DSH offers that session and nothing else.
 4. A call ends DSH's step as a tool call. DSH runs it with all its gates; the next step hands the result to the waiting call and reads the same prompt on (`conversation.js`).
 5. A call open for more than 45 seconds is answered "still running" and waited for with `fishball_wait`. A result nobody waits for becomes a further prompt.
+6. What the owner says meanwhile comes with the next result, or as a further prompt when the agent calls nothing more.
+
+## Changing the model in a conversation
+
+DSH's log is the one record, whoever answers.
+- **To an agent,** also back to one that was there before another model answered: a new session of the agent, with Fishball's instructions, the newest part of the conversation (`EARLIER`: 120,000 characters, 2,000 of each tool result) and the new message.
+- **To a model of DSH:** it reads on in the log. The agent's words and its calls of Fishball's tools stand there. What the agent only did or read with its own tools does not.
+- **Another model of the same agent:** its session goes on.
 
 ## Instructions
 
@@ -26,9 +38,8 @@ Whole when the agent's session is new, when another model answered in between, w
 
 ## Limits that code keeps, and those that words keep
 
-- Code: Fishball's tools, roles, high-risk approvals. What an agent asks leave for is refused unless it is a Fishball tool by its whole name.
-- Claude Code: `.claude/settings.json` in the session's folder denies its shell and its file writing. Its documentation says a deny wins over every allow; not tried with the real program.
-- Words only: an agent's own tools that the owner already allowed elsewhere, for all other agents.
+- Code: Fishball's tools, roles, high-risk approvals. What an agent asks leave for is refused unless it is a Fishball tool by its whole name, in whichever way the agent writes it (`mcp__fishball__board`, `mcp_fishball_board`, `fishball.board`).
+- Words only, for every agent alike: its own tools that its owner has allowed in the agent itself. An agent that never asks, by its settings or the way DSH-NTR starts it, is not held back.
 
 ## The owner's account
 
@@ -37,17 +48,16 @@ A Fishball that an instance runs has a private home, and DSH-NTR starts agents i
 An agent then reads the owner's own settings as anywhere else. Fishball writes nothing there. For its sessions this means:
 - Their lasting instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) speak in them too, and their hooks run.
 - Their own MCP servers are there. A call that needs leave is refused; one the owner has always allowed runs, without a card and unseen by DSH.
-- Claude Code: the file in the session's folder outranks their mode (`default` instead of auto or bypass) and their allow rules for its shell and file writing.
-- Codex: their approval and sandbox settings hold. Full access there is full access here.
+- Their approval, mode and sandbox settings hold. Full access there is full access here. Only the mode chosen in DSH-NTR for its own sessions is not taken over.
 
 ## Not offered
 
-Antigravity: its terms bar use as a model behind another program's loop. It stays good for working sessions.
-
-An agent that cannot have Fishball's tools is not offered either, and no name decides that: it is what the agent reports (`mcpCapabilities.http` of ACP). DSH-NTR's list tells that only while a program of the agent runs, and nothing of it outlives a restart, so `ntr.js` keeps the last report for as long as DSH runs.
+An agent that cannot have Fishball's tools. No name decides that: it is what the agent reports (`mcpCapabilities.http` of ACP). DSH-NTR's list tells that only while a program of the agent runs, and nothing of it outlives a restart, so `ntr.js` keeps the last report for as long as DSH runs.
 - **Nothing reported yet:** the agent is offered. Its first session waits until DSH-NTR has started it once; if it cannot have the tools, the turn ends with that reason before anything is sent, and from then on it is not offered.
 - **Reported later,** by a newer version: it is offered as soon as a list is read while it runs, and after each start of DSH in any case.
-- DSH-NTR takes the MCP servers out of the definition of a program it knows to take none. That counts as such a report.
+- DSH-NTR takes the MCP servers out of the definition of a program it knows to take none. That counts as such a report. It does so for Doubao, whatever Doubao reports.
+
+An agent's own terms and account rules apply, and the risk is its owner's; no agent is left out for them. Nothing here says that any vendor allows this use. Antigravity's is unclear: its terms and its team's answers allow its unmodified program behind another interface, and not as a model behind another program's loop; of a setup in which another program runs the tools, as DSH does here, they did not approve (read 2027-01-02). An account may be suspended.
 
 ## DSH-NTR 0.9.2: what is relied on
 

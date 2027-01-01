@@ -43,7 +43,7 @@
 >
 > **预设** — 在某个项目的对话里说一次长期要求，它对这个项目和下面的所有子项目生效；在 Everything 里说，就对所有项目生效。适用的预设会随每个新会话一起开始。
 >
-> **外部智能体** — Codex、Claude Code、Antigravity 等可以承担工作会话。Codex、Claude Code 等还可以用来运行 Fishball 自己的会话（beta）：Everything 和项目会话，或者任务会话。它们由第三方插件 DSH-NTR 运行，在 Fishball 里点一下就能安装。
+> **外部智能体** — Codex、Claude Code、Antigravity 等可以承担工作会话。它们还可以用来运行 Fishball 自己的会话（beta）：Everything 和项目会话，或者任务会话。它们由第三方插件 DSH-NTR 运行，在 Fishball 里点一下就能安装。
 >
 > **开放 MCP + OAuth 2.1** — 内置的 `dsh-agent-connector` 同样允许 Claude Code、自建脚本或任意外部 MCP 客户端安全地管理已移交的 DSH 会话。
 

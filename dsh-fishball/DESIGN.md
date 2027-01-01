@@ -1743,16 +1743,17 @@ An agent has a system prompt of its own, so Fishball's text goes in front of a m
 
 ## 52. Fishball's own sessions on a coding agent (1.6.0, beta, 2027-01-02)
 
-**Why.** The owner: these sessions themselves can also be run by Claude Code or Codex, 「直接当大脑」. Off until the owner chooses an agent as the model.
+**Why.** The owner: these sessions themselves can also be run by Claude Code or Codex, 「直接当大脑」. Off until the owner chooses an agent as the model. One logic for every agent DSH-NTR has, now or later: 「我就只是想要非常通用的可以选择所有的NTR里的模型，不要做特例」. No agent's name stands in the code.
 
 | Point | Decision |
 |---|---|
-| The seam | DSH's model layer. An agent of DSH-NTR in Fishball's own DSH is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes, and each tool call still runs in DSH. Code: `packages/core/src/own-agents/`. |
+| The seam | DSH's model layer. An agent of DSH-NTR in Fishball's own DSH is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes, and each tool call still runs in DSH. The agent works in its own loop, inside one prompt of its own session; DSH's steps only cut that prompt where it calls a tool of Fishball's. Code: `packages/core/src/own-agents/`. |
 | Choosing | The two model lists that exist: main's and the Projects', and the task sessions'. The model card also installs DSH-NTR there (§50, "Fishball's own DSH"). |
 | What it is told | The one text of §51.7, whole at a new agent session and after a compaction it reports, else only the changed parts, also in the middle of a turn. A watch's check and the search for a plugin, which have no presets, get their request's own system prompt. An unreadable preset fails the turn with its reason. |
-| Permissions | Only Fishball's own tools are allowed; anything else the agent asks leave for is refused. What the owner already allowed an agent elsewhere cannot be held back, except for Claude Code by a deny file in the session's folder. |
+| Changing the model | DSH's log is the one record. From a model of DSH to an agent, or back to an agent after another has answered: a new session of the agent, with the instructions and the newest part of the conversation. From an agent to a model of DSH: it reads on in the log, where the agent's words and its calls of Fishball's tools stand. |
+| Permissions | Only Fishball's own tools are allowed; anything else the agent asks leave for is refused. What its owner has allowed in the agent itself runs here too, for every agent alike: Fishball writes no rules for an agent. |
 | The owner's account | Under an instance, whose DSH has a private home, the agents get the owner's own home, name and folders through their definitions' `env` in DSH-NTR, so their sign-in is found. Only the agents: this DSH and DSH-NTR's folder stay private. |
 | Heartbeat | No beat for main while an agent runs it: there is no cache of ours to keep warm. |
-| Not offered | Antigravity (its terms), and any agent that reports that it takes no MCP servers over HTTP, whatever its name. One that has reported nothing yet is offered, and its first session finds out. All stay good for work sessions. |
+| Not offered | Only an agent that reports that it takes no MCP servers over HTTP, whatever its name: it could have none of Fishball's tools. One that has reported nothing yet is offered, and its first session finds out. An agent's own terms and account rules apply, and the risk is its owner's: Fishball leaves none out for them, Antigravity included. |
 
 The turn step by step, the limits and everything of DSH-NTR that is relied on: [docs/design/own-sessions-on-agents](../docs/design/own-sessions-on-agents/README.md).

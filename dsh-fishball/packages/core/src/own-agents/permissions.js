@@ -1,12 +1,12 @@
 /**
  * What an agent asks leave for while it runs a Fishball session. Fishball's own tools pass, because DSH judges each call itself; anything
- * else is a tool of the agent's own, which no Fishball session needs, and is refused at once. Nobody is asked.
+ * else is a tool of the agent's own that its owner has not allowed there, and is refused at once. Nobody is asked.
  */
 import { NTR, PERMISSION } from './constants.js'
 
 /** Whether the request is for one of the session's Fishball tools and nothing more: the whole name has to match. */
 function isFishballs({ toolName, toolCall }, tools) {
-  return [toolName, toolCall?.title].some((name) => typeof name === 'string' && name.startsWith(PERMISSION.prefix) && tools.includes(name.slice(PERMISSION.prefix.length)))
+  return [toolName, toolCall?.title].some((name) => typeof name === 'string' && tools.includes(PERMISSION.tool.exec(name)?.[1]))
 }
 
 /** @param running - `() => Map<conversation id, tool names[]>` of the conversations whose turn runs */

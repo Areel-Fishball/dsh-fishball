@@ -7,15 +7,13 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import { ANTIGRAVITY, DEFINITION, NTR, OWN_AGENTS, TEXT } from './constants.js'
+import { DEFINITION, NTR, OWN_AGENTS, TEXT } from './constants.js'
 import { asOwner, keepOwner } from './owner.js'
 
 const HEADER = 'x-fishball-own-agents'
 
-/** The names a definition's program goes by: its command and the package an `npx` line starts. */
-export const programsOf = ({ command = '', args = [] }) => [command, ...args].map(String)
-const nameOf = (word) => word.split(/[\\/]/).at(-1).toLowerCase().replace(/\.(exe|cmd|bat)$/, '')
-const eligible = (agent) => !agent.id.startsWith(DEFINITION.prefix) && !programsOf(agent).some((word) => ANTIGRAVITY.includes(nameOf(word)))
+/** Whether a definition is the owner's, not one of Fishball's copies. */
+const isOwners = ({ id }) => !id.startsWith(DEFINITION.prefix)
 
 /** `agent@model` taken apart. */
 export function splitModel(model) {
@@ -51,7 +49,7 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
       throw error
     }
   }
-  const definitions = async () => (await stored()).filter(({ id }) => !id.startsWith(DEFINITION.prefix))
+  const definitions = async () => (await stored()).filter(isOwners)
   const save = (definition, saveMode = 'direct') => rpc(NTR.rpc.save, { ...definition, saveMode })
   const kept = keepOwner({ definitions, save: (definition) => save(definition, 'defer'), file, owner, logger })
 
@@ -80,10 +78,10 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
   return Object.freeze({
     all,
     /** The owner's agents that can run a session, as far as they have told. */
-    agents: async () => (await all()).filter((agent) => eligible(agent) && takesTools.get(agent.id) !== false),
+    agents: async () => (await all()).filter((agent) => isOwners(agent) && takesTools.get(agent.id) !== false),
     /** Why an agent cannot run a session, or `undefined`. */
     async refusal(id) {
-      if (!(await all()).some((agent) => agent.id === id && eligible(agent))) return TEXT.noAgent
+      if (!(await all()).some((agent) => agent.id === id && isOwners(agent))) return TEXT.noAgent
       return takesTools.get(id) === false ? TEXT.noMcp : undefined
     },
     /** The same for the agent behind `copy`, a definition just saved for one session: an agent that has told nothing yet tells now. */

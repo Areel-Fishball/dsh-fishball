@@ -1,7 +1,6 @@
 /** Fishball's sessions on coding agents: one record, one copy of the agent's definition and one conversation each. */
 import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
-import { denyOwnTools } from './claude-folder.js'
 import { DEFINITION, NTR, OWN_AGENTS, TEXT, TOOLS } from './constants.js'
 import { createConversation } from './conversation.js'
 import { splitModel } from './ntr.js'
@@ -81,10 +80,7 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     const refusal = own === undefined ? TEXT.noAgent : await ntr.refusal(agent)
     if (refusal !== undefined) throw new Error(refusal)
     const folder = folderOf(sessionId)
-    if (folder !== undefined) {
-      await fs.mkdir(folder, { recursive: true })
-      await denyOwnTools(own, folder)
-    }
+    if (folder !== undefined) await fs.mkdir(folder, { recursive: true })
     await ntr.save({
       ...Object.fromEntries(DEFINITION.kept.filter((field) => own[field] !== undefined).map((field) => [field, own[field]])),
       id: held.definition, title: DEFINITION.title, idleTimeoutMs: DEFINITION.idleTimeoutMs, skillsMcpEnabled: false, sharedMcpEnabled: false,

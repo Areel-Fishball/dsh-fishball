@@ -100,7 +100,7 @@ row('01', 'the first prompt carries the role, a later one only the words, a chan
   assert.match(w.seen.prompts[2].words, /replaces="earlier">\nNEW ROLE[^]*third$/)
 })
 
-row('02', 'the copy of the definition: program and environment kept, mode and other servers not, Claude Code\'s own tools denied in the folder', async () => {
+row('02', 'the copy of the definition: program and environment kept, mode and other servers not, nothing written into the folder', async () => {
   const w = await world()
   const sessions = w.start()
   w.answer(STOP)
@@ -108,14 +108,7 @@ row('02', 'the copy of the definition: program and environment kept, mode and ot
   const copy = [...w.defs.values()].at(-1)
   assert.match(copy.id, /^fishball-own-h-[0-9a-f]{16}$/)
   assert.deepEqual([copy.command, copy.env, copy.defaultMode, copy.cwd, copy.mcpServers.map(({ name }) => name)], ['npx', { A: '1' }, undefined, w.folder, ['fishball']])
-  const file = path.join(w.folder, '.claude', 'settings.json')
-  const { permissions } = JSON.parse(await fs.readFile(file, 'utf8'))
-  assert.deepEqual([permissions.defaultMode, permissions.deny.includes('Bash')], ['default', true])
-  await fs.writeFile(file, '{"mine":1}')
-  const again = w.start()
-  w.answer(STOP)
-  await take(again.turn({ sessionId: 's2', model: 'cc', messages: [user('x')] }))
-  assert.equal(await fs.readFile(file, 'utf8'), '{"mine":1}', 'a file that is there stays')
+  assert.deepEqual(await fs.readdir(w.folder), [])
 })
 
 row('03', 'an agent without MCP over HTTP, and one that is gone, end the turn with the reason', async () => {
@@ -277,19 +270,20 @@ row('12', 'the tools server: no token, a foreign tool, its own two tools, a chan
   } finally { server.close() }
 })
 
-row('13', 'permissions: a Fishball tool by its whole name passes, everything else and every question does not', async () => {
+row('13', 'permissions: a Fishball tool by its whole name passes, however the agent writes it; everything else and every question does not', async () => {
   const { watchPermissions } = await module('permissions.js')
   const options = [{ optionId: 'always', kind: 'allow_always' }, { optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
-  const requests = [['mcp__fishball__board'], ['mcp__fishball__board; rm -rf /'], ['mcp__fishball__other'], ['Bash'], ['x', 'mcp__fishball__board'], ['mcp__fishball__board', undefined, 'question'], ['Bash', undefined, undefined, 'someone-else']]
+  const requests = [['mcp__fishball__board'], ['mcp__fishball__board; rm -rf /'], ['mcp__fishball__other'], ['Bash'], ['x', 'mcp__fishball__board'], ['mcp__fishball__board', undefined, 'question'], ['Bash', undefined, undefined, 'someone-else'],
+    ['mcp_fishball_board'], ['fishball.board'], ['mcp_other_board'], ['mcp_fishball_board_x'], ['notfishball_board'], ['board']]
     .map(([toolName, title, askKind, dshSessionId = 'c'], i) => ({ requestId: String(i), dshSessionId, toolName, toolCall: { title }, askKind, options }))
   const given = []
   const stop = watchPermissions({
     everyMs: 1, logger: LOGGER, running: () => new Map(given.length === 0 ? [['c', ['board']]] : []),
     ntr: { pending: async () => ({ permissions: requests, elicitations: [{ requestId: 'e', dshSessionId: 'c' }] }), answer: async (id, option) => { given.push([id, option]) }, decline: async (id, action) => { given.push([id, action]) } },
   })
-  while (given.length < 7) await tick()
+  while (given.length < 13) await tick()
   stop()
-  assert.deepEqual(given.sort(), [['0', 'yes'], ['1', 'no'], ['2', 'no'], ['3', 'no'], ['4', 'yes'], ['5', 'no'], ['e', 'cancel']])
+  assert.deepEqual(given.sort(), [['0', 'yes'], ['1', 'no'], ['2', 'no'], ['3', 'no'], ['4', 'yes'], ['5', 'no'], ['7', 'yes'], ['8', 'yes'], ['9', 'no'], ['10', 'no'], ['11', 'no'], ['12', 'no'], ['e', 'cancel']].sort())
 })
 
 row('14', 'at the start copies without a session go, those of another Fishball stay', async () => {
@@ -305,10 +299,10 @@ row('14', 'at the start copies without a session go, those of another Fishball s
   assert.equal(w.rows.size, 0)
 })
 
-row('15', 'the model lists: every agent and its models, without Antigravity and Fishball\'s own copies', async () => {
+row('15', 'the model lists: every agent and its models whatever it is called, without Fishball\'s own copies', async () => {
   const { createAdapter } = await module('adapter.js')
   const { createNtr } = await module('ntr.js')
-  const list = [{ id: 'cc', title: 'CC', command: 'npx' }, { id: 'a', command: 'agy' }, { id: 'b', command: 'C:\\x\\Agy.exe' }, { id: 'c', command: '/bin/antigravity' }, { id: 'fishball-own-h-1', command: 'npx' }]
+  const list = [{ id: 'cc', title: 'CC', command: 'npx' }, { id: 'a', title: 'A', command: 'agy', args: ['acp'] }, { id: 'fishball-own-h-1', command: 'npx' }]
   const catalog = { variants: [] }
   const answers = { 'agents/list': { agents: list }, 'agent/catalog': catalog, 'agent/probe-models': {} }
   const original = globalThis.fetch
@@ -319,20 +313,20 @@ row('15', 'the model lists: every agent and its models, without Antigravity and 
     sent.push(provider.authenticate({ headers }))
     const { method } = JSON.parse(body)
     asked.push(method)
-    if (method === 'agent/probe-models' && asked.filter((name) => name === method).length === 2) catalog.variants = [{ id: 'cc@opus', name: 'Opus' }]
+    if (method === 'agent/probe-models' && asked.filter((name) => name === method).length === 3) catalog.variants = [{ id: 'cc@opus', name: 'Opus' }]
     return new Response(JSON.stringify({ result: { ok: true, value: answers[method] } }))
   }
   try {
     const ntr = createNtr({ 'connection:authentication': { register: (value) => { provider = value } }, connection: { browserPeer: 'owner' }, webServer: { port: 1 } })
     const make = () => createAdapter({ ntr, language: () => 'zh', llm: { resolveModelInfo: async () => ({ name: 'n' }) } })
     const adapter = make()
-    for (const _ of [1, 2]) assert.deepEqual((await adapter.listModels()).map(({ name }) => name), ['CC'], 'an agent that tells no models')
-    assert.equal(asked.filter((method) => method === 'agent/probe-models').length, 1, 'asked once')
+    for (const _ of [1, 2]) assert.deepEqual((await adapter.listModels()).map(({ name }) => name), ['CC', 'A'], 'an agent that tells no models')
+    assert.equal(asked.filter((method) => method === 'agent/probe-models').length, 2, 'each asked once')
     await make().listModels()
-    assert.deepEqual((await adapter.listModels()).map(({ id, name }) => [id, name]), [['cc', 'CC'], ['cc@opus', 'CC · Opus']])
+    assert.deepEqual((await adapter.listModels()).map(({ name }) => name), ['CC', 'CC · Opus', 'A', 'A · Opus'])
     assert.equal(adapter.providerInfo().name, '外部智能体 (beta)')
     assert.equal((await adapter.resolveModel('p', 'cc@opus')).context.contextWindow, 1_000_000)
-    await assert.rejects(adapter.resolveModel('p', 'a'))
+    await assert.rejects(adapter.resolveModel('p', 'fishball-own-h-1'))
     assert.ok(sent.every((peer) => peer === 'owner'))
     for (const headers of [{}, { 'x-fishball-own-agents': 'x' }, new Headers()]) assert.equal(provider.authenticate({ headers }), undefined)
   } finally { globalThis.fetch = original }

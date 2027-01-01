@@ -65,12 +65,6 @@ export const NTR = Object.freeze({
   compacted: 'completed',
 })
 
-/**
- * Antigravity's program is not offered: its terms bar using it as a model behind another program's loop, and it runs without asking for
- * permissions. It stays good for working sessions. Whether any other agent is offered follows from what it reports (ntr.js).
- */
-export const ANTIGRAVITY = Object.freeze(['agy', 'antigravity'])
-
 export const DEFINITION = Object.freeze({
   prefix: 'fishball-own-',
   title: 'Fishball session',
@@ -110,18 +104,11 @@ export const TOOLS = Object.freeze({
 
 export const PERMISSION = Object.freeze({
   everyMs: 400,
-  prefix: `mcp__${TOOLS.server}__`,
+  /** One of Fishball's tools, as agents write it: `mcp__fishball__board`, `mcp_fishball_board`, `fishball.board`. */
+  tool: new RegExp(`^(?:mcp[\\W_]+)?${TOOLS.server}[\\W_]+(.+)$`),
   allow: 'allow_once',
   reject: Object.freeze(['reject_once', 'reject_always']),
   cancel: 'cancel',
-})
-
-/** What Claude Code may not use in a folder of Fishball's own sessions. Its deny rules win over whatever the owner allowed elsewhere. */
-export const CLAUDE = Object.freeze({
-  program: /(^|[\\/@])claude(-agent-acp|-code-acp)?(\.(exe|cmd))?$/,
-  file: Object.freeze(['.claude', 'settings.json']),
-  mode: 'default',
-  deny: Object.freeze(['Bash', 'PowerShell', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit']),
 })
 
 /** The log handed to an agent that takes a conversation over: the newest part that fits, without DSH's old notes on its surroundings. */
