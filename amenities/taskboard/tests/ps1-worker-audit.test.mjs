@@ -171,7 +171,6 @@ test('AUD-P1-08b the same end while the whole task is being closed tells nobody'
   await w.worker(T1.own, WORKER, 'running')
   const gate = Promise.withResolvers()
   w.io.stopPlan.set(WORKER, () => gate.promise)
-  await w.letManagersFinish()
   const closing = watched(w.manage(P.own, W1.update, { id: T1.own, status: TB2A.status.done }))
   await w.settle()
   assert.equal(closing.settled, false, 'precondition: the close is held')

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { allowedTargets, transitionRefusal } from '../src/rules.js'
-import { BLOCK, CODE, FINISHING_TABLE, HOOK_DEF, KIND, KIND_STATUSES, REMOVED, REVIEW, SESSION_STATE, STATUS, TABLE, WAITING_FOR_OWNER, WATCH_STATE, answer, json, refused, v4World } from './v4-support.mjs'
+import { BLOCK, CODE, HOOK_DEF, KIND, KIND_STATUSES, OWNER_TABLE, REMOVED, REVIEW, SESSION_STATE, STATUS, TABLE, WAITING_FOR_OWNER, WATCH_STATE, answer, json, refused, v4World } from './v4-support.mjs'
 
 /** Test data: a stored task of one kind and status. */
 const taskOf = (kind, status, extra = {}) => ({ id: 't_fbtest-sm', kind, project_id: 'p_default', title: 'fbtest sm', note: '', status, version: 1, createdAt: 0, updatedAt: 0, ...extra })
@@ -13,8 +13,8 @@ const sessionsOf = (states) => states.map((state, i) => ({ bindingId: 'b_fbtest_
 const TARGETS = Object.freeze([...KIND_STATUSES.work, STATUS.watching])
 /** Same-status writes the requirements define: a re-block (work) and a re-arm (watching). */
 const SAME_STATUS = Object.freeze({ work: Object.freeze([STATUS.blocked]), watching: Object.freeze([STATUS.watching]) })
-/** DESIGN §46.2: both states of the owner's setting, with the table each gives; off is the default. */
-const SETTINGS = Object.freeze([['only the owner finishes', false, TABLE], ['managers may finish', true, FINISHING_TABLE]])
+/** DESIGN §46.2: both states of the owner's setting, with the table each gives; on is the default. */
+const SETTINGS = Object.freeze([['managers may finish', true, TABLE], ['only the owner finishes', false, OWNER_TABLE]])
 /**
  * The refusal for a move outside the table: LEAD names in_progress on a work task, §46.2 done on one while the setting is
  * off; else not allowed.
@@ -96,7 +96,6 @@ test('TB4-SM-ST-02: re-block blocked → blocked replaces the hook and stays blo
   refused(await w.update({ id, status: STATUS.blocked }), CODE.invalidInput, 'block')
   refused(await w.update({ id: other, status: STATUS.blocked }), CODE.invalidInput, 'block')
   assert.equal(w.task(other).status, STATUS.inProgress)
-  await w.letManagersFinish()
   refused(await w.update({ id: other, status: STATUS.done, block: BLOCK.time() }), CODE.invalidInput, 'block')
   assert.equal(w.task(other).status, STATUS.inProgress)
 })

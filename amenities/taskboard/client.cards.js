@@ -241,11 +241,12 @@ window.__ModuleLoader__.load({
       /** A task's chip, and a watching task's eye badge beside it (condensed rows keep the closed status chip and the badge). */
       const StatusMarks = ({ t, task }) => h(React.Fragment, null, h(Chip, { t, status: chipOf(task) }),
         isWatchingTask(task) ? h('span', { className: classes(S.badge, S.watchBadge) }, h(IconEyeOutlineRegular, { size: BOARD.smallIcon }), t('watchBadge')) : null)
+      /** What the Project session looked at before it passed the result, pending or accepted. */
+      const checkedOf = (task) => task.review?.passed?.checked ?? task.approvedReview?.checked
       /** Shared card facts (full card, expanded condensed row); a procedure step's sessions are listed under their step. */
       const taskFacts = (task, view, sessions, { note = true } = {}) => [
         h(SessionList, { t: view.t, sessions: sessions.filter((session) => !session.stepId), title: task.title, open: view.readerOf(task) }), h(Report, { task, view }),
-        // What the Project session looked at before it asked the owner to accept.
-        ...(task.review?.passed?.checked ? [h(Note, { id: task.id + BOARD.flip.checked, text: view.t('checkedBy', task.review.passed), view })] : []),
+        ...(checkedOf(task) ? [h(Note, { id: task.id + BOARD.flip.checked, text: view.t('checkedBy', { checked: checkedOf(task) }), view })] : []),
         ...(note ? [h(Note, { id: task.id, text: task.note, view })] : []),
       ]
       /** A task's latest published report, or undefined: the host stores only the latest and never fabricates one. */
@@ -319,7 +320,7 @@ window.__ModuleLoader__.load({
       /** A closed task condensed to one line: mark, title (quoting it), status, details disclosure (its note and sessions) and Reopen. */
       function CondensedRow({ task, view, view: { t } }) {
         const sessions = list(task.sessions)
-        const hasDetails = Boolean(task.note) || sessions.length > 0 || Boolean(reportOf(task))
+        const hasDetails = Boolean(task.note) || sessions.length > 0 || Boolean(reportOf(task)) || Boolean(checkedOf(task))
         const open = view.flipped(BOARD.flip.details + task.id)
         const Mark = task.status === BOARD.done ? IconCheckCircleFillRegular : IconCloseCircleFillRegular
         return h('li', { className: S.condensed, [HOOK.task]: task.id, [HOOK.status]: task.status, [HOOK.condensed]: true },

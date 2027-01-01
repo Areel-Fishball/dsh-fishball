@@ -187,8 +187,6 @@ async function prepared(tb, prepare, label) {
 
 // ================================================================= C07-TB-1: held withdrawal (state transitions)
 c07Row('C07-TB-1', 'held', 'update → done and the owner\'s Drop of an own-Session task with withdrawTask held: while held the task is still open at its version with its worker and task Session bound and no session op; released, the close succeeds (withdrawal, when its answer carries one, is core\'s), then the worker is stopped and released and the task closes', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   await inputs(CLOSES.slice(0, 3).filter(([label]) => label !== 'taskboard_update → dropped'), async (label, to, prepare, close) => {
     const t = await prepared(tb, prepare, label)
     await tb.quiet()
@@ -211,8 +209,6 @@ c07Row('C07-TB-1', 'held', 'update → done and the owner\'s Drop of an own-Sess
 
 // ================================================================= C07-TB-2: every whole-task close asks core first (EP)
 c07Row('C07-TB-2', 'every whole-task close', CLOSES.map(([label]) => label).join(', ') + ' of an own-Session task each call withdrawTask(taskId) once, while it is open and bound, answered before its worker\'s session_stop; the task closes; an answer that carries withdrawal carries core\'s', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   await inputs(CLOSES, async (label, to, prepare, close) => {
     const t = await prepared(tb, prepare, label)
     await tb.quiet()
@@ -257,8 +253,6 @@ async function refusedThenRetried(tb, [label, to, prepare, close], set) {
   assert.equal((await tb.task(t.id)).status, to)
 }
 c07Row('C07-TB-3', 'core not ok', 'taskboard_update → done of an own-Session task while core ' + NOT_OK.map(([l]) => l).join(' / ') + ': refused board-unavailable, nothing else happens (status, version, bindings, revision, no session op, no notice); once core answers ok the retry closes', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   await inputs(NOT_OK, (label, set) => refusedThenRetried(tb, CLOSES[0], set))
 })
 
@@ -283,8 +277,6 @@ c07Row('C07-TB-4', 'other closes refused', 'the owner\'s Drop, Approve of the fi
 
 // ================================================================= C07-TB-5: no own Session
 c07Row('C07-TB-5', 'no own Session', 'a task without its own Session: taskboard_update → done with no taskCards member, and the owner\'s Drop with core answering ok, never call withdrawTask and close as before (stop then release)', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   await inputs([
     ['update → done, no member', { member: C.memberKind.absent }, async (t) => fromTool(await tb.tool(TOOL.update, { id: t.id, status: STATUS.done })), STATUS.done],
     ['Drop, core ok', {}, async (t) => fromRoute(await drop(tb, await bodyOf(tb, t.id))), STATUS.dropped],
@@ -328,7 +320,8 @@ c07Row('C07-TB-6', 'step closes', 'on an own-Session procedure task, a step done
 })
 
 // ================================================================= C07-TB-7: the close's own check refuses first
-c07Row('C07-TB-7', 'own check refuses', 'a close its own check refuses - Drop of a dropped task, Drop with a stale version, taskboard_update awaiting_review → done, Approve with a stale version - never calls withdrawTask', async (tb) => {
+c07Row('C07-TB-7', 'own check refuses', 'a close its own check refuses - Drop of a dropped task, Drop with a stale version, taskboard_update awaiting_review → done while only the owner finishes tasks, Approve with a stale version - never calls withdrawTask', async (tb) => {
+  await tb.letManagersFinish(false)
   const closed = await closedTask(tb, 'c07 already dropped', STATUS.dropped)
   const open = await ownTask(tb, 'c07 stale drop')
   const review = await ownTask(tb, 'c07 review not done')
@@ -338,7 +331,7 @@ c07Row('C07-TB-7', 'own check refuses', 'a close its own check refuses - Drop of
     ['Drop of a dropped task', async () => refusedRoute(await drop(tb, await bodyOf(tb, closed)), ROUTE.status.conflict, CODE.notAllowed)],
     ['Drop with a stale version', async () => refusedRoute(await drop(tb, await bodyOf(tb, open.id, { expectedVersion: (await tb.task(open.id)).version + 1 })), ROUTE.status.conflict, CODE.stale)],
     ['update awaiting_review → done', async () => {
-      // Updated, DESIGN §46.2 (it was STATUS_TRANSITION_NOT_ALLOWED): done is the owner's acceptance.
+      // Updated, DESIGN §46.2 (it was STATUS_TRANSITION_NOT_ALLOWED): with the setting off done is the owner's acceptance.
       const out = await tb.tool(TOOL.update, { id: review.id, status: STATUS.done })
       assert.deepEqual([out?.ok, out?.code], [false, CODE.ownerAccepts], json(out))
     }],

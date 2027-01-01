@@ -35,7 +35,7 @@ export const SPEC = Object.freeze({
     replaced: 'REVIEW_REPLACED', changed: 'REVIEW_STATUS_CHANGED', busy: 'REVIEW_SESSION_BUSY', settled: 'REQUEST_SETTLED',
     ownerStopped: 'TASK_STOPPED_BY_OWNER', ownerAccepts: 'OWNER_ACCEPTS_TASKS', ownerQuestion: 'OWNER_QUESTION_PENDING',
     stepRequired: 'STEP_REQUIRED', running: 'SESSIONS_STILL_RUNNING', cycle: 'DEPENDENCY_CYCLE', invalid: 'invalid-input',
-    notInProject: 'task-not-in-project',
+    notInProject: 'task-not-in-project', closed: 'TASK_CLOSED',
   }),
 })
 /** Everything (main), a chain of three Projects below it, and one beside them. */
@@ -64,13 +64,24 @@ export const PAUSE = Object.freeze({
 export const procedure = (...stages) => ({ name: 'fbtest procedure', stages: stages.map((names) => ({ steps: names.map((name) => (name.endsWith('!') ? { name: name.slice(0, -1), review: true } : { name })) })) })
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(json(value)))
+/** The calls of core that end something: a work session's stop and release, a task's cards, its session's input, turn and archive. */
+const ENDS = /^(session_(stop|release)|withdraw.*|stop.*|archive.*)$/
+/** `members` of core, each ending call noted in `ended` with the session or task it is about. */
+const logged = (members, ended) => Object.fromEntries(Object.entries(members).map(([name, run]) => [name, typeof run !== 'function' ? run : (about, ...rest) => {
+  if (ENDS.test(name)) ended.push([name, about?.sessionId ?? about?.taskId ?? about])
+  return run(about, ...rest)
+}]))
 
-/** `records(projects)`: the stored Project records of a case (one that never started, say); `stored`: a whole board document instead, as an earlier version left it; `language`: the owner's, `en` or `zh` (unset: English). */
-export async function acceptWorld(t, { records = (projects) => projects, stored, language } = {}) {
+/**
+ * `records(projects)`: the stored Project records of a case (one that never started, say); `stored`: a whole board document
+ * instead, as an earlier version left it; `after`: the world a restart goes on from (its ids and its clock); `language`: the
+ * owner's, `en` or `zh` (unset: English).
+ */
+export async function acceptWorld(t, { records = (projects) => projects, stored, after, language } = {}) {
   const doc = emptyDoc()
   const projects = records(Object.keys(PARENT).map((id) => projectRecord({ id, name: NAME[id], sessionId: sessionOfProject(id), parent: PARENT[id] })))
   const store = await memoryBoardStore(stored ?? { ...doc, projects: [...doc.projects, ...projects] }, () => CAPS)
-  const newId = ids()
+  const newId = after?.newId ?? ids()
   const states = {}
   const archived = new Set()
   const moving = new Set()
@@ -78,10 +89,12 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
   const openCards = new Set()
   const queued = []
   const notices = []
+  // What the board had core stop, release, withdraw or archive, as [what, of what].
+  const ended = []
   // What the board logged instead of throwing: an evaluation that failed writes nothing at all, so no row may cause one.
   const warnings = []
   const logger = { warn: (...args) => { warnings.push(args.map(String).join(' ')) } }
-  let at = START
+  let at = after?.now() ?? START
   let seq = 0
   let reads = 0
   let source
@@ -112,10 +125,20 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
   }
   const core = Object.freeze({
     manager: Object.freeze({ sessionId: () => MAIN }),
-    bridge: () => Object.freeze({ call: async (_name, args) => { if (args?.message !== undefined) notices.push(args); return { ok: true } } }),
+    bridge: () => Object.freeze({
+      call: async (name, args) => {
+        if (args?.message !== undefined) notices.push(args)
+        else if (ENDS.test(name)) ended.push([name, args.sessionId])
+        return { ok: true }
+      },
+    }),
     ui: { targets: { list: () => ({ targets: [{ ...TARGET, state: 'connected', kind: 'remote' }] }) } },
-    taskCards: { ...WITHDRAWING_CORE.taskCards, isOpen: ({ cardId, questionId }) => openCards.has(cardId + '/' + questionId) },
-    taskSessions: WITHDRAWING_CORE.taskSessions,
+    taskCards: { ...logged(WITHDRAWING_CORE.taskCards, ended), isOpen: ({ cardId, questionId }) => openCards.has(cardId + '/' + questionId) },
+    // The archive of a task's own session: the owner's acceptance asks for `archive`, every other close for `archiveTask`.
+    taskSessions: logged({
+      ...WITHDRAWING_CORE.taskSessions,
+      archiveTask: async (taskId) => ({ ok: true, taskId, sessionId: taskOf(taskId).taskSessionId, generation: taskOf(taskId).generation ?? 1, cleared: { pending: 0, continuation: false }, archive: { attempted: true, archived: true } }),
+    }, ended),
     projectSessions: Object.freeze({ archived: (id) => archived.has(id) }),
   })
   bindProjectRuntime({ core: () => core, agents: () => ({ get: () => undefined }), archivedIds: () => [...archived].map(sessionOf) })
@@ -160,7 +183,7 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
   const identityOf = (projectId) => (projectId === P.main ? { role: 'main', sessionId: MAIN } : { role: 'project', projectId, sessionId: sessionOfProject(projectId) })
   let made = 0
   const w = {
-    service, store, notices, warnings, newId, moving, states,
+    service, store, notices, warnings, ended, newId, moving, states,
     now: () => at, doc: () => store.read(), task: taskOf, flush,
     /** The whole card, as taskboard_read with its id gives it. */
     card: (id) => service.read({ taskIds: [id] }).tasks[0],
@@ -197,6 +220,26 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
     },
     /** What the owner does on their page. */
     async owner(action, body) { const out = await answer(() => service[action](body)); await flush(); return out },
+    /** The owner lets Project sessions mark tasks as finished, or not any more (§46.2: on unless they switched it off). */
+    async mayFinish(projectMayFinish) { const out = await w.owner('settings', { projectMayFinish }); assert.equal(out.ok, true, 'precondition: the setting: ' + json(out)) },
+    /**
+     * The board as it is stored now and after every write from now on, each with what the owner has at that moment: the cards of
+     * their deck, the notices sent and the board their page draws; and with what core had ended by then.
+     */
+    writes() {
+      const frame = (doc) => ({ doc: clone(doc), deck: [...w.reviews(), ...w.questions()], notices: [...notices], ended: [...ended], view: service.view() })
+      const seen = [frame(store.read())]
+      t.after(store.onChange((doc) => seen.push(frame(doc))))
+      return seen
+    },
+    /** A board started again on `doc`, what was stored when this one was cut off, with its writes: it finishes a close first, as its start does. */
+    async restart(doc = w.doc()) {
+      const next = await acceptWorld(t, { stored: clone(doc), after: w })
+      const writes = next.writes()
+      await next.service.recoverClose()
+      await next.tick()
+      return { next, writes }
+    },
     /** An open task of `project` whose own session (unless `led` is false) has read its brief. */
     async add({ project = P.top, led = true, title = 'fbtest task ' + ++made, ...more } = {}) {
       // Its manager hears of it only once it is clear whether it leads itself.
@@ -266,11 +309,12 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
 
 /** `texts` that name the task. */
 export const about = (texts, taskId) => texts.filter((text) => text.includes(taskId))
-/** What a refused call may not do: `run` is refused with `code` (and `field`), and the board document stays as it was. */
+/** What a refused call may not do: `run` is refused with `code` (and `field`), the board document stays as it was, and nothing was stopped, withdrawn or archived. */
 export async function refusedCall(w, run, code, field, label = code) {
-  const before = json(w.doc())
+  const [before, ended] = [json(w.doc()), w.ended.length]
   const out = await run()
   refused(out, code, field)
   assert.equal(json(w.doc()), before, label + ': nothing written')
+  assert.deepEqual(w.ended.slice(ended), [], label + ': nothing stopped')
   return out
 }

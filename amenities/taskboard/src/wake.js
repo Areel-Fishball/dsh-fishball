@@ -126,7 +126,7 @@ const REVIEW_CALL = `${TOOL.update} {id, status: "${STATUS.awaitingReview}", rev
 const OPTION = Object.freeze({
   review: option(`Finished → ${REVIEW_CALL} (quiet until the owner accepts it or sends it back).`, STATUS.awaitingReview),
   fileReview: option(`File the review → ${REVIEW_CALL}.`, STATUS.awaitingReview),
-  done: option(`Finished, no review needed → status "${STATUS.done}" (it stops, releases and detaches its sessions).`, STATUS.done),
+  done: option(`Finished, it meets the goal and the owner need not look → status "${STATUS.done}" (it stops, releases and detaches its sessions).`, STATUS.done),
   // An option's text may name the unit's own sessions (design §8.2: "prompt session <sessionId>").
   // A manager never prompts a work session (PS1-WORKER): the task's own session takes over the ones already attached.
   prompt: option((own) => `Not finished → ${START.lead}: it takes over ${sessionIds(own)} and continues the work.`),
@@ -161,8 +161,8 @@ const OPTION = Object.freeze({
  * its own watch with taskboard_watch_own.
  */
 const OWN_OPTION = Object.freeze({
-  submit: option(`Finished → ${TOOL.submitOwn} {taskId, review: {whatToReview, howToVerify}}: your Project manager checks it, then the owner is asked.`, STATUS.awaitingReview),
-  fileReview: option(`File the review → ${TOOL.submitOwn} {taskId, review: {whatToReview, howToVerify}}: your Project manager checks it, then the owner is asked.`, STATUS.awaitingReview),
+  submit: option(`Finished → ${TOOL.submitOwn} {taskId, review: {whatToReview, howToVerify}}: your Project manager checks it.`, STATUS.awaitingReview),
+  fileReview: option(`File the review → ${TOOL.submitOwn} {taskId, review: {whatToReview, howToVerify}}: your Project manager checks it.`, STATUS.awaitingReview),
   prompt: option((own) => `Not finished → prompt work session ${sessionIds(own)} with ${WORK_TOOL.message} and your taskId.`),
   start: option(`Not finished → start a work session with ${WORK_TOOL.start} and your taskId, and brief it.`),
   askProject: option(`Needs a business decision → ask your Project manager with ${TOOL.askProject} {taskId, question}; for a high-risk approval only the owner can give, use the next option.`),

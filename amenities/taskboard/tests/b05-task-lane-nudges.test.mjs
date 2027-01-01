@@ -281,7 +281,6 @@ test('B05-2 (BVA time hook): A blocked on a time hook its manager set: nobody is
 
 test('B05-2 (EP dependency): A blocked on unfinished D: nobody is told at A\'s completed turn ends (also later on the clock); control: once D is done, A hears it itself and its next completed turn end without acting on it is one stillness', async (t) => {
   const w = await b05World(t)
-  await w.letManagersFinish()
   const d = await w.add('D')
   const a = await w.add('A after D', { status: STATUS.blocked, block: BLOCK.dependency(d) })
   const m = w.mark()
@@ -306,7 +305,6 @@ for (const [label, change] of [
 ]) {
   test('B05-2 (EP status ' + label + '): A with its own Session, once ' + label + ', gets no follow-up at its completed turn ends, and its manager no stillness', async (t) => {
     const w = await b05World(t)
-    await w.letManagersFinish()
     const a = await toldTask(w, 'A ' + label)
     await w.ok(B05.tool.update, { id: a, ...change })
     assert.equal((await w.card(a)).status, change.status, 'precondition: A is ' + label)

@@ -10,8 +10,6 @@ const notify = 'embed-ui.notify'
 const noticesSince = async (tb, from) => (await tb.call('coreBridgeCalls', { from })).filter(({ op }) => op === notify)
 
 row(world, 'TB-SIDEBAR-01', '', 'only a committed non-owner status edge sends a sidebar notice', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   const title = FIXTURE.title('manager closes')
   const manager = await tb.addOne(title)
   await tb.ok(TOOL.update, { id: manager, status: STATUS.dropped })

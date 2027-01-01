@@ -5,9 +5,9 @@
  * ACP-EP-01 what asking answers and leaves. ACP-BVA-01 needs. ACP-BVA-02 the time. ACP-DT-01 what may not be asked.
  * ACP-DT-02 a step of a procedure. ACP-ST-01 a second request. ACP-DT-03 what ends a request unjudged. ACP-ST-02 its time comes
  * first. ACP-DT-04 an approval (a time, tasks). ACP-BVA-03 1 to 20 tasks. ACP-DT-05 a circle. ACP-ST-03 a refusal.
- * ACP-DT-06, ACP-DT-07 the manager's own block. ACP-DT-08 several tasks, met in every order. ACP-DT-09 one or all dropped.
- * ACP-DT-10 tasks that are finished already.
- * ACP-ST-04 passed, then sent back. ACP-EP-02 only the owner's card blocks at once. ACP-EP-03 the page.
+ * ACP-DT-06, ACP-DT-07 the manager's own block. ACP-DT-08 several tasks, met in every order, with the setting of §46.2 on and
+ * off. ACP-DT-09 one or all dropped. ACP-DT-10 tasks that are finished already, and passed ones the owner has still to accept.
+ * ACP-ST-04 with the owner, then sent back. ACP-EP-02 only the owner's card blocks at once. ACP-EP-03 the page.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -24,11 +24,13 @@ const approve = (w, id, requestId, more) => w.act(P.top, 'approve_block', { task
 const refuse = (w, id, requestId, text = WHY) => w.act(P.top, 'refuse_block', { taskId: id, requestId, text })
 const holds = (w, id, taskIds, more) => w.act(P.top, 'block', { taskId: id, taskIds, reason: 'fbtest after them', ...more })
 const ok = (out, label = '') => { assert.equal(out?.ok, true, label + ': ' + json(out)); return out }
-/** How a task others wait for ends, by its name. */
+const decide = async (w, id, action) => ok(await w.act(P.top, action, { taskId: id, reviewId: w.card(id).review.id, checked: 'fbtest looked' }), action)
+const accept = async (w, id) => ok(await w.owner('approve', { taskId: id, reviewId: w.card(id).review.id, expectedVersion: w.task(id).version }), 'accepted')
+/** What happens to a task others wait for, by its name: accepted by the owner, by its Project session's pass (the setting on), passed but the owner's to accept. */
 const END = Object.freeze({
-  done: async (w, id) => { const reviewId = await w.submit(id); ok(await w.owner('approve', { taskId: id, reviewId, expectedVersion: w.task(id).version }), 'accepted') },
-  passed: async (w, id) => { const reviewId = await w.submit(id); ok(await w.act(P.top, 'pass', { taskId: id, reviewId, checked: 'fbtest looked' }), 'passed') },
-  submitted: (w, id) => w.submit(id),
+  done: async (w, id) => { await w.submit(id); await accept(w, id) },
+  passed: async (w, id) => { await w.submit(id); await decide(w, id, 'pass') },
+  asked: async (w, id) => { await w.submit(id); await decide(w, id, 'ask_owner') },
   dropped: async (w, id) => ok(await w.lead(P.top, 'taskboard_update', { id, status: STATUS.dropped }), 'dropped'),
 })
 /** One more task of `P.top` per count, waiting for nothing. */
@@ -246,24 +248,32 @@ test('ACP-DT-07 the manager\'s own block and a procedure: with a running one the
   assert.deepEqual(w.stepsOf(id).map(({ status }) => status), [STATUS.blocked, STATUS.inProgress, 'pending'])
 })
 
-test('ACP-DT-08 several tasks: each met by the owner\'s acceptance or by its Project session\'s pass, in any order; a submitted one is not enough, and the waiting task goes on once, when the last one is met', async (t) => {
+test('ACP-DT-08 several tasks: each met once its result is accepted, by its Project session\'s pass or by the owner, in any order; a submitted one and a passed one that waits for the owner are not enough, and the waiting task goes on once, when the last one is met', async (t) => {
   const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
-  for (const ends of [['done', 'passed', 'done'], ['passed', 'done', 'passed']]) for (const order of orders) {
-    const label = order.map((i) => i + ' ' + ends[i]).join(', ')
+  // What the Project session does with each result: its pass finishes the task while the setting is on, else it asks the owner.
+  const cases = [[true, ['ask_owner', 'pass', 'ask_owner']], [true, ['pass', 'ask_owner', 'pass']], [false, ['pass', 'pass', 'ask_owner']]]
+  for (const [on, actions] of cases) for (const order of orders) {
+    const label = 'setting ' + on + ': ' + order.map((i) => i + ' ' + actions[i]).join(', ')
     const w = await acceptWorld(t)
+    await w.mayFinish(on)
     const [id, ...awaited] = await tasks(w, 4)
     ok(await approve(w, id, await w.pause(id), { taskIds: awaited }))
     const own = w.reader(id)
+    const waits = (why) => assert.deepEqual([w.task(id).status, w.task(id).block.unlockedAt, own().length], [STATUS.blocked, undefined, 0], label + ': ' + why)
     for (const i of order) {
-      assert.deepEqual([w.task(id).block.unlockedAt, own().length], [undefined, 0], label + ': not before the last')
-      await END.submitted(w, awaited[i])
-      assert.equal(w.task(id).block.unlockedAt, undefined, label + ': submitted is not met')
-      await END[ends[i]](w, awaited[i])
+      waits('not before the last')
+      await w.submit(awaited[i])
+      waits('submitted is not accepted')
+      if (on && actions[i] === 'pass') { await decide(w, awaited[i], 'pass'); continue }
+      await decide(w, awaited[i], actions[i])
+      await w.tick()
+      waits('passed, but the owner has still to accept it')
+      await accept(w, awaited[i])
     }
-    assert.notEqual(w.task(id).block.unlockedAt, undefined, label + ': lifted')
     const lifted = w.task(id).block
-    for (const i of order.filter((each) => ends[each] === 'passed')) ok(await w.owner('approve', { taskId: awaited[i], reviewId: w.card(awaited[i]).review.id, expectedVersion: w.task(awaited[i]).version }))
-    assert.deepEqual([own().length, w.task(id).block], [1, lifted], label + ': once, also after the owner accepted the passed ones')
+    assert.notEqual(lifted.unlockedAt, undefined, label + ': lifted')
+    await w.tick()
+    assert.deepEqual([own().length, w.task(id).block], [1, lifted], label + ': once')
   }
 })
 
@@ -294,44 +304,57 @@ test('ACP-DT-09 dropped: the waiting task\'s manager is woken once to change its
   assert.deepEqual([w.task(id).status, w.task(id).block.unlockedAt, own().length], [STATUS.blocked, undefined, 0], 'all dropped: nothing finished, so it still waits')
 })
 
-test('ACP-DT-10 finished already, accepted or passed: approve_block and block that name only such tasks are refused on taskIds with the hint that nothing is left to wait for, and change nothing; with an open one beside them they are taken, and wait for that one', async (t) => {
+test('ACP-DT-10 finished already, accepted by the owner or by their Project session\'s pass: approve_block and block that name only such tasks are refused on taskIds with the hint that nothing is left to wait for, and change nothing; with an open one beside them, or one whose passed result waits for the owner, they are taken, and wait for that one', async (t) => {
   const act = {
     approve_block: async (w, id) => { const requestId = await w.pause(id); return (taskIds) => approve(w, id, requestId, { taskIds }) },
     block: (w, id) => (taskIds) => holds(w, id, taskIds),
   }
-  for (const [action, ready] of Object.entries(act)) {
+  for (const [action, ready] of Object.entries(act)) for (const last of ['open', 'with the owner']) {
+    const label = action + ', ' + last
     const w = await acceptWorld(t)
-    const [id, accepted, passed, open] = await tasks(w, 4)
+    const [id, accepted, passed, left] = await tasks(w, 4)
     await END.done(w, accepted)
     await END.passed(w, passed)
+    if (last === 'with the owner') await END.asked(w, left)
     const wait = await ready(w, id)
     for (const taskIds of [[accepted], [passed], [accepted, passed]]) {
-      const out = await refusedCall(w, () => wait(taskIds), code.invalid, 'taskIds', action + ' ' + json(taskIds))
-      assert.match(String(out.hint), /nothing is left to wait for/i, action + ': ' + json(out))
+      const out = await refusedCall(w, () => wait(taskIds), code.invalid, 'taskIds', label + ' ' + json(taskIds))
+      assert.match(String(out.hint), /nothing is left to wait for/i, label + ': ' + json(out))
     }
-    ok(await wait([accepted, open, passed]), action + ' with an open one')
-    assert.deepEqual([w.task(id).status, w.task(id).block.unlockedAt], [STATUS.blocked, undefined], action + ': it waits')
-    await END.passed(w, open)
-    assert.notEqual(w.task(id).block.unlockedAt, undefined, action + ': until the open one is finished')
+    ok(await wait(last === 'open' ? [accepted, left, passed] : [left]), label)
+    assert.deepEqual([w.task(id).status, w.task(id).block.unlockedAt], [STATUS.blocked, undefined], label + ': it waits')
+    await (last === 'open' ? END.passed(w, left) : accept(w, left))
+    assert.notEqual(w.task(id).block.unlockedAt, undefined, label + ': until that one is finished')
   }
 })
 
-test('ACP-ST-04 a passed task the owner sends back before the others are met is awaited again, and met by its next pass', async (t) => {
-  const w = await acceptWorld(t)
-  const [id, first, second] = await tasks(w, 3)
-  ok(await approve(w, id, await w.pause(id), { taskIds: [first, second] }))
-  await END.passed(w, first)
-  ok(await w.owner('sendBack', { taskId: first, reviewId: w.card(first).review.id, feedback: 'fbtest no' }))
-  await END.passed(w, second)
-  assert.equal(w.task(id).block.unlockedAt, undefined, 'the one sent back is not finished')
-  await END.passed(w, first)
-  assert.notEqual(w.task(id).block.unlockedAt, undefined)
+test('ACP-ST-04 a passed result that is with the owner, with the setting off or by ask_owner, meets nothing, nor when the owner sends it back; the next one does, once it is accepted', async (t) => {
+  for (const [on, action] of [[false, 'pass'], [true, 'ask_owner']]) {
+    const label = action + ', setting ' + on
+    const w = await acceptWorld(t)
+    await w.mayFinish(on)
+    const [id, first, second] = await tasks(w, 3)
+    ok(await approve(w, id, await w.pause(id), { taskIds: [first, second] }))
+    const own = w.reader(id)
+    await END.done(w, second)
+    const waits = (why) => assert.deepEqual([w.task(id).block.unlockedAt, own().length], [undefined, 0], label + ': ' + why)
+    for (const round of [1, 2]) {
+      await w.submit(first)
+      await decide(w, first, action)
+      waits('passed, round ' + round)
+      if (round === 1) ok(await w.owner('sendBack', { taskId: first, reviewId: w.card(first).review.id, feedback: 'fbtest no' }))
+      waits('sent back or waiting, round ' + round)
+    }
+    await accept(w, first)
+    assert.notEqual(w.task(id).block.unlockedAt, undefined, label)
+    assert.equal(own().length, 1, label + ': told once')
+  }
 })
 
-test('ACP-EP-02 only the owner\'s card blocks at once: a high-risk approval only they can give waits for no Project session, with the setting off and on', async (t) => {
-  for (const projectMayFinish of [false, true]) {
+test('ACP-EP-02 only the owner\'s card blocks at once: a high-risk approval only they can give waits for no Project session, with the setting on and off', async (t) => {
+  for (const on of [true, false]) {
     const w = await acceptWorld(t)
-    await w.owner('settings', { projectMayFinish })
+    await w.mayFinish(on)
     const id = await w.add()
     const read = w.reader(P.top)
     w.openCard('card', 'q')

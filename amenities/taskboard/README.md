@@ -160,16 +160,17 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   blockable unit itself on a projected userFeedback question card (one non-waking notice to its manager; the owner's
   answer unlocks it as usual). A unit that cannot be blocked (a watching task) stops waking after four. The guides and
   core's personas tell managers to block a task with a hook when the owner says to hold off.
-- **The Project session checks first** (DESIGN §46; main for the tasks directly in Default): a result a task's own session submits
-  wakes its Project session, which passes it (`taskboard_task` `pass`, saying what it looked at) or sends it back; the owner's
-  review card comes only then, and only the owner's acceptance finishes the task. A third send-back in a row, or three
-  tellings nobody acts on, bring the next result to the owner directly. With the setting **Let Project sessions mark tasks as
-  finished** (`projectMayFinish`, off by default; here and in Fishball's settings) a manager may set `done` itself; else it is
-  refused `OWNER_ACCEPTS_TASKS`.
+- **The Project session accepts results** (DESIGN §46; main for the tasks directly in Default): a result a task's own session submits
+  wakes its Project session, which passes it (`taskboard_task` `pass`, saying what it looked at) or sends it back. The pass
+  finishes and archives the task, and the owner is not asked; `ask_owner` instead brings them the review card. A result after three send-backs in a row, or one that three
+  tellings brought nobody to act on, goes to the owner's review card. The setting **Let Project sessions mark tasks as finished**
+  (`projectMayFinish`, here and in Fishball's settings) is on unless the owner switched it off, also on a board that never stored it;
+  off, a pass brings the owner's review card, only their acceptance finishes the task, and a manager's `done` is refused
+  `OWNER_ACCEPTS_TASKS`.
 - **A pause is a request**: a task that wants to wait asks (`taskboard_block_own` with a time or with what it needs first, in
   words) and stays `in_progress`; its Project session approves it, naming the tasks that deliver those needs, or refuses it, which wakes the task again.
   It may also let a task wait for others by itself (`block`). A dependency may name several tasks (`taskIds`) and is met when each
-  is done or passed by its Project session. A question or a pause no Project session can settle climbs level by level
+  is done. A question or a pause no Project session can settle climbs level by level
   (`escalate`) and becomes the owner's question only at Everything.
 - **Stillness**: when a task's own session ended its turn, none of its work sessions runs and nothing is on its way, its Project
   session is woken once for it; the task session itself is reminded of nothing. After three stillnesses in a row without

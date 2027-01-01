@@ -264,7 +264,7 @@ test('ACL-ST-03 a moved task takes its open requests, raised or not, to its new 
   }
 })
 
-test('ACL-ST-05 a moved task\'s unchecked result is its new manager\'s to look at: told once, passed by that session and by no other', async (t) => {
+test('ACL-ST-05 a moved task\'s unchecked result is its new manager\'s to look at: told once, passed by that session, which finishes the task, and by no other', async (t) => {
   const w = await acceptWorld(t)
   const id = await w.add({ project: P.low })
   const reviewId = await w.submit(id)
@@ -274,7 +274,8 @@ test('ACL-ST-05 a moved task\'s unchecked result is its new manager\'s to look a
   const pass = { taskId: id, reviewId, checked: 'fbtest looked' }
   refused(await w.act(P.low, 'pass', pass), code.notInProject)
   ok(await w.act(P.side, 'pass', pass))
-  assert.deepEqual([w.card(id).review.passed.projectId, w.reviews().length], [P.side, 1])
+  const { answer } = w.exchange(id, w.task(id).exchanges.find((item) => item.about === 'review').id)
+  assert.deepEqual([w.card(id).status, w.card(id).approvedReview.checked, answer.projectId, w.reviews().length], [STATUS.done, 'fbtest looked', P.side, 0])
 })
 
 test('ACL-ST-04 a holder that is archived, or is not there any more, gives the request back while the task\'s own Project goes on: its manager is told again, settles it or hands it past that Project', async (t) => {

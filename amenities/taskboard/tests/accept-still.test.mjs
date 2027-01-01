@@ -17,7 +17,7 @@ const MINUTE = 60_000
 const report = (w, id, text = 'fbtest half done') => w.own(id, 'taskboard_report_own', { text })
 const message = (w, id, text = GO_ON) => w.act(P.top, 'message', { taskId: id, text })
 const note = (w, id, text) => w.lead(P.top, 'taskboard_update', { id, note: text })
-const finished = async (w, id) => { await w.submit(id); await w.act(P.top, 'pass', { taskId: id, reviewId: w.card(id).review.id, checked: 'fbtest' }) }
+const withOwner = async (w, id) => { await w.submit(id); await w.act(P.top, 'ask_owner', { taskId: id, reviewId: w.card(id).review.id, checked: 'fbtest' }); assert.equal(w.card(id).status, STATUS.awaitingReview, 'precondition: the owner decides') }
 /** The task is told that its wait for `ms` is over, and does nothing about it. */
 async function lifted(w, id, ms = MINUTE) {
   await w.act(P.top, 'approve_block', { taskId: id, requestId: await w.pause(id, PAUSE.time(w.now() + ms)) })
@@ -66,7 +66,7 @@ test('ACS-DT-02 none: while a work session runs or waits, an open request, a pau
     'a wait its manager set': { before: async (w, id) => w.act(P.top, 'block', { taskId: id, taskIds: [await w.add()], reason: 'fbtest after it' }) },
     'the owner\'s question it raised': { before: async (w, id) => { await w.lead(P.top, 'taskboard_update', { id, status: STATUS.blocked, block: { reason: 'fbtest ask', hook: { kind: 'userFeedback', question: QUESTION } } }) } },
     'its unchecked result': { before: (w, id) => w.submit(id) },
-    'its passed result': { before: finished },
+    'its passed result, with the owner': { before: withOwner },
     'its turn was cut': { end: 'interrupted' },
     'the owner stopped it': { end: 'stopped' },
   }

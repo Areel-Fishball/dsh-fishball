@@ -18,7 +18,7 @@ export const TEST_AREAS = Object.freeze({
     tests: {
       watch: 'a0* acceptance-watching old-watch-cards script-watch-* simple-watch-* v4-watch-hook',
       procedure: 'b07-* kept-sessions parallel-steps procedure-* step-*',
-      review: 'accept-result acceptance-review-actions approved-review review-* send-back',
+      review: 'accept-finish accept-result acceptance-review-actions approved-review review-* send-back',
       project: 'archive-told archived-* l00-project-delete-prune project-* projects ps1* tb2*',
       suggestions: 'suggestions-*',
       view: 'acceptance-board-* board-roots dialog-* focus-return-hosted host-binding ime-keys main-theme sidebar-* tab-* taskboard-* tbui-* u12-report-view u13-report-open-view view',

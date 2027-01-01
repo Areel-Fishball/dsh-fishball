@@ -1,7 +1,7 @@
 // System rows of ST31 (the user, 2026-11-30: a task entering done or dropped stops, detaches and releases ALL its
 // sessions; C §3.1): Fishball's close × session state × core answer, every close touching only its own workers, attach
 // to a closed task, a close refused at commit, and R3-P1-1. A closed task moved by hand is status-table TBT-DT-02. Who may
-// close to done (DESIGN §46.2) is status-table TBT-DT-01's: these rows run with the owner's setting on where a manager does.
+// close to done (DESIGN §46.2) is status-table TBT-DT-01's: these rows run with the setting as it is by default, on.
 import assert from 'node:assert/strict'
 import { sleep, until } from 'fishball-test-helpers/wait'
 import { CLOSE_END, CLOSING, CODE, FAKE_CORE, FIXTURE, OWNER, ROUTE, SESSION_STATE, STATUS, TARGET, TOOL, WAIT } from './system/constants.mjs'
@@ -52,8 +52,6 @@ const CLOSE_CELLS = Object.freeze([
 ].map(([state, to, outcome]) => [state + ' → ' + to, state, to, outcome]))
 
 row(world, 'TBC-DT-01', 'close × session state', 'Fishball\'s taskboard_update to done / dropped per session state (' + CLOSE_CELLS.map(([label, , , outcome]) => label + ' ' + (outcome ?? 'sessions []')).join(', ') + '): allowed (no lock code), {ok, revision, task, sessions} with one entry per attached session, the version rises once, no session left, a detach line and the binding ended closed; released: session_stop then session_release and no notice; failed: no release and one wake:false notice naming the session', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   await inputs(CLOSE_CELLS, async (label, state, to, outcome) => {
     const t = await attached(tb, 'close ' + label)
     if (state === 'none') await tb.ok(TOOL.detach, { taskId: t.id, bindingId: t.bindingId })
@@ -81,8 +79,6 @@ row(world, 'TBC-DT-01', 'close × session state', 'Fishball\'s taskboard_update 
 
 // The owner's Drop and Approve share this close (their three-session rows show each outcome).
 row(world, 'TBC-DT-02', 'core answers', 'one task with an ok session and one per failing core answer (' + OP_FAILURES.map(([label, , outcome, ops]) => 'session_' + label + ': ' + ops.join(' then ') + ', ' + outcome).join('; ') + ') closed by Fishball: each outcome in one answer after exactly those bridge calls, every binding ended closed, the task still closes once and one wake:false notice names every session that was not released', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   const t = await attached(tb, 'close mixed')
   const failing = []
   for (const [label, answers, outcome, ops] of OP_FAILURES) {
@@ -106,8 +102,6 @@ row(world, 'TBC-DT-02', 'core answers', 'one task with an ok session and one per
 /** A task's facts apart from the wake bookkeeping a close elsewhere may cause. */
 const workFacts = ({ wake: { lastAt: _lastAt, ...wake } = {}, activity = [], ...task }) => ({ ...task, wake, activity: activity.filter(({ kind }) => kind !== 'wake') })
 row(world, 'TBC-DT-03', 'own workers only', 'Fishball\'s close, the owner\'s Drop (its binding ends with endReason dropped) and the owner\'s Approve each stop and release their own task\'s worker only: other tasks at in_progress, blocked, awaiting_review and done keep their task and binding, and their workers get no session op', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   const [closed, dropped, approved] = [await attached(tb, 'closed by Fishball'), await attached(tb, 'dropped by the owner'), await taskAt(tb, STATUS.awaitingReview, 'approved by the owner')]
   const others = []
   for (const status of [STATUS.inProgress, STATUS.blocked, STATUS.awaitingReview, STATUS.done]) others.push([status, await taskAt(tb, status, 'different worker')])
@@ -151,8 +145,6 @@ async function heldClose(tb, t) {
   return { pending, release }
 }
 row(world, 'TBC-ST-13', 'refused at commit', 'Fishball\'s → done of v while its stop is held, and the owner drops the task meanwhile: either Fishball\'s update is refused (its sessions stay handled: no binding left, a wake:false notice naming the task says so) and the task is dropped, or the drop waits for the close and is refused 409 (the task done); the row logs which', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   const t = await attached(tb, 'close refused at commit')
   await tb.quiet()
   const mark = await tb.noticeMark()
@@ -178,8 +170,6 @@ row(world, 'TBC-ST-13', 'refused at commit', 'Fishball\'s → done of v while it
 // TBC-ST-12 and R3-P1-1 (review fishball-taskboard-v2 P1-1): a session the close planned and stopped stays in its
 // accounting even when Fishball detaches it meanwhile.
 row(world, 'R3-P1-1', 'ask and detach during a delayed stop', 'Fishball\'s → done of an in_progress task whose session_stop is held; meanwhile the session asks the owner (the task is not forced blocked) and Fishball detaches it (refused or not); the stop released: the close answers exactly one entry for the session, outcome released, after session_stop then session_release once each; the task done at version + 1 with no session and no blocked line', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   const t = await attached(tb, 'detach while stopping')
   await tb.quiet()
   const before = await tb.task(t.id)

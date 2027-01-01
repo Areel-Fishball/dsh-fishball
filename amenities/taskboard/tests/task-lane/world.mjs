@@ -31,8 +31,6 @@ export const LANE = Object.freeze({
   invalid: 'wake-invalid',
   sessionEvent: 'session/event', userMessage: 'user/message', ownerKind: 'user',
   route: Object.freeze({ board: '/api/fishball-taskboard/board', settings: '/api/fishball-taskboard/settings' }),
-  /** DESIGN §46.2: the owner's setting that lets a manager mark a task done. */
-  mayFinish: 'projectMayFinish',
   tool: Object.freeze({ add: 'taskboard_add', update: 'taskboard_update', read: 'taskboard_read', readOwn: 'taskboard_read_own', task: 'taskboard_task' }),
   /** core's card-answer items name core as their source (any nonblank producer string decodes). */
   coreSource: 'fishball-core',
@@ -374,8 +372,6 @@ export async function laneWorld(t, options = {}) {
     async mainTurn(outcome) { const f = await core.mainTurnFact(outcome); core.emitMain(f); await settle(); return f },
     /** DESIGN §46.3: the manager (main) settles what A's stillness asked of it with a message, which changes nothing about the task. */
     message: (taskId, text = LANE_DATA.managerWords) => w.ok(LANE.tool.task, { action: 'message', taskId, text }),
-    /** DESIGN §46.2: the owner lets managers mark tasks done (off by default), so main's taskboard_update may finish one. */
-    async letManagersFinish() { const out = await w.request('POST', LANE.route.settings, { [LANE.mayFinish]: true }); assert.equal(out?.ok, true, 'precondition: the setting: ' + json(out)) },
     async say(sessionId, data) { core.message(sessionId, data); await settle() },
     async request(method, route, body) {
       const fetch = held.mount.routes.get(method + ' ' + route)

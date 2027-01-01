@@ -42,8 +42,6 @@ const crashed = scenario('tb-close-recovery', [
       f.sessions.push(s)
     }
     await tb.quiet()
-    // The manager's own done is the close here (DESIGN §46.2: the owner lets managers finish tasks).
-    await tb.letManagersFinish()
     await tb.call('coreSessionOps', { sessionId: f.sessions[HELD], answers: { [FAKE_CORE.sessionRelease]: FAKE_CORE.opAnswer.hold } })
     tb.tool(TOOL.update, { id: f.task, status: STATUS.done }).catch(() => {})
     f.held = await until(async () => (await tb.call('coreSessionOpsHeld')) > 0, WAIT.untilMs, WAIT.pollMs)

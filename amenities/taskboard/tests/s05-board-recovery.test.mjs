@@ -24,7 +24,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { updateTask } from '../src/board.js'
-import { finishTask } from './unit/scheduler.mjs'
 import { BLOCK, REVIEW, SESSION_STATE, START, STATUS, json } from './v4-support.mjs'
 import { S05, iso, s05World, settle } from './s05/world.mjs'
 
@@ -219,8 +218,7 @@ test('S05-C3-NO-UNCHECKED (EP awaiting_review nobody looked at yet; DESIGN §46.
 for (const status of [STATUS.done, STATUS.dropped]) {
   test('S05-C3-NO-' + status.toUpperCase() + ' (EP closed ' + status + '): a ' + status + ' task with an inherited admitted wake gets no recovery follow-up; main zero', async (t) => {
     await noRecovery(t, 'closed ' + status, {
-      mutate: (doc, taskId, w) => (status === STATUS.done ? finishTask(doc, taskId, w.now(), w.newId)
-        : updateTask(doc, { id: taskId, status }, w.now(), () => [], { newId: w.newId })).doc,
+      mutate: (doc, taskId, w) => updateTask(doc, { id: taskId, status }, w.now(), () => [], { newId: w.newId }).doc,
     })
   })
 }

@@ -5,7 +5,7 @@
 // need are seeded (./watch-seed.mjs), since only a watching card's own task Session may arm it. Updated, A04
 // (2026-12-19): a fire notice now goes only to the card's own task Session's lane (by card id), never to main; a
 // dependent unlocked by the fire still wakes main in its own entry naming the fire. Updated, DESIGN §46.4: a dependency
-// on a work task is met when that task is done or its manager passed its result; the owner's acceptance is not waited for.
+// on a work task is met when that task is done and no sooner: by its manager's pass, or by the owner when the result is theirs to accept.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BLOCK, CODE, EVIDENCE, HOOK_DEF, KIND, REVIEW, START, STATUS, WAKE, TEST_INTERVAL_MS, WATCH_CAUSE, WATCH_STATE, answer, json, refused, v4World } from './v4-support.mjs'
@@ -165,13 +165,18 @@ test('TB4-DF-ST-05: dropping an armed watching task leaves its dependents pendin
 })
 
 /**
- * Updated, DESIGN §46.4 (it was: only done): a work task is met when it is done or its manager passed its result.
+ * DESIGN §46.4: a work task is met when it is done, so once its result is accepted; a passed one that waits for the owner meets nothing.
  * [label, the target's moves in order as [what, move(w, id), met]].
  */
 const MET_BY = Object.freeze([
   ['a task with its own session', async (w, id) => { await w.bindTask(id) }, [
     ['submitted, not checked yet', (w, id) => w.submitOwn(id), false],
-    ['passed by its manager', (w, id) => w.pass(id), true],
+    ['passed by its manager, which finishes it', (w, id) => w.pass(id), true],
+  ]],
+  ['a task with its own session while only the owner finishes tasks', async (w, id) => { await w.bindTask(id); await w.letManagersFinish(false) }, [
+    ['submitted, not checked yet', (w, id) => w.submitOwn(id), false],
+    ['passed by its manager', (w, id) => w.pass(id), false],
+    ['accepted by the owner', (w, id) => w.accept(id), true],
   ]],
   ['a task whose owner sends its unchecked result back and accepts the next one', async (w, id) => { await w.bindTask(id) }, [
     ['submitted, not checked yet', (w, id) => w.submitOwn(id), false],
@@ -186,8 +191,9 @@ const MET_BY = Object.freeze([
     ['submitted to the owner directly', async (w, id) => { await w.submitOwn(id); assert.equal(w.task(id).review.direct, 'sent-back', json(w.task(id).review)) }, false],
     ['accepted by the owner', (w, id) => w.accept(id), true],
   ]],
-  ['a task without its own session, its review filed by its manager (passed as it is filed)', async () => {}, [
-    ['filed', (w, id) => w.ok({ id, status: STATUS.awaitingReview, review: REVIEW }), true],
+  ['a task without its own session, its review filed by its manager (passed as it is filed, so the owner\'s)', async () => {}, [
+    ['filed', (w, id) => w.ok({ id, status: STATUS.awaitingReview, review: REVIEW }), false],
+    ['accepted by the owner', (w, id) => w.accept(id), true],
   ]],
   ['a dropped task, finished later', async () => {}, [
     ['dropped', (w, id) => w.ok({ id, status: STATUS.dropped }), false],

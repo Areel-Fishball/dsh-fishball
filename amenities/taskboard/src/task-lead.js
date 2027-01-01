@@ -16,12 +16,13 @@ import { taskInScope } from './board.js'
 import { managerResumed, managerStopped, newId } from './board-context.js'
 import { controlSession, stopTaskSession } from './close.js'
 import { gaveUp, triedAgain, turnFailed } from './failures.js'
-import { approvePause, holdTask, passReview, refusePause, sendBackReview } from './acceptance.js'
+import { acceptReview, approvePause, holdTask, passReview, refusePause, sendBackReview } from './acceptance.js'
 import { answerRequest, askManager, checkNotOwnerStopped, escalateRequest, openRequests, sendMessage } from './exchanges.js'
 import { HANDOFF, handoffRecords, isStartFailed, markOnDemand, newHandoffRequest, openHandoffOf, pruneHandoffs } from './handoff.js'
 import { actionArgs, refusal } from './input.js'
 import { activeBindings, hasTaskSession, withActivity } from './tasks.js'
 import { isManagerStopped } from './wake.js'
+import { projectMayFinish } from './rules.js'
 import { isOnlyWatch } from './watch/classification.js'
 
 const FIELD = Object.freeze({ taskId: 'taskId' })
@@ -30,17 +31,18 @@ const ACTION_FIELDS = Object.freeze({
   [TASK_ACTION.start]: ['action', 'taskId'], [TASK_ACTION.stop]: ['action', 'taskId'], [TASK_ACTION.resume]: ['action', 'taskId', 'text'],
   [TASK_ACTION.message]: ['action', 'taskId', 'text'], [TASK_ACTION.answer]: ['action', 'taskId', 'requestId', 'text'],
   [TASK_ACTION.escalate]: ['action', 'taskId', 'requestId', 'reason', 'ownerQuestion'],
-  [TASK_ACTION.pass]: ['action', 'taskId', 'reviewId', 'checked'], [TASK_ACTION.sendBack]: ['action', 'taskId', 'reviewId', 'text'],
+  [TASK_ACTION.pass]: ['action', 'taskId', 'reviewId', 'checked'], [TASK_ACTION.askOwner]: ['action', 'taskId', 'reviewId', 'checked'],
+  [TASK_ACTION.sendBack]: ['action', 'taskId', 'reviewId', 'text'],
   [TASK_ACTION.approveBlock]: ['action', 'taskId', 'requestId', 'taskIds', 'text'], [TASK_ACTION.refuseBlock]: ['action', 'taskId', 'requestId', 'text'],
   [TASK_ACTION.block]: ['action', 'taskId', 'stepId', 'taskIds', 'reason'],
 })
 const STOP_REASON = "Stopped by the task's Project manager"
 
 /**
- * @param {{store: object, board: object, handoffs: {run(requestId: string): Promise<object[]>}, instance: () => object|undefined, taskOut: (id: string) => object, sessionsFor: (doc: object) => (taskId: string) => object[]}} options
+ * @param {{store: object, board: object, handoffs: {run(requestId: string): Promise<object[]>}, instance: () => object|undefined, taskOut: (id: string) => object, sessionsFor: (doc: object) => (taskId: string) => object[], closeByPass(args: object, projectId: string, apply: Function): Promise<object>}} options
  * @returns {{manage(args: object, scope: {projectId: string}): Promise<object>, ask(args: {taskId: string, question: string, stepId?: string}): Promise<object>}}
  */
-export function createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor }) {
+export function createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor, closeByPass }) {
   /** The open direct task the caller manages, as committed in this write. */
   function managed(doc, taskId, scope) {
     const task = taskInScope(doc, taskId, FIELD.taskId, scope)
@@ -182,10 +184,17 @@ export function createTaskLead({ store, board, handoffs, instance, taskOut, sess
 
   const resume = async (args, scope) => { await settled(args.taskId); return resumeNow(args, scope) }
 
+  /** The manager found the result good and leaves the acceptance to the owner, who wants to see it themself. */
+  const askOwner = exchange(passReview)
+  /** The manager's pass: it finishes the task, or asks the owner for it while the owner accepts tasks (DESIGN §46.2). */
+  const pass = (args, scope) => (projectMayFinish(store.read())
+    ? closeByPass(args, scope.projectId, (doc, at) => acceptReview(doc, managed(doc, args.taskId, scope), args, at, newId, { projectId: scope.projectId, sessions: sessionsFor(doc)(args.taskId) }))
+    : askOwner(args, scope))
+
   const RUN = Object.freeze({
     [TASK_ACTION.start]: start, [TASK_ACTION.message]: exchange(unlessOwnerStopped(sendMessage)), [TASK_ACTION.answer]: exchange(unlessOwnerStopped(answerRequest)),
     [TASK_ACTION.escalate]: exchange(escalateRequest), [TASK_ACTION.stop]: stop, [TASK_ACTION.resume]: resume,
-    [TASK_ACTION.pass]: exchange(passReview), [TASK_ACTION.sendBack]: exchange(unlessOwnerStopped(sendBackReview)),
+    [TASK_ACTION.pass]: pass, [TASK_ACTION.askOwner]: askOwner, [TASK_ACTION.sendBack]: exchange(unlessOwnerStopped(sendBackReview)),
     [TASK_ACTION.approveBlock]: exchange(unlessOwnerStopped(approvePause)), [TASK_ACTION.refuseBlock]: exchange(unlessOwnerStopped(refusePause)),
     [TASK_ACTION.block]: exchange(unlessOwnerStopped(holdTask)),
   })

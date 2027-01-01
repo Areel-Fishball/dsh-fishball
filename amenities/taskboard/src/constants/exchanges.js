@@ -22,7 +22,7 @@ export const EXCHANGE_LIMIT = Object.freeze({
 export const TASK_ACTION = Object.freeze({
   start: 'start', message: 'message', answer: 'answer', escalate: 'escalate', stop: 'stop', resume: 'resume',
   // What it judges (acceptance.js; DESIGN §46).
-  pass: 'pass', sendBack: 'send_back', approveBlock: 'approve_block', refuseBlock: 'refuse_block', block: 'block',
+  pass: 'pass', askOwner: 'ask_owner', sendBack: 'send_back', approveBlock: 'approve_block', refuseBlock: 'refuse_block', block: 'block',
 })
 
 const quoted = (task) => `${task.id} ${JSON.stringify(task.title)}`

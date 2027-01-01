@@ -2,7 +2,7 @@
 // Drop is the owner's own answer, so the waiting lock does not apply; the task is dropped for good, Fishball is woken
 // once with the owner-drop notice (L11), and Reopen works as usual.
 import assert from 'node:assert/strict'
-import { BLOCKED_REASON, ALWAYS_CLOSING, CODE, FAKE_CORE, OPEN_STATUSES, OWNER, ROUTE, SESSION_STATE, STATUS, TARGET, TOOL, WAITING } from './system/constants.mjs'
+import { BLOCKED_REASON, CLOSING, CODE, FAKE_CORE, OPEN_STATUSES, OWNER, ROUTE, SESSION_STATE, STATUS, TARGET, TOOL, WAITING } from './system/constants.mjs'
 import { inputs, refused, row, setWorker, statusChange } from './system/cases.mjs'
 import { OP_FAILURES, activityHas, assertDropNotice, assertStopThenRelease, bodyOf, drop, dropAnswer, ensureTaskSession, refusedRoute, reopen, reopenBodyOf, sessionOps, unchanged } from './system/owner.mjs'
 import { ask, blockedByWait, stateIs, waitingFrom, whenBlocked } from './system/waiting.mjs'
@@ -18,11 +18,11 @@ async function waitingTask(tb, status, label) {
   await tb.quiet()
   return { ...t, title: blocked.title, version: (await tb.task(t.id)).version }
 }
-/** R1: Fishball's manual → awaiting_review of the waiting task is SESSIONS_WAITING_FOR_OWNER (ST31: allowed only the closing target; DESIGN §46.2: dropped). */
+/** R1: Fishball's manual → awaiting_review of the waiting task is SESSIONS_WAITING_FOR_OWNER (ST31: allowed only the closing targets). */
 async function assertFishballRefused(tb, id) {
   const out = await tb.tool(TOOL.update, statusChange(id, STATUS.awaitingReview))
   refused(out, CODE.waitingForOwner, { taskId: id, from: STATUS.blocked, to: STATUS.awaitingReview })
-  assert.deepEqual([...out.allowed].sort(), [...ALWAYS_CLOSING].sort(), 'allowed: ' + json(out.allowed))
+  assert.deepEqual([...out.allowed].sort(), [...CLOSING].sort(), 'allowed: ' + json(out.allowed))
 }
 /** The owner's Drop of `t`: 200 with `outcome` for its session; dropped for good in the read and the board view. */
 async function dropWaiting(tb, t, outcome) {

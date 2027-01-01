@@ -24,7 +24,7 @@ import { actionArgs, checkFields, invalid, isRecord, isTimeZone, nonblank, refus
 import { boardStore, boundTask, newId, openTaskIn, sessionsOut, taskIn, taskResumed, toldByAnswer, unpaused, withOwnWatchSet } from './board-context.js'
 import { activeBindings, attach, closeBindings, hasTaskSession, isActive, isKept, runsProcedure, sessionKey, sessionsOf, settleProcedure, takesStep, unitsOf, unkept, withTask, withTasks, zoneOf } from './tasks.js'
 import { closeNotice, createCloseService } from './close.js'
-import { toolUpdateIntent } from './whole-close.js'
+import { toolPassIntent, toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
 import { workersRefusal } from './reviews.js'
 import { claimOf, projectById, projection, requireSeen, requireSeenTask, seenProject } from './projects.js'
@@ -724,18 +724,25 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       const done = await board.write(apply)
       return { ...done, task: taskOut(args.id) }
     }
-    // Refused in the commit (the task changed meanwhile): the sessions' handling stands and the notice names it.
+    return closeByTool({ taskId: args.id, apply, source: args.status === STATUS.dropped ? CLOSE_SOURCE.toolDrop : CLOSE_SOURCE.toolDone, intent: toolUpdateIntent(args) })
+  }
+
+  /**
+   * A manager's tool call that closes `taskId` by `apply`, answered with what became of its sessions. `intent` (L09): the validated
+   * decision, persisted before the first stop so recovery can apply it. Refused in the commit (the task changed meanwhile), the
+   * sessions' handling stands and the notice names it.
+   */
+  async function closeByTool({ taskId, apply, source, intent }) {
     const done = await closes.closeApplying({
-      taskId: args.id, reason: CLOSE.reason.fishball, endReason: END_REASON.closed, noticePrefix: SCHEDULE.notice.close, apply, notice: closeNotice,
-      source: args.status === STATUS.dropped ? CLOSE_SOURCE.toolDrop : CLOSE_SOURCE.toolDone,
-      // L09: persist the validated update as the close's decision before its first stop so recovery can apply it.
-      intent: toolUpdateIntent(args),
+      taskId, reason: CLOSE.reason.fishball, endReason: END_REASON.closed, noticePrefix: SCHEDULE.notice.close, apply, notice: closeNotice, source, intent,
     })
     return {
-      ok: true, revision: done.revision, task: taskOut(args.id), sessions: sessionsOut(done.results),
+      ok: true, revision: done.revision, task: taskOut(taskId), sessions: sessionsOut(done.results),
       ...(done.taskSession === undefined ? {} : { taskSession: done.taskSession }),
     }
   }
+  /** A pass that finishes its task (task-lead.js). */
+  const closeByPass = (args, projectId, apply) => closeByTool({ taskId: args.taskId, apply, source: CLOSE_SOURCE.toolDone, intent: toolPassIntent(args, projectId) })
 
   async function settings(body) {
     const keys = isRecord(body) ? Object.keys(body) : []
@@ -747,7 +754,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       if (value !== null && !await model.has(value)) invalid(key)
       return board.write((doc) => ({ doc: { ...doc, updater: { model: value } } }))
     }
-    // Whether a Project session may finish a task without the owner's acceptance (DESIGN §46.2). Off unless the owner switches it on.
+    // Whether a Project session may finish a task without the owner's acceptance (DESIGN §46.2).
     if (key === ROUTE.settingKeys.projectMayFinish && typeof value === 'boolean') return board.write((doc) => ({ doc: { ...doc, projectMayFinish: value } }))
     if (key === ROUTE.settingKeys.resume && value === true) return board.write(unpaused)
     return invalid(key)
@@ -896,7 +903,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     void store.change((doc) => (doc.timeZone === zone ? {} : { doc: { ...doc, timeZone: zone } })).catch(() => {})
   }
 
-  const lead = createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor })
+  const lead = createTaskLead({ store, board, handoffs, instance, taskOut, sessionsFor, closeByPass })
 
   // The core board port is one object: task-session members plus the Project-session members (contracts FishballBoardPort).
   const boardPort = Object.freeze({ ...taskPort, ...projects.projectPort })

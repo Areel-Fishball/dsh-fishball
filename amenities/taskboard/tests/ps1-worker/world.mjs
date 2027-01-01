@@ -26,8 +26,6 @@ export const W1 = Object.freeze({
   limit: Object.freeze({ chars: 4000, open: 20, tells: 3 }),
   /** DESIGN §46.3: what a request about the task's own stillness is about, and how many in a row without a change its manager is told of. */
   about: Object.freeze({ still: 'still' }), stills: 3,
-  /** DESIGN §46.2: the owner's setting. */
-  mayFinish: 'projectMayFinish',
 })
 /** Test data: Projects ROOT > OWN > CHILD and SIB beside OWN, and one connected target. */
 export const P = Object.freeze({ root: pid(61), own: pid(62), sib: pid(63), child: pid(64), default: TB2A.defaultProjectId })
@@ -212,8 +210,6 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
       return out
     },
     act: (manager, action, args) => w.manage(manager, W1.task, { action, ...args }),
-    /** DESIGN §46.2: whether the owner lets managers mark tasks done (off by default), set as their page sets it. */
-    async letManagersFinish(on = true) { accepted(await w.ownerPost(SETTINGS_ROUTE, { [W1.mayFinish]: on }), 'precondition: the setting') },
     /** DESIGN §46.3: the requests about taskId's own stillness, oldest first; and those records among got by which a manager read one. */
     stills: (id) => w.exchanges(id).filter((x) => x.about === W1.about.still),
     stillsRead: (got, id) => got.filter((r) => r.wake && w.stills(id).some((x) => r.text.includes(x.id))),
@@ -228,11 +224,8 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
       }
       return w.act(P.default, W1.action.escalate, { taskId, requestId, reason, ownerQuestion: QUESTION, ...extra })
     },
-    /** A manager's `done` with that setting on for the one write: how a case that is about what follows a finished task ends one. */
-    async finish(manager, id, extra = {}) {
-      await w.letManagersFinish()
-      try { return await w.manage(manager, W1.update, { id, status: TB2A.status.done, ...extra }) } finally { await w.letManagersFinish(false) }
-    },
+    /** A manager's `done`: how a case that is about what follows a finished task ends one. */
+    finish: (manager, id, extra = {}) => w.manage(manager, W1.update, { id, status: TB2A.status.done, ...extra }),
     infoOf,
     /** opts.signal: the turn's own cancellation, as DSH hands it to a tool. */
     async own(taskId, name, args, opts = {}) {

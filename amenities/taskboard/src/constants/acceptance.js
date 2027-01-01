@@ -51,12 +51,12 @@ export const ACCEPTANCE_TEXT = Object.freeze({
     `B. Not genuine, or the need is already met → ${call(TASK_ACTION.refuseBlock, 'requestId, text')}: its session is woken with your text, so say how it goes on.`,
     `C. ${upwards(top)}`,
   ].join('\n'),
-  /** A result to look at before the owner is asked. */
+  /** A result to look at. `mayFinish`: the pass finishes the task (DESIGN §46.2), so that what came out of it is this session's to tell; else the owner is asked then. */
   review: (task, item, { mayFinish }) => [
-    `Task ${quoted(task)} submitted its result (${at(item)}). The owner is asked nothing until you pass it.`,
+    `Task ${quoted(task)} submitted its result (${at(item)}).${mayFinish ? '' : ' The owner is asked nothing until you pass it.'}`,
     `Read its card with ${TOOL.read} {taskIds: ["${task.id}"]}: review.id there is the reviewId. Check the result against the task's goal and acceptance criteria, not its engineering, which its session answers for.${task.sentBack === undefined ? '' : ` You sent it back ${task.sentBack} time${task.sentBack === 1 ? '' : 's'}; after ${ACCEPTANCE.sentBack} its next result goes to the owner.`}`,
     'Options:',
-    `A. It meets them → ${call(TASK_ACTION.pass, 'reviewId, checked')}: checked says what you looked at. The owner then gets its review card and accepts it or sends it back.${mayFinish ? ` The owner also lets you finish it yourself: ${TOOL.update} {id, status: "${STATUS.done}"}.` : ''}`,
+    `A. It meets them → ${call(TASK_ACTION.pass, 'reviewId, checked')}: checked says what you looked at. ${mayFinish ? `That finishes the task, and the owner is not asked: tell them in your conversation what came out of it. If they want to accept it themself, "${TASK_ACTION.askOwner}" instead.` : 'The owner then gets its review card and accepts it or sends it back.'}`,
     `B. Something is missing → ${call(TASK_ACTION.sendBack, 'reviewId, text')}: say what is missing; its session goes on with it.`,
   ].join('\n'),
   /** A task that stands still. */

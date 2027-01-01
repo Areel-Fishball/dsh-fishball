@@ -11,7 +11,7 @@ import { CODE, REMOVED_STATUS_HINT, TRANSITION_CODE, TRANSITION_HINT } from './c
 import { FACT_RECIPIENT, SCHEDULE } from './constants/scheduling.js'
 import { checkFields, checkVersion, invalid, isRecord, nonblank, refusal, revisedTask, taskText, transitionError, trimmedText } from './input.js'
 import { HOOK, normalizeBlock } from './blocks.js'
-import { transitionRefusal } from './rules.js'
+import { projectMayFinish, transitionRefusal } from './rules.js'
 import { filedByManager, normalizeReview, reviewOf, textsOf } from './reviews.js'
 import { definedWatch, movedWatch, titleOf } from './prompt-watch.js'
 import { armWatch, checkWatchAuthor, firedWatch, isPromptWatch } from './watches.js'
@@ -289,7 +289,7 @@ export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback,
   if (changes.status !== undefined) {
     // A procedure set in the same call governs the status at once (its steps derive it): refused, never half applied.
     const task = Object.hasOwn(changes, 'procedure') ? { ...previous, procedure: changes.procedure } : previous
-    const refused = transitionRefusal({ task, to: changes.status, sessions: sessionsOf(previous.id), mayFinish: doc.projectMayFinish === true })
+    const refused = transitionRefusal({ task, to: changes.status, sessions: sessionsOf(previous.id), mayFinish: projectMayFinish(doc) })
     if (refused) throw transitionError(refused)
   }
   if (changes.status === STATUS.blocked) changes.block = normalizeBlock(doc, previous, args.block, at, newId, undefined, feedback)

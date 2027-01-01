@@ -14,8 +14,8 @@
  *   resolution kind time) and the task receives one record; later observations add nothing.
  * - R4 Dependency: D in_progress → awaiting_review, submitted by its own Session, does not unlock A and gives A no WAKING
  *   record (a silent context record to A's lane is allowed, never to main); D → done unlocks A (resolution: task D is
- *   finished), one waking record. Updated, DESIGN §46.1 and §46.4: main is woken to check D's result, and its pass meets the
- *   dependency already: A goes on once then, and D's later acceptance tells it nothing.
+ *   finished), one waking record. Updated, DESIGN §46.1, §46.2 and §46.4: main is woken to check D's result; its pass makes D
+ *   done, and A goes on then. While only the owner finishes tasks a passed D meets nothing: A goes on at their acceptance.
  * - R5 Main's completed turn ends while A is still due produce no main follow-up about A and no second record for A;
  *   a restart does not re-send A's admitted wake to main. Updated for S05-3: after the restart A's own lane gets the
  *   one recovery follow-up and later stops add none.
@@ -54,7 +54,7 @@ const B04 = Object.freeze({
   /** The reasons the lead named (the board's existing texts, unchanged by B04). */
   reason: Object.freeze({
     time: 'its time was reached',
-    /** Updated, DESIGN §46.4: met by the owner's acceptance or its manager's pass alike: the awaited task is finished. */
+    /** DESIGN §46.4: the awaited task is finished, by the owner's acceptance or its manager's pass alike. */
     finished: (id) => 'task ' + id + ' is finished',
     attended: 'no attached session is running',
     unattended: 'no session is attached',
@@ -401,37 +401,48 @@ test('B04-2 (DT dependency, R1 R2 R4 R6 R8): A blocked on D, both with their own
   assert.deepEqual(s.mainAbout(a), [], 'after refreshes: main hears nothing of A: ' + show(s))
 })
 
-test('B04-2b (ST dependency passed, §46.4): D → awaiting_review passed by its manager unlocks A already (resolution dependency D, D not done) and gives A\'s lane exactly one waking record; D → done by the owner adds none; main nothing about A; B nothing', async (t) => {
-  const w = await b04World(t)
-  const d = await w.add(DATA.title('D passed'), { status: STATUS.inProgress })
-  await w.bind(d, 'D')
-  const a = await w.add(DATA.title('A dep'), { status: STATUS.blocked, block: BLOCK.dependency(d) })
-  await w.bind(a, 'A')
-  const b = await bystander(w)
-  await w.observe()
-  await submitsOwn(w, d)
-  await w.tick()
-  const mark = w.mark()
+for (const on of [true, false]) {
+  test('B04-2b (ST dependency passed, §46.4, ' + (on ? 'managers finish tasks' : 'only the owner does') + '): ' + (on
+    ? 'D → awaiting_review passed by its manager is done, unlocks A (resolution dependency D) and gives A\'s lane exactly one waking record; later observations add none'
+    : 'D → awaiting_review passed by its manager stays awaiting_review and gives A nothing; accepted by the owner it unlocks A and gives A\'s lane exactly one waking record')
+    + '; main nothing about A; B nothing', async (t) => {
+    const w = await b04World(t)
+    assert.equal((await answer(() => w.service.settings({ projectMayFinish: on })))?.ok, true, 'precondition: the setting')
+    const d = await w.add(DATA.title('D passed'), { status: STATUS.inProgress })
+    await w.bind(d, 'D')
+    const a = await w.add(DATA.title('A dep'), { status: STATUS.blocked, block: BLOCK.dependency(d) })
+    await w.bind(a, 'A')
+    const b = await bystander(w)
+    await w.observe()
+    await submitsOwn(w, d)
+    await w.tick()
+    const mark = w.mark()
 
-  const { project_id: projectId, review } = w.task(d)
-  const out = await answer(() => w.service.manageTask({ action: 'pass', taskId: d, reviewId: review.id, checked: 'fbtest b04 read the result' }, { projectId }))
-  assert.equal(out?.ok, true, 'D\'s manager passes it: ' + json(out))
-  await w.tick()
-  const { status, block } = w.task(a)
-  assert.equal(w.task(d).status, STATUS.awaitingReview, 'the owner\'s acceptance is not waited for')
-  assert.deepEqual([status, block.unlockedAt != null, block.resolution?.kind, block.resolution?.taskId], [STATUS.blocked, true, B04.resolution.dependency, d], 'the pass unlocks A: ' + json(block))
-  let s = since(w, mark)
-  const item = oneWaking(s.waking(a), a, s, 'D passed')
-  handedText(w, item, B04.reason.finished(d), 'D passed')
-  laneCallsOnlyTo(s, [a, d], 'D passed')
+    const { project_id: projectId, review } = w.task(d)
+    const out = await answer(() => w.service.manageTask({ action: 'pass', taskId: d, reviewId: review.id, checked: 'fbtest b04 read the result' }, { projectId }))
+    assert.equal(out?.ok, true, 'D\'s manager passes it: ' + json(out))
+    await w.tick()
+    if (!on) {
+      assert.deepEqual([w.task(d).status, w.task(a).status, w.task(a).block.unlockedAt ?? undefined], [STATUS.awaitingReview, STATUS.blocked, undefined], 'passed is not accepted: ' + json(w.task(a).block))
+      assert.deepEqual(since(w, mark).waking(a), [], 'no waking record for A: ' + show(since(w, mark)))
+      await accepts(w, d)
+      await w.tick()
+    }
+    const { status, block } = w.task(a)
+    assert.equal(w.task(d).status, STATUS.done, 'D is accepted')
+    assert.deepEqual([status, block.unlockedAt != null, block.resolution?.kind, block.resolution?.taskId], [STATUS.blocked, true, B04.resolution.dependency, d], 'which unlocks A: ' + json(block))
+    let s = since(w, mark)
+    const item = oneWaking(s.waking(a), a, s, 'D accepted')
+    handedText(w, item, B04.reason.finished(d), 'D accepted')
+    laneCallsOnlyTo(s, [a, d], 'D accepted')
 
-  await accepts(w, d)
-  await w.observe()
-  s = since(w, mark)
-  assert.deepEqual(s.waking(a).map((r) => r.key), [item.key], 'the acceptance wakes A no second time: ' + show(s))
-  assert.deepEqual(s.lane(b), [], 'B gets nothing')
-  assert.deepEqual(s.mainAbout(a), [], 'main hears nothing of A: ' + show(s))
-})
+    await w.observe()
+    s = since(w, mark)
+    assert.deepEqual(s.waking(a).map((r) => r.key), [item.key], 'A is woken no second time: ' + show(s))
+    assert.deepEqual(s.lane(b), [], 'B gets nothing')
+    assert.deepEqual(s.mainAbout(a), [], 'main hears nothing of A: ' + show(s))
+  })
+}
 
 test('B04-3a (ST last worker running → idle, R1 R2 R5 R6): A keeps its task Session; its running worker goes idle: A\'s lane gets one waking record naming "no attached session is running"; the same idle state re-reported, refreshes and main\'s completed stops add nothing; main and B nothing', async (t) => {
   const w = await b04World(t)

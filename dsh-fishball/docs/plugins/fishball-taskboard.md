@@ -230,7 +230,7 @@ pinned to `p_default`; watches alone reach every Project, §3 Watches). Main has
 | `taskboard_project` | main only: `action: "create" {name, parent_project_id?, icon?, goal, criteria, background}`, or `action: "start" {id, icon?, goal?, criteria?, background?}`; `rename`/`list`/`delete` are refused `project-not-allowed`; a Project session gets a refusal-only entry (Projects below) | `{ok, revision, project:<Project view entry>, session:{sessionId, status}, handoff:{ok:true, sessionId} | {ok:false, code}, next?}`; see Projects/Project sessions below |
 | `taskboard_project_message` | main only: `project` (ID or exact path), `text` (nonblank, exact text kept) | `{ok: true, project:{id, project_path}, sessionId, state: "queued"}`; see Project sessions below |
 | `taskboard_memo` | main only: `id?`, `text?`, `delete?`: no `id` adds a memo (`text`); `id` + `text` replaces its text; `id` + `delete: true` deletes it | `{ok, revision, memo}`; a delete answers `{ok, revision, deleted: id}` |
-| `taskboard_task` | `action: start {taskId} | message {taskId, text} | answer {taskId, requestId, text} | escalate {taskId, requestId, reason, ownerQuestion?} | pass {taskId, reviewId, checked} | send_back {taskId, reviewId, text} | approve_block {taskId, requestId, taskIds?, text?} | refuse_block {taskId, requestId, text} | block {taskId, taskIds, reason, stepId?} | stop {taskId} | resume {taskId, text?}` for own direct tasks, and answer, escalate, approve_block and refuse_block also for a request raised from a Project below | `{ok, revision, task, ...}` with the action's outcome (DESIGN §42.11, §46); a raised request's answer has no `task` |
+| `taskboard_task` | `action: start {taskId} | message {taskId, text} | answer {taskId, requestId, text} | escalate {taskId, requestId, reason, ownerQuestion?} | pass {taskId, reviewId, checked} | ask_owner {taskId, reviewId, checked} | send_back {taskId, reviewId, text} | approve_block {taskId, requestId, taskIds?, text?} | refuse_block {taskId, requestId, text} | block {taskId, taskIds, reason, stepId?} | stop {taskId} | resume {taskId, text?}` for own direct tasks, and answer, escalate, approve_block and refuse_block also for a request raised from a Project below | `{ok, revision, task, ...}` with the action's outcome (DESIGN §42.11, §46); a raised request's answer has no `task` |
 | `taskboard_give_up_own` | task session only: `taskId`, `reason`, `progress` | the own card as `taskboard_read_own`, plus `failure: {cause: 'give-up'}` (DESIGN §42.11 "Giving up") |
 | `taskboard_ask_project` | task session only: `taskId`, `question`, `stepId?` | `{ok, revision, requestId, task}` |
 | `taskboard_attach` | `taskId`, `sessionId`, `target?` (targetId or target name; optional when exactly one target is connected), `expectedVersion?`, `stepId?` | `{ok, revision, bindingId, sessionState, from, to}` |
@@ -243,7 +243,7 @@ pinned to `p_default`; watches alone reach every Project, §3 Watches). Main has
 
 TaskView = Task (with `kind`) + `project_path`, `sessions:[{bindingId, targetId, endpointEpoch, sessionId, title, state, lastReport?}]`,
 `latestReport?` (the task's own published latest report, absent until one is published),
-`approvedReview?` (`{whatToReview, howToVerify}` retained after the owner approves a whole task),
+`approvedReview?` (`{whatToReview, howToVerify, checked?}` of the accepted result of a whole task, `checked`: what its Project session looked at),
 `review?` (`{id, whatToReview, howToVerify}` while awaiting review), `leadFailure?` (why an open task has no working
 lead: `{kind: 'start', code}`, `{kind: 'turn', code?}` or `{kind: 'give-up', reason}`, DESIGN §42.11; not while the task is stopped), `allowed` (the statuses a manual
 change may pick now, §3.1; `[]` while locked), `lock?` (`{code, hint}` while a waiting, running or
@@ -383,7 +383,7 @@ context, so neither its requests nor its first one after a compaction carry anot
 
 **Completed-work answers (split task L13).** Main answers questions about completed or dropped work from the
 task record alone. `taskboard_read`/`boardView` carry the brief, owner words, note, latest report, activity and an
-approved task's `approvedReview: {whatToReview, howToVerify}`; the card view strips `taskSessionId`, pending
+approved task's `approvedReview: {whatToReview, howToVerify, checked?}`; the card view strips `taskSessionId`, pending
 `review`, `everAttached` and `statusAt` and lists only active work sessions, so a closed card carries no
 task-session binding or transcript. The dynamic prompt context (`registerPrompt`) renders only live board data
 (armed watches, unresolved dependency hooks, open feedback answers), never session history. The main guide
@@ -435,7 +435,7 @@ changes nothing (`resolved: false`), so no other task's answer or step resolves 
 report, and replays it when a port registers and at start.
 
 **Own submit (split task L02).** `taskboard_submit_own {taskId, review: {whatToReview, howToVerify}, expectedVersion?}`
-submits the caller's own card, to its manager first and then to the owner (DESIGN §46.1); `status` or `id` is `invalid-input`, and nothing a
+submits the caller's own card to its manager (DESIGN §46.1); `status` or `id` is `invalid-input`, and nothing a
 task holds approves or sends back. All checks run in one write, in this order: the card (`not-found`, `stale`,
 `TASK_CLOSED`); a pending `userFeedback` hook is `OWNER_QUESTION_PENDING` on `taskId`, as for the own block (a
 submission would replace that block and withdraw the owner's card); then `taskboard_update`'s awaiting_review move: the status table (`STATUS_TRANSITION_NOT_ALLOWED`, an
@@ -443,7 +443,7 @@ unfinished or unopened procedure `PROCEDURE_INCOMPLETE`, a running, waiting or u
 review (`review`, `review.whatToReview`, `review.howToVerify`: each 1–2000 code points after trimming) and every
 attached work session verified idle (`REVIEW_SESSION_BUSY`, `REVIEW_UNAVAILABLE`). The task Session's own running turn
 is not a work session. Success answers `{ok: true, task}` like `taskboard_read_own`, the card `awaiting_review` with a
-new review id; the same commit asks its manager to look at it (`review.checking` in the view), and the owner is asked once it passed. A submission while the card already awaits review re-files it, as `taskboard_update`
+new review id; the same commit asks its manager to look at it (`review.checking` in the view), whose pass finishes the task, or asks the owner while `projectMayFinish` is off. A submission while the card already awaits review re-files it, as `taskboard_update`
 does: the new id replaces the pending one, whose owner decision is then `REVIEW_REPLACED`. A refusal writes nothing. The owner's Send back of a card with its own task Session
 goes to that Session alone (§3.1 Send back).
 
@@ -474,7 +474,7 @@ sessions}`, `task` the own card view). Refusals change nothing.
 | Memos (`taskboard_memo`) | yes (main only) | no | no |
 | Procedure library (`taskboard_procedure`) | Default-owned procedures; list Default's available set | own Project's procedures; list own + ancestors + global; foreign/global/ancestor refused `project-not-owned` | no |
 | Update a task (`taskboard_update`), incl. done/dropped under §3.1 and move out | Default direct tasks only | own direct tasks only | no (own block/submit/append/report/steps below) |
-| Manage a task's own session (`taskboard_task`: start, message, answer, escalate, pass, send_back, approve_block, refuse_block, block, stop, resume) | Default direct tasks only | own direct tasks only | no |
+| Manage a task's own session (`taskboard_task`: start, message, answer, escalate, pass, ask_owner, send_back, approve_block, refuse_block, block, stop, resume) | Default direct tasks only | own direct tasks only | no |
 | Ask the manager (`taskboard_ask_project`) | no | no | own card only |
 | Append a requirement (`taskboard_append`) | Default direct tasks only | own direct tasks only | own card only (`taskboard_append_own`, B06) |
 | Publish the latest report (`taskboard_report_own`) | no | no | own open card only (U12) |
@@ -834,7 +834,7 @@ If the check is still needed, create a new watch and make what waits depend on i
 A `taskboard_update` with `status: 'blocked'` on a work task, and a `taskboard_add` item created `blocked`, require `block: {reason, hook}`; a watching task is never blocked. The reason is a nonempty string of at most 500 Unicode characters after trimming. The hook is exactly one of:
 
 - `{kind: 'time', at}`: a future epoch millisecond timestamp or an ISO 8601 time with an explicit zone offset. It resolves when that instant is reached.
-- `{kind: 'dependency', taskId}` or `{kind: 'dependency', taskIds}` (1–20, all of them must be met): an existing work task that is not already done, or a watching task whose watch has not fired (one fired and not re-armed is refused like a done task). It resolves when that work task becomes `done` or its Project session passed its result (DESIGN §46.4), or when that watching task's watch **fires** (v4: the event happening is the dependency being met). Self-dependencies and dependency cycles are refused. In `taskboard_add` it may name an earlier item of the call (`item`, §3 Add).
+- `{kind: 'dependency', taskId}` or `{kind: 'dependency', taskIds}` (1–20, all of them must be met): an existing work task that is not already done, or a watching task whose watch has not fired (one fired and not re-armed is refused like a done task). It resolves when that work task becomes `done` (its result accepted, DESIGN §46.4), or when that watching task's watch **fires** (v4: the event happening is the dependency being met). Self-dependencies and dependency cycles are refused. In `taskboard_add` it may name an earlier item of the call (`item`, §3 Add).
 - `{kind: 'userFeedback', question: {question, header?, options?: [{label, description?}], multi_select?}}`: shows an ordinary question card in the manager's waiting panel. The owner must answer; the normal question reply carries their choices and/or text to the manager. After durable admission it resolves only the matching block.
 - A task's own block only (`taskboard_block_own`, split task C04): `{kind: 'userFeedback', cardId, questionId}`, a link to an open question of its own Session's card; it resolves on core's report of the answer admitted there (§3 Own question block).
 
@@ -993,7 +993,7 @@ stay as DSH leaves them; Fishball does not edit or delete schedules).
 **Interrupted close recovery (split task L09).** A whole-task close writes its durable early marker (`closing`,
 phase `closing`) before any stop with the original task identity (`before: {id,title,status}`), committed
 `taskSessionId`/generation, trusted `source`, stored `reason`, stable `noticeId`, a serializable decision
-`intent` (owner Drop, owner Approve with `reviewId` and decision fields, or the validated tool update) and
+`intent` (owner Drop, owner Approve with `reviewId` and decision fields, the validated tool update, or a manager's pass that finishes the task) and
 `progress` stages. Stages are recorded after each answered step: input suspension, task Session activity stop,
 card withdrawal report (`cards`), and the planned work bindings before the first `session_stop`, then each stop
 outcome. The detach commit replaces it with the effective journal, keeping the intent, notice id, original
@@ -1042,9 +1042,9 @@ is untouched. Runtime acceptance remains for the batch session.
 | `watching` | `dropped` (its watch is set, paused and resumed apart from the status) | Drop → `dropped` | none; found, or an old arm fires: stays `watching`, `watch.state: fired` |
 | `dropped` | none | Reopen → `watching`, its watch paused (an old one with no arm; instruction required) | none |
 
-Nothing else is allowed. In words: any status may become `dropped`; `done` is the owner's acceptance, and a
-manager's `done` is refused `OWNER_ACCEPTS_TASKS` (an unfinished procedure's `PROCEDURE_INCOMPLETE`) unless the owner switched `projectMayFinish` on (DESIGN §46.2; then also from
-`awaiting_review`); only `in_progress` and `blocked` may enter `awaiting_review`;
+Nothing else is allowed. In words: any status may become `dropped`; a
+manager may set `done`, also from `awaiting_review`, while `projectMayFinish` is on, which it is unless the owner switched it off (DESIGN §46.2); off, `done` is the owner's
+acceptance and a manager's is refused `OWNER_ACCEPTS_TASKS` (an unfinished procedure's `PROCEDURE_INCOMPLETE`); only `in_progress` and `blocked` may enter `awaiting_review`;
 only `in_progress` may become `blocked` by hand (and `blocked` again replaces the hook); `in_progress`
 is never set by hand, so creation is the only way to choose it directly. A watching task is never
 `in_progress`, `blocked`, `awaiting_review` or `done` (`STATUS_TRANSITION_NOT_ALLOWED`); its sessions

@@ -137,22 +137,16 @@ export class Taskboard {
     return null
   }
   /**
-   * DESIGN §46.2: whether a manager may set a task done: the owner's setting, off by default, through the board's own
-   * settings route. A row that switches it on is put back to off by its retire.
+   * DESIGN §46.2: whether a manager may set a task done: the owner's setting, on by default, through the board's own
+   * settings route. A row that switches it off is put back to on by its retire.
    */
-  async letManagersFinish(on = true) {
+  async letManagersFinish(on) {
     const r = await this.post(ROUTE.settings, { [MAY_FINISH]: on })
     assert.deepEqual([r.status, r.json?.ok], [ROUTE.status.ok, true], 'the setting ' + MAY_FINISH + ' is written: ' + r.text)
     this.managersFinish = on
   }
-  /** `fn` while the owner lets managers finish tasks, then as it was before. */
-  async whileManagersFinish(fn) {
-    if (this.managersFinish) return fn()
-    await this.letManagersFinish(true)
-    try { return await fn() } finally { await this.letManagersFinish(false) }
-  }
-  /** A task finished by its manager's done (the setting on for that one write): a precondition of rows about what follows. */
-  finish(id, extra = {}) { return this.whileManagersFinish(() => this.ok(TOOL.update, { id, status: STATUS.done, ...extra })) }
+  /** A task finished by its manager's done: a precondition of rows about what follows. */
+  finish(id, extra = {}) { return this.ok(TOOL.update, { id, status: STATUS.done, ...extra }) }
   async ok(name, args) {
     const value = await this.tool(name, args)
     if (value?.ok !== true) assert.fail(name + ' succeeds: ' + json(value) + '\nrow log: ' + json(await this.rowProblems()))
@@ -382,7 +376,7 @@ export class Taskboard {
     }
     await this.reset()
     await this.post(ROUTE.settings, { resume: true }).catch(() => {})
-    if (this.managersFinish) await this.letManagersFinish(false).catch(() => {})
+    if (this.managersFinish === false) await this.letManagersFinish(true).catch(() => {})
     await sleep(WAIT.pollMs)
     await this.quiet().catch(() => {})
   }

@@ -38,15 +38,13 @@ const FEEDBACK = Object.freeze({
 })
 /** The tasks a hook waits for, all of them: a dependency hook names one (`taskId`) or several (`taskIds`); any other hook none. */
 export const awaitedIds = (hook) => (hook?.kind === HOOK.dependency ? hook.taskIds ?? [hook.taskId] : [])
-/** Whether a task's Project session passed the final review it waits with (acceptance.js); the owner may still have to accept it. */
-const passed = (task) => task.status === STATUS.awaitingReview && task.review?.passed !== undefined
 /**
- * What a dependency hook waits for (Task Board v4): a work task being done or passed by its Project session (the owner,
- * 2026-12-31: the acceptance is not waited for), or a watching task's watch firing (the event happening is the
- * dependency being met; a watching task is never done).
+ * What a dependency hook waits for (Task Board v4): a work task being done, which is its result being accepted (the owner,
+ * 2027-01-01; DESIGN §46.4), or a watching task's watch firing (the event happening is the dependency being met; a watching
+ * task is never done). The one place that says when a prerequisite is met.
  */
 const watchingMet = (task) => (isScheduledWatch(task) ? watchReplied(task) : firedWatch(task) !== undefined)
-export const dependencyMet = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done || passed(task))
+export const dependencyMet = (task) => task !== undefined && (isWatching(task) ? watchingMet(task) : task.status === STATUS.done)
 /** A dependency's state as the board tracks and shows it: a work task's status, or "fired" for a fired watching task. */
 export const dependencyStatus = (task) => (task === undefined ? null : isWatching(task) && watchingMet(task) ? WATCH_STATE.fired : task.status)
 /** The resolution evidence of the met dependencies `tasks`. */
@@ -224,13 +222,12 @@ export function latchDependencyChanges(before, proposed) {
   if (proposed.tasks === before.tasks) return proposed
   const previous = new Map(before.tasks.map((task) => [task.id, task]))
   const current = new Map(proposed.tasks.map((task) => [task.id, task]))
-  const state = (task) => dependencyStatus(task) + String(dependencyMet(task))
   let next = proposed
   for (const task of proposed.tasks) for (const unit of unitsOf(task)) {
     const ids = awaitedIds(pendingHook(unit))
     const prior = previous.has(task.id) ? unitOf(previous.get(task.id), unit.id) : undefined
     if (ids.length === 0 || prior?.block?.id !== unit.block.id) continue
-    const changed = ids.filter((id) => state(current.get(id)) !== state(previous.get(id)))
+    const changed = ids.filter((id) => dependencyStatus(current.get(id)) !== dependencyStatus(previous.get(id)))
     if (changed.length === 0) continue
     const awaited = ids.map((id) => current.get(id))
     if (awaited.every(dependencyMet)) {

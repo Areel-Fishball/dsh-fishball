@@ -2,7 +2,7 @@
 // and its locks, detach and release, the owner's zone, the withdrawn routes and the guide. Status table: status-table.
 import assert from 'node:assert/strict'
 import { WORK_BRIEF, withBrief } from './work-brief.mjs'
-import { APPROVE, AUTHORED, BOARD_EXTRA_KEYS, ALWAYS_CLOSING, CODE, FIXTURE, INITIAL, INVENTORY, KIND, NTW, OWNER, RETIRED_STATUS, ROUTE, ROUTINE, RUN_ROWS, SESSION_STATE, STATUS, TARGET, TOOL, TOOLS, WITHDRAWN } from './system/constants.mjs'
+import { APPROVE, AUTHORED, BOARD_EXTRA_KEYS, CLOSING, CODE, FIXTURE, INITIAL, INVENTORY, KIND, NTW, OWNER, RETIRED_STATUS, ROUTE, ROUTINE, RUN_ROWS, SESSION_STATE, STATUS, TARGET, TOOL, TOOLS, WITHDRAWN } from './system/constants.mjs'
 import { inputs, listPage, refused, refusedWith, row, sessionOf, setWorker, statusChange, worker } from './system/cases.mjs'
 import { unchanged } from './system/owner.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
@@ -16,12 +16,12 @@ const stateIs = (sessionId, state) => (t) => sessionOf(t, sessionId)?.state === 
 const sorted = (list) => [...list].sort()
 const add = (tb, label) => tb.addOne(FIXTURE.title(label))
 const pickFacts = (t) => [t.status, t.version, t.sessions]
-/** ST31: a session lock refuses every manual change but closing with `code` (allowed [dropped]: done is the owner's, DESIGN §46.2), naming `running`. */
+/** ST31: a session lock refuses every manual change but closing with `code` (allowed [done, dropped]), naming `running`. */
 async function assertLocked(tb, id, code, targets, running) {
   await inputs(targets.map((to) => ['→ ' + to, to]), async (label, to) => {
     const out = await tb.tool(TOOL.update, statusChange(id, to))
     refused(out, code, { taskId: id, from: STATUS.inProgress, to })
-    assert.deepEqual(sorted(out.allowed), sorted(ALWAYS_CLOSING), 'allowed')
+    assert.deepEqual(sorted(out.allowed), sorted(CLOSING), 'allowed')
     if (running !== undefined) assert.deepEqual((out.sessions ?? []).map((x) => x.sessionId), [running])
   })
 }
@@ -171,7 +171,7 @@ row(world, 'R3-P1-3:', 'review, 100 listed (a full page)', 'an attached idle ses
   } finally { await page.restore() }
 })
 
-row(world, 'TBS-ST-02', 'running lock', '(updated, ST31) another session attached to a blocked task records the binding only (to = blocked); when it runs it forces the task in_progress, and while it runs every manual change but closing is SESSIONS_STILL_RUNNING naming it (allowed [dropped]); stopped, the task stays in_progress and may leave; status "todo" is invalid-input (v4)', async (tb) => {
+row(world, 'TBS-ST-02', 'running lock', '(updated, ST31) another session attached to a blocked task records the binding only (to = blocked); when it runs it forces the task in_progress, and while it runs every manual change but closing is SESSIONS_STILL_RUNNING naming it (allowed [done, dropped]); stopped, the task stays in_progress and may leave; status "todo" is invalid-input (v4)', async (tb) => {
   const id = await add(tb, 'running')
   await tb.attach(id, await worker(tb), TARGET.a.targetId)
   await tb.ok(TOOL.update, statusChange(id, STATUS.blocked))
@@ -195,7 +195,7 @@ row(world, 'TBS-DT-02', 'running by subagents', 'RUN: ' + RUN_ROWS.map((r) => r.
     assert.equal((await tb.taskWhen(id, stateIs(s, r.state), 'read reports ' + r.state)).status, STATUS.inProgress, 'in_progress')
   })
 })
-row(world, 'TBS-ST-03', 'unknown lock', 'a disconnected target makes the session unknown: every manual change but closing is SESSION_STATE_UNKNOWN (allowed [dropped]), nothing switches; after detach it may leave', async (tb) => {
+row(world, 'TBS-ST-03', 'unknown lock', 'a disconnected target makes the session unknown: every manual change but closing is SESSION_STATE_UNKNOWN (allowed [done, dropped]), nothing switches; after detach it may leave', async (tb) => {
   const [id, s] = [await add(tb, 'unknown'), await worker(tb)]
   const { bindingId } = await tb.attach(id, s, TARGET.a.targetId)
   await tb.call('coreTargets', { targets: [failed(TARGET.a)] })

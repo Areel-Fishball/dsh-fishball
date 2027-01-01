@@ -28,6 +28,7 @@ import { handled } from './failures.js'
 import { isOwnerStopped, isUnlocked } from './wake.js'
 import { isSuspended } from './project-suspend.js'
 import { notStarted } from './project-start.js'
+import { projectMayFinish } from './rules.js'
 import { projectSessionArchived } from './project-handoff.js'
 
 const isOpen = (item) => item.kind === EXCHANGE_KIND.request && item.state === EXCHANGE_STATE.open
@@ -87,7 +88,7 @@ function requestText(doc, task, item) {
   const top = holderOf(task, item) === PROJECT.defaultId
   const text = ACCEPTANCE_TEXT[item.about]
   return text === undefined ? EXCHANGE_TEXT.request(task, item, { cameUp: ACCEPTANCE_TEXT.cameUp(item), upwards: ACCEPTANCE_TEXT.upwards(top) })
-    : text(task, item, item.about === ABOUT.review ? { mayFinish: doc.projectMayFinish === true } : top)
+    : text(task, item, item.about === ABOUT.review ? { mayFinish: projectMayFinish(doc) } : top)
 }
 /**
  * One telling of open request `item` to the session that holds it now; `key` makes the telling its own occurrence. A raised

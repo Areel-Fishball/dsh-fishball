@@ -24,7 +24,7 @@ import { addTasks, updateTask } from '../src/board.js'
 import { attach, closeBindings } from '../src/tasks.js'
 import { emptyDoc } from '../src/store.js'
 import { saveWatch } from '../src/watches.js'
-import { BOARD_WAKE, FINISHING_TABLE, HOSTILE_TITLE, MAY_FINISH, SESSION_STATE, STATUS, TABLE, WAKE_ENTRY, TEST_INTERVAL_MS, WATCH_TABLE } from './unit/constants.mjs'
+import { BOARD_WAKE, HOSTILE_TITLE, MAY_FINISH, OWNER_TABLE, SESSION_STATE, STATUS, TABLE, WAKE_ENTRY, TEST_INTERVAL_MS, WATCH_TABLE } from './unit/constants.mjs'
 import { START, WATCH, addArmedWatching, boardScheduler, ids, schedulerFixture } from './unit/scheduler.mjs'
 import { WATCH as WATCH_TEXT, WATCH_WAKE } from './system/constants.mjs'
 
@@ -36,7 +36,7 @@ const MINUTE = 60_000
 const AGE = Object.freeze({ zero: '0s', gap: '30s', twoGaps: '1m', fiveMinutes: '5m', interval: '1m' })
 const L = BOARD_WAKE.label
 const json = (value) => JSON.stringify(value)
-/** DESIGN §46.2: the move no wake offers unless the owner lets managers finish tasks, as an option names it. */
+/** DESIGN §46.2: the move no wake offers once the owner switched off that managers finish tasks, as an option names it. */
 const FINISH = json(STATUS.done)
 
 /**
@@ -134,7 +134,7 @@ test('TBWN-UC-01: one stop 5 minutes after two tasks went in_progress (one with 
   assertShape(notice, { n: 2 })
   const [none, idle] = f.taskIds.map((id) => taskOf(f, id))
   // Both wakes were queued by this stop's evaluation and handed over at once: unprocessed for 0s.
-  const common = { status: STATUS.inProgress, tally: { woken: 1, age: AGE.zero }, allowed: TABLE[STATUS.inProgress], refused: [FINISH], also: [STATUS.inProgress + ' for ' + AGE.fiveMinutes] }
+  const common = { status: STATUS.inProgress, tally: { woken: 1, age: AGE.zero }, allowed: TABLE[STATUS.inProgress], refused: [], also: [STATUS.inProgress + ' for ' + AGE.fiveMinutes] }
   assertEntry(notice, none, { ...common, tools: [BOARD_WAKE.leadTool, WAIT_FOR_EVENT] })
   assertEntry(notice, idle, { ...common, tools: [BOARD_WAKE.leadTool, WAIT_FOR_EVENT] })
   assert.ok(WAKE_ENTRY.sessionLines(notice.entry(idle.id)).some((line) => line.includes('s-fbtest-idle')), 'the idle session\'s line')
@@ -150,7 +150,7 @@ for (const [setting, projectMayFinish] of MAY_FINISH) {
     assert.ok(task.status === STATUS.blocked && task.block?.unlockedAt, 'precondition: the hook resolved in place: ' + json(task))
     const notice = parse(f.notices.at(-1)?.text ?? '')
     assertShape(notice, { n: 1 })
-    assertEntry(notice, task, { status: STATUS.blocked, allowed: (projectMayFinish ? FINISHING_TABLE : TABLE)[STATUS.blocked], refused: [STATUS.watching, ...(projectMayFinish ? [] : [FINISH])] })
+    assertEntry(notice, task, { status: STATUS.blocked, allowed: (projectMayFinish ? TABLE : OWNER_TABLE)[STATUS.blocked], refused: [STATUS.watching, ...(projectMayFinish ? [] : [FINISH])] })
   })
 }
 
@@ -270,7 +270,7 @@ test('TBWN-ST-01: the streak: wakes at 0, +30 s, (restart) +60 s count 1, 2, 3 w
     await f.evaluate(stop)
     const notice = parse(f.notices.at(-1).text)
     assertShape(notice, { n })
-    for (const [id, tally] of entries) assertEntry(notice, taskOf(f, id), { status: STATUS.inProgress, tally, allowed: TABLE[STATUS.inProgress], refused: [FINISH] })
+    for (const [id, tally] of entries) assertEntry(notice, taskOf(f, id), { status: STATUS.inProgress, tally, allowed: TABLE[STATUS.inProgress], refused: [] })
     return notice
   }
   const t0 = f.now()

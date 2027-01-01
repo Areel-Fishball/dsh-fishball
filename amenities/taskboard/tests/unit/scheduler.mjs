@@ -189,17 +189,6 @@ export function wakeHost(notices, { attempts = [], refuse = () => false, deliver
 }
 
 
-/**
- * DESIGN §46.2: task `id` finished by its manager's done, the owner's setting on for that one write (off by default): a
- * precondition of rows about what follows. Answers updateTask's {doc}, the setting as it was.
- */
-export function finishTask(doc, id, at, newId, extra = {}) {
-  const { projectMayFinish } = doc
-  const out = updateTask({ ...doc, projectMayFinish: true }, { id, status: 'done', ...extra }, at, () => [], { newId })
-  const { projectMayFinish: _on, ...rest } = out.doc
-  return { ...out, doc: { ...rest, ...(projectMayFinish === undefined ? {} : { projectMayFinish }) } }
-}
-
 /** Test data: the kinds a fixture's tasks are created as (an armed watching task; work in_progress). */
 export const FIXTURE_KIND = Object.freeze({ watching: 'watching', work: 'work' })
 /**
@@ -267,13 +256,11 @@ export function schedulerFixture(t, { titles = ['Watchable task'], kind = FIXTUR
   /**
    * Fishball's manual change of `id` to `status` (`extra` adds members, e.g. a block). Watching re-arms the saved
    * watch; updated, A02: only the card's own task Session may arm it, so that re-arm is seeded (../watch-seed.mjs).
-   * Done is set as finishTask does (DESIGN §46.2).
    * (updated, FIX-WAKELOOP) status undefined: a change of `extra` alone (e.g. a note edit, a turn that handled it).
    */
   const update = async (status, id = taskIds[0], extra = {}) => {
     await store.change((doc) => (status === FIXTURE_KIND.watching
       ? seedArm(doc, id, { hookId: saved.hook.id }, { at, newId })
-      : status === 'done' ? finishTask(doc, id, at, newId, extra)
       : updateTask(doc, { id, ...(status === undefined ? {} : { status }), ...extra }, at, () => [], { newId })))
     return read(id)
   }

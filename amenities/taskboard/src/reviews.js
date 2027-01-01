@@ -56,8 +56,8 @@ export const uncheckedReview = (task) => (reviewOf(task) !== undefined && !revie
 
 /** The change that forgets how often `task`'s Project session sent it back: that round is over (passed, or decided by the owner). */
 export const roundOver = (task) => (task.sentBack === undefined ? {} : { sentBack: undefined })
-/** What a closed task keeps of its accepted review: the texts, never the decision token. */
-export const textsOf = ({ whatToReview, howToVerify }) => ({ whatToReview, howToVerify })
+/** What a closed task keeps of its accepted review: the texts and what its Project session looked at, never the decision token. */
+export const textsOf = ({ whatToReview, howToVerify, passed }) => ({ whatToReview, howToVerify, ...(passed?.checked === undefined ? {} : { checked: passed.checked }) })
 
 export function reviewOf(task) {
   if (task?.status !== STATUS.awaitingReview || !task.review) return undefined

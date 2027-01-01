@@ -37,20 +37,9 @@ export const ALL_NAMES = Object.freeze([...new Set([...Object.values(STATUS), RE
 const WATCHING_TABLE = Object.freeze({ watching: Object.freeze(['dropped']), dropped: Object.freeze([]) })
 /**
  * LEAD: the manual tables per kind (same-status: blocked → blocked re-block, watching → watching re-arm with a watch).
- * Updated, DESIGN §46.2: done is the owner's acceptance, so by default it is no manual target of a work task.
+ * Updated, DESIGN §46.2: done also from awaiting_review. This is the default: managers finish tasks unless the owner switched that off.
  */
 export const TABLE = Object.freeze({
-  work: Object.freeze({
-    in_progress: Object.freeze(['blocked', 'awaiting_review', 'dropped']),
-    blocked: Object.freeze(['awaiting_review', 'dropped']),
-    awaiting_review: Object.freeze(['dropped']),
-    done: Object.freeze(['dropped']),
-    dropped: Object.freeze([]),
-  }),
-  watching: WATCHING_TABLE,
-})
-/** DESIGN §46.2: the same tables while the owner's setting lets managers finish tasks: done as before, and from awaiting_review. */
-export const FINISHING_TABLE = Object.freeze({
   work: Object.freeze({
     in_progress: Object.freeze(['blocked', 'awaiting_review', 'done', 'dropped']),
     blocked: Object.freeze(['awaiting_review', 'done', 'dropped']),
@@ -60,13 +49,24 @@ export const FINISHING_TABLE = Object.freeze({
   }),
   watching: WATCHING_TABLE,
 })
+/** DESIGN §46.2: the same tables while the owner has that switched off: done is their acceptance, no manual target of a work task. */
+export const OWNER_TABLE = Object.freeze({
+  work: Object.freeze({
+    in_progress: Object.freeze(['blocked', 'awaiting_review', 'dropped']),
+    blocked: Object.freeze(['awaiting_review', 'dropped']),
+    awaiting_review: Object.freeze(['dropped']),
+    done: Object.freeze(['dropped']),
+    dropped: Object.freeze([]),
+  }),
+  watching: WATCHING_TABLE,
+})
 export const INITIAL_ALLOWED = Object.freeze([STATUS.inProgress, STATUS.blocked])
 export const CODE = Object.freeze({
   initialRequired: 'INITIAL_STATUS_REQUIRED', initialNotAllowed: 'INITIAL_STATUS_NOT_ALLOWED', taskKindWatching: 'TASK_KIND_WATCHING',
   notAllowed: 'STATUS_TRANSITION_NOT_ALLOWED', inProgressViaRunning: 'IN_PROGRESS_VIA_RUNNING_SESSION',
   stillRunning: 'SESSIONS_STILL_RUNNING', waitingForOwner: 'SESSIONS_WAITING_FOR_OWNER', stateUnknown: 'SESSION_STATE_UNKNOWN',
   invalidInput: 'invalid-input', limitReached: 'limit-reached', notFound: 'not-found',
-  /** DESIGN §46.2: a manager's done while the owner has not let managers finish tasks. */
+  /** DESIGN §46.2: a manager's done while the owner has switched off that managers finish tasks. */
   ownerAccepts: 'OWNER_ACCEPTS_TASKS',
   /** A02 (the lead, 2026-12-19): only a watching card's own task Session may arm it; main's arming paths are refused. */
   taskNotOwned: 'task-not-owned',
@@ -236,17 +236,13 @@ export async function v4World(t, { limits = {}, states = {}, doc = emptyDoc() } 
       return out.created[0].id
     },
     update: (args) => answer(() => service.update(args)),
-    /** DESIGN §46.2: the owner's setting that lets a manager finish a task (off by default), as the settings route writes it. */
-    async letManagersFinish(on = true) {
+    /** DESIGN §46.2: the owner's setting that lets a manager finish a task (on by default), as the settings route writes it. */
+    async letManagersFinish(on) {
       const out = await answer(() => service.settings({ projectMayFinish: on }))
       assert.equal(out?.ok, true, 'precondition: the setting is written: ' + json(out))
     },
-    /** A task finished by its manager's done, the setting on for that one write: a precondition of rows about what follows. */
-    async finish(id, extra = {}) {
-      const before = store.read().projectMayFinish === true
-      if (!before) await w.letManagersFinish()
-      try { return await w.ok({ id, status: STATUS.done, ...extra }) } finally { if (!before) await w.letManagersFinish(false) }
-    },
+    /** A task finished by its manager's done: a precondition of rows about what follows. */
+    finish: (id, extra = {}) => w.ok({ id, status: STATUS.done, ...extra }),
     /** DESIGN §46.1: the task's own session submits its result (unchecked until its manager passed it). */
     async submitOwn(taskId, review = REVIEW) {
       const out = await answer(() => service.submitOwn({ taskId, review }))

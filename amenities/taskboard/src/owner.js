@@ -11,7 +11,7 @@ import { LIMITS, TASK_SESSION } from './constants/persistence.js'
 import { FACT_RECIPIENT, SCHEDULE } from './constants/scheduling.js'
 import { isWatching, SESSION_STATE, STATUS } from './constants/statuses.js'
 import { CODE, REOPEN_REASON, TRANSITION_CODE } from './constants/transitions.js'
-import { finalApprovalRefusal } from './rules.js'
+import { finalApprovalRefusal, projectMayFinish } from './rules.js'
 import { checkVersion, codePoints, invalid, isRecord, refusal, refusalValue, revisedTask, taskText, transitionError } from './input.js'
 import { activeBindings, factAddress, hasTaskSession, sessionsOf, settleProcedure, withActivity, withChange, withNotice, withStatus, withTask } from './tasks.js'
 import { serialQueue } from './store.js'
@@ -303,7 +303,7 @@ export function createOwnerService({ board, inventory, closes, sessionsFor, stat
       let next = withChange(doc, task, reopenedChange(task), at)
       const reopened = next.tasks[doc.tasks.indexOf(task)]
       next = withActivity(next, task.id, ACTIVITY.owner, OWNER_TEXT.reopenActivity(instruction), at)
-      const text = OWNER_TEXT.reopenNotice(wakeEntry({ task: reopened, sessions: sessionsOf(next, task.id, stateOf), mayFinish: next.projectMayFinish === true }), instruction)
+      const text = OWNER_TEXT.reopenNotice(wakeEntry({ task: reopened, sessions: sessionsOf(next, task.id, stateOf), mayFinish: projectMayFinish(next) }), instruction)
       // The legacy main fallback for an older core without controlled reopen keeps its main instruction notice
       // (L07); only a task without its own Session is manager-addressed by its owning Project (PS1).
       return { doc: withNotice(next, { noticeId: newId(SCHEDULE.notice.wake), taskIds: [task.id], text, wake: true, instruction: true, repeatText: OWNER_TEXT.reopenInstruction(instruction), ownerWords: instruction, ...(hasTaskSession(reopened) ? {} : factAddress(reopened)) }) }

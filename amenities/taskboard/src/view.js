@@ -4,7 +4,7 @@ import { isClosed, SESSION_STATE, isWatching, taskKind, WATCH_STATE } from './co
 import { unfinishedCount } from './board.js'
 import { reviewOf, uncheckedReview } from './reviews.js'
 import { armedWatch, retiredWatch, savedWatches } from './watches.js'
-import { allowedTargets, lockView } from './rules.js'
+import { allowedTargets, lockView, projectMayFinish } from './rules.js'
 import { dueUnits, isStopped, isUnstaffed, ownerStands } from './wake.js'
 import { libraryEntry, procedureView } from './procedures.js'
 import { awaitedIds, HOOK, pendingHook } from './blocks.js'
@@ -112,7 +112,7 @@ export function taskView(doc, task, { stateOf, projects = projection(doc) } = {}
   const watch = isPromptWatch(task) ? watchView(doc, task) : isWatching(task) ? oldWatchView(task) : undefined
   return {
     // A task saved without a kind is work (constants/statuses.js taskKind).
-    ...fields, kind: taskKind(task), project_path: projects.path(task.project_id), sessions: seenSessions(doc, sessions, stateOf), allowed: allowedTargets(task, sessions, doc.projectMayFinish === true),
+    ...fields, kind: taskKind(task), project_path: projects.path(task.project_id), sessions: seenSessions(doc, sessions, stateOf), allowed: allowedTargets(task, sessions, projectMayFinish(doc)),
     ...(watch ? { watch } : {}),
     ...(task.procedure ? { procedure: procedureView(task.procedure, sessions, (step) => wakeOf(doc, task, workers, step)) } : {}),
     ...(review ? { review: { ...review, ...turn } } : {}),
@@ -142,7 +142,7 @@ export function boardView(doc, { stateOf, now, timeZone, targets, listed, manage
       .map(({ targetId, sessionId, title, state }) => ({ targetId, sessionId, title, state })),
     unfinished: unfinishedCount({ tasks: shown }),
     memos: doc.memos, watchHooks: savedWatches(doc),
-    defaultProjectId: PROJECT.defaultId, projectMayFinish: doc.projectMayFinish === true,
+    defaultProjectId: PROJECT.defaultId, projectMayFinish: projectMayFinish(doc),
     projects: projects.entries().filter(({ id }) => shows(id)),
     procedures: doc.procedures.filter((item) => item.project_id === null || shows(item.project_id)).map((item) => libraryEntry(doc, projects, item)),
     home: projects.home,

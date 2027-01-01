@@ -9,8 +9,6 @@ import { unique } from './harness.mjs'
  * the closing targets, and a closed binding's endReason (Fishball's update and the start-up sweep: closed; Drop: dropped).
  */
 export const CLOSING = Object.freeze(['done', 'dropped'])
-/** DESIGN §46.2: the closing target a manager always has; done is the owner's acceptance unless their setting lifts that. */
-export const ALWAYS_CLOSING = Object.freeze(['dropped'])
 export const CLOSE_END = Object.freeze({ closed: 'closed', dropped: 'dropped' })
 /**
  * Q (the lead's requirements of 2026-11-30): Drop's per-binding outcomes and owner activity, Reopen's instruction bound

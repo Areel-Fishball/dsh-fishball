@@ -59,7 +59,6 @@ const dropBy = Object.freeze({
 
 test('B1a a task\'s turn ends two parallel steps in one response; its manager drops the task while the first is stopping its worker: the drop finishes, the second call ends refused and does nothing later, and an unrelated task closes too', async (t) => {
   const w = await turnWorld(t)
-  await w.letManagersFinish()
   const { id, left, right, workers } = await procedureTask(w)
   const release = holdStop(w, workers.left)
   const turn = w.turn(id, [done(left), done(right)])
@@ -128,7 +127,6 @@ test('B1b the owner approves the final review of a procedure task while its own 
 
 test('B1c a manager marks a plain task done while its own turn calls taskboard_step: both end', async (t) => {
   const w = await turnWorld(t)
-  await w.letManagersFinish()
   await w.worker(T1.own, WORKER, 'running')
   const release = holdStop(w, WORKER)
   const closing = w.manage(P.own, W1.update, { id: T1.own, status: S.done })
@@ -301,7 +299,6 @@ const LEFT = Object.freeze([
 for (const [label, arrange, from, to] of LEFT) for (const status of [S.dropped, S.done]) {
   test('B5b a task closed (' + status + ') with its handoff ' + label + ' leaves the item ' + to + '; no restart runs it while closed; reopened, it can be started (an accepted task without a session cannot be reopened, as documented)', async (t) => {
     const w = await on(t)
-    await w.letManagersFinish()
     arrange(w)
     const adding = w.manage(P.own, TB2A.tool.add, { tasks: [work()] })
     adding.catch(() => {})

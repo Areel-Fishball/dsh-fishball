@@ -1,7 +1,7 @@
 /**
  * The decision table's oracle for one manual status change, from C §3.1 (the user's decisions of 2026-11-30) as Task
  * Board v4 rewrote it (docs/design/taskboard-v4 §1, "Owner's final answers" and "Decisions taken in the build") and
- * DESIGN §46.2 changed who sets done (`mayFinish`: the owner's setting, off by default) only.
+ * DESIGN §46.2 changed who sets done (`mayFinish`: the owner's setting, on by default) only.
  */
 import assert from 'node:assert/strict'
 import { CLOSING, CODE, KIND, OPEN, SESSION_STATE, STATUS, TASK_ID, kindTaskOf, sessionsOf, tableOf } from './constants.mjs'
@@ -27,7 +27,7 @@ const LOCKING_STATE = Object.freeze({ [CODE.waitingForOwner]: SESSION_STATE.wait
 /** ST31: the row's closing targets (done / dropped the kind's table lists for `from`). */
 const closingOf = (kind, from, mayFinish) => tableOf(kind, mayFinish)[from].filter((s) => CLOSING.includes(s))
 /** C §3.1 (updated, ST31): the statuses a manual change may pick now: the table's row; while locked only its closing targets. */
-export const expectedAllowed = (from, states, kind = KIND.work, mayFinish = false) => tableOf(kind, mayFinish)[from].filter((to) => CLOSING.includes(to) || !lockCode(kind, from, states))
+export const expectedAllowed = (from, states, kind = KIND.work, mayFinish = true) => tableOf(kind, mayFinish)[from].filter((to) => CLOSING.includes(to) || !lockCode(kind, from, states))
 
 /**
  * C §3.1, v4: undefined when from → to is allowed or a no-op, else the refusal code. A closing target the row lists is
@@ -36,7 +36,7 @@ export const expectedAllowed = (from, states, kind = KIND.work, mayFinish = fals
  * refused OWNER_ACCEPTS_TASKS from every status unless `mayFinish` (§46.2), so before any lock; otherwise the lock, then
  * STATUS_TRANSITION_NOT_ALLOWED.
  */
-export function expectedCode(from, to, states, kind = KIND.work, mayFinish = false) {
+export function expectedCode(from, to, states, kind = KIND.work, mayFinish = true) {
   if (to === from) return undefined
   if (to === STATUS.inProgress && kind === KIND.work) return CODE.inProgressViaRunning
   if (to === STATUS.done && kind === KIND.work && !mayFinish) return CODE.ownerAccepts
@@ -52,7 +52,7 @@ export const expectedForced = (from, states, kind = KIND.work) => kind === KIND.
  * `states`, checked against the oracle (code, taskId/from/to, allowed, no in_progress in allowed, a hint, and
  * `sessions` = exactly the locking ones for SESSIONS_WAITING_FOR_OWNER / SESSIONS_STILL_RUNNING).
  */
-export function assertTransition(rules, from, to, states, kind = KIND.work, mayFinish = false) {
+export function assertTransition(rules, from, to, states, kind = KIND.work, mayFinish = true) {
   const code = expectedCode(from, to, states, kind, mayFinish)
   const sessions = sessionsOf(states)
   const out = rules.transitionRefusal({ task: kindTaskOf(kind, from), to, sessions, mayFinish })

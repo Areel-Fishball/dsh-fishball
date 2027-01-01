@@ -19,7 +19,7 @@ import { notStarted, projectTurnEnded, startFactCurrent, startRead, startText, s
 import { claimOf } from './projects.js'
 import { pendingHook } from './blocks.js'
 import { runOf } from './procedures.js'
-import { followsSteps } from './rules.js'
+import { followsSteps, projectMayFinish } from './rules.js'
 import { anyIn, closingJournals, factAddress, hasTaskSession, managerAddress, unitOf, unitSessions, unitsOf, withWakeActivity, workersOf, boundTask, withNotice, withTaskWake } from './tasks.js'
 import { awaitsManager, exchangeCurrent, readdressRequests, redeliver, settleTelling, withdrawHolders, withdrawStranded } from './exchanges.js'
 import { answered, awaitsFishball, boardHead, boardNotice, boardTail, canRemind, completionFact, GROUP, isEligible, isManagerStopped, isOwnerStopped, isStopped, procedureStallEntry, toTaskOnly, WAKE_TEXT, wakeEntry, wokenUnits } from './wake.js'
@@ -639,7 +639,7 @@ export function withMovedTaskFacts(doc, taskId, fromProjectId, at, issue = newId
  */
 function projection(doc, { stateOf, held, stopping }, available) {
   const holds = held(doc)
-  const mayFinish = doc.projectMayFinish === true
+  const mayFinish = projectMayFinish(doc)
   const tasks = new Map(doc.tasks.map((task) => [task.id, { task, sessions: workersOf(doc, task, stateOf) }]))
   const wholeTaskClosing = (taskId) => isWholeTaskClosing(doc, taskId)
   const stopped = new Set(doc.tasks.filter((task) => hasTaskSession(task) && isAtRest(doc, task.id)).map((task) => task.taskSessionId))

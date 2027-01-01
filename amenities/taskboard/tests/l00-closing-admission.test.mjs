@@ -131,8 +131,6 @@ const WHOLE_CLOSES = Object.freeze([
 
 // ================================================================= L00-TB-1: whole-task close marks closing before the first stop (ST/EP)
 l00Row('L00-TB-1', 'whole-task close', 'the five whole-task closes of an own-Session task with its worker\'s session_stop held: while held the task is not open (taskStanding open false), a durable whole-task closing marker names it in the stored board and the task is not closed yet; released the close completes with the task not open; task B stays open with its worker bound throughout', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   const b = await ownTask(tb, 'l00 bystander B')
   await tb.quiet()
   const bBefore = await tb.task(b.id)
@@ -239,8 +237,6 @@ l00Row('L00-TB-2', 'step closes', 'procedure step closes on own-Session tasks - 
 
 // ================================================================= L00-TB-3: a refused close before stops leaves the task not closing (DT/ST)
 l00Row('L00-TB-3', 'refused closes', 'a close refused before any stop - taskboard_update to done while core refuses withdrawTask task-not-owned, the owner\'s Drop with a stale version, taskboard_update awaiting_review -> done while only the owner finishes tasks - leaves taskStanding open true, no whole-task closing marker in the stored board and no session op; after core recovers a retry of the refused whole close succeeds and marks the task not open', async (tb) => {
-  // The manager's own done closes tasks here: the owner lets managers finish them (DESIGN §46.2).
-  await tb.letManagersFinish()
   // (a) C07 withdrawal refuses: the early closing state must be cleared.
   const t = await ownTask(tb, 'l00 refused withdraw')
   await tb.quiet()

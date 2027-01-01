@@ -78,14 +78,13 @@ const openSteps = (task) => unendedSteps(task.procedure).map(({ id, status }) =>
  */
 const waitsForSteps = (task, to) => (followsSteps(task) ? to !== STATUS.dropped
   : to === STATUS.awaitingReview && !isWatching(task) && isIncomplete(task.procedure))
-/**
- * Whether a manager may set `task` done now: only while the owner lets Project sessions finish tasks (`mayFinish`, the board's
- * `projectMayFinish`; the owner, 2026-12-31), and never a task whose procedure is not through.
- */
+/** Whether Project sessions may finish tasks on this board: yes, unless the owner switched it off (the owner, 2027-01-01: 「默认改成开启。」; DESIGN §46.2). */
+export const projectMayFinish = (doc) => doc.projectMayFinish !== false
+/** Whether a manager may set `task` done now: while Project sessions may finish tasks (`mayFinish`), and never a task whose procedure is not through. */
 const finishRefused = (task, mayFinish) => mayFinish !== true || isIncomplete(task.procedure)
 const refusesTarget = (task, to, mayFinish) => waitsForSteps(task, to) || (to === STATUS.done && finishRefused(task, mayFinish))
 
-/** The statuses `task` may be given by hand now. `mayFinish`: whether a manager may finish it (projectMayFinish). */
+/** The statuses `task` may be given by hand now. `mayFinish`: whether a manager may finish it (`projectMayFinish`). */
 export function allowedTargets(task, sessions, mayFinish) {
   const targets = MANUAL_TARGETS[taskKind(task)][task.status] ?? []
   return targets.filter((status) => !refusesTarget(task, status, mayFinish) && (CLOSED_STATUSES.includes(status) || !lockOf(task, sessions)))

@@ -2,8 +2,7 @@
 // taskboard_ask_project, and taskboard_task message / answer / escalate. Black box, from the requirements only; world:
 // ./ps1-worker/world.mjs (the row over a fake core that hands each lane's records at its session's turns).
 // Updated, DESIGN §46: a task with its own session is reminded of nothing (§46.3: its stillness is a request to its manager), only
-// Everything asks the owner (§46.5: a Project session's escalation goes to the session above it), and a manager's done needs the
-// owner's setting (§46.2).
+// Everything asks the owner (§46.5: a Project session's escalation goes to the session above it).
 // Techniques: BVA (text 0/1/4000/4001, 20/21 open requests, 3 tellings), EP, decision tables, state transitions (open ->
 // answered / handed up / escalated / withdrawn; moved; closed and reopened).
 import assert from 'node:assert/strict'

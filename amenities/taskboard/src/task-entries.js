@@ -35,7 +35,7 @@ const OWN_FIELD = Object.freeze({
  * B02 added the read of its card.
  * B03 added its block: a wait for a time or for what it needs is a request its manager judges (DESIGN §46.4), never another card's status.
  * C04 let that block wait for the owner's decision: a link to a question its own Session filed with ask_user.
- * L02 added its submission: its manager looks at it, then the owner is asked (DESIGN §46.1); accepting it stays the owner's.
+ * L02 added its submission: its manager looks at it, and accepts it or has the owner do so (DESIGN §46.1, §46.2).
  * A02 added a watching task's arm of its own watch with a definition it submits; docs/design/simple-watch the watch with a prompt.
  * B07 added a restricted taskboard_step for the task's own step: done/skip/block on the current stage, redo on the current or an earlier stage (no revise or procedure library edit).
  * B06 added appending one ordered requirement addition to its own card.
@@ -68,14 +68,14 @@ export const TASK_OPERATIONS = Object.freeze([
     run: (service, { taskId, block, expectedVersion }) => service.blockOwn({ taskId, block, expectedVersion }),
   }),
   /**
-   * L02: the caller submits its own card's result: to its manager first, then to the owner. It declares no `status` or `id`, so it can
+   * L02: the caller submits its own card's result to its manager. It declares no `status` or `id`, so it can
    * only move its own card to awaiting_review; approving or sending it back is the owner's alone (their routes).
    */
   Object.freeze({
     name: TOOL.submitOwn,
-    description: 'Submit your own task\'s result when its work is finished and you checked it yourself. Your task becomes awaiting_review with your review: your Project manager looks at it against the goal and acceptance criteria first, then the owner is asked to accept it. A send-back of either reaches you with what is missing, after which you continue and submit again. Submitting again while it awaits review replaces your pending review, and a decision on the earlier one is then refused. Refused, changing nothing, while a procedure step is unfinished, while an attached work session is running, waiting or in an unknown state, or on a closed task. It changes only your own task.',
+    description: 'Submit your own task\'s result when its work is finished and you checked it yourself. Your task becomes awaiting_review with your review: your Project manager looks at it against the goal and acceptance criteria, and it or the owner accepts it. A send-back of either reaches you with what is missing, after which you continue and submit again. Submitting again while it awaits review replaces your pending review, and a decision on the earlier one is then refused. Refused, changing nothing, while a procedure step is unfinished, while an attached work session is running, waiting or in an unknown state, or on a closed task. It changes only your own task.',
     fields: Object.freeze({
-      review: `Required: {whatToReview, howToVerify}. whatToReview: what your manager and the owner are accepting; howToVerify: the steps or evidence they can use to check it (each nonblank, up to ${REVIEW.text.max} characters).`,
+      review: `Required: {whatToReview, howToVerify}. whatToReview: what is to be accepted; howToVerify: the steps or evidence your manager and the owner can use to check it (each nonblank, up to ${REVIEW.text.max} characters).`,
       expectedVersion: OWN_FIELD.expectedVersion,
     }),
     run: (service, { taskId, review, expectedVersion }) => service.submitOwn({ taskId, review, expectedVersion }),

@@ -86,8 +86,8 @@ test('TB2b-EDGE-HOLD-02 a non-waking dependencyChanged Project context fact stay
   const release = w.scheduler.hold(waiting)
   try {
     const mark = w.mark()
-    // in_progress -> blocked does not meet the dependency; it emits the silent dependencyChanged context. (Updated, DESIGN §46.4:
-    // a review its manager files is passed as it is filed, which meets it.)
+    // in_progress -> blocked does not meet the dependency (only done does, DESIGN §46.4); it emits the silent
+    // dependencyChanged context.
     await w.update({ id: dependency, ...WAITS })
     await w.flush()
     const record = recordsFor(w, A, waiting).find((item) => item.wake === false && item.payloadRef?.blockId === blockId)

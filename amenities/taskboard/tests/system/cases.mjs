@@ -26,7 +26,7 @@ export function statusChange(id, status) {
   return { id, status }
 }
 
-/** A precondition: `id` moved by hand to `status`; done with the owner's setting on for that one write (DESIGN §46.2). */
+/** A precondition: `id` moved by hand to `status`; done as its manager sets it (DESIGN §46.2). */
 export const moveTo = (tb, id, status) => (status === STATUS.done ? tb.finish(id) : tb.ok(TOOL.update, statusChange(id, status)))
 
 /** C §3.1: a refusal {ok: false, code, taskId, from, to, allowed, hint}. */
