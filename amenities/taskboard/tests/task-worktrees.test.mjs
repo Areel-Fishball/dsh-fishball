@@ -12,7 +12,6 @@ import { emptyDoc, openStore } from '../src/store.js'
 import { taskRecord, tid } from './tb2a/world.mjs'
 import { P, T1, TARGET, accepted, clone, fixture, json } from './ps1-worker/world.mjs'
 import { CLOSE, MERGE, MERGED, OTHER_REPO, REPO, S, accept, activity, board, branchOf, card, drop, entries, entry, finished, kept, made, notices, quiet, reopen, snapshot, unmerged, working } from './task-worktrees/world.mjs'
-import { openCompleted } from './view/board-readers.mjs'
 import { V3 } from './view/constants.mjs'
 import { board as pageBoard, boardTab, task as pageTask } from './view/page.mjs'
 
@@ -226,11 +225,13 @@ test('TREE-BVA-04 the live snapshots: a manager reads which finished tasks of it
   }
 })
 
-/** The lines of finished, unmerged work that the page shows for the board `view`, its closed sections open. */
+/** The lines of finished, unmerged work that the page shows on the card of the one task of `view`, closed or open. */
 async function unmergedLines(t, lang, view) {
   const tab = await boardTab(t, { lang, open: V3.defaultId })
   await tab.deliver(view)
-  await openCompleted(tab)
+  const task = view.tasks.find(({ id }) => id === T1.def) ?? view.tasks[0]
+  await tab.openTask(task.id)
+  assert.equal(tab.byAttr('data-fishball-task', task.id).length, 1, 'precondition: the card is drawn')
   return tab.byAttr('data-fishball-unmerged').map(textOf)
 }
 
