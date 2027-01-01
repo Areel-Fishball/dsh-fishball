@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
     const CHIP = Object.freeze({ restMs: 420, wideMs: 1400, back: 170, pop: 3.5 })
     const GIFT = Object.freeze({ queueMs: 130, reach: 22, hurryMs: 50, hurry: 24, smileMs: 1000, pop: 5, nod: 260 })
     const FRIEND = Object.freeze({ roundMs: 1500, joinMs: 380, afterMs: 110, waitMs: 260, apartMs: 270, lookMs: 500, smileMs: 500, calmMs: 1500, calmGapPx: 34 })
-    const ARRIVAL = Object.freeze({ waitMs: 420, smileMs: 3600 })
+    const ARRIVAL = Object.freeze({ waitMs: 420, smileMs: 3600, turnMs: 1300, nearPx: 2, slow: 30, deepPx: 600 })
     const LAYOUT = Object.freeze({
       narrow: 720, card: 460, crowded: 170,
       strip: Object.freeze({ size: 0.59, circle: 12, orbit: 37, friend: 0.72, y: 57, x: Object.freeze([0.2, 0.78]) }),
@@ -101,7 +101,7 @@ window.__ModuleLoader__.load({
 
         const f = {
           x: spring(0, F.x), y: spring(0, F.y), mx: spring(0, F.mx), my: spring(0, F.my), size: spring(1, F.size), pop: spring(1, F.pop), turn: spring(0, F.turn),
-          gx: spring(0, F.gaze), gy: spring(0, F.gaze), glow: spring(0, F.glow), show: spring(1, F.show), eye: FISH.eyes.open.map((r) => r.map((v) => spring(v, F.eye))), phase: 0, spinUntil: 0, px: 0, py: 0,
+          gx: spring(0, F.gaze), gy: spring(0, F.gaze), glow: spring(0, F.glow), show: spring(1, F.show), eye: FISH.eyes.open.map((r) => r.map((v) => spring(v, F.eye))), phase: 0, spinUntil: 0, turnDue: false, turnFrom: -Infinity, px: 0, py: 0,
         }
         const trail = []
         const gifts = new Set()
@@ -144,8 +144,8 @@ window.__ModuleLoader__.load({
         const dismiss = (p) => { if (!p.gone) { p.gone = true; p.o.to = 0; p.k.to = 0.2; wake() } }
 
         /** The light: a ribbon through the places where the tail has just been. */
-        function drawTail(now, k, angle) {
-          trail.unshift({ at: now, x: f.px + Math.cos(angle) * TAIL.from * k, y: f.py + Math.sin(angle) * TAIL.from * k })
+        function drawTail(now, k, angle, facing) {
+          trail.unshift({ at: now, x: f.px + Math.cos(angle) * TAIL.from * k * facing, y: f.py + Math.sin(angle) * TAIL.from * k })
           while (trail.length > 2 && now - trail.at(-1).at > TAIL.keepMs) trail.pop()
           let i = 0
           const spot = (t) => {
@@ -220,12 +220,18 @@ window.__ModuleLoader__.load({
           f.py = f.y.v + (speed ? f.x.s / speed : 0) * side
           const k = f.size.v * Math.max(0.5, f.pop.v)
           const turn = f.turn.v + Math.cos(f.phase) * effort * FISH.wiggle.turn
-          body.style.transform = `translate(${f.px.toFixed(2)}px,${f.py.toFixed(2)}px) rotate(${turn.toFixed(2)}deg) scale(${k.toFixed(4)})`
+          // Its turn on arrival, about the upright axis of the screen, once it has come to rest; flat again at the end.
+          if (f.turnDue && speed < ARRIVAL.slow && Math.hypot(f.x.v - f.mx.to, f.y.v - f.my.to) < ARRIVAL.nearPx) { f.turnDue = false; f.turnFrom = now; f.pop.s = CHIP.pop }
+          const u = clamp((now - f.turnFrom) / ARRIVAL.turnMs)
+          const turning = u < 1
+          const yaw = turning ? u * u * (3 - 2 * u) * 360 : 0
+          const upright = turning ? ` perspective(${ARRIVAL.deepPx}px) rotateY(${yaw.toFixed(2)}deg)` : ''
+          body.style.transform = `translate(${f.px.toFixed(2)}px,${f.py.toFixed(2)}px)${upright} rotate(${turn.toFixed(2)}deg) scale(${k.toFixed(4)})`
           body.style.opacity = clamp(f.show.v).toFixed(3)
           gazing.style.transform = `translate(${f.gx.v.toFixed(3)}px,${f.gy.v.toFixed(3)}px)`
           eye.forEach((node, i) => { const [r, w, h, x, y] = f.eye[i].map((p) => p.v); node.style.transform = `translate(${x}px,${y}px) rotate(${r}deg) scale(${w},${h})` })
-          drawTail(now, k, (turn + TAIL.angle) * Math.PI / 180)
-          let busy = speed + Math.abs(f.turn.v % 360) / 9 + f.glow.v * 9 + between(f.mx, f.my) + (spin ? LOOP.busy : 0) + (gifts.size + friends.length) * LOOP.busy
+          drawTail(now, k, (turn + TAIL.angle) * Math.PI / 180, Math.cos(yaw * Math.PI / 180))
+          let busy = speed + Math.abs(f.turn.v % 360) / 9 + f.glow.v * 9 + between(f.mx, f.my) + (spin || turning ? LOOP.busy : 0) + (gifts.size + friends.length) * LOOP.busy
           for (const p of [f.size, f.pop, f.gx, f.gy, f.show, ...f.eye.flat()]) busy += Math.abs(p.s) * 3 + Math.abs(p.v - p.to) * 9
           for (const o of [...gifts]) drawGift(o, now, dt)
           for (const p of [...friends]) drawFriend(p, now, dt, place)
@@ -281,14 +287,22 @@ window.__ModuleLoader__.load({
           face('smile', f.spinUntil - now + FRIEND.smileMs)
         }
 
-        const toStep = (n) => { const place = layout(); drop(arrival); gaze(0, 0); swim(place.at[n], place.size) }
+        const toStep = (n) => { const place = layout(); drop(arrival); f.turnDue = false; gaze(0, 0); swim(place.at[n], place.size) }
         /** To a place of the page itself, `px` large. */
         const rest = (at, px) => swim(at, px / FISH.px)
-        /** The setup is done: one round where it comes to rest, and a smile. */
+        /** The setup is done: where it comes to rest it turns once about its upright axis, like a coin, and smiles. */
         function arrive() {
           gaze(0, 0)
           face('smile', ARRIVAL.smileMs)
-          if (!calm()) arrival = wait(ARRIVAL.waitMs, () => { f.spinUntil = performance.now() + FRIEND.roundMs; f.pop.s = CHIP.pop; wake() })
+          if (!calm()) arrival = wait(ARRIVAL.waitMs, () => { f.turnDue = true; wake() })
+        }
+        /** Reduced motion switched on in the middle: the turn and its swelling are over, and do not come back. */
+        function calmed() {
+          if (!calm()) return
+          drop(arrival)
+          f.turnDue = false
+          if (f.turnFrom > -Infinity) { f.turnFrom = -Infinity; f.pop.v = f.pop.to; f.pop.s = 0 }
+          wake()
         }
         /** Puts it at a place at once: where the app's own page drew the same mark, else in the middle. */
         function appear({ x, y, size }) {
@@ -300,6 +314,7 @@ window.__ModuleLoader__.load({
           closed = true
           for (const id of timers) clearTimeout(id)
           window.removeEventListener('resize', moved)
+          query.removeEventListener('change', calmed)
           layer.remove()
         }
         /** Swims to `find()` (the main session's picture in the sidebar), says where it lives, and goes. */
@@ -307,6 +322,7 @@ window.__ModuleLoader__.load({
           for (const p of friends) dismiss(p)
           drop(arrival)
           f.spinUntil = 0
+          f.turnDue = false
           gaze(0, 0)
           face('open')
           const target = () => { const node = find(); const r = node?.getBoundingClientRect(); return r !== undefined && r.width > 0 && r.right > 0 ? node : null }
@@ -345,6 +361,7 @@ window.__ModuleLoader__.load({
         let home = () => {}
         const moved = () => home()
         window.addEventListener('resize', moved)
+        query.addEventListener('change', calmed)
         return Object.freeze({ appear, toStep, rest, arrive, give, befriend, goHome, close, face, calm, wait, drop, pop() { f.pop.s = CHIP.pop; wake() } })
       }
       return Object.freeze({ createFish, middle, pressedAt, ACCENT: FISH.accent, FISH_PX: FISH.px })

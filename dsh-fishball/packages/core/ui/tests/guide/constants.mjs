@@ -133,3 +133,20 @@ export const LOCAL = Object.freeze({
   /** "About every 0.4 s" and "about every second": the shortest and the longest time between two reads. */
   gap: Object.freeze({ busy: Object.freeze([300, 500]), idle: Object.freeze([800, 1200]) }), watchMs: 6000, quietMs: 10_000,
 })
+/**
+ * The real fish on a clock of the case's own (guide/fish.mjs), and its turn on the last page: it begins once `waitMs` have passed since the
+ * setup is done and the fish rests at its place, at most `slackMs` later, and lasts about `turnMs`; `endMs` after the last thing that happens,
+ * all is over. A friend's round is a circle of about `radius` px around the fish's place.
+ */
+export const MOTION = Object.freeze({
+  chunks: Object.freeze(['client.guide-style.js', 'client.guide-words.js', 'client.guide-motion.js']), calm: '(prefers-reduced-motion: reduce)',
+  window: Object.freeze({ width: 1200, height: 800 }), at: Object.freeze([600, 400]), size: 88, fromMs: 1000, frameMs: 16, restMs: 4000, endMs: 5000, longMs: 20_000,
+  waitMs: 420, turnMs: 1300, slackMs: 100, full: 360,
+  /** How far the turn may go in one frame without a jump. */
+  stepDeg: 15,
+  /**
+   * How far a resting fish may be from its place, and one that turns ("about 2 px"); how far ahead of a swimming fish its place
+   * moves, for it to pass it; how much larger than at rest it may be without a swelling.
+   */
+  stillPx: 0.5, turnPx: 3, aheadPx: 20, swell: 0.005, radius: Object.freeze([8, 20]),
+})

@@ -222,7 +222,7 @@ window.__ModuleLoader__.load({
           setPage({ step: next, join: false, back: next < step })
           if (!waits && next !== STEP.say) fish.toStep(next)
         }
-        // On the last page the fish rests in the page itself, wherever that puts its place. It arrives there with its round once.
+        // On the last page the fish rests in the page itself, wherever that puts its place. Its turn on arrival comes once.
         React.useEffect(() => {
           if (step !== STEP.say || phase !== PHASE.open) return undefined
           const rest = () => fish.rest(kit.middle(spot.current), spot.current.offsetWidth)
