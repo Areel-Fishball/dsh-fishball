@@ -5,9 +5,9 @@ const text = (value) => ({ type: 'text', text: value })
 export const textOf = (content = []) => content.map((block) => (block.type === 'text' ? block.text : block.type === 'tool-call' ? `[${block.name} ${block.arguments}]` : block.type === 'reasoning' ? '' : `[${block.type}]`)).filter(Boolean).join('\n')
 
 /** Fishball's instructions, whole or what changed in them; nothing when the agent has them. */
-export function instructionBlocks({ kind, text: words, mark }) {
+export function instructionBlocks({ kind, text: words }) {
   if (kind === 'none' || words === '') return []
-  return [text(`${kind === 'full' ? TEXT.lead + '\n\n' : ''}<fishball-instructions version="${mark}"${kind === 'changed' ? ' replaces="earlier"' : ''}>\n${words}\n</fishball-instructions>`)]
+  return [text(`${kind === 'full' ? TEXT.lead + '\n\n' : ''}<fishball-instructions${kind === 'changed' ? ' replaces="earlier"' : ''}>\n${words}\n</fishball-instructions>`)]
 }
 
 /** The owner's words as they are; anything else with where it comes from, so that it is never taken for theirs. */

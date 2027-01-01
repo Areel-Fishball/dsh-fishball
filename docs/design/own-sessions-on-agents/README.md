@@ -20,6 +20,8 @@ The table DSH version -> tested DSH-NTR stands twice: `PLUGIN.tested` in the con
 
 ## Instructions
 
+The text is the one of Fishball and the presets (`src/session-text/`, DESIGN §51.7), not DSH's request text; only a watch's check and the plugin search, which have no presets, get the latter (`text.js`).
+
 Whole when the agent's session is new, when another model answered in between, when DSH-NTR lost the agent's session, and after a compaction the agent reports. Only what changed when they change. The agent can read them itself with `fishball_instructions`.
 
 ## Limits that code keeps, and those that words keep

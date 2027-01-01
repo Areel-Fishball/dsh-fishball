@@ -47,9 +47,9 @@ const callIn = (chunks) => chunks.find(({ type, block }) => type === 'block-end'
 const why = (chunks) => chunks.at(-1).reason.kind
 
 /** sessions.js over a made-up DSH-NTR. */
-async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: { A: '1' }, defaultMode: 'bypassPermissions', mcpServers: [{ name: 'x' }] }, { id: 'cx', title: 'CX', command: 'codex-acp' }], capabilities = { mcpCapabilities: { http: true } } } = {}) {
+async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: { A: '1' }, defaultMode: 'bypassPermissions', mcpServers: [{ name: 'x' }] }, { id: 'cx', title: 'CX', command: 'codex-acp' }], capabilities = { mcpCapabilities: { http: true } }, sessionText } = {}) {
   const { createSessions } = await module('sessions.js')
-  const { createRequestText } = await module('text.js')
+  const { createAgentText } = await module('text.js')
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-'))
   const defs = new Map(agents.map((agent) => [agent.id, agent]))
   const seen = { prompts: [], chosen: [], removed: [], pending: [] }
@@ -70,7 +70,7 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
   }
   const start = (home = 'h') => {
     let sessions
-    const text = createRequestText({ get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
+    const text = createAgentText({ get: () => ({ sessionText }) }, { get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
     sessions = createSessions({ table, ntr, text, stream, folderOf: () => folder, image: async () => ({ type: 'image', data: 'AA==', mimeType: 'image/png' }), home, url: () => 'http://127.0.0.1:1/mcp', logger: LOGGER })
     return sessions
   }
@@ -89,7 +89,7 @@ row('01', 'the first prompt carries the role, a later one only the words, a chan
   const sessions = w.start()
   w.answer(...say('one'), STOP)
   assert.equal(textIn(await ask(sessions, [user('hello')])), 'one')
-  assert.match(w.seen.prompts[0].words, /<fishball-instructions version="\w+">\nYOUR ROLE\n[^]*hello$/)
+  assert.match(w.seen.prompts[0].words, /<fishball-instructions>\nYOUR ROLE\n[^]*hello$/)
   w.answer(STOP)
   await ask(sessions, [user('hello'), said('cc', 'one'), user('more')])
   assert.equal(w.seen.prompts[1].words, 'more')
@@ -333,6 +333,50 @@ row('15', 'the model lists: every agent and its models, without Antigravity, Dou
     assert.ok(sent.every((peer) => peer === 'owner'))
     for (const headers of [{}, { 'x-fishball-own-agents': 'x' }, new Headers()]) assert.equal(provider.authenticate({ headers }), undefined)
   } finally { globalThis.fetch = original }
+})
+
+/** The main row's text module for the session `s`, with parts the case changes. */
+function presetsText(parts) {
+  const told = { calls: [] }
+  return { parts, told,
+    knows: (id) => id === 's',
+    of: async () => ({ text: Object.values(parts).join('|') }),
+    async pending(_id, { agentSession }) {
+      if (parts.broken !== undefined) throw new Error('PRESET.md')
+      if (told.agentSession !== agentSession) return { kind: 'full', text: Object.values(parts).join('|'), mark: { ...parts } }
+      const changed = Object.keys(parts).filter((name) => told.mark[name] !== parts[name])
+      return { kind: changed.length === 0 ? 'none' : 'changed', text: changed.map((name) => parts[name]).join('|'), mark: { ...parts } }
+    },
+    async delivered(_id, given) { Object.assign(told, given) },
+    async compacted(_id, given) { told.calls.push(given.agentSession === told.agentSession); told.agentSession = undefined },
+    async forget() {},
+  }
+}
+row('18', 'a session of Fishball gets the text with its presets, not DSH\'s request text: whole, then the changed part, whole after a compaction; one the module does not know keeps the request\'s', async () => {
+  const text = presetsText({ fishball: 'ROLE', general: 'WISH' })
+  const w = await world({ sessionText: text })
+  const sessions = w.start()
+  w.answer(STOP)
+  await ask(sessions, [user('one')])
+  assert.match(w.seen.prompts[0].words, /<fishball-instructions>\nROLE\|WISH\n/)
+  assert.equal(w.seen.prompts[0].words.includes('YOUR ROLE'), false)
+  w.answer(...say('\n[dsh-ntr] context compaction completed.\n'), STOP)
+  text.parts.general = 'NEW WISH'
+  await ask(sessions, [user('one'), said('cc', 'x'), user('two')])
+  assert.match(w.seen.prompts[1].words, /replaces="earlier">\nNEW WISH\n[^]*two$/)
+  assert.deepEqual(text.told.calls, [true])
+  w.answer(STOP)
+  await ask(sessions, [user('one'), said('cc', 'x'), user('three')])
+  assert.match(w.seen.prompts[2].words, /<fishball-instructions>\nROLE\|NEW WISH\n/)
+  w.answer(STOP)
+  await ask(sessions, [user('check')], { sessionId: 'fishball-check-1' })
+  assert.match(w.seen.prompts[3].words, /YOUR ROLE/)
+})
+row('19', 'a preset that cannot be read fails the turn with its reason, and the agent is not asked', async () => {
+  const w = await world({ sessionText: presetsText({ broken: '' }) })
+  const chunks = await ask(w.start(), [user('one')])
+  assert.deepEqual([why(chunks), w.seen.prompts.length], ['error', 0])
+  assert.match(chunks.at(-1).reason.failure.message, /PRESET\.md$/)
 })
 
 // The plugin in Fishball's own DSH: its state, the version a press puts in, and how an installation ends (plugin.js).

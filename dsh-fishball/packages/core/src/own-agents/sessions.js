@@ -129,7 +129,13 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     const last = messages.findLastIndex(({ role }) => role === 'assistant')
     const tail = messages.slice(last + 1).filter(({ role }) => role !== 'system')
     const { agentSession, started } = table.get(sessionId)
-    const pending = await text.pending(sessionId, { agentSession })
+    let pending
+    try { pending = await text.pending(sessionId, { agentSession }) } catch (error) {
+      // A preset that cannot be read: no agent starts or goes on without its instructions.
+      conversation.stop()
+      yield failed(`${TEXT.noText} ${error.message}`, OWN_AGENTS.textFailed)
+      return
+    }
     const said = tail.filter(({ role }) => role === 'user')
     const results = tail.filter(({ role, toolCallId }) => role === 'tool' && conversation.waitsFor(toolCallId))
     if (results.length > 0) {

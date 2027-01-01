@@ -62,6 +62,8 @@ export function createSessionText(ctx, { isOwn }) {
   }
 
   return Object.freeze({
+    /** Whether `of` has a text for this session id. */
+    knows: isOwn,
     of,
     /** What `agentSession` still has to get in front of its next message: `{kind, text, mark}`. Changes nothing. */
     async pending(sessionId, { agentSession }) {

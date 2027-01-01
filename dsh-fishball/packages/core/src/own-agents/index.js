@@ -16,7 +16,7 @@ import { watchPermissions } from './permissions.js'
 import { createPlugin, registerPluginRoutes } from './plugin.js'
 import { createSessions } from './sessions.js'
 import { openOwnAgentSessions } from './store.js'
-import { createRequestText } from './text.js'
+import { createAgentText } from './text.js'
 import { openToolsServer } from './tools-server.js'
 
 export const name = OWN_AGENTS.name
@@ -44,7 +44,7 @@ async function start(inner, ntr) {
   const language = profileLanguage(inner)
   let sessions
   const server = await openToolsServer((token) => sessions?.conversationOf(token))
-  const text = createRequestText({ get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
+  const text = createAgentText(inner, { get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
   /** An image of a tool's result: DSH keeps only a reference, MCP wants the bytes. */
   async function image({ attachment }) {
     const { width, height, bytes } = attachment

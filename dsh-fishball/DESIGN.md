@@ -1740,3 +1740,18 @@ What was sent is kept for each work session (`<DSH home>/fishball/presets-sent/`
 ### 51.7 Sessions that a coding agent runs
 
 An agent has a system prompt of its own, so Fishball's text goes in front of a message, at the model layer and never into DSH's log: src/session-text/index.js gives it. `of` builds the one text from the same prompt sections, Fishball's own first, then the presets; `pending` says what an agent session still has to get: the whole at its start and after a compaction (`compacted`), afterwards only the parts that changed; `delivered` keeps what it took, over a restart.
+
+## 52. Fishball's own sessions on a coding agent (1.6.0, beta, 2027-01-02)
+
+**Why.** The owner: these sessions themselves can also be run by Claude Code or Codex, 「直接当大脑」. Off until the owner chooses an agent as the model.
+
+| Point | Decision |
+|---|---|
+| The seam | DSH's model layer. An agent of DSH-NTR in Fishball's own DSH is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes, and each tool call still runs in DSH. Code: `packages/core/src/own-agents/`. |
+| Choosing | The two model lists that exist: main's and the Projects', and the task sessions'. The model card also installs DSH-NTR there (§50, "Fishball's own DSH"). |
+| What it is told | The one text of §51.7, whole at a new agent session and after a compaction it reports, else only the changed parts, also in the middle of a turn. A watch's check and the search for a plugin, which have no presets, get their request's own system prompt. An unreadable preset fails the turn with its reason. |
+| Permissions | Only Fishball's own tools are allowed; anything else the agent asks leave for is refused. What the owner already allowed an agent elsewhere cannot be held back, except for Claude Code by a deny file in the session's folder. |
+| Heartbeat | No beat for main while an agent runs it: there is no cache of ours to keep warm. |
+| Not offered | Antigravity (its terms) and Doubao (no MCP servers). Both stay good for work sessions. |
+
+The turn step by step, the limits and everything of DSH-NTR that is relied on: [docs/design/own-sessions-on-agents](../docs/design/own-sessions-on-agents/README.md).

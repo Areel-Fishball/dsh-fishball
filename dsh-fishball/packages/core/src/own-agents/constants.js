@@ -12,6 +12,7 @@ export const OWN_AGENTS = Object.freeze({
   /** What the settings page's line needs. */
   page: Object.freeze(['connection', 'pluginManager']),
   store: Object.freeze({ domain: 'fishball_own_agents', version: 1, table: 'sessions' }),
+  textFailed: 'fishball_instructions_unreadable',
   /** What a model may hold, as DSH must know it. The agent keeps its own context, so DSH's own compaction has no reason to run. */
   contextWindow: 1_000_000,
   /** How long a model list waits for an agent that has never told its models. DSH gives a list about five seconds. */
@@ -121,5 +122,6 @@ export const TEXT = Object.freeze({
   noAgent: 'This agent is not set up any more.',
   noMcp: 'This agent takes no MCP servers over HTTP, so it cannot run a Fishball session.',
   save: 'The agent could not be started.',
+  noText: 'The instructions of this session could not be read.',
   purpose: 'A coding agent does not answer this kind of request.',
 })
