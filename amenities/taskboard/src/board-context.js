@@ -14,12 +14,12 @@ import { cancelClosedHandoffs, HANDOFF, handoffInFlight, markHandoffError, openH
 import { FAILURE } from './constants/failures.js'
 import { failureRead, failureText, failureUnread, tellAgain, gaveUp, handled, readdressFailure, tellFailure, turnCompleted } from './failures.js'
 import { ACCEPTANCE_TEXT } from './constants/acceptance.js'
-import { askForReviews, judgeRest, leaveTold, passUnanswered, withdrawSettled } from './acceptance.js'
+import { askForReviews, judgeRest, leaveTold, passRefused, passUnanswered, withdrawSettled } from './acceptance.js'
 import { notStarted, projectTurnEnded, startFactCurrent, startRead, startText, startUnread, tellWaitingStarts } from './project-start.js'
 import { claimOf } from './projects.js'
 import { pendingHook } from './blocks.js'
 import { runOf } from './procedures.js'
-import { followsSteps, projectMayFinish } from './rules.js'
+import { followsSteps } from './rules.js'
 import { anyIn, closingJournals, factAddress, hasTaskSession, managerAddress, unitOf, unitSessions, unitsOf, withWakeActivity, workersOf, boundTask, withNotice, withTaskWake } from './tasks.js'
 import { awaitsManager, exchangeCurrent, readdressRequests, redeliver, settleTelling, withdrawHolders, withdrawStranded } from './exchanges.js'
 import { answered, awaitsFishball, boardHead, boardNotice, boardTail, canRemind, completionFact, GROUP, isEligible, isManagerStopped, isOwnerStopped, isStopped, procedureStallEntry, toTaskOnly, WAKE_TEXT, wakeEntry, wokenUnits } from './wake.js'
@@ -483,7 +483,7 @@ function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMovin
   const words = { at, newId, language: language.read() }
   const asked = askForReviews(withdrawHolders(tellUnread(tellCutEnds(derived)), at), at, newId)
   // A request its manager was told of and left unsettled is told again, then it goes on without that session.
-  const told = passUnanswered(asked, holds, { ...words, stateOf })
+  const told = passUnanswered(passRefused(asked, holds, { ...words, stateOf }), holds, { ...words, stateOf })
   const rested = told.tasks.reduce((next, { id }) => {
     const task = next.tasks.find((item) => item.id === id)
     // What this very evaluation changed about a unit (a request passed on to the owner) counts: only units still open are owed.
@@ -639,7 +639,6 @@ export function withMovedTaskFacts(doc, taskId, fromProjectId, at, issue = newId
  */
 function projection(doc, { stateOf, held, stopping }, available) {
   const holds = held(doc)
-  const mayFinish = projectMayFinish(doc)
   const tasks = new Map(doc.tasks.map((task) => [task.id, { task, sessions: workersOf(doc, task, stateOf) }]))
   const wholeTaskClosing = (taskId) => isWholeTaskClosing(doc, taskId)
   const stopped = new Set(doc.tasks.filter((task) => hasTaskSession(task) && isAtRest(doc, task.id)).map((task) => task.taskSessionId))
@@ -736,7 +735,7 @@ function projection(doc, { stateOf, held, stopping }, available) {
       if (ref.needsStart !== undefined) return startText(doc.projects.find(({ id }) => id === ref.needsStart))
       if (!units) {
         const watched = grouped && ref.watchId ? tasks.get(ref.taskIds[0]) : undefined
-        return watched ? wakeEntry({ ...watched, mayFinish, now: at, tally: tallyOf(watched.task.id, record, at), role }) : ref.text ?? record.summary
+        return watched ? wakeEntry({ ...watched, now: at, tally: tallyOf(watched.task.id, record, at), role }) : ref.text ?? record.summary
       }
       const lines = []
       for (const unit of units) {
@@ -746,10 +745,10 @@ function projection(doc, { stateOf, held, stopping }, available) {
         const instruction = ref.blockId ? (role === HOST.role.task ? WAKE_TEXT.dependencyChangedOwn : WAKE_TEXT.dependencyChanged) : undefined
         // FIX-WAKELOOP: a manager-lane unit with ineffective answers carries the strengthened line (stall.js); a task's own lane never stalls.
         const stall = role === HOST.role.task ? undefined : doc.wakes[unit.id]?.stall
-        if (step || !followsSteps(task)) lines.push(wakeEntry({ task, step, sessions, mayFinish, now: at, tally, instruction, role, stall, restarted: ref.restarted === true }))
+        if (step || !followsSteps(task)) lines.push(wakeEntry({ task, step, sessions, now: at, tally, instruction, role, stall, restarted: ref.restarted === true }))
         else {
           // A running procedure's own task (its owner instruction) stalls like any unit: once it has, it gets an entry too.
-          const entry = procedureStallEntry({ task, sessions, mayFinish, now: at, tally, role, stall })
+          const entry = procedureStallEntry({ task, sessions, now: at, tally, role, stall })
           if (entry !== undefined) lines.push(entry)
         }
         if (owner && ref.turn) lines.push(FACT.ownerRepeat(owner.text, owner.nextRepeat ?? FACT.firstRepeat))
@@ -830,7 +829,7 @@ function settleFact(doc, record, outcome, at, failed = false) {
     if (!over && key.startsWith(SCHEDULE.notice.report) && ref.projectId !== undefined) next = readdressReport(next, taskId, record, ref)
     // A project-stamped fact from a Project that no longer owns the task cannot settle the destination's wake state.
     if (ref.projectId !== undefined && !raisedFact(ref) && next.tasks.find((task) => task.id === taskId)?.project_id !== ref.projectId) continue
-    if (ref.exchangeId !== undefined && ref.projectId !== undefined) next = settleTelling(next, taskId, ref.exchangeId, key, over, failed)
+    if (ref.exchangeId !== undefined && ref.projectId !== undefined) next = settleTelling(next, taskId, ref.exchangeId, key, { at, admitted: over, failed })
     if (!over && outcome === FACT.dismissed && ref.projectId === undefined && (ref.exchangeId ?? ref.additionId) !== undefined) next = redeliver(next, record)
     // A Drop notice or a watch's find tells the Project manager; it is no wake of that task (no task activity/latch).
     if (ref.outcome === STATUS.dropped || ref.foundId !== undefined || raisedFact(ref)) continue

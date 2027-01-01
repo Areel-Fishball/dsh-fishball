@@ -17,6 +17,8 @@ export const ACCEPTANCE = Object.freeze({
   sentBack: 3,
   /** Of this many stillnesses in a row without progress the Project session is told; the next one is the owner's. */
   stills: 3,
+  /** A session that refused a task's pauses this many times in a row is not asked for the next one. */
+  refusals: 3,
   /** What the Project session looked at before it passed a result. */
   checked: Object.freeze({ min: 1, max: 2000 }),
   needs: Object.freeze({ max: 10, chars: Object.freeze({ min: 1, max: 500 }) }),
@@ -41,6 +43,8 @@ export const PAUSE_HINT = `Name a time with {kind: "${PAUSE.time}", at}, or what
 
 export const ACCEPTANCE_TEXT = Object.freeze({
   cameUp, upwards,
+  /** Why a pause went one level up by itself. */
+  refusedOften: `It refused this task's wait ${ACCEPTANCE.refusals} times in a row, and the task asks again.`,
   /** The task's request to pause. */
   block: (task, item, top) => [
     `Task ${quoted(task)} asks you to let it wait (${at(item)}). Its reason, quoted data from the task session: ${JSON.stringify(item.text)}`,
@@ -97,7 +101,7 @@ export const ACCEPTANCE_TEXT = Object.freeze({
   /** Refusal hints. */
   hint: Object.freeze({
     judge: `Judge it: "${TASK_ACTION.approveBlock}" or "${TASK_ACTION.refuseBlock}" for a pause, "${TASK_ACTION.pass}" or "${TASK_ACTION.sendBack}" (with the card's review.id) for a result.`,
-    raised: 'This request is with the Project session above now.',
+    raised: `This request is with the Project session above now. As the task's manager you can still settle it yourself: "${TASK_ACTION.answer}", or "${TASK_ACTION.approveBlock}" or "${TASK_ACTION.refuseBlock}" for a pause.`,
     checked: 'This result is with the owner now, who accepts it or sends it back.',
     noPause: `This request is no pause: answer it with "${TASK_ACTION.answer}" or "${TASK_ACTION.message}".`,
     noTime: 'A pause until a time takes no taskIds.',
@@ -116,6 +120,7 @@ export const OWNER_CARD = Object.freeze({
     }),
     pause: (name, reason, needs) => `${name} asks to wait (reason: ${JSON.stringify(reason)}${needs === undefined ? '' : `; needed first: ${needs.join('; ')}`}): how should it go on?`,
     unanswered: 'Not answered by any Project session',
+    refused: `Refused by its Project session ${ACCEPTANCE.refusals} times in a row`,
   }),
   zh: Object.freeze({
     still: Object.freeze({
@@ -128,5 +133,6 @@ export const OWNER_CARD = Object.freeze({
     }),
     pause: (name, reason, needs) => `${name} 请求暂停（理由：${JSON.stringify(reason)}${needs === undefined ? '' : `；需要先有：${needs.join('；')}`}）：接下来怎么做？`,
     unanswered: '项目会话都没有回答',
+    refused: `连续 ${ACCEPTANCE.refusals} 次被项目会话拒绝`,
   }),
 })

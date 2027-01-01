@@ -28,7 +28,7 @@ import { handled } from './failures.js'
 import { isOwnerStopped, isUnlocked } from './wake.js'
 import { isSuspended } from './project-suspend.js'
 import { notStarted } from './project-start.js'
-import { projectMayFinish } from './rules.js'
+import { passFinishes } from './rules.js'
 import { projectSessionArchived } from './project-handoff.js'
 
 const isOpen = (item) => item.kind === EXCHANGE_KIND.request && item.state === EXCHANGE_STATE.open
@@ -88,7 +88,7 @@ function requestText(doc, task, item) {
   const top = holderOf(task, item) === PROJECT.defaultId
   const text = ACCEPTANCE_TEXT[item.about]
   return text === undefined ? EXCHANGE_TEXT.request(task, item, { cameUp: ACCEPTANCE_TEXT.cameUp(item), upwards: ACCEPTANCE_TEXT.upwards(top) })
-    : text(task, item, item.about === ABOUT.review ? { mayFinish: projectMayFinish(doc) } : top)
+    : text(task, item, item.about === ABOUT.review ? { mayFinish: passFinishes(doc, task) } : top)
 }
 /**
  * One telling of open request `item` to the session that holds it now; `key` makes the telling its own occurrence. A raised
@@ -101,8 +101,9 @@ export const requestFact = (doc, task, item, ...key) => ({
 
 /**
  * `told`: how often a request was handed to the session that holds it (`count`) and whether one telling is still queued
- * (`pending`, its notice `noticeId`), for the Project it was last addressed to: at most EXCHANGE_LIMIT.tells. `left`: nothing came of
- * the telling, so the request is told again or goes on without that session as soon as the board may act (acceptance.js passUnanswered).
+ * (`pending`, its notice `noticeId`), for the Project it was last addressed to: at most EXCHANGE_LIMIT.tells. `at`: when that
+ * session got it. `left`: nothing came of the telling, so the request is told again or goes on without that session as soon as the
+ * board may act (acceptance.js passUnanswered).
  */
 const firstTelling = (task, item, { noticeId }) => ({ count: 0, pending: true, noticeId, projectId: holderOf(task, item) })
 /** `doc` with open request `item` of `task` handed to another session, which is told of it under `key`: `to` replaces whose it was. */
@@ -161,15 +162,15 @@ export function askManager(doc, task, { question, stepId }, at, newId) {
 }
 
 /**
- * The open request `requestId` of `task` that the session of Project `projectId` may settle: it holds it. `about`: what it
- * may be about; anything else has its own actions (`hint`).
+ * The open request `requestId` of `task` that the session of Project `projectId` may settle: it holds it, or manages the task, which
+ * may have the answer meanwhile for what was raised above it. `about`: what it may be about; anything else has its own actions (`hint`).
  */
 export function openRequest(task, requestId, projectId, about, hint) {
   checkLed(task)
   const item = (task.exchanges ?? []).find((entry) => entry.id === requestId && entry.kind === EXCHANGE_KIND.request)
   if (item === undefined) throw refusal(CODE.requestNotFound, 'requestId')
   if (!isOpen(item)) throw refusal(CODE.requestSettled, 'requestId')
-  if (holderOf(task, item) !== projectId) throw refusal(CODE.requestSettled, 'requestId', undefined, { hint: ACCEPTANCE_TEXT.hint.raised })
+  if (holderOf(task, item) !== projectId && task.project_id !== projectId) throw refusal(CODE.requestSettled, 'requestId', undefined, { hint: ACCEPTANCE_TEXT.hint.raised })
   if (!about.includes(aboutOf(item))) throw refusal(CODE.invalidInput, 'requestId', undefined, { hint })
   return item
 }
@@ -226,12 +227,16 @@ export function raisedRequest(doc, task, item, { reason, ownerQuestion }, at) {
  */
 export function escalateRequest(doc, task, { requestId, reason, ownerQuestion }, at, newId, { projectId }) {
   const item = openRequest(task, requestId, projectId, [ABOUT.question, ABOUT.block], ACCEPTANCE_TEXT.hint.judge)
-  if (projectId !== PROJECT.defaultId) {
-    const asked = ownerQuestion === undefined ? undefined : normalizeFeedbackQuestion(ownerQuestion, 'ownerQuestion')
-    return raisedRequest(doc, task, item, { reason: textOf(reason, 'reason'), ownerQuestion: asked }, at)
-  }
-  return askOwner(doc, task, item, { reason, ownerQuestion }, at, newId)
+  if (holderOf(task, item) !== projectId) throw refusal(CODE.requestSettled, 'requestId', undefined, { hint: ACCEPTANCE_TEXT.hint.raised })
+  const above = () => raisedRequest(doc, task, item, {
+    reason: textOf(reason, 'reason'), ownerQuestion: ownerQuestion === undefined ? undefined : normalizeFeedbackQuestion(ownerQuestion, 'ownerQuestion'),
+  }, at)
+  const { doc: next, ...passed } = projectId === PROJECT.defaultId ? askOwner(doc, task, item, { reason, ownerQuestion }, at, newId) : above()
+  return { ...passed, doc: withExchange(next, task.id, item.id, { handedUp: { projectId, at } }) }
 }
+/** Whether the session of Project `projectId` settled a request, or escalated one (`handedUp`), since `at`. */
+export const actedSince = (doc, projectId, at) => doc.tasks.some((task) => (task.exchanges ?? [])
+  .some(({ answer, handedUp }) => [answer, handedUp].some((by) => by?.projectId === projectId && by.at >= at)))
 /** The block on one owner question for request `item` (escalateRequest). */
 export function askOwner(doc, task, item, { reason, ownerQuestion }, at, newId) {
   if (item.stepId === undefined && runsProcedure(task)) throw refusal(CODE.stepRequired, 'requestId', undefined, { hint: EXCHANGE_TEXT.stepNeeded })
@@ -318,16 +323,16 @@ export function redeliver(doc, { key, summary, payloadRef: { redelivery = 0, pro
 }
 
 /** The telling with notice `key` left the queue: `admitted` counts it as handed to the manager, `failed`: its turn ended in an error. */
-export function settleTelling(doc, taskId, exchangeId, key, admitted, failed) {
+export function settleTelling(doc, taskId, exchangeId, key, { at, admitted, failed }) {
   const item = doc.tasks.find((task) => task.id === taskId)?.exchanges?.find((entry) => entry.id === exchangeId)
   // A task may move away and back: an earlier telling's late outcome is not the present one's.
   if (item?.told?.pending !== true || item.told.noticeId !== key) return doc
-  return withExchange(doc, taskId, exchangeId, { told: { ...item.told, count: item.told.count + (admitted ? 1 : 0), pending: false, ...(failed ? { left: true } : {}) } })
+  return withExchange(doc, taskId, exchangeId, { told: { ...item.told, ...(admitted ? { count: item.told.count + 1, at } : {}), pending: false, ...(failed ? { left: true } : {}) } })
 }
 
 /** Open request `item` told once more, under `key`, to the session that holds it. */
 export function tellRequestAgain(doc, task, item, key) {
   const fact = requestFact(doc, task, item, key)
-  const { left: _left, ...told } = item.told
+  const { left: _left, at: _at, ...told } = item.told
   return withNotice(withExchange(doc, task.id, item.id, { told: { ...told, pending: true, noticeId: fact.noticeId } }), fact)
 }

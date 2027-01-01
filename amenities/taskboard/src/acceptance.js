@@ -3,7 +3,7 @@
  * a pause it asks for, and its standing still. Each is an open request on the task's card (exchanges.js, `about`), told to
  * the session that holds it like the task's own question, so nothing here has a queue or a reminder of its own.
  * Pure over the document: service.js and task-lead.js run the actions inside the board write, board-context.js derive runs
- * `askForReviews`, `withdrawSettled`, `judgeRest` and `passUnanswered` (its turn ends `leaveTold`), and scheduler.js plan runs `lapsePauses`.
+ * `askForReviews`, `withdrawSettled`, `judgeRest`, `passRefused` and `passUnanswered` (its turn ends `leaveTold`), and scheduler.js plan runs `lapsePauses`.
  */
 import { ABOUT, ACCEPTANCE, ACCEPTANCE_TEXT, DECISION, OWNER_CARD, PAUSE, PAUSE_HINT } from './constants/acceptance.js'
 import { EXCHANGE_BY, EXCHANGE_LIMIT, EXCHANGE_STATE } from './constants/exchanges.js'
@@ -12,7 +12,7 @@ import { isClosed, STATUS } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { BLOCK, checkNoOwnerQuestion, HOOK, linkedCard, normalizeBlock, pendingHook } from './blocks.js'
 import {
-  aboutOf, askOwner, blockedUnit, checkLed, fileRequest, holderOf, noticeOf, openRequest, openRequests, raisedRequest, settledRequest, tellRequestAgain, textOf, toTask, whoOf,
+  aboutOf, actedSince, askOwner, blockedUnit, checkLed, fileRequest, holderOf, noticeOf, openRequest, openRequests, raisedRequest, settledRequest, tellRequestAgain, textOf, toTask, whoOf,
 } from './exchanges.js'
 import { gaveUp, handled } from './failures.js'
 import { explicitInstant, extraKey, invalid, isRecord, refusal, taskText, transitionError } from './input.js'
@@ -21,7 +21,7 @@ import { needsStart } from './project-start.js'
 import { isAtRest, isSuspended } from './project-suspend.js'
 import { waitsForWatch } from './prompt-watch.js'
 import { decisionRefusal, DIRECT, reviewChecked, roundOver, textsOf, uncheckedReview } from './reviews.js'
-import { transitionRefusal } from './rules.js'
+import { finalApprovalRefusal, transitionRefusal } from './rules.js'
 import { blockable, blockedOnOwner, handlingMark } from './stall.js'
 import { FACT_RECIPIENT } from './constants/scheduling.js'
 import {
@@ -51,6 +51,9 @@ function toCheck(task, reviewId, sessions) {
 const passed = (outcome) => (doc, task, { reviewId, checked }, at, _newId, { projectId, sessions }) => {
   const words = taskText(checked, ACCEPTANCE.checked, 'checked')
   const item = toCheck(task, reviewId, sessions)
+  // Steps it was given since it submitted are still to be done, as for the owner's Accept.
+  const unfinished = finalApprovalRefusal(task, STATUS.done)
+  if (unfinished) throw transitionError(unfinished)
   const changes = outcome({ ...task.review, passed: { at, projectId, checked: words } })
   const next = withActivity(withChange(doc, task, { ...changes, ...roundOver(task) }, at), task.id, ACTIVITY.review, ACCEPTANCE_TEXT.activity.passed, at)
   return { doc: handled(item === undefined ? next : settledRequest(next, taskIn(next, task.id), item, { projectId, text: words, decision: DECISION.passed }, ACCEPTANCE_TEXT.activity.passed, at), task.id) }
@@ -252,8 +255,9 @@ function askOwnerAbout(doc, task, units, card, { at, newId, sessions, language }
 // ------------------------------------------------------------------ nobody acts
 
 const nameOf = (task, unit) => JSON.stringify(task.title) + (unit === undefined || unit === task ? '' : ' · ' + JSON.stringify(unit.name))
-/** Request `item`, told as often as a request is and still open: one level up, or to the owner. */
-function passedOn(doc, task, item, { at, newId, sessions, language }) {
+const isDue = (unit) => unit.status === STATUS.inProgress || isUnlocked(unit)
+/** Request `item`, which the session that holds it does not settle (`refused`: it refused the same too often): one level up, or to the owner. */
+function passedOn(doc, task, item, { at, newId, sessions, language, refused = false }) {
   const copy = OWNER_CARD[language]
   switch (aboutOf(item)) {
     case ABOUT.review: {
@@ -263,33 +267,59 @@ function passedOn(doc, task, item, { at, newId, sessions, language }) {
     case ABOUT.still: {
       const over = withdrawn(doc, task, item)
       const current = taskIn(over, task.id)
-      const due = unitsOf(current).filter((unit) => unit.status === STATUS.inProgress || isUnlocked(unit))
+      const due = unitsOf(current).filter(isDue)
       return askOwnerAbout(over, current, due, 'silent', { at, newId, sessions, language }) ?? doc
     }
     default: {
-      const raised = raisedRequest(doc, task, item, {}, at)
+      const raised = raisedRequest(doc, task, item, refused ? { reason: ACCEPTANCE_TEXT.refusedOften } : {}, at)
       if (raised !== undefined) return raised.doc
-      // Everything held it. A procedure's step that asks nothing of its own is blocked for a question of the whole task.
-      const stepId = item.stepId ?? (runsProcedure(task) ? unitsOf(task).find((unit) => unit.status === STATUS.inProgress)?.id : undefined)
-      const unit = unitOf(task, stepId)
+      // Everything held it. A question of a whole procedure, or of a step that is over, blocks what is due: a step, or the task after its last one.
+      const own = item.stepId === undefined && runsProcedure(task) ? undefined : unitOf(task, item.stepId)
+      const unit = own ?? unitsOf(task).find(isDue)
+      const stepId = unit === undefined || unit === task ? undefined : unit.id
       const question = item.ownerQuestion ?? { question: aboutOf(item) === ABOUT.block ? copy.pause(nameOf(task, unit), item.text, item.wait.needs) : item.text }
-      try { return askOwner(doc, task, { ...item, ...(stepId === undefined ? {} : { stepId }) }, { reason: copy.unanswered, ownerQuestion: question }, at, newId).doc } catch { return doc }
+      try { return askOwner(doc, task, { ...item, stepId }, { reason: refused ? copy.refused : copy.unanswered, ownerQuestion: question }, at, newId).doc } catch { return doc }
     }
   }
 }
 /**
  * `doc` with each open request told to the sessions of `holds(projectId)` marked `left`: the turn that had it is over, however it
- * ended, or a start of Fishball cut it, and the request still stands (DESIGN §46.5).
+ * ended, or a start of Fishball cut it, and the request still stands (DESIGN §46.5). A turn in which that session settled another
+ * request does not count: it is working through them.
  */
 export const leaveTold = (doc, holds = () => true) => doc.tasks.reduce((next, task) => openRequests(task)
-  .filter((item) => item.told.pending === false && holds(holderOf(task, item)))
-  .reduce((result, item) => withExchange(result, task.id, item.id, { told: { ...item.told, left: true } }), next), doc)
+  .filter((item) => item.told.pending === false && item.told.left !== true && holds(holderOf(task, item)))
+  .reduce((result, item) => {
+    const count = item.told.count - (actedSince(doc, holderOf(task, item), item.told.at) ? 1 : 0)
+    return withExchange(result, task.id, item.id, { told: { ...item.told, count, left: true } })
+  }, next), doc)
+/** The open requests of `task` the board may pass on now: none while it is paused, the task's Project is archived or the task is closing (`held`). */
+const passable = (doc, task, held) => (doc.paused || isSuspended(doc, task) || held.has(task.id) ? [] : openRequests(task))
+/** How often the session of Project `projectId` refused `task`'s pauses in a row: none was approved or answered by the owner, and no result judged, since. */
+function refusalsOf(task, projectId) {
+  const judged = (task.exchanges ?? []).filter((item) => [ABOUT.block, ABOUT.review].includes(item.about) && item.state === EXCHANGE_STATE.answered)
+  return judged.slice(judged.findLastIndex(({ decision }) => decision !== DECISION.refused) + 1).filter(({ answer }) => answer.projectId === projectId).length
+}
+/**
+ * A pause is not asked of a session that refused the task's last ones ACCEPTANCE.refusals times in a row: it goes on at once, one
+ * level up past each such session, and from Everything to the owner (DESIGN §46.4).
+ */
+export const passRefused = (doc, held, { stateOf, ...context }) => doc.tasks.reduce((next, task) => passable(doc, task, held)
+  .filter((item) => aboutOf(item) === ABOUT.block).reduce((result, { id }) => {
+    for (let before = result; ;) {
+      const current = taskIn(before, task.id)
+      const entry = openRequests(current).find((item) => item.id === id)
+      if (entry === undefined || refusalsOf(current, holderOf(current, entry)) < ACCEPTANCE.refusals) return before
+      const after = passedOn(before, current, entry, { ...context, sessions: workersOf(before, current, stateOf), refused: true })
+      if (after === before) return before
+      before = after
+    }
+  }, next), doc)
 /**
  * Each request `left` by the session that holds it is told to it once more, and after EXCHANGE_LIMIT.tells tellings goes on without
- * it. Not while the board is paused, the task's Project is archived or the task is closing (`held`): then it stays `left` and is
- * judged once that is over.
+ * it. While it is not passable it stays `left` and is judged once it is.
  */
-export const passUnanswered = (doc, held, { stateOf, ...context }) => (doc.paused ? doc : doc.tasks.reduce((next, task) => (isSuspended(doc, task) || held.has(task.id) ? [] : openRequests(task))
+export const passUnanswered = (doc, held, { stateOf, ...context }) => doc.tasks.reduce((next, task) => passable(doc, task, held)
   .filter((item) => item.told.left === true).reduce((result, item) => {
     const current = taskIn(result, task.id)
     // Another request of the task, passed on in this same turn end, may have ended this one.
@@ -297,4 +327,4 @@ export const passUnanswered = (doc, held, { stateOf, ...context }) => (doc.pause
     if (entry === undefined) return result
     return entry.told.count < EXCHANGE_LIMIT.tells ? tellRequestAgain(result, current, entry, context.newId(ACCEPTANCE.again))
       : passedOn(result, current, entry, { ...context, sessions: workersOf(result, current, stateOf) })
-  }, next), doc))
+  }, next), doc)
