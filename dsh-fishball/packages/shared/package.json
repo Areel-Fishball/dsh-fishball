@@ -17,6 +17,7 @@
   },
   "type": "module",
   "exports": {
+    "./agent-provider": "./agent-provider.js",
     "./ui-seam": "./ui-seam.js",
     "./instance-follower": "./instance-follower.js",
     "./session-running": "./session-running.js",

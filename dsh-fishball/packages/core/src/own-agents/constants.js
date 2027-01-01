@@ -1,0 +1,107 @@
+/** Values of Fishball's own sessions run by a coding agent (docs/design/own-sessions-on-agents). */
+import { AGENT_PROVIDER } from 'fishball-shared/agent-provider'
+import { CARD_LANGUAGE } from 'fishball-shared/profile-language'
+
+export const OWN_AGENTS = Object.freeze({
+  name: 'fishball-core-own-agents',
+  provider: AGENT_PROVIDER,
+  /** DSH's services the row itself needs. */
+  inject: Object.freeze(['llm', 'storage', 'storageDomain']),
+  /** What exists only beside DSH-NTR and DSH's web listener: without them no agent is offered. */
+  beside: Object.freeze(['ntrLlm', 'webServer', 'connection', 'connection:authentication']),
+  store: Object.freeze({ domain: 'fishball_own_agents', version: 1, table: 'sessions' }),
+  /** What a model may hold, as DSH must know it. The agent keeps its own context, so DSH's own compaction has no reason to run. */
+  contextWindow: 1_000_000,
+  /** How long a model list waits for an agent that has never told its models. DSH gives a list about five seconds. */
+  askMs: 4_000,
+  /** Between an agent and its model in a model id, as DSH-NTR writes it. */
+  choice: '@',
+})
+
+/** How the provider is called in the model lists. */
+export const PROVIDER_NAME = Object.freeze({ [CARD_LANGUAGE.en]: 'External Agents (beta)', [CARD_LANGUAGE.zh]: '外部智能体 (beta)' })
+
+/** DSH-NTR as 0.9.2 has it. Only `ntrLlm` is an interface it promises; the rest has to be looked at again with each of its versions. */
+export const NTR = Object.freeze({
+  provider: 'acp',
+  /** The card DSH-NTR shows for a tool call of the agent. Fishball's own calls run as DSH's, so the card says nothing new. */
+  card: 'tool-call',
+  rpc: Object.freeze({
+    agents: 'agents/list', catalog: 'agent/catalog', probe: 'agent/probe-models', save: 'agent/save', delete: 'agent/delete', sessions: 'sessions/list',
+    pending: 'pending/list', permission: 'permission/respond', elicitation: 'elicitation/respond',
+    model: 'session/chat-model-set', effort: 'session/chat-effort-set',
+  }),
+  path: '/acp/',
+  state: Object.freeze({ variable: 'DSH_NTR_STATE_DIR', folder: Object.freeze(['.dsh', 'dsh-ntr']), file: 'agents.json' }),
+  initFailed: 'session_init_failed',
+  question: 'question',
+  /** The lines its stream carries when the agent reports a compaction of its context, and the word of one that is done. */
+  compaction: /^\s*\[dsh-ntr\] context compaction (\S+)/,
+  compacted: 'completed',
+})
+
+/**
+ * Programs that are not offered. Antigravity: its terms bar using it as a model behind another program's loop, and it runs without
+ * asking for permissions. Doubao: it takes no MCP servers, so it would have none of Fishball's tools. Both stay good for working sessions.
+ */
+export const NOT_OFFERED = Object.freeze(['agy', 'antigravity', 'doubao'])
+
+export const DEFINITION = Object.freeze({
+  prefix: 'fishball-own-',
+  title: 'Fishball session',
+  /** How long an unused agent process stays. It resumes its session when it is needed again. */
+  idleTimeoutMs: 10 * 60_000,
+  /** The fields of the owner's own definition a session's copy keeps. Not its mode, which may allow everything, nor its MCP servers. */
+  kept: Object.freeze(['command', 'args', 'env', 'npmPackage', 'writeTextFileEnabled']),
+})
+
+export const TOOLS = Object.freeze({
+  server: 'fishball',
+  path: '/mcp',
+  host: '127.0.0.1',
+  protocol: '2025-06-18',
+  maxBodyBytes: 16 * 1024 * 1024,
+  /**
+   * How long one tool call is held open. Codex gives a call up after 60 seconds and Claude Code after five minutes without a sign of
+   * life, and a command or an approval may take longer: then the agent is told to ask again.
+   */
+  holdMs: 45_000,
+  listChanged: 'notifications/tools/list_changed',
+  own: Object.freeze({ text: 'fishball_instructions', wait: 'fishball_wait' }),
+})
+
+export const PERMISSION = Object.freeze({
+  everyMs: 400,
+  prefix: `mcp__${TOOLS.server}__`,
+  allow: 'allow_once',
+  reject: Object.freeze(['reject_once', 'reject_always']),
+  cancel: 'cancel',
+})
+
+/** What Claude Code may not use in a folder of Fishball's own sessions. Its deny rules win over whatever the owner allowed elsewhere. */
+export const CLAUDE = Object.freeze({
+  program: /(^|[\\/@])claude(-agent-acp|-code-acp)?(\.(exe|cmd))?$/,
+  file: Object.freeze(['.claude', 'settings.json']),
+  deny: Object.freeze(['Bash', 'PowerShell', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit']),
+})
+
+/** The log handed to an agent that takes a conversation over: the newest part that fits, without DSH's old notes on its surroundings. */
+export const EARLIER = Object.freeze({ context: 'runtime-context', chars: 120_000, resultChars: 2_000 })
+
+export const TEXT = Object.freeze({
+  lead: `You are a session of Fishball. The instructions below are your role; follow them as you would a system prompt. Every tool they name is a tool of the MCP server "${TOOLS.server}". Work with those tools only: do not run commands, change files or start agents with tools of your own. When the instructions are no longer in your context, call ${TOOLS.own.text}.`,
+  server: `The tools of a Fishball session. When Fishball's instructions are not in your context, call ${TOOLS.own.text} before anything else.`,
+  instructions: "Fishball's instructions for this session, whole. Call it when they are not in your context, for instance after your context was compacted.",
+  wait: 'Wait on for the result of an earlier call that was still running.',
+  waitId: 'The id that call answered with.',
+  running: (id) => `Still running. Call ${TOOLS.own.wait} with {"id": "${id}"} to wait on for its result.`,
+  noCall: 'No such call, or its result was already given.',
+  noTool: 'This session has no such tool.',
+  noTurn: 'No turn is running.',
+  stopped: 'Stopped.',
+  tooBig: 'An image was left out: it could not be read.',
+  noAgent: 'This agent is not set up any more.',
+  noMcp: 'This agent takes no MCP servers over HTTP, so it cannot run a Fishball session.',
+  save: 'The agent could not be started.',
+  purpose: 'A coding agent does not answer this kind of request.',
+})

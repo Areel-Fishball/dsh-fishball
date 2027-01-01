@@ -276,6 +276,9 @@
     # orders by, and whether its latest reply failed, for that list's red light
     # (src/session/activity.js; docs/design/sidebar-project-sessions and sidebar-status-lights).
     - { id: fishball-core-session-activity, name: fishball-core/session-activity }
+    # Fishball's own sessions on the owner's coding agents (src/own-agents/): one more model provider, which offers nothing
+    # without the plugin DSH-NTR.
+    - { id: fishball-core-own-agents, name: fishball-core/own-agents }
     # Fishball UI component (sub-package under ./ui/): Fishball page,
     # sidebar targets, ask cards and brand row. Toggleable independently as a component row.
     - { id: fishball-ui, name: ./ui/index.js }

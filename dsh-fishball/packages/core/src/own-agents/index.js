@@ -1,0 +1,66 @@
+/**
+ * Fishball's own sessions run by a coding agent (docs/design/own-sessions-on-agents). To DSH an agent is one more model: the session keeps
+ * its preset, its tools, its gates and its cards, and this row turns DSH's request into a prompt for the agent and the agent's tool calls
+ * into DSH's. The agents and the line to them are the plugin DSH-NTR's; without it this row offers nothing.
+ */
+import { createHash } from 'node:crypto'
+import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
+import { profileLanguage } from 'fishball-shared/profile-language'
+import { CHECK_SESSION } from '../manager/check-constants.js'
+import { fishballDirectoryOf } from '../manager/session.js'
+import { PLUGINS } from '../plugins/constants.js'
+import { createAdapter } from './adapter.js'
+import { OWN_AGENTS, TEXT } from './constants.js'
+import { createNtr } from './ntr.js'
+import { watchPermissions } from './permissions.js'
+import { createSessions } from './sessions.js'
+import { openOwnAgentSessions } from './store.js'
+import { createRequestText } from './text.js'
+import { openToolsServer } from './tools-server.js'
+
+export const name = OWN_AGENTS.name
+export const inject = OWN_AGENTS.inject
+
+/** Sessions of one question each: nobody opens them again, so their agent goes with them. */
+const ONE_SHOT = Object.freeze([CHECK_SESSION.sessionPrefix, PLUGINS.finder?.sessionPrefix].filter(Boolean))
+const isOneShot = (sessionId) => ONE_SHOT.some((prefix) => sessionId.startsWith(prefix))
+
+export function apply(ctx) {
+  ctx.inject([...OWN_AGENTS.inject, ...OWN_AGENTS.beside], (inner) => start(inner).catch((error) => { inner.logger(OWN_AGENTS.name).error(error) }))
+}
+
+async function start(inner) {
+  const logger = inner.logger(OWN_AGENTS.name)
+  const { table, close } = await openOwnAgentSessions(inner, { defineDomain, domainTable })
+  const ntr = createNtr(inner)
+  const language = profileLanguage(inner)
+  let sessions
+  const server = await openToolsServer((token) => sessions?.conversationOf(token))
+  const text = createRequestText({ get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
+  /** An image of a tool's result: DSH keeps only a reference, MCP wants the bytes. */
+  async function image({ attachment }) {
+    const { width, height, bytes } = attachment
+    try {
+      const { data, mediaType } = await inner.get('attachments').readImageRequest(attachment, { width, height, maxImageBytes: bytes, imageTargetBytes: bytes })
+      return { type: 'image', data: Buffer.from(data).toString('base64'), mimeType: mediaType }
+    } catch { return { type: 'text', text: TEXT.tooBig } }
+  }
+  sessions = createSessions({
+    table, ntr, text, image, logger,
+    stream: (request) => inner.llm.stream(request),
+    folderOf: (sessionId) => inner.get('agents')?.get(sessionId)?.session?.header?.cwd,
+    home: createHash('sha256').update(fishballDirectoryOf(inner) ?? '').digest('hex').slice(0, 8),
+    url: () => server.url,
+  })
+  inner.effect(() => watchPermissions({ ntr, running: sessions.running, logger }))
+  // DSH may end a turn between two steps, where no request of ours is open: the agent's prompt ends with it.
+  inner.on('session/event', ({ id }, { type }) => {
+    if (type !== 'turn/end') return
+    sessions.stop(id)
+    if (isOneShot(id)) void sessions.forget(id).catch((error) => logger.warn('a session was not forgotten: %s', error.message))
+  }, { global: true })
+  inner.effect(() => async () => { sessions.close(); server.close(); await close() })
+  inner.llm.registerAdapter([OWN_AGENTS.provider], createAdapter({ ntr, sessions, language: language.read, llm: inner.llm, oneShot: inner.ntrLlm }))
+  const archived = () => inner.get('workspaceRegistry')?.archivedSessionIds ?? []
+  void sessions.tidy((sessionId) => isOneShot(sessionId) || archived().includes(sessionId)).catch((error) => logger.warn('old agents were not tidied up: %s', error.message))
+}

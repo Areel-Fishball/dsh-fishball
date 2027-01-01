@@ -1,3 +1,4 @@
+import { onCodingAgent } from 'fishball-shared/agent-provider'
 import { wakeNotice } from 'fishball-shared/wake-notice'
 import { HOST, LOG, NAMESPACE, SESSION, TEXT, TIME, dedupeKey, reasonOf } from './constants.js'
 import { createCompactor } from './compactor.js'
@@ -50,6 +51,7 @@ export function startHeartbeat({ agentCtx, agent, config, enqueueWake, logger, n
   agentCtx.on(HOST.heartbeatView, (live) => live === agent ? view : undefined)
 
   function cool(gap) {
+    if (onCodingAgent(agent)) return
     void compactOnce({
       current: () => active === gap && !state.compacted,
       claim: () => { state = { ...state, compacted: true } },
@@ -62,7 +64,8 @@ export function startHeartbeat({ agentCtx, agent, config, enqueueWake, logger, n
   }
 
   async function fire(gap) {
-    if (active !== gap) return
+    // A coding agent keeps its own context, and each beat would be a whole turn of it.
+    if (active !== gap || onCodingAgent(agent)) return
     const { end, dueAt } = gap
     const late = now() - dueAt
     if (late > TIME.lateToleranceMs) {
