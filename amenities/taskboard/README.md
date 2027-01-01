@@ -163,7 +163,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
 - **The Project session accepts results** (DESIGN §46; main for the tasks directly in Default): a result a task's own session submits
   wakes its Project session, which passes it (`taskboard_task` `pass`, saying what it looked at) or sends it back. The pass
   finishes and archives the task, and the owner is not asked; `ask_owner` instead brings them the review card. A result after three send-backs in a row, or one that three
-  tellings brought nobody to act on, goes to the owner's review card. The setting **Let Project sessions mark tasks as finished**
+  tellings brought nobody to act on, goes to the owner's review card, and so does the result of a task a step of which was marked for the
+  owner's review and skipped. Only a submitted result finishes a task, and never one the owner stopped. The setting **Let Project sessions mark tasks as finished**
   (`projectMayFinish`, here and in Fishball's settings) is on unless the owner switched it off, also on a board that never stored it;
   off, a pass brings the owner's review card, only their acceptance finishes the task, and a manager's `done` is refused
   `OWNER_ACCEPTS_TASKS`.
