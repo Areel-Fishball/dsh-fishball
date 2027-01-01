@@ -1,7 +1,7 @@
 /**
  * Fishball's own sessions run by a coding agent (docs/design/own-sessions-on-agents). To DSH an agent is one more model: the session keeps
  * its preset, its tools, its gates and its cards, and this row turns DSH's request into a prompt for the agent and the agent's tool calls
- * into DSH's. The agents and the line to them are the plugin DSH-NTR's; without it this row offers nothing.
+ * into DSH's. The agents and the line to them are the plugin DSH-NTR's; without it this row offers only its installation (plugin.js).
  */
 import { createHash } from 'node:crypto'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
@@ -13,6 +13,7 @@ import { createAdapter } from './adapter.js'
 import { OWN_AGENTS, TEXT } from './constants.js'
 import { createNtr } from './ntr.js'
 import { watchPermissions } from './permissions.js'
+import { createPlugin, registerPluginRoutes } from './plugin.js'
 import { createSessions } from './sessions.js'
 import { openOwnAgentSessions } from './store.js'
 import { createRequestText } from './text.js'
@@ -26,13 +27,20 @@ const ONE_SHOT = Object.freeze([CHECK_SESSION.sessionPrefix, PLUGINS.finder?.ses
 const isOneShot = (sessionId) => ONE_SHOT.some((prefix) => sessionId.startsWith(prefix))
 
 export function apply(ctx) {
-  ctx.inject([...OWN_AGENTS.inject, ...OWN_AGENTS.beside], (inner) => start(inner).catch((error) => { inner.logger(OWN_AGENTS.name).error(error) }))
+  const logger = ctx.logger(OWN_AGENTS.name)
+  /** The line to DSH-NTR while it runs. */
+  let ntr
+  ctx.inject(OWN_AGENTS.page, (inner) => inner.effect(() => registerPluginRoutes(inner, createPlugin(inner, { ntr: () => ntr, logger }), logger)))
+  ctx.inject([...OWN_AGENTS.inject, ...OWN_AGENTS.beside], (inner) => {
+    const line = ntr = createNtr(inner)
+    inner.effect(() => () => { if (ntr === line) ntr = undefined })
+    return start(inner, line).catch((error) => { logger.error(error) })
+  })
 }
 
-async function start(inner) {
+async function start(inner, ntr) {
   const logger = inner.logger(OWN_AGENTS.name)
   const { table, close } = await openOwnAgentSessions(inner, { defineDomain, domainTable })
-  const ntr = createNtr(inner)
   const language = profileLanguage(inner)
   let sessions
   const server = await openToolsServer((token) => sessions?.conversationOf(token))

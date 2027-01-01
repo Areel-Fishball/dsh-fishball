@@ -912,7 +912,7 @@ function registerCandidateCases() {
     await c.pickColor('coral')
     await c.press(M.save)
     assert.deepEqual(c.writes(), [write('rocket', 'coral')])
-    assert.deepEqual(c.page.world.fetches.filter((f) => f.method !== 'GET').map((f) => f.method + ' ' + f.path), [])
+    assert.deepEqual(c.page.world.fetches.filter((f) => f.method !== 'GET' && !f.path.endsWith('/own-agents')).map((f) => f.method + ' ' + f.path), [])
     assert.deepEqual(c.page.world.fetches.filter((f) => f.path.includes('taskboard')).map((f) => f.path), [])
     assert.equal(c.drawingRow(), true)
     assertShows(c, looks('rocket', 'coral'))

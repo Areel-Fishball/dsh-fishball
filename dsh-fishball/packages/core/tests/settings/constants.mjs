@@ -201,6 +201,7 @@ export const ROUTE = Object.freeze({
   /** Removed: the page never asks it. */
   exposure: 'api/fishball/exposure',
   exposureTest: 'api/fishball/exposure/test',
+  ownAgents: Object.freeze({ list: 'api/fishball/own-agents', install: 'api/fishball/own-agents/install' }),
   launch: 'api/dsh-instance-child/launch',
   restart: 'api/dsh-instance-child/restart',
   get: 'GET', post: 'POST', ok: 200, credentials: 'same-origin', cache: 'no-store',

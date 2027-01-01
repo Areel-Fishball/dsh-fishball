@@ -9,6 +9,8 @@ export const OWN_AGENTS = Object.freeze({
   inject: Object.freeze(['llm', 'storage', 'storageDomain']),
   /** What exists only beside DSH-NTR and DSH's web listener: without them no agent is offered. */
   beside: Object.freeze(['ntrLlm', 'webServer', 'connection', 'connection:authentication']),
+  /** What the settings page's line needs. */
+  page: Object.freeze(['connection', 'pluginManager']),
   store: Object.freeze({ domain: 'fishball_own_agents', version: 1, table: 'sessions' }),
   /** What a model may hold, as DSH must know it. The agent keeps its own context, so DSH's own compaction has no reason to run. */
   contextWindow: 1_000_000,
@@ -20,6 +22,22 @@ export const OWN_AGENTS = Object.freeze({
 
 /** How the provider is called in the model lists. */
 export const PROVIDER_NAME = Object.freeze({ [CARD_LANGUAGE.en]: 'External Agents (beta)', [CARD_LANGUAGE.zh]: '外部智能体 (beta)' })
+
+/** DSH-NTR in Fishball's own DSH (plugin.js). `tested`, `state` and `problem` are the connector's (its src/external-agents/constants.js, K1). */
+export const PLUGIN = Object.freeze({
+  package: 'dsh-ntr',
+  service: 'ntrLlm',
+  /** The exact version that was tested with each DSH (the owner, 2027-01-02): only these are installed, and a DSH that is not named here gets none. */
+  tested: Object.freeze({ '0.4.0-rc.1': '0.9.2', '0.4.0-rc.2': '0.9.2' }),
+  state: Object.freeze({ notInstalled: 'not-installed', installing: 'installing', off: 'off', ready: 'ready', untested: 'untested', unsupported: 'unsupported' }),
+  problem: Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' }),
+  /** How DSH's plugin manager ended, and its failures that have a text of their own. */
+  application: Object.freeze({ applied: 'applied', restart: 'restart-required' }),
+  failure: Object.freeze({ 'pnpm-missing': 'no-pnpm', network: 'network' }),
+  /** The page's half is EXTERNAL_AGENTS.own.route (ui/src/external-agents.js). */
+  route: Object.freeze({ list: '/api/fishball/own-agents', install: '/api/fishball/own-agents/install' }),
+  unavailable: Object.freeze({ status: 503, code: 'unavailable' }),
+})
 
 /** DSH-NTR as 0.9.2 has it. Only `ntrLlm` is an interface it promises; the rest has to be looked at again with each of its versions. */
 export const NTR = Object.freeze({

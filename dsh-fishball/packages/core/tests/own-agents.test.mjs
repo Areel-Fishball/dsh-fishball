@@ -334,3 +334,49 @@ row('15', 'the model lists: every agent and its models, without Antigravity, Dou
     for (const headers of [{}, { 'x-fishball-own-agents': 'x' }, new Headers()]) assert.equal(provider.authenticate({ headers }), undefined)
   } finally { globalThis.fetch = original }
 })
+
+// The plugin in Fishball's own DSH: its state, the version a press puts in, and how an installation ends (plugin.js).
+const WANTED = '0.9.2'
+async function ownDsh({ bundle, running = false, dshVersion = '0.4.0-rc.2', outcome = { application: 'applied' }, agents = async () => [{ id: 'codex', title: 'Codex' }] } = {}) {
+  const { createPlugin, registerPluginRoutes } = await module('plugin.js')
+  const asked = []
+  const routes = new Map()
+  const manager = {
+    listBundles: async () => (bundle === undefined ? [{ name: 'dsh-ntr', installed: false }] : [{ name: 'dsh-ntr', installed: true, enabled: true, ...bundle }]),
+    async installBundle(...args) { asked.push(['install', ...args]); return outcome },
+    async updateBundle(...args) { asked.push(['update', ...args]); return { result: outcome } },
+  }
+  const ctx = { get: (name) => ({ pluginManager: manager, ...(running ? { ntrLlm: {} } : {}) })[name], connection: { fetch: (path, route) => { routes.set(path ?? route.path, route); return () => {} } } }
+  return { asked, ctx, routes, manager, registerPluginRoutes, plugin: createPlugin(ctx, { ntr: () => (running ? { agents } : undefined), dshVersion, logger: LOGGER }) }
+}
+const CODEX = [{ agent: 'codex', name: 'Codex' }]
+for (const [part, given, expected, asks] of [
+  ['not there', {}, { state: 'not-installed', offered: WANTED }, [['install', `dsh-ntr@${WANTED}`, { saveExact: true, expected: { name: 'dsh-ntr', version: WANTED } }]]],
+  ['a DSH nobody tested it with', { dshVersion: '9.9.9' }, { state: 'not-installed' }, []],
+  ['switched off', { bundle: { version: WANTED, enabled: false } }, { state: 'off', version: WANTED }, []],
+  ['the tested one', { bundle: { version: WANTED }, running: true }, { state: 'ready', version: WANTED, agents: CODEX }, []],
+  ['a newer one', { bundle: { version: '0.10.0' }, running: true }, { state: 'untested', version: '0.10.0', agents: CODEX }, []],
+  ['an older one', { bundle: { version: '0.9.1' }, running: true }, { state: 'untested', version: '0.9.1', offered: WANTED, agents: CODEX }, [['update', 'dsh-ntr', WANTED]]],
+  ['one that answers otherwise', { bundle: { version: WANTED }, running: true, agents: async () => { throw new Error('no such method') } }, { state: 'unsupported', version: WANTED }, []],
+]) {
+  row('16', `the plugin, ${part}: ${expected.state}, and what two presses install`, async () => {
+    const { plugin, asked } = await ownDsh(given)
+    assert.deepEqual(await plugin.list(), { ok: true, agents: [], ...expected })
+    const [first] = await Promise.all([plugin.install(), plugin.install()])
+    assert.equal(first.state === 'installing', asks.length > 0)
+    await tick()
+    assert.deepEqual(asked, asks)
+  })
+}
+for (const [outcome, problem] of [
+  [{ application: 'applied' }, undefined], [{ application: 'restart-required' }, 'restart-required'], [{ application: 'failed', error: { code: 'operation-error' } }, 'failed'],
+  [{ application: 'failed', packageResult: { kind: 'pnpm-missing' } }, 'no-pnpm'], [{ application: 'failed', packageResult: { kind: 'network' } }, 'network'],
+]) {
+  row('17', `an installation that ends ${JSON.stringify(outcome)}: ${problem}, and it can be pressed again`, async () => {
+    const { plugin } = await ownDsh({ outcome })
+    await plugin.install()
+    await tick()
+    const { problem: found, offered } = await plugin.list()
+    assert.deepEqual([found, offered], [problem, WANTED])
+  })
+}

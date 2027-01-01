@@ -90,6 +90,7 @@ function coreRoutes(world) {
     return typeof world.targets === 'function' ? world.targets() : ok({ version: TARGET.snapshotVersion, targets: world.targets })
   }, { method: ROUTE.get })
   for (const rel of Object.values(ROUTE.targets).filter((p) => p !== ROUTE.targets.list)) world.route(rel, answer(rel, () => ok({ ok: true })), { method: ROUTE.post })
+  for (const rel of Object.values(ROUTE.ownAgents)) world.route(rel, answer(rel, () => ok({ ok: true, state: 'not-installed', offered: '0.9.2', agents: [] })), { method: ROUTE.post })
   world.route(ROUTE.exposureTest, answer(ROUTE.exposureTest, () => ok({ ok: true, result: 'reachable' })), { method: ROUTE.post })
   world.route(ROUTE.launch, () => (world.launch === undefined ? { status: TARGET.http.notFound, text: '' } : ok(world.launch)), { method: ROUTE.get })
   world.route(ROUTE.restart, answer(ROUTE.restart, () => ok({ ok: true })), { method: ROUTE.post })

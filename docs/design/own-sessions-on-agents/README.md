@@ -2,7 +2,13 @@
 
 Read this before you change `dsh-fishball/packages/core/src/own-agents/` or move to another DSH-NTR.
 
-The owner can choose Claude Code, Codex or another agent from DSH-NTR as the model of Everything and the Projects, or of the task sessions. To DSH such an agent is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes. Without DSH-NTR, or without an agent in its list, nothing shows.
+The owner can choose Claude Code, Codex or another agent from DSH-NTR as the model of Everything and the Projects, or of the task sessions. To DSH such an agent is one more model (provider `fishball-agents`), so a session keeps its preset, tools, gates, cards and wakes. Without DSH-NTR, or without an agent in its list, no agent can be chosen.
+
+## Getting DSH-NTR
+
+The model card in Settings > General has the line "External Agents" for Fishball's own DSH, with the button "Install DSH-NTR": the same line, words and rules as for a connected DSH (DESIGN §50), answered by core (`plugin.js`) instead of a connector, since Fishball's own DSH has none. Both model lists are read again when DSH says that they may have changed.
+
+The table DSH version -> tested DSH-NTR stands twice: `PLUGIN.tested` in the connector's `src/external-agents/constants.js` and in core's `src/own-agents/constants.js`. Change both in one release; `tests/connector-contract-drift.test.mjs` fails while they differ.
 
 ## A turn
 

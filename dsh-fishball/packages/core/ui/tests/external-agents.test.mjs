@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
-import { EXTERNAL_AGENTS, externalAgentsLine } from '../src/external-agents.js'
+import { PLUGIN } from '../../src/own-agents/constants.js'
+import { EXTERNAL_AGENTS, externalAgentsLine, externalAgentsWords } from '../src/external-agents.js'
 
 const S = K1.AGENTS_STATE
 const P = K1.AGENTS_PROBLEM
@@ -48,4 +49,23 @@ test('EXT-AGENTS-LINE-EP the restated routes and words are core\'s and the conne
   assert.deepEqual([{ ...state }, { ...problem }, oldConnector], [{ ...S }, { ...P }, K1.REFUSAL.unsupportedOperation])
   assert.deepEqual(Object.keys(words.zh), Object.keys(words.en))
   for (const lang of Object.values(words)) assert.deepEqual(Object.keys(lang.problem).sort(), Object.values(P).sort())
+})
+
+for (const [part, answer, zh, en] of [
+  ['a DSH without a tested version', ok(S.notInstalled), '不支持当前 DSH 版本', 'Not Supported on This DSH Version'],
+  ['a restart is due', ok(S.off, { problem: P.restart }), '重启 DSH 后生效', 'Restart DSH to finish'],
+  ['switched off', ok(S.off), '前往「插件」启用 DSH-NTR', 'Turn on DSH-NTR in Plugins'],
+  ['ready without an agent', ok(S.ready), '前往「设置 > NTR」添加智能体', 'Add agents in Settings > NTR'],
+  ['a failure as elsewhere', ok(S.notInstalled, { problem: P.network }), '网络连接失败', 'Network Error'],
+]) {
+  test('EXT-AGENTS-OWN-DT Fishball\'s own DSH, ' + part, () => {
+    assert.deepEqual(['zh', 'en'].map((lang) => externalAgentsLine(externalAgentsWords(lang, true), answer).text), [zh, en])
+  })
+}
+
+test('EXT-AGENTS-OWN-EP the routes for Fishball\'s own DSH are core\'s, and its words name no other DSH', () => {
+  const { own } = EXTERNAL_AGENTS
+  assert.deepEqual({ ...own.route }, { list: PLUGIN.route.list.slice(1), install: PLUGIN.route.install.slice(1) })
+  assert.deepEqual(Object.keys(own.words.zh), Object.keys(own.words.en))
+  assert.equal(externalAgentsWords('zh', false), EXTERNAL_AGENTS.words.zh)
 })

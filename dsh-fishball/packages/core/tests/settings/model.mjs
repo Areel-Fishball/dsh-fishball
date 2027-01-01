@@ -20,7 +20,7 @@
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
-import { CARD, CATALOG, CORE, DSH, MARK, MODEL_CARDS, TAB, TABS, WORD } from './constants.mjs'
+import { CARD, CATALOG, CORE, DSH, MARK, MODEL_CARDS, ROUTE, TAB, TABS, WORD } from './constants.mjs'
 import { loadSettings, set, settingsPage, settingsWorld, show, textOf, unset } from './page.mjs'
 
 const [GROUP] = CATALOG.groups
@@ -350,4 +350,28 @@ export function registerModelCases() {
       assert.deepEqual(page.byAttr(MARK.primitive, MARK.segmented), [], id)
     }
   })
+  // The line's texts are core/ui/tests/external-agents.test.mjs.
+  for (const [lang, label, none, button] of [['zh', '外部智能体', '未安装', '安装 DSH-NTR'], ['en', 'External Agents', 'Not Installed', 'Install DSH-NTR']]) {
+    caseTest('SET4-MOD-AGENTS-ST-01', lang, 'the model card has the external agents\' line; its button asks core once, and the agents that came can be chosen in both model lists without leaving the page', async (t) => {
+      const agents = { id: 'fishball-agents', name: 'FBTEST agents', models: [{ id: 'codex', name: 'Codex' }] }
+      let there = false
+      const page = await settingsPage(t, {
+        lang,
+        remoteModels: { async catalog() { return { ok: true, value: there ? { ...CATALOG, groups: [...CATALOG.groups, agents] } : CATALOG } } },
+      }, TAB.general)
+      page.world.answers[ROUTE.ownAgents.install] = () => { there = true; return { status: ROUTE.ok, json: { ok: true, state: 'ready', version: '0.9.2', agents: [{ agent: 'codex', name: 'Codex' }] } } }
+      const line = () => page.within(card(page), (n) => n.props?.[MARK.agents] !== undefined)[0]
+      const press = () => page.within(card(page), (n) => n.props?.[MARK.agentsInstall] !== undefined)[0]
+      const listed = () => [CARD.model, 'fb.card.taskModel'].flatMap((id) => page.within(page.card(id), (n) => n.tag === 'select')).filter((s) => options(page, s).some((o) => textOf(o).includes('Codex'))).length
+      for (const words of [label, none]) assert.ok(textOf(line()).includes(words), textOf(line()))
+      assert.equal(textOf(press()).trim(), button)
+      assert.equal(listed(), 0)
+      await page.press(press())
+      await page.tells(['llm/adapters-updated'])
+      assert.equal(page.posts(ROUTE.ownAgents.install).length, 1)
+      assert.ok(textOf(line()).includes('Codex'), textOf(line()))
+      assert.equal(press(), undefined)
+      assert.equal(listed(), 2)
+    })
+  }
 }
