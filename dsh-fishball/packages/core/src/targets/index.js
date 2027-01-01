@@ -334,6 +334,14 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
   // Known: a current target, or one whose lifecycle action is in flight (`serial`).
   const known = (id) => (typeof id === 'string' && (runtimes.has(id) || lanes.has(id)) ? records.get(id) : undefined)
 
+  /** One of the tools only the owner's own page calls (the façade offers no model `agents_install`); a connector without it is told apart from one that refuses. */
+  async function ownerCall(targetId, name) {
+    const runtime = known(targetId) && runtimes.get(targetId)
+    if (!runtime) return UNKNOWN
+    if (runtime.link.status().state !== LINK.state.connected) return refusal(LINK.disconnected)
+    return runtime.link.tools().some((tool) => tool.name === name) ? runtime.link.callTool(name, {}) : refusal(MCP.refusal.unsupportedOperation)
+  }
+
   const service = Object.freeze({
     list: () => snapshot,
     onChange: (fn) => subscribe(listeners, fn),
@@ -410,6 +418,8 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
       runtime.reconnect()
       return OK
     },
+    agents: (targetId) => ownerCall(targetId, MCP.tools.agentsList),
+    installAgents: (targetId) => ownerCall(targetId, MCP.tools.agentsInstall),
     close(targetId) {
       // At once, not in the target's lane: its DSH may be gone already.
       if (opened.delete(targetId)) runtimes.get(targetId)?.reconnect()

@@ -36,6 +36,8 @@ the owner, 2026-12-06).
 3. **Before the merge**, on `staging`:
    - the version is raised everywhere ([below](#raising-the-version)), and the release notes are in `docs/releases/<version>.md`;
    - the connector that the bundle asks for is on npm ([below](#the-connector-comes-first));
+   - the connector's table of DSH-NTR versions names every DSH that this release supports, so each pair was tested before that connector went out
+     ([its docs/releasing.md](https://github.com/Areel-Fishball/dsh-agent-connector/blob/main/docs/releasing.md), "dsh-ntr"). A DSH that is missing there is offered no external agents;
    - the last run on `staging` is green and does not say "raise the version". There that is only a note, on a pull request to `main` and on `main` it is red.
 4. **Merge `staging` into `main` once**, with everything in it, and push. That publishes, in the order above, under a dist-tag taken from the
    version: `X.Y.Z` → `latest`, `X.Y.Z-alpha.N` → `alpha`, any other prerelease (`beta`, `rc`, …) → `next`. A package waits,

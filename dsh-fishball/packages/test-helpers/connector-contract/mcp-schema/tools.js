@@ -15,7 +15,7 @@
 import { APPROVAL_FIELD_TEXT, APPROVAL_TOOL_TEXT, REFUSAL, RESYNC_REASON, TOOL } from './constants.js'
 import { array, boolean, constant, frozen, integer, nullable, object, oneOfStrings, string } from './schema.js'
 import {
-  approvalAnswer, riskField, defaultModel, delivery, descriptor, grantSummary, mailboxEvent, modelSummary, promptDecision, presetSummary, promptSummary,
+  agentsState, approvalAnswer, riskField, defaultModel, delivery, descriptor, grantSummary, mailboxEvent, modelSummary, promptDecision, presetSummary, promptSummary,
   questionAnswerItem, readMessage, sessionSummary, time, unavailableProvider, workspaceSummary,
 } from './shapes.js'
 
@@ -59,8 +59,15 @@ const DEFINITIONS = [
   tool(TOOL.presetsList, 'List the DSH presets a session can start with: id (pass it as session_start\'s preset), name if any, whether it is the default, whether it is usable now, and the plugins it composes.',
     object({}),
     success({ presets: array(presetSummary()) })),
-  tool(TOOL.sessionStart, 'Start a session and attempt to manage it and send its first message. Set folder to a registered workspace ID or an absolute path to an existing directory, not a display name. Use the workspace ID or its registered directory for workspace placement. An unregistered directory starts the session under Ungrouped. workspaces_list, models_list and presets_list list the accepted folder, model, reasoningEffort and preset values. Omit preset for DSH\'s default; an explicit model or reasoningEffort overrides the preset\'s.',
-    object({ folder: string(), title: string(), message: string(), attachments: attachments() }, { model: string(), reasoningEffort: string(), preset: string() }),
+  // EXTERNAL-AGENTS: what session_start's agent accepts, read live from the plugin dsh-ntr.
+  tool(TOOL.agentsList, 'List the external agents (Codex, Claude Code and others) a session can run on here, with their own models and reasoning efforts. Pass an agent as session_start\'s agent, and optionally one of its models as model and an effort as reasoningEffort. They come from the plugin dsh-ntr of this DSH; state tells whether it is ready. Only ready and untested list agents.',
+    object({}),
+    success(...agentsState())),
+  tool(TOOL.agentsInstall, 'Install the plugin dsh-ntr in this DSH, or bring an older one to the version tested with this DSH. For the owner\'s own press only. It answers at once; agents_list tells how it goes.',
+    object({}),
+    success(...agentsState())),
+  tool(TOOL.sessionStart, 'Start a session and attempt to manage it and send its first message. Set folder to a registered workspace ID or an absolute path to an existing directory, not a display name. Use the workspace ID or its registered directory for workspace placement. An unregistered directory starts the session under Ungrouped. workspaces_list, models_list and presets_list list the accepted folder, model, reasoningEffort and preset values. Omit preset for DSH\'s default; an explicit model or reasoningEffort overrides the preset\'s. With agent (from agents_list) an external agent runs the session: model and reasoningEffort are then that agent\'s, and preset is left out.',
+    object({ folder: string(), title: string(), message: string(), attachments: attachments() }, { model: string(), reasoningEffort: string(), preset: string(), agent: string('An agent of agents_list; omit it for a DSH session') }),
     success({ sessionId: string(), managed: boolean(), running: boolean() }, { titleError: string(), workspaceError: string() })),
   tool(TOOL.sessionMessage, 'Send a message to a session you manage. An unconfirmed delivery is never retried.',
     object({ sessionId: string(), message: string(), attachments: attachments() }),

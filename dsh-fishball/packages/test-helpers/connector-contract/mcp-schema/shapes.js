@@ -6,7 +6,7 @@
  * checks against PAYLOAD_LIMITS and the connector settings, with the codes contract 1.2 names.
  */
 import {
-  ANSWER_DECISIONS, APPROVAL_FIELD_TEXT, APPROVAL_KIND, ARGUMENTS_STATUS, ASSESSMENT, DECISION_KIND, DELIVERY, EVENT_TYPE, GRANT_KIND, IMAGE_TYPES, PLAN_REVIEW,
+  AGENTS_PROBLEM, AGENTS_STATE, ANSWER_DECISIONS, APPROVAL_FIELD_TEXT, APPROVAL_KIND, ARGUMENTS_STATUS, ASSESSMENT, DECISION_KIND, DELIVERY, EVENT_TYPE, GRANT_KIND, IMAGE_TYPES, PLAN_REVIEW,
   PROMPT_DECISIONS, READ_ROLE, RETIREMENT_REASON, RISK, SETTLED_BY, SETTLEMENT_OUTCOME, TURN_PROVENANCE, TURN_OUTCOME,
 } from './constants.js'
 import { anyValue, array, boolean, constant, integer, nullable, object, oneOfStrings, string } from './schema.js'
@@ -60,6 +60,7 @@ export const descriptor = () => object(
     arguments: string(), argumentsStatus: oneOfStrings(Object.values(ARGUMENTS_STATUS)), questions: array(questionItem()),
     // A permission's: the sandbox mode the asking session's calls run in (absent: not known).
     sandboxMode: string(), assessment: assessment(),
+    agent: string('Set when an outside agent asks: which one. No sandbox of DSH\'s holds its calls'),
   },
 )
 
@@ -107,6 +108,22 @@ export const presetSummary = () => object(
   { id: string(), default: boolean(), usable: boolean(), plugins: array(string()) },
   { name: string(), description: string() },
 )
+
+/**
+ * EXTERNAL-AGENTS: one outside agent (Codex, Claude Code and others) the owner has set up in this DSH's plugin dsh-ntr. `agent` is what session_start's `agent`
+ * takes; `models` are the agent's own, and their `model` what session_start's `model` takes beside it; a model without `reasoningEfforts` takes the agent's.
+ */
+export const agentSummary = () => object({
+  agent: string(), name: string(), reasoningEfforts: array(string()), models: array(object({ model: string(), name: string(), reasoningEfforts: array(string()) })),
+})
+/**
+ * What agents_list and agents_install answer. `version`: the installed plugin's; `offered`: the one agents_install would put in now, absent when there is
+ * nothing to do or no version was tested with this DSH; `problem`: why the last installation did not work.
+ */
+export const agentsState = () => [
+  { state: oneOfStrings(Object.values(AGENTS_STATE)), agents: array(agentSummary()) },
+  { version: string(), offered: string(), problem: oneOfStrings(Object.values(AGENTS_PROBLEM)) },
+]
 
 /** A provider whose catalog could not be read now; its error text is never passed on. */
 export const unavailableProvider = () => object({ provider: string(), providerName: string() })

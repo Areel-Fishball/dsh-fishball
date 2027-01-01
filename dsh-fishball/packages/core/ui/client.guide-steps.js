@@ -1,4 +1,4 @@
-/** The guide's pages, drawn: the model, connecting agents (installing the desktop app's local DSH, connecting an existing one) and the first message. A part of client.guide.js. */
+/** The guide's pages, drawn: the model, the DSH that does the work (installing the desktop app's local one, connecting an existing one, DSH-NTR in it) and the first message. A part of client.guide.js. */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
-    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, middle }) {
+    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, middle }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
       const Head = ({ title, lead }) => {
@@ -77,6 +77,13 @@ window.__ModuleLoader__.load({
         })
       }
 
+      /** Under a connected DSH: its external agents, and the button that puts DSH-NTR there. The step goes on without it. */
+      function AgentsLine({ lang, targetId }) {
+        const { name, state, text, tone, bad, press, install } = useAgentsLine(React, lang, targetId)
+        return h(Row, { 'data-fishball-guide-agents': state, icon: h('span'), name, note: text, bad: tone === bad, end: press === undefined ? null : h(Button, { onClick: () => void install(), 'data-fishball-guide-agents-install': '' }, press) })
+      }
+      const agentsOf = (lang, target) => (target?.state === TARGET_STATE.connected ? h(AgentsLine, { key: target.targetId + ':agents', lang, targetId: target.targetId }) : null)
+
       function AgentsPage({ guide, lang, openJoin }) {
         const t = WORDS[lang].agents
         const { targets } = useCell(guide.agents)
@@ -105,11 +112,12 @@ window.__ModuleLoader__.load({
         return h('div', { ref: body }, h(Head, t),
           targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
           status ? h(LocalRow, { t: t.local, status, connected: mine?.state === TARGET_STATE.connected, act: local.act }) : null,
-          shown.map((target) => h(Row, {
-            key: target.targetId, 'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
+          status ? agentsOf(lang, mine) : null,
+          shown.map((target) => h(React.Fragment, { key: target.targetId }, h(Row, {
+            'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
             name: target.name ?? (isParent(target) ? t.here : 'DSH'), note: isUnproven(target) ? WORDS[lang].join.unproven : t.state[target.state] ?? target.state, bad: target.state === TARGET_STATE.failed,
             end: again(target) ? h(Button, { onClick: () => void guide.agents.retry(target.targetId) }, t.retry) : null,
-          })),
+          }), agentsOf(lang, target))),
           !targets || embedded ? null : some ? h('div', { className: C.row }, h('span'), h(Button, { onClick: openJoin, 'data-fishball-guide-join': '', style: { justifySelf: 'start' } }, t.another))
             : h(Row, { icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: 'DSH', note: t.row, acts: h(Button, { onClick: openJoin, 'data-fishball-guide-join': '' }, t.join) }))
       }

@@ -24,6 +24,7 @@ Start each session, including testers, on the same task: `session_start` require
 
 - A task accepts multiple sessions, but a procedure step rejects a second live binding (`STEP_ALREADY_STAFFED`). A task with an unfinished procedure needs a `stepId`, so each unit gets **its own step**. Choose an unstaffed open step in the current stage, or a first-stage step if the procedure has not opened. Omit `stepId` when there is no unfinished procedure.
 - Confirm success by checking the start's result and recording the returned session ID. A refused start attaches nothing: never claim attachment after a refusal or error. On `STEP_ALREADY_STAFFED`, start with another suitable open step on the same task and check again, or report the failure.
+- A session runs on DSH itself unless the owner or the task calls for an external agent: then pass an `agent` of `agents_list` and no preset. An agent is fixed with the first message, so another one needs a new session.
 - A `board-not-loaded` refusal is retryable: retry the same start with the same arguments. Never start a replacement session in another folder.
 - Your work sessions stay with the task until it is done or dropped, and only then are they released; you release none. A session whose step ended is free to work again: `session_message` with your `taskId` and the next `stepId` gives it that step.
 

@@ -223,6 +223,12 @@ export interface FishballTargets {
    * `unknown-target` for a target that is not managed, or whose epoch is another one by now.
    */
   open(targetId: TargetId, endpointEpoch: EndpointEpoch): Promise<TargetActionResult>
+  /**
+   * That DSH's external agents (DESIGN §50): its connector's `agents_list` answer (K1 `agentsState`), or a refusal, `unsupported-operation`
+   * from a connector that has no such tool. `installAgents` is the owner's press for `agents_install`, which answers the same at once.
+   */
+  agents(targetId: TargetId): Promise<object>
+  installAgents(targetId: TargetId): Promise<object>
   /** Shuts it at once, before that DSH ends. */
   close(targetId: TargetId): void
   choose(targetId: TargetId, choice: string, options?: { readonly confirmed?: boolean }): Promise<TargetActionResult>

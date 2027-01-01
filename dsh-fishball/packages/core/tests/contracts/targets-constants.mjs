@@ -221,6 +221,8 @@ export const SEAM = Object.freeze({
       add: ROUTE_BASE + '/add',
       remove: ROUTE_BASE + '/remove',
       url: ROUTE_BASE + '/url',
+      agents: ROUTE_BASE + '/agents',
+      installAgents: ROUTE_BASE + '/agents/install',
       method: 'POST',
       targetIdField: 'targetId',
       fields: Object.freeze({ url: 'url', choice: 'choice', confirmed: 'confirmed' }),

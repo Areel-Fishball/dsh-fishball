@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
   factory() {
     const WORDS = Object.freeze({
       zh: Object.freeze({
-        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', '编程助手', '第一句话'],
+        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', 'DSH', '第一句话'],
         stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
         model: {
           title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', chosen: '默认模型', about: '和你沟通，统筹一切任务，但不负责具体的执行。', effort: '推理强度',
@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
           standard: '默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
         },
         agents: {
-          title: '接入编程助手', lead: '鱼丸把写代码的活交给它们。', row: '已经装好 DSH 的话，把它接进来', join: '接入现有的', another: '再接入一个',
+          title: '接入 DSH', lead: '工作会话在这里运行', row: '已经装好 DSH 的话，把它接进来', join: '接入现有的', another: '再接入一个',
           state: { connected: '已接入', connecting: '正在连接', failed: '连不上', 'not-set': '还没有接入' }, here: '这台 DSH', loading: '正在查看', unread: '读不到连接状态', retry: '重试',
           local: {
             name: '本地 DSH', install: '安装', start: '启动', retry: '重试', cancel: '取消', move: '更改启动端口', lost: '正在运行，等鱼丸连上',
@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
         note: '以后你可以在这里找到我！',
       }),
       en: Object.freeze({
-        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'Coding agents', 'First message'],
+        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'DSH', 'First message'],
         stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
         model: {
           title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', chosen: 'Default model', about: 'Talks with you and coordinates every task, but does none of the work itself.', effort: 'Reasoning effort',
@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
           standard: 'Default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',
         },
         agents: {
-          title: 'Connect coding agents', lead: 'Fishball hands coding work to them.', row: 'If you already have a DSH, connect it here', join: 'Connect Existing', another: 'Connect Another',
+          title: 'Connect a DSH', lead: 'Work sessions run there', row: 'If you already have a DSH, connect it here', join: 'Connect Existing', another: 'Connect Another',
           state: { connected: 'Connected', connecting: 'Connecting', failed: 'Not reachable', 'not-set': 'Not connected yet' }, here: 'This DSH', loading: 'Checking', unread: 'The connection state could not be read', retry: 'Try Again',
           local: {
             name: 'Local DSH', install: 'Install', start: 'Start', retry: 'Try Again', cancel: 'Cancel', move: 'Change Port', lost: 'Running, waiting for Fishball to connect',

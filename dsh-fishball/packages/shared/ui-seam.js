@@ -144,6 +144,8 @@ export const SEAM_BRAND = Object.freeze({
  * - `route.list` (MULTI-0 amendment, MULTI-1's finding, 2026-11-18): `read` (GET), owner-only like
  *   the others, no body; 200 with the `TargetsSnapshot` JSON, exactly what `ui.targets.list()`
  *   returns. Core serves it so its own settings page reads the list without fishball-ui (Q-G1);
+ * - `route.agents` / `route.installAgents` (DESIGN §50): a target's external agents, and the press that puts the plugin dsh-ntr
+ *   there. Both answer that connector's `agents_list` answer, or a refusal: `unsupported-operation` from a connector before 1.6.0;
  * - `refusal`: the target actions' own codes (`TargetActionResult`); URL refusals stay K3a's
  *   `target-insecure` / `target-invalid`.
  */
@@ -170,6 +172,8 @@ export const SEAM_TARGETS = Object.freeze({
     add: '/api/fishball/targets/add',
     remove: '/api/fishball/targets/remove',
     url: '/api/fishball/targets/url',
+    agents: '/api/fishball/targets/agents',
+    installAgents: '/api/fishball/targets/agents/install',
     method: 'POST',
     targetIdField: 'targetId',
     fields: Object.freeze({ url: 'url', choice: 'choice', confirmed: 'confirmed' }),

@@ -148,6 +148,8 @@ export const UI = Object.freeze({
       retry: Object.freeze({ params: 1 }),
       open: Object.freeze({ params: 2 }),
       close: Object.freeze({ params: 1 }),
+      agents: Object.freeze({ params: 1 }),
+      installAgents: Object.freeze({ params: 1 }),
       choose: Object.freeze({ params: 3, optionalFrom: 2 }),
     }),
   }),

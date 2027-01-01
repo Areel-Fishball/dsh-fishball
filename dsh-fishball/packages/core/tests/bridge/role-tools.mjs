@@ -34,7 +34,7 @@ const T = MCP.tools
 const STARTS = Object.freeze(Object.values(TASK_START.tools))
 const ORDERS = Object.freeze([T.sessionMessage, T.sessionRedirect])
 const ANSWERS = Object.freeze([T.approvalAnswer, T.questionAnswer, T.promptAnswer])
-const LISTINGS = Object.freeze([T.workspacesList, T.modelsList, T.presetsList])
+const LISTINGS = Object.freeze([T.workspacesList, T.modelsList, T.presetsList, T.agentsList])
 const TASK_OFFER = Object.freeze([
   T.sessionStart, T.sessionMessage, T.sessionRedirect, T.sessionRead, T.sessionStop, T.approvalAnswer, T.questionAnswer, ...LISTINGS,
 ])

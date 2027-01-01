@@ -58,7 +58,7 @@ const WORK_TOOLS = Object.freeze(Object.values(RAW))
 const ANSWER_TOOLS = Object.freeze([K1.TOOL.approvalAnswer, K1.TOOL.questionAnswer])
 /** PS1-WORKER C2 (2026-12-22): the engineering lead also redirects its own workers and reads the listings. It releases none: its task's close does (owner, 2026-12-30). */
 const LEAD_TOOLS = Object.freeze([K1.TOOL.sessionRedirect])
-const LISTINGS = Object.freeze([K1.TOOL.workspacesList, K1.TOOL.modelsList, K1.TOOL.presetsList])
+const LISTINGS = Object.freeze([K1.TOOL.workspacesList, K1.TOOL.modelsList, K1.TOOL.presetsList, K1.TOOL.agentsList])
 const TASK_TOOLS = Object.freeze([...WORK_TOOLS, ...ANSWER_TOOLS, ...LEAD_TOOLS, ...LISTINGS])
 const CODE = Object.freeze({
   required: 'task-id-required', notOwned: 'task-not-owned', notBound: 'WORK_SESSION_NOT_BOUND',

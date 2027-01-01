@@ -38,8 +38,8 @@ export const GROUPS = Object.freeze([
 /** The guide's pages, by the names that the dots of the first two say, and what "Step n of 3" is in each language. The last page has no dots. */
 export const PAGES = Object.freeze({
   model: 0, agents: 1, say: 2,
-  en: Object.freeze({ names: Object.freeze(['Model', 'Coding agents', 'First message']), dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
-  zh: Object.freeze({ names: Object.freeze(['模型', '编程助手', '第一句话']), dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
+  en: Object.freeze({ names: Object.freeze(['Model', 'DSH', 'First message']), dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
+  zh: Object.freeze({ names: Object.freeze(['模型', 'DSH', '第一句话']), dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
 })
 
 /** What the last page says: with a model, and, in `none`, without one. `skipAll` is the first two pages' button that it does not have. */

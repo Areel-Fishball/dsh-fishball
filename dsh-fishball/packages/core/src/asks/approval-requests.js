@@ -21,10 +21,13 @@ const T = MCP.tools
 const EVERY_SESSION = Object.freeze({ reads: () => true })
 const no = (reason) => Object.freeze({ ok: false, reason })
 
-/** A second lock beside the connector's own judgement (the owner: such a request is never low). DSH's marks of a call that runs with full access: its session's mode, the reason of an escalation (dsh-sandbox), the call's argument. */
+/**
+ * A second lock beside the connector's own judgement (the owner: such a request is never low). DSH's marks of a call that runs with full access: its session's mode, the reason of an escalation (dsh-sandbox), the call's argument.
+ * The mode says nothing of an external agent's request (`agent`): no sandbox of DSH ever holds those, and the connector calls low only plain work in the session's own folder (DESIGN §50).
+ */
 const FULL_ACCESS = Object.freeze({ mode: 'danger-full-access', argument: 'sandbox_permissions', reason: 'escalate sandbox to danger-full-access' })
 function asksFullAccess(row) {
-  if (row.sandboxMode === FULL_ACCESS.mode) return true
+  if (row.agent === undefined && row.sandboxMode === FULL_ACCESS.mode) return true
   if (typeof row.reason === 'string' && row.reason.startsWith(FULL_ACCESS.reason)) return true
   try { return JSON.parse(row.arguments)?.[FULL_ACCESS.argument] === FULL_ACCESS.mode } catch { return false }
 }

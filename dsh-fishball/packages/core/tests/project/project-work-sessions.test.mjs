@@ -31,7 +31,7 @@ const RAW = Object.freeze({
 })
 /** The requirement's Project set (PS1-WORKER C1; without the release since 2026-12-30). */
 const PROJECT_TOOLS = Object.freeze([RAW.stop, RAW.list])
-const WITHHELD = Object.freeze([RAW.release, RAW.message, RAW.redirect, RAW.read, RAW.workspaces, RAW.models, RAW.presets, K1.TOOL.approvalAnswer, K1.TOOL.questionAnswer, K1.TOOL.workspaceCreate, K1.TOOL.approvalsList, K1.TOOL.attachmentRead, K1.TOOL.attachmentPut])
+const WITHHELD = Object.freeze([RAW.release, RAW.message, RAW.redirect, RAW.read, RAW.workspaces, RAW.models, RAW.presets, K1.TOOL.agentsList, K1.TOOL.approvalAnswer, K1.TOOL.questionAnswer, K1.TOOL.workspaceCreate, K1.TOOL.approvalsList, K1.TOOL.attachmentRead, K1.TOOL.attachmentPut])
 const CODE = Object.freeze({ notProject: 'project-not-owned', notInProject: 'task-not-in-project', notBound: 'WORK_SESSION_NOT_BOUND' })
 const LIST_MAX = 100
 const PREFIX = 'session-fishball-project-'
@@ -137,7 +137,7 @@ async function toolsOf(id, wanted) {
   return have
 }
 
-test('PW-SYS-EP-01 offered set: each Project session (A and B) is offered exactly session_stop and sessions_list under main\'s names, none of the withheld tools; main keeps every listed tool but the start', OPTIONS, async () => {
+test('PW-SYS-EP-01 offered set: each Project session (A and B) is offered exactly session_stop and sessions_list under main\'s names, none of the withheld tools; main keeps every listed tool but the start and the installation of external agents', OPTIONS, async () => {
   const wanted = PROJECT_TOOLS.map(nameOf)
   const everyConnectorName = new Set(connectorTools(K1.TOOLS).map((t) => nameOf(t.name)))
   for (const [who, id] of [['PA', W.PA], ['PB', W.PB]]) {
@@ -148,6 +148,7 @@ test('PW-SYS-EP-01 offered set: each Project session (A and B) is offered exactl
   const main = (await W.h.call('managerTools')).map((t) => t.name)
   for (const raw of [...PROJECT_TOOLS, ...WITHHELD]) assert.ok(main.includes(nameOf(raw)), 'main still offers ' + raw)
   assert.equal(main.includes(nameOf(RAW.start)), false, 'main is not offered the start (C3)')
+  assert.equal(main.includes(nameOf(K1.TOOL.agentsInstall)), false, 'only the owner installs the plugin for external agents')
 })
 
 test('PW-SYS-DT-02 foreign tasks: PA\'s stop and list for Project B\'s, Default\'s or an unknown task are task-not-in-project with no binding read or connector call', OPTIONS, async () => {

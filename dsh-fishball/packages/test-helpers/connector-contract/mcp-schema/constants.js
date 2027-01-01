@@ -308,7 +308,7 @@ export const TOOL = Object.freeze({
   // DSH-WORKSPACE-CREATE (the owner, 2026-12-10): DSH creates a workspace inside the DSH workspace folder.
   workspaceCreate: 'workspace_create',
   modelsList: 'models_list',
-  presetsList: 'presets_list',
+  presetsList: 'presets_list', agentsList: 'agents_list', agentsInstall: 'agents_install',
   sessionStart: 'session_start',
   sessionMessage: 'session_message',
   sessionRedirect: 'session_redirect',
@@ -473,6 +473,15 @@ export const APPROVAL_FIELD_TEXT = Object.freeze({
 export const APPROVAL_KIND = Object.freeze({ approval: 'approval', question: 'question' })
 export const PLAN_REVIEW = 'plan-review'
 export const ARGUMENTS_STATUS = Object.freeze({ complete: 'complete', truncated: 'truncated', unavailable: 'unavailable' })
+/**
+ * EXTERNAL-AGENTS amendment (README): the plugin dsh-ntr, which runs them, as agents_list tells it. `off`: installed, but this DSH has not loaded it (switched
+ * off, or a restart is due); `untested`: another version than the one tested with this DSH, but it offers what the connector needs; `unsupported`: it does not.
+ */
+export const AGENTS_STATE = Object.freeze({
+  notInstalled: 'not-installed', installing: 'installing', off: 'off', ready: 'ready', untested: 'untested', unsupported: 'unsupported',
+})
+/** Why the last agents_install did not work: no pnpm for DSH to install with, no network, it takes effect with DSH's next start, or anything else. */
+export const AGENTS_PROBLEM = Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' })
 /**
  * The connector's own judgement of a permission request (`assessment`, APPROVAL-CARD amendment, README): never the
  * answering agent's. `unknown` counts as high wherever risk decides something. `blocked`: why the call cannot be shown

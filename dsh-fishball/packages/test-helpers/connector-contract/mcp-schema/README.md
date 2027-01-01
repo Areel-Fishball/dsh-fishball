@@ -44,7 +44,7 @@ domain's operation codes, payload vocabularies and payload bounds are this modul
 
 ## Tools (`TOOLS`, in `tools/list` order)
 
-`sessions_list`, `workspaces_list`, `workspace_create`, `models_list`, `presets_list`, `session_start`, `session_message`,
+`sessions_list`, `workspaces_list`, `workspace_create`, `models_list`, `presets_list`, `agents_list`, `agents_install`, `session_start`, `session_message`,
 `session_redirect`, `session_stop`, `session_read`, `session_release`, `approvals_list`, `approval_answer`, `question_answer`,
 `prompts_list`, `prompt_answer`, `grants_list`, `grant_revoke`, `attachment_put`, `attachment_read`,
 `inbox_poll`, `inbox_ack`, `pair`, `set_name`, `set_access_url`.
@@ -910,3 +910,23 @@ knows a credential, before a client sends it.
   `invalid_client` for a credential that is not usable. On the token endpoint's gate and limits.
 - **Optional**: the token endpoint takes a credential without it, as before. Fishball requires it on every
   plain http target from 1.5.0. Not needed over https, and not served by the phone tunnel.
+
+## EXTERNAL-AGENTS amendment (2027-01-02): agents_list, agents_install and session_start's agent
+
+Additive, the owner's decision of 2027-01-02: work can be given to an external agent (Codex, Claude Code and others) that a third-party plugin
+of this DSH runs, `dsh-ntr`. The connector neither bundles the plugin nor reads how an agent signs in.
+
+- **`agents_list()`** → `{state, version?, offered?, problem?, agents}`. `state` is `not-installed`, `installing`, `off` (installed, but this DSH has
+  not loaded it: switched off, or a restart is due), `ready`, `untested` (another version than the tested one, but it offers what is needed) or
+  `unsupported`. `version` is the installed one. `agents` is `[{agent, name, reasoningEfforts, models: [{model, name, reasoningEfforts}]}]`, and
+  empty unless the state is `ready` or `untested`. A model with no efforts of its own takes the agent's.
+- **`agents_install()`** → the same answer, at once. It puts in the one version that was tested with this DSH (`src/external-agents/constants.js`
+  `PLUGIN.tested`), which `offered` names; `offered` is absent when nothing is to do and for a DSH with no tested version, and the tool then does
+  nothing. An older plugin is updated to it, a newer one is left alone. `problem` tells why the last try did not work:
+  `no-pnpm`, `network`, `restart-required` or `failed`. It is for the owner's own press: a client does not offer it to its model.
+- **`session_start`** gains optional `agent`, an `agent` of the list. `model` and `reasoningEffort` are then that agent's own, and `preset` is refused.
+  An unknown agent, model or effort is `invalid-arguments` with the ones there are; without a usable plugin it is `feature-off`.
+  A session whose agent could not be set is archived and refused `conflict`.
+- **Requests** of such a session come as any other's. Their descriptor has **`agent`**: which one asks. Its calls run outside DSH's sandbox, so
+  `sandboxMode` is `danger-full-access`, and only plain work in the session's own folder is low risk. `choices` has no `grant`, and no `allow` for an agent that
+  offers no way to allow one call alone; either is refused `invalid-decision`. The reason of a rejection does not reach the agent: send a message.
