@@ -61,7 +61,7 @@ const accept = (w, id) => w.ownerPost(OWNER.approve, { ...expected(w, id), revie
 /** [who closes it and how, the close, the status it ends in]. */
 const CLOSES = Object.freeze([
   ['its manager drops it', (w, id) => w.manage(P.own, W1.update, { id, status: STATUS.dropped }), STATUS.dropped],
-  ['its manager sets it done', (w, id) => w.manage(P.own, W1.update, { id, status: STATUS.done }), STATUS.done],
+  ['its manager finishes its submitted result', (w, id) => w.finish(P.own, id), STATUS.done],
   ['the owner drops it', (w, id) => w.ownerPost(OWNER.drop, expected(w, id)), STATUS.dropped],
   ['the owner accepts it', async (w, id) => { await submit(w, id); return accept(w, id) }, STATUS.done],
 ])
