@@ -9,6 +9,8 @@ export const OWN_AGENTS = Object.freeze({
   inject: Object.freeze(['llm', 'settings', 'storage', 'storageDomain']),
   /** What exists only beside DSH-NTR and DSH's web listener: without them no agent is offered. */
   beside: Object.freeze(['ntrLlm', 'webServer', 'connection', 'connection:authentication']),
+  /** DSH's event for a settings entry that appeared or changed, with its name. */
+  settingsUpdated: 'settings/document-updated',
   /** What the settings page's line needs. */
   page: Object.freeze(['connection', 'pluginManager']),
   store: Object.freeze({ domain: 'fishball_own_agents', version: 1, table: 'sessions' }),

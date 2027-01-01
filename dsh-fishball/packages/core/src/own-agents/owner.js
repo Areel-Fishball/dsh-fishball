@@ -23,25 +23,28 @@ export function ownersEnvironment({ account = userInfo, platform = process.platf
 }
 
 /** `definition` with the owner's variables; what the owner set for the agent stands. */
-export const asOwner = (definition, owner) => ({ ...definition, env: { ...owner, ...definition.env } })
+export const asOwner = (definition, owner) => (owner === undefined ? definition : { ...definition, env: { ...owner, ...definition.env } })
 
 /**
  * Keeps the owner's variables in every definition of DSH-NTR's list, also in one the owner adds while DSH runs.
  * @param {() => Promise<object[]>} deps.definitions the definitions whole
  * @param {(definition: object) => Promise<unknown>} deps.save
  * @param {string} deps.file DSH-NTR's list, watched
- * @returns `{settled(), close()}`; `settled` waits for the definitions that are there, and tries again what failed
+ * @param {() => object | undefined} deps.owner the variables, read at every look; `undefined` where there is nothing to give (now)
+ * @returns `{look(), settled(), close()}`; `look` is for when `owner` may answer otherwise; `settled` waits for the definitions that are
+ *   there, and tries again what failed
  */
 export function keepOwner({ definitions, save, file, owner, everyMs = OWNER.everyMs, logger }) {
-  const names = Object.keys(owner)
   let work = Promise.resolve()
   let failed = false
   const look = () => {
     work = work.then(async () => {
       failed = false
+      const variables = owner()
+      if (variables === undefined) return
       for (const definition of await definitions()) {
-        if (names.every((name) => definition.env?.[name] !== undefined)) continue
-        await save(asOwner(definition, owner))
+        if (Object.keys(variables).every((name) => definition.env?.[name] !== undefined)) continue
+        await save(asOwner(definition, variables))
       }
     }).catch((error) => { failed = true; logger.warn('the owner\'s home was not given to the agents: %s', error.message) })
     return work
@@ -50,5 +53,5 @@ export function keepOwner({ definitions, save, file, owner, everyMs = OWNER.ever
   const changed = (now, before) => { if (now.mtimeMs !== before.mtimeMs) void look() }
   fs.watchFile(file, { interval: everyMs, persistent: false }, changed)
   void look()
-  return Object.freeze({ settled: () => (failed ? look() : work), close: () => fs.unwatchFile(file, changed) })
+  return Object.freeze({ look, settled: () => (failed ? look() : work), close: () => fs.unwatchFile(file, changed) })
 }

@@ -22,8 +22,8 @@ export function splitModel(model) {
   return at < 0 ? { agent: model } : { agent: model.slice(0, at), choice: model.slice(at + 1) }
 }
 
-/** @param {object} [options.owner] the owner's variables (owner.js) for a DSH whose home is not the owner's */
-export function createNtr(ctx, { owner, logger } = {}) {
+/** @param {() => object | undefined} [options.owner] the owner's variables (owner.js) while this DSH's home is not the owner's */
+export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
   const key = randomBytes(32).toString('hex')
   const matches = (value) => typeof value === 'string' && value.length === key.length && timingSafeEqual(Buffer.from(value), Buffer.from(key))
   ctx['connection:authentication'].register({
@@ -51,10 +51,10 @@ export function createNtr(ctx, { owner, logger } = {}) {
     }
   }
   const save = (definition, saveMode = 'direct') => rpc(NTR.rpc.save, { ...definition, saveMode })
-  const kept = owner === undefined ? undefined : keepOwner({ definitions, save: (definition) => save(definition, 'defer'), file, owner, logger })
+  const kept = keepOwner({ definitions, save: (definition) => save(definition, 'defer'), file, owner, logger })
 
   const all = async () => {
-    await kept?.settled()
+    await kept.settled()
     return (await rpc(NTR.rpc.agents)).agents
   }
 
@@ -68,10 +68,12 @@ export function createNtr(ctx, { owner, logger } = {}) {
     ask: (agentId) => rpc(NTR.rpc.probe, { agentId }),
     async definition(id) {
       const found = (await definitions()).find((agent) => agent.id === id)
-      return found === undefined || owner === undefined ? found : asOwner(found, owner)
+      return found && asOwner(found, owner())
     },
     save: (definition) => save(definition),
-    close: () => kept?.close(),
+    /** To be called when `owner` may answer otherwise. */
+    ownerChanged: () => void kept.look(),
+    close: () => kept.close(),
     remove: (agentId) => rpc(NTR.rpc.delete, { agentId }),
     /** The agent's own session behind a conversation, as DSH-NTR knows it. */
     agentSession: async (conversation) => (await rpc(NTR.rpc.sessions)).sessions.find((session) => session.dshSessionId === conversation && !session.closed)?.acpSessionId,
