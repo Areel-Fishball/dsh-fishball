@@ -13,9 +13,7 @@
 import { createHash } from 'node:crypto'
 import { SEAM_PAGE_STREAM, SEAM_WORK_SESSION } from 'fishball-shared/ui-seam'
 import { LINK, MCP } from '../../contracts/constants.js'
-import { engineName } from '../engines/index.js'
-import { maskSecrets } from '../engines/mask.js'
-import { serialChain } from '../engines/support.js'
+import { maskSecrets } from './mask.js'
 import { codeOf } from '../events/diagnostics.js'
 import { HTTP, jsonResponse, RouteRegistrationHelper } from '../http/routes.js'
 import { emitIsolated, subscribe } from '../link/listeners.js'
@@ -37,6 +35,15 @@ const uriOf = (sessionId, search = '') => MCP.record.uri.replace('{sessionId}', 
 const relayIdOf = ({ endpointEpoch, sessionId }) => {
   const { algorithm, encoding, chars } = WORK_SESSION.digest
   return SEAM_WORK_SESSION.idPrefix + createHash(algorithm).update(JSON.stringify([endpointEpoch, sessionId])).digest(encoding).slice(0, chars)
+}
+/** Runs steps one after another; one that fails does not stop the next. */
+function serialChain() {
+  let chain = Promise.resolve()
+  return (step) => {
+    const run = chain.then(step)
+    chain = run.catch(() => {})
+    return run
+  }
 }
 /** What of a sent text is looked for in the record, which masks and cuts what it shows. */
 const markOf = (text) => maskSecrets(text).slice(0, WORK_SESSION.markChars).trim()
@@ -198,13 +205,6 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
 
   // ---------------------------------------------------------------- a relay's life
 
-  /** The name of this computer's agent that runs the session; null for a DSH's. */
-  async function agentOf({ source, link }) {
-    if (targets.service.list().targets.find(({ targetId }) => targetId === source.targetId)?.kind !== WORK_SESSION.localKind) return null
-    const listed = await link.callTool(MCP.tools.sessionsList, {}).catch(() => undefined)
-    return engineName(listed?.sessions?.find?.(({ sessionId }) => sessionId === source.sessionId)?.engine)
-  }
-
   async function start(id, source, link, title) {
     const taskId = taskOf(source)
     for (const [of, outbox] of outboxes) if (isClosed(outbox.taskId)) outboxes.delete(of)
@@ -217,10 +217,9 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
     relay.offStatus = link.onStatus(moved)
     const drop = () => { relay.offStatus(); relay.watch.dispose() }
     try {
-      const [first, agent] = await Promise.all([readAll(relay), agentOf(relay)])
+      const first = await readAll(relay)
       if (!first.ok) { drop(); return first }
       if (nonblank(first.title)) relay.title = first.title
-      relay.agent = agent
       relay.stored = await store.create({
         id, title: relay.title, parentSession: (taskId === null ? undefined : port()?.taskSessionIdFor?.(taskId)) ?? mainSessionId(),
         write(append) {
@@ -371,8 +370,8 @@ export function registerWorkSessions(ctx, { targets, page, port, mainSessionId, 
 
   const nameOf = (targetId) => targets.service.list().targets.find((target) => target.targetId === targetId)?.name ?? ''
   const offTopic = page.register(SEAM_PAGE_STREAM.topic.workSession, {
-    frame: () => Object.fromEntries([...relays].map(([id, { source, taskId, agent, state, code, outbox }]) => [id, {
-      ...source, taskId, target: nameOf(source.targetId), agent, state, code, pending: outbox.items.filter(isTaken).map(({ submissionId, text, lost }) => ({ submissionId, text, lost })),
+    frame: () => Object.fromEntries([...relays].map(([id, { source, taskId, state, code, outbox }]) => [id, {
+      ...source, taskId, target: nameOf(source.targetId), state, code, pending: outbox.items.filter(isTaken).map(({ submissionId, text, lost }) => ({ submissionId, text, lost })),
     }])),
     onChange: (fn) => subscribe(listeners, fn),
   })

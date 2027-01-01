@@ -33,7 +33,7 @@ export const connectorTools = (k1Tools) => k1Tools.filter((t) => Object.values(M
  * sidebar URL).
  */
 export const CORE_TOOL_VISIBILITY = Object.freeze({
-  linkOwned: Object.freeze([MCP.tools.inboxPoll, MCP.tools.inboxAck, MCP.tools.pair, MCP.tools.setName, MCP.tools.setAccessUrl]),
+  linkOwned: Object.freeze([MCP.tools.inboxPoll, MCP.tools.inboxAck, MCP.tools.pair, MCP.tools.setName, MCP.tools.setAccessUrl, MCP.tools.agentsInstall]),
 })
 
 /** Generated id / epoch grammars (README "Ids"): prefix + 16 lowercase base32 letters. */

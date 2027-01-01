@@ -15,7 +15,7 @@
 import { APPROVAL_FIELD_TEXT, APPROVAL_TOOL_TEXT, REFUSAL, RESYNC_REASON, TOOL } from './constants.js'
 import { array, boolean, constant, frozen, integer, nullable, object, oneOfStrings, string } from './schema.js'
 import {
-  approvalAnswer, riskField, defaultModel, delivery, descriptor, grantSummary, mailboxEvent, modelSummary, promptDecision, presetSummary, promptSummary,
+  agentsState, approvalAnswer, riskField, defaultModel, delivery, descriptor, grantSummary, mailboxEvent, modelSummary, promptDecision, presetSummary, promptSummary,
   questionAnswerItem, readMessage, sessionSummary, time, unavailableProvider, workspaceSummary, WORKTREE_STATES, worktreeSummary,
 } from './shapes.js'
 
@@ -59,8 +59,15 @@ const DEFINITIONS = [
   tool(TOOL.presetsList, 'List the DSH presets a session can start with: id (pass it as session_start\'s preset), name if any, whether it is the default, whether it is usable now, and the plugins it composes.',
     object({}),
     success({ presets: array(presetSummary()) })),
-  tool(TOOL.sessionStart, 'Start a session and attempt to manage it and send its first message. Set folder to a registered workspace ID or an absolute path to an existing directory, not a display name. Use the workspace ID or its registered directory for workspace placement. An unregistered directory starts the session under Ungrouped. With worktree, a folder of a Git repository is not worked in itself: the session works in the worktree of this name there, which every start with the name shares and the first one makes. workspaces_list, models_list and presets_list list the accepted folder, model, reasoningEffort and preset values. Omit preset for DSH\'s default; an explicit model or reasoningEffort overrides the preset\'s.',
-    object({ folder: string(), title: string(), message: string(), attachments: attachments() }, { model: string(), reasoningEffort: string(), preset: string(), worktree: string('A name of letters, digits, _ and -, up to 80') }),
+  // EXTERNAL-AGENTS: what session_start's agent accepts, read live from the plugin dsh-ntr.
+  tool(TOOL.agentsList, 'List the external agents (Codex, Claude Code and others) a session can run on here, with their own models and reasoning efforts. Pass an agent as session_start\'s agent, and optionally one of its models as model and an effort as reasoningEffort. They come from the plugin dsh-ntr of this DSH; state tells whether it is ready. Only ready and untested list agents.',
+    object({}),
+    success(...agentsState())),
+  tool(TOOL.agentsInstall, 'Install the plugin dsh-ntr in this DSH, or bring an older one to the version tested with this DSH. For the owner\'s own press only. It answers at once; agents_list tells how it goes.',
+    object({}),
+    success(...agentsState())),
+  tool(TOOL.sessionStart, 'Start a session and attempt to manage it and send its first message. Set folder to a registered workspace ID or an absolute path to an existing directory, not a display name. Use the workspace ID or its registered directory for workspace placement. An unregistered directory starts the session under Ungrouped. With worktree, a folder of a Git repository is not worked in itself: the session works in the worktree of this name there, which every start with the name shares and the first one makes. workspaces_list, models_list and presets_list list the accepted folder, model, reasoningEffort and preset values. Omit preset for DSH\'s default; an explicit model or reasoningEffort overrides the preset\'s. With agent (from agents_list) an external agent runs the session: model and reasoningEffort are then that agent\'s, and preset is left out.',
+    object({ folder: string(), title: string(), message: string(), attachments: attachments() }, { model: string(), reasoningEffort: string(), preset: string(), agent: string('An agent of agents_list; omit it for a DSH session'), worktree: string('A name of letters, digits, _ and -, up to 80') }),
     success({ sessionId: string(), managed: boolean(), running: boolean() }, { titleError: string(), workspaceError: string(), worktree: worktreeSummary() })),
   // WORKTREES (the owner, 2026-12-31): what session_start's worktree made is ended by name, whoever still works there.
   tool(TOOL.worktreeClose, 'End a worktree that session_start made. What is uncommitted there is committed to its branch. With merge, its work then goes into the branch it was made from, on this computer only, unless there is a conflict. Its folder is removed, and its branch too once all of it is in the other one; work that is not stays on its branch, and a folder that holds files Git ignores stays (left). Stop the sessions that work there first. repository and worktree are as session_start gave and took them; message is for the commit.',

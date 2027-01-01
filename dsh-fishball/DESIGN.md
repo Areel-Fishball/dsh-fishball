@@ -142,6 +142,7 @@ Fishball is the centre where information arrives, is checked and sorted, and is 
 
 - Main brings up no plugin unasked. When the owner wants one, it asks on a card as before (§43), and a search looks on npm only.
 - DSH's own Plugins page is unchanged. Plugins that are already installed stay installed.
+- One exception since 1.6.0, by the owner's own decision: the button that puts DSH-NTR into a connected DSH (§50).
 
 ## 17. V3 R-EMBED: where the main-DSH UI lives (2026-11-13)
 
@@ -1449,7 +1450,7 @@ Text from outside in these messages (an installer's output, the search's reason)
 | Point | Decision |
 |---|---|
 | Carrier | The connector's `session-record` resource (`mcp-schema/README.md`, "Session record"), never a tool: no model is offered it and nothing of it enters a conversation. The connector reads DSH's log each time, masks every text, then cuts it. Neither side stores it. |
-| One shape | Entries (`RecordEntry`), not DSH events. Each engine's reader turns its own log into them; the page and core know entries only. |
+| One shape | Entries (`RecordEntry`), not DSH events. The connector turns the session's log into them; the page and core know entries only. |
 | Core, push and page (1.5.0) | Replaced in 1.6.0 by §45: the owner reads a work session in DSH's own conversation page. The link's extra listen stream per followed session stays. |
 | Later | A subagent's own steps: the call says they are not shown, and a nested entry already carries `parent`. The output of a command that still runs: DSH's log holds none. |
 
@@ -1476,7 +1477,7 @@ Text from outside in these messages (an installer's output, the search's reason)
 
 ### 45.3 The owner writes to a work session
 
-- The page takes the send from DSH's composer before DSH sees it, as for a closed task (U13a), and posts it to core, which calls the target's `session_message` with the text as typed. A running DSH or Codex session reads it in its turn; Claude Code and Antigravity take no text in a turn and get it as their next one. Until the text stands in the record the line over the composer says 「排队中」; if the session goes idle without it, 「没送到」, with 「再发一次」 and 「移除」. A refusal keeps the draft and says why.
+- The page takes the send from DSH's composer before DSH sees it, as for a closed task (U13a), and posts it to core, which calls the target's `session_message` with the text as typed. A running DSH session reads it in its turn; an external agent (§50) that takes no text in a turn gets it as its next one. Until the text stands in the record the line over the composer says 「排队中」; if the session goes idle without it, 「没送到」, with 「再发一次」 and 「移除」. A refusal keeps the draft and says why.
 - **When a text has arrived.** A session can read a text, and its record show it, before the target has answered the send. So core looks for the text from the moment it goes out, and shows it as queued only once the target has taken it and the record still does not hold it. Without an answer nothing is listed: the draft stays, and the page says that the text may have arrived. Only what the record got after the send counts, so the same words said earlier are no sign. What is queued or lost stays in core's memory when he leaves the page, and shows again when he comes back; it goes once the record holds it or he removes it, with the task's close (seen when the next session is opened) and with a restart of DSH.
 - **The task session learns it with the round** (「这一轮做完时一起告诉」): the board writes an activity line and a held notice (`wake: false`) addressed to the task's session, so it is read with the wake the work session's own turn end brings, and never causes one. It is not a requirement: no version, status or acceptance change. A kept session that is written to counts as working again when no procedure runs.
 - **Stop** in the same line ends that session's turn (`session_stop`) and leaves the same kind of notice.
@@ -1582,7 +1583,7 @@ A task whose review is unchecked says 「检查中」 / "Checking" and is no "ne
 | Point | Decision |
 |---|---|
 | Which one | One worktree per task in each repository it works in, per computer. Every work session of the task gets the same, whatever runs it (DSH, Codex, Claude Code, Antigravity), and also a session that only reads: one rule, nothing to judge. |
-| Who makes it | The target, because it has the files: `dsh-agent-connector` for a DSH session, core (`src/engines/worktree.js`, the connector's file byte for byte) for the engines on this computer. Core puts `worktree: <name>` into every `session_start` that has a task; no model sees the argument, so none can leave it out. |
+| Who makes it | The target, because it has the files: `dsh-agent-connector`, for its DSH's own sessions and for those an external agent runs there (§50). Core puts `worktree: <name>` into every `session_start` that has a task; no model sees the argument, so none can leave it out. |
 | Name and place | The name is the task's id (its digest when the id is no such name). The folder is `<repository>/.agents/worktrees/<name>`, which Git is told to ignore by a file of its own; the branch is `fishball/<name>`, made from the commit the named checkout is at. It is found again by its name, so nothing is stored on the target. |
 | A subfolder | A start in `repo/app` works in `app` of the worktree. |
 | Where it goes back to | The branch the checkout had open, kept as the new branch's upstream in the repository's own config. |
@@ -1609,7 +1610,7 @@ A task whose review is unchecked says 「检查中」 / "Checking" and is no "ne
 
 **Not used: DSH's own worktrees** (`dsh-experimental-worktree`). The bundle is optional, gives one to each session instead of each task, and has no end that brings the work back.
 
-**Limits.** Submodules are not filled in the worktree. A merge that Git's lock in the owner's checkout stops reads as "has changes of its own". A start that fails after the worktree was made (an engine that is not signed in, an attach that the board refuses) leaves an empty worktree behind, which the task's next start uses. A start whose answer was lost tells the board of no worktree; if it was the task's only start, nothing ends that worktree and its branch stays.
+**Limits.** Submodules are not filled in the worktree. A merge that Git's lock in the owner's checkout stops reads as "has changes of its own". A start that fails after the worktree was made (an agent that does not answer, an attach that the board refuses) leaves an empty worktree behind, which the task's next start uses. A start whose answer was lost tells the board of no worktree; if it was the task's only start, nothing ends that worktree and its branch stays.
 
 ## 48. A procedure can go on after the acceptance (2027-01-01)
 
@@ -1668,3 +1669,22 @@ A task whose review is unchecked says 「检查中」 / "Checking" and is no "ne
 A parent that is idle or stopped changes nothing for the sub-Project; what it asks goes one level up after three tellings nobody acted on (§46.5). A parent that is archived takes it along, and brings it back; until then the sub-Project cannot be restored by itself (§42.1 item 4).
 
 **Unchanged:** main's create, its two steps with tasks included, the owner's New Project form, and who may rename or delete a Project. No stored board is converted.
+
+## 50. External agents through the plugin DSH-NTR (1.6.0, 2027-01-02)
+
+**Why.** The owner does not want to maintain programs that start Codex, Claude Code and Antigravity: each maker changes its own one, and each has its own
+terms. Fishball 1.5.0's own ones are gone. The third-party plugin [DSH-NTR](https://github.com/GDWhisper/dsh-ntr) (`dsh-ntr`, MIT) runs such agents as
+sessions of a DSH. Fishball recommends it, puts it into the DSH below when the owner presses the button, and uses it there. Nothing of it is copied or bundled.
+
+| Point | Decision |
+|---|---|
+| Where the work is | In the connector of the DSH that runs the sessions (`dsh-agent-connector` 1.6.0, `src/external-agents/`): installation, the list of agents, `session_start`'s `agent`, and the way of an agent's questions. Core asks by MCP as for anything else, so a DSH on another computer works the same. |
+| Version | One table in the connector: DSH version → the DSH-NTR version tested with it. The button puts in exactly that one; a DSH that is not in it gets no button. An older plugin is offered the update, a newer one is used as `(beta)` when it has what is needed. Every pair is run through the real packages before a connector is published (`docs/RELEASING.md`). |
+| What is installed stays | Nothing updates, lowers or removes the plugin, its settings or its agents by itself, also not an update of Fishball, the connector or the DSH. |
+| The button | One line in the card of each connected DSH (Settings > Connections) and under it in the first-run guide, through core's owner-only routes `targets/agents` and `targets/agents/install`. `agents_install` is withheld from every model. |
+| Signing in | The owner adds the agents in that DSH's Settings > NTR and signs in with each agent's own program. Fishball reads nothing of it and names no subscription. |
+| Choosing | The task session passes an id of `agents_list` as `session_start`'s `agent`, only when the owner or the task calls for one. An agent is fixed with the first message. |
+| Approvals | What an agent asks goes to the task session like any request, with the connector's own assessment. Only plain work in the session's own folder is low; the rest is the owner's, by the switch there is. An allow is always for the one call. |
+| The limit | No sandbox of DSH holds an agent, and it asks only where the owner's own rules of that agent make it ask. Fishball cannot stop what it was not asked about. |
+| The second lock on full access | A row that runs with full access is never low, except an external agent's: its mode says nothing, because it is always the same. |
+| The leftovers of 1.5.0 | The target of Fishball's own agents is removed at the start. Its settings are not read and its session files stay on disk, unread. |

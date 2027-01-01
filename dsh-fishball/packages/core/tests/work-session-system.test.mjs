@@ -157,7 +157,7 @@ caseTest('WSS-EP-01', 'the topic', 'the owner\'s page stream carries the relayed
     assert.ok(await probe.wait((messages) => last(messages)?.[relayId] !== undefined), show(last(probe.messages)))
     const { target, ...shown } = last(probe.messages)[relayId]
     assert.equal(typeof target, 'string')
-    assert.deepEqual(shown, { ...sourceOf(FIRST), taskId: null, agent: null, state: books[FIRST].state, code: null, pending: [] })
+    assert.deepEqual(shown, { ...sourceOf(FIRST), taskId: null, state: books[FIRST].state, code: null, pending: [] })
     await leave(reader)
     assert.ok(await probe.wait((messages) => show(last(messages)) === '{}'), show(last(probe.messages)))
   } finally { await probe.close() }

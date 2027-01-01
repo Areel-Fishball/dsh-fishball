@@ -20,8 +20,8 @@ const B = () => viewOf(TARGET.idB, { order: 2, url: FIXTURE.newRemoteUrl })
 /** A route answer that asks for confirmation until the body confirms (Q07). */
 const confirming = (body) => (body?.[TARGET.field.confirmed] === true ? { status: ROUTE.ok, json: { ok: true } } : { status: TARGET.http.conflict, json: { ok: false, code: TARGET.refusal.confirmationRequired } })
 
-async function targetsPage(t, targets, answers = {}) {
-  const page = await settingsPage(t, {}, null)
+async function targetsPage(t, targets, answers = {}, options = {}) {
+  const page = await settingsPage(t, options, null)
   page.world.targets = targets
   Object.assign(page.world.answers, answers)
   await page.selectTab(TAB.connections)
@@ -39,6 +39,28 @@ async function targetsPage(t, targets, answers = {}) {
 }
 
 export function registerTargetCases() {
+  // DESIGN §50: the texts themselves are core/ui/tests/external-agents.test.mjs.
+  for (const [lang, label, none, button] of [['zh', '外部智能体', '未安装', '安装 DSH-NTR'], ['en', 'External Agents', 'Not Installed', 'Install DSH-NTR']]) {
+    caseTest('SET4-TGT-AGENTS-ST-01', lang, 'a connected DSH\'s open card has the external agents\' line; its button asks core once for that DSH and the line follows; a DSH that is not connected has none', async (t) => {
+      const connected = { ...parentView(), state: TARGET.state.connected }
+      const p = await targetsPage(t, [connected, A()], {
+        [ROUTE.targets.agents]: () => ({ status: ROUTE.ok, json: { ok: true, state: 'not-installed', offered: '0.9.2', agents: [] } }),
+        [ROUTE.targets.installAgents]: () => ({ status: ROUTE.ok, json: { ok: true, state: 'ready', version: '0.9.2', agents: [{ name: 'Codex' }] } }),
+      }, { lang })
+      await p.page.settled()
+      await p.fold(TARGET.idA)
+      assert.deepEqual(p.page.byAttr(MARK.agents).length, 1)
+      const row = () => p.inCard(TARGET.parentId, MARK.agents)
+      for (const words of [label, none]) assert.ok(textOf(row()).includes(words), textOf(row()))
+      assert.equal(textOf(p.inCard(TARGET.parentId, MARK.agentsInstall)).trim(), button)
+      await p.page.press(p.inCard(TARGET.parentId, MARK.agentsInstall))
+      await p.page.settled()
+      assert.deepEqual(p.page.posts(ROUTE.targets.installAgents), [{ targetId: TARGET.parentId }])
+      assert.ok(textOf(row()).includes('Codex'), textOf(row()))
+      assert.equal(p.inCard(TARGET.parentId, MARK.agentsInstall), undefined)
+    })
+  }
+
   for (const [part, targets] of [['empty', []], ['parent and two', [parentView(), A(), B()]]]) {
     caseTest('SET4-TGT-EP-01', part, 'GET api/fishball/targets lists ' + part + ' → one card per target, in list order' + (targets.length ? '' : '; the empty line "No DSH targets"'), async (t) => {
       const { page } = await targetsPage(t, targets)

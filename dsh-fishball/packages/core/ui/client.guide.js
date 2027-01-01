@@ -1,6 +1,6 @@
 /**
  * fishball-ui's first-run guide (docs/design/first-run-guide.md), one for the desktop app and an instance's page: the
- * models, coding agents and the first message, with Fishball's fish beside them. It is a step of DSH's own
+ * models, the DSH that does the work and the first message, with Fishball's fish beside them. It is a step of DSH's own
  * onboarding (`settings.onboarding`), so DSH decides when it may show: while the main session is blank, or when
  * asked for from core's settings page. Once finished or skipped it stays away (core's `guideDone`).
  *
@@ -165,7 +165,7 @@ window.__ModuleLoader__.load({
 
       function createGuide() {
         const fish = kit.createFish()
-        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx), engines: kit.createEngines(ctx) }
+        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx) }
         return guide
       }
 

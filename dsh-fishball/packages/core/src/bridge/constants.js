@@ -56,11 +56,11 @@ export const FACADE = Object.freeze({
    * pending). `inbox_poll` / `inbox_ack` belong to the link and core's acceptance ledger: a model
    * ack would remove an event the ledger never accepted (R-INT-08). `pair` / `set_name` belong to
    * the pairing module (F-PAIR). `set_access_url` is what a connector
-   * before 1.5.0 lists for its own settings; embed-UI's `identity.set` is core's own offer (src/targets/offer.js). The
+   * before 1.5.0 lists for its own settings; `agents_install` is the owner's own press (targets/index.js `installAgents`); embed-UI's `identity.set` is core's own offer (src/targets/offer.js). The
    * model offer separately excludes light-only attention; these names are withheld from both the
    * model and the operation-scoped bridge.
    */
-  withheld: Object.freeze([TOOL.inboxPoll, TOOL.inboxAck, TOOL.pair, TOOL.setName, TOOL.setAccessUrl, IDENTITY_TOOL]),
+  withheld: Object.freeze([TOOL.inboxPoll, TOOL.inboxAck, TOOL.pair, TOOL.setName, TOOL.setAccessUrl, TOOL.agentsInstall, IDENTITY_TOOL]),
   /**
    * The manager→session sends the X19 send gate judges (instance-extension-points §2.5): each
    * connector tool with the operation name the gate is asked with (`X19_OPERATION`).

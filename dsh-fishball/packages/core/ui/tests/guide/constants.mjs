@@ -38,8 +38,8 @@ export const GROUPS = Object.freeze([
 /** The guide's pages, and what "Step n of 3" is in each language; the names that the dots say are the dictionary's `steps`. The last page has no dots. */
 export const PAGES = Object.freeze({
   model: 0, agents: 1, say: 2,
-  en: Object.freeze({ dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
-  zh: Object.freeze({ dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
+  en: Object.freeze({ names: Object.freeze(['Model', 'DSH', 'First message']), dots: (n, name) => `Step ${n} of 3: ${name}`, back: 'Back', later: 'Skip' }),
+  zh: Object.freeze({ names: Object.freeze(['模型', 'DSH', '第一句话']), dots: (n, name) => `第 ${n} 步，共 3 步：${name}`, back: '上一步', later: '跳过' }),
 })
 
 /** What the last page says: with a model, and, in `none`, without one. `skipAll` is the first two pages' button that it does not have. */
@@ -83,12 +83,6 @@ export const TASK = Object.freeze({
     model: '任务会话模型', about: '具体工作的执行者，主要和鱼丸沟通。', follow: '跟随默认模型',
     gone: '该模型不可用。在你另选模型或改回跟随之前，任务会话会失败。', effort: '该模型不支持已保存的推理强度。在你另选强度或模型之前，任务会话会失败。',
   }),
-})
-/** What the second page says of the coding agents' route and of an agent that is not there. */
-export const ENGINE = Object.freeze({
-  route: 'api/fishball/engines', row: 'data-fishball-guide-engine', missing: 'not-installed',
-  en: Object.freeze({ missing: 'Not found on this computer', looking: 'Looking for coding agents on this computer', unread: 'The coding agents on this computer could not be read' }),
-  zh: Object.freeze({ missing: '这台电脑上没有找到', looking: '正在这台电脑上查找编程助手', unread: '没能查到这台电脑上有哪些编程助手' }),
 })
 /** The guide's own style sheet, the connect page's text field, the message field and the box around it with the property of its edge's colour, the box of DSH's Models page, and the colour that shows a field's focus. */
 export const STYLE = Object.freeze({ id: 'fishball-guide-style', models: 'fb-guide-models', join: '.fb-guide-field input', say: '.fb-guide-say', ask: '.fb-guide-ask', edge: '--dsw-elevation-stroke-color', focus: 'var(--dsw-alias-state-business-primary)' })

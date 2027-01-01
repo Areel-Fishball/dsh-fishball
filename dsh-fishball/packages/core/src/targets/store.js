@@ -10,9 +10,10 @@
  */
 import { TARGETS } from '../../contracts/constants.js'
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
-import { TARGET_MISUSE } from './constants.js'
+import { RETIRED_KIND, TARGET_MISUSE } from './constants.js'
 
-const KINDS = new Set(Object.values(SEAM_TARGETS.kind))
+// A retired kind is still read, or one such record would keep the whole table from opening; targets/index.js removes it.
+const KINDS = new Set([...Object.values(SEAM_TARGETS.kind), RETIRED_KIND])
 const isText = (value) => typeof value === 'string'
 const isSuffix = (value) => value === null || (Number.isSafeInteger(value) && value >= TARGETS.duplicate.firstSuffix)
 

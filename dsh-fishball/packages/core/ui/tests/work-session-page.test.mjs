@@ -284,10 +284,6 @@ for (const lang of LANGS) {
     assert.equal((await p.draw('placeholder', SLOT.placeholder, { sessionId: ID }), p.page.shim.treeOf('placeholder').join('')), WORDS[lang].placeholder)
   })
 }
-caseTest('WORK-LINE-EP-01', 'an agent on this computer', 'a session of an agent on this computer names the agent beside where it runs', async (t) => {
-  const p = await writing(t, { relay: { state: STATE.idle, target: 'This computer', agent: 'Agent A' } })
-  assert.deepEqual(p.lines(), ['This computer · Agent A' + WORDS.en.idle])
-})
 caseTest('WORK-LINE-EP-04', 'elsewhere', 'over the composer of main, and of a relayed session that is not the one shown, nothing stands', async (t) => {
   const p = await working(t)
   for (const sessionId of [MAIN, relayId(other)]) assert.deepEqual(below({ children: (await p.composer(sessionId)).dock() }).filter((n) => n.tag === 'li'), [], sessionId)

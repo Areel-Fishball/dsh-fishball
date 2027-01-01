@@ -75,6 +75,8 @@ export const MARK = Object.freeze({
   restartButton: 'data-settings-restart-button',
   model: 'data-settings-model',
   effort: 'data-settings-effort',
+  agents: 'data-fishball-external-agents',
+  agentsInstall: 'data-fishball-external-agents-install',
   highRisk: 'data-fishball-high-risk',
   wakeSetting: 'data-fishball-wake-setting',
   wakeClass: 'data-fishball-wake-class',
@@ -195,7 +197,7 @@ export const DELAY = Object.freeze({ default: 10, max: 2_147_483 })
 /** Core's page routes (document-relative) and the hosted child's launch routes (IMPLEMENTATION.md). */
 const relative = (p) => p.replace(/^\//, '')
 export const ROUTE = Object.freeze({
-  targets: Object.freeze(Object.fromEntries(['list', 'connect', 'cancel', 'retry', 'add', 'remove', 'url'].map((k) => [k, relative(SEAM_TARGETS.route[k])]))),
+  targets: Object.freeze(Object.fromEntries(['list', 'connect', 'cancel', 'retry', 'add', 'remove', 'url', 'agents', 'installAgents'].map((k) => [k, relative(SEAM_TARGETS.route[k])]))),
   /** Removed: the page never asks it. */
   exposure: 'api/fishball/exposure',
   exposureTest: 'api/fishball/exposure/test',

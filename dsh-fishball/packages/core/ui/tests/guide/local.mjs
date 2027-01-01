@@ -14,6 +14,8 @@ import { textsOf } from './words.mjs'
 
 const { route: ROUTE, targetId: ID } = LOCAL
 const { state: STATE, http: HTTP } = TARGET
+/** The external agents of a connected DSH (DESIGN §50): core's routes, page-relative, and the line's marks. */
+const AGENTS = Object.freeze({ list: 'api/fishball/targets/agents', install: 'api/fishball/targets/agents/install', line: 'data-fishball-guide-agents', button: 'data-fishball-guide-agents-install', pollMs: 1500 })
 const NESTED = 'http://fbtest.example/fishball-child/'
 const KIND = Object.freeze({ parent: 'parent', remote: 'remote' })
 const WORDED = 'FBTEST other DSH'
@@ -59,8 +61,8 @@ async function localPage(t, { local, targets = [], listed, opened = true, ...opt
     /** Every DSH's row, by its target, or by its state where it has none. */
     rows: () => guide.nodes().filter(({ props }) => props[HOOK.state] !== undefined).map(({ props }) => props[HOOK.target] ?? props[HOOK.state]),
     offer: () => guide.byHook(HOOK.join).map((node) => guide.text(node)),
-    /** What the page posted, by address. */
-    posts: () => guide.world.fetches.filter(({ method }) => method === 'POST').map(({ url }) => url),
+    /** What the page posted, by address; a look at a DSH's external agents changes nothing and is left out. */
+    posts: () => guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith(AGENTS.list)).map(({ url }) => url),
     turn: (name) => pressText(guide, name),
   })
   if (opened) {
@@ -112,7 +114,7 @@ export function registerEmbeddedCases() {
       guide.world.route(TARGET.route.retry, () => { page.targets = [parent(STATE.connected)]; return json({ ok: true }) }, { method: 'POST' })
       await guide.press(buttons[0])
       await guide.settle()
-      assert.deepEqual(guide.world.fetches.filter(({ method }) => method === 'POST').map((call) => call.json()), [{ targetId: PARENT }])
+      assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith(AGENTS.list)).map((call) => call.json()), [{ targetId: PARENT }])
       assert.deepEqual([guide.one(HOOK.target, PARENT).props[HOOK.state], page.offer()], [STATE.connected, []])
     })
   }
@@ -137,6 +139,55 @@ export function registerEmbeddedCases() {
       assert.deepEqual(page.offer(), offer)
     })
   }
+}
+
+/** DSH-NTR in a connected DSH, the step's second half. */
+export function registerAgentCases() {
+  const answering = (page, path, answer) => page.guide.world.route(path, (call) => { const { targetId } = call.json(); return json({ ok: true, agents: [], ...answer(targetId) }) }, { method: 'POST' })
+  for (const [lang, say] of [['zh', { none: '未安装', busy: '安装中……', button: '安装 DSH-NTR' }], ['en', { none: 'Not Installed', busy: 'Installing…', button: 'Install DSH-NTR' }]]) {
+    caseTest('GUIDE-AGENTS-ST-01', lang, 'not installed → the button posts once for that DSH → installing, asked again until it is ready → the agents\' names, without a button; Next goes on all the while', async (t) => {
+      let now = { state: 'not-installed', offered: '0.9.2' }
+      const asked = []
+      const page = await localPage(t, { local: FAILURES.missing, targets: [], lang })
+      answering(page, AGENTS.list, () => now)
+      answering(page, AGENTS.install, (targetId) => { asked.push(targetId); now = { state: 'installing' }; return now })
+      page.targets = [target(TARGET.id(1), STATE.connected), target(TARGET.id(2), STATE.failed)]
+      await page.guide.pass(TIME.laterMs)
+      const { guide } = page
+      const lines = () => guide.byHook(AGENTS.line)
+      assert.equal(lines().length, 1, 'one line, under the connected DSH only')
+      assert.ok(guide.text(lines()[0]).includes(say.none))
+      assert.equal(guide.text(guide.one(AGENTS.button)).trim(), say.button)
+      await guide.press(guide.one(AGENTS.button))
+      await guide.settle()
+      assert.deepEqual([asked, guide.byHook(AGENTS.button).length, guide.text(lines()[0]).includes(say.busy)], [[TARGET.id(1)], 0, true])
+      now = { state: 'ready', version: '0.9.2', agents: [{ name: 'Codex' }] }
+      await guide.pass(AGENTS.pollMs + TIME.laterMs)
+      assert.deepEqual([lines()[0].props[AGENTS.line], guide.text(lines()[0]).includes('Codex'), guide.byHook(AGENTS.button).length], ['ready', true, 0])
+      assert.equal(guide.one(HOOK.next).props.disabled, undefined)
+    })
+  }
+  caseTest('GUIDE-AGENTS-EP-02', 'the local DSH', 'the desktop app\'s own DSH is connected → its line stands under it; while it is not, there is none', async (t) => {
+    const page = await localPage(t, { local: running(), targets: [target(ID, STATE.connecting)] })
+    assert.equal(page.guide.byHook(AGENTS.line).length, 0)
+    answering(page, AGENTS.list, () => ({ state: 'not-installed', offered: '0.9.2' }))
+    page.targets = CONNECTED
+    await page.guide.pass(TIME.laterMs)
+    assert.equal(page.guide.byHook(AGENTS.line).length, 1)
+  })
+  caseTest('GUIDE-AGENTS-ST-03', 'a read that fails while it installs', 'the DSH does not answer once in the middle of an installation → still installing, and asked again', async (t) => {
+    let now = () => ({ state: 'installing' })
+    const page = await localPage(t, { local: FAILURES.missing, targets: [] })
+    page.guide.world.route(AGENTS.list, () => { const answer = now(); return answer === undefined ? { status: HTTP.conflict, json: { ok: false, code: 'disconnected' } } : json({ ok: true, agents: [], ...answer }) }, { method: 'POST' })
+    page.targets = [target(TARGET.id(1), STATE.connected)]
+    await page.guide.pass(TIME.laterMs)
+    now = () => undefined
+    await page.guide.pass(AGENTS.pollMs * 2)
+    assert.equal(page.guide.one(AGENTS.line).props[AGENTS.line], 'installing')
+    now = () => ({ state: 'ready', version: '0.9.2' })
+    await page.guide.pass(AGENTS.pollMs * 2)
+    assert.equal(page.guide.one(AGENTS.line).props[AGENTS.line], 'ready')
+  })
 }
 
 export function registerLocalCases() {

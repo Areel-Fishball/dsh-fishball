@@ -131,9 +131,8 @@ const READER = 'r-1'
  * Core's relayed work sessions over the real link to the fake target; the record of session `SESSION` is `book`, of any other its
  * own (`bookOf(sessionId)`), unless `read` answers.
  * @param options.port - the task board's port (undefined: none)
- * @param options.agents - `() => sessions_list`'s answer: the target is this computer's agents, whose link stays in this process
  */
-export async function relayWorld(t, { connected = true, port, agents, books = {}, ...options } = {}) {
+export async function relayWorld(t, { connected = true, port, books = {}, ...options } = {}) {
   const known = new Map(Object.entries(books))
   const bookOf = (sessionId) => {
     if (!known.has(sessionId)) known.set(sessionId, new RecordBook())
@@ -144,9 +143,8 @@ export async function relayWorld(t, { connected = true, port, agents, books = {}
     return { page: bookOf(decodeURIComponent(sessionId)).page(new URLSearchParams(search)) }
   }
   const w = await recordWorld(t, { read, ...options })
-  const local = agents !== undefined
-  const link = local ? { ...Object.fromEntries(['readResource', 'watchResource', 'onStatus', 'status'].map((name) => [name, (...args) => w.link[name](...args)])), callTool: async () => agents() } : w.link
-  const kind = local ? SEAM_TARGETS.kind.local : SEAM_TARGETS.kind.remote
+  const { link } = w
+  const kind = SEAM_TARGETS.kind.remote
   const isTarget = (source) => [TARGET, TWIN].some(({ targetId, endpointEpoch }) => source.targetId === targetId && source.endpointEpoch === endpointEpoch)
   const relay = relayOver(t, {
     port,

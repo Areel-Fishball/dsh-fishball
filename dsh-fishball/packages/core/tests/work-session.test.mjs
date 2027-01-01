@@ -119,7 +119,7 @@ caseTest('WSC-EP-01', 'a new one', 'a session opened first is read and made one 
   const [session, ...more] = w.store.made
   assert.deepEqual([session.id, session.parentSession, session.titles.at(-1), more], [answer.relayId, MAIN, TITLE, []])
   assert.deepEqual(session.log.texts(), ['do it', 'on it'])
-  assert.deepEqual(w.frame(), { [answer.relayId]: { ...TARGET, sessionId: SESSION, taskId: null, target: TARGET_NAME, agent: null, state: SESSION_STATE.running, code: null, pending: [] } })
+  assert.deepEqual(w.frame(), { [answer.relayId]: { ...TARGET, sessionId: SESSION, taskId: null, target: TARGET_NAME, state: SESSION_STATE.running, code: null, pending: [] } })
   assert.ok(w.frames() > frames, 'the page stream was told')
   assert.deepEqual(w.store.steps, [STEP.sweep, STEP.create], 'what a crash left is deleted before the first one is made')
 })
@@ -140,23 +140,6 @@ for (const [row, port, taskId, parent] of HOLDERS) {
     assert.deepEqual([answer.ok, answer.taskId, w.store.made[0].parentSession, w.frame()[answer.relayId].taskId], [true, taskId, parent, taskId])
   })
 }
-/** [the engine sessions_list names, or how it fails; the name shown] */
-const AGENTS = [
-  [{ sessions: [{ sessionId: 's-9', engine: 'claude' }, { sessionId: SESSION, engine: 'codex' }] }, 'Codex'],
-  [{ sessions: [{ sessionId: SESSION, engine: 'claude' }] }, 'Claude Code'], [{ sessions: [{ sessionId: SESSION, engine: 'antigravity' }] }, 'Antigravity'],
-  [{ sessions: [] }, null], [refused(CODE.operationFailed), null], [undefined, null],
-]
-caseTest('WSC-EP-02', 'who runs it', 'a session of this computer\'s agents names the agent that runs it, null when that is not told; a DSH\'s names none', async (t) => {
-  let listed
-  const w = await relayWorld(t, { agents: () => listed })
-  for (const [answer, name] of AGENTS) {
-    listed = answer
-    const relayId = await w.opened()
-    assert.equal(w.frame()[relayId].agent, name, JSON.stringify(answer))
-    await w.leave()
-    await nothing(w, 'between two')
-  }
-})
 caseTest('WSC-EP-03', 'its id', 'the same work session has the same id at every opening; another session of the target, and one with its id on another target, have another', async (t) => {
   const w = await relayWorld(t)
   const first = await w.opened()
@@ -776,7 +759,7 @@ caseTest('WSC-EP-07', 'words in the topic', 'the topic holds no word of the sess
   await seen(() => w.session(relayId).log.texts().filter((text) => text === SECRET).length === 3, () => 'precondition: all read')
   const frame = JSON.stringify(w.frame())
   assert.ok(frame.includes(OWNER_TEXT) && !frame.includes(SECRET), frame)
-  assert.deepEqual(Object.keys(w.frame()[relayId]).sort(), ['agent', 'code', 'endpointEpoch', 'pending', 'sessionId', 'state', 'target', 'targetId', 'taskId'])
+  assert.deepEqual(Object.keys(w.frame()[relayId]).sort(), ['code', 'endpointEpoch', 'pending', 'sessionId', 'state', 'target', 'targetId', 'taskId'])
   assert.ok(!w.logs.some((line) => line.includes(SECRET) || line.includes(OWNER_TEXT)), 'logged: ' + w.logs.join('\n'))
 })
 

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
-import { CATALOG, ENGINE, GROUPS, HOOK, LANGS, MODEL, PAGES, PLUGIN_ROUTES, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
+import { CATALOG, GROUPS, HOOK, LANGS, MODEL, PAGES, PLUGIN_ROUTES, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
 import { alerts, menuButton } from './choice.mjs'
 import { MAIN, guidePage } from './page.mjs'
 import { guideWords } from './world.mjs'
@@ -174,7 +174,7 @@ export function registerStepCases() {
   }
   caseTest('GUIDE-STEP-ST-16', 'nothing loaded', 'neither the agents nor the DSHs have answered → Next on the second page can be pressed and goes on', async (t) => {
     const held = deferred()
-    const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, prepare(world) { for (const path of [ENGINE.route, TARGET.route.list]) world.route(path, () => held.promise) } })
+    const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, prepare(world) { world.route(TARGET.route.list, () => held.promise) } })
     await guide.open()
     await guide.main()
     await guide.pressHook(HOOK.next)
@@ -226,7 +226,7 @@ export function registerStepCases() {
     await guide.page.edit(guide.one(HOOK.field, 'token'), TYPED.token)
     await guide.pressHook(HOOK.next)
     assert.ok(await guide.reaches(() => guide.one(HOOK.says) === undefined), 'still on the connect page: ' + guide.one(HOOK.says)?.props[HOOK.says])
-    assert.deepEqual(guide.world.fetches.filter(({ method }) => method === 'POST').map((call) => call.json()), [{ url: TYPED.url + TARGET.endpoint }, { targetId: TARGET.id(1) }])
+    assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith('targets/agents')).map((call) => call.json()), [{ url: TYPED.url + TARGET.endpoint }, { targetId: TARGET.id(1) }])
     assert.deepEqual(guide.world.credentialSets, [{ ref: TARGET.tokenRef(1), value: TYPED.token }])
     assert.equal(guide.one(HOOK.target, TARGET.id(1))?.props[HOOK.state], state.connected)
   })

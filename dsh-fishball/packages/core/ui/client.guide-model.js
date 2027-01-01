@@ -18,15 +18,13 @@ window.__ModuleLoader__.load({
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
-      state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }), parent: 'parent', local: 'local',
+      state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }), parent: 'parent',
       token: Object.freeze({ prefix: 'FISHBALL_TARGET_TOKEN_', separator: '__' }),
       refused: 'token-refused', incompatible: 'TARGET_INCOMPATIBLE', unproven: 'TARGET_UNPROVEN', endpoint: '/api/agent/mcp', scheme: 'http://',
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
     })
     /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
     const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
-    /** This computer's coding agents: `fishball-shared/ui-seam` `SEAM_ENGINES`, and their switches in core's settings. */
-    const ENGINES = Object.freeze({ route: 'api/fishball/engines', form: 'fishball-core', setting: 'engines', enabled: 'enabled' })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -37,6 +35,92 @@ window.__ModuleLoader__.load({
       } catch { return null }
     }
     const remote = async (call) => { try { const answer = await call(); return answer?.ok === true ? answer.value ?? true : undefined } catch { return undefined } }
+
+    // Copied from src/external-agents.js by scripts/client-stamps.mjs: edit it there.
+    // #region external-agents
+    /**
+     * - `route`: core's owner-only routes (`SEAM_TARGETS.route`), page-relative; `state` / `problem`: the connector's words (K1 `AGENTS_STATE`, `AGENTS_PROBLEM`);
+     * - `pollMs`: how often a running installation is asked for;
+     * - `words`: the line's texts. An agent's name is the remote DSH's own text and is drawn as text.
+     */
+    const EXTERNAL_AGENTS = Object.freeze({
+      route: Object.freeze({ list: 'api/fishball/targets/agents', install: 'api/fishball/targets/agents/install' }),
+      targetIdField: 'targetId',
+      state: Object.freeze({ notInstalled: 'not-installed', installing: 'installing', off: 'off', ready: 'ready', untested: 'untested', unsupported: 'unsupported' }),
+      problem: Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' }),
+      /** A connector from before external agents lists no such tool. */
+      oldConnector: 'unsupported-operation',
+      tone: Object.freeze({ ok: 'ok', busy: 'busy', bad: 'bad', idle: 'idle' }),
+      pollMs: 1500,
+      words: Object.freeze({
+        zh: Object.freeze({
+          name: '外部智能体', loading: '加载中……', unread: '读取失败', oldConnector: '前往该 DSH 更新连接器',
+          notInstalled: '未安装', noVersion: '不支持该 DSH 的版本', installing: '安装中……', off: '前往该 DSH 的「插件」启用 DSH-NTR', none: '前往该 DSH 的「设置 > NTR」添加智能体', unsupported: '不支持',
+          untested: (names) => `${names} (beta)`, joiner: '、',
+          problem: Object.freeze({ 'no-pnpm': '未找到 pnpm', network: '网络连接失败', 'restart-required': '重启该 DSH 后生效', failed: '安装失败' }),
+          install: '安装 DSH-NTR', update: '更新 DSH-NTR',
+        }),
+        en: Object.freeze({
+          name: 'External Agents', loading: 'Loading…', unread: 'Loading Failed', oldConnector: 'Update the connector on this DSH',
+          notInstalled: 'Not Installed', noVersion: 'Not Supported on This DSH Version', installing: 'Installing…', off: 'Turn on DSH-NTR in this DSH\'s Plugins', none: 'Add agents in this DSH\'s Settings > NTR', unsupported: 'Not Supported',
+          untested: (names) => `${names} (beta)`, joiner: ', ',
+          problem: Object.freeze({ 'no-pnpm': 'pnpm Not Found', network: 'Network Error', 'restart-required': 'Restart this DSH to finish', failed: 'Installation Failed' }),
+          install: 'Install DSH-NTR', update: 'Update DSH-NTR',
+        }),
+      }),
+    })
+    /**
+     * What the line says of an `agents_list` answer: `{text, tone, press?}`. `answer` is undefined while there is none yet and null when it could not be read;
+     * `press` is the button's label, there only when the connector offers a version that was tested with its DSH.
+     */
+    function externalAgentsLine(t, answer) {
+      const { state: S, problem: P, tone: T } = EXTERNAL_AGENTS
+      const line = (text, tone = T.idle) => Object.freeze({ text, tone })
+      if (answer === undefined) return line(t.loading, T.busy)
+      if (answer?.ok !== true) return answer?.code === EXTERNAL_AGENTS.oldConnector ? line(t.oldConnector) : line(t.unread, T.bad)
+      const { state, problem, offered, version, agents } = answer
+      const press = offered === undefined ? undefined : version === undefined ? t.install : t.update
+      const names = () => (Array.isArray(agents) ? agents : []).map(({ name }) => name).join(t.joiner)
+      const said = state === S.installing ? line(t.installing, T.busy)
+        : Object.hasOwn(t.problem, problem ?? '') ? line(t.problem[problem], problem === P.restart ? T.idle : T.bad)
+          : state === S.notInstalled ? line(press === undefined ? t.noVersion : t.notInstalled)
+            : state === S.off ? line(t.off)
+              : state === S.ready || state === S.untested ? (names() === '' ? line(t.none) : line(state === S.ready ? names() : t.untested(names()), T.ok))
+                : line(t.unsupported, T.bad)
+      return press === undefined ? said : Object.freeze({ ...said, press })
+    }
+    /**
+     * The line's data for one connected DSH: `[answer, install]`, read on mount, when the page gets the focus (the owner comes back from that DSH) and again
+     * while an installation runs. `post(path, body)` answers the route's JSON, or undefined. Nothing settles after unmount.
+     */
+    function useExternalAgents(React, post, targetId) {
+      const [answer, setAnswer] = React.useState(undefined)
+      const turn = React.useRef(0)
+      const ask = React.useCallback(async (path) => {
+        const mine = ++turn.current
+        const next = await post(path, { [EXTERNAL_AGENTS.targetIdField]: targetId })
+        if (mine !== turn.current) return
+        // The DSH takes the plugin in while it runs, so a read may fail in the middle of an installation: it is asked again.
+        setAnswer((now) => (next?.ok !== true && now?.state === EXTERNAL_AGENTS.state.installing && path === EXTERNAL_AGENTS.route.list ? { ...now } : next ?? null))
+      }, [targetId])
+      const read = React.useCallback(() => ask(EXTERNAL_AGENTS.route.list), [ask])
+      React.useEffect(() => {
+        void read()
+        window.addEventListener('focus', read)
+        return () => { ++turn.current; window.removeEventListener('focus', read) }
+      }, [read])
+      React.useEffect(() => {
+        if (answer?.state !== EXTERNAL_AGENTS.state.installing) return undefined
+        const id = setTimeout(read, EXTERNAL_AGENTS.pollMs)
+        return () => clearTimeout(id)
+      }, [answer, read])
+      const install = React.useCallback(() => {
+        setAnswer((now) => ({ ...now, state: EXTERNAL_AGENTS.state.installing, offered: undefined, problem: undefined }))
+        return ask(EXTERNAL_AGENTS.route.install)
+      }, [ask])
+      return [answer, install]
+    }
+    // #endregion external-agents
 
     /** A value with listeners, for `useSyncExternalStore`. */
     function cell(value) {
@@ -144,8 +228,7 @@ window.__ModuleLoader__.load({
         let running = Promise.resolve()
         const list = async () => {
           const answer = await read(TARGETS.route.list)
-          // This computer's own coding agents have rows of their own (createEngines).
-          const targets = Array.isArray(answer?.targets) ? answer.targets.filter(({ kind }) => kind !== TARGETS.local) : null
+          const targets = Array.isArray(answer?.targets) ? answer.targets : null
           if (JSON.stringify(targets) !== JSON.stringify(store.get().targets)) store.set({ targets })
           return targets ?? []
         }
@@ -202,23 +285,6 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** The coding agents Fishball can use on this computer, found or not: `{found: [{engine, name, enabled, ready, reason, version}], failed}`; `found` is undefined while they are looked for, null when that could not be read. */
-      function createEngines(ctx) {
-        const store = cell({ found: undefined, failed: undefined })
-        const load = async () => {
-          const answer = await read(ENGINES.route)
-          store.set({ found: Array.isArray(answer?.engines) ? Object.freeze(answer.engines) : store.get().found ?? null })
-        }
-        return Object.freeze({
-          ...store, load,
-          async use(engine) {
-            let saved = false
-            try { saved = Boolean(await ctx.configForms.get(ENGINES.form).mutate([{ kind: 'set', op: 'set', path: [ENGINES.setting, engine, ENGINES.enabled], value: true }])) } catch { /* shown as not saved */ }
-            store.set({ failed: saved ? undefined : engine, ...(saved ? { found: Object.freeze(store.get().found.map((one) => (one.engine === engine ? Object.freeze({ ...one, enabled: true }) : one))) } : {}) })
-          },
-        })
-      }
-
       /** The local DSH: `{status}`, what its route answers; undefined while unknown, and where there is none. */
       function createLocal() {
         const store = cell({ status: undefined })
@@ -253,7 +319,14 @@ window.__ModuleLoader__.load({
         })
       }
 
-      return Object.freeze({ cell, createModels, createAgents, createEngines, createLocal, isParent, isUnproven, TARGET_STATE: TARGETS.state })
+      /** What one connected DSH's line of external agents says, and the press that puts DSH-NTR there. */
+      const post = (path, body) => press(path, body).then((answer) => answer?.body)
+      const useAgentsLine = (React, lang, targetId) => {
+        const [answer, install] = useExternalAgents(React, post, targetId)
+        const t = EXTERNAL_AGENTS.words[lang]
+        return { name: t.name, state: answer?.state ?? answer?.code ?? '', bad: EXTERNAL_AGENTS.tone.bad, ...externalAgentsLine(t, answer), install }
+      }
+      return Object.freeze({ cell, createModels, createAgents, createLocal, useAgentsLine, isParent, isUnproven, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },

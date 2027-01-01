@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
   factory() {
     const WORDS = Object.freeze({
       zh: Object.freeze({
-        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', '外部智能体', '第一句话'],
+        guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['模型', 'DSH', '第一句话'],
         stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
         model: {
           title: '给鱼丸选模型', lead: '先添加供应商，再选模型。', chosen: '默认模型', about: '和你沟通，统筹一切任务，但不负责具体的执行。', effort: '推理强度',
@@ -17,12 +17,8 @@ window.__ModuleLoader__.load({
           standard: '默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
         },
         agents: {
-          title: '接入外部智能体', lead: '用于实际执行工作的外部工具', row: '接入现有 DSH', join: '接入', another: '再接入一个',
+          title: '接入 DSH', lead: '工作会话在这里运行', row: '接入现有 DSH', join: '接入', another: '再接入一个',
           state: { connected: '已连接', connecting: '连接中', failed: '失败', 'not-set': '未设置' }, here: '当前 DSH', loading: '加载中……', unread: '连接状态不可读', retry: '重试',
-          engine: {
-            use: '开启', looking: '正在这台电脑上查找编程助手', unread: '没能查到这台电脑上有哪些编程助手', found: '这台电脑上已经装好并登录，鱼丸可以直接用', on: '已开启，用的是它自己的登录和额度', unsaved: '没有保存，请再试一次',
-            reason: { 'not-installed': '这台电脑上没有找到', 'too-old': '版本太旧，更新它以后就能用', untested: '鱼丸还没有在这个系统上测过它，这里暂时不能用', newer: '鱼丸还没有测过这个版本，在设置的「连接」里给它开了完全访问才能用', 'not-signed-in': '已经装好，还没有登录。先在它自己里面登录', failed: '已经装好，但没有回应' },
-          },
           local: {
             name: '本地 DSH', install: '安装', start: '启动', retry: '重试', cancel: '取消', move: '更改端口', lost: '等待连接',
             state: { absent: '启动嵌入式子实例', working: '安装中', running: '已连接', stopping: '停止中', stopped: '已停止', failed: '未运行' },
@@ -42,7 +38,7 @@ window.__ModuleLoader__.load({
         note: '以后你可以在这里找到我！',
       }),
       en: Object.freeze({
-        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'External agents', 'First message'],
+        guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Model', 'DSH', 'First message'],
         stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
         model: {
           title: 'Choose models for Fishball', lead: 'Add a provider, then choose the models.', chosen: 'Default model', about: 'Talks with you and coordinates every task, but does none of the work itself.', effort: 'Reasoning effort',
@@ -51,12 +47,8 @@ window.__ModuleLoader__.load({
           standard: 'Default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',
         },
         agents: {
-          title: 'Connect External Agents', lead: 'External tools that do the actual work', row: 'Connect an existing DSH', join: 'Connect', another: 'Connect Another',
+          title: 'Connect a DSH', lead: 'Work sessions run there', row: 'Connect an existing DSH', join: 'Connect', another: 'Connect Another',
           state: { connected: 'Connected', connecting: 'Connecting', failed: 'Failed', 'not-set': 'Not Set' }, here: 'This DSH', loading: 'Loading…', unread: 'Connection Status Unreadable', retry: 'Retry',
-          engine: {
-            use: 'Turn On', looking: 'Looking for coding agents on this computer', unread: 'The coding agents on this computer could not be read', found: 'Installed and signed in on this computer. Fishball can use it as it is.', on: 'On. It uses its own sign-in and quota.', unsaved: 'Not saved. Try again.',
-            reason: { 'not-installed': 'Not found on this computer', 'too-old': 'This version is too old. It can be used once it is updated.', untested: 'Fishball has not been tested with it on this system yet, so it cannot be used here.', newer: 'Fishball has not been tested with this version yet. It can be used only with full access, which you switch on in Settings, under Connections.', 'not-signed-in': 'Installed, but not signed in. Sign in inside the agent itself first.', failed: 'Installed, but it did not answer.' },
-          },
           local: {
             name: 'Local DSH', install: 'Install', start: 'Start', retry: 'Retry', cancel: 'Cancel', move: 'Change Port', lost: 'Waiting to Connect',
             state: { absent: 'Start an embedded child instance', working: 'Installing', running: 'Connected', stopping: 'Stopping', stopped: 'Stopped', failed: 'Not Running' },

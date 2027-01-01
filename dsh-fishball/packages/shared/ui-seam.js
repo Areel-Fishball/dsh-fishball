@@ -144,6 +144,8 @@ export const SEAM_BRAND = Object.freeze({
  * - `route.list` (MULTI-0 amendment, MULTI-1's finding, 2026-11-18): `read` (GET), owner-only like
  *   the others, no body; 200 with the `TargetsSnapshot` JSON, exactly what `ui.targets.list()`
  *   returns. Core serves it so its own settings page reads the list without fishball-ui (Q-G1);
+ * - `route.agents` / `route.installAgents` (DESIGN §50): a target's external agents, and the press that puts the plugin dsh-ntr
+ *   there. Both answer that connector's `agents_list` answer, or a refusal: `unsupported-operation` from a connector before 1.6.0;
  * - `refusal`: the target actions' own codes (`TargetActionResult`); URL refusals stay K3a's
  *   `target-insecure` / `target-invalid`.
  */
@@ -151,7 +153,7 @@ export const SEAM_TARGETS = Object.freeze({
   snapshotVersion: 1,
   member: 'targets',
   state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
-  kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
+  kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
   identity: Object.freeze({ pending: 'pending', live: 'live', unsupported: 'unsupported', stale: 'stale' }),
   placeholder: Object.freeze({ unnamed: 'name-unavailable', unset: 'not-set' }),
   /**
@@ -170,6 +172,8 @@ export const SEAM_TARGETS = Object.freeze({
     add: '/api/fishball/targets/add',
     remove: '/api/fishball/targets/remove',
     url: '/api/fishball/targets/url',
+    agents: '/api/fishball/targets/agents',
+    installAgents: '/api/fishball/targets/agents/install',
     method: 'POST',
     targetIdField: 'targetId',
     fields: Object.freeze({ url: 'url', choice: 'choice', confirmed: 'confirmed' }),
@@ -182,15 +186,6 @@ export const SEAM_TARGETS = Object.freeze({
     targetReserved: 'target-reserved',
     confirmationRequired: 'confirmation-required',
   }),
-})
-
-/**
- * This computer's coding agents as the page asks for them: `GET route` answers `{engines: [{engine, name, enabled, ready, version?,
- * reason?, newer?}]}`, `reason` why one cannot be used now, `newer` that it can only because its full access is on. The owner's switches are core's settings `engines.<engine>.enabled`.
- */
-export const SEAM_ENGINES = Object.freeze({
-  route: '/api/fishball/engines',
-  reason: Object.freeze({ notInstalled: 'not-installed', tooOld: 'too-old', untested: 'untested', newer: 'newer', notSignedIn: 'not-signed-in', failed: 'failed' }),
 })
 
 /**
@@ -237,7 +232,7 @@ export const SEAM_PAGE_STREAM = Object.freeze({
 
 /**
  * Relayed work sessions (DESIGN §45): the owner opens a session this Fishball manages on a connected DSH
- * (or one of this computer's agents), reads everything it said and did in DSH's own conversation page,
+ * reads everything it said and did in DSH's own conversation page,
  * and writes to it (core's src/work-session/, fishball-ui's client.work-session.js, fishball-page's dock).
  *
  * - `route`: core's owner-only POST of `{action, ...}`; every answer is `{ok: true, ...}` or `{ok: false, code}`:
@@ -249,8 +244,7 @@ export const SEAM_PAGE_STREAM = Object.freeze({
  *   - `send` `{relayId, text, submissionId}` gives the work session the owner's words, once per `submissionId` while it is shown; `stop`
  *     `{relayId}` ends its turn; `forget` `{relayId, submissionId}` drops a text that was not delivered.
  * - the topic `SEAM_PAGE_STREAM.topic.workSession` carries `{<relayId>: {targetId, endpointEpoch, sessionId, taskId, target,
- *   agent, state, code, pending}}` of every relayed session there is: `target` names where it runs and `agent` this
- *   computer's agent that runs it (null for a DSH), `state` is `state`'s, `code` why it cannot be read now (else null), and `pending` the owner's
+ *   state, code, pending}}` of every relayed session there is: `target` names where it runs, `state` is `state`'s, `code` why it cannot be read now (else null), and `pending` the owner's
  *   texts that the target took and the session's record does not hold yet, `{submissionId, text, lost}`, those of an earlier visit included;
  * - `client`: the browser service, `{open({targetId, endpointEpoch, sessionId, title}), request(body), explain(code)}`: `open` shows
  *   the session, `request` posts one of the other actions and answers as the route does, `explain` is a refusal in the owner's language.

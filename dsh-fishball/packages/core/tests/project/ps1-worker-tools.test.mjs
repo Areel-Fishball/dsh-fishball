@@ -41,7 +41,7 @@ const RAW = Object.freeze({
   stop: K1.TOOL.sessionStop, approval: K1.TOOL.approvalAnswer, question: K1.TOOL.questionAnswer,
 })
 const WORK_TOOLS = Object.freeze(Object.values(RAW))
-const LISTINGS = Object.freeze([K1.TOOL.workspacesList, K1.TOOL.modelsList, K1.TOOL.presetsList])
+const LISTINGS = Object.freeze([K1.TOOL.workspacesList, K1.TOOL.modelsList, K1.TOOL.presetsList, K1.TOOL.agentsList])
 const PROJECT_OFFER = Object.freeze([RAW.stop, K1.TOOL.sessionsList])
 const TASK_OFFER = Object.freeze([...WORK_TOOLS, ...LISTINGS])
 /** What `since` counts as sent: a Task's tools, and the release that no Task or Project may cause. */

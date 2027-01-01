@@ -78,6 +78,9 @@ const REGION_COPIES = Object.freeze([
   // How the page and the brand wait for the settings behind that look; core's settings card has its own form.
   Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/main-appearance.js', region: 'appearance-settings',
     to: Object.freeze(['dsh-fishball/packages/core/ui/client.brand.js', 'dsh-fishball/packages/core/ui/fishball-page/client.js']) }),
+  // The line of a DSH's external agents, in the settings and in the guide (DESIGN §50).
+  Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/external-agents.js', region: 'external-agents',
+    to: Object.freeze(['dsh-fishball/packages/core/client.settings.js', 'dsh-fishball/packages/core/ui/client.guide-model.js']) }),
 ])
 const REGION = Object.freeze({ start: (name) => '// #region ' + name, end: (name) => '// #endregion ' + name })
 

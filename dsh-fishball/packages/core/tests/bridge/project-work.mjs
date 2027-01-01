@@ -37,7 +37,7 @@ const ID = 'PROJWORK-BRIDGE'
 const STARTS = Object.freeze(Object.values(TASK_START.tools))
 const FOLLOW_UPS = Object.freeze([MCP.tools.sessionStop])
 const LIST = MCP.tools.sessionsList
-const DISCOVERY = Object.freeze([MCP.tools.workspacesList, MCP.tools.modelsList, MCP.tools.presetsList])
+const DISCOVERY = Object.freeze([MCP.tools.workspacesList, MCP.tools.modelsList, MCP.tools.presetsList, MCP.tools.agentsList])
 const OFFERED = Object.freeze([...FOLLOW_UPS, LIST])
 /** Everything the requirement keeps from a Project ("nothing else from the target"). */
 const WITHHELD = Object.freeze([

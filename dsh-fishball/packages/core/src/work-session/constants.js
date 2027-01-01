@@ -1,5 +1,4 @@
 /** Values of the relayed work sessions' core half that are its own (the route and topic are fishball-shared's `SEAM_WORK_SESSION`). */
-import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { MCP } from '../../contracts/constants.js'
 
 export const WORK_SESSION = Object.freeze({
@@ -27,8 +26,6 @@ export const WORK_SESSION = Object.freeze({
   markChars: 2_000,
   /** How long an idle session may take to start on a text before that counts as not delivered. */
   settleMs: 10_000,
-  /** `SEAM_TARGETS.kind` of this computer's coding agents. */
-  localKind: SEAM_TARGETS.kind.local,
 })
 export const WORK_SESSION_HTTP = Object.freeze({ ok: 200, badRequest: 400, notFound: 404, conflict: 409 })
 

@@ -1,7 +1,6 @@
 /**
- * Masks secrets in a session record's texts before anything is kept: the connector's `redact` and the shapes its own session
- * record adds (src/record/mask.js there), so a session reads the same whatever runs it. A copy, because core imports no
- * connector code. A miss shows a key on the owner's page, a false hit hides an ordinary word, so these lean to hiding.
+ * Masks secrets in a text as the connector does in a session's record (its `redact` and src/record/mask.js), so that what was sent is
+ * found in the record again. A copy, because core imports no connector code.
  */
 
 /**

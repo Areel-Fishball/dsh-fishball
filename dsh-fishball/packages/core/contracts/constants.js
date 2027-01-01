@@ -307,12 +307,15 @@ export const MCP = Object.freeze({
   scope: Object.freeze({ full: 'agent', pair: 'agent:pair' }),
   tools: Object.freeze({
     sessionsList: 'sessions_list',
-    // The connector's listing tools for session_start's `folder` (a workspaceId), `model` and `preset`.
+    // The connector's listing tools for session_start's `folder` (a workspaceId), `model`, `preset` and `agent`.
     workspacesList: 'workspaces_list',
     // DSH-WORKSPACE-CREATE: DSH creates a workspace inside its DSH workspace folder (<Documents>/deepseek-harness).
     workspaceCreate: 'workspace_create',
     modelsList: 'models_list',
     presetsList: 'presets_list',
+    agentsList: 'agents_list',
+    // EXTERNAL-AGENTS (1.6.0): puts the plugin dsh-ntr into that DSH. Only the owner's press calls it; no model is offered it.
+    agentsInstall: 'agents_install',
     sessionStart: 'session_start',
     // WORKTREES (1.6.0): ends what session_start's `worktree` made; the task board calls it when a task closes.
     worktreeClose: 'worktree_close',
@@ -502,7 +505,7 @@ export const TASK_BRIEF = Object.freeze({
  *   (`TASK_START`), the three follow-ups on a worker it already holds and (W03) the two answers to a request
  *   one of its workers raised. PS1-WORKER (2026-12-22): as the engineering lead it also redirects its own workers. It
  *   releases none: the board does, when the task closes (owner, 2026-12-30). No session list, prompt or raw tool: knowing a worker's id never grants control of it;
- * - `discovery`: the read-only listings a start's `folder`, `model` and `preset` come from. They read the DSH, not a
+ * - `discovery`: the read-only listings a start's `folder`, `model`, `preset` and `agent` come from. They read the DSH, not a
  *   session, so only the caller's own `taskId` is checked;
  * - `answers`: each answer tool's argument naming the request it answers (the connector's `approvalId` /
  *   `questionId`, both the request's `payload.approvalId`), and `offerArgument`, the offer id it names. A task's
@@ -524,7 +527,7 @@ export const TASK_WORK = Object.freeze({
     questionAnswer: MCP.tools.questionAnswer,
     sessionRedirect: MCP.tools.sessionRedirect,
   }),
-  discovery: Object.freeze({ workspacesList: MCP.tools.workspacesList, modelsList: MCP.tools.modelsList, presetsList: MCP.tools.presetsList }),
+  discovery: Object.freeze({ workspacesList: MCP.tools.workspacesList, modelsList: MCP.tools.modelsList, presetsList: MCP.tools.presetsList, agentsList: MCP.tools.agentsList }),
   answers: Object.freeze({ [MCP.tools.approvalAnswer]: 'approvalId', [MCP.tools.questionAnswer]: 'questionId' }),
   offerArgument: 'offerId',
   refusal: Object.freeze({ notBound: 'WORK_SESSION_NOT_BOUND' }),
@@ -828,7 +831,7 @@ export const GUARDS = Object.freeze({
  *
  * - `id` / `epoch`: the generated id formats (`prefix` + `randomChars` letters of `alphabet`, as
  *   `identity.id`'s generator: one random byte masked per letter). `parentId` is the hosted
- *   child's reserved parent and `localId` the coding agents of this computer, the only ids not generated. Both fit DSH's credential-key segment
+ *   child's reserved parent, the only id not generated. Both fit DSH's credential-key segment
  *   grammar `[a-z][a-z0-9-]*` and hold no `_`;
  * - `store`: the durable target records (`TargetRecord`, keyed by id), one DSH storage table;
  * - `key`: the one collision-free tuple encoding of every local key and opaque handle. A key is
@@ -890,7 +893,6 @@ const TARGET_ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
 const TOOL_NAME_MAX_CHARS = 64
 export const TARGETS = Object.freeze({
   parentId: 'parent',
-  localId: 'local',
   id: Object.freeze({ prefix: 't-', randomChars: 16, alphabet: TARGET_ID_ALPHABET }),
   epoch: Object.freeze({ prefix: 'e-', randomChars: 16, alphabet: TARGET_ID_ALPHABET }),
   store: Object.freeze({ domain: 'fishball_core_targets', table: 'targets', version: 1 }),

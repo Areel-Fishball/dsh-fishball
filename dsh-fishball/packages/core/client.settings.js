@@ -391,6 +391,91 @@ window.__ModuleLoader__.load({
       }
     }
     // #endregion saved-icons
+    // Copied from fishball-ui's src/external-agents.js by scripts/client-stamps.mjs: edit it there.
+    // #region external-agents
+    /**
+     * - `route`: core's owner-only routes (`SEAM_TARGETS.route`), page-relative; `state` / `problem`: the connector's words (K1 `AGENTS_STATE`, `AGENTS_PROBLEM`);
+     * - `pollMs`: how often a running installation is asked for;
+     * - `words`: the line's texts. An agent's name is the remote DSH's own text and is drawn as text.
+     */
+    const EXTERNAL_AGENTS = Object.freeze({
+      route: Object.freeze({ list: 'api/fishball/targets/agents', install: 'api/fishball/targets/agents/install' }),
+      targetIdField: 'targetId',
+      state: Object.freeze({ notInstalled: 'not-installed', installing: 'installing', off: 'off', ready: 'ready', untested: 'untested', unsupported: 'unsupported' }),
+      problem: Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' }),
+      /** A connector from before external agents lists no such tool. */
+      oldConnector: 'unsupported-operation',
+      tone: Object.freeze({ ok: 'ok', busy: 'busy', bad: 'bad', idle: 'idle' }),
+      pollMs: 1500,
+      words: Object.freeze({
+        zh: Object.freeze({
+          name: '外部智能体', loading: '加载中……', unread: '读取失败', oldConnector: '前往该 DSH 更新连接器',
+          notInstalled: '未安装', noVersion: '不支持该 DSH 的版本', installing: '安装中……', off: '前往该 DSH 的「插件」启用 DSH-NTR', none: '前往该 DSH 的「设置 > NTR」添加智能体', unsupported: '不支持',
+          untested: (names) => `${names} (beta)`, joiner: '、',
+          problem: Object.freeze({ 'no-pnpm': '未找到 pnpm', network: '网络连接失败', 'restart-required': '重启该 DSH 后生效', failed: '安装失败' }),
+          install: '安装 DSH-NTR', update: '更新 DSH-NTR',
+        }),
+        en: Object.freeze({
+          name: 'External Agents', loading: 'Loading…', unread: 'Loading Failed', oldConnector: 'Update the connector on this DSH',
+          notInstalled: 'Not Installed', noVersion: 'Not Supported on This DSH Version', installing: 'Installing…', off: 'Turn on DSH-NTR in this DSH\'s Plugins', none: 'Add agents in this DSH\'s Settings > NTR', unsupported: 'Not Supported',
+          untested: (names) => `${names} (beta)`, joiner: ', ',
+          problem: Object.freeze({ 'no-pnpm': 'pnpm Not Found', network: 'Network Error', 'restart-required': 'Restart this DSH to finish', failed: 'Installation Failed' }),
+          install: 'Install DSH-NTR', update: 'Update DSH-NTR',
+        }),
+      }),
+    })
+    /**
+     * What the line says of an `agents_list` answer: `{text, tone, press?}`. `answer` is undefined while there is none yet and null when it could not be read;
+     * `press` is the button's label, there only when the connector offers a version that was tested with its DSH.
+     */
+    function externalAgentsLine(t, answer) {
+      const { state: S, problem: P, tone: T } = EXTERNAL_AGENTS
+      const line = (text, tone = T.idle) => Object.freeze({ text, tone })
+      if (answer === undefined) return line(t.loading, T.busy)
+      if (answer?.ok !== true) return answer?.code === EXTERNAL_AGENTS.oldConnector ? line(t.oldConnector) : line(t.unread, T.bad)
+      const { state, problem, offered, version, agents } = answer
+      const press = offered === undefined ? undefined : version === undefined ? t.install : t.update
+      const names = () => (Array.isArray(agents) ? agents : []).map(({ name }) => name).join(t.joiner)
+      const said = state === S.installing ? line(t.installing, T.busy)
+        : Object.hasOwn(t.problem, problem ?? '') ? line(t.problem[problem], problem === P.restart ? T.idle : T.bad)
+          : state === S.notInstalled ? line(press === undefined ? t.noVersion : t.notInstalled)
+            : state === S.off ? line(t.off)
+              : state === S.ready || state === S.untested ? (names() === '' ? line(t.none) : line(state === S.ready ? names() : t.untested(names()), T.ok))
+                : line(t.unsupported, T.bad)
+      return press === undefined ? said : Object.freeze({ ...said, press })
+    }
+    /**
+     * The line's data for one connected DSH: `[answer, install]`, read on mount, when the page gets the focus (the owner comes back from that DSH) and again
+     * while an installation runs. `post(path, body)` answers the route's JSON, or undefined. Nothing settles after unmount.
+     */
+    function useExternalAgents(React, post, targetId) {
+      const [answer, setAnswer] = React.useState(undefined)
+      const turn = React.useRef(0)
+      const ask = React.useCallback(async (path) => {
+        const mine = ++turn.current
+        const next = await post(path, { [EXTERNAL_AGENTS.targetIdField]: targetId })
+        if (mine !== turn.current) return
+        // The DSH takes the plugin in while it runs, so a read may fail in the middle of an installation: it is asked again.
+        setAnswer((now) => (next?.ok !== true && now?.state === EXTERNAL_AGENTS.state.installing && path === EXTERNAL_AGENTS.route.list ? { ...now } : next ?? null))
+      }, [targetId])
+      const read = React.useCallback(() => ask(EXTERNAL_AGENTS.route.list), [ask])
+      React.useEffect(() => {
+        void read()
+        window.addEventListener('focus', read)
+        return () => { ++turn.current; window.removeEventListener('focus', read) }
+      }, [read])
+      React.useEffect(() => {
+        if (answer?.state !== EXTERNAL_AGENTS.state.installing) return undefined
+        const id = setTimeout(read, EXTERNAL_AGENTS.pollMs)
+        return () => clearTimeout(id)
+      }, [answer, read])
+      const install = React.useCallback(() => {
+        setAnswer((now) => ({ ...now, state: EXTERNAL_AGENTS.state.installing, offered: undefined, problem: undefined }))
+        return ask(EXTERNAL_AGENTS.route.install)
+      }, [ask])
+      return [answer, install]
+    }
+    // #endregion external-agents
 
     /**
      * Names this page shares with the Node side. A browser chunk cannot import core's Node modules, so each is
@@ -403,7 +488,6 @@ window.__ModuleLoader__.load({
      *   `APPEARANCE` (the main-appearance region's MAIN_APPEARANCE `setting`);
      * - `toolText`: src/bridge/constants.js `TOOL_TEXT`;
      * - `noticeJournal`: src/manager/journal-limits.js `NOTICE_JOURNAL`;
-     * - `engines`: `fishball-shared/ui-seam` `SEAM_ENGINES`; its switches are src/engines/constants.js `ENGINE_SETTING`;
      * - `exposure`: the Quick access URL Test route (src/exposure/routes.js);
      * - `hosted`: the instance's child-side row namespace and its launch routes (IMPLEMENTATION.md, Instance).
      */
@@ -415,7 +499,7 @@ window.__ModuleLoader__.load({
         list: 'api/fishball/targets', connect: 'api/fishball/targets/connect', cancel: 'api/fishball/targets/cancel', retry: 'api/fishball/targets/retry',
         add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', url: 'api/fishball/targets/url',
         targetIdField: 'targetId', fields: Object.freeze({ url: 'url', confirmed: 'confirmed' }),
-        kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
+        kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
         state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
         refusal: Object.freeze({ unknownTarget: 'unknown-target', targetDuplicate: 'target-duplicate', targetReserved: 'target-reserved', confirmationRequired: 'confirmation-required' }),
         snapshotVersion: 1,
@@ -455,7 +539,6 @@ window.__ModuleLoader__.load({
         defaults: Object.freeze({ keys: 10000, slackPercent: 25, maxMiB: 128 }),
       }),
       /** src/manager/check-constants.js `CHECK_SESSION.route`: the connected tools' names, and what they all start with. */
-      engines: Object.freeze({ route: 'api/fishball/engines', setting: 'engines', enabled: 'enabled', fullAccess: 'fullAccess', missing: 'not-installed', newer: 'newer' }),
       checkTools: 'api/fishball/check-tools', connectedPrefix: 'mcp__',
       exposure: Object.freeze({ test: 'api/fishball/exposure/test' }),
       /** DSH's own default-model settings row (dsh-base row id `agent-default-model`); Fishball follows it. */
@@ -554,7 +637,7 @@ window.__ModuleLoader__.load({
       'restartRefused.busy': 'A Fishball plugin change is still running. Wait for it, then restart.',
       'restartRefused.recovery-required': 'A failed plugin update left Fishball\'s plugin files unverified. Use Check for updates on Plugins → Fishball first.',
       // The main session's appearance card (docs/design/main-session-appearance).
-      'guide.title': 'First-run guide', 'guide.text': 'Go through the models, external agents and the first message again.', 'guide.open': 'Open the Guide Again',
+      'guide.title': 'First-run guide', 'guide.text': 'Go through the models, your DSHs and the first message again.', 'guide.open': 'Open the Guide Again',
       'appearance.title': 'Fishball appearance', 'appearance.iconLegend': 'Icon', 'appearance.colorLegend': 'Theme color', 'appearance.hex': 'Hex color',
       'appearance.hexInvalid': 'Invalid hex. Use #RGB or #RRGGBB.', 'appearance.preview': 'Sidebar preview',
       'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
@@ -596,7 +679,7 @@ window.__ModuleLoader__.load({
       'config.unknown': 'Connect 需要先完成配置（{code}）。',
       'restartRefused.busy': 'Fishball 插件更改仍在进行。请等它结束后再重启。',
       'restartRefused.recovery-required': '一次失败的插件更新使 Fishball 的插件文件处于未验证状态。请先在“插件 → Fishball”中使用“检查更新”。',
-      'guide.title': '首次引导', 'guide.text': '重新走一遍：模型、外部智能体和第一句话。', 'guide.open': '重新打开引导',
+      'guide.title': '首次引导', 'guide.text': '重新走一遍：模型、DSH 和第一句话。', 'guide.open': '重新打开引导',
       'appearance.title': 'Fishball 外观', 'appearance.iconLegend': '图标', 'appearance.colorLegend': '主题色', 'appearance.hex': '十六进制颜色',
       'appearance.hexInvalid': '无效的颜色值。请使用 #RGB 或 #RRGGBB。', 'appearance.preview': '侧栏预览',
       'appearance.mainSession': 'Everything', 'appearance.mainTime': '10:42',
@@ -1237,8 +1320,7 @@ window.__ModuleLoader__.load({
       const { ctx, kit, t } = card
       const [token] = React.useState(() => tokenStore(ctx.remote.credentials))
       React.useEffect(() => ctx.remote.$on(PAGE.credentialChanged, (ref) => { if (token.knows(ref)) void token.read() }), [ctx, token])
-      // This computer's coding agents have a card of their own.
-      const list = (targets?.targets ?? []).filter(({ kind }) => kind !== SHARED.targets.kind.local)
+      const list = targets?.targets ?? []
       React.useEffect(() => { token.track(list.map(tokenRefOf)) }, [targets])
       React.useSyncExternalStore(token.subscribe, token.get)
       const [adding, setAdding] = React.useState(false)
@@ -1374,6 +1456,7 @@ window.__ModuleLoader__.load({
           : h(kit.StagedRow, { key: 'url', k: 'fb.mcpUrl', staged, field: 'url', inputProps: { disabled: card.disabled, 'data-fishball-target-url': true } }),
         h(kit.StagedRow, { key: 'token', k: 'fb.token', staged, field: 'token', inputProps: { type: 'password', autoComplete: 'off', placeholder: PAGE.tokenPlaceholder, disabled: card.disabled || !credential.writable, 'data-fishball-target-token': true } },
           h(kit.KitTag, { tone: credential.configured ? 'ok' : 'plain' }, credential.configured ? '✓' : kit.copy.word('notSet'))),
+        open && target.state === SHARED.targets.state.connected ? h(ExternalAgentsRow, { key: 'agents', card, targetId: target.targetId }) : null,
         h(React.Fragment, { key: 'actions' }, actions),
         view.approvalUrl === undefined || connectState !== SHARED.connectState.authorizing ? null
           : h('a', { key: 'approval', href: view.approvalUrl, target: PAGE.connect.open.target, rel: PAGE.connect.open.rel, style: { color: 'var(--dsw-alias-link)' }, 'data-fishball-connect-approval': true },
@@ -1390,6 +1473,18 @@ window.__ModuleLoader__.load({
         headProps: parent ? undefined : { role: 'button', tabIndex: 0, 'aria-expanded': open, style: { cursor: 'pointer' }, onClick: (event) => { if (!event.target.closest('button')) setOpen(!open) },
           onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setOpen(!open) } } },
       }, parent ? body : h(kit.Collapse, { open }, h('div', { style: { display: 'grid', gap: '12px' } }, body)), dialog)
+    }
+
+    /** The external agents of one connected DSH and the button that puts DSH-NTR there (DESIGN §50). */
+    function ExternalAgentsRow({ card, targetId }) {
+      const { kit } = card
+      kit.useLanguage()
+      const t = EXTERNAL_AGENTS.words[card.ctx.locale.getLocale().active.startsWith('zh') ? 'zh' : 'en']
+      const [answer, install] = useExternalAgents(React, request, targetId)
+      const { text: says, tone, press } = externalAgentsLine(t, answer)
+      return h(kit.Row, { k: 'fb.externalAgents', 'data-fishball-external-agents': answer?.state ?? answer?.code ?? '' }, h(kit.Line, null,
+        h('span', { className: kit.css.grow }, h(kit.StateLine, { tone }, says)),
+        press === undefined ? null : h(kit.Button, { type: 'button', size: PAGE.button.size, variant: PAGE.button.outline, disabled: card.disabled, onClick: () => void install(), 'data-fishball-external-agents-install': true }, press)))
     }
 
     /**
@@ -1413,44 +1508,10 @@ window.__ModuleLoader__.load({
           : h(kit.KitTag, { tone: PAGE.testTone[test] ?? 'bad' }, kit.copy.test(test)))
     }
 
-    /**
-     * This computer's coding agents: one switch each, off until the owner switches it on, and what was found of it. Nothing is set up
-     * here; one that cannot be used now can still be switched off. One that is on has a second switch: whether it works without asking.
-     */
-    function EnginesCard({ card }) {
-      const { kit } = card
-      const immediate = useImmediate(card)
-      const [found, reread] = useRoute(SHARED.engines.route, (answer) => Array.isArray(answer?.engines))
-      const { setting, enabled, fullAccess, missing, newer } = SHARED.engines
-      const writing = React.useRef(false)
-      const toggle = async (engine, field, on) => {
-        if (writing.current) return
-        writing.current = true
-        try {
-          await immediate.save([op([setting, engine, field], on)])
-          // It decides which versions can be used.
-          if (field === fullAccess) await reread()
-        } finally { writing.current = false }
-      }
-      return h(kit.Card, { k: 'fb.card.engines', state: found === null ? kit.state.unavailable : found === undefined ? kit.state.loading : card.state, onRetry: reread, saved: immediate.saved, 'data-fishball-engines': true },
-        (found?.engines ?? []).flatMap(({ engine, name, ready, reason, version, newer: beyond }) => {
-          const on = at(card.value, [setting, engine, enabled]) === true
-          const free = at(card.value, [setting, engine, fullAccess]) === true
-          return [h(kit.Item, { key: engine, name, dim: reason === missing, sub: h('span', { style: { whiteSpace: 'normal' } }, kit.copy.word('engine.' + (!ready ? reason : beyond ? 'ready.newer' : 'ready'))), 'data-fishball-engine': engine, 'data-fishball-engine-state': ready ? 'ready' : reason,
-            tags: version === undefined ? null : h(kit.KitTag, { tone: 'plain' }, version),
-            end: h(kit.Switch, { checked: on, label: name, disabled: card.disabled || (!ready && !on), onChange: (next) => toggle(engine, enabled, next) }) }),
-          // Shown as long as it is on, whatever the first switch says: nothing that is on stays unseen; and where only it lets this version be used. Its words are a warning, so they are never cut.
-          on || free || reason === newer ? h(kit.Item, { key: engine + '-access', name: kit.copy.word('engine.fullAccess'), sub: h('span', { style: { whiteSpace: 'normal' } }, kit.copy.word('engine.fullAccess.says')), 'data-fishball-engine-access': engine,
-            end: h(kit.Switch, { checked: free, label: `${name}: ${kit.copy.word('engine.fullAccess')}`, disabled: card.disabled, onChange: (next) => toggle(engine, fullAccess, next) }) }) : null]
-        }),
-        immediate.error)
-    }
-
     function ConnectionsSection({ card }) {
       const [targets, refresh, invalidate] = useRoute(SHARED.targets.list, isTargets)
       return h(React.Fragment, null,
         h(TargetsBlock, { card, targets, refresh, invalidate }),
-        h(EnginesCard, { card }),
         h(TextCard, { card, k: 'fb.card.links', id: 'fb.card.links', fields: [
           { name: 'url', k: 'fb.quickAccessUrl', path: SHARED.path.quickAccessUrl, rule: card.kit.rules.webUrl, placeholder: card.kit.copy.word('notSet'), Action: UrlTest }] }),
         h(TextCard, { card, k: 'fb.card.advanced', id: 'fb.card.advanced', fields: [

@@ -126,7 +126,7 @@ window.__ModuleLoader__.load({
       dot: Object.freeze({ running: 'ongoing', waiting: 'warning', idle: 'done' }), offlineDot: 'idle', offline: 'disconnected',
       dock: Object.freeze({ slot: 'conversation.input.dock', id: 'fishball-page-work-session', order: 0 }),
       placeholder: 'conversation.input.placeholder',
-      join: ' · ', icon: 14,
+      icon: 14,
       hook: Object.freeze({ dock: 'data-fishball-work-dock', state: 'data-fishball-work-state', item: 'data-fishball-work-item', failure: 'data-fishball-work-failure' }),
       css: Object.freeze({ dock: 'fishball-work-dock', panel: 'fishball-work-panel', row: 'fishball-work-row', text: 'fishball-work-text', word: 'fishball-work-word', crumb: 'fishball-work-crumb' }),
       /** What acts on this DSH and not on the work session: the composer's tools (its plus, access mode and plan), its model and the menus of `/` and `@`. */
@@ -3773,7 +3773,7 @@ window.__ModuleLoader__.load({
         return h('div', { ref: setAnchor, className: css.dock, [hook.dock]: '' }, relay === undefined && failure === null ? null : h('ul', { className: css.panel },
           relay === undefined ? null : h('li', { className: css.row, [hook.state]: offline ? relay.code : relay.state },
             h(StateDot, { state: offline ? WORK.offlineDot : WORK.dot[relay.state] }),
-            h('span', { className: css.text }, [relay.target, relay.agent].filter(Boolean).join(WORK.join)),
+            h('span', { className: css.text }, relay.target),
             h('span', { className: css.word, role: 'status' }, offline ? client().explain(relay.code) : card === undefined ? text[relay.state] : text.waitingOwner),
             card === undefined || offline ? null : button(text.toCard, () => showCard(card)),
             relay.state === STATE.idle || offline ? null : button(text.stop, () => void ask({ action: ACTION.stop }))),

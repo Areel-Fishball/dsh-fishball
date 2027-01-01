@@ -6,6 +6,7 @@
  * - POST `connect`: 200 K3a `ConnectBegin`, exactly its outcome's members. The request's `Origin`
  *   and `Host` pick the callback (link/web-callback.js), as the old route did;
  * - POST `cancel`, `retry`, `pairing`, `add`, `remove`, `url`: `{ok: true[, targetId]}`, or a refusal;
+ * - POST `agents`, `installAgents`: the connector's answer as it gave it (targets/index.js);
  * - statuses (`SEAM_TARGETS.http`): 400 for a body that is not a JSON object (`invalid-arguments`)
  *   and the URL refusals `target-insecure` / `target-invalid`; 404 for a missing, unknown or
  *   removed `targetId` (`unknown-target`); 409 for every other refusal;
@@ -59,6 +60,8 @@ export function registerTargetRoutes(ctx, targets, { callbackFor = () => undefin
     [ROUTE.pairing]: (body) => service.choose(body[ROUTE.targetIdField], body[FIELD.choice], confirmed(body)),
     [ROUTE.add]: (body) => service.add(body[FIELD.url]),
     [ROUTE.remove]: (body) => service.remove(body[ROUTE.targetIdField], confirmed(body)),
+    [ROUTE.agents]: (body) => service.agents(body[ROUTE.targetIdField]),
+    [ROUTE.installAgents]: (body) => service.installAgents(body[ROUTE.targetIdField]),
     [ROUTE.url]: (body) => service.setUrl(body[ROUTE.targetIdField], body[FIELD.url], confirmed(body)),
   })
 

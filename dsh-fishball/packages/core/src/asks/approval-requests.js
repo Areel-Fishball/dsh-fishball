@@ -8,7 +8,7 @@
  * under the same offer. The last word stays the connector's, which settles one live offer once, by its offer id.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { APPROVAL, MCP, TARGETS } from '../../contracts/constants.js'
+import { APPROVAL, MCP } from '../../contracts/constants.js'
 import { codeOf } from '../events/diagnostics.js'
 import { APPROVAL_CARD, ASK_LOG } from './constants.js'
 import { HIGH_RISK } from './high-risk.js'
@@ -21,10 +21,13 @@ const T = MCP.tools
 const EVERY_SESSION = Object.freeze({ reads: () => true })
 const no = (reason) => Object.freeze({ ok: false, reason })
 
-/** A second lock beside the connector's own judgement (the owner: such a request is never low). DSH's marks of a call that runs with full access: its session's mode, the reason of an escalation (dsh-sandbox), the call's argument. */
+/**
+ * A second lock beside the connector's own judgement (the owner: such a request is never low). DSH's marks of a call that runs with full access: its session's mode, the reason of an escalation (dsh-sandbox), the call's argument.
+ * The mode says nothing of an external agent's request (`agent`): no sandbox of DSH ever holds those, and the connector calls low only plain work in the session's own folder (DESIGN §50).
+ */
 const FULL_ACCESS = Object.freeze({ mode: 'danger-full-access', argument: 'sandbox_permissions', reason: 'escalate sandbox to danger-full-access' })
 function asksFullAccess(row) {
-  if (row.sandboxMode === FULL_ACCESS.mode) return true
+  if (row.agent === undefined && row.sandboxMode === FULL_ACCESS.mode) return true
   if (typeof row.reason === 'string' && row.reason.startsWith(FULL_ACCESS.reason)) return true
   try { return JSON.parse(row.arguments)?.[FULL_ACCESS.argument] === FULL_ACCESS.mode } catch { return false }
 }
@@ -33,14 +36,13 @@ const isText = (value) => typeof value === 'string'
 const isPart = (part) => isRecord(part) && (part.mark === undefined || isText(part.mark)) && (part.mark === APPROVAL_CARD.masked ? part.text === undefined : isText(part.text))
 /**
  * A row's assessment, or undefined when it has none a card can stand on: an older connector's, a malformed one, or one
- * that calls a full-access request low. Not so on this computer's coding agents: each of their calls runs with full access, and
- * their one low kind is a rule of the owner's own (engines/own-folder.js), judged in core itself.
+ * that calls a full-access request low.
  */
-function assessmentOf(row, targetId) {
+function assessmentOf(row) {
   const { assessment } = row
   if (!isRecord(assessment) || !APPROVAL_CARD.risks.includes(assessment.risk) || !Array.isArray(assessment.labels) || !assessment.labels.every(isText)
     || !Array.isArray(assessment.fields) || !assessment.fields.every((field) => isRecord(field) && isText(field.name) && Array.isArray(field.parts) && field.parts.every(isPart))) return undefined
-  return assessment.risk === APPROVAL.risk.low && targetId !== TARGETS.localId && asksFullAccess(row) ? undefined : assessment
+  return assessment.risk === APPROVAL.risk.low && asksFullAccess(row) ? undefined : assessment
 }
 
 /** The two ways a request reaches core: the connector's list of it, that list's rows and ids, and its answer. An offer has an `offerId`. */
@@ -95,7 +97,7 @@ export function createApprovalRequests({ answers, authorize, ownerOf, targets, c
     const row = rows.find((item) => item[channel.id] === binding.requestId && (channel === CHANNEL.offer || item.sessionId === binding.sessionId))
     if (row === undefined) return no(U.ended)
     if (channel === CHANNEL.offer && row.offerId !== binding.offerId) return no(U.changed)
-    const assessment = assessmentOf(row, binding.targetId)
+    const assessment = assessmentOf(row)
     return assessment === undefined ? no(U.unsupported) : { ok: true, row, assessment }
   }
 

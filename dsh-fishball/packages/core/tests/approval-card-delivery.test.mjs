@@ -132,6 +132,7 @@ const TEXT_IN_MASK = Object.freeze({ ...ASSESSED.low, fields: [{ name: 'command'
 const BELIEVED = Object.freeze([
   ['the session runs with full access', { marks: { sandboxMode: FULL } }, false], ['DSH\'s reason asks for it', { marks: { reason: 'escalate sandbox to ' + FULL + ': fbtest needs it' } }, false],
   ['the call asks for it', { marks: sandboxed(FULL) }, false], ['a masked part carries text', { assessment: TEXT_IN_MASK }, false],
+  ['an external agent asks, which no sandbox of DSH holds', { marks: { sandboxMode: FULL, agent: 'codex' } }, true], ['an external agent\'s reason asks for it', { marks: { agent: 'codex', reason: 'escalate sandbox to ' + FULL + ': fbtest needs it' } }, false],
   ['workspace-write everywhere', { marks: { sandboxMode: 'workspace-write', reason: 'escalate sandbox to workspace-write: not ' + FULL, ...sandboxed('workspace-write') } }, true],
   ['the command only mentions it', { marks: { reason: 'fbtest: what does ' + FULL + ' mean', arguments: JSON.stringify({ command: 'grep sandbox_permissions=' + FULL + ' notes.txt' }), argumentsStatus: K1.ARGUMENTS_STATUS.complete } }, true],
 ])

@@ -120,7 +120,6 @@ export const CREDENTIAL_PARTS = Object.freeze({
 /** `TARGETS` exactly (README rows "Target record", "Ids", "Local keys", "Added credentials", "Duplicate names", "Tool names"). */
 export const TARGETS_EXPECTED = Object.freeze({
   parentId: IDS.parentId,
-  localId: 'local',
   id: IDS.id,
   epoch: IDS.epoch,
   store: STORE,
@@ -207,7 +206,7 @@ export const SEAM = Object.freeze({
     snapshotVersion: 1,
     member: 'targets',
     state: Object.freeze({ connected: 'connected', connecting: 'connecting', failed: 'failed', notSet: 'not-set' }),
-    kind: Object.freeze({ parent: 'parent', remote: 'remote', local: 'local' }),
+    kind: Object.freeze({ parent: 'parent', remote: 'remote' }),
     identity: Object.freeze({ pending: 'pending', live: 'live', unsupported: 'unsupported', stale: 'stale' }),
     placeholder: Object.freeze({ unnamed: 'name-unavailable', unset: 'not-set' }),
     /** W-B (the lead's relay, 2026-11-30): a listed managed session's state (TargetView.runningSessions[].state). */
@@ -222,6 +221,8 @@ export const SEAM = Object.freeze({
       add: ROUTE_BASE + '/add',
       remove: ROUTE_BASE + '/remove',
       url: ROUTE_BASE + '/url',
+      agents: ROUTE_BASE + '/agents',
+      installAgents: ROUTE_BASE + '/agents/install',
       method: 'POST',
       targetIdField: 'targetId',
       fields: Object.freeze({ url: 'url', choice: 'choice', confirmed: 'confirmed' }),
