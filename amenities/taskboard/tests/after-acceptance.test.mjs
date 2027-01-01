@@ -219,6 +219,25 @@ for (const [who, notified, approve, looked = {}] of [
   })
 }
 
+test('AFTER-ST-03 a result the owner had on their card was replaced, so the next one is theirs again; once they accept it and the task goes on, nothing keeps its later results with them', async (t) => {
+  const w = await board(t)
+  const id = await start(w, { stages: [stageOf('Build')], after: [stageOf('Tell')] })
+  await w.worker(id, 'session-fbtest-build', 'idle', { stepId: stepAt(w, id, 0).id, worktree: made(id) })
+  accepted(await step(w, id, 0, 'done'))
+  const submit = async () => accepted(await w.own(id, 'taskboard_submit_own', { taskId: id, review: { whatToReview: 'fbtest what', howToVerify: 'fbtest how' } }))
+  const askOwner = async () => accepted(await w.act(P.own, 'ask_owner', { taskId: id, reviewId: w.task(id).review.id, checked: 'fbtest looked' }))
+  await submit()
+  await askOwner()
+  await submit()
+  assert.equal(w.task(id).ownerDecides, true, 'precondition: the next result comes back to the owner')
+  await askOwner()
+  const { version, review } = w.task(id)
+  accepted(await w.ownerPost('/api/fishball-taskboard/approve', { taskId: id, expectedVersion: version, reviewId: review.id }))
+  await quiet(w)
+  assert.deepEqual(standing(w, id), [S.inProgress, [STEP.done, STEP.inProgress]])
+  assert.equal(w.task(id).ownerDecides, undefined)
+})
+
 test('AFTER-ST-02 the steps after the acceptance are steps as any other: one is given to a work session, waits with the task, and has the owner\'s review of its own; only then the next opens', async (t) => {
   const { w, id } = await accepting(t, [stageOf({ name: 'Check', review: true }), stageOf('Tell')])
   const checker = 'session-fbtest-check'

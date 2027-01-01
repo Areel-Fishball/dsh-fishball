@@ -540,6 +540,7 @@ Steps after the acceptance (the owner, 2027-01-01; fishball-core's DESIGN §48):
 | AFTER-ST-01 | after-acceptance | ST | the task's view at each point: stage, complete, reviewAt, accepted |
 | AFTER-DT-02 | after-acceptance | DT | accepted by the owner, by its manager or by its pass: nothing ends, who is woken and who only reads a note |
 | AFTER-ST-02, EP-01, EP-02 | after-acceptance | ST, EP | an ordinary step behind the review; a procedure of after alone; control without after |
+| AFTER-ST-03 | after-acceptance | ST | a result taken off the owner's card, the next accepted by them while steps follow: nothing keeps later results with them |
 | MSTEP-DT-01, DT-02, ST-01, ST-02 | after-acceptance | DT, ST | the merge's answer; no, one or two worktrees; blocked, redone, skipped |
 | MSTEP-ST-03, BVA-01, DT-03, ST-04, ST-05 | after-acceptance | ST, BVA, DT | the target away, silent three times, a work session still at work, the task stopped, skipped on the way |
 | MSTEP-DT-04 | after-acceptance | DT | who may touch a merge step x how it stands |
