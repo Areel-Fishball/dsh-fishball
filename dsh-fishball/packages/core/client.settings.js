@@ -325,7 +325,7 @@ window.__ModuleLoader__.load({
     /** Whether two drawnIconOf values are the same drawing, whatever their colour and revision. */
     const sameGlyph = (a, b) => Boolean(a && b) && JSON.stringify([a.viewBox, a.shapes]) === JSON.stringify([b.viewBox, b.shapes])
     const askForDrawing = (words) => window.dispatchEvent(new CustomEvent(SAVED_ICONS.draw, { detail: words }))
-    /** The picker's own style rules, beside each caller's for a choice (`css.choice`): the cross, the plus and the question before a removal. */
+    /** The picker's own style rules, one to a string as `insertRule` takes them, beside each caller's for a choice (`css.choice`): the cross, the plus and the question before a removal. */
     const iconPickerRules = (K) => [
       `.${K.cell}{position:relative;display:grid;min-width:0}`,
       `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:-6px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:.5px solid var(--dsw-alias-border-l4);border-radius:50%;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer}`,
@@ -336,7 +336,9 @@ window.__ModuleLoader__.load({
       `@media (hover:hover){.${K.draw}:hover:enabled{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}`,
       `:is(.${K.draw},.${K.remove}):focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}`,
       `.${K.ask}{display:grid;gap:6px;margin-top:8px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,10px);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
-      `.${K.ask}>p{margin:0}.${K.ask}>p:first-child{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}.${K.ask}>div{display:flex;justify-content:flex-end;gap:6px}`,
+      `.${K.ask}>p{margin:0}`,
+      `.${K.ask}>p:first-child{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}`,
+      `.${K.ask}>div{display:flex;justify-content:flex-end;gap:6px}`,
     ]
     /**
      * The React picker (`h` is React.createElement; `css` the caller's class names; `Button` its button). Its props:
