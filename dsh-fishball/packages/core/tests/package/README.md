@@ -5,7 +5,7 @@ What core's own published files say about its place among the packages (R-CORE H
 dependency on fishball-shared, no DSH-side package), DSH's own bundle inspection of core's folder, its
 bundle patch as the current DSH parses it (the guard rows, the main row beside the kept rows, no V2
 row, no row or module of the instance), no import of the DSH side in its shipped source, no
-`src/slim/`, and its own settings page marker. Static only; no product module is loaded. Entry
+`src/slim/`, its own settings page marker, and the one sentence DSH's settings show of it in each language (CORE-CARD-EP). Static only; no product module is loaded. Entry
 [../package.test.mjs](<../package.test.mjs>); rows in [cases.mjs](<cases.mjs>).
 
 ## Retired

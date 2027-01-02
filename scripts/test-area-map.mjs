@@ -62,7 +62,7 @@ export const TEST_AREAS = Object.freeze({
     },
     sources: [
       { files: 'src/exposure/probe.js', areas: 'link' },
-      { files: 'host/', areas: 'surface' },
+      { files: 'host/ locale/', areas: 'surface' },
       { files: 'src/work-session/ tests/work-session/', areas: 'link' },
       { files: 'src/own-agents/', areas: 'manager' },
       { files: 'src/exposure/ src/main-icon/ client*', areas: 'link settings surface' },

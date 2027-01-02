@@ -79,4 +79,24 @@ export function registerPackageCases() {
     const files = ['client.js', 'client.settings.js'].filter((f) => coreManifest().files.includes(f))
     assert.ok(files.some((f) => fs.readFileSync(path.join(CORE_FILES.dir, f), CORE_FILES.encoding).includes(CORE.corePage)), 'no shipped client file holds ' + CORE.corePage)
   })
+
+  // What DSH's own settings and npm show of core (the owner, 2027-01-02). DSH reads it without loading the plugin.
+  const { description } = CORE.card
+  const localeOf = (language) => JSON.parse(fs.readFileSync(new URL(import.meta.resolve(CORE.name + '/locale/' + language + '.json')), CORE_FILES.encoding))
+  for (const [language, { end, letters }] of Object.entries(description)) {
+    caseTest('CORE-CARD-EP', language, 'the ' + language + ' locale file says in one sentence of that language what Fishball does, with no title and no word of private Skills', () => {
+      const { meta } = localeOf(language)
+      assert.deepEqual(Object.keys(meta), ['description'])
+      assert.equal(meta.description, meta.description.trim())
+      assert.equal(meta.description.indexOf(end), meta.description.length - end.length, 'one sentence: ' + meta.description)
+      assert.match(meta.description, letters)
+      assert.doesNotMatch(meta.description, CORE.card.unsaid)
+    })
+  }
+  caseTest('CORE-CARD-EP', 'manifest', 'the manifest has the same English sentence, exports the locale files and ships them', () => {
+    const manifest = coreManifest()
+    assert.equal(manifest.description, localeOf('en').meta.description)
+    assert.equal(manifest.exports[CORE.card.locale], CORE.card.locale)
+    assert.ok(manifest.files.includes(CORE.card.locale.slice(2)), manifest.files.join(' '))
+  })
 }
