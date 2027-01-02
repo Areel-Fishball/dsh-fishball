@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
         agents: {
           intro: { title: '带上你已有的智能体', lead: 'DSH-NTR 是一个第三方插件，让你电脑上的 AI 智能体来驱动鱼丸。想用订阅而不是 API，就需要安装它。' },
           installing: { title: '正在接上它们', lead: '正在安装 DSH-NTR。' },
-          choose: { title: '点一下，让它加入', lead: '按一下就能接入，接入后由它们来驱动鱼丸。' },
+          choose: { title: '点一下，让它加入', lead: '接入后由它们来驱动鱼丸。' },
           all: { title: '都跟上了', lead: '接下来选一个默认模型。' }, none: '未找到智能体',
           install: '安装 DSH-NTR', busy: '正在安装…', api: 'API 接入', press: '接入', retry: '重试',
           other: { tile: '其他', title: '接入其他智能体', lead: '选一个，或者自行配置。', who: '智能体', missing: '未安装，先在电脑上安装它', own: '自行配置', name: '名称', command: '启动命令', go: '接入' },
@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
         agents: {
           intro: { title: 'Bring the agents you already have', lead: 'DSH-NTR is a third-party plugin that lets AI agents on your computer run Fishball. To use a subscription instead of an API, you need to install it.' },
           installing: { title: 'Connecting them', lead: 'Installing DSH-NTR.' },
-          choose: { title: 'Press one to let it join', lead: 'Press one to connect it. Once connected, they run Fishball.' },
+          choose: { title: 'Press one to let it join', lead: 'Once connected, they run Fishball.' },
           all: { title: 'All of them are in', lead: 'Next, choose a default model.' }, none: 'No Agents Found',
           install: 'Install DSH-NTR', busy: 'Installing…', api: 'Or by API', press: 'Connect', retry: 'Retry',
           other: { tile: 'Other', title: 'Connect Another Agent', lead: 'Choose one, or set up your own.', who: 'Agent', missing: 'Not installed, install it on the computer first', own: 'Set Up Your Own', name: 'Name', command: 'Start command', go: 'Connect' },

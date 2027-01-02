@@ -22,7 +22,7 @@ const NESTED = 'http://fbtest.example/fishball-child/'
 const SAYS = Object.freeze({
   zh: Object.freeze({
     intro: Object.freeze(['带上你已有的智能体', 'DSH-NTR 是一个第三方插件，让你电脑上的 AI 智能体来驱动鱼丸。想用订阅而不是 API，就需要安装它。']), installing: Object.freeze(['正在接上它们', '正在安装 DSH-NTR。']),
-    choose: Object.freeze(['点一下，让它加入', '按一下就能接入，接入后由它们来驱动鱼丸。']), all: Object.freeze(['都跟上了', '接下来选一个默认模型。']), none: Object.freeze(['未找到智能体', '前往「设置 > NTR」添加智能体']),
+    choose: Object.freeze(['点一下，让它加入', '接入后由它们来驱动鱼丸。']), all: Object.freeze(['都跟上了', '接下来选一个默认模型。']), none: Object.freeze(['未找到智能体', '前往「设置 > NTR」添加智能体']),
     install: '安装 DSH-NTR', busy: '正在安装…', update: '更新 DSH-NTR', api: 'API 接入', next: '下一步', connect: '接入', retry: '重试', form: '管理供应商', models: '返回模型',
     noVersion: '不支持当前 DSH 版本', off: '前往「插件」启用 DSH-NTR', unsupported: '不支持', unread: '读取失败',
     problem: Object.freeze({ 'no-pnpm': '未找到 pnpm', network: '网络连接失败', 'restart-required': '重启 DSH 后生效', failed: '安装失败' }),
@@ -31,7 +31,7 @@ const SAYS = Object.freeze({
   }),
   en: Object.freeze({
     intro: Object.freeze(['Bring the agents you already have', 'DSH-NTR is a third-party plugin that lets AI agents on your computer run Fishball. To use a subscription instead of an API, you need to install it.']), installing: Object.freeze(['Connecting them', 'Installing DSH-NTR.']),
-    choose: Object.freeze(['Press one to let it join', 'Press one to connect it. Once connected, they run Fishball.']), all: Object.freeze(['All of them are in', 'Next, choose a default model.']), none: Object.freeze(['No Agents Found', 'Add agents in Settings > NTR']),
+    choose: Object.freeze(['Press one to let it join', 'Once connected, they run Fishball.']), all: Object.freeze(['All of them are in', 'Next, choose a default model.']), none: Object.freeze(['No Agents Found', 'Add agents in Settings > NTR']),
     install: 'Install DSH-NTR', busy: 'Installing…', update: 'Update DSH-NTR', api: 'Or by API', next: 'Next', connect: 'Connect', retry: 'Retry', form: 'Manage Providers', models: 'Back to Models',
     noVersion: 'Not Supported on This DSH Version', off: 'Turn on DSH-NTR in Plugins', unsupported: 'Not Supported', unread: 'Loading Failed',
     problem: Object.freeze({ 'no-pnpm': 'pnpm Not Found', network: 'Network Error', 'restart-required': 'Restart DSH to finish', failed: 'Installation Failed' }),
