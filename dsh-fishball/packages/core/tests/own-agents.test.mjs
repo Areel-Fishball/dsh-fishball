@@ -752,25 +752,32 @@ row('37', 'an effort reaches the agent in every turn that names another one, the
   assert.deepEqual([copiesOf(w).length, w.seen.warned], [1, []])
 })
 for (const [what, ...broken] of [['says nothing', BROKEN], ['breaks off in its answer', ...say('on'), BROKEN]]) {
-  row('38', `another agent takes the conversation over and ${what}: the next message goes to the same copy, which has all it needs`, async () => {
-    const w = await world()
-    const sessions = w.start()
-    const log = [user('hello'), { ...said('cc@opus', 'ALPHA'), id: 'a1' }, user('go on')]
-    const turn = () => ask(sessions, log, { model: 'cx@gpt', reasoningEffort: 'medium' })
-    w.answer(...broken)
-    assert.equal(why(await turn()), 'error')
-    const copies = copiesOf(w)
-    log.push(user('again'))
-    w.answer(...broken)
-    assert.equal(why(await turn()), 'error')
-    log.push(user('and again'))
-    w.answer(...say('there'), STOP)
-    assert.equal(textIn(await turn()), 'there')
-    assert.deepEqual([copies.length, copiesOf(w), w.seen.removed], [1, copies, []])
-    const told = w.seen.prompts.filter(({ words }) => words.includes('<conversation-so-far>'))
-    assert.ok(told.length > 0 && told.every(({ words }) => words.includes('ALPHA')))
-    assert.ok(told.at(-1) === w.seen.prompts.at(-1) || what !== 'says nothing', 'an agent that said nothing is told everything again')
-  })
+  for (const [who, model, ...before] of [['another agent takes the conversation over', 'cx', user('hello'), { ...said('cc@opus', 'ALPHA'), id: 'a1' }], ['the first agent of a conversation', 'cx']]) {
+    // That one has begun the conversation and keeps its session.
+    if (broken.length > 1 && before.length === 0) continue
+    row('38', `${who} and ${what}: each next message has the definition as its owner has it then, the conversation, and no copy is left over`, async () => {
+      const w = await world()
+      const sessions = w.start()
+      const log = [...before, user('go on')]
+      const turn = () => ask(sessions, log, { model: model + '@gpt', reasoningEffort: 'medium' })
+      for (const _ of [1, 2]) {
+        w.answer(...broken)
+        assert.equal(why(await turn()), 'error')
+        log.push(user('again'))
+      }
+      w.defs.set(model, { ...w.defs.get(model), command: 'repaired', env: { KEY: 'new' } })
+      w.answer(...say('there'), STOP)
+      assert.equal(textIn(await turn()), 'there')
+      const copies = copiesOf(w)
+      assert.deepEqual([copies.length, w.defs.get(copies[0]).command, w.defs.get(copies[0]).env], [1, 'repaired', { KEY: 'new' }])
+      assert.match(w.seen.prompts.at(-1).words, /YOUR ROLE/)
+      if (before.length > 0) assert.match(w.seen.prompts.at(-1).words, /<conversation-so-far>[^]*ALPHA/)
+      log.push({ ...said(model + '@gpt', 'there'), id: 'a9' }, user('on'))
+      w.answer(STOP)
+      await turn()
+      assert.deepEqual(copiesOf(w), copies, 'once it has answered its copy stays')
+    })
+  }
 }
 row('39', 'another model answered meanwhile: an agent that had answered gets a new session', async () => {
   const w = await world()

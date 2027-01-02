@@ -93,15 +93,14 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     held.saved = true
   }
 
-  /** Whether the agent's own session still knows the conversation, or is told it with the next message, so that no new one is needed. */
+  /** Whether the agent that spoke last in DSH's log is this one, so that its own session still knows the conversation. */
   function goesOn(record, held, { agent, choice }, messages) {
     // No model named any more: only a new session of the agent is on its own default again.
     if (record?.agent !== agent || (record.choice !== undefined && choice === undefined)) return false
-    // It has answered nothing yet, as after a failed first message: it is still told everything.
-    if (!record.started) return true
+    // It has answered nothing and does nothing: no session is worth keeping, and a new copy has what the owner has repaired since, a sign-in or the agent's setting.
+    if (!record.started && !held?.conversation.running()) return false
     const last = messages.findLast(({ role }) => role === 'assistant')
-    // `since`: nobody has spoken after it was told everything, as when its first answer broke off and DSH dropped it.
-    return last === undefined || (held?.since !== undefined && last.id === held.since) || (last.source?.provider === OWN_AGENTS.provider && splitModel(last.source.model).agent === agent)
+    return last === undefined || (last.source?.provider === OWN_AGENTS.provider && splitModel(last.source.model).agent === agent)
   }
   async function renew(sessionId, agent) {
     await discard(sessionId)
@@ -160,7 +159,6 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
       yield failed(`${TEXT.save} ${error.message}`, NTR.initFailed)
       return
     }
-    if (!started) held.since = messages[last]?.id
     held.mark = pending.kind === 'none' ? undefined : pending.mark
     const blocks = [...instructionBlocks(pending), ...(started || last < 0 ? [] : earlierBlocks(messages.slice(0, last + 1))), ...said.flatMap(messageBlocks)]
     let silent = true
