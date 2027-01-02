@@ -1,6 +1,7 @@
 /** The check of the shared look (scripts/ui-style.mjs): each rule, what it lets through, counts that only fall, and the repository itself. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { WHOLE_COPIES } from '../scripts/client-stamps.mjs'
 import { check, checkRepository, lowered, problemsIn, raisedUnsaid, RULE, withoutCopies } from '../scripts/ui-style.mjs'
 
 const rules = (css) => problemsIn(css).map(({ rule }) => rule)
@@ -51,14 +52,28 @@ const region = (indent = '', value = '4px') => ['before', '// #region look', `.a
 const blanked = (indent) => `${indent}before\n\n\n\n${indent}after`
 test('UI-STYLE a region that was read in an earlier file is left out, also with another indentation, and keeps its lines', () => {
   const regions = new Map()
-  const texts = [region(), region('  '), region('  ', '5px'), region('', '5px'), region().replaceAll('look', 'other')].map((text) => [text, withoutCopies(text, [], regions)])
+  const texts = [region(), region('  '), region('  ', '5px'), region('', '5px'), region().replaceAll('look', 'other')].map((text) => [text, withoutCopies(text, 'a.js', { regions })])
   assert.deepEqual(texts.map(([, left]) => left), [region(), blanked('  '), region('  ', '5px'), blanked(''), texts[4][0]])
 })
-test('UI-STYLE a generated copy of a whole file is left out only when its source is read too', () => {
+test('UI-STYLE a whole copy is left out because the stamps list it, whatever a heading says', () => {
   const copy = `// Generated from src/a.js; run it\n${region()}`
-  assert.equal(withoutCopies(copy, ['src/a.js', 'b.js']), '\n'.repeat(5))
-  assert.equal(withoutCopies(copy, ['b.js']), copy)
-  assert.equal(withoutCopies(`x\n${copy}`, ['src/a.js']), `x\n${copy}`, 'the words further down are no heading')
+  assert.equal(withoutCopies(copy, 'b.js', { copies: ['b.js'] }), '\n'.repeat(5))
+  assert.equal(withoutCopies(copy, 'c.js', { copies: ['b.js'] }), copy)
+  assert.equal(withoutCopies(copy, WHOLE_COPIES[0]), '\n'.repeat(5))
+})
+test('UI-STYLE a line that stands further out than its region keeps its letters', () => {
+  const regions = new Map()
+  withoutCopies('// #region look\nx{gap:4px}\n// #endregion look', 'a.js', { regions })
+  const other = '    // #region look\nABCDx{gap:4px}\n    // #endregion look'
+  assert.equal(withoutCopies(other, 'b.js', { regions }), other)
+})
+test('UI-STYLE a false alarm is named by its file, rule and selector with a reason; one that is gone has to go', () => {
+  const alarm = { file: 'a.js', rule: RULE.size, selector: '.a', why: 'a shape' }
+  const told = (falseAlarms, css = '.a{gap:4px}.ab{gap:5px}') => check({ ...config({}), falseAlarms }, () => css, ['a.js']).told.join('\n')
+  assert.doesNotMatch(told([alarm]), /gap: 4px/)
+  assert.match(told([alarm]), /gap: 5px/, 'only that selector')
+  for (const wrong of [{ why: '' }, { file: 'b.js' }, { rule: RULE.color }, { selector: '.b' }]) assert.match(told([{ ...alarm, ...wrong }]), /gap: 4px[\s\S]*falseAlarms/)
+  assert.match(told([alarm], '.ab{gap:5px}'), /no raw-size at a\.js: \.a\./)
 })
 test('UI-STYLE a breach in a copied region is one breach, told at the source; one in a changed copy is told there', () => {
   const texts = { 'src/a.js': region(), 'b.js': region('  '), 'c.js': region('  ', '5px') }

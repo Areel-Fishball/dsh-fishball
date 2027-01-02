@@ -54,6 +54,9 @@ const CLIENT_COPIES = Object.freeze([
   kitCopy('amenities/heartbeat', 'fishball-heartbeat'),
 ])
 
+/** The files that are whole copies, as git names them. */
+export const WHOLE_COPIES = Object.freeze(CLIENT_COPIES.map(({ to }) => to))
+
 // Who reads the main session's look: the sidebar brand, the page and the settings card, the sidebar entry
 // in a connected DSH (docs/design/connected-look), and core, which sends the look there and imports nothing of fishball-ui.
 const LOOK_CLIENTS = Object.freeze(['dsh-fishball/packages/core/ui/client.brand.js', 'dsh-fishball/packages/core/ui/fishball-page/client.js',

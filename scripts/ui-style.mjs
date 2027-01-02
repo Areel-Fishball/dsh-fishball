@@ -3,13 +3,14 @@
  * reads the CSS that the client code carries as text and says what breaks that, with the way to mend it.
  *
  * `node scripts/ui-style.mjs` checks; `--update` lowers the counts of `ui-style.json` after a clean-up, and lets a moved file keep
- * them. What stood before the check existed is counted there by file and rule: a count may only fall, so new code is clean and old
+ * them. `falseAlarms` names the single styles that only look like a breach, each with the reason: a part of DSH that is never shown, a shape and no area. What stood before the check existed is counted there by file and rule: a count may only fall, so new code is clean and old
  * code gets cleaner. Where more has to be allowed, for example because the check sees more than before, `raised` says how much and why.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { WHOLE_COPIES } from './client-stamps.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CONFIG = join(ROOT, 'scripts', 'ui-style.json')
@@ -111,7 +112,7 @@ export function problemsIn(source, seen = new Map()) {
     if (declarations.length >= LEAST_REPEATED) {
       const body = declarations.map((one) => one.join(':')).toSorted().join(';')
       if (seen.has(body)) add(RULE.repeat, `as ${seen.get(body)}`)
-      else seen.set(body, selector)
+      else seen.set(body, written(selector))
     }
   }
   const set = (match) => problems.push({ rule: RULE.own, line: lineAt(match.index), text: written(match[0]).slice(0, 120) })
@@ -122,7 +123,7 @@ export function problemsIn(source, seen = new Map()) {
 }
 
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: ENCODING }).split('\n').filter(Boolean)
-/** `{files, except, raised, known}` of ui-style.json. */
+/** `{files, except, raised, falseAlarms, known}` of ui-style.json. */
 export const readConfig = () => JSON.parse(readFileSync(CONFIG, ENCODING))
 /** Whether this check reads the file. */
 export const isPage = (file, { files, except } = readConfig()) => new RegExp(files).test(file) && !new RegExp(except).test(file)
@@ -142,17 +143,17 @@ export function raisedUnsaid(before, now) {
 const STATES = 20
 const earlier = () => git('log', `-${STATES}`, '--format=%H', '--diff-filter=AM', '--', 'scripts/ui-style.json').map((commit) => JSON.parse(execFileSync('git', ['show', `${commit}:scripts/ui-style.json`], { cwd: ROOT, encoding: ENCODING })))
 
-/** A whole file, and a part of one, that `scripts/client-stamps.mjs` copies; the tests refuse a copy that is not its source. */
-const COPY = Object.freeze({ file: /^\/\/ Generated from (\S+);/, region: /^([ \t]*)\/\/ #region (\S+)\n[\s\S]*?^[ \t]*\/\/ #endregion \2$/gm })
+const COPIED_REGION = /^([ \t]*)\/\/ #region (\S+)\n[\s\S]*?^[ \t]*\/\/ #endregion \2$/gm
 /**
- * `text` without what is a copy of a text that is read in another file: a breach there is one breach, and it is mended there. `regions`
- * holds the parts of the files before it. Blank lines stay, so that each line keeps its number.
+ * `text` without what is a copy of a text that is read in another file: a breach there is one breach, and it is mended there. `copies` are
+ * the whole files that `scripts/client-stamps.mjs` writes and the tests compare with their sources; `regions` holds the parts of the files
+ * before it. Blank lines stay, so that each line keeps its number.
  */
-export function withoutCopies(text, files, regions = new Map()) {
+export function withoutCopies(text, file, { copies = WHOLE_COPIES, regions = new Map() } = {}) {
   const blank = (copy) => copy.replace(/[^\n]+/g, '')
-  if (files.includes(COPY.file.exec(text)?.[1])) return blank(text)
-  return text.replace(COPY.region, (region, indent, name) => {
-    const body = region.split('\n').map((line) => line.slice(indent.length)).join('\n')
+  if (copies.includes(file)) return blank(text)
+  return text.replace(COPIED_REGION, (region, indent, name) => {
+    const body = region.split('\n').map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line)).join('\n')
     const key = `${name}\n${body}`
     if (regions.has(key)) return blank(region)
     regions.set(key, true)
@@ -166,10 +167,18 @@ export function check(config = readConfig(), read = (file) => readFileSync(join(
   const regions = new Map()
   const known = {}
   const told = []
+  const alarms = config.falseAlarms ?? []
+  const met = new Set()
+  /** A style that looks like a breach and is none; each is named with its reason, and one that is no longer there has to go. */
+  const isFalse = (file, { rule, text }) => {
+    const alarm = alarms.find((one) => one.file === file && one.rule === rule && one.why && text.startsWith(`${one.selector} {`))
+    if (alarm) met.add(alarm)
+    return alarm !== undefined
+  }
   for (const file of files) {
-    const found = Map.groupBy(problemsIn(withoutCopies(read(file), files, regions), seen), ({ rule }) => rule)
+    const found = Map.groupBy(problemsIn(withoutCopies(read(file), file, { regions }), seen), ({ rule }) => rule)
     for (const rule of Object.values(RULE)) {
-      const problems = found.get(rule) ?? []
+      const problems = (found.get(rule) ?? []).filter((problem) => !isFalse(file, problem))
       const before = config.known[file]?.[rule] ?? 0
       if (problems.length > 0) (known[file] ??= {})[rule] = problems.length
       if (problems.length > before) told.push([`${file}: ${rule}: ${problems.length}, at most ${before}. ${MEND[rule]}`, ...problems.map(({ line, text }) => `  ${file}:${line}  ${text}`)].join('\n'))
@@ -177,6 +186,7 @@ export function check(config = readConfig(), read = (file) => readFileSync(join(
     }
   }
   for (const file of Object.keys(config.known)) if (!files.includes(file)) told.push(`${file} is gone. Run \`node scripts/ui-style.mjs --update\`, which lets a moved file keep its counts, and commit scripts/ui-style.json.`)
+  for (const alarm of alarms) if (!met.has(alarm)) told.push(`scripts/ui-style.json: no ${alarm.rule} at ${alarm.file}: ${alarm.selector}. Take it out of \`falseAlarms\`.`)
   told.push(...new Set(states.flatMap((state) => raisedUnsaid(state, config))))
   return { told, known }
 }
