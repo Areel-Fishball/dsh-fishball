@@ -31,9 +31,24 @@ DSH's log is the one record, whoever answers.
 - **Another model or reasoning effort of the same agent:** its session goes on.
 - **A message that failed before the agent answered anything,** or whose first answer after a switch broke off: the next one gets a new copy, with the whole conversation. So it has what the owner has repaired since, a sign-in or the agent's setting. The old copy goes.
 
+## When a copy goes
+
+Every copy is a row in DSH-NTR's settings, because DSH-NTR takes MCP servers for an agent and not for a conversation. So only a session that an agent runs has one:
+- **It comes** with the session's first message to an agent, not with the session.
+- **It goes at once** when the session is archived or deleted, or when a model of DSH has answered in it. A restored session, or one that goes back to an agent, gets a new copy and the conversation from DSH's log.
+- **At the start,** as soon as DSH's lists of sessions are there, the copies go whose session is archived or no longer stored. A session that went back to a model of DSH under an earlier version loses its copy at its next answer.
+
+Only copies of this Fishball are touched: their ids begin with `fishball-own-` and a hash of its home.
+
+If DSH-NTR takes MCP servers and a folder for one conversation, the copies go altogether: `ntr.js` `save` and `remove` become that one call, and this section, the cleaning in `index.js` and the waiting for a copy's report are not needed any more.
+
+## A turn without an answer
+
+A turn that ends without a word and without a call of a tool is an error with the code `fishball_agent_no_answer`, for every agent: the owner would otherwise see a message with nothing under it. DSH-NTR writes a line of its own, in English, in the place of such an answer. It is not shown, and never taken for the agent's words; where it says that the agent refused, its reason stands in the error. A turn that called a tool and then says nothing is a normal end. The next message goes to the same session of the agent.
+
 ## Model and reasoning effort
 
-Both are told to DSH-NTR before the prompt (`session/chat-model-set`, `session/chat-effort-set`), and DSH-NTR sets them on the agent's session before it sends the prompt. The request through DSH's provider `acp` names the model alone. DSH refuses an effort that it doesn't know of that very model, and of a copy's model DSH-NTR knows none until the copy has run on it. The choice was already checked against the owner's own agent, where the lists take it from.
+Both are told to DSH-NTR before the prompt (`session/chat-model-set`, `session/chat-effort-set`), and DSH-NTR sets them on the agent's session before it sends the prompt. The request through DSH's provider `acp` names the model alone. DSH refuses an effort that it doesn't know of that very model, and of a copy's model DSH-NTR knows none until the copy has run on it. The choice was already checked against the owner's own agent, where the lists take it from. An agent that DSH-NTR has not asked yet since it was added has told no efforts there either, so the first look at its model waits for its report (at most `NTR.reportMs`); one that could not tell is asked again the next time.
 
 After each prompt the values of the agent's session are read. If the effort isn't among them, DSH's logger gets a warning (0.4.0-rc.2 keeps its lines in memory only) and the next message tells it again. An agent that tells its efforts only some time after its start answers the first message on its own effort.
 
@@ -72,7 +87,7 @@ An agent's own terms and account rules apply, and the risk is its owner's; no ag
 ## DSH-NTR 0.9.2: what is relied on
 
 Only `ntrLlm` is promised to others. Each `/acp/` call takes a connection of its own: DSH's listener closes a kept one after a few seconds, and when the process stood still meanwhile, a call just sent on it ended as "fetch failed". To be tried with each version:
-- provider `acp`: model `<agent>@<model>`, a conversation id of ours, one message with `source.kind: user`, going on with a prompt when the last message is a tool's, cards as `tool-call` blocks, failures `session_init_failed`, the line `[dsh-ntr] context compaction …`
+- provider `acp`: model `<agent>@<model>`, a conversation id of ours, one message with `source.kind: user`, going on with a prompt when the last message is a tool's, cards as `tool-call` blocks, failures `session_init_failed`, the line `[dsh-ntr] context compaction …` and the lines that stand for an answer that did not come (`NTR.quiet`, `NTR.nothing`; `turn-stream.ts` and `ntr-llm-service.ts` there)
 - `/acp/`: `agents/list`, `agents/detect` (the agents it could start, with their commands), a saved definition ending the agent's running program, the error text `Authentication required…` of a start without a sign-in, `agent/catalog`, `agent/probe-models`, `agent/save`, `agent/delete`, `sessions/list`, `session/chat-model-set`, `session/chat-effort-set`, `pending/list`, `transcript/get`, `permission/respond`, `elicitation/respond`
 - `sessions/list`: `configOptions` with the values in force. An effort set before the first prompt is put on the session that the prompt opens, and on one that is resumed
-- `agents.json` in `DSH_NTR_STATE_DIR` or `~/.dsh/dsh-ntr`: the fields of a definition, its environment included
+- `agents.json` in `DSH_NTR_STATE_DIR` or `~/.dsh/dsh-ntr`: the fields of a definition, its environment included. DSH-NTR writes the file in place, in one step of this same process; `ntr.js` reads it in one step too, since a read in parts finds it half written when many sessions start together
