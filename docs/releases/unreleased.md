@@ -48,15 +48,17 @@ Fishball no longer starts Codex, Claude Code and Antigravity itself. The third-p
 others, as sessions of the DSH that does your work.
 
 - **Install it with one press:** in Fishball's settings, **Connections**, each connected DSH has the line **External Agents** with the button **Install DSH-NTR**.
-  The first-run guide has it too. It puts in the one version that was tested with that DSH.
+  It puts in the one version that was tested with that DSH.
 - **Then add your agents** in that DSH, in **Settings > NTR**, and sign in with each agent's own program.
 - **Each agent follows the rules you gave it.** Up to 1.5.0 Fishball switched those off, so that an agent asked before every command. Now a command that you have
   allowed in the agent itself runs without asking. What an agent does ask still goes through Fishball's approvals.
 - **Edits in the session's own folder don't ask you.** Like reading and tests there, they count as low risk. An edit of a file outside it, of a credential file or of Git's own files still does.
 - **An agent can also run Fishball's own sessions (beta).** In Fishball's settings, **General**, the model card has its own **Install DSH-NTR**, for the DSH that Fishball runs in. Add your agents there too, in
-  **Settings > NTR**. The first-run guide begins with this: it says what DSH-NTR is for, installs it, connects an agent at a press and needs no API then. You can skip that step. Once you have chosen a model there, the guide sends it one short test message and says whether an answer came back, or what to put right; with a paid API that costs a few tokens. The model lists then offer them under **External Agents (beta)**, for Everything and the Projects, or for the task sessions. They work with Fishball's tools and its approvals, and use the
+  **Settings > NTR**. The first-run guide begins with this: it says what DSH-NTR is for, installs it, connects an agent at a press and needs no API then. **Or by API** beside it adds a provider instead. Once you have chosen a model there, the guide sends it one short test message and says whether an answer came back, or what to put right; with a paid API that costs a few tokens. The model lists then offer them under **External Agents (beta)**, for Everything and the Projects, or for the task sessions. They work with Fishball's tools and its approvals, and use the
   sign-in and settings that the agent's own program has on this computer. It is off until you choose one. Every agent in DSH-NTR
   can be chosen that can use Fishball's tools. An agent's own terms and account rules apply, whichever agent it is.
+- **The first-run guide is one picture now.** Fishball's fish swims through its four pages: agents join its school, the model that you choose is eaten once it has answered a test message, and the local DSH is built
+  piece by piece while it is installed. Each model's reasoning effort is chosen there too, and an existing DSH can be connected from the same page.
 - **Next steps with an agent too.** When the board or a Project is empty, its page suggests what to do next, also when an agent runs Everything.
 - **The desktop app's local DSH takes over what you set up in Fishball.** When it is installed it gets your plugins, DSH-NTR with its agents, settings, API keys, MCP servers and Skills once; from then on
   each has its own. Account logins are not copied. A local DSH that you have already gets what it lacks once, and keeps what you set there. Choose its default model, or one of its external agents, in the guide or in **Settings > Local DSH**.
