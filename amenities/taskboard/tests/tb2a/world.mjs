@@ -144,14 +144,14 @@ async function waitFor(predicate, label, timeoutMs = 4000) {
  * own core members). `disk` (../script-watch/world.mjs storedBoard) keeps the board in a real profile home instead of
  * memory; `attaches` false does not wait for a board that is expected to stay unavailable. `archived` names the Project
  * sessions DSH holds as archived from the start, and makes its archive readable then (workspaceRegistry); `language` is DSH's
- * language preference (undefined: no settings service). Exposes:
+ * language preference (undefined: no settings service); `services` are more DSH services by name. Exposes:
  *  - doc(), revision(), writes (domain snapshots), warnings
  *  - core.calls: projectSessions/taskSessions/bridge/queue records
  *  - mainInfo/projectInfo(projectId): registered tools, prompt sections/contexts
  *  - callMain/callProject: execute registered tools as the setup agent with a host exec
  *  - planEnsure/planTaskEnsure/planMessage, archiveProject, runningProject, addTarget/listSession
  */
-export async function indexWorld(t, { doc: initialDoc = makeDoc(), mainSessionId = 'session-tb2a-main', targets = [], ownerWordsByTurn = {}, config = { taskSessions: true }, extend = (base) => base, disk, attaches = true, archived, language } = {}) {
+export async function indexWorld(t, { doc: initialDoc = makeDoc(), mainSessionId = 'session-tb2a-main', targets = [], ownerWordsByTurn = {}, config = { taskSessions: true }, extend = (base) => base, disk, attaches = true, archived, language, services: given = {} } = {}) {
   const row = await rowModule(path.join(import.meta.dirname, '..', '..', 'index.js'))
   const state = {
     doc: disk ? disk.read() : { ...clone(initialDoc), reset: STAMP, migration: { from: null, ...STAMP } },
@@ -329,6 +329,7 @@ export async function indexWorld(t, { doc: initialDoc = makeDoc(), mainSessionId
   }
   /** DSH services only the cases that name them have. */
   const services = {
+    ...given,
     ...(language === undefined ? {} : { settings: { describe: () => [{ ns: 'locale', value: { preference: language } }] } }),
     ...(archived === undefined ? {} : {
       workspaceRegistry: { get archivedSessionIds() { return [...state.archivedProjects] } },

@@ -1,49 +1,45 @@
 /**
  * B07 "Each workflow step attaches the correct work session and advances progress" (split task B07), the task
- * board's system rows, written from the handoff requirements only (black box: no new implementation read; src/ was
- * not read for expectations). Real DSH world + this package's real service/store/procedure/taskPort/taskEntries and
+ * board's system rows, written from the handoff requirements and, since the board runs a procedure's steps itself (1.6.0), from fishball-core's DESIGN §53
+ * and the contract's "Own steps" only. Real DSH world + this package's real service/store/procedure/taskPort/taskEntries and
  * core's taskTools guard (restated by ./system/task-tools.mjs in the fake core); only the external core/connector
- * and taskSessions host are fakes recording their calls (./b07/fake-core-b07.mjs, ./b07/ext.mjs).
+ * and taskSessions host are fakes recording their calls (./b07/fake-core-b07.mjs, ./b07/ext.mjs). What the task's own session does is done by its real tools.
  *
  * B07-1: a two-stage task A (one step per stage, its own taskSessionId created by add handoff, a note and a task
- *   Session history marker as baseline): the real start check before the connector start, then port.attach, binds
- *   only the first work session to step 1; task-role taskboard_step done completes step 1 (same result shape as
- *   main's step tool), stops the old work session and keeps it bound to A on no step (the owner, 2026-12-30), advances the stage, keeps the
- *   same taskSessionId, creates no second task session, replaces no task, invokes no compaction and keeps history and
- *   activity continuous. Starting step 2 binds only the new work session to step 2; completing it verifies the final
+ *   Session history marker as baseline): once its Session said where the steps run, the board starts one work session for step 1 and binds
+ *   only that to it; handed in, step 1 is done, its session stopped and kept bound to A on no step (the owner, 2026-12-30), the stage advanced
+ *   and step 2 started in a new session bound to step 2 alone, all without a turn of the task Session, which stays the same one, with
+ *   no second task Session, no replaced task, no compaction and a continuous history and activity; step 2 handed in, the final
  *   card/board/stored state.
- * B07-2-START: omitted stepId (STEP_REQUIRED), a later stage's step (STEP_NOT_OPEN), another task's step (STEP_NOT_FOUND),
- *   a previous stage's step after advancing (STEP_NOT_OPEN) and an already occupied current step
- *   (STEP_ALREADY_STAFFED) all refuse at taskPort.check before any connector start: zero connector bridge calls,
+ * B07-2-START: a start by hand of the task, without a step or with any (the current one unstaffed or occupied, a later or an earlier stage's, another
+ *   task's), is refused STEP_BY_BOARD at taskPort.check before any connector start: zero connector bridge calls,
  *   zero new bindings, board unchanged.
- * B07-2-RACE: check passed for step 1, another start staffs step 1 before attach; the late port.attach is refused
+ * B07-2-RACE: the board's start staffed step 1 while another start was under way; that one's late port.attach is refused
  *   STEP_ALREADY_STAFFED with no new binding, no board write and no connector stop/release side effect.
  * B07-2-TOOL: the restricted task-role taskboard_step is declared only in a task Session's scope behind core's
- *   guard and taskEntries guard with {taskId, stepId, action, expectedVersion?, review?, note?, block?} and no
+ *   guard and taskEntries guard with {taskId, stepId, action, place?, expectedVersion?, note?, newSession?, block?} and no
  *   stages; another task's taskId and a missing taskId are refused by the guard, another task's stepId by STEP_NOT_FOUND,
  *   stages by invalid-input and action revise by invalid-input, all with nothing changed. Main keeps its own
  *   taskboard_step (with stages, revise) and the same result shape.
- * B07-2-REVIEW: the restricted task-role step tool never bypasses the owner's step review: skip of an in_progress
- *   review step, skip/redo of a step awaiting review, redo of an earlier non-review step while a current-stage step
- *   awaits review, and redo of an approved review step or an earlier step that would rewind it are all refused
- *   OWNER_REVIEW_REQUIRED field stepId with nothing written and no close/stop side effect.
+ * B07-2-REVIEW: the restricted task-role step tool never bypasses the owner's step review: skip of a
+ *   review step only asks the owner; while a step is with them, done of it is refused STEP_BY_BOARD and a redo of it or of an earlier step
+ *   OWNER_REVIEW_REQUIRED field stepId, with nothing written and no close/stop side effect; redone once they approved it, it comes to them again.
  * B07-2-STEP-BLOCK: task-role step block refuses main's projected userFeedback hook invalid-input block.hook; accepts
  *   a linked {cardId, questionId} hook only when core taskCards.isOpen (asked for the task's own Session) accepts it,
  *   storing hook {kind:userFeedback, requestId:<block id>, card}; a step with a pending owner userFeedback hook
  *   (linked or main's projected one) refuses task-role step block OWNER_QUESTION_PENDING field taskId, nothing changed.
- * B07-2-PARALLEL: with two current-stage steps staffed by running work sessions, task-role done of one stops
+ * B07-2-PARALLEL: with two current-stage steps at work, the one handed in stops
  *   only its worker and keeps its binding, on no step; the sibling worker and binding stay active/running, the task
  *   Session and task stay, the sibling remains current in_progress, no task is added and no compaction is invoked.
+ * B07-2-OWN-QUESTION (-DONE): a step that waits for the owner's answer is not redone, rewound or passed by the task Session meanwhile.
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { after } from 'node:test'
 import { bootWorld, newHome, removeHome } from 'fishball-test-helpers/dsh-world'
-import { inputs, row, sessionOf } from './system/cases.mjs'
-import {
-  AUTHORED, FAKE_CORE, FIXTURE, OWNER, PROCEDURE as PROC, ROUTE, STATUS, SUBJECT, TARGET, TOOL, TOOLS, unique,
-} from './system/constants.mjs'
-import { bodyOf, reviewStep, stepsOf } from './system/procedures.mjs'
+import { inputs, row } from './system/cases.mjs'
+import { FAKE_CORE, FIXTURE, PROCEDURE as PROC, ROUTE, STATUS, SUBJECT, TARGET, TOOL, TOOLS, unique } from './system/constants.mjs'
+import { PLACE, answerSteps, bodyOf, handIn, onStep, reviewStep, stepCard, stepsOf, stops } from './system/procedures.mjs'
 import { approve, assertStoppedAndKept, keptOf, sessionOps, workingOf } from './system/owner.mjs'
 import { Taskboard, json } from './system/world.mjs'
 import { WORK_BRIEF } from './work-brief.mjs'
@@ -53,8 +49,9 @@ const P = Object.freeze(PROC.status)
 const CODE = Object.freeze(PROC.code)
 const STEP_FIELD = 'stepId'
 const RESULT_KEYS = Object.freeze(['ok', 'revision', 'sessions', 'task'])
-const OWNER_REVIEW = Object.freeze({ code: 'OWNER_REVIEW_REQUIRED', field: STEP_FIELD })
-const OWNER_QUESTION_PENDING = Object.freeze({ code: 'OWNER_QUESTION_PENDING', field: 'taskId' })
+const OWNER_REVIEW = Object.freeze({ code: CODE.ownersReview, field: STEP_FIELD })
+const BY_BOARD = Object.freeze({ code: CODE.byBoard, field: STEP_FIELD })
+const OWNER_QUESTION_PENDING = Object.freeze({ code: CODE.ownersQuestion, field: 'taskId' })
 const OWN_TOOLS = Object.freeze(['taskboard_read_own', 'taskboard_block_own', 'taskboard_submit_own', 'taskboard_watch_own', 'taskboard_append_own', 'taskboard_report_own', 'taskboard_ask_project', 'taskboard_give_up_own', 'taskboard_step'])
 /** Test data and harness switches only. */
 const DATA = Object.freeze({
@@ -129,22 +126,22 @@ function assertActivityKeeps(earlier, later, label) {
 }
 
 /**
- * Core's start request: taskPort.check BEFORE the connector starts the session; only when the check answers ok does
- * the test's connector start/list `workerId` and core call taskPort.attach on that target epoch. Records the bridge
- * count right after the check so a refusal proves zero connector calls. `kept`: the earlier sessions the connector still lists, idle.
+ * A start by hand, as core takes it: taskPort.check BEFORE the connector starts the session. Answers the check and the bridge
+ * count around it, so a refusal proves zero connector calls.
  */
-async function startAttempt(tb, { taskId, stepId, workerId, kept = [] }) {
+async function startAttempt(tb, { taskId, stepId }) {
   const bridgeBefore = await tb.call('coreBridgeCount')
-  const args = { taskId, ...(stepId === undefined ? {} : { stepId }) }
-  const check = await tb.call('b07PortCheck', { args })
-  const bridgeAfterCheck = await tb.call('coreBridgeCount')
-  if (check?.ok !== true) return { check, connectorStarted: false, attach: null, bridgeBefore, bridgeAfterCheck }
-  await setListed(tb, [...kept.map((s) => listed(s, false)), workerId])
-  const attach = await tb.call('b07PortAttach', {
-    args: { ...args, targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId: workerId },
-  })
-  return { check, connectorStarted: true, attach, bridgeBefore, bridgeAfterCheck }
+  const check = await tb.call('b07PortCheck', { args: { taskId, ...(stepId === undefined ? {} : { stepId }) } })
+  return { check, bridgeBefore, bridgeAfterCheck: await tb.call('coreBridgeCount') }
 }
+/** Task `id`'s own Session says where its steps run: all of them, or `name` alone. Answers the tool's value. */
+async function places(tb, id, taskSession, name) {
+  const out = await ownStep(tb, taskSession, { taskId: id, action: STEP.place, place: PLACE, ...(name === undefined ? {} : { stepId: stepOf(await tb.task(id), name).id }) })
+  assert.equal(out.value?.ok, true, 'precondition: the place is taken: ' + json(out))
+  return out.value
+}
+/** What the board asked the connector since bridge call `from` of starts and messages: [op, step id, session id of a message]. */
+const askedOf = async (tb, from) => (await tb.call('coreBridgeCalls', { from })).filter((c) => [FAKE_CORE.sessionStart, FAKE_CORE.sessionMessage].includes(c.op)).map((c) => [c.op, c.args.stepId, c.args.sessionId])
 
 /** The task-role tool definition in taskSession's own scope. */
 const ownStep = (tb, taskSession, args) => tb.call('tool', { sessionId: taskSession, name: TOOL.step, args })
@@ -182,7 +179,7 @@ async function refusedTaskStep(tb, label, { sessionId, args, code, field }) {
 
 // ============================================================================================= B07-1
 
-row(world, 'B07-1', 'two steps, task-role step, continuity', 'a two-stage task with its own task Session: start step 1 (check then attach) binds only that work session; restricted task-role taskboard_step done completes it, stops the old session and keeps it on the task, advances the stage and keeps taskSessionId, task, task-session count, history/activity and no compaction; step 2 binds only its new work session; final completion and card/board/stored state verified', async (tb) => {
+row(world, 'B07-1', 'two steps, run by the board, continuity', 'a two-stage task with its own task Session: that Session says where the steps run, and the board starts step 1 and binds only that work session to it; handed in, step 1 is done, its session stopped and kept on the task, the stage advanced and step 2 at work in a new session bound to it alone, with no turn of the task Session; taskSessionId, task, task-session count, history/activity stay and there is no compaction; final completion and card/board/stored state verified', async (tb) => {
   await setListed(tb, [])
   const created = await addProcedure(tb, 'b07 two-stage', DATA.procedure)
   const A = created.id
@@ -200,109 +197,69 @@ row(world, 'B07-1', 'two steps, task-role step, continuity', 'a two-stage task w
   await tb.call('turn', { sessionId: taskSession, text: DATA.historyMarker })
   const baseline = await historyOf(tb, taskSession)
   assert.ok(baseline.userTexts.some((text) => text.includes(DATA.historyMarker)), 'precondition: the marker is in the task Session history')
-  const noteAfterSeed = (await tb.task(A)).note
-  assert.equal(noteAfterSeed, DATA.note, 'the note marker is stored')
+  assert.equal((await tb.task(A)).note, DATA.note, 'the note marker is stored')
   const baseActivity = (await tb.task(A)).activity ?? []
   const idsBefore = (await tb.read()).tasks.map((t) => t.id)
+  /** No new task Session, no replaced/extra task, no compaction; history and activity stay continuous. */
+  async function assertContinuous(label, activity = baseActivity) {
+    assert.equal((await tb.call('b07TaskSessions')).length, createsBefore, label + ': no new task Session')
+    assert.equal(await tb.call('b07TaskSessionOf', { taskId: A }), taskSession, label)
+    assert.equal(await taskSessionInStore(tb, A), taskSession, label)
+    assert.deepEqual((await tb.read()).tasks.map((t) => t.id), idsBefore, label + ': no replaced or extra task')
+    assert.equal((await tb.task(A)).note, DATA.note, label)
+    const history = await historyOf(tb, taskSession)
+    assertHistoryKeeps(baseline, history, label)
+    assert.ok(history.userTexts.some((text) => text.includes(DATA.historyMarker)), label + ': the marker is still in the same Session')
+    assert.deepEqual(await compactionOf(tb, taskSession), [], label + ': no compaction')
+    const now = (await tb.task(A)).activity ?? []
+    assertActivityKeeps(activity, now, label)
+    return { history, activity: now }
+  }
 
   // The restricted task-role step tool is mounted in this task Session's scope; no main management tool is.
   const visible = await tb.call('visibleTools', { sessionId: taskSession, names: TOOLS })
   assert.deepEqual(visible, Object.fromEntries(TOOLS.map((n) => [n, n === TOOL.step])), 'task Session scope sees just its own taskboard_step among the main tool names: ' + json(visible))
 
-  // ---- start step 1: check before connector start, then attach
+  // ---- the place, and step 1 by the board
   const card0 = await tb.task(A)
   const step1 = stepOf(card0, 'Draft').id
   const step2 = stepOf(card0, 'Final').id
   assert.deepEqual([card0.procedure.stage, stepOf(card0, 'Draft').status, stepOf(card0, 'Final').status], [0, P.inProgress, P.pending], 'precondition: stage 1 open, stage 2 pending')
-  const worker1 = FIXTURE.remoteSession()
-  const first = await startAttempt(tb, { taskId: A, stepId: step1, workerId: worker1 })
-  assert.deepEqual(first.check, { ok: true }, 'check passes before the connector start: ' + json(first.check))
-  assert.equal(first.bridgeBefore, first.bridgeAfterCheck, 'the check makes no connector call')
-  assert.equal(first.connectorStarted, true)
-  assert.equal(first.attach?.ok, true, 'attach binds the started work session: ' + json(first.attach))
-  const binding1 = first.attach.bindingId
+  const startMark = await tb.call('coreBridgeCount')
+  const placed = await places(tb, A, taskSession)
+  assert.deepEqual(Object.keys(placed).sort(), [...RESULT_KEYS].sort(), 'same step result shape as main: ' + json(Object.keys(placed)))
+  assert.deepEqual([placed.task.id, placed.sessions], [A, []], 'task is the card view, and no session ended')
+  const { s: worker1, bindingId: binding1 } = await onStep(tb, A, 'Draft')
+  assert.deepEqual(await askedOf(tb, startMark), [[FAKE_CORE.sessionStart, step1, undefined]], 'one start, for step 1')
 
   const card1 = await tb.task(A)
   assert.equal(card1.procedure.stage, 0)
   assert.deepEqual(card1.sessions.map((s) => [s.bindingId, s.sessionId, s.stepId, s.state]), [[binding1, worker1, step1, 'running']], 'only that work session bound, to step 1')
   assert.deepEqual([stepOf(card1, 'Draft').status, stepOf(card1, 'Draft').sessions], [P.inProgress, [binding1]])
   assert.deepEqual([stepOf(card1, 'Final').status, stepOf(card1, 'Final').sessions, stepOf(card1, 'Final').workers ?? []], [P.pending, [], []])
-  let stored1 = await bindingOf(tb, binding1)
+  const stored1 = await bindingOf(tb, binding1)
   assert.deepEqual([stored1.taskId, stored1.sessionId, stored1.targetId, stored1.endpointEpoch, stored1.stepId, stored1.endedAt, stored1.endReason], [A, worker1, TARGET.a.targetId, TARGET.a.endpointEpoch, step1, null, null])
   assert.equal(typeof stored1.attachedAt, 'number')
-  assert.equal(await taskSessionInStore(tb, A), taskSession)
   assert.deepEqual(await tb.storedBindings().then((all) => all.filter((b) => b.taskId === A).map((b) => b.bindingId)), [binding1], 'exactly one binding for A')
 
-  // ---- complete step 1 through the restricted task-role tool
-  const stopMark1 = await tb.call('coreBridgeCount')
-  const stepCall1 = await ownStep(tb, taskSession, { taskId: A, stepId: step1, action: STEP.done })
-  assert.equal(stepCall1.missing, undefined, 'the task Session scope has taskboard_step')
-  assert.equal(stepCall1.threw, undefined, 'taskboard_step returns, never throws: ' + json(stepCall1.threw))
-  const result1 = stepCall1.value
-  assert.equal(result1?.ok, true, json(result1))
-  assert.deepEqual(Object.keys(result1).sort(), [...RESULT_KEYS].sort(), 'same step result shape as main: ' + json(Object.keys(result1)))
-  assert.equal(result1.task.id, A, 'task is the card view')
-  assert.deepEqual([result1.task.procedure.stage, stepOf(result1.task, 'Draft').status, stepOf(result1.task, 'Final').status], [1, P.done, P.inProgress])
-  assert.deepEqual([workingOf(result1.task), keptOf(result1.task)], [[], [worker1]])
-  const closedEntry = result1.sessions.find((s) => s.sessionId === worker1)
-  assert.deepEqual(closedEntry && [closedEntry.bindingId, closedEntry.outcome, closedEntry.targetId], [binding1, OWNER.outcome.kept, TARGET.a.targetId], 'close result reports the kept worker: ' + json(result1.sessions))
-  await assertStoppedAndKept(tb, stopMark1, worker1, binding1)
+  // ---- step 1 handed in, and step 2 by the board
+  const mark1 = await tb.call('coreBridgeCount')
+  const { task: cardAfter1 } = await handIn(tb, A, 'Draft')
+  assert.deepEqual([cardAfter1.status, cardAfter1.procedure.stage, cardAfter1.procedure.complete], [STATUS.inProgress, 1, false])
+  await assertStoppedAndKept(tb, mark1, worker1, binding1)
   const kept1 = await bindingOf(tb, binding1)
   assert.ok(kept1.keptAt >= kept1.attachedAt, 'kept after its start')
-
-  const cardAfter1 = await tb.task(A)
-  assert.equal(cardAfter1.status, STATUS.inProgress)
-  assert.equal(cardAfter1.procedure.stage, 1)
-  assert.equal(cardAfter1.procedure.complete, false)
-  assert.deepEqual([workingOf(cardAfter1), keptOf(cardAfter1)], [[], [worker1]], 'no worker at work after step 1')
-  const doneStep1 = stepOf(cardAfter1, 'Draft')
-  const openStep2 = stepOf(cardAfter1, 'Final')
-  assert.deepEqual([doneStep1.status, doneStep1.sessions], [P.done, []])
-  assert.ok(Array.isArray(doneStep1.workers) && doneStep1.workers.includes(worker1), 'step 1 keeps its worker history: ' + json(doneStep1))
-  assert.ok(Number.isInteger(doneStep1.run) && doneStep1.run >= 1, 'step 1 run count: ' + json(doneStep1))
-  assert.deepEqual([openStep2.status, openStep2.sessions, openStep2.workers ?? []], [P.inProgress, [], []])
-  assert.ok(Number.isInteger(openStep2.run) && openStep2.run >= 1, 'step 2 run count: ' + json(openStep2))
-
-  // No new task Session, no replaced/extra task, no compaction; history and activity stay continuous.
-  assert.equal((await tb.call('b07TaskSessions')).length, createsBefore, 'no new task Session created by completing a step')
-  assert.equal(await tb.call('b07TaskSessionOf', { taskId: A }), taskSession)
-  assert.equal(await taskSessionInStore(tb, A), taskSession)
-  assert.deepEqual((await tb.read()).tasks.map((t) => t.id), idsBefore, 'no replaced or extra task')
-  assert.equal((await tb.task(A)).note, DATA.note)
-  const historyAfter1 = await historyOf(tb, taskSession)
-  assertHistoryKeeps(baseline, historyAfter1, 'after step 1')
-  assert.ok(historyAfter1.userTexts.some((text) => text.includes(DATA.historyMarker)), 'history marker still in the same Session')
-  assert.deepEqual(await compactionOf(tb, taskSession), [], 'no compaction was invoked for the task Session')
-  const activityAfter1 = (await tb.task(A)).activity ?? []
-  assertActivityKeeps(baseActivity, activityAfter1, 'after step 1')
-
-  // The same task Session still takes an ordinary turn after step 1 (history continues in it).
-  await tb.call('turn', { sessionId: taskSession, text: DATA.secondMarker })
-  const historyAfterTurn = await historyOf(tb, taskSession)
-  assertHistoryKeeps(baseline, historyAfterTurn, 'after the second task-Session turn')
-  assert.ok(historyAfterTurn.userTexts.some((text) => text.includes(DATA.historyMarker)) && historyAfterTurn.userTexts.some((text) => text.includes(DATA.secondMarker)), 'both markers in the same Session history')
-  assert.ok(historyAfterTurn.count >= historyAfter1.count, 'history only grows')
-
-  // ---- start step 2 on the new stage: only the new work session binds to step 2
-  const worker2 = FIXTURE.remoteSession()
-  const second = await startAttempt(tb, { taskId: A, stepId: step2, workerId: worker2, kept: [worker1] })
-  assert.deepEqual(second.check, { ok: true }, 'check of the now-current step 2: ' + json(second.check))
-  assert.equal(second.bridgeBefore, second.bridgeAfterCheck, 'the check makes no connector call')
-  assert.equal(second.attach?.ok, true, 'step 2 attach: ' + json(second.attach))
-  const binding2 = second.attach.bindingId
-  assert.notEqual(binding2, binding1)
-
+  const { s: worker2, bindingId: binding2 } = await onStep(tb, A, 'Final')
+  assert.ok(worker2 !== worker1 && binding2 !== binding1, 'a new session')
+  assert.deepEqual(await askedOf(tb, mark1), [[FAKE_CORE.sessionStart, step2, undefined]], 'one start, for step 2, where the first one ran')
   const card2 = await tb.task(A)
   const board2 = (await tb.board()).tasks.find((t) => t.id === A)
   assert.ok(board2, 'the board route lists A')
   for (const [where, view] of [['read card', card2], ['board', board2]]) {
     assert.equal(view.procedure.stage, 1, where + ': stage index')
     const [d, f] = [stepOf(view, 'Draft'), stepOf(view, 'Final')]
-    assert.deepEqual([d.status, d.sessions, d.workers ?? []], [P.done, [], d.workers ?? []], where + ': step 1 stays done with no active session')
-    assert.ok(d.workers.includes(worker1), where + ': step 1 worker history')
-    assert.deepEqual([f.status, f.sessions], [P.inProgress, [binding2]], where + ': only step 2 holds the new binding')
-    assert.ok(f.workers.includes(worker2), where + ': step 2 workers')
-    assert.ok(!f.workers.includes(worker1), where + ': old worker is not on step 2')
+    assert.deepEqual([d.status, d.sessions, d.workers, d.run ?? 1], [P.done, [], [worker1], 1], where + ': step 1 stays done with no active session and keeps its worker')
+    assert.deepEqual([f.status, f.sessions, f.workers, f.run ?? 1], [P.inProgress, [binding2], [worker2], 1], where + ': only step 2 holds the new binding')
     assert.deepEqual(view.sessions.map((s) => [s.bindingId, s.sessionId, s.stepId, s.state]), [[binding1, worker1, null, 'idle'], [binding2, worker2, step2, 'running']], where + ': the kept binding on no step and the new one')
   }
   const storedOld = await bindingOf(tb, binding1)
@@ -310,153 +267,91 @@ row(world, 'B07-1', 'two steps, task-role step, continuity', 'a two-stage task w
   const storedNew = await bindingOf(tb, binding2)
   assert.deepEqual([storedNew.taskId, storedNew.sessionId, storedNew.targetId, storedNew.endpointEpoch, storedNew.stepId, storedNew.endedAt, storedNew.endReason], [A, worker2, TARGET.a.targetId, TARGET.a.endpointEpoch, step2, null, null])
   assert.equal(typeof storedNew.attachedAt, 'number')
-  assert.equal(await taskSessionInStore(tb, A), taskSession, 'taskSessionId unchanged across the next step')
-  assert.equal((await tb.call('b07TaskSessions')).length, createsBefore, 'starting step 2 creates no task Session')
-  assert.deepEqual(await compactionOf(tb, taskSession), [], 'still no compaction')
+  const { history: historyAfter1, activity: activityAfter1 } = await assertContinuous('after step 1')
+  assert.equal(historyAfter1.count, baseline.count, 'nothing came to the task Session meanwhile')
 
-  // ---- complete step 2 (last step) and verify the final state
-  const stopMark2 = await tb.call('coreBridgeCount')
-  const stepCall2 = await ownStep(tb, taskSession, { taskId: A, stepId: step2, action: STEP.done })
-  assert.equal(stepCall2.threw, undefined, 'taskboard_step done step 2: ' + json(stepCall2.threw))
-  const result2 = stepCall2.value
-  assert.equal(result2?.ok, true, json(result2))
-  assert.deepEqual(Object.keys(result2).sort(), [...RESULT_KEYS].sort())
-  assert.equal(result2.task.id, A)
-  assert.equal(result2.task.procedure.complete, true, 'procedure complete: ' + json(result2.task.procedure))
-  assert.equal(result2.task.procedure.stage, DATA.procedure.length, 'the completed procedure stands past its last stage')
-  assert.equal(result2.task.status, STATUS.inProgress, 'final step done without a review leaves it in_progress complete (existing rule)')
-  assert.deepEqual([workingOf(result2.task), keptOf(result2.task)], [[], [worker1, worker2]])
-  const finalEntry = result2.sessions.find((s) => s.sessionId === worker2)
-  assert.deepEqual(finalEntry && [finalEntry.bindingId, finalEntry.outcome], [binding2, OWNER.outcome.kept])
-  await assertStoppedAndKept(tb, stopMark2, worker2, binding2)
-  assert.deepEqual(await sessionOps(tb, stopMark2, worker1), [], 'the end of step 2 does nothing to the session kept from step 1')
+  // The same task Session still takes an ordinary turn after step 1 (history continues in it).
+  await tb.call('turn', { sessionId: taskSession, text: DATA.secondMarker })
+  const historyAfterTurn = await historyOf(tb, taskSession)
+  assertHistoryKeeps(historyAfter1, historyAfterTurn, 'after the second task-Session turn')
+  assert.ok(historyAfterTurn.userTexts.some((text) => text.includes(DATA.secondMarker)), 'both markers in the same Session history')
 
+  // ---- step 2 (the last one) handed in, and the final state
+  const mark2 = await tb.call('coreBridgeCount')
+  await handIn(tb, A, 'Final')
+  await assertStoppedAndKept(tb, mark2, worker2, binding2)
+  assert.deepEqual([await sessionOps(tb, mark2, worker1), await askedOf(tb, mark2)], [[], []], 'the end of step 2 does nothing to the session kept from step 1, and starts none')
   const finalCard = await tb.task(A)
   const finalBoard = (await tb.board()).tasks.find((t) => t.id === A)
   for (const [where, view] of [['final read card', finalCard], ['final board', finalBoard]]) {
-    assert.deepEqual([view.status, view.procedure.stage, view.procedure.complete], [STATUS.inProgress, DATA.procedure.length, true], where + ': final card')
+    assert.deepEqual([view.status, view.procedure.stage, view.procedure.complete], [STATUS.inProgress, DATA.procedure.length, true], where + ': the completed procedure stands past its last stage, its result not handed in yet')
     assert.deepEqual([workingOf(view), keptOf(view)], [[], [worker1, worker2]], where + ': no worker at work, both kept')
     for (const [name, worker] of [['Draft', worker1], ['Final', worker2]]) {
       const s = stepOf(view, name)
-      assert.deepEqual([s.status, s.sessions], [P.done, []], where + ': step ' + name)
-      assert.ok(Array.isArray(s.workers) && s.workers.includes(worker), where + ': step ' + name + ' keeps its worker')
-      assert.ok(Number.isInteger(s.run) && s.run >= 1, where + ': step ' + name + ' run')
+      assert.deepEqual([s.status, s.sessions, s.workers, s.run ?? 1], [P.done, [], [worker], 1], where + ': step ' + name)
     }
   }
   const allBindings = (await tb.storedBindings()).filter((b) => b.taskId === A)
   assert.deepEqual(allBindings.map((b) => [b.bindingId, b.endReason, b.endedAt !== null]).sort(), [[binding1, null, false], [binding2, null, false]].sort(), 'both bindings kept: ' + json(allBindings))
-  assert.equal(await taskSessionInStore(tb, A), taskSession)
-  assert.equal((await tb.task(A)).note, DATA.note)
-  assert.deepEqual((await tb.read()).tasks.map((t) => t.id), idsBefore, 'still no replaced or extra task')
-  assert.equal((await tb.call('b07TaskSessions')).length, createsBefore, 'no new task Session')
-  assert.equal(await tb.call('b07TaskSessionOf', { taskId: A }), taskSession)
-  const finalHistory = await historyOf(tb, taskSession)
-  assertHistoryKeeps(baseline, finalHistory, 'final')
-  assert.ok(finalHistory.userTexts.some((text) => text.includes(DATA.historyMarker)) && finalHistory.userTexts.some((text) => text.includes(DATA.secondMarker)), 'history remains continuous across both steps')
-  assert.deepEqual(await compactionOf(tb, taskSession), [], 'no compaction invoked anywhere in the workflow')
-  const finalActivity = finalCard.activity ?? []
-  assertActivityKeeps(baseActivity, finalActivity, 'final baseline')
-  assertActivityKeeps(activityAfter1, finalActivity, 'final keeps step 1 activity')
+  const { history: finalHistory, activity: finalActivity } = await assertContinuous('final', activityAfter1)
+  assert.ok(finalHistory.userTexts.some((text) => text.includes(DATA.secondMarker)), 'history remains continuous across both steps')
   assert.ok(finalActivity.length > activityAfter1.length, 'activity grew with step 2')
-  await setListed(tb, [])
 })
 
 // ============================================================================================= B07-2: start check
 
-row(world, 'B07-2-START', 'refused starts before the connector', 'omitted stepId (STEP_REQUIRED), a later-stage step (STEP_NOT_OPEN), another task B\'s step (STEP_NOT_FOUND), a previous-stage step after advancing (STEP_NOT_OPEN) and an already occupied current step (STEP_ALREADY_STAFFED) are all refused at taskPort.check before any connector start: zero connector bridge calls, zero new bindings, stored board and revision unchanged', async (tb) => {
+row(world, 'B07-2-START', 'refused starts before the connector', 'a start by hand of a task whose procedure is under way, with omitted stepId, the current step that stands without a session, a later-stage step, another task B\'s step, a previous-stage step after advancing and an already occupied current step, is refused ' + CODE.byBoard + ' on stepId with a hint at taskPort.check before any connector start: zero connector bridge calls, zero new bindings, stored board and revision unchanged; once its procedure is through, a start without a step passes', async (tb) => {
   await setListed(tb, [])
-  const A = (await addProcedure(tb, 'b07 start A', DATA.procedure)).id
+  const { id: A, handoff } = await addProcedure(tb, 'b07 start A', DATA.procedure)
   const B = (await addProcedure(tb, 'b07 start B', DATA.otherProcedure)).id
   const stepA1 = stepOf(await tb.task(A), 'Draft').id
   const stepA2 = stepOf(await tb.task(A), 'Final').id
   const stepB1 = stepOf(await tb.task(B), 'Other').id
   assert.notEqual(stepA1, stepB1)
-  await tb.quiet()
 
-  async function refusedStart(label, { taskId, stepId, code }) {
-    const before = {
-      revision: (await tb.read()).revision,
-      stored: json(await tb.storedBoard()),
-      bindings: json(await tb.storedBindings()),
-      bridge: await tb.call('coreBridgeCount'),
-      creates: (await tb.call('b07TaskSessions')).length,
-    }
-    const candidate = FIXTURE.remoteSession()
-    const attempt = await startAttempt(tb, { taskId, stepId, workerId: candidate })
-    assert.equal(attempt.connectorStarted, false, label + ': no connector start after a refused check')
-    assert.deepEqual(refusalOf(attempt.check), { ok: false, code, field: STEP_FIELD }, label + ': ' + json(attempt.check))
-    assert.equal(attempt.bridgeBefore, attempt.bridgeAfterCheck, label + ': the refused check made no connector call')
-    assert.equal(await tb.call('coreBridgeCount'), before.bridge, label + ': zero connector calls')
-    assert.equal((await tb.read()).revision, before.revision, label + ': no board revision')
-    assert.equal(json(await tb.storedBoard()), before.stored, label + ': stored board unchanged')
-    assert.equal(json(await tb.storedBindings()), before.bindings, label + ': no new binding')
-    assert.equal((await tb.call('b07TaskSessions')).length, before.creates, label + ': no task Session change')
-    assert.equal((await tb.storedBindings()).filter((b) => b.sessionId === candidate).length, 0, label + ': candidate never bound')
+  async function refusedStarts(table) {
+    await tb.quiet()
+    await inputs(table, async (label, stepId) => {
+      const before = await boardSnapshot(tb)
+      const attempt = await startAttempt(tb, { taskId: A, stepId })
+      assert.deepEqual([refusalOf(attempt.check), typeof attempt.check.hint], [{ ok: false, ...BY_BOARD }, 'string'], label + ': ' + json(attempt.check))
+      assert.equal(attempt.bridgeBefore, attempt.bridgeAfterCheck, label + ': the refused check made no connector call')
+      assertSnapshotUnchanged(before, await boardSnapshot(tb), label)
+    })
   }
 
-  // omitted stepId (absent key)
-  await refusedStart('omitted stepId', { taskId: A, stepId: undefined, code: CODE.stepRequired })
-  // future stage's step before advancing
-  await refusedStart('later-stage step', { taskId: A, stepId: stepA2, code: CODE.stepNotOpen })
-  // another task's step
-  await refusedStart('another task\'s step', { taskId: A, stepId: stepB1, code: CODE.stepNotFound })
-
-  // Advance A to stage 2 with a valid start of step 1 and main's step done (no new feature needed for this setup).
-  const worker1 = FIXTURE.remoteSession()
-  const started1 = await startAttempt(tb, { taskId: A, stepId: stepA1, workerId: worker1 })
-  assert.deepEqual(started1.check, { ok: true })
-  assert.equal(started1.attach?.ok, true, json(started1.attach))
-  const done1 = await tb.tool(TOOL.step, { taskId: A, stepId: stepA1, action: STEP.done })
-  assert.equal(done1?.ok, true, 'precondition: step 1 completed to advance the stage: ' + json(done1))
-  assert.equal((await tb.task(A)).procedure.stage, 1)
-  await setListed(tb, [])
+  await refusedStarts([['omitted stepId', undefined], ['the current step, without a session', stepA1], ['later-stage step', stepA2], ['another task\'s step', stepB1]])
+  await places(tb, A, handoff.taskSessionId)
+  await onStep(tb, A, 'Draft')
+  await refusedStarts([['the current step at work', stepA1]])
+  await handIn(tb, A, 'Draft')
+  const { s: worker2 } = await onStep(tb, A, 'Final')
+  await refusedStarts([['omitted stepId after advancing', undefined], ['previous-stage step after advancing', stepA1], ['already-occupied current step', stepA2]])
+  assert.equal((await onStep(tb, A, 'Final')).s, worker2, 'the occupied worker stays bound to step 2')
+  await handIn(tb, A, 'Final')
   await tb.quiet()
-
-  // previous stage's step after advancing
-  await refusedStart('previous-stage step after advancing', { taskId: A, stepId: stepA1, code: CODE.stepNotOpen })
-
-  // Occupy the now-current step 2 with a valid start, then request a second start for it.
-  const worker2 = FIXTURE.remoteSession()
-  const started2 = await startAttempt(tb, { taskId: A, stepId: stepA2, workerId: worker2 })
-  assert.deepEqual(started2.check, { ok: true })
-  assert.equal(started2.attach?.ok, true, json(started2.attach))
-  await tb.quiet()
-  await refusedStart('already-occupied current step', { taskId: A, stepId: stepA2, code: CODE.alreadyStaffed })
-  assert.equal(sessionOf(await tb.task(A), worker2)?.stepId, stepA2, 'the occupied worker stays bound to step 2')
-  await setListed(tb, [])
+  assert.deepEqual((await startAttempt(tb, { taskId: A })).check, { ok: true }, 'the procedure is through')
 })
 
 // ============================================================================================= B07-2: commit race
 
-row(world, 'B07-2-RACE', 'commit-time revalidation', 'check passes for step 1, another start staffs step 1 before the late attach commits: port.attach refuses the late worker STEP_ALREADY_STAFFED (field stepId) with zero new binding, no board/revision change and no stop/release connector side effect; the winner binding remains the only one', async (tb) => {
+row(world, 'B07-2-RACE', 'commit-time revalidation', 'the board staffs step 1 while another start of it was under way: the late port.attach of that one\'s worker is refused STEP_ALREADY_STAFFED (field stepId) with zero new binding, no board/revision change and no stop/release connector side effect; the winner binding remains the only one', async (tb) => {
   await setListed(tb, [])
-  const A = (await addProcedure(tb, 'b07 race', DATA.procedure)).id
+  const { id: A, handoff } = await addProcedure(tb, 'b07 race', DATA.procedure)
   const step1 = stepOf(await tb.task(A), 'Draft').id
-  const winner = FIXTURE.remoteSession()
   const late = FIXTURE.remoteSession()
-  await setListed(tb, [winner, late])
-
-  const check = await tb.call('b07PortCheck', { args: { taskId: A, stepId: step1 } })
-  assert.deepEqual(check, { ok: true }, 'precondition: check passes for the unoccupied step: ' + json(check))
-  const won = await tb.call('b07PortAttach', { args: { taskId: A, stepId: step1, targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId: winner } })
-  assert.equal(won?.ok, true, 'precondition: the winner start attached: ' + json(won))
-  const winnerBinding = won.bindingId
+  await setListed(tb, [late])
+  await places(tb, A, handoff.taskSessionId, 'Draft')
+  const { s: winner, bindingId: winnerBinding } = await onStep(tb, A, 'Draft')
   await tb.quiet()
 
-  const before = {
-    revision: (await tb.read()).revision,
-    stored: json(await tb.storedBoard()),
-    bindings: json(await tb.storedBindings()),
-    bridge: (await tb.call('coreBridgeCount')),
-    creates: (await tb.call('b07TaskSessions')).length,
-  }
+  const before = await boardSnapshot(tb)
   const lateOut = await tb.call('b07PortAttach', { args: { taskId: A, stepId: step1, targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId: late } })
   assert.deepEqual(refusalOf(lateOut), { ok: false, code: CODE.alreadyStaffed, field: STEP_FIELD }, 'late attach refused after the step was occupied: ' + json(lateOut))
-  assert.equal((await tb.read()).revision, before.revision, 'no board revision')
-  assert.equal(json(await tb.storedBoard()), before.stored, 'stored board unchanged')
-  assert.equal(json(await tb.storedBindings()), before.bindings, 'no new binding')
-  assert.deepEqual(await sessionOps(tb, before.bridge), [], 'no stop/release connector side effect')
-  assert.equal((await tb.call('b07TaskSessions')).length, before.creates, 'no task Session change')
+  const after = await boardSnapshot(tb)
+  // The attach reads the connector's list; it asks nothing else of it.
+  assertSnapshotUnchanged({ ...before, bridge: after.bridge }, after, 'the late attach')
+  assert.deepEqual([await sessionOps(tb, before.bridge), await askedOf(tb, before.bridge)], [[], []], 'no connector side effect')
   const card = await tb.task(A)
   assert.deepEqual(card.sessions.map((s) => [s.bindingId, s.sessionId, s.stepId]), [[winnerBinding, winner, step1]], 'the winner remains the only binding')
   assert.deepEqual(stepOf(card, 'Draft').sessions, [winnerBinding])
@@ -466,7 +361,7 @@ row(world, 'B07-2-RACE', 'commit-time revalidation', 'check passes for step 1, a
 
 // ============================================================================================= B07-2: task-role misuse
 
-row(world, 'B07-2-TOOL', 'restricted task-role taskboard_step', 'the task Session declares taskboard_step {taskId, stepId, action, expectedVersion?, review?, note?, block?} and no stages, only in a task scope; another task\'s taskId and a missing taskId are refused by core\'s guard, another task\'s stepId STEP_NOT_FOUND, stages invalid-input and action revise invalid-input, every refusal changing nothing; main keeps its own taskboard_step with stages/revise and the same result shape', async (tb) => {
+row(world, 'B07-2-TOOL', 'restricted task-role taskboard_step', 'the task Session declares taskboard_step {taskId, stepId, action, place?, expectedVersion?, note?, newSession?, block?} and no stages, only in a task scope; another task\'s taskId and a missing taskId are refused by core\'s guard, another task\'s stepId STEP_NOT_FOUND, stages invalid-input and action revise invalid-input, every refusal changing nothing; main keeps its own taskboard_step with stages/revise and the same result shape', async (tb) => {
   await setListed(tb, [])
   const createdA = await addProcedure(tb, 'b07 tool A', DATA.procedure)
   const createdB = await addProcedure(tb, 'b07 tool B', DATA.otherProcedure)
@@ -485,7 +380,7 @@ row(world, 'B07-2-TOOL', 'restricted task-role taskboard_step', 'the task Sessio
   assert.ok(params?.properties, 'task-role taskboard_step parameters: ' + json(params))
   assert.equal(params.properties.taskId?.type, 'string', 'taskId is declared by the guard: ' + json(params))
   assert.ok(params.required?.includes('taskId'), 'taskId is required: ' + json(params.required))
-  for (const field of ['stepId', 'action', 'expectedVersion', 'review', 'note', 'block']) assert.ok(Object.hasOwn(params.properties, field), 'declares ' + field + ': ' + json(params.properties))
+  for (const field of ['stepId', 'action', 'place', 'expectedVersion', 'note', 'newSession', 'block']) assert.ok(Object.hasOwn(params.properties, field), 'declares ' + field + ': ' + json(params.properties))
   assert.ok(!Object.hasOwn(params.properties, 'stages'), 'task-role step tool must not accept stages: ' + json(Object.keys(params.properties)))
   const taskVisible = await tb.call('visibleTools', { sessionId: sessionA, names: [...new Set([...TOOLS, ...OWN_TOOLS])] })
   const taskExpected = Object.fromEntries([...new Set([...TOOLS, ...OWN_TOOLS])].map((n) => [n, OWN_TOOLS.includes(n)]))
@@ -531,124 +426,71 @@ row(world, 'B07-2-TOOL', 'restricted task-role taskboard_step', 'the task Sessio
   assert.equal(stepOf(await tb.task(A), 'Draft').status, P.inProgress)
   assert.equal(stepOf(await tb.task(B), 'Other').status, P.inProgress)
 
-  // Main keeps its full taskboard_step: revise still edits a task's later stages, and a done returns the same shape.
-  const revised = await tb.tool(TOOL.step, { taskId: B, action: STEP.revise, stages: bodyOf('b07 revised', [['X'], ['Y']]).stages })
+  // Main keeps its full taskboard_step: revise still adds to a task's later stages, and a redo returns the same shape.
+  const revised = await tb.tool(TOOL.step, { taskId: B, action: STEP.revise, stages: bodyOf('b07 revised', [['Later'], ['X']]).stages })
   assert.equal(revised?.ok, true, 'main taskboard_step still revises: ' + json(revised))
-  assert.deepEqual((await tb.task(B)).procedure.stages.map((s) => s.steps.map((x) => x.name)), [['Other'], ['X'], ['Y']])
+  assert.deepEqual((await tb.task(B)).procedure.stages.map((s) => s.steps.map((x) => x.name)), [['Other'], ['Later'], ['X']])
 
-  const C = (await addProcedure(tb, 'b07 main shape', [['Only'], ['Next']])).id
-  const stepC = stepOf(await tb.task(C), 'Only').id
-  const workerC = FIXTURE.remoteSession()
-  await setListed(tb, [workerC])
-  const attachedC = await tb.tryAttach(C, workerC, TARGET.a.targetId, stepC)
-  assert.equal(attachedC?.ok, true, 'precondition: C\'s step is staffed: ' + json(attachedC))
-  const mainDone = await tb.tool(TOOL.step, { taskId: C, stepId: stepC, action: STEP.done })
-  assert.equal(mainDone?.ok, true, 'main taskboard_step done still works: ' + json(mainDone))
-  assert.deepEqual(Object.keys(mainDone).sort(), [...RESULT_KEYS].sort(), 'main step result shape unchanged')
-  assert.deepEqual([mainDone.task.procedure.stage, stepOf(mainDone.task, 'Only').status, stepOf(mainDone.task, 'Next').status], [1, P.done, P.inProgress])
-  await setListed(tb, [])
+  const C = await addProcedure(tb, 'b07 main shape', [['Only'], ['Next']])
+  await places(tb, C.id, C.handoff.taskSessionId, 'Only')
+  const { s: workerC } = await onStep(tb, C.id, 'Only')
+  const { task: cardC } = await handIn(tb, C.id, 'Only')
+  assert.equal(cardC.procedure.stage, 1, 'precondition: the next stage is current')
+  const mainRedo = await tb.tool(TOOL.step, { taskId: C.id, stepId: stepOf(cardC, 'Only').id, action: STEP.redo })
+  assert.equal(mainRedo?.ok, true, 'main taskboard_step redo works: ' + json(mainRedo))
+  assert.deepEqual(Object.keys(mainRedo).sort(), [...RESULT_KEYS].sort(), 'main step result shape unchanged')
+  assert.deepEqual([mainRedo.task.procedure.stage, stepOf(mainRedo.task, 'Only').status, stepOf(mainRedo.task, 'Next').status], [0, P.inProgress, P.pending])
+  assert.equal((await onStep(tb, C.id, 'Only')).s, workerC, 'the session that did it has it again')
 })
 // ============================================================================================= B07-2: owner step review
 
-row(world, 'B07-2-REVIEW', 'owner step review cannot be bypassed', 'task-role taskboard_step refuses OWNER_REVIEW_REQUIRED field stepId with nothing written and no close/stop side effect: skipping an in_progress review step (staffed running or unstaffed), skipping/redoing a review step awaiting the owner, redoing an earlier non-review step while a current-stage step awaits review, and after the owner approves the review step redoing it or an earlier step that would rewind it', async (tb) => {
+row(world, 'B07-2-REVIEW', 'owner step review cannot be bypassed', 'the task-role skip of a review step, at work or without a session, only asks the owner: the step and its running worker stand as they did and nothing is stopped; while a review step is with the owner, done of it is refused ' + CODE.byBoard + ' and redo of it or of an earlier non-review step OWNER_REVIEW_REQUIRED, each on field stepId with nothing written and no close/stop side effect; redone once the owner approved it, its approval is gone and it comes to them again', async (tb) => {
   await setListed(tb, [])
 
-  // (a) Skip a review-flagged current step while it is in_progress, staffed by a running worker or unstaffed.
-  const staffedReview = await addProcedure(tb, 'b07 skip review staffed', [[reviewStep('R')]])
-  const staffedStep = stepOf(await tb.task(staffedReview.id), 'R').id
-  const workerS = FIXTURE.remoteSession()
-  const startedS = await startAttempt(tb, { taskId: staffedReview.id, stepId: staffedStep, workerId: workerS })
-  assert.deepEqual(startedS.check, { ok: true })
-  assert.equal(startedS.attach?.ok, true, json(startedS.attach))
-  const unstaffedReview = await addProcedure(tb, 'b07 skip review unstaffed', [[reviewStep('R')]])
-  const unstaffedStep = stepOf(await tb.task(unstaffedReview.id), 'R').id
-  await tb.quiet()
-  await refusedTaskStep(tb, '(a) skip a review step in_progress with a running worker', {
-    sessionId: staffedReview.handoff.taskSessionId,
-    args: { taskId: staffedReview.id, stepId: staffedStep, action: STEP.skip },
-    ...OWNER_REVIEW,
-  })
-  const staffedCard = await tb.task(staffedReview.id)
-  assert.deepEqual([stepOf(staffedCard, 'R').status, stepOf(staffedCard, 'R').sessions], [P.inProgress, [startedS.attach.bindingId]], 'the review step and its running worker stay attached')
-  await refusedTaskStep(tb, '(a) skip an unstaffed review step in_progress', {
-    sessionId: unstaffedReview.handoff.taskSessionId,
-    args: { taskId: unstaffedReview.id, stepId: unstaffedStep, action: STEP.skip },
-    ...OWNER_REVIEW,
+  // (a) Skip of a review-flagged current step while it is in_progress, at work or without a session.
+  await inputs([['at work', true], ['without a session', false]], async (label, isAtWork) => {
+    const { id, handoff } = await addProcedure(tb, 'b07 skip review ' + label, [[reviewStep('R')]])
+    if (isAtWork) { await places(tb, id, handoff.taskSessionId); await onStep(tb, id, 'R') }
+    await tb.quiet()
+    const [before, from] = [stepOf(await tb.task(id), 'R'), await tb.call('coreBridgeCount')]
+    const out = await ownStep(tb, handoff.taskSessionId, { taskId: id, stepId: before.id, action: STEP.skip, note: 'fbtest b07 not needed' })
+    assert.equal(out.value?.ok, true, json(out))
+    await tb.quiet()
+    const after = stepOf(await tb.task(id), 'R')
+    assert.deepEqual([after.status, after.sessions, await sessionOps(tb, from)], [before.status, before.sessions, []], 'the step and its worker stand as they did')
+    assert.ok(await stepCard(tb, id), 'the owner is asked')
+    await answerSteps(tb, id, PROC.card.skip.keep)
   })
 
-  // (b)-(d) Two stages: an earlier non-review step A, then a current review step R.
-  const created = await addProcedure(tb, 'b07 review flow', [['A'], [reviewStep('R')]])
-  const A = created.id
-  const taskSession = created.handoff.taskSessionId
-  const card0 = await tb.task(A)
-  const stepA = stepOf(card0, 'A').id
-  const stepR = stepOf(card0, 'R').id
-  const workerA = FIXTURE.remoteSession()
-  const startedA = await startAttempt(tb, { taskId: A, stepId: stepA, workerId: workerA })
-  assert.deepEqual(startedA.check, { ok: true })
-  assert.equal(startedA.attach?.ok, true, json(startedA.attach))
-  const doneA = await tb.tool(TOOL.step, { taskId: A, stepId: stepA, action: STEP.done })
-  assert.equal(doneA?.ok, true, 'precondition: main finishes the earlier non-review step: ' + json(doneA))
-  assert.equal((await tb.task(A)).procedure.stage, 1, 'precondition: the review stage is now current')
-  assert.equal(stepOf(await tb.task(A), 'R').status, P.inProgress)
-
-  const workerR = FIXTURE.remoteSession()
-  await setListed(tb, [workerR], false)
-  const checkR = await tb.call('b07PortCheck', { args: { taskId: A, stepId: stepR } })
-  assert.deepEqual(checkR, { ok: true }, 'precondition: check of the review step: ' + json(checkR))
-  const attachR = await tb.call('b07PortAttach', { args: { taskId: A, stepId: stepR, targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId: workerR } })
-  assert.equal(attachR?.ok, true, 'precondition: review step staffed with an idle session: ' + json(attachR))
-  const bindingR = attachR.bindingId
+  // (b) Two stages: an earlier non-review step A, then a review step R that is with the owner.
+  const { id: A, handoff } = await addProcedure(tb, 'b07 review flow', [['A'], [reviewStep('R')]])
+  const taskSession = handoff.taskSessionId
+  await places(tb, A, taskSession)
+  await handIn(tb, A, 'A')
+  const { task: awaiting, s: workerR, bindingId: bindingR } = await handIn(tb, A, 'R')
+  const [stepA, stepR] = ['A', 'R'].map((name) => stepOf(awaiting, name).id)
+  const recordId = stepOf(awaiting, 'R').review_record?.id
+  assert.deepEqual([stepOf(awaiting, 'R').status, Boolean(recordId), stepOf(awaiting, 'R').sessions], [P.awaitingReview, true, [bindingR]], 'precondition: the review step awaits the owner with its session attached: ' + json(awaiting.procedure))
   await tb.quiet()
-  const doneReview = await ownStep(tb, taskSession, { taskId: A, stepId: stepR, action: STEP.done, review: AUTHORED.review })
-  assert.equal(doneReview.threw, undefined, 'precondition: task-role done with review: ' + json(doneReview.threw))
-  assert.equal(doneReview.value?.ok, true, 'precondition: review step moves to awaiting_review: ' + json(doneReview.value))
-  const awaiting = await tb.task(A)
-  const reviewStepView = stepOf(awaiting, 'R')
-  const recordId = reviewStepView.review_record?.id
-  assert.deepEqual([reviewStepView.status, Boolean(recordId), reviewStepView.sessions], [P.awaitingReview, true, [bindingR]], 'precondition: the review step awaits the owner with its session attached: ' + json(reviewStepView))
-  await tb.quiet()
-
-  // (b) A step awaiting the owner's review cannot be skipped or redone by the task role.
-  await refusedTaskStep(tb, '(b) skip a step awaiting owner review', {
-    sessionId: taskSession,
-    args: { taskId: A, stepId: stepR, action: STEP.skip },
-    ...OWNER_REVIEW,
-  })
-  await refusedTaskStep(tb, '(b) redo a step awaiting owner review', {
-    sessionId: taskSession,
-    args: { taskId: A, stepId: stepR, action: STEP.redo },
-    ...OWNER_REVIEW,
-  })
-  // (d) Redo of the earlier non-review step while the current-stage review step awaits the owner would rewind it.
-  await refusedTaskStep(tb, '(d) redo an earlier non-review step while a current-stage step awaits owner review', {
-    sessionId: taskSession,
-    args: { taskId: A, stepId: stepA, action: STEP.redo },
-    ...OWNER_REVIEW,
-  })
+  await inputs([
+    ['done of a step awaiting owner review', stepR, STEP.done, BY_BOARD], ['redo of a step awaiting owner review', stepR, STEP.redo, OWNER_REVIEW],
+    ['redo of an earlier non-review step while a current-stage step awaits owner review', stepA, STEP.redo, OWNER_REVIEW],
+  ], (label, stepId, action, refusal) => refusedTaskStep(tb, label, { sessionId: taskSession, args: { taskId: A, stepId, action }, ...refusal }))
   const stillAwaiting = await tb.task(A)
   assert.deepEqual([stepOf(stillAwaiting, 'R').status, stepOf(stillAwaiting, 'R').review_record?.id, stepOf(stillAwaiting, 'R').sessions, stepOf(stillAwaiting, 'A').status], [P.awaitingReview, recordId, [bindingR], P.done], 'nothing changed while the review awaited the owner')
 
-  // (c) The owner approves the step review: task-role redo of it or of an earlier step that would rewind it is refused.
-  const approved = await approve(tb, { taskId: A, expectedVersion: (await tb.task(A)).version, reviewId: recordId })
+  // (c) The owner approves the step review; redone after that it needs a new one.
+  const approved = await approve(tb, { taskId: A, expectedVersion: stillAwaiting.version, reviewId: recordId })
   assert.equal(approved.status, ROUTE.status.ok, 'precondition: the owner approves the step review: ' + approved.text)
   const afterApprove = await tb.task(A)
-  assert.equal(stepOf(afterApprove, 'R').status, P.done, 'precondition: the approved step is done: ' + json(afterApprove.procedure))
-  assert.equal(stepOf(afterApprove, 'R').decision, PROC.decision.approved)
-  await tb.quiet()
-  await refusedTaskStep(tb, '(c) redo an owner-approved review step', {
-    sessionId: taskSession,
-    args: { taskId: A, stepId: stepR, action: STEP.redo },
-    ...OWNER_REVIEW,
-  })
-  await refusedTaskStep(tb, '(c) redo an earlier step that would rewind an owner-approved review step', {
-    sessionId: taskSession,
-    args: { taskId: A, stepId: stepA, action: STEP.redo },
-    ...OWNER_REVIEW,
-  })
-  const finalCard = await tb.task(A)
-  assert.deepEqual([stepOf(finalCard, 'R').status, stepOf(finalCard, 'R').decision, stepOf(finalCard, 'A').status, finalCard.procedure.stage], [P.done, PROC.decision.approved, P.done, 2], 'the approved review stands')
-  await setListed(tb, [])
+  assert.deepEqual([stepOf(afterApprove, 'R').status, stepOf(afterApprove, 'R').decision], [P.done, PROC.decision.approved], 'precondition: the approved step is done: ' + json(afterApprove.procedure))
+  const redone = await ownStep(tb, taskSession, { taskId: A, stepId: stepR, action: STEP.redo })
+  assert.equal(redone.value?.ok, true, json(redone))
+  assert.equal(stepOf(redone.value.task, 'R').decision, undefined, 'its approval is gone')
+  assert.equal((await onStep(tb, A, 'R')).s, workerR)
+  const { task: again } = await handIn(tb, A, 'R')
+  assert.equal(stepOf(again, 'R').status, P.awaitingReview, 'with the owner again')
+  assert.notEqual(stepOf(again, 'R').review_record.id, recordId, 'a new review')
 })
 
 // ============================================================================================= B07-2: own step block
@@ -728,60 +570,32 @@ row(world, 'B07-2-STEP-BLOCK', 'task-role step block rules', 'task-role taskboar
 
 // ============================================================================================= B07-2: parallel isolation
 
-row(world, 'B07-2-PARALLEL', 'task-role step close isolates the sibling', 'with same-stage steps s1 and s2 both staffed by running work sessions, task-role taskboard_step done of s1 stops only s1\'s worker (no release) and keeps its binding on no step; s2\'s binding stays active and its running worker is never stopped or released; taskSessionId is unchanged, the task stays in_progress with s2 still in_progress and its binding current, no new task or task Session and no compaction', async (tb) => {
+row(world, 'B07-2-PARALLEL', 'the end of a step isolates the sibling', 'with same-stage steps s1 and s2 both at work in running work sessions, s1 handed in stops only s1\'s worker (no release) and keeps its binding on no step; s2\'s binding stays active and its running worker is never stopped or released; taskSessionId is unchanged, the task stays in_progress with s2 still in_progress and its binding current, no new task or task Session and no compaction', async (tb) => {
   await setListed(tb, [])
   const created = await addProcedure(tb, 'b07 parallel isolation', [['s1', 's2']])
   const A = created.id
   const taskSession = created.handoff.taskSessionId
-  const card0 = await tb.task(A)
-  const s1 = stepOf(card0, 's1').id
-  const s2 = stepOf(card0, 's2').id
-  assert.notEqual(s1, s2)
-  const worker1 = FIXTURE.remoteSession()
-  const worker2 = FIXTURE.remoteSession()
-  await setListed(tb, [worker1, worker2])
-  const check1 = await tb.call('b07PortCheck', { args: { taskId: A, stepId: s1 } })
-  assert.deepEqual(check1, { ok: true })
-  const attached1 = await tb.call('b07PortAttach', { args: { taskId: A, stepId: s1, targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId: worker1 } })
-  assert.equal(attached1?.ok, true, json(attached1))
-  const check2 = await tb.call('b07PortCheck', { args: { taskId: A, stepId: s2 } })
-  assert.deepEqual(check2, { ok: true })
-  const attached2 = await tb.call('b07PortAttach', { args: { taskId: A, stepId: s2, targetId: TARGET.a.targetId, endpointEpoch: TARGET.a.endpointEpoch, sessionId: worker2 } })
-  assert.equal(attached2?.ok, true, json(attached2))
-  const binding1 = attached1.bindingId
-  const binding2 = attached2.bindingId
+  await places(tb, A, taskSession)
+  const [{ s: worker1, bindingId: binding1 }, { s: worker2, bindingId: binding2 }] = [await onStep(tb, A, 's1'), await onStep(tb, A, 's2')]
   const before = await tb.task(A)
+  const s2 = stepOf(before, 's2').id
   assert.deepEqual([before.status, before.procedure.stage], [STATUS.inProgress, 0])
   assert.deepEqual(sessionIdsOf(before).sort(), [worker1, worker2].sort(), 'precondition: both work sessions active')
-  assert.deepEqual(stepOf(before, 's1').sessions, [binding1])
-  assert.deepEqual(stepOf(before, 's2').sessions, [binding2])
+  assert.deepEqual([stepOf(before, 's1').sessions, stepOf(before, 's2').sessions], [[binding1], [binding2]])
   const idsBefore = (await tb.read()).tasks.map((t) => t.id)
   const createsBefore = (await tb.call('b07TaskSessions')).length
   await tb.quiet()
   const mark = await tb.call('coreBridgeCount')
   const markNotices = await tb.noticeMark()
-
-  const out = await ownStep(tb, taskSession, { taskId: A, stepId: s1, action: STEP.done })
-  assert.equal(out.threw, undefined, 'task-role done s1 returns: ' + json(out.threw))
-  const result = out.value
-  assert.equal(result?.ok, true, json(result))
-  assert.deepEqual(Object.keys(result).sort(), [...RESULT_KEYS].sort())
-  assert.deepEqual([result.task.status, result.task.procedure.stage], [STATUS.inProgress, 0], 'the stage and task stay current on the sibling')
-  assert.deepEqual([stepOf(result.task, 's1').status, stepOf(result.task, 's1').sessions], [P.done, []], 's1 is done')
-  assert.deepEqual([stepOf(result.task, 's2').status, stepOf(result.task, 's2').sessions], [P.inProgress, [binding2]], 's2 is still in_progress with its binding')
-  assert.deepEqual(result.task.sessions.map((s) => [s.bindingId, s.sessionId, s.stepId, s.state]), [[binding1, worker1, null, 'idle'], [binding2, worker2, s2, 'running']], 's1\'s session is kept on no step, s2\'s is at work')
-  const closed = result.sessions.find((s) => s.sessionId === worker1)
-  assert.deepEqual(closed && [closed.bindingId, closed.outcome], [binding1, OWNER.outcome.kept], 's1 close result reports only its worker: ' + json(result.sessions))
-  assert.equal(result.sessions.length, 1, 'only s1\'s worker in the close result')
+  await handIn(tb, A, 's1')
 
   // Connector isolation: worker1 only is stopped, never released; worker2 is untouched.
   const ops = await sessionOps(tb, mark)
   await assertStoppedAndKept(tb, mark, worker1, binding1)
-  assert.deepEqual(ops.filter((c) => c.args?.sessionId === worker2), [], 's2 worker is never stopped or released: ' + json(ops))
   assert.deepEqual(ops.map((c) => c.args?.sessionId), [worker1], 'no stop/release of any other session')
-  assert.equal((await tb.storedBindings()).filter((b) => b.sessionId === worker2 && b.endedAt === null).length, 1, 's2 binding stays active')
   const active2 = await bindingOf(tb, binding2)
   assert.deepEqual([active2.sessionId, active2.stepId, active2.taskId, active2.endedAt, active2.endReason], [worker2, s2, A, null, null], 's2 binding unchanged and active')
+  assert.deepEqual(await askedOf(tb, mark), [], 'nothing is started or sent')
 
   // Re-read card and board.
   const card = await tb.task(A)
@@ -798,118 +612,52 @@ row(world, 'B07-2-PARALLEL', 'task-role step close isolates the sibling', 'with 
   assert.deepEqual((await tb.read()).tasks.map((t) => t.id), idsBefore, 'no new or replaced task')
   assert.deepEqual(await compactionOf(tb, taskSession), [], 'no compaction invoked')
   assert.deepEqual((await tb.notices(markNotices)).filter((n) => n.wake === true || String(n.text ?? '').includes(A)), [], 'no parent-task wake/notice on a step close')
-  await setListed(tb, [])
 })
 
 // ============================================================================================= B07-2: pending owner question guard
 
-row(world, 'B07-2-OWN-QUESTION', 'pending owner question blocks task-role step changes', 'a current step waiting on its own pending owner userFeedback question (linked hook, or a seeded projected hook) refuses task-role taskboard_step done, skip and redo with OWNER_QUESTION_PENDING field taskId, writing nothing and stopping/releasing nothing; redo of an earlier non-review step while the current-stage step has such a pending owner question is likewise refused OWNER_QUESTION_PENDING', async (tb) => {
-  await setListed(tb, [])
-  const listedWorkers = []
-  /** Attach a fresh idle worker to the step (keeps the binding active for stop checks). */
-  async function attachIdle(taskId, stepId) {
-    const workerId = FIXTURE.remoteSession()
-    listedWorkers.push(workerId)
-    await setListed(tb, listedWorkers, false)
-    const out = await tb.tryAttach(taskId, workerId, TARGET.a.targetId, stepId)
-    assert.equal(out?.ok, true, 'precondition: idle worker attached to ' + stepId + ': ' + json(out))
-    return { workerId, bindingId: out.bindingId }
-  }
-  /** Run task-role done/skip/redo on the pending-question step, each refused OWNER_QUESTION_PENDING taskId with nothing changed. */
-  async function refuseStepActions(label, sessionId, taskId, stepId) {
-    for (const action of [STEP.done, STEP.skip, STEP.redo]) {
-      await refusedTaskStep(tb, label + ': ' + action, {
-        sessionId, args: { taskId, stepId, action }, ...OWNER_QUESTION_PENDING,
-      })
-    }
-  }
-
-  // 1. Linked own-card userFeedback hook on the current step, with an idle work session attached.
-  const linked = await addProcedure(tb, 'b07 guard linked', [['Step']])
-  const linkedId = linked.id
-  const linkedSession = linked.handoff.taskSessionId
-  const linkedStep = stepOf(await tb.task(linkedId), 'Step').id
-  const linkedAttached = await attachIdle(linkedId, linkedStep)
-  const linkCard = 'fbtest-b07-guard-card-' + unique()
-  const linkQuestion = 'fbtest-b07-guard-question-' + unique()
-  await tb.call('b07FileCard', { sessionId: linkedSession, taskId: linkedId, cardId: linkCard, questionId: linkQuestion, open: true })
-  const blocked = await ownStep(tb, linkedSession, {
-    taskId: linkedId, stepId: linkedStep, action: STEP.block,
-    block: { reason: 'fbtest b07 guard waits on own card', hook: { kind: 'userFeedback', cardId: linkCard, questionId: linkQuestion } },
-  })
-  assert.equal(blocked.threw, undefined, 'precondition: linked step block returns: ' + json(blocked.threw))
-  assert.equal(blocked.value?.ok, true, 'precondition: current step blocked on its linked owner question: ' + json(blocked.value))
-  const linkedCard = await tb.task(linkedId)
-  assert.deepEqual([stepOf(linkedCard, 'Step').status, stepOf(linkedCard, 'Step').sessions], [P.blocked, [linkedAttached.bindingId]], 'precondition: step blocked, worker still attached')
-  await tb.quiet()
-  await refuseStepActions('current step pending linked owner question', linkedSession, linkedId, linkedStep)
-  const linkedAfter = await tb.task(linkedId)
-  assert.deepEqual([stepOf(linkedAfter, 'Step').status, stepOf(linkedAfter, 'Step').sessions], [P.blocked, [linkedAttached.bindingId]], 'linked-pending step and binding unchanged after all refusals')
-  assert.deepEqual([(await bindingOf(tb, linkedAttached.bindingId)).endedAt], [null], 'linked-pending worker binding stays active')
-
-  // 2. Seeded projected owner userFeedback hook on the current step, also with an idle work session attached.
-  const seeded = await addProcedure(tb, 'b07 guard seeded', [['Step']])
-  const seededId = seeded.id
-  const seededSession = seeded.handoff.taskSessionId
-  const seededStep = stepOf(await tb.task(seededId), 'Step').id
-  const seededAttached = await attachIdle(seededId, seededStep)
-  const seededBlock = await tb.call('b07SeedStepBlock', {
-    taskId: seededId, stepId: seededStep, reason: 'fbtest b07 guard seeded owner question',
-    question: { question: 'fbtest b07 guard seeded?', options: [{ label: 'yes' }] },
-  })
-  assert.equal(seededBlock?.ok, true, 'precondition: projected owner question seeded on the step')
-  const seededCard = await tb.task(seededId)
-  assert.deepEqual([stepOf(seededCard, 'Step').status, stepOf(seededCard, 'Step').sessions], [P.blocked, [seededAttached.bindingId]], 'precondition: seeded-pending step blocked, worker attached')
-  await tb.quiet()
-  await refuseStepActions('current step pending seeded projected owner question', seededSession, seededId, seededStep)
-  assert.deepEqual([stepOf(await tb.task(seededId), 'Step').status, stepOf(await tb.task(seededId), 'Step').sessions], [P.blocked, [seededAttached.bindingId]], 'seeded-pending step and binding unchanged after all refusals')
-  assert.deepEqual([(await bindingOf(tb, seededAttached.bindingId)).endedAt], [null], 'seeded-pending worker binding stays active')
-
-  // 3. Earlier non-review step redo while the current-stage step has a pending linked owner question.
-  async function twoStagePending(label, seedProjected) {
-    const created = await addProcedure(tb, label, [['A'], ['Step']])
-    const id = created.id
-    const session = created.handoff.taskSessionId
-    const card0 = await tb.task(id)
-    const earlier = stepOf(card0, 'A').id
-    const current = stepOf(card0, 'Step').id
-    const workerA = FIXTURE.remoteSession()
-    listedWorkers.push(workerA)
-    await setListed(tb, listedWorkers, false)
-    const attachedA = await tb.tryAttach(id, workerA, TARGET.a.targetId, earlier)
-    assert.equal(attachedA?.ok, true, 'precondition: attach earlier non-review step: ' + json(attachedA))
-    const doneA = await tb.tool(TOOL.step, { taskId: id, stepId: earlier, action: STEP.done })
-    assert.equal(doneA?.ok, true, 'precondition: main finishes the earlier non-review step: ' + json(doneA))
-    listedWorkers.splice(listedWorkers.indexOf(workerA), 1)
-    assert.equal((await tb.task(id)).procedure.stage, 1, 'precondition: the pending-question stage is current')
-    const attached = await attachIdle(id, current)
-    if (seedProjected) {
-      const seededOut = await tb.call('b07SeedStepBlock', {
-        taskId: id, stepId: current, reason: 'fbtest b07 guard earlier seeded question',
-        question: { question: 'fbtest b07 guard earlier seeded?', options: [{ label: 'yes' }] },
-      })
-      assert.equal(seededOut?.ok, true)
-    } else {
-      const cardId = 'fbtest-b07-guard-early-card-' + unique()
-      const questionId = 'fbtest-b07-guard-early-question-' + unique()
-      await tb.call('b07FileCard', { sessionId: session, taskId: id, cardId, questionId, open: true })
-      const blockedOut = await ownStep(tb, session, {
-        taskId: id, stepId: current, action: STEP.block,
-        block: { reason: 'fbtest b07 guard earlier linked wait', hook: { kind: 'userFeedback', cardId, questionId } },
-      })
-      assert.equal(blockedOut.threw, undefined, 'precondition: linked step block returns: ' + json(blockedOut.threw))
-      assert.equal(blockedOut.value?.ok, true, 'precondition: current-stage step pending linked owner question: ' + json(blockedOut.value))
-    }
-    const view = await tb.task(id)
-    assert.deepEqual([stepOf(view, 'A').status, stepOf(view, 'Step').status, stepOf(view, 'Step').sessions], [P.done, P.blocked, [attached.bindingId]], 'precondition: earlier done, current pending owner question with worker')
-    await tb.quiet()
-    await refusedTaskStep(tb, label + ': redo earlier non-review step while current-stage step awaits the owner', {
-      sessionId: session, args: { taskId: id, stepId: earlier, action: STEP.redo }, ...OWNER_QUESTION_PENDING,
+/** Step `name` waits for the owner: on a question card of the task's own Session, which that Session links, or on a projected one, seeded. */
+const WAITS = Object.freeze({
+  async linked(tb, id, taskSession, name) {
+    const [cardId, questionId] = ['fbtest-b07-guard-card-' + unique(), 'fbtest-b07-guard-question-' + unique()]
+    await tb.call('b07FileCard', { sessionId: taskSession, taskId: id, cardId, questionId, open: true })
+    const out = await ownStep(tb, taskSession, {
+      taskId: id, stepId: stepOf(await tb.task(id), name).id, action: STEP.block,
+      block: { reason: 'fbtest b07 guard waits on own card', hook: { kind: 'userFeedback', cardId, questionId } },
     })
-    const after = await tb.task(id)
-    assert.deepEqual([stepOf(after, 'A').status, stepOf(after, 'Step').status, stepOf(after, 'Step').sessions, (await bindingOf(tb, attached.bindingId)).endedAt], [P.done, P.blocked, [attached.bindingId], null], 'nothing rewound or stopped by the refused earlier redo')
-  }
-  await twoStagePending('b07 guard earlier linked', false)
-  await twoStagePending('b07 guard earlier seeded', true)
-  await setListed(tb, [])
+    assert.equal(out.value?.ok, true, 'precondition: the step is blocked on its linked owner question: ' + json(out))
+  },
+  async seeded(tb, id, _taskSession, name) {
+    const out = await tb.call('b07SeedStepBlock', {
+      taskId: id, stepId: stepOf(await tb.task(id), name).id, reason: 'fbtest b07 guard seeded owner question',
+      question: { question: 'fbtest b07 guard seeded?', options: [{ label: 'yes' }] },
+    })
+    assert.equal(out?.ok, true, 'precondition: projected owner question seeded on the step')
+  },
 })
+/**
+ * For each way to wait, a task whose earlier step A is done and whose current step stopped and waits for the owner: the task Session's `actions`
+ * ([label, step, action, refusal]) are refused, and nothing is rewound or stopped.
+ */
+async function refusedWhileAsked(tb, actions) {
+  await setListed(tb, [])
+  await inputs(Object.entries(WAITS), async (label, waits) => {
+    const { id, handoff } = await addProcedure(tb, 'b07 guard ' + label, [['A'], ['Step']])
+    const taskSession = handoff.taskSessionId
+    await places(tb, id, taskSession)
+    await handIn(tb, id, 'A')
+    // A step is blocked only while none of its sessions runs.
+    const { bindingId } = await stops(tb, id, 'Step')
+    await waits(tb, id, taskSession, 'Step')
+    const view = await tb.task(id)
+    const standing = async (card) => [stepOf(card, 'A').status, stepOf(card, 'Step').status, stepOf(card, 'Step').sessions, (await bindingOf(tb, bindingId)).endedAt]
+    assert.deepEqual(await standing(view), [P.done, P.blocked, [bindingId], null], 'precondition: earlier done, current pending owner question with its worker')
+    await tb.quiet()
+    await inputs(actions, (what, name, action, refusal) => refusedTaskStep(tb, label + ', ' + what, { sessionId: taskSession, args: { taskId: id, stepId: stepOf(view, name).id, action }, ...refusal }))
+    assert.deepEqual(await standing(await tb.task(id)), [P.done, P.blocked, [bindingId], null], 'nothing rewound or stopped')
+  })
+}
+row(world, 'B07-2-OWN-QUESTION', 'pending owner question blocks task-role step changes', 'a current step waiting on its own pending owner userFeedback question (linked hook, or a seeded projected hook), its stopped work session still on it, refuses the task-role redo ' + CODE.ownersQuestion + ' field taskId, writing nothing and stopping/releasing nothing; redo of an earlier non-review step while the current-stage step has such a pending owner question is likewise refused ' + CODE.ownersQuestion, (tb) => refusedWhileAsked(tb, [
+  ['redo', 'Step', STEP.redo, OWNER_QUESTION_PENDING], ['redo of the earlier step', 'A', STEP.redo, OWNER_QUESTION_PENDING],
+]))
+row(world, 'B07-2-OWN-QUESTION-DONE', 'pending owner question, done', 'a step that stopped without the line and then waits for the owner\'s answer is blocked, no longer handed over (contract §9: an open step is one of these), so the task-role done of it is refused ' + CODE.byBoard + ': the task Session cannot pass the step over the owner\'s pending question', (tb) => refusedWhileAsked(tb, [['done', 'Step', STEP.done, BY_BOARD]]))

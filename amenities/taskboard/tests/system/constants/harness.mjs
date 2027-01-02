@@ -13,6 +13,8 @@ export const FAKE_CORE = Object.freeze({
   sessionsList: 'sessions_list', unknownTarget: 'unknown-target', disconnected: 'disconnected',
   /** C §4 Drop: the per-target bridge operations the host calls, in this order, and the fake's answers (test data). */
   sessionStop: 'session_stop', sessionRelease: 'session_release',
+  /** DESIGN §53.1: what the board itself asks a DSH for a procedure's step; the ids of the sessions the fake starts for it. */
+  sessionStart: 'session_start', sessionMessage: 'session_message', startedSession: 'session-fbtest-started-',
   sessionOps: Object.freeze(['session_stop', 'session_release']),
   opAnswer: Object.freeze({ ok: 'ok', refuse: 'refuse', throw: 'throw', hold: 'hold' }),
   /** A failed inventory read of a connected target (test data, ext.mjs coreListFail): sessions_list throws or answers ok false. */

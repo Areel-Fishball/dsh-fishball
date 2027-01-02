@@ -100,13 +100,13 @@ test('ACF-EP-02 a pass finishes a task whose procedure is complete too, with a s
   const w = await acceptWorld(t)
   const id = await w.add({ procedure: procedure(['a!'], ['b']) })
   const [a, b] = w.stepsOf(id).map((step) => step.id)
-  const done = async (stepId) => assert.equal((await w.own(id, 'taskboard_step', { stepId, action: 'done', review: REVIEW })).ok, true)
-  await done(a)
+  await w.handsIn(id, a)
   const reviewId = w.stepsOf(id)[0].review_record.id
   assert.deepEqual(w.reviews().map(({ cardId }) => cardId), [reviewId], 'the step is the owner\'s')
   assert.equal((await w.owner('approve', { taskId: id, stepId: a, reviewId, expectedVersion: w.task(id).version })).ok, true)
   w.notices.length = 0
-  await done(b)
+  await w.handsIn(id, b)
+  await w.submit(id)
   unchecked(w, id, 'the whole result')
   const writes = w.writes()
   assert.equal((await passed(w, id)).ok, true)

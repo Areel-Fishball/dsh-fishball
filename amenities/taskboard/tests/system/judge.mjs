@@ -1,23 +1,25 @@
 /**
- * Shared steps of the step-judge rows (C §7, the procedure auto-judge; JUDGE in ./constants.mjs): a session's return, the
- * model choice, a scripted step_transition reply, a judged step and the judge's activity lines and handoff.
+ * Shared steps of the step-judge rows (C §7; JUDGE in ./constants.mjs): a session's return, the model choice, a scripted step_transition reply, a
+ * step to be judged, the judge's activity lines and a step handed over for a judgement.
  */
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
 import { FAKE_CORE, FIXTURE, JUDGE, PROCEDURE, ROUTE, TARGET, WAIT } from './constants.mjs'
+import { setWorker } from './cases.mjs'
 import { json } from './world.mjs'
-import { finish, staff, stepsOf, taskWith } from './procedures.mjs'
+import { finish, reportOf, staff, stepsOf, storedStep, taskWith } from './procedures.mjs'
 
 let sequence = 0
-/**
- * One managed session's return (CORE turn-finished), test data; `more` passes ext.mjs coreTurnFinished's overrides
- * (message, finalMessage, reason, observe) and a re-offer's own eventId / turnId / sequence. Resolves once every observer
- * and the interceptor have run.
- */
-export const sessionReturn = (tb, sessionId, { outcome = FAKE_CORE.outcome.completed, text = FIXTURE.reportText('return'), truncated = false, ...more } = {}) =>
-  tb.call('coreTurnFinished', { target: TARGET.a, sessionId, outcome, text, truncated, eventId: FIXTURE.eventId(), turnId: FIXTURE.turnId(), sequence: ++sequence, ...more })
-/** The ids of a new return event, to offer it again later (R6). */
+/** The ids of a new return event, to offer it again. */
 export const eventIds = () => ({ eventId: FIXTURE.eventId(), turnId: FIXTURE.turnId(), sequence: ++sequence })
+/**
+ * The turn of a managed session ends (CORE turn-finished), test data: as a hand-in unless `text` or `outcome` says otherwise; `more` passes ext.mjs
+ * coreTurnFinished's overrides (message, finalMessage, reason) and a second offer's own ids (eventIds). Resolves once the board has taken it.
+ */
+export async function sessionReturn(tb, sessionId, { outcome = FAKE_CORE.outcome.completed, text = reportOf('its step'), truncated = false, ...more } = {}) {
+  await setWorker(tb, sessionId, { running: false })
+  return tb.call('coreTurnFinished', { target: TARGET.a, sessionId, outcome, text, truncated, ...eventIds(), ...more })
+}
 export const setModel = (tb, updaterModel) => tb.post(ROUTE.settings, { updaterModel })
 
 // ---------------------------------------------------------------- scripted replies (system/ext.mjs judgeAnswers)
@@ -50,8 +52,8 @@ export function requestOf(call) { try { return JSON.parse(call.user) } catch { r
 
 // ---------------------------------------------------------------- a judged step
 /**
- * A procedure task of `spec` (see stagesOf) whose steps `done` are staffed and done in order, then step `name` staffed
- * on a new idle session (in_progress); answers {id, s, bindingId, stepId}.
+ * A procedure task of `spec` (see stagesOf) whose steps `done` are handed in in order, then step `name` with its work session at work; answers
+ * {id, s, bindingId, stepId}.
  */
 export async function judgedStep(tb, label, spec, { name = 'A', done = [] } = {}) {
   const id = await taskWith(tb, label, spec)
@@ -59,41 +61,28 @@ export async function judgedStep(tb, label, spec, { name = 'A', done = [] } = {}
   const staffed = await staff(tb, id, name)
   return { id, ...staffed, stepId: stepsOf(await tb.task(id))[name].id }
 }
-/** Diagnostics only: a row's steps as labelled offsets from its start (epoch ms), for failure messages. */
-export function timeline() {
-  const start = Date.now()
-  const marks = []
-  return { at: (label) => { marks.push(label + ' +' + (Date.now() - start) + 'ms') }, toString: () => 'start ' + start + ': ' + marks.join(', ') }
+/** `count` judge requests are in flight (scripted with `hold`). */
+export const requestsHeld = async (tb, count = 1) => assert.ok(await until(async () => (await tb.call('judgeHeld')) >= count, WAIT.untilMs, WAIT.pollMs), 'precondition: ' + count + ' request(s) in flight')
+/** Session `s` hands its step in, and the request for it, answered by `answer`, is held in flight. */
+export async function heldReturn(tb, s, answer, options) {
+  await tb.call('judgeAnswers', { answers: [{ ...answer, hold: true }] })
+  await sessionReturn(tb, s, options)
+  await requestsHeld(tb)
 }
-/** The task's step-judge lines (kind update, J §5). */
-export const judgeLines = (task) => (task?.activity ?? []).filter((a) => a.kind === JUDGE.activityKind.update && String(a.text ?? '').startsWith(JUDGE.linePrefix)).map((a) => a.text)
-const SKIP_WORDS = Object.freeze(Object.values(JUDGE.skip))
-/** The task's judge skip lines (kind skip naming a J §3 / §5 word). */
-export const skipLines = (task) => (task?.activity ?? []).filter((a) => a.kind === JUDGE.activityKind.skip && SKIP_WORDS.some((w) => String(a.text ?? '').includes(w))).map((a) => a.text)
-/** No judge request since `from`, and the task has no judge line of either kind. */
-export async function assertNotJudged(tb, id, from) {
-  assert.deepEqual(await settledCalls(tb, from), [], 'no judge request')
-  const t = await tb.task(id)
-  assert.deepEqual([judgeLines(t), skipLines(t)], [[], []], 'no judge activity: ' + json(t.activity))
+/** The held requests answer, and the board has gone on. */
+export async function answered(tb) { await tb.call('judgeRelease'); await tb.quiet() }
+/** The task's step-judge lines, newest first. */
+export const judgeLines = (task) => (task?.activity ?? []).filter((a) => String(a.text ?? '').startsWith(JUDGE.linePrefix)).map((a) => a.text)
+/** Step `name` of task `id` is its task session's to judge (`handed.why: judge`), within `waitMs`, with no verdict on record; answers the task. */
+export async function handedToJudge(tb, id, name, waitMs = WAIT.untilMs) {
+  let task
+  const isHanded = await until(async () => { task = await tb.task(id); return stepsOf(task)[name].handed?.why === PROCEDURE.handed.judge }, waitMs, WAIT.pollMs)
+  assert.ok(isHanded, 'step ' + name + ' is handed over to be judged: ' + json([stepsOf(task)[name], task.activity]))
+  assert.deepEqual([stepsOf(task)[name].status, judgeLines(task)], [PROCEDURE.status.inProgress, []], json(task))
+  return task
 }
-/** Waits until step `name` carries a handoff, and answers the task. */
-export const handedOff = (tb, id, name, waitMs = WAIT.untilMs) => taskWhenWithin(tb, id, (t) => Boolean(stepsOf(t)[name]?.handoff), 'step ' + name + ' handed off', waitMs)
-/** tb.taskWhen with its own bound (the judge's deadline outlasts WAIT.untilMs). */
-export async function taskWhenWithin(tb, id, predicate, label, waitMs) {
-  let last
-  const ok = await until(async () => { last = await tb.task(id); return predicate(last) }, waitMs, WAIT.pollMs)
-  assert.ok(ok, label + ': ' + json(last))
-  return last
-}
-/**
- * J §5: step `name` stays in_progress with the handoff {verdict, note, at[, redoStepId]} (`at` a number; P2b: a redo's
- * real target `redoStepId`) and the task has exactly one step-judge line: the verdict, the step and the note.
- */
-export function assertHandoff(task, name, verdict, note, redoStepId) {
-  const step = stepsOf(task)[name]
-  assert.deepEqual([step?.status, step?.handoff?.verdict, step?.handoff?.note, typeof step?.handoff?.at, step?.handoff?.redoStepId], [PROCEDURE.status.inProgress, verdict, note, 'number', redoStepId], 'the handoff of ' + name + ': ' + json(step))
-  assert.deepEqual(judgeLines(task), [JUDGE.line(verdict, step.id, note)], 'one step-judge line')
-}
+/** When step `name` was handed over last. */
+export const handedAt = async (tb, id, name) => (await storedStep(tb, id, name)).drive?.handed?.at
 
 // ---------------------------------------------------------------- every commit (ext.mjs coreWatch frames)
 const PAGE_TOPIC = Object.freeze({ kind: FAKE_CORE.watch.topic, name: FAKE_CORE.topic })
@@ -102,13 +91,13 @@ export async function watchCommits(tb, id) {
   assert.ok(await tb.call('coreWatch', { ...PAGE_TOPIC, taskId: id }), 'precondition: the page topic offers onChange')
 }
 /**
- * J §5, one commit: every recorded state of the watched task in which `shows(task)` holds (a handoff, an applied
- * verdict) also carries the step-judge `line`; at least one recorded state shows it.
+ * One commit: every recorded state of the watched task in which `shows(task)` holds (what a verdict did) also carries the step-judge `line`; at least
+ * one recorded state shows it.
  */
 export async function assertLinedCommits(tb, shows, line) {
   const seen = (await tb.call('coreWatchFrames', PAGE_TOPIC)).filter((t) => t !== null && shows(t))
   assert.ok(seen.length > 0, 'precondition: a commit shows the judged step')
   const bare = seen.filter((t) => !judgeLines(t).includes(line))
-  const brief = (t) => [Object.values(stepsOf(t)).map((s) => [s.name, s.status, s.handoff ?? null]), judgeLines(t)]
+  const brief = (t) => [Object.values(stepsOf(t)).map((s) => [s.name, s.status, s.run, s.handed ?? null]), judgeLines(t)]
   assert.equal(bare.length, 0, bare.length + ' of ' + seen.length + ' states a change listener saw show the judged step without its line ' + JSON.stringify(line) + ': ' + json(bare.map(brief)))
 }

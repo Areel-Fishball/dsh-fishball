@@ -155,6 +155,8 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
     manager: Object.freeze({ sessionId: () => MAIN }),
     bridge: () => Object.freeze({
       call: async (name, args) => {
+        // No work session starts or returns in this world.
+        if (/^session_(start|message)$/.test(name)) return { ok: false, code: 'fbtest-no-sessions' }
         if (args?.message !== undefined) notices.push(args)
         else if (ENDS.test(name)) ended.push([name, args.sessionId])
         return { ok: true }
@@ -316,6 +318,25 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
       return id
     },
     stepsOf: (id) => taskOf(id).procedure.stages.flatMap(({ steps }) => steps),
+    /**
+     * Step `stepId` was handed in as done. No work session returns in this world (../steps/world.mjs has them), so the step gets what the board stores
+     * on it by then (the contract's §9 "The board's run": its `place`, `report` and `drive.todo`), and the board carries that out as after a restart.
+     */
+    async handsIn(id, stepId) {
+      const handedIn = (step) => (step.id === stepId ? { ...step, place: { targetId: TARGET.targetId, folder: '/fbtest/repo' }, report: { at, text: 'Done\nfbtest did ' + step.name }, drive: { todo: { kind: 'finish' } } } : step)
+      await store.change((doc) => ({ doc: { ...doc, tasks: doc.tasks.map((task) => (task.id === id ? { ...task, procedure: { ...task.procedure, stages: task.procedure.stages.map((stage) => ({ ...stage, steps: stage.steps.map(handedIn) })) } } : task)) } }))
+      service.settle()
+      await flush()
+      const step = w.stepsOf(id).find((item) => item.id === stepId)
+      assert.equal(step.status, step.review ? STATUS.awaitingReview : STATUS.done, 'precondition: the board took the step as handed in: ' + json(step))
+    },
+    /** `projectId`'s session wants step `stepId` left out, and the owner lets it on the card that asks them (§53.4). */
+    async leftOut(projectId, id, stepId) {
+      const out = await w.lead(projectId, 'taskboard_step', { taskId: id, stepId, action: 'skip', note: 'fbtest it can go' })
+      assert.equal(out.ok, true, 'precondition: asked: ' + json(out))
+      await w.picks('Skip This Step')
+      assert.equal(w.stepsOf(id).find((item) => item.id === stepId).status, 'skipped', 'precondition: skipped')
+    },
     /** A work session of the task (or of its step) in `state`. */
     async work(taskId, state = SESSION_STATE.idle, stepId) {
       const sessionId = 'session-fbtest-accept-work-' + ++seq
@@ -350,6 +371,15 @@ export async function acceptWorld(t, { records = (projects) => projects, stored,
       const card = w.questions().find((item) => item.cardId === blockOf(taskId)?.hook.requestId)
       assert.ok(card, 'precondition: a question card of the task: ' + json(w.questions()))
       await deck.get(NAMESPACE + ':feedback').questions.onAnswer({ cardId: card.cardId, questionId: card.cardId, selected: [], custom })
+      await flush()
+    },
+    /** The owner picks `label` on the card of their deck that offers it. */
+    async picks(label) {
+      const offers = ({ question }) => question.options?.some((option) => option.label === label)
+      const list = [...deck.values()].map(({ questions }) => questions).find((item) => item.list().some(offers))
+      assert.ok(list, 'precondition: the owner has a card with ' + label + ': ' + json(w.questions()))
+      const { cardId, question } = list.list().find(offers)
+      await list.onAnswer({ cardId, questionId: question.id, selected: [label] })
       await flush()
     },
     openCard: (cardId, questionId) => openCards.add(cardId + '/' + questionId),

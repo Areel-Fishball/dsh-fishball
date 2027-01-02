@@ -27,6 +27,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CORE_MODE, L09, answer, createCoreState, json, openL09, wakeEvents } from './l09/world.mjs'
+import { returned } from './steps/returned.mjs'
 import { STATUS } from './v4-support.mjs'
 
 const countOf = (text, needle) => String(text).split(needle).length - 1
@@ -634,11 +635,11 @@ test('L09 boundary step close: ending a procedure step stops only that step sess
   await w.attach(id, workerSession, { stepId })
   await w.tick()
   await w.settle()
-  const out = await w.step({ taskId: id, stepId, action: 'done' })
-  assert.equal(out?.ok, true, 'precondition: step close succeeds: ' + json(out))
+  await returned(w, L09.target, workerSession)
   await w.tick()
   await w.settle()
   const after = w.task(id)
+  assert.equal(after.procedure.stages[0].steps[0].status, STATUS.done, 'precondition: the step was handed in and ended: ' + json(after.procedure))
   assert.equal(after.status, STATUS.inProgress, 'task remains in progress after step close: ' + after.status)
   assert.equal(after.taskSessionId, own, 'task Session binding unchanged')
   assert.deepEqual(w.core.calls.archive, [], 'step close never calls taskSessions.archive')
@@ -910,8 +911,7 @@ test('L09 review fix step-close displacement: a step close displaces an unfinish
   await wFail.attach(B, L09.worker('step-displace-b'), { stepId })
   await settleWorld(wFail)
   const markB = wFail.mark()
-  const stepOut = await wFail.step({ taskId: B, stepId, action: 'done' })
-  assert.equal(stepOut?.ok, true, 'precondition: unrelated step close B succeeds: ' + json(stepOut))
+  await returned(wFail, L09.target, L09.worker('step-displace-b'))
   await settleWorld(wFail)
   const duringB = wFail.since(markB)
   const mid = wFail.doc()

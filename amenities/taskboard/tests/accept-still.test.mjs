@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { about, acceptWorld, json, P, PAUSE, procedure, QUESTION, REVIEW, SESSION_STATE, SPEC, STATUS } from './accept/world.mjs'
+import { about, acceptWorld, json, P, PAUSE, procedure, QUESTION, SESSION_STATE, SPEC, STATUS } from './accept/world.mjs'
 
 const GO_ON = 'fbtest go on with the tests'
 const MINUTE = 60_000
@@ -108,7 +108,7 @@ test('ACS-DT-03 unsettled: while a work session is unknown, or something is on i
 test('ACS-DT-04 a wait its manager cannot know of (its own high-risk card, a step\'s review by the owner, its own watch) wakes that manager once, and never again while it lasts', async (t) => {
   const cases = {
     'its own card': { before: async (w, id) => { w.openCard('card', 'q'); const out = await w.own(id, 'taskboard_block_own', { block: { reason: 'fbtest may I delete it?', hook: { kind: 'userFeedback', cardId: 'card', questionId: 'q' } } }); assert.equal(out.ok, true, json(out)) } },
-    'a step\'s review': { given: { procedure: procedure(['a!'], ['b']) }, before: (w, id) => w.own(id, 'taskboard_step', { stepId: w.stepsOf(id)[0].id, action: 'done', review: REVIEW }) },
+    'a step\'s review': { given: { procedure: procedure(['a!'], ['b']) }, before: (w, id) => w.handsIn(id, w.stepsOf(id)[0].id) },
     'its own watch': { before: async (w, id) => { const out = await w.own(id, 'taskboard_watch_own', { watch: { prompt: 'fbtest is it deployed?', everyMinutes: 24 * 60 } }); assert.equal(out.ok, true, json(out)) } },
   }
   for (const [label, given] of Object.entries(cases)) {

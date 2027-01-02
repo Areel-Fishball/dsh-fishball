@@ -55,6 +55,7 @@ import { registerPrompt } from '../src/prompt.js'
 import { emptyDoc } from '../src/store.js'
 import { attach } from '../src/tasks.js'
 import { procedureStallEntry } from '../src/wake.js'
+import { returned } from './steps/returned.mjs'
 import { LANE, LANE_DATA, laneWorld, settle } from './task-lane/world.mjs'
 import { START as SEAM_START, boardScheduler, ids } from './unit/scheduler.mjs'
 import { seedLegacyWatching } from './watch-seed.mjs'
@@ -520,6 +521,8 @@ test('WLG-RG-04 (review 2, restart): step S1 stalled and backing off, sibling st
   doc = attach(doc, { taskId: task.id, targetId: 't-fbtest-wlg', endpointEpoch: 1, sessionId: worker, title: '', stepId: s2 }, { at: SEAM_START, newId }).doc
   const states = { [worker]: SESSION_STATE.running }
   const f = boardScheduler(t, doc, { newId, states })
+  // DESIGN §53.2: S2's worker stopped once without handing it in, so the step is handed over; it is at work again (its own DSH, no message).
+  await returned({ ...f, scheduler: { evaluate() {} } }, { targetId: 't-fbtest-wlg', endpointEpoch: 1 }, worker, 'fbtest I looked at it')
   const names = (text, stepId) => String(text).split('\n').some((line) => line.trim().startsWith('· step ' + stepId))
   await f.evaluate('s1')
   assert.ok(f.notices.some((n) => names(n.text, s1)) && !f.notices.some((n) => names(n.text, s2)), 'precondition: S1 woke, S2 (running) did not: ' + json(f.notices.map((n) => n.text)))
@@ -701,7 +704,7 @@ test('WLG-M1-01 (Default Project, procedure parent): a running procedure\'s task
 })
 
 // M1 audit: the strengthened wake offers only the operations legal now for each due step. A resolved step block
-// (block.unlockedAt set, still blocked) with no session must not send Fishball to "prompt its session". The audit
+// (block.unlockedAt set, still blocked; since DESIGN §53.1 only the owner's answer leaves one, any other wait goes on by itself) with no session must not send Fishball to "prompt its session". The audit
 // framed this on the parent (in_progress) of a running procedure, but the board derives a task blocked while any
 // current step is blocked (TBPS-DT-02), and a reopen resets the steps, so that parent state never exists; the same
 // step options are rendered on the step unit's own strengthened wake (and inlined "On step ..." in the parent's), so
@@ -726,14 +729,17 @@ const RESOLVED_STEP = Object.freeze([
   Object.freeze({ label: 'one idle attached session', worker: TB2B.worker('wlg-m1-02'), line: 'session ' + TB2B.worker('wlg-m1-02'), staffed: true }),
 ])
 for (const kind of RESOLVED_STEP) {
-  test('WLG-M1-02 (Default Project, procedure step, ' + kind.label + '): a step blocked on a time hook that resolved (unlockedAt set, still blocked), answered by main\'s completed turn without a change, is followed up strengthened with only the moves legal now: ' + 'its task session\'s start, never prompting a work session' + (kind.staffed ? ', never an attach (refused STEP_ALREADY_STAFFED)' : ''), async (t) => {
+  test('WLG-M1-02 (Default Project, procedure step, ' + kind.label + '): a step blocked on a question the owner answered (unlockedAt set, still blocked), answered by main\'s completed turn without a change, is followed up strengthened with only the moves legal now: ' + 'its task session\'s start, never prompting a work session' + (kind.staffed ? ', never an attach (refused STEP_ALREADY_STAFFED)' : ''), async (t) => {
     const w = await openTb2b(t)
+    const questions = feedbackProvider(t, w)
     const id = await w.add(P_DEFAULT, TB2B.title('wlg resolved step ' + kind.label), { procedure: TEST.procedure })
     await w.tick()
     const stepId = w.task(id).procedure.stages[0].steps[0].id
     if (kind.worker) await w.attach(id, kind.worker, { stepId })
-    await w.step({ taskId: id, stepId, action: 'block', block: { reason: 'fbtest wait a minute', hook: { kind: 'time', at: new Date(w.now() + TEST.hookMs).toISOString() } } })
-    await w.tick(TEST.hookMs + 1)
+    await w.step({ taskId: id, stepId, action: 'block', block: { reason: 'fbtest ask', hook: { kind: 'userFeedback', question: { question: 'fbtest go?' } } } })
+    const { requestId } = unitOf(w, id, stepId).block.hook
+    await questions.onAnswer({ cardId: requestId, questionId: requestId, selected: [TEST.answer] })
+    await w.tick()
     const step = unitOf(w, id, stepId)
     assert.ok(step.status === STATUS.blocked && step.block?.unlockedAt != null, 'precondition: the step block resolved and the step is still blocked: ' + json(step))
     const f = { w, id, unitId: stepId, project: P_DEFAULT }

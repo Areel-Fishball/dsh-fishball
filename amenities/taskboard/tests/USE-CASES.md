@@ -28,8 +28,9 @@ code, and the view keeps one case per control and flow.
 | Projects | projects, project-delete | TBP-*, TBP-DEL-* | create, rename, move, names, removed keys; deletion preview, stale confirm, commit as Drop, owner route |
 | task handoff (S04) | s04-handoff (s04/fake-core-sessions.mjs, s04/ext.mjs) | S04-TB-* | after the commit, `taskSessions.create({taskId, brief})` per created card, concurrently; the brief (header block, then the owner's background line (TASK_OWNER_LINE) and the stored owner words only when non-empty); `handoff` {ok, taskSessionId} or {ok: false, code} (code passed through, else handoff-failed; no create → task-session-unavailable); the tool awaits every handoff; an invalid batch hands off nothing |
 | owner attachments (T06) | t06-owner-attachments (t06/ext.mjs over s04/ext.mjs and s04/fake-core-sessions.mjs) | T06-R5-EP-1/2, T06-R5-ST-1/2/3, T06-R5-DT-1, T06-R5-BVA-1 | the host's owner words with text, image and file blocks (sha256 refs, a zero-byte file, an unnamed image) stored deep-equal on every card of a three-card batch, live, in the store and after a reload (second boot); independent copies (the answered arrays changed deep inside afterwards reach no card); another card renamed, blocked and a memo appended leave every card's blocks; each brief [the card body text, the owner's background line (TASK_OWNER_LINE), ...the blocks]; empty words (an owner turn answering [] and an add outside a turn) → ownerWords [] and the body block only; words read from a real owner prompt carrying image/file refs; no receiptId in a card or brief |
-| procedures | procedure-library, procedure-flow, procedure-history | TBPR-*, TBPF-* | library bounds and scopes (autoJudge too); step flow, gates, step reviews; redo notes, run counts, the rewind fix; PROCEDURE_STARTED after any binding |
-| step judge | step-judge, step-judge-rr2, view/procedure-judge-cases | TBJ-* | the Auto-update model judges a returning step with autoJudge (below); the models it may use (TBJ-UC-02, ST-05, ST-06, DT-08, below); the note-append auto-update (TBU-*) is gone |
+| procedures | procedure-library, procedure-flow, procedure-history | TBPR-*, TBPF-* | library bounds and scopes (autoJudge too); the steps as the board runs them, gates, step reviews; redo notes, run counts, the rewind fix; PROCEDURE_STARTED after any binding, a change that takes steps away only with the owner's yes |
+| the board runs a procedure's steps (1.6.0, DESIGN §53) | step-drive, step-hand-in, step-restart, step-judgement, step-owner-cards, step-stops, steps/world.mjs; the task role's tool and start check: b07-step-workflow, b07-parallel-step-facts | STD-*, STH-*, STR-*, SJ-*, SO-*, SS-*, B07-* | opening, handing in, restarts and the update, judgements, the owner's cards, who judges a stop (below) |
+| step judge | step-judge, view/procedure-judge-cases | TBJ-* | the Auto-update model judges a step with autoJudge that was handed in as done (below; what its two answers do: step-judgement); the models it may use (TBJ-UC-02, ST-05, ST-06, DT-08, below); the note-append auto-update (TBU-*) is gone |
 | upgrade | fresh-install | TBV3-UP-* | first start keeps only Default and deletes old domains; an undeletable file keeps the board unavailable |
 | view | view (view/*-cases.mjs), acceptance-board-scroll, acceptance-review-actions | TBV-*, TBQ-*, TBQT-*, TBA-V-*, TBRI-*, TBPV-*, TBD-*, TBH-*, TBM-*, TBBAR-* | corner and settings, its model list following DSH's (TBV-DT-02, DT-03, ST-02, ST-03, EP-01, below); cards and quotes with the tip; owner controls by status; Projects, directory and Back; Home cockpit with capped zones; motion; the Project status bar; the scroll kept across closes; no waiting-row slot entry any more (TBPICK-REVIEW-UI, 2026-12-11) |
 
@@ -132,115 +133,146 @@ names no hook for it. Not covered (unspecified, the lead 2026-12-09): where focu
 
 ## Procedure steps as task-like units (the owner, m06828–m06870; procedure design §0)
 
-Each step is an internal task: its status (todo, in_progress, blocked, awaiting_review, done, skipped; later stages pending)
-follows the task rules with its own sessions, the task's status is derived (blocked > awaiting_review > todo > in_progress),
-each due step wakes Fishball as its own entry, and a stage advances in the same commit once every step is done or skipped.
-Oracle in system/constants/parallel.mjs and procedures.mjs (`status`, `reviewKind`, `decision`, `copy`),
+Each step is an internal task: its status (in_progress, blocked, awaiting_review, done, skipped; later stages pending; v4 has no todo)
+follows the task rules with its own sessions, the task's status is derived (blocked > awaiting_review > in_progress),
+each due step wakes whoever leads the task as its own entry, and a stage advances in the same commit once every step is done or skipped.
+Updated, DESIGN §53: the board opens a step's work session itself once the task's own session said where (`staff`), and ends the step when that
+session hands it in (`handIn`); a step is due when it is handed over (its place not known, its session stopped without the line) or its wait for
+the owner is over. Its task's own session is woken for it; the manager is only on a task without one, as a release before 1.6.0 left it
+(`staffedBefore`). "Unstaffed" below: in_progress with no session, its place not known.
+Oracle in system/constants/parallel.mjs and procedures.mjs (`status`, `reviewKind`, `decision`, `copy`, `line`, `card`),
 view/constants.mjs `PROCEDURE_COPY`. Superseded and deleted: the step gate (next_step), step_review, a hook on the gate,
 a review beside an unstaffed step and the parallel-stage gate rows (TBPF-ST-02, DT-04, ST-13, R3-P2-step-review). The owner's
-correction (2026-12-06): a todo step of a started task wakes under the ordinary persistent rule, with no wake limit and no
+correction (2026-12-06): an unstaffed step of a started task wakes its manager under the ordinary persistent rule, with no wake limit and no
 host block (`unstaffed` is gone). FIX-WAKELOOP (2026-12-20): a wake answered by a completed manager turn that changed
 nothing backs off and is then blocked on an owner card (tests/wake-loop-guard.test.mjs), so these rows hold while the task is handled.
 
 | id | file | case |
 |---|---|---|
-| TBPS-DT-01 | procedure-parallel | rows (a)–(h) at one settled stop: each task's derived status (A running + B todo → todo; A waiting + B todo → blocked; A in review + B todo → awaiting_review); one merged wake counting entries; each due step its own entry (its status, own idle sessions, the instruction for its status, no sibling line) |
-| TBPS-ST-01 | procedure-parallel | (a) A done, B unstaffed: B wakes at each stop, as soon as Fishball is idle after it (new key, no fixed wait); B attached idle wakes with the unattended instruction; B running ends it |
-| TBPS-ST-02 | procedure-parallel | (e) A idle, B unstaffed wake as two entries; A starts running during the next turn: the wake when idle after it carries B only |
-| TBPS-ST-03 | procedure-parallel | (k) the owner's Stop holds every step's wake; after Resume one wake carries the three due steps |
-| TBPS-ST-04 | procedure-parallel | (i) done / skip in either order: the stage holds after the first (the other todo), advances (Z todo) only after both |
-| TBPS-BVA-01 | procedure-parallel-gap | scheduler seam (no gap: the old SCHEDULE.wakeGapMs is gone): a stop 1 ms or 29 999 ms after B's wake wakes at once; one wake per stop; a 4th stop wakes B again (never blocked); B attached idle → its in_progress options; running → none |
-| TBPS-DT-02 | procedure-steps | derived status: blocked + in_progress → blocked; blocked + awaiting_review → blocked; awaiting_review + todo / in_progress → awaiting_review; todo + in_progress / done → todo; in_progress + done → in_progress; done + skipped → the next stage todo in the same commit; the task's blockedReason is the blocked step's |
-| TBPS-DT-03 | procedure-steps | step block: from todo STATUS_TRANSITION_NOT_ALLOWED, nothing written; from in_progress the step and task blocked; its resolved time hook keeps it blocked and wakes it with the blocked instruction; only its session running returns step and task to in_progress |
-| TBPS-ST-06 | procedure-steps | a started task's unstaffed step wakes at each of 4 consecutive settled stops, each as soon as Fishball is idle (new key, its own entry), never blocked by the host; attach staffs it; a procedure task blocked on a pending hook stays quiet |
-| TBPS-ST-07 | procedure-steps | decisions by review id: Approve of A's step review ends A only (B keeps its review, the stage holds); a repeated and a stale Approve are refused with no change; Approve of B advances; the last done with a review files kind final, whose Approve makes the task done |
-| TBPS-V-01 | view/procedure-card-cases | the card's "Stage n/N" and "Stage n/N · staffing" (todo only), each step row's status chip, a step review's "Review stage n/N: <step>", the final review's "Accept" |
-| TBPF-EP-01, ST-01, ST-03, DT-02, ST-05, ST-07, DT-03, ST-08, ST-09, ST-14 | procedure-flow | (updated, §0) attach starts a todo step; done is done at once with its workers (never awaiting_review) and the next stage todo; final review kind final; every manual status but dropped PROCEDURE_INCOMPLETE (allowed [dropped]); skip / redo to todo; a step review (kind step) makes the task awaiting_review and its Approve records decision approved; Send back returns the step and task to todo; Drop returns the current unfinished steps to todo |
-| TBW-ST-01, TBPR-EP-02, TBPR-DT-02, TBH-DT-01, R3-P2-filter | wake-delivery, procedure-library, view/home-cases | (updated, §0) a todo step's own entry; first stage todo; step wake views ignored in an unchanged-procedure check; a step review under Needs you and the Awaiting review filter |
+| TBPS-DT-01 | procedure-parallel | rows (a)–(h) of tasks without a session of their own at one settled stop: each task's derived status (A running + B unstaffed → in_progress; A waiting + B unstaffed → blocked; A in review + B unstaffed → awaiting_review); one merged wake of their manager counting tasks; each due step its own entry (its status, its own stopped session, a manager's options, no sibling line) |
+| TBPS-DT-04 | procedure-parallel | (§53.3) the same rows, each task led by its own session: that one alone is woken, without a stop of Fishball's, for each due step with the options by why it is handed over; the manager for none, not at its next stop either |
+| TBPS-ST-01 | procedure-parallel | (a) A done, B unstaffed: B wakes the manager at each stop, as soon as Fishball is idle after it (new key, no fixed wait); B at work ends it; B's session stopped without handing it in wakes with that session |
+| TBPS-ST-02 | procedure-parallel | (e) A's session stopped, B unstaffed wake as two entries; A's starts running during the next turn: the wake when idle after it carries B only |
+| TBPS-ST-03 | procedure-parallel | (k) the owner's Stop holds every step's wake; Resume wakes the one that stopped meanwhile, the next stop all three due steps in one notice |
+| TBPS-ST-04 | procedure-parallel | (i) handed in / skipped by the owner in either order: the stage holds after the first (the other in_progress, Z pending), advances (Z in_progress) in the same commit only after both |
+| TBPS-BVA-01 | procedure-parallel-gap | scheduler seam (no gap: the old SCHEDULE.wakeGapMs is gone): a stop 1 ms or 29 999 ms after B's wake wakes at once; one wake per stop; a 4th stop wakes B again (never blocked); B's session running → none; stopped without handing it in → again, with that session |
+| TBPS-DT-02 | procedure-steps | derived status: blocked beside in_progress, unstaffed or awaiting_review → blocked; awaiting_review beside an open step → awaiting_review; in_progress beside done → in_progress; done and skipped → the next stage in_progress in the same commit; the task's blockedReason is the blocked step's |
+| TBPS-DT-03 | procedure-steps | step block: of a pending step STEP_NOT_OPEN, nothing written; from in_progress the step and task blocked; (updated, §53.1) its time hook over, both go on by themselves and its session is told, nobody is woken; the owner's answer wakes the task's session with that step, which stays blocked until its session works again |
+| TBPS-ST-06 | procedure-steps | the unstaffed step of a task without its own session wakes its manager at each of 4 consecutive settled stops, each as soon as Fishball is idle (new key, its own entry), never blocked by the host; once its own session said where, the board staffs it; a procedure task created blocked on a pending hook stays unopened and quiet |
+| TBPS-ST-07 | procedure-steps | decisions by review id: Approve of A's step review ends A only (B keeps its review, the stage holds); a repeated and a stale Approve are refused with no change; Approve of B advances; Z handed in, the submitted result files kind final, whose Approve makes the task done |
+| TBPS-V-01 | view/procedure-card-cases | the card's "Stage n/N" (never "· staffing"), each step row's status chip, a step review's "Review stage n/N: <step>", the final review's "Accept" |
+| TBPF-EP-01 | procedure-flow | a plain attach to a running procedure: STEP_REQUIRED, STEP_NOT_OPEN, and STEP_ALREADY_STAFFED on the step the board staffed; nothing written |
+| TBPF-ST-01, ST-03 | procedure-flow | stage 1 opens at once, handed over for its place; a step handed in is done at once (never awaiting_review), its session stopped and kept; the last one leaves the task in_progress and complete: its own session is woken to file the review (kind final), its manager is not, and done by hand is refused before |
+| TBPF-DT-02, ST-05 | procedure-flow | every manual status but dropped is PROCEDURE_INCOMPLETE (allowed [dropped]); refusals of taskboard_step write nothing; a skip the owner agreed to, and redo of an earlier step, which the session that did it gets again |
+| TBPF-ST-07 | procedure-flow | revise that takes steps away, once the owner agreed: only the stages after the current one; an invalid one changes nothing; the library stays |
+| TBPF-ST-08, ST-09 | procedure-flow | a review step handed in makes step and task awaiting_review with its report on the card and no wake; Approve records approved and advances; Send back: the owner's words go to the session that did it, no wake, its manager told once; a session that runs again supersedes the review |
+| TBPF-ST-14 | procedure-flow | Drop returns the current unfinished steps to in_progress and keeps the snapshot; after Reopen the open step is its task session's to decide, and redone it has a new session |
+| TBW-ST-01, TBPR-EP-02, TBPR-DT-02, TBH-DT-01, R3-P2-filter | wake-delivery, procedure-library, view/home-cases | an unstaffed step's own entry beside two plain tasks in one notice, on a task without a session of its own; first stage in_progress; a procedure replaced or removed once the owner agreed; step wake views ignored in an unchanged-procedure check; a step review under Needs you and the Awaiting review filter |
+| R3-P2-never-attached | procedure-history | a procedure task staffed once stays PROCEDURE_STARTED past the history's 200 closed bindings; one never attached may be replaced or emptied, once the owner agreed |
 
 ### Regressions of the hostile review (2026-12-06, relayed by the lead; TBPS-R-*)
 
 | id | file | case |
 |---|---|---|
 | TBPS-R-01 | fresh-install | P1-A: a staging board in fishball_task_scopes_v3_1 (old step state, next_step / step_review) is deleted on first start; the board starts empty in v3_2; a restart wipes nothing (TBV3-UP-ST-01's domain lists updated) |
-| TBPS-R-02 | procedure-regressions | P1-B: Approve / Send back of A's step review → the next notice is one wake carrying the decision and B's todo entry; B keeps waking |
-| TBPS-R-03 | procedure-regressions | Reopen of a dropped never-attached procedure task: the instruction is delivered and repeated after a stop; its steps never wake on their own |
-| TBPS-R-04 | procedure-regressions | re-attaching a step's session is a no-op (workers once); after Send back with B blocked, re-attaching A's session starts A |
-| TBPS-R-05 | procedure-regressions | {procedure, watching, watch} on a never-attached todo task: PROCEDURE_INCOMPLETE, nothing written |
-| TBPS-R-06 | procedure-regressions | a step block follows the task rule: a todo step is STATUS_TRANSITION_NOT_ALLOWED; over a pending question it replaces it (one current question, the old card gone); over a waiting session it is accepted and the step stays blocked / waiting_for_owner with the new block |
+| TBPS-R-02 | procedure-regressions | P1-B, a task without its own session: Approve / Send back of A's step review → the next notice carries the decision to its manager as information only (Send back: the feedback, which the board gives A's session itself); B's unstaffed entry is in its next board turn, and B keeps waking |
+| TBPS-R-03 | procedure-regressions | Reopen of a dropped never-attached procedure task with its own session: task and open steps in_progress with no session; the instruction goes to that session's lane once (new generation), never to main |
+| TBPS-R-04 | procedure-regressions | re-attaching a step's session is a no-op (workers once after done); after Send back with B blocked, re-attaching A's session keeps one binding and A in_progress |
+| TBPS-R-05 | procedure-regressions | {procedure, watching, watch} on a never-attached in_progress work task is refused, nothing written |
+| TBPS-R-06 | procedure-regressions | a step block follows the task rule: a pending step is STEP_NOT_OPEN, an unstaffed one is accepted; over a pending question it replaces it (one current question, the old card gone); over a waiting session it is accepted and the step stays blocked / waiting_for_owner with the new block |
 | TBPS-R-07 | procedure-regressions | sessions_list throws / answers ok false: the attached session reads unknown, no wake, binding kept; a good read restores idle |
-| TBPS-R-08 | procedure-regressions | one sidebar line "<Status>: <title> · <step>" per step entering blocked / awaiting_review, none for the derived task change |
-| TBPS-R-09 | procedure-regressions | the heading counts tasks: two due steps of one task read "1 task needs you" (TBPS-DT-01, ST-02, ST-03 updated) |
+| TBPS-R-08 | procedure-regressions | one sidebar line "<Status>: <title> · <step>" per step entering blocked, none for the derived task change; none for one entering awaiting_review, whose row in the waiting panel is the notice |
+| TBPS-R-09 | procedure-regressions | the heading counts tasks: two due steps of one task without its own session read "1 task needs" (TBPS-DT-01, ST-02, ST-03 updated) |
 | TBPS-R-10 | view/review-wording-cases | Accept / 接受 for a final review (plain tasks too), Approve / 批准 with "Review stage n/N: <step>" for a step review: card, Home Needs you (AP.label updated); the waiting panel's wording is review-cards' RC-T1-* since 2026-12-11 |
 | TBPS-R-11 | dsh-fishball/packages/core/ui/tests/step-review-waiting-row | the step review card in the deck's front reads "复核第 n/N 阶段：<step>…" and offers 批准 (item C: Chinese only) |
 
-## Procedure auto-judge (the lead's requirements of 2026-12-07; J §n is their section)
+## The board runs a procedure's steps (the owner, 2027-01-02, for 1.6.0; fishball-core's DESIGN §53)
+
+The board opens each step's work session, reads the one line it is handed in with and moves on; a model judges only where a step asks for it or
+the board cannot go on. World: steps/world.mjs, the whole board in one process over a DSH that takes the board's own starts and messages as a
+case says (`dsh.plan`: refuse, lost, empty, hold); waits of a second or more pass when a case lets them (`clock.pass`).
+
+| id | file | technique | case |
+|---|---|---|---|
+| STD-UC-01, UC-02, UC-03, ST-25 | step-drive | UC, ST | a procedure with parallel steps runs to its end without a turn of its task's session; the steps after the acceptance alike; work sent back goes on in the session that did it, later steps in new ones told why; two hand-ins at one moment open the next stage once |
+| STD-DT-04, BVA-05, DT-05, EP-06 | step-drive | DT, BVA, EP | what a start carries: the place's arguments and nothing else of it; a title of at most 80 bytes that no other start of the task has; the first message, in the owner's language |
+| STD-ST-07, ST-08, DT-09, DT-10 | step-drive | ST, DT | no place known: asked once, then it starts; a place for one step alone; which DSH a place names; malformed places, refused with nothing changed |
+| STD-BVA-11, BVA-27, ST-28, ST-12 | step-drive | BVA, ST | a start or message the DSH refuses, and a start it answers with ok while no session is attached: made again after 10 s, three times, then the task's session is told once; taken at the last try nobody is; another place, at once |
+| STD-ST-13, ST-14, ST-23, ST-26 | step-drive | ST | a DSH that is away is waited for and not counted; what the card says meanwhile |
+| STD-DT-15, DT-24, ST-16 | step-drive | DT, ST | a start whose answer never came is found by its title, or made once more; two alike beside each other; one that came to rest before it was found |
+| STD-ST-17, ST-18, ST-19, ST-20 | step-drive | ST | paused, stopped, archived; paused between two stages; dropped while a start is under way; given up |
+| STD-ST-21, ST-22 | step-drive | ST | a wait that is over goes on by itself; a task created blocked opens its first stage then |
+| STH-DT-01 … DT-04 | step-hand-in | DT, EP | the first line in either language, with Markdown around it, and what is no such line; no reply while the DSH still gives an older one; "Not done" with its reason |
+| STH-UC-05, ST-18 | step-hand-in | UC, ST | the report on the card and for later steps; the return and what the DSH shows come apart |
+| STH-DT-06, DT-07, BVA-08, BVA-15, ST-09 | step-hand-in | DT, BVA, ST | every other stop wakes the task's session at once with how it ended, and which of them count; still without a word for 45 s, and again after it was sent on; waiting for a permission is no stop |
+| STH-ST-10, DT-11, DT-12, ST-16 | step-hand-in | ST, DT | what the task's session may do with a step handed to it: send the session on, pass it only where its line was missing, redo by the same or a new session |
+| STH-DT-13 | step-hand-in | DT | a start or a message of its own for a step: STEP_BY_BOARD, until the procedure is through |
+| STH-ST-14, ST-17, ST-19 | step-hand-in | ST | the same return again; a task stopped by its manager; a DSH that is another one now |
+| STR-DT-01, DT-02 | step-restart | DT | a restart while a start, or a message, is under way x whether the DSH took it: one in all |
+| STR-ST-03, ST-04, ST-05, BVA-06, ST-07 | step-restart | ST, BVA | a restart at work, after each write between a hand-in and the next step, before the same return again, between two tries; the place outlives it |
+| STR-EP-08 … EP-12 | step-restart | EP | a procedure under way at the update (§53.5): at work, standing still (also as the step judge of 1.5.0 left it), not begun, skipped, with the owner |
+| SJ-DT-01, DT-02, DT-03 | step-judgement | DT | what is judged, what the model is given, which steps it may send back |
+| SJ-ST-04, ST-05, DT-06, BVA-07, DT-08 | step-judgement | ST, DT, BVA | redo of the step and of an earlier one; no model, no valid answer or a request over 32768 bytes: the task's session judges, with the same two answers |
+| SJ-BVA-09 | step-judgement | BVA | sent back three times; the fourth is the task's session's |
+| SJ-ST-10, ST-11, ST-12 | step-judgement | ST | it waits for the owner's review of another step; a restart; an answer that comes too late |
+| SJ-ST-13, DT-14, ST-15, ST-16, ST-17 | step-judgement | ST, DT | the owner's review: the report on their card, after the judgement alone; Send back to the session that did it; asked again after an earlier step was redone; no redo while it is with them |
+| SO-DT-01, DT-02, ST-03, ST-04 | step-owner-cards | DT, ST | `skip` only asks; the card; "Skip This Step", and a stage skipped whole |
+| SO-DT-05, DT-06, ST-07 … ST-09, DT-10, ST-11 | step-owner-cards | DT, ST, EG | "Do It" and the words beside it; what opens while the card is open; handed in, dropped, a second ask; skipped stays skipped |
+| SO-DT-12 … DT-14, ST-15, ST-16, DT-17 | step-owner-cards | DT, ST | a change that only adds is made at once, one that takes away or changes asks; what has begun does not change; nothing it is about opens until the answer |
+| SO-DT-18 | step-owner-cards | DT | no tool lets a model skip, end or open a step by itself |
+| SO-ST-19, ST-20, DT-21 | step-owner-cards | ST, DT | the steps after the acceptance with the merge between them; a merge that cannot be made; to go on without it asks the owner |
+| SS-DT-01, DT-02, DT-03, ST-04 | step-stops | DT, ST | what a task's session is woken with when a work session of its stopped, with a procedure and without one, and that it judges the reason; the owner's own stop; a hand-in is no stop |
+| SS-DT-05 | step-stops | DT | a task that stands still: its Project session is asked to judge the reason |
+| SS-BVA-06, ST-07, EG-08 … EG-10, BVA-11, BVA-12, ST-13 | step-stops | BVA, ST, EG | stops in a row: 1–3 the task's session, 4–6 its Project session, the 7th the owner; what ends the count, what is not counted, parallel steps apart, a silent session, a restart |
+| B07-1 | b07-step-workflow | UC | two steps from the place to the submitted result on a real DSH: one new session each, bound to its step alone, kept afterwards; the same task, task session and history |
+| B07-2-START, RACE | b07-step-workflow | DT, ST | a start by hand of any step is STEP_BY_BOARD before the connector is asked; a start that was under way when the board staffed the step is refused at its attach |
+| B07-2-TOOL | b07-step-workflow | DT | the task role's `taskboard_step`: its fields and actions (place, no stages, no revise), another task's ids refused; main keeps its own |
+| B07-2-REVIEW | b07-step-workflow | DT, ST | the task's session cannot pass, skip or redo past the owner's step review |
+| B07-2-STEP-BLOCK, OWN-QUESTION, OWN-QUESTION-DONE | b07-step-workflow | DT | its step block takes only a question card of its own that is open; no redo and no done while the owner's answer is pending |
+| B07-2-PARALLEL | b07-step-workflow | ST | one parallel step handed in leaves the other's session at work |
+| B07-3, B07-3-REDO | b07-parallel-step-facts | EP, ST | a parallel step without a place gives one fact to its own task's session, never main or another task; staffed, or redone as a new run, that fact is over |
+
+Not covered: whether a real model writes the line (DESIGN §53, Limits), and a board that is killed between a call and its answer on a real DSH.
+
+## Procedure auto-judge (the lead's requirements of 2026-12-07; J §n are their section; C §7 and DESIGN §53.3 since 1.6.0)
 
 The owner's decision Q16 ("去掉，只做步骤判断"): a return no longer appends notes (TBU-UC-01, EP-02..04, DT-01, ST-01 and
 R3-P2-updater deleted with their constants and the `patch` helper). Oracle values in system/constants/judge.mjs `JUDGE`
 (test data `JUDGE_FIXTURE`) and view/constants.mjs `AUTO_JUDGE`; the scripted judge (system/ext.mjs `judge*`) records each
 call's tools, user blocks, output cap and reasoning effort, and answers fake-llm scripts with raw tail chunks, a finish
-override or a hold. Wake entries derive the step line's suffixes (run, auto-judge, redo note, step judge) from the step
+override or a hold. Wake entries derive the step line's suffixes (run, auto-judge, redo note) from the step
 view (system/procedures.mjs `assertStepEntry`).
+Since 1.6.0 a step is judged once it was handed in as done, with two answers, `done` and `redo`; what each does to the procedure is step-judgement's
+(SJ-*, above), and step-judge keeps the request, the replies and what comes in between. Gone with the verdict `unsure`, the hand-off kept on the
+step and the limits on what a verdict may apply: TBJ-DT-03, DT-05, ST-02, RR2-03, RR2-04, RR2-05, and the files step-judge-rr2 and step-judge-commit,
+whose other rows are in step-judge now.
 
 | id | file | technique | case |
 |---|---|---|---|
 | TBPR-BVA-03 | procedure-library | BVA, EP | autoJudge omitted / '' / blank → '', padded → trimmed, 1000 emoji / CJK kept; 1001, number, null, object → invalid-input `stages[1].steps[1].autoJudge`, nothing written |
 | TBPR-UC-04 | procedure-library | UC | update, owner route, inline add (`tasks[0].procedure.…`), inline update, revise accept and refuse it; a task copy keeps it through a library edit |
-| TBPF-BVA-02 | procedure-flow | BVA, EP | redo note 1000 / padded / '' (drops) / again / omitted (drops), run +1 each; 1001, number, null, object → field note; a note on done / skip / block / revise → field note; nothing written |
-| TBPF-ST-15 | procedure-flow | ST | run absent or 1 at first; redo +1; a rewound later step reopens with run +1 and without its old note; attach and block keep the run |
+| TBPF-BVA-02 | procedure-flow | BVA, EP | redo note 1000 / padded / '' (drops) / again / omitted (drops), run +1 each; 1001, number, null, object → field note; a note on block / revise → field note; nothing written |
+| TBPF-ST-15 | procedure-flow | ST | run absent or 1 at first; redo +1, its session given the step again; a rewound later step reopens with run +1 and without its old note; a session at work and a block keep the run |
 | TBPF-ST-16 | procedure-flow | ST | the rewind fix: redo clears approved on the target and on steps reset to pending; Send back keeps the run; a fresh step review and Approve are needed again |
-| TBJ-UC-01 | step-judge | UC | the request: fixed system text, one user text block {task, step, targets, report} with < / ｜ escaped, targets = the step and every earlier-stage step in stage order, one step_transition schema |
-| TBJ-DT-01 | step-judge | DT a, b | model off, no / blank autoJudge, a plain task, a blocked step, a step in review, a complete procedure: no request, no judge line |
-| TBJ-DT-02 | step-judge | DT c, d | stopped / truncated / empty / blank / not current: no request, one skip line with its word |
-| TBJ-EP-01 | step-judge | EP, BVA | accepted: the call alone, beside text, beside reasoning; note 1 and 1000 code points → handoff {unsure, note} and one step-judge line |
-| TBJ-EP-02, EP-03 | step-judge | EP | invalid-output: reply shapes (text only, two calls, wrong name, bad JSON, max-tokens, finish stop, unknown chunk) and arguments (extra key, verdict, redoStepId rules, note bounds and type) |
-| TBJ-EP-04 | step-judge | EP | model-failed, rate-limited (RATE_LIMIT / 429), input-budget with no stream; a 20 KB report fits whole |
-| TBJ-BVA-01 | step-judge | BVA | input bytes exactly 32768 → sent; 32769 → no stream, input-budget |
-| TBJ-ST-01 | step-judge | ST | done applied: stopped and kept on the task, the next stage todo and woken, the judged step not named; the last step completes the procedure and Fishball is woken to file the review |
-| TBJ-DT-03 | step-judge | DT | done on an owner-review step → handoff (removed by a later status change); redo applied to an earlier step (run 2, note, sessions closed, wake suffixes) or to itself; redo beside a step review → handoff |
-| TBJ-DT-04 | step-judge | DT | fences at apply: the step skipped meanwhile / binding ended → stale, current work refused → not-current, an unrelated add → applied |
-| TBJ-BVA-02 | step-judge | BVA, ST | a request that never answers holds the wake through a settled stop, is handed off {unsure, timeout} by the ≈30 s deadline, then wakes with " · step judge: unsure \"timeout\"" |
-| TBJ-ST-02 | step-judge | UC | a judged return still records lastReport and a held notice; no note change, no patch |
+| TBJ-UC-01 | step-judge | UC | the request: fixed system text, one user text block that is exactly {instruction, autoJudge, run, report, targets} with < / ｜ escaped and no task, real step id, stage or review; targets {id S1…, name}: every step of the earlier stages in stage order, a skipped one too, and the judged step; report is this turn's whole last reply, not an older finalMessage; one step_transition schema whose enum is the keys |
+| TBJ-BVA-01 | step-judge | BVA | input bytes exactly 32768 → sent whole; 32769 → no request, input-budget, its task session judges |
+| TBJ-DT-01 | step-judge | DT | the output cap and the effort: a model that offers reasoning off, one that always reasons, one that tells nothing |
+| TBJ-DT-02 | step-judge | DT | blank autoJudge, a plain task, a step with the owner, a step that is over: no request, no judge line |
+| TBJ-DT-06 | step-judge | DT | the model turned off before the request → its task session judges; during the call → the verdict counts |
+| TBJ-EP-01 | step-judge | EP, BVA | accepted: the call alone, beside text, beside reasoning; note 1 and 1000 code points → done with one step-judge line |
+| TBJ-EP-02, EP-03 | step-judge | EP | no valid answer, one request, nothing applied, handed over (judge): reply shapes (text only, two calls, wrong name, bad JSON, max-tokens, finish stop, unknown chunk) and arguments (verdict, redoStepId rules with a real id, note bounds and type) |
+| TBJ-EP-04 | step-judge | EP | model-failed, rate-limited, model-unavailable: logged by its word, handed over |
+| TBJ-BVA-02 | step-judge | BVA, ST | a request that never answers: nobody is woken until the 30 s deadline, then its task session is, with the step's entry |
+| TBJ-ST-01 | step-judge | ST | done applied: session stopped and kept with its report, the next stage in_progress, nobody woken for the judged step; of the only stage the procedure is complete |
+| TBJ-RR2-06, RR2-07 | step-judge | ST | every board state a change listener sees with a verdict applied (done, redo of itself, redo of an earlier step) or handed over (backs) carries its step-judge line (one commit) |
+| TBJ-DT-04 | step-judge | DT | fences: the step skipped by the owner, redone or without its session meanwhile → nothing changes; an unrelated add → applied |
+| TBJ-DT-07 | step-judge | DT | the owner's Drop during the call answers at once and the late done changes nothing, also while its close stops the session; a hand-over keeps task.version |
+| TBJ-ST-03, ST-04 | step-judge | ST | the same return again is judged once; handed in again meanwhile, the first verdict is void and the new report gets its own request; a sibling that stops wakes meanwhile |
+| TBJ-RR2-01, RR2-02 | step-judge | DT, ST | while a sibling is with the owner a verdict waits for their decision; two parallel steps judged done at once; a done while a sibling opens |
 | TBJ-V-01 | view/cases | EP en / zh | the one-sentence privacy note; the old disclosure gone |
-| TBJ-V-02..04 | view/procedure-judge-cases | EP, ST | the editor's Auto-judge disclosure (after Instruction, open with text, field, labels, code-point counter), Save's round trip and typed text, a refusal's aria-invalid |
+| TBJ-V-02..04, V-06 | view/procedure-judge-cases | EP, ST | the editor's Auto-judge disclosure (after Instruction, open with text, field, labels, code-point counter), Save's round trip and typed text, a refusal's aria-invalid, a Save refused as stale |
 | TBJ-V-05 | view/procedure-judge-cases | ST en / zh | the task flow's judge button: shown only with autoJudge, toggles its text and aria-expanded |
-
-Not covered: model-unavailable (no harness way to make the owner's route unavailable without the settings route refusing
-it), old stored steps without autoJudge (no seeding of a v3_2 board with old steps), and a restart while a judge runs.
-
-### Review findings of the step judge (the lead, 2026-12-07; failing-first rows, tagged R1–R6, P2a–P2c)
-
-The fake core answers an aborted current-work check false, as core's interception does, and can hold that check
-(`coreCurrentWorkHold`); a turn-finished carries the turn's own `turnFinal.message` and can be re-offered to the
-interceptor alone (`observe: false`); a scripted redoStepId `{target: name}` becomes that target's request key.
-
-| id | file | finding | case |
-|---|---|---|---|
-| TBJ-UC-01 (updated) | step-judge | R1, R3 | the user JSON is exactly {instruction, autoJudge, run, report, targets}, targets {id S1…, name}, no task / real step id / stage / review; the enum is the keys; report is turnFinal.message's text, not an older finalMessage |
-| TBJ-DT-02 (updated) | step-judge | R1 | turnFinal.reason max-tokens → not-completed; no message this turn → empty-report (an older finalMessage ignored); this turn's message truncated → truncated |
-| TBJ-EP-03 (updated) | step-judge | R3 | a real step id as redoStepId (earlier, sibling) and a key outside the targets are invalid-output |
-| TBJ-DT-03 (updated) | step-judge | R3, P2b | a redo by request key applies to the mapped real step; a redo handed off beside a step review keeps redoStepId (real) |
-| TBJ-ST-01 (updated) | step-judge | R2 | the single-stage completion by the model is gone (now TBJ-DT-05) |
-| TBJ-DT-05 | step-judge | R2, P2b | a last-stage step (single-stage too) and an owner-review step are never transitioned: done / redo → handoff with the real redo target, nothing applied; the wake line ends " · step judge: redo … (redo <id>)" |
-| TBJ-DT-06 | step-judge | R3 | the model turned off during the current-work check → no request; during the call → nothing applied, no handoff, skip "off" |
-| TBJ-DT-07 | step-judge | R4 | a done decided while the owner's Drop closes the task → dropped, the step not done, skip "stale"; a handoff keeps task.version (Drop with the earlier version succeeds) |
-| TBJ-BVA-02 (renamed) | step-judge | R5 | the deadline's handoff {unsure, timeout}, its one line and the wake survive the aborted signal |
-| TBJ-ST-03 | step-judge | R6 | a return re-offered to the interceptor alone holds the step at most 30 s (the judge deadline) and the held stop then wakes by itself; a recorded return re-offered holds nothing |
-| TBJ-ST-04 | step-judge | P2a | a due parallel sibling wakes while one step is judged; a first round ending late does not release the second round's hold |
-| TBPS-R-12 | fresh-install | P2c | a stored board without autoJudge / run reads '' and run 1 on opened steps; a rewound step that ran reopens with run 2 |
-
-### Review round 2 of the step judge (2026-12-07; failing-first rows from the reviewer's probes RR2-A…E, H)
-
-| id | file | finding | case |
-|---|---|---|---|
-| TBJ-RR2-01 | step-judge-rr2 | P1 | a redo to an approved owner-review step, or rewinding past one, → handoff {redo, real target}; the approval stands |
-| TBJ-RR2-02 | step-judge-rr2 | P2-2 | two parallel steps judged done at once → both done; a done while Fishball staffs the sibling → applied; a redo refused because a sibling entered review meanwhile → tried again, handed off; no skip line |
-| TBJ-RR2-03 | step-judge-rr2 | P2-3 | while the judge's post-call current-turn check is held, the owner's Drop answers at once; the late done → stale |
-| TBJ-RR2-04 | step-judge-rr2 | P3-4 | a handoff, then a skipped (truncated) round → the old handoff is gone |
-| TBJ-RR2-05 | step-judge-rr2 | P3-5 | a done in flight while Fishball redoes and re-staffs, or the model is turned off → no step-judge line, only skip stale / off |
-| TBJ-RR2-06 | step-judge-commit | TBJ-BVA-02 flake (R1) | every board state a change listener sees with the step's handoff (unsure invalid-output; done of an owner-review step; done of a last-stage step) carries its step-judge line (one commit) |
-| TBJ-RR2-07 | step-judge-commit | TBJ-BVA-02 flake (R2) | every board state a change listener sees with the verdict applied (done; redo of itself → todo) carries its step-judge line (one commit). Not covered: a failing handoff write (R3; it latches the board until a restart, no harness hook) |
+| TBPS-R-12 | fresh-install | ST | a stored board without autoJudge / run reads '' and run 1 on opened steps; a rewound step that ran reopens with run 2 |
 
 ### The models the auto-update may use (the owner, 2026-12-31, for 1.6.0)
 
@@ -481,15 +513,15 @@ Kept sessions (the owner, 2026-12-30; fishball-taskboard.md §3.1): a step's end
 
 | id | file | technique | case |
 |---|---|---|---|
-| KS-DT-01 | kept-sessions | DT | each end of a step (done, skip, redo, Approve, the judge's done and redo) x stop refused or thrown: unstopped, kept, one non-waking notice |
-| KS-ST-01 | kept-sessions | ST | nothing is told when every stop worked; a step done the task's change overtook leaves the session on its step |
-| KS-UC-01 | kept-sessions | UC | Develop, Test fails, Develop again by the old session, retest in a new one, Accept releases all three, Reopen starts empty |
+| KS-DT-01 | kept-sessions | DT | each end of a step (handed in, skipped by the owner, redo, Approve, the judge's done and redo) x stop refused or thrown: unstopped, kept, one non-waking notice; redone, the step is the session's again once it stands still |
+| KS-ST-01 | kept-sessions | ST | nothing is told when every stop worked; a change of the task meanwhile does not keep a step that was handed in from ending, and a redo with a version it passed is refused stale with the session still on its step |
+| KS-UC-01 | kept-sessions | UC | Develop, Test fails, the task's session has Develop redone: the board gives it to the old session, the retest to a new one; Accept releases all three, Reopen starts empty |
 | KS-DT-02, DT-03, ST-02 | kept-sessions | DT, ST | a kept session running, waiting or offline: shown as it is, counted idle by wakes, the status, submit, step review, Approve and Accept |
-| KS-DT-04, ST-03, ST-04 | kept-sessions | DT, ST | workSession on a kept session: what writes nothing, what is refused, attach, a race for one step, rework after the last step, a stopped task |
-| KS-DT-05 | kept-sessions | DT | a late judge verdict of the session's earlier step never applies |
+| KS-DT-04, ST-03, ST-04 | kept-sessions | DT, ST | workSession on a kept session: what writes nothing, an order that would give it a step is STEP_BY_BOARD; attach, a race for one step, rework after the last step; a stopped task, whose redone step it gets after the resume |
+| KS-DT-05 | kept-sessions | DT | a late judge verdict of the session's earlier run never applies, and the board goes on with what stands |
 | KS-DT-06 | kept-sessions | DT | Fishball's drop, the owner's Drop and a Project deletion release kept sessions too; offline ones do not stop the close |
 | KS-BVA-01, ST-05 | kept-sessions | BVA, ST | room at 89 / 90 / 91 / 99 / 100 listed sessions: how many leave, their order, which never do; ended before released |
-| KS-RS-01, RS-02 | kept-sessions | ST | a restart at every commit of a step's close and of a whole-task close |
+| KS-RS-01, RS-02 | kept-sessions | ST | a restart at every commit from a step's hand-in to its end and of a whole-task close |
 | KS-RS-03 | kept-sessions | ST | a restart whose DSH connects only later: the recovered close waits for it, then stops and releases |
 | TBA-V-ST-06 | view (owner-action-cases) | EP | a step's Approve names the sessions it could not stop, en and zh |
 
@@ -531,6 +563,7 @@ Merge requests (the owner, 2026-12-31 and 2027-01-01; fishball-core's DESIGN §4
 | MREQ-BVA-01 | merge-requests | BVA | the chosen merge without an answer: three times, 30 seconds apart, on a quiet and on a busy board |
 | MREQ-ST-06, ST-07 | merge-requests | ST | the DSH away, a restart or a reopen between the answer and the merge |
 | MREQ-ST-11 | merge-requests | ST | the target's late answer is the last event: what follows from it happens at once |
+| MREQ-ST-12 | merge-requests | ST, DT | the merge card answered while the card about leaving the step out is open too: Merge Again (merged, failed again) and their own words, both cards are gone |
 
 Steps after the acceptance (the owner, 2027-01-01; fishball-core's DESIGN §48): a procedure's `after`, its merge step that the board runs, and the end of such a task.
 
@@ -543,6 +576,7 @@ Steps after the acceptance (the owner, 2027-01-01; fishball-core's DESIGN §48):
 | AFTER-ST-03 | after-acceptance | ST | a result taken off the owner's card, the next accepted by them while steps follow: nothing keeps later results with them |
 | MSTEP-DT-01, DT-02, ST-01, ST-02 | after-acceptance | DT, ST | the merge's answer; no, one or two worktrees; blocked, redone, skipped |
 | MSTEP-ST-03, BVA-01, DT-03, ST-04, ST-05 | after-acceptance | ST, BVA, DT | the target away, silent three times, a work session still at work, the task stopped, skipped on the way |
+| MSTEP-ST-06 | after-acceptance | ST | merged while the owner is asked to leave the step out: the step is done and the card over |
 | MSTEP-DT-04 | after-acceptance | DT | who may touch a merge step x how it stands |
 | END-ST-01, ST-02, ST-03 | after-acceptance | ST | done after the task session's turn; a merge as the last step; what a later step changed stays unmerged |
 | END-ST-04, ST-05 | after-acceptance | ST | a restart before the merge and before the end; dropped at the merge |

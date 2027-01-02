@@ -108,7 +108,7 @@ async function waiting(t, who, options) {
 const toldOf = async (w, id, manager = P.own) => (await notices(w, manager)).filter(({ text }) => text.includes(id))
 
 for (const who of Object.keys(WAITERS)) {
-  test('WAIT-ST-01 ' + who + ' waits for a task: neither its pass, nor its acceptance, nor its close ends the wait while its work is unmerged; its own manager is asked, and again after a turn that settled nothing, with both tasks, the branch and both ways on; after the merge the wait is over and nobody is asked any more', async (t) => {
+  test('WAIT-ST-01 ' + who + ' waits for a task: neither its pass, nor its acceptance, nor its close ends the wait while its work is unmerged; its own manager is asked, and again after a turn that settled nothing, with both tasks, the branch and both ways on; after the merge the wait is over and nobody is asked any more; a step goes on by itself, its session told', async (t) => {
     const w = await board(t)
     const gate = Promise.withResolvers()
     w.plan.answer = async () => { await gate.promise; return kept() }
@@ -126,7 +126,9 @@ for (const who of Object.keys(WAITERS)) {
     w.plan.answer = () => MERGED
     accepted(await order(w, T1.own))
     await quiet(w)
-    assert.deepEqual([isWaiting(unit()), unit().block?.resolution?.kind], [false, 'dependency'], json(unit()))
+    assert.equal(isWaiting(unit()), false, json(unit()))
+    if (unit().id === id) assert.equal(unit().block?.resolution?.kind, 'dependency', json(unit()))
+    else assert.deepEqual([unit().status, w.bridgeCalls.filter(({ method, payload }) => method === 'session_message' && payload.stepId === unit().id).length], [S.inProgress, 1], json(unit()))
     assert.deepEqual(await toldOf(w, id, manager), [], 'settled')
   })
 

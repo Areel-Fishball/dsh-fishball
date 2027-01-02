@@ -86,9 +86,8 @@ test('T03-1/2: same-title concurrent bindings survive edits, step staffing, a re
   assert.equal(w.task(a).note, EDIT.note)
   checkpoint(w, 'revised', cards(w))
 
-  // A task identity must neither staff a step nor trip the 'ever attached' procedure edit gate (§9).
+  // A task identity must neither trip the 'ever attached' procedure edit gate (§9) nor staff a step: the session the board starts for it is attached.
   const [step] = stepsOf(w.task(a))
-  assert.equal((await w.service.taskPort.check({ taskId: a, stepId: step.id })).ok, true)
   await w.ok({ id: b, procedure: PROCEDURE() })
   const binding = await attachWorker(w, a, step.id)
   checkpoint(w, 'attached', cards(w, [ID.worker]), [binding])

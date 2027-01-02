@@ -8,7 +8,7 @@
  *   calls core's fishballInstance.taskCards.withdrawTask(taskId) after the close's own checks pass, before any worker
  *   session is stopped and before the commit that detaches bindings / changes the status: while the task is still open
  *   and bound. Order: withdrawTask called and resolved; then session_stop; then detach and status change; then release.
- * - A step close (taskboard_step ending a step's sessions; the owner's Approve of a STEP review) never calls it. A task
+ * - A step close (updated, DESIGN §53: a step its work session hands in; the owner's Approve of a STEP review) never calls it. A task
  *   without its own Session never calls it, and closes as before even when core has no taskCards member.
  * - With its own Session, any answer of core but {ok: true} (a refusal, a rejection, a missing member) refuses the close
  *   with board-unavailable and nothing else happens: no session_stop, no detach, status unchanged, no notice. A retry
@@ -30,7 +30,7 @@
  * | C07-TB-3 | DT | update → done with core: refused task-not-owned / operation-failed / ok:false without a code, rejects, throws, resolves undefined, no member, member without withdrawTask, withdrawTask not a function | board-unavailable; status, version, bindings, revision unchanged; no session op; no notice; then core ok: the retry closes |
  * | C07-TB-4 | DT | Drop, Approve and Project deletion with core refusing task-not-owned | refused board-unavailable (delete: the task stays open); no session op; retry with core ok closes (Drop, Approve) |
  * | C07-TB-5 | EP | a task without its own Session (its handoff failed): update → done with no member, Drop with core ok | no call; closes as before (stop then release) |
- * | C07-TB-6 | EP | a step done (its session ended) and the owner's Approve of a step review on an own-Session task | no call; the task stays open |
+ * | C07-TB-6 | EP | a step handed in (its session kept) and the owner's Approve of a step review on an own-Session task | no call; the task stays open |
  * | C07-TB-7 | EP | Drop of a dropped task, Drop with a stale version, update awaiting_review → done while only the owner finishes tasks, update in_progress → done while managers may, Approve with a stale version | refused by the close's own check; no call |
  */
 import assert from 'node:assert/strict'
@@ -39,9 +39,9 @@ import { after } from 'node:test'
 import { bootWorld, newHome, removeHome } from 'fishball-test-helpers/dsh-world'
 import { until } from 'fishball-test-helpers/wait'
 import { inputs, row, statusChange, worker } from './system/cases.mjs'
-import { CODE, FAKE_CORE, FIXTURE, PROCEDURE, PROJECT, ROUTE, STATUS, SUBJECT, TARGET, TOOL, WAIT } from './system/constants.mjs'
+import { CODE, FAKE_CORE, FIXTURE, PROJECT, ROUTE, STATUS, SUBJECT, TARGET, TOOL, WAIT } from './system/constants.mjs'
 import { approve, approveBodyOf, assertStopThenRelease, bodyOf, closeAnswer, closedTask, drop, refusedRoute, sessionOps } from './system/owner.mjs'
-import { inReview, reviewStep, stepOk, staff, taskWith } from './system/procedures.mjs'
+import { handIn, inReview, reviewStep, staff, taskWith } from './system/procedures.mjs'
 import { Taskboard, json } from './system/world.mjs'
 import { C07_BOARD as C } from './c07/names.mjs'
 import { S04_CORE } from './s04/fake-core-sessions.mjs'
@@ -58,6 +58,7 @@ function c07World(label) {
     home = newHome(label)
     const options = {
       packages: [SUBJECT.dir], extension: path.join(import.meta.dirname, 'c07', 'ext.mjs'),
+      env: { [FAKE_CORE.taskRolesEnv]: '1' },
       overlay: [
         { insert: [{ id: FAKE_CORE.row, name: path.join(import.meta.dirname, 'c07', 'fake-core-cards.mjs') }] },
         { id: SUBJECT.name, config: { taskSessions: true } },
@@ -300,13 +301,13 @@ c07Row('C07-TB-5', 'no own Session', 'a task without its own Session: taskboard_
 })
 
 // ================================================================= C07-TB-6: step closes
-c07Row('C07-TB-6', 'step closes', 'on an own-Session procedure task, a step done by taskboard_step (its session kept on the task, on no step) and the owner\'s Approve of a step review never call withdrawTask; the task stays open', async (tb) => {
+c07Row('C07-TB-6', 'step closes', '(updated, DESIGN §53) on an own-Session procedure task, a step its work session hands in (that session kept on the task, on no step) and the owner\'s Approve of a step review never call withdrawTask; the task stays open', async (tb) => {
   const stepTask = await taskWith(tb, 'c07 step done', [['A'], ['B']])
   assert.equal(typeof (await tb.call('s04Bound', { taskId: stepTask })), 'string', 'precondition: own Session')
   const { s } = await staff(tb, stepTask, 'A')
   await tb.quiet()
   let m = await marks(tb)
-  await stepOk(tb, stepTask, 'A', PROCEDURE.step.done)
+  await handIn(tb, stepTask, 'A')
   await tb.quiet()
   await assertNotAsked(tb, m, 'step done')
   assert.deepEqual((await tb.task(stepTask)).sessions.map((x) => [x.sessionId, x.kept, x.stepId]), [[s, true, null]], 'precondition: the step ended and kept its session')

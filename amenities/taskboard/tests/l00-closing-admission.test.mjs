@@ -7,8 +7,8 @@
  *   dropped, a Project deletion's close) becomes "closing" durably after its eligibility check passes and before its
  *   first asynchronous session stop. While closing and after closed taskStanding answers open: false; the committed
  *   Session and generation stay those of the card.
- * - A procedure step close (taskboard_step select: step done, skip, redo; the owner's Approve of a step review) never
- *   marks the whole task closing: taskStanding stays open: true and the task stays open.
+ * - A procedure step close (updated, DESIGN §53: a step its work session hands in, a skip the owner agrees to, a redo; the
+ *   owner's Approve of a step review) never marks the whole task closing: taskStanding stays open: true and the task stays open.
  * - A close refused before any stop (core's withdrawTask refusing, the close's own check refusing a stale version or a
  *   disallowed status) leaves the task not closing: taskStanding open: true, no whole-task closing marker in the board.
  * - Another task B stays open and unaffected by A's closing and closed state (its standing, bindings and worker are
@@ -21,7 +21,7 @@
  * | id | technique | input | expected |
  * |---|---|---|---|
  * | L00-TB-1 | ST/EP | the five whole-task closes with the worker's session_stop held | while held: open false, the closing marker is in the stored board naming the task, the task not closed yet, B open; released: closed, open false, B unchanged |
- * | L00-TB-2 | EP/DT | step done, step skip, step redo (staffed step, session_stop held) and the owner's Approve of a step review | never a whole-task closing marker; taskStanding open true while and after; the task stays in_progress |
+ * | L00-TB-2 | EP/DT | step handed in, step skipped by the owner, step redo (staffed step, session_stop held) and the owner's Approve of a step review | never a whole-task closing marker; taskStanding open true while and after; the task stays in_progress |
  * | L00-TB-3 | DT/ST | update -> done with core refusing withdrawTask, Drop with a stale version, update awaiting_review -> done | refused, not closing (open true, no whole-task marker, no session op); after core recovers a retry closes (open false) |
  */
 import assert from 'node:assert/strict'
@@ -32,7 +32,7 @@ import { until } from 'fishball-test-helpers/wait'
 import { inputs, row, statusChange, worker } from './system/cases.mjs'
 import { CODE, FAKE_CORE, FIXTURE, PROCEDURE, PROJECT, ROUTE, STATUS, SUBJECT, TARGET, TOOL, WAIT } from './system/constants.mjs'
 import { approve, approveBodyOf, bodyOf, drop, refusedRoute, sessionOps } from './system/owner.mjs'
-import { inReview, reviewStep, stepOk, staff, taskWith } from './system/procedures.mjs'
+import { finish, handIn, inReview, reviewStep, skip, staff, stepOk, taskWith } from './system/procedures.mjs'
 import { Taskboard, json } from './system/world.mjs'
 import { C07_BOARD as C } from './c07/names.mjs'
 
@@ -47,6 +47,7 @@ function l00World(label) {
     home = newHome(label)
     const options = {
       packages: [SUBJECT.dir], extension: path.join(import.meta.dirname, 'l00', 'ext.mjs'),
+      env: { [FAKE_CORE.taskRolesEnv]: '1' },
       overlay: [
         { insert: [{ id: FAKE_CORE.row, name: path.join(import.meta.dirname, 'c07', 'fake-core-cards.mjs') }] },
         { id: SUBJECT.name, config: { taskSessions: true } },
@@ -182,8 +183,8 @@ l00Row('L00-TB-1', 'whole-task close', 'the five whole-task closes of an own-Ses
 })
 
 // ================================================================= L00-TB-2: step closes never mark the whole task closing (EP/DT/ST)
-l00Row('L00-TB-2', 'step closes', 'procedure step closes on own-Session tasks - step done, step skip and step redo with the step session\'s stop held, and the owner\'s Approve of a step review: no whole-task closing marker in the stored board, taskStanding stays open true while and after the step close, and the task stays in_progress', async (tb) => {
-  /** One step action with its step session's stop held: while in flight and after, the task never becomes closing. */
+l00Row('L00-TB-2', 'step closes', '(updated, DESIGN §53) procedure step closes on own-Session tasks - a step handed in, a step the owner skips and a step redo with the step session\'s stop held, and the owner\'s Approve of a step review: no whole-task closing marker in the stored board, taskStanding stays open true while and after the step close, and the task stays in_progress', async (tb) => {
+  /** One step action with its step session's stop held: while in flight and after, the task never becomes closing. `act` itself asserts that it came through. */
   async function heldStep(label, spec, act, prepare) {
     const id = await taskWith(tb, label, spec)
     assert.equal(typeof (await tb.call('s04Bound', { taskId: id })), 'string', label + ': own Session')
@@ -191,7 +192,7 @@ l00Row('L00-TB-2', 'step closes', 'procedure step closes on own-Session tasks - 
     await tb.quiet()
     const inputFrom = (await tb.call('l00InputCalls')).length
     await tb.call('coreSessionOps', { sessionId: staffed.s, answers: { [STOP]: FAKE_CORE.opAnswer.hold } })
-    const pending = act(id, staffed)
+    const pending = act(id)
     try {
       assert.ok(await until(async () => (await tb.call('coreSessionOpsHeld')) > 0, WAIT.untilMs, WAIT.pollMs), label + ': precondition: the step close\'s session_stop is in flight')
       assert.deepEqual([(await standingOf(tb, id)).open, (await standingOf(tb, id)).closing === true], [true, false], label + ': while the step close stops its session the whole task is still open and not closing')
@@ -202,8 +203,7 @@ l00Row('L00-TB-2', 'step closes', 'procedure step closes on own-Session tasks - 
       await tb.call('coreSessionOps', { sessionId: staffed.s, answers: {} })
       await tb.call('coreSessionOpsRelease')
     }
-    const out = await pending
-    assert.equal(out?.ok, true, label + ': the step action succeeds: ' + json(out))
+    await pending
     await tb.quiet()
     assert.equal((await tb.task(id)).status, STATUS.inProgress, label + ': the task stays in_progress after the step close')
     assert.deepEqual([(await standingOf(tb, id)).open, (await standingOf(tb, id)).closing === true], [true, false], label + ': taskStanding stays open and not closing after the step close')
@@ -212,18 +212,17 @@ l00Row('L00-TB-2', 'step closes', 'procedure step closes on own-Session tasks - 
   }
 
   await heldStep('l00 step done', [['A'], ['B']],
-    (id) => stepOk(tb, id, 'A', PROCEDURE.step.done),
+    (id) => handIn(tb, id, 'A'),
     (id) => staff(tb, id, 'A'))
   await heldStep('l00 step skip', [['A'], ['B']],
-    (id, staffed) => stepOk(tb, id, 'A', PROCEDURE.step.skip),
+    (id) => skip(tb, id, 'A'),
     (id) => staff(tb, id, 'A'))
   await heldStep('l00 step redo', [['A'], ['B'], ['C']],
     (id) => stepOk(tb, id, 'B', PROCEDURE.step.redo),
     async (id) => {
       await staff(tb, id, 'A')
-      await stepOk(tb, id, 'A', PROCEDURE.step.skip)
-      await staff(tb, id, 'B')
-      await stepOk(tb, id, 'B', PROCEDURE.step.done)
+      await skip(tb, id, 'A')
+      await finish(tb, id, 'B')
       return staff(tb, id, 'C')
     })
   // The owner's Approve of a step review is the other step-close path; the task stays open.

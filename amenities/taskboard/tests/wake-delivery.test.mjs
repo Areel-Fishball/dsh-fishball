@@ -5,17 +5,20 @@
 import assert from 'node:assert/strict'
 import { PLUGIN_ID, SESSION_STATE, STATUS, TOOL, TURN_END, WAKE_ENTRY } from './system/constants.mjs'
 import { assertWakes, inProgressUnattached, row, sessionOf, unlockedBlocked } from './system/cases.mjs'
-import { assertStepEntry, staff, startedTask } from './system/procedures.mjs'
+import { assertStepEntry, handIn, staffedBefore, taskWith } from './system/procedures.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 
 const world = sharedWorld('tb-wake')
 
 // PW R1–R3 (the owner's bug report of 2026-12-05): the turn that only handled a board wake is a stop too; TBP3 §0: a
-// started procedure task's unstaffed step (v4: in_progress with no session) wakes as its own entry until its session runs.
-row(world, 'TBW-ST-01', 'notice-run turns', '(updated, §0, v4) an unattended in_progress task, an unlocked blocked task and a started procedure task whose next step is open with no session (in_progress): the owner turn wakes Fishball with one notice naming all three (each with its entry, the step\'s own); (updated, FIX-WAKELOOP) the board-started turn that only took that wake and changed none of them is an ineffective answer: they back off, so no second wake follows it; once that step has a running session and Fishball handled the other two, the next stop names the other two only', async (tb) => {
+// started procedure task's unstaffed step (v4: in_progress with no session) wakes as its own entry until its session runs;
+// it is the manager's only on a task without a session of its own, as a release before 1.6.0 left one (DESIGN §53.5).
+row(world, 'TBW-ST-01', 'notice-run turns', '(updated, §0, v4) an unattended in_progress task, an unlocked blocked task and a started procedure task without a session of its own whose next step is open with no session (in_progress; updated, DESIGN §53: the board knows no place for it): the owner turn wakes Fishball with one notice naming all three (each with its entry, the step\'s own); (updated, FIX-WAKELOOP) the board-started turn that only took that wake and changed none of them is an ineffective answer: they back off, so no second wake follows it; once that step has a running session and Fishball handled the other two, the next stop names the other two only', async (tb) => {
   const prog = await inProgressUnattached(tb, 'chain')
   const blocked = await unlockedBlocked(tb, 'chain blocked')
-  const gate = { id: await startedTask(tb, 'chain step', [['A'], ['B']]) }
+  const gate = { id: await taskWith(tb, 'chain step', [['A'], ['B']]) }
+  await staffedBefore(tb, gate.id, 'A')
+  await handIn(tb, gate.id, 'A')
   gate.task = await tb.task(gate.id)
   await tb.quiet()
   const mark = await tb.noticeMark()
@@ -37,7 +40,7 @@ row(world, 'TBW-ST-01', 'notice-run turns', '(updated, §0, v4) an unattended in
     assertStepEntry(n, gate.task, 'B')
   }
   assert.deepEqual(naming(gate.id), wakes, 'the gate wakes with the same notice, no second')
-  const { s } = await staff(tb, gate.id, 'B', { running: true })
+  const { s } = await staffedBefore(tb, gate.id, 'B')
   await tb.taskWhen(gate.id, (t) => t.status === STATUS.inProgress && sessionOf(t, s)?.state === SESSION_STATE.running, 'the next step runs')
   // (updated, FIX-WAKELOOP) Fishball handles the other two (their notes edited), which ends their backoff.
   for (const id of [prog, blocked]) await tb.ok(TOOL.update, { id, note: 'fbtest handled chain' })

@@ -12,6 +12,7 @@ import test from 'node:test'
 import { createScheduler } from '../src/scheduler.js'
 import { createService } from '../src/service.js'
 import { SCHEDULE } from '../src/constants/scheduling.js'
+import { returned } from './steps/returned.mjs'
 import { SESSION_STATE, START, STATUS, TEST_INTERVAL_MS, answer, json, memoryBoardStore } from './v4-support.mjs'
 import { completed, ids, importFacts, wakeHost } from './unit/scheduler.mjs'
 import { WORK_BRIEF } from './work-brief.mjs'
@@ -262,8 +263,8 @@ test('L04-B3: approving only a step review (not the final acceptance) publishes 
   const reviews = {}
   for (const step of steps) {
     await w.attach(id, 'session-fbtest-l04-worker-' + step.name, { stepId: step.id })
-    const filed = await answer(() => w.service.step({ taskId: id, stepId: step.id, action: 'done', review: DATA.review('step-' + step.name) }))
-    assert.equal(filed?.ok, true, 'precondition: file step review ' + step.name + ': ' + json(filed))
+    // DESIGN §53.3: a step marked for the owner's review, handed in, is put on their card.
+    await returned(w, DATA.target, 'session-fbtest-l04-worker-' + step.name)
     reviews[step.name] = w.task(id).procedure.stages[0].steps.find((candidate) => candidate.id === step.id).review_record?.id
     assert.ok(reviews[step.name], 'precondition: step review id')
   }

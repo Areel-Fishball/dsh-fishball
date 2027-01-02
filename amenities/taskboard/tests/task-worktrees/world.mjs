@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { TB2A, evaluateContexts } from '../tb2a/world.mjs'
 import { P, T1, TARGET, W1, accepted, clone, fixture, json, procedureTask, world } from '../ps1-worker/world.mjs'
+import { stepWorld } from '../steps/world.mjs'
 
 export const S = TB2A.status
 export const CLOSE = 'worktree_close'
@@ -72,6 +73,16 @@ export async function board(t, { doc = fixture({ led: [T1.own, T1.own2, T1.sib, 
     },
   })
   return Object.assign(await world(t, { ...options, doc, member }), { plan, closes })
+}
+/**
+ * The same board on ../steps/world.mjs, whose target takes the board's own starts: for the tasks that run a procedure (DESIGN §53). Each start works in
+ * the worktree `plan.tree(taskId)` gives, the task's own at first; undefined: in none.
+ */
+export async function drivenBoard(t, { doc = fixture({ led: [T1.own, T1.own2, T1.sib, T1.def] }), answer = () => kept(), tree = (taskId) => made(taskId), ...options } = {}) {
+  const plan = { answer, tree }
+  const closes = []
+  const trees = (payload, handle) => { closes.push({ ...handle, payload: clone(payload) }); return plan.answer(payload) }
+  return Object.assign(await stepWorld(t, { ...options, doc, trees, tree: (taskId) => plan.tree(taskId) }), { plan, closes })
 }
 let sessions = 0
 /** A task with a worker session in its worktree. */

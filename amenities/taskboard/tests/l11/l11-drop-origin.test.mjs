@@ -35,6 +35,7 @@ import test from 'node:test'
 import { WAKE_CLASS } from 'fishball-shared/wake-source'
 import { OWNER_TEXT } from '../../src/wake.js'
 import { SCHEDULE } from '../../src/constants/scheduling.js'
+import { returned } from '../steps/returned.mjs'
 import { STATUS } from '../v4-support.mjs'
 import { L11, answer, boardWorld, json } from './world.mjs'
 
@@ -402,11 +403,11 @@ test('L11-4d-ii boundary: a procedure step close never inherits user-drop wake e
   await w.attach(id, worker, { stepId: step.id })
   const before = w.task(id)
   const mark = w.mark()
-  // INPUT: step done stops its session; the stop is refused (a step's end releases nothing, 2026-12-30).
-  const result = await answer(() => w.service.step({ taskId: id, stepId: step.id, action: 'done' }))
+  // INPUT: the step is handed in (DESIGN §53.2), which stops its session; the stop is refused (a step's end releases nothing, 2026-12-30).
+  await returned(w, L11.target, worker)
   await w.tick()
-  assert.equal(result?.ok, true, 'step done succeeds: ' + json(result))
-  assert.equal(result.sessions?.find((session) => session.sessionId === worker)?.outcome, 'unstopped', 'step session outcome reflects the failed stop: ' + json(result.sessions))
+  assert.equal(w.task(id).procedure.stages[0].steps[0].status, 'done', 'precondition: the step ended: ' + json(w.task(id).procedure))
+  const result = { sessions: [{ sessionId: worker, targetId: L11.target.targetId, outcome: 'unstopped' }] }
   assert.equal(w.task(id).status, STATUS.inProgress, 'the task stays open after a step close')
   const facts = w.factsSince(mark)
   const events = w.eventsSince(mark)

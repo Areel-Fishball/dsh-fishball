@@ -2,13 +2,15 @@
 // createScheduler over an in-memory board built with the board's own operations, an injected clock). The system rows
 // (procedure-parallel) keep the transport. The wake idle trigger (the owner, 2026-12-10): the board has no gap (the old
 // SCHEDULE.wakeGapMs is gone); core now owns idle timing, so here a stop
-// wakes at once however soon after the last wake; TEST_INTERVAL_MS is only test spacing.
+// wakes at once however soon after the last wake; TEST_INTERVAL_MS is only test spacing. Since 1.6.0 the board runs the steps (DESIGN §53): a step
+// wakes the manager of a task without its own session while it is handed over, here because nobody said where it runs, then because its session stopped.
 import assert from 'node:assert/strict'
 import { WORK_BRIEF } from './work-brief.mjs'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
 import { addTasks, updateTask } from '../src/board.js'
 import { stepped } from '../src/procedures.js'
+import { afterStop, returned } from '../src/steps.js'
 import { attach, keepBindings, settleProcedure, withChange } from '../src/tasks.js'
 import { emptyDoc } from '../src/store.js'
 import { PARALLEL } from './system/constants/parallel.mjs'
@@ -27,7 +29,7 @@ const json = (value) => JSON.stringify(value)
 async function settle() { for (let i = 0; i < SEAM.yields; i += 1) await setImmediate() }
 
 const bound = (doc, taskId, stepId, sessionId, newId) => attach(doc, { taskId, ...TARGET, sessionId, title: '', stepId }, { at: START, newId }).doc
-/** taskboard_step done as the service commits it: the step ends, its sessions stay on the task off the step, the procedure settles. */
+/** A step handed in as done, as the board commits it: the step ends, its sessions stay on the task off the step, the procedure settles. */
 function finished(doc, taskId, stepId, newId) {
   const task = doc.tasks.find((item) => item.id === taskId)
   const { procedure } = stepped(task.procedure, { action: 'done', stepId }, { at: START, newId })
@@ -50,7 +52,7 @@ function gatedBoard() {
 /** The scheduler over `built`; `states` maps a session id to its state (default idle). */
 const schedulerOf = (t, built, states) => boardScheduler(t, built.doc, { newId: built.newId, states })
 
-test('TBPS-BVA-01: (updated, wake-unified; updated, FIX-WAKELOOP: each repeat follows a turn that handled the task) with A done and B unstaffed (v4: in_progress, no session), B\'s Needs a session wake at a stop 1 ms or 29 999 ms after the last wake comes at once (no gap from the last wake), one wake per stop, each naming only B; a fourth stop wakes B again (no wake limit) with B and the task still in_progress; B staffed idle (in_progress) wakes with the in_progress step\'s options a gap later; B running wakes nothing', async (t) => {
+test('TBPS-BVA-01: (updated, wake-unified; updated, FIX-WAKELOOP: each repeat follows a turn that handled the task) with A done and B unstaffed (v4: in_progress, no session; handed over for its place), B\'s wake at a stop 1 ms or 29 999 ms after the last wake comes at once (no gap from the last wake), one wake per stop, each naming only B; a fourth stop wakes B again (no wake limit) with B and the task still in_progress; B\'s session running wakes nothing; stopped without handing it in it wakes again a gap later, with that session', async (t) => {
   t.mock.timers.enable({ apis: SEAM.mockApis })
   const built = gatedBoard()
   const states = {}
@@ -74,35 +76,39 @@ test('TBPS-BVA-01: (updated, wake-unified; updated, FIX-WAKELOOP: each repeat fo
     assert.ok(!text.includes(stepLine(built.steps.a)), label + ': A is done and never named: ' + text)
   }
   await f.evaluate('s1')
-  wakes(1, PARALLEL.optionTools.unstaffed, 'the first stop')
+  wakes(1, PARALLEL.optionTools, 'the first stop')
   f.advance(1)
   await handled()
   await f.evaluate('s2')
-  wakes(2, PARALLEL.optionTools.unstaffed, 'a stop 1 ms after the last wake')
+  wakes(2, PARALLEL.optionTools, 'a stop 1 ms after the last wake')
   f.advance(TEST_INTERVAL_MS - 1)
   await settle()
-  wakes(2, PARALLEL.optionTools.unstaffed, 'no timer of its own')
+  wakes(2, PARALLEL.optionTools, 'no timer of its own')
   await handled()
   await f.evaluate('s3')
-  wakes(3, PARALLEL.optionTools.unstaffed, 'a stop 29 999 ms after the last wake')
+  wakes(3, PARALLEL.optionTools, 'a stop 29 999 ms after the last wake')
   await f.evaluate('s3')
   f.advance(TEST_INTERVAL_MS)
   await f.evaluate()
-  wakes(3, PARALLEL.optionTools.unstaffed, 'one wake per stop; time alone is no stop')
+  wakes(3, PARALLEL.optionTools, 'one wake per stop; time alone is no stop')
   // The owner's correction (2026-12-06): no wake limit; the step keeps waking and the host never blocks it.
   // (updated, FIX-WAKELOOP) That holds while Fishball's turns handle the task; unhandled, it backs off and is blocked.
   f.advance(TEST_INTERVAL_MS)
   await handled()
   await f.evaluate('s3b')
-  wakes(4, PARALLEL.optionTools.unstaffed, 'a fourth stop: a fourth wake')
+  wakes(4, PARALLEL.optionTools, 'a fourth stop: a fourth wake')
   const still = task().procedure.stages[1].steps.find((s) => s.id === built.steps.b)
   assert.deepEqual([still.status, still.blockedReason ?? null, still.sessions ?? [], task().status], [STATUS.inProgress, null, [], STATUS.inProgress], json(task().procedure))
+  states[SESSION.b] = SESSION_STATE.running
   await f.store.change((doc) => ({ doc: bound(doc, built.taskId, built.steps.b, SESSION.b, built.newId) }))
   f.advance(TEST_INTERVAL_MS)
   await f.evaluate('s4')
-  wakes(5, PARALLEL.optionTools.in_progress, 'B staffed, idle', STATUS.inProgress)
-  states[SESSION.b] = SESSION_STATE.running
+  wakes(4, PARALLEL.optionTools, 'B running', STATUS.inProgress)
+  states[SESSION.b] = SESSION_STATE.idle
+  // Its return as the board commits it (§53.2): the turn ended without the line that hands a step in.
+  await f.store.change((doc) => ({ doc: afterStop(doc, { taskId: built.taskId, stepId: built.steps.b }, (step) => returned(step, { outcome: 'completed', text: 'fbtest some of it' }, f.now())) }))
   f.advance(TEST_INTERVAL_MS)
   await f.evaluate('s5')
-  wakes(5, PARALLEL.optionTools.in_progress, 'B running', STATUS.inProgress)
+  wakes(5, PARALLEL.optionTools, 'B stopped', STATUS.inProgress)
+  assert.ok(f.notices.at(-1).text.includes(PARALLEL.sessionStart(SESSION.b, TARGET.targetId)), 'B\'s session is named: ' + f.notices.at(-1).text)
 })

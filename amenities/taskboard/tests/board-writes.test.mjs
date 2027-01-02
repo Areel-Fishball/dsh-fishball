@@ -43,12 +43,16 @@ for (const [label, manager] of [['main', P.default], ['a Project session', P.own
 test('SHORT-EP-02 a procedure step answers the current stage with its steps\' ids, so the next call can name one', async (t) => {
   const w = await world(t)
   const { id, left, right } = await procedureTask(w)
-  const skip = async (stepId) => { const args = { taskId: id, stepId, action: 'skip' }; return read(await w.infoOf(P.own), W1.step, args, await w.manage(P.own, W1.step, args)) }
-  const done = await skip(left)
-  assert.deepEqual([done.task.procedure.stage, done.task.procedure.steps.map((step) => step.id)], [0, [left, right]])
-  const next = (await skip(right)).task.procedure
+  const step = async (more) => { const args = { taskId: id, ...more }; return read(await w.infoOf(P.own), W1.step, args, await w.manage(P.own, W1.step, args)).task.procedure }
+  for (const stepId of [left, right]) {
+    const now = await step({ stepId, action: 'skip', note: 'fbtest not needed' })
+    assert.deepEqual([now.stage, now.steps.map((item) => item.id)], [0, [left, right]])
+    // DESIGN §53.4: the owner decides on a card; both skipped, the next stage opens.
+    await w.ownerAnswers(['Skip This Step'])
+  }
+  const next = await step({ action: 'revise', stages: [{ steps: [{ name: 'Last' }] }] })
   assert.equal(next.stage, 1)
-  assert.deepEqual(next.steps.map(({ id: step, name }) => [typeof step, name]), [['string', 'Later']])
+  assert.deepEqual(next.steps.map(({ id: stepId, name }) => [typeof stepId, name]), [['string', 'Later']])
 })
 
 test('SHORT-EP-03 a task session\'s report, addition and block answer in short, and its read of its own card whole', async (t) => {

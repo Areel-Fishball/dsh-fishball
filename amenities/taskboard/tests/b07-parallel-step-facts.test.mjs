@@ -1,8 +1,8 @@
 /**
- * B07-3: an unbound step of a parallel current stage emits only a step fact to its owning task Session, never a
- * parent-task unattended nudge; staffing the sibling without completing the first step emits no new unattended fact;
- * redoing the step increments its run and invalidates the prior run's fact while the new run's unbound step derives
- * a fresh fact to the task Session. Written from the handoff requirements only (black box). Unit level: the real
+ * B07-3: a step of a parallel current stage that the board cannot open, since nobody said where it runs (DESIGN §53.1), emits
+ * only a step fact to its owning task Session, never a parent-task unattended nudge; staffing it without completing the
+ * sibling emits no new fact; redoing the step increments its run and invalidates the prior run's fact while the new run's
+ * step, still without a session, derives a fresh fact to the task Session. Written from the handoff requirements only (black box). Unit level: the real
  * board row (index.js apply), real store/derive/publisher/scheduler, the task-lane harness's fake core recording
  * manager.enqueueWake and boardQueue.enqueueForTask calls and lane records (./task-lane/world.mjs).
  */
@@ -18,6 +18,8 @@ const B07 = Object.freeze({
   farMs: 30 * 24 * 3_600_000,
   parentReason: 'no session is attached',
   stepReason: 'no session',
+  /** §53.3: what that Session does about it. */
+  place: 'taskboard_step {taskId, action: "place"',
   redoNote: 'fbtest b07 redo the unbound step',
 })
 
@@ -74,7 +76,7 @@ async function openWithStep1Running(w, scene, mark) {
   const text = w.present(facts[0])
   assert.ok(text.includes(scene.two) && text.includes(B07.step.two), 'the fact names step 2: ' + text)
   assert.ok(!text.includes(scene.one) && !text.includes(B07.step.one), 'it does not name the staffed running step 1: ' + text)
-  assert.ok(text.includes(B07.stepReason), 'it gives the step\'s no-session reason: ' + text)
+  assert.ok(text.includes(B07.stepReason) && text.includes(B07.place), 'it has no session, and its place is asked for: ' + text)
   assert.ok(!text.includes(B07.parentReason), 'it is not a parent-task unattended notice: ' + text)
   assert.equal(w.core.view.isCurrent(facts[0]), true, 'the step fact is current')
   return facts[0]

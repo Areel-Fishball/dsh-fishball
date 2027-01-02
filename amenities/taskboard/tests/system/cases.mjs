@@ -61,6 +61,11 @@ export async function worker(tb, { sessionId = FIXTURE.remoteSession(), running 
 }
 /** Sets one listed session's flags, or unlists it (`gone`); `quiet`: only a fresh read sees it (the host's observation later). */
 export async function setWorker(tb, sessionId, { running, runningSubagents, pendingInteraction, gone = false, target = TARGET.a, quiet = false } = {}) {
+  // One that the board started is not of the case's own list.
+  if (!(tb.listed?.get(target.targetId) ?? []).some((s) => s.sessionId === sessionId)) {
+    await tb.call('coreBoardSession', { sessionId, running, runningSubagents, pendingInteraction, gone, quiet })
+    return
+  }
   const listed = (tb.listed.get(target.targetId) ?? []).filter((s) => !(gone && s.sessionId === sessionId)).map((s) => (s.sessionId === sessionId ? summaryOf(s, running, runningSubagents, pendingInteraction) : s))
   tb.listed.set(target.targetId, listed)
   if (quiet) await tb.call('coreSessionsQuiet', { targetId: target.targetId, sessions: listed })
@@ -78,11 +83,12 @@ export async function letGo(tb, taskId, sessionId, target = TARGET.a) {
 export async function listPage(tb, count, keep = [], target = TARGET.a) {
   const before = (tb.listed ??= new Map()).get(target.targetId) ?? []
   const kept = before.filter((s) => keep.includes(s.sessionId))
-  const added = Array.from({ length: count - kept.length }, () => summaryOf({ sessionId: FIXTURE.remoteSession(), title: FIXTURE.remoteTitle }, false))
+  const own = await tb.call('coreBoardSessionsShown', { sessionIds: keep })
+  const added = Array.from({ length: count - own - kept.length }, () => summaryOf({ sessionId: FIXTURE.remoteSession(), title: FIXTURE.remoteTitle }, false))
   const listed = [...kept, ...added]
   tb.listed.set(target.targetId, listed)
   await tb.sessions(target, listed)
-  const restore = async () => { tb.listed.set(target.targetId, before); await tb.sessions(target, before) }
+  const restore = async () => { tb.listed.set(target.targetId, before); await tb.call('coreBoardSessionsShown'); await tb.sessions(target, before) }
   return { ids: listed.map((s) => s.sessionId), restore }
 }
 /** NTW: an in_progress task with no attachment (v4: created in_progress, never attached). Answers its id. */

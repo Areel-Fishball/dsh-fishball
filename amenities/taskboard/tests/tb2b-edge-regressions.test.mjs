@@ -36,12 +36,7 @@ test('TB2b-EDGE-HOLD-01 a step-approval information fact recorded while the task
   const task = await w.add(A, TB2B.title('held step approval'), { procedure })
   const steps = w.task(task).procedure.stages[0].steps
   const reviews = {}
-  for (const step of steps) {
-    await w.attach(task, TB2B.worker('edge-step-' + step.name), { stepId: step.id })
-    const filed = await w.step({ taskId: task, stepId: step.id, action: 'done', review: TB2B.review('edge-step-' + step.name) })
-    assert.equal(filed?.ok, true, 'precondition: step review filed for ' + step.name + ': ' + json(filed))
-    reviews[step.name] = w.task(task).procedure.stages[0].steps.find((item) => item.id === step.id).review_record.id
-  }
+  for (const step of steps) reviews[step.name] = await w.stepToOwner(task, step.id, 'edge-step-' + step.name)
   await w.tick()
   await w.flush()
   const key = completionKey(reviews.R1)

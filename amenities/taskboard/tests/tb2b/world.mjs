@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import { createScheduler } from '../../src/scheduler.js'
 import { createService } from '../../src/service.js'
+import { createReturns } from '../../src/updater.js'
 import { bindProjectRuntime } from '../../src/project-handoff.js'
 import { emptyDoc } from '../../src/store.js'
 import { WORK_BRIEF } from '../work-brief.mjs'
@@ -210,6 +211,8 @@ export async function openTb2b(t, { projects, doc, withProjectCallback = true, h
     stateOf: () => SESSION_STATE.idle, memberTitle: () => 'fbtest worker', complete: () => true, listedCount: () => 0,
   }
   const service = createService({ store, sessions, stateOf, scheduler: forward, instance: () => coreInstance, model: { has: async () => false }, now: () => at, limits: () => TB2B.caps, taskSessions: () => true })
+  const returns = createReturns({ store, sessions: { stopped() {} }, scheduler: forward, now: () => at })
+  let returnSeq = 0
   let stopSeq = 0
   let turnSeq = 0
   const flush = async (yields = 14) => { for (let i = 0; i < yields; i += 1) await setImmediate() }
@@ -286,6 +289,25 @@ export async function openTb2b(t, { projects, doc, withProjectCallback = true, h
       assert.equal(out?.ok, true, 'precondition: attach ' + sessionId + ': ' + json(out))
       await w.tick()
       return out.bindingId
+    },
+    /**
+     * A step marked for the owner's review comes to them (DESIGN §53.2, §53.3): a work session `label` on it hands it in as done, and the board puts
+     * its report on their card. Answers the review's id.
+     */
+    async stepToOwner(taskId, stepId, label) {
+      const sessionId = TB2B.worker(label)
+      await w.attach(taskId, sessionId, { stepId })
+      const text = 'Done\nfbtest report of ' + label
+      const event = {
+        source: { ...TB2B.target }, eventId: 'fbtest-return-' + ++returnSeq, type: 'turn-finished', at, sourceSessionId: sessionId,
+        payload: { sessionId, outcome: 'completed', finalMessage: { text, truncated: false }, turnFinal: { version: 1, turnId: 'fbtest-turn-' + returnSeq, sequence: 1, reason: 'completed', message: { text, truncated: false } } },
+      }
+      await returns.intercept(event, { accept: async () => true, release: async () => true })
+      service.settle()
+      await flush()
+      const step = w.task(taskId).procedure.stages.flatMap(({ steps }) => steps).find(({ id }) => id === stepId)
+      assert.deepEqual([step.status, typeof step.review_record?.id], [STATUS.awaitingReview, 'string'], 'precondition: step ' + step.name + ' is with the owner: ' + json(step))
+      return step.review_record.id
     },
     async fileReview(taskId, review = TB2B.review(taskId)) {
       await w.update({ id: taskId, status: STATUS.awaitingReview, review })

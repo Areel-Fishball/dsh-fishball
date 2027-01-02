@@ -9,7 +9,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A, guideText } from './tb2a/world.mjs'
 import { CODE, LED, MAX, ORDINARY, WORKER, failsWith, giveUp, givesUp, led, move, notices, on, reads, reminders, texts, withCode } from './ps1-worker/failures.mjs'
-import { P, T1, TARGET, W1, accepted, failureOf, fixture, json, next, procedureTask, refused, until, withWords, work, world } from './ps1-worker/world.mjs'
+import { P, T1, TARGET, W1, accepted, failureOf, fixture, json, next, refused, until, withWords, work, world } from './ps1-worker/world.mjs'
+import { PLACE, flow, stepWorld } from './steps/world.mjs'
 
 const A = W1.action
 const C = W1.code
@@ -282,18 +283,27 @@ for (const [label, { before = async () => {}, act, waits = false }] of Object.en
   })
 }
 
-test('G3b a step the task takes deals with its give-up', async (t) => {
-  const w = await led(t)
-  const { id, left } = await procedureTask(w)
-  await givesUp(w, id)
-  assert.equal((await failureOf(w, id)).kind, 'give-up')
-  accepted(await w.own(id, W1.step, { taskId: id, stepId: left, action: 'done' }))
-  await w.settle(12)
-  assert.equal(await failureOf(w, id), undefined)
-  const before = w.stills(id).length
-  await reminders(w, id)
-  assert.equal(w.stills(id).length, before + 1, 'its manager is asked about its stillness again')
+/** What its session may do with a step that the board left to it (DESIGN §53): how the step comes to wait for it, and the act. */
+const STEPPED = Object.freeze({
+  'having a step done again': { waits: (w, id) => w.handsIn(id, 'Left', 'Not done: fbtest the server is away'), act: 'redo', args: (w, id) => ({ stepId: w.step(id, 'Left').id, note: 'fbtest it is back' }) },
+  'saying where its steps run': { place: null, waits: async () => {}, act: 'place', args: () => ({ place: PLACE }) },
 })
+for (const [label, { place = PLACE, waits, act, args }] of Object.entries(STEPPED)) {
+  test('G3b the task ' + label + ' deals with its give-up: the board goes on with the step, and once that has stopped again its manager is asked about its stillness', async (t) => {
+    const w = await stepWorld(t)
+    const id = await flow(w, ['Left', 'Later'], { place })
+    await waits(w, id)
+    await givesUp(w, id)
+    assert.equal((await failureOf(w, id)).kind, 'give-up')
+    accepted(await w.ownStep(id, act, args(w, id)))
+    await w.quiet()
+    assert.equal(await failureOf(w, id), undefined)
+    await w.handsIn(id, 'Left', 'Not done: fbtest it is away again')
+    const before = w.stills(id).length
+    await reminders(w, id)
+    assert.equal(w.stills(id).length, before + 1, 'its manager is asked about its stillness again')
+  })
+}
 
 // ----------------------------------------------------------------------------- G4: a move before it was read
 

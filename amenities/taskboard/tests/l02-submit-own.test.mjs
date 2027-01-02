@@ -18,7 +18,10 @@
  *   has nobody to check it: its submission wakes nobody and is the owner's at once.
  * - The owner's Send back of a task WITH its own Session publishes its fact (key owner:<reviewId>, wake, quoting the
  *   feedback) only through boardQueue.enqueueForTask(taskId, …), never manager.enqueueWake; a failed publication is
- *   retried to the same lane. A task WITHOUT one keeps main (manager.enqueueWake). Step reviews route the same way.
+ *   retried to the same lane. A task WITHOUT one keeps main (manager.enqueueWake).
+ * - Updated, DESIGN §53.3 (it was: a step review routes the same way): the owner's Send back of a STEP review is no task for the
+ *   task's own Session: the board gives the words to the work session that did the step, and the task's manager is told once
+ *   without a wake.
  * - Replaying an old send back after a resubmission is refused (REVIEW_REPLACED; REVIEW_STATUS_CHANGED when not
  *   awaiting review); blank feedback is invalid-input feedback; neither queues anything. A still-pending send-back fact
  *   becomes obsolete once the task resubmits.
@@ -60,16 +63,17 @@
  *   published once to its own task's lane.
  * L02-6 (ST retry) core refuses enqueueForTask: the send back stands and the board retries the same key to the same task
  *   (never main) until core accepts it, once.
- * L02-7 (EP) a step review of a bound task: Send back → enqueueForTask(task, owner:<recordId>), never main.
+ * L02-7 (EP; updated, §53.3) a step review of a bound task: Send back → the words go to the session on the step
+ *   (session_message), no enqueueForTask; main, its manager, is told owner:<recordId> once, without a wake.
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import { importBound } from 'fishball-test-helpers/bind'
 import { until } from 'fishball-test-helpers/wait'
-import { inputs, row } from './system/cases.mjs'
+import { inputs, row, sessionOf } from './system/cases.mjs'
 import { CARD_ANSWER, FAKE_CORE, FIXTURE, PLUGIN_ID, ROUTE, SEND_BACK, STATUS, TOOL, TOOLS, WAIT, codePoints } from './system/constants.mjs'
-import { inReview, reviewStep, taskWith } from './system/procedures.mjs'
+import { inReview, reviewStep, stepIdOf, taskWith } from './system/procedures.mjs'
 import { reviewCard } from './system/waiting.mjs'
 import { json, sharedWorld } from './system/world.mjs'
 import { BLOCK, PROCEDURE, SESSION_STATE, answer, v4World } from './v4-support.mjs'
@@ -721,17 +725,20 @@ row(world, 'L02-6', 'retry to the same lane', 'ST: core refuses enqueueForTask: 
   assert.deepEqual(await mainFacts(tb, m.notices, r1), [], 'never main')
 })
 
-row(world, 'L02-7', 'step review', 'EP: the owner\'s Send back of a step review of a task with its own Session is published only to that task\'s lane (owner:<recordId>), never main', async (tb) => {
+row(world, 'L02-7', 'step review', 'EP (updated, DESIGN §53.3): the owner\'s Send back of a step review of a task with its own Session: the board gives the words to the work session that did the step, once; the task\'s own lane gets nothing of it; its manager, main, is told once (owner:<recordId>) without a wake', async (tb) => {
   const id = await taskWith(tb, 'l02 step', [[reviewStep('R')], ['N']])
   await taskSession(tb, id)
-  const { recordId } = await inReview(tb, id, 'R')
+  const { s, recordId } = await inReview(tb, id, 'R')
   await tb.quiet()
-  const m = await marks(tb)
-  const marker = DATA.marker()
-  const r = await sendBack(tb, { taskId: id, reviewId: recordId, feedback: DATA.feedback(marker) })
+  const m = { ...await marks(tb), bridge: await tb.call('coreBridgeCount') }
+  const feedback = DATA.feedback(DATA.marker())
+  const r = await sendBack(tb, { taskId: id, reviewId: recordId, feedback })
   assert.deepEqual([r.status, r.json?.ok], [ROUTE.status.ok, true], r.text)
-  const calls = await queuedFor(tb, m.queue, recordId)
+  const task = await tb.taskWhen(id, (t) => sessionOf(t, s)?.state === SESSION_STATE.running, 'the session that did the step works again')
   await tb.quiet()
-  assert.deepEqual(callsFor(await queued(tb, m.queue), recordId).map((c) => c.taskId), [id], 'once, to the task: ' + json(calls))
-  assert.deepEqual(await mainFacts(tb, m.notices, recordId), [], 'never main')
+  const sent = (await tb.call('coreBridgeCalls', { from: m.bridge })).filter((c) => [FAKE_CORE.sessionStart, FAKE_CORE.sessionMessage].includes(c.op))
+  assert.deepEqual(sent.map(({ op, args }) => [op, args.sessionId, args.stepId, args.message.includes(JSON.stringify(feedback))]), [[FAKE_CORE.sessionMessage, s, stepIdOf(task, 'R'), true]], 'the words, whole, to the step\'s session: ' + json(sent))
+  assert.deepEqual(callsFor(await queued(tb, m.queue), recordId), [], 'nothing on the task\'s own lane')
+  const told = await mainFacts(tb, m.notices, recordId)
+  assert.deepEqual(told.map((n) => n.wake), [false], 'its manager is told once, without a wake: ' + json(told))
 })

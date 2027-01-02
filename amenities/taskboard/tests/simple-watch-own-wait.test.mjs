@@ -8,14 +8,13 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { procedureTask, workerReturns } from './ps1-worker/world.mjs'
+import { handsIn, procedureTask, workerReturns } from './ps1-worker/world.mjs'
 import { MINUTE, NOTHING, O, P, PROMPT, ROUTE, S, T1, TOOL, accepted, json, watchWorld } from './simple-watch/world.mjs'
 
 const EVERY = 10
 const STEP = EVERY * MINUTE
 const HOOK_IN = 5 * MINUTE
-const TOOLS = Object.freeze({ step: 'taskboard_step', task: 'taskboard_task' })
-const VIEW = Object.freeze({ waiting: 'waiting', running: 'running', due: 'due', nextStep: 'next-step' })
+const VIEW = Object.freeze({ waiting: 'waiting', running: 'running', due: 'due' })
 const watch = { prompt: PROMPT, everyMinutes: EVERY }
 /** Who set the watch of the task; its session always is the one that would be woken. */
 const OWN = 'its own watch'
@@ -76,17 +75,17 @@ const timeComes = async (w, { id }) => {
   assert.equal(live(w, id), 0, 'not before its time')
   await w.pass(1)
 }
-/** A task of `stages` ([{name, review?}] each) led by its session, with one idle worker on its first step. */
+/** A task of `stages` ([{name, review?}] each) led by its session, with one idle worker on its first step; nobody said where the others run, so the board asks its session for each. */
 const procedure = (...stages) => async (w) => {
   const item = { title: 'fbtest steps', goal: 'fbtest g', criteria: 'fbtest c', background: 'fbtest b', status: S.inProgress, procedure: { name: 'fbtest p', stages: stages.map((steps) => ({ steps })) } }
   const { id } = accepted(await w.manage(P.own, TOOL.add, { tasks: [item] })).created[0]
-  if (!w.sessionOf(id)) accepted(await w.manage(P.own, TOOLS.task, { action: 'start', taskId: id }))
+  if (!w.sessionOf(id)) accepted(await w.manage(P.own, 'taskboard_task', { action: 'start', taskId: id }))
   const [first, next] = w.task(id).procedure.stages.map(({ steps }) => steps[0].id)
   await w.worker(id, A, 'idle', { stepId: first })
   return { id, first, next }
 }
-const stepDone = (stepId, more) => async (w, x) => accepted(await w.own(x.id, TOOLS.step, { taskId: x.id, action: 'done', stepId: x[stepId], ...more }))
-const filed = stepDone('first', { review: { whatToReview: 'fbtest', howToVerify: 'fbtest' } })
+/** The first step, marked for the owner's review, is handed in. */
+const filed = (w) => handsIn(w, A)
 const approved = async (w, { id, first }) => {
   const { version, procedure: { stages } } = w.task(id)
   const { review_record: review } = stages[0].steps.find((step) => step.id === first)
@@ -103,12 +102,12 @@ const NEEDS = Object.freeze({
   'the task it depends on is done': {
     before: block(() => ({ kind: 'dependency', taskId: T1.own2 })), was: VIEW.waiting, comes: async (w) => accepted(await w.finish(P.own, T1.own2)),
   },
-  'the owner approves a step and the next is due': {
-    make: procedure([REVIEWED], [{ name: 'fbtest two' }]), then: filed, was: VIEW.waiting, comes: approved, state: VIEW.nextStep,
-    anew: async (w, x) => { await w.worker(x.id, B, 'running', { stepId: x.next }); await silent(B)(w) },
+  'the owner approves a step and the board cannot open the next': {
+    make: procedure([REVIEWED], [{ name: 'fbtest two' }]), then: filed, was: VIEW.waiting, comes: approved,
+    anew: async (w, x) => { await w.worker(x.id, B, 'running', { stepId: x.next }); await handsIn(w, B, 'fbtest half of it') },
   },
-  'its session ends a stage and the next opens': {
-    make: async (w) => { const { later: next, ...p } = await procedureTask(w); return { ...p, next } }, was: VIEW.waiting, comes: all(stepDone('left'), stepDone('right')), state: VIEW.nextStep,
+  'a stage is handed in and the board cannot open the next': {
+    make: async (w) => { const { later: next, ...p } = await procedureTask(w); return { ...p, next } }, was: VIEW.waiting, comes: async (w, { workers }) => { await handsIn(w, workers.left); await handsIn(w, workers.right) },
   },
   'the owner approves the last step': { make: procedure([REVIEWED]), then: filed, was: VIEW.waiting, comes: approved },
   'a worker started before the watch stops silently': { before: run(A), was: VIEW.running, comes: silent(A), anew: async (w) => { await w.setWorker(A, 'running'); await silent(A)(w) } },
@@ -146,10 +145,10 @@ const comesTo = async (w, x, state, what, label) => {
 /** One turn that reads the wake and does only `during`. */
 const reads = async (w, id, during) => assert.equal((await w.taskTurn(id, O.completed, during)).filter((record) => record.wake).length, 1, 'the session is told of the need')
 
-for (const [name, { state = VIEW.due }] of Object.entries(NEEDS)) for (const who of [OWN, NONE, ...(name === STOPPED ? [MANAGER] : [])]) {
+for (const name of Object.keys(NEEDS)) for (const who of [OWN, NONE, ...(name === STOPPED ? [MANAGER] : [])]) {
   test('SW-WAIT-01 ' + name + ', ' + who + ': its session is told at once, once; left so, its manager is asked about one stillness; the card says so', async (t) => {
     const { w, x } = await needed(t, name, who)
-    await comesTo(w, x, state, WOKEN)
+    await comesTo(w, x, VIEW.due, WOKEN)
   })
 }
 

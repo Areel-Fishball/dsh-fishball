@@ -7,7 +7,17 @@ export const PROCEDURE = Object.freeze({
   idPrefix: 'pr_', stepPrefix: 'ps_',
   route: '/api/fishball-taskboard/procedure',
   action: Object.freeze({ list: 'list', create: 'create', update: 'update', delete: 'delete' }),
-  step: Object.freeze({ done: 'done', skip: 'skip', redo: 'redo', revise: 'revise', block: 'block' }),
+  /** DESIGN §53: `place` and `done` are the task session's alone; `skip`, and a `revise` that takes steps away or changes them, ask the owner. */
+  step: Object.freeze({ place: 'place', done: 'done', skip: 'skip', redo: 'redo', revise: 'revise', block: 'block' }),
+  /** §53.2: the first line of a work session's last reply. */
+  line: Object.freeze({ done: 'Done', notDone: 'Not done' }),
+  /** §53.3, contract §9: why the board hands a step over (`handed.why`). */
+  handed: Object.freeze({ place: 'place', notDone: 'not-done', line: 'line', cut: 'cut', stopped: 'stopped', gone: 'gone', failed: 'failed', judge: 'judge', backs: 'backs' }),
+  /** §53.4: the owner's two cards about steps, on the waiting panel, and the answers of each. */
+  card: Object.freeze({
+    source: 'fishball-taskboard:steps',
+    skip: Object.freeze({ agree: 'Skip This Step', keep: 'Do It' }), change: Object.freeze({ agree: 'Change It', keep: 'Keep It' }),
+  }),
   /** §0 (the owner, m06828–m06870): a step is a task-like unit with a task status, or pending (a later stage) or skipped. */
   /** v4 §4: steps lose todo (a stage opens, a redo and a step's Send back give in_progress). */
   status: Object.freeze({ pending: 'pending', inProgress: 'in_progress', blocked: 'blocked', awaitingReview: 'awaiting_review', done: 'done', skipped: 'skipped' }),
@@ -22,6 +32,8 @@ export const PROCEDURE = Object.freeze({
     reviewUnavailable: 'REVIEW_UNAVAILABLE', complete: 'PROCEDURE_COMPLETE', incomplete: 'PROCEDURE_INCOMPLETE',
     started: 'PROCEDURE_STARTED', notFound: 'PROCEDURE_NOT_FOUND', nameTaken: 'PROCEDURE_NAME_TAKEN',
     invalidInput: 'invalid-input', limitReached: 'limit-reached', stale: 'stale',
+    /** DESIGN §53.3, contract §3 Own steps. */
+    byBoard: 'STEP_BY_BOARD', ownersReview: 'OWNER_REVIEW_REQUIRED', ownersQuestion: 'OWNER_QUESTION_PENDING',
   }),
   field: Object.freeze({ name: 'name', stages: 'stages' }),
   /** §1 per-task snapshot / the lead: TaskView.procedure's members and a step view's (§0: status replaces state). */

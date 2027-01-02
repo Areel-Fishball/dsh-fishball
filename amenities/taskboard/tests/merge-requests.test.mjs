@@ -7,7 +7,8 @@
  * MREQ-ST-03 held back. MREQ-ST-04 several awaited tasks. MREQ-DT-01 what settles it. MREQ-DT-02 who may act. MREQ-ST-05 a conflict
  * that another task resolves. MREQ-DT-03 escalate. MREQ-DT-04 the card's words. MREQ-DT-05, DT-06 each answer on it. MREQ-BVA-01 no
  * answer three times. MREQ-ST-06, ST-07 between the answer and the merge. MREQ-ST-08 settled while the card is open. MREQ-ST-09 two
- * that wait for the same. MREQ-ST-10 beside a stillness. MREQ-ST-11 a target's late answer.
+ * that wait for the same. MREQ-ST-10 beside a stillness. MREQ-ST-11 a target's late answer. MREQ-ST-12 the merge card answered while
+ * the card about leaving the step out is open too.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -19,7 +20,7 @@ const MERGE_ABOUT = 'merge'
 const TELLS = 3
 const LANES = Object.freeze({ everything: P.default, root: P.root, own: P.own, sib: P.sib, child: P.child })
 const LABELS = Object.freeze({
-  en: { waiting: ['Merge', 'Start Without Merging'], failed: ['Merge Again', 'Go On Without Merging'] },
+  en: { waiting: ['Merge', 'Start Without Merging'], failed: ['Merge Again', 'Go On Without Merging'], skip: ['Skip This Step', 'Do It'] },
   zh: { waiting: ['合并', '不合并，直接开工'], failed: ['再合并一次', '不合并，继续'] },
 })
 const WORDS = 'fbtest ask the designer first'
@@ -68,7 +69,23 @@ const due = (w, id) => Object.fromEntries(Object.entries(LANES).map(([name, lane
 const nameOf = (lane) => Object.keys(LANES).find((name) => LANES[name] === lane)
 const once = (lane) => ({ [nameOf(lane)]: 1 })
 const merges = (w) => w.closes.filter(({ payload }) => payload.merge).map(({ payload }) => payload.worktree)
-const managerStep = (w, { id, unit }, action) => w.manage(P.own, W1.step, { taskId: id, stepId: unit().id, action })
+const managerStep = (w, { id, unit }, action, more = {}) => w.manage(P.own, W1.step, { taskId: id, stepId: unit().id, action, ...more })
+/** The owner picks `label` on the card that offers it, or answers that card with `selected` and their own words. */
+async function picks(w, label, { selected = [label], custom } = {}) {
+  const offers = ({ question }) => question.options?.some((option) => option.label === label)
+  const list = [...w.io.waiting.values()].map(({ questions }) => questions).find((item) => (item?.list?.() ?? []).some(offers))
+  assert.ok(list, 'a card offers ' + label + ': ' + json(w.questions()))
+  const { cardId, question } = list.list().find(offers)
+  await list.onAnswer({ cardId, questionId: question.id, selected, ...(custom === undefined ? {} : { custom }) })
+  await w.settle()
+}
+/** What leaves a merge step out (§53.4) has the owner asked, and they let it. */
+async function lets(w, out) {
+  accepted(out)
+  await picks(w, LABELS.en.skip[0])
+  return out
+}
+const leftOut = async (w, made) => lets(w, await managerStep(w, made, 'skip', { note: 'fbtest it can go' }))
 /** Every manager and `id`'s own session have turns, and nothing of it is told, written or asked of the target: R9. */
 async function atRest(w, id, label) {
   // A task that has something to do (another step, a wait that is over) stands still after such a turn, which is no matter of a merge.
@@ -223,8 +240,8 @@ const SETTLED = Object.freeze([
   ['the awaited one reopened', TASK, (w) => reopen(w, T1.own), true],
   ['merged by order', FAILED, (w, { id }) => { merged(w); return order(w, id) }, false],
   ['tried again by its step', FAILED, (w, made) => { merged(w); return managerStep(w, made, 'redo') }, false],
-  ['skipped by its step', FAILED, (w, made) => managerStep(w, made, 'skip'), false],
-  ['gone on without', FAILED, (w, { id }) => without(w, id), false],
+  ['skipped by its step, as the owner lets it', FAILED, leftOut, false],
+  ['gone on without, as the owner lets it', FAILED, async (w, { id }) => lets(w, await without(w, id)), false],
   ['dropped', FAILED, (w, { id }) => drop(w, id)],
 ])
 for (const [label, kind, settle, waitsOn] of SETTLED) {
@@ -283,13 +300,14 @@ test('MREQ-DT-02 the session that holds the request may merge the finished work 
   assert.deepEqual([Object.hasOwn(out, 'task'), isWaiting(other.unit()), merges(other.w), openOf(other.w, other.id)], [false, false, [], []], json(out))
 })
 
-test('MREQ-DT-02 a failed merge step: its holder has the board try it again or leaves it out, also one of another Project; refused to every other, and to its own manager where no merge step failed', async (t) => {
+test('MREQ-DT-02 a failed merge step: its holder has the board try it again, or asks the owner to leave it out, also one of another Project; refused to every other, and to its own manager where no merge step failed', async (t) => {
   for (const isRaised of [false, true]) for (const act of [order, without]) {
     const { w, id, unit } = await opened(t, FAILED)
     await foreign(w, [P.root, P.sib, P.default], (lane) => act(w, id, lane), 'no holder')
     if (isRaised) await raise(w, id, P.own)
     merged(w)
     const out = accepted(await act(w, id, isRaised ? P.root : P.own))
+    if (act === without) { assert.equal(unit().status, S.blocked, 'not before the owner lets it'); await lets(w, out) }
     await quiet(w)
     assert.deepEqual([unit().status, merges(w), out.trying], act === order ? [S.done, [id, id], true] : ['skipped', [id], undefined], json(out))
     if (isRaised) assert.equal(Object.hasOwn(out, 'task'), false, json(out))
@@ -488,7 +506,12 @@ for (const [label, kind, settle, waitsOn] of [
   ['the awaited one reopened', TASK, (w) => reopen(w, T1.own), true],
   ['dropped', TASK, (w, { id }) => drop(w, id)],
   ['tried again by its step', FAILED, (w, made) => { merged(w); return managerStep(w, made, 'redo') }, false],
-  ['skipped by its step', FAILED, (w, made) => managerStep(w, made, 'skip'), false],
+  ['skipped by its step, as the owner lets it', FAILED, leftOut, false],
+  ['a skip asked for, and the owner goes on without', FAILED, async (w, made) => {
+    const out = await managerStep(w, made, 'skip', { note: 'fbtest it can go' })
+    await picks(w, LABELS.en.failed[1])
+    return out
+  }, false],
   ['dropped', FAILED, (w, { id }) => drop(w, id)],
 ]) {
   test('MREQ-ST-08 ' + kind + ', ' + label + ' while the card is open: the card goes away and nobody is asked; the task ' + (waitsOn === undefined ? 'is closed' : waitsOn ? 'waits as before' : 'goes on'), async (t) => {
@@ -499,6 +522,49 @@ for (const [label, kind, settle, waitsOn] of [
     assert.deepEqual([w.questions(), due(w, id), openOf(w, id)], [[], {}, []])
     if (waitsOn === undefined) assert.equal(w.task(id).status, S.dropped)
     else assert.equal(goesOnNow(made), !waitsOn)
+  })
+}
+
+/** A failed merge step whose manager asks to leave it out (§53.4) while the card the merge request came to is open too: the owner has both. */
+async function bothCards(t) {
+  const made = await carded(t, FAILED)
+  accepted(await managerStep(made.w, made, 'skip', { note: 'fbtest it can go' }), 'precondition: asked')
+  await quiet(made.w)
+  const offered = made.w.questions().map(({ question }) => question.options.map(({ label }) => label))
+  assert.deepEqual(offered.toSorted(), [LABELS.en.failed, LABELS.en.skip].toSorted(), 'precondition: both cards')
+  return made
+}
+for (const [label, answer, goesOn] of [['it is merged', () => MERGED, true], ['it fails again', () => kept('conflict'), false]]) {
+  test('MREQ-ST-12 the owner answers the merge card with Merge Again while the step is also asked to be left out, and ' + label + ': the merge is tried again, once, both cards are gone at once, and ' + (goesOn ? 'the task goes on' : 'its manager is asked anew'), async (t) => {
+    const made = await bothCards(t)
+    const { w, id, unit } = made
+    const [known, before, gate] = [asked(w, id).map((item) => item.id), merges(w).length, Promise.withResolvers()]
+    w.plan.answer = async (payload) => { await gate.promise; return merging(answer)(payload) }
+    await picks(w, LABELS.en.failed[0])
+    await quiet(w)
+    assert.deepEqual([w.questions(), merges(w).slice(before), due(w, id)], [[], [id], {}], 'the merge is on its way')
+    gate.resolve()
+    await quiet(w)
+    const anew = openOf(w, id)
+    assert.deepEqual([unit().status, w.questions(), anew.length, due(w, id), anew.some((item) => known.includes(item.id))], [goesOn ? S.done : S.blocked, [], goesOn ? 0 : 1, goesOn ? {} : once(P.own), false])
+    if (goesOn) await atRest(w, id, label)
+    assert.equal(merges(w).length, before + 1, 'tried once')
+  })
+}
+for (const [label, selected] of [['their own words', []], ['Merge Again and words beside it', [LABELS.en.failed[0]]]]) {
+  test('MREQ-ST-12 the owner answers the merge card with ' + label + ' while the step is also asked to be left out: nothing is merged, both cards are gone, and the manager is asked anew, with the words; it may ask to leave the step out again', async (t) => {
+    const made = await bothCards(t)
+    const { w, id, unit } = made
+    const [known, before] = [asked(w, id).map((item) => item.id), merges(w).length]
+    w.plan.answer = merging(() => MERGED)
+    await picks(w, LABELS.en.failed[0], { selected, custom: WORDS })
+    await quiet(w)
+    const anew = openOf(w, id)
+    assert.deepEqual([unit().status, w.questions(), merges(w).length, anew.length, due(w, id), anew.some((item) => known.includes(item.id))], [S.blocked, [], before, 1, once(P.own), false])
+    assert.ok((await w.projectTurn(P.own)).some(({ text }) => text.includes(anew[0].id) && text.includes(WORDS)))
+    await leftOut(w, made)
+    await quiet(w)
+    assert.deepEqual([unit().status, w.questions(), openOf(w, id), merges(w).length], ['skipped', [], [], before])
   })
 }
 

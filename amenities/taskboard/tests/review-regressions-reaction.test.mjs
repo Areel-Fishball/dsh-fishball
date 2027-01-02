@@ -2,7 +2,7 @@
 // lead's requirement, not the implementation: a watching task's procedure is its reaction; it opens when the watch fires
 // (run 1). A re-arm while the reaction is still in flight keeps it. When the next arm fires, a finished reaction is reset
 // and its first stage opens again (run 2, a first-stage step accepts an attach), while a reaction still in flight at the
-// fire is preserved. Covered: finishing between the re-arm and the fire by step done, step skip and the owner's Approve
+// fire is preserved. Covered: finishing between the re-arm and the fire by each step's hand-in, the owner's skip and the owner's Approve
 // of a review step, each re-armed by the watching task's own Session (taskboard_watch_own; updated, A02 2026-12-19: main's
 // taskboard_update (watching + watch) no longer arms, so the card is bound to its
 // own task Session and re-arms itself; its first arm is seeded, ./watch-seed.mjs);
@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import { importBound } from 'fishball-test-helpers/bind'
-import { HOOK_DEF, REVIEW, STATUS, WATCH_STATE, answer, json, stepNamed, stepsOf, v4World } from './v4-support.mjs'
+import { HOOK_DEF, STATUS, WATCH_STATE, answer, json, stepNamed, stepsOf, v4World } from './v4-support.mjs'
 
 // The task table module imports DSH's own packages (peers), so it is imported bound to the current DSH like the row.
 const { taskEntries } = await importBound(path.join(import.meta.dirname, '..', 'src', 'task-entries.js'))
@@ -28,12 +28,6 @@ const ENDED = Object.freeze(['done', 'skipped'])
 const DELAY_MS = 60_000
 const reaction = (review = false) => ({ name: 'fbtest rr reaction', stages: [{ steps: [{ name: 'R', review }] }, { steps: [{ name: 'S' }] }] })
 
-const stepTool = (w, id, name, action, extra = {}) => answer(() => w.service.step({ taskId: id, stepId: stepNamed(w.task(id), name).id, action, ...extra }))
-async function stepOk(w, id, name, action, extra) {
-  const out = await stepTool(w, id, name, action, extra)
-  assert.equal(out?.ok, true, 'precondition: step ' + name + ' ' + action + ': ' + json(out))
-  await w.tick()
-}
 const attachStep = (w, id, name) => w.attach(id, { stepId: stepNamed(w.task(id), name).id })
 /** The next DELAY_MS: the current arm fires. */
 async function fire(w, id) {
@@ -76,25 +70,24 @@ async function rearmInFlight(w, id, rearm, session) {
   const bound = w.doc().bindings.filter((b) => b.taskId === id && b.endedAt === null && b.sessionId === session)
   assert.deepEqual(bound.map((b) => b.stepId), [r.id], 'its session stays on R')
 }
-/** The ways to finish the reaction: [label, needs a review step, finish(w, id)]. */
+/** The ways to finish the reaction (DESIGN §53: a step is handed in by its session, or skipped by the owner): [label, needs a review step, finish(w, id)]. */
 const FINISH = Object.freeze([
-  ['step done', false, async (w, id) => {
-    await stepOk(w, id, 'R', 'done')
-    await attachStep(w, id, 'S')
-    await stepOk(w, id, 'S', 'done')
+  ['each step handed in as done', false, async (w, id) => {
+    await w.handsIn(id, 'R')
+    await w.handsIn(id, 'S')
   }],
-  ['step skip', false, async (w, id) => {
-    await stepOk(w, id, 'R', 'skip')
-    await stepOk(w, id, 'S', 'skip')
+  ['each step skipped by the owner', false, async (w, id) => {
+    await w.skips(id, 'R')
+    await w.skips(id, 'S')
   }],
   ['the owner\'s Approve of a review step', true, async (w, id) => {
-    await stepOk(w, id, 'R', 'done', { review: REVIEW })
+    await w.handsIn(id, 'R')
     const reviewId = stepNamed(w.task(id), 'R').review_record?.id
     assert.ok(reviewId, 'precondition: R awaits the owner: ' + json(stepNamed(w.task(id), 'R')))
     const out = await answer(() => w.service.approve({ taskId: id, expectedVersion: w.task(id).version, reviewId }))
     assert.equal(out?.ok, true, 'precondition: approved: ' + json(out))
     await w.tick()
-    await stepOk(w, id, 'S', 'skip')
+    await w.skips(id, 'S')
   }],
 ])
 function assertFinished(w, id) {

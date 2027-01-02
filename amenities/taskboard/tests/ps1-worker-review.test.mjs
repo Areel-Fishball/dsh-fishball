@@ -1,10 +1,12 @@
 // Regressions of the formal PS1-WORKER review of 0a3d34e5b (2026-12-22), the board's part, written from the required
 // behaviour alone: B1 a task's own step calls against its close, B3 an order under the manager's stop, B4 the last work of a
 // worker whose DSH changed address, B5 the owner's Stop and closed tasks against starts. World: ./ps1-worker/world.mjs.
+// Updated, DESIGN §53: the board ends a step by itself, so a task's own call that closes one is `redo`; a procedure's end: ./steps/world.mjs.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A } from './tb2a/world.mjs'
-import { P, T1, TARGET, W1, accepted, ensured, fixture, json, procedureTask, refused, until, work, world } from './ps1-worker/world.mjs'
+import { P, REVIEW, T1, TARGET, W1, accepted, ensured, fixture, json, procedureTask, refused, until, work, world } from './ps1-worker/world.mjs'
+import { flow, stepWorld } from './steps/world.mjs'
 
 const A = W1.action
 const S = TB2A.status
@@ -31,11 +33,12 @@ const stops = (w, sessionId) => w.bridgeCalls.filter((c) => c.method === 'sessio
  * A world whose core stops a task session as the real one does: it cancels the running turn and waits until the turn's tool
  * calls have returned. turn(taskId, calls) runs calls one after another in one turn, each with the turn's signal.
  */
-async function turnWorld(t) {
+async function turnWorld(t, open = led) {
   const turns = new Map()
-  const w = await led(t, {
-    member: (core) => ({ ...core, taskSessions: { ...core.taskSessions, async stopActivity(taskId) { const turn = turns.get(taskId); turn?.controller.abort(); await turn?.done; return core.taskSessions.stopActivity(taskId) } } }),
-  })
+  const w = await open(t)
+  const { taskSessions } = w.core.instance
+  const { stopActivity } = taskSessions
+  taskSessions.stopActivity = async (taskId) => { const turn = turns.get(taskId); turn?.controller.abort(); await turn?.done; return stopActivity(taskId) }
   w.turn = (taskId, calls) => {
     const controller = new AbortController()
     const results = []
@@ -51,18 +54,20 @@ function holdStop(w, sessionId) {
   w.io.stopPlan.set(sessionId, () => gate.promise)
   return gate.resolve
 }
-const done = (stepId) => ({ action: 'done', stepId })
+const again = (stepId) => ({ action: 'redo', stepId, note: 'fbtest once more' })
+/** How often step `stepId` was begun: one more with each redo (absent: once). */
+const runOf = (w, id, stepId) => stepOf(w, id, stepId).run ?? 1
 const dropBy = Object.freeze({
   'its manager\'s taskboard_update': (w, id) => w.manage(P.own, W1.update, { id, status: S.dropped }),
   'the owner\'s Drop': (w, id) => w.ownerPost(ROUTE.drop, { taskId: id, expectedVersion: w.task(id).version }),
 })
 
-test('B1a a task\'s turn ends two parallel steps in one response; its manager drops the task while the first is stopping its worker: the drop finishes, the second call ends refused and does nothing later, and an unrelated task closes too', async (t) => {
+test('B1a a task\'s turn has two parallel steps done again in one response; its manager drops the task while the first is stopping its worker: the drop finishes, the second call ends refused and does nothing later, and an unrelated task closes too', async (t) => {
   const w = await turnWorld(t)
   const { id, left, right, workers } = await procedureTask(w)
   accepted(await w.fileReview(P.own, T1.own2), 'precondition: the unrelated task\'s result')
   const release = holdStop(w, workers.left)
-  const turn = w.turn(id, [done(left), done(right)])
+  const turn = w.turn(id, [again(left), again(right)])
   await w.settle()
   assert.equal(stops(w, workers.left), 1, 'precondition: the first step is stopping its worker')
   const dropping = dropBy['its manager\'s taskboard_update'](w, id)
@@ -75,7 +80,7 @@ test('B1a a task\'s turn ends two parallel steps in one response; its manager dr
   assert.equal(turn.results.length, 2)
   assert.equal(turn.results[1].ok, false, json(turn.results[1]))
   assert.deepEqual([w.task(id).status, w.task(T1.own2).status], [S.dropped, S.done])
-  assert.notEqual(stepOf(w, id, right).status, S.done, 'the refused step was not ended')
+  assert.equal(runOf(w, id, right), 1, 'the refused step was not begun again')
   const after = json(w.doc())
   await w.settle(20)
   assert.equal(json(w.doc()), after, 'nothing later')
@@ -91,23 +96,22 @@ for (const [who, drop] of Object.entries(dropBy)) {
     await w.settle()
     const dropping = drop(w, id)
     await w.settle()
-    const turn = w.turn(id, [done(left)])
+    const turn = w.turn(id, [again(left)])
     await w.settle()
     release()
     accepted(await soon(other, 'the unrelated close'))
     accepted(await soon(dropping, 'the drop'), 'drop')
     await soon(turn.done, 'the turn')
     assert.deepEqual([w.task(id).status, turn.results[0].ok], [S.dropped, false], json(turn.results))
-    assert.notEqual(stepOf(w, id, left).status, S.done)
+    assert.equal(runOf(w, id, left), 1)
   })
 }
 
 test('B1b the owner approves the final review of a procedure task while its own turn has a step call queued: the approval finishes and the call ends refused', async (t) => {
-  const w = await turnWorld(t)
-  const { id, left, right, later } = await procedureTask(w)
-  accepted(await w.own(id, W1.step, { taskId: id, ...done(left) }))
-  accepted(await w.own(id, W1.step, { taskId: id, ...done(right) }))
-  accepted(await w.own(id, W1.step, { taskId: id, ...done(later), review: { whatToReview: 'fbtest what', howToVerify: 'fbtest how' } }))
+  const w = await turnWorld(t, () => stepWorld(t, { doc: fixture({ led: [T1.own, T1.own2] }) }))
+  const id = await flow(w, [['Left', 'Right'], 'Later'])
+  for (const name of ['Left', 'Right', 'Later']) await w.handsIn(id, name)
+  accepted(await w.own(id, 'taskboard_submit_own', { taskId: id, review: REVIEW }), 'precondition: the result')
   const task = w.task(id)
   assert.equal(task.status, S.awaitingReview, 'precondition')
   // An unrelated close holds the queue, so the approval and the call both wait behind it.
@@ -117,7 +121,7 @@ test('B1b the owner approves the final review of a procedure task while its own 
   await w.settle()
   const approving = w.ownerPost(ROUTE.approve, { taskId: id, expectedVersion: task.version, reviewId: task.review.id })
   await w.settle()
-  const turn = w.turn(id, [{ action: 'redo', stepId: later, note: 'fbtest once more' }])
+  const turn = w.turn(id, [again(w.step(id, 'Later').id)])
   await w.settle()
   release()
   accepted(await soon(approving, 'the approval'), 'approve')
@@ -133,7 +137,7 @@ test('B1c a manager marks a plain task\'s submitted result done while its own tu
   const release = holdStop(w, WORKER)
   const closing = w.manage(P.own, W1.update, { id: T1.own, status: S.done })
   await w.settle()
-  const turn = w.turn(T1.own, [done('fbtest-step')])
+  const turn = w.turn(T1.own, [again('fbtest-step')])
   release()
   accepted(await soon(closing, 'the close'))
   await soon(turn.done, 'the turn')
@@ -147,7 +151,7 @@ test('B1d a queued step call whose turn is cancelled leaves the queue at once, r
   const release = holdStop(w, WORKER)
   const other = w.manage(P.own, W1.update, { id: T1.own2, status: S.dropped })
   await w.settle()
-  const turn = w.turn(id, [done(left)])
+  const turn = w.turn(id, [again(left)])
   await w.settle()
   const before = json(w.task(id))
   turn.controller.abort()
@@ -166,12 +170,12 @@ test('B1e a step call of a task that is being closed is refused at once, while t
   const dropping = w.manage(P.own, W1.update, { id, status: S.dropped })
   await w.settle(12)
   assert.equal(stops(w, workers.right), 1, 'precondition: the close is stopping a worker')
-  const turn = w.turn(id, [done(left)])
+  const turn = w.turn(id, [again(left)])
   await soon(turn.done, 'the call')
   assert.equal(turn.results[0].ok, false, json(turn.results[0]))
   release()
   accepted(await soon(dropping, 'the drop'))
-  assert.notEqual(stepOf(w, id, left).status, S.done)
+  assert.equal(runOf(w, id, left), 1)
   assert.equal(w.task(id).status, S.dropped)
 })
 

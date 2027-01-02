@@ -7,7 +7,7 @@ import { AUTHORED, FIXTURE, JUDGE, JUDGE_FIXTURE, OWNER, PROCEDURE, PROJECT, ROU
 import { inputs, refusedWith, row } from './system/cases.mjs'
 import { refusedRoute } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
-import { MISSING_PROCEDURE, withoutWakes, bodyOf, createProcedure, idsOf, listed, procedureRoute, procedureTask, procedureTool, stagesOf, staff, stepOf, stepsOf } from './system/procedures.mjs'
+import { MISSING_PROCEDURE, answerSteps, withoutWakes, bodyOf, createProcedure, idsOf, listed, procedureRoute, procedureTask, procedureTool, stagesOf, staff, stepOf, stepsOf } from './system/procedures.mjs'
 
 const world = sharedWorld('tb-procedure-library')
 const { action, code, field, limit, status } = PROCEDURE
@@ -214,14 +214,20 @@ row(world, 'TBPR-EP-02', 'start', 'taskboard_add with a library ID, an inline te
   refusedWith(await tb.tool(TOOL.add, { tasks: [{ ...WORK_BRIEF, title: FIXTURE.title('batch good'), status: STATUS.inProgress, procedure: lib.id }, { ...WORK_BRIEF, title: FIXTURE.title('batch bad'), status: STATUS.inProgress, procedure: bodyOf('batch bad', []) }] }), code.invalidInput)
   assert.deepEqual([(await tb.read()).revision, (await tb.read()).tasks.length], [before.revision, before.tasks.length], 'the batch is checked whole')
 })
-row(world, 'TBPR-DT-02', 'update procedure', 'taskboard_update on a never-attached task (v4: in_progress, no binding) sets a procedure by ID, replaces it inline (source null) and removes it; on an in_progress procedure task it is PROCEDURE_STARTED and changes nothing (a reopened task: procedure-history)', async (tb) => {
+row(world, 'TBPR-DT-02', 'update procedure', 'taskboard_update on a never-attached task (v4: in_progress, no binding) sets a procedure by ID at once, replaces it inline (source null) and removes it, each of these two once the owner agreed (§53.4); on an in_progress procedure task it is PROCEDURE_STARTED and changes nothing (a reopened task: procedure-history)', async (tb) => {
   const lib = await createProcedure(tb, bodyOf('update', [['A'], ['B']]))
   const fresh = await tb.addOne(FIXTURE.title('fresh'))
   const inline = bodyOf('update inline', [['T']])
   const procedureOf = async (procedure) => { await tb.ok(TOOL.update, { id: fresh, procedure }); return (await tb.task(fresh)).procedure ?? null }
+  const agreed = async (procedure) => {
+    const before = withoutWakes((await tb.task(fresh)).procedure)
+    assert.deepEqual(withoutWakes(await procedureOf(procedure)), { ...before, asksChange: true }, 'nothing changes before the answer')
+    await answerSteps(tb, fresh, PROCEDURE.card.change.agree)
+    return (await tb.task(fresh)).procedure ?? null
+  }
   assert.equal((await procedureOf(lib.id))?.source?.id, lib.id)
-  assert.deepEqual((({ source, name }) => [source, name])(await procedureOf(inline)), [null, inline.name])
-  assert.equal(await procedureOf(null), null)
+  assert.deepEqual((({ source, name }) => [source, name])(await agreed(inline)), [null, inline.name])
+  assert.equal(await agreed(null), null)
   const working = await procedureTask(tb, 'working', lib.id)
   await staff(tb, working, 'A')
   const before = await tb.task(working)
