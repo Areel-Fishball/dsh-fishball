@@ -54,7 +54,7 @@ export const TEST_AREAS = Object.freeze({
       project: 'project/*',
       tasks: 'a03* b05* early-message l0* l13* main-task-* restart-* s0* t06* targets-runtime-* targets-host-tools task* work-tools',
       wake: 'events* journal-* legacy-* notify-* p01-pending-* pending-* plugin-task-wake* q0* request-in-running-turn* retire-* w0* wake-*',
-      manager: 'direct-reply f06a* manager* message-quote model-check-limit native-calls own-* owner-* p01-role-* persona presets* role-* scoped-* session-* skills-reader standard-* watch-check-session',
+      manager: 'direct-reply f06a* manager* message-quote model-check-limit model-test native-calls own-* owner-* p01-role-* persona presets* role-* scoped-* session-* skills-reader standard-* watch-check-session',
       link: 'bridge* exposure external-agents identity link* wire work-session*',
       settings: 'icons native-fishball-* project-icon project-icon-look settings* start-* status',
       plugins: 'plugin-install*',

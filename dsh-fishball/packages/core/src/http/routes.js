@@ -17,6 +17,7 @@ export const HTTP = Object.freeze({
   post: 'POST',
   requestBody: 'buffered',
   ok: 200,
+  badRequest: 400,
   abort: 'abort',
   json: Object.freeze({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }),
   eventStream: Object.freeze({ 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' }),

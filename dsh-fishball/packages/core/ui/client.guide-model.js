@@ -15,6 +15,8 @@ window.__ModuleLoader__.load({
       form: 'agent-default-model', settleMs: 600, retryMs: 3000, separator: '\n', own: 'fishball-core', tasks: 'taskModel',
       changed: Object.freeze(['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']),
     })
+    /** The test message to the chosen models (core's src/model/test.js MODEL_TEST). */
+    const TEST = Object.freeze({ route: 'api/fishball/model/test', state: Object.freeze({ testing: 'testing', ok: 'ok', failed: 'failed' }), unasked: 'failed', pollMs: 1000 })
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
@@ -230,6 +232,62 @@ window.__ModuleLoader__.load({
         })
       }
 
+      /**
+       * Whether the chosen models answer: `{results}`, a model's key → `{state, problem}`. Core asks each of them once and keeps the answer, so this
+       * only says which ones are chosen and reads how they stand; nothing here starts a second test. A model without a result is about to be asked.
+       */
+      function createTests(ctx, models) {
+        const store = cell({ results: {} })
+        /** The default model and the one of the task sessions, where that is another one that there is. */
+        const wanted = () => {
+          const { chosen, effort, tasks } = models.get()
+          const own = tasks?.key && tasks.problem !== 'gone' && tasks.key !== chosen?.key ? [[tasks.key, tasks.effort]] : []
+          return [...(chosen ? [[chosen.key, effort]] : []), ...own].map(([key, reasoningEffort]) => {
+            const [provider, model] = key.split(MODEL.separator)
+            return { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }
+          })
+        }
+        const keyOf = ({ provider, model }) => provider + MODEL.separator + model
+        let turn = 0
+        let timer
+        async function look(again = false) {
+          const mine = ++turn
+          clearTimeout(timer)
+          const asked = wanted()
+          if (asked.length === 0) return
+          const answer = (await press(TEST.route, { models: asked, again }))?.body
+          if (mine !== turn) return
+          const { results } = store.get()
+          const read = answer?.ok === true ? answer.models.map(({ state, problem, ...one }) => [keyOf(one), { state, problem }])
+            // A test that runs goes on without this read, so it is read again.
+            : asked.map((one) => [keyOf(one), results[keyOf(one)]?.state === TEST.state.testing ? results[keyOf(one)] : { state: TEST.state.failed, problem: TEST.unasked }])
+          store.set({ results: Object.freeze(Object.fromEntries(read)) })
+          if (read.some(([, { state }]) => state === TEST.state.testing)) timer = setTimeout(look, TEST.pollMs)
+        }
+        const resultOf = ({ results }, key) => results[key] ?? { state: TEST.state.testing }
+        return Object.freeze({
+          ...store, resultOf, look,
+          /** Whether every chosen model has answered. */
+          passed: (now) => wanted().every((one) => resultOf(now, keyOf(one)).state === TEST.state.ok),
+          /** The owner wants a failed one asked again. */
+          again() {
+            store.set({ results: Object.freeze(Object.fromEntries(Object.entries(store.get().results).filter(([, { state }]) => state === TEST.state.ok))) })
+            return look(true)
+          },
+          /** While the model step is open. What failed before is asked again: the owner may have come back from putting it right. */
+          watch() {
+            let shown = JSON.stringify(wanted().map(keyOf))
+            let settled
+            void look(true)
+            const follow = () => { const now = JSON.stringify(wanted().map(keyOf)); if (now !== shown) { shown = now; void look() } }
+            // Another key or address makes core forget its answer.
+            const changed = () => { clearTimeout(settled); settled = setTimeout(look, MODEL.settleMs) }
+            const leave = [models.subscribe(follow), ...MODEL.changed.map((event) => ctx.remote.$on(event, changed))]
+            return () => { turn += 1; clearTimeout(timer); clearTimeout(settled); for (const off of leave) off?.() }
+          },
+        })
+      }
+
       const isParent = (target) => target.kind === TARGETS.parent
       /** It did not prove that it is the owner's DSH; most often its connector is too old for that. */
       const isUnproven = (target) => target.state === TARGETS.state.failed && target.link?.code === TARGETS.unproven
@@ -360,7 +418,7 @@ window.__ModuleLoader__.load({
         const shown = choices === undefined ? line : line.press === undefined ? undefined : { ...line, text: undefined }
         return { state: answer?.state ?? answer?.code ?? '', bad: EXTERNAL_AGENTS.tone.bad, line: shown, install, choices, connect }
       }
-      return Object.freeze({ cell, createModels, createAgents, createLocal, useAgentsLine, useOwnAgents, CHOICE: EXTERNAL_AGENTS.choice, isParent, isUnproven, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createTests, createAgents, createLocal, useAgentsLine, useOwnAgents, CHOICE: EXTERNAL_AGENTS.choice, isParent, isUnproven, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },

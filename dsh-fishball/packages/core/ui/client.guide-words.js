@@ -19,6 +19,10 @@ window.__ModuleLoader__.load({
           tasks: '任务会话模型', tasksAbout: '具体工作的执行者，主要和鱼丸沟通。', follow: '跟随默认模型',
           problem: { gone: '该模型不可用。在你另选模型或改回跟随之前，任务会话会失败。', effort: '该模型不支持已保存的推理强度。在你另选强度或模型之前，任务会话会失败。' }, none: '请选择模型', empty: '先添加一个供应商',
           standard: '默认', failed: '没有保存，请再选一次', missing: '先选一个默认模型，或者点「跳过」',
+          test: {
+            testing: '测试中……', ok: '配置成功', again: '重新测试',
+            problem: { 'sign-in': '未登录，或 API Key 无效', model: '该模型不可用，请另选一个', quota: '额度已用完', busy: '请求过多，稍后重新测试', unreachable: '连接失败，检查网络和 API 地址', silent: '未响应，检查供应商或智能体', failed: '测试失败，检查供应商或智能体的配置' },
+          },
         },
         agents: {
           title: '接入 DSH', lead: '工作会话在这里运行', row: '接入现有 DSH', join: '接入', another: '再接入一个',
@@ -53,6 +57,10 @@ window.__ModuleLoader__.load({
           tasks: 'Task session model', tasksAbout: 'Does the actual work, and mostly talks with Fishball.', follow: 'Follow default model',
           problem: { gone: 'This model is not available. Task sessions fail until you choose another or follow the default model.', effort: 'This model does not support the saved reasoning effort. Task sessions fail until you choose another effort or model.' }, none: 'Choose a model', empty: 'Add a provider first',
           standard: 'Default', failed: 'Not saved. Choose again.', missing: 'Choose a default model first, or press Skip.',
+          test: {
+            testing: 'Testing…', ok: 'Setup Complete', again: 'Test Again',
+            problem: { 'sign-in': 'Not signed in, or the API key is invalid', model: 'Model not available, choose another', quota: 'Quota Used Up', busy: 'Too many requests, test again later', unreachable: 'Connection failed, check the network and API address', silent: 'No response, check the provider or agent', failed: 'Test failed, check the setup of the provider or agent' },
+          },
         },
         agents: {
           title: 'Connect a DSH', lead: 'Work sessions run there', row: 'Connect an existing DSH', join: 'Connect', another: 'Connect Another',

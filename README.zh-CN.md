@@ -130,7 +130,7 @@ dsh plugin --profile web add dsh-fishball-bundle@1.6.0
 2. 点击左侧边栏的小鱼图标（或进入 **插件 → Fishball → 打开 Fishball**）。
 3. 按首次启动引导向导完成配置：
    - **智能体**：接入外部智能体来代替 API 驱动 Fishball，也可以跳过。这一步会给 Fishball 安装第三方插件 DSH-NTR。
-   - **Fishball 默认模型**：自动同步一次你的 API-key 模型供应商列表，并为 Fishball 所在 DSH 选择默认模型与思考强度；Fishball 始终跟随该 DSH 当前的默认模型。*（OAuth 登录型供应商与非 HTTPS 端点不会自动同步，如有需要可在 Fishball 窗口内单独登录。）*
+   - **Fishball 默认模型**：自动同步一次你的 API-key 模型供应商列表，并为 Fishball 所在 DSH 选择默认模型与思考强度；Fishball 始终跟随该 DSH 当前的默认模型。选好后会自动给模型发一条简短的测试消息，告诉你是否连通。*（OAuth 登录型供应商与非 HTTPS 端点不会自动同步，如有需要可在 Fishball 窗口内单独登录。）*
    - **DSH**：这台 DSH 会自动接入。想让 Codex、Claude Code 等外部智能体在它里面干活，在这里给它也安装 DSH-NTR，也可以跳过。以后要接入更多 DSH，在 Fishball 设置的 **连接** 里添加。
    - **第一条消息**：告诉 Fishball 要做什么。
 4. 之后可随时打开 **插件 → Fishball** 在同一页面管理全部配置：

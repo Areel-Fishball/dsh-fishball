@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
 import { HOOK, LANGS, LOCAL, MODEL, SETTING, TARGET, TIME } from './constants.mjs'
-import { guidePage } from './page.mjs'
+import { MODEL_TEST, guidePage } from './page.mjs'
 import { pressText } from './step.mjs'
 import { guideWords } from './world.mjs'
 import { textsOf } from './words.mjs'
@@ -17,7 +17,7 @@ const { state: STATE, http: HTTP } = TARGET
 /** The external agents of a connected DSH (DESIGN §50): core's routes, page-relative, and the line's marks. */
 const AGENTS = Object.freeze({ list: 'api/fishball/targets/agents', install: 'api/fishball/targets/agents/install', own: 'api/fishball/own-agents', line: 'data-fishball-guide-agents', button: 'data-fishball-guide-agents-install', pollMs: 1500 })
 /** A page's look at the external agents, of Fishball's own DSH and of a connected one: it changes nothing. */
-const isLook = (path) => path.endsWith(AGENTS.list) || path.endsWith(AGENTS.own)
+const isLook = (path) => path.endsWith(AGENTS.list) || path.endsWith(AGENTS.own) || path.endsWith(MODEL_TEST)
 const NESTED = 'http://fbtest.example/fishball-child/'
 const KIND = Object.freeze({ parent: 'parent', remote: 'remote' })
 const WORDED = 'FBTEST other DSH'

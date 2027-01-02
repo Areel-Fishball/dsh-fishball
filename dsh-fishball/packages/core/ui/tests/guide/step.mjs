@@ -10,7 +10,7 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
 import { CATALOG, GROUPS, HOOK, LANGS, MODEL, PAGES, PLUGIN_ROUTES, SETTING, STEP, TARGET, TIME, TYPED, UNSENT, UNSENT_SAYS, catalogOf } from './constants.mjs'
 import { alerts, menuButton } from './choice.mjs'
-import { MAIN, guidePage } from './page.mjs'
+import { MAIN, MODEL_TEST, guidePage } from './page.mjs'
 import { guideWords } from './world.mjs'
 
 export const done = (value) => ({ [SETTING.done]: value })
@@ -226,7 +226,7 @@ export function registerStepCases() {
     await guide.page.edit(guide.one(HOOK.field, 'token'), TYPED.token)
     await guide.pressHook(HOOK.next)
     assert.ok(await guide.reaches(() => guide.one(HOOK.says) === undefined), 'still on the connect page: ' + guide.one(HOOK.says)?.props[HOOK.says])
-    assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith('targets/agents') && !path.endsWith('own-agents')).map((call) => call.json()), [{ url: TYPED.url + TARGET.endpoint }, { targetId: TARGET.id(1) }])
+    assert.deepEqual(guide.world.fetches.filter(({ method, path }) => method === 'POST' && !path.endsWith('targets/agents') && !path.endsWith('own-agents') && !path.endsWith(MODEL_TEST)).map((call) => call.json()), [{ url: TYPED.url + TARGET.endpoint }, { targetId: TARGET.id(1) }])
     assert.deepEqual(guide.world.credentialSets, [{ ref: TARGET.tokenRef(1), value: TYPED.token }])
     assert.equal(guide.one(HOOK.target, TARGET.id(1))?.props[HOOK.state], state.connected)
   })

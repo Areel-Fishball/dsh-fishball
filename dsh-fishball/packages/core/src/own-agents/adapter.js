@@ -1,5 +1,5 @@
 /** The agents as models of DSH: what the lists show, and where a request goes. */
-import { NTR, OWN_AGENTS, PROVIDER_NAME, TEXT } from './constants.js'
+import { CONNECT, NTR, OWN_AGENTS, PROVIDER_NAME, TEXT } from './constants.js'
 import { splitModel } from './ntr.js'
 import { textOf } from './prompt.js'
 import { failed } from './sessions.js'
@@ -47,31 +47,48 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
     }
   }
 
-  /** DSH's summary of a conversation: the agent writes it in a session of its own, without tools. */
-  async function * summary({ model, messages, signal }) {
+  /**
+   * One answer with no conversation of ours: DSH's summary of one, or a question of no session (../model/test.js). The agent gives it in a
+   * session of its own, without tools. Its program may run since before the owner signed in, so one that says it is not signed in starts
+   * anew and is asked once more.
+   */
+  async function * once({ model, messages, purpose, signal }) {
     const { agent, choice } = splitModel(model)
     const part = (system) => messages.filter(({ role }) => (role === 'system') === system)
-    let text = ''
-    yield { type: 'block-start', index: 0, blockType: 'text' }
-    for await (const chunk of oneShot.stream({
+    const request = {
       agentId: agent, ...(choice === undefined ? {} : { model: choice }), signal,
       system: part(true).map(({ content }) => textOf(content)).join('\n\n'),
       content: [{ type: 'text', text: part(false).map(({ role, content }) => `${role}: ${textOf(content)}`).join('\n\n') }],
-    })) {
-      if (chunk.type === 'text-delta') {
-        text += chunk.text
-        yield { type: 'text-delta', index: 0, text: chunk.text }
-      } else if (chunk.type === 'finish') {
-        yield { type: 'block-end', index: 0, block: { type: 'text', text } }
-        yield chunk.reason.kind === 'stop' ? chunk : { type: 'finish', reason: { kind: chunk.reason.kind, failure: { message: chunk.reason.failure?.message ?? TEXT.stopped, code: chunk.reason.kind } } }
-        return
+    }
+    let text = ''
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    for (let anew = false; ; anew = true) {
+      let end
+      for await (const chunk of oneShot.stream(request)) {
+        if (chunk.type === 'text-delta') {
+          text += chunk.text
+          yield { type: 'text-delta', index: 0, text: chunk.text }
+        } else if (chunk.type === 'finish') {
+          end = chunk
+          break
+        }
       }
+      if (end === undefined) return
+      const message = end.reason.failure?.message
+      const signedOut = end.reason.kind === 'error' && CONNECT.signedOut.test(message)
+      if (signedOut && !anew && text === '' && await ntr.add({ id: agent }).then(() => true, () => false)) continue
+      yield { type: 'block-end', index: 0, block: { type: 'text', text } }
+      // Only now that its program runs may DSH-NTR know that it takes no tools; a conversation would be refused.
+      const refusal = end.reason.kind === 'stop' && purpose === undefined ? await ntr.refusal(agent) : undefined
+      if (refusal !== undefined) yield failed(refusal, 'MODEL_UNSUPPORTED')
+      else yield end.reason.kind === 'stop' ? end : { type: 'finish', reason: { kind: end.reason.kind, failure: { message: message ?? TEXT.stopped, code: signedOut ? 'AUTH' : end.reason.kind } } }
+      return
     }
   }
 
   async function * stream(options) {
-    if (options.purpose === 'compaction') yield * summary(options)
-    else if (options.purpose !== undefined || options.sessionId === undefined) yield failed(TEXT.purpose, 'unsupported_purpose')
+    if (options.purpose === 'compaction' || (options.purpose === undefined && options.sessionId === undefined)) yield * once(options)
+    else if (options.purpose !== undefined) yield failed(TEXT.purpose, 'unsupported_purpose')
     else yield * sessions.turn(options)
   }
 

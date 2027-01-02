@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
   factory() {
     const C = Object.freeze({
       id: 'fishball-guide-style', root: 'fb-guide', drag: 'fb-guide-drag', card: 'fb-guide-card', top: 'fb-guide-top', dot: 'fb-guide-dot', body: 'fb-guide-body', page: 'fb-guide-page', lead: 'fb-guide-lead', foot: 'fb-guide-foot', gap: 'fb-guide-gap',
-      button: 'fb-guide-b', main: 'fb-guide-b-main', quiet: 'fb-guide-b-quiet', field: 'fb-guide-field', pair: 'fb-guide-pair', pairName: 'fb-guide-pair-name', pick: 'fb-guide-pick', models: 'fb-guide-models', row: 'fb-guide-row', words: 'fb-guide-words', name: 'fb-guide-name', small: 'fb-guide-small', acts: 'fb-guide-acts',
+      button: 'fb-guide-b', main: 'fb-guide-b-main', quiet: 'fb-guide-b-quiet', field: 'fb-guide-field', pair: 'fb-guide-pair', pairName: 'fb-guide-pair-name', pick: 'fb-guide-pick', models: 'fb-guide-models', row: 'fb-guide-row', test: 'fb-guide-test', words: 'fb-guide-words', name: 'fb-guide-name', small: 'fb-guide-small', acts: 'fb-guide-acts',
       icon: 'fb-guide-icon', bad: 'fb-guide-bad', how: 'fb-guide-how', code: 'fb-guide-code', state: 'fb-guide-state', say: 'fb-guide-say', tips: 'fb-guide-tips', hello: 'fb-guide-hello', mid: 'fb-guide-hello-mid', spot: 'fb-guide-hello-spot', helloLead: 'fb-guide-hello-lead', ask: 'fb-guide-ask', send: 'fb-guide-send', enter: 'fb-guide-enter', back: 'fb-guide-back',
       fx: 'fb-guide-fx', fish: 'fb-guide-fish', tail: 'fb-guide-tail', gift: 'fb-guide-gift', chip: 'fb-guide-chip', note: 'fb-guide-note', prompt: 'fb-guide-prompt',
       noteGapPx: 12, noteMs: 9000, noteNarrowMs: 2400,
@@ -58,7 +58,8 @@ window.__ModuleLoader__.load({
       `.${C.name}{display:block;font-weight:600;overflow-wrap:anywhere}.${C.small}{display:block;font-size:13px;color:${SOFT};text-wrap:pretty;overflow-wrap:anywhere}`,
       // An agent that is not on this computer: there to be known, quieter than those that can be used.
       `.${C.row}[data-fishball-guide-state=not-installed] .${C.icon}{opacity:.45}.${C.row}[data-fishball-guide-state=not-installed] .${C.name}{color:${SOFT};font-weight:400}`,
-      `.${C.acts}{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}`,
+      // How the test message to a chosen model went stands under it, over the whole card.
+      `.${C.acts},.${C.test}{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.${C.acts}{grid-column:2/-1}.${C.test}{grid-column:1/-1;flex-wrap:nowrap;align-items:center;min-height:32px}.${C.test}>span{flex:1}`,
       `.${C.icon}{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff}.${C.icon}>svg{width:20px;height:20px}`,
       `.${C.root} .${C.bad}{color:var(--dsw-alias-state-error-primary)}p.${C.bad}{margin:12px 0 0}`,
       `.${C.how}{list-style:none;margin:0;padding:0;counter-reset:fb-guide;display:grid;gap:16px}.${C.how}>li{counter-increment:fb-guide;position:relative;padding-left:32px}.${C.how} .${C.field}{margin-top:8px}`,
@@ -87,7 +88,7 @@ window.__ModuleLoader__.load({
       // ---- the line over the main session's composer while no model is chosen
       `.${C.prompt}{display:flex;align-items:center;gap:12px;margin:0 auto 8px;padding:10px 12px 10px 16px;border:.5px solid ${LINE};border-radius:14px;color:${INK};font:14px/1.5 var(--dsw-font-family,inherit)}.${C.prompt}>span{flex:1}`,
       `.${C.prompt}>.${C.button}{height:32px;padding:0 14px;border:.5px solid ${LINE};border-radius:10px;background:${BASE};color:inherit;font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}.${C.prompt}>.${C.button}:hover{background:var(--dsw-alias-interactive-bg-hover)}`,
-      `${NARROW}{.${C.card}{left:0;top:108px;width:100%;height:calc(100% - 108px);margin:0;transform:none;padding:0 16px max(14px,env(safe-area-inset-bottom))}.${C.root} .${C.foot} .${C.button},.${C.root} .${C.row} .${C.button},.${C.root} .${C.top} .${C.button},.${C.root} .${C.enter},.${C.root} .${C.back}{height:44px}.${C.back}{left:4px}.${C.mid} h2{font-size:26px;line-height:34px}.${C.spot}{width:104px;height:104px}}`,
+      `${NARROW}{.${C.card}{left:0;top:108px;width:100%;height:calc(100% - 108px);margin:0;transform:none;padding:0 16px max(14px,env(safe-area-inset-bottom))}.${C.root} .${C.foot} .${C.button},.${C.root} .${C.row} .${C.button},.${C.root} .${C.test} .${C.button},.${C.root} .${C.top} .${C.button},.${C.root} .${C.enter},.${C.root} .${C.back}{height:44px}.${C.back}{left:4px}.${C.mid} h2{font-size:26px;line-height:34px}.${C.spot}{width:104px;height:104px}}`,
       `@media(max-height:660px){.${C.mid}{padding-top:36px}.${C.spot}{width:76px;height:76px;margin-bottom:12px}.${C.helloLead}{margin-bottom:16px}.${C.root} .${C.enter}{margin-top:12px}}@media(max-height:500px){.${C.spot}{width:56px;height:56px;margin-bottom:8px}.${C.root} .${C.enter}{margin-top:6px}}`,
       `@media(min-width:720px) and (max-height:560px){.${C.card}{height:calc(100% - 24px)}.${C.body}{padding-top:8px}}`,
       // A phone's browser zooms into a field with smaller letters.

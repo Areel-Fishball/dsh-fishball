@@ -44,12 +44,17 @@ window.__ModuleLoader__.load({
       const byProvider = (models) => models.flatMap(({ key, provider, group, name }, index) => [...(provider === models[index - 1]?.provider ? [] : [{ type: 'label', id: 'provider:' + provider, text: group }]), { id: key, label: name }])
 
       /** One use of a model: what it is for, the model and its effort. `off`: there is nothing to choose from yet; other props are the model button's. */
-      const ModelCard = ({ t, label, about, off, items, model: { key, name, effort, efforts, problem }, choose, think, ...props }) => h('section', { className: C.pair, 'aria-label': label },
+      const ModelCard = ({ t, label, about, off, items, model: { key, name, effort, efforts, problem }, choose, think, test, ...props }) => h('section', { className: C.pair, 'aria-label': label },
         h('div', { className: C.pairName }, h('span', null, label), h('span', { className: C.small }, about)),
         h(Select, { label, disabled: off, value: key, shown: name, items, onSelect: choose, ...props }),
         h(Select, { label: `${label}, ${t.effort}`, disabled: off || (efforts.length === 0 && problem !== 'effort'), value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? ((problem && effort) || t.standard), onSelect: think,
           items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name: text }) => ({ id, label: text }))] }),
-        problem ? h('p', { className: C.bad, role: 'alert' }, t.problem[problem]) : null)
+        problem ? h('p', { className: C.bad, role: 'alert' }, t.problem[problem]) : null, test)
+
+      /** How the test message to one chosen model went: it runs by itself, and the button is there when it failed. */
+      const TestLine = ({ t, result: { state, problem }, again }) => h('div', { className: C.test, 'data-fishball-guide-test': state },
+        h('span', { className: cx(C.small, problem && C.bad), role: problem ? 'alert' : 'status' }, problem ? t.problem[problem] ?? t.problem.failed : t[state]),
+        problem ? h(Button, { onClick: () => void again(), 'data-fishball-guide-test-again': '' }, t.again) : null)
 
       /** Every row whose connection stands becomes a friend of the fish once: `found(id)` is the row, `met` holds who it knows. */
       const befriend = (guide, ids, found, { picture, color }) => {
@@ -91,11 +96,15 @@ window.__ModuleLoader__.load({
         const t = WORDS[lang].model
         const { models, chosen, effort, efforts, tasks, failed, ready } = useCell(guide.models)
         const { connected } = useCell(guide.own)
+        const results = useCell(guide.tests)
+        React.useEffect(() => guide.tests.watch(), [guide])
+        const testOf = (key) => h(TestLine, { t: t.test, result: guide.tests.resultOf(results, key), again: guide.tests.again })
         return h(React.Fragment, null, h(Head, connected ? { ...t, lead: t.leadConnected } : t),
           h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
-          h(ModelCard, { t, label: t.chosen, about: t.about, off: models.length === 0, items: byProvider(models), model: { key: chosen?.key ?? '', name: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), effort, efforts },
+          h(ModelCard, { t, label: t.chosen, about: t.about, off: models.length === 0, items: byProvider(models), model: { key: chosen?.key ?? '', name: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), effort, efforts }, test: chosen ? testOf(chosen.key) : null,
             choose: guide.models.choose, think: guide.models.think, 'data-fishball-guide-model': '' }),
           h(ModelCard, { t, label: t.tasks, about: t.tasksAbout, off: tasks === undefined || (models.length === 0 && tasks.key === ''), model: { key: '', effort: '', efforts: [], ...tasks, name: tasks === undefined ? t.none : tasks.name ?? t.follow },
+            test: tasks?.key && tasks.problem !== 'gone' && tasks.key !== chosen?.key ? testOf(tasks.key) : null,
             items: [{ id: '', label: t.follow }, ...(tasks?.problem === 'gone' ? [{ id: tasks.key, label: tasks.name, disabled: true }] : []), ...byProvider(models)],
             choose: guide.models.chooseForTasks, think: guide.models.thinkForTasks, 'data-fishball-guide-task-model': '' }),
           failed || (missing && !chosen) ? h('p', { className: C.bad, role: 'alert' }, failed ? t.failed : t.missing) : null)

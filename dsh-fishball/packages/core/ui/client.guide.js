@@ -165,7 +165,7 @@ window.__ModuleLoader__.load({
 
       function createGuide() {
         const fish = kit.createFish()
-        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx), own: kit.cell({ connected: false, pending: false }) }
+        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx), tests: kit.createTests(ctx, models), own: kit.cell({ connected: false, pending: false }) }
         return guide
       }
 
@@ -188,6 +188,7 @@ window.__ModuleLoader__.load({
         const { chosen } = kit.useCell(guide.models)
         const { state: joining } = kit.useCell(guide.agents)
         const own = kit.useCell(guide.own)
+        const passed = guide.tests.passed(kit.useCell(guide.tests))
 
         React.useEffect(() => asks.subscribe(() => {}), [])
         React.useEffect(() => guide.models.watch(), [guide])
@@ -236,6 +237,7 @@ window.__ModuleLoader__.load({
         const next = (event) => {
           if (step !== STEP.model) return go(step + 1)
           if (!chosen) return setMissing(true)
+          if (!passed) return
           // The page goes on at once; only the fish stays for its present.
           go(STEP.agents, { waits: true })
           stay.current = null
@@ -279,7 +281,7 @@ window.__ModuleLoader__.load({
             joining === 'waiting' ? h(Button, { key: 'stop', onClick: () => guide.agents.stop() }, t.join.stop) : h(Button, { key: 'connect', tone: C.main, 'data-fishball-guide-next': '', onClick: () => void connect() }, t.join.go)]
           : [step > STEP.connect ? h(Button, { key: 'back', onClick: () => go(step - 1) }, t.back) : null, h('span', { key: 'gap', className: C.gap }),
             step === STEP.model ? h(Button, { key: 'later', tone: C.quiet, onClick: () => go(STEP.agents) }, t.later) : null,
-            h(Button, { key: 'next', tone: C.main, 'data-fishball-guide-next': '', onClick: next }, step === STEP.connect && !own.connected && !own.pending ? t.connect.skip : t.next)]
+            h(Button, { key: 'next', tone: C.main, 'data-fishball-guide-next': '', disabled: (step === STEP.model && chosen !== undefined && !passed) || undefined, onClick: next }, step === STEP.connect && !own.connected && !own.pending ? t.connect.skip : t.next)]
         return root(
           h('div', { className: C.card },
             h('div', { className: C.top },

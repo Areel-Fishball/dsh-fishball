@@ -21,6 +21,8 @@ import { elementMirror } from './elements.mjs'
 import { BOX, DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, PAGES, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
 
 const POLL_MS = 20
+/** Core's route for the test message to the chosen models. */
+export const MODEL_TEST = 'api/fishball/model/test'
 export const MAIN = 'fbtest-main-session'
 const listed = (world, value) => { world.serve(SETTING.form, value) }
 
@@ -45,6 +47,8 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
     prepareWorld(world) {
       mirror?.of(world.dom)
       prepare?.(world)
+      // Every model answers the test message, unless a case says otherwise (./test-message.mjs).
+      world.route(MODEL_TEST, (call) => ({ status: 200, json: { ok: true, models: call.json().models.map(({ provider, model }) => ({ provider, model, state: 'ok' })) } }), { method: 'POST' })
       const { remote } = world.services
       world.services.remote = new Proxy(remote, { get: (target, name) => (name === 'models' ? models : name === 'pluginManager' && manager ? pluginManager : target[name]) })
       // The page's elements have no layout, so there is nothing to scroll and every one has the same box.

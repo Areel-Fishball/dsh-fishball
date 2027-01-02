@@ -120,6 +120,7 @@ import { registerWorkSessions } from '../work-session/index.js'
 import { openTargets } from '../targets/store.js'
 import { EXPOSURE } from '../exposure/constants.js'
 import { registerExposureRoutes } from '../exposure/routes.js'
+import { registerModelTest } from '../model/test.js'
 import { createTaskTools } from '../task-tools.js'
 import { OWN_SCHEDULE } from '../schedule/constants.js'
 import { openScheduleOwners } from '../schedule/store.js'
@@ -1480,6 +1481,7 @@ export async function apply(ctx, config) {
   ctx.effect(() => registerCheckToolRoutes(ctx))
   ctx.effect(() => registerPresetRoutes(ctx, presets))
   ctx.effect(() => registerExposureRoutes(ctx, { clientModules: () => ctx.get(EXPOSURE.probe.clientModules) }))
+  ctx.effect(() => registerModelTest(ctx, ctx.logger(MAIN.logger)))
   const frame = () => {
     const rows = waiting.list()
     return {
