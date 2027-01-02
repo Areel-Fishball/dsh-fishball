@@ -333,6 +333,21 @@ row('15', 'the model lists: every agent and its models whatever it is called, wi
   } finally { globalThis.fetch = original }
 })
 
+row('15', 'a request without a session and without tools is one answer of the agent, its instructions first; one with tools or for another purpose is refused', async () => {
+  const { createAdapter } = await module('adapter.js')
+  const asked = []
+  const oneShot = { async * stream({ signal, ...request }) { asked.push({ ...request, aborted: signal.aborted }); yield { type: 'text-delta', text: 'next' }; yield STOP } }
+  const sessions = { turn: () => { throw new Error('no session may start') } }
+  const adapter = createAdapter({ ntr: { refusal: async () => undefined, all: async () => [] }, sessions, language: () => 'en', llm: { resolveModelInfo: async () => ({ name: 'n' }) }, oneShot })
+  const { stream } = await adapter.prepareCall('fishball-agents', 'cc@opus')
+  const options = { model: 'cc@opus', system: 'RULES', messages: [user('DATA')], signal: never }
+  const chunks = await take(stream(options))
+  assert.deepEqual([textIn(chunks), why(chunks)], ['next', 'stop'])
+  assert.deepEqual(asked, [{ agentId: 'cc', model: 'opus', system: 'RULES', content: [{ type: 'text', text: 'user: DATA' }], aborted: false }])
+  for (const more of [{ tools: [TOOL] }, { purpose: 'title' }, { purpose: 'title', sessionId: 's' }]) assert.equal(why(await take(stream({ ...options, ...more }))), 'error', JSON.stringify(Object.keys(more)))
+  assert.equal(asked.length, 1)
+})
+
 /** ntr.js over a made-up DSH-NTR, whose list tells an agent's capabilities only while its program runs (`running`). */
 async function reporting(agents, { drops = [] } = {}) {
   const { createNtr } = await module('ntr.js')

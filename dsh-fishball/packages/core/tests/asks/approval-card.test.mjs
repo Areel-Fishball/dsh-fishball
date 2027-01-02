@@ -295,7 +295,7 @@ row('AC-ANSWER-DT', 'skipped', 'B7: a skipped card → approves nothing and reje
 })
 
 // ============================================================================ B7 the live check (DT)
-const REJECT_TAKEN = Object.freeze([undefined, CARD.gone.unreadable, CARD.blocked.incomplete, CARD.blocked.hidden])
+const REJECT_TAKEN = Object.freeze([undefined, CARD.gone.unreadable, CARD.blocked.incomplete])
 for (const reason of [...Object.values(CARD.gone), ...Object.values(CARD.blocked)]) row('AC-LIVE-DT', reason, 'B7: found ' + reason + ' at the send, after the card was filed → allow refused {code: expired, reason}, nothing queued; a reject ' + (REJECT_TAKEN.includes(reason) ? 'is taken' : 'is refused, nothing sent') + (reason === CARD.gone.ended ? '; the card is ' + reason + ' from then on' : '; the card stays as it was'), async (t) => {
   const w = await approvalWorld(t)
   const cardId = await w.approve()

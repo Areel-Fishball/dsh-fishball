@@ -24,6 +24,7 @@ every session it concerns.
 - **Your old private Skills are no longer read.** Presets take their place. The files stay where they are (`skills` in the home of Fishball's own DSH), and nothing is moved: tell
   Fishball what should go on to hold, and it keeps that as a preset.
 - **Fishball no longer runs Codex, Claude Code and Antigravity itself.** The plugin DSH-NTR does, with the rules you gave each agent.
+- **A request shows its whole command.** Words that look like a password or a key are no longer covered, and a request can no longer become impossible to approve because of one.
 - **Closed tasks leave the board.** Search for them in the sidebar.
 - **A Project can be archived only when no task is open in it or below it**, and a sub-Project can be restored only once the Projects above it are.
 
@@ -51,10 +52,12 @@ others, as sessions of the DSH that does your work.
 - **Then add your agents** in that DSH, in **Settings > NTR**, and sign in with each agent's own program.
 - **Each agent follows the rules you gave it.** Up to 1.5.0 Fishball switched those off, so that an agent asked before every command. Now a command that you have
   allowed in the agent itself runs without asking. What an agent does ask still goes through Fishball's approvals.
+- **Edits in the session's own folder don't ask you.** Like reading and tests there, they count as low risk. An edit of a file outside it, of a credential file or of Git's own files still does.
 - **An agent can also run Fishball's own sessions (beta).** In Fishball's settings, **General**, the model card has its own **Install DSH-NTR**, for the DSH that Fishball runs in. Add your agents there too, in
   **Settings > NTR**. The first-run guide begins with this: it installs DSH-NTR, connects an agent at a press and needs no API then. You can skip that step. Once you have chosen a model there, the guide sends it one short test message and says whether an answer came back, or what to put right; with a paid API that costs a few tokens. The model lists then offer them under **External Agents (beta)**, for Everything and the Projects, or for the task sessions. They work with Fishball's tools and its approvals, and use the
   sign-in and settings that the agent's own program has on this computer. It is off until you choose one. Every agent in DSH-NTR
   can be chosen that can use Fishball's tools. An agent's own terms and account rules apply, whichever agent it is.
+- **Next steps with an agent too.** When the board or a Project is empty, its page suggests what to do next, also when an agent runs Everything.
 - **Updates leave DSH-NTR, its settings and your agents alone.** Only in the desktop app's own local DSH does an installed DSH-NTR move by itself, when a new app brings
   a new DSH, to the version that was tested with it. Everywhere else you press **Update DSH-NTR**.
 - The record files and settings of the old built-in agents stay on your disk and are no longer read.

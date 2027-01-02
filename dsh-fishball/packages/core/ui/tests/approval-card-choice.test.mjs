@@ -504,7 +504,7 @@ deckCase('APPR-C6-ST-09', 'Reject comes back', 'C6 ST: Reject clicked with a rea
 // ============================================================================ C7 a send core refuses
 /** Core's reason → the contract's words. */
 const REASONS = Object.freeze({
-  'request-ended': 'expired', 'request-changed': 'expired', 'request-moved': 'expired', 'request-unreadable': 'unreadable', 'request-incomplete': 'incomplete', 'request-hidden': 'hidden', 'request-unsupported': 'update',
+  'request-ended': 'expired', 'request-changed': 'expired', 'request-moved': 'expired', 'request-unreadable': 'unreadable', 'request-incomplete': 'incomplete', 'request-unsupported': 'update',
 })
 const refusedBy = (reason) => ({ status: 409, json: { ok: false, code: 'expired', ...(reason === undefined ? {} : { reason }) } })
 for (const lang of ['en', 'zh']) {

@@ -24,7 +24,7 @@ export const ASK_TOOL = Object.freeze({ fileCard: 'ask_user', withdrawQuestions:
  */
 const UNAVAILABLE = Object.freeze({
   ended: 'request-ended', changed: 'request-changed', moved: 'request-moved', unreadable: 'request-unreadable',
-  incomplete: 'request-incomplete', hidden: 'request-hidden', unsupported: 'request-unsupported', asked: 'request-asked',
+  incomplete: 'request-incomplete', unsupported: 'request-unsupported', asked: 'request-asked',
   /** On a card of its own: the owner's rejection did not reach the request's DSH, which may still be waiting. */
   undelivered: 'rejection-undelivered',
   /** Fishball answered the request itself while the card was open (the owner, 2026-12-27: with high-risk operations allowed, it may). */
@@ -45,10 +45,9 @@ export const APPROVAL_CARD = Object.freeze({
   notOwners: 'Not the owner\'s answer: this request was answered with your own answer tool while its card was open, so nothing waits for the card any more.',
   /** How long core waits for a DSH's live list before an answer to a card, in ms: then the request counts as unreadable. */
   readMs: 8_000,
-  /** An assessment's `blocked` words as reasons, and its risks and mask mark (the connector's mcp-schema ASSESSMENT, restated). */
-  blocked: Object.freeze({ incomplete: UNAVAILABLE.incomplete, hidden: UNAVAILABLE.hidden }),
+  /** An assessment's `blocked` words as reasons, and its risks (the connector's mcp-schema ASSESSMENT, restated). */
+  blocked: Object.freeze({ incomplete: UNAVAILABLE.incomplete }),
   risks: Object.freeze(['low', 'high', 'unknown']),
-  masked: 'masked',
   /** The session's reason, in code points; the characters that could hide or reorder text are refused, not removed. */
   reasonChars: 160,
   reasonRefused: /[^\P{Cc}\t\n\r]|\p{Cf}|[\u034F\u115F\u1160\u17B4\u17B5\u3164\uFFA0]/u,
@@ -65,7 +64,6 @@ export const APPROVAL_CARD = Object.freeze({
     [UNAVAILABLE.moved]: 'That request is not yours to decide. A task session decides its own workers\' requests, main those no task owns; a Project session decides none.',
     [UNAVAILABLE.unreadable]: 'The request cannot be read from its DSH now. Try again later.',
     [UNAVAILABLE.incomplete]: 'The request\'s arguments are incomplete, so nobody can allow it. Reject it and have the session send shorter calls.',
-    [UNAVAILABLE.hidden]: 'A credential in the request may be what it runs or acts on, so nobody can allow it. Reject it and have the session pass the credential another way, such as a variable or a file it names.',
     [UNAVAILABLE.unsupported]: 'That DSH\'s connector cannot say what the request does (it needs an update). Reject it, or release the session so its own DSH asks the owner.',
     [UNAVAILABLE.asked]: 'This request already has an open card, or the owner rejected it.',
   }),

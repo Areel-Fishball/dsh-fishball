@@ -104,9 +104,7 @@ window.__ModuleLoader__.load({
       /** Untrusted text, as text only, in its own direction: what hides or imitates is written out (piecesOf). */
       const Plain = ({ text, prose }) => h('bdi', null, piecesOf(String(text), prose).map((piece, index) => (piece.code === undefined ? piece.text
         : h('span', { key: index, className: C.code, [HOOK.code]: true }, piece.code))))
-      const Parts = ({ parts, copy }) => parts.map((part, index) => (part.mark === AP.masked
-        ? h('mark', { key: index, className: C.masked, [HOOK.masked]: true }, copy.approval.masked)
-        : h('span', { key: index, ...(part.mark === AP.danger ? { className: C.danger, [HOOK.danger]: true } : {}) }, h(Plain, { text: part.text }))))
+      const Parts = ({ parts }) => parts.map((part, index) => h('span', { key: index, ...(part.mark === AP.danger ? { className: C.danger, [HOOK.danger]: true } : {}) }, h(Plain, { text: part.text })))
       /** A name the request is known by: its DSH's, its session's. */
       const Known = ({ name, value, prose }) => h('span', null, name, h('b', null, h(Plain, { text: value, prose })))
       const Fact = ({ name, children }) => h('div', { className: C.fact }, h('span', null, name), h('code', null, children))
@@ -119,8 +117,8 @@ window.__ModuleLoader__.load({
             !field.extra && Object.hasOwn(copy.approval.fields, field.name) ? copy.approval.fields[field.name] : h('code', { className: C.code }, h(Plain, { text: '"' + field.name + '"' }))),
             cut ? h('small', null, copy.approval.shown(open ? cut.total : cut.shown, cut.total, cut.unit)) : null),
           h('pre', { className: C.call }, cut && !open
-            ? [h(Parts, { key: 'head', parts: cut.head, copy }), '\n…\n', h(Parts, { key: 'tail', parts: cut.tail, copy })]
-            : h(Parts, { parts: field.parts, copy })))
+            ? [h(Parts, { key: 'head', parts: cut.head }), '\n…\n', h(Parts, { key: 'tail', parts: cut.tail })]
+            : h(Parts, { parts: field.parts })))
       }
 
       /**

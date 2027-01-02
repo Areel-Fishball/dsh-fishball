@@ -156,7 +156,7 @@ export function createHighRiskGate({ enabled, useApproval, authorize, inspect, d
       try { found = await inspect(request, caller) } catch { found = undefined }
       if (found?.ok !== true) return refused(found?.code ?? MCP.refusal.operationFailed, found?.reason)
       if (!isRecord(found.assessment)) return refused(MCP.refusal.unsupportedOperation, APPROVAL_CARD.unavailable.unsupported)
-      // Whatever the switch says: what cannot be shown is allowed by nobody (the owner, 2026-12-24).
+      // Whatever the switch says: what is not whole is allowed by nobody (the owner, 2026-12-24).
       if (found.assessment.blocked !== undefined) return refused(MCP.refusal.expired, APPROVAL_CARD.blocked[found.assessment.blocked] ?? APPROVAL_CARD.unavailable.incomplete)
       const low = found.assessment.risk === APPROVAL.risk.low
       const allow = () => send(sentArgs(args, nested, low ? APPROVAL.risk.low : APPROVAL.risk.high))

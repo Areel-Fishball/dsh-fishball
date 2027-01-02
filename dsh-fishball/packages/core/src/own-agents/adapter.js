@@ -48,16 +48,16 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
   }
 
   /**
-   * One answer with no conversation of ours: DSH's summary of one, or a question of no session (../model/test.js). The agent gives it in a
+   * One answer with no conversation of ours: DSH's summary of one, the guide's test message (../model/test.js) or the board's next steps. The agent gives it in a
    * session of its own, without tools. Its program may run since before the owner signed in, so one that says it is not signed in starts
    * anew and is asked once more.
    */
-  async function * once({ model, messages, purpose, signal }) {
+  async function * once({ model, system, messages, purpose, signal }) {
     const { agent, choice } = splitModel(model)
-    const part = (system) => messages.filter(({ role }) => (role === 'system') === system)
+    const part = (isSystem) => messages.filter(({ role }) => (role === 'system') === isSystem)
     const request = {
       agentId: agent, ...(choice === undefined ? {} : { model: choice }), signal,
-      system: part(true).map(({ content }) => textOf(content)).join('\n\n'),
+      system: [...(system === undefined ? [] : [system]), ...part(true).map(({ content }) => textOf(content))].join('\n\n'),
       content: [{ type: 'text', text: part(false).map(({ role, content }) => `${role}: ${textOf(content)}`).join('\n\n') }],
     }
     let text = ''
@@ -87,8 +87,9 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
   }
 
   async function * stream(options) {
-    if (options.purpose === 'compaction' || (options.purpose === undefined && options.sessionId === undefined)) yield * once(options)
-    else if (options.purpose !== undefined) yield failed(TEXT.purpose, 'unsupported_purpose')
+    const single = options.sessionId === undefined && options.purpose === undefined && options.tools === undefined
+    if (single || options.purpose === 'compaction') yield * once(options)
+    else if (options.purpose !== undefined || options.sessionId === undefined) yield failed(TEXT.purpose, 'unsupported_purpose')
     else yield * sessions.turn(options)
   }
 

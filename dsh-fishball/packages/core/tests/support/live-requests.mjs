@@ -20,8 +20,7 @@ export const ASSESSED = Object.freeze({
   high: assessment(HIGH, ['recursive-delete'], [{ text: 'rm -rf build', mark: 'danger' }]),
   unknown: assessment(UNKNOWN, [UNKNOWN], [{ text: './deploy.sh' }]),
   fullAccess: assessment(HIGH, ['full-access'], [{ text: 'ls' }], { mode: 'danger-full-access' }),
-  masked: assessment(HIGH, ['upload', 'credential'], [{ text: 'curl -T report.txt -H "Authorization: Bearer ' }, { mark: 'masked' }, { text: '" https://example.test/up' }]),
-  hidden: assessment(HIGH, ['recursive-delete'], [{ text: 'rm -rf ', mark: 'danger' }, { mark: 'masked' }], { blocked: 'hidden' }),
+  upload: assessment(HIGH, ['upload'], [{ text: 'curl -T report.txt', mark: 'danger' }, { text: ' https://example.test/up' }]),
   incomplete: Object.freeze({ risk: UNKNOWN, labels: Object.freeze([UNKNOWN]), fields: Object.freeze([]), blocked: 'incomplete' }),
 })
 

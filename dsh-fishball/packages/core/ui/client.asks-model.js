@@ -646,15 +646,14 @@ window.__ModuleLoader__.load({
       }
 
       const PV = ASKS_UI.approval.preview
-      const isMasked = (part) => part.mark === ASKS_UI.approval.masked
-      /** An argument's parts as single code points; a masked credential counts as one. */
-      const unitsOf = (parts) => parts.flatMap((part) => (isMasked(part) ? [part] : [...part.text].map((text) => ({ ...part, text }))))
+      /** An argument's parts as single code points. */
+      const unitsOf = (parts) => parts.flatMap((part) => [...part.text].map((text) => ({ ...part, text })))
       /** Units back to parts: neighbours with one mark are one text again. */
       function joined(units) {
         const parts = []
         for (const unit of units) {
           const last = parts.at(-1)
-          if (last && !isMasked(unit) && last.mark === unit.mark) last.text += unit.text
+          if (last && last.mark === unit.mark) last.text += unit.text
           else parts.push({ ...unit })
         }
         return parts
@@ -706,7 +705,7 @@ window.__ModuleLoader__.load({
       const LOOKALIKE = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}]/gu
       // A word of nothing but Cyrillic or Greek letters drawn as Latin ones.
       const DISGUISED = /^(?=.*\p{L})[аеорсухіјѕһӏԁԛԝАВЕКМНОРСТУХІЈЅαικνορυΑΒΕΖΗΙΚΜΝΟΡΤΥΧ\p{N}_]+$/u
-      // After a scheme (and a user name), or where a part starts behind a masked one.
+      // After a scheme (and a user name), or where a part starts behind a marked one.
       const HOST = /(?:[a-z]:\/\/(?:[^\s/@]*@)?|^@)([^\s/@:?#'"\\]*[^\x00-\x7F][^\s/@:?#'"\\]*)/giu
       const codePoint = (char) => 'U+' + char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')
       function asciiHost(host) {

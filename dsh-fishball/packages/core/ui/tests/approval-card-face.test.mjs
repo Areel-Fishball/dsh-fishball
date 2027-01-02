@@ -2,9 +2,9 @@
  * The approval card's face (contract C1, C2, C4), from the contract alone, on the live deck page (./support/deck-live.mjs).
  * C1 the titles by tool, the chips, the risk banner, the identity rows, the fields, the session's reason, the two options.
  * C2 whatever the request or the session wrote is text: no markup, hidden characters as code points, mixed scripts and
- *    non-ASCII hosts named, credentials masked by the system alone.
+ *    non-ASCII hosts named.
  * C4 a request that cannot be allowed, and one that is over; D3, D4 (2026-12-24) a rejection that was not delivered (it
- *    alone still shows its call), a masked part that may be what runs.
+ *    alone still shows its call).
  * D1 whose word an argument's name is; D5 words of look-alike letters alone.
  * Techniques: DT (tool × title, risk × labels, mode × requested mode, blocked, unavailable), EP (hostile texts × field,
  * character classes, scripts, hosts, the drawn order of right-to-left letters), ST (a request that ends while Allow once is chosen). One page shows many cards in turn.
@@ -14,7 +14,7 @@ import { after } from 'node:test'
 import { deckLive } from './support/deck-live.mjs'
 import { MANAGER, deckFrame, entryKey, qCard, single, answerBody } from './support/deck-cards.mjs'
 import { QUIET_MS, SEND_WAYS, assertNoPost, assertPosts, bodiesOf, confirmBy, deckCase, dshSaw, pickedLabels, show, skipWithText, sleep, until } from './support/deck-steps.mjs'
-import { ASKED, FACE_WORDS, MARK, MASKED, NOTE, PRESS, TAG, allow, approvalCard, assertNothingChosen, commandCard, danger, extraField, faceOf, field, fieldOf, glyphs, idsIn, nextCard, openApproval, optionOf, pressOn, rejectBody, reviewAll, showCard, shownOf, squash, unavailableCard, untilFace, visible } from './support/approval-card.mjs'
+import { ASKED, FACE_WORDS, MARK, NOTE, PRESS, TAG, allow, approvalCard, assertNothingChosen, commandCard, danger, extraField, faceOf, field, fieldOf, glyphs, idsIn, nextCard, openApproval, optionOf, pressOn, rejectBody, reviewAll, showCard, shownOf, squash, unavailableCard, untilFace, visible } from './support/approval-card.mjs'
 
 const live = deckLive()
 after(() => live.stop())
@@ -195,7 +195,7 @@ for (const lang of LANGS) {
       rows.push([row, [line.includes(words.session), line.includes(card.approval.title), line.includes(words.request), idsIn(face.text, card)], [true, true, false, []]])
     }
     for (const risk of ['low', 'high', 'unknown']) await check(risk, approvalCard({ assessment: { risk, labels: risk === 'low' ? [] : ['unknown'] } }))
-    for (const blocked of ['incomplete', 'hidden']) await check(blocked, approvalCard({ assessment: { blocked } }))
+    for (const blocked of ['incomplete']) await check(blocked, approvalCard({ assessment: { blocked } }))
     for (const reason of Object.keys(UNAVAILABLE)) await check(reason, unavailableCard(approvalCard(), reason))
     compare(rows)
   })
@@ -209,8 +209,8 @@ for (const lang of LANGS) {
 }
 
 // ============================================================================ C2 text, never markup
-const HOSTILE = '<img src=x onerror="window.__fbtestPwned=1"><script>window.__fbtestPwned=2</script><b>bold</b> **strong** [link](https://evil.test) ![i](https://evil.test/i.png) <a href="javascript:1">a</a> &lt; ' + FACE_WORDS.en.masked
-deckCase('APPR-C2-EP-01', 'hostile text in every field', 'C2 EP: HTML, Markdown, a link, an image, an entity and the masked block\'s own characters in the DSH name, session title, tool, modes, directory, field, danger part, reason and an unknown label → each shown literally, no element made, no script run, nothing masked', async (t) => {
+const HOSTILE = '<img src=x onerror="window.__fbtestPwned=1"><script>window.__fbtestPwned=2</script><b>bold</b> **strong** [link](https://evil.test) ![i](https://evil.test/i.png) <a href="javascript:1">a</a> &lt;'
+deckCase('APPR-C2-EP-01', 'hostile text in every field', 'C2 EP: HTML, Markdown, a link, an image, an entity in the DSH name, session title, tool, modes, directory, field, danger part, reason and an unknown label → each shown literally, no element made, no script run, nothing masked', async (t) => {
   const d = await pageOf(t)
   const at = (place) => place + ' ' + HOSTILE
   const card = approvalCard({
@@ -225,16 +225,14 @@ deckCase('APPR-C2-EP-01', 'hostile text in every field', 'C2 EP: HTML, Markdown,
   const all = squash(face.risk?.text + ' ' + face.approval)
   assert.doesNotMatch(face.text, /P-session|P-request/, 'no id (the owner, 2026-12-24)')
   assert.deepEqual(['P-target', 'P-title', 'P-tool', 'P-reason', 'P-label', 'P-mode', 'P-asked', 'P-dir', 'P-text', 'P-danger'].filter((place) => !all.includes(at(place))), [], 'every text is shown as it is written')
-  assert.deepEqual([face.markup, face.scripts, face.masked], [[], null, []], 'no markup, no script, no masked block')
+  assert.deepEqual([face.markup, face.scripts], [[], null], 'no markup, no script')
 })
-deckCase('APPR-C2-DT-01', 'danger and masked parts', 'C2 DT: a danger part is marked and only it; a masked part is the system\'s block in the page\'s words, also when it carries a text; the same characters typed are plain text', async (t) => {
+deckCase('APPR-C2-DT-01', 'danger parts', 'C2 DT: a danger part is marked and only it; a credential is shown as the session sent it', async (t) => {
   for (const lang of LANGS) {
     const d = await pageOf(t, lang)
-    const { masked } = FACE_WORDS[lang]
-    const face = await showCard(d, commandCard(danger('rm -rf'), ' build && curl -H "', MASKED, '" ' + masked + ' ', { mark: 'masked', text: 'fbtest-secret' }))
-    const command = fieldOf(face)
-    assert.deepEqual([command.danger, command.masked, command.text.includes('fbtest-secret')], [['rm -rf'], [masked, masked], false], lang)
-    assert.ok(command.text.includes('rm -rf build && curl -H "' + masked + '" ' + masked + ' ' + masked), lang + ': in place: ' + command.text)
+    const command = fieldOf(await showCard(d, commandCard(danger('rm -rf'), ' build && curl -H "Authorization: Bearer fbtest-secret"')))
+    assert.deepEqual(command.danger, ['rm -rf'], lang)
+    assert.ok(command.text.includes('rm -rf build && curl -H "Authorization: Bearer fbtest-secret"'), lang + ': in place: ' + command.text)
   }
 })
 /** Characters that must show as their code point: controls, formats, zero widths, bidi, default-ignorable ones, spaces but U+0020. */
@@ -408,7 +406,7 @@ deckCase('APPR-C2-EP-06', 'right-to-left letters', 'C2 EP: ' + ORDERS.map(([row]
 
 // ============================================================================ C4 blocked
 for (const lang of LANGS) {
-  for (const blocked of ['incomplete', 'hidden']) {
+  for (const blocked of ['incomplete']) {
     deckCase('APPR-C4-DT-01', blocked + ' ' + lang, 'C4 (' + lang + '): assessment.blocked ' + blocked + ' → its line, Allow once disabled and dead to a click; a typed reason still rejects', async (t) => {
       const { d, card } = await openApproval(live, t, approvalCard({ assessment: { risk: 'high', labels: ['delete'], blocked } }), { lang })
       const face = await faceOf(d)
@@ -422,7 +420,7 @@ for (const lang of LANGS) {
   }
 }
 deckCase('APPR-C4-ST-01', 'blocked and long', 'C4 × C3: a blocked request with a long command, shown whole and ticked as reviewed → Allow once stays disabled', async (t) => {
-  const { d } = await openApproval(live, t, approvalCard({ assessment: { blocked: 'hidden', fields: [field('command', 'x\n'.repeat(9) + 'end')] } }))
+  const { d } = await openApproval(live, t, approvalCard({ assessment: { blocked: 'incomplete', fields: [field('command', 'x\n'.repeat(9) + 'end')] } }))
   await pressOn(d, PRESS.expand)
   if ((await faceOf(d)).reviewed) await pressOn(d, PRESS.reviewed)
   await pressOn(d, PRESS.allow)
@@ -495,8 +493,7 @@ deckCase('APPR-D3-ST-01', 'the rejection comes back', 'D3 ST: a rejection sent a
 
 /** Calls whose rejection was not delivered: [row, the assessment]. Every one shows as it did on the open card. */
 const REJECTED = Object.freeze([
-  ['masks, danger marks and added names', { risk: 'high', labels: ['delete', 'credential'], mode: 'read-only', requestedMode: 'danger-full-access', workdir: '/fbtest/else', fields: [field('command', 'curl -H "', MASKED, '" x && ', danger('rm -rf'), ' build'), field('url', '<b>FBTEST-URL</b>\u202E'), extraField('path', 'FBTEST-ADDED')] }],
-  ['a blocked call', { risk: 'high', labels: ['credential'], blocked: 'hidden', fields: [field('command', 'sh ', MASKED)] }],
+  ['danger marks and added names', { risk: 'high', labels: ['delete', 'credential'], mode: 'read-only', requestedMode: 'danger-full-access', workdir: '/fbtest/else', fields: [field('command', 'curl -H "x" && ', danger('rm -rf'), ' build'), field('url', '<b>FBTEST-URL</b>\u202E'), extraField('path', 'FBTEST-ADDED')] }],
   ['nothing known of it', { risk: 'unknown', labels: ['unknown'], blocked: 'incomplete', mode: undefined, workdir: undefined, fields: [] }],
 ])
 for (const lang of LANGS) for (const reason of SHOWS_CALL) {

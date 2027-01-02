@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
         warn: 'fb-deck-warn', tip: 'fb-deck-tip', ghostBtn: 'fb-deck-ghost-btn', ghost: 'fb-deck-ghost', flash: 'fb-deck-flash',
         ghosts: 'fb-deck-ghosts', viewer: 'fb-deck-viewer', under: 'fb-deck-under', origin: 'fb-deck-origin',
         project: 'fb-deck-project',
-        risk: 'fb-deck-risk', facts: 'fb-deck-facts', ids: 'fb-deck-ids', fact: 'fb-deck-fact', call: 'fb-deck-call', danger: 'fb-deck-danger', masked: 'fb-deck-masked',
+        risk: 'fb-deck-risk', facts: 'fb-deck-facts', ids: 'fb-deck-ids', fact: 'fb-deck-fact', call: 'fb-deck-call', danger: 'fb-deck-danger',
         code: 'fb-deck-code', reason: 'fb-deck-reason', link: 'fb-deck-link', confirm: 'fb-deck-confirm',
       })
       // Attributes the CSS reads (state, not styling): the window's layout and the stack's pairing,
@@ -201,7 +201,7 @@ window.__ModuleLoader__.load({
         `.${C.fact} code{min-width:0}`,
         `.${C.call}{margin:5px 0 0;padding:9px 12px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-selector)}`,
         `.${C.danger}{background:color-mix(in srgb,var(--fb-kind) 14%,transparent);color:var(--fb-kind);font-weight:700;text-decoration:underline;text-underline-offset:3px}`,
-        `.${C.masked},.${C.code}{padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 18%,transparent);color:var(--dsw-alias-state-warn-label);font-weight:600}`,
+        `.${C.code}{padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 18%,transparent);color:var(--dsw-alias-state-warn-label);font-weight:600}`,
         `.${C.code}{font-size:11px}`,
         `.${C.reason}{padding-inline-start:10px;border-inline-start:3px solid var(--dsw-alias-border-l3)}`,
         // Two lines at most; more scrolls inside, so a session's words never push the facts away.

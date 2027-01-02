@@ -22,9 +22,9 @@ export const NOTE = 'FBTEST only this once'
 export const FACE_WORDS = Object.freeze({
   en: Object.freeze({
     allow: 'Allow once', reject: 'Reject', needsReason: 'Reason required', chip: 'Approval needed', session: 'Session', request: 'Request', high: 'High risk', unknown: 'Risk unknown', nowhere: 'Unknown',
-    reason: 'Reason · Written by session, unverified', masked: '⟦credential masked⟧', lines: (m, n) => m + ' / ' + n + ' lines', characters: (m, n) => m + ' / ' + n + ' characters',
+    reason: 'Reason · Written by session, unverified', lines: (m, n) => m + ' / ' + n + ' lines', characters: (m, n) => m + ' / ' + n + ' characters',
     expand: 'Show all', collapse: 'Collapse', reviewed: 'I reviewed all details', review: 'Review required', rejects: 'Send rejection',
-    incomplete: 'Incomplete arguments · Ask session to resubmit', hidden: 'The masked part may be what runs · Ask session to pass the credential another way',
+    incomplete: 'Incomplete arguments · Ask session to resubmit',
     undelivered: 'Rejection not delivered · The request may still be waiting', allowedHere: 'Allowed by Fishball for you', rejectedHere: 'Rejected by Fishball for you', extra: 'Argument named by session', expired: 'Expired · New request needed',
     unreadable: 'Request unreadable now · Try again later', update: 'That DSH needs an update',
     run: 'Run command', change: 'Change files', read: 'Read files', use: 'Use a tool',
@@ -32,9 +32,9 @@ export const FACE_WORDS = Object.freeze({
   }),
   zh: Object.freeze({
     allow: '允许一次', reject: '拒绝', needsReason: '需填写原因', chip: '待批准', session: '目标会话', request: '请求', high: '高危', unknown: '风险未明', nowhere: '未知',
-    reason: '申请理由 · 会话写的，未经核实', masked: '⟦凭据已遮盖⟧', lines: (m, n) => m + ' / ' + n + ' 行', characters: (m, n) => m + ' / ' + n + ' 字符',
+    reason: '申请理由 · 会话写的，未经核实', lines: (m, n) => m + ' / ' + n + ' 行', characters: (m, n) => m + ' / ' + n + ' 字符',
     expand: '展开全部', collapse: '收起', reviewed: '已核对全部内容', review: '待核对全文', rejects: '发送拒绝',
-    incomplete: '参数不完整 · 请会话重新申请', hidden: '遮盖处可能是要执行的内容 · 请会话换方式传凭据',
+    incomplete: '参数不完整 · 请会话重新申请',
     undelivered: '拒绝未送达 · 请求可能仍在等待', allowedHere: '鱼丸已代你批准', rejectedHere: '鱼丸已代你拒绝', extra: '会话给出的参数', expired: '已失效 · 需要重新申请',
     unreadable: '暂时读不到请求 · 稍后再试', update: '该 DSH 需要更新',
     run: '执行命令', change: '修改文件', read: '读取文件', use: '使用工具',
@@ -45,12 +45,11 @@ export const TAG = Object.freeze({ en: 'Approval', zh: '审批' })
 
 // ------------------------------------------------------------------ the fixture
 const asPart = (part) => (typeof part === 'string' ? { text: part } : part)
-/** One argument of the call: `field('command', 'curl ', danger('-T x'), MASKED)`. */
+/** One argument of the call: `field('command', 'curl ', danger('-T x'))`. */
 export const field = (name, ...parts) => ({ name, parts: parts.map(asPart) })
 /** An argument the session added, which the tool does not declare. */
 export const extraField = (name, ...parts) => ({ ...field(name, ...parts), extra: true })
 export const danger = (text) => ({ text, mark: 'danger' })
-export const MASKED = Object.freeze({ mark: 'masked' })
 const LOW = Object.freeze({ risk: 'low', labels: Object.freeze([]), mode: 'workspace-write', workdir: '/fbtest/work', fields: Object.freeze([field('command', 'ls -la src')]) })
 let made = 0
 /**
@@ -108,8 +107,8 @@ const FACE = String(function face() {
     key: front.getAttribute('data-fishball-deck-card'), text: text(front),
     risk: risk && seen(risk) ? { value: risk.getAttribute('data-fishball-deck-risk'), text: text(risk) } : null,
     approval: text(block),
-    fields: all('field').map((el) => ({ name: el.getAttribute('data-fishball-deck-field'), text: text(el), danger: all('danger', el).map(text), masked: all('masked', el).map(text), codes: all('code', el).map(text) })),
-    reason: text(one('reason')), codes: all('code').map(text), masked: all('masked').map(text), danger: all('danger').map(text),
+    fields: all('field').map((el) => ({ name: el.getAttribute('data-fishball-deck-field'), text: text(el), danger: all('danger', el).map(text), codes: all('code', el).map(text) })),
+    reason: text(one('reason')), codes: all('code').map(text), danger: all('danger').map(text),
     state: text(one('approval-state')), refused: all('refused').map(text),
     expand: expand && seen(expand) ? { text: text(expand), expanded: expand.getAttribute('aria-expanded'), tag: expand.tagName } : null,
     reviewed: box && seen(box.closest('label') ?? box) ? { checked: box.checked ?? box.getAttribute('aria-checked') === 'true', text: text(box.labels?.[0] ?? box.closest('label') ?? hooked) || box.getAttribute('aria-label') } : null,
