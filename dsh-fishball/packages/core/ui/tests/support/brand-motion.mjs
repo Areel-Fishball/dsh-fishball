@@ -37,7 +37,7 @@ export const U08 = Object.freeze({
   phase: Object.freeze({ pending: 'pending', ready: 'ready' }),
   /** The status text per UI language (the requirement's words). */
   text: Object.freeze({
-    en: Object.freeze({ idle: 'Connected', working: 'Working', offline: 'Offline', attention: (n) => `Waiting for you (${n})` }),
+    en: Object.freeze({ idle: 'Connected', working: 'Working', offline: 'Offline', attention: (n) => `Waiting for You (${n})` }),
     zh: Object.freeze({ idle: '已连接', working: '工作中', offline: '离线', attention: (n) => `等你处理（${n}）` }),
   }),
   /** The four brand states (data-fishball-logo-state and the light's value). */

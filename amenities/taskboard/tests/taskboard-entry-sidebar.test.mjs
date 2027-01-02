@@ -4,11 +4,12 @@
 // information are the served client of the DSH under test (view/dsh-sidebar.mjs). EP / DT / ST, from the requirements alone.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { textOf } from 'fishball-test-helpers/react-shim'
 import { FIXTURE, Q, TASKBOARD } from './view/constants.mjs'
 import { task } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, okJson, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, findControls, isDisabled, show } from './view/tbui-readers.mjs'
+import { PATTERN, findControls, isDisabled, menuRows, norm, show } from './view/tbui-readers.mjs'
 import { dshSidebar, savedLayouts } from './view/dsh-sidebar.mjs'
 import { LIBRARY, TCP, docs, failBay, notes, shelf, frameOf, scene, visit, askMain, assertArchivedPage, openLibrary, assertClean, assertHome, rootOf, assertPlace } from './view/project-sessions.mjs'
 
@@ -129,7 +130,7 @@ export function registerEntrySidebar() {
       assertOneBoard(s, M, null, 'asked')
       assertArchivedPage(s, shelf, 'asked')
       s.tab.answer(TBUI.route.unarchive, () => okJson({ projectId: shelf.id, sessions: [] }))
-      await s.tab.press(findControls(s.tab, PATTERN.unarchive)[0], 'Unarchive project')
+      await s.tab.press(findControls(s.tab, PATTERN.unarchive)[0], 'Unarchive Project')
       assert.deepEqual(callsTo(s.tab, TBUI.route.unarchive).map(callShape), [{ method: 'POST', path: TBUI.route.unarchive, body: { projectId: shelf.id } }], 'one unarchive')
       assertClean(s.tab, label)
     })
@@ -200,8 +201,8 @@ export function registerEntrySidebar() {
         assertOneBoard(s, M, null, 'from ' + from)
         assertPlace(s, { board: project.name, open: [] }, 'from ' + from)
         assert.deepEqual(s.tab.action(start).map(isDisabled), [false], from + ': ' + start)
-        await s.tab.press(s.tab.action('more-project')[0], 'More project actions')
-        assert.equal(s.tab.action('delete-project').length, 1, from + ': Delete project')
+        await s.tab.press(s.tab.action('more-project')[0], 'More Project Actions')
+        assert.deepEqual(menuRows(s.tab).map((n) => norm(textOf(n))), ['Delete Project'], from + ': Delete project')
       }
       assertClean(s.tab, label)
     })
@@ -209,7 +210,7 @@ export function registerEntrySidebar() {
 
   // ================================================================ the board in the right side's "+" (it has no header button)
   for (const [session, sid] of ENTRIES) {
-    for (const [lang, title] of [['en', 'Task board'], ['zh', '任务板']]) {
+    for (const [lang, title] of [['en', 'Task Board'], ['zh', '任务板']]) {
       caseTest('TES-04', session + ', ' + lang, 'EP (' + session + ' on screen, its board closed by the owner, ' + lang + '): DSH\'s new tab offers the board once, as ' + title + ', and picking it leaves exactly one board, displayed; the header entry draws nothing', async (c) => {
         const s = await onDsh(c, sid, { lang })
         await moved(s, (o) => CLOSED[1](o, sid))

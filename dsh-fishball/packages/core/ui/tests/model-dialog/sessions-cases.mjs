@@ -5,9 +5,9 @@
  * Rules under test:
  * - frame: `sessions` is `[{sessionId, title}]` in core's order, `[]` when the list is unknown
  *   (`null` / absent) or the target is not connected; an empty title reads the untitled word
- *   (en "Untitled session", zh "未命名会话"); a title is passed through verbatim as text;
+ *   (en "Untitled Session", zh "未命名会话"); a title is passed through verbatim as text;
  * - sidebar: on an expanded row, with a live stream and at least one session, a list
- *   `[data-fishball-target-sessions=<targetId>]` named "Running sessions" / "运行中的会话", one
+ *   `[data-fishball-target-sessions=<targetId>]` named "Running Sessions" / "运行中的会话", one
  *   `[data-fishball-target-session=<sessionId>]` item each, an `ongoing` dot and the title as one
  *   text node with a `title` attribute; no button or link in it; nothing when there is no session,
  *   when the stream is not live, or in the rail; every row is collapsed at first, no frame expands one, and
@@ -28,8 +28,8 @@ const HOOK = Object.freeze({ list: 'data-fishball-target-sessions', item: 'data-
 const ONGOING = 'ongoing'
 const SESSION = Object.freeze({ idPrefix: 'fbtest-session-', titlePrefix: 'Task ', plainId: 's', rtl: '\u202Eevil', badValue: 'x' })
 const WORDS = Object.freeze({
-  heading: Object.freeze({ en: 'Running sessions', zh: '运行中的会话' }),
-  untitled: Object.freeze({ en: 'Untitled session', zh: '未命名会话' }),
+  heading: Object.freeze({ en: 'Running Sessions', zh: '运行中的会话' }),
+  untitled: Object.freeze({ en: 'Untitled Session', zh: '未命名会话' }),
 })
 const running = (n) => Array.from({ length: n }, (_x, i) => ({ sessionId: SESSION.idPrefix + i, title: SESSION.titlePrefix + i }))
 /** W-B (2026-11-30): the frame gives each session a state; an entry without one reads 'running'. */

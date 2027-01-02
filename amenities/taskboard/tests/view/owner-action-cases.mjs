@@ -256,7 +256,7 @@ export function registerOwnerActionCases() {
   ]
   // B-R4 (2026-12-23): the task's turn from before the close has not ended: said so, with "try again later"; other reasons are not.
   // One sentence, in these words (the owner, 2027-01-02: a status text is one sentence at most).
-  const STILL_SAYS = Object.freeze({ en: 'Its session is still finishing earlier work; reopen it in a while.', zh: '会话还在结束之前的工作，请稍后再重新打开。' })
+  const STILL_SAYS = Object.freeze({ en: 'Session Still Working, reopen the task later', zh: '会话仍在工作，稍后再打开' })
   for (const lang of ['en', 'zh']) {
     caseTest('TBQ-EP-13', 'reopen, still running (' + lang + ')', '(' + lang + ') a Reopen refused TASK_REOPEN_FAILED with reason task-reopen-still-running reads exactly "' + STILL_SAYS[lang] + '"; another reason and none read the same as each other and do not say that', async (c) => {
       const lineOf = async (reason) => {

@@ -1,11 +1,12 @@
 // V3 Projects (TBPV-*; docs/design/taskboard-v3/): a Project's page and sections (their motion: DISCLOSE TBM-ST-01), the fold, delete.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { findAll, textOf } from 'fishball-test-helpers/react-shim'
+import { textOf } from 'fishball-test-helpers/react-shim'
 import { deferred } from 'fishball-test-helpers/wait'
-import { DISCLOSE, HARNESS, HOOK, MOTION, Q, V3, V4 } from './constants.mjs'
+import { DISCLOSE, HARNESS, MOTION, Q, V3, V4 } from './constants.mjs'
 import { DEFAULT_PROJECT, board, boardTab, pathOf, project, session, task, watchOf } from './page.mjs'
-import { assertCloses, assertOpens, attrOn, classOn, crumbs, current, norm, onHome, openCounts, pulseCounts, reducedMotion, show, summary, tally, truthy } from './board-readers.mjs'
+import { assertCloses, assertOpens, attrOn, classOn, clickBubbling, crumbs, current, norm, onHome, openCounts, pulseCounts, reducedMotion, show, summary, tally, truthy } from './board-readers.mjs'
+import { chooseRow, deleteDialog, menuRows } from './tbui-readers.mjs'
 
 const [H, C] = [V3.hook, V3.copy]
 const P = Object.freeze((() => {
@@ -40,15 +41,16 @@ const summaryText = (tab) => norm(textOf(summary(tab) ?? { children: [] }))
 const cards = (tab) => tab.byAttr(Q.hook.task).map((n) => n.props[Q.hook.task])
 const previewOf = (target) => ({ id: target.id, project_path: pathOf(target), project_ids: [target.id], projects: 6, task_ids: [], tasks: 10, sessions: 3, destination: { id: V3.defaultId, project_path: V3.defaultName }, confirm_token: 'fbtest-token-' + target.id })
 export const previewAnswer = (target) => ({ status: HARNESS.ok, json: { ok: true, revision: 1, preview: previewOf(target) } })
-// TBUI: Delete is not a direct corner action; active Projects keep it in the overflow menu.
-export async function openOverflowDelete(tab, what = 'Delete project') {
-  const more = findAll(tab.tree(), (n) => n.tag === HOOK.button && n.props?.['aria-haspopup'] === 'menu' && !attrOn(n.props.hidden))[0]
-  assert.ok(more, 'the Project overflow trigger')
+// TBUI: Delete is not a direct corner action; active Projects keep it in the overflow menu, whose row is clicked as in a browser (the click goes up to the menu).
+export async function openOverflowDelete(tab) {
   assert.equal(tab.action(V3.action.deleteProject).length, 0, 'Delete is not a direct Project action')
+  const more = tab.action(V3.action.moreProject)[0]
+  // With page elements, the button that is pressed has the focus.
+  tab.elementOf(more)?.focus()
   await tab.press(more, 'Project overflow')
-  const item = tab.action(V3.action.deleteProject)[0]
-  assert.ok(item, 'Delete lives in the Project overflow menu')
-  await tab.press(item, what)
+  const [item, ...others] = menuRows(tab)
+  assert.deepEqual([item?.tag, others.length], ['button', 0], 'Delete project is the one row of the overflow menu')
+  await clickBubbling(tab, item)
 }
 // The tab at Project `open` (null: Home); `media` the page's matchMedia (board-readers reducedMotion), when given.
 async function at(c, open, media) {
@@ -70,11 +72,12 @@ export function registerProjectCases() {
     assert.equal(current(tab), P.release.name)
     assert.ok(crumbs(tab).includes(V3.home), 'Home is a jump')
     assert.equal(tab.action(V3.action.deleteProject).length, 0, 'Delete is not a direct corner action')
-    const more = findAll(tab.tree(), (n) => n.tag === HOOK.button && n.props?.['aria-haspopup'] === 'menu')[0]
-    assert.ok(more, 'the overflow trigger')
-    await tab.press(more, 'Project overflow')
-    assert.equal(tab.action(V3.action.deleteProject).length, 1, 'Delete in the overflow')
-    await tab.press(findAll(tab.tree(), (n) => n.tag === HOOK.button && n.props?.['aria-haspopup'] === 'menu')[0], 'Project overflow again')
+    const more = () => tab.action(V3.action.moreProject)[0]
+    assert.deepEqual([more()?.props['aria-haspopup'], String(more()?.props[H.expanded]), menuRows(tab).length], ['menu', 'false', 0], 'the overflow, closed')
+    await tab.press(more(), 'Project overflow')
+    assert.deepEqual([String(more().props[H.expanded]), menuRows(tab).map((n) => norm(textOf(n)))], ['true', [C.deleteProject]], 'Delete alone in the overflow')
+    await tab.press(more(), 'Project overflow again')
+    assert.deepEqual([String(more().props[H.expanded]), menuRows(tab).length], ['false', 0], 'closed by its button')
     for (const p of [P.distribution, P.graphics]) assert.ok(!norm(tab.text()).includes(p.name), p.name + ' is not listed')
     const all = tasks()
     const direct = all.filter((t) => t.project_id === P.release.id && Q.open.includes(t.status)).map((t) => t.id)
@@ -128,11 +131,12 @@ export function registerProjectCases() {
       if (!omitted.length) { assert.equal(more, undefined, 'no ellipsis'); return }
       assert.equal(String(more.props[H.expanded]), 'false')
       for (const o of omitted) assert.ok(!crumbs(tab).includes(o.id), o.name + ' is collapsed')
+      assert.deepEqual([more.props['aria-haspopup'], menuRows(tab).length], ['menu', 0], 'closed')
       await tab.press(more, '…')
       assert.equal(String(tab.action(V3.action.ancestors)[0].props[H.expanded]), 'true')
-      assert.deepEqual(crumbs(tab).filter((id) => omitted.some((o) => o.id === id)), omitted.map((o) => o.id), 'the omitted levels in order')
-      await tab.press(tab.byAttr(H.crumb, omitted.at(-1).id)[0], omitted.at(-1).name)
-      assert.equal(current(tab), omitted.at(-1).name, 'jumped')
+      assert.deepEqual(menuRows(tab).map((n) => norm(textOf(n))), omitted.map((o) => o.name), 'the omitted levels in order')
+      await chooseRow(tab, omitted.at(-1).name)
+      assert.deepEqual([current(tab), menuRows(tab).length], [omitted.at(-1).name, 0], 'jumped, the menu closed')
     })
   }
   const DELETE_ROWS = [
@@ -153,7 +157,7 @@ export function registerProjectCases() {
       })
       await openOverflowDelete(tab)
       assert.deepEqual(calls, [{ id: target.id }], 'the trash asks the server for the preview')
-      const dialog = () => tab.byAttr(H.deleteDialog)[0]
+      const dialog = () => deleteDialog(tab)
       assert.ok(dialog(), 'the dialog opens')
       const text = norm(textOf(dialog()))
       assert.ok(text.includes(C.deleteTitle) && pathOf(target).split(V3.separator).every((name) => text.includes(name)), 'the title names the path: ' + text)
@@ -161,8 +165,8 @@ export function registerProjectCases() {
       await tab.press(tab.action(V3.action.cancel, [dialog()])[0], 'Cancel')
       assert.equal(dialog(), undefined, 'cancelled')
       assert.equal(calls.length, 1, 'Cancel sends nothing')
-      await openOverflowDelete(tab, 'trash again')
-      await tab.press(tab.action(V3.action.confirmDelete, [dialog()])[0], 'Delete project')
+      await openOverflowDelete(tab)
+      await tab.press(tab.action(V3.action.confirmDelete, [dialog()])[0], 'Delete Project')
       assert.deepEqual(calls.at(-1), { id: target.id, confirm_token: preview.confirm_token })
       assert.equal(calls.filter((x) => x.confirm_token).length, 1, 'one confirm')
       const unstopped = sessions.filter((s) => C.unstopped.includes(s.outcome)).map((s) => Q.copy.shortId(s.sessionId))
@@ -188,7 +192,7 @@ export function registerProjectCases() {
       return call.json()?.confirm_token ? { status: HARNESS.ok, json: { ok: false, code: 'stale' } } : previewAnswer(a)
     })
     const dialogs = () => [tab.byAttr(H.deleteDialog).length, tab.action(V3.action.confirmDelete).length]
-    await openOverflowDelete(tab, 'trash on ' + a.name)
+    await openOverflowDelete(tab)
     await tab.openProject(b.id)
     assert.equal(current(tab), b.name, 'precondition: on ' + b.name)
     late.resolve(previewAnswer(a))
@@ -196,9 +200,9 @@ export function registerProjectCases() {
     assert.deepEqual(dialogs(), [0, 0], 'no delete dialog and no Delete on ' + b.name)
     await tab.openProject(a.id)
     assert.deepEqual(dialogs(), [0, 0], 'back on ' + a.name + ': the stale preview is not shown')
-    await openOverflowDelete(tab, 'trash on ' + a.name + ' again')
+    await openOverflowDelete(tab)
     assert.equal(tab.byAttr(H.deleteDialog)[0]?.props[H.deleteDialog], a.id, 'the fresh preview\'s dialog is ' + a.name + '\'s')
-    await tab.press(tab.action(V3.action.confirmDelete)[0], 'Delete project')
+    await tab.press(tab.action(V3.action.confirmDelete)[0], 'Delete Project')
     assert.deepEqual(calls, [{ id: a.id }, { id: a.id }, { id: a.id, confirm_token: previewOf(a).confirm_token }], 'only ' + a.name + ' is previewed and confirmed')
   })
 }

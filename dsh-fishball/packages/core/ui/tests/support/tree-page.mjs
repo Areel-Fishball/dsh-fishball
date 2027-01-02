@@ -69,7 +69,7 @@ export const TREE = Object.freeze({
   waitingKey: Object.freeze({ approval: 'status.compact.approval', 'plan-review': 'status.compact.planReview', question: 'status.compact.answer' }),
   waitingNamespace: 'workspace', waitingPackage: 'dsh-client-ui-workspace',
   copy: Object.freeze({
-    en: Object.freeze({ list: 'Sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', archived: 'Archived' }),
+    en: Object.freeze({ list: 'Sessions', main: 'Everything', starting: 'Starting', failed: 'Start Failed', archived: 'Archived' }),
     zh: Object.freeze({ list: '会话', main: 'Everything', starting: '启动中', failed: '启动失败', archived: '已归档' }),
   }),
   defaultProject: 'p_default', activityKey: 'fishballLastMessageAt', failedKey: 'fishballReplyFailed', defaultTheme: '#EC0A6E',
@@ -115,7 +115,7 @@ export const WAITING_WORDS = Object.freeze(Object.values(TREE.waitingKey).reduce
 export const FACTS = Object.freeze(['running', 'failed', 'answer', 'unread'])
 export const LIGHT = Object.freeze({ running: TREE.signal.ongoing, failed: TREE.signal.error, answer: TREE.signal.warning, unread: TREE.signal.done })
 export const FACT_WORDS = Object.freeze({
-  en: Object.freeze({ running: 'Replying', failed: 'Reply failed', answer: 'Needs an answer', unread: 'Unread' }),
+  en: Object.freeze({ running: 'Replying', failed: 'Reply Failed', answer: 'Needs an Answer', unread: 'Unread' }),
   zh: Object.freeze({ running: '回复中', failed: '回复失败', answer: '待答复', unread: '未读' }),
 })
 /**

@@ -87,7 +87,7 @@ const PROJECT_STATUS = Object.freeze({ active: 'active', starting: 'starting', f
 const ACTIVITY_KEY = 'fishballLastMessageAt'
 const DEFAULT_PROJECT = 'p_default'
 const COPY = Object.freeze({
-  en: Object.freeze({ list: 'Sessions', main: 'Everything', starting: 'Starting', failed: 'Start failed', unavailable: 'Unavailable', yesterday: 'Yesterday', search: 'Search' }),
+  en: Object.freeze({ list: 'Sessions', main: 'Everything', starting: 'Starting', failed: 'Start Failed', unavailable: 'Unavailable', yesterday: 'Yesterday', search: 'Search' }),
   zh: Object.freeze({ list: '会话', main: 'Everything', starting: '启动中', failed: '启动失败', unavailable: '不可用', yesterday: '昨天', search: '搜索' }),
 })
 const LANGS = Object.freeze(['en', 'zh'])

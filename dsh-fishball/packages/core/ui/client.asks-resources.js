@@ -302,9 +302,9 @@ window.__ModuleLoader__.load({
       const PICK_CLEARS = '再次点击以覆盖已输入文本'
       const SKIP_CLEARS = 'click again to skip'
       // An approval card's title is the system's, by the tool asked for; core's own words on the card are not shown.
-      const RUN = Object.freeze({ en: 'Run command', zh: '执行命令' })
-      const CHANGE = Object.freeze({ en: 'Change files', zh: '修改文件' })
-      const READ = Object.freeze({ en: 'Read files', zh: '读取文件' })
+      const RUN = Object.freeze({ en: 'Run Command', zh: '执行命令' })
+      const CHANGE = Object.freeze({ en: 'Change Files', zh: '修改文件' })
+      const READ = Object.freeze({ en: 'Read Files', zh: '读取文件' })
       const TOOL_TITLES = Object.freeze({ __proto__: null, bash: RUN, pwsh: RUN, terminal_send: RUN, write: CHANGE, edit: CHANGE, apply_patch: CHANGE, read: READ, read_image: READ, glob: READ })
       /** An approval's words, with those for a refused send (core's `reason`): the card's own words wherever it says the same. */
       const approvalWords = ({ unreadable, unsupported, allowedHere, rejectedHere, ...words }) => {
@@ -314,8 +314,8 @@ window.__ModuleLoader__.load({
           'request-allowed-by-fishball': allowedHere, 'request-rejected-by-fishball': rejectedHere } })
       }
       const en = {
-        waiting: 'Waiting for you',
-        open: 'Open the questions',
+        waiting: 'Waiting for You',
+        open: 'Open the Questions',
         skip: 'Skip',
         pickAny: 'Pick any',
         pickClears: PICK_CLEARS, skipClears: SKIP_CLEARS,
@@ -323,29 +323,29 @@ window.__ModuleLoader__.load({
         needsNote: (label) => '“' + label + '” needs text',
         'kind.ask': 'Question', 'kind.notice': 'Notice', 'kind.approval': 'Approval', 'kind.review': 'Review',
         approval: approvalWords({
-          needed: 'Approval needed', highRisk: 'High risk', dsh: 'DSH', session: 'Session', access: 'Access', directory: 'Directory', unknown: 'Unknown',
-          title: (tool) => TOOL_TITLES[tool]?.en ?? 'Use a tool', fields: { command: 'Command', input: 'Changes', file_path: 'Path', path: 'Path', content: 'Content' },
-          extra: 'Argument named by session', options: { 'Allow once': 'Allow once', Reject: 'Reject' }, reasonRequired: 'Reason required', reviewRequired: 'Review required',
-          reason: 'Reason · Written by session, unverified', sendRejection: 'Send rejection',
+          needed: 'Approval Needed', highRisk: 'High Risk', dsh: 'DSH', session: 'Session', access: 'Access', directory: 'Directory', unknown: 'Unknown',
+          title: (tool) => TOOL_TITLES[tool]?.en ?? 'Use a Tool', fields: { command: 'Command', input: 'Changes', file_path: 'Path', path: 'Path', content: 'Content' },
+          extra: 'Argument named by session', options: { 'Allow once': 'Allow once', Reject: 'Reject' }, reasonRequired: 'Reason Required', reviewRequired: 'Review Required',
+          reason: 'Reason · Written by session, unverified', sendRejection: 'Send Rejection',
           shown: (shown, total, unit) => shown + ' / ' + total + ' ' + { lines: 'lines', chars: 'characters' }[unit],
-          expand: 'Show all', collapse: 'Collapse', reviewed: 'I reviewed all details',
+          expand: 'Show All', collapse: 'Collapse', reviewed: 'I reviewed all details',
           held: { ended: 'Expired · New request needed', incomplete: 'Incomplete arguments · Ask session to resubmit',
             undelivered: 'Rejection not delivered · The request may still be waiting' },
           labels: { 'full-access': 'Full access', 'recursive-delete': 'Recursive deletion', delete: 'Deletion', overwrite: 'Overwrite', publish: 'Publish', upload: 'Upload', system: 'System change', credential: 'Credential use', unknown: 'Risk unknown' },
           unreadable: 'Request unreadable now · Try again later', unsupported: 'That DSH needs an update', allowedHere: 'Allowed by Fishball for you', rejectedHere: 'Rejected by Fishball for you',
         }),
         queued: (count) => count + (count === 1 ? ' reply queued' : ' replies queued'),
-        retry: 'Retry', closing: 'Finishing round…',
-        uncertain: 'Answer not confirmed.', closeFailed: 'Round not closed.',
-        refresh: 'Refresh to answer these questions.',
-        review: 'Task review',
+        retry: 'Retry', closing: 'Finishing the Round…',
+        uncertain: 'Answer Not Confirmed', closeFailed: 'Round Not Closed',
+        refresh: 'Refresh to answer',
+        review: 'Task Review',
         task: 'Task',
         // PS1-WORKER (owner, 2026-12-20): a Project is named by its name, never its id; `projectUnnamed` only while the
         // frame has not named it yet. `openProject` is the accessible name of the chip that opens its Project session.
         projectUnnamed: 'Project',
         openProject: (name) => 'Open the Project session of ' + name,
         // DSH's composer placeholder while an answer sent from it is posted (its block reason; H2).
-        posting: 'Sending your answer…',
+        posting: 'Sending…',
       }
       const zh = {
         waiting: '等你处理',
@@ -369,14 +369,14 @@ window.__ModuleLoader__.load({
           unreadable: '暂时读不到请求 · 稍后再试', unsupported: '该 DSH 需要更新', allowedHere: '鱼丸已代你批准', rejectedHere: '鱼丸已代你拒绝',
         }),
         queued: (count) => count + ' 条回复待发送',
-        retry: '重试', closing: '正在结束本轮…',
-        uncertain: '回答未确认。', closeFailed: '本轮未结束。',
-        refresh: '请刷新后回答这些问题。',
+        retry: '重试', closing: '本轮结束中……',
+        uncertain: '回答未确认', closeFailed: '本轮未结束',
+        refresh: '刷新后可回答',
         review: '任务复核',
         task: '任务',
         projectUnnamed: '项目',
         openProject: (name) => '打开项目「' + name + '」的会话',
-        posting: '正在发送回答…',
+        posting: '发送中……',
       }
       return { ASKS_UI, LAYOUT, MOTION, HOVER, OPTION_HOVER_LAYER, IMAGE, COPY: Object.freeze({ en, zh }) }
     }

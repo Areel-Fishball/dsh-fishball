@@ -131,7 +131,7 @@ export function registerFrameReadyCases(sdk) {
     assert.ok(w.hidden(), 'timed-out frame is visible')
     const text = textIn(w.view.tree())
     assert.ok(text.includes(TIMEOUT), 'missing timeout heading')
-    assert.ok(text.includes("This frame hasn't confirmed that Fishball loaded."), 'missing timeout explanation')
+    assert.ok(text.includes("No Answer Yet"), 'missing timeout explanation')
     assert.ok(w.again(), 'no accessible enabled retry button')
     assert.notEqual(String(w.again().props.tabIndex), '-1', 'retry cannot receive keyboard focus')
   })

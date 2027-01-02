@@ -1,5 +1,5 @@
 /**
- * SEC-M1 requirement 8, black box: the Connections tab holds a "Target tool text" card with two staged number fields
+ * SEC-M1 requirement 8, black box: the Connections tab holds a "Target Tool Text" card with two staged number fields
  * (`data-fishball-tool-text-setting` = descriptionChars / schemaChars): rules ≥ 0 and ≥ 1, placeholders 2000 and 8000,
  * saved to `toolText.*` in one mutate. An emptied field is not tested: the requirement is silent. The wake card (same
  * helper after the refactor) still behaves as before: SET4-STG-* in staged.mjs.
@@ -11,7 +11,7 @@ import { MARK, TAB, WORD } from './constants.mjs'
 import { set, settingsPage } from './page.mjs'
 
 const REQ = Object.freeze({
-  title: 'Target tool text',
+  title: 'Target Tool Text',
   mark: 'data-fishball-tool-text-setting',
   fields: Object.freeze({ descriptionChars: ['toolText', 'descriptionChars'], schemaChars: ['toolText', 'schemaChars'] }),
   placeholders: Object.freeze({ descriptionChars: '2000', schemaChars: '8000' }),
@@ -38,7 +38,7 @@ const sameOps = (actual, expected) => {
 }
 
 export function registerSecToolTextSettingsCases() {
-  caseTest('SEC-M1-SET-EP-01', 'card, fields and placeholders', 'the Connections tab holds one "Target tool text" card with two number fields whose placeholders are 2000 and 8000; they show the stored values', async (t) => {
+  caseTest('SEC-M1-SET-EP-01', 'card, fields and placeholders', 'the Connections tab holds one "Target Tool Text" card with two number fields whose placeholders are 2000 and 8000; they show the stored values', async (t) => {
     const empty = await openCard(t)
     for (const [name, placeholder] of Object.entries(REQ.placeholders)) assert.equal(String(empty.field(name).props.placeholder), placeholder, name)
     const stored = await openCard(t, { toolText: { descriptionChars: 123, schemaChars: 4567 } })

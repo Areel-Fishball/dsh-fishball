@@ -78,7 +78,7 @@ export function registerCornerCases() {
     assert.deepEqual(names(tab.buttons()).filter((n) => COPY.forbiddenButtons.includes(n)), [], 'forbidden text buttons')
   })
   // R-A (taskboard-project-entry, 2026-12-20): the title is the Default Project's live name; with no Default Project on
-  // the board it falls back to "Task board".
+  // the board it falls back to "Task Board".
   caseTest('TBV-UC-01', 'title follows Default', '(R-A) Home\'s cockpit band title follows a live rename of the Default Project; a board with no Default Project titles it "' + DIR.copy.title + '"', async (c) => {
     const renamed = 'fbtest renamed default'
     const tab = await onHome(c)

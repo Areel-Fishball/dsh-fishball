@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { AP, BOUND, FIXTURE, HOME, HOOK, MOTION, Q, SHARE, THEME, V3, ZONE } from './constants.mjs'
+import { cascadeOf } from './css-cascade.mjs'
 import { DEFAULT_PROJECT, board, boardTab, inChromium, project, session, task } from './page.mjs'
 import { POINTER, attrOn, classOn, clickBubbling, id, norm, openCounts, parentsOf, pulseCount, pulseCounts, pulseOf, reducedMotion, show, soon, tr, truthy, zoneOf } from './board-readers.mjs'
 import { inputs } from '../system/cases.mjs'
@@ -325,9 +326,6 @@ function assertFocus(tab, node, what) {
   const [active, own] = [tab.activeElement(), tab.elementOf(node)]
   assert.ok(own && active === own, what + ': focused ' + describe(active) + ', expected ' + describe(own))
 }
-/** Page-side (plain source): the computed background colour of the first element matching the selector. */
-const backgroundProbe = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).backgroundColor : null }
-const selectorOf = (attr, value) => '[' + attr + '="' + value + '"]'
 
 export function registerHomeCases() {
   caseTest('TBH-EP-01', 'cockpit vs Project page', '(updated, ZONE, BAR, v4) Home: no breadcrumb, the sticky header holds the four pulse numerals with their counts, the zones in order (needs, running, blocked, memos) with the memo, no Global procedures tile (the corner Procedures button instead), no task card, no unassigned section, no status bar or progress measure; a Project page (opened as the sidebar does): the breadcrumb and the summary counts, no pulse, no zone (its status bar: TBBAR-*)', async (c) => {
@@ -733,15 +731,18 @@ export function registerHomeCases() {
   })
   /** R7 / R8 inputs: a numeral pressed by itself and by its zone's heading. */
   const PATHS = Object.freeze([['the Blocked numeral', G.blocked], ['the Needs you heading', ZT.needs]])
-  tr('TBH-SHARE-EP-02', 'pressed look', '(updated, 2026-12-09) R7 rendered at ' + BOUND.tabPx + ' px (light): a numeral pressed by itself or by its zone\'s heading: its computed background differs from its unpressed one and is not transparent', async (c) => {
+  caseTest('TBH-SHARE-EP-02', 'pressed look', '(updated: a numeral is outlined, without a fill) R7, from the board\'s sheets: a numeral pressed by itself or by its zone\'s heading has another outline colour than unpressed, on every side but its coloured top, and no fill either way', async (c) => {
     await inputs(PATHS, async (label, trigger) => {
       const tab = await home(c)
-      const sel = selectorOf(H.pulse, groupOf(trigger).key)
-      const background = () => inChromium(tab, { theme: THEME.light, width: BOUND.tabPx }, (page) => page.evaluate(backgroundProbe, sel))
-      const unpressed = await background()
+      const look = () => {
+        const [css, numeral] = [cascadeOf(tab, BOUND.tabPx), tab.byAttr(H.pulse, groupOf(trigger).key)[0]]
+        return { fill: css(numeral, 'background-color'), edges: ['top', 'right', 'bottom', 'left'].map((side) => css(numeral, 'border-' + side + '-color')) }
+      }
+      const unpressed = look()
       await act(tab, trigger)
-      const pressed = await background()
-      assert.ok(pressed !== null && pressed !== unpressed && !S.transparent.includes(pressed), label + ': ' + show({ unpressed, pressed }))
+      const pressed = look()
+      assert.deepEqual([unpressed.fill, pressed.fill], ['none', 'none'], label)
+      assert.deepEqual(unpressed.edges.map((colour, i) => colour !== pressed.edges[i]), [false, true, true, true], label + ': ' + show({ unpressed, pressed }))
     })
   })
   // DISCLOSE / SHARE R8: listing and releasing re-draw Home's sections wearing fb-tb-enter, on both paths and both releases.

@@ -33,13 +33,13 @@ export const SUG_WAIT = Object.freeze({ slackMs: 4000, marginMs: 2000 })
 /** The view (SUG "界面"). */
 export const SUG_VIEW = Object.freeze({
   zone: 'next', hook: 'data-fishball-suggestion',
-  title: Object.freeze({ en: 'Next steps', zh: '下一步' }),
+  title: Object.freeze({ en: 'Next Steps', zh: '下一步' }),
   memo: Object.freeze({ en: 'Memo', zh: '备忘' }),
   /** What a press does, in the accessible name (the board's existing quote text). */
   quote: Object.freeze({ en: (title) => 'Quote ' + title + ' in Fishball chat', zh: (title) => '在 Fishball 对话中引用 ' + title }),
   status: Object.freeze({
-    loading: Object.freeze({ en: 'Generating suggestions…', zh: '正在生成建议…' }),
-    failed: Object.freeze({ en: 'Couldn’t generate suggestions', zh: '建议生成失败' }),
-    none: Object.freeze({ en: 'No suggestions', zh: '暂无建议' }),
+    loading: Object.freeze({ en: 'Generating Suggestions…', zh: '生成建议中……' }),
+    failed: Object.freeze({ en: 'Suggestions Failed', zh: '建议生成失败' }),
+    none: Object.freeze({ en: 'No Suggestions', zh: '无建议' }),
   }),
 })

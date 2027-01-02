@@ -79,7 +79,7 @@ export const PAGE = Object.freeze({
 export const UI = Object.freeze({
   editor: '[data-composer-card] [contenteditable=true]', sending: '[data-sending]', fileInput: 'input[type=file]', composerImage: '[data-composer-card] img',
   sendLabel: 'Send message', pageMark: 'data-fishball-page', collapseRight: 'Collapse right sidebar',
-  openRight: 'Open right sidebar', newTab: 'New tab', boardChoice: 'Task board', taskBoard: '[data-fishball-taskboard]',
+  openRight: 'Open right sidebar', newTab: 'New tab', boardChoice: 'Task Board', taskBoard: '[data-fishball-taskboard]',
   previewContinue: /^(Continue|继续)$/, dialog: '[role=dialog]', noticeTries: 3,
   text: 'fbtest-ps send', imageText: 'fbtest-ps send with an image',
   png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', pngName: 'fbtest-ps.png', tempPrefix: 'fbtest-ps-', tempLeft: 'fbtest: a temp image folder was not removed: ',

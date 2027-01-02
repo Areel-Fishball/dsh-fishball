@@ -1,8 +1,8 @@
 /**
- * The card's state, and its Restart, Start again and Disable third-party plugins (README "Settings card",
- * "Disable third-party plugins"): Restart asks first, and its confirmation also offers Disable third-party
- * plugins; it shows while the child is ready or stopped and is disabled while it starts or stops.
- * After a failed start Start again and Disable third-party plugins take the place of the other buttons. All
+ * The card's state, and its Restart, Start Again and Disable Third-Party Plugins (README "Settings card",
+ * "Disable Third-Party Plugins"): Restart asks first, and its confirmation also offers Disable Third-Party
+ * Plugins; it shows while the child is ready or stopped and is disabled while it starts or stops.
+ * After a failed start Start Again and Disable Third-Party Plugins take the place of the other buttons. All
  * four POST restart, `{}` or `{withoutPlugins: true}`.
  *
  * | Case | Technique | Input | Expected |
@@ -12,9 +12,11 @@
  * | CARD-FAILED-EP | EP | failed with a code and a detail | both show, and the code's hook |
  * | CARD-SAFE-DT ×3 | DT over withoutPlugins × state | true ready / true starting / false ready | the mark ×2 / none |
  * | CARD-FLOW ×2 | ST (en / zh) | click → Cancel → click → Restart → held answer → answer | nothing until confirmed; one POST {}; Restarting… disabled; back to Restart |
- * | CARD-FLOW safe | ST | click → Disable third-party plugins | one POST {withoutPlugins: true}, the dialog closed |
- * | CARD-SAFE-EP ×2 | EP over the language | Disable third-party plugins on a failed card and in the confirmation | its name, and that it is for one start and uninstalls nothing |
- * | CARD-RETRY ×2 | ST | failed → Retry / Disable third-party plugins, held, answered starting | POST at once, no dialog, both disabled while held, then Restart back |
+ * | CARD-FLOW safe | ST | click → Disable Third-Party Plugins | one POST {withoutPlugins: true}, the dialog closed |
+ * | CARD-SAFE-EP ×2 | EP over the language | Disable Third-Party Plugins on a failed card and in the confirmation | its name, and that it is for one start and uninstalls nothing |
+ * | CARD-EXITED-EP ×2 | EP over the language | failed / NATIVE_CHILD_EXITED | the reason names the button beside it by its label, no Plugins page |
+ * | CARD-REASON-EP ×2 | EP over the language | failed, with each code the copy has a reason for | none names a Plugins page of Fishball, which is not running |
+ * | CARD-RETRY ×2 | ST | failed → Retry / Disable Third-Party Plugins, held, answered starting | POST at once, no dialog, both disabled while held, then Restart back |
  * | CARD-REFUSE ×3 | EP over refused | instance-disabled, another code, none | an alert: its words / the code / none |
  * | CARD-LIVE | ST | polled ready → starting → failed → stopped → disabled → ready | the buttons follow each |
  * | CARD-POLL | EP over visibility (page clock) | visible / hidden / visible / unmounted, 2.5 s each | ≥ 2 reads / none / ≥ 2 / none |
@@ -40,6 +42,12 @@ const BUTTONS = Object.freeze({
   [STATE.failed]: Object.freeze({ retry: 'enabled', safeStart: 'enabled' }),
   [STATE.disabled]: IDLE, [STATE.waiting]: IDLE, [STATE.unavailable]: IDLE, [UNKNOWN]: IDLE,
 })
+/** The code of a Fishball that stopped by itself, and the keys of the copy that say a code's reason. */
+const EXITED = 'NATIVE_CHILD_EXITED'
+const REASON = 'reason.'
+const PLUGINS_PAGE = Object.freeze({ en: /plugins?\s+page/i, zh: /插件(?:管理)?页/ })
+/** The card's own copy in `lang`, as its plugin registered it. */
+const copyOf = (page, lang) => [...page.dictionaries.values()].map((dicts) => dicts[lang] ?? {}).find((copy) => REASON + EXITED in copy)
 /** A card over `status` whose restarts wait: `answer(status)` answers the first one. */
 async function heldRestart(t, sdk, state, lang) {
   const held = gate()
@@ -79,7 +87,7 @@ eachSdk((sdk) => {
 
   // ------------------------------------------------------------------ Restart and its confirmation
   for (const lang of PAGE_UI.langs) {
-    caseTest(sdk, 'CARD-FLOW', lang, `${lang}: click → a dialog with Cancel, Disable third-party plugins and Restart (nothing posted) → Cancel (nothing) → click → Restart → "Restarting…" disabled until answered → Restart`, async (t) => {
+    caseTest(sdk, 'CARD-FLOW', lang, `${lang}: click → a dialog with Cancel, Disable Third-Party Plugins and Restart (nothing posted) → Cancel (nothing) → click → Restart → "Restarting…" disabled until answered → Restart`, async (t) => {
       const { page, tree, answer } = await heldRestart(t, sdk, STATE.ready, lang)
       const label = wordsOf(button(tree(), 'restart'))
       assert.deepEqual(openDialogs(tree()), [], 'a dialog is open before Restart was pressed')
@@ -109,7 +117,7 @@ eachSdk((sdk) => {
       assert.deepEqual(alerts(tree()), [], 'an alert after a plain answer')
     })
   }
-  caseTest(sdk, 'CARD-FLOW', 'safe', 'the confirmation\'s Disable third-party plugins posts {withoutPlugins: true} once and closes the dialog', async (t) => {
+  caseTest(sdk, 'CARD-FLOW', 'safe', 'the confirmation\'s Disable Third-Party Plugins posts {withoutPlugins: true} once and closes the dialog', async (t) => {
     const { page, tree } = await openSettings(t, sdk)
     await page.press(button(tree(), 'restart'))
     await page.press(button(openDialogs(tree()), 'restartSafe'))
@@ -129,6 +137,31 @@ eachSdk((sdk) => {
       assert.match(wordsOf(dialog), once)
     })
   }
+  for (const [lang, pluginsPage] of Object.entries(PLUGINS_PAGE)) {
+    caseTest(sdk, 'CARD-EXITED-EP', lang, `${lang}: failed as Fishball stopped by itself → the reason names the button Disable Third-Party Plugins beside it by that button's own label, and no Plugins page, which can't be opened then`, async (t) => {
+      const { page, tree } = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.failed, { code: EXITED }) }) })
+      const copy = copyOf(page, lang)
+      const [reason, label] = [copy[REASON + EXITED], copy.safeStart]
+      assert.ok(label, 'the button has a label')
+      assert.equal(actionsView(tree()).safeStart, 'enabled')
+      assert.equal(wordsOf(button(tree(), 'safeStart')), label, 'the button in this state')
+      assert.ok(wordsOf(tree()).includes(reason), 'the card shows the reason')
+      assert.ok(reason.includes(label), `"${reason}" names "${label}"`)
+      assert.doesNotMatch(reason, pluginsPage)
+    })
+    caseTest(sdk, 'CARD-REASON-EP', lang, `${lang}: failed, with each code the copy has a reason for → the card shows that reason, and none names a Plugins page of Fishball`, async (t) => {
+      const codes = Object.keys(copyOf((await openSettings(t, sdk, { lang })).page, lang)).filter((key) => key.startsWith(REASON)).map((key) => key.slice(REASON.length))
+      assert.ok(codes.includes(EXITED) && codes.length > 1, 'the reasons of the copy: ' + show(codes))
+      const naming = []
+      for (const code of codes) {
+        const { page, tree } = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.failed, { code }) }) })
+        const reason = copyOf(page, lang)[REASON + code]
+        assert.ok(wordsOf(tree()).includes(reason), 'the card shows the reason of ' + code)
+        if (pluginsPage.test(reason) && reason.includes('Fishball')) naming.push([code, reason])
+      }
+      assert.deepEqual(naming, [])
+    })
+  }
   for (const [name, body] of [['retry', RESTART.plain], ['safeStart', RESTART.safe]]) {
     caseTest(sdk, 'CARD-RETRY', name, `failed → ${LABEL[name]} posts ${show(body)} at once, with no confirmation; both buttons wait for the answer, whose state the card then shows`, async (t) => {
       const { page, tree, answer } = await heldRestart(t, sdk, STATE.failed)
@@ -143,7 +176,7 @@ eachSdk((sdk) => {
     })
   }
 
-  for (const [part, refused, words] of [['instance-disabled', RESTART.refusal, /switched off/], ['other code', RESTART.otherRefusal, new RegExp(RESTART.otherRefusal)], ['none', undefined, undefined]]) {
+  for (const [part, refused, words] of [['instance-disabled', RESTART.refusal, /^Instance Off$/], ['other code', RESTART.otherRefusal, new RegExp(RESTART.otherRefusal)], ['none', undefined, undefined]]) {
     caseTest(sdk, 'CARD-REFUSE', part, `restart answers ${refused === undefined ? 'without refused → no alert' : 'refused ' + refused + ' → an alert says so'}`, async (t) => {
       const world = scriptedInstance({ handlers: { ['POST ' + ROUTE.restart]: () => statusOf(STATE.ready, refused === undefined ? {} : { refused }) } })
       const { page, tree } = await openSettings(t, sdk, { world })

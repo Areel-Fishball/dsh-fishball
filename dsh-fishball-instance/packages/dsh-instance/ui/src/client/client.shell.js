@@ -242,11 +242,11 @@ window.__ModuleLoader__.load({
     const PROPOSED_WORDING = Object.freeze({
       en: Object.freeze({
         hostnameRefused: 'Open DSH at 127.0.0.1 to use Fishball',
-        admitFailed: 'The Fishball page could not be opened.',
+        admitFailed: 'Opening Failed',
       }),
       zh: Object.freeze({
-        hostnameRefused: '请通过 127.0.0.1 打开 DSH 以使用 Fishball',
-        admitFailed: '无法打开 Fishball 页面。',
+        hostnameRefused: '通过 127.0.0.1 打开 DSH 以使用 Fishball',
+        admitFailed: '打开失败',
       }),
     })
     /**
@@ -257,14 +257,14 @@ window.__ModuleLoader__.load({
       en: Object.freeze({
         noInstanceTitle: 'Fishball isn\'t running here',
         noInstance: 'No Fishball child instance is running here. Open your Fishball instance\'s own page.',
-        notReady: 'Fishball isn\'t ready ({state}).',
+        notReady: 'Not Ready ({state})',
         retryLink: 'View Settings',
         noticeLabel: 'Notice ({count} since you last looked): {message}. Click to dismiss.',
       }),
       zh: Object.freeze({
         noInstanceTitle: 'Fishball 不在这里运行',
         noInstance: '此处没有正在运行的 Fishball 子实例。请打开你的 Fishball 实例自己的页面。',
-        notReady: 'Fishball 尚未就绪（{state}）。',
+        notReady: '未就绪（{state}）',
         retryLink: '查看设置',
         noticeLabel: '提示（自上次查看以来 {count} 条）：{message}。点击关闭。',
       }),
@@ -668,15 +668,15 @@ window.__ModuleLoader__.load({
       ...PROPOSED_WORDING.en,
       ...DRAW_WORDING.en,
       hostedTitle: 'Fishball',
-      embedTitle: 'Fishball chat', embedRefresh: 'Refresh', embedOpenWindow: 'Open in new window',
+      embedTitle: 'Fishball chat', embedRefresh: 'Refresh', embedOpenWindow: 'Open in New Window',
       embedState: 'State', embedCode: 'Code',
-      frameWaiting: 'Waiting for Fishball to load…',
-      frameNotLoaded: "Fishball didn't load", frameWaitReason: "This frame hasn't confirmed that Fishball loaded.", frameOpenAgain: 'Reload Page',
+      frameWaiting: 'Loading…',
+      frameNotLoaded: 'Loading Failed', frameWaitReason: 'No Answer Yet', frameOpenAgain: 'Reload Page',
       // The child's lifecycle states the window shows (K3 child.d.ts); `ready` reads "running".
-      'frameState.loading': 'checking', 'frameState.unknown': 'status unknown',
-      statusUnreadable: 'Could not check Fishball’s status.',
-      'frameState.disabled': 'disabled', 'frameState.waiting': 'waiting', 'frameState.starting': 'starting', 'frameState.ready': 'running',
-      'frameState.stopping': 'stopping', 'frameState.stopped': 'stopped', 'frameState.failed': 'failed',
+      'frameState.loading': 'Checking', 'frameState.unknown': 'Status Unknown',
+      statusUnreadable: 'Status Unreadable',
+      'frameState.disabled': 'Disabled', 'frameState.waiting': 'Waiting', 'frameState.starting': 'Starting', 'frameState.ready': 'Running',
+      'frameState.stopping': 'Stopping', 'frameState.stopped': 'Stopped', 'frameState.failed': 'Failed',
     }
     const zh = {
       ...PROPOSED_WORDING.zh,
@@ -685,9 +685,9 @@ window.__ModuleLoader__.load({
       embedTitle: 'Fishball 聊天', embedRefresh: '刷新', embedOpenWindow: '在新窗口打开',
       embedState: '状态', embedCode: '代码',
       'frameState.loading': '检查中', 'frameState.unknown': '状态未知',
-      statusUnreadable: '无法检查 Fishball 的状态。',
-      frameWaiting: '正在等待 Fishball 加载…',
-      frameNotLoaded: 'Fishball 未能加载', frameWaitReason: '此页面尚未确认 Fishball 已加载。', frameOpenAgain: '重新加载页面',
+      statusUnreadable: '状态不可读',
+      frameWaiting: '加载中……',
+      frameNotLoaded: '加载失败', frameWaitReason: '尚未收到回应', frameOpenAgain: '重新加载页面',
       'frameState.disabled': '已禁用', 'frameState.waiting': '等待中', 'frameState.starting': '启动中', 'frameState.ready': '运行中',
       'frameState.stopping': '停止中', 'frameState.stopped': '已停止', 'frameState.failed': '失败',
     }

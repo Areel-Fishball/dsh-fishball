@@ -6,6 +6,7 @@ import { STAND_IN, iconProps } from 'fishball-test-helpers/dsh-primitives'
 import { exportPath } from 'fishball-test-helpers/packages'
 import { findAll, snapshotStore, textOf, walk } from 'fishball-test-helpers/react-shim'
 import { createWorld, loadPage } from 'fishball-test-helpers/scripted-page'
+import { dshLayers } from './dsh-layers.mjs'
 import { BOUND, FIXTURE, HARNESS, HOME, HOOK, MOTION, PAGE_STREAM, RIGHT_SIDEBAR, TASKBOARD, V3, V4 } from './constants.mjs'
 
 export const project = (id, name, parent = null) => Object.freeze({ id, name, parent })
@@ -86,18 +87,26 @@ export function throwingQuoteSpy() {
  * SHARE R6 (focus): with `dom`, every drawn host node gets a page element at each commit, before effects run (its render
  * slot keeps it as React keeps a DOM node; one no longer drawn is removed, losing focus), in drawn order under the body,
  * so a page's DOM queries and focus moves act on the drawn tab. The document's activeElement is the one focused, connected
- * element, else the body; getClientRects is empty for an element outside the document or under [hidden], as in a browser.
+ * element, else the body; getClientRects is empty for an element outside the document or under [hidden], as in a browser. A disabled
+ * control takes no focus and loses the one it has, and tells of it by `disabled`; focus() on the body, which has no tabindex, does nothing.
  */
+const FORM_CONTROLS = Object.freeze(['button', 'input', 'select', 'textarea'])
 function pageDom(w) {
   const byNode = new WeakMap()
   const mirrored = new Set()
   let active = null
   const connected = (el) => { for (let at = el; at; at = at.parentElement) if (at === w.dom.html) return !el.removed; return false }
+  const disabled = (el) => el.hasAttribute('disabled')
+  const { querySelectorAll } = w.dom.Element.prototype
   const hiddenUp = (el) => { for (let at = el; at; at = at.parentElement) if (at.hasAttribute(HOOK.hidden)) return true; return false }
+  Object.defineProperty(w.dom.Element.prototype, 'isConnected', { get() { return connected(this) } })
+  Object.defineProperty(w.dom.Element.prototype, 'disabled', { get() { return FORM_CONTROLS.includes(this.localName) ? disabled(this) : undefined }, set(on) { this.toggleAttribute('disabled', Boolean(on)) } })
   Object.assign(w.dom.Element.prototype, {
     // As in a browser, an element inside [hidden] (a kept session off screen) takes no focus.
-    focus() { if (hiddenUp(this)) return; if (active) active.focused = false; active = this; this.focused = true },
+    focus() { if (this === w.dom.body || hiddenUp(this) || disabled(this)) return; if (active) active.focused = false; active = this; this.focused = true },
     blur() { this.focused = false; if (active === this) active = null },
+    // The one pseudo-class DSH's layers look for their controls with.
+    querySelectorAll(selector) { const enabled = String(selector).replaceAll(':not(:disabled)', ''); return querySelectorAll.call(this, enabled).filter((el) => enabled === selector || !disabled(el)) },
     getClientRects() { return connected(this) && !hiddenUp(this) ? [this.getBoundingClientRect()] : [] },
   })
   function place(nodes, parent, slotOf, seen) {
@@ -121,6 +130,7 @@ function pageDom(w) {
       const seen = new Set()
       place(tree, w.dom.body, slotOf, seen)
       for (const el of mirrored) if (!seen.has(el) && !el.removed) { el.blur(); el.remove() }
+      if (active && disabled(active)) active.blur()
     },
     document(doc) { Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => (active && connected(active) ? active : doc.body) }) },
     elementOf: (node) => byNode.get(node) ?? null,
@@ -135,6 +145,9 @@ export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteS
   let mirror = null
   const onScreen = snapshotStore(sessionId)
   const w = createWorld({ lang, omit, hostRefs: true, clients: [{ id: TASKBOARD.moduleId, file: exportPath(TASKBOARD.package, TASKBOARD.clientExport) }], ...(dom ? { shimOptions: { commit: (tree, slotOf) => mirror.commit(tree, slotOf) } } : {}) })
+  w.platform = dshLayers(w)
+  // Without `dom` an element stands alone, and is on the page until it is removed.
+  Object.defineProperty(w.dom.Element.prototype, 'isConnected', { configurable: true, get() { return !this.removed } })
   if (dom) mirror = pageDom(w)
   if (media) w.media = media
   // Ref'd host elements get page DOM elements; the scripted page has no layout engine, so their DOMRect is zero.
@@ -144,6 +157,7 @@ export async function boardTab(t, { sessionId = FIXTURE.manager, quotes = quoteS
   const documentListeners = new Map()
   w.onDocument = (doc) => {
     mirror?.document(doc)
+    doc.contains = (node) => Boolean(node?.isConnected)
     doc.addEventListener = (type, fn) => { documentListeners.set(type, [...(documentListeners.get(type) ?? []), fn]) }
     doc.removeEventListener = (type, fn) => { documentListeners.set(type, (documentListeners.get(type) ?? []).filter((f) => f !== fn)) }
   }

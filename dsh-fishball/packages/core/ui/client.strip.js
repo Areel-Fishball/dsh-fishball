@@ -286,10 +286,10 @@ window.__ModuleLoader__.load({
             type: 'button', size: 'sm', variant: TARGETS_UI.buttonVariant[control.action], disabled: locked,
             'data-fishball-target-control': control.action, onClick: () => void act(control.action === TARGETS_UI.action.connect ? TARGETS_UI.route.connect : TARGETS_UI.route.cancel),
           }, control.label),
-          live && target.retry !== null ? h(Button, {
-            type: 'button', size: 'sm', variant: 'outline', disabled: locked, 'data-fishball-target-retry': true, onClick: () => void act(TARGETS_UI.route.retry),
-          }, h(IconRefreshOutlineRegular, { size: TARGETS_UI.icon }), target.retry) : null,
-          settingsButton(ctx, kit, words.settings, 'ghost')),
+          live && target.retry !== null ? iconOnly(kit, target.retry, {
+            variant: 'outline', disabled: locked, 'data-fishball-target-retry': true, onClick: () => void act(TARGETS_UI.route.retry),
+          }, IconRefreshOutlineRegular) : null,
+          iconOnly(kit, words.settings, { ...settingsOf(ctx, kit), variant: 'ghost' }, IconSlidersTwoOutlineRegular)),
         approvalUrl == null || control?.action !== TARGETS_UI.action.cancel || target.state !== TARGETS_UI.connectingState ? null
           : h('a', { className: C.link, href: approvalUrl, title: approvalUrl, target: TARGETS_UI.open.target, rel: TARGETS_UI.open.rel, 'data-fishball-target-approval': true }, words.openApproval),
         refused === null ? null : h('p', { className: C.error, role: 'alert', 'data-fishball-target-refused': true }, refused))
@@ -451,9 +451,11 @@ window.__ModuleLoader__.load({
           h('span', { ref: look, className: C.look }, h(StateDot, { state }))))
     }
 
-    /** The settings entry, where targets are added, removed and edited (core's settings page). */
-    const settingsButton = (ctx, kit, label, variant) => h(Button, { type: 'button', size: 'sm', variant, 'data-fishball-target-settings': true, onClick: () => kit.openCoreSettings(ctx) },
-      h(IconSlidersTwoOutlineRegular, { size: TARGETS_UI.icon }), label)
+    /** A button whose icon says it at a glance: its name is for assistive technology and in DSH's Tooltip. */
+    const iconOnly = (kit, label, props, Icon) => h(Tooltip, { ...TARGETS_UI.tooltip, label },
+      h(Button, { type: 'button', size: 'sm', className: kit.FB.icon, 'aria-label': label, ...props }, h(Icon, { size: TARGETS_UI.icon })))
+    /** What opens the settings, where targets are added, removed and edited (core's settings page). */
+    const settingsOf = (ctx, kit) => ({ 'data-fishball-target-settings': true, onClick: () => kit.openCoreSettings(ctx) })
 
     function makeList(ctx, stream, kit, selected, fold, presses, cardMotion) {
       return function FishballTargets({ wide, expandSidebar, useSectionScroller }) {
@@ -514,7 +516,7 @@ window.__ModuleLoader__.load({
             // No target yet (standalone first run): say so and lead to where targets are added.
             view?.empty == null ? null : h('div', { className: C.empty, 'data-fishball-targets-empty': true },
               h('p', null, view.empty),
-              settingsButton(ctx, kit, view.words.settings, 'outline')),
+              h(Button, { type: 'button', size: 'sm', variant: 'outline', ...settingsOf(ctx, kit) }, h(IconSlidersTwoOutlineRegular, { size: TARGETS_UI.icon }), view.words.settings)),
             targets.length === 0 ? null : h('ul', { className: C.list },
               targets.map((target) => h(Target, {
                 key: target.targetId, ctx, kit, lang, presses, target, words: view.words, live, staleBadge, labelMotion,

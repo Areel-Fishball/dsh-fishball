@@ -115,7 +115,7 @@ const UNCHANGED = [
 // ----------------------------------------------------------------------------------- R3 starting
 const START = Object.freeze({
   word: 'starting',
-  text: Object.freeze({ en: 'Starting Fishball…', zh: '正在启动 Fishball…' }),
+  text: Object.freeze({ en: 'Starting…', zh: '启动中……' }),
   get: 'GET', post: 'POST',
 })
 const jsonResponse = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })

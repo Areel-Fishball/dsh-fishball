@@ -21,13 +21,13 @@ export const NOTE = 'FBTEST only this once'
 // ------------------------------------------------------------------ the contract's words
 export const FACE_WORDS = Object.freeze({
   en: Object.freeze({
-    allow: 'Allow once', reject: 'Reject', needsReason: 'Reason required', chip: 'Approval needed', session: 'Session', request: 'Request', high: 'High risk', unknown: 'Risk unknown', nowhere: 'Unknown',
+    allow: 'Allow once', reject: 'Reject', needsReason: 'Reason Required', chip: 'Approval Needed', session: 'Session', request: 'Request', high: 'High Risk', unknown: 'Risk unknown', nowhere: 'Unknown',
     reason: 'Reason · Written by session, unverified', lines: (m, n) => m + ' / ' + n + ' lines', characters: (m, n) => m + ' / ' + n + ' characters',
-    expand: 'Show all', collapse: 'Collapse', reviewed: 'I reviewed all details', review: 'Review required', rejects: 'Send rejection',
+    expand: 'Show All', collapse: 'Collapse', reviewed: 'I reviewed all details', review: 'Review Required', rejects: 'Send Rejection',
     incomplete: 'Incomplete arguments · Ask session to resubmit',
     undelivered: 'Rejection not delivered · The request may still be waiting', allowedHere: 'Allowed by Fishball for you', rejectedHere: 'Rejected by Fishball for you', extra: 'Argument named by session', expired: 'Expired · New request needed',
     unreadable: 'Request unreadable now · Try again later', update: 'That DSH needs an update',
-    run: 'Run command', change: 'Change files', read: 'Read files', use: 'Use a tool',
+    run: 'Run Command', change: 'Change Files', read: 'Read Files', use: 'Use a Tool',
     labels: Object.freeze({ 'full-access': 'Full access', 'recursive-delete': 'Recursive deletion', delete: 'Deletion', overwrite: 'Overwrite', publish: 'Publish', upload: 'Upload', system: 'System change', credential: 'Credential use', unknown: 'Risk unknown' }),
   }),
   zh: Object.freeze({

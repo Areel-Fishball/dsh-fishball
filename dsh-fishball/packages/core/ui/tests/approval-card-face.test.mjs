@@ -528,7 +528,7 @@ deckCase('APPR-D3-ST-02', 'a long rejected call', 'D3 × C3 ST: an undelivered r
   await d.deliver(deckFrame([unavailableCard(card, UNDELIVERED)]))
   await untilFace(d, (face) => face.options.length === 0)
   const whole = [command, input.replaceAll('\n', '')]
-  for (const [label, expanded, shown] of [['Show all', 'false', cut], ['Collapse', 'true', whole], ['Show all', 'false', cut]]) {
+  for (const [label, expanded, shown] of [['Show All', 'false', cut], ['Collapse', 'true', whole], ['Show All', 'false', cut]]) {
     const face = await untilFace(d, (f) => f.expand?.expanded === expanded)
     assert.deepEqual([squash(face.expand?.text), seen(face), face.reviewed, face.options], [label, shown, null, []])
     const line = squash(face.approval)

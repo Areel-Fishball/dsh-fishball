@@ -36,7 +36,7 @@ dsh-test-support. No child DSH, no DSH home, no network.
 | checking-cases.mjs, frame-ready-cases.mjs | UDRAW-CHECK, R3B-07 and the frame-ready rows | Refresh, language switches, an outage; the frame is shown once its page says it is ready |
 | hosted-page-cases.mjs | HOSTED-PAGE-* | `hosted.url` (Fishball's Quick access URL) is framed on any page name, else the admission; followed live |
 | hosted-name-cases.mjs | HOSTED-ROW-NAME-*, WIN-DRAW-ST-02 | `hosted.name` names the row and the window; without one "Fishball" |
-| open-window-cases.mjs | OPEN-WINDOW | Open in new window: only on a framed URL |
+| open-window-cases.mjs | OPEN-WINDOW | Open in New Window: only on a framed URL |
 | icon-cases.mjs, drawn-icon.test.mjs | ICON-DRAW-*, ICON-* | an older Fishball's drawing; the whitelist the browser checks again |
 | look-draw.test.mjs, look-first-cases.mjs | LOOK-DRAW-*, LOOK-FIRST-* | the look's tile, tampered snapshots, and the empty seat before the first snapshot |
 | pg-origin-frame-policy.test.mjs | see the file | the frame's origin and policy |

@@ -10,7 +10,7 @@ const { en, zh } = ADMIT.langs
 const LOCALE_BUDGET_MS = 2000 // R3B-07: follow the selection within a couple of seconds.
 const failed = CHILD.notReady.find((s) => s.state === 'failed')
 const checking = /checking|正在检查|检查中/i
-const problem = /fail|error|unavailable|cannot|could not|couldn.t|unable|timed?\s*out|timeout|network|refus|offline|retry|try again|失败|错误|无法|超时|重试|不可用|网络/i
+const problem = /fail|error|unavailable|cannot|could not|couldn.t|unable|timed?\s*out|timeout|network|refus|offline|unreadable|retry|try again|失败|错误|无法|超时|重试|不可用|不可读|网络/i
 const row = (sdk, part, title, fn) => test(caseName(sdk, 'UDRAW-CHECK', part, title), { timeout: WAIT.testMs }, fn)
 
 /** Hold genuine route replies at the page boundary. An abort rejects fetch; otherwise only the test releases it, or loses it by releasing a `failure`. */
@@ -72,7 +72,7 @@ function frameHistory() {
   }
 }
 
-export const probeFailure = /(?:cannot|could not|couldn.t|unable to|failed to) (?:check|reach|read|load|fetch|confirm|verify|connect)|(?:check|status|connection|network|request).*(?:fail|unavailable|unknown|error|timed out)|network error|offline/i
+export const probeFailure = /(?:cannot|could not|couldn.t|unable to|failed to) (?:check|reach|read|load|fetch|confirm|verify|connect)|(?:check|status|connection|network|request).*(?:fail|unavailable|unknown|unreadable|error|timed out)|network error|offline/i
 const lifecycle = (view, state) => withAttr(view.tree(), ATTR.embedState, state).length > 0
 const notClaimedCurrent = (view, state) => !lifecycle(view, state) || /last known|last reported|last confirmed|previously/i.test(textIn(view.tree()))
 const statusChecks = (p) => p.page.requests.filter((r) => r.path === ROUTE.status).length

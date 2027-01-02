@@ -42,18 +42,18 @@ export function registerTbuiA11yMotion() {
     await tab.deliver(frame([DEFAULT, alpha, archived, legacy]))
     // Active Project page controls.
     await tab.openProject(alpha.id)
-    assertNamedNativeButtons(tab, [findControls(tab, PATTERN.openSession).find((n) => n.tag === 'button')], 'Open Project session')
+    assertNamedNativeButtons(tab, [findControls(tab, PATTERN.openSession).find((n) => n.tag === 'button')], 'Open Project Session')
     const headerScopeNode = headerScope(tab, alpha.name)
     assert.ok(headerScopeNode, 'Project header scope')
     assertEditAvatar(tab, alpha.id, 'Project icon')
     assert.equal(changeIconTextButtons(tab, headerScopeNode).length, 0, 'no separate Change icon text button in the Project header')
-    assertNamedNativeButtons(tab, [findControls(tab, PATTERN.archive).find((n) => n.tag === 'button')], 'Archive project')
+    assertNamedNativeButtons(tab, [findControls(tab, PATTERN.archive).find((n) => n.tag === 'button')], 'Archive Project')
     assertNamedNativeButtons(tab, [overflowControl(tab)], 'Project overflow')
     const chip = projectStateChip(tab, alpha.name)
     assert.equal(chip.length, 1, 'one state chip')
     assert.equal(norm(textOf(chip[0])), TBUI.state.running, 'state chip text is the state, not colour alone')
     // Archive dialog controls.
-    await activate(tab, findControls(tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive project')
+    await activate(tab, findControls(tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive Project')
     const dialog = dialogs(tab)[0]
     assert.ok(dialog, 'dialog role/element present')
     const dialogButtons = buttonsIn(tab, dialog)
@@ -62,7 +62,7 @@ export function registerTbuiA11yMotion() {
     await activate(tab, cancelIn(tab, dialog), 'Cancel')
     // Archived page controls.
     const arch = await openArched(c)
-    assertNamedNativeButtons(arch.tab, [findControls(arch.tab, PATTERN.unarchive).find((n) => n.tag === 'button')], 'Unarchive project')
+    assertNamedNativeButtons(arch.tab, [findControls(arch.tab, PATTERN.unarchive).find((n) => n.tag === 'button')], 'Unarchive Project')
     assertNamedNativeButtons(arch.tab, [findControls(arch.tab, PATTERN.delete).find((n) => n.tag === 'button')], 'archived Delete')
     assert.equal(norm(textOf(projectStateChip(arch.tab, archived.name)[0])), TBUI.state.archived, 'Archived chip is text')
     // Legacy page controls and brief fields.
@@ -70,7 +70,7 @@ export function registerTbuiA11yMotion() {
     installPageView(legacyTab)
     await legacyTab.deliver(frame([DEFAULT, legacy]))
     await legacyTab.openProject(legacy.id)
-    assertNamedNativeButtons(legacyTab, [findControls(legacyTab, PATTERN.startWithBrief).find((n) => n.tag === 'button')], 'Start with brief')
+    assertNamedNativeButtons(legacyTab, [findControls(legacyTab, PATTERN.startWithBrief).find((n) => n.tag === 'button')], 'Start with Brief')
     assert.equal(norm(textOf(projectStateChip(legacyTab, legacy.name)[0])), TBUI.state.unavailable, 'Unavailable chip is text')
     await openBrief(legacyTab)
     for (const field of formFields(legacyTab)) assert.ok(accessibleName(legacyTab, field).length > 0 || field.props?.placeholder || field.props?.['aria-label'], 'brief field has an accessible descriptor')

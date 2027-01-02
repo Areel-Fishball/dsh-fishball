@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
   id: 'fishball-taskboard',
   chunk: 'client.watch.js',
   factory() {
-    function part({ React, h, ui, BOARD, S, HOOK, classes, joinText, button, vocabText, plural, overChars, sendable, pressed }) {
+    function part({ React, h, ui, BOARD, FB, S, HOOK, classes, joinText, button, vocabText, plural, overChars, sendable, pressed }) {
       const { IconEyeOutlineRegular } = ui
       const W = BOARD.watch
 
@@ -44,13 +44,13 @@ window.__ModuleLoader__.load({
           h('h3', { id }, t(task ? 'watchChange' : 'watchNew')),
           h('label', { className: S.watchLabel }, t('watchPrompt'),
             h('textarea', {
-              className: classes(S.input, S.area, over && S.invalid), rows: W.rows, value: prompt, 'aria-invalid': over || undefined, disabled: view.busy, autoFocus: true,
+              className: classes(FB.field, S.area), rows: W.rows, value: prompt, 'aria-invalid': over || undefined, disabled: view.busy, autoFocus: true,
               [HOOK.field]: 'watchPrompt', onChange: (event) => type({ prompt: event.target.value }),
             })),
           h('div', { className: S.watchLine },
             h('label', { htmlFor: id + '-every', className: S.watchLabel }, t('watchEvery')),
             h('input', {
-              id: id + '-every', type: 'number', min: W.minMinutes, step: 1, className: classes(S.input, S.watchMinutes, minutes === undefined && S.invalid), value: every,
+              id: id + '-every', type: BOARD.native.text, inputMode: 'numeric', className: classes(FB.field, S.watchMinutes), value: every,
               'aria-invalid': minutes === undefined || undefined, disabled: view.busy, [HOOK.field]: 'watchMinutes', onChange: (event) => type({ every: event.target.value }),
             }),
             h('span', null, t('watchMinutes'))),

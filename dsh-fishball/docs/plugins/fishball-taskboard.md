@@ -564,7 +564,7 @@ the one a tool was set up for `project-not-owned`, as by every Project tool, wit
   same reserved id, and a later explicit `start` retries it without minting a second session or brief; a
   restart or refresh never does (owner's decision, 2026-12-22; Project sessions below).
 - The owner route `POST /api/fishball-taskboard/project/start` is the same shared start path for the UI's
-  legacy **Start with brief** and **Retry start** controls (Routes and §3 Project sessions below); its
+  legacy **Start with Brief** and **Retry Start** controls (Routes and §3 Project sessions below); its
   body has no `icon` field. It accepts `{projectId|id, brief: {goal, criteria, background}}` or the flat
   `{projectId|id, goal, criteria, background}`, validates a non-empty brief and migrates a legacy Project
   exactly like main's `start`, refuses Default (`default-project`), unknown (`project-not-found`),
@@ -744,7 +744,7 @@ Archived page updates without reload. DSH-side archive/unarchive of a Project se
 behavior; views reflect `archivedSessionIds` on the next board read/frame or reload.
 
 **Project start route (W16/TBROUTE).** `POST /api/fishball-taskboard/project/start` is the owner route
-behind the UI's legacy **Start with brief** form and **Retry start** button. Its body accepts exactly
+behind the UI's legacy **Start with Brief** form and **Retry Start** button. Its body accepts exactly
 one Project target (`projectId`, or the legacy `id` alias; both or neither is `invalid-input` on the
 target field) plus either a nested `brief: {goal, criteria, background}` object or the flat fields
 `goal`, `criteria`, `background`; nested and flat forms cannot be mixed (a flat brief field is
@@ -835,7 +835,7 @@ The first bind over a board that still holds one (`src/watch/retirement.js`, aft
 
 - It first copies the board file to `storages/fishball_task_scopes_v4.pre-script-watch-<time>.json.bak` and checks the copy. The scripts stay in that copy, so delete it by hand once it is not needed. If the copy or the write fails, the stored board stays as it was and the board stays unavailable; nothing is run.
 - Every script definition is removed. An arm that had not matched becomes `{id, title, kind: 'poll', state: 'retired', armedAt, retiredAt}`, on a dropped card too. One that had fired keeps its evidence and still meets a dependency. The card's activity names the backup.
-- The card shows **Script watch retired — needs attention** (「脚本监视已停用，需处理」), and so does a block that waits for it. It wakes nobody by itself.
+- The card shows **Script Watch Retired** (「脚本观察已停用」); a block that waits for it shows **Waits for a Retired Script Watch** (「等待的脚本观察已停用」). It wakes nobody by itself.
 - The card's own session, or its manager when it has none, is told once, with the tasks that still wait for it (another Project's are only counted). The session responsible for each waiting task or step is told once that its plan must change. Neither notice is delivered once it no longer holds. One that a move or a refused close took out of the queue, or whose turn was stopped, is sent again, three times at most; one whose turn ended in an error is not (the owner, 2026-12-24).
 
 A retired card never counts as fired, so what waits for it stays blocked. Until nothing waits for it, a new trigger is refused `SCRIPT_WATCH_RETIRED`, since its fire would stand for the old condition; a new dependency on it is always refused so. Reopening one that was dropped keeps the mark and gives the owner's words as any reopen does (§5): until the card is dealt with, its session or manager is reminded of them within the usual limits. Scratch files under `.fishball-taskboard-watches/` in the old workspace are not read or removed.
@@ -1228,7 +1228,7 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   four numerals (v4): In progress, Blocked and Awaiting review (work tasks by status) and **Watching**
   (open watching tasks, whatever their watch's state; a number only). Pressing a numeral lists those open tasks
   across Projects. With none pressed, Home shows these zones in order:
-  - **Needs you**: a task review or step review (each with Approve), a session waiting for the owner,
+  - **Needs You**: a task review or step review (each with Approve), a session waiting for the owner,
     or an unanswered question hook.
   - **Running**.
   - **Blocked**: the rest of Blocked, such as a wait for a time.
@@ -1239,7 +1239,7 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   of the zone) lists that zone alone as a numeral lists its status: one control, pressed while its group is
   listed, released by a second press or × (the owner, 2026-12-06). The global procedures open from the band's Procedures button.
   On Home a task is a two-line row, never a card: its title quotes it, and its Project path opens that
-  Project. With no open task (and no status listed), Home shows **Next steps** first. Archived Projects (and
+  Project. With no open task (and no status listed), Home shows **Next Steps** first. Archived Projects (and
   their descendants) are excluded from Home's status counts, zones and numerals.
 - **The page of a Project without an open session** (archived, which the tree keeps as a dimmed row, never started, starting or failed to start) opens from
   the sidebar: DSH has no session to show for it, so
@@ -1256,30 +1256,30 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   section. Open sections start expanded; closed ones start collapsed with condensed rows. A non-Default
   Project's header also carries the **Project session strip**: the Project's built-in icon avatar (opens
   the icon picker), the live **Project name** as an inline rename
-  button (same name grammar; no reparting), a text state chip (`Starting`, `Active`, `Start failed`,
+  button (same name grammar; no reparting), a text state chip (`Starting`, `Active`, `Start Failed`,
   `Running`, `Idle`, `Archived`, or `Unavailable` for a legacy Project with no session group; the chip is
-  null on Default), **Open Project session** when the Project is non-archived and its session is active
+  null on Default), **Open Project Session** when the Project is non-archived and its session is active
   (verified `GET /api/fishball-taskboard/project-session?projectId=…` lookup then
   `openProjectSession(target)`, which checks the reserved Project-session prefix, refuses Default/main/
   an unlisted or mismatched id and reuses `uiWorkspace.openSession` with rollback on failure), **Archive
   project** as an icon-only button for an active non-archived Project, and a **More project actions**
-  overflow containing **Delete project** (plus the archived danger area below). The icon picker lists the
+  overflow containing **Delete Project** (plus the archived danger area below). The icon picker lists the
   six built-in SVG icons (`folder`, `flag`, `rocket`, `book`, `wrench`, `flask`), marks the current one
   pressed and saves through owner `POST project-icon`; it is available in active, starting, start-failed
   and archived states, and refused only while a deletion claim holds the Project. For a start-failed
-  Project the header shows a **Retry start** primary button that POSTs `project/start {projectId}`;
-  for a legacy Project with no session group (state `Unavailable`) it shows **Start with brief**,
+  Project the header shows a **Retry Start** primary button that POSTs `project/start {projectId}`;
+  for a legacy Project with no session group (state `Unavailable`) it shows **Start with Brief**,
   toggling a form with nonblank Goal, Acceptance criteria and Background fields (Start disabled until
   all three are nonblank) that POSTs the flat `{projectId, goal, criteria, background}`. Default
   Project's header shows only its editable icon avatar/name metadata — no strip, Open, Archive or
   Delete. An archived non-Default Project shows the **This Project is archived.** banner with an
-  optional instruction field and **Unarchive project**, plus the danger-area Delete; while a Project above it is
+  optional instruction field and **Unarchive Project**, plus the danger-area Delete; while a Project above it is
   archived the banner says **Unarchive “<name>” first** instead, and both are disabled; its task cards
   hide task owner write controls (Drop, Reopen, task Approve and step Approve) and the procedures entry
   is hidden (read-only cues). A
   failed Project write shows its failure/retry line with the lowercase canonical code; a start whose
   answer is 200 with `handoff:{ok:false, code}` (Retry start or Start with brief)
-  is such a failure and shows `Not done: the Project session could not start (<code>). Try again.` (a
+  is such a failure and shows `Start Failed (<code>)` (a
   value that is not a plain code token shows as `handoff-failed`), until a retry begins or the Project
   becomes active. A shown failed write follows a language switch. The page
   and open Project conversation repaint live name/icon/state from board frames; archive/unarchive
@@ -1290,11 +1290,11 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   unknown). While an attached session waits on the owner the chip reads blocked and the wake line
   reads "Waiting for you", beside any running work. No progress or percentages.
 - **A watching task's card** ([design](<../../../docs/design/simple-watch/README.md>)) keeps the eye **Watch** badge. Its chip says
-  **Active**, **Paused**, **Found** or **Waiting** (held, with the reason below); an old one **Old watch**, or the retired mark. The card shows the
+  **Active**, **Paused**, **Found** or **Waiting** (held, with the reason below); an old one **Old Watch**, or the retired mark. The card shows the
   prompt, `Every <n> minutes`, a countdown to the next check or **Checking now**, what was found and when, and the last check (`Last check failed, <time> (<code>). The next one runs on time.`).
   **Edit** opens the form in the card; **Pause** / **Resume** and **Drop** sit beside it. A work task that carries a watch shows the same lines and
   controls in a box on its own card.
-- **New watch** (the eye button in the corner of Home, for Default, and of a Project's page) opens the form: what to watch for, every how many minutes (60), and
+- **New Watch** (the eye button in the corner of Home, for Default, and of a Project's page) opens the form: what to watch for, every how many minutes (60), and
   what it can cost (`One model turn per check · Up to <n> turns a day`, for every interval). It creates a watching task. Archived pages hide it.
 - **Quote.** A card's title is one native button with a quote mark at the card's top right; a click on
   the card's plain parts, Enter or Space quotes the task into Fishball's composer through DSH's own
@@ -1323,18 +1323,18 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
   (attach, detach, release) and session-state changes, keeping the owner's typed feedback. **Send
   back** opens a field for the owner’s reason or question; a successful decision removes the row
   without adding a success strip to chat.
-- **Archive / Unarchive / Delete project** (not on Default Project): **Archive project** is an icon-only
-  header button (its name in the tooltip and accessible name; so is **Unarchive project**) on an active non-archived Project and opens a short confirmation explaining that
+- **Archive / Unarchive / Delete project** (not on Default Project): **Archive Project** is an icon-only
+  header button (its name in the tooltip and accessible name; so is **Unarchive Project**) on an active non-archived Project and opens a short confirmation explaining that
   archiving suspends this Project's and its sub-Projects' Project sessions through DSH while tasks,
   cards, reviews and work sessions keep their behavior and records, and its watches stop until it is restored; confirming calls `POST
-  project/archive`. **Unarchive project** submits `POST project/unarchive` with the optional nonblank
+  project/archive`. **Unarchive Project** submits `POST project/unarchive` with the optional nonblank
   instruction (omitted when the trimmed field is blank). Both routes publish a fresh board frame after
   the core call, so an open page updates Archived/active without reload; a refused write shows its
   lowercase canonical code and Retry line.
-  **Delete project** lives in the More overflow for non-archived Projects and in the archived banner's
+  **Delete Project** lives in the More overflow for non-archived Projects and in the archived banner's
   danger area for archived ones: the server's preview opens "Delete <path>?" with Projects to delete,
   Tasks to drop, Sessions to stop and release, Procedures to delete when any, and the task destination
-  (Default Project); **Delete project** confirms with the preview's token, Cancel does nothing. The view
+  (Default Project); **Delete Project** confirms with the preview's token, Cancel does nothing. The view
   then moves to the nearest surviving ancestor (Home if none).
 - **Settings**: an icon-only gear in the board header's top-right corner opens the auto-update model
   picker (with its privacy note) and the paused-by-Stop state with Resume; its way back, an icon-only
@@ -1375,11 +1375,11 @@ task Home shows closes, Fishball's model suggests 0–2 next steps.
 - **Reads** check every pick again: one whose source changed, went or was archived is left out and not replaced. `phase` is
   `active` (nothing to show: a task is open, or the archive cannot be read), `loading`, `ready`, `none` or `failed`. Suggestions never
   enter the board view, `taskboard_read`, a Project tool or a prompt; a changed record only publishes a fresh board frame.
-- **On Home** the section "Next steps" shows up to two whole-row buttons (source label, title, quote mark; a long title wraps; named by the source and "Quote {title} in Fishball chat") or
-  one line: "Generating suggestions…", "No suggestions", "Couldn’t generate suggestions". It has no fish, retry or explanation,
+- **On Home** the section "Next Steps" shows up to two whole-row buttons (source label, title, quote mark; a long title wraps; named by the source and "Quote {title} in Fishball chat") or
+  one line: "Generating Suggestions…", "No Suggestions", "Suggestions Failed". It has no fish, retry or explanation,
   and on main only Default's Home shows it. The page reads it again with every board frame. Pressing one reads once more and, if
   the round and its source still stand, quotes it into main's composer through `insertQuote` as two plain lines, the step's words and
-  `— Next steps · <Project name, or Memo> · <source id>` (label and memo word in the page's language; a line break in a name becomes a space, and a bidi, zero-width or tag character that does not belong there is left out, as in every quote).
+  `— Next Steps · <Project name, or Memo> · <source id>` (label and memo word in the page's language; a line break in a name becomes a space, and a bidi, zero-width or tag character that does not belong there is left out, as in every quote).
   DSH draws, keeps and copies a sent quote as its own text, never the composer's summary, so the text itself is what the owner reads (2026-12-23; before,
   a JSON object, which main still understands): no preview or confirmation, the draft stays, nothing is sent, no task or session is made. Otherwise the
   suggestion stays where it is and the quote refusal line shows. Hover follows docs/project-icon.md.

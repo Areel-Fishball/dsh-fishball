@@ -150,7 +150,7 @@ eachSdk((sdk) => {
   }
   for (const lang of PAGE_UI.langs) for (const control of ['press', 'dismiss']) {
     const W = INSTALL.words[lang]
-    caseTest(sdk, 'INSTALL-UI-ST', `cancel ${control === 'press' ? 'button' : 'close'} ${lang}`, `${control === 'press' ? 'Cancel installation' : 'closing the dialog'} while installing → one cancel of that installation however often it is asked; the dialog stays until the installation answers, then says that nothing changed`, async (t) => {
+    caseTest(sdk, 'INSTALL-UI-ST', `cancel ${control === 'press' ? 'button' : 'close'} ${lang}`, `${control === 'press' ? 'Cancel Installation' : 'closing the dialog'} while installing → one cancel of that installation however often it is asked; the dialog stays until the installation answers, then says that it was cancelled`, async (t) => {
       const [install, cancel] = [gate(), gate()]
       const p = await opened(t, { lang, install: install.promise, cancel: cancel.promise }, true)
       await p[control](W.cancelInstall)

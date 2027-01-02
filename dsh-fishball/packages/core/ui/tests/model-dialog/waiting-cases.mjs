@@ -3,7 +3,7 @@
  * lead, "W-B"). Rules under test:
  * - frame (targetsView): each session is {sessionId, title, state}; title falls back to the untitled
  *   word; state 'running' and 'waiting' pass through, any other word (or none) reads 'running';
- *   the view words gain `waiting`: en "Waiting for you", zh "等待你处理";
+ *   the view words gain `waiting`: en "Waiting for You", zh "等你处理";
  * - sidebar (client.strip.js through fishball-ui's client), on an expanded row: a waiting session is drawn with DSH's
  *   StateDot state 'warning' (no spinner), a running one with 'ongoing'; each session item carries
  *   data-fishball-target-session-state="running" | "waiting".
@@ -23,8 +23,8 @@ const HOOK = Object.freeze({ item: 'data-fishball-target-session', state: 'data-
 const STATE = Object.freeze({ running: 'running', waiting: 'waiting' })
 const DOT = Object.freeze({ [STATE.running]: 'ongoing', [STATE.waiting]: 'warning' })
 const WORDS = Object.freeze({
-  waiting: Object.freeze({ en: 'Waiting for you', zh: '等待你处理' }),
-  untitled: Object.freeze({ en: 'Untitled session', zh: '未命名会话' }),
+  waiting: Object.freeze({ en: 'Waiting for You', zh: '等你处理' }),
+  untitled: Object.freeze({ en: 'Untitled Session', zh: '未命名会话' }),
 })
 const S = Object.freeze({ idPrefix: 'fbtest-waiting-', titlePrefix: 'Wait task ' })
 const session = (i, state, title = S.titlePrefix + i) => ({ sessionId: S.idPrefix + i, title, ...(state === undefined ? {} : { state }) })

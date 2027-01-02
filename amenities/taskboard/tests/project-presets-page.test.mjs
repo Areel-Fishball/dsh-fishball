@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred, textOf } from 'fishball-test-helpers/react-shim'
 import { boardTab } from './view/page.mjs'
+import { openOverflowDelete } from './view/project-cases.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
 
@@ -14,7 +15,7 @@ import { tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
 const PRESETS = Object.freeze({
   route: '/api/fishball/presets', query: 'projectId', line: 'data-fishball-project-presets', changed: 'fishball:presets', service: 'fishballPresets',
   count: Object.freeze({ zh: (own, above) => `本级 ${own} 个，来自上级 ${above} 个`, en: (own, above) => `${own} Here, ${above} from Above` }),
-  toDelete: Object.freeze({ zh: '要删除的预设', en: 'Presets to delete' }),
+  toDelete: Object.freeze({ zh: '要删除的预设', en: 'Presets to Delete' }),
 })
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true })
 const alpha = tbuiProject('p_alpha', 'Alpha lab')
@@ -106,8 +107,7 @@ for (const lang of LANGS) for (const [presets, shown] of [[undefined, false], [0
       id: alpha.id, project_path: alpha.name, project_ids: [alpha.id], projects: 2, procedures: 0, tasks: 3, sessions: 0, ...(presets === undefined ? {} : { presets }),
       destination: { id: DEFAULT.id, project_path: DEFAULT.name }, confirm_token: 'fbtest-token',
     } }))
-    await tab.press(tab.action('more-project')[0])
-    await tab.press(tab.action('delete-project')[0])
+    await openOverflowDelete(tab)
     const [dialog] = tab.byAttr('data-fishball-delete-dialog')
     assert.ok(dialog, 'the question is shown')
     const text = textOf(dialog)

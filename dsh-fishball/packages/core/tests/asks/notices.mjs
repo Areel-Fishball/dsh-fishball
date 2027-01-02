@@ -1,5 +1,5 @@
 /**
- * Black-box rows for Fishball's "Waiting for you" notifications (the user's requirements of
+ * Black-box rows for Fishball's "Waiting for You" notifications (the user's requirements of
  * 2026-11-29, Part A, as narrowed by NO-DIRECT-TO-USER part 2, 2026-11-30, R2): a notice (embed-UI
  * notify) is sent only for new Fishball question rows, one per feed change, to the hosted parent or,
  * standalone, to each connected target; no re-notify while a card stays open. A managed session's

@@ -1,9 +1,8 @@
 /**
  * Where the keyboard goes when a dialog of the Task board closes or an owner's write moves the board to another place, from the
  * requirements alone, in a real Chromium with the board hosted in the main DSH's iframe (view/live-board.mjs). The browser's own
- * rules are what these rows are about, so none is modelled but DFH-ST-04's activeElement (LEFT): everything outside an open modal dialog is inert and refuses focus(),
- * close() ends that and restores the focus natively, removing an open dialog restores nothing, and React runs a layout effect's
- * cleanup before it removes the nodes.
+ * rules are what these rows are about, so none is modelled but DFH-ST-04's activeElement (LEFT): a disabled or removed control loses the
+ * focus and takes none, and React runs a layout effect's cleanup before it removes the nodes. The dialogs and the menu are DSH's own.
  * Techniques: decision table (which dialog x how it is closed), ST (press, go out, answer, frame), EP (which write and place).
  */
 import assert from 'node:assert/strict'
@@ -21,6 +20,8 @@ after(stopLiveBoard)
 const action = (name) => '[data-fishball-action="' + name + '"]'
 const field = (name) => '[data-fishball-field="' + name + '"]'
 const opens = (hook, id) => '[' + hook + '="' + id + '"]'
+const IN_MODAL = '[role="dialog"] '
+const MENU_ROW = '[role="menuitem"]'
 const PROCEDURE_HOOK = 'data-fishball-procedure'
 const ACTION = Object.freeze({
   archive: 'archive-project', confirmArchive: 'confirm-archive-project', title: 'rename-project', more: 'more-project',
@@ -39,8 +40,11 @@ const deletedOf = (project) => ok({ deleted: { operation_id: 'fbtest-op', id: pr
 // ------------------------------------------------------------------------------- the presses that open each dialog or editor
 const openArchive = (b) => b.click(action(ACTION.archive))
 /** Delete asks the server for its preview first; the dialog shows it. */
-async function askDelete(b, project) { await b.click(action(ACTION.deleteProject)); await b.ask('answer', ROUTE.project, previewOf(project)) }
-async function deleteFromMenu(b, project) { await b.click(action(ACTION.more)); await askDelete(b, project) }
+const answered = (b, project) => b.ask('answer', ROUTE.project, previewOf(project))
+async function askDelete(b, project) { await b.click(action(ACTION.deleteProject)); await answered(b, project) }
+/** The Project's menu has one row, Delete project. */
+async function pressDelete(b) { await b.click(action(ACTION.more)); await b.click(MENU_ROW) }
+async function deleteFromMenu(b, project) { await pressDelete(b); await answered(b, project) }
 /** The page's sidebar is the one list of Projects: an archived one, or one with no session of its own, opens on main's board. */
 const toProject = (project) => async (b) => { await b.goCompose(); await b.ask('openProject', project.id) }
 const toShelf = toProject(shelf)
@@ -51,16 +55,17 @@ const noBrowser = (c) => { if (chromeBinary()) return false; c.skip(BROWSER.skip
 
 // ================================================================ a dialog closed without its write
 const IN_DIALOG = 'keydown in the dialog'
-/** The ways out: [label, the presses, what the page hears of an Escape]. With nothing focused the browser's own cancel event is the only word of it. */
+/** The ways out: [label, the presses, what the page hears of an Escape]. */
 const WAYS = Object.freeze({
-  cancel: ['Cancel clicked', (b) => b.click('dialog ' + action(ACTION.cancel)), []],
+  cancel: ['Cancel clicked', (b) => b.click(IN_MODAL + action(ACTION.cancel)), []],
   enter: ['Enter on Cancel', (b) => b.enter(), []],
   escape: ['Escape on a button', (b) => b.escape()],
-  native: ['Escape with no button focused', async (b) => { await b.ask('blur'); await b.escape() }, ['keydown outside it', 'cancel']],
+  native: ['Escape with no button focused', async (b) => { await b.ask('blur'); await b.escape() }, ['keydown outside it']],
+  beside: ['A press beside it', (b) => b.clickCorner(), []],
 })
 /** The dialogs: [label, the session, the presses that open it, the control that must have the focus after, whether Enter there opens it again, the ways out]. */
 const DIALOGS = Object.freeze([
-  ['Archive', release.projectSessionId, openArchive, ACTION.archive, [WAYS.cancel, WAYS.enter, WAYS.escape, WAYS.native]],
+  ['Archive', release.projectSessionId, openArchive, ACTION.archive, [WAYS.cancel, WAYS.enter, WAYS.escape, WAYS.native, WAYS.beside]],
   ['Delete of an archived Project', FIXTURE.manager, async (b) => { await toShelf(b); await askDelete(b, shelf) }, ACTION.deleteProject, [WAYS.cancel, WAYS.escape]],
   ['Delete of a Project from its menu', release.projectSessionId, (b) => deleteFromMenu(b, release), ACTION.more, [WAYS.cancel, WAYS.escape]],
   ['Delete of a procedure', FIXTURE.manager, openProcedureDelete, ACTION.deleteProcedure, [WAYS.cancel, WAYS.escape]],
@@ -177,7 +182,7 @@ for (const [label, frame, focus, there, take] of GOING) {
 // ================================================================ a dialog that an answer opens (Delete project's preview)
 /** The boards a Project is deleted on: [label, the session, the way to its page, the press that asks for its preview, the Project, the control that has the focus after Escape]. */
 const ASKED = Object.freeze([
-  ['a Project from its menu', release.projectSessionId, async () => {}, async (b) => { await b.click(action(ACTION.more)); await b.click(action(ACTION.deleteProject)) }, release, ACTION.more],
+  ['a Project from its menu', release.projectSessionId, async () => {}, pressDelete, release, ACTION.more],
   ['an archived Project', FIXTURE.manager, toShelf, (b) => b.click(action(ACTION.deleteProject)), shelf, ACTION.deleteProject],
 ])
 const BACK = Object.freeze([['a click', (b) => b.goCompose()], ['Tab', (b) => b.tab()]])
@@ -277,7 +282,7 @@ for (const [label, sessionId, open, confirm, title] of [
     const b = await board(c, sessionId)
     await open(b)
     await b.click(action(confirm))
-    await b.click('dialog ' + action(ACTION.cancel))
+    await b.click(IN_MODAL + action(ACTION.cancel))
     const focus = await b.ask('focusName')
     assert.equal(await b.ask('dialogOpen'), false)
     if (title) assert.equal(focus, heading(title))

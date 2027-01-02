@@ -67,7 +67,7 @@ const F = Object.freeze({
 })
 const COPY = Object.freeze({
   legacy: 'fbtest CUI2 legacy bubble', sent: 'fbtest CUI2 sent bubble', direct: 'fbtest CUI2 direct bubble',
-  failed: 'Fishball shortcut protection unavailable', pending: 'Preparing Fishball shortcut protection',
+  failed: 'Shortcut Protection Unavailable', pending: 'Preparing Shortcut Protection…',
 })
 
 const jsonResponse = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })

@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   chunk: 'client.board.js',
   factory() {
     function part({
-      React, h, ui, Choice, lookCss, BOARD, en, zh, S, HOOK, css, list, nonblank, marked, request, useLanguage, useWrite, isOpen, statuses,
+      React, h, ui, Choice, FB, lookCss, BOARD, en, zh, S, HOOK, css, list, nonblank, marked, request, useLanguage, useWrite, isOpen, statuses,
       statusText, classes, joinText, button, iconButton, native, Notice, Empty,
       Section, QuoteGlyph, SessionList, runningOf, liveState, countText, ProjectIcon, Root, createFeed,
       useFeed, Corner, Screen, BoardPane, usePlaces, FlowIcon, TaskFlow, ProcedureLibrary, draftOf,
@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
       ProjectDeleteDialog, useProjectDelete, ProjectHeader,
       ProjectMark, WatchForm, moveFocus, ANY_CONTROL,
     }) {
-      const { IconChecklistOutlineRegular, IconCloseOutlineRegular, IconEyeOutlineRegular, IconLoadingOutlineRegular, IconSettingsOutlineRegular, IconWarningOutlineRegular } = ui
+      const { IconChecklistOutlineRegular, IconCloseOutlineRegular, IconEyeOutlineRegular, IconLoadingOutlineRegular, IconSettingsOutlineRegular, IconWarningOutlineRegular, Switch } = ui
       /** A task list's counts per status (Home's open counts exclude archived Projects' tasks). */
       const countTasks = (tasks) => {
         const result = Object.fromEntries(statuses.map((status) => [status, 0]))
@@ -227,7 +227,7 @@ window.__ModuleLoader__.load({
         return h(Screen, { ...frame, title: t('settings'), extra: { [HOOK.settings]: true } },
           // The section's heading names the picker; the label only ties it to the choice (no second heading).
           h(Section, { title: t('updaterModel') },
-            h('label', { htmlFor: id, className: S.srOnly }, t('updaterModel')),
+            h('label', { htmlFor: id, className: FB.unseen }, t('updaterModel')),
             h(Choice, { id, value: key, disabled: write.busy || models === undefined, onSelect: pick, [HOOK.model]: true, items: [
               { id: BOARD.offModel, label: t('updaterOff') },
               // A saved model no longer offered still shows what is saved, but cannot be re-picked.
@@ -237,9 +237,8 @@ window.__ModuleLoader__.load({
             models?.failed ? h(Notice, { text: t('modelsFailed'), error: true }) : null,
             h('p', { className: S.note }, t('updaterPrivacy'))),
           // Whether a Project session may finish a task without the owner's acceptance (DESIGN §46.2).
-          h('section', { className: S.section }, h('label', { className: S.check },
-            h('input', { type: BOARD.native.checkbox, checked: board.projectMayFinish === true, disabled: write.busy, onChange: (event) => setting({ projectMayFinish: event.target.checked }), [HOOK.mayFinish]: true }),
-            t('projectMayFinish'))),
+          h('section', { className: S.section, [HOOK.mayFinish]: true }, h('div', { className: S.sectionBar }, h('span', { className: S.grow }, t('projectMayFinish')),
+            h(Switch, { checked: board.projectMayFinish === true, disabled: write.busy, label: t('projectMayFinish'), onChange: (projectMayFinish) => setting({ projectMayFinish }) }))),
           board.paused
             ? h(Section, { title: t('wake.paused'), extra: { [HOOK.paused]: board.paused.reason } }, h(Notice, { text: t('paused') }),
               h('div', null, button(t('resume'), () => setting({ resume: true }), { variant: BOARD.variant.primary, disabled: write.busy, [HOOK.action]: BOARD.action.resume })))
@@ -368,7 +367,7 @@ window.__ModuleLoader__.load({
         // The board's clock against this browser's, for the countdowns.
         const skew = React.useMemo(() => (Number.isFinite(board.now) ? board.now - Date.now() : 0), [board.now])
         const { quote, quoteProject, quoteSuggestion, refuseQuote, tip } = useQuote({ t, write, inputActions, rootRef: places.scrollport.rootRef })
-        const deletion = useProjectDelete({ t, write, forest, places, titleId: id + '-delete' })
+        const deletion = useProjectDelete({ t, write, forest, places })
         // A deletion preview, asked for or open, goes once its Project's page does: to another place (a live frame can move the board),
         // or out of sight (this body stays mounted behind the column's other tabs, where a modal shows nothing yet blocks the page).
         React.useLayoutEffect(() => { places.moves.current += 1; deletion.cancel() }, [visible, here])
@@ -406,7 +405,7 @@ window.__ModuleLoader__.load({
         if (screen === BOARD.screen.editor && draftInScope) {
           const frame = child(BOARD.screen.procedures, [...trailTo(libraryScope), { key: BOARD.screen.procedures, name: libraryTitle, onOpen: () => go(BOARD.screen.procedures, true) }])
           // A finished library write returns to the list with its outcome line.
-          return framed(h(ProcedureEditorScreen, { key: screen, t, board, draft, setDraft, write, frame, visible, titleId: id + '-delete-procedure', done: () => visit({ name: BOARD.screen.procedures, back: true, keepOutcome: true }) }))
+          return framed(h(ProcedureEditorScreen, { key: screen, t, board, draft, setDraft, write, frame, visible, done: () => visit({ name: BOARD.screen.procedures, back: true, keepOutcome: true }) }))
         }
         const openReport = (task) => {
           // The task may have closed since the press.

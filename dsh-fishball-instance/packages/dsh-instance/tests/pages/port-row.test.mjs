@@ -1,14 +1,14 @@
 /**
- * The card's settings with one Save, and Restart needed (README "Settings card", "Fishball port and
+ * The card's settings with one Save, and Restart Needed (README "Settings card", "Fishball port and
  * public URL"; the status route's `launch` {requestedPort, port, busy, configuredPort}):
- * - "Restart needed" while the child runs (ready) and configuredPort differs from requestedPort;
- * - the form holds Enabled and a "Fishball port" text field (placeholder "Automatic", invalid text
+ * - "Restart Needed" while the child runs (ready) and configuredPort differs from requestedPort;
+ * - the form holds Enabled and a "Fishball Port" text field (placeholder "Automatic", invalid text
  *   "1–65535", empty = unset), both written by the same Save.
  *
  * | Case | Technique | Input | Expected |
  * |---|---|---|---|
- * | PORT-RESTART-DT ×6 | DT state × (configuredPort vs requestedPort) | ready: null→p / p→null / p→r / p=p; stopped, failed: differ | Restart needed ×3 / none ×3 |
- * | PORT-FORM-EP ×2 | EP over the stored value | childPort unset / p | Enabled switch and a "Fishball port" text field, placeholder Automatic, text '' / 'p' |
+ * | PORT-RESTART-DT ×6 | DT state × (configuredPort vs requestedPort) | ready: null→p / p→null / p→r / p=p; stopped, failed: differ | Restart Needed ×3 / none ×3 |
+ * | PORT-FORM-EP ×2 | EP over the stored value | childPort unset / p | Enabled switch and a "Fishball Port" text field, placeholder Automatic, text '' / 'p' |
  * | PORT-FORM-DT ×3 | BVA + EP (valid) | '1' / '65535' on unset; '' on p | Save writes one [set 1] / [set 65535] / [unset] |
  * | PORT-FORM-BVA ×4 | BVA + EP (invalid) | '0' / '65536' / '8080.5' / 'abc' | "1–65535" under the field; Save writes nothing |
  * | PORT-FORM-ST | ST | Enabled off and port typed, then Save | one write holding both fields |
@@ -24,7 +24,7 @@ import { openSettings } from './open.mjs'
 
 const { requested: p, actual: q, other: r } = PORTS
 const launch = (requestedPort, port, configuredPort) => ({ ...NO_PORT, requestedPort, port, configuredPort })
-/** [part, state, launch, Restart needed shown]. */
+/** [part, state, launch, Restart Needed shown]. */
 const RESTART_NEEDED = Object.freeze([
   ['ready, automatic → p', STATE.ready, launch(null, q, p), true],
   ['ready, p → automatic', STATE.ready, launch(p, p, null), true],

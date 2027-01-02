@@ -91,7 +91,7 @@ deckCase('APPR-C3-EP-01', 'several fields', 'C3 EP: three fields, two of them to
 const LONG = glyphs(300)
 const longCard = () => commandCard(LONG)
 const gate = (face) => ({ shut: optionOf(face, ASKED.allow)?.disabled, says: squash(optionOf(face, ASKED.allow)?.text).includes(FACE_WORDS.en.review), box: face.reviewed && face.reviewed.checked, whole: shownOf(fieldOf(face)?.text, LONG) === LONG })
-deckCase('APPR-C3-ST-01', 'to Allow once', 'C3 ST: collapsed → Allow once shut ("Review required"), a click on it chooses nothing; expanded → still shut; ticked → open; clicked, Enter → ONE POST', async (t) => {
+deckCase('APPR-C3-ST-01', 'to Allow once', 'C3 ST: collapsed → Allow once shut ("Review Required"), a click on it chooses nothing; expanded → still shut; ticked → open; clicked, Enter → ONE POST', async (t) => {
   const { d, card } = await openApproval(live, t, longCard())
   assert.deepEqual(gate(await faceOf(d)), { shut: true, says: true, box: null, whole: false }, 'collapsed')
   await pressOn(d, PRESS.allow)

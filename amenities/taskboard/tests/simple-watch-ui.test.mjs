@@ -56,7 +56,8 @@ for (const [lang, cost] of Object.entries(COST)) {
   caseTest('SWU-FORM-BVA-01', 'interval ' + lang, '(' + lang + ') the form starts at 60 minutes; for ' + INTERVALS.map(([text]) => JSON.stringify(text)).join(', ') + ' it names the most turns a day, less than one, or what to enter, and only a whole number from 1 can be saved', async (c) => {
     const tab = await boardOf(c, [task(1)], { lang })
     await openNew(tab)
-    assert.equal(fieldIn(tab, formOf(tab, 'new'), 'watchMinutes').props.value, '60')
+    const { type, inputMode, value } = fieldIn(tab, formOf(tab, 'new'), 'watchMinutes').props
+    assert.deepEqual([type, inputMode, value], ['text', 'numeric', '60'])
     assert.equal(isOff(saveIn(tab, formOf(tab, 'new'))), true, 'nothing to watch for yet')
     await tab.type(fieldIn(tab, formOf(tab, 'new'), 'watchPrompt'), PROMPT)
     for (const [text, turns] of INTERVALS) {
@@ -135,7 +136,7 @@ for (const [kind, make] of [['a watching task', (n, value, more) => watching(n, 
 
 /** [watch, chip, what the card says, what it must not]. */
 const HOLDS = Object.freeze({
-  'board-paused': [/task board is paused/i, /任务板已暂停/], stopped: [/task is stopped/i, /任务已停止/], archived: [/Project is archived/i, /项目已归档/],
+  'board-paused': [/not checking, task board paused/i, /任务板已暂停/], stopped: [/not checking, task stopped/i, /任务已停止/], archived: [/not checking, Project archived/i, /项目已归档/],
 })
 const NEXT = Object.freeze([/next check in/i, /距下次检查还有/])
 const CHECKING = Object.freeze([/checking now/i, /正在检查/])
@@ -199,9 +200,9 @@ const OLD = Object.freeze([
   ['an armed timer', { state: 'armed', title: 'fbtest old', kind: 'timer', dueAt: AT }, 'old', /old trigger.*timer.*next/i, /原触发器.*倒计时.*下次/],
   ['a fired task-done trigger', { state: 'fired', title: 'fbtest old', kind: 'taskDone', firedAt: AT }, 'old', /old trigger.*another task done.*fired/i, /原触发器.*另一任务完成.*触发/],
   ['no trigger', { state: null, title: null, kind: null }, 'old', /no armed watch/i, /没有已布置的观察/],
-  ['a scheduled watch', { state: 'ended', title: 'fbtest old', kind: 'scheduled' }, 'old', /old scheduled watch, which checks nothing/i, /旧的定时观察，已不再检查/],
-  ['a script that had fired', { state: 'fired', title: 'fbtest old', kind: 'poll', firedAt: AT }, 'old', /script watch that fired.*checks nothing/i, /脚本监视在取消之前已触发，不再检查/],
-  ['a retired script', { state: 'retired', title: 'fbtest old', kind: 'poll' }, 'retired', /Script watch retired — needs attention.*nothing shows the condition was met/i, /脚本监视已停用，需处理.*没有证据表明条件已满足/],
+  ['a scheduled watch', { state: 'ended', title: 'fbtest old', kind: 'scheduled' }, 'old', /no longer checks: create a new watch and drop this one/i, /不再检查：新建观察，再放弃这个/],
+  ['a script that had fired', { state: 'fired', title: 'fbtest old', kind: 'poll', firedAt: AT }, 'old', /fired, no longer checks/i, /已触发，不再检查/],
+  ['a retired script', { state: 'retired', title: 'fbtest old', kind: 'poll' }, 'retired', /Script Watch Retired.*no longer checks, the condition may not have been met/i, /脚本观察已停用.*不再检查，条件未必已满足/],
 ])
 for (const [at, lang] of ['en', 'zh'].entries()) {
   caseTest('SWU-OLD-EP-01', 'old cards ' + lang, '(' + lang + ') an old watching card says what it was (' + OLD.map(([label]) => label).join(', ') + ') in one line with its title, names no "poll" and can only be dropped; a task blocked on the retired script says so too', async (c) => {
@@ -215,7 +216,7 @@ for (const [at, lang] of ['en', 'zh'].entries()) {
       assert.doesNotMatch(text, /\bpoll\b/i, label)
       assert.deepEqual([ownBy(row, WU.chip).map((node) => node.props[WU.chip]), CONTROLS.filter((name) => actionIn(row, name).length > 0)], [[chip], [WU.action.drop]], label)
     }
-    assert.match(readable(rowOf(tab, 20)), [/Script watch retired — needs attention/, /脚本监视已停用，需处理/][at])
+    assert.match(readable(rowOf(tab, 20)), [/Waits for a Retired Script Watch/, /等待的脚本观察已停用/][at])
   })
 }
 
