@@ -15,7 +15,7 @@ import { tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
 const PRESETS = Object.freeze({
   route: '/api/fishball/presets', query: 'projectId', line: 'data-fishball-project-presets', changed: 'fishball:presets', service: 'fishballPresets',
   count: Object.freeze({ zh: (own, above) => `本级 ${own} 个，来自上级 ${above} 个`, en: (own, above) => `${own} Here, ${above} from Above` }),
-  toDelete: Object.freeze({ zh: '要删除的预设', en: 'Presets to delete' }),
+  toDelete: Object.freeze({ zh: '要删除的预设', en: 'Presets to Delete' }),
 })
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true })
 const alpha = tbuiProject('p_alpha', 'Alpha lab')

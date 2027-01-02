@@ -146,7 +146,7 @@ export function registerTaskboardChildPersistence() {
   const withLibrary = (more = {}) => ({ kept: true, frame: frameOf(1, { procedures: [LIBRARY] }), ...more })
   const sidebarFrom = (sid) => async (s) => { await visit(s, sid); await visit(s, D) }
   const ROUTES = [
-    ['Open Project session on main\'s board', async (s) => { await visit(s, FIXTURE.manager); await s.tab.openProject(docs.id); await enterBy(s, opensOf(s.tab)[0], docs, 'Open Project session') }],
+    ['Open Project session on main\'s board', async (s) => { await visit(s, FIXTURE.manager); await s.tab.openProject(docs.id); await enterBy(s, opensOf(s.tab)[0], docs, 'Open Project Session') }],
     ['the sidebar, from another Project\'s session', sidebarFrom(notes.projectSessionId)],
     ['the sidebar, from a foreign session', sidebarFrom(TCP.sid.foreign)],
     ['the sidebar, after no session was on screen', async (s) => { s.sidebar.show(undefined); await s.tab.settle(); await visit(s, D) }],

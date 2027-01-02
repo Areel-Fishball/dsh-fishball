@@ -52,7 +52,7 @@ export function registerTbuiArchiveLegacy() {
     const trigger = archiveButton()
     assert.ok(tab.elementOf(trigger), 'Archive trigger page element')
     tab.elementOf(trigger).focus()
-    await activate(tab, trigger, 'Archive project')
+    await activate(tab, trigger, 'Archive Project')
     let dialog = archiveDialog(tab, alpha.name)
     assert.ok(dialog, 'archive confirmation dialog opens')
     assert.ok(norm(textOf(dialog)).includes(alpha.name), 'dialog names the Project: ' + show(norm(textOf(dialog))))
@@ -97,7 +97,7 @@ export function registerTbuiArchiveLegacy() {
     const answer = [refused(TBUI.code.deleting), okJson({ projectId: alpha.id, sessions: [] })]
     tab.answer(TBUI.route.archive, () => answer.shift() ?? okJson({ projectId: alpha.id, sessions: [] }))
     const openArchive = async () => {
-      await activate(tab, findControls(tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive project')
+      await activate(tab, findControls(tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive Project')
       const dialog = archiveDialog(tab, alpha.name)
       assert.ok(dialog, 'confirmation dialog')
       await activate(tab, confirmArchiveIn(tab, dialog), 'Confirm Archive')
@@ -117,7 +117,7 @@ export function registerTbuiArchiveLegacy() {
     const second = await activePage(c)
     let fail = true
     second.tab.answer(TBUI.route.archive, () => { if (fail) { fail = false; return 'reject' } return okJson({ projectId: alpha.id, sessions: [] }) })
-    await activate(second.tab, findControls(second.tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive project')
+    await activate(second.tab, findControls(second.tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive Project')
     const dialog = archiveDialog(second.tab, alpha.name)
     await activate(second.tab, confirmArchiveIn(second.tab, dialog), 'Confirm Archive')
     assert.ok(statusLines(second.tab).length > 0 || /not done|failed|error|try again|could not/i.test(visibleText(second.tab)), 'network error line shown')
@@ -190,7 +190,7 @@ export function registerTbuiArchiveLegacy() {
     assert.ok(findControls(sTab, PATTERN.delete).some((n) => n.tag === 'button' || n.props?.role === 'menuitem'), 'Delete lives in the start-failed overflow')
     await activate(sTab, overflowControl(sTab), 'close overflow')
     const from = sTab.fetches().length
-    await activate(sTab, findControls(sTab, PATTERN.retryStart)[0], 'Retry start')
+    await activate(sTab, findControls(sTab, PATTERN.retryStart)[0], 'Retry Start')
     const startCalls = callsTo(sTab, TBUI.route.start, from)
     assert.deepEqual(startCalls.map(callShape), [{ method: 'POST', path: TBUI.route.start, body: { projectId: failed.id } }], 'Retry start POSTs only {projectId}')
     const recovered = frameOf([DEFAULT, failed], [], 2)
@@ -443,7 +443,7 @@ for (const lang of ['en', 'zh']) {
 }
 
 /** The owner, 2026-12-24: Archive and Unarchive are icon buttons, named for a screen reader and by their tooltip. */
-const ICON_ONLY = Object.freeze({ en: Object.freeze({ archive: 'Archive project', unarchive: 'Unarchive project' }), zh: Object.freeze({ archive: '归档项目', unarchive: '取消归档项目' }) })
+const ICON_ONLY = Object.freeze({ en: Object.freeze({ archive: 'Archive Project', unarchive: 'Unarchive Project' }), zh: Object.freeze({ archive: '归档项目', unarchive: '取消归档项目' }) })
 for (const [lang, names] of Object.entries(ICON_ONLY)) {
   caseTest('TBUI-ARCHIVE-ICON-01', lang, '(' + lang + ') "' + names.archive + '" on a Project\'s page and "' + names.unarchive + '" on an archived one are icon-only buttons with that accessible name; the first opens the confirmation, the second posts project/unarchive', async (c) => {
     const iconButton = (tab, name) => {

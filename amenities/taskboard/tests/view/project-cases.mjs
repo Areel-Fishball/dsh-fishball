@@ -166,7 +166,7 @@ export function registerProjectCases() {
       assert.equal(dialog(), undefined, 'cancelled')
       assert.equal(calls.length, 1, 'Cancel sends nothing')
       await openOverflowDelete(tab)
-      await tab.press(tab.action(V3.action.confirmDelete, [dialog()])[0], 'Delete project')
+      await tab.press(tab.action(V3.action.confirmDelete, [dialog()])[0], 'Delete Project')
       assert.deepEqual(calls.at(-1), { id: target.id, confirm_token: preview.confirm_token })
       assert.equal(calls.filter((x) => x.confirm_token).length, 1, 'one confirm')
       const unstopped = sessions.filter((s) => C.unstopped.includes(s.outcome)).map((s) => Q.copy.shortId(s.sessionId))
@@ -202,7 +202,7 @@ export function registerProjectCases() {
     assert.deepEqual(dialogs(), [0, 0], 'back on ' + a.name + ': the stale preview is not shown')
     await openOverflowDelete(tab)
     assert.equal(tab.byAttr(H.deleteDialog)[0]?.props[H.deleteDialog], a.id, 'the fresh preview\'s dialog is ' + a.name + '\'s')
-    await tab.press(tab.action(V3.action.confirmDelete)[0], 'Delete project')
+    await tab.press(tab.action(V3.action.confirmDelete)[0], 'Delete Project')
     assert.deepEqual(calls, [{ id: a.id }, { id: a.id }, { id: a.id, confirm_token: previewOf(a).confirm_token }], 'only ' + a.name + ' is previewed and confirmed')
   })
 }

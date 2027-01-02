@@ -1,6 +1,6 @@
 /**
  * The procedure auto-judge on the owner page (TBJ-V-*; the lead's requirements of 2026-12-07, J §7; copy and hooks in
- * view/constants.mjs AUTO_JUDGE): the editor's second step disclosure "Auto-judge instructions" (after Instruction, open at first
+ * view/constants.mjs AUTO_JUDGE): the editor's second step disclosure "Auto-judge Instructions" (after Instruction, open at first
  * when the step has text; a button with aria-expanded) with its field and code-point counter, Save sending every step's autoJudge, a refusal marking
  * its field; the task flow's judge button showing and hiding a step's autoJudge. The privacy note: view/cases.mjs.
  */
@@ -128,7 +128,7 @@ export function registerProcedureJudgeCases() {
     await tab.deliver({ ...board([]), revision: 9, procedures: [{ ...LIBRARY, name: 'fbtest their name', version: 4 }] })
     assert.deepEqual([refusedCalls.map((body) => body.expectedVersion), field().props.value], [[1], 'fbtest my name'])
     const line = tab.lines('alert').map(norm).join()
-    assert.ok(/procedure was changed/i.test(line) && !/this task/i.test(line), line)
+    assert.ok(/^Not Saved, changed elsewhere.*save again to replace/i.test(line) && !/this task/i.test(line), line)
     const calls = routeCalls(tab, saved(5))
     await save(tab)
     assert.deepEqual(calls.map((body) => [body.expectedVersion, body.name]), [[4, 'fbtest my name']])

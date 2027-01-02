@@ -21,7 +21,7 @@ const AU = Object.freeze({
   field: Object.freeze({ name: 'name' }),
   action: Object.freeze({ newProcedure: 'new-procedure', saveProcedure: 'save-procedure' }),
   copy: Object.freeze({
-    draftLeft: 'Not saved: this procedure\'s Project moved out of this board, so the open draft was closed.',
+    draftLeft: 'Not Saved, the Project of this procedure has left this board',
   }),
   role: Object.freeze({ alert: 'alert', status: 'status' }),
   header: Object.freeze({ slot: 'conversation.session.header.actions', id: 'fishball-taskboard' }),
@@ -64,7 +64,7 @@ const openLibrary = (tab) => tab.press(tab.action(DIR.action.procedures)[0], 'Pr
 async function newScope(tab) {
   const bodies = []
   tab.answer(AU.route.procedure, (call) => { bodies.push(call.json()); return { status: TBUI.http.ok, json: { ok: true, revision: 9, procedure: PROC.global } } })
-  await tab.press(tab.action(AU.action.newProcedure)[0], 'New procedure')
+  await tab.press(tab.action(AU.action.newProcedure)[0], 'New Procedure')
   assert.ok(editorShown(tab), 'New opens the editor')
   await tab.type(tab.byAttr('data-fishball-field', 'name')[0], 'fbtest audit new')
   await tab.press(tab.action(AU.action.saveProcedure)[0], 'Save')

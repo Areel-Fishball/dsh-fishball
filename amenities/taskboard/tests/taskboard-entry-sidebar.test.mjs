@@ -130,7 +130,7 @@ export function registerEntrySidebar() {
       assertOneBoard(s, M, null, 'asked')
       assertArchivedPage(s, shelf, 'asked')
       s.tab.answer(TBUI.route.unarchive, () => okJson({ projectId: shelf.id, sessions: [] }))
-      await s.tab.press(findControls(s.tab, PATTERN.unarchive)[0], 'Unarchive project')
+      await s.tab.press(findControls(s.tab, PATTERN.unarchive)[0], 'Unarchive Project')
       assert.deepEqual(callsTo(s.tab, TBUI.route.unarchive).map(callShape), [{ method: 'POST', path: TBUI.route.unarchive, body: { projectId: shelf.id } }], 'one unarchive')
       assertClean(s.tab, label)
     })
@@ -201,8 +201,8 @@ export function registerEntrySidebar() {
         assertOneBoard(s, M, null, 'from ' + from)
         assertPlace(s, { board: project.name, open: [] }, 'from ' + from)
         assert.deepEqual(s.tab.action(start).map(isDisabled), [false], from + ': ' + start)
-        await s.tab.press(s.tab.action('more-project')[0], 'More project actions')
-        assert.deepEqual(menuRows(s.tab).map((n) => norm(textOf(n))), ['Delete project'], from + ': Delete project')
+        await s.tab.press(s.tab.action('more-project')[0], 'More Project Actions')
+        assert.deepEqual(menuRows(s.tab).map((n) => norm(textOf(n))), ['Delete Project'], from + ': Delete project')
       }
       assertClean(s.tab, label)
     })
@@ -210,7 +210,7 @@ export function registerEntrySidebar() {
 
   // ================================================================ the board in the right side's "+" (it has no header button)
   for (const [session, sid] of ENTRIES) {
-    for (const [lang, title] of [['en', 'Task board'], ['zh', '任务板']]) {
+    for (const [lang, title] of [['en', 'Task Board'], ['zh', '任务板']]) {
       caseTest('TES-04', session + ', ' + lang, 'EP (' + session + ' on screen, its board closed by the owner, ' + lang + '): DSH\'s new tab offers the board once, as ' + title + ', and picking it leaves exactly one board, displayed; the header entry draws nothing', async (c) => {
         const s = await onDsh(c, sid, { lang })
         await moved(s, (o) => CLOSED[1](o, sid))

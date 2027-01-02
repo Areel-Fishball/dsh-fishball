@@ -25,7 +25,7 @@ const WORKSPACE = {
 }
 const BOARD = {
   row: 'fishball-taskboard',
-  title: 'Task board',
+  title: 'Task Board',
   guideId: 'board',
   guideOrder: 20,
 }

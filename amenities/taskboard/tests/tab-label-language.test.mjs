@@ -15,7 +15,7 @@ import { TAB_SEAT, dshSidebar, savedLayouts } from './view/dsh-sidebar.mjs'
 import { BLOCKED, LIBRARY, TCP, api, assertClean, docs, draftField, frameOf, heading, scene, startDraft, visit } from './view/project-sessions.mjs'
 
 /** The package's own name of the tab (its dictionary's `title`), by language. */
-const TITLE = Object.freeze({ en: 'Task board', zh: '任务板' })
+const TITLE = Object.freeze({ en: 'Task Board', zh: '任务板' })
 /** Each language opened under, then switched to: the other, the same again, back, and the other once more. */
 const SWITCHES = Object.freeze({ en: Object.freeze(['zh', 'zh', 'en', 'zh']), zh: Object.freeze(['en', 'en', 'zh', 'en']) })
 const OTHER = Object.freeze({ en: 'zh', zh: 'en' })

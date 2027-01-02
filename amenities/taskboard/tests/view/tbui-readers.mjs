@@ -354,7 +354,7 @@ export async function openBrief(tab) {
   if (briefFields(tab).goal) return
   const trigger = findControls(tab, PATTERN.startWithBrief).find((n) => n.tag === 'button') ?? findControls(tab, PATTERN.startWithBrief)[0]
   assert.ok(trigger, 'a Start with brief action')
-  await activate(tab, trigger, 'Start with brief')
+  await activate(tab, trigger, 'Start with Brief')
 }
 export function briefFields(tab, root = tab.tree()) {
   return {

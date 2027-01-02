@@ -92,14 +92,14 @@ const lines = (tab) => [...tab.lines(Q.role.status), ...tab.lines(Q.role.alert)]
 export function registerDirectoryCases() {
   // ================================================================ title bars (EP; Home's is cases.mjs TBV-UC-01)
   for (const [label, p, ancestors, deletable] of [['Default Project', DEFAULT_PROJECT, [], false], ['a root', R, [], true], ['a nested Project', C, [R], true]]) {
-    caseTest('TBD-EP-02', label, label + ': the directory without Back (Home fish' + (ancestors.length ? ', ' + ancestors.map((x) => x.name).join(', ') : '') + ', then the h2 "' + p.name + '") in the sticky header with the summary counts; no "Task board" title, no Settings gear; Procedures' + (deletable ? ' and Delete project' : ', no Delete project') + '; no breadcrumb outside the header', async (c) => {
+    caseTest('TBD-EP-02', label, label + ': the directory without Back (Home fish' + (ancestors.length ? ', ' + ancestors.map((x) => x.name).join(', ') : '') + ', then the h2 "' + p.name + '") in the sticky header with the summary counts; no "Task Board" title, no Settings gear; Procedures' + (deletable ? ' and Delete project' : ', no Delete project') + '; no breadcrumb outside the header', async (c) => {
       const tab = await at(c, p.id)
       assertChildBar(tab, p.name, label, 0)
       const band = sticky(tab)
       assert.ok(band && contains(band, nav(tab)[0]), 'the title bar is in the sticky header')
       assert.ok(tab.byAttr(H.count).some((n) => contains(band, n)), 'the summary counts in the sticky header')
       assert.deepEqual(crumbs(tab), [DIR.crumb.home, ...ancestors.map((x) => x.id)], 'the crumbs')
-      assert.ok(!norm(textOf(band)).includes(DIR.copy.title), 'no "Task board" title on a Project')
+      assert.ok(!norm(textOf(band)).includes(DIR.copy.title), 'no "Task Board" title on a Project')
       assert.deepEqual([tab.action(A.settings).length, tab.action(A.procedures).length, tab.action(A.deleteProject).length], [0, 1, 0], 'the corner tools: no direct Delete')
       const more = tab.action(V3.action.moreProject)[0]
       if (deletable) {
