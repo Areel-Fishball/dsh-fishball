@@ -1,9 +1,10 @@
 /**
- * DSH's Session panel on Fishball's page (DESIGN §45.1): the task sessions of Everything or of a Project, the work sessions of a
- * task, and no Environment. The page at the component level (support/session-page.mjs); DSH draws the rows, so what a row says is
+ * DSH's Session panel on Fishball's page (DESIGN §45.1): the task sessions of Everything or of a Project and of every Project below it
+ * (the owner, 2027-01-02), the work sessions of a task, and no Environment. The page at the component level (support/session-page.mjs); DSH draws the rows, so what a row says is
  * what the page hands DSH's `sessionPanelActivities`. Expected values are the requirements'.
- * Techniques: DT (conversation × list; status × row; what a report has × hover text; whose card × hover word), EP (languages, names), ST
- * (frames, a card that comes and goes, a task's work submitted and accepted, several closed at once, services), UC (a press).
+ * Techniques: DT (conversation × list; conversation × where a Project stands; depth × time; status × row; what a report has × hover text; whose
+ * card × hover word), EP (languages, names, order, style), ST (frames, a card that comes and goes, a task's work submitted and accepted, several
+ * closed at once, a Project below that changes, services), UC (a press).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
@@ -43,11 +44,29 @@ const withWork = (t, sessions, options = {}) => {
   return sessionPage(t, { board: boardFrame({ cards: [card] }), ...options }).then((p) => ({ p, card, rows: () => p.follow(card.taskSessionId, LIST.work).rows() }))
 }
 
+/**
+ * The tree of the branch cases: North / Deep / Leaf, with South beside North, and Shut, archived in North, with Inner, not archived itself,
+ * under it. Each holds an open task named for it and a closed one. Without a message a task is dated from its creation; these have neither.
+ */
+const north = projectOf('north', 'North')
+const deep = projectOf('deep', 'Deep', { parent: north })
+const leaf = projectOf('leaf', 'Leaf', { parent: deep })
+const shut = projectOf('shut', 'Shut', { parent: north, archived: true })
+const inner = projectOf('inner', 'Inner', { parent: shut })
+const south = projectOf('south', 'South')
+const TREE = Object.freeze([north, deep, leaf, shut, inner, south])
+const taskOf = (project, more = {}) => cardOf((project?.id ?? 'default') + (more.key ?? ''), 'Task of ' + (project?.name ?? 'Default') + (more.key ?? ''), { project, createdAt: null, ...more.card })
+const OPEN = new Map([null, ...TREE].map((project) => [project, taskOf(project)]))
+const DONE = [null, ...TREE].map((project) => taskOf(project, { key: ' done', card: { status: STATUS.done } }))
+const BRANCH = boardFrame({ projects: TREE, cards: [...DONE, ...OPEN.values()] })
+/** Open tasks that no one of Everything, North and Deep may see, beside South's closed one. */
+const HIDDEN = boardFrame({ projects: TREE.filter((project) => project !== south), cards: [OPEN.get(shut), OPEN.get(inner), ...DONE] })
+
 // ------------------------------------------------------------------------------------------------ what each conversation lists
 const NOTHING = Object.freeze([])
 for (const [row, sessionId, tasks, work] of [
-  ['Everything', MAIN, [ownTask.title], NOTHING],
-  ['a Project with a child Project', alpha.projectSessionId, [ofAlpha.title], NOTHING],
+  ['Everything', MAIN, [ownTask, ofAlpha, betaTask, bareTask].map(({ title }) => title), NOTHING],
+  ['a Project with a child Project', alpha.projectSessionId, [ofAlpha, betaTask, bareTask].map(({ title }) => title), NOTHING],
   ['the child Project', beta.projectSessionId, [betaTask.title, bareTask.title], NOTHING],
   ['a task session', ofAlpha.taskSessionId, NOTHING, [running.title, kept.title]],
   ['a relayed work session of the task', relayId(running), NOTHING, [running.title, kept.title]],
@@ -55,7 +74,7 @@ for (const [row, sessionId, tasks, work] of [
   ['a closed task\'s session', 'session-task-done', NOTHING, NOTHING],
   ['any other session', RELAY_OTHER, NOTHING, NOTHING],
 ]) {
-  caseTest('PANEL-LIST-DT-01', row, `${row} → ${tasks.length} task session(s) and ${work.length} work session(s): its own open tasks alone, or its task's work sessions, kept ones included`, async (t) => {
+  caseTest('PANEL-LIST-DT-01', row, `${row} → ${tasks.length} task session(s) and ${work.length} work session(s): the open tasks of its level and below, or its task's work sessions, kept ones included`, async (t) => {
     const p = await sessionPage(t, { board: BOARD, relays: RELAYS })
     assert.deepEqual(texts(p, sessionId, LIST.tasks).toSorted(), [...tasks].toSorted(), 'task sessions')
     assert.deepEqual(texts(p, sessionId, LIST.work), work, 'work sessions')
@@ -73,14 +92,16 @@ for (const [row, sessionId, card] of [['Everything', MAIN, ownTask], ['a Project
     // The tree has a Project's tasks while the owner is in it.
     if (card.project_id !== DEFAULT) await p.openRow(alpha.id)
     const work = card.sessions.map(({ title }) => title)
+    const before = texts(p, sessionId, LIST.tasks).toSorted()
+    assert.ok(before.includes(card.title), 'precondition: listed')
     await p.setBoard(boardWith({ ...card, status: STATUS.submitted }))
-    assert.deepEqual([texts(p, sessionId, LIST.tasks), texts(p, card.taskSessionId, LIST.work)], [[card.title], work])
+    assert.deepEqual([texts(p, sessionId, LIST.tasks).toSorted(), texts(p, card.taskSessionId, LIST.work)], [before, work])
     assert.ok(p.row(card.id), 'its sidebar row')
     rowOf(p, sessionId, LIST.tasks, card.id).action.onClick()
     await p.settle()
     assert.deepEqual([p.current(), p.kind()], [card.taskSessionId, 'task'], 'its session opens')
     await p.setBoard(boardWith(closedCards([card])[0]))
-    assert.deepEqual([texts(p, sessionId, LIST.tasks), p.row(card.id)], [[], undefined])
+    assert.deepEqual([texts(p, sessionId, LIST.tasks).toSorted(), p.row(card.id)], [before.filter((title) => title !== card.title), undefined])
   })
 }
 /** Three tasks of one Project that the owner accepts together, and one more that is not among them. */
@@ -88,7 +109,7 @@ const together = Object.freeze(['Draw', 'Build', 'Test'].map((title) => cardOf(t
 const beside = cardOf('beside', 'Beside', { project: alpha })
 for (const [order, arrival] of ARRIVALS) {
   for (const [row, staying, line] of [['one more stays open', [beside], ''], ['none stays open', [], WORDS.en.noTasks]]) {
-    caseTest('PANEL-LIST-ST-02', `${row}, ${order}`, `one board frame closes three tasks of a Project, ${row} (${order}) → all three leave the panel and the tree at once, ${staying.length} left; the other lists stay`, async (t) => {
+    caseTest('PANEL-LIST-ST-02', `${row}, ${order}`, `one board frame closes three tasks of a Project, ${row} (${order}) → all three leave the Project's panel, Everything's above it and the tree at once, ${staying.length} left; Default's own stays`, async (t) => {
       const frame = (cards) => boardFrame({ projects: [alpha], cards: [...cards, ...staying, ownTask] })
       const p = await sessionPage(t, { board: frame(together) })
       await p.openRow(alpha.id)
@@ -99,18 +120,154 @@ for (const [order, arrival] of ARRIVALS) {
       assert.deepEqual([listed(), inTree()], [all, all], 'precondition')
       await p.setBoard(frame(closedCards(together)), arrival)
       const left = staying.map(({ title }) => title)
-      assert.deepEqual([listed(), inTree(), texts(p, MAIN, LIST.tasks)], [left, left, [ownTask.title]])
+      assert.deepEqual([listed(), inTree(), texts(p, MAIN, LIST.tasks)], [left, left, [ownTask.title, ...left]])
       assert.equal(Object.values(await p.sections(alpha.projectSessionId)).map(({ text }) => text).join(''), line)
       for (const { taskSessionId } of together) assert.deepEqual(texts(p, taskSessionId, LIST.work), [], 'a closed task\'s session lists nothing')
     })
   }
 }
 
+// ------------------------------------------------------------------------------------------------ a whole branch (the owner, 2027-01-02)
+for (const [row, sessionId, projects] of [
+  ['Everything', MAIN, [null, north, deep, leaf, south]],
+  ['a Project with two levels below it', north.projectSessionId, [north, deep, leaf]],
+  ['a Project between two', deep.projectSessionId, [deep, leaf]],
+  ['the lowest Project', leaf.projectSessionId, [leaf]],
+  ['a Project beside them', south.projectSessionId, [south]],
+]) {
+  caseTest('PANEL-BRANCH-DT-01', row, `${row} → the open tasks of ${projects.length} Project(s): its own and all below at any depth, none above or beside, none of an archived one or of a Project under that, no closed task`, async (t) => {
+    const p = await sessionPage(t, { board: BRANCH })
+    assert.deepEqual(texts(p, sessionId, LIST.tasks), projects.map((project) => OPEN.get(project).title))
+  })
+}
+/** [what the board's list of Projects is, the Projects in it, the Projects in the order that the panel has them] */
+const ownDefault = Object.freeze({ ...projectOf('default', 'Default'), projectSessionId: null })
+for (const [row, projects, groups] of [
+  ['the tree\'s order', [north, deep, leaf, south], [null, north, deep, leaf, south]],
+  ['another order, Default among them', [south, north, ownDefault, deep, leaf], [null, south, north, deep, leaf]],
+]) {
+  caseTest('PANEL-BRANCH-EP-01', row, `the rows that DSH gets, with the board's Projects in ${row}: Default's own first, then each Project's together as the board lists the Projects; in each the newest message first and a task without a time last, whatever the board's order of tasks and however new another Project's`, async (t) => {
+    const three = (project) => ['old', 'none', 'new'].map((key) => taskOf(project, { key: ' ' + key }))
+    const cards = groups.toReversed().flatMap(three)
+    // The further down the list, the newer.
+    const last = Object.fromEntries(groups.flatMap((project, at) => {
+      const [old, , recent] = three(project)
+      return [[old.taskSessionId, NOW - DAY + at * MINUTE], [recent.taskSessionId, NOW - 60 * MINUTE + at * MINUTE]]
+    }))
+    const p = await sessionPage(t, { board: boardFrame({ projects, cards }), last })
+    assert.deepEqual(texts(p, MAIN, LIST.tasks), groups.flatMap((project) => ['new', 'old', 'none'].map((key) => 'Task of ' + (project?.name ?? 'Default') + ' ' + key)))
+  })
+}
+/** [the conversation, whose task, the Project's name after the time, the path on the hover card] */
+for (const lang of LANGS) {
+  for (const [row, sessionId, project, name, path] of [
+    ['Everything\'s own', MAIN, null, null, undefined],
+    ['a Project\'s own', north.projectSessionId, north, null, undefined],
+    ['one level below Everything', MAIN, north, 'North', ['North']],
+    ['three levels below Everything', MAIN, leaf, 'Leaf', ['North / Deep / Leaf']],
+    ['one level below a Project', north.projectSessionId, deep, 'Deep', ['Deep']],
+    ['two levels below a Project', north.projectSessionId, leaf, 'Leaf', ['Deep / Leaf']],
+  ]) {
+    for (const [when, last, label] of [['a message yesterday', NOW - DAY, WORDS[lang].yesterday], ['no message', undefined, null]]) {
+      caseTest('PANEL-BRANCH-DT-02', `${row}, ${when}, ${lang}`, `a task ${row}, ${when}: its row ends in ${[label, name].filter(Boolean).join(' · ') || 'nothing'}; ${path ? 'its hover card has the path from here, ' + path : 'no path on its hover card'}`, async (t) => {
+        const card = OPEN.get(project)
+        const p = await sessionPage(t, { board: BRANCH, lang, last: last === undefined ? {} : { [card.taskSessionId]: last } })
+        const { text, time, details } = rowOf(p, sessionId, LIST.tasks, card.id)
+        assert.deepEqual([text, time, details.description], [card.title, [label, name].filter(Boolean).join(' · ') || null, path])
+        assert.equal(details.statusText, WORDS[lang].idle, 'the hover card keeps the state')
+      })
+    }
+  }
+}
+for (const [row, sessionId, own] of [['Everything', MAIN, null], ['a Project', north.projectSessionId, north]]) {
+  caseTest('PANEL-BRANCH-ST-01', row, `the list of ${row} follows the Projects below it with each frame: a task added, moved to another one, closed; a Project renamed, moved out of the branch, archived with what is under it, restored`, async (t) => {
+    const mine = OPEN.get(own)
+    const [first, second] = ['a', 'b'].map((key) => taskOf(deep, { key: ' ' + key }))
+    const under = (card, project) => ({ ...card, project_id: project.id, project_path: project.project_path })
+    const p = await sessionPage(t, { board: boardFrame({ projects: TREE, cards: [mine, first] }) })
+    const list = p.follow(sessionId, LIST.tasks)
+    const seen = () => list.rows().map(({ text, time }) => [text, time])
+    const head = [mine.title, null]
+    assert.deepEqual(seen(), [head, [first.title, 'Deep']])
+    const step = async (what, projects, cards, rows) => {
+      await p.setBoard(boardFrame({ projects, cards: [mine, ...cards] }))
+      assert.deepEqual(seen(), [head, ...rows], what)
+    }
+    await step('added', TREE, [first, second], [[first.title, 'Deep'], [second.title, 'Deep']])
+    await step('moved', TREE, [first, under(second, leaf)], [[first.title, 'Deep'], [second.title, 'Leaf']])
+    await step('moved under an archived Project', TREE, [first, under(second, inner)], [[first.title, 'Deep']])
+    await step('closed', TREE, [...closedCards([first]), under(second, leaf)], [[second.title, 'Leaf']])
+    const withDeep = (change) => TREE.map((project) => (project === deep ? { ...deep, ...change } : project))
+    const cards = [first, under(second, leaf)]
+    await step('renamed', withDeep({ name: 'Deeper' }), cards, [[first.title, 'Deeper'], [second.title, 'Leaf']])
+    assert.deepEqual(list.rows().at(-1).details.description, [own === null ? 'North / Deeper / Leaf' : 'Deeper / Leaf'], 'the path has the new name')
+    await step('archived', withDeep({ archived: true }), cards, [])
+    await step('restored', TREE, cards, [[first.title, 'Deep'], [second.title, 'Leaf']])
+    await step('the Project moved under South', withDeep({ parent_project_id: south.id }), cards, own === null ? [[first.title, 'Deep'], [second.title, 'Leaf']] : [])
+  })
+  caseTest('PANEL-BRANCH-ST-02', row, `a session two levels or more below ${row} starts to run and has a message: its row in the list above says so without a frame of the board`, async (t) => {
+    const card = OPEN.get(leaf)
+    const p = await sessionPage(t, { board: BRANCH })
+    const list = p.follow(sessionId, LIST.tasks)
+    const seen = () => { const { status, time, details } = list.rows().find(({ id }) => id === card.id); return [status, time, details.statusText] }
+    assert.deepEqual(seen(), ['inactive', 'Leaf', WORDS.en.idle])
+    await p.setStatus(card.taskSessionId, { running: true })
+    assert.deepEqual([seen()[0], seen()[1]], ['running', 'Leaf'])
+    await p.setLast(card.taskSessionId, NOW - MINUTE)
+    assert.deepEqual(seen()[1], '15:29 · Leaf')
+  })
+  caseTest('PANEL-BRANCH-UC-01', row, `a press on the row of a task from a Project below ${row} opens that task's session`, async (t) => {
+    const card = OPEN.get(leaf)
+    const p = await sessionPage(t, { board: BRANCH })
+    const { action } = rowOf(p, sessionId, LIST.tasks, card.id)
+    assert.equal(action.kind, 'goto')
+    action.onClick()
+    await p.settle()
+    assert.deepEqual([p.state.opens, p.current(), p.kind()], [[MAIN, card.taskSessionId], card.taskSessionId, 'task'])
+  })
+}
+/** One date formatter a kind of label (time, weekday, date, full date): making them a row at every change stopped the page (2027-01-03). */
+caseTest('PANEL-BRANCH-BVA-01', 'many tasks', '200 open tasks, their last messages today, within the week, this year and last year, and 20 changes after that: the rows say so, and the page has made no more than 4 date formatters', async (t) => {
+  const ages = [[MINUTE, '15:29'], [3 * DAY, 'Mon'], [60 * DAY, '11/1'], [400 * DAY, '11/26/2025']]
+  const cards = Array.from({ length: 200 }, (_, at) => taskOf(null, { key: ' ' + at }))
+  const last = Object.fromEntries(cards.map(({ taskSessionId }, at) => [taskSessionId, NOW - ages[at % ages.length][0]]))
+  const made = t.mock.fn(Intl.DateTimeFormat)
+  const p = await sessionPage(t, { board: boardFrame({ cards }), last, intl: { DateTimeFormat: made } })
+  const list = p.follow(MAIN, LIST.tasks)
+  for (let at = 0; at < 20; at += 1) await p.setStatus(cards[at].taskSessionId, { running: true })
+  const said = new Map(list.rows().map(({ id, time }) => [id, time]))
+  assert.deepEqual(cards.map(({ id }) => said.get(id)), cards.map((_, at) => ages[at % ages.length][1]))
+  assert.ok(made.mock.callCount() <= ages.length, `${made.mock.callCount()} formatters`)
+})
+for (const zone of ['Asia/Kolkata', 'America/New_York']) caseTest('PANEL-BRANCH-ST-03', zone, 'the computer moves to ' + zone + ' while the page is open: the next change of the list says the times of the new zone', async (t) => {
+  const before = process.env.TZ
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before })
+  const at = NOW - MINUTE
+  const card = taskOf(null)
+  const p = await sessionPage(t, { board: boardFrame({ cards: [card] }), last: { [card.taskSessionId]: at } })
+  const list = p.follow(MAIN, LIST.tasks)
+  assert.equal(list.rows()[0].time, '15:29')
+  process.env.TZ = zone
+  const there = new Date(at)
+  await p.setStatus(card.taskSessionId, { running: true })
+  assert.equal(list.rows()[0].time, [there.getHours(), there.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':'))
+})
+caseTest('PANEL-BRANCH-EP-02', 'style', 'in the list of task sessions DSH\'s trailing text of a row takes at most half of the row and ends in an ellipsis; the list of work sessions keeps DSH\'s own', async (t) => {
+  const p = await sessionPage(t, { board: BRANCH })
+  const rules = p.page.styles().join('\n').matchAll(/([^{}]+)\{([^{}]*)\}/g)
+  const trailing = Array.from(rules, ([, selector, body]) => [selector.trim(), body]).filter(([selector]) => selector.includes('[data-activity-time]'))
+  assert.deepEqual(trailing.map(([selector]) => selector), [`[data-session-panel-activities="${LIST.tasks}"] [data-activity-time]`])
+  const declared = new Map(trailing[0][1].split(';').filter(Boolean).map((line) => line.split(':').map((part) => part.trim())))
+  assert.deepEqual(['max-width', 'overflow', 'text-overflow'].map((name) => declared.get(name)), ['50%', 'hidden', 'ellipsis'])
+})
+
 // ------------------------------------------------------------------------------------------------ an empty list
 for (const lang of LANGS) {
   const words = WORDS[lang]
   for (const [row, sessionId, board, title, line] of [
-    ['Everything', MAIN, boardFrame({ projects: [alpha], cards: [ofAlpha] }), words.tasks, words.noTasks],
+    ['Everything', MAIN, boardFrame({ projects: [alpha], cards: closedCards([ofAlpha]) }), words.tasks, words.noTasks],
+    ['Everything, open tasks only under an archived Project', MAIN, HIDDEN, words.tasks, words.noTasks],
+    ['a Project, open tasks only beside it and under an archived one', north.projectSessionId, HIDDEN, words.tasks, words.noTasks],
     ['a Project', empty.projectSessionId, BOARD, words.tasks, words.noTasks],
     ['a task session', bareTask.taskSessionId, BOARD, words.work, words.noWork],
   ]) {
@@ -175,7 +332,7 @@ for (const lang of LANGS) {
   }
 }
 caseTest('PANEL-TASK-ST-01', 'live', 'a followed list changes with the task\'s session: it runs, a message comes, it is renamed; released, it hears nothing more', async (t) => {
-  const p = await sessionPage(t, { board: BOARD, last: { [ownTask.taskSessionId]: NOW - DAY } })
+  const p = await sessionPage(t, { board: boardFrame({ cards: [ownTask] }), last: { [ownTask.taskSessionId]: NOW - DAY } })
   const list = p.follow(MAIN, LIST.tasks)
   const seen = () => list.rows().map(({ text, status, time }) => [text, status, time])
   assert.deepEqual(seen(), [[ownTask.title, 'inactive', WORDS.en.yesterday]])

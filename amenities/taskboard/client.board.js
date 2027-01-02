@@ -9,11 +9,11 @@ window.__ModuleLoader__.load({
     function part({
       React, h, ui, Choice, FB, lookCss, BOARD, en, zh, S, HOOK, css, list, nonblank, marked, request, useLanguage, useWrite, isOpen, statuses,
       statusText, classes, joinText, button, iconButton, native, Notice, Empty,
-      Section, QuoteGlyph, SessionList, runningOf, liveState, countText, ProjectIcon, Root, createFeed,
+      Section, QuoteGlyph, SessionList, runningOf, liveState, countText, Root, createFeed,
       useFeed, Corner, Screen, BoardPane, usePlaces, FlowIcon, TaskFlow, ProcedureLibrary, draftOf,
       ProcedureEditorScreen, needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, TaskNode,
       ProjectDeleteDialog, useProjectDelete, ProjectHeader,
-      ProjectMark, WatchForm, moveFocus, ANY_CONTROL,
+      ProjectMark, ProjectPath, WatchForm, moveFocus, ANY_CONTROL,
     }) {
       const { IconChecklistOutlineRegular, IconCloseOutlineRegular, IconEyeOutlineRegular, IconLoadingOutlineRegular, IconSettingsOutlineRegular, IconWarningOutlineRegular, Switch } = ui
       /** A task list's counts per status (Home's open counts exclude archived Projects' tasks). */
@@ -61,8 +61,7 @@ window.__ModuleLoader__.load({
           h('span', { className: S.grow },
             native({ className: S.rowTitle, title: t('quoteTask', { title: task.title }), [HOOK.quote]: task.id, onClick: (event) => view.quote(task, event) }, task.title),
             h('span', { className: S.rowMeta },
-              native({ className: S.rowPath, title: joinText(t('projectPath'), task.project_path), onClick: () => view.navigate(task.project_id) },
-                h(ProjectIcon, { project: view.forest.byId.get(task.project_id), size: BOARD.glyphPx.step }), task.project_path),
+              h(ProjectPath, { view, task, path: task.project_path }),
               state ? h('span', { className: S.rowState }, state) : null)),
           action ?? null)
         return peek
@@ -152,8 +151,8 @@ window.__ModuleLoader__.load({
 
       /**
        * Home's body: a listed status alone (its numeral's tasks across Projects, with the owner's Approve where it applies); else
-       * the zones (Needs you, Running, Blocked; an empty one left out) or, with no open task, the next steps, then unassigned sessions
-       * and memos. The global procedures open from the cockpit's corner.
+       * the zones (Needs you, Running, Blocked, then by status every open task that none of them has, so that each of every Project
+       * stands here; an empty one left out) or, with no open task, the next steps, then unassigned sessions and memos. The global procedures open from the cockpit's corner.
        */
       function Home({ view, view: { t }, board }) {
         // Archived Projects (and their descendants) stay out of Home's status counts/zones and numerals.
@@ -167,12 +166,14 @@ window.__ModuleLoader__.load({
         // Every decision a task waits on, each Approve named by its own review: sibling step reviews of one
         // stage can wait at once, and a filtered row must not hide any of them.
         const actionsOf = (task) => needs.get(task).filter((item) => item.action).map((item) => h(React.Fragment, { key: item.key }, item.action))
-        const zoneOf = (name, title, rows) => ({ zone: name, status: BOARD.zoneStatus[name], title, rows, counts })
-        const zones = [
+        const zoneOf = (name, title, rows, status = BOARD.zoneStatus[name]) => ({ zone: name, status, title, rows, counts })
+        const urgent = [
           zoneOf(BOARD.zone.needs, t('needsYou'), [...needs].flatMap(([task, items]) => items.map((item) => row(task, item.state, item.action, task.id + item.key)))),
           zoneOf(BOARD.zone.running, t('runningZone'), open.filter((task) => runningOf(task) > 0).map((task) => row(task, live(task)))),
           zoneOf(BOARD.zone.blocked, statusText(t, BOARD.blocked), open.filter((task) => task.status === BOARD.blocked && needs.get(task).length === 0).map((task) => row(task, live(task)))),
         ]
+        const seen = new Set(urgent.flatMap(({ rows }) => rows.map(({ task }) => task)))
+        const zones = [...urgent, ...BOARD.open.map((name) => zoneOf(name, statusText(t, name), open.filter((task) => task.status === name && !seen.has(task)).map((task) => row(task, live(task))), name))]
         const status = view.filter?.status
         if (status) return h(RowsZone, { view, zone: BOARD.zone.filter, status, title: statusText(t, status), rows: open.filter((task) => task.status === status).map((task) => row(task, live(task), actionsOf(task))), counts })
         const unassigned = list(board.unassigned)
@@ -263,7 +264,13 @@ window.__ModuleLoader__.load({
           for (let project = byId.get(id); project; project = byId.get(project.parent_project_id)) levels.unshift(project)
           return levels
         }
-        return { byId, path }
+        /** The Projects of the branch `id`, itself first, in the tree's order; one archived below it counts as not there, with all under it. */
+        const within = (id) => projects.filter((project) => {
+          const levels = path(project.id)
+          const at = levels.findIndex((level) => level.id === id)
+          return at >= 0 && levels.slice(at + 1).every((level) => level.archived !== true)
+        })
+        return { byId, path, within }
       }
 
       const WATCH_NEW = 'new-watch'
@@ -354,6 +361,8 @@ window.__ModuleLoader__.load({
           places.arrive()
         }, [arrival])
         const hereProject = forest.byId.get(here)
+        // What a Project's page shows: itself and every Project below it.
+        const branch = React.useMemo(() => forest.within(here), [forest, here])
         const hereArchived = hereProject?.archived === true
         // Focus belongs to the owner opening Drop or Reopen, not a later live regroup that remounts its card.
         React.useLayoutEffect(() => {
@@ -391,7 +400,7 @@ window.__ModuleLoader__.load({
         }, [screen, draft, draftInScope])
         // Each screen is keyed by its name (a board place by its place), so switching remounts its frame, which
         // enters, and its heading takes the focus.
-        const framed = (content) => h(BoardPane, { ...places.scrollport, board, project: here, lost, recovered }, content, tip)
+        const framed = (content) => h(BoardPane, { ...places.scrollport, board, project: here, branch, lost, recovered }, content, tip)
         /** A child screen's frame: Back (to `to`, the place it was opened from, as it was left), its directory and lines. */
         const child = (to, trail) => ({ t, back: { label: t('back'), onClick: () => go(to, true) }, trail, focus: true, lines })
         if (screen === BOARD.screen.settings) return framed(h(Settings, { key: screen, t, board, page, write, frame: child(BOARD.screen.board, trailTo(BOARD.home)) }))
@@ -486,14 +495,17 @@ window.__ModuleLoader__.load({
           const homeCounts = countTasks(board.tasks.filter((task) => !archivedSet.has(task.project_id)))
           return framed(h(Screen, { ...frame, title: defaultName ?? t('title'), band: h(Pulse, { view, counts: homeCounts }), corner: h(Corner, null, newWatch, procedures, settings) }, watchNew, h(Home, { view, board })))
         }
-        const direct = board.tasks.filter((task) => task.project_id === here)
+        // The Project's own first, then each Project's below it together, in the tree's order.
+        const tasks = branch.flatMap(({ id: projectId }) => board.tasks.filter((task) => task.project_id === projectId))
+        const counts = countTasks(tasks)
         const project = forest.byId.get(here)
+        const depth = forest.path(here).length
+        /** The path from here to the Project below that holds `task`; undefined for the page's own task. */
+        const pathBelow = (task) => (task.project_id === here ? undefined : forest.path(task.project_id).slice(depth).map(({ name }) => name).join(BOARD.routeSeparator))
         // The root of a Project session's board is that session's own Project: its header offers no Open of itself.
         const own = here === places.root
-        // Only on that session's page, whose input takes the quote; not while a task is open here or in a sub-Project (archived ones left out).
-        const archivedIds = archivedIdsOf(list(board.projects), forest)
-        const emptied = own && !archivedIds.has(here)
-          && !board.tasks.some((task) => isOpen(task) && !archivedIds.has(task.project_id) && forest.path(task.project_id).some((level) => level.id === here))
+        // Only on that session's page, whose input takes the quote; not while a task is open here or in a sub-Project.
+        const emptied = own && forest.path(here).every((level) => level.archived !== true) && !tasks.some(isOpen)
         // A Project's title bar: its directory; its header strip owns lifecycle actions.
         // The root of a Project session's board has no level above it: no directory.
         const parentPlace = own ? null : {
@@ -509,13 +521,13 @@ window.__ModuleLoader__.load({
               own,
               supersede: (drop) => { dropLookups(); dropHeaderLookup.current = drop },
             }),
-            h(Summary, { view, counts: project.subtree, direct })),
+            h(Summary, { view, counts })),
           corner: h(Corner, null, newWatch, procedures),
         },
         watchNew,
         emptied ? h(NextSteps, { view, board, sessionId: project.projectSessionId }) : null,
-        h(StatusSections, { view, tasks: direct }),
-        statuses.every((status) => !project.subtree?.[status]) ? h(Empty, { t }) : null,
+        h(StatusSections, { view: { ...view, pathBelow }, tasks }),
+        tasks.length === 0 ? h(Empty, { t }) : null,
         deletion.preview?.id === here ? h(ProjectDeleteDialog, { view, deletion }) : null))
       }
 

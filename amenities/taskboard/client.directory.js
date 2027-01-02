@@ -78,11 +78,12 @@ window.__ModuleLoader__.load({
       const isRow = (row) => row.hook !== HOOK.sectionToggle
       const keyOf = ({ hook, value }) => JSON.stringify([hook, value])
       // Membership is independent of section disclosure, viewport and FullRow/CondensedRow mounts.
-      const taskStates = ({ board, project }) => {
+      const taskStates = ({ board, project, branch }) => {
+        const shown = new Set(branch.map(({ id }) => id))
         const states = new Map()
         for (const task of board.tasks) {
           if (project === BOARD.home) states.set(task.id, task.status + ':' + task.project_id)
-          else if (task.project_id === project) states.set(task.id, task.status)
+          else if (shown.has(task.project_id)) states.set(task.id, task.status)
         }
         return states
       }

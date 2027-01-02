@@ -127,6 +127,9 @@ export const STEP_RULE = Object.freeze({
 /** What others have to know is passed on, and kept (DESIGN §54, 2027-01-02; pass-on-cases.mjs). */
 export const PASS_ON = Object.freeze({ task: 'TASK_PERSONA_ROLE', append: 'taskboard_append_own', ask: 'taskboard_ask_project' })
 
+/** A question that needs research is a task (the owner, 2027-01-02; research-cases.mjs): the managers' rule, which a task session is not given. */
+export const RESEARCH = Object.freeze({ managers: Object.freeze(['PERSONA_ROLE', 'PROJECT_PERSONA_ROLE']), task: 'TASK_PERSONA_ROLE', topic: /\bdeliverable is the answer\b/i })
+
 /**
  * Who accepts a result, who approves a wait and where a question goes (DESIGN §46, 2026-12-31 and 2027-01-01; acceptance-cases.mjs). Tool names, inputs
  * and hooks as the board's contract has them (docs/plugins/fishball-taskboard.md).

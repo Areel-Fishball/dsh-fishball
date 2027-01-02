@@ -33,7 +33,7 @@ code, and the view keeps one case per control and flow.
 | what others have to know is passed on (1.6.0, DESIGN §54) | pass-on-words | PASS-WORDS-*, PASS-STEP-* | both managers' guides: to whom a change or a finding goes, and what is recorded; a task session's own addition reaches the steps opened afterwards |
 | step judge | step-judge, view/procedure-judge-cases | TBJ-* | the Auto-update model judges a step with autoJudge that was handed in as done (below; what its two answers do: step-judgement); the models it may use (TBJ-UC-02, ST-05, ST-06, DT-08, below); the note-append auto-update (TBU-*) is gone |
 | upgrade | fresh-install | TBV3-UP-* | first start keeps only Default and deletes old domains; an undeletable file keeps the board unavailable |
-| view | view (view/*-cases.mjs), acceptance-board-scroll, acceptance-review-actions | TBV-*, TBQ-*, TBQT-*, TBA-V-*, TBRI-*, TBPV-*, TBD-*, TBH-*, TBM-*, TBBAR-* | corner and settings, its model list following DSH's (TBV-DT-02, DT-03, ST-02, ST-03, EP-01, below); cards and quotes with the tip; owner controls by status; Projects, directory and Back; Home cockpit with capped zones; motion; the Project status bar; the scroll kept across closes; no waiting-row slot entry any more (TBPICK-REVIEW-UI, 2026-12-11) |
+| view | view (view/*-cases.mjs), acceptance-board-scroll, acceptance-review-actions | TBV-*, TBQ-*, TBQT-*, TBA-V-*, TBRI-*, TBPV-*, TBSUB-*, TBD-*, TBH-*, TBM-*, TBBAR-* | corner and settings, its model list following DSH's (TBV-DT-02, DT-03, ST-02, ST-03, EP-01, below); cards and quotes with the tip; owner controls by status; Projects, a Project's page with the tasks of its whole branch (below), directory and Back; Home cockpit with capped zones, those by status too (below); motion; the Project status bar; the scroll kept across closes; no waiting-row slot entry any more (TBPICK-REVIEW-UI, 2026-12-11) |
 
 ## R3 regressions (the independent review, 2026-12-06)
 
@@ -85,7 +85,7 @@ in the scripted rows, Chromium's emulated media in the rendered ones.
 |---|---|---|
 | TBH-BVA-02, BVA-03 | view/home-cases | ZONE: 1 / 2 / 3 / 4 rows in Needs you, Running, Blocked: at most 2 rows, the heading counts all; from 3 one inert, aria-hidden peek li (no row hook, last) and the expand button (aria-expanded false, the title); expanded: every row in the zone's order; rendered, the peek is 0.3–0.7 of a row's height |
 | (TBH-ST-02, DT-02) | view/home-cases | ZONE's expand and click rows, superseded by SHARE below (the heading is no longer a disclosure; since 2026-12-09 a zone's click presses its numeral) |
-| TBH-EP-01, DT-01, TBD-ST-04 | view/home-cases, directory-cases | (updated, ZONE) no Global procedures tile, Home's corner Procedures opens the library titled "Global procedures"; (updated, 2026-12-09) a zone lists no rows of its own, so TBH-DT-01 reads each open task alone on Home for its zone and Approve / Approve step, then approves in a two-row Needs you |
+| TBH-EP-01, DT-01, TBD-ST-04 | view/home-cases, directory-cases | (updated, ZONE) no Global procedures tile, Home's corner Procedures opens the library titled "Global procedures"; (updated, 2026-12-09) a zone lists no rows of its own, so TBH-DT-01 reads each open task alone on Home for its zone (since 2027-01-02 one by status for what the first three leave out) and Approve / Approve step, then approves in a two-row Needs you |
 | TBD-UC-01, ST-06, DT-03, EP-03 | view/directory-cases | PQ: the current h2's native button quotes the Project (its name, then "— Project · id"; labelled Project) with the Quoted tip and its lifetime; insertQuote false / throws → the alert line, no tip; only the current level quotes (crumbs, the "…" menu and child screens never) |
 | TBD-ST-01, TBPV-BVA-02 | view/directory-cases, project-cases | the folded levels are rows of DSH's own menu under "…", in order by name: its button, Escape and a press outside close it, a choice opens that level and closes it (TBM-ST-03, the former list's motion, is gone with the list) |
 | DLF-DT-01, ST-01, ST-02, ST-03 | dialog-focus | the confirmations (Archive; Delete project from the menu and of an archived one; Delete procedure) in DSH's own dialog × Cancel, ×, Escape, a press beside it: begun at Cancel, nothing sent, the focus back on the control that opened it; on the screen's heading where that one went or is disabled; on that control once a refused write lets it be pressed again |
@@ -95,12 +95,37 @@ in the scripted rows, Chromium's emulated media in the rendered ones.
 | TBQT-BVA-01, ST-01, ST-02 | view/quote-cases | (updated, MOTION) the tip is there at 1.4 s and gone by 1.7 s, entering with fb-tb-enter and leaving with fb-tb-exit; reduced motion: just removed by 1.6 s |
 | TBM-ST-01, ST-02, ST-04 | view/project-cases, card-cases, home-cases | DISCLOSE: a status section (toggle or summary count) and a done row's details open wearing fb-tb-expand and close at once while kept wearing fb-tb-collapse, then settle closed; reduced motion closes at once; (updated, SHARE R8, 2026-12-09) Home listed by a numeral or by a zone heading pressing its numeral, then × or the numeral again, redraws its sections wearing fb-tb-enter |
 | TBPV-ST-02, TBQ-BVA-04 | view | (updated, DISCLOSE) run or laid out with reduced motion, where a fold is immediate and boxes are measured at rest |
-| TBBAR-BVA-01, BVA-02, DT-01, DT-02, ST-01 | view/status-bar-cases | BAR: one group "Open tasks by status" between the scope line and the counts, a segment per non-zero open status in pulse order (data-count, the legend's name, no percentage), widths proportional; a status with direct tasks is a disclosure button toggling its section with the legend, a descendants-only one a span role img; segments resize over 160 ms ease-out, none reduced |
+| TBBAR-BVA-01, BVA-02, DT-01, DT-02, ST-01 | view/status-bar-cases | BAR: one group "Open tasks by status" between the scope line and the counts, a segment per non-zero open status in pulse order (data-count, the legend's name, no percentage), widths proportional; (updated, the owner, 2027-01-02) each segment and each count is a disclosure button toggling its status's section, a status that only sub-Projects have too; segments resize over 160 ms ease-out, none reduced |
 | TBQ-BVA-01, TBH-EP-01 | view/card-cases, home-cases | (updated, BAR) a Project page is no longer asserted bar-free; Home keeps no bar (TBH-EP-01, TBQ-EP-02) |
 
 Not covered (lab video evidence): frame-driven row motion (a card's move + recolor, entering, the leaving clone), a new
 segment growing in, the exact 100 ms exit in the scripted rows, the tip shown below the pointer near the board's top, and the
 peek's top crop beyond its height ratio — none has a layout in the scripted page or the static rendered snapshot.
+
+## A Project's page shows its whole branch, Home every open task (the owner, 2027-01-02)
+
+The sections of a Project's page hold its own open tasks, then those of every Project below it, and its bar, counts and tally count just
+those. Home's zones In Progress, Awaiting Review and Watching (`ZONE.byStatus`) hold what Needs You, Running and Blocked leave out. An
+archived Project below counts as not there, with all under it, one that is not archived itself too.
+
+| id | file | technique | case |
+|---|---|---|---|
+| TBSUB-DT-01 | view/branch-cases | DT page (two levels below, middle, lowest, under an archived one) × main's board or its own session's | the sections in the tree's order, grouped by Project; headings, counts, bar and tally (closed tasks too) count exactly those; none above, beside, archived or under an archived one |
+| TBSUB-DT-02 | view/branch-cases | DT fired × Project | Watching keeps the fired ones first, the lower ones' before an own running one |
+| TBSUB-DT-03 | view/branch-cases | DT status × depth × main's board or its own session's | `data-fishball-project-path`: none on an own card; on one from below one button with the Project's icon and the path from this page |
+| TBSUB-UC-01 | view/branch-cases | UC work and watching card | a press on it opens that Project's place and quotes nothing, the click bubbling through the card |
+| TBSUB-DT-04 | view/branch-cases | DT open status × page | a card two levels below offers what it offers on its own Project's page; Drop and Approve send the same request |
+| TBSUB-ST-01 | view/branch-cases | ST, frames | added, moved below, beside and back, restatused, closed; the sub-Project renamed, archived, restored; the own card stays the same element |
+| ROOTS-DT-02 | board-roots | DT | (updated) a Project session's board lists the open tasks of its subtree and names only the Projects of those |
+| TBPV-EP-02 | view/project-cases | EP | (updated) Release kit's own open tasks and the one four levels below |
+| TBUI-PAGE-EMPTY-DT-01 | tbui-project-page | DT | (updated) the empty line also where the only task below is in an archived Project |
+| TBNS-V-DT-01 | suggestions-view | DT | (updated) the next steps of a Project session's own board: none while a sub-Project has open work, unless it is archived |
+| TBH-STATUS-DT-01 | view/home-cases | DT status × why an earlier zone has it × whose Project | each open task of Default, a Project and a sub-Project stands in one zone, none twice, the zones in order; an archived branch's and closed ones in none |
+| TBH-STATUS-BVA-01 | view/home-cases | BVA 0–4 rows × zone | no empty zone; two rows and a peek, the heading counts all; its heading, background and a row's plain area press its status's numeral, which lists all |
+| TBH-STATUS-ST-01 | view/home-cases | ST, frames | one task: idle, running, ended, waiting for the owner, checked by its Project session, watching, its Project archived and restored, closed: in the one right zone each time |
+
+Not covered: a row's motion and the focus that goes with a dropped card. They are the board pane's (`getSnapshotBeforeUpdate`), which the
+scripted page does not run.
 
 ## SHARE: the pulse numeral is the one list trigger (the owner, 2026-12-06; zones call it, 2026-12-09)
 

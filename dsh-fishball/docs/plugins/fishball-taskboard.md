@@ -1232,10 +1232,12 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
     or an unanswered question hook.
   - **Running**.
   - **Blocked**: the rest of Blocked, such as a wait for a time.
+  - **In Progress**, **Awaiting Review** and **Watching**: by status, every open task that no zone above has, so that each
+    open task of every Project stands on Home (the owner, 2027-01-02).
   - **Unassigned sessions**, shown only when there are any.
   - **Memos**.
 
-  Needs you, Running and Blocked show two rows with the third peeking. A zone's heading (or any plain part
+  A zone of tasks shows two rows with the third peeking. A zone's heading (or any plain part
   of the zone) lists that zone alone as a numeral lists its status: one control, pressed while its group is
   listed, released by a second press or × (the owner, 2026-12-06). The global procedures open from the band's Procedures button.
   On Home a task is a two-line row, never a card: its title quotes it, and its Project path opens that
@@ -1248,10 +1250,10 @@ rename, archive, unarchive, start, delete; §3 Projects and Project sessions). T
 - **A Project page** keeps a sticky unit: the breadcrumb (Home, with the Fishball mark, / … /
   current; a path deeper than Home plus three levels folds its middle into "…") and the summary
   ("Project + subprojects", "<n> tasks · <m> unfinished", the stacked bar and the open counts; a
-  segment or count toggles the section of its status when it has direct tasks). The bar has segments
+  segment or count toggles the section of its status). Counts and sections hold the same tasks. The bar has segments
   for `in_progress`, `blocked` and `awaiting_review` only: watching tasks are not in the bar and there
   is no hatched segment (the owner, 2026-12-09). The current
-  level's name quotes the Project into Fishball's chat. It lists its **direct** tasks in status sections: In progress, Blocked,
+  level's name quotes the Project into Fishball's chat. It lists its tasks and **those of every Project below it** (the owner, 2027-01-02; an archived one counts as not there, with all under it) in status sections, its own first, then each Project's together in the tree's order. A card from below has a line with its Project's icon and the path from here, which opens that Project on the board; the owner's actions on it are the same as there. The sections: In progress, Blocked,
   Awaiting review, **Watching** (watching tasks, fired first), Done, Dropped. There is no To do
   section. Open sections start expanded; closed ones start collapsed with condensed rows. A non-Default
   Project's header also carries the **Project session strip**: the Project's built-in icon avatar (opens

@@ -1,11 +1,12 @@
-// The Home cockpit (TBH-*; docs/design/taskboard-home/): pulse, zones (capped with a peek: ZONE), the numeral listing its
+// The Home cockpit (TBH-*; docs/design/taskboard-home/): pulse, zones (capped with a peek: ZONE), those by status (TBH-STATUS-*), the numeral listing its
 // status with every click on a zone pressing its numeral (SHARE).
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { AP, BOUND, FIXTURE, HOME, HOOK, MOTION, Q, SHARE, THEME, V3, ZONE } from './constants.mjs'
 import { cascadeOf } from './css-cascade.mjs'
-import { DEFAULT_PROJECT, board, boardTab, inChromium, project, session, task } from './page.mjs'
+import { DEFAULT_PROJECT, board, boardTab, inChromium, pathOf, project, session, task } from './page.mjs'
+import { tbuiFrame, tbuiProject } from './tbui-page.mjs'
 import { POINTER, attrOn, classOn, clickBubbling, id, norm, openCounts, parentsOf, pulseCount, pulseCounts, pulseOf, reducedMotion, show, soon, tr, truthy, zoneOf } from './board-readers.mjs'
 import { inputs } from '../system/cases.mjs'
 
@@ -62,7 +63,7 @@ function homeTasks({ watching = true } = {}) {
   ]
 }
 const [NEEDS, RUNNING, BLOCKED] = [[1, 2, 3, 4], [5], [6, 7]].map((ns) => ns.map(id))
-const ELSEWHERE = Object.freeze([8, 9, 11, 12])
+const ELSEWHERE = Object.freeze({ 8: 'in_progress', 9: 'watching', 11: 'in_progress', 12: 'in_progress' })
 const SIBLINGS = Object.freeze([
   Object.freeze({ id: 'ps_fbtest_r3_first', name: 'fbtest R3 first check', reviewId: 'r_fbtest_r3_first' }),
   Object.freeze({ id: 'ps_fbtest_r3_second', name: 'fbtest R3 second check', reviewId: 'r_fbtest_r3_second' }),
@@ -83,6 +84,8 @@ const approveAnswer = (calls, done) => (call) => { calls.push(call.json()); retu
 const Z = ZONE.hook
 const peeksIn = (tab, name) => { const z = zoneOf(tab, name); return z ? tab.byAttr(Z.peek, undefined, [z]) : [] }
 const clearFilter = (tab) => tab.press(tab.action(HOME.action.clearFilter)[0], 'clear filter ×')
+/** Every zone of tasks: the first three and those by status. */
+const ZONES = Object.freeze([...ZONE.capped, ...ZONE.byStatus])
 const zonesDrawn = (tab) => tab.byAttr(H.zone).map((z) => z.props[H.zone])
 /** A zone's own text with its list items left out: the heading and the count. */
 const labelText = (node) => (typeof node === 'string' ? node : node.tag === Z.item ? ' ' : (node.children ?? []).map(labelText).join(' '))
@@ -104,6 +107,9 @@ const ZONE_TASK = Object.freeze({
   running: (n) => task(n, { status: 'in_progress', sessions: [session(FIXTURE.sessionId(n), { state: 'running' })] }),
   blocked: (n) => task(n, { status: 'blocked', block: { id: 'k_fbtest' + n, reason: 'fbtest wait', hook: { kind: 'time', at: '2099-01-01T00:00:00Z' }, createdAt: 1 } }),
 })
+/** An open task that no zone of ZONE.capped has, by status: no session and nothing for the owner to do (a review that its Project session still checks). */
+const CHECKING = Object.freeze({ review: Object.freeze({ id: 'r_fbtest_checking', ...REVIEW, checking: true }) })
+const BY_STATUS = Object.freeze(Object.fromEntries(ZONE.byStatus.map((status) => [status, (n, more = {}) => task(n, { status, ...(status === 'awaiting_review' ? CHECKING : {}), ...more })])))
 const zoneNumbers = (zone, k) => Array.from({ length: k }, (_, i) => ZONE_BASE[zone] + i + 1)
 const zoneTasks = (counts) => ZONE.capped.flatMap((z) => zoneNumbers(z, counts[z] ?? 0).map(ZONE_TASK[z]))
 const zoneIds = (zone, k) => zoneNumbers(zone, k).map(id)
@@ -217,7 +223,7 @@ function assertAtRest(tab, what, lang = 'en') {
     const n = pulseOf(tab, s)
     assert.deepEqual([pressedOf(n), String(n?.props[S.hook.disabled] ?? S.state.off)], [S.state.off, pulseCount(tab, s) === 0 ? S.state.on : S.state.off], what + ': the ' + s + ' numeral ' + show(n?.props))
   }
-  for (const z of ZONE.capped.filter((name) => zoneOf(tab, name))) {
+  for (const z of ZONES.filter((name) => zoneOf(tab, name))) {
     const status = S.presses[z]
     assertHeading(headsOf(zoneOf(tab, z)), { title: S.title[lang][z], pressed: false, disabled: pulseCount(tab, status) === 0, zone: true }, what + ': the ' + z + ' heading')
     assert.deepEqual(triggerState(headingIn(tab, z)), triggerState(pulseOf(tab, status)), what + ': the ' + z + ' heading wears the ' + status + ' numeral\'s state ' + show(headingIn(tab, z)?.props))
@@ -279,9 +285,9 @@ function listedShape(tab) {
 /** R4: Home's zones as drawn: sections, rows, peeks, headings, numerals' pressed state, ×, memos. */
 const zonesShape = (tab) => ({
   zones: zonesDrawn(tab),
-  rows: Object.fromEntries(ZONE.capped.map((z) => [z, rowsIn(tab, z)])),
-  peeks: Object.fromEntries(ZONE.capped.map((z) => [z, peeksIn(tab, z).map((p) => p.props[Z.peek])])),
-  heads: Object.fromEntries(ZONE.capped.map((z) => [z, headsOf(zoneOf(tab, z)).map((h) => [h.tag, pressedOf(h)])])),
+  rows: Object.fromEntries(ZONES.map((z) => [z, rowsIn(tab, z)])),
+  peeks: Object.fromEntries(ZONES.map((z) => [z, peeksIn(tab, z).map((p) => p.props[Z.peek])])),
+  heads: Object.fromEntries(ZONES.map((z) => [z, headsOf(zoneOf(tab, z)).map((h) => [h.tag, pressedOf(h)])])),
   numerals: Object.fromEntries(HOME.pulse.map((s) => [s, pressedOf(pulseOf(tab, s))])),
   clear: tab.action(HOME.action.clearFilter).length, memos: tab.byAttr(H.memo).length,
 })
@@ -328,13 +334,14 @@ function assertFocus(tab, node, what) {
 }
 
 export function registerHomeCases() {
-  caseTest('TBH-EP-01', 'cockpit vs Project page', '(updated, ZONE, BAR, v4) Home: no breadcrumb, the sticky header holds the four pulse numerals with their counts, the zones in order (needs, running, blocked, memos) with the memo, no Global procedures tile (the corner Procedures button instead), no task card, no unassigned section, no status bar or progress measure; a Project page (opened as the sidebar does): the breadcrumb and the summary counts, no pulse, no zone (its status bar: TBBAR-*)', async (c) => {
-    const tab = await home(c)
+  caseTest('TBH-EP-01', 'cockpit vs Project page', '(updated, ZONE, BAR, v4) Home: no breadcrumb, the sticky header holds the four pulse numerals with their counts, the zones in order (needs, running, blocked, then by status in_progress, awaiting_review, watching, then memos) with the memo, no Global procedures tile (the corner Procedures button instead), no task card, no unassigned section, no status bar or progress measure; a Project page (opened as the sidebar does): the breadcrumb and the summary counts, no pulse, no zone (its status bar: TBBAR-*)', async (c) => {
+    const tasks = [...homeTasks(), BY_STATUS.awaiting_review(30)]
+    const tab = await home(c, tasks)
     assert.deepEqual(tab.byAttr(V3.hook.breadcrumb), [], 'Home has no breadcrumb')
     const sticky = tab.byAttr(H.sticky)[0]
     assert.ok(sticky, 'the sticky header')
     for (const s of HOME.pulse) assert.ok(pulseOf(tab, s) && contains(sticky, pulseOf(tab, s)), 'the ' + s + ' numeral sits in the sticky header')
-    assert.deepEqual(pulseCounts(tab), openCounts(homeTasks()), 'the numerals count every open task')
+    assert.deepEqual(pulseCounts(tab), openCounts(tasks), 'the numerals count every open task')
     const order = tab.walk().map((e) => e.node)
     const zones = HOME.zoneOrder.map((z) => zoneOf(tab, z))
     assert.ok(zones.every(Boolean), 'every zone is drawn: ' + show(HOME.zoneOrder.map((z, i) => [z, Boolean(zones[i])])))
@@ -349,16 +356,16 @@ export function registerHomeCases() {
     assert.ok(tab.byAttr(H.count).length >= 1, 'and its summary counts')
     assert.deepEqual([tab.byAttr(H.pulse).length, tab.byAttr(H.zone).length], [0, 0], 'no pulse and no zone on a Project page')
   })
-  caseTest('TBH-DT-01', 'zones', '(updated, SHARE 2026-12-09: a zone lists no rows of its own any more, so each open task is read alone on Home) Needs you holds the awaiting_review task, the step in review, the session waiting for the owner and the unresolved userFeedback block; Running the task with a running session; Blocked the blocked step and the pending time hook; (v4) in_progress tasks with no session and watching tasks are in no zone; Approve only on the awaiting_review row and Approve step only on the step-review row (Q2), each posting its task and review id; a row\'s title quotes its task', async (c) => {
+  caseTest('TBH-DT-01', 'zones', '(updated, SHARE 2026-12-09: a zone lists no rows of its own any more, so each open task is read alone on Home) Needs you holds the awaiting_review task, the step in review, the session waiting for the owner and the unresolved userFeedback block; Running the task with a running session; Blocked the blocked step and the pending time hook; (updated, the owner, 2027-01-02) in_progress tasks with no session and watching tasks stand in the zone of their status (TBH-STATUS-*); Approve only on the awaiting_review row and Approve step only on the step-review row (Q2), each posting its task and review id; a row\'s title quotes its task', async (c) => {
     const where = {}
     for (const t of homeTasks().filter((t) => !V3.closed.includes(t.status))) {
       const tab = await home(c, [t])
       const row = tab.byAttr(H.row, t.id)[0]
-      where[t.id] = [ZONE.capped.find((z) => rowsIn(tab, z).includes(t.id)) ?? null, row ? [actionsIn(row, AP.action).length, actionsIn(row, HOME.action.approveStep).length] : null]
+      where[t.id] = [ZONES.find((z) => rowsIn(tab, z).includes(t.id)) ?? null, row ? [actionsIn(row, AP.action).length, actionsIn(row, HOME.action.approveStep).length] : null]
     }
     const inZone = (zone) => sorted(Object.keys(where).filter((rid) => where[rid][0] === zone))
     assert.deepEqual([inZone(HOME.zone.needs), inZone(HOME.zone.running), inZone(HOME.zone.blocked)], [sorted(NEEDS), RUNNING, sorted(BLOCKED)], 'Needs you, Running, Blocked: ' + show(where))
-    for (const n of ELSEWHERE) assert.equal(where[id(n)]?.[0], null, id(n) + ' is in no zone')
+    assert.deepEqual(Object.keys(ELSEWHERE).map((n) => where[id(n)]?.[0]), Object.values(ELSEWHERE), 'by status')
     assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => where[id(n)][1]), [[1, 0], [0, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], 'Approve per row')
     const tab = await home(c, homeTasks().filter((t) => [id(1), id(2)].includes(t.id)))
     const quote = findAll([rowOf(tab, 2)], (n) => n.props?.[Q.hook.quote] !== undefined)[0]
@@ -403,6 +410,57 @@ export function registerHomeCases() {
     assert.deepEqual(calls.map((b) => [b?.taskId, b?.reviewId]), [[id(20), second.reviewId]], 'only the second step\'s decision: ' + show(calls))
     await tab.deliver({ ...board([siblingsTask(['awaiting_review', 'done'])], PROJECTS), revision: 2 })
     assert.ok(labels().length === 1 && String(labels()[0]).includes(first.name), 'the first step\'s review is still pending: ' + show(labels()))
+  })
+  // ================================================================ the zones by status (the owner, 2027-01-02)
+  /** What a zone holds as drawn: its rows, then the one that peeks. */
+  const heldBy = (tab, zone) => [...rowsIn(tab, zone), ...peeksIn(tab, zone).map((n) => n.props[Z.peek])]
+  const held = (tab) => Object.fromEntries(zonesDrawn(tab).filter((z) => z !== HOME.zone.memos).map((z) => [z, heldBy(tab, z)]))
+  const shelf = tbuiProject('p_shelf', 'Shelf dock', { archived: true })
+  const inShelf = tbuiProject('p_in_shelf', 'In the shelf', { parent: shelf })
+  const sub = tbuiProject('p_sub', 'Sub bench', { parent: tbuiProject('p_top', 'Top bench') })
+  const TBUI_PROJECTS = [sub.parent, sub, shelf, inShelf]
+  caseTest('TBH-STATUS-DT-01', 'every open task', 'decision table status × why the first three zones have it or not × whose Project: each open task of Default, of a Project and of a sub-Project stands on Home; In Progress, Awaiting Review and Watching hold exactly those that Needs You, Running and Blocked leave out, in the board\'s order, and none a second time; a task of an archived Project, or of one under it, and a closed one stand nowhere', async (c) => {
+    const tasks = [
+      ZONE_TASK.needs(1), LONE.question(2), LONE.sessionWait(3), ZONE_TASK.running(4), ZONE_TASK.blocked(5),
+      BY_STATUS.in_progress(6), BY_STATUS.in_progress(7, { project: sub.parent }), BY_STATUS.in_progress(8, { project: sub }),
+      BY_STATUS.awaiting_review(9), BY_STATUS.awaiting_review(10, { project: sub }),
+      BY_STATUS.watching(11, { project: sub.parent }), BY_STATUS.watching(12, { project: sub }),
+      ...[shelf, inShelf].flatMap((project, at) => ZONE.byStatus.map((status, i) => BY_STATUS[status](20 + 10 * at + i, { project }))),
+      task(40, { status: 'done' }), task(41, { project: sub, status: 'dropped' }),
+    ]
+    const tab = await boardTab(c, { open: null })
+    await tab.deliver(tbuiFrame(tasks, TBUI_PROJECTS))
+    assert.deepEqual(held(tab), { needs: [1, 2, 3].map(id), running: [id(4)], blocked: [id(5)], in_progress: [6, 7, 8].map(id), awaiting_review: [9, 10].map(id), watching: [11, 12].map(id) })
+    assert.deepEqual(zonesDrawn(tab), [...ZONES, HOME.zone.memos], 'in this order')
+    assertAtRest(tab, 'at rest')
+  })
+  for (const zone of ZONE.byStatus) {
+    caseTest('TBH-STATUS-BVA-01', zone, 'with 0, 1, 2, 3 and 4 such tasks: no ' + zone + ' zone at 0; else at most ' + ZONE.rows + ' rows, the heading counting all, a peek from ' + (ZONE.rows + 1) + '; a click on its heading, its background or a row\'s plain area presses the numeral of its status, which lists all, and × or the numeral brings the zones back', async (c) => {
+      await inputs(S.rows.map((k) => [k + ' rows', k]), async (label, k) => {
+        const tasks = zoneNumbers('needs', k).map((n) => BY_STATUS[zone](n))
+        const tab = await home(c, [...tasks, ZONE_TASK.blocked(1)])
+        assert.deepEqual(zonesDrawn(tab), [HOME.zone.blocked, ...(k > 0 ? [zone] : []), HOME.zone.memos], label + ': the zones')
+        if (k === 0) return
+        const all = tasks.map((t) => t.id)
+        assertCapped(tab, zone, all)
+        const rest = zonesShape(tab)
+        for (const part of [PART.heading, PART.background, PART.rowArea]) await listAndRelease(tab, zoneTrigger(zone, part), all, rest)
+      })
+    })
+  }
+  caseTest('TBH-STATUS-ST-01', 'frame after frame', 'an in_progress task without a session stands in In Progress; its session runs → Running alone; it ends → In Progress again; it is submitted and waits for the owner → Needs You alone; its Project session checks it → Awaiting Review; it watches → Watching; its Project is archived → nowhere; restored → Watching; closed → nowhere', async (c) => {
+    const tab = await boardTab(c, { open: null })
+    const run = session(FIXTURE.sessionId(1), { state: 'running' })
+    const archivedTop = tbuiProject('p_top', 'Top bench', { archived: true })
+    const steps = [
+      ['idle', BY_STATUS.in_progress(1), 'in_progress'], ['runs', BY_STATUS.in_progress(1, { sessions: [run] }), 'running'], ['ended', BY_STATUS.in_progress(1), 'in_progress'],
+      ['submitted', ZONE_TASK.needs(1), 'needs'], ['checked', BY_STATUS.awaiting_review(1), 'awaiting_review'], ['watches', BY_STATUS.watching(1), 'watching'],
+      ['archived above', BY_STATUS.watching(1), null, [archivedTop, tbuiProject('p_sub', 'Sub bench', { parent: archivedTop })]], ['restored', BY_STATUS.watching(1), 'watching'], ['closed', task(1, { status: 'done' }), null],
+    ]
+    for (const [at, [what, one, zone, projects = TBUI_PROJECTS]] of steps.entries()) {
+      await tab.deliver(tbuiFrame([{ ...one, project_id: sub.id, project_path: pathOf(sub) }], projects, { revision: at + 1 }))
+      assert.deepEqual(held(tab), zone === null ? {} : { [zone]: [id(1)] }, what)
+    }
   })
   // ================================================================ ZONE: capped zones and the peek (clicking them: SHARE below)
   for (const k of S.rows.filter((n) => n > 0)) {

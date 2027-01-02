@@ -32,7 +32,7 @@ const ROWS = Object.freeze([
   ['watching only, armed and fired', [[TOP, 'watching'], [TOP, 'watching', FIRED], [TOP, 'done']]],
   ['no open task', [[TOP, 'done'], [KID, 'dropped', { kind: V4.kind.watching }]]],
 ])
-/** DT: blocked has direct tasks (one here, two in the child: "Blocked (3)"); awaiting review only in the child. */
+/** DT: blocked has one task here and two in the child ("Blocked (3)"); awaiting review one in the child alone. */
 const MIXED = () => tasksOf([[TOP, 'blocked'], [KID, 'blocked'], [KID, 'blocked'], [KID, 'awaiting_review']])
 
 // ------------------------------------------------------------------------------- readers
@@ -88,15 +88,23 @@ export function registerStatusBarCases() {
     })
   }
   // ================================================================ B1, B2: subtree counts; segment kind (EP, DT)
-  caseTest('TBBAR-DT-01', 'direct vs descendants only', 'Bar bench with 1 direct and 2 child blocked tasks and 1 child awaiting review: the bar counts the subtree (blocked 3, awaiting review 1); "' + BAR.name('blocked', 3) + '" is a native button with aria-expanded and the legend\'s aria-controls; "' + BAR.name('awaiting_review', 1) + '" (descendants only) is a span role ' + BAR.role.still + ' with no aria-expanded and no press handler', async (c) => {
+  caseTest('TBBAR-DT-01', 'own vs descendants only', '(updated, the owner, 2027-01-02) Bar bench with 1 own and 2 child blocked tasks and 1 child awaiting review: the bar counts the branch (blocked 3, awaiting review 1); "' + BAR.name('blocked', 3) + '" and "' + BAR.name('awaiting_review', 1) + '" (descendants only) are native buttons with aria-expanded and the legend\'s and the section toggle\'s aria-controls; reduced motion: a press on that segment, or on its count, folds and unfolds its section', async (c) => {
     const tasks = MIXED()
-    const tab = await onTop(c, tasks)
+    const tab = await onTop(c, tasks, reducedMotion)
     assertBar(tab, tasks)
-    const blocked = segmentOf(tab, 'blocked')
-    assert.deepEqual([blocked.tag, expanded(blocked), blocked.props[B.controls]], [HOOK.button, expanded(legendOf(tab, 'blocked')), legendOf(tab, 'blocked').props[B.controls]], 'the blocked segment is the legend\'s twin disclosure')
-    assert.ok(blocked.props[B.controls], 'it controls a section')
-    const review = segmentOf(tab, 'awaiting_review')
-    assert.deepEqual([review.tag, review.props[B.role], review.props[B.expanded], typeof review.props.onClick], ['span', BAR.role.still, undefined, 'undefined'], 'the awaiting review segment is still: ' + show(review.props))
+    for (const status of ['blocked', 'awaiting_review']) {
+      const controls = [segmentOf(tab, status), legendOf(tab, status), sectionToggle(tab, status)]
+      const controlled = controls[2]?.props[B.controls]
+      assert.ok(controlled, status + ': a section')
+      assert.deepEqual(controls.map((n) => [n.tag, expanded(n), n.props[B.controls], n.props[B.role]]), controls.map(() => [HOOK.button, 'true', controlled, undefined]), status + ': the segment, the count and the section toggle are one disclosure')
+    }
+    const card = () => tab.byAttr(Q.hook.task, tasks.at(-1).id).length
+    for (const control of [segmentOf, legendOf]) {
+      const states = [card()]
+      for (let n = 0; n < 2; n++) { await tab.press(control(tab, 'awaiting_review'), 'awaiting review'); states.push(card()) }
+      assert.deepEqual(states, [1, 0, 1], 'shown, folded, unfolded')
+    }
+    assert.deepEqual(tab.all().filter((n) => n.tag === 'span' && (n.props[B.segment] !== undefined || n.props[B.legend] !== undefined)), [], 'no segment or count is plain data')
   })
   caseTest('TBBAR-ST-01', 'segment toggles its section', 'reduced motion: pressing the blocked segment closes the Blocked section as its legend count does (section toggle, legend and segment aria-expanded false, the direct card gone); pressed again it opens it (all true, the card back)', async (c) => {
     const tab = await onTop(c, MIXED(), reducedMotion)

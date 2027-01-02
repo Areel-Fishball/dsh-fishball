@@ -137,7 +137,7 @@ window.__ModuleLoader__.load({
       crumbs: 'nav[aria-label]', more: 'header [data-context-menu-trigger]', menu: Object.freeze({ event: 'contextmenu', key: 'keydown', keys: Object.freeze(['ContextMenu', 'F10']) }),
     })
     /**
-     * DSH's Session panel, top right of a conversation (DESIGN §45.1): the task sessions of the Project it shows, and the
+     * DSH's Session panel, top right of a conversation (DESIGN §45.1): the task sessions of the Project it shows and of every Project below it, and the
      * working sessions of a task's, as two of the panel's own activities, so DSH draws, folds, orders and counts them. Its Environment
      * section is gone on this page (the owner, 2026-12-31): an entry of the same id, stronger, that draws nothing. A list
      * with no row says so in a section of its own.
@@ -151,6 +151,8 @@ window.__ModuleLoader__.load({
       status: Object.freeze({ waiting: 'attention', failed: 'failed', running: 'running' }), rest: 'inactive',
       action: 'goto', iconPx: 14,
       css: Object.freeze({ none: 'fishball-panel-none' }), hook: Object.freeze({ none: 'data-fishball-panel-none' }),
+      /** DSH's own trailing text of a row, and how much of the row it may take once it names a Project, before it ends in an ellipsis. */
+      time: '[data-activity-time]', timeShare: '50%', list: id => `[data-session-panel-activities="${id}"]`, join: ' · ', path: ' / ',
     })
     /**
      * The sidebar's search (DESIGN §45.4), in place of the tree while it holds words: every active session first, then the closed
@@ -1589,6 +1591,7 @@ window.__ModuleLoader__.load({
         `.${css.row}[role="alert"]{color:var(--dsw-alias-state-error-primary)}`,
         `.${css.row}[role="alert"] .${css.text}{white-space:normal}`,
         // As a row of the panel's own lists (dsh-client-ui-session-panel ActivitySection).
+        `${PANEL.list(PANEL.tasks.id)} ${PANEL.time}{max-width:${PANEL.timeShare};overflow:hidden;text-overflow:ellipsis}`,
         `.${PANEL.css.none}{margin:0;padding:var(--fb-space-4) var(--fb-space-6);font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-tertiary)}`,
       ]
     }
@@ -4323,11 +4326,22 @@ window.__ModuleLoader__.load({
       return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysBack).getTime()
     }
     /**
+     * The date formatter of a language and one of SIDEBAR.format, made once: making one costs far more than
+     * using it, and a list asks for one a row at every change. A formatter keeps the time zone it was made
+     * in, so another UTC offset than then has its own.
+     */
+    const formatters = new Map()
+    function formatterOf(language, options, now) {
+      const key = [language, new Date(now).getTimezoneOffset(), ...Object.entries(options)].join()
+      if (!formatters.has(key)) formatters.set(key, new Intl.DateTimeFormat(language, options))
+      return formatters.get(key)
+    }
+    /**
      * A row's time as the design dates it: today the clock time, then "Yesterday", a weekday within
      * the week, a date this year, else a full date; formatted in the page copy's language.
      */
     function activityLabel(at, now, text) {
-      const format = (options) => new Intl.DateTimeFormat(text.intl, options).format(new Date(at))
+      const format = (options) => formatterOf(text.intl, options, now).format(new Date(at))
       if (at >= startOfDay(now)) return format(SIDEBAR.format.clock)
       if (at >= startOfDay(now, 1)) return text.yesterday
       if (at >= startOfDay(now, SIDEBAR.weekdayDays)) return format(SIDEBAR.format.weekday)
@@ -4467,10 +4481,24 @@ window.__ModuleLoader__.load({
     }
     /** The rows of `forest` whose session opens. */
     const openableOf = forest => recordsOf(forest).filter(record => !isArchived(record) && sessionStateOf(record) === SIDEBAR.status.active)
-    /** The open tasks that the panel lists in the conversation `sessionId` (PANEL): Default's own in main's, a Project's own in its; null anywhere else. */
+    /**
+     * The open tasks that the panel lists in the conversation `sessionId` (PANEL), by Project: in a Project's its own, then those of each Project below
+     * it in the tree's order; in main's Default's own, then every other Project's. `below` is the path from there to the Project that holds them, empty
+     * for the conversation's own. An archived Project below counts as not there, with all under it. Null anywhere else.
+     */
     function panelTasks(sessionId, { board, mainId }) {
       const projectId = sessionId === mainId ? PROJECT.defaultId : board?.projects.find(project => project.projectSessionId === sessionId)?.id
-      return board === null || projectId === undefined ? null : board.tasks.filter(task => task.projectId === projectId)
+      if (board === null || projectId === undefined) return null
+      const records = new Map(board.projects.map(project => [project.id, project]))
+      const pathTo = (id) => {
+        if (id === projectId) return []
+        const project = records.get(id)
+        if (project === undefined) return projectId === PROJECT.defaultId ? [] : null
+        const above = isArchived(project) ? null : pathTo(project.parent_project_id)
+        return above && [...above, project.name]
+      }
+      return [projectId, ...[...records.keys()].filter(id => id !== projectId)]
+        .map(id => ({ below: pathTo(id), tasks: board.tasks.filter(task => task.projectId === id) })).filter(({ below }) => below !== null)
     }
     /** The card whose working sessions it lists: that of the task whose session it is, or that a relayed work session (`relays`, WORK) belongs to; or undefined. */
     function panelCard(sessionId, { board, relays }) {
@@ -5402,15 +5430,18 @@ window.__ModuleLoader__.load({
             function taskItems(sessionId) {
               const text = pageText(locale.get())
               const state = now()
-              const tasks = panelTasks(sessionId, state)
-              if (tasks === null) return null
+              const projects = panelTasks(sessionId, state)
+              if (projects === null) return null
               const main = asks.get()?.managerSessionId ?? state.mainId
               const read = { list: sessionList.get(), statuses: sessionStatus.get(), now: Date.now(), shown: null, kept: null,
                 asked: askedSessions(asks.get()?.cards ?? [], main, openableOf(projectForest(state.board.projects, state.board.tasks))) }
-              return tasks.map(task => ({ task, facts: sessionFacts(task.sessionId, read, task) })).sort((a, b) => (b.facts.at ?? 0) - (a.facts.at ?? 0)).map(({ task, facts: { lights: [light], at } }) => ({
-                id: task.taskId, text: task.title, status: PANEL.status[light] ?? PANEL.rest, time: timeText(at, text),
-                action: goTo(task.taskId, () => openRow(taskRecord(task))), details: { statusText: text.lights[light] ?? text.work.idle },
-              }))
+              // DSH puts what asks and what runs first and keeps this order within each: a Project's tasks stand together, the newest first.
+              return projects.flatMap(({ below, tasks }) => tasks.map(task => ({ task, facts: sessionFacts(task.sessionId, read, task) })).sort((a, b) => (b.facts.at ?? 0) - (a.facts.at ?? 0))
+                .map(({ task, facts: { lights: [light], at } }) => ({
+                  id: task.taskId, text: task.title, status: PANEL.status[light] ?? PANEL.rest, time: [timeText(at, text), below.at(-1)].filter(filled).join(PANEL.join) || null,
+                  action: goTo(task.taskId, () => openRow(taskRecord(task))),
+                  details: { statusText: text.lights[light] ?? text.work.idle, ...(below.length === 0 ? {} : { description: [below.join(PANEL.path)] }) },
+                })))
             }
             function workItems(sessionId) {
               const { work, panel, ...text } = pageText(locale.get())

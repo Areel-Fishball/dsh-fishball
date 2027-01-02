@@ -73,7 +73,9 @@ others, as sessions of the DSH that does your work.
 
 ### Pages
 
-- **A panel for your work, top right.** Everything and a Project list their open tasks there, a task its working sessions. A press opens one.
+- **A panel for your work, top right.** Everything and a Project list the open tasks of their own level and of every sub-Project there, a task its working sessions. A press opens one.
+- **The task board shows the sub-Projects' tasks too.** A Project's page lists them after its own, each with its Project's name. Everything's page lists every open task.
+- **A question that needs research becomes a task of its own**, which a task session works on, instead of being answered by Everything or a Project itself.
 - **Working sessions open in DSH's own conversation page**, where you can also write to them and stop them.
 - **Icons of your own.** Press the plus after the icons and Fishball draws one, for itself or for a Project. New Projects get an icon and a color when you make them.
 - **Right-click a Project** in the sidebar to edit, archive or restore it.
