@@ -11,6 +11,7 @@ import { HOST, NAMESPACE } from './src/constants/host.js'
 import { LOG } from './src/constants/presentation.js'
 import { BOARD_QUEUE, SCHEDULE } from './src/constants/scheduling.js'
 import { CODE } from './src/constants/transitions.js'
+import { withoutGonePlaces } from './src/steps.js'
 import { openStore, resetRetiredBoards } from './src/store.js'
 import { nonblank, refusal } from './src/input.js'
 import { importBoardFacts, migrateBoard } from './src/migration.js'
@@ -267,12 +268,11 @@ export async function apply(ctx, config) {
      */
     async function refresh() {
       if (!current()) return
-      // No state of theirs changes with it, so nothing else would evaluate the tasks they held.
-      if (activeBindings(store.read()).some((item) => sessions.gone(item.targetId))) {
-        await closeUnclaimed(store, (item) => sessions.gone(item.targetId), END_REASON.retired, now(), endLostSessions)
-        if (!current()) return
-        void scheduler.evaluate()
-      }
+      // What was on a DSH that is gone for good, sessions and places alike. No state changes with it, so nothing else would evaluate those tasks.
+      const before = store.read()
+      await closeUnclaimed(store, (item) => sessions.gone(item.targetId), END_REASON.retired, now(), (...args) => withoutGonePlaces(endLostSessions(...args), sessions.gone))
+      if (!current()) return
+      if (store.read() !== before) void scheduler.evaluate()
       const targets = sessions.targets()
       const retired = (item) => targets.some((each) => each.targetId === item.targetId && each.endpointEpoch !== item.endpointEpoch && each.state === HOST.targetConnected)
       await closeUnclaimed(store, retired, END_REASON.retired, now())

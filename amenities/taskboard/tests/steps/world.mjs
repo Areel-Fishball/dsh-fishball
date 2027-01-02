@@ -76,16 +76,25 @@ const treeOf = (taskId) => ({ name: taskId, repository: PLACE.folder, branch: 'f
  * (undefined: at once; `{refuse, message?}`; `lost`: it does it, and its answer never comes; `hold`: a promise it waits for first; `empty`, of a start: it
  * answers ok, and no session is attached).
  * `others`: more DSHs beside TARGET, as core lists them; `homes`: the DSH of each session started on one.
+ * `gone`: the ids of the DSHs whose owner removed them, which core lists no more and calls gone for good (calls still come through, so that a start on one
+ * shows); `unlisted`: those it only does not list at the moment.
  * `judge(data)`: what the board's model answers; a board without it has none. `trees(payload, {operations, target})`: what the DSH answers to worktree_close
  * (`dsh.closes`), and the handle it came through; with it every start works in its task's worktree, or in what `tree(taskId)` gives (undefined: in none).
  * `options`: ../ps1-worker/world.mjs.
  */
 export async function stepWorld(t, { judge, trees, tree = treeOf, doc = fixture(), ...options } = {}) {
   const clock = holdTimers(t)
-  const dsh = { starts: [], messages: [], stops: [], closes: [], titles: new Map(), plan: () => undefined, model: [], others: [], homes: new Map() }
+  const dsh = { starts: [], messages: [], stops: [], closes: [], titles: new Map(), plan: () => undefined, model: [], others: [], homes: new Map(), gone: new Set(), unlisted: new Set() }
   let made = 0
   let w
   const homeOf = (sessionId) => dsh.homes.get(sessionId) ?? TARGET.targetId
+  /** The DSH that a return of `sessionId` comes from. */
+  function sourceOf(sessionId) {
+    const far = dsh.others.find(({ targetId }) => targetId === homeOf(sessionId))
+    if (far === undefined) return { ...TARGET, endpointEpoch: w.io.epoch }
+    const { targetId, endpointEpoch, serverName, name } = far
+    return { targetId, endpointEpoch, serverName, name }
+  }
   const member = (instance) => ({
     ...instance,
     ui: {
@@ -94,8 +103,14 @@ export async function stepWorld(t, { judge, trees, tree = treeOf, doc = fixture(
         ...instance.ui.targets,
         list() {
           const { targets, ...rest } = instance.ui.targets.list()
-          return { ...rest, targets: [...targets.map((item) => ({ ...item, runningSessions: item.runningSessions.filter(({ sessionId }) => homeOf(sessionId) === item.targetId) })), ...dsh.others] }
+          const running = targets.flatMap(({ runningSessions }) => runningSessions)
+          return {
+            ...rest,
+            targets: [...targets, ...dsh.others].filter(({ targetId }) => !dsh.gone.has(targetId) && !dsh.unlisted.has(targetId))
+              .map((item) => ({ ...item, runningSessions: running.filter(({ sessionId }) => homeOf(sessionId) === item.targetId) })),
+          }
         },
+        gone: (targetId) => dsh.gone.has(targetId),
       },
     },
     bridge(namespace, operations, target) {
@@ -171,7 +186,7 @@ export async function stepWorld(t, { judge, trees, tree = treeOf, doc = fixture(
       w.io.workers.set(sessionId, 'idle')
       const turnId = next('turn')
       const event = {
-        source: { ...TARGET, endpointEpoch: w.io.epoch }, eventId: next('event'), mailboxGeneration: 'mbx-fbtest', sequence: 1, type: 'turn-finished', at: Date.now(), sourceSessionId: sessionId, correlationId: null,
+        source: sourceOf(sessionId), eventId: next('event'), mailboxGeneration: 'mbx-fbtest', sequence: 1, type: 'turn-finished', at: Date.now(), sourceSessionId: sessionId, correlationId: null,
         payload: {
           sessionId, outcome, ...(text === undefined && older === undefined ? {} : { finalMessage: { text: older ?? text, truncated: false } }), ...(stop === undefined ? {} : { stop }),
           assignment: { id: 'asg-fbtest', purpose: 'work' }, turnFinal: { version: 1, turnId, sequence: 1, reason: outcome, ...(text === undefined ? {} : { message: { text, truncated: false } }) },

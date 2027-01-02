@@ -76,6 +76,14 @@ export const isPassable = (step) => step.status === STATUS.inProgress && [HANDED
 
 /** Where `step`'s new work sessions run: its own place, else its task's. */
 export const placeOf = (task, step) => step.place ?? task.place
+/** `doc` without the places on a DSH that is gone for good (`isGone(targetId)`): such a place is none, so a step that needs it asks where it runs. */
+export function withoutGonePlaces(doc, isGone) {
+  const isLost = ({ place }) => place?.targetId !== undefined && isGone(place.targetId)
+  const kept = (item) => { if (!isLost(item)) return item; const { place, ...rest } = item; return rest }
+  const stepsOf = (task) => task.procedure?.stages.flatMap(({ steps }) => steps) ?? []
+  if (!doc.tasks.some((task) => isLost(task) || stepsOf(task).some(isLost))) return doc
+  return { ...doc, tasks: doc.tasks.map((task) => stepsOf(task).filter(isLost).reduce((next, step) => ({ ...next, procedure: withStep(next.procedure, step.id, kept) }), kept(task))) }
+}
 /** What the board has to do for `step` of `task`, whose own live bindings are `own`; undefined when it waits for something. */
 export function todoOf(task, step, own) {
   const { todo, handed } = driveOf(step)
@@ -107,7 +115,7 @@ export const neededSteps = (stored, at) => stored.tasks.reduce((doc, task) => ru
   const todo = todoOf(task, step, own)
   if (own.length > 0 || todo === undefined) return next
   const isGone = todo.kind === TODO.open && todo.sent === undefined && step.staffedRun === runOf(step)
-  const isLost = placeOf(task, step) === undefined && (todo.kind === TODO.open || formerOf(next, task, step) === undefined)
+  const isLost = placeOf(task, step) === undefined && (todo.kind === TODO.open || (todo.kind === TODO.again && formerOf(next, task, step) === undefined))
   const why = isGone ? HANDED.gone : isLost ? HANDED.place : undefined
   return why === undefined ? next : withRun(next, task.id, step.id, (item) => ({ ...item, drive: { ...driveOf(item), handed: { why, at } } }))
 }, doc), stored)

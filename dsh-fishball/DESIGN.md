@@ -1776,7 +1776,7 @@ The turn step by step, the limits and everything of DSH-NTR that is relied on: [
 | A step sent back | Goes on in the session that did it; the steps after it get new sessions, which are told what was sent back and why. |
 | The first stage | Opens with the work on the task: at once, when the task's wait is over, or, for steps it was given after it submitted, when it is sent back. |
 | The next stage | Opens when every step of the stage is done or skipped. Steps after the acceptance (§48) alike. |
-| A call that fails | A start or a message the DSH does not take is tried again by itself, after three times the task session is woken. A DSH that is not connected is waited for and not counted. |
+| A call that fails | A start or a message the DSH does not take is tried again by itself, after three times the task session is woken. A DSH that is not connected is waited for and not counted. One that is gone for good (§50) is no place any more: its name goes from the task and its steps (`withoutGonePlaces`), and the task session says where the step runs. |
 | A wait that is over | A step that waited for a time or for other tasks goes on by itself: its session is told so, and one nobody worked on yet is opened. What the owner answered goes to the task session first. |
 | It waits | While the board is paused, the task is stopped, given up or at rest, its close runs, the step's DSH is not connected, or the owner has a card about the step (§53.4). |
 
