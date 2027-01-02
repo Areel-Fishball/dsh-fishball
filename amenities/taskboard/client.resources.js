@@ -515,7 +515,7 @@ window.__ModuleLoader__.load({
         procedure: 'Procedure', noSession: 'No session', stages1: '1 stage', stagesN: '{n} stages',
         procedureSaved: 'Saved: {title}.', procedureDeleted: 'Deleted: {title}.',
         'step.pending': 'Pending', 'step.skipped': 'Skipped',
-        'wake.next-step': 'Needs a session', 'wake.checking': 'Checking', 'wake.asks-pause': 'Pause Requested', 'wake.watch-retired': 'Waits for: Script watch retired — needs attention',
+        'wake.opening': 'Opening Session…', 'wake.away': 'DSH Not Connected', 'wake.asks-skip': 'Skip Requested', 'wake.asks-change': 'Change Requested', 'wake.checking': 'Checking', 'wake.asks-pause': 'Pause Requested', 'wake.watch-retired': 'Waits for: Script watch retired — needs attention',
         // Settings.
         updaterModel: 'Auto-update model', updaterOff: 'Off (no automatic updates)',
         updaterPrivacy: 'Used to update procedure steps that have auto-judge instructions.',
@@ -603,7 +603,7 @@ window.__ModuleLoader__.load({
         procedure: '流程', noSession: '无会话', stages1: '1 个阶段', stagesN: '{n} 个阶段',
         procedureSaved: '已保存：{title}。', procedureDeleted: '已删除：{title}。',
         'step.pending': '待开始', 'step.skipped': '已跳过',
-        'wake.next-step': '需要会话', 'wake.checking': '检查中', 'wake.asks-pause': '请求暂停', 'wake.watch-retired': '等待的任务：脚本监视已停用，需处理',
+        'wake.opening': '开启会话中……', 'wake.away': 'DSH 未连接', 'wake.asks-skip': '请求跳过', 'wake.asks-change': '请求更改流程', 'wake.checking': '检查中', 'wake.asks-pause': '请求暂停', 'wake.watch-retired': '等待的任务：脚本监视已停用，需处理',
         updaterModel: '自动更新模型', updaterOff: '关闭（不自动更新）',
         updaterPrivacy: '用于更新带自动判断说明的流程步骤。',
         modelsFailed: '无法载入模型列表，请稍后重试。', settingSaved: '设置已保存。',
