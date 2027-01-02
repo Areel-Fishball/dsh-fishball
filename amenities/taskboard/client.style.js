@@ -141,7 +141,6 @@ window.__ModuleLoader__.load({
         `@starting-style{.${S.segment}{flex-grow:0}}`,
         `.${S.segment}:focus-visible{outline-offset:-2px}`,
         `.${S.segment}+.${S.segment}{box-shadow:inset 1px 0 0 ${layer}}`,
-        `.${S.summary} :is(span.${S.count},span.${S.segment}){cursor:default}`,
         `.${S.scope},.${S.sectionBar}{display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-8);flex-wrap:wrap}`,
         `.${S.scope} strong,.${S.sectionBar} h3{font:var(--dsw-font-xs-strong-13)}`,
         `:is(.${S.scope} small,.${S.tally}){font:var(--dsw-font-xxs-12);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}`,

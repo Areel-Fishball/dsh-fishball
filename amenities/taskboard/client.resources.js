@@ -352,7 +352,7 @@ window.__ModuleLoader__.load({
           bar: 'data-fishball-status-bar', segment: 'data-fishball-segment', segmentCount: 'data-count', watch: 'data-fishball-watch',
           projectStrip: 'data-fishball-project-strip', projectPresets: 'data-fishball-project-presets', projectGoal: 'data-fishball-project-goal', projectStartError: 'data-fishball-project-start-error', projectMeta: 'data-fishball-project-meta', projectState: 'data-fishball-project-state',
           projectName: 'data-fishball-project-name', projectNameInput: 'data-fishball-project-name-input', projectAvatar: 'data-fishball-project-avatar',
-          projectGlyph: 'data-fishball-project-glyph',
+          projectGlyph: 'data-fishball-project-glyph', projectPath: 'data-fishball-project-path',
           projectLine: 'data-fishball-project-line', archivedBanner: 'data-fishball-archived-banner',
           unarchiveInput: 'data-fishball-unarchive-input', startBrief: 'data-fishball-start-brief',
           // A Project's icon colour (the palette key) and its drawn SVG (its revision).

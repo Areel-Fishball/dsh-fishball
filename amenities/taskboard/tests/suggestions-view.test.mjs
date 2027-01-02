@@ -113,6 +113,11 @@ caseTest('TBNS-V-DT-01', 'places', 'the section shows on main\'s Default Home on
   assert.ok(section(beside), 'a Project session\'s own board')
   await beside.openProject(kid.id)
   assert.equal(section(beside), undefined, 'a sub-Project\'s page on main\'s board')
+  const shelved = tbuiProject('p_fbtest_shelved', 'fbtest shelved', { parent: own, archived: true })
+  for (const [what, project, shown] of [['open work in a sub-Project', kid, false], ['open work only in an archived sub-Project', shelved, true]]) {
+    const at = await home(c, { sessionId: own.projectSessionId, frame: tbuiFrame([task(1, { project })], [own, kid, shelved]) })
+    assert.equal(Boolean(section(at)), shown, 'a Project session\'s own board, ' + what)
+  }
 })
 caseTest('TBNS-V-ST-01', 'work appears', 'a frame with an open task removes the section at once; the next emptied frame shows the new answer, never the old one while it is read', async (c) => {
   const tab = await home(c)

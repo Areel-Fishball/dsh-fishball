@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
       vocabText, statusText, plural, reducedMotion, classes, joinText, button, iconButton, native, chevron, disclosure, Chip, Notice,
       codePoints, overChars, sendable, pressed, SessionList, wakeText, runningOf, countText, tallyText, DeleteDialog, pageFocused, marked,
       StepBadge, stepNameOf, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
-      WatchCard, WatchBox,
+      WatchCard, WatchBox, ProjectIcon,
     }) {
       const {
         IconArchiveOutlineRegular, IconCheckCircleFillRegular, IconCloseCircleFillRegular, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconEyeOutlineRegular,
@@ -51,6 +51,15 @@ window.__ModuleLoader__.load({
       }
 
       const taskDecision = ({ id, version }, fields) => ({ taskId: id, expectedVersion: version, ...fields })
+
+      /** The Project `task` is in, by its `path`, as a button that opens it: on a Home row and on the card of a task from a Project below the page's. */
+      const ProjectPath = ({ view, task, path }) => native({ className: S.rowPath, title: joinText(view.t('projectPath'), task.project_path), [HOOK.projectPath]: task.project_id, onClick: () => view.navigate(task.project_id) },
+        h(ProjectIcon, { project: view.forest.byId.get(task.project_id), size: BOARD.glyphPx.step }), h('span', { className: FB.name }, path))
+      /** That line of a card; nothing for the page's own task. */
+      function CardPath({ view, task }) {
+        const path = view.pathBelow?.(task)
+        return path === undefined ? null : h('div', { className: S.rowMeta }, h(ProjectPath, { view, task, path }))
+      }
 
       /** A muted note; a long one (BOARD.note) is clamped behind Show more / Show less. */
       function Note({ id, text, view }) {
@@ -301,7 +310,7 @@ window.__ModuleLoader__.load({
           return h('li', { [HOOK.task]: task.id, [HOOK.status]: task.status },
             h(WatchCard, {
               task, view, title: h(QuoteButton, { task, view }), onCardClick: cardClick(task, view),
-              extras: h(React.Fragment, null, h(WatchMeta, { view, task }), task.procedure ? h(CardProcedure, { task, view }) : null, ...taskFacts(task, view, list(task.sessions))),
+              extras: h(React.Fragment, null, h(CardPath, { view, task }), h(WatchMeta, { view, task }), task.procedure ? h(CardProcedure, { task, view }) : null, ...taskFacts(task, view, list(task.sessions))),
               dropSlot: h(OwnerSlot, { task, kind: BOARD.owner.drop, view }),
               dropConfirm: isPending(view, task, BOARD.owner.drop) ? h(DropConfirm, { task, view }) : null,
             }))
@@ -309,6 +318,7 @@ window.__ModuleLoader__.load({
         return h('li', { [HOOK.task]: task.id, [HOOK.status]: task.status },
           h('div', { className: S.card, onClick: cardClick(task, view) },
             h('div', { className: S.head }, h(QuoteButton, { task, view })),
+            h(CardPath, { view, task }),
             h('div', { className: S.meta }, h(StatusMarks, { t, task }), view.readOnly ? null : h(OwnerActions, { task, kind: BOARD.owner.drop, view })),
             !view.readOnly && isPending(view, task, BOARD.owner.drop) ? h(DropConfirm, { task, view }) : null,
             h(WakeMeta, { t, task, clock: view.clock }),
@@ -343,19 +353,16 @@ window.__ModuleLoader__.load({
       const sectionControls = (view, status) => ({ open: view.sectionOpen(status), 'aria-controls': view.sectionId(status), onClick: () => view.toggleSection(status) })
 
       /**
-       * A Project's sticky summary (with descendants): one stacked bar of its open work tasks per status, each segment's share
+       * A Project's sticky summary (with the Projects below it): one stacked bar of its open work tasks per status, each segment's share
        * its count (the owner, 2026-12-06: Project pages keep the v3 bar; Home has none; 2026-12-09: watching tasks are not in
-       * the bar), then the counts legend (Watching included). A segment or count controls a status section only when the
-       * Project has direct tasks in it; else it is plain data.
+       * the bar), then the counts legend (Watching included). A segment or count folds and unfolds its status's section.
        */
-      function Summary({ view, view: { t }, counts, direct }) {
+      function Summary({ view, view: { t }, counts }) {
         const shown = openStatusesOf(counts)
         const bar = shown.filter((status) => BOARD.bar.includes(status))
         const piece = (status, props, ...children) => {
           const label = countText(t, status, counts[status])
-          return direct.some((task) => task.status === status)
-            ? disclosure({ ...sectionControls(view, status), key: status, label, ...props }, ...children)
-            : h('span', { key: status, title: label, 'aria-label': label, role: 'img', ...props }, ...children)
+          return disclosure({ ...sectionControls(view, status), key: status, label, ...props }, ...children)
         }
         return h('div', { className: S.summary, [HOOK.summary]: true },
           h('div', { className: S.scope }, h('strong', null, t('projectScope')), h('small', null, tallyText(t, counts))),
@@ -364,7 +371,7 @@ window.__ModuleLoader__.load({
           shown.length > 0 ? h('div', { className: S.counts }, shown.map((status) => piece(status, { className: S.count, [HOOK.count]: status }, h('strong', null, counts[status]), statusText(t, status)))) : null)
       }
 
-      /** The direct open tasks' sections in status order (Watching after Awaiting review, fired first); each heading counts direct tasks only. A closed task is listed nowhere: search finds it (DESIGN §45.4). */
+      /** The open tasks' sections in status order (Watching after Awaiting review, fired first), those of the Projects below after the Project's own. A closed task is listed nowhere: search finds it (DESIGN §45.4). */
       const StatusSections = ({ view, tasks }) => BOARD.open.map((status) => [status, tasks.filter((task) => task.status === status).toSorted((a, b) => isFired(b) - isFired(a))]).filter(([, rows]) => rows.length > 0).map(([status, rows]) => {
         const label = countText(view.t, status, rows.length)
         const controls = sectionControls(view, status)
@@ -403,7 +410,7 @@ window.__ModuleLoader__.load({
         }
         return { preview, ask, confirm, cancel: () => setPreview(undefined) }
       }
-      return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, TaskNode, ProjectDeleteDialog, useProjectDelete }
+      return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, TaskNode, ProjectPath, ProjectDeleteDialog, useProjectDelete }
     }
     return { part }
   },

@@ -138,11 +138,12 @@ export const V3 = Object.freeze({
 export const HOME = Object.freeze({
   hook: Object.freeze({
     sticky: 'data-fishball-sticky', pulse: 'data-fishball-pulse', zone: 'data-fishball-zone', row: 'data-fishball-home-row',
-    memo: 'data-fishball-memo', unassigned: 'data-fishball-unassigned',
+    memo: 'data-fishball-memo', unassigned: 'data-fishball-unassigned', projectPath: 'data-fishball-project-path',
     count: 'data-fishball-count', pressed: 'aria-pressed', disabled: 'aria-disabled', strong: 'strong',
   }),
   zone: Object.freeze({ needs: 'needs', running: 'running', blocked: 'blocked', memos: 'memos', filter: 'filter' }),
-  zoneOrder: Object.freeze(['needs', 'running', 'blocked', 'memos']),
+  // The owner, 2027-01-02: a zone per status (ZONE.byStatus) before the memos, for what the first three leave out.
+  zoneOrder: Object.freeze(['needs', 'running', 'blocked', 'in_progress', 'awaiting_review', 'watching', 'memos']),
   // ZONE: proceduresTile is the removed Global procedures tile (none may be drawn); procedures is Home's corner button.
   action: Object.freeze({ clearFilter: 'clear-filter', approveStep: 'approve-step', proceduresTile: 'procedures-tile', procedures: 'procedures', expandZone: 'expand-zone' }),
   // v4: four numerals, Watching last (a number only); the To do numeral is gone.
@@ -153,6 +154,8 @@ export const HOME = Object.freeze({
 // one inert aria-hidden peek li (no row hook) last, and a native expand button. Test reading of "a peek": rendered height ratio.
 export const ZONE = Object.freeze({
   capped: Object.freeze(['needs', 'running', 'blocked']),
+  /** The zones by status (the owner, 2027-01-02): every open task that no zone of `capped` has; drawn and pressed like those. */
+  byStatus: Object.freeze(['in_progress', 'awaiting_review', 'watching']),
   title: Object.freeze({ needs: 'Needs You', running: 'Running', blocked: 'Blocked' }),
   rows: 2,
   hook: Object.freeze({ peek: 'data-fishball-peek', hidden: 'aria-hidden', expanded: V3.hook.expanded, inert: 'inert', item: 'li' }),
@@ -168,7 +171,7 @@ export const SHARE = Object.freeze({
   hook: Object.freeze({ pressed: 'aria-pressed', expanded: ZONE.hook.expanded, disabled: 'aria-disabled', label: HOOK.ariaLabel, group: 'data-fishball-group', nativeDisabled: 'disabled', tabIndex: 'tabIndex' }),
   groupKey: Object.freeze({ status: 'status' }),
   // The owner, 2026-12-09: the numeral each zone's click presses.
-  presses: Object.freeze({ needs: 'awaiting_review', running: 'in_progress', blocked: 'blocked' }),
+  presses: Object.freeze({ needs: 'awaiting_review', running: 'in_progress', blocked: 'blocked', in_progress: 'in_progress', awaiting_review: 'awaiting_review', watching: 'watching' }),
   state: Object.freeze({ on: 'true', off: 'false' }),
   css: Object.freeze({ rowPath: 'fb-tb-row-path' }),
   langs: Object.freeze(['en', 'zh']),
@@ -241,13 +244,13 @@ export const AUTO_JUDGE = Object.freeze({
   review: 'Owner Review', save: 'Save', route: '/api/fishball-taskboard/procedure',
 })
 // BAR (the owner, 2026-12-06; supersedes HOME Q1 for Project pages): one group "Open tasks by status" in the Project summary,
-// a segment per non-zero open status in pulse order, named like its count legend: a disclosure button when the Project has
-// direct tasks in that status, else a span role img; sizes move over the move token. Test reading of "proportional".
+// a segment per non-zero open status in pulse order, named like its count legend: a disclosure button of that status's section,
+// which holds the tasks of the whole branch (the owner, 2027-01-02); sizes move over the move token. Test reading of "proportional".
 // v4 (the owner's answer 5, 2026-12-09): segments for in_progress, blocked and awaiting_review only; watching tasks are not
 // in the bar (no hatched segment) while the counts legend still lists Watching.
 export const BAR = Object.freeze({
   hook: Object.freeze({ bar: Q.hook.statusBar, segment: Q.hook.segment, legend: Q.hook.legend, count: 'data-count', expanded: V3.hook.expanded, controls: DISCLOSE.hook.controls, label: HOOK.ariaLabel, role: 'role' }),
-  role: Object.freeze({ bar: 'group', still: 'img' }),
+  role: Object.freeze({ bar: 'group' }),
   label: 'Open tasks by status',
   order: Object.freeze(['in_progress', 'blocked', 'awaiting_review']),
   name: (status, n) => Q.label[status] + ' (' + n + ')',

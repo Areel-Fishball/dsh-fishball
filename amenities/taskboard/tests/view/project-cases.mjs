@@ -66,7 +66,7 @@ export function registerProjectCases() {
       assert.deepEqual(pulseCounts(tab), openCounts(tasks(overrides)), show(overrides))
     }
   })
-  caseTest('TBPV-EP-02', 'Project view', '(updated, TBUI) Release kit: the breadcrumb Home / Release kit, the overflow Delete (a primary Archive action, Delete inside the overflow), no sub-Project named, and only its 6 open direct tasks in the fixed section order, no Done or Dropped one (closed tasks leave the board); the summary still counts its 10-task subtree as Project + subprojects', async (c) => {
+  caseTest('TBPV-EP-02', 'Project view', '(updated, TBUI) Release kit: the breadcrumb Home / Release kit, the overflow Delete (a primary Archive action, Delete inside the overflow), (updated, the owner, 2027-01-02) its 6 open tasks and the one of Signing, four levels below, in the fixed section order, no Done or Dropped one (closed tasks leave the board) and no sub-Project without an open task named; the summary counts its 10-task subtree as Project + subprojects', async (c) => {
     const tab = await at(c, null)
     await tab.openProject(P.release.id)
     assert.equal(current(tab), P.release.name)
@@ -78,10 +78,11 @@ export function registerProjectCases() {
     assert.deepEqual([String(more().props[H.expanded]), menuRows(tab).map((n) => norm(textOf(n)))], ['true', [C.deleteProject]], 'Delete alone in the overflow')
     await tab.press(more(), 'Project overflow again')
     assert.deepEqual([String(more().props[H.expanded]), menuRows(tab).length], ['false', 0], 'closed by its button')
-    for (const p of [P.distribution, P.graphics]) assert.ok(!norm(tab.text()).includes(p.name), p.name + ' is not listed')
+    for (const p of [P.graphics, P.studio, P.print]) assert.ok(!norm(tab.text()).includes(p.name), p.name + ' is not listed')
     const all = tasks()
-    const direct = all.filter((t) => t.project_id === P.release.id && Q.open.includes(t.status)).map((t) => t.id)
-    assert.deepEqual([...cards(tab)].sort(), [...direct].sort(), 'only open direct tasks, each once')
+    const open = scopeOf(all, P.release).filter((t) => Q.open.includes(t.status))
+    assert.equal(open.length, 7, 'precondition: 6 of its own and 1 below')
+    assert.deepEqual([...cards(tab)].sort(), open.map((t) => t.id).sort(), 'only the open tasks of the branch, each once')
     const sections = tab.byAttr(H.section).map((n) => n.props[H.section])
     assert.deepEqual(sections, Q.open.filter((s) => RELEASE_DIRECT.includes(s)), 'the fixed section order')
     const text = summaryText(tab)

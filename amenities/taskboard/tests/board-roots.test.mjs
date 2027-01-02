@@ -1,6 +1,6 @@
 // Every conversation's task board is rooted at its own Project (owner decision 2026-12-20) and lists no Projects: the
 // sidebar's list is the only one (owner, 2026-12-24). Black box over the rendered Task board tab. Main: Home. A Project
-// session: the board of that Project, no way above it, everything counted over its subtree, the owner's actions through
+// session: the board of that Project and of those below it (2027-01-02), no way above it, the owner's actions through
 // the existing routes. Any other session: a note. EP / DT / ST.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
@@ -50,18 +50,19 @@ caseTest('ROOTS-EP-03', 'Home lists no Projects', 'Home with a Project tree, one
   namesNone(busy, [sister, under], 'with open tasks')
 })
 
-/** Session → root, the subtree's tasks. */
+/** Session → root, the subtree's tasks, the sub-Projects of its open ones. */
 const PROJECT_TABS = [
-  ['a top-level Project', alpha, [2, 3, 4, 6]],
-  ['a child Project', kid, [3, 4, 6]],
-  ['a leaf Project', grand, [4]],
+  ['a top-level Project', alpha, [2, 3, 4, 6], [kid, grand]],
+  ['a child Project', kid, [3, 4, 6], [grand]],
+  ['a leaf Project', grand, [4], []],
 ]
-for (const [label, root, numbers] of PROJECT_TABS) {
-  caseTest('ROOTS-DT-02', label, 'The tab on ' + root.name + '\'s Project session shows ' + root.name + ' and its direct tasks; its summary counts its subtree alone; no other Project, its sub-Projects included, is named; there is no Back and no breadcrumb', async (c) => {
+for (const [label, root, numbers, below] of PROJECT_TABS) {
+  caseTest('ROOTS-DT-02', label, 'The tab on ' + root.name + '\'s Project session shows ' + root.name + ' and the open tasks of its subtree, its own first; its summary counts its subtree alone; no Project but those of its tasks is named; there is no Back and no breadcrumb', async (c) => {
     const tab = await board(c, { sessionId: root.projectSessionId })
     assert.equal(heading(tab), root.name)
-    namesNone(tab, ALL.filter((p) => p !== root), root.name + '\'s board')
-    assert.deepEqual(tab.byAttr(Q.hook.task).map((n) => n.props[Q.hook.task]), TASKS.filter((t) => t.project_id === root.id && t.status !== 'done').map((t) => t.id), 'its open direct tasks')
+    namesNone(tab, ALL.filter((p) => p !== root && !below.includes(p)), root.name + '\'s board')
+    for (const p of below) assert.ok(visibleText(tab).includes(p.name), p.name + ' is named on its task\'s card')
+    assert.deepEqual(tab.byAttr(Q.hook.task).map((n) => n.props[Q.hook.task]), TASKS.filter((t, at) => numbers.includes(at + 1) && t.status !== 'done').map((t) => t.id), 'the open tasks of its subtree')
     assert.ok(visibleText(tab, summary(tab)).includes(tally(TASKS.filter((_, at) => numbers.includes(at + 1)))), visibleText(tab, summary(tab)))
     assert.ok(!tab.buttons().some((n) => BACK.test([n.props[HOOK.ariaLabel], n.props[HOOK.action], textOf(n)].join(' '))), 'no Back')
     assert.equal(tab.byAttr(V3.hook.breadcrumb).length, 0, 'no breadcrumb')

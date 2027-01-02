@@ -13,6 +13,8 @@ const alpha = tbuiProject('p_alpha', 'Alpha lab', { icon: 'rocket', running: tru
 const beta = tbuiProject('p_beta', 'Beta bench', { parent: alpha, icon: 'flag', running: false })
 const gamma = tbuiProject('p_gamma', 'Gamma desk', { parent: alpha, icon: 'book', running: false })
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'folder' })
+/** Archived under Alpha; in the frames of the empty line alone. */
+const shelf = tbuiProject('p_shelf', 'Shelf dock', { parent: alpha, archived: true })
 const PROJECTS = [DEFAULT, alpha, beta, gamma]
 const frame = (projects = PROJECTS, tasks = [], revision = 1) => tbuiFrame(tasks, projects, { revision })
 const patch = (tab, id, change, revision) => patchedFrame(tab, id, change, revision)
@@ -59,16 +61,17 @@ export function registerTbuiProjectPage() {
     assert.deepEqual(chip(), [TBUI.state.idle], 'back to Idle live')
   })
 
-  caseTest('TBUI-PAGE-EMPTY-DT-01', 'the empty line and sub-Project tasks', 'A Project whose tasks are all in its sub-Projects, open or all closed, does not show "' + SHARE.empty.en + '"; a Project with no task in its subtree shows it, also with tasks in another Project', async (c) => {
+  caseTest('TBUI-PAGE-EMPTY-DT-01', 'the empty line and sub-Project tasks', 'A Project whose tasks are all in its sub-Projects, open or all closed, does not show "' + SHARE.empty.en + '"; a Project with no task in its subtree shows it, also with tasks in another Project or in an archived one below it (that counts as not there, 2027-01-02)', async (c) => {
     const rows = [
       ['an open and a done task in a sub-Project', [task(1, { project: beta }), task(2, { project: beta, status: 'done' })], false],
       ['only closed tasks in sub-Projects', [task(1, { project: beta, status: 'done' }), task(2, { project: gamma, status: 'dropped' })], false],
       ['no task', [], true],
       ['a task in Default only', [task(1)], true],
+      ['an open task in an archived sub-Project only', [task(1, { project: shelf })], true],
     ]
     // The page as opened from main's board, and as the Project's own session shows it.
     for (const [where, sessionId] of [['from main', undefined], ['own session', alpha.projectSessionId]]) for (const [what, tasks, empty] of rows) {
-      const { tab } = await atPage(c, alpha.id, { frameValue: frame(PROJECTS, tasks), options: sessionId === undefined ? {} : { sessionId } })
+      const { tab } = await atPage(c, alpha.id, { frameValue: frame([...PROJECTS, shelf], tasks), options: sessionId === undefined ? {} : { sessionId } })
       assert.ok(headerScope(tab, alpha.name), where + ', ' + what + ': the Project page')
       assert.equal(visibleText(tab).includes(SHARE.empty.en), empty, where + ', ' + what + ': the empty line')
     }
