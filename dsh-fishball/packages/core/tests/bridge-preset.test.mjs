@@ -1,6 +1,7 @@
 /**
  * The presets that go with a work session, the bridge half (DESIGN §51.4): what the façade sends at a start and with a later message, with a
- * fake link, a fake task port and a fake `presets` port. What the texts hold is presets-start.test.mjs.
+ * fake link, a fake task port and a fake `presets` port. What the texts hold is presets-start.test.mjs. A plugin's message that names a task is
+ * that task's (DESIGN §53.1), so the same goes with it.
  * Techniques: EP (each call path, values of `work_preset`), DT (the port's answer × what is sent and attached; the preset's choices × the call's own).
  */
 import assert from 'node:assert/strict'
@@ -15,6 +16,7 @@ import { FakeLink } from './bridge/fakes.mjs'
 
 const START = TASK_START.tools.sessionStart
 const SEND = MCP.tools.sessionMessage
+const REDIRECT = MCP.tools.sessionRedirect
 const SESSION = 'fbtest-session-1'
 const WORKER = { targetId: 'fbtest-target-1', endpointEpoch: 'fbtest-epoch-1', sessionId: SESSION }
 const ADDED = '\n\nThe presets.'
@@ -28,7 +30,7 @@ const gives = (choices = {}) => ({ start: () => ({ ok: true, text: ADDED, kept: 
 function world(given, answers = []) {
   const seen = { sent: [], asked: [], attached: [], started: [] }
   const answer = (name) => (args) => { seen.sent.push({ name, args: structuredClone(args) }); return answers.shift() ?? { ok: true, sessionId: SESSION } }
-  const names = [START, SEND]
+  const names = [START, SEND, REDIRECT]
   const link = new FakeLink({
     tools: names.map((name) => ({ name, inputSchema: { type: 'object', properties: { message: { type: 'string' }, worktree: { type: 'string' } }, additionalProperties: true } })),
     answers: Object.fromEntries(names.map((name) => [name, answer(name)])),
@@ -47,7 +49,7 @@ function world(given, answers = []) {
   facade.mountWork({ register(definition) { offered.push(definition); return () => {} } })
   const tool = (name) => offered.find((definition) => definition.name === facade.offeredName(name))
   const client = facade.bridge('fbtest-plugin', names)
-  return { seen, tool, client, paths: { 'scoped client': (args) => client.call(START, args), 'model tool': (args) => tool(START).execute(args, {}) }, say: (args) => tool(SEND).execute({ taskId: 't1', sessionId: SESSION, ...args }, {}) }
+  return { seen, tool, client, paths: { 'scoped client': (args) => client.call(START, args), 'model tool': (args) => tool(START).execute(args, {}) }, say: { 'scoped client': (name, args) => client.call(name, { taskId: 't1', sessionId: SESSION, ...args }), 'model tool': (name, args) => tool(name).execute({ taskId: 't1', sessionId: SESSION, ...args }, {}) } }
 }
 
 for (const path of ['scoped client', 'model tool']) {
@@ -123,17 +125,19 @@ test('BRIDGE-CHOICE-DT a refusal without any choice of the preset is the answer,
   }
 })
 
-test('BRIDGE-AGAIN-DT a later message carries what is due, which counts as sent only when the target took it', async () => {
-  let sent = 0
-  const given = { again: () => ({ ok: true, text: ADDED, sent: () => { sent += 1 } }) }
-  const { seen, say } = world(given, [{ ok: false, code: 'operation-failed' }])
-  assert.equal((await say({ message: 'Go on.' })).ok, false)
-  assert.equal(sent, 0)
-  assert.equal((await say({ message: 'Go on.' })).ok, true)
-  assert.equal(sent, 1)
-  assert.deepEqual(seen.asked, [[WORKER, 'Go on.'], [WORKER, 'Go on.']])
-  assert.deepEqual(seen.sent[1], { name: SEND, args: { sessionId: SESSION, message: 'Go on.' + ADDED } })
-})
+for (const path of ['scoped client', 'model tool']) for (const name of [SEND, REDIRECT]) {
+  caseTest('BRIDGE-AGAIN-DT', path + ', ' + name, 'a later message for a task carries what is due, which counts as sent only when the target took it', async () => {
+    let sent = 0
+    const given = { again: () => ({ ok: true, text: ADDED, sent: () => { sent += 1 } }) }
+    const { seen, say } = world(given, [{ ok: false, code: 'operation-failed' }])
+    assert.equal((await say[path](name, { message: 'Go on.' })).ok, false)
+    assert.equal(sent, 0)
+    assert.equal((await say[path](name, { message: 'Go on.', stepId: 's1' })).ok, true)
+    assert.equal(sent, 1)
+    assert.deepEqual(seen.asked, [[WORKER, 'Go on.'], [WORKER, 'Go on.']])
+    assert.deepEqual(seen.sent[1], { name, args: { sessionId: SESSION, message: 'Go on.' + ADDED } })
+  })
+}
 
 test('BRIDGE-AGAIN-EP only the start offers `work_preset`, and not as required; a message of no task carries no presets', async () => {
   const { seen, tool, client } = world(gives())
@@ -141,7 +145,7 @@ test('BRIDGE-AGAIN-EP only the start offers `work_preset`, and not as required; 
   assert.equal(properties.work_preset.type, 'string')
   assert.equal(required.includes('work_preset'), false)
   assert.equal(Object.hasOwn(tool(SEND).parameters.properties, 'work_preset'), false)
-  await client.call(SEND, { sessionId: SESSION, message: 'Go on.' })
+  for (const name of [SEND, REDIRECT]) await client.call(name, { sessionId: SESSION, message: 'Go on.' })
   assert.deepEqual(seen.asked, [])
-  assert.deepEqual(seen.sent, [{ name: SEND, args: { sessionId: SESSION, message: 'Go on.' } }])
+  assert.deepEqual(seen.sent, [SEND, REDIRECT].map((name) => ({ name, args: { sessionId: SESSION, message: 'Go on.' } })))
 })

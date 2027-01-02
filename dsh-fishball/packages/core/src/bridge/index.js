@@ -948,16 +948,19 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
    * answers `forbidden` and sends nothing (X12, U9). The link's own tools (`FACADE.withheld`) are
    * never in scope, whatever the list says: a plugin's `inbox_ack` would bypass core's ledger
    * exactly as a model's would (R-INT-08).
+   * A message that names a task (`taskId`) is that task's word to its own work session, so it goes as the task's does (`workTask`,
+   * DESIGN §53.1): the board gives the session its step and its presets come along.
    */
   function bridge(pluginId, operations) {
     assertPluginId(pluginId)
     if (!Array.isArray(operations) || !operations.every((operation) => typeof operation === 'string')) throw new TypeError(MISUSE.operations)
     // A copy: changing the caller's list later never widens the handle.
     const allowed = new Set(operations.filter((operation) => !FACADE.withheld.includes(operation)))
+    const isTaskMessage = (name, args) => WORK.messages.includes(name) && args?.[TASK.args.taskId] !== undefined
     return Object.freeze({
       /** Whether `name` is in scope and listed now (whether the link is up is `call`'s answer). */
       supports: (name) => allowed.has(name) && listed(name),
-      call: (name, args = {}) => (allowed.has(name) ? call(name, args) : Promise.resolve(refusal(CODE.forbidden))),
+      call: (name, args = {}) => (!allowed.has(name) ? Promise.resolve(refusal(CODE.forbidden)) : isTaskMessage(name, args) ? workTask(name, args) : call(name, args)),
     })
   }
 

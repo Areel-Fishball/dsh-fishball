@@ -397,8 +397,8 @@ export type TaskStartRefusal = 'board-not-loaded' | 'not-found' | 'TASK_CLOSED' 
 
 /**
  * The arguments `session_start` requires for a guarded start
- * (`TASK_START.args`): `taskId` required, `stepId` optional, each with the rules of
- * the board's attach (a task with an unfinished procedure needs a step).
+ * (`TASK_START.args`): `taskId` required, `stepId` optional, each with the rules of the board's
+ * attach. Only the board itself names a step: it starts the sessions of a procedure's steps (DESIGN §53).
  */
 export interface TaskStartArgs {
   readonly taskId: string
@@ -446,7 +446,8 @@ export type TaskPortAttach = { readonly ok: true; readonly bindingId: string } |
  * The task board's port. Both methods run the one validation function the attach
  * runs (unknown task, closed task, missing or unusable step, already bound); no second copy of the
  * rules exists. A refusal resolves as `TaskPortRefusal`; neither method rejects for one.
- * - `check`: the pre-check before a start, against the board as it is now. It writes nothing: no
+ * - `check`: the pre-check before a start, against the board as it is now. While the task's procedure runs it refuses
+ *   every start but the board's own of that step (`STEP_BY_BOARD`, field `stepId`; DESIGN §53.1). It writes nothing: no
  *   binding, no step claim, no opened procedure, no version, no activity. It reserves nothing either,
  *   so the attach after the start checks again;
  * - `attach`: after a successful start, the attach of the started session to the
@@ -490,7 +491,8 @@ export interface FishballTaskSessionPort extends FishballTaskPort {
   /**
    * W01: whether the worker `sessionId` on `targetId`'s epoch `endpointEpoch` is an active work binding of
    * `taskId` on exactly the call's step: a binding on a step needs that `stepId` on every call, and a binding
-   * without one takes none (absent or null). Reads only: no write, no remote call. Any other worker, an ended or
+   * without one takes none (absent or null). No remote call, and no write but for an `order`: that may give a
+   * session on no step the step named, and settles what its task had to decide about the step. Any other worker, an ended or
    * detached binding, another target or epoch, or an unknown task is `TASK_WORK.refusal.notBound` (field
    * `sessionId`; field `stepId` for a missing, extra or different step), so
    * the answer never tells one task about another's workers. A malformed `sessionId` is refused on
