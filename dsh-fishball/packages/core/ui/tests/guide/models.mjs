@@ -1,8 +1,11 @@
-/** R5: the model step's model: what a choice writes to DSH's default-model form, a catalog that could not be read, two reads of it at once, and what is left once it stops. */
+/**
+ * R5: the model step's model: what a choice writes to DSH's default-model form, a catalog that could not be read, two reads of it at once, and what is left once it stops;
+ * and the model at the fish's mouth: how long it waits there, is eaten or is out (BVA, ST).
+ */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
-import { CATALOG, GROUPS, MODEL, catalogOf } from './constants.mjs'
+import { CATALOG, CHOICE, GROUPS, MODEL, TIME, catalogOf } from './constants.mjs'
 import { settle, snapshotForm } from './form.mjs'
 import { guideWorld, ownRealm } from './world.mjs'
 
@@ -39,6 +42,19 @@ const OVERLAPS = Object.freeze([
   ['the older is lost after the newer', ['newer', catalogOf(NEWER), NEWER], ['older', THROWS, NEWER]],
   ['both fail', ['newer', REFUSED, GROUPS], ['older', THROWS, GROUPS]],
 ])
+
+/** The model at the mouth, and what is seen of it: each `[key, state]` it came to, in turn. */
+function meal(t) {
+  const w = guideWorld(t)
+  const one = ownRealm(w.kit.createMeal())
+  const seen = []
+  const now = () => { const { key, state } = one.get(); return [key, state] }
+  one.subscribe(() => seen.push(now()))
+  return { w, one, seen, now }
+}
+const [HELD, NOTHING, KEYS] = ['hold', Object.freeze(['', '']), Object.freeze(['fbtest-one', 'fbtest-two'])]
+const [KEY, NEXT] = KEYS
+const step = TIME.stepMs
 
 export function registerModelCases() {
   caseTest('GUIDE-MODEL-ST-01', 'choose', 'choosing another provider\'s model writes provider and model to agent-default-model and unsets reasoningEffort, in one write', async (t) => {
@@ -113,4 +129,64 @@ export function registerModelCases() {
     await w.pass(CATALOG.quietMs)
     assert.deepEqual([listening().every((count) => count === 0), w.calls('catalog').length], [true, reads])
   })
+  for (const [part, ok, after] of [['works', true, 'eaten'], ['failed', false, 'out']]) {
+    caseTest('GUIDE-MEAL-BVA-08', `${part}, at once`, `the test ${part} at once → the model waits ${CHOICE.holdMs} ms, is ${after} for about ${CHOICE.overMs} ms, then nothing is there`, async (t) => {
+      const { w, one, now, seen } = meal(t)
+      assert.deepEqual(now(), NOTHING)
+      one.hold(KEY)
+      one.answer(ok)
+      await w.pass(CHOICE.holdMs - step)
+      assert.deepEqual(now(), [KEY, HELD])
+      await w.pass(step)
+      assert.deepEqual(now(), [KEY, after])
+      await w.pass(CHOICE.overMs - 3 * step)
+      assert.deepEqual(now(), [KEY, after])
+      await w.pass(4 * step)
+      assert.deepEqual(seen, [[KEY, HELD], [KEY, after], NOTHING])
+    })
+    caseTest('GUIDE-MEAL-BVA-08', `${part}, later`, `the test ${part} after a long time → the model waits all the while, and then no longer`, async (t) => {
+      const { w, one, now } = meal(t)
+      one.hold(KEY)
+      await w.pass(TIME.attemptMs)
+      assert.deepEqual(now(), [KEY, HELD])
+      one.answer(ok)
+      await w.pass(step)
+      assert.deepEqual(now(), [KEY, after])
+    })
+  }
+  caseTest('GUIDE-MEAL-ST-09', 'another one', 'another model comes to the mouth while the first one\'s answer waits → the first one\'s answer does not count, and the second waits its own time', async (t) => {
+    const { w, one, now, seen } = meal(t)
+    one.hold(KEY)
+    one.answer(true)
+    await w.pass(CHOICE.holdMs - step)
+    one.hold(NEXT)
+    await w.pass(CHOICE.holdMs - step)
+    assert.deepEqual(now(), [NEXT, HELD])
+    one.answer(false)
+    await w.pass(step)
+    assert.deepEqual([now(), seen], [[NEXT, 'out'], [[KEY, HELD], [NEXT, HELD], [NEXT, 'out']]])
+  })
+  caseTest('GUIDE-MEAL-ST-09', 'answered twice', 'two answers for one model → the first counts, at its time', async (t) => {
+    const { w, one, now } = meal(t)
+    one.hold(KEY)
+    one.answer(true)
+    await w.pass(CHOICE.holdMs - step)
+    one.answer(false)
+    await w.pass(step)
+    assert.deepEqual(now(), [KEY, 'eaten'])
+  })
+  for (const [part, before] of [['it waits', 0], ['its answer waits', 0], ['it is eaten', CHOICE.holdMs]]) {
+    caseTest('GUIDE-MEAL-ST-10', part, `let go of while ${part} → nothing is there at once, and nothing comes later; an answer for nothing does nothing`, async (t) => {
+      const { w, one, now, seen } = meal(t)
+      one.hold(KEY)
+      if (part !== 'it waits') one.answer(true)
+      await w.pass(before)
+      one.stop()
+      assert.deepEqual(now(), NOTHING)
+      const count = seen.length
+      one.answer(true)
+      await w.pass(CATALOG.quietMs)
+      assert.deepEqual([now(), seen.length], [NOTHING, count])
+    })
+  }
 }

@@ -17,6 +17,13 @@ window.__ModuleLoader__.load({
     })
     /** The test message to the chosen models (core's src/model/test.js MODEL_TEST). */
     const TEST = Object.freeze({ route: 'api/fishball/model/test', state: Object.freeze({ testing: 'testing', ok: 'ok', failed: 'failed' }), unasked: 'failed', pollMs: 1000 })
+    /** What happens to a model that was chosen: it waits at the fish's mouth while the test message runs, at least `holdMs`, and then is eaten, or is out again. */
+    const MEAL = Object.freeze({ state: Object.freeze({ none: '', hold: 'hold', eaten: 'eaten', out: 'out' }), holdMs: 900, eatenMs: 1950, outMs: 1900 })
+    /** What the DSH page shows: the local DSH (`install` to `ready`), or one that is there already (`form` to `linked`). */
+    const DSH_VIEW = Object.freeze({
+      loading: 'loading', unread: 'unread', install: 'install', working: 'working', stopping: 'stopping', stopped: 'stopped', failed: 'failed', waiting: 'waiting', ready: 'ready',
+      form: 'form', joining: 'joining', refused: 'refused', linked: 'linked', apart: 'apart',
+    })
     /** Core's target routes and token references, as client.settings.js SHARED has them (a chunk can import no package module). */
     const TARGETS = Object.freeze({
       route: Object.freeze({ list: 'api/fishball/targets', add: 'api/fishball/targets/add', remove: 'api/fishball/targets/remove', retry: 'api/fishball/targets/retry' }),
@@ -26,7 +33,7 @@ window.__ModuleLoader__.load({
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
     })
     /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
-    const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', models: 'api/fishball-local-dsh/models', running: 'running', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
+    const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', models: 'api/fishball-local-dsh/models', absent: 'absent', running: 'running', steps: Object.freeze(['prepare', 'start', 'pair', 'connect']), busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -167,7 +174,7 @@ window.__ModuleLoader__.load({
         const form = ctx.configForms.get(MODEL.form)
         const own = ctx.configForms.get(MODEL.own)
         const store = cell({ ready: false, models: [], chosen: undefined, effort: '', efforts: [], tasks: undefined, failed: false })
-        const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, group: group.name, name: `${model.name} · ${group.name}`, efforts: model.reasoning?.efforts ?? [] })
+        const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, group: group.name, title: model.name, name: `${model.name} · ${group.name}`, efforts: model.reasoning?.efforts ?? [] })
         const tasksOf = (settings, models) => {
           if (settings === undefined) return undefined
           const { provider, model, reasoningEffort: effort = '' } = settings[MODEL.tasks] ?? {}
@@ -220,13 +227,13 @@ window.__ModuleLoader__.load({
             ask()
             return () => clearInterval(id)
           },
-          choose(key) { const model = store.get().models.find((one) => one.key === key); if (model) void save({ provider: model.provider, model: model.id, reasoningEffort: undefined }) },
+          choose(key) { const model = store.get().models.find((one) => one.key === key); return model ? save({ provider: model.provider, model: model.id, reasoningEffort: undefined }) : undefined },
           think: (effort) => void save({ reasoningEffort: effort || undefined }),
           /** For task sessions; no key follows the default model again. An effort the new model has too stays. */
           chooseForTasks(key) {
             const { models, tasks } = store.get()
             const model = models.find((one) => one.key === key)
-            if (model || key === '') void save({ provider: model?.provider, model: model?.id, reasoningEffort: model?.efforts.find(({ id }) => id === tasks?.effort)?.id }, own, [MODEL.tasks])
+            return model || key === '' ? save({ provider: model?.provider, model: model?.id, reasoningEffort: model?.efforts.find(({ id }) => id === tasks?.effort)?.id }, own, [MODEL.tasks]) : undefined
           },
           thinkForTasks: (effort) => void save({ reasoningEffort: effort || undefined }, own, [MODEL.tasks]),
         })
@@ -288,8 +295,28 @@ window.__ModuleLoader__.load({
         })
       }
 
+      /** The model at the fish's mouth, `{key, state}`. `hold(key)` begins with one, `answer(ok)` is how its test went, `stop()` lets go of it. */
+      function createMeal() {
+        const store = cell({ key: '', state: MEAL.state.none })
+        let since = 0
+        let timer
+        const after = (ms, then) => { clearTimeout(timer); timer = setTimeout(then, ms) }
+        const stop = () => { clearTimeout(timer); timer = undefined; store.set({ key: '', state: MEAL.state.none }) }
+        return Object.freeze({
+          ...store, stop,
+          hold(key) { clearTimeout(timer); timer = undefined; since = Date.now(); store.set({ key, state: MEAL.state.hold }) },
+          answer(ok) {
+            if (store.get().state !== MEAL.state.hold || timer !== undefined) return
+            after(Math.max(0, since + MEAL.holdMs - Date.now()), () => { store.set({ state: ok ? MEAL.state.eaten : MEAL.state.out }); after(ok ? MEAL.eatenMs : MEAL.outMs, stop) })
+          },
+        })
+      }
+
       const isParent = (target) => target.kind === TARGETS.parent
       /** It did not prove that it is the owner's DSH; most often its connector is too old for that. */
+      const isConnected = (target) => target?.state === TARGETS.state.connected
+      /** The DSH that is not reached: the one this Fishball lives in, or one that was connected before. */
+      const lostOne = (targets) => targets?.find(isParent) ?? targets?.find(({ state }) => state === TARGETS.state.failed || state === TARGETS.state.connecting)
       const isUnproven = (target) => target.state === TARGETS.state.failed && target.link?.code === TARGETS.unproven
       const tokenRef = ({ targetId, endpointEpoch }) => (TARGETS.token.prefix + targetId + TARGETS.token.separator + endpointEpoch).replaceAll('-', '_')
       /** The connector's address from a DSH's web address: its page's address, an optional sign-in part left out. */
@@ -367,18 +394,19 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * The local DSH: `{status, models, chosen, failed}`. `status` is what its route answers; undefined while unknown, and where there is none. `models` are
+       * The local DSH: `{known, status, models, chosen, failed}`. `status` is what its route answers; undefined while it is not `known`, and where there is none. `models` are
        * those that can be its default model, external agents too, and `chosen` is that one's key.
        */
       function createLocal() {
-        const store = cell({ status: undefined, models: [], chosen: '', failed: false })
+        const store = cell({ known: false, status: undefined, models: [], chosen: '', failed: false })
         const keyOf = ({ provider, model }) => provider + MODEL.separator + model
         const show = ({ options, chosen }) => store.set({ models: options.map((one) => Object.freeze({ ...one, key: keyOf(one) })), chosen: chosen === undefined ? '' : keyOf(chosen) })
         /** For which state of the local DSH its models were read: another model, or plugins that are there now, may change them. */
         let seen
         const load = async () => {
           const answer = await read(LOCAL.route)
-          // An answer that fails once does not take the row away.
+          if (!store.get().known) store.set({ known: true })
+          // An answer that fails once does not take it away.
           if (typeof answer?.state !== 'string') return
           if (JSON.stringify(answer) !== JSON.stringify(store.get().status)) store.set({ status: Object.freeze(answer) })
           const now = answer.state === LOCAL.running ? JSON.stringify([answer.model, answer.copying]) : undefined
@@ -424,25 +452,43 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** What one connected DSH's line of external agents says, and the press that puts DSH-NTR there. */
-      const post = (path, body) => press(path, body).then((answer) => answer?.body)
-      const useAgentsLine = (React, lang, targetId) => {
-        const [answer, install] = useExternalAgents(React, post, targetId)
-        const t = EXTERNAL_AGENTS.words[lang]
-        return { name: t.name, state: answer?.state ?? answer?.code ?? '', bad: EXTERNAL_AGENTS.tone.bad, ...externalAgentsLine(t, answer), install }
-      }
       /**
-       * The same for Fishball's own DSH, with the agents that can be connected there: `choices` is undefined while DSH-NTR doesn't run, and `line`
-       * is undefined once it does and needs no press.
+       * What the DSH page shows, one of DSH_VIEW. `local`: createLocal's; `targets` and `state`: createAgents'; `form`: the owner asked for the form.
+       * A DSH that works wins over one that does not, and the one the owner is busy with over both.
+       */
+      function dshView({ local: { known, status }, targets, state, form }) {
+        const all = targets ?? []
+        const mine = status && all.find(({ targetId }) => targetId === status.targetId)
+        if (state === 'waiting') return DSH_VIEW.joining
+        if (form) return state === '' ? DSH_VIEW.form : DSH_VIEW.refused
+        if (status?.state === LOCAL.running) return isConnected(mine) ? DSH_VIEW.ready : DSH_VIEW.waiting
+        if (LOCAL.busy.includes(status?.state)) return status.state
+        if (all.some((target) => target !== mine && isConnected(target))) return DSH_VIEW.linked
+        if (status !== undefined) return status.state === LOCAL.absent ? DSH_VIEW.install : status.state
+        const lost = lostOne(all)
+        if (lost && state === '') return lost.state === TARGETS.state.connecting ? DSH_VIEW.joining : DSH_VIEW.apart
+        return !known || targets === undefined ? DSH_VIEW.loading : targets === null ? DSH_VIEW.unread : DSH_VIEW.form
+      }
+      /** How many of its steps the installation of the local DSH is through; it begins with none, and a step that is not known counts as the first. */
+      const stepsDone = ({ step }) => Math.max(0, LOCAL.steps.indexOf(step))
+
+      /** What a route of external agents answers to a press. */
+      const post = (path, body) => press(path, body).then((answer) => answer?.body)
+      /**
+       * The external agents of Fishball's own DSH: `choices`, those that can be connected, is undefined while DSH-NTR doesn't run. `line` is what is to
+       * be said of DSH-NTR itself, undefined once it runs and needs no press; `none` tells where to add an agent.
        */
       const useOwnAgents = (React, lang) => {
         const [answer, install, connect] = useExternalAgents(React, post, undefined, EXTERNAL_AGENTS.own.route)
         const line = externalAgentsLine(externalAgentsWords(lang, true), answer)
-        const { choices } = answer ?? {}
-        const shown = choices === undefined ? line : line.press === undefined ? undefined : { ...line, text: undefined }
-        return { state: answer?.state ?? answer?.code ?? '', bad: EXTERNAL_AGENTS.tone.bad, line: shown, install, choices, connect }
+        const { choices, problem } = answer ?? {}
+        const shown = choices === undefined || line.press !== undefined ? line : undefined
+        return { state: answer?.state ?? answer?.code ?? '', problem, line: shown, none: externalAgentsWords(lang, true).none, install, choices, connect }
       }
-      return Object.freeze({ cell, createModels, createTests, createAgents, createLocal, useAgentsLine, useOwnAgents, agentsName: (lang) => EXTERNAL_AGENTS.words[lang].name, CHOICE: EXTERNAL_AGENTS.choice, isParent, isUnproven, TARGET_STATE: TARGETS.state })
+      return Object.freeze({
+        cell, createModels, createTests, createMeal, createAgents, createLocal, dshView, stepsDone, useOwnAgents, agentsName: (lang) => EXTERNAL_AGENTS.words[lang].name,
+        MEAL: MEAL.state, TEST_STATE: TEST.state, DSH_VIEW, OWN_STATE: EXTERNAL_AGENTS.state, CHOICE: EXTERNAL_AGENTS.choice, TONE: EXTERNAL_AGENTS.tone, isParent, lostOne, isUnproven,
+      })
     }
     return { part }
   },
