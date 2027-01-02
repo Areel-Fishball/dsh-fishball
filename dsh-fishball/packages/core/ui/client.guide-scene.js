@@ -48,28 +48,29 @@ window.__ModuleLoader__.load({
       const fish = narrow ? w - 84 * Math.max(s, 0.7) : w * 0.79
       const first = fish - (narrow ? 146 : 176) * s
       const gap = (narrow ? 98 : 132) * s
-      // One more: an odd number of agents that joined leaves a gap behind them.
-      const columns = Math.ceil((count + 1) / 2)
+      const columns = Math.ceil(count / 2)
       return { s, fish, first, gap, fits: gap >= TILE.least && first - (columns - 1) * gap - 34 * s >= TILE.edge }
     }
     const grid = (count, w) => { const columns = Math.max(1, Math.floor((w - TILE.edge / 2) / TILE.width)); return { columns, rows: Math.ceil(count / columns) } }
     /** How high the scene has to be for `count` agents to choose from, or 0 when any height does: more than stand behind the fish have rows of their own, under it. */
     const needs = (count, w, h) => (behind(count, w, h).fits ? 0 : TILE.top + grid(count, w).rows * TILE.height)
-    /** The agents to choose from; those that joined close up behind the fish, and the others wait behind them. */
+    /**
+     * The agents to choose from. Each keeps its place, for an agent joins seconds after the press, while one is aiming at the next: one that joined
+     * only grows. They gather behind the fish on the way to the next page.
+     */
     function choose(found, joined, w, h) {
       const narrow = isNarrow(w)
-      const out = found.filter((id) => !joined.includes(id))
+      const size = (id, k) => k * (joined.includes(id) ? 1.12 : 0.94)
       const { s, fish, first, gap, fits } = behind(found.length, w, h)
       if (!fits) {
         const { columns } = grid(found.length, w)
         const room = w / columns
-        return { fish: [w / 2, TILE.top * 0.46, 5], room, tiles: Object.fromEntries([...joined, ...out].map((id, n) => [id, [(n % columns + 0.5) * room, TILE.top + (Math.floor(n / columns) + 0.3) * TILE.height, 0.72, 1]])) }
+        return { fish: [w / 2, TILE.top * 0.46, 5], room, tiles: Object.fromEntries(found.map((id, n) => [id, [(n % columns + 0.5) * room, TILE.top + (Math.floor(n / columns) + 0.3) * TILE.height, size(id, 0.76), 1]])) }
       }
       const mid = h * 0.5
-      const rows = (h > 300 ? 124 : 108) * s
-      const put = (from, k) => (id, n) => [id, [first - from - Math.floor(n / 2) * gap - (n % 2 ? 34 * s : 0), mid - 10 * s + (n % 2 ? 0.5 : -0.5) * rows, k * s, 1]]
-      const after = joined.length > 0 ? Math.ceil(joined.length / 2) * gap : 0
-      return { fish: [fish, mid, s * (narrow ? 7.4 : 9)], room: gap, tiles: Object.fromEntries([...joined.map(put(0, 1.12)), ...out.map(put(after, 0.94))]) }
+      const rows = (h > 300 ? 124 : 114) * s
+      const put = (id, n) => [id, [first - Math.floor(n / 2) * gap - (n % 2 ? 34 * s : 0), mid - 10 * s + (n % 2 ? 0.5 : -0.5) * rows, size(id, s), 1]]
+      return { fish: [fish, mid, s * (narrow ? 7.4 : 9)], room: gap, tiles: Object.fromEntries(found.map(put)) }
     }
     function agentsPage({ school, known, found, joined }, w, h) {
       if (school === SCHOOL.choose) return choose(found, joined, w, h)
