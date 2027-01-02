@@ -31,8 +31,10 @@ export function createConversation({ prompt, instructions, taken, compacted, lan
   /** The agent has begun to answer. */
   const answered = (mine) => (mine.taken ??= taken())
   /** Why a turn that is over came to nothing: without a word and without a call of a tool, or as DSH-NTR says; `undefined` for any other. */
-  function outcomeOf({ did, nothing }) {
+  function outcomeOf({ did, nothing, maySilent }) {
     if (did && nothing === undefined) return undefined
+    // A silence that was asked for is the agent's own end of the turn. A refusal, a token limit or an output that went elsewhere is none.
+    if (maySilent && (nothing === undefined || nothing.groups.ended !== undefined)) return undefined
     const refused = nothing?.groups.refused !== undefined
     return { message: [(refused ? TEXT.refused : TEXT.empty)[language()], nothing?.groups.reason].filter(Boolean).join(' '), code: OWN_AGENTS.emptyTurn }
   }
@@ -168,10 +170,10 @@ export function createConversation({ prompt, instructions, taken, compacted, lan
     /** Whether `id` is a call of the prompt that still runs. */
     waitsFor: (id) => turn !== undefined && calls.has(id),
     stop,
-    /** A new prompt, and what the agent answers until DSH's step ends. */
-    start(blocks, signal) {
+    /** A new prompt, and what the agent answers until DSH's step ends. `maySilent`: no answer is one too (silence.js). */
+    start(blocks, signal, maySilent = false) {
       stop()
-      turn = { controller: new AbortController() }
+      turn = { controller: new AbortController(), maySilent }
       begin(blocks)
       return read(signal)
     },

@@ -44,7 +44,7 @@ If DSH-NTR takes MCP servers and a folder for one conversation, the copies go al
 
 ## A turn without an answer
 
-A turn that ends without a word and without a call of a tool is an error with the code `fishball_agent_no_answer`, for every agent: the owner would otherwise see a message with nothing under it. DSH-NTR writes a line of its own, in English, in the place of such an answer. It is not shown, and never taken for the agent's words; where it says that the agent refused, its reason stands in the error. A turn that called a tool and then says nothing is a normal end. The next message goes to the same session of the agent.
+A turn that ends without a word and without a call of a tool is an error with the code `fishball_agent_no_answer`, for every agent: the owner would otherwise see a message with nothing under it. DSH-NTR writes a line of its own, in English, in the place of such an answer. It is not shown, and never taken for the agent's words; where it says that the agent refused, its reason stands in the error. A turn that called a tool and then says nothing is a normal end. So is a silent turn where Fishball itself asked for silence (`silence.js`): one that brought only its reminder of undecided requests, and in Everything and the Project sessions also one that brought only routine wakes. This goes by where the turn's messages come from. A refusal stays an error there too. The next message goes to the same session of the agent.
 
 ## Model and reasoning effort
 

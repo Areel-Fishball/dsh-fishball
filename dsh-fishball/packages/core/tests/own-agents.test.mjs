@@ -1,7 +1,7 @@
 /**
  * Fishball's own sessions on a coding agent (src/own-agents/), against a DSH-NTR of this file: the agent's prompt is a stream the case
  * writes, and its tool calls come over the real MCP server. What needs the real plugin and DSH is in the design's trial record.
- * Techniques: ST (a turn over DSH's steps), EP, BVA (how long a call is held), error guessing (a lost session, a closed connection).
+ * Techniques: ST (a turn over DSH's steps), EP, BVA (how long a call is held), DT (who may stay silent), error guessing (a lost session, a closed connection).
  */
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { format } from 'node:util'
+import { wakeClassOf, wakeSource, WAKE_ORIGIN } from 'fishball-shared/wake-source'
 import { importBound } from 'fishball-test-helpers/bind'
 import { storageContext } from './identity/storage.mjs'
 
@@ -1070,3 +1071,151 @@ for (const [list, held] of [['DSH\'s list of stored sessions', 'lists'], ['DSH-N
     assert.deepEqual([...w.defs.keys()], [...OTHERS, ...kept.slice(0, 2)])
   })
 }
+
+/** The one message of a wake with these items, each an origin, or `[origin, false]` for one that does not wake by itself. */
+const wake = (...items) => ({ ...user('wake'), source: wakeSource(items.map((item, seq) => { const [origin, wakes] = [item, true].flat(); return { seq, origin, class: wakeClassOf(origin, wakes), source: 'x', key: 'k' + seq } })) })
+const O = WAKE_ORIGIN
+const REMINDER = wake(O.pendingRequest)
+const AMBIENT = user('today', 'runtime-context')
+const KINDS = { main: 'session-fishball-x', project: 'session-fishball-project-x', task: 'session-fishball-task-x' }
+const ENDS = [['nothing', []], ['blank text', say(' \n')], ['thinking', thinking], ['a note', say(ENDED(''))], ['a note with the reason', say(ENDED(' (stop reason: end_turn)'))]]
+const EVERY = ['main', 'project', 'task']
+const COORDINATORS = ['main', 'project']
+const silence = async (sessions, w, sessionId, messages, chunks = []) => {
+  w.answer(...chunks, STOP)
+  const [text, ...end] = failureIn(await ask(sessions, messages, { sessionId }))
+  return [text.trim(), ...end.slice(0, 2)]
+}
+const SILENT = ['', 'stop', undefined]
+const FAILED = ['', 'error', NO_ANSWER]
+for (const [what, messages, silent] of [
+  ['the reminder', [REMINDER], EVERY], ['the reminder and DSH\'s note of the surroundings', [AMBIENT, REMINDER], EVERY], ['two reminders', [REMINDER, REMINDER], EVERY],
+  ...[O.board, O.connector, O.plugin].map((origin) => [`the reminder, and what comes along from ${origin}`, [wake([origin, false], O.pendingRequest)], EVERY]),
+  ...[O.board, O.connector, O.heartbeat, O.plugin].flatMap((origin) => [[`a wake from ${origin}`, [wake(origin)], COORDINATORS], [`the reminder and a wake from ${origin}`, [REMINDER, wake(origin)], COORDINATORS]]),
+  ['the owner\'s message', [user('hello')], []], ['the owner\'s message after the reminder', [REMINDER, user('hello')], []], ['the owner\'s message before the reminder', [user('hello'), REMINDER], []],
+  ['a typed message of a channel', [{ ...user('hello'), source: { kind: 'user', principal: 'p' } }], []], ['an old scheduled message', [user('hello', 'schedule')], []],
+  ...[O.channel, O.schedule, O.projectMessage, O.pluginInstall].flatMap((origin) => [[origin, [wake(origin)], []], [`the reminder and ${origin}`, [wake(O.pendingRequest, origin)], []]]),
+  ['a card answer', [wake([O.cardAnswer, false], O.deckClose)], []], ['the reminder and a card answer', [wake([O.cardAnswer, false], O.pendingRequest)], []],
+  ['a message of an unknown source', [user('hello', 'made-up')], []], ['that beside the reminder', [REMINDER, user('hello', 'made-up')], []], ['a message without a source', [{ ...user('hello'), source: undefined }], []],
+  ['a wake without items', [wake()], []], ['a wake whose items are no list', [{ ...REMINDER, source: { ...REMINDER.source, items: 'x' } }], []],
+  ['a wake of an unknown origin', [wake('made-up')], []], ['a wake of an unknown version', [{ ...REMINDER, source: { ...REMINDER.source, version: 2 } }], []],
+  ['no message', [], []], ['only DSH\'s note of the surroundings', [AMBIENT], []],
+]) {
+  row('88', `a turn that got ${what} may end without a word in: ${silent.join(', ') || 'no session'}`, async () => {
+    for (const [kind, sessionId] of Object.entries(KINDS)) for (const [end, chunks] of ENDS) {
+      const w = await world()
+      assert.deepEqual(await silence(w.start(), w, sessionId, messages, chunks), silent.includes(kind) ? SILENT : FAILED, `${kind}, ${end}`)
+    }
+  })
+}
+for (const [what, note, text, reason = ''] of [['a turn cut off', ENDED(' (stop reason: max_tokens)'), EMPTY], ...NOTES.filter(([, note]) => !note.includes('ended the turn'))]) {
+  row('89', `DSH-NTR's note of ${what} is a failure also after the reminder alone`, async () => {
+    for (const sessionId of Object.values(KINDS)) {
+      const w = await world()
+      w.answer(...say(note), STOP)
+      assert.deepEqual(failureIn(await ask(w.start(), [REMINDER], { sessionId })), ['', 'error', NO_ANSWER, text.en + reason])
+    }
+  })
+}
+for (const [what, ...between] of [['with an empty answer in DSH\'s log', said('cc', '')], ['without one']]) {
+  row('90', `after a silent turn, ${what}, the owner's message goes to the same session of the agent, and silence is a failure again`, async () => {
+    for (const sessionId of Object.values(KINDS)) {
+      const w = await world()
+      const sessions = w.start()
+      assert.deepEqual(await silence(sessions, w, sessionId, [REMINDER]), SILENT)
+      const copies = copiesOf(w)
+      assert.deepEqual(await silence(sessions, w, sessionId, [REMINDER, ...between, user('hello')]), FAILED)
+      assert.deepEqual([copiesOf(w), w.acp.size], [copies, 1])
+      assert.match(w.seen.prompts[1].words, /hello$/)
+      assert.doesNotMatch(w.seen.prompts[1].words, /YOUR ROLE|conversation-so-far/)
+    }
+  })
+}
+row('91', 'the owner\'s message that got no answer waits on: silence after a later reminder is a failure until the agent has answered', async () => {
+  for (const sessionId of Object.values(KINDS)) {
+    const w = await world()
+    const sessions = w.start()
+    assert.deepEqual(await silence(sessions, w, sessionId, [user('hello')]), FAILED)
+    for (const _ of [1, 2]) assert.deepEqual(await silence(sessions, w, sessionId, [user('hello'), REMINDER]), FAILED)
+    w.answer(...OK)
+    assert.equal(why(await ask(sessions, [user('hello'), REMINDER], { sessionId })), 'stop')
+    assert.deepEqual(await silence(sessions, w, sessionId, [user('hello'), REMINDER, said('cc', 'ok'), REMINDER]), SILENT)
+  }
+})
+
+/** A message as DSH's requests have it: with an id, and nothing of an empty answer before it. */
+let ids = 0
+const sent = (message, text) => ({ ...message, id: 'm' + ++ids, content: [{ type: 'text', text }] })
+const reminder = (text) => sent(REMINDER, text)
+const toldOf = (w) => w.seen.prompts.map(({ words }) => (words.match(/(?:first|second|owner|before) words/g) ?? []).join())
+for (const restarts of [false, true]) {
+  row('92', `what the agent heard in silence is not told again, though DSH's request has no answer to it${restarts ? ', also after a restart' : ''}`, async () => {
+    for (const sessionId of Object.values(KINDS)) {
+      const w = await world()
+      let sessions = w.start()
+      const messages = []
+      for (const [message, chunks, end] of [[reminder('first words'), [], SILENT], [reminder('second words'), [], SILENT], [sent(user(''), 'owner words'), say('ok'), ['ok', 'stop', undefined]]]) {
+        messages.push(message)
+        assert.deepEqual(await silence(sessions, w, sessionId, messages, chunks), end)
+        if (restarts) sessions = w.start()
+      }
+      assert.deepEqual(toldOf(w), ['first words', 'second words', 'owner words'])
+      assert.deepEqual([copiesOf(w).length, w.acp.size], [1, 1])
+    }
+  })
+}
+row('92', 'a reminder whose turn ended in an error is told again', async () => {
+  for (const sessionId of Object.values(KINDS)) {
+    const w = await world()
+    const sessions = w.start()
+    const messages = [reminder('first words')]
+    assert.deepEqual(await silence(sessions, w, sessionId, messages), SILENT)
+    messages.push(reminder('second words'))
+    w.answer(BROKEN)
+    assert.equal(why(await ask(sessions, messages, { sessionId })), 'error')
+    messages.push(sent(user(''), 'owner words'))
+    assert.equal(why(await (w.answer(...OK), ask(sessions, messages, { sessionId }))), 'stop')
+    assert.deepEqual(toldOf(w), ['first words', 'second words', 'second words,owner words'])
+  }
+})
+for (const [what, meanwhile] of [['a reminder', reminder], ['the owner\'s message', (text) => sent(user(''), text)]]) {
+  row('92', `${what} that came with a tool's result, in a turn that then ended without a word, is not told again`, async () => {
+    for (const sessionId of Object.values(KINDS)) {
+      const w = await world()
+      const sessions = w.start()
+      const agent = w.answer()
+      const messages = [sent(user(''), 'first words')]
+      const first = ask(sessions, messages, { sessionId })
+      await tick(20)
+      const conversation = conversationIn(w, sessions)
+      const waiting = conversation.wait(conversation.call('board', {}), { holdMs: 5_000, gone: never })
+      const call = callIn(await first)
+      messages.push({ ...said('cc', ''), content: [call] }, sent({ role: 'tool', toolCallId: call.id }, 'RESULT'), meanwhile('second words'))
+      const second = ask(sessions, messages, { sessionId })
+      assert.deepEqual((await waiting).content.map(({ text }) => text).filter((text) => !text.includes('message')), ['RESULT', 'second words'])
+      agent.end(STOP)
+      assert.deepEqual(failureIn(await second).slice(0, 3), SILENT)
+      messages.push(sent(user(''), 'owner words'))
+      w.answer(...OK)
+      assert.equal(why(await ask(sessions, messages, { sessionId })), 'stop')
+      assert.deepEqual(toldOf(w), ['first words', 'owner words'])
+      assert.equal(w.seen.prompts[1].words, 'owner words')
+    }
+  })
+}
+row('92', 'another agent gets the whole conversation, with what the one before heard in silence', async () => {
+  for (const sessionId of Object.values(KINDS)) {
+    const w = await world()
+    const sessions = w.start()
+    const messages = [sent(user(''), 'before words')]
+    w.answer(...OK)
+    await ask(sessions, messages, { sessionId })
+    messages.push(said('cc', 'ok'), reminder('first words'))
+    assert.deepEqual(await silence(sessions, w, sessionId, messages), SILENT)
+    messages.push(sent(user(''), 'owner words'))
+    w.answer(...OK)
+    await ask(sessions, messages, { sessionId, model: 'cx' })
+    assert.deepEqual(toldOf(w), ['before words', 'first words', 'before words,first words,owner words'])
+    assert.match(w.seen.prompts[2].words, /YOUR ROLE/)
+  }
+})

@@ -75,10 +75,10 @@ export const NTR = Object.freeze({
   compacted: 'completed',
   /**
    * The lines it writes in the agent's place when a prompt ended without a word. They are no answer: after a tool call the turn is simply over (`quiet`),
-   * the others say that it came to nothing, `refused` with the agent's own reason.
+   * the others say that it came to nothing: `ended` when the agent simply ended its turn, `refused` with the agent's own reason.
    */
   quiet: /^\s*\[dsh-ntr\] agent "[^"]*" executed its tool call/,
-  nothing: /^\s*\[dsh-ntr\] (?:agent "[^"]*" (?:ended the turn with no|produced no|deferred this turn|(?<refused>refused this turn)(?:: (?<reason>[^]*?))?\.\s*$)|this conversation has no in-flight)/,
+  nothing: /^\s*\[dsh-ntr\] (?:agent "[^"]*" (?:(?<ended>ended the turn with no visible output(?: \(stop reason: end_turn\))?\.)|ended the turn with no|produced no|deferred this turn|(?<refused>refused this turn)(?:: (?<reason>[^]*?))?\.\s*$)|this conversation has no in-flight)/,
 })
 
 export const DEFINITION = Object.freeze({

@@ -5,6 +5,7 @@ import { DEFINITION, NTR, OWN_AGENTS, TEXT, TOOLS } from './constants.js'
 import { createConversation } from './conversation.js'
 import { splitModel } from './ntr.js'
 import { earlierBlocks, instructionBlocks, messageBlocks, textOf } from './prompt.js'
+import { mayBeSilent } from './silence.js'
 
 /**
  * @param {object} deps
@@ -128,9 +129,10 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     Object.assign(held, { choice, effort: reasoningEffort })
     conversation.offer(tools)
 
-    const last = messages.findLastIndex(({ role }) => role === 'assistant')
+    const { agentSession, started, heard } = table.get(sessionId)
+    // DSH leaves an empty answer out of its requests: what the agent has heard in silence is not told again.
+    const last = messages.findLastIndex(({ role, id }) => role === 'assistant' || (id !== undefined && id === heard))
     const tail = messages.slice(last + 1).filter(({ role }) => role !== 'system')
-    const { agentSession, started } = table.get(sessionId)
     let pending
     try { pending = await text.pending(sessionId, { agentSession }) } catch (error) {
       // A preset that cannot be read: no agent starts or goes on without its instructions.
@@ -144,7 +146,7 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
       const answers = await Promise.all(results.map(resultOf))
       answers[0].content.push(...await asContent([...instructionBlocks(pending), ...said.flatMap(messageBlocks)]))
       if (pending.kind !== 'none') await text.delivered(sessionId, { agentSession, mark: pending.mark })
-      yield * recorded(sessionId, conversation, conversation.resume(answers, signal))
+      yield * recorded(sessionId, conversation, conversation.resume(answers, signal), tail)
       return
     }
 
@@ -164,7 +166,7 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     held.mark = pending.kind === 'none' ? undefined : pending.mark
     const blocks = [...instructionBlocks(pending), ...(started || last < 0 ? [] : earlierBlocks(messages.slice(0, last + 1))), ...said.flatMap(messageBlocks)]
     let silent = true
-    for await (const chunk of recorded(sessionId, conversation, conversation.start(blocks, signal))) {
+    for await (const chunk of recorded(sessionId, conversation, conversation.start(blocks, signal, mayBeSilent(sessionId, said)), tail)) {
       // The agent lost the session it had before a restart: a new one gets the conversation from DSH's log, once.
       if (silent && !again && started && !held.answered && chunk.type === 'finish' && chunk.reason.failure?.code === NTR.initFailed) {
         await renew(sessionId, agent)
@@ -178,8 +180,9 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
   const asContent = (blocks) => Promise.all(blocks.map((block) => (block.type === 'image' ? image(block) : { type: 'text', text: textOf([block]) })))
 
   /** Once the prompt is over, and before DSH hears so: it reads no further than the end. */
-  async function * recorded(sessionId, conversation, chunks) {
+  async function * recorded(sessionId, conversation, chunks, tail) {
     for await (const chunk of chunks) {
+      if (chunk.type === 'finish' && chunk.reason.kind === 'stop') await records.change(sessionId, { heard: tail.at(-1)?.id })
       if (chunk.type === 'finish' && !conversation.running()) await settled(sessionId)
       yield chunk
     }
