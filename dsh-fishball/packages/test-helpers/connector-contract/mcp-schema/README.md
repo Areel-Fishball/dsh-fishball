@@ -954,5 +954,5 @@ of this DSH runs, `dsh-ntr`. The connector neither bundles the plugin nor reads 
   An unknown agent, model or effort is `invalid-arguments` with the ones there are; without a usable plugin it is `feature-off`.
   A session whose agent could not be set is archived and refused `conflict`.
 - **Requests** of such a session come as any other's. Their descriptor has **`agent`**: which one asks. Its calls run outside DSH's sandbox, so
-  `sandboxMode` is `danger-full-access`, and only plain work in the session's own folder is low risk. `choices` has no `grant`, and no `allow` for an agent that
+  `sandboxMode` is `danger-full-access`, and only plain work in the session's own folder is low risk: reading, tests, builds, local commits, and an edit of which every named file is there, none a credential nor one of `.git`. `choices` has no `grant`, and no `allow` for an agent that
   offers no way to allow one call alone; either is refused `invalid-decision`. The reason of a rejection does not reach the agent: send a message.

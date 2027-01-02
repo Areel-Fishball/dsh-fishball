@@ -52,6 +52,7 @@ others, as sessions of the DSH that does your work.
 - **Then add your agents** in that DSH, in **Settings > NTR**, and sign in with each agent's own program.
 - **Each agent follows the rules you gave it.** Up to 1.5.0 Fishball switched those off, so that an agent asked before every command. Now a command that you have
   allowed in the agent itself runs without asking. What an agent does ask still goes through Fishball's approvals.
+- **Edits in the session's own folder don't ask you.** Like reading and tests there, they count as low risk. An edit of a file outside it, of a credential file or of Git's own files still does.
 - **An agent can also run Fishball's own sessions (beta).** In Fishball's settings, **General**, the model card has its own **Install DSH-NTR**, for the DSH that Fishball runs in. Add your agents there too, in
   **Settings > NTR**. The first-run guide begins with this: it installs DSH-NTR, connects an agent at a press and needs no API then. You can skip that step. The model lists then offer them under **External Agents (beta)**, for Everything and the Projects, or for the task sessions. They work with Fishball's tools and its approvals, and use the
   sign-in and settings that the agent's own program has on this computer. It is off until you choose one. Every agent in DSH-NTR
