@@ -1282,7 +1282,7 @@ window.__ModuleLoader__.load({
           none: 'Nothing found', busy: 'Searching…', more: 'There are more: add a word to narrow it down', namesOnly: 'Only names were searched: what was said cannot be searched now',
         },
         panel: { tasks: 'Task sessions', work: 'Working sessions', noTasks: 'No task session yet', noWork: 'No working session yet', here: 'Shown here', untitled: 'Untitled session', environment: 'Environment' },
-        reopenFailed: 'Could not reopen this task. The message was not sent.', reopenStillRunning: 'Not reopened, and the message was not sent: what this session was doing before the task was closed has not ended yet. Try again in a while. If it never ends, restart DSH.', reopenAttachments: 'Remove attachments before sending the first message to a closed task.' },
+        reopenFailed: 'Could not reopen this task. The message was not sent.', reopenStillRunning: 'Message not sent: this session is still finishing earlier work; send it again in a while.', reopenAttachments: 'Remove attachments before sending the first message to a closed task.' },
       zh: {
         settings: '设置',
         asked: (from, to) => `${from}询问了${to}`,
@@ -1311,7 +1311,7 @@ window.__ModuleLoader__.load({
           none: '没有找到', busy: '正在搜索…', more: '还有更多，再加一个词缩小范围', namesOnly: '只搜了名字：说过的话现在搜不了',
         },
         panel: { tasks: '任务会话', work: '工作会话', noTasks: '还没有任务会话', noWork: '还没有工作会话', here: '正在看', untitled: '未命名的会话', environment: '环境' },
-        reopenFailed: '无法重开该任务，消息未发送。', reopenStillRunning: '没有重开，消息也未发送：这个会话在任务关闭前正在做的事还没有结束。请过一会儿再试；如果一直不结束，请重启 DSH。', reopenAttachments: '向已关闭任务发送首条消息前，请先移除附件。' },
+        reopenFailed: '无法重开该任务，消息未发送。', reopenStillRunning: '消息未发送：会话还在结束之前的工作，请稍后再发。', reopenAttachments: '向已关闭任务发送首条消息前，请先移除附件。' },
     })
 
     /**
