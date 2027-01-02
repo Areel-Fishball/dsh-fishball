@@ -12,18 +12,12 @@
     }
   ],
   "known": {
-    "amenities/heartbeat/client.settings-kit.js": {
-      "raw-size": 35,
-      "border-on-fill": 1,
-      "own-style": 1,
-      "repeated-style": 1
-    },
     "amenities/taskboard/client.style.js": {
       "raw-color": 6,
       "raw-size": 135,
       "border-on-fill": 22,
       "no-transition": 1,
-      "repeated-style": 10
+      "repeated-style": 9
     },
     "dsh-fishball-instance/packages/dsh-instance/client.card.js": {
       "raw-size": 6,
@@ -36,15 +30,14 @@
       "raw-size": 35,
       "border-on-fill": 1,
       "own-style": 1,
-      "repeated-style": 39
+      "repeated-style": 2
     },
     "dsh-fishball/packages/core/client.settings.js": {
       "raw-color": 1,
-      "raw-size": 48,
-      "border-on-fill": 1,
-      "no-transition": 2,
+      "raw-size": 42,
+      "no-transition": 1,
       "own-style": 4,
-      "repeated-style": 3
+      "repeated-style": 1
     },
     "dsh-fishball/packages/core/ui/client.asks-style.js": {
       "raw-size": 65,
@@ -75,19 +68,15 @@
       "repeated-style": 3
     },
     "dsh-fishball/packages/core/ui/fishball-page/client.js": {
-      "raw-size": 57,
-      "border-on-fill": 8,
-      "no-transition": 15,
-      "repeated-style": 18
-    },
-    "dsh-fishball/packages/core/ui/src/drawn-icon.js": {
-      "repeated-style": 1
+      "raw-size": 51,
+      "border-on-fill": 7,
+      "no-transition": 14,
+      "repeated-style": 12
     },
     "dsh-fishball/packages/core/ui/src/saved-icons.js": {
       "raw-size": 6,
       "border-on-fill": 1,
-      "no-transition": 1,
-      "repeated-style": 6
+      "no-transition": 1
     }
   }
 }

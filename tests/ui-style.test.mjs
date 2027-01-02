@@ -1,7 +1,7 @@
 /** The check of the shared look (scripts/ui-style.mjs): each rule, what it lets through, counts that only fall, and the repository itself. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { check, checkRepository, lowered, problemsIn, raisedUnsaid, RULE } from '../scripts/ui-style.mjs'
+import { check, checkRepository, lowered, problemsIn, raisedUnsaid, RULE, withoutCopies } from '../scripts/ui-style.mjs'
 
 const rules = (css) => problemsIn(css).map(({ rule }) => rule)
 
@@ -45,6 +45,26 @@ test('UI-STYLE a count that stays is fine, one that fell has to be lowered, and 
 })
 test('UI-STYLE what is told names the insertion as it is written, on its own line', () => {
   assert.deepEqual(problemsIn('`.${C.a}{\ncolor:${x(\n1)}}\n.${C.b}{gap:${n} 4px}`'), [{ rule: RULE.size, line: 4, text: '.${C.b} { gap: ${n} 4px }' }])
+})
+/** Line 2 to 4 of a file: the region `look` with one breach. */
+const region = (indent = '', value = '4px') => ['before', '// #region look', `.a{gap:${value}}`, '// #endregion look', 'after'].map((line) => indent + line).join('\n')
+const blanked = (indent) => `${indent}before\n\n\n\n${indent}after`
+test('UI-STYLE a region that was read in an earlier file is left out, also with another indentation, and keeps its lines', () => {
+  const regions = new Map()
+  const texts = [region(), region('  '), region('  ', '5px'), region('', '5px'), region().replaceAll('look', 'other')].map((text) => [text, withoutCopies(text, [], regions)])
+  assert.deepEqual(texts.map(([, left]) => left), [region(), blanked('  '), region('  ', '5px'), blanked(''), texts[4][0]])
+})
+test('UI-STYLE a generated copy of a whole file is left out only when its source is read too', () => {
+  const copy = `// Generated from src/a.js; run it\n${region()}`
+  assert.equal(withoutCopies(copy, ['src/a.js', 'b.js']), '\n'.repeat(5))
+  assert.equal(withoutCopies(copy, ['b.js']), copy)
+  assert.equal(withoutCopies(`x\n${copy}`, ['src/a.js']), `x\n${copy}`, 'the words further down are no heading')
+})
+test('UI-STYLE a breach in a copied region is one breach, told at the source; one in a changed copy is told there', () => {
+  const texts = { 'src/a.js': region(), 'b.js': region('  '), 'c.js': region('  ', '5px') }
+  const { told, known } = check(config({}), (file) => texts[file], Object.keys(texts))
+  assert.deepEqual(known, { 'src/a.js': { [RULE.size]: 1 }, 'c.js': { [RULE.size]: 1 } })
+  assert.match(told.join('\n'), /src\/a\.js:3[\s\S]*c\.js:3/)
 })
 const { size, color, repeat } = RULE
 test('UI-STYLE --update never raises a count', () => {

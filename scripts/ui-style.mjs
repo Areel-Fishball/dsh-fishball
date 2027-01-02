@@ -126,7 +126,9 @@ const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: ENCODI
 export const readConfig = () => JSON.parse(readFileSync(CONFIG, ENCODING))
 /** Whether this check reads the file. */
 export const isPage = (file, { files, except } = readConfig()) => new RegExp(files).test(file) && !new RegExp(except).test(file)
-const filesOf = (config) => git('ls-files', '--cached', '--others', '--exclude-standard').filter((file) => isPage(file, config)).toSorted()
+/** A source is read before its copies, so that a breach is told where it is mended. */
+const SOURCE = /\/src\//
+const filesOf = (config) => git('ls-files', '--cached', '--others', '--exclude-standard').filter((file) => isPage(file, config)).toSorted((one, other) => SOURCE.test(other) - SOURCE.test(one) || (one < other ? -1 : 1))
 
 const totalOf = ({ known }, rule) => Object.values(known).reduce((sum, rules) => sum + (rules[rule] ?? 0), 0)
 /** What is wrong with the counts against an earlier state of them: more is allowed than before, and `raised` does not say why. */
@@ -140,13 +142,32 @@ export function raisedUnsaid(before, now) {
 const STATES = 20
 const earlier = () => git('log', `-${STATES}`, '--format=%H', '--diff-filter=AM', '--', 'scripts/ui-style.json').map((commit) => JSON.parse(execFileSync('git', ['show', `${commit}:scripts/ui-style.json`], { cwd: ROOT, encoding: ENCODING })))
 
+/** A whole file, and a part of one, that `scripts/client-stamps.mjs` copies; the tests refuse a copy that is not its source. */
+const COPY = Object.freeze({ file: /^\/\/ Generated from (\S+);/, region: /^([ \t]*)\/\/ #region (\S+)\n[\s\S]*?^[ \t]*\/\/ #endregion \2$/gm })
+/**
+ * `text` without what is a copy of a text that is read in another file: a breach there is one breach, and it is mended there. `regions`
+ * holds the parts of the files before it. Blank lines stay, so that each line keeps its number.
+ */
+export function withoutCopies(text, files, regions = new Map()) {
+  const blank = (copy) => copy.replace(/[^\n]+/g, '')
+  if (files.includes(COPY.file.exec(text)?.[1])) return blank(text)
+  return text.replace(COPY.region, (region, indent, name) => {
+    const body = region.split('\n').map((line) => line.slice(indent.length)).join('\n')
+    const key = `${name}\n${body}`
+    if (regions.has(key)) return blank(region)
+    regions.set(key, true)
+    return region
+  })
+}
+
 /** @returns `{told, known}`: what is wrong in words, and the counts as they are now */
 export function check(config = readConfig(), read = (file) => readFileSync(join(ROOT, file), ENCODING), files = filesOf(config), states = []) {
   const seen = new Map()
+  const regions = new Map()
   const known = {}
   const told = []
   for (const file of files) {
-    const found = Map.groupBy(problemsIn(read(file), seen), ({ rule }) => rule)
+    const found = Map.groupBy(problemsIn(withoutCopies(read(file), files, regions), seen), ({ rule }) => rule)
     for (const rule of Object.values(RULE)) {
       const problems = found.get(rule) ?? []
       const before = config.known[file]?.[rule] ?? 0
