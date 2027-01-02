@@ -1,4 +1,6 @@
-// How the fish of fishball-ui's first-run guide moves: its one turn on the last page, and a friend's round, drawn by the real client.guide-motion.js without a browser.
+// What swims in fishball-ui's first-run guide, drawn by its real chunks without a browser: where everything stands on each page (guide/scene.mjs), and how it gets there (guide/motion.mjs).
 import { registerMotionCases } from './guide/motion.mjs'
+import { registerSceneCases } from './guide/scene.mjs'
 
+registerSceneCases()
 registerMotionCases()

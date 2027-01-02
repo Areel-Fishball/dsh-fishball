@@ -1,11 +1,11 @@
 /**
  * The guide in the desktop app's window, whose own page lies over this one at first (`#cover=1`). Techniques: ST (covered, uncovered by the
- * event or by frames that are drawn, each before and after a guide is opened), EP (the event's detail), BVA (how long frames are drawn),
+ * event or by frames that are drawn, each before and after a guide is opened), EP (the event's detail; what the fish is told), BVA (how long frames are drawn),
  * DT (the address's fragment). Frames and time are the case's: Chromium draws no frame of a page that is covered whole.
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { COVER, FRAME, SETTING, STATE, WINDOW } from './constants.mjs'
+import { COVER, FRAME, HOOK, SETTING, STATE, WINDOW } from './constants.mjs'
 import { guidePage } from './page.mjs'
 
 const NOT_DONE = Object.freeze({ [SETTING.done]: false })
@@ -94,6 +94,26 @@ export function registerCoverCases() {
     waits(guide, 'too early')
     await guide.frames(REST_MS)
     await opened(guide)
+  })
+  for (const [part, uncover, place] of [['a place', uncovers, COVER.place], ['drawn frames', undefined, undefined]]) {
+    caseTest('GUIDE-COVER-ST-09', part, `the cover goes (${part}) → until then the page cannot be used and the fish is not touched; then it smiles at the place where it stands and is let go once, and the page can be used`, async (t) => {
+      const guide = await waiting(t)
+      const page = () => guide.one(HOOK.phase)
+      assert.deepEqual([page().props.inert, guide.moves], [true, []])
+      if (uncover === undefined) await guide.frames(EARLY_MS + REST_MS)
+      else await guide.tells(uncover())
+      await opened(guide, place)
+      assert.deepEqual([page().props.inert, page().props[HOOK.phase], guide.moves.map(([name]) => name)], [false, STATE.open, ['smile', 'go']])
+      await guide.pass(LONG_MS)
+      assert.deepEqual(guide.moves.map(([name]) => name), ['smile', 'go'])
+    })
+  }
+  caseTest('GUIDE-COVER-ST-10', 'taken away', 'a guide that waits is taken away, and then the cover goes → nothing happens, and the page is as before the guide', async (t) => {
+    const guide = await waiting(t)
+    await guide.close()
+    await guide.tells(uncovers())
+    await guide.pass(LONG_MS)
+    assert.deepEqual([guide.drawn(), guide.state(), guide.appeared, guide.failures, guide.moves.map(([name]) => name)], [false, null, [], [], ['close']])
   })
   caseTest('GUIDE-COVER-ST-06', 'time without frames', 'the frames stop for a long time and go on → only the time with frames counts', async (t) => {
     const guide = await waiting(t)
