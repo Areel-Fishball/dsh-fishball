@@ -14,15 +14,22 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
   const { provider } = OWN_AGENTS
   /** Agents asked for their models in this process: one that does not answer is listed by its name alone. */
   const asked = new Map()
+  const failedToTell = new Set()
 
+  /** What DSH-NTR knows of the agent's models and efforts once it was asked for them in this process, or after `waitMs`; `afresh`: asked again where it failed. */
+  async function told(id, waitMs, afresh = false) {
+    if (!asked.has(id) || (afresh && failedToTell.has(id))) {
+      failedToTell.delete(id)
+      asked.set(id, ntr.ask(id).catch(() => { failedToTell.add(id) }))
+    }
+    let timer
+    await Promise.race([asked.get(id), new Promise((resolve) => { timer = setTimeout(resolve, waitMs) })])
+    clearTimeout(timer)
+    return ntr.catalog(id)
+  }
   async function variantsOf(id) {
     const { variants } = await ntr.catalog(id)
-    if (variants.length > 0) return variants
-    if (!asked.has(id)) asked.set(id, ntr.ask(id).catch(() => {}))
-    let timer
-    await Promise.race([asked.get(id), new Promise((resolve) => { timer = setTimeout(resolve, askMs) })])
-    clearTimeout(timer)
-    return (await ntr.catalog(id)).variants
+    return variants.length > 0 ? variants : (await told(id, askMs)).variants
   }
 
   async function listModels() {
@@ -39,7 +46,12 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
     const { agent } = splitModel(model)
     const refusal = await ntr.refusal(agent)
     if (refusal !== undefined) throw new Error(refusal)
-    const { name, reasoning } = await llm.resolveModelInfo(NTR.provider, model)
+    let { name, reasoning } = await llm.resolveModelInfo(NTR.provider, model)
+    // DSH refuses a chosen effort that is not among these, so an agent that has told nothing yet tells first: the owner may have chosen one before.
+    if (reasoning === undefined && !(await ntr.catalog(agent)).probed) {
+      await told(agent, NTR.reportMs, true);
+      ({ name, reasoning } = await llm.resolveModelInfo(NTR.provider, model))
+    }
     const images = (await ntr.all()).find(({ id }) => id === agent)?.agentCapabilities?.promptCapabilities?.image
     return {
       provider, id: model, name, context: { contextWindow: OWN_AGENTS.contextWindow }, systemPromptUpdate: 'in-history',
