@@ -30,6 +30,7 @@
     "client.cards.js",
     "client.directory.js",
     "client.kit.js",
+    "client.look.js",
     "client.procedure.js",
     "client.watch.js",
     "client.project.js",

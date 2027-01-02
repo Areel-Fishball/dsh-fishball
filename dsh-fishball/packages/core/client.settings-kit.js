@@ -21,10 +21,84 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const {
-      Button, Checkbox, Input, Modal, StateDot, Switch, Tag, Tooltip,
-      IconCopyOutlineRegular, IconCheckOutlineRegular,
+      Button, Checkbox, Input, Menu, Modal, StateDot, Switch, Tag, Tooltip,
+      IconCopyOutlineRegular, IconCheckOutlineRegular, IconChevronDownOutlineRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
+
+    // #region look
+    /** One rule to a string, as `insertRule` takes them: the steps of a margin, a padding or a gap, each named by its pixels, and the corner of what is round at any size. */
+    const LOOK_RULES = Object.freeze([
+      ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px}',
+    ])
+    // #endregion look
+    // #region choice
+    const CHOICE = Object.freeze({
+      box: 'fb-choice-box', button: 'fb-choice', list: 'fb-choice-list-',
+      /** What a key was pressed in while a choice was open: DSH's Menu hears its keys on the document, so nobody between may stop them. */
+      open: '[role=menu],.fb-choice[aria-expanded=true]',
+      openKeys: Object.freeze(['ArrowDown', 'ArrowUp']),
+      space: ' ',
+      /** Letters typed within this time are one word, as in a system's select. */
+      typedMs: 800,
+    })
+    /** One rule to a string, as `insertRule` takes them. */
+    const CHOICE_RULES = Object.freeze([
+      `.${CHOICE.box},.${CHOICE.box}>span{display:block;min-width:0}`,
+      `.${CHOICE.button}{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-12);width:100%;height:36px;padding:0 var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
+      `.${CHOICE.button}>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
+      `.${CHOICE.button}>svg{flex:none}`,
+      `.${CHOICE.button}:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}`,
+      `@media(hover:hover){.${CHOICE.button}:enabled:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
+    ])
+    /**
+     * `items` are the Menu's: `{id, label, disabled, hidden}` to choose (a hidden one is not offered, and still names itself as the value) and `{type: 'label', id, text}` as headings. `value` is the
+     * chosen id and `shown` its words, by default its item's; `onSelect(id)` is called for another one only. Its name is `label`, or that of
+     * a `<label>` for its `id`; other props are the button's.
+     */
+    function createChoice({ React, Menu, Chevron }) {
+      const h = React.createElement
+      return function Choice({ label, value, items, shown = items.find(({ id }) => id === value)?.label, disabled, onSelect, ...props }) {
+        const [pressed, setPressed] = React.useState(false)
+        const open = pressed && !disabled
+        const id = React.useId()
+        const list = CHOICE.list + id.replace(/\W/g, '')
+        const typed = React.useRef({ text: '', at: 0 })
+        const offered = items.filter(({ hidden }) => !hidden)
+        const close = () => setPressed(false)
+        const rows = () => [...document.querySelectorAll(`.${list} [role=menuitem]:not(:disabled)`)]
+        // One that was disabled while it was open stays closed when it can be used again.
+        React.useEffect(() => { if (disabled) setPressed(false) }, [disabled])
+        // The Menu begins at its first row; a long list begins at the chosen one.
+        React.useEffect(() => {
+          if (open) rows()[offered.filter(({ type, disabled: off }) => type === undefined && !off).findIndex((item) => item.id === value)]?.focus()
+        }, [open])
+        const onKeyDown = (event) => {
+          if (event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent?.isComposing) return
+          if (!open) {
+            if (!disabled && CHOICE.openKeys.includes(event.key)) { event.preventDefault(); setPressed(true) }
+            return
+          }
+          const before = event.timeStamp - typed.current.at < CHOICE.typedMs ? typed.current.text : ''
+          if (event.key.length !== 1 || (event.key === CHOICE.space && before === '')) return
+          event.preventDefault()
+          const text = before + event.key.toLowerCase()
+          typed.current = { text, at: event.timeStamp }
+          const all = rows()
+          // A first letter goes on to the next row that has it; further letters may keep the row.
+          const from = all.indexOf(document.activeElement) + (before === '' ? 1 : 0)
+          ;[...all.slice(from), ...all.slice(0, from)].find((row) => row.textContent.trim().toLowerCase().startsWith(text))?.focus()
+        }
+        return h('span', { className: CHOICE.box, onKeyDown }, h(Menu, {
+          open, onClose: close, items: offered, selectedId: value, portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true, listClassName: list,
+          onSelect: (next) => { close(); if (next !== value) onSelect(next) },
+          anchor: h('button', { type: 'button', className: CHOICE.button, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setPressed(!open), ...props },
+            h('span', { id }, shown), h(Chevron)),
+        }))
+      }
+    }
+    // #endregion choice
+    const Choice = createChoice({ React, Menu, Chevron: IconChevronDownOutlineRegular })
 
     const KIT = Object.freeze({
       style: 'fishball-settings-kit-style-',
@@ -55,7 +129,7 @@ window.__ModuleLoader__.load({
       catalog: Object.freeze({ loading: 'loading', ready: 'ready', failed: 'failed' }),
       /** DSH's events after which its own model pickers read the catalog again (dsh-client-ui-model-selection service.ts); an edited model list is a changed setting. */
       catalogChanged: Object.freeze(['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']),
-      /** The model select's empty option: no model saved (the owner's default, or the feature off). */
+      /** The model choice's empty option: no model saved (the owner's default, or the feature off). */
       unset: '',
       /** setPluginEnabled's answer that the change applies at the next start (dsh-plugin-manager ChangeResult). */
       restartRequired: 'restart-required',
@@ -72,7 +146,7 @@ window.__ModuleLoader__.load({
       page: 'fbk-page', tabs: 'fbk-tabs', tab: 'fbk-tab', ink: 'fbk-ink', dot: 'fbk-dot', purpose: 'fbk-purpose', section: 'fbk-section',
       card: 'fbk-card', head: 'fbk-head', title: 'fbk-title', end: 'fbk-end', body: 'fbk-body', foot: 'fbk-foot', dirty: 'fbk-dirty',
       row: 'fbk-row', label: 'fbk-label', control: 'fbk-control', field: 'fbk-field', grid: 'fbk-grid', line: 'fbk-line', grow: 'fbk-grow',
-      error: 'fbk-error', info: 'fbk-info', unit: 'fbk-unit', select: 'fbk-select', input: 'fbk-input', bad: 'fbk-bad', mono: 'fbk-mono', muted: 'fbk-muted',
+      error: 'fbk-error', info: 'fbk-info', unit: 'fbk-unit', input: 'fbk-input', bad: 'fbk-bad', mono: 'fbk-mono', muted: 'fbk-muted',
       collapse: 'fbk-collapse', shut: 'fbk-shut', inner: 'fbk-inner', bar: 'fbk-bar', progress: 'fbk-progress', skeleton: 'fbk-skel',
       fade: 'fbk-fade', off: 'fbk-off', enter: 'fbk-enter', list: 'fbk-list', item: 'fbk-item', name: 'fbk-name', sub: 'fbk-sub', dim: 'fbk-dim',
       state: 'fbk-state', empty: 'fbk-empty', check: 'fbk-check',
@@ -580,6 +654,7 @@ window.__ModuleLoader__.load({
 
     // Design tokens (README §4) and the layout, in DSH's theme tokens. One sheet per owning page package.
     const SHEET = [
+      ...LOOK_RULES, ...CHOICE_RULES,
       ':root{--fbk-scale:1;--fbk-dur-1:calc(120ms * var(--fbk-scale));--fbk-dur-2:calc(200ms * var(--fbk-scale));--fbk-dur-3:calc(280ms * var(--fbk-scale));--fbk-ease-out:cubic-bezier(.16,1,.3,1);--fbk-ease-in:cubic-bezier(.4,0,1,1);--fbk-ease-move:cubic-bezier(.2,0,0,1);--fbk-stagger:calc(28ms * var(--fbk-scale))}',
       '@media (prefers-reduced-motion:reduce){:root{--fbk-scale:.001}}',
       '@keyframes fbk-enter{from{opacity:0;transform:translateY(6px)}}',
@@ -620,10 +695,10 @@ window.__ModuleLoader__.load({
       '.fbk-info{display:inline-grid;place-items:center;width:16px;height:16px;margin-left:4px;padding:0;border:0;border-radius:50%;background:none;color:var(--dsw-alias-label-tertiary);cursor:help;flex:none}',
       '.fbk-info:hover,.fbk-info:focus-visible,.fbk-info[aria-describedby]{color:var(--dsw-alias-state-business-primary);outline:none}',
       '.fbk-info:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-business-primary) 45%,transparent)}',
-      '.fbk-input,.fbk-select{box-sizing:border-box;width:100%;height:34px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13)}',
-      '.fbk-input:focus-visible,.fbk-select:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}',
+      '.fbk-input{box-sizing:border-box;width:100%;height:34px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13)}',
+      '.fbk-input:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}',
       '.fbk-input::placeholder{color:var(--dsw-alias-label-tertiary)}',
-      '.fbk-input:disabled,.fbk-select:disabled{color:var(--dsw-alias-label-tertiary)}',
+      '.fbk-input:disabled{color:var(--dsw-alias-label-tertiary)}',
       '.fbk-input.fbk-bad{border-color:var(--dsw-alias-state-error-primary)}',
       '.fbk-unit{position:relative;min-width:0}.fbk-unit>.fbk-input{padding-right:64px}',
       '.fbk-unit>span{position:absolute;right:10px;top:8px;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12);pointer-events:none}',
@@ -923,12 +998,6 @@ window.__ModuleLoader__.load({
         return h('div', { className: CSS.unit }, h(TextInput, { ref, inputMode: 'numeric', ...props }), unit ? h('span', { 'aria-hidden': true }, unit) : null)
       })
 
-      /** The one select style. `options`: [{value, label, disabled}]. */
-      function Select({ options, className, ...props }) {
-        return h('select', { className: CSS.select + (className ? ' ' + className : ''), ...props },
-          options.map((option) => h('option', { key: option.value, value: option.value, disabled: option.disabled, hidden: option.hidden }, option.label)))
-      }
-
       /** A tag in one of the design's tones (ok, warn, bad, accent, plain). */
       const KitTag = ({ tone = 'plain', children, ...rest }) => h('span', rest, h(Tag, { tone: KIT.tagTone[tone] ?? KIT.tagTone.plain }, children))
 
@@ -1150,9 +1219,9 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * A model row and, when the chosen model offers efforts, its effort row: a select too, as models offer any number of them.
+       * A model row and, when the chosen model offers efforts, its effort row: a choice too, as models offer any number of them.
        * `value`: the saved {provider, model, reasoningEffort} or undefined; `onChange(selection | undefined)`.
-       * `unsetLabel`: when given, the select offers an empty choice with this label; absent, a model is required.
+       * `unsetLabel`: when given, the model's button offers an empty choice with this label; absent, a model is required.
        * `effortUnsetLabel`: when given, no effort (the model's own default) is a choice with this label; absent, an effort is required.
        * `groups`: a catalog's groups ([{id, name, models:[{id, name, reasoning}]}]); default: DSH's own catalog.
        * A saved model missing from the catalog stays visible, disabled, so the page never shows another as saved.
@@ -1169,15 +1238,14 @@ window.__ModuleLoader__.load({
         const efforts = selected?.reasoning?.efforts ?? []
         const effortSaved = efforts.some((effort) => effort.id === value?.reasoningEffort) ? value.reasoningEffort : KIT.unset
         const options = [
-          ...(unsetLabel === undefined ? [] : [{ value: KIT.unset, label: unsetLabel }]),
-          // Without an option of its value a browser shows the first one as chosen, and choosing that one is then no change.
-          ...(unsetLabel === undefined && current === KIT.unset ? [{ value: KIT.unset, label: copy.word('notSet'), disabled: true }] : []),
-          ...(current !== KIT.unset && !selected ? [{ value: current, label: value.provider + ' / ' + value.model, disabled: true }] : []),
-          ...choices.map((choice) => ({ value: choice.value, label: choice.label })),
+          ...(unsetLabel === undefined ? [] : [{ id: KIT.unset, label: unsetLabel }]),
+          ...(unsetLabel === undefined && current === KIT.unset ? [{ id: KIT.unset, label: copy.word('notSet'), disabled: true }] : []),
+          ...(current !== KIT.unset && !selected ? [{ id: current, label: value.provider + ' / ' + value.model, disabled: true }] : []),
+          ...choices.map((choice) => ({ id: choice.value, label: choice.label })),
         ]
         const effortOptions = [
-          ...(effortOptional || effortSaved === KIT.unset ? [{ value: KIT.unset, label: effortUnsetLabel ?? copy.word('notSet'), disabled: !effortOptional }] : []),
-          ...efforts.map((effort) => ({ value: effort.id, label: effort.name })),
+          ...(effortOptional || effortSaved === KIT.unset ? [{ id: KIT.unset, label: effortUnsetLabel ?? copy.word('notSet'), disabled: !effortOptional }] : []),
+          ...efforts.map((effort) => ({ id: effort.id, label: effort.name })),
         ]
         const pick = (next) => {
           const choice = choices.find((entry) => entry.value === next)
@@ -1186,12 +1254,12 @@ window.__ModuleLoader__.load({
         }
         return h(React.Fragment, null,
           h(Row, { k, htmlFor: id },
-            h(Select, { id, value: current, options, disabled: disabled || source.status === KIT.catalog.loading, onChange: (event) => pick(event.target.value), 'data-settings-model': k }),
+            h(Choice, { id, value: current, items: options, disabled: disabled || source.status === KIT.catalog.loading, onSelect: pick, 'data-settings-model': k }),
             source.status === KIT.catalog.failed ? h(StateLine, { tone: 'bad' }, copy.word('unavailable')) : null),
           efforts.length === 0 || !effortKey ? null : h(Row, { k: effortKey, htmlFor: effortId },
-            h(Select, {
-              id: effortId, value: effortSaved, options: effortOptions, disabled, 'data-settings-effort': effortKey,
-              onChange: ({ target: { value: effort } }) => onChange(effort === KIT.unset ? selected.selection : { ...selected.selection, reasoningEffort: effort }),
+            h(Choice, {
+              id: effortId, value: effortSaved, items: effortOptions, disabled, 'data-settings-effort': effortKey,
+              onSelect: (effort) => onChange(effort === KIT.unset ? selected.selection : { ...selected.selection, reasoningEffort: effort }),
             })))
       }
 
@@ -1271,7 +1339,7 @@ window.__ModuleLoader__.load({
         DirtyBridge, ModelRows, onCatalogChanged, useModelCatalog, usePluginRow, modelValue, modelChoices,
         state: STATE, catalog: KIT.catalog, addonSlots: ADDON_SLOTS, formCardState, addonCardState, AddonSwitch, registerAddon,
         copy, rules: RULES, css: CSS, useLanguage, useDirtyReport, useSavedFlash, useStaged, useFlip,
-        SettingsPage, Tabs, Card, Row, Field, Grid, Line, Label, InfoTip, FieldError, TextInput, NumberInput, Select,
+        SettingsPage, Tabs, Card, Row, Field, Grid, Line, Label, InfoTip, FieldError, TextInput, NumberInput, Choice,
         Switch, Checkbox, Button, Input, KitTag, StateLine, SavedTag, Collapse, CopyButton, Skeleton, Unavailable, RestartBar,
         StagedFooter, StagedRow, StagedField, ConfirmDiscard, Item, Bar,
       })

@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   chunk: 'client.board.js',
   factory() {
     function part({
-      React, h, ui, BOARD, en, zh, S, HOOK, css, list, nonblank, marked, request, useLanguage, useWrite, isOpen, statuses,
+      React, h, ui, Choice, lookCss, BOARD, en, zh, S, HOOK, css, list, nonblank, marked, request, useLanguage, useWrite, isOpen, statuses,
       statusText, classes, joinText, button, iconButton, native, Notice, Empty,
       Section, QuoteGlyph, SessionList, runningOf, liveState, countText, ProjectIcon, Root, createFeed,
       useFeed, Corner, Screen, BoardPane, usePlaces, FlowIcon, TaskFlow, ProcedureLibrary, draftOf,
@@ -220,19 +220,20 @@ window.__ModuleLoader__.load({
         const current = board.updater?.model ?? null
         const key = modelKey(current)
         const setting = (payload) => void write.send(BOARD.route.settings, payload, BOARD.settingCopy)
-        const pick = (event) => {
-          const model = choices.get(event.target.value)
+        const pick = (picked) => {
+          const model = choices.get(picked)
           setting({ updaterModel: model ? { provider: model.provider, model: model.model } : null })
         }
         return h(Screen, { ...frame, title: t('settings'), extra: { [HOOK.settings]: true } },
-          // The section's heading names the picker; the label only ties it to the select (no second heading).
+          // The section's heading names the picker; the label only ties it to the choice (no second heading).
           h(Section, { title: t('updaterModel') },
             h('label', { htmlFor: id, className: S.srOnly }, t('updaterModel')),
-            h('select', { id, className: S.select, value: key, disabled: write.busy || models === undefined, onChange: pick, [HOOK.model]: true },
-              h('option', { value: BOARD.offModel }, t('updaterOff')),
+            h(Choice, { id, value: key, disabled: write.busy || models === undefined, onSelect: pick, [HOOK.model]: true, items: [
+              { id: BOARD.offModel, label: t('updaterOff') },
               // A saved model no longer offered still shows what is saved, but cannot be re-picked.
-              current && !choices.has(key) ? h('option', { value: key, disabled: true }, modelText(current)) : null,
-              [...choices].map(([value, model]) => h('option', { key: value, value }, modelText(model)))),
+              ...(current && !choices.has(key) ? [{ id: key, label: modelText(current), disabled: true }] : []),
+              ...[...choices].map(([value, model]) => ({ id: value, label: modelText(model) })),
+            ] }),
             models?.failed ? h(Notice, { text: t('modelsFailed'), error: true }) : null,
             h('p', { className: S.note }, t('updaterPrivacy'))),
           // Whether a Project session may finish a task without the owner's acceptance (DESIGN §46.2).
@@ -711,7 +712,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => {
           const style = document.createElement('style')
           style.id = BOARD.styleId
-          style.textContent = css
+          style.textContent = lookCss + css
           document.head.appendChild(style)
           return () => style.remove()
         }, BOARD.name + ': styles')

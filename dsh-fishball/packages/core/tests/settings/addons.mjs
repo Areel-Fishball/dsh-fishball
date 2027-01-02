@@ -92,10 +92,8 @@ export function registerAddonCases() {
     world.route(TB.models, () => list.answer, { method: ROUTE.get })
     world.route(TB.settings, (call) => { stored = call.json()[TB.modelKey]; return ok({ ok: true }) }, { method: ROUTE.post })
   }
-  const shownModel = (page) => {
-    const select = page.byAttr(MARK.model, TB.field)[0]
-    return textOf(page.within(select, (n) => n.tag === 'option' && n.props.value === select.props.value)[0] ?? '')
-  }
+  const autoModel = (page) => page.select(MARK.model, TB.field)
+  const shownModel = (page) => page.chosen(autoModel(page))
   for (const [part, stored, choose, expected] of [
     ['off → a model', null, PICKED_LABEL, PICKED_LABEL],
     ['a model → off', PICKED, TB.off, TB.off],
@@ -103,10 +101,7 @@ export function registerAddonCases() {
     caseTest('SET4-ADD-ST-01', part, 'picking "' + choose + '" in the task board card\'s Auto-update model posts it and the select then shows "' + expected + '"', async (t) => {
       const { page } = await addonsPage(t, { bundles: [TASKBOARD()], prepare: taskboardRoutes(stored) })
       await page.until(() => shownModel(page) === (stored ? PICKED_LABEL : TB.off))
-      const select = page.byAttr(MARK.model, TB.field)[0]
-      const option = page.within(select, (n) => n.tag === 'option' && textOf(n) === choose)[0]
-      select.props.onChange({ target: { value: option.props.value } })
-      await page.settled()
+      await page.choose(autoModel(page), choose)
       assert.deepEqual(page.posts(TB.settings), [{ [TB.modelKey]: choose === TB.off ? null : PICKED }])
       await page.until(() => shownModel(page) === expected)
       assert.equal(shownModel(page), expected)
@@ -182,8 +177,7 @@ export function registerAddonCases() {
       assert.equal(finishSwitch(page).props.checked, false)
 
       const neighbour = await openFinish(t, { stored: false, refuse })
-      const select = neighbour.byAttr(MARK.model, TB.field)[0]
-      select.props.onChange({ target: { value: neighbour.within(select, (n) => n.tag === 'option' && textOf(n) === PICKED_LABEL)[0].props.value } })
+      await neighbour.choose(autoModel(neighbour), PICKED_LABEL)
       assert.ok(await neighbour.until(() => neighbour.phrases(taskboardCard(neighbour)).length > 0), 'its neighbour\'s failure is told')
       assert.deepEqual(told, neighbour.phrases(taskboardCard(neighbour)))
 
@@ -208,21 +202,20 @@ export function registerAddonCases() {
   const [RENAMED, REMOVED, ADDED] = [rowOf(MODEL.model, 'FB Test Renamed'), rowOf('fbtest-removed', 'FB Test Removed'), rowOf('fbtest-added', 'FB Test Added')]
   /** The Add-ons tab with the task board's card, `stored` as its chosen model and `list` as the task board's model list. */
   const modelsPage = async (t, list, stored = null) => (await addonsPage(t, { bundles: [TASKBOARD()], prepare: taskboardRoutes(stored, list) })).page
-  const autoModel = (page) => page.select(MARK.model, TB.field)
   const reads = (page) => page.world.fetches.filter(({ path }) => path === new URL(TB.models, FIXTURE.base).pathname).length
   /** The select offers "—" and these models, and nothing was saved. */
-  function assertOffers(page, models, when) {
-    assert.deepEqual(page.offered(autoModel(page)), [TB.off, ...models.map(labelOf)].map((text) => [text, true]), when)
+  async function assertOffers(page, models, when) {
+    assert.deepEqual(await page.offered(autoModel(page)), [TB.off, ...models.map(labelOf)].map((text) => [text, true]), when)
     assert.deepEqual(page.posts(TB.settings), [], when + ': saved')
   }
   for (const event of DSH.catalogEvents) {
     caseTest('SET4-ADD-DT-03', event[0], event[0] + ' while the card is shown → the Auto-update model select offers the added model and no longer the removed one, and shows the chosen one by its new name; nothing is saved', async (t) => {
       const list = { answer: listOf(MODEL, REMOVED) }
       const page = await modelsPage(t, list, PICKED)
-      assertOffers(page, [MODEL, REMOVED], 'opened')
+      await assertOffers(page, [MODEL, REMOVED], 'opened')
       list.answer = listOf(RENAMED, ADDED)
       await page.tells(event)
-      assertOffers(page, [RENAMED, ADDED], event[0])
+      await assertOffers(page, [RENAMED, ADDED], event[0])
       assert.equal(shownModel(page), labelOf(RENAMED))
     })
   }
@@ -234,10 +227,10 @@ export function registerAddonCases() {
       assert.equal(unavailable(), true)
       list.answer = listOf(MODEL)
       await page.tells()
-      assertOffers(page, [MODEL], 'read')
+      await assertOffers(page, [MODEL], 'read')
       list.answer = answer
       await page.tells()
-      assertOffers(page, [MODEL], 'a later read failed')
+      await assertOffers(page, [MODEL], 'a later read failed')
       assert.equal(unavailable(), false)
     })
   }
@@ -248,10 +241,10 @@ export function registerAddonCases() {
     for (const { promise } of [older, newer]) { list.answer = promise; await page.tells() }
     newer.resolve(listOf(MODEL, ADDED))
     await page.settled()
-    assertOffers(page, [MODEL, ADDED], 'after the newer')
+    await assertOffers(page, [MODEL, ADDED], 'after the newer')
     older.resolve(listOf(MODEL, REMOVED))
     await page.settled()
-    assertOffers(page, [MODEL, ADDED], 'after the older')
+    await assertOffers(page, [MODEL, ADDED], 'after the older')
   })
   for (const [how, leave] of [['the page closes', (page) => page.closeConfig()], ['another tab is opened', (page) => page.selectTab(TAB.plugins)]]) {
     caseTest('SET4-ADD-ST-03', how, how + ' while the models are read → the card\'s listeners are gone, no event reads the list, and the late answer changes nothing', async (t) => {

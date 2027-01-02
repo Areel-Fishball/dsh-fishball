@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { after } from 'node:test'
 import { stopBrowser } from 'fishball-test-helpers/browser'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { menuChoices } from 'fishball-test-helpers/menu-choice'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { deferred } from 'fishball-test-helpers/wait'
 import { parseColour } from 'fishball-test-helpers/wcag'
@@ -132,21 +133,21 @@ export function registerCornerCases() {
   const reads = (tab) => tab.fetches().filter(({ path }) => path === TASKBOARD.models).length
   const hears = (tab) => MODEL_EVENTS.map(([event]) => event).filter((event) => tab.world.remoteEvents.some((one) => one.live && one.event === event))
   /** The select offers Off and these models, and shows the chosen one by the name the list gives it. */
-  function assertOffers(tab, models, when) {
+  async function assertOffers(tab, models, when) {
     const [select] = tab.byAttr(HOOK.updaterModel)
-    const options = findAll([select], (n) => n.tag === 'option')
+    const choices = menuChoices({ nodes: () => tab.tree(), press: (node) => tab.press(node) })
     const label = ({ providerName, name }) => providerName + ' / ' + name
-    assert.deepEqual(options.map((n) => [textOf(n), Boolean(n.props.disabled)]), [COPY.modelOff, ...models.map(label)].map((text) => [text, false]), when)
-    assert.deepEqual(options.filter((n) => n.props.value === select.props.value).map(textOf), models.filter(({ model }) => model === CHOSEN.model).map(label), when + ': chosen')
+    assert.deepEqual(await choices.offered(select), [COPY.modelOff, ...models.map(label)].map((text) => [text, true]), when)
+    assert.deepEqual([choices.chosen(select)], models.filter(({ model }) => model === CHOSEN.model).map(label), when + ': chosen')
   }
   caseTest('TBV-DT-02', 'each event', 'Settings is open and DSH\'s remote says any one of ' + MODEL_EVENTS.map(([event]) => event).join(', ') + ' → the Auto-update model select offers the added model and no longer the removed one, and shows the chosen one by its new name', async (c) => {
     await inputs(MODEL_EVENTS, async (...event) => {
       const list = { answer: listOf(CHOSEN, REMOVED) }
       const tab = await modelSettings(c, list)
-      assertOffers(tab, [CHOSEN, REMOVED], 'opened')
+      await assertOffers(tab, [CHOSEN, REMOVED], 'opened')
       list.answer = listOf(RENAMED, ADDED)
       await tells(tab, event)
-      assertOffers(tab, [RENAMED, ADDED], 'told')
+      await assertOffers(tab, [RENAMED, ADDED], 'told')
     })
   })
   caseTest('TBV-ST-02', 'a read fails', 'the first read fails → "' + COPY.modelsUnread + '"; an event with a good answer → the models are offered; an event whose read fails → they stay', async (c) => {
@@ -157,10 +158,10 @@ export function registerCornerCases() {
       assert.equal(unread(), true)
       list.answer = listOf(CHOSEN)
       await tells(tab, MODEL_EVENTS[0])
-      assertOffers(tab, [CHOSEN], 'read')
+      await assertOffers(tab, [CHOSEN], 'read')
       list.answer = answer
       await tells(tab, MODEL_EVENTS[0])
-      assertOffers(tab, [CHOSEN], 'a later read failed')
+      await assertOffers(tab, [CHOSEN], 'a later read failed')
       assert.equal(unread(), false)
     })
   })
@@ -172,7 +173,7 @@ export function registerCornerCases() {
     for (const [read, models] of [[newer, [CHOSEN, ADDED]], [older, [CHOSEN, REMOVED]]]) {
       read.resolve(listOf(...models))
       await tab.settle()
-      assertOffers(tab, [CHOSEN, ADDED], read === newer ? 'after the newer' : 'after the older')
+      await assertOffers(tab, [CHOSEN, ADDED], read === newer ? 'after the newer' : 'after the older')
     }
   })
   caseTest('TBV-ST-03', 'Settings is left', 'Back, or the tab closes, while the models are read → nothing listens any more, no event reads the list, and the late answer changes nothing', async (c) => {
@@ -196,7 +197,7 @@ export function registerCornerCases() {
   })
   caseTest('TBV-EP-01', 'no remote', 'a DSH page without the service remote → the board and Settings open as before: the models are read once and offered', async (c) => {
     const tab = await modelSettings(c, { answer: listOf(CHOSEN, ADDED) }, { omit: ['remote'] })
-    assertOffers(tab, [CHOSEN, ADDED], 'opened')
+    await assertOffers(tab, [CHOSEN, ADDED], 'opened')
     assert.deepEqual([reads(tab), tab.world.errors, tab.world.failedFibers], [1, [], []])
   })
 

@@ -3,7 +3,6 @@ window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
   factory(require) {
-    const { Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const STEP = Object.freeze({ connect: 0, model: 1, agents: 2, say: 3 })
     /** Our own neutral pictures; the agents' marks are client.guide-agents.js's. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
@@ -15,7 +14,7 @@ window.__ModuleLoader__.load({
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
-    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, useOwnAgents, agentsName, CHOICE, middle, markOf, SHOWN }) {
+    function part({ React, h, Choice, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, useOwnAgents, agentsName, CHOICE, middle, markOf, SHOWN }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
       const Head = ({ title, lead }) => {
@@ -28,26 +27,14 @@ window.__ModuleLoader__.load({
       const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
         h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
       const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
-      /** A choice as DSH's Models page draws its own: a filled button that opens DSH's menu. `shown` is what is chosen; `items` are the menu's. */
-      function Select({ label, value, shown, items, disabled, onSelect, ...props }) {
-        const [open, setOpen] = React.useState(false)
-        const id = React.useId()
-        const close = () => setOpen(false)
-        return h(Menu, {
-          open: open && !disabled, onClose: close, items, selectedId: value, portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true,
-          onSelect: (next) => { close(); if (next !== value) onSelect(next) },
-          anchor: h('button', { type: 'button', className: C.pick, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open && !disabled, onClick: () => setOpen(!open), ...props },
-            h('span', { id }, shown), h(IconChevronDownOutlineRegular)),
-        })
-      }
       /** The models under the names of their providers. */
       const byProvider = (models) => models.flatMap(({ key, provider, group, name }, index) => [...(provider === models[index - 1]?.provider ? [] : [{ type: 'label', id: 'provider:' + provider, text: group }]), { id: key, label: name }])
 
       /** One use of a model: what it is for, the model and its effort. `off`: there is nothing to choose from yet; other props are the model button's. */
       const ModelCard = ({ t, label, about, off, items, model: { key, name, effort, efforts, problem }, choose, think, test, ...props }) => h('section', { className: C.pair, 'aria-label': label },
         h('div', { className: C.pairName }, h('span', null, label), h('span', { className: C.small }, about)),
-        h(Select, { label, disabled: off, value: key, shown: name, items, onSelect: choose, ...props }),
-        h(Select, { label: `${label}, ${t.effort}`, disabled: off || (efforts.length === 0 && problem !== 'effort'), value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? ((problem && effort) || t.standard), onSelect: think,
+        h(Choice, { label, disabled: off, value: key, shown: name, items, onSelect: choose, ...props }),
+        h(Choice, { label: `${label}, ${t.effort}`, disabled: off || (efforts.length === 0 && problem !== 'effort'), value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? ((problem && effort) || t.standard), onSelect: think,
           items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name: text }) => ({ id, label: text }))] }),
         problem ? h('p', { className: C.bad, role: 'alert' }, t.problem[problem]) : null, test)
 
@@ -135,7 +122,7 @@ window.__ModuleLoader__.load({
         const { model: label } = WORDS[lang].agents.local.default
         const shown = models.map((one) => ({ ...one, group: one.group ?? agents }))
         return h(Row, { 'data-fishball-guide-local-model': chosen, icon: h('span'), name: label, note: failed ? t.failed : undefined, bad: failed,
-          acts: h(Select, { label, value: chosen, shown: shown.find(({ key }) => key === chosen)?.name ?? t.none, items: byProvider(shown), onSelect: choose }) })
+          acts: h(Choice, { label, value: chosen, shown: shown.find(({ key }) => key === chosen)?.name ?? t.none, items: byProvider(shown), onSelect: choose }) })
       }
 
       /** Under a connected DSH: its external agents, and the button that puts DSH-NTR there. The step goes on without it. */

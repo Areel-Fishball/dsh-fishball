@@ -72,6 +72,7 @@ others, as sessions of the DSH that does your work.
 - **Right-click a Project** in the sidebar to edit, archive or restore it.
 - **Search** in the sidebar also finds closed tasks.
 - **Model lists are current:** a model you add to a provider shows up at once, and the effort is chosen from a menu.
+- **Every list to choose from looks like the rest of its page**, and you can go through it with the arrow keys or by typing a name.
 
 ### For trying the next version
 

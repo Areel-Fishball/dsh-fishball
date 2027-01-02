@@ -14,6 +14,7 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from './cases.mjs'
+import { isChoice } from './menu-choice.mjs'
 import { remoteMethod } from './remote-method.mjs'
 import { createWorld, loadPage } from './scripted-page.mjs'
 import { findAll, textOf, walk } from './react-shim.mjs'
@@ -151,13 +152,13 @@ function cardView(page, tree) {
     },
     shown,
     shownText: (node) => shownText(node).trim(),
-    /** The shown input or select a label names (label htmlFor → id), or undefined. */
+    /** The shown input or choice a label names (label htmlFor → id), or undefined. */
     field(label, node) {
       const target = within((n) => n.tag === 'label' && textOf(n).trim() === label && n.props.htmlFor !== undefined, node).filter(shown)[0]?.props.htmlFor
-      return target === undefined ? undefined : within((n) => (n.tag === 'input' || n.tag === 'select') && n.props.id === target, node)[0]
+      return target === undefined ? undefined : within((n) => (n.tag === 'input' || isChoice(n)) && n.props.id === target, node)[0]
     },
-    /** The shown text inputs and selects (a card's body controls; switches and checkboxes excluded). */
-    controls: (node) => within((n) => (n.tag === 'input' && n.props.type !== 'checkbox') || n.tag === 'select', node).filter(shown),
+    /** The shown text inputs and choices (a card's body controls; switches and checkboxes excluded). */
+    controls: (node) => within((n) => (n.tag === 'input' && n.props.type !== 'checkbox') || isChoice(n), node).filter(shown),
     /**
      * The switches in the card's head: the element holding its title (the node the card's aria-labelledby names),
      * so a switch inside the body (a field's own) is not the row's switch.
@@ -171,8 +172,6 @@ function cardView(page, tree) {
     segmented: (label, node) => primitive(ADDON_PAGE.primitive.segmented, node).find((n) => n.props.options?.some((o) => o.label === label)),
     /** The checkbox input of the shown DSH Checkbox labelled 'label', or undefined. */
     checkbox: (label, node) => primitive(ADDON_PAGE.primitive.checkbox, node).filter((n) => textOf(n).trim() === label).flatMap((n) => findAll([n], (c) => c.tag === 'input'))[0],
-    /** A select's options: [{value, label, disabled}]. */
-    options: (select) => findAll([select], (n) => n.tag === 'option').map((o) => ({ value: o.props.value, label: textOf(o), disabled: Boolean(o.props.disabled) })),
     /** The staged footer's shown Save / Discard. */
     saveButton: (node) => within((n) => n.props[ADDON_PAGE.mark.save] !== undefined, node).find(shown),
     discardButton: (node) => within((n) => n.props[ADDON_PAGE.mark.discard] !== undefined, node).find(shown),
@@ -182,7 +181,6 @@ function cardView(page, tree) {
     saved: (node) => within((n) => n.props.role === ADDON_PAGE.statusRole && textOf(n).includes(ADDON_PAGE.savedGlyph), node).some(shown),
     // ---- actions (each settles the page)
     type: (input, text) => page.edit(input, text),
-    async choose(select, value) { select.props.onChange({ target: { value }, currentTarget: { value } }); await page.settled() },
     async toggle(control, on) { control.props.onChange(on); await page.settled() },
     async pick(segmented, label) { segmented.props.onChange(segmented.props.options.find((o) => o.label === label).value); await page.settled() },
     async check(input, on) { input.props.onChange({ target: { checked: on }, currentTarget: { checked: on } }); await page.settled() },

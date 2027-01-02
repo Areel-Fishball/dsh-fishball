@@ -19,6 +19,7 @@
  * rendered tree (tabs, cards, fields by their label, selects by their mark, visibility under the kit's collapses).
  */
 import { importBound } from 'fishball-test-helpers/bind'
+import { menuChoices } from 'fishball-test-helpers/menu-choice'
 import { remoteMethod } from 'fishball-test-helpers/remote-method'
 import { createWorld, loadPage, settle } from 'fishball-test-helpers/scripted-page'
 import { findAll, textOf, walk } from 'fishball-test-helpers/react-shim'
@@ -138,11 +139,6 @@ function parentsOf(nodes) {
   return parents
 }
 
-function optionsIn(select) {
-  if (select === undefined) throw new Error('there is no such select')
-  return findAll([select], (n) => n.tag === 'option')
-}
-
 /** Load the world's page and add the settings handles. */
 export async function loadSettings(t, world) {
   const page = await loadPage(t, world)
@@ -177,18 +173,10 @@ export async function loadSettings(t, world) {
       const target = one(findAll([node], (n) => n.tag === 'label' && textOf(n) === label), 'label ' + label).props.htmlFor
       return one(findAll(all(), (n) => n.tag === 'input' && n.props.id === target), 'input of ' + label)
     },
-    /** The select of the row `key` (a copy key), by its public mark (MARK.model, MARK.effort); undefined when there is none. */
+    /** The choice's button of the row `key` (a copy key), by its public mark (MARK.model, MARK.effort); undefined when there is none. */
     select: (mark, key) => page.byAttr(mark, key, all())[0],
-    /** What a select offers, in order, as [text, whether it can be chosen]. */
-    offered: (select) => optionsIn(select).map((option) => [textOf(option), option.props.disabled !== true]),
-    /** The text of the option a select shows as chosen; undefined when no option has its value. */
-    chosen: (select) => optionsIn(select).filter((option) => option.props.value === select.props.value).map(textOf)[0],
-    /** Chooses the option that says `text`, as the owner can: a disabled one is not offered. */
-    async choose(select, text) {
-      const option = one(optionsIn(select).filter((o) => textOf(o) === text && o.props.disabled !== true), 'enabled option ' + text)
-      select.props.onChange({ target: { value: option.props.value } })
-      await page.settled()
-    },
+    /** `offered`, `chosen` and `choose` of such a button. */
+    ...menuChoices({ nodes: all, press: (node) => page.press(node) }),
     /** Whether node is shown: neither it nor an ancestor is hidden by aria-hidden (the kit's collapses). */
     shown(node) {
       const parents = parentsOf(all())

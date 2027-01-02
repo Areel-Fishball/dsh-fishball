@@ -60,6 +60,10 @@ const LOOK_CLIENTS = Object.freeze(['dsh-fishball/packages/core/ui/client.brand.
   'dsh-fishball/packages/core/client.settings.js', 'dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js',
   'dsh-fishball/packages/core/src/main-icon/appearance.js'])
 
+// One file of each package whose pages share the look; heartbeat has it in its copy of the settings kit.
+const OWN_PAGES = Object.freeze(['dsh-fishball/packages/core/client.settings-kit.js', 'dsh-fishball/packages/core/ui/client.js',
+  'dsh-fishball/packages/core/ui/fishball-page/client.js', 'amenities/taskboard/client.look.js'])
+
 /**
  * Shared regions of classic browser modules, which can import no package module: the text between
  * `// #region <name>` and `// #endregion <name>` in `from` (a plain module that exports the same
@@ -81,6 +85,8 @@ const REGION_COPIES = Object.freeze([
   // The line of a DSH's external agents, in the settings and in the guide (DESIGN §50).
   Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/external-agents.js', region: 'external-agents',
     to: Object.freeze(['dsh-fishball/packages/core/client.settings.js', 'dsh-fishball/packages/core/ui/client.guide-model.js']) }),
+  // The variables of the look, and the one choice from a list, which uses them.
+  ...['look', 'choice'].map((region) => Object.freeze({ from: `dsh-fishball/packages/core/ui/src/${region}.js`, region, to: OWN_PAGES })),
 ])
 const REGION = Object.freeze({ start: (name) => '// #region ' + name, end: (name) => '// #endregion ' + name })
 
@@ -192,8 +198,11 @@ export const staleStamps = (dir, skip = []) => [...pendingCopies(dir), ...pendin
 
 /** Refresh every stale stamp under `dir`; returns the files written. */
 export function writeStamps(dir, skip) {
-  const copies = pendingCopies(dir).map(({ client, next }) => { fs.writeFileSync(client, next); return client })
-  return [...copies, ...pending(dir, skip).map(({ client, next }) => { fs.writeFileSync(client, next); return client })]
+  const write = ({ client, next }) => { fs.writeFileSync(client, next); return client }
+  // The regions first: a whole copy takes its source with them.
+  const regions = pendingRegions(dir).map(write)
+  const copies = pendingCopies(dir).map(write)
+  return [...regions, ...copies, ...pending(dir, skip).map(write)]
 }
 
 /** Why the runner refuses a package with stale stamps, and the command that fixes it. */

@@ -258,6 +258,16 @@ for (const [carrier, file] of Object.entries(CARRIERS)) test('node scripts/clien
   }
 });
 
+test('one run brings a changed region into the settings kit and on into heartbeat’s whole copy of it', (t) => {
+  const [source, kit, copy] = ['dsh-fishball/packages/core/ui/src/look.js', 'dsh-fishball/packages/core/client.settings-kit.js', 'amenities/heartbeat/client.settings-kit.js'];
+  const repo = scratch(t);
+  for (const file of [relative(REPO, SCRIPTS.stamps), kit, copy]) put(repo, file, read(join(REPO, file)));
+  put(repo, source, read(join(REPO, source)).replace('--fb-space-2:2px', '--fb-space-2:3px'));
+  const { status, output } = spawnNode([join(repo, relative(REPO, SCRIPTS.stamps))], repo);
+  assert.equal(status, 0, output);
+  for (const file of [kit, copy]) assert.ok(read(join(repo, file)).includes('--fb-space-2:3px'), file);
+});
+
 function runnerWorkspace(t) {
   const root = scratch(t);
   put(root, C.manifest, json({ name: '@fixture/root', private: true, workspaces: RUNNER.workspaces }));

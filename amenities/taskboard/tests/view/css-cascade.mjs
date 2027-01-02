@@ -123,6 +123,8 @@ function matcher(roots) {
     if (p.cls) return (attrOf(node, 'class') ?? '').split(/\s+/).includes(p.cls)
     if (p.attr) { const own = attrOf(node, p.attr); return own !== undefined && (!p.op || ATTR_TEST[p.op](own, p.value)) }
     if (p.element || AT_REST.has(p.pseudo)) return false
+    // The page's <html>, which no component draws.
+    if (p.pseudo === 'root') return false
     if (p.pseudo === 'scope') return node === scope
     if (p.pseudo === 'disabled') return attrOf(node, 'disabled') !== undefined
     if (p.pseudo === 'first-child') return siblings(node)[0] === node
@@ -170,8 +172,8 @@ function containerHolds(prelude, width) {
 /** Whether a rule under these at-rules applies with the board width px wide, motion not reduced. */
 const applies = (at, width) => at.every((prelude) => {
   if (/^@container\b/.test(prelude)) return containerHolds(prelude, width)
-  // Not a resting element's style: keyframes, the first frame of an entry, and reduced motion.
-  if (/^@(-webkit-)?(keyframes|starting-style)\b/.test(prelude) || /^@media\b.*prefers-reduced-motion\s*:\s*reduce/.test(prelude)) return false
+  // Not a resting element's style: what the pointer is over, keyframes, the first frame of an entry, and reduced motion.
+  if (/^@(-webkit-)?(keyframes|starting-style)\b/.test(prelude) || /^@media\s*\(hover\s*:\s*hover\)$/.test(prelude) || /^@media\b.*prefers-reduced-motion\s*:\s*reduce/.test(prelude)) return false
   if (/^@supports\b/.test(prelude)) return true
   throw new Error('css-cascade: does not know ' + prelude)
 })

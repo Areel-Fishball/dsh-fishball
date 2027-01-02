@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { isChoice } from 'fishball-test-helpers/menu-choice'
 import { findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { AP, DISCLOSE, FIXTURE, HOME, HOOK, MOTION, Q } from './constants.mjs'
 import { session } from './page.mjs'
@@ -37,7 +38,7 @@ export function registerCardCases() {
   caseTest('TBQ-EP-03', 'read-only', 'A: no input, textarea or select at rest, no removed action, no Edit / Add / Save / Delete / routine button, no "Approve all" or Undo, none of ' + show(Q.copy.gone) + ', no cadence or expiry chip for old routine data', async (c) => {
     const routine = { maxWakesPerDay: 2, minIntervalSeconds: 3600 }
     const tab = await onBoard(c, [P(1, 'in_progress', { sessions: [session(FIXTURE.sessionId(1), { state: 'running' })] }), P(2, 'awaiting_review'), P(3, 'awaiting_review'), P(4, 'blocked', { routine })])
-    assert.deepEqual(tab.all().filter((n) => ['input', 'textarea', 'select'].includes(n.tag)).map((n) => n.tag), [], 'no form field at rest')
+    assert.deepEqual(tab.all().filter((n) => ['input', 'textarea', 'select'].includes(n.tag) || isChoice(n)).map((n) => n.tag), [], 'no form field at rest')
     assert.deepEqual(Q.removedActions.filter((a) => tab.action(a).length > 0), [], 'removed actions')
     const forbidden = /^(Edit|Add task|Add subtask|Add memo|Save|Delete task.*|Delete memo|Save routine|Remove routine|Renew( routine)?)$/
     const buttons = tab.buttons().map((b) => norm(textOf(b)) || String(b.props[HOOK.ariaLabel] ?? ''))

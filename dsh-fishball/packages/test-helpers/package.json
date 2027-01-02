@@ -26,6 +26,7 @@
     "./frozen": "./frozen.mjs",
     "./instance-launch": "./instance-launch.mjs",
     "./manager-question-cards": "./manager-question-cards.mjs",
+    "./menu-choice": "./menu-choice.mjs",
     "./packages": "./packages.mjs",
     "./react-shim": "./react-shim.mjs",
     "./remote-method": "./remote-method.mjs",

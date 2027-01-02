@@ -43,7 +43,8 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
-import { findAll, textOf } from 'fishball-test-helpers/react-shim'
+import { isChoice, menuChoices } from 'fishball-test-helpers/menu-choice'
+import { findAll, textOf, walk } from 'fishball-test-helpers/react-shim'
 import { until } from 'fishball-test-helpers/wait'
 import { navPage } from './support/nav-page.mjs'
 import { sidebarPage } from './support/b-sidebar.mjs'
@@ -325,19 +326,36 @@ async function projectForm(c, { lang = 'en', presets }) {
   await tp.press(clickTarget(below(tp.root()).find((n) => n.tag === TREE_DOM.li && n.props[H.kind] === KIND.create)))
   const part = (tag) => below(tp.root()).find((n) => n.tag === tag)
   const change = async (tag, value) => { part(tag).props.onChange({ target: { value } }); await tp.settle() }
-  return { posts, part, change, async send() { part('form').props.onSubmit({ preventDefault() {} }); await tp.settle() } }
+  const choice = () => below(tp.root()).find(isChoice)
+  const choices = menuChoices({ nodes: () => [tp.root()], press: (node) => tp.press(node) })
+  /** One press of `key` at the first node that `test` finds, which bubbles as in a browser; answers the event, `stopped` when it did not reach the document. */
+  const key = async (test, key, init = {}) => {
+    const around = new Map([...walk([tp.root()])].map(({ node, parent }) => [node, parent]))
+    const path = []
+    for (let at = [...around.keys()].find(test); at; at = around.get(at)) path.push(at)
+    assert.ok(path.length > 0, 'nowhere to press ' + key)
+    const matches = (node, selector) => [...selector.matchAll(/\.([\w-]+)|\[([\w-]+)="?([^\]"]*)"?\]/g)].every(([, name, attr, value]) => (name ? String(node.props.className).split(' ').includes(name) : String(node.props[attr]) === value))
+    const event = {
+      key, target: { closest: (selectors) => path.find((node) => selectors.split(',').some((one) => matches(node, one))) ?? null }, nativeEvent: { isComposing: false }, timeStamp: 0, ...init,
+      defaultPrevented: false, stopped: false, preventDefault() { event.defaultPrevented = true }, stopPropagation() { event.stopped = true },
+    }
+    for (const node of path) if (!event.stopped) node.props.onKeyDown?.(event)
+    await tp.settle()
+    return event
+  }
+  return { posts, part, choice, choices, key, press: (node) => tp.press(node), change, async send() { part('form').props.onSubmit({ preventDefault() {} }); await tp.settle() } }
 }
 for (const [lang, label, none, named] of [['en', 'Preset', 'No Preset', 'Preset: Research'], ['zh', '预设', '不用预设', '预设：Research']]) {
   caseTest('SPS-PRESET-DT-01', lang, '(' + lang + ') the form of a new Project offers the presets for Project sessions, none chosen, and posts the chosen one by its name; the general one and those for work sessions are not offered', async (c) => {
     const form = await projectForm(c, { lang, presets: PRESETS.all })
-    const select = form.part('select')
-    assert.deepEqual([select.props[H.label], select.props.value, texts(select)], [label, '', [none, named]])
+    const { choice, choices } = form
+    assert.deepEqual([choice().props[H.label], choices.chosen(choice()), await choices.offered(choice())], [label, none, [[none, true], [named, true]]])
     await form.change('input', 'Garden')
     await form.change('textarea', 'Grow tomatoes')
-    await form.change('select', 'research')
-    await form.change('select', '')
-    assert.equal(form.part('select').props.value, '', 'taken back')
-    await form.change('select', 'research')
+    for (const text of [named, none, named]) {
+      await choices.choose(choice(), text)
+      assert.equal(choices.chosen(choice()), text)
+    }
     await form.send()
     assert.deepEqual([form.posts, form.part('form')], [[{ name: 'Garden', goal: 'Grow tomatoes', icon: 'folder', preset: 'research' }], undefined])
   })
@@ -345,13 +363,35 @@ for (const [lang, label, none, named] of [['en', 'Preset', 'No Preset', 'Preset:
 for (const [label, presets] of [['none', []], ['no route', undefined], ['only others', [PRESETS.all[0], PRESETS.all[2]]]]) {
   caseTest('SPS-PRESET-DT-02', label, label + ': the form has no line for presets and posts none', async (c) => {
     const form = await projectForm(c, { presets })
-    assert.equal(form.part('select'), undefined)
+    assert.equal(form.choice(), undefined)
     await form.change('input', 'Garden')
     await form.change('textarea', 'Grow tomatoes')
     await form.send()
     assert.deepEqual(form.posts, [{ name: 'Garden', goal: 'Grow tomatoes', icon: 'folder' }])
   })
 }
+
+const KEYS = Object.freeze([['Escape'], ['ArrowDown'], ['Enter'], ['Enter', { ctrlKey: true }]])
+for (const [where, at] of [['its button', isChoice], ['a row of its menu', (n) => n.props.role === 'menuitem']]) {
+  caseTest('SPS-PRESET-DT-03', where, 'the preset\'s menu is open, a key on ' + where + ' → it reaches the document, where DSH\'s Menu hears it; the form stays and posts nothing', async (c) => {
+    const form = await projectForm(c, { presets: PRESETS.all })
+    await form.change('input', 'Garden')
+    await form.change('textarea', 'Grow tomatoes')
+    for (const [name, init] of KEYS) {
+      if (form.choice().props['aria-expanded'] !== true) await form.press(form.choice())
+      const { stopped } = await form.key(at, name, init)
+      assert.deepEqual([stopped, form.part('form') !== undefined, form.posts], [false, true, []], name)
+    }
+  })
+}
+caseTest('SPS-PRESET-ST-04', 'Escape, twice', 'Escape on the open menu closes it alone; the next one, on the button, closes the form and goes no further', async (c) => {
+  const form = await projectForm(c, { presets: PRESETS.all })
+  await form.press(form.choice())
+  await form.key((n) => n.props.role === 'menuitem', 'Escape')
+  assert.deepEqual([form.choice().props['aria-expanded'], form.part('form') !== undefined], [false, true])
+  assert.equal((await form.key(isChoice, 'Escape')).stopped, true)
+  assert.equal(form.part('form'), undefined)
+})
 
 for (const [label, wide, word] of [['wide', true, VIEW.list], ['rail', false, VIEW.rail]]) {
   caseTest('SPS-SLOT-EP-02', label, label + ': the list root [data-fishball-sessions=' + word + '] is drawn by the sidebar.footer.action entry fishball-page.sessions (owner props {wide:' + wide + '}); nothing the page put in sidebar.workspaces draws a list, row or button', async (c) => {

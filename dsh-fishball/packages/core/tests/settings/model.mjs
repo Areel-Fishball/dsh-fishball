@@ -8,8 +8,8 @@
  * and Chinese.
  *
  * What this card and the Task session model card (./task-model.mjs) share is here too, each case over both
- * (MODEL_CARDS): their model selects follow DSH's catalog while the page is open, and an effort is one native
- * select however many levels the model offers.
+ * (MODEL_CARDS): their model selects follow DSH's catalog while the page is open, and an effort is one choice
+ * from a menu however many levels the model offers.
  *
  * Techniques: EP (DSH default with/without reasoning, stale core model, failed catalog), DT (choice ×
  * written default × effort outcome, no unset option; event × both cards; the order and the outcome of two
@@ -19,6 +19,7 @@
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { isChoice } from 'fishball-test-helpers/menu-choice'
 import { deferred } from 'fishball-test-helpers/wait'
 import { CARD, CATALOG, CORE, DSH, MARK, MODEL_CARDS, ROUTE, TAB, TABS, WORD } from './constants.mjs'
 import { loadSettings, set, settingsPage, settingsWorld, show, textOf, unset } from './page.mjs'
@@ -30,19 +31,15 @@ const NS = DSH.defaultModelNamespace
 const selection = (model, reasoningEffort) => ({ provider: model.provider, model: model.model, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) })
 
 const card = (page) => page.card(CARD.model)
-const selects = (page) => page.within(card(page), (n) => n.tag === 'select')
-const options = (page, select) => page.within(select, (n) => n.tag === 'option')
-const optionWith = (page, select, predicate) => options(page, select).find((o) => predicate(textOf(o)))
-const modelSelect = (page) => selects(page).find((s) => optionWith(page, s, (t) => t.includes(ALPHA.name) || t.includes(BETA.name))) ?? selects(page)[0]
-const selectedText = (page, select) => textOf(options(page, select).find((o) => o.props.value === select.props.value) ?? '')
+const selects = (page) => page.within(card(page), isChoice)
+const modelSelect = (page) => selects(page)[0]
 const effortControl = (page) => page.select(MARK.effort, 'fb.effort')
-const pick = async (page, select, predicate) => {
-  const option = optionWith(page, select, predicate)
-  assert.ok(option, 'no option matching the choice; options: ' + JSON.stringify(options(page, select).map(textOf)))
-  select.props.onChange({ target: { value: option.props.value } })
-  await page.settled()
+const pickModel = async (page, { name }) => {
+  const offered = await page.offered(modelSelect(page))
+  const option = offered.find(([text]) => text.includes(name))
+  assert.ok(option, 'no option matching the choice; options: ' + JSON.stringify(offered))
+  await page.choose(modelSelect(page), option[0])
 }
-const pickModel = (page, model) => pick(page, modelSelect(page), (t) => t.includes(model.name))
 const writesAllToDefault = (page, where) => {
   const writes = page.writes()
   assert.ok(writes.length > 0, where + ': the control wrote nothing')
@@ -65,9 +62,9 @@ function scriptedCatalog(answer) {
 }
 const bothSaved = (saved, options = {}) => ({ dshDefault: saved, core: { taskModel: saved }, ...options })
 /** What can be chosen in both model selects is these models and no other (an option says its model's name), and nothing was written. */
-function assertBothOffer(page, models, when) {
+async function assertBothOffer(page, models, when) {
   for (const { model: key, first } of MODEL_CARDS) {
-    const usable = page.offered(page.select(MARK.model, key)).filter(([, enabled]) => enabled).map(([text]) => text)
+    const usable = (await page.offered(page.select(MARK.model, key))).filter(([, enabled]) => enabled).map(([text]) => text)
     const expected = [...first.model, ...models.map(({ name }) => name)]
     assert.ok(usable.length === expected.length && expected.every((name, at) => usable[at].includes(name)), `${when}, ${key} offers ${show(usable)}, not ${show(expected)}`)
   }
@@ -91,7 +88,7 @@ export function registerModelCases() {
     }, TAB.general)
     const model = modelSelect(page)
     assert.ok(model, 'no model select in the General model card')
-    assert.ok(selectedText(page, model).includes(BETA.name), 'model select shows: ' + selectedText(page, model))
+    assert.ok(page.chosen(model).includes(BETA.name), 'model select shows: ' + page.chosen(model))
     const effort = effortControl(page)
     assert.ok(effort && page.shown(effort), 'the effort select is shown for a reasoning model')
     assert.equal(page.chosen(effort), 'High')
@@ -101,7 +98,7 @@ export function registerModelCases() {
 
   caseTest('SET4-MOD-EP-02', 'no reasoning', 'for a DSH default model advertising no reasoning effort, no effort select is shown and no write is made', async (t) => {
     const page = await settingsPage(t, { dshDefault: selection(ALPHA) }, TAB.general)
-    assert.ok(selectedText(page, modelSelect(page)).includes(ALPHA.name), 'model select shows the DSH default')
+    assert.ok(page.chosen(modelSelect(page)).includes(ALPHA.name), 'model select shows the DSH default')
     const effort = effortControl(page)
     assert.ok(effort === undefined || !page.shown(effort), 'an effort select is shown for a model without reasoning')
     assert.deepEqual(page.writes(), [])
@@ -139,30 +136,28 @@ export function registerModelCases() {
   caseTest('SET4-MOD-DT-03', 'no unset option', 'the model picker offers only catalog models: no unset/"use DSH default" choice and no empty value', async (t) => {
     const page = await settingsPage(t, { dshDefault: selection(BETA, 'high') }, TAB.general)
     const model = modelSelect(page)
-    const all = options(page, model)
-    assert.equal(all.length, GROUP.models.length, 'one option per catalog model: ' + JSON.stringify(all.map(textOf)))
-    for (const option of all) {
-      const text = textOf(option)
-      assert.ok(option.props.value !== undefined && String(option.props.value).length > 0, 'an option has an empty value: ' + JSON.stringify(option.props))
+    const all = await page.offered(model)
+    assert.equal(all.length, GROUP.models.length, 'one option per catalog model: ' + JSON.stringify(all))
+    for (const [text, enabled] of all) {
       assert.doesNotMatch(text, /unset|use dsh|this dsh|default model/i, 'a use-default/unset choice is offered: ' + text)
-      assert.equal(option.props.disabled === true, false, 'model option disabled: ' + text)
+      assert.equal(enabled, true, 'model option disabled: ' + text)
     }
-    assert.ok(all.some((o) => textOf(o).includes(ALPHA.name)) && all.some((o) => textOf(o).includes(BETA.name)), 'catalog models are listed')
-    assert.ok(selectedText(page, model).includes(BETA.name), 'the stored DSH default is selected')
+    for (const { name } of GROUP.models) assert.ok(all.some(([text]) => text.includes(name)), 'catalog models are listed')
+    assert.ok(page.chosen(model).includes(BETA.name), 'the stored DSH default is selected')
   })
 
   caseTest('SET4-MOD-EP-05', 'nothing chosen', 'with a blank DSH default the picker says so instead of showing the first model as chosen, and a model can be chosen', async (t) => {
-    // fishball-desktop ships the default blank. A browser draws a select's first option when no option has its value.
+    // fishball-desktop ships the default blank.
     const page = await settingsPage(t, { dshDefault: { provider: '', model: '' } }, TAB.general)
     const model = modelSelect(page)
-    const [first, ...models] = options(page, model)
-    assert.equal(first.props.value, model.props.value, 'the shown option is not the select\'s value: ' + textOf(first))
-    assert.equal(first.props.disabled, true, '"nothing chosen" can be chosen')
-    assert.match(textOf(first), /not set/i)
+    const [[first, enabled], ...models] = await page.offered(model)
+    assert.equal(page.chosen(model), first, 'another option is shown as chosen')
+    assert.equal(enabled, false, '"nothing chosen" can be chosen')
+    assert.match(first, /not set/i)
     assert.equal(models.length, GROUP.models.length, 'every catalog model is still offered')
     await pickModel(page, ALPHA)
     assert.ok(await page.until(() => page.defaultModel()?.model === ALPHA.model), 'DSH default model did not become ' + ALPHA.model + ': ' + JSON.stringify(page.defaultModel()))
-    assert.equal(options(page, modelSelect(page)).length, GROUP.models.length, 'the entry stays after a choice')
+    assert.equal((await page.offered(modelSelect(page))).length, GROUP.models.length, 'the entry stays after a choice')
   })
 
   caseTest('SET4-MOD-EP-03', 'catalog refused', 'a failed model catalog read leaves DSH\'s default selection intact and writes nothing', async (t) => {
@@ -182,12 +177,12 @@ export function registerModelCases() {
     caseTest('SET4-MOD-EP-04', lang, 'the model and effort controls render localized labels and the stored DSH default in ' + lang, async (t) => {
       const page = await settingsPage(t, { lang, dshDefault: selection(BETA, 'high') }, TAB.general)
       const node = card(page)
-      assert.ok(selectedText(page, modelSelect(page)).includes(BETA.name), 'model name shown')
+      assert.ok(page.chosen(modelSelect(page)).includes(BETA.name), 'model name shown')
       assert.ok(effortControl(page) && page.shown(effortControl(page)), 'effort control shown')
       const labels = page.within(node, (n) => n.tag === 'label').map((n) => textOf(n).trim()).filter(Boolean)
       assert.ok(labels.length > 0, 'no localizable labels in the model card')
       assert.equal(labels.includes(''), false)
-      assert.ok(page.offered(effortControl(page)).some(([name, enabled]) => name === 'High' && enabled), 'the High effort choice is offered')
+      assert.ok((await page.offered(effortControl(page))).some(([name, enabled]) => name === 'High' && enabled), 'the High effort choice is offered')
       const text = textOf(node)
       if (lang === 'zh') {
         assert.match(labels.join(' '), /[\u4e00-\u9fff]/, 'Chinese labels must be translated: ' + JSON.stringify(labels))
@@ -212,10 +207,10 @@ export function registerModelCases() {
     caseTest('SET4-MOD-DT-04', event[0], `${event[0]} while the page is open → both model selects offer the added model and no longer the removed one; the saved choice is not written`, async (t) => {
       const catalog = scriptedCatalog(listOf(ONE, TWO))
       const page = await settingsPage(t, bothSaved(selection(BETA, 'high'), { remoteModels: catalog }), TAB.general)
-      assertBothOffer(page, [ONE, TWO], 'opened')
+      await assertBothOffer(page, [ONE, TWO], 'opened')
       catalog.answer = listOf(TWO, THREE)
       await page.tells(event)
-      assertBothOffer(page, [TWO, THREE], event[0])
+      await assertBothOffer(page, [TWO, THREE], event[0])
     })
   }
   caseTest('SET4-MOD-ST-01', 'the saved model leaves the list and comes back', 'it stays shown as chosen, as an option that cannot be chosen, and nothing is written; back in the list it can be chosen, with its saved effort', async (t) => {
@@ -223,16 +218,16 @@ export function registerModelCases() {
     const page = await settingsPage(t, bothSaved(selection(BETA, 'high'), { remoteModels: catalog }), TAB.general)
     catalog.answer = listOf(ONE)
     await page.tells()
-    assertBothOffer(page, [ONE], 'gone')
+    await assertBothOffer(page, [ONE], 'gone')
     for (const { model: key } of MODEL_CARDS) {
       const select = page.select(MARK.model, key)
-      const [[text, enabled], ...more] = page.offered(select).filter(([, usable]) => !usable)
+      const [[text, enabled], ...more] = (await page.offered(select)).filter(([, usable]) => !usable)
       assert.deepEqual([page.chosen(select), enabled, more], [text, false, []], key)
       assert.ok(text.includes(BETA.model), key + ' shows ' + text)
     }
     catalog.answer = listOf(ONE, TWO)
     await page.tells()
-    assertBothOffer(page, [ONE, TWO], 'back')
+    await assertBothOffer(page, [ONE, TWO], 'back')
     for (const { model, effort } of MODEL_CARDS) {
       assert.ok(page.chosen(page.select(MARK.model, model)).includes(BETA.name), model)
       assert.equal(page.chosen(page.select(MARK.effort, effort)), 'High', effort)
@@ -244,11 +239,11 @@ export function registerModelCases() {
       const page = await settingsPage(t, bothSaved(selection(BETA, 'high'), { remoteModels: catalog }), TAB.general)
       const reads = { older: deferred(), newer: deferred() }
       for (const { promise } of Object.values(reads)) { catalog.answer = promise; await page.tells() }
-      assertBothOffer(page, BEFORE, 'nothing answered')
+      await assertBothOffer(page, BEFORE, 'nothing answered')
       for (const [which, answer, offered] of answers) {
         reads[which].resolve(answer)
         await page.settled()
-        assertBothOffer(page, offered, 'after the ' + which)
+        await assertBothOffer(page, offered, 'after the ' + which)
       }
     })
   }
@@ -261,7 +256,7 @@ export function registerModelCases() {
       catalog.answer = listOf(ONE, TWO)
       await page.tells()
       assert.deepEqual(unavailable(), [false, false])
-      assertBothOffer(page, [ONE, TWO], 'repaired')
+      await assertBothOffer(page, [ONE, TWO], 'repaired')
     })
   }
   for (const [how, answer] of [['a list', listOf(THREE)], ...Object.entries(FAILS)]) {
@@ -285,7 +280,7 @@ export function registerModelCases() {
 
   // ---- both model cards: the effort select
   for (const count of [1, 3, 5, LEVELS.length]) {
-    caseTest('SET4-MOD-BVA-01', 'levels: ' + count, `the saved model offers ${count} of them → one native select in the model select's look, named by its row's label, with DSH's level names in DSH's order`, async (t) => {
+    caseTest('SET4-MOD-BVA-01', 'levels: ' + count, `the saved model offers ${count} of them → one choice in the model choice's look, named by its row's label, with DSH's level names in DSH's order`, async (t) => {
       const levels = LEVELS.slice(0, count)
       const model = thinker(levels)
       const saved = { provider: GROUP.id, model: model.id, reasoningEffort: levels.at(-1).id }
@@ -293,11 +288,11 @@ export function registerModelCases() {
       for (const { card: name, model: modelKey, effort, first } of MODEL_CARDS) {
         const card = page.card(name)
         const [select, ...more] = page.within(card, (n) => n.props[MARK.effort] !== undefined)
-        assert.deepEqual([select?.tag, select?.props[MARK.effort], more], ['select', effort, []], name)
+        assert.deepEqual([isChoice(select), select.props[MARK.effort], more], [true, effort, []], name)
         assert.equal(select.props.className, page.select(MARK.model, modelKey).props.className, name + ': another look')
         const named = page.within(card, (n) => n.tag === 'label' && n.props.htmlFor === select.props.id)
         assert.deepEqual([Boolean(select.props.id), named.map(textOf)], [true, [WORD.label.effort]], name)
-        assert.deepEqual(page.offered(select), [...first.effort, ...levels.map((level) => level.name)].map((text) => [text, true]), name)
+        assert.deepEqual(await page.offered(select), [...first.effort, ...levels.map((level) => level.name)].map((text) => [text, true]), name)
         assert.equal(page.chosen(select), levels.at(-1).name, name)
       }
     })
@@ -315,10 +310,10 @@ export function registerModelCases() {
     caseTest('SET4-MOD-DT-06', part, `the DSH default model's saved effort is ${part} → "Not set" is shown first, as chosen, and cannot be chosen; a level that is chosen is saved and "Not set" is gone`, async (t) => {
       const page = await settingsPage(t, { dshDefault: selection(BETA, effort) }, TAB.general)
       const levels = BETA.efforts.map(({ name }) => [name, true])
-      assert.deepEqual([page.offered(effortControl(page)), page.chosen(effortControl(page)), page.writes()], [[[WORD.notSet, false], ...levels], WORD.notSet, []])
+      assert.deepEqual([await page.offered(effortControl(page)), page.chosen(effortControl(page)), page.writes()], [[[WORD.notSet, false], ...levels], WORD.notSet, []])
       await page.choose(effortControl(page), 'High')
       assert.deepEqual(page.defaultModel(), selection(BETA, 'high'))
-      assert.deepEqual([page.offered(effortControl(page)), page.chosen(effortControl(page))], [levels, 'High'])
+      assert.deepEqual([await page.offered(effortControl(page)), page.chosen(effortControl(page))], [levels, 'High'])
     })
   }
   for (const { card: name, effort, ns } of MODEL_CARDS) {
@@ -362,16 +357,20 @@ export function registerModelCases() {
       page.world.answers[ROUTE.ownAgents.install] = () => { there = true; return { status: ROUTE.ok, json: { ok: true, state: 'ready', version: '0.9.2', agents: [{ agent: 'codex', name: 'Codex' }] } } }
       const line = () => page.within(card(page), (n) => n.props?.[MARK.agents] !== undefined)[0]
       const press = () => page.within(card(page), (n) => n.props?.[MARK.agentsInstall] !== undefined)[0]
-      const listed = () => [CARD.model, 'fb.card.taskModel'].flatMap((id) => page.within(page.card(id), (n) => n.tag === 'select')).filter((s) => options(page, s).some((o) => textOf(o).includes('Codex'))).length
+      const listed = async () => {
+        let count = 0
+        for (const select of [CARD.model, 'fb.card.taskModel'].flatMap((id) => page.within(page.card(id), isChoice))) if ((await page.offered(select)).some(([text]) => text.includes('Codex'))) count += 1
+        return count
+      }
       for (const words of [label, none]) assert.ok(textOf(line()).includes(words), textOf(line()))
       assert.equal(textOf(press()).trim(), button)
-      assert.equal(listed(), 0)
+      assert.equal(await listed(), 0)
       await page.press(press())
       await page.tells(['llm/adapters-updated'])
       assert.equal(page.posts(ROUTE.ownAgents.install).length, 1)
       assert.ok(textOf(line()).includes('Codex'), textOf(line()))
       assert.equal(press(), undefined)
-      assert.equal(listed(), 2)
+      assert.equal(await listed(), 2)
     })
   }
 }

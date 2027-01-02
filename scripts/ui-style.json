@@ -17,7 +17,7 @@
       "raw-size": 135,
       "border-on-fill": 22,
       "no-transition": 1,
-      "repeated-style": 9
+      "repeated-style": 10
     },
     "dsh-fishball-instance/packages/dsh-instance/client.card.js": {
       "raw-size": 6,
@@ -51,10 +51,9 @@
     },
     "dsh-fishball/packages/core/ui/client.guide-style.js": {
       "raw-color": 2,
-      "raw-size": 94,
+      "raw-size": 90,
       "border-on-fill": 5,
-      "no-transition": 2,
-      "repeated-style": 1
+      "no-transition": 2
     },
     "dsh-fishball/packages/core/ui/client.guide.js": {
       "own-style": 1

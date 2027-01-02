@@ -3,7 +3,10 @@
 // connector is released from its own repository, so it is pinned by a range and not to the bundle's version.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { dirname, matchesGlob } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { chunksOf, clientFiles } from '../scripts/client-stamps.mjs'
 
 const read = (file) => readFileSync(new URL(file, new URL('..', import.meta.url)), 'utf8')
 const BUNDLE = Object.freeze({
@@ -26,4 +29,14 @@ test('the bundle depends on exactly dsh-instance, pinned to its own version, and
 
 test('the bundle patch still inserts every parent row, in order', () => {
   assert.deepEqual([...read(BUNDLE.patch).matchAll(BUNDLE.insertedRowId)].map((match) => match[1]), BUNDLE.rows)
+})
+
+test('the packages of plugins ship every chunk of their pages, and the task board loads the shared look and choice', () => {
+  const amenities = clientFiles(fileURLToPath(new URL('../amenities', import.meta.url)))
+  for (const client of amenities) {
+    const { files } = JSON.parse(readFileSync(`${dirname(client)}/${BUNDLE.manifest}`, 'utf8'))
+    assert.deepEqual(chunksOf(client).filter((chunk) => !files.some((pattern) => matchesGlob(chunk, pattern))), [], client)
+  }
+  const board = amenities.find((client) => client.endsWith('/taskboard/client.js'))
+  assert.ok(chunksOf(board).includes('client.look.js') && readFileSync(board, 'utf8').includes("'./client.look.js'"))
 })
