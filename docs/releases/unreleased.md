@@ -58,6 +58,8 @@ others, as sessions of the DSH that does your work.
   sign-in and settings that the agent's own program has on this computer. It is off until you choose one. Every agent in DSH-NTR
   can be chosen that can use Fishball's tools. An agent's own terms and account rules apply, whichever agent it is.
 - **Next steps with an agent too.** When the board or a Project is empty, its page suggests what to do next, also when an agent runs Everything.
+- **The desktop app's local DSH takes over what you set up in Fishball.** When it is installed it gets your plugins, DSH-NTR with its agents, settings, API keys, MCP servers and Skills once; from then on
+  each has its own. Account logins are not copied. A local DSH that you have already gets what it lacks once, and keeps what you set there. Choose its default model, or one of its external agents, in the guide or in **Settings > Local DSH**.
 - **Updates leave DSH-NTR, its settings and your agents alone.** Only in the desktop app's own local DSH does an installed DSH-NTR move by itself, when a new app brings
   a new DSH, to the version that was tested with it. Everywhere else you press **Update DSH-NTR**.
 - The record files and settings of the old built-in agents stay on your disk and are no longer read.
