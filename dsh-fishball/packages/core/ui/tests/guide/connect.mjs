@@ -271,8 +271,10 @@ export function registerConnectCases() {
       assert.doesNotMatch(svg, /currentColor|<script|href|<image|<style|[^#]url\(http/)
       assert.equal(svg.split('<').length > 3 && svg.endsWith('</svg>'), true, id)
     }
-    // Antigravity is purple (the owner, 2027-01-02).
-    assert.match(decodeURIComponent(marks.get('agy')), /#7C3AED/)
+    // Antigravity is a shuriken in one purple: four straight blades, upright, without a hole (the owner, 2027-01-02).
+    const star = decodeURIComponent(marks.get('agy'))
+    assert.deepEqual([...star.matchAll(/fill="(#[^"]+)"/g)].map(([, fill]) => fill), ['#fff', '#7C3AED'])
+    assert.doesNotMatch(star, /transform|<circle|evenodd/)
   })
   caseTest('GUIDE-CONNECT-EP-13', 'markup', 'an agent nobody knows, its name full of markup → a row like any other, the name as text', async (t) => {
     const name = '<b>FBTEST</b> & <img src=x>'
