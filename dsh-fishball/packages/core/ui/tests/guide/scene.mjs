@@ -98,17 +98,26 @@ export function registerSceneCases() {
       }
     }
   })
-  caseTest('GUIDE-SCENE-ST-05', 'joining', 'agents join one after another → they stand nearest to the fish, in the order they joined, and the others keep their own order behind them', () => {
-    const found = agents(6)
-    for (const joined of [[], ['fbtest-4'], ['fbtest-4', 'fbtest-1'], ['fbtest-4', 'fbtest-1', 'fbtest-5']]) {
-      const { fish, tiles } = place({ ...BASE, school: SCHOOL.choose, found, joined }, 860, 330)
-      const columns = (ids) => ids.map((id) => tiles[id][0])
-      const ahead = [...joined, ...found.filter((id) => !joined.includes(id))]
-      assert.ok(Math.max(...columns(ahead)) < fish[0], 'ahead of the fish')
-      if (joined.length > 0) assert.ok(Math.min(...columns(joined)) > Math.max(...columns(ahead.slice(joined.length))), 'one that did not join stands nearer: ' + joined)
-      for (let n = 2; n < ahead.length; n += 1) if (joined.length === 0 || (n - 2 >= joined.length) === (n >= joined.length)) assert.ok(tiles[ahead[n]][0] < tiles[ahead[n - 2]][0], `${ahead[n]} before ${ahead[n - 2]}`)
-    }
-  })
+  for (const [part, count, sizes] of [['beside the fish', 6, [[860, 330], [1080, 440]]], ['rows of their own', 12, SIZES], ['a narrow scene', 6, SIZES.filter(([w]) => w < NARROW)]]) {
+    caseTest('GUIDE-SCENE-ST-05', part, `${count} agents to choose from, ${part}, join one after another → nobody changes its place, so that a press meets what one aimed at; one that joined only grows, and on the next page they gather behind the fish`, () => {
+      const found = agents(count)
+      const order = [found[4], found[1], found[5], found[0]]
+      for (const [w, h] of sizes) {
+        const at = (joined, more) => { const [scene, high] = chosenIn(found, joined, w, h); return place({ ...scene, ...more }, w, high) }
+        const before = at([])
+        assert.ok(Object.values(before.tiles).filter(([, , , o]) => o === 1).length === count)
+        for (let n = 1; n <= order.length; n += 1) {
+          const joined = order.slice(0, n)
+          const { fish, tiles } = at(joined)
+          assert.deepEqual([fish, ...found.map((id) => tiles[id].slice(0, 2))], [before.fish, ...found.map((id) => before.tiles[id].slice(0, 2))], `${w} x ${h}: one has moved when ${joined.at(-1)} joined`)
+          for (const id of found) assert.ok(joined.includes(id) ? tiles[id][2] > before.tiles[id][2] * 1.1 : tiles[id][2] === before.tiles[id][2], `${w} x ${h}: the size of ${id}`)
+        }
+        const { fish, tiles } = at(order, { page: PAGE.model })
+        const columns = order.map((id) => tiles[id][0])
+        assert.ok(Math.max(...columns) < fish[0] && columns[2] < columns[0] && columns[3] < columns[1], `${w} x ${h}: they do not follow the fish`)
+      }
+    })
+  }
   for (const school of [SCHOOL.around, SCHOOL.busy]) {
     caseTest('GUIDE-SCENE-EP-06', school, `DSH-NTR is ${school === SCHOOL.busy ? 'being installed' : 'not there'} → the known agents swim behind the fish, smaller and fainter to the back; nothing lies over another or leaves the scene`, () => {
       assert.deepEqual(wrongIn(SIZES, (w, h) => {
