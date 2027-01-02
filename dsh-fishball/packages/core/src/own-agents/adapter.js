@@ -47,15 +47,15 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
     }
   }
 
-  /** DSH's summary of a conversation: the agent writes it in a session of its own, without tools. */
-  async function * summary({ model, messages, signal }) {
+  /** One answer without a conversation or tools, such as DSH's summary of one or the board's next steps: the agent gives it in a passing session of its own. */
+  async function * answer({ model, system, messages, signal }) {
     const { agent, choice } = splitModel(model)
-    const part = (system) => messages.filter(({ role }) => (role === 'system') === system)
+    const part = (isSystem) => messages.filter(({ role }) => (role === 'system') === isSystem)
     let text = ''
     yield { type: 'block-start', index: 0, blockType: 'text' }
     for await (const chunk of oneShot.stream({
       agentId: agent, ...(choice === undefined ? {} : { model: choice }), signal,
-      system: part(true).map(({ content }) => textOf(content)).join('\n\n'),
+      system: [...(system === undefined ? [] : [system]), ...part(true).map(({ content }) => textOf(content))].join('\n\n'),
       content: [{ type: 'text', text: part(false).map(({ role, content }) => `${role}: ${textOf(content)}`).join('\n\n') }],
     })) {
       if (chunk.type === 'text-delta') {
@@ -70,7 +70,8 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
   }
 
   async function * stream(options) {
-    if (options.purpose === 'compaction') yield * summary(options)
+    const single = options.sessionId === undefined && options.purpose === undefined && options.tools === undefined
+    if (single || options.purpose === 'compaction') yield * answer(options)
     else if (options.purpose !== undefined || options.sessionId === undefined) yield failed(TEXT.purpose, 'unsupported_purpose')
     else yield * sessions.turn(options)
   }

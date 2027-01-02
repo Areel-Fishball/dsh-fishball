@@ -57,6 +57,7 @@ others, as sessions of the DSH that does your work.
   **Settings > NTR**. The first-run guide begins with this: it installs DSH-NTR, connects an agent at a press and needs no API then. You can skip that step. The model lists then offer them under **External Agents (beta)**, for Everything and the Projects, or for the task sessions. They work with Fishball's tools and its approvals, and use the
   sign-in and settings that the agent's own program has on this computer. It is off until you choose one. Every agent in DSH-NTR
   can be chosen that can use Fishball's tools. An agent's own terms and account rules apply, whichever agent it is.
+- **Next steps with an agent too.** When the board or a Project is empty, its page suggests what to do next, also when an agent runs Everything.
 - **Updates leave DSH-NTR, its settings and your agents alone.** Only in the desktop app's own local DSH does an installed DSH-NTR move by itself, when a new app brings
   a new DSH, to the version that was tested with it. Everywhere else you press **Update DSH-NTR**.
 - The record files and settings of the old built-in agents stay on your disk and are no longer read.
