@@ -53,8 +53,8 @@ const textIn = (chunks) => chunks.filter(({ type }) => type === 'block-end').fil
 const callIn = (chunks) => chunks.find(({ type, block }) => type === 'block-end' && block.type === 'tool-call')?.block
 const why = (chunks) => chunks.at(-1).reason.kind
 
-/** sessions.js over a made-up DSH-NTR. */
-async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: { A: '1' }, defaultMode: 'bypassPermissions', mcpServers: [{ name: 'x' }] }, { id: 'cx', title: 'CX', command: 'codex-acp' }], capabilities = { mcpCapabilities: { http: true } }, sessionText, language = () => 'en' } = {}) {
+/** sessions.js over a made-up DSH-NTR; with `drops` it forgets a session whose first prompt ended without anything at all, as the real one does. */
+async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: { A: '1' }, defaultMode: 'bypassPermissions', mcpServers: [{ name: 'x' }] }, { id: 'cx', title: 'CX', command: 'codex-acp' }], capabilities = { mcpCapabilities: { http: true } }, sessionText, language = () => 'en', drops = false } = {}) {
   const { createSessions } = await module('sessions.js')
   const { createAgentText } = await module('text.js')
   const { TEXT } = await module('constants.js')
@@ -78,8 +78,13 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
     if (reasoningEffort !== undefined) { yield { type: 'finish', reason: { kind: 'error', failure: { message: `does not support reasoning effort "${reasoningEffort}"`, code: 'UNSUPPORTED_REASONING_EFFORT' } } }; return }
     const words = messages.length === 1 ? messages[0].content.map(({ text }) => text).join('\n') : undefined
     seen.prompts.push({ words, model })
-    if (!acp.has(sessionId)) acp.set(sessionId, 'acp-' + (acp.size + 1))
-    yield * answers.shift().read(signal)
+    let empty = !acp.has(sessionId)
+    if (empty) acp.set(sessionId, 'acp-' + (acp.size + 1))
+    for await (const chunk of answers.shift().read(signal)) {
+      if (chunk.type !== 'finish') empty = false
+      else if (drops && empty) acp.delete(sessionId)
+      yield chunk
+    }
   }
   const start = (home = 'h') => {
     let sessions
@@ -88,7 +93,7 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
     return sessions
   }
   const answer = (...chunks) => { const s = script(); if (chunks.length > 0) s.end(...chunks); answers.push(s); return s }
-  return { start, answer, seen, defs, rows, acp, folder, effort }
+  return { start, answer, seen, defs, rows, acp, folder, effort, ntr }
 }
 const ask = (sessions, messages, more = {}) => take(sessions.turn({ sessionId: 's', model: 'cc', messages: [SYSTEM, ...messages], tools: [TOOL], ...more }))
 const conversationIn = (w, sessions) => {
@@ -1219,3 +1224,61 @@ row('92', 'another agent gets the whole conversation, with what the one before h
     assert.match(w.seen.prompts[2].words, /YOUR ROLE/)
   }
 })
+
+/** The owner's message after a silent turn, and one more: what the agent got with each. */
+async function goingOn(w, sessions, sessionId, messages) {
+  for (const text of ['owner words', 'second words']) {
+    messages.push(sent(user(''), text))
+    assert.deepEqual(await silence(sessions, w, sessionId, messages, say('ok')), ['ok', 'stop', undefined])
+    messages.push(said('cc', 'ok'))
+  }
+  assert.equal(w.seen.prompts.at(-1).words, 'second words', 'nothing is told twice')
+  assert.deepEqual([copiesOf(w).length, w.acp.size], [1, 1])
+  return w.seen.prompts.at(-2).words
+}
+for (const restarts of [false, true]) {
+  const after = restarts ? ', also after a restart' : ''
+  row('93', `DSH-NTR drops a session whose first turn was silent: the owner's message brings the role to the next one${after}`, async () => {
+    for (const sessionId of Object.values(KINDS)) {
+      const w = await world({ drops: true })
+      const sessions = w.start()
+      const messages = [reminder('first words')]
+      assert.deepEqual(await silence(sessions, w, sessionId, messages), SILENT)
+      assert.equal(w.acp.size, 0)
+      const words = await goingOn(w, restarts ? w.start() : sessions, sessionId, messages)
+      assert.match(words, /YOUR ROLE[^]*first words[^]*owner words$/)
+    }
+  })
+  row('93', `the same where a restart had lost the agent's session of a conversation: role and conversation${after}`, async () => {
+    for (const sessionId of Object.values(KINDS)) {
+      const w = await world({ drops: true })
+      const messages = [sent(user(''), 'before words')]
+      assert.deepEqual(await silence(w.start(), w, sessionId, messages, say('hi there')), ['hi there', 'stop', undefined])
+      w.acp.clear()
+      const sessions = w.start()
+      messages.push(said('cc', 'hi there'), reminder('first words'))
+      assert.deepEqual(await silence(sessions, w, sessionId, messages), SILENT)
+      assert.equal(w.acp.size, 0)
+      const words = await goingOn(w, restarts ? w.start() : sessions, sessionId, messages)
+      assert.match(words, /YOUR ROLE[^]*user: before words\n\nassistant: hi there[^]*first words[^]*owner words$/)
+    }
+  })
+}
+for (const [what, fails] of [['DSH-NTR keeps the session', false], ['DSH-NTR cannot say once what became of the session', true]]) {
+  row('93', `${what} after a silent first turn: the same copy goes on, and nothing is told twice`, async () => {
+    for (const sessionId of Object.values(KINDS)) {
+      const w = await world()
+      const sessions = w.start()
+      const { session } = w.ntr
+      let failed = 0
+      if (fails) w.ntr.session = async () => { failed++; w.ntr.session = session; throw new Error('not now') }
+      const messages = [reminder('first words')]
+      assert.deepEqual(await silence(sessions, w, sessionId, messages), SILENT)
+      assert.equal(failed, fails ? 1 : 0)
+      const copies = copiesOf(w)
+      assert.equal(await goingOn(w, sessions, sessionId, messages), 'owner words')
+      assert.match(w.seen.prompts[0].words, /YOUR ROLE/)
+      assert.deepEqual([copiesOf(w), w.seen.removed], [copies, []])
+    }
+  })
+}

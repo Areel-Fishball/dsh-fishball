@@ -192,8 +192,10 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
   async function settled(sessionId) {
     const record = table.get(sessionId)
     if (record === undefined) return
-    const now = await ntr.session(record.definition).catch(() => undefined)
-    if (now === undefined) return
+    let now
+    try { now = await ntr.session(record.definition) } catch { return }
+    // DSH-NTR drops a session whose first prompt brought nothing, as a silence that was asked for: the next message begins a new one and tells it everything.
+    if (now === undefined) return void await records.change(sessionId, { started: undefined })
     const held = live.get(sessionId)
     if (held?.effort !== undefined && !now.values.includes(held.effort)) {
       logger.warn('the agent %s did not take the reasoning effort "%s"; it is told again at the next message', record.agent, held.effort)
