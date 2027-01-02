@@ -30,14 +30,14 @@ export function assertWords(pick, what) {
 
 /** The leads of the approved mock-up (2027-01-02), which are sentences with a stop; `last`, the last page's line. */
 const LEADS = Object.freeze([
-  'agents.intro.lead', 'agents.installing.lead', 'agents.choose.lead', 'agents.all.lead', 'model.lead', 'model.empty', 'model.tasks.lead', 'model.form.lead', 'dsh.lead', 'say.lead',
+  'agents.intro.lead', 'agents.installing.lead', 'agents.choose.lead', 'agents.all.lead', 'agents.other.lead', 'model.lead', 'model.empty', 'model.tasks.lead', 'model.form.lead', 'dsh.lead', 'say.lead',
 ])
 /** Of these the ones that have two sentences there. */
 const LONG = Object.freeze(['agents.intro.lead', 'agents.choose.lead'])
 const STOP = /[。．]|\.(?=\s|$)/g
 /** The words that are looked up by a code or a field's name, by their group: every one that is shown there. Connecting an agent: core's own-agents CONNECT.state, without the one that is seen and not said. */
 const BY_CODE = Object.freeze({
-  'agents.state': Object.freeze(['connecting', 'signed-out', 'silent', 'unsupported']),
+  'agents.state': Object.freeze(['missing', 'connecting', 'signed-out', 'silent', 'unsupported']), 'agents.other': Object.freeze(['name', 'command']),
   'model.test.problem': Object.freeze(['sign-in', 'model', 'quota', 'busy', 'unreachable', 'silent', 'failed']),
   'dsh.step': LOCAL.steps, 'dsh.problem': Object.freeze([...LOCAL.problems, 'save']), 'dsh.needs': Object.freeze(['none', 'login', 'plugins']),
   'dsh.join': Object.freeze(['url', 'token', ...TARGET.refusals, 'empty', 'refused', 'unreachable', 'incompatible', 'unproven', 'failed']),
@@ -47,7 +47,7 @@ const BY_CODE = Object.freeze({
 const code = () => readdirSync(UI.dir).filter((file) => /^client\.guide.*\.js$/.test(file) && file !== 'client.guide-words.js')
   .map((file) => readFileSync(UI.file(file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')).join('\n')
 /** Groups that have words of their own beside those of their codes. */
-const MIXED = Object.freeze(['dsh', 'dsh.join', 'say'])
+const MIXED = Object.freeze(['agents.other', 'dsh', 'dsh.join', 'say'])
 /** What the code reads of its words, which it calls `t`, `w` or `words`. */
 const SPOKEN = /(?:\b(?:t|w|words)|\bWORDS\[[^\]]*\])((?:\.\w+)+)/g
 /** The keys of `words` that nothing in the code `reads`: each part by its name, or the last one by a code that there is. */

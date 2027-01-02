@@ -67,13 +67,13 @@ export const CHOICE = Object.freeze({
   swimming: 5, holdMs: 900, overMs: 2000,
   en: Object.freeze({
     title: 'Feed it a default model', lead: 'It talks with you and coordinates every task, but does none of the work itself.', model: 'Default model',
-    effort: 'Reasoning effort', none: 'Choose a model', empty: 'No models yet, add a provider first.', standard: 'Default', failed: 'Save Failed', add: 'Add a provider',
-    form: Object.freeze({ title: 'Add a provider', lead: 'Once saved, its models swim over.', back: 'Back to Models' }),
+    effort: 'Reasoning effort', none: 'Choose a model', empty: 'No models yet, add a provider first.', standard: 'Default', failed: 'Save Failed', add: 'Add a provider', manage: 'Manage Providers',
+    form: Object.freeze({ title: 'Manage Providers', lead: 'Once saved, its models swim over.', back: 'Back to Models' }),
   }),
   zh: Object.freeze({
     title: '喂它一个默认模型', lead: '它和你沟通，统筹一切任务，但不负责具体的执行。', model: '默认模型',
-    effort: '推理强度', none: '请选择模型', empty: '还没有模型，先添加一个供应商。', standard: '默认', failed: '保存失败', add: '添加供应商',
-    form: Object.freeze({ title: '添加供应商', lead: '保存后，它的模型会游过来。', back: '返回模型' }),
+    effort: '推理强度', none: '请选择模型', empty: '还没有模型，先添加一个供应商。', standard: '默认', failed: '保存失败', add: '添加供应商', manage: '管理供应商',
+    form: Object.freeze({ title: '管理供应商', lead: '保存后，它的模型会游过来。', back: '返回模型' }),
   }),
 })
 /** What it says then, of the task sessions' own model, core's setting `field` in the form SETTING.form. */

@@ -565,7 +565,13 @@ function agentsToConnect(found, { models = async () => {}, refusals = {}, add = 
   return { calls, ntr: {
     agents: async () => entries.filter(({ added }) => added).map(({ id, name }) => ({ id, title: name })),
     found: async () => structuredClone(entries),
-    async add(entry) { calls.push(['add', entry.id]); await add(entry); entries.find(({ id }) => id === entry.id).added = true },
+    async add(entry) {
+      calls.push(['add', entry.id, ...(entry.own ? [entry.definition] : [])])
+      await add(entry)
+      const there = entries.find(({ id }) => id === entry.id)
+      if (there === undefined) entries.push({ id: entry.id, name: entry.definition.title, added: true, definition: entry.definition })
+      else Object.assign(there, { added: true, ...(entry.own ? { name: entry.definition.title } : {}) })
+    },
     async toldModels(id, { fresh }) { calls.push(['toldModels', id, fresh]); await models(id) },
     refusal: async (id) => refusals[id],
   } }
@@ -586,6 +592,53 @@ row('25', 'the choices: an agent that is not added has no state, an added one is
   assert.deepEqual((await plugin.list()).choices, [{ agent: 'a', name: '<b>A</b>' }, { agent: 'b', name: 'B', state: 'connected' }])
   assert.deepEqual(calls, [], 'a look starts nothing')
 })
+row('36', 'an agent that is not on this computer is told as missing, and a connect for it starts nothing', async () => {
+  const { ntr, calls } = agentsToConnect([{ id: 'a', missing: true }])
+  const { plugin } = await ownDsh({ ...THERE, ntr })
+  assert.equal(stateOf(await plugin.connect('a')), 'missing')
+  await tick()
+  assert.deepEqual([stateOf(await plugin.list()), calls], ['missing', []])
+})
+/** An agent of the owner's own, as the list has it. */
+const mine = async (plugin) => (await plugin.list()).choices.filter(({ own }) => own)
+const over = async (plugin) => { while ((await mine(plugin))[0]?.state === 'connecting') await tick(); return mine(plugin) }
+row('37', 'the owner sets one up: it is saved with its command as typed, started like any other, and told apart; one that failed is changed by the next try, one that connected is left alone', async () => {
+  let broken = true
+  const { ntr, calls } = agentsToConnect([{ id: 'a' }], { models: async () => { if (broken) await failing('spawn ENOENT')() } })
+  const { plugin } = await ownDsh({ ...THERE, ntr })
+  const command = '"/opt/my agent/run" --acp $HOME; x'
+  const [first] = (await plugin.connect(undefined, { name: ' My Agent ', command: ` ${command} ` })).choices.filter(({ own }) => own)
+  assert.match(first.agent, /^own-my-agent-[0-9a-f]{6}$/)
+  assert.deepEqual(first, { agent: first.agent, name: 'My Agent', state: 'connecting', own: true })
+  await plugin.connect(undefined, { name: 'Too soon', command: 'x' })
+  assert.deepEqual(await over(plugin), [{ ...first, state: 'silent' }])
+  broken = false
+  await plugin.connect(undefined, { name: 'Renamed', command: 'run' })
+  assert.deepEqual(await over(plugin), [{ ...first, name: 'Renamed', state: 'connected' }])
+  assert.deepEqual(calls, [
+    ['add', first.agent, { id: first.agent, title: 'My Agent', command }], ['toldModels', first.agent, true],
+    ['add', first.agent, { id: first.agent, title: 'Renamed', command: 'run' }], ['toldModels', first.agent, false],
+  ])
+  await plugin.connect(undefined, { name: '我的智能体', command: 'run' })
+  const [second] = await over(plugin)
+  assert.match(second.agent, /^own-[0-9a-f]{6}$/)
+  assert.equal(stateOf(await plugin.list(), first.agent), 'connected')
+})
+row('37', 'one that DSH-NTR does not save is told as failed, not lost', async () => {
+  const { ntr } = agentsToConnect([], { add: failing('bad_config') })
+  const { plugin } = await ownDsh({ ...THERE, ntr })
+  await plugin.connect(undefined, { name: 'x', command: 'x' })
+  assert.deepEqual((await over(plugin)).map(({ name, state }) => [name, state]), [['x', 'silent']])
+})
+for (const [part, own] of [['no command', { name: 'x' }], ['a blank command', { name: 'x', command: ' ' }], ['a blank name', { name: ' ', command: 'x' }], ['a name that is no text', { name: 1, command: 'x' }], ['null', null]]) {
+  row('37', `${part}: nothing starts`, async () => {
+    const { ntr, calls } = agentsToConnect([{ id: 'a' }])
+    const { plugin } = await ownDsh({ ...THERE, ntr })
+    assert.deepEqual(await plugin.connect('a', own), await plugin.list())
+    await tick()
+    assert.deepEqual(calls, [])
+  })
+}
 row('26', 'the detection fails: the list still has the agents, and no choice', async () => {
   const { plugin } = await ownDsh({ ...THERE, ntr: { found: failing('no such method') } })
   assert.deepEqual(await plugin.list(), { ok: true, state: 'ready', version: WANTED, agents: CODEX, choices: [] })
@@ -637,6 +690,13 @@ row('30', 'the routes are those the page asks (ui/tests/external-agents.test.mjs
   const { PLUGIN } = await module('constants.js')
   assert.deepEqual({ ...PLUGIN.route }, { list: '/api/fishball/own-agents', install: '/api/fishball/own-agents/install', connect: '/api/fishball/own-agents/connect' })
 })
+row('37', 'the route for connect takes the owner\'s own', async () => {
+  const { PLUGIN } = await module('constants.js')
+  const { plugin, ctx, routes, registerPluginRoutes } = await ownDsh({ ...THERE, ntr: agentsToConnect([]).ntr })
+  registerPluginRoutes(ctx, plugin, LOGGER)
+  await routes.get(PLUGIN.route.connect).fetch(new Request('http://127.0.0.1' + PLUGIN.route.connect, { method: 'POST', body: '{"own":{"name":"x","command":"y"}}' }))
+  assert.deepEqual((await over(plugin)).map(({ name, state }) => [name, state]), [['x', 'connected']])
+})
 for (const [part, body, connects] of [['its agent', '{"agent":"a"}', true], ['a broken body', '{"agent":', false], ['no body', undefined, false], ['null', 'null', false]]) {
   row('30', `the route for connect, ${part}: ${connects ? 'it connects' : 'like no id'}`, async () => {
     const { PLUGIN } = await module('constants.js')
@@ -674,11 +734,11 @@ async function answering(t, answers, options = {}) {
   return { ntr, sent }
 }
 const detected = (id, more = {}) => ({ id, name: id.toUpperCase(), detected: true, defaultCommand: id + '-cli', defaultArgs: ['acp'], ...more })
-row('31', 'the agents found: on this computer or set up already, by the owner\'s own name, without Fishball\'s copies and without a key', async (t) => {
+row('31', 'the agents found: all that DSH-NTR knows, and which of them are neither on this computer nor set up, by the owner\'s own name, without Fishball\'s copies and without a key', async (t) => {
   const currentConfig = { title: 'Mine', command: 'x', args: [], env: { KEY: 'fbtest-secret' } }
   const { ntr } = await answering(t, { 'agents/detect': () => ({ agents: [detected('a'), detected('gone', { detected: false }), detected('b', { detected: false, currentConfig }), detected('c', { currentConfig: { ...currentConfig, title: undefined } }), detected('fishball-own-h-1', { currentConfig })] }) })
   const found = await ntr.found()
-  assert.deepEqual(found.map(({ id, name, added }) => [id, name, added]), [['a', 'A', false], ['b', 'Mine', true], ['c', 'C', true]])
+  assert.deepEqual(found.map(({ id, name, added, missing }) => [id, name, added, missing]), [['a', 'A', false, false], ['gone', 'GONE', false, true], ['b', 'Mine', true, false], ['c', 'C', true, false]])
   assert.equal(JSON.stringify(found).includes('fbtest-secret'), false)
 })
 for (const [part, owner, defaultEnv, env] of [
@@ -698,6 +758,13 @@ row('35', 'an agent that is there is saved as it stands, with all its owner set,
   await fs.writeFile(path.join(process.env.DSH_NTR_STATE_DIR, 'agents.json'), JSON.stringify({ agents: [mine] }))
   await ntr.add((await ntr.found())[0])
   assert.deepEqual(sent.filter(([method]) => method === 'agent/save').map(([, payload]) => payload), [{ ...mine, saveMode: 'direct' }])
+})
+row('38', 'the owner\'s own command replaces the one it was saved with, and goes to DSH-NTR in one piece, with the owner\'s variables', async (t) => {
+  const { ntr, sent } = await answering(t, { 'agent/save': () => ({}) }, { owner: () => ({ HOME: '/home/me' }) })
+  const before = { id: 'own-1', title: 'X', command: 'wrong', args: ['x'], env: { HOME: '/home/me' } }
+  await fs.writeFile(path.join(process.env.DSH_NTR_STATE_DIR, 'agents.json'), JSON.stringify({ agents: [before] }))
+  await ntr.add({ id: 'own-1', own: true, definition: { id: 'own-1', title: 'X', command: '"/a b/run" --acp' } })
+  assert.deepEqual(sent.filter(([method]) => method === 'agent/save').map(([, payload]) => payload), [{ id: 'own-1', title: 'X', command: '"/a b/run" --acp', env: { HOME: '/home/me' }, saveMode: 'direct' }])
 })
 for (const fresh of [true, false]) {
   row('33', `an agent's models, ${fresh ? 'just added: there as soon as the catalog has one, while the question still runs' : 'added before: only once the question is answered'}`, async (t) => {

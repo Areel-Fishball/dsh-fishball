@@ -56,24 +56,26 @@ window.__ModuleLoader__.load({
     const needs = (count, w, h) => (behind(count, w, h).fits ? 0 : TILE.top + grid(count, w).rows * TILE.height)
     /**
      * The agents to choose from. Each keeps its place, for an agent joins seconds after the press, while one is aiming at the next: one that joined
-     * only grows. They gather behind the fish on the way to the next page.
+     * only grows. They gather behind the fish on the way to the next page. `other`: one of another kind is being set up, and who has not joined is faint.
      */
-    function choose(found, joined, w, h) {
+    function choose({ found, joined, other }, w, h) {
       const narrow = isNarrow(w)
       const size = (id, k) => k * (joined.includes(id) ? 1.12 : 0.94)
+      const shows = (id) => (other && !joined.includes(id) ? 0.16 : 1)
       const { s, fish, first, gap, fits } = behind(found.length, w, h)
       if (!fits) {
         const { columns } = grid(found.length, w)
         const room = w / columns
-        return { fish: [w / 2, TILE.top * 0.46, 5], room, tiles: Object.fromEntries(found.map((id, n) => [id, [(n % columns + 0.5) * room, TILE.top + (Math.floor(n / columns) + 0.3) * TILE.height, size(id, 0.76), 1]])) }
+        return { fish: [w / 2, TILE.top * 0.46, 5], room, tiles: Object.fromEntries(found.map((id, n) => [id, [(n % columns + 0.5) * room, TILE.top + (Math.floor(n / columns) + 0.3) * TILE.height, size(id, 0.76), shows(id)]])) }
       }
       const mid = h * 0.5
       const rows = (h > 300 ? 124 : 114) * s
-      const put = (id, n) => [id, [first - Math.floor(n / 2) * gap - (n % 2 ? 34 * s : 0), mid - 10 * s + (n % 2 ? 0.5 : -0.5) * rows, size(id, s), 1]]
+      const put = (id, n) => [id, [first - Math.floor(n / 2) * gap - (n % 2 ? 34 * s : 0), mid - 10 * s + (n % 2 ? 0.5 : -0.5) * rows, size(id, s), shows(id)]]
       return { fish: [fish, mid, s * (narrow ? 7.4 : 9)], room: gap, tiles: Object.fromEntries(found.map(put)) }
     }
-    function agentsPage({ school, known, found, joined }, w, h) {
-      if (school === SCHOOL.choose) return choose(found, joined, w, h)
+    function agentsPage(at, w, h) {
+      const { school, known } = at
+      if (school === SCHOOL.choose) return choose(at, w, h)
       const narrow = isNarrow(w)
       const s = Math.max(unit(w, h), narrow ? SIZE.leastNarrow : SIZE.leastWide)
       const fish = [narrow ? w - 84 * Math.max(s, 0.7) : w * (school === SCHOOL.busy ? 0.765 : 0.735), h * 0.54]
@@ -81,8 +83,8 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The places of a page, `w` by `h` pixels. `at`: the `page`; its `school`; the agents that are `known` by their marks, `found` on this computer and
-     * `joined`; the `pellets`, the models that are shown, of which one may be on `hold` at the mouth or `eaten`; `form`: one adds a provider; `kid`, where
+     * The places of a page, `w` by `h` pixels. `at`: the `page`; its `school`; the agents that are `known` by their marks, `found`, which stand on the first page, and
+     * `joined`; `other`: an agent of another kind is being set up there; the `pellets`, the models that are shown, of which one may be on `hold` at the mouth or `eaten`; `form`: one adds a provider; `kid`, where
      * the DSH's fish is, and whether it has all its `pieces`; `copied`: it has agents of its own; `gone`: all swim away.
      */
     function place(at, w, h) {

@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
     const ID = Object.freeze({ title: 'fb-guide-title', lead: 'fb-guide-says' })
     const SAID = Object.freeze({ plain: 'plain', ok: 'ok', bad: 'bad' })
 
-    function part({ React, h, Choice, WORDS, GUIDE_CSS: C, FB, SCENE, PAGE, SCHOOL, KID, MEAL, TEST_STATE, DSH_VIEW, OWN_STATE, CHOICE, TONE, isParent, lostOne, isUnproven, dshView, stepsDone, agentsName, markOf, KNOWN }) {
+    function part({ React, h, Choice, WORDS, GUIDE_CSS: C, FB, SCENE, PAGE, SCHOOL, KID, MEAL, TEST_STATE, DSH_VIEW, OWN_STATE, CHOICE, TONE, isParent, lostOne, isUnproven, dshView, stepsDone, agentsName, markOf, KNOWN, OTHER }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone = C.button, ...props }) => h('button', { type: 'button', className: tone, ...props })
       const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
@@ -40,40 +40,46 @@ window.__ModuleLoader__.load({
       }
 
       // ---- the scene
+      const WRONG = Object.freeze([CHOICE.signedOut, CHOICE.silent, CHOICE.unsupported])
       const joinedOf = ({ choices }) => (choices ?? []).filter(({ state }) => state === CHOICE.connected).map(({ agent }) => agent)
       const schoolOf = ({ state, choices }) => (choices?.length > 0 ? SCHOOL.choose : state === OWN_STATE.installing ? SCHOOL.busy : SCHOOL.around)
       const Mark = ({ agent }) => h('i', { className: C.mark, style: { '--fb-guide-mark': `url("${markOf(agent)}")` }, 'aria-hidden': 'true' })
       /** An agent: pressed, it joins. One that failed is pressed again; one that cannot be used only says so. */
       function Agent({ stage, t, agent, choice, press, open }) {
         const { name, state } = choice ?? {}
-        const can = open && choice !== undefined && (state === undefined || state === CHOICE.signedOut || state === CHOICE.silent)
         const named = open && choice !== undefined
+        const can = named && (state === undefined || state === CHOICE.signedOut || state === CHOICE.silent)
         return h('button', {
           type: 'button', ref: stage.node('tile', agent), className: cx(C.body, C.tile), disabled: !can, 'aria-hidden': named ? undefined : 'true', onClick: () => void press(agent),
-          'aria-label': !can ? undefined : state === undefined ? `${t.press} ${name}` : `${t.retry} ${name}, ${t.state[state]}`, 'data-named': named ? '' : undefined, 'data-busy': state === CHOICE.connecting ? '' : undefined, 'data-off': state === CHOICE.unsupported ? '' : undefined,
+          'aria-label': !can ? undefined : state === undefined ? `${t.press} ${name}` : `${t.retry} ${name}, ${t.state[state]}`, 'data-named': named ? '' : undefined, 'data-busy': state === CHOICE.connecting ? '' : undefined, 'data-off': state === CHOICE.unsupported ? '' : undefined, 'data-missing': state === CHOICE.missing ? '' : undefined,
           ...(named ? { 'data-fishball-guide-agent': agent, 'data-fishball-guide-agent-state': state ?? '' } : {}),
         }, h(Mark, { agent }), named ? h('span', { className: cx(FB.name, C.name) }, name,
-          state === undefined ? null : h('span', { className: state === CHOICE.connected ? FB.unseen : cx(C.small, state !== CHOICE.connecting && C.bad) }, state === CHOICE.connected ? t.connected : t.state[state])) : null)
+          state === undefined ? null : h('span', { className: state === CHOICE.connected ? FB.unseen : cx(C.small, WRONG.includes(state) && C.bad) }, state === CHOICE.connected ? t.connected : t.state[state])) : null)
       }
+      /** Stands last among the agents: pressed, it opens the page for one of any other kind. */
+      const Other = ({ stage, t, open, press }) => h('button', { type: 'button', ref: stage.node('tile', OTHER), className: cx(C.body, C.tile), disabled: !open, 'aria-hidden': open ? undefined : 'true', onClick: press, 'aria-label': open ? t.title : undefined, 'data-named': open ? '' : undefined, 'data-fishball-guide-other': '' },
+        h(Mark, { agent: OTHER }), open ? h('span', { className: cx(FB.name, C.name) }, t.tile) : null)
       /** What became of each agent, read out when it changes. */
-      const Heard = ({ t, choices }) => h('p', { className: FB.unseen, role: 'status' }, choices.filter(({ state }) => state !== undefined).map(({ name, state }) => `${name} ${state === CHOICE.connected ? t.connected : t.state[state]}`).join(', '))
+      const Heard = ({ t, choices }) => h('p', { className: FB.unseen, role: 'status' }, choices.filter(({ state }) => state !== undefined && state !== CHOICE.missing).map(({ name, state }) => `${name} ${state === CHOICE.connected ? t.connected : t.state[state]}`).join(', '))
       const Model = ({ stage, model, open, feed }) => h('button', { type: 'button', ref: stage.node('pellet', model.key), className: cx(C.body, C.pellet), disabled: !open, 'aria-hidden': open ? undefined : 'true', 'data-fishball-guide-pellet': model.key, onClick: () => feed(model.key) },
         h('i', { className: C.bit }), h('span', { className: FB.name }, model.title, h('span', { className: C.small }, model.group)))
 
       /** All that swims: the agents, those that the small fish has of its own, and a few of the models. What was there once stays, so that it can swim away. */
-      function Scene({ stage, lang, step, page, own, models, meal, feed, choosing, fed, children }) {
+      function Scene({ stage, lang, step, page, own, toOther, models, meal, feed, choosing, fed, children }) {
         const t = WORDS[lang]
-        const choices = own.choices ?? []
+        const choices = own.shown
         const school = schoolOf(own)
         const met = React.useRef(new Map())
         const pellets = SCENE.shownModels(models, page.chosen)
         for (const model of pellets) met.current.set(model.key, model)
-        const at = { page: step, school, known: KNOWN, found: choices.map(({ agent }) => agent), joined: joinedOf(own), pellets: pellets.map(({ key }) => key), hold: undefined, eaten: undefined, ...page.scene }
+        const at = { page: step, school, known: KNOWN, found: own.choices?.length > 0 ? [...choices.map(({ agent }) => agent), OTHER] : [], joined: joinedOf(own), pellets: pellets.map(({ key }) => key), hold: undefined, eaten: undefined, ...page.scene }
         React.useLayoutEffect(() => { stage.show(at) })
-        const ids = [...new Set([...KNOWN, ...at.found])]
+        const ids = [...new Set([...KNOWN, ...at.found])].filter((id) => id !== OTHER)
+        const choose = step === PAGE.agents && school === SCHOOL.choose && !page.scene?.other
         return h('section', { ref: stage.scene, className: C.scene, 'aria-label': t.scene },
           h('div', { ref: stage.sea, className: C.sea },
-            ids.map((agent) => h(Agent, { key: agent, stage, t: t.agents, agent, choice: choices.find((one) => one.agent === agent), press: own.connect, open: step === PAGE.agents && school === SCHOOL.choose })),
+            ids.map((agent) => h(Agent, { key: agent, stage, t: t.agents, agent, choice: choices.find((one) => one.agent === agent), press: own.connect, open: choose })),
+            h(Other, { stage, t: t.agents.other, open: choose, press: toOther }),
             at.joined.map((agent) => h('div', { key: 'copy:' + agent, ref: stage.node('copy', agent), className: cx(C.body, C.tile), 'aria-hidden': 'true' }, h(Mark, { agent }))),
             [...met.current.values()].map((model) => h(Model, { key: 'model:' + model.key, stage, model, feed, open: choosing && meal.state === MEAL.none && at.pellets.includes(model.key) })),
             h('span', { ref: stage.node('label', 'fed'), className: C.fed, 'data-on': fed === undefined ? undefined : '', 'aria-hidden': 'true' }, fed)),
@@ -81,8 +87,8 @@ window.__ModuleLoader__.load({
       }
 
       // ---- the pages: each answers with what its foot says and its part of the scene
-      function agentsPage({ t, own, go, toApi }) {
-        const { state, problem, line, none, install, choices } = own
+      function agentsPage({ t, own, other, setOther, go, toApi }) {
+        const { state, problem, line, none, install, choices, shown } = own
         const w = t.agents
         const api = { label: w.api, press: toApi, tone: cx(C.main, C.pink) }
         const next = { label: t.next, press: () => go(PAGE.model) }
@@ -97,9 +103,32 @@ window.__ModuleLoader__.load({
         }
         const joined = joinedOf(own)
         if (choices.length === 0) return { ...foot, name: 'none', title: w.none, lead: none, side: put, main: api }
-        const words = joined.length === choices.length ? w.all : w.choose
+        if (other) return otherPage({ t, own, other, setOther })
+        const words = joined.length > 0 && shown.every((one) => one.state === CHOICE.connected || one.state === CHOICE.missing) ? w.all : w.choose
         if (put !== undefined) return { ...foot, name: 'choose', ...words, ...(line.tone === TONE.bad ? { lead: line.text, said: SAID.bad } : {}), side: put, main: joined.length > 0 ? next : api }
         return { ...foot, name: 'choose', ...words, side: joined.length > 0 ? undefined : api, main: { ...next, off: joined.length === 0 } }
+      }
+
+      /** An agent of any other kind: one that DSH-NTR knows, or one that the owner names with the command that starts it. `other`: `{pick, name, command, tried}`, with `tried` once it was pressed for as it stands. */
+      function otherPage({ t: { back, agents: w }, own, other, setOther }) {
+        const { others, mine, connect } = own
+        const pick = other.pick ?? others.find(({ state }) => state !== CHOICE.missing)?.agent ?? OTHER
+        const sets = pick === OTHER
+        const state = (sets ? mine : others.find(({ agent }) => agent === pick))?.state
+        const [waits, failed] = [state === CHOICE.connecting, other.tried && WRONG.includes(state)]
+        const change = (more) => setOther({ ...other, pick, tried: false, ...more })
+        const press = () => { change({ tried: true }); void (sets ? connect(undefined, { name: other.name.trim(), command: other.command.trim() }) : connect(pick)) }
+        const field = (name, more) => h('label', { key: name, className: C.field }, h('span', null, w.other[name]),
+          h('input', { className: FB.field, value: other[name], disabled: waits, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-field': name, onChange: (event) => change({ [name]: event.target.value }), ...more }))
+        const items = [...others.map(({ agent, name, state: one }) => ({ id: agent, label: one === CHOICE.missing ? `${name} · ${w.state.missing}` : name })), { id: OTHER, label: w.other.own }]
+        return {
+          name: 'other', title: w.other.title, ...(waits ? { lead: w.state.connecting } : failed || state === CHOICE.missing ? { lead: failed ? w.state[state] : w.other.missing, said: SAID.bad } : { lead: w.other.lead }),
+          back: { label: back, press: () => setOther(undefined) },
+          main: { label: w.other.go, off: waits || state === CHOICE.missing || sets && (other.name.trim() === '' || other.command.trim() === ''), press },
+          scene: { other: true, sign: waits ? { who: 'fish', what: 'ring' } : failed ? { who: 'fish', what: 'cross' } : undefined },
+          set: [h('label', { key: 'who', className: C.field }, h('span', null, w.other.who), h(Choice, { label: w.other.who, value: pick, items, disabled: waits, onSelect: (id) => change({ pick: id }), 'data-fishball-guide-other-agent': '' })),
+            ...(sets ? [field('name'), field('command', { placeholder: 'my-agent --acp' })] : [])],
+        }
       }
 
       /** The effort as squares, one for each step that the model has: the more are filled, the harder it thinks. None is filled for the model's own; the filled one pressed again goes back to it. */
@@ -116,9 +145,10 @@ window.__ModuleLoader__.load({
 
       function modelPage({ t, lang, models: now, results, tests, meal, eat, feed, form, setForm, go, think, renderFactorySlot }) {
         const w = t.model
-        const { models, chosen, effort, efforts, tasks, failed, ready } = now
+        const { models, provided, chosen, effort, efforts, tasks, failed, ready } = now
+        const providers = provided ? w.manage : w.add
         if (form) {
-          return { name: 'form', ...w.form, main: { label: w.form.done, press: () => setForm(false) }, scene: { form: true }, chosen: [],
+          return { name: 'form', title: providers, lead: w.form.lead, main: { label: w.form.done, press: () => setForm(false) }, scene: { form: true }, chosen: [],
             set: h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)) }
         }
         const ownTasks = tasks?.key && tasks.key !== chosen?.key ? tasks : undefined
@@ -139,7 +169,7 @@ window.__ModuleLoader__.load({
         const again = () => { eat.hold((first?.state === TEST_STATE.failed ? chosen : ownTasks).key); void tests.again() }
         const items = byProvider(models)
         return {
-          name: done ? 'tasks' : 'model', topic: 'model', title: words.title, ...said, side: { label: w.add, press: () => setForm(true) }, back: { label: t.back, press: () => go(PAGE.agents) },
+          name: done ? 'tasks' : 'model', topic: 'model', title: words.title, ...said, side: { label: providers, press: () => setForm(true) }, back: { label: t.back, press: () => go(PAGE.agents) },
           main: wrong && !testing && !failed ? { label: w.test.again, press: again, hook: 'data-fishball-guide-test-again' } : { label: t.next, off: !done || testing, press: () => go(PAGE.dsh) },
           chosen: [chosen?.key, ownTasks?.key], choosing: true,
           scene: { hold: meal.state === MEAL.hold ? meal.key : undefined, eaten: meal.state === MEAL.eaten ? meal.key : undefined, sign: meal.state === MEAL.hold ? { who: 'fish', what: 'ring' } : meal.state === MEAL.out ? { who: 'fish', what: 'cross' } : undefined },

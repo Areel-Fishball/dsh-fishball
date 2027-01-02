@@ -83,9 +83,10 @@ export function createPlugin(ctx, { ntr, dshVersion = getDshRuntimeVersion(), lo
       }
       return list()
     },
-    /** Starts connecting one agent where DSH-NTR runs, and answers at once. */
-    async connect(agent) {
-      if (ntr() !== undefined) await connector.connect(agent)
+    /** Starts connecting one agent where DSH-NTR runs, and answers at once: one it names, or one of the owner's own, `{name, command}`. */
+    async connect(agent, own) {
+      const [name, command] = [own?.name, own?.command].map((text) => (typeof text === 'string' ? text.trim() : ''))
+      if (ntr() !== undefined) await (own === undefined ? connector.connect(agent) : name !== '' && command !== '' ? connector.connectOwn({ name, command }) : undefined)
       return list()
     },
   })
@@ -102,6 +103,6 @@ export function registerPluginRoutes(ctx, plugin, logger) {
   return new RouteRegistrationHelper(ctx.connection.fetch).install([
     { path: PLUGIN.route.list, methods: [HTTP.post], fetch: answer(() => plugin.list()) },
     { path: PLUGIN.route.install, methods: [HTTP.post], fetch: answer(() => plugin.install()) },
-    { path: PLUGIN.route.connect, methods: [HTTP.post], fetch: answer(async (request) => plugin.connect((await request.json().catch(() => null))?.agent)) },
+    { path: PLUGIN.route.connect, methods: [HTTP.post], fetch: answer(async (request) => { const body = await request.json().catch(() => null); return plugin.connect(body?.agent, body?.own) }) },
   ])
 }

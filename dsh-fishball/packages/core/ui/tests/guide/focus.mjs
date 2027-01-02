@@ -87,7 +87,7 @@ export function registerFocusCases() {
     })
   }
   for (const [name, part, target] of [
-    ['model', 'Next', `[${HOOK.next}]`], ['model', 'Back', `[${HOOK.back}]`], ['model', 'Skip guide', `[${HOOK.skip}]`], ['model', 'Add a provider', `[${HOOK.side}]`],
+    ['model', 'Next', `[${HOOK.next}]`], ['model', 'Back', `[${HOOK.back}]`], ['model', 'Skip guide', `[${HOOK.skip}]`], ['model', 'Manage Providers', `[${HOOK.side}]`],
     ['model', 'a square of the effort', `[${CHOICE.effort}]`], ['model', 'a model that swims', `[${CHOICE.swims}]:enabled`], ['form', 'Back to Models', `[${HOOK.next}]`], ['dsh', 'Connect', `[${HOOK.next}]`],
     ['say', 'Send', `[${HOOK.next}]`], ['say', 'Open Fishball', `[${HOOK.skip}]`], ['say', 'Back', `[${HOOK.back}]`],
   ]) {

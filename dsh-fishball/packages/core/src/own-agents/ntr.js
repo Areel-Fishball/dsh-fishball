@@ -103,22 +103,23 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
       return takesTools.get(agent) === false ? TEXT.noMcp : undefined
     },
     /**
-     * Every agent DSH-NTR has (`added`) or could start on this computer, with the definition it would begin with. What counts as there is
-     * DSH-NTR's own look at the computer: an agent it starts with npx is there as soon as npx is.
+     * Every agent DSH-NTR has (`added`) or knows, with the definition it would begin with; `missing`: its program is not on this computer.
+     * That is DSH-NTR's own look: an agent it starts with npx is there as soon as npx is.
      */
     async found() {
       const { agents } = await rpc(NTR.rpc.found)
-      return agents.filter((agent) => isOwners(agent) && (agent.detected || agent.currentConfig !== undefined))
-        .map(({ id, name, defaultCommand: command, defaultArgs: args, defaultEnv: env, currentConfig }) => ({
-          id, name: currentConfig?.title ?? name, added: currentConfig !== undefined, definition: { id, title: name, command, args, ...(env === undefined ? {} : { env }) },
+      return agents.filter(isOwners)
+        .map(({ id, name, detected, defaultCommand: command, defaultArgs: args, defaultEnv: env, currentConfig }) => ({
+          id, name: currentConfig?.title ?? name, added: currentConfig !== undefined, missing: !detected && currentConfig === undefined, definition: { id, title: name, command, args, ...(env === undefined ? {} : { env }) },
         }))
     },
     /**
      * Adds an agent of `found` to DSH-NTR's list, with the owner's variables from the start. One that is there is saved as it stands: that ends
-     * its program, which would go on with the sign-in it began with, and starts a new one.
+     * its program, which would go on with the sign-in it began with, and starts a new one. `own`: the owner's own command, which replaces the one
+     * it was saved with. DSH-NTR takes that command as one line and splits it itself, as it does with the one typed in its settings.
      */
-    async add({ id, definition }) {
-      return save(asOwner((await definitions()).find((agent) => agent.id === id) ?? definition, owner()))
+    async add({ id, definition, own = false }) {
+      return save(asOwner((own ? undefined : (await definitions()).find((agent) => agent.id === id)) ?? definition, owner()))
     },
     catalog,
     ask,
