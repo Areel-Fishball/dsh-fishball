@@ -139,13 +139,7 @@
       "border-on-fill": 4
     },
     "dsh-fishball/packages/core/ui/client.guide-style.js": {
-      "raw-color": 2,
-      "raw-size": 90,
-      "border-on-fill": 5,
       "no-transition": 2
-    },
-    "dsh-fishball/packages/core/ui/client.guide.js": {
-      "own-style": 1
     },
     "dsh-fishball/packages/core/ui/fishball-page/client.js": {
       "repeated-style": 1

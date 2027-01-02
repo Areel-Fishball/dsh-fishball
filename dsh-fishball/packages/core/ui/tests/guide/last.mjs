@@ -1,17 +1,17 @@
 /**
- * The guide's last page, a greeting with the message field: what is on it, its field and Send, its ways out, what has the focus, what the
- * fish is told, and the same page while no model is chosen or the catalog is not read. What Send does to the main session's composer is
+ * The guide's last page, a greeting with the message field: what is on it, its field and Send, its ways out and how the guide then closes, what has the focus, when the
+ * fish smiles, and the same page while no model is chosen or the catalog is not read. What Send does to the main session's composer is
  * GUIDE-SEND in ./step.mjs; the page's look is ./focus.mjs. Techniques: DT (language × what is on the page; the key pressed × submitted;
  * touch device or not → the focus; model chosen × catalog read), BVA (blank text around one character), EP (each suggestion; the ways out
- * with and without text), ST (left and entered again, resized, a model chosen or the catalog read while the page is open).
+ * with and without text, once and twice; a home that is there or not), ST (left and entered again, the main session not there yet, a model chosen or the catalog read while the page is open).
  */
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
-import { BOX, CATALOG, GROUPS, HOOK, LANGS, LAST, MODEL, PAGES, TIME, TOUCH, catalogOf } from './constants.mjs'
+import { CATALOG, GROUPS, HOOK, LANGS, LAST, MODEL, PAGES, TIME, TOUCH, catalogOf } from './constants.mjs'
 import { alerts } from './choice.mjs'
 import { MAIN, guidePage } from './page.mjs'
-import { CHOSEN, HELD, SAVED, UNTOUCHED, WORDS, assertRefused, assertSent, buttonsNamed, done, dotsOf, given, lastPage, nameOf, pageOf, pressText } from './step.mjs'
+import { CHOSEN, HELD, SAVED, UNTOUCHED, WORDS, assertRefused, assertSent, buttonsNamed, done, given, lastPage, nameOf, nextPage, pageOf, pressText } from './step.mjs'
 
 const heading = (guide) => guide.nodes().find(({ tag }) => tag === 'h2')
 const text = (guide) => guide.one(HOOK.say).props.value
@@ -22,19 +22,16 @@ async function enter(guide, event = {}) {
   await guide.one(HOOK.say).props.onKeyDown({ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, isComposing, nativeEvent: { isComposing, keyCode: 13, ...own }, preventDefault() {}, stopPropagation() {}, ...own })
   await guide.settle()
 }
-/** The guide on its last page after the model page's Skip, on a virtual clock. */
+/** The guide on its last page after the model page's Skip guide, by default without a model, on a virtual clock. */
 async function skippedTo(t, options = {}) {
   const guide = await guidePage(t, { saved: done(false), virtual: true, ...options })
-  const lang = options.lang ?? 'en'
   await guide.open()
   await guide.main()
-  await pressText(guide, PAGES[lang].later)
-  await guide.pressHook(HOOK.next)
+  await guide.pressHook(HOOK.skip)
   return guide
 }
 /** How often the fish was told to `name`, and with what. */
 const told = (guide, name) => guide.moves.filter(([one]) => one === name).map(([, args]) => args)
-const resize = async (guide) => { await guide.tells(new Event('resize')); await guide.frames(TIME.shortMs) }
 /** The page with a model: its title, the field and no way to the model page. */
 function assertReady(guide, lang = 'en') {
   assert.deepEqual([nameOf(heading(guide)), guide.byHook(HOOK.say).length, buttonsNamed(guide, LAST[lang].none.choose).length], [LAST[lang].title, 1, 0])
@@ -43,7 +40,7 @@ function assertReady(guide, lang = 'en') {
 function assertUnready(guide, lang = 'en') {
   const { none, send, tips, enter: out } = LAST[lang]
   assert.equal(nameOf(heading(guide)), none.title)
-  assert.ok(guide.nodes().some((node) => node.tag === 'p' && nameOf(node) === none.line), 'no line')
+  assert.equal(nameOf(guide.one(HOOK.says)), none.line)
   assert.deepEqual([guide.byHook(HOOK.say), ...[send, ...tips].map((name) => buttonsNamed(guide, name))].flat(), [], 'something to write or send')
   assert.deepEqual([HOOK.next, HOOK.skip].map((hook) => guide.byHook(hook).map(nameOf)), [[none.choose], [out]])
 }
@@ -51,21 +48,23 @@ function assertUnready(guide, lang = 'en') {
 export function registerLastCases() {
   for (const lang of LANGS) {
     const words = LAST[lang]
-    caseTest('GUIDE-LAST-DT-01', 'what is there, ' + lang, 'title, line, field, Send, the two suggestions, the way in and Back, which comes first; no dots, no footer, no button that skips the guide', async (t) => {
+    caseTest('GUIDE-LAST-DT-01', 'what is there, ' + lang, 'four dots, title, line, Back, the way in and Send, the field and the two suggestions, in this order; no button that skips the guide', async (t) => {
       const guide = await lastPage(t, lang, { words: '' })
       const { nodes, one } = guide
-      assert.deepEqual([nodes().filter(({ tag }) => tag === 'h2').map(nameOf), alerts(guide)], [[words.title], []])
-      const buttons = nodes().filter(({ tag }) => tag === 'button')
-      assert.equal(nameOf(buttons[0]), words.back, 'Back is not the first')
-      assert.deepEqual(buttons.map(nameOf).sort(), [words.back, words.send, ...words.tips, words.enter].sort())
+      assert.equal(pageOf(guide, lang), PAGES.say)
+      assert.deepEqual([nodes().filter(({ tag }) => tag === 'h2').map(nameOf), one(HOOK.says).props[HOOK.says], one(HOOK.says).props.role, nameOf(one(HOOK.says)), alerts(guide)], [[words.title], 'plain', 'status', words.line, []])
+      // The agents' marks that swim behind are nothing to press here.
+      const [marks, seen] = [true, false].map((hidden) => nodes().filter(({ tag, props }) => (tag === 'button' || props[HOOK.say] !== undefined) && (String(props['aria-hidden']) === 'true') === hidden))
+      assert.ok(marks.every(({ props }) => props.disabled), 'a hidden button can be pressed')
+      assert.deepEqual(seen.map(nameOf), [words.back, words.enter, words.send, words.field, ...words.tips])
       assert.deepEqual([HOOK.back, HOOK.next, HOOK.skip].map((hook) => guide.byHook(hook).map(nameOf)), [[words.back], [words.send], [words.enter]])
-      assert.equal(guide.nodes().indexOf(one(HOOK.back)) < guide.nodes().indexOf(heading(guide)), true, 'Back is after the title')
-      assert.equal(one(HOOK.next).props['aria-label'], words.send)
-      const field = one(HOOK.say)
-      assert.deepEqual([field.props['aria-label'], field.props.placeholder, field.props.value], [words.field, words.placeholder, ''])
-      assert.deepEqual(field.props['aria-describedby'].split(/\s+/).map((id) => nodes().filter(({ props }) => props.id === id).map(nameOf)), [[words.title], [words.line]])
-      assert.deepEqual(dotsOf(guide, lang), [])
-      assert.deepEqual(nodes().filter(({ tag, props }) => tag === 'footer' || /\bfb-guide-(foot|top|dot)\b/.test(props.className ?? '')), [], 'a footer or the bar with the dots')
+      const { placeholder, value } = one(HOOK.say).props
+      assert.deepEqual([placeholder, value, sendable(guide)], [words.placeholder, '', false])
+    })
+    caseTest('GUIDE-LAST-DT-14', lang, 'the field takes the focus before the title was heard → a screen reader says the title and the line with it', async (t) => {
+      const guide = await lastPage(t, lang, { words: '' })
+      const named = (guide.one(HOOK.say).props['aria-describedby'] ?? '').split(/\s+/).filter(Boolean)
+      assert.deepEqual(named.map((id) => guide.nodes().filter(({ props }) => props.id === id).map(nameOf)), [[words.title], [words.line]])
     })
     for (const [at, tip] of words.tips.entries()) {
       caseTest('GUIDE-LAST-EP-04', `${at + 1}, ${lang}`, `the suggestion "${tip}" → it is in the field and can be sent, but is not submitted`, async (t) => {
@@ -84,6 +83,18 @@ export function registerLastCases() {
       assertRefused(guide, main, HELD.text, lang)
       assert.equal(nameOf(guide.one(HOOK.unsent)), words.show)
       assert.deepEqual(words.tips.flatMap((tip) => buttonsNamed(guide, tip)), [])
+    })
+    caseTest('GUIDE-LAST-ST-15', 'not ready, ' + lang, 'Send while the main session has no composer yet → after a while the line says so as an alert, the words and the suggestions stay and nothing is saved; Send once it is there → sent', async (t) => {
+      const guide = await lastPage(t, lang)
+      await guide.pressHook(HOOK.next)
+      assert.deepEqual(alerts(guide), [], 'said at once')
+      await guide.pass(TIME.laterMs * 2)
+      assert.deepEqual([alerts(guide), text(guide), guide.byHook(HOOK.unsent), guide.byHook(HOOK.skip).map(nameOf)], [[words.notReady], WORDS, [], [words.enter]])
+      assert.deepEqual([guide.completed, guide.written(), words.tips.map((tip) => buttonsNamed(guide, tip).length)], [0, [], words.tips.map(() => 1)])
+      const main = await guide.composer(MAIN)
+      await guide.pressHook(HOOK.next)
+      await guide.pass(TIME.fadeMs)
+      assertSent(guide, main)
     })
     caseTest('GUIDE-LAST-DT-11', 'no model, ' + lang, 'the model page was skipped → the page says that a model is missing; nothing to write or send', async (t) => {
       assertUnready(await skippedTo(t, { lang }), lang)
@@ -120,82 +131,123 @@ export function registerLastCases() {
   }
 
   for (const [part, words, holds] of [['no text', '', {}], ['a text', WORDS, {}], ['a text, an unsent one in the composer', WORDS, HELD['text and files']]]) {
-    caseTest('GUIDE-LAST-EP-06', part, `Open Fishball with ${part} → the guide is done, once, and nothing is written to the composer`, async (t) => {
+    caseTest('GUIDE-LAST-EP-06', part, `Open Fishball with ${part} → guideDone is saved at once, the step completes when the fish is home, once, and nothing is written to the composer`, async (t) => {
       const guide = await lastPage(t, 'en', { words })
       const main = await guide.composer(MAIN, holds)
       await pressText(guide, LAST.en.enter)
+      assert.deepEqual([guide.written(), guide.completed, guide.one(HOOK.phase).props.inert, told(guide, 'leave').length], [SAVED, 0, true, 1])
       await guide.pass(TIME.fadeMs)
       assert.deepEqual([guide.written(), guide.completed, given(main)], [SAVED, 1, UNTOUCHED])
       assert.deepEqual([main.state().draft, main.state().attachmentIds], [holds.draft ?? '', holds.attachmentIds ?? []])
     })
   }
 
+  for (const [part, press] of [['the way in', (guide) => guide.press(guide.one(HOOK.skip))], ['Send', (guide) => guide.press(guide.one(HOOK.next))]]) {
+    caseTest('GUIDE-LAST-EP-16', part, `${part} pressed, then it and the other one before the fish is home → it leaves once, guideDone is saved once and the step completes once`, async (t) => {
+      const guide = await lastPage(t)
+      const main = await guide.composer(MAIN)
+      await press(guide)
+      await guide.settle()
+      for (const hook of [HOOK.skip, HOOK.next]) await guide.press(guide.one(hook))
+      await guide.pass(TIME.fadeMs)
+      assert.deepEqual([told(guide, 'leave').length, guide.written(), guide.completed, main.submitted], [1, SAVED, 1, part === 'Send' ? 1 : 0])
+    })
+  }
+  for (const lang of LANGS) for (const there of [true, false]) {
+    const part = there ? 'its home is there' : 'no home'
+    caseTest('GUIDE-LAST-EP-17', `${part}, ${lang}`, `the fish is home and ${there ? 'the main row has its picture → a note beside that picture, once the guide is gone' : 'the main row has no picture → no note'}`, async (t) => {
+      let picture
+      const guide = await lastPage(t, lang, {
+        prepare({ dom }) {
+          const row = dom.createElement('button')
+          row.setAttribute('data-fishball-nav', 'fishball')
+          picture = dom.createElement('svg')
+          if (there) row.append(picture)
+          dom.body.append(row)
+        },
+      })
+      guide.world.page.window.fbtestHome = there
+      await pressText(guide, LAST[lang].enter)
+      assert.deepEqual(told(guide, 'sayHome'), [], 'said before it was home')
+      await guide.pass(TIME.fadeMs)
+      assert.equal(guide.completed, 1)
+      const notes = told(guide, 'sayHome')
+      assert.equal(notes.length, there ? 1 : 0)
+      if (there) assert.ok(notes[0][0] === picture && notes[0][1] === lang, 'not at its picture, or in another language')
+    })
+  }
+
+  caseTest('GUIDE-LAST-ST-18', 'taken away on the way', 'DSH ends the step as soon as the first message is there, before the fish is home → what was drawn stays until it is, without the page; then the note, one end, and nothing is left', async (t) => {
+    let body
+    const guide = await lastPage(t, 'en', { prepare({ dom }) {
+      body = dom.body
+      const row = dom.createElement('button')
+      row.setAttribute('data-fishball-nav', 'fishball')
+      row.append(dom.createElement('svg'))
+      body.append(row)
+    } })
+    guide.world.page.window.fbtestHome = true
+    await guide.composer(MAIN)
+    const { length } = body.children
+    await guide.pressHook(HOOK.next)
+    await guide.close()
+    assert.deepEqual([guide.completed, told(guide, 'sayHome').length, told(guide, 'close').length], [0, 0, 0], 'ended on its way')
+    assert.equal(body.children.length, length + 1, 'what was drawn is not there any more')
+    await guide.pass(TIME.fadeMs)
+    assert.deepEqual([guide.completed, told(guide, 'sayHome').length, told(guide, 'close').length, body.children.length], [1, 1, 1, length])
+  })
   for (const [part, touch] of [['a touch device', true], ['another device', false]]) {
-    caseTest('GUIDE-LAST-DT-07', part, `${part} → the ${touch ? 'heading' : 'field'} has the focus on arrival, and again after Back and Next`, async (t) => {
-      const guide = await lastPage(t, 'en', { words: '', prepare(world) { world.media = (query) => query === TOUCH && touch } })
-      const target = () => (touch ? heading(guide) : guide.one(HOOK.say)).props.ref?.current
-      for (const time of ['first', 'second']) {
+    caseTest('GUIDE-LAST-DT-07', part, `${part} → the ${touch ? 'heading has the focus on arrival and the field never, whose focus would raise the keyboard' : 'field has the focus on arrival'}, and again after Back and Next`, async (t) => {
+      const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true, prepare(world) { world.media = (query) => query === TOUCH && touch } })
+      await guide.open()
+      const elements = Object.getPrototypeOf(guide.world.html)
+      const usual = elements.focus
+      let focused = []
+      elements.focus = function focus() { focused.push(this.localName); usual.call(this) }
+      t.after(() => { elements.focus = usual })
+      for (const [time, arrive] of [['first', () => guide.pressHook(HOOK.skip)], ['second', () => nextPage(guide)]]) {
+        focused = []
+        await arrive()
         await guide.pass(TIME.shortMs)
-        assert.ok(target() !== undefined && guide.focused() === target(), `the ${time} time the focus is on ${guide.focused()?.localName}`)
+        assert.ok(focused.at(-1) === (touch ? 'h2' : 'textarea') && !(touch && focused.includes('textarea')), `the ${time} time the focus went to ${focused.join(', ')}`)
         await guide.pressHook(HOOK.back)
         assert.equal(pageOf(guide, 'en'), PAGES.agents)
-        await guide.pressHook(HOOK.next)
       }
     })
   }
 
-  caseTest('GUIDE-LAST-ST-08', 'again', 'the fish arrives when the page is there and rests at a place of a size; Back and Next → it rests again and does not arrive again; no step of its way is told for this page', async (t) => {
+  caseTest('GUIDE-LAST-ST-08', 'with a model', 'the fish smiles when the page comes, and again after Back and Next, but not while one writes there', async (t) => {
     const guide = await lastPage(t, 'en', { words: '' })
-    assert.equal(told(guide, 'arrive').length, 1)
-    const before = told(guide, 'rest').length
+    const smiles = () => told(guide, 'smile').length
+    const before = smiles()
+    await guide.page.edit(guide.one(HOOK.say), WORDS)
+    await guide.pass(TIME.laterMs)
+    assert.equal(smiles(), before)
     await guide.pressHook(HOOK.back)
-    assert.equal(told(guide, 'rest').length, before, 'it rests on another page')
-    await guide.pressHook(HOOK.next)
-    assert.equal(told(guide, 'arrive').length, 1, 'arrivals')
-    const rests = told(guide, 'rest')
-    assert.ok(rests.length > before, 'it does not rest again')
-    for (const [place, px] of rests) assert.ok(place.length === 2 && [...place].every(Number.isFinite) && px > 0 && px <= BOX.width, JSON.stringify([place, px]))
-    assert.deepEqual(told(guide, 'toStep').filter(([step]) => step === PAGES.say), [])
+    assert.equal(smiles(), before, 'on the way back')
+    await nextPage(guide)
+    assert.equal(smiles(), before + 1)
   })
-  caseTest('GUIDE-LAST-ST-08', 'opened again', 'the guide is closed and opened again → the fish arrives again', async (t) => {
-    const guide = await lastPage(t, 'en', { words: '' })
-    await guide.close()
-    await guide.open()
-    for (let page = PAGES.model; page < PAGES.say; page += 1) await guide.pressHook(HOOK.next)
-    assert.equal(told(guide, 'arrive').length, 2)
-  })
-  for (const [part, leave] of [['Back', (guide) => guide.pressHook(HOOK.back)], ['closed', (guide) => guide.close()]]) {
-    caseTest('GUIDE-LAST-ST-09', part, `the window changes its size → the fish rests anew and does not arrive; after the page was left (${part}) → nothing`, async (t) => {
-      const guide = await lastPage(t, 'en', { words: '' })
-      const count = () => told(guide, 'rest').length
-      for (const time of ['first', 'second']) { const before = count(); await resize(guide); assert.ok(count() > before, `not at the ${time} change`) }
-      assert.equal(told(guide, 'arrive').length, 1)
-      await leave(guide)
-      const before = count()
-      await resize(guide)
-      assert.equal(count(), before, 'it rests on a page that is gone')
-      assert.deepEqual(guide.failures, [])
+  for (const [part, model, more] of [['a model', CHOSEN, 1], ['no model', {}, 0]]) {
+    caseTest('GUIDE-LAST-ST-10', part, `from the model page with ${part} to the last one → the fish ${more === 1 ? 'smiles once more' : 'does not smile'}; no DSH works, so there is no small fish`, async (t) => {
+      const guide = await guidePage(t, { saved: done(false), virtual: true, model })
+      await guide.open()
+      await guide.pass(TIME.attemptMs)
+      const before = told(guide, 'smile').length
+      await guide.pressHook(HOOK.skip)
+      await guide.pass(TIME.laterMs)
+      const { page, kid, pieces } = guide.scene()
+      assert.deepEqual([told(guide, 'smile').length - before, page, kid, pieces], [more, PAGES.say, 'away', 0])
     })
   }
-  caseTest('GUIDE-LAST-ST-09', 'other pages', 'the window changes its size on the first and on the second page → the fish does not rest', async (t) => {
-    const guide = await guidePage(t, { saved: done(false), model: CHOSEN, virtual: true })
-    await guide.open()
-    await resize(guide)
-    await guide.pressHook(HOOK.next)
-    await resize(guide)
-    assert.deepEqual([told(guide, 'rest'), told(guide, 'arrive')], [[], []])
+  caseTest('GUIDE-LAST-ST-09', 'the text stays', 'Back and Next → what was typed is still in the field', async (t) => {
+    const guide = await lastPage(t)
+    await guide.pressHook(HOOK.back)
+    await nextPage(guide)
+    assert.deepEqual([text(guide), sendable(guide)], [WORDS, true])
   })
 
-  caseTest('GUIDE-LAST-ST-10', 'no model, fish', 'no model is chosen → the fish rests and does not arrive, also when the page is entered again', async (t) => {
-    const guide = await skippedTo(t)
-    for (const rests of [1, 2]) {
-      assert.deepEqual([told(guide, 'rest').length >= rests, told(guide, 'arrive')], [true, []])
-      await guide.pressHook(HOOK.back)
-      await guide.pressHook(HOOK.next)
-    }
-    assert.deepEqual(told(guide, 'toStep').filter(([step]) => step === PAGES.say), [])
-  })
-  caseTest('GUIDE-LAST-ST-10', 'a model is chosen', 'the settings get a model while the page says that one is missing → it becomes the usual page, the fish arrives, once, and a message can be sent', async (t) => {
+  caseTest('GUIDE-LAST-ST-10', 'a model is chosen', 'the settings get a model while the page says that one is missing → it becomes the usual page, and a message can be sent', async (t) => {
     const guide = await skippedTo(t)
     const main = await guide.composer(MAIN)
     assertUnready(guide)
@@ -203,7 +255,6 @@ export function registerLastCases() {
     await guide.settle()
     await guide.pass(TIME.shortMs)
     assertReady(guide)
-    assert.equal(told(guide, 'arrive').length, 1)
     await guide.page.edit(guide.one(HOOK.say), WORDS)
     await guide.pressHook(HOOK.next)
     await guide.pass(TIME.fadeMs)

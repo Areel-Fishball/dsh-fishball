@@ -1,169 +1,155 @@
-/** The guide's pages, drawn: Fishball's own external agents, the model, the DSH that does the work (installing the desktop app's local one, connecting an existing one, DSH-NTR in it) and the first message. A part of client.guide.js. */
+/**
+ * The guide's four pages, drawn: the external agents, the models, the DSH that does the work and the first message. Each says its title, one line,
+ * what can be pressed and what can be chosen; what swims over them is the scene, which is one for all pages. A part of client.guide.js.
+ */
 window.__ModuleLoader__.load({
   id: 'fishball-ui',
   chunk: 'client.guide-steps.js',
-  factory(require) {
-    const STEP = Object.freeze({ connect: 0, model: 1, agents: 2, say: 3 })
-    /** Our own neutral pictures; the agents' marks are client.guide-agents.js's. */
-    const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
-    const AGENT = Object.freeze({ picture: 'M5 7l5 5-5 5M12.5 17.5H19', color: DSH.color, plugin: 'DSH-NTR' })
+  factory() {
     const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
     const COPIED_MS = 1600
     /** A device that is touched, whose keyboard comes up with the focus. */
     const TOUCH = '(pointer: coarse)'
-    /** The one part of DSH the first step draws as it is: its Models page. */
+    /** The one part of DSH that the guide draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
+    /** The title and the line under it, which a field is described by. */
+    const ID = Object.freeze({ title: 'fb-guide-title', lead: 'fb-guide-says' })
+    const SAID = Object.freeze({ plain: 'plain', ok: 'ok', bad: 'bad' })
 
-    function part({ React, h, Choice, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, useOwnAgents, agentsName, CHOICE, middle, markOf, SHOWN }) {
+    function part({ React, h, Choice, WORDS, GUIDE_CSS: C, FB, SCENE, PAGE, SCHOOL, KID, MEAL, TEST_STATE, DSH_VIEW, OWN_STATE, CHOICE, TONE, isParent, lostOne, isUnproven, dshView, stepsDone, agentsName, markOf, KNOWN }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
-      const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
-      const Head = ({ title, lead }) => {
-        const heading = React.useRef(null)
-        React.useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
-        return h(React.Fragment, null, h('h2', { ref: heading, tabIndex: -1 }, title), h('p', { className: C.lead }, lead))
-      }
-      const Icon = ({ color, path, image }) => image ? h('span', { className: cx(C.icon, C.mark), style: { backgroundImage: `url("${image}")` }, 'aria-hidden': 'true' }) : h('span', { className: C.icon, style: { background: color }, 'aria-hidden': 'true' },
-        h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: path })))
-      const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
-        h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
+      const Button = ({ tone = C.button, ...props }) => h('button', { type: 'button', className: tone, ...props })
       const useCell = (cell) => React.useSyncExternalStore(cell.subscribe, cell.get)
       /** The models under the names of their providers. */
       const byProvider = (models) => models.flatMap(({ key, provider, group, name }, index) => [...(provider === models[index - 1]?.provider ? [] : [{ type: 'label', id: 'provider:' + provider, text: group }]), { id: key, label: name }])
 
-      /** One use of a model: what it is for, the model and its effort. `off`: there is nothing to choose from yet; other props are the model button's. */
-      const ModelCard = ({ t, label, about, off, items, model: { key, name, effort, efforts, problem }, choose, think, test, ...props }) => h('section', { className: C.pair, 'aria-label': label },
-        h('div', { className: C.pairName }, h('span', null, label), h('span', { className: C.small }, about)),
-        h(Choice, { label, disabled: off, value: key, shown: name, items, onSelect: choose, ...props }),
-        h(Choice, { label: `${label}, ${t.effort}`, disabled: off || (efforts.length === 0 && problem !== 'effort'), value: effort, shown: efforts.find(({ id }) => id === effort)?.name ?? ((problem && effort) || t.standard), onSelect: think,
-          items: [{ type: 'label', id: 'effort', text: t.effort }, { id: '', label: t.standard }, ...efforts.map(({ id, name: text }) => ({ id, label: text }))] }),
-        problem ? h('p', { className: C.bad, role: 'alert' }, t.problem[problem]) : null, test)
-
-      /** How the test message to one chosen model went: it runs by itself, and the button is there when it failed. */
-      const TestLine = ({ t, result: { state, problem }, again }) => h('div', { className: C.test, 'data-fishball-guide-test': state },
-        h('span', { className: cx(C.small, problem && C.bad), role: problem ? 'alert' : 'status' }, problem ? t.problem[problem] ?? t.problem.failed : t[state]),
-        problem ? h(Button, { onClick: () => void again(), 'data-fishball-guide-test-again': '' }, t.again) : null)
-
-      /** Every row whose connection stands becomes a friend of the fish once: `found(id)` is the row, `met` holds who it knows. */
-      const befriend = (guide, ids, found, { picture, color }, imageOf) => {
-        for (const id of ids) {
-          const row = guide.met.has(id) ? undefined : found(id)
-          if (row === undefined) continue
-          guide.met.add(id)
-          guide.fish.befriend(imageOf?.(id) ?? picture, color, middle(row.firstElementChild))
-        }
-      }
-
       /**
-       * Before the model: the agents that Fishball itself can run on, in its own DSH. First the press that puts DSH-NTR there, then one line for
-       * each agent that it could start. Which these are is DSH-NTR's answer; no agent is known by its name here.
+       * What stands under the scene: `title`, one line `lead` of the kind `said`, the buttons and, as children, the fields. `main`, `side` and `back`
+       * are `{label, press, off, hook, tone}`; each may be missing. `name`, or `topic` where several share one, changes with the page, whose title
+       * then has the focus once the guide is `open`, so that it is read out; `quiet`: a field has it.
        */
-      function ConnectPage({ guide, lang }) {
-        const t = WORDS[lang].connect
-        const { state, line, bad, install, choices, connect } = useOwnAgents(React, lang)
-        const body = React.useRef(null)
-        React.useEffect(() => {
-          const shown = choices ?? []
-          const some = (...states) => shown.some((choice) => states.includes(choice.state))
-          guide.own.set({ connected: some(CHOICE.connected), pending: some(CHOICE.connecting) })
-          befriend(guide, shown.filter((choice) => choice.state === CHOICE.connected).map(({ agent }) => agent), (id) => [...body.current.querySelectorAll('[data-fishball-guide-agent]')].find((node) => node.dataset.fishballGuideAgent === id), AGENT, markOf)
-        }, [choices])
-        const row = ({ agent, name, state: now }) => {
-          const wrong = now === CHOICE.signedOut || now === CHOICE.silent || now === CHOICE.unsupported
-          const press = now === undefined ? t.press : now === CHOICE.signedOut || now === CHOICE.silent ? t.retry : undefined
-          return h(Row, { key: agent, 'data-fishball-guide-agent': agent, 'data-fishball-guide-agent-state': now ?? '', icon: h(Icon, { path: AGENT.picture, color: AGENT.color, image: markOf(agent) }), name, note: t.state[now], bad: wrong,
-            end: press === undefined ? null : h(Button, { onClick: () => void connect(agent), 'aria-label': `${press} ${name}`, 'data-fishball-guide-agent-connect': '' }, press) })
+      function Foot({ name, topic = name, open, title, lead, said = SAID.plain, main, side, back, quiet, children }) {
+        const heading = React.useRef(null)
+        React.useEffect(() => { if (open && !quiet) heading.current?.focus({ preventScroll: true }) }, [topic, open])
+        const button = (one, tone, hook) => (one ? h(Button, { key: hook, tone: one.tone ?? tone, disabled: one.off || undefined, onClick: one.press, [one.hook ?? hook]: '' }, one.label) : null)
+        return h('section', { className: C.foot },
+          h('div', null, h('h2', { ref: heading, id: ID.title, tabIndex: -1 }, title),
+            h('p', { id: ID.lead, className: cx(C.lead, C[said]), role: said === SAID.bad ? 'alert' : 'status', 'data-fishball-guide-says': said }, lead)),
+          h('div', { className: C.acts }, button(back, C.text, 'data-fishball-guide-back'), button(side, C.text, 'data-fishball-guide-side'), button(main, C.main, 'data-fishball-guide-next')),
+          children ? h('div', { className: C.set }, children) : null)
+      }
+
+      // ---- the scene
+      const joinedOf = ({ choices }) => (choices ?? []).filter(({ state }) => state === CHOICE.connected).map(({ agent }) => agent)
+      const schoolOf = ({ state, choices }) => (choices?.length > 0 ? SCHOOL.choose : state === OWN_STATE.installing ? SCHOOL.busy : SCHOOL.around)
+      const Mark = ({ agent }) => h('i', { className: C.mark, style: { '--fb-guide-mark': `url("${markOf(agent)}")` }, 'aria-hidden': 'true' })
+      /** An agent: pressed, it joins. One that failed is pressed again; one that cannot be used only says so. */
+      function Agent({ stage, t, agent, choice, press, open }) {
+        const { name, state } = choice ?? {}
+        const can = open && choice !== undefined && (state === undefined || state === CHOICE.signedOut || state === CHOICE.silent)
+        const named = open && choice !== undefined
+        return h('button', {
+          type: 'button', ref: stage.node('tile', agent), className: cx(C.body, C.tile), disabled: !can, 'aria-hidden': named ? undefined : 'true', onClick: () => void press(agent),
+          'aria-label': !can ? undefined : state === undefined ? `${t.press} ${name}` : `${t.retry} ${name}, ${t.state[state]}`, 'data-named': named ? '' : undefined, 'data-busy': state === CHOICE.connecting ? '' : undefined, 'data-off': state === CHOICE.unsupported ? '' : undefined,
+          ...(named ? { 'data-fishball-guide-agent': agent, 'data-fishball-guide-agent-state': state ?? '' } : {}),
+        }, h(Mark, { agent }), named ? h('span', { className: cx(FB.name, C.name) }, name,
+          state === undefined ? null : h('span', { className: state === CHOICE.connected ? FB.unseen : cx(C.small, state !== CHOICE.connecting && C.bad) }, state === CHOICE.connected ? t.connected : t.state[state])) : null)
+      }
+      /** What became of each agent, read out when it changes. */
+      const Heard = ({ t, choices }) => h('p', { className: FB.unseen, role: 'status' }, choices.filter(({ state }) => state !== undefined).map(({ name, state }) => `${name} ${state === CHOICE.connected ? t.connected : t.state[state]}`).join(', '))
+      const Model = ({ stage, model, open, feed }) => h('button', { type: 'button', ref: stage.node('pellet', model.key), className: cx(C.body, C.pellet), disabled: !open, 'aria-hidden': open ? undefined : 'true', 'data-fishball-guide-pellet': model.key, onClick: () => feed(model.key) },
+        h('i', { className: C.bit }), h('span', { className: FB.name }, model.title, h('span', { className: C.small }, model.group)))
+
+      /** All that swims: the agents, those that the small fish has of its own, and a few of the models. What was there once stays, so that it can swim away. */
+      function Scene({ stage, lang, step, page, own, models, meal, feed, choosing, fed, children }) {
+        const t = WORDS[lang]
+        const choices = own.choices ?? []
+        const school = schoolOf(own)
+        const met = React.useRef(new Map())
+        const pellets = SCENE.shownModels(models, page.chosen)
+        for (const model of pellets) met.current.set(model.key, model)
+        const at = { page: step, school, known: KNOWN, found: choices.map(({ agent }) => agent), joined: joinedOf(own), pellets: pellets.map(({ key }) => key), hold: undefined, eaten: undefined, ...page.scene }
+        React.useLayoutEffect(() => { stage.show(at) })
+        const ids = [...new Set([...KNOWN, ...at.found])]
+        return h('section', { ref: stage.scene, className: C.scene, 'aria-label': t.scene },
+          h('div', { ref: stage.sea, className: C.sea },
+            ids.map((agent) => h(Agent, { key: agent, stage, t: t.agents, agent, choice: choices.find((one) => one.agent === agent), press: own.connect, open: step === PAGE.agents && school === SCHOOL.choose })),
+            at.joined.map((agent) => h('div', { key: 'copy:' + agent, ref: stage.node('copy', agent), className: cx(C.body, C.tile), 'aria-hidden': 'true' }, h(Mark, { agent }))),
+            [...met.current.values()].map((model) => h(Model, { key: 'model:' + model.key, stage, model, feed, open: choosing && meal.state === MEAL.none && at.pellets.includes(model.key) })),
+            h('span', { ref: stage.node('label', 'fed'), className: C.fed, 'data-on': fed === undefined ? undefined : '', 'aria-hidden': 'true' }, fed)),
+          step === PAGE.agents ? h(Heard, { t: t.agents, choices }) : null, children)
+      }
+
+      // ---- the pages: each answers with what its foot says and its part of the scene
+      function agentsPage({ t, own, go, toApi }) {
+        const { state, problem, line, none, install, choices } = own
+        const w = t.agents
+        const api = { label: w.api, press: toApi, tone: cx(C.main, C.pink) }
+        const next = { label: t.next, press: () => go(PAGE.model) }
+        const put = line?.press === undefined ? undefined : { label: line.press, press: () => void install(), hook: 'data-fishball-guide-own-agents-install' }
+        const foot = { name: 'agents' }
+        if (choices === undefined) {
+          if (state === OWN_STATE.installing) return { ...foot, name: 'installing', ...w.installing, side: api, main: { label: w.busy, off: true } }
+          // Before the first answer, and as long as nothing went wrong, what the plugin is for.
+          const quiet = state === '' && line.tone === TONE.busy || state === OWN_STATE.notInstalled && put !== undefined && problem === undefined
+          const said = quiet ? {} : { lead: line.text, said: line.tone === TONE.bad ? SAID.bad : SAID.plain }
+          return { ...foot, ...w.intro, ...said, side: put === undefined && !quiet ? undefined : api, main: put ?? (quiet ? { label: w.install, off: true } : api) }
         }
-        // Until the plugin is there: what it is, and who it brings.
-        const unknown = line !== undefined && choices === undefined
-        return h('div', { ref: body }, h(Head, unknown ? { ...t, lead: t.intro } : t),
-          unknown ? h('div', { className: C.stack, role: 'img', 'aria-label': t.such, 'data-fishball-guide-such': '' }, SHOWN.map((id) => h(Icon, { key: id, image: markOf(id) }))) : null,
-          line === undefined ? null : h(Row, { 'data-fishball-guide-own-agents': state, icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: AGENT.plugin, note: line.text, bad: line.tone === bad,
-            end: line.press === undefined ? null : h(Button, { onClick: () => void install(), 'data-fishball-guide-own-agents-install': '' }, line.press) }),
-          choices?.map(row), choices?.length === 0 ? h('p', { className: C.small, 'data-fishball-guide-own-agents-none': '' }, t.none) : null)
+        const joined = joinedOf(own)
+        if (choices.length === 0) return { ...foot, name: 'none', title: w.none, lead: none, side: put, main: api }
+        const words = joined.length === choices.length ? w.all : w.choose
+        if (put !== undefined) return { ...foot, name: 'choose', ...words, ...(line.tone === TONE.bad ? { lead: line.text, said: SAID.bad } : {}), side: put, main: joined.length > 0 ? next : api }
+        return { ...foot, name: 'choose', ...words, side: joined.length > 0 ? undefined : api, main: { ...next, off: joined.length === 0 } }
       }
 
-      function ModelPage({ guide, lang, renderFactorySlot, missing }) {
-        const t = WORDS[lang].model
-        const { models, chosen, effort, efforts, tasks, failed, ready } = useCell(guide.models)
-        const { connected } = useCell(guide.own)
-        const results = useCell(guide.tests)
-        React.useEffect(() => guide.tests.watch(), [guide])
-        const testOf = (key) => h(TestLine, { t: t.test, result: guide.tests.resultOf(results, key), again: guide.tests.again })
-        return h(React.Fragment, null, h(Head, connected ? { ...t, lead: t.leadConnected } : t),
-          h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)),
-          h(ModelCard, { t, label: t.chosen, about: t.about, off: models.length === 0, items: byProvider(models), model: { key: chosen?.key ?? '', name: chosen?.name ?? (!ready || models.length > 0 ? t.none : t.empty), effort, efforts }, test: chosen ? testOf(chosen.key) : null,
-            choose: guide.models.choose, think: guide.models.think, 'data-fishball-guide-model': '' }),
-          h(ModelCard, { t, label: t.tasks, about: t.tasksAbout, off: tasks === undefined || (models.length === 0 && tasks.key === ''), model: { key: '', effort: '', efforts: [], ...tasks, name: tasks === undefined ? t.none : tasks.name ?? t.follow },
-            test: tasks?.key && tasks.problem !== 'gone' && tasks.key !== chosen?.key ? testOf(tasks.key) : null,
-            items: [{ id: '', label: t.follow }, ...(tasks?.problem === 'gone' ? [{ id: tasks.key, label: tasks.name, disabled: true }] : []), ...byProvider(models)],
-            choose: guide.models.chooseForTasks, think: guide.models.thinkForTasks, 'data-fishball-guide-task-model': '' }),
-          failed || (missing && !chosen) ? h('p', { className: C.bad, role: 'alert' }, failed ? t.failed : t.missing) : null)
+      /** The effort as squares, one for each step that the model has: the more are filled, the harder it thinks. None is filled for the model's own; the filled one pressed again goes back to it. */
+      function Effort({ t, label, efforts, value, think }) {
+        const at = efforts.findIndex(({ id }) => id === value)
+        if (efforts.length === 0) return null
+        return h('div', { className: C.field, role: 'group', 'aria-label': `${label}, ${t.effort}` }, h('span', null, t.effort),
+          h('div', { className: C.level }, efforts.map(({ id, name }, n) => h('button', { key: id, type: 'button', 'aria-label': name, 'aria-pressed': n === at, 'data-in': n <= at ? '' : undefined, 'data-fishball-guide-effort': id, onClick: () => think(n === at ? '' : id) }, h('i', { className: C.bit }))),
+            h('span', null, at < 0 ? t.standard : efforts[at].name)))
       }
+      const ModelField = ({ t, label, items, off, model: { key, name, effort, efforts }, choose, think, hook }) => h('div', { className: C.pair },
+        h('label', { className: C.field }, h('span', null, label), h(Choice, { label, disabled: off, value: key, shown: name, items, onSelect: choose, [hook]: '' })),
+        h(Effort, { t, label, efforts, value: effort, think }))
 
-      /** The desktop app's local DSH, which one press installs. What is written is what it does just now. */
-      function LocalRow({ t, status, connected, act, canChoose }) {
-        const { state, step, problem, model, targetId, isUp, copying, missing } = status
-        const button = (name, label, tone) => h(Button, { key: name, tone, 'data-fishball-guide-local-act': name, onClick: () => void act(name) }, label)
-        const running = state === 'running'
-        const trouble = (state === 'failed' || state === 'stopped' && problem === 'save') && problem ? t.problem[problem] : !running ? undefined
-          // With models to choose from, the choice stands right below.
-          : (model === 'none' && canChoose ? undefined : t.model[model]) ?? (missing && t.missing)
-        const end = { absent: ['install', t.install], stopped: ['start', t.start], failed: ['start', t.retry], working: ['stop', t.cancel, C.quiet] }[state]
-        return h(Row, {
-          'data-fishball-guide-local': state, 'data-fishball-guide-target': targetId, 'data-fishball-guide-state': state, icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: t.name,
-          note: trouble ?? (state === 'working' ? t.step[step] ?? t.state.working : running && !connected ? t.lost : copying ? t.copying : t.state[state]), bad: trouble !== undefined,
-          end: end ? button(...end) : null, acts: state === 'failed' && problem === 'port' ? button('move', t.move) : running && trouble || isUp && problem === 'token' ? button('open', t.open) : null,
-        })
-      }
-
-      /** Under the local DSH: the model that its sessions begin with. An external agent can be it, too. */
-      function LocalModel({ lang, agents, models, chosen, failed, choose }) {
-        const t = WORDS[lang].model
-        const { model: label } = WORDS[lang].agents.local.default
-        const shown = models.map((one) => ({ ...one, group: one.group ?? agents }))
-        return h(Row, { 'data-fishball-guide-local-model': chosen, icon: h('span'), name: label, note: failed ? t.failed : undefined, bad: failed,
-          acts: h(Choice, { label, value: chosen, shown: shown.find(({ key }) => key === chosen)?.name ?? t.none, items: byProvider(shown), onSelect: choose }) })
-      }
-
-      /** Under a connected DSH: its external agents, and the button that puts DSH-NTR there. The step goes on without it. */
-      function AgentsLine({ lang, targetId }) {
-        const { name, state, text, tone, bad, press, install } = useAgentsLine(React, lang, targetId)
-        return h(Row, { 'data-fishball-guide-agents': state, icon: h('span'), name, note: text, bad: tone === bad, end: press === undefined ? null : h(Button, { onClick: () => void install(), 'data-fishball-guide-agents-install': '' }, press) })
-      }
-      /** `phase`: with another one the line is read anew. */
-      const agentsOf = (lang, target, phase = '') => (target?.state === TARGET_STATE.connected ? h(AgentsLine, { key: target.targetId + ':agents' + phase, lang, targetId: target.targetId }) : null)
-
-      function AgentsPage({ guide, lang, openJoin }) {
-        const t = WORDS[lang].agents
-        const { targets } = useCell(guide.agents)
-        const local = (guide.local ??= createLocal())
-        const { status, models, chosen, failed } = useCell(local)
-        const body = React.useRef(null)
-        React.useEffect(() => guide.agents.watch(), [guide])
-        React.useEffect(() => local.watch(), [local])
-        // Every DSH that is connected becomes a friend once: one that is there already, and one that connects while the step is open.
-        React.useEffect(() => {
-          befriend(guide, (targets ?? []).filter(({ state }) => state === TARGET_STATE.connected).map(({ targetId }) => targetId), (id) => [...body.current.querySelectorAll('[data-fishball-guide-target]')].find((node) => node.dataset.fishballGuideTarget === id), DSH)
-        }, [targets, status])
-        const all = targets ?? []
-        const mine = status && all.find(({ targetId }) => targetId === status.targetId)
-        const shown = all.filter((target) => target !== mine)
-        const some = all.some(({ state }) => state === TARGET_STATE.connected)
-        // Inside the owner's DSH the instance connects that DSH by itself, so nothing is asked for here; more DSHs are added in the settings.
-        const embedded = all.some(isParent)
-        const again = (target) => target.state === TARGET_STATE.failed || isParent(target) && target.state === TARGET_STATE.notSet
-        return h('div', { ref: body }, h(Head, t),
-          targets === undefined ? h('p', { className: C.small }, t.loading) : targets === null ? h('p', { className: C.bad, role: 'alert' }, t.unread) : null,
-          status ? h(LocalRow, { t: t.local, status, connected: mine?.state === TARGET_STATE.connected, act: local.act, canChoose: models.length > 0 }) : null,
-          status ? agentsOf(lang, mine, status.copying ? ':copying' : '') : null,
-          status?.state === 'running' && models.length > 0 ? h(LocalModel, { lang, agents: agentsName(lang), models, chosen, failed, choose: local.choose }) : null,
-          shown.map((target) => h(React.Fragment, { key: target.targetId }, h(Row, {
-            'data-fishball-guide-target': target.targetId, 'data-fishball-guide-state': target.state, icon: h(Icon, { path: DSH.picture, color: DSH.color }),
-            name: target.name ?? (isParent(target) ? t.here : 'DSH'), note: isUnproven(target) ? WORDS[lang].join.unproven : t.state[target.state] ?? target.state, bad: target.state === TARGET_STATE.failed,
-            end: again(target) ? h(Button, { onClick: () => void guide.agents.retry(target.targetId) }, t.retry) : null,
-          }), agentsOf(lang, target))),
-          !targets || embedded ? null : some ? h('div', { className: C.row }, h('span'), h(Button, { onClick: openJoin, 'data-fishball-guide-join': '', style: { justifySelf: 'start' } }, t.another))
-            : h(Row, { icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: 'DSH', note: t.row, acts: h(Button, { onClick: openJoin, 'data-fishball-guide-join': '' }, t.join) }))
+      function modelPage({ t, lang, models: now, results, tests, meal, eat, feed, form, setForm, go, think, renderFactorySlot }) {
+        const w = t.model
+        const { models, chosen, effort, efforts, tasks, failed, ready } = now
+        if (form) {
+          return { name: 'form', ...w.form, main: { label: w.form.done, press: () => setForm(false) }, scene: { form: true }, chosen: [],
+            set: h('div', { className: C.models }, renderFactorySlot(MODELS.slot, MODELS.props)) }
+        }
+        const ownTasks = tasks?.key && tasks.key !== chosen?.key ? tasks : undefined
+        const resultOf = (one) => (one === undefined ? undefined : tests.resultOf(results, one.key))
+        const [first, second] = [resultOf(chosen), ownTasks?.problem === 'gone' ? undefined : resultOf(ownTasks)]
+        const eating = meal.state !== MEAL.none
+        const done = first?.state === TEST_STATE.ok && !(eating && meal.key === chosen.key)
+        const wrong = [first, second].find((one) => one?.state === TEST_STATE.failed)
+        const testing = meal.state === MEAL.hold || [first, second].some((one) => one?.state === TEST_STATE.testing)
+        const words = done ? w.tasks : w
+        const said = failed ? { lead: w.failed, said: SAID.bad }
+          : testing ? { lead: w.test.testing }
+            : meal.state === MEAL.eaten ? { lead: w.test.ok, said: SAID.ok }
+              : wrong ? { lead: w.test.problem[wrong.problem] ?? w.test.problem.failed, said: SAID.bad }
+                : tasks?.problem ? { lead: tasks.problem === 'gone' ? w.test.problem.model : w.unfit, said: SAID.bad }
+                  : done && second?.state === TEST_STATE.ok ? { lead: w.test.ok, said: SAID.ok }
+                    : { lead: ready && models.length === 0 ? w.empty : words.lead }
+        const again = () => { eat.hold((first?.state === TEST_STATE.failed ? chosen : ownTasks).key); void tests.again() }
+        const items = byProvider(models)
+        return {
+          name: done ? 'tasks' : 'model', topic: 'model', title: words.title, ...said, side: { label: w.add, press: () => setForm(true) }, back: { label: t.back, press: () => go(PAGE.agents) },
+          main: wrong && !testing && !failed ? { label: w.test.again, press: again, hook: 'data-fishball-guide-test-again' } : { label: t.next, off: !done || testing, press: () => go(PAGE.dsh) },
+          chosen: [chosen?.key, ownTasks?.key], choosing: true,
+          scene: { hold: meal.state === MEAL.hold ? meal.key : undefined, eaten: meal.state === MEAL.eaten ? meal.key : undefined, sign: meal.state === MEAL.hold ? { who: 'fish', what: 'ring' } : meal.state === MEAL.out ? { who: 'fish', what: 'cross' } : undefined },
+          fed: meal.state === MEAL.eaten ? models.find(({ key }) => key === meal.key)?.title : done ? models.find(({ key }) => key === (second?.state === TEST_STATE.ok ? ownTasks.key : chosen.key))?.title : undefined,
+          set: [
+            h(ModelField, { key: 'default', t: w, label: w.label, off: models.length === 0, items, choose: feed.first, think: think.first, hook: 'data-fishball-guide-model', model: { key: chosen?.key ?? '', name: chosen?.name ?? w.none, effort, efforts } }),
+            done ? h(ModelField, { key: 'tasks', t: w, label: w.tasks.label, off: tasks === undefined, choose: feed.second, think: think.second, hook: 'data-fishball-guide-task-model', model: { key: '', effort: '', efforts: [], ...tasks, name: tasks?.name ?? w.tasks.follow },
+              items: [{ id: '', label: w.tasks.follow }, ...(tasks?.problem === 'gone' ? [{ id: tasks.key, label: tasks.name, disabled: true }] : []), ...items] }) : null,
+          ],
+        }
       }
 
       function Command({ t }) {
@@ -178,52 +164,94 @@ window.__ModuleLoader__.load({
           setCopied(true)
           setTimeout(() => setCopied(false), COPIED_MS)
         }
-        return h('div', { className: C.code }, h('code', { ref: code }, JOIN_COMMAND), h(Button, { onClick: () => void copy() }, copied ? t.copied : t.copy))
+        return h('div', { className: C.code }, h('code', { ref: code }, JOIN_COMMAND), h(Button, { tone: C.text, onClick: () => void copy() }, copied ? t.copied : t.copy))
       }
-      function JoinPage({ guide, lang }) {
-        const t = WORDS[lang].join
-        const { url, token, state } = useCell(guide.agents)
-        const waiting = state === 'waiting'
-        const line = React.useRef(null)
-        React.useEffect(() => { if (state !== '') line.current?.scrollIntoView({ block: 'nearest' }) }, [state])
+      function Existing({ t, agents, waiting }) {
+        const { url, token } = useCell(agents)
         const field = (name, value, props) => h('label', { className: C.field }, h('span', null, t[name]),
-          h('input', { value, disabled: waiting, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-field': name, onChange: (event) => guide.agents.type({ [name]: event.target.value }), ...props }))
-        return h(React.Fragment, null, h(Head, t),
-          h('ol', { className: C.how }, h('li', null, t.one, h(Command, { t })), h('li', null, t.two),
-            h('li', null, t.three, field('token', token, { type: 'password', placeholder: 'dsht_…' }), field('url', url, { inputMode: 'url' }))),
-          h('p', { ref: line, className: cx(C.state, !waiting && C.bad), role: 'status', 'data-fishball-guide-says': state }, state === '' ? '' : t[state]))
+          h('input', { className: FB.field, value, disabled: waiting, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-field': name, onChange: (event) => agents.type({ [name]: event.target.value }), ...props }))
+        return h('ol', { className: C.how }, h('li', null, h('div', null, t.one, h(Command, { t }))), h('li', null, h('div', null, t.two)),
+          h('li', null, h('div', null, t.three, h('div', { className: C.set }, field('token', token, { type: 'password', placeholder: 'dsht_…' }), field('url', url, { inputMode: 'url' })))))
       }
 
-      const SendIcon = () => h('svg', { viewBox: '0 0 16 16', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 2, 'aria-hidden': 'true' }, h('path', { d: 'M8 15V2M2 7.5l6-6 6 6' }))
-      /**
-       * The arrival, a page of its own look: the setup is behind the owner. `spot` is where the fish rests. The field is made like the main session's
-       * composer, which the owner meets next, and has the focus, so that a screen reader says the greeting with it; where a focus would raise the
-       * keyboard of a phone over the page, the greeting has it.
-       */
-      function SayPage({ guide, lang, text, setText, send, trouble, leave, back, choose, spot }) {
-        const t = WORDS[lang].say
-        const id = React.useId()
-        const box = React.useRef(null)
-        const heading = React.useRef(null)
-        const { chosen, ready } = useCell(guide.models)
-        const unready = ready && !chosen
-        React.useEffect(() => { (box.current === null || window.matchMedia(TOUCH).matches ? heading : box).current?.focus({ preventScroll: true }) }, [unready])
-        const key = (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }
-        return h(React.Fragment, null,
-          h(Button, { tone: C.quiet, className: C.back, 'data-fishball-guide-back': '', onClick: back }, h('span', { 'aria-hidden': 'true' }, '‹ '), WORDS[lang].back),
-          h('div', { className: C.hello, 'data-fishball-guide-hello': unready ? 'unready' : '' }, h('div', { className: C.mid },
-            h('div', { ref: spot, className: C.spot }),
-            h('h2', { ref: heading, id: id + 'title', tabIndex: -1 }, unready ? t.unready : t.title), h('p', { id: id + 'lead', className: C.helloLead }, unready ? t.noModel : t.lead),
-            unready ? h(Button, { tone: C.main, 'data-fishball-guide-next': '', onClick: choose }, t.choose) : [
-              h('div', { key: 'ask', className: C.ask },
-                h('textarea', { ref: box, className: C.say, rows: 2, value: text, placeholder: t.placeholder, 'aria-label': t.field, 'aria-describedby': `${id}title ${id}lead`, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
-                h('button', { type: 'button', className: C.send, 'aria-label': t.send, disabled: !chosen || text.trim() === '', 'data-fishball-guide-next': '', onClick: send }, h(SendIcon))),
-              trouble ? h('p', { key: 'trouble', className: C.bad, role: 'alert' }, t[trouble]) : null,
-              h('div', { key: 'tips', className: C.tips }, trouble === 'unsent' ? h(Button, { 'data-fishball-guide-unsent': '', onClick: leave }, t.show)
-                : t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); box.current?.focus() } }, tip)))],
-            h(Button, { tone: C.quiet, className: C.enter, 'data-fishball-guide-skip': '', onClick: leave }, t.enter))))
+      function dshPage({ t, lang, agents, joining, local, localNow, linking, setLinking, go, grow }) {
+        const w = t.dsh
+        const { targets, state } = joining
+        const { status, models, chosen, failed } = localNow
+        const view = dshView({ local: localNow, targets, state, form: linking })
+        const next = { label: t.next, press: () => go(PAGE.say) }
+        const later = { label: t.later, press: () => go(PAGE.say) }
+        const act = (name, label) => ({ label, press: () => void local.act(name), hook: 'data-fishball-guide-local-act-' + name })
+        const other = { label: w.other, press: () => { agents.type({}); setLinking(true) }, hook: 'data-fishball-guide-join' }
+        const back = { label: t.back, press: () => go(PAGE.model) }
+        const lost = lostOne(targets)
+        const building = { title: w.title, back, view }
+        const joiningOne = { title: w.join.title, view }
+        // Only where there is a local DSH is there something to go back to.
+        const leave = status ? { label: w.join.cancel, press: () => { agents.stop(); setLinking(false) } } : later
+        const form = h(Existing, { t: w.join, agents, waiting: view === DSH_VIEW.joining })
+        const connect = { label: w.join.go, press: () => void agents.join().then((ok) => { if (ok) setLinking(false) }) }
+        const begin = { [DSH_VIEW.install]: act('install', w.install), [DSH_VIEW.stopped]: act('start', w.start), [DSH_VIEW.failed]: act('start', w.retry) }
+        const whole = { kid: KID.here, pieces: FULL }
+        switch (view) {
+          case DSH_VIEW.loading: return { ...building, name: view, lead: w.loading, main: { ...next, off: true }, scene: { kid: KID.here, pieces: 0 } }
+          case DSH_VIEW.unread: return { ...building, name: view, lead: w.unread, said: SAID.bad, main: next, scene: { kid: KID.here, pieces: 0 } }
+          case DSH_VIEW.install: return { ...building, name: view, lead: w.lead, side: other, main: begin[view], scene: { kid: KID.here, pieces: 0 } }
+          case DSH_VIEW.working: return { ...building, name: view, lead: w.step[status.step] ?? w.working, side: act('stop', w.cancel), main: { ...next, off: true }, scene: { kid: KID.here, pieces: stepsDone(status), watches: true } }
+          case DSH_VIEW.stopping: return { ...building, name: view, lead: w.stopping, main: { ...next, off: true }, scene: { kid: KID.here, pieces: stepsDone(status) } }
+          case DSH_VIEW.stopped: case DSH_VIEW.failed: {
+            const problem = view === DSH_VIEW.failed || status.problem === 'save' ? w.problem[status.problem] : undefined
+            const side = problem && status.problem === 'port' ? act('move', w.move) : status.isUp && status.problem === 'token' ? act('open', w.open) : other
+            return { ...building, name: view, lead: problem ?? w[view], said: problem || view === DSH_VIEW.failed ? SAID.bad : SAID.plain, side, main: begin[view], scene: { kid: KID.here, pieces: stepsDone(status), ...(view === DSH_VIEW.failed ? { sign: { who: 'kid', what: 'cross' } } : {}) } }
+          }
+          case DSH_VIEW.waiting: return { ...building, name: view, lead: w.waiting, main: next, scene: { kid: KID.here, pieces: FULL - 1, watches: true, sign: { who: 'kid', what: 'ring' } } }
+          case DSH_VIEW.ready: {
+            const { copying, missing, model } = status
+            // With models to choose from, the choice stands right below.
+            const need = copying ? undefined : model === 'none' && models.length > 0 ? missing && w.needs.plugins : w.needs[model] ?? (missing && w.needs.plugins)
+            const said = failed ? { lead: w.unsaved, said: SAID.bad } : copying ? { lead: w.copying } : need ? { lead: need, said: SAID.bad } : { lead: w.ok, said: SAID.ok }
+            const items = byProvider(models.map((one) => ({ ...one, group: one.group ?? agentsName(lang) })))
+            return { ...building, name: view, ...said, side: need ? act('open', w.open) : undefined, main: next, scene: { ...whole, copied: !copying, watches: Boolean(copying) },
+              set: models.length === 0 || copying ? undefined : h('label', { className: C.field }, h('span', null, w.model), h(Choice, { label: w.model, value: chosen, shown: models.find(({ key }) => key === chosen)?.name ?? w.none, items, onSelect: (key) => { grow(); void local.choose(key) }, 'data-fishball-guide-local-model': '' })) }
+          }
+          case DSH_VIEW.joining: {
+            const scene = { ...whole, sign: { who: 'kid', what: 'ring' }, watches: true }
+            // One that is connected again by itself has no form.
+            if (state === '') return { ...joiningOne, back, name: 'form', lead: w.join.waiting, main: next, quiet: true, scene }
+            return { ...joiningOne, name: 'form', lead: w.join.waiting, side: leave, main: { ...connect, off: true }, set: form, quiet: true, scene }
+          }
+          case DSH_VIEW.apart: return { ...joiningOne, back, name: view, lead: isUnproven(lost) ? w.join.unproven : w.join.apart, said: SAID.bad, side: isParent(lost) ? later : other, main: { label: w.retry, press: () => void agents.retry(lost.targetId) }, scene: { kid: KID.edge, pieces: FULL, sign: { who: 'kid', what: 'cross' } } }
+          case DSH_VIEW.linked: return { ...joiningOne, back, name: view, lead: w.ok, said: SAID.ok, side: status ? begin[status.state === 'absent' ? DSH_VIEW.install : status.state] : undefined, main: next, scene: whole }
+          default: {
+            const refused = state !== ''
+            return { ...joiningOne, back: status ? undefined : back, name: 'form', lead: refused ? w.join[state] : w.join.lead, said: refused ? SAID.bad : SAID.plain, side: leave, main: connect, set: form, quiet: refused, scene: { kid: KID.edge, pieces: FULL, ...(refused ? { sign: { who: 'kid', what: 'cross' } } : {}) } }
+          }
+        }
       }
-      return Object.freeze({ STEP, GuideButton: Button, useCell, ConnectPage, ModelPage, AgentsPage, JoinPage, SayPage })
+      /** The small fish with all its pieces and its eye. */
+      const FULL = SCENE.FISH.pieces.length + 1
+
+      /** The message field, with the focus, so that a screen reader says the greeting with it. */
+      function Say({ t, field, focus, text, setText, send, tips }) {
+        const key = (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }
+        React.useEffect(() => { if (focus) field.current?.focus({ preventScroll: true }) }, [])
+        return h('div', null, h('textarea', { ref: field, className: cx(FB.field, C.say), value: text, placeholder: t.placeholder, 'aria-label': t.field, 'aria-describedby': `${ID.title} ${ID.lead}`, 'data-fishball-guide-say': '', onChange: (event) => setText(event.target.value), onKeyDown: key }),
+          tips ? h('div', { className: C.tips }, t.tips.map((tip) => h(Button, { key: tip, onClick: () => { setText(tip); field.current?.focus() } }, tip))) : null)
+      }
+      function sayPage({ t, models: { ready, chosen }, text, setText, send, trouble, leave, go, field, kid }) {
+        const w = t.say
+        const back = { label: t.back, press: () => go(PAGE.dsh) }
+        const enter = { label: w.enter, press: leave, hook: 'data-fishball-guide-skip' }
+        const scene = { kid: kid ? KID.here : KID.away, pieces: kid ? FULL : 0 }
+        if (ready && !chosen) return { name: 'unready', title: w.unready, lead: w.noModel, back, side: enter, main: { label: w.choose, press: () => go(PAGE.model) }, scene }
+        // A focus would raise the keyboard of a phone over the page: there the greeting has it.
+        const touched = window.matchMedia(TOUCH).matches
+        return { name: 'say', title: w.title, lead: trouble ? w[trouble] : w.lead, said: trouble ? SAID.bad : SAID.plain, back, scene, quiet: !touched,
+          side: trouble === 'unsent' ? { label: w.show, press: leave, hook: 'data-fishball-guide-unsent' } : enter, main: { label: w.send, off: !chosen || text.trim() === '', press: send },
+          set: h(Say, { t: w, field, focus: !touched, text, setText, send, tips: trouble !== 'unsent' }) }
+      }
+      const pages = Object.freeze({ [PAGE.agents]: agentsPage, [PAGE.model]: modelPage, [PAGE.dsh]: dshPage, [PAGE.say]: sayPage })
+      return Object.freeze({ GuideButton: Button, useCell, Foot, Scene, pages, joinedOf })
     }
     return { part }
   },

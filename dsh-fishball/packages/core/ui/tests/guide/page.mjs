@@ -1,14 +1,14 @@
 /**
  * The drawn guide: fishball-ui's client.js with its real chunks in the scripted DSH page (../support/ui-page.mjs), only the fish's
- * motion replaced (./still-fish.js). `guidePage(t, {saved})`: `saved` is core's settings as stored, undefined while they are not read.
+ * motion replaced (./still-stage.js). `guidePage(t, {saved})`: `saved` is core's settings as stored, undefined while they are not read.
  * `catalog` is what DSH's model catalog answers, or a function of each read (which may throw); `virtual` runs the page on node:test's mocked
  * timers, where `pass(ms)` lets time go by.
  * `hash` is the fragment of the address the page is loaded with; `hash()` and `state()` are the address's fragment and the guide's state on `<html>` now.
  * The window's events reach the page's listeners: `tells(event)` sends one from outside, and what a listener throws is in `failures`.
  * The page draws a frame only when told to: `frames(ms, everyMs)` lets time go by with frames (a virtual page), `pass(ms)` without. `asked` counts the frames asked for.
- * `appeared` holds the places where the fish was put at once.
- * `base` is the page's address; `elements` gives the drawn nodes elements the page can look for (./elements.mjs); `prepare(world)` runs before any script. `friends()` counts the friends the fish was given, `gave` holds where each chip came from,
- * `moves` each toStep, arrive and rest as [name, arguments]. `focused()` is the element that was focused last.
+ * `appeared` holds the places where the fish was put by hand, `scene()` is the scene as it was told last.
+ * `base` is the page's address; `prepare(world)` runs before any script. `moves` holds each smile,
+ * gulp, spit, go and leave as [name, arguments]. `focused()` is the element that was focused last.
  * `manager: false` is a DSH without its plugin manager; `managed` holds what the page asked of the one there is.
  * `open(props)` renders the step with the props DSH gives it and passes over the first page, of Fishball's own external agents (guide/connect.mjs); `first: true` stays on it, `close()` takes it away; `completed` counts its `complete`; `opened` holds the window events the page sent.
  */
@@ -17,7 +17,6 @@ import { snapshotStore } from 'fishball-test-helpers/react-shim'
 import { until } from 'fishball-test-helpers/wait'
 import { PAGE_STREAM } from '../support/page-stream.mjs'
 import { uiPage } from '../support/ui-page.mjs'
-import { elementMirror } from './elements.mjs'
 import { BOX, DOCK, EMPTY_INPUT, FRAME, GROUPS, HOOK, INPUT_EDITS, MODEL, PAGES, SETTING, STATE, STEP, TIME, WINDOW, catalogOf } from './constants.mjs'
 
 const POLL_MS = 20
@@ -26,26 +25,23 @@ export const MODEL_TEST = 'api/fishball/model/test'
 export const MAIN = 'fbtest-main-session'
 const listed = (world, value) => { world.serve(SETTING.form, value) }
 
-export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', hash = '', virtual = false, base, elements = false, manager = true, prepare } = {}) {
-  const mirror = elements ? elementMirror() : undefined
+export async function guidePage(t, { saved, model = {}, catalog = { ok: true, value: catalogOf(GROUPS) }, lang = 'en', hash = '', virtual = false, base, manager = true, prepare } = {}) {
   if (virtual) t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
   const loadedAt = Date.now()
   const models = { catalog: async () => (typeof catalog === 'function' ? catalog() : catalog) }
   const sent = []
   const failures = []
   const appeared = []
-  const gave = []
   const moves = []
+  const scenes = []
   const focuses = []
   const managed = []
   const pluginManager = new Proxy({}, { get(target, name) { if (typeof name === 'string') managed.push(name); return target[name] } })
   const frames = { asked: 0, due: new Map() }
-  let friends = 0
   const ui = await uiPage(t, {
-    lang, hash, hostRefs: true, ...(base === undefined ? {} : { base }), ...(mirror === undefined ? {} : { shimOptions: { commit: mirror.commit } }), chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-fish.js') },
+    lang, hash, hostRefs: true, ...(base === undefined ? {} : { base }), chunkFiles: { 'client.guide-motion.js': path.join(import.meta.dirname, 'still-stage.js') },
     services: { 'remote.models': models, ...(manager ? { 'remote.pluginManager': pluginManager } : {}) },
     prepareWorld(world) {
-      mirror?.of(world.dom)
       prepare?.(world)
       // Every model answers the test message, unless a case says otherwise (./test-message.mjs).
       world.route(MODEL_TEST, (call) => ({ status: 200, json: { ok: true, models: call.json().models.map(({ provider, model }) => ({ provider, model, state: 'ok' })) } }), { method: 'POST' })
@@ -76,8 +72,7 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
           }
           return true
         }
-        page.fbtestBefriend = () => { friends += 1 }
-        page.fbtestGave = (place) => gave.push(place)
+        page.fbtestShown = (at) => { scenes.push(structuredClone(at)) }
         page.fbtestMoved = (name, args) => moves.push([name, [...args]])
       }
     },
@@ -87,10 +82,11 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
     for (const id of [...frames.due.keys()]) { const draw = frames.due.get(id); frames.due.delete(id); draw?.(ui.world.page.window.performance.now()) }
   }
   const guide = Object.assign(ui, {
-    completed: 0, sent, failures, appeared, gave, managed, moves, one,
+    completed: 0, sent, failures, appeared, managed, moves, one,
     focused: () => focuses.at(-1),
     asked: () => frames.asked,
-    friends: () => friends,
+    /** The scene as it was told last. */
+    scene: () => scenes.at(-1),
     hash: () => ui.world.location.hash,
     state: () => ui.world.html.getAttribute(STATE.mark),
     async tells(event) { ui.world.page.window.dispatchEvent(event); await ui.settle() },
@@ -102,7 +98,10 @@ export async function guidePage(t, { saved, model = {}, catalog = { ok: true, va
     async open({ first = false, ...props } = {}) {
       await ui.mount(STEP.slot, STEP.slot, { explicit: false, complete: () => { guide.completed += 1 }, renderFactorySlot: () => null, ...props }, () => guide.entries()[0])
       await guide.reaches(() => !guide.drawn() || one(HOOK.phase, 'open') !== undefined)
-      if (!first && one(HOOK.step, PAGES.connect) !== undefined && one(HOOK.phase, 'open') !== undefined) await guide.pressHook(HOOK.next)
+      if (first || one(HOOK.step, PAGES.connect) === undefined || one(HOOK.phase, 'open') === undefined) return
+      // Without an agent the way goes to the form that adds a provider, and from there to the models.
+      await guide.pressHook(HOOK.next)
+      if (one(HOOK.name, 'form') !== undefined) await guide.pressHook(HOOK.next)
     },
     close: () => ui.unmount(STEP.slot),
     drawn: () => one(HOOK.phase) !== undefined,
