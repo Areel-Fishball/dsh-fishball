@@ -157,7 +157,7 @@ caseTest('RVL-3-EP-02', 'control: the Delete preview, staying put', 'R3 control:
 // ================================================================ R3: the newest choice wins
 /** Main's board at api, whose reported task and Open Project session are both on screen. */
 const ON_API = Object.freeze({ label: 'main\'s board at api', sid: M, project: api, toReport: (s) => s.tab.openProject(api.id) })
-const pressOpen = (s) => s.tab.press(opensOf(s.tab)[0], 'Open Project session')
+const pressOpen = (s) => s.tab.press(opensOf(s.tab)[0], 'Open Project Session')
 /** Two lookups in a row, on api's place: [the presses, what is pressed, the choice that wins]. */
 const CHOICES = Object.freeze([
   ['a report, then Open Project session', async (r) => { await pressReport(r); await pressOpen(r.s) }, 'session'],
@@ -201,12 +201,12 @@ const deleteDialogs = (tab) => tab.byAttr(V3.hook.deleteDialog).length
 /** The lookups of a Project page: [what is pressed, the board it is pressed on, the press, what it opens once answered]. */
 const PRESSES = Object.freeze([
   ['a report', ON_DOCS, (r) => pressReport(r), { tasks: 1, sessions: 0 }],
-  ['Open Project session', ON_API, (r) => pressOpen(r.s), { tasks: 0, sessions: 1 }],
+  ['Open Project Session', ON_API, (r) => pressOpen(r.s), { tasks: 0, sessions: 1 }],
 ])
 /** The dialogs: [name, open it on r's page (its preview answered at once), whether it is on screen]. */
 const DIALOGS = Object.freeze([
-  ['Archive project', async (r) => { await r.s.tab.press(r.s.tab.action(TCP.strip.archive)[0], 'Archive project') }, (r) => dialogs(r.s.tab).length],
-  ['Delete project', async (r, on) => { r.s.tab.answer(TBUI.route.delete, () => previewAnswer(on.project)); await openOverflowDelete(r.s.tab) }, (r) => deleteDialogs(r.s.tab)],
+  ['Archive Project', async (r) => { await r.s.tab.press(r.s.tab.action(TCP.strip.archive)[0], 'Archive Project') }, (r) => dialogs(r.s.tab).length],
+  ['Delete Project', async (r, on) => { r.s.tab.answer(TBUI.route.delete, () => previewAnswer(on.project)); await openOverflowDelete(r.s.tab) }, (r) => deleteDialogs(r.s.tab)],
 ])
 for (const [name, open, count] of DIALOGS) {
   caseTest('RVL-3-DT-09', PRESSES.map(([what]) => what).join(' / ') + ', then ' + name, 'Q4 DT: a lookup pending when ' + name + ' is pressed is dropped: its late answer opens nothing, the dialog stays and Cancel closes it', async (c) => {
@@ -355,7 +355,7 @@ async function assertFollows(label, make, read, { kept = [], english }) {
 }
 caseTest('RVL-6-DT-01', 'a failed session lookup', 'R6 DT: the line of Open Project session whose lookup was refused or failed follows the language, both ways; the server\'s code and hint stay verbatim', async (c) => {
   for (const [answer, expected] of [[refusal, { kept: [RVL.code, RVL.hint], english: 'Refused' }], [network, { english: TCP.copy.en.unavailable }]]) {
-    await assertFollows('Open Project session', async (lang) => {
+    await assertFollows('Open Project Session', async (lang) => {
       const s = await scene(c, { onScreen: M, kept: true, lang })
       await s.tab.openProject(api.id)
       s.tab.answer(TBUI.route.session, answer)
@@ -374,7 +374,7 @@ const OUTCOMES = [
   ['a task dropped', {}, async (tab) => { tab.answer(Q.route.drop, doneAnswer('dropped')); await drop(tab) }, { english: Q.copy.dropped }],
   ['a refused write', {}, async (tab) => { tab.answer(Q.route.drop, refusal); await drop(tab) }, { kept: [RVL.code, RVL.hint], english: 'Refused' }],
   ['a write not sent', {}, async (tab) => { tab.answer(Q.route.drop, network); await drop(tab) }, { english: AP.network }],
-  ['a task session not available', {}, async (tab) => { tab.answer(RVL.route.taskSession, network); await tab.press(tab.byAttr(RVL.hook.report, FIXTURE.id(1))[0], 'the report') }, { english: 'this task session is not available right now' }],
+  ['a task session not available', {}, async (tab) => { tab.answer(RVL.route.taskSession, network); await tab.press(tab.byAttr(RVL.hook.report, FIXTURE.id(1))[0], 'the report') }, { english: 'Session Not Available' }],
   ['a refused quote', { quotes: () => quoteSpy(false) }, (tab) => tab.press(quoteOf(tab, 1), 'the quote'), { english: Q.copy.quoteRefused }],
 ]
 caseTest('RVL-6-EP-02', 'the board\'s outcome lines', 'R6 EP: the line of ' + OUTCOMES.map(([label]) => label).join(', ') + ' follows the language, both ways; the task\'s title, a server\'s code and hint stay', async (c) => {
@@ -407,10 +407,10 @@ caseTest('RVL-6-EP-03', 'control: a refused Delete preview, a draft left behind'
     const s = await scene(c, { onScreen: M, kept: true, lang })
     await s.tab.openProject(api.id)
     await s.tab.press(s.tab.action(DIR.action.procedures)[0], 'Procedures')
-    await s.tab.press(s.tab.action(RVL.action.newProcedure)[0], 'New procedure')
+    await s.tab.press(s.tab.action(RVL.action.newProcedure)[0], 'New Procedure')
     await s.tab.deliver({ ...s.tab.view, revision: 2, projects: s.tab.view.projects.filter((p) => p.id !== api.id) })
     return s.tab
-  }, linesOn, { english: 'Not saved:' })
+  }, linesOn, { english: 'Not Saved,' })
 })
 
 // ================================================================ Q8: a procedure saved or deleted slowly

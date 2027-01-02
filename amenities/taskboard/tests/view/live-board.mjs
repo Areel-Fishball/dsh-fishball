@@ -14,6 +14,7 @@ import { HOME, HOOK, TASKBOARD } from './constants.mjs'
 
 const SIZE = Object.freeze({ width: 600, height: 900, frameWidth: 460, frameHeight: 820, inputHeight: 40 })
 const BUDGET_MS = 5000
+const CORNER_PX = 4
 const OUTER_INPUT = 'fbtest-outer-input'
 const CHILD = 'fbtest-hosted'
 const DARK = 'dark'
@@ -57,13 +58,12 @@ async function bootBoard({ sessionId, frame }, board) {
   const { createRoot } = hostRequire('react-dom/client')
   for (const entry of hostModules.values()) for (const sheet of Object.values(entry.meta?.().stylesheets ?? {})) document.head.append(Object.assign(document.createElement('style'), { textContent: typeof sheet.text === 'function' ? sheet.text({ asset: (x) => x }) : sheet.text }))
   const nameOf = (at) => at.getAttribute('data-fishball-action') ?? (at.matches('h1,h2,h3,button') ? at.localName + ' "' + at.textContent.trim() + '"' : at.localName)
-  // Every focus() that took effect while the page had no focus of its own, and what an Escape was heard as.
+  // Every focus() that took effect while the page had no focus of its own (on the body, which has no tabindex, it does nothing), and what an Escape was heard as.
   const takenAway = []
   const heard = []
   const nativeFocus = HTMLElement.prototype.focus
-  HTMLElement.prototype.focus = function focus(...args) { const away = !document.hasFocus(); nativeFocus.apply(this, args); if (away && document.activeElement === this) takenAway.push(nameOf(this)) }
-  addEventListener('keydown', (event) => { if (event.key === 'Escape') heard.push(event.target.closest('dialog') ? 'keydown in the dialog' : 'keydown outside it') }, true)
-  addEventListener('cancel', () => heard.push('cancel'), true)
+  HTMLElement.prototype.focus = function focus(...args) { const away = !document.hasFocus(); nativeFocus.apply(this, args); if (away && this !== document.body && document.activeElement === this) takenAway.push(nameOf(this)) }
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') heard.push(event.target.closest('[role="dialog"]') ? 'keydown in the dialog' : 'keydown outside it') }, true)
   const calls = []
   window.fetch = (input) => {
     const path = new URL(String(input), document.baseURI).pathname
@@ -128,8 +128,8 @@ async function bootBoard({ sessionId, frame }, board) {
     },
     /** The place on screen, as its section is named, and whether a dialog is open there. */
     place: () => document.querySelector('#board section[aria-label]')?.getAttribute('aria-label') ?? null,
-    dialogOpen: () => document.querySelector('dialog')?.matches(':modal') === true,
-    dialogTitles: () => [...document.querySelectorAll('dialog[open] h3')].map((node) => node.textContent),
+    dialogOpen: () => document.querySelector('[role="dialog"][aria-modal="true"]') !== null,
+    dialogTitles: () => [...document.querySelectorAll('[role="dialog"] h2')].map((node) => node.textContent),
     /** The centre of the first drawn `selector`, scrolled into view. */
     centre(selector) { const el = [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] },
     /** Where the board is: its scroll offset and end, and the visible part of its scroll area (`top`: the header's lower edge). */
@@ -200,6 +200,8 @@ export async function hostedBoard(c, { sessionId, frame, dark = false }) {
       await tab.click(at.x, at.y + SIZE.inputHeight)
       await settle()
     },
+    /** A trusted click in the hosted page's top left corner, beside any dialog. */
+    async clickCorner() { await tab.click(CORNER_PX, CORNER_PX + SIZE.inputHeight); await settle() },
     /** A picture (PNG) of the whole outer page. */
     picture: () => tab.screenshot(),
     /** The owner goes to another window and comes back: minimised, headless Chromium answers document.hasFocus() false in every page. */

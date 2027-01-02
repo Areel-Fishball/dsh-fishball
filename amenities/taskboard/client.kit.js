@@ -6,8 +6,8 @@ window.__ModuleLoader__.load({
   id: 'fishball-taskboard',
   chunk: 'client.kit.js',
   factory() {
-    function part({ React, h, ui, BOARD, en, S, HOOK }) {
-      const { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconTrashOutlineRegular, Tooltip } = ui
+    function part({ React, h, ui, BOARD, FB, en, S, HOOK }) {
+      const { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, Modal, Tooltip } = ui
       /** Every status in the board's order: the open ones, then the closed ones. */
       const statuses = [...BOARD.open, ...BOARD.closed]
       const url = (path) => new URL(path, document.baseURI)
@@ -207,14 +207,14 @@ window.__ModuleLoader__.load({
       const iconButton = (label, Icon, onClick, extra) => h(Tooltip, { ...BOARD.tooltip, label }, h(Button, { ...BOARD.button, 'aria-label': label, onClick, ...extra }, h(Icon, { size: BOARD.icon })))
       /** One of the view's own native buttons (DSH's Button is `button`). */
       const native = (props, ...children) => h(BOARD.native.button, { type: BOARD.button.type, ...props }, ...children)
-      const chevron = () => h('span', { className: S.chevron, 'aria-hidden': true }, h(IconChevronDownOutlineRegular, { size: BOARD.smallIcon }))
+      const chevron = () => h('span', { className: classes(FB.glyph, S.chevron), 'aria-hidden': true }, h(IconChevronDownOutlineRegular, { size: BOARD.smallIcon }))
       /** A native disclosure button: `open` is its aria-expanded; the chevron turns with it (sheet). */
       const disclosure = ({ open, label, ...props }, ...children) => native({ 'aria-expanded': open, 'aria-label': label, ...props }, ...children)
 
       /** A task's one status chip: awaiting review is a status of its own, so there is no second tag. */
       const Chip = ({ t, status }) => h('span', { className: S.chip, [HOOK.chip]: status }, statusText(t, status))
-      /** The quote mark: what activating its control does (a card's title, the directory's current Project); `className` styles its place. */
-      const QuoteGlyph = ({ className = S.quoteMark }) => h('span', { className, 'aria-hidden': true },
+      /** The quote mark: what activating its control does (a card's title, the directory's current Project); `className` is its place's. */
+      const QuoteGlyph = ({ className }) => h('span', { className: classes(FB.glyph, S.quoteMark, className), 'aria-hidden': true },
         h('svg', { width: BOARD.smallIcon, height: BOARD.smallIcon, viewBox: BOARD.quoteGlyph.viewBox, fill: 'none' },
           h('path', { d: BOARD.quoteGlyph.path, stroke: 'currentColor', strokeWidth: BOARD.quoteGlyph.stroke, strokeLinejoin: 'round' })))
       /**
@@ -313,7 +313,7 @@ window.__ModuleLoader__.load({
       const FolderRow = ({ glyph, name, line, attrs }) => h('li', null, native({ className: S.folder, ...attrs },
         h('span', { className: S.folderIcon }, h(Glyph, { glyph })),
         h('span', { className: S.grow }, h('strong', null, name), h('span', { className: S.tally }, line)),
-        h('span', { className: S.ahead, 'aria-hidden': true }, h(IconChevronRightOutlineRegular, { size: BOARD.smallIcon }))))
+        h('span', { className: FB.glyph, 'aria-hidden': true }, h(IconChevronRightOutlineRegular, { size: BOARD.smallIcon }))))
 
       /** Whether the page has the keyboard: not while the owner is in another window, or in the main DSH whose frame this page is. */
       const pageFocused = () => document.hasFocus?.() !== false
@@ -345,38 +345,33 @@ window.__ModuleLoader__.load({
       /** `going` of a move the owner made: whatever has the focus gives it up. */
       const ANY_CONTROL = '*'
       /**
-       * Shared modal dialog shell: showModal where offered, focus its first action, and on unmount return a lost focus to the
-       * trigger, or to the screen's heading when the trigger is gone or still disabled by a running write.
+       * A question over the whole page, in DSH's dialog, which begins at Cancel; Cancel, Escape and a press beside it change nothing.
+       * At its end a lost focus goes back to the control that opened it, or to the screen's heading where that one is gone or still
+       * disabled by a running write. DSH's dialog would give the focus back at once, so also take the keyboard from the main DSH
+       * and try a control that is not yet enabled again: the control gives up the focus before the dialog can remember it.
        */
-      function useDialogFocus(ref) {
-        const previousFocus = React.useRef(null)
+      function AskDialog({ t, title, description, confirm, danger = false, disabled, onConfirm, onCancel, children }) {
+        const place = React.useRef(null)
+        const [open, setOpen] = React.useState(false)
         React.useLayoutEffect(() => {
-          const dialog = ref.current
-          const root = dialog?.closest(marked(HOOK.root))
-          previousFocus.current = document.activeElement
-          // Modal where the browser offers it (focus stays inside, the board stays put underneath).
-          if (typeof dialog?.showModal === 'function') { if (!dialog.open) dialog.showModal() } else dialog?.setAttribute('open', '')
-          dialog?.querySelector(marked(HOOK.action))?.focus({ preventScroll: true })
-          return () => {
-            const previous = previousFocus.current
-            // Once React is done: until then the open modal keeps the rest of the page from taking focus, and the trigger may still
-            // be disabled by the write that just ended.
-            queueMicrotask(() => moveFocus(() => (previous?.isConnected && previous !== document.body && !previous.disabled ? previous : root?.querySelector('.' + S.heading))))
-          }
-        }, [ref])
+          const root = place.current?.closest(marked(HOOK.root))
+          const opener = document.activeElement === document.body ? null : document.activeElement
+          opener?.blur()
+          setOpen(true)
+          // Once React is done: until then the control may still be disabled by the write that just ended.
+          return () => queueMicrotask(() => moveFocus(() => (opener?.isConnected && !opener.disabled ? opener : root?.querySelector('.' + S.heading))))
+        }, [])
+        return h(React.Fragment, null, h('span', { ref: place, hidden: true }), h(Modal, {
+          open, onClose: onCancel, title, description, closeLabel: t('cancel'),
+          footer: h(React.Fragment, null,
+            button(t('cancel'), onCancel, { variant: BOARD.variant.outline, 'data-modal-autofocus': true, [HOOK.action]: BOARD.action.cancel }),
+            button(t(confirm.label), onConfirm, { variant: BOARD.variant.primary, className: danger ? S.danger : undefined, disabled, [HOOK.action]: confirm.action })),
+        }, children))
       }
 
-      /** A deletion's modal confirmation: its title, the facts confirmed (label key, value) and the destructive button. Cancel and Escape change nothing. */
-      function DeleteDialog({ t, titleId, title, facts, confirm, onConfirm, onCancel, busy, hook }) {
-        const ref = React.useRef(null)
-        useDialogFocus(ref)
-        return h('dialog', { ref, className: classes(S.dialog, S.enter), ...hook, 'aria-labelledby': titleId, onCancel: (event) => { event.preventDefault(); onCancel() } },
-          h('div', { className: S.dialogHead }, h(IconTrashOutlineRegular, { size: BOARD.icon }), h('h3', { id: titleId }, title)),
-          h('dl', null, facts.map(([label, value]) => h(React.Fragment, { key: label }, h('dt', null, t(label)), h('dd', null, value)))),
-          h('div', { className: S.dialogActions },
-            button(t('cancel'), onCancel, { variant: BOARD.variant.outline, [HOOK.action]: BOARD.action.cancel }),
-            button(t(confirm.label), onConfirm, { variant: BOARD.variant.primary, className: S.danger, disabled: busy, [HOOK.action]: confirm.action })))
-      }
+      /** A deletion's confirmation: its title, the facts confirmed (label key, value) and the destructive button. */
+      const DeleteDialog = ({ t, title, facts, confirm, onConfirm, onCancel, busy, hook }) => h(AskDialog, { t, title, confirm, danger: true, disabled: busy, onConfirm, onCancel },
+        h('dl', { className: S.facts, ...hook }, facts.map(([label, value]) => h(React.Fragment, { key: label }, h('dt', null, t(label)), h('dd', null, value)))))
 
       const marked = (hook) => '[' + hook + ']'
       const attr = (node, hook) => node?.getAttribute(hook)
@@ -473,7 +468,7 @@ window.__ModuleLoader__.load({
         projectIconLabel, seatAttrs,
         canOpenProjectSession, openProjectSessionOf, projectOpenError, projectOpenLine, button, iconButton, native, chevron, disclosure,
         Chip, QuoteGlyph, PRESENCE, usePresence, presenceClass, Collapse, Notice, Empty, Section, MainMark, ProjectMark, codePoints, overChars, sendable, pressed,
-        SessionList, wakeText, runningOf, liveState, countText, tallyText, Glyph, glyphIcon, DeleteDialog, pageFocused, moveFocus, ANY_CONTROL, useDialogFocus, marked, attr, Root,
+        SessionList, wakeText, runningOf, liveState, countText, tallyText, Glyph, glyphIcon, AskDialog, DeleteDialog, pageFocused, moveFocus, ANY_CONTROL, marked, attr, Root,
         FolderIcon, FolderSection, FolderRow, createFeed, useFeed,
       }
     }

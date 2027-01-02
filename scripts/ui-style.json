@@ -125,24 +125,20 @@
       "rule": "no-transition",
       "selector": ".${C.treeRow} [${H.time}]",
       "why": "Goes with the width of the window or the column, not with an event."
+    },
+    {
+      "file": "amenities/taskboard/client.style.js",
+      "rule": "repeated-style",
+      "selector": "to",
+      "why": "Closing ends where opening begins. One set of keyframes played backwards would not start again on the same element."
     }
   ],
   "known": {
-    "amenities/taskboard/client.style.js": {
-      "raw-color": 6,
-      "raw-size": 135,
-      "border-on-fill": 22,
-      "no-transition": 1,
-      "repeated-style": 12
-    },
     "dsh-fishball/packages/core/ui/client.asks-style.js": {
       "border-on-fill": 4
     },
     "dsh-fishball/packages/core/ui/client.guide-style.js": {
       "no-transition": 2
-    },
-    "dsh-fishball/packages/core/ui/fishball-page/client.js": {
-      "repeated-style": 1
     }
   }
 }

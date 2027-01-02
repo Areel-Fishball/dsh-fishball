@@ -30,7 +30,7 @@ const U13 = Object.freeze({
   route: Object.freeze({ taskSession: '/api/fishball-taskboard/task-session', pathname: '/api/fishball-taskboard/task-session', param: 'taskId' }),
   pageService: 'fishballPageView',
   copy: Object.freeze({
-    unavailable: 'Not done: this task session is not available right now.',
+    unavailable: 'Session Not Available',
     quoted: /^Quoted$/,
   }),
   session: Object.freeze({ a: 'session-fbtest-u13-task-a', b: 'session-fbtest-u13-task-b', c: 'session-fbtest-u13-task-c' }),

@@ -6,8 +6,8 @@ window.__ModuleLoader__.load({
   id: 'fishball-taskboard',
   chunk: 'client.directory.js',
   factory() {
-    function part({ React, h, ui, BOARD, S, HOOK, classes, reducedMotion, iconButton, native, QuoteGlyph, PRESENCE, usePresence, presenceClass, Notice, MainMark, moveFocus, ANY_CONTROL, marked, attr, Root }) {
-      const { IconChevronLeftOutlineRegular } = ui
+    function part({ React, h, ui, BOARD, FB, S, HOOK, classes, reducedMotion, iconButton, native, QuoteGlyph, Notice, MainMark, moveFocus, ANY_CONTROL, marked, attr, Root }) {
+      const { IconChevronLeftOutlineRegular, Menu } = ui
       /** The screen header's corner controls, icon-only and quiet until hovered, at the top right of every screen. */
       const Corner = ({ children }) => h('span', { className: S.corner }, children)
 
@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
         React.useEffect(() => { if (focus) moveFocus(() => heading.current, ANY_CONTROL) }, [])
         const top = h('div', { className: S.top }, ...(trail
           ? [back ? iconButton(back.label, IconChevronLeftOutlineRegular, back.onClick, { [HOOK.action]: BOARD.action.back }) : null, h(Crumbs, { t, trail, title, quote, headingRef: heading })]
-          : [mark ?? h(MainMark, { size: BOARD.headingIconPx, className: S.headingIcon }), h('h2', { className: S.heading, tabIndex: -1, ref: heading }, title)]), corner ?? null)
+          : [mark ?? h(MainMark, { size: BOARD.headingIconPx, className: S.headingIcon }), h('h2', { className: classes(S.heading, mark && FB.name), tabIndex: -1, ref: heading }, title)]), corner ?? null)
         // A child screen enters whole; Home's zones enter on their own (client.board.js Zone).
         return h('section', { className: classes(S.screen, trail && S.enter), 'aria-label': title, ...extra },
           h('header', { className: trail ? S.sticky : S.cockpit, [HOOK.sticky]: true }, top, band),
@@ -37,17 +37,6 @@ window.__ModuleLoader__.load({
        */
       function Crumbs({ t, trail, title, quote, headingRef }) {
         const [open, setOpen] = React.useState(false)
-        const menu = React.useRef(null)
-        const menuId = React.useId()
-        // The "…" list opens and closes with the shared height-and-fade motion.
-        const menuPhase = usePresence(open)
-        React.useEffect(() => {
-          if (!open) return undefined
-          // A press outside the "…" list closes it, as Escape does.
-          const close = (event) => { if (!menu.current?.contains(event.target)) setOpen(false) }
-          document.addEventListener('pointerdown', close)
-          return () => document.removeEventListener('pointerdown', close)
-        }, [open])
         const folded = trail.length + 1 > BOARD.shortPath ? trail.slice(1, -1) : []
         const jump = (level, className) => native({
           key: level.key, className, title: level.name, [HOOK.crumb]: level.key, onClick: level.onOpen, ...(level.home ? { 'aria-label': level.name } : {}),
@@ -57,20 +46,21 @@ window.__ModuleLoader__.load({
         const parts = trail.filter((level) => !folded.includes(level)).flatMap((level, index) => [
           index > 0 ? separator(level.key) : null,
           jump(level, classes(S.crumb, level.home && S.homeCrumb)),
-          index === 0 && folded.length > 0 ? [separator(BOARD.crumbKey.more), h('span', { key: BOARD.crumbKey.more, className: S.more, ref: menu },
-            native({
+          index === 0 && folded.length > 0 ? [separator(BOARD.crumbKey.more), h(Menu, {
+            key: BOARD.crumbKey.more, open, onClose: () => setOpen(false), portal: true, autoFocus: true, items: folded.map(({ key, name }) => ({ id: key, label: name })),
+            onSelect: (key) => { setOpen(false); folded.find((level) => level.key === key).onOpen() },
+            anchor: native({
               className: S.crumb, 'aria-label': t('earlierProjects'), title: t('earlierProjects'),
-              'aria-expanded': open, 'aria-controls': menuId, [HOOK.action]: BOARD.action.ancestors, onClick: () => setOpen(!open),
+              'aria-haspopup': 'menu', 'aria-expanded': open, [HOOK.action]: BOARD.action.ancestors, onClick: () => setOpen(!open),
             }, BOARD.ellipsis),
-            h('ul', { className: classes(S.ancestors, presenceClass(menuPhase)), id: menuId, hidden: menuPhase === PRESENCE.closed }, folded.map((level) => h('li', { key: level.key }, jump(level, S.ancestor)))))] : null,
+          })] : null,
         ])
-        const onKeyDown = (event) => { if (event.key === BOARD.key.escape && open) { event.preventDefault(); setOpen(false) } }
-        return h('nav', { className: S.crumbs, 'aria-label': t('projectPath'), [HOOK.breadcrumb]: true, onKeyDown },
+        return h('nav', { className: S.crumbs, 'aria-label': t('projectPath'), [HOOK.breadcrumb]: true },
           parts, trail.length > 0 ? separator(BOARD.crumbKey.current) : null,
           h('h2', { className: classes(S.heading, S.current), tabIndex: -1, 'aria-current': 'page', title, ref: headingRef }, quote
             // The name in the accent's text colour, the quote mark boxed beside it (the owner, 2026-12-06: draw the eye, read as "click to quote").
             ? native({ className: S.currentQuote, title: t('quoteTask', { title }), [HOOK.quote]: quote.id, onClick: quote.onClick },
-              h('span', { className: S.title }, title), h(QuoteGlyph, { className: classes(S.quoteMark, S.quoteBox) }))
+              h('span', { className: FB.name }, title), h(QuoteGlyph, { className: S.quoteBox }))
             : title))
       }
 

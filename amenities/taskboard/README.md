@@ -184,7 +184,7 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   progress the owner is asked.
 - **Watches** ([design](<../../docs/design/simple-watch/README.md>)): every so many whole minutes (60 by default, from 1 up, no other
   limit) a prompt runs once in a new session of its own, which is closed again and wakes nobody. A Project session sets watches in its
-  own Project, a task session on its own task, the owner with **New watch**; main in every Project, where it can change nothing else. Each
+  own Project, a task session on its own task, the owner with **New Watch**; main in every Project, where it can change nothing else. Each
   check is one model turn, also with no news, and the form and the tools show how many a day that can be. At most one check per watch and
   three on the board run at once. A check knows its prompt, what was reported before and a short note of its own; it reads files, runs
   commands and reaches the web, but changes no file, asks for no permission and has only the connected tools the owner named in
@@ -209,8 +209,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   procedure step it says whether the step is done. With an owner-picked Auto-update model, a step with auto-judge instructions is then judged
   by one forced `step_transition` call (done or redo), else by its task session. Task statuses stay host rules.
 - **Task board tab** on the Fishball page. **Home** is a cockpit: a dark band with four numerals
-  (In progress, Blocked, Awaiting review and Watching; no bars), then **Needs you** (with Approve), Running and Blocked rows across Projects
-  (two rows, the third peeking; a zone has no click of its own: its heading or body presses its numeral — Needs you Awaiting review, Running In progress, Blocked Blocked — which is highlighted and lists that status), next steps and memos; the band's Procedures button
+  (In Progress, Blocked, Awaiting Review and Watching; no bars), then **Needs You** (with Approve), Running and Blocked rows across Projects
+  (two rows, the third peeking; a zone has no click of its own: its heading or body presses its numeral — Needs You Awaiting Review, Running In Progress, Blocked Blocked — which is highlighted and lists that status), next steps and memos; the band's Procedures button
   opens the global procedures. The board lists no Projects: the page's sidebar tree is the only one, and it
   opens an archived Project's page here through the client service `fishballTaskboardView.openProject`; its Main
   session row puts the board back at Home (`openRoot`), and its search opens a closed task's
@@ -219,7 +219,7 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   under a sticky breadcrumb (its name quotes the Project) and a summary with a stacked status bar (work
   statuses only; watching tasks are not in it) and counts. A non-Default Project page header carries
   the Project session strip: icon avatar, live inline-renamed Project name, state chip
-  (Starting/Active/Start failed/Running/Idle/Archived/Unavailable), Open Project session (verified
+  (Starting/Active/Start Failed/Running/Idle/Archived/Unavailable), Open Project session (verified
   `GET project-session` lookup then `openProjectSession`, using `uiWorkspace.openSession`), Archive
   project icon button with a short confirmation on active non-archived Projects, More overflow with
   Delete, and when archived a banner with optional unarchive instruction (omitted when blank) and

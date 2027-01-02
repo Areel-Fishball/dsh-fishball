@@ -8,7 +8,7 @@ import { AP, DIR, FIXTURE, HOOK, HOME, Q, V3 } from './view/constants.mjs'
 import { boardTab, session, task } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, installPageView, okJson, patchedFrame, refused, tbuiFrame, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, accessibleName, activate, activeElementIs, archiveDialog, assertEditAvatar, assertFailureShown, assertNoPicker, assertPictureAvatar, briefFields, cancelIn, changeIconTextButtons, confirmArchiveIn, descriptorsOf, dialogs, failureRetry, findControls, formFields, glyphIdsIn, headerScope, inputValue, isDisabled, norm, openBrief, overflowControl, projectStateChip, renameProject, show, statusLines, submitBrief, titleActions, truthy, unarchiveInput, visibleIn, visibleText, writeControls } from './view/tbui-readers.mjs'
+import { PATTERN, accessibleName, activate, activeElementIs, archiveDialog, assertEditAvatar, assertFailureShown, assertNoPicker, assertPictureAvatar, briefFields, cancelIn, changeIconTextButtons, confirmArchiveIn, deleteDialog, descriptorsOf, dialogs, failureRetry, findControls, formFields, glyphIdsIn, headerScope, inputValue, isDisabled, norm, openBrief, overflowControl, projectStateChip, renameProject, show, statusLines, submitBrief, titleActions, truthy, unarchiveInput, visibleIn, visibleText, writeControls } from './view/tbui-readers.mjs'
 import { openCard, reducedMotion } from './view/board-readers.mjs'
 
 const DEFAULT = tbuiProject(TBUI.defaultId, TBUI.defaultName, { isDefault: true, icon: 'folder' })
@@ -52,7 +52,7 @@ export function registerTbuiArchiveLegacy() {
     const trigger = archiveButton()
     assert.ok(tab.elementOf(trigger), 'Archive trigger page element')
     tab.elementOf(trigger).focus()
-    await activate(tab, trigger, 'Archive project')
+    await activate(tab, trigger, 'Archive Project')
     let dialog = archiveDialog(tab, alpha.name)
     assert.ok(dialog, 'archive confirmation dialog opens')
     assert.ok(norm(textOf(dialog)).includes(alpha.name), 'dialog names the Project: ' + show(norm(textOf(dialog))))
@@ -64,20 +64,12 @@ export function registerTbuiArchiveLegacy() {
     // taskboard-project-entry: Alpha's page is its Project session's board root, whose title is a plain h2 (no directory).
     const titleHeading = visibleIn(tab).filter((n) => n.tag === 'h2' && norm(textOf(n)) === alpha.name)
     assert.ok(activeElementIs(tab, [archiveButton(), ...titleActions(tab, alpha.name), ...titleHeading].filter(Boolean)) || activeElementIs(tab, [headerScope(tab, alpha.name)].filter(Boolean)), 'focus returns near the trigger after Cancel')
-    // Escape closes without a request (native <dialog> cancel, as a browser delivers Escape).
+    // Escape closes without a request: DSH's dialog hears it on the document.
     const trigger2 = archiveButton()
     await activate(tab, trigger2, 'Archive project again')
     dialog = archiveDialog(tab, alpha.name)
     assert.ok(dialog, 'dialog reopened')
-    const cancel = cancelIn(tab, dialog)
-    if (cancel) tab.elementOf(cancel)?.focus?.()
-    if (typeof dialog.props?.onCancel === 'function') {
-      dialog.props.onCancel({ preventDefault() {}, stopPropagation() {}, currentTarget: dialog, target: dialog })
-      await tab.settle()
-    } else {
-      await tab.keyBubbling(cancel ?? dialog, TBUI.key.escape)
-      await tab.dispatchDocument('keydown', { key: TBUI.key.escape, code: TBUI.key.escape, target: tab.world.dom.body })
-    }
+    await tab.dispatchDocument('keydown', { key: TBUI.key.escape, code: TBUI.key.escape, target: tab.activeElement() })
     assert.equal(archiveDialog(tab, alpha.name), undefined, 'Escape closes the dialog')
     assert.equal(callsTo(tab, TBUI.route.archive).length, callsBefore, 'Escape sends no request')
     // Confirm posts once and updates from the frame.
@@ -105,7 +97,7 @@ export function registerTbuiArchiveLegacy() {
     const answer = [refused(TBUI.code.deleting), okJson({ projectId: alpha.id, sessions: [] })]
     tab.answer(TBUI.route.archive, () => answer.shift() ?? okJson({ projectId: alpha.id, sessions: [] }))
     const openArchive = async () => {
-      await activate(tab, findControls(tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive project')
+      await activate(tab, findControls(tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive Project')
       const dialog = archiveDialog(tab, alpha.name)
       assert.ok(dialog, 'confirmation dialog')
       await activate(tab, confirmArchiveIn(tab, dialog), 'Confirm Archive')
@@ -125,7 +117,7 @@ export function registerTbuiArchiveLegacy() {
     const second = await activePage(c)
     let fail = true
     second.tab.answer(TBUI.route.archive, () => { if (fail) { fail = false; return 'reject' } return okJson({ projectId: alpha.id, sessions: [] }) })
-    await activate(second.tab, findControls(second.tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive project')
+    await activate(second.tab, findControls(second.tab, PATTERN.archive).find((n) => n.tag === 'button'), 'Archive Project')
     const dialog = archiveDialog(second.tab, alpha.name)
     await activate(second.tab, confirmArchiveIn(second.tab, dialog), 'Confirm Archive')
     assert.ok(statusLines(second.tab).length > 0 || /not done|failed|error|try again|could not/i.test(visibleText(second.tab)), 'network error line shown')
@@ -151,7 +143,7 @@ export function registerTbuiArchiveLegacy() {
     })
     await activate(tab, deleteItems[0], 'Delete from overflow')
     assert.deepEqual(previews, [{ id: alpha.id }], 'overflow Delete asks for the existing delete preview')
-    const dialog = () => tab.byAttr(V3.hook.deleteDialog)[0]
+    const dialog = () => deleteDialog(tab)
     assert.ok(dialog(), 'existing delete dialog opens')
     assert.ok(norm(textOf(dialog())).includes(alpha.name), 'delete dialog names the Project')
     await activate(tab, cancelIn(tab, dialog()) ?? tab.action(V3.action.cancel, [dialog()])[0], 'Cancel delete')
@@ -174,7 +166,7 @@ export function registerTbuiArchiveLegacy() {
     aTab.answer(TBUI.route.delete, (call) => { calls.push(call.json()); return archivedPreview(archivedRun.arch) })
     await activate(aTab, aDelete[0], 'Archived Delete')
     assert.deepEqual(calls, [{ id: archivedRun.arch.id }], 'archived Delete uses the existing preview route')
-    assert.ok(aTab.byAttr(V3.hook.deleteDialog)[0], 'archived Delete opens the existing preview dialog')
+    assert.ok(deleteDialog(aTab), 'archived Delete opens the existing preview dialog')
     assert.ok(findControls(aTab, PATTERN.unarchive, { root: aTab.tree() }).some((n) => n.tag === 'button'), 'Unarchive remains the archived primary action')
     // Start-failed: Retry start direct, Delete in overflow, Archive absent.
     const failed = tbuiProject('p_failed', 'Failed bay', { icon: 'wrench', status: 'start-failed' })
@@ -198,7 +190,7 @@ export function registerTbuiArchiveLegacy() {
     assert.ok(findControls(sTab, PATTERN.delete).some((n) => n.tag === 'button' || n.props?.role === 'menuitem'), 'Delete lives in the start-failed overflow')
     await activate(sTab, overflowControl(sTab), 'close overflow')
     const from = sTab.fetches().length
-    await activate(sTab, findControls(sTab, PATTERN.retryStart)[0], 'Retry start')
+    await activate(sTab, findControls(sTab, PATTERN.retryStart)[0], 'Retry Start')
     const startCalls = callsTo(sTab, TBUI.route.start, from)
     assert.deepEqual(startCalls.map(callShape), [{ method: 'POST', path: TBUI.route.start, body: { projectId: failed.id } }], 'Retry start POSTs only {projectId}')
     const recovered = frameOf([DEFAULT, failed], [], 2)
@@ -451,7 +443,7 @@ for (const lang of ['en', 'zh']) {
 }
 
 /** The owner, 2026-12-24: Archive and Unarchive are icon buttons, named for a screen reader and by their tooltip. */
-const ICON_ONLY = Object.freeze({ en: Object.freeze({ archive: 'Archive project', unarchive: 'Unarchive project' }), zh: Object.freeze({ archive: '归档项目', unarchive: '取消归档项目' }) })
+const ICON_ONLY = Object.freeze({ en: Object.freeze({ archive: 'Archive Project', unarchive: 'Unarchive Project' }), zh: Object.freeze({ archive: '归档项目', unarchive: '取消归档项目' }) })
 for (const [lang, names] of Object.entries(ICON_ONLY)) {
   caseTest('TBUI-ARCHIVE-ICON-01', lang, '(' + lang + ') "' + names.archive + '" on a Project\'s page and "' + names.unarchive + '" on an archived one are icon-only buttons with that accessible name; the first opens the confirmation, the second posts project/unarchive', async (c) => {
     const iconButton = (tab, name) => {

@@ -22,18 +22,18 @@ const PSF = Object.freeze({
   status: Object.freeze({ starting: 'starting', active: 'active', startFailed: 'start-failed' }),
   copy: Object.freeze({
     en: Object.freeze({
-      failed: (code) => 'Not done: the Project session could not start (' + code + '). Try again.',
-      refused: (code, hint) => 'Refused (' + code + '). ' + hint, retry: 'Retry', retryStart: 'Retry start',
-      stale: 'Not done: this project changed meanwhile. Check it and try again.',
-      boardUnavailable: 'The task board is unavailable: Fishball is not running here.',
-      network: 'Not done: the board could not be written. Try again.',
+      failed: (code) => 'Start Failed (' + code + ')',
+      refused: (code, hint) => 'Refused (' + code + '). ' + hint, retry: 'Retry', retryStart: 'Retry Start',
+      stale: 'Not Done, this project has changed: check it and try again',
+      boardUnavailable: 'Task Board Not Available',
+      network: 'Not Done, try again',
     }),
     zh: Object.freeze({
-      failed: (code) => '未完成：项目会话无法启动（' + code + '），请重试。',
+      failed: (code) => '启动失败（' + code + '）',
       refused: (code, hint) => '被拒绝（' + code + '）。' + hint, retry: '重试', retryStart: '重试启动',
-      stale: '未完成：此项目已发生变化。请核对后重试。',
-      boardUnavailable: '任务板不可用：此处没有运行 Fishball。',
-      network: '未完成：无法写入任务板，请重试。',
+      stale: '未完成，项目已有变化，核对后重试',
+      boardUnavailable: '任务板不可用',
+      network: '未完成，再试一次',
     }),
   }),
   code: Object.freeze({ os: 'EACCES', osShown: 'eacces', fallback: 'handoff-failed', other: 'project-session-unavailable', stale: 'stale', boardUnavailable: 'board-unavailable' }),
@@ -122,7 +122,7 @@ const HEADER = Object.freeze({
     assert.equal(retryStartButtons(tab).length, 1, 'the header offers Retry start')
     return tab
   },
-  send: (tab) => pressAsUser(tab, retryStartButtons(tab)[0], 'Retry start'),
+  send: (tab) => pressAsUser(tab, retryStartButtons(tab)[0], 'Retry Start'),
 })
 const BRIEF = Object.freeze({
   name: 'Start with brief', project: legacy, body: Object.freeze({ projectId: legacy.id, ...PSF.brief }),
@@ -130,7 +130,7 @@ const BRIEF = Object.freeze({
   async open(c, options) {
     const tab = await mounted(c, [DEFAULT, alpha, other, legacy], options)
     await tab.openProject(legacy.id)
-    await tab.press(tab.action(PSF.action.openBrief)[0], 'Start with brief')
+    await tab.press(tab.action(PSF.action.openBrief)[0], 'Start with Brief')
     const values = Object.values(PSF.brief)
     assert.equal(formFields(tab).length, values.length, 'goal, criteria and background fields')
     for (const [i, value] of values.entries()) await tab.type(formFields(tab)[i], value)
@@ -235,7 +235,7 @@ export function registerProjectStartFailureLine() {
 
   // ================================================================ R4: retrying
   const pressLineRetry = (place) => (tab) => pressAsUser(tab, tab.action(place.retry.action, linesOf(tab))[0], 'the line\'s retry button')
-  for (const [label, send] of [['Retry start', HEADER.send], ['the line\'s Retry', pressLineRetry(HEADER)]]) {
+  for (const [label, send] of [['Retry Start', HEADER.send], ['the line\'s Retry', pressLineRetry(HEADER)]]) {
     caseTest('PSF-ST-03', label, 'R4 ST (header, ' + label + '): while the retry is in flight the old line is gone, Retry start is disabled and a second press sends nothing; the retry fails again: the new code\'s line, Retry start enabled', async (c) => {
       const tab = await sent(c, HEADER, handoffFailed(failed))
       assertStartFailure(tab, HEADER)
@@ -403,7 +403,7 @@ export function registerProjectStartFailureLine() {
       assertStartFailure(tab, BRIEF)
     })
   }
-  for (const [label, action] of [['Retry start', PSF.action.retryStart], ['the line\'s Retry', PSF.action.retry]]) {
+  for (const [label, action] of [['Retry Start', PSF.action.retryStart], ['the line\'s Retry', PSF.action.retry]]) {
     caseTest('PSF-ST-16', label, 'R4 ST (header, ' + label + '): a failed start does not move focus to the Project title', async (c) => {
       const tab = await sent(c, HEADER, handoffFailed(failed), { dom: true })
       assert.equal(onTitle(tab), false, 'not after the first failure')
@@ -448,10 +448,10 @@ export function registerProjectStartFailureLine() {
   const WRITES = [
     ['rename', TBUI.route.rename, alpha, (tab) => renameProject(tab, alpha, 'Alpha renamed', () => callsTo(tab, TBUI.route.rename).length > 0)],
     ['archive', TBUI.route.archive, alpha, async (tab) => {
-      await activate(tab, button(tab, PATTERN.archive), 'Archive project')
+      await activate(tab, button(tab, PATTERN.archive), 'Archive Project')
       await activate(tab, confirmArchiveIn(tab, archiveDialog(tab, alpha.name)), 'confirm Archive')
     }],
-    ['unarchive', TBUI.route.unarchive, archived, (tab) => activate(tab, button(tab, PATTERN.unarchive), 'Unarchive project')],
+    ['unarchive', TBUI.route.unarchive, archived, (tab) => activate(tab, button(tab, PATTERN.unarchive), 'Unarchive Project')],
   ]
   for (const row of WRITES) {
     const [name, route, project] = row

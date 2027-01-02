@@ -15,9 +15,9 @@ export const HOOK = Object.freeze({
   review: 'data-fishball-review', ariaLabel: 'aria-label', tooltipRole: 'tooltip', svg: 'svg', button: 'button', heading: 'h2', hidden: 'hidden',
 })
 export const COPY = Object.freeze({
-  settings: 'Task board settings', back: 'Back', judge: 'Turn-end judge', resume: 'Resume', imported: 'Enable imported tasks',
+  settings: 'Task Board Settings', back: 'Back', judge: 'Turn-end judge', resume: 'Resume', imported: 'Enable imported tasks',
   /** The Auto-update model select's first choice, and the words of a list that was never read. */
-  modelOff: 'Off (no automatic updates)', modelsUnread: 'Could not load the models. Try again later.',
+  modelOff: 'Off', modelsUnread: 'Models Not Loaded',
   forbiddenButtons: Object.freeze(['Settings', 'Turn-end judge']),
   backWord: /\bback\b/i,
 })
@@ -48,7 +48,7 @@ export const Q = Object.freeze({
   // v4 (the owner, 2026-12-09): no To do; the open statuses are the three work ones and watching (a watching task's own).
   open: Object.freeze(['in_progress', 'blocked', 'awaiting_review', 'watching']),
   closed: Object.freeze(['done', 'dropped']),
-  label: Object.freeze({ in_progress: 'In progress', blocked: 'Blocked', awaiting_review: 'Awaiting review', watching: 'Watching' }),
+  label: Object.freeze({ in_progress: 'In Progress', blocked: 'Blocked', awaiting_review: 'Awaiting Review', watching: 'Watching' }),
   hook: Object.freeze({
     statusBar: 'data-fishball-status-bar', segment: 'data-fishball-segment', legend: 'data-fishball-count', average: 'data-fishball-average',
     clean: 'data-fishball-board-clean', fish: 'data-fishball-fish', task: 'data-fishball-task', status: 'data-status',
@@ -62,19 +62,19 @@ export const Q = Object.freeze({
     // The removed celebration of an empty board (next steps, 2026-12-22): its hook above and these words must not appear.
     clean: Object.freeze(['Well done, board clean', '干得好，任务板清空了']),
     quoted: (title) => 'Quoted task: ' + title,
-    quoteRefused: "Can't add a quote to this composer right now.",
+    quoteRefused: 'Quote Not Added',
     taskLabel: Object.freeze({ en: 'Task', zh: '任务' }), projectLabel: Object.freeze({ en: 'Project', zh: '项目' }),
-    dropLabel: 'Drop task', reopenLabel: 'Reopen task', dropped: 'Task dropped', reopened: 'Task reopened',
-    reopenPlaceholder: 'Why reopen / how to continue (required)',
+    dropLabel: 'Drop Task', reopenLabel: 'Reopen Task', dropped: 'Task Dropped', reopened: 'Task Reopened',
+    reopenPlaceholder: 'Why and how to go on (required)',
     blank: Object.freeze(['', '   ']),
     instruction: 'fbtest keep going',
     running: (n) => (n === 1 ? '1 session running' : n + ' sessions running'),
-    wake: Object.freeze({ due: 'Wakes Fishball', waiting: 'Next check', unknown: 'State unknown' }),
-    waitingForOwner: Object.freeze({ state: 'waiting-for-owner', session: 'waiting', text: 'Waiting for you' }),
+    wake: Object.freeze({ due: 'Wakes Fishball', waiting: 'Next check', unknown: 'State Unknown' }),
+    waitingForOwner: Object.freeze({ state: 'waiting-for-owner', session: 'waiting', text: 'Waiting for You' }),
     gone: Object.freeze(['No limit', 'Waiting: session running']),
     sessionState: Object.freeze({ running: 'running', idle: 'idle', unknown: 'unknown' }),
     shortId: (sessionId) => 'S-' + sessionId.replace(/^[a-z]+-/, '').slice(0, 6),
-    stale: 'Not done: this task changed meanwhile. Check it and try again.',
+    stale: 'Not Done, this task has changed: check it and try again',
   }),
   removedActions: Object.freeze(['edit', 'add', 'delete', 'save', 'remove-routine', 'renew-routine', 'save-routine']),
   route: Object.freeze({ drop: '/api/fishball-taskboard/drop', reopen: '/api/fishball-taskboard/reopen', board: '/api/fishball-taskboard/board', post: 'POST' }),
@@ -91,27 +91,27 @@ export const AP = Object.freeze({
   stepLabel: Object.freeze({ en: 'Approve', zh: '批准' }),
   // R10: a final review's control is named by its Accept label.
   aria: (title) => 'Accept ' + title,
-  approved: Object.freeze({ en: (title) => 'Approved: ' + title + '.', zh: (title) => '已批准：' + title + '。' }),
+  approved: Object.freeze({ en: (title) => 'Approved: ' + title, zh: (title) => '已批准：' + title }),
   approvedUnstopped: Object.freeze({
-    en: (title, ids) => 'Approved: ' + title + '. These sessions could not be stopped and were only detached: ' + ids.join(', ') + '. A notice is queued for Fishball.',
-    zh: (title, ids) => '已批准：' + title + '。以下会话无法停止，仅已解除关联：' + ids.join(', ') + '。给 Fishball 的通知已排队。',
+    en: (title, ids) => 'Approved: ' + title + ', these sessions may still run: ' + ids.join(', '),
+    zh: (title, ids) => '已批准：' + title + '，这些会话可能仍在运行：' + ids.join(', '),
   }),
   /** Kept sessions (the owner, 2026-12-30): a step's end detaches nothing, so its Approve says so of a session it could not stop. */
   approvedStepUnstopped: Object.freeze({
-    en: (title, ids) => 'Approved: ' + title + '. These sessions could not be stopped and may still be running: ' + ids.join(', ') + '. A notice is queued for Fishball.',
-    zh: (title, ids) => '已批准：' + title + '。以下会话无法停止，可能仍在运行：' + ids.join(', ') + '。给 Fishball 的通知已排队。',
+    en: (title, ids) => 'Approved: ' + title + ', these sessions may still run: ' + ids.join(', '),
+    zh: (title, ids) => '已批准：' + title + '，这些会话可能仍在运行：' + ids.join(', '),
   }),
   outcome: Object.freeze({ released: 'released', stopped: 'stopped', detached: 'detached', failed: 'failed', kept: 'kept', unstopped: 'unstopped' }),
   refused: (code, hint) => 'Refused (' + code + '). ' + hint,
-  network: 'Not done: the board could not be written. Try again.',
+  network: 'Not Done, try again',
   forbidden: /approve all|undo/i,
 })
 export const REVIEW_COPY = Object.freeze({
-  statusChanged: (label) => 'Not done: the task is now ' + label + '.',
-  replaced: 'Not done: a newer review was filed.',
-  running: (id) => 'Not done: session ' + id + ' is running.',
-  waiting: (id) => 'Not done: session ' + id + ' is waiting for you.',
-  unavailable: (id) => 'Not done: session ' + id + ' could not be reached. Try again once it is available.',
+  statusChanged: (label) => 'Not Done, the task is now ' + label,
+  replaced: 'Not Done, a newer review was filed',
+  running: (id) => 'Not Done, session ' + id + ' is running',
+  waiting: (id) => 'Not Done, session ' + id + ' is waiting for you',
+  unavailable: (id) => 'Session ' + id + ' Not Responding, try again later',
 })
 export const V3 = Object.freeze({
   defaultId: 'p_default', defaultName: 'Default Project', separator: '/', home: 'home',
@@ -119,15 +119,15 @@ export const V3 = Object.freeze({
     crumb: 'data-fishball-crumb', breadcrumb: 'data-fishball-breadcrumb', deleteDialog: 'data-fishball-delete-dialog',
     section: 'data-fishball-status-section', sectionToggle: 'data-fishball-section-toggle', current: 'aria-current', pressed: 'aria-pressed', expanded: 'aria-expanded',
   }),
-  action: Object.freeze({ ancestors: 'ancestors', deleteProject: 'delete-project', confirmDelete: 'confirm-delete-project', cancel: 'cancel' }),
+  action: Object.freeze({ ancestors: 'ancestors', moreProject: 'more-project', deleteProject: 'delete-project', confirmDelete: 'confirm-delete-project', cancel: 'cancel' }),
   copy: Object.freeze({
-    scope: 'Project + subprojects',
+    scope: 'Project + subprojects', deleteProject: 'Delete Project',
     tally: (n, m) => n + ' task' + (n === 1 ? '' : 's') + ' · ' + m + ' unfinished',
     deleteTitle: 'Delete ',
-    deleted: (name) => 'Project deleted: ' + name + '.',
-    deletedUnstopped: (name, ids) => 'Project deleted: ' + name + '. These sessions could not be stopped or released and were only detached: ' + ids.join(', ') + '. A notice is queued for Fishball.',
+    deleted: (name) => 'Project Deleted: ' + name,
+    deletedUnstopped: (name, ids) => 'Project Deleted: ' + name + ', these sessions may still run: ' + ids.join(', '),
     unstopped: Object.freeze(['failed', 'unknown']),
-    rows: Object.freeze({ projects: 'Projects to delete', tasks: 'Tasks to drop', sessions: 'Sessions to stop and release', destination: 'Task destination' }),
+    rows: Object.freeze({ projects: 'Projects to Delete', tasks: 'Tasks to Drop', sessions: 'Sessions to Stop and Release', destination: 'Task Destination' }),
     gone: /average|\d\s*%/i,
     goneRoles: Object.freeze(['meter', 'progressbar']),
   }),
@@ -147,21 +147,20 @@ export const HOME = Object.freeze({
   action: Object.freeze({ clearFilter: 'clear-filter', approveStep: 'approve-step', proceduresTile: 'procedures-tile', procedures: 'procedures', expandZone: 'expand-zone' }),
   // v4: four numerals, Watching last (a number only); the To do numeral is gone.
   pulse: Object.freeze(['in_progress', 'blocked', 'awaiting_review', 'watching']),
-  libraryTitle: 'Global procedures',
+  libraryTitle: 'Global Procedures',
 })
 // ZONE (the owner, 2026-12-06): Needs you, Running and Blocked draw at most `rows` rows, the heading counts all; from rows + 1
 // one inert aria-hidden peek li (no row hook) last, and a native expand button. Test reading of "a peek": rendered height ratio.
 export const ZONE = Object.freeze({
   capped: Object.freeze(['needs', 'running', 'blocked']),
-  title: Object.freeze({ needs: 'Needs you', running: 'Running', blocked: 'Blocked' }),
+  title: Object.freeze({ needs: 'Needs You', running: 'Running', blocked: 'Blocked' }),
   rows: 2,
   hook: Object.freeze({ peek: 'data-fishball-peek', hidden: 'aria-hidden', expanded: V3.hook.expanded, inert: 'inert', item: 'li' }),
   peekRatio: Object.freeze({ low: 0.3, high: 0.7 }),
 })
 // SHARE (the owner, 2026-12-06): Home's pulse numeral lists its group (a status's open tasks across Projects, in the "filter"
 // section). The owner, 2026-12-09: a zone has no listing of its own; every click on it (heading, body, peek) calls the click
-// of its numeral (`presses`). Copy from the board's en / zh resources, unchanged by the decision; `transparent`: the computed
-// values of no background (test reading of R7).
+// of its numeral (`presses`). Copy from the board's en / zh resources, unchanged by the decision.
 export const SHARE = Object.freeze({
   // The trigger unification (the owner, 2026-12-09): a numeral and a zone heading carry the numeral's group as JSON in
   // `group`, { status } (`groupKey`; the zone listing's { zone } is gone); an empty one stays focusable: no native
@@ -179,18 +178,17 @@ export const SHARE = Object.freeze({
   }),
   back: Object.freeze({ en: 'Back', zh: '返回' }),
   countLabel: Object.freeze({ en: (title, n) => title + ' (' + n + ')', zh: (title, n) => title + '（' + n + '）' }),
-  empty: Object.freeze({ en: 'Nothing yet.', zh: '还没有内容。' }),
+  empty: Object.freeze({ en: 'Nothing Yet', zh: '还没有内容' }),
   // Where Approve applies on a listed status's rows (Q2).
   approves: 'awaiting_review',
   // R2 / R5 boundaries: rows per zone around ZONE.rows (0: the zone is not shown).
   rows: Object.freeze([0, ZONE.rows - 1, ZONE.rows, ZONE.rows + 1, ZONE.rows + 2]),
-  transparent: Object.freeze(['transparent', 'rgba(0, 0, 0, 0)']),
 })
 export const DIR = Object.freeze({
   procedure: 'data-fishball-procedure',
   crumb: Object.freeze({ home: 'home', procedures: 'procedures' }),
   action: Object.freeze({ back: 'back', ancestors: 'ancestors', procedures: 'procedures', deleteProject: 'delete-project', settings: 'settings', taskProcedure: 'task-procedure' }),
-  copy: Object.freeze({ title: 'Task board', back: 'Back', home: 'Home', quoteTitle: (name) => 'Quote ' + name + ' in Fishball chat' }),
+  copy: Object.freeze({ title: 'Task Board', back: 'Back', home: 'Home', quoteTitle: (name) => 'Quote ' + name + ' in Fishball chat' }),
   page: 'page',
   key: Object.freeze({ escape: 'Escape' }),
   outsidePress: Object.freeze(['pointerdown', 'mousedown']),
@@ -217,7 +215,7 @@ export const MOTION = Object.freeze({
   reduce: Object.freeze({ pattern: /prefers-reduced-motion\s*:\s*reduce/, feature: Object.freeze({ name: 'prefers-reduced-motion', value: 'reduce' }) }),
   settleMs: 400,
 })
-// DISCLOSE (the owner, 2026-12-06): a section, a closed task's details and the "…" list open wearing fb-tb-expand and close
+// DISCLOSE (the owner, 2026-12-06): a section, a closed task's details and a step's text in the editor open wearing fb-tb-expand and close
 // at once (aria-expanded) while the region keeps its content wearing fb-tb-collapse. Test reading of "height 0, opacity 0".
 export const DISCLOSE = Object.freeze({
   hook: Object.freeze({ details: 'data-fishball-task-details', controls: 'aria-controls', expanded: V3.hook.expanded, hidden: 'hidden', id: 'id', count: HOME.hook.count }),
@@ -232,14 +230,15 @@ export const R3 = Object.freeze({
 // step disclosure it replaced is `oldDisclosure`), the editor's Auto-judge disclosure with its field and code-point counter,
 // and the task flow's judge button and text.
 export const AUTO_JUDGE = Object.freeze({
-  privacy: Object.freeze({ en: 'Used to update procedure steps that have auto-judge instructions.', zh: '用于更新带自动判断说明的流程步骤。' }),
+  privacy: Object.freeze({ en: 'Updates procedure steps that have auto-judge instructions', zh: '更新带自动判断说明的流程步骤' }),
   oldDisclosure: Object.freeze({ en: 'and the procedure step (id and name) each task is bound to', zh: '以及每个任务绑定的流程步骤（编号和名称）' }),
-  label: Object.freeze({ en: 'Auto-judge instructions', zh: '自动判断说明' }),
+  label: Object.freeze({ en: 'Auto-judge Instructions', zh: '自动判断说明' }),
   field: (i, j) => 'stages[' + i + '].steps[' + j + '].autoJudge',
   counter: (n) => n + ' / 1000',
   hook: Object.freeze({ field: 'data-fishball-field', counter: 'data-fishball-char-count', judge: 'data-fishball-judge', judgeText: 'data-fishball-judge-text', invalid: 'aria-invalid', expanded: 'aria-expanded', placeholder: 'placeholder' }),
-  tag: Object.freeze({ details: 'details', summary: 'summary', textarea: 'textarea', span: 'span', p: 'p' }),
-  save: 'Save', route: '/api/fishball-taskboard/procedure',
+  instruction: Object.freeze({ en: 'Instruction', zh: '说明' }),
+  tag: Object.freeze({ textarea: 'textarea', span: 'span', p: 'p' }),
+  review: 'Owner Review', save: 'Save', route: '/api/fishball-taskboard/procedure',
 })
 // BAR (the owner, 2026-12-06; supersedes HOME Q1 for Project pages): one group "Open tasks by status" in the Project summary,
 // a segment per non-zero open status in pulse order, named like its count legend: a disclosure button when the Project has

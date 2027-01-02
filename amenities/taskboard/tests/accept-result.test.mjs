@@ -14,7 +14,7 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findAll, textOf } from 'fishball-test-helpers/react-shim'
+import { textOf } from 'fishball-test-helpers/react-shim'
 import { boardTab } from './view/page.mjs'
 import { HOME, HOOK, Q, V3 } from './view/constants.mjs'
 import { accepted, askedOwner, asksFor, backToOwner, LOOKED, markedDone, MISSING, ownersCard, passed, refusedByOwner, reopen, rounds, sentBack, TO_OWNER, unchecked, withOwner } from './accept/reviews.mjs'
@@ -23,6 +23,7 @@ import { about, acceptWorld, FAR, json, P, procedure, QUESTION, refused, refused
 const { code } = SPEC
 /** The setting of §46.2, on unless the owner switched it off. */
 const SETTING = Object.freeze([true, false])
+const SETTINGS = '/api/fishball-taskboard/settings'
 const drop = (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.dropped })
 
 test('ACR-DT-01 unchecked: a submitted result wakes its own manager once (main for Default, the Project session else), and neither another session nor the owner; the review id stands on the whole card, not in the wake, the snapshot or the board\'s index', async (t) => {
@@ -432,10 +433,13 @@ test('ACR-EP-02 the page (en, zh): an unchecked review has the status "Checking"
     await home.deliver(after)
     assert.equal(needs(home), 1, lang + ': now it needs the owner')
     await home.press(home.action(HOOK.settingsAction)[0], 'the settings gear')
-    const box = () => findAll(home.byAttr(HOOK.settingsScreen), (node) => node.tag === 'label' && textOf(node) === words.setting).flatMap((label) => findAll([label], (node) => node.tag === 'input'))
-    assert.deepEqual(box().map(({ props }) => [props.type, props.checked]), [['checkbox', true]], lang + ': the setting, on by default')
+    const box = () => home.byAttr('role', 'switch', home.byAttr(HOOK.settingsScreen)).map(({ tag, props }) => [tag, props['aria-label'], props['aria-checked']])
+    assert.deepEqual(box(), [['button', words.setting, true]], lang + ': the setting, on by default')
     await home.deliver(off)
-    assert.deepEqual(box().map(({ props }) => props.checked), [false], lang + ': the setting, switched off')
+    assert.deepEqual(box(), [['button', words.setting, false]], lang + ': the setting, switched off')
+    home.answer(SETTINGS, () => ({ status: 200, json: { ok: true } }))
+    await home.press(home.byAttr('role', 'switch')[0], words.setting)
+    assert.deepEqual(home.fetches().filter(({ path }) => path === SETTINGS).map((call) => call.json()), [{ projectMayFinish: true }], lang + ': a press sends the other value')
     const tab = await boardTab(t, { lang, open: V3.defaultId })
     await tab.deliver(before)
     assert.deepEqual(wakeLine(tab), [words.checking], lang)

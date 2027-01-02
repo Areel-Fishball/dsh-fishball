@@ -194,9 +194,26 @@ function flexOf(value) {
   const [grow = '1', shrink = '1'] = parts.filter((p) => NUMBER.test(p))
   return [grow, shrink, basis]
 }
+/** border, border-<side>, border-<width|style|color> and border-<side>-<…>, with a side's logical names. */
+const BORDER = /^border(?:-(top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?(?:-(width|style|color))?$/
+const BORDER_SIDES = Object.freeze({ inline: ['left', 'right'], block: ['top', 'bottom'], 'inline-start': ['left'], 'inline-end': ['right'], 'block-start': ['top'], 'block-end': ['bottom'] })
+const BORDER_STYLE = /^(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/
+const BORDER_WIDTH = /^(thin|medium|thick|[\d.]+[a-z]*)$/
+function bordersOf([, place, part], value, parts) {
+  const sides = place === undefined ? SIDES : BORDER_SIDES[place] ?? [place]
+  if (part) { const [t, r = t, b = t, l = r] = parts; return sides.map((side) => ['border-' + side + '-' + part, place === undefined ? { top: t, right: r, bottom: b, left: l }[side] : value]) }
+  const style = parts.find((p) => BORDER_STYLE.test(p)) ?? 'none'
+  const width = parts.find((p) => BORDER_WIDTH.test(p)) ?? 'medium'
+  const color = parts.find((p) => ![style, width].includes(p)) ?? 'currentcolor'
+  return sides.flatMap((side) => [['width', width], ['style', style], ['color', color]].map(([name, v]) => ['border-' + side + '-' + name, v]))
+}
 /** One declaration as longhands. */
 function longhands(name, value) {
   const parts = splitTop(value, /\s/)
+  const border = BORDER.exec(name)
+  if (border) return bordersOf(border, value, parts)
+  // Of a background only its colour is asked for, which the shorthand sets with the rest.
+  if (name === 'background') return [[name, value], ['background-color', value]]
   if (name === 'flex') return ['flex-grow', 'flex-shrink', 'flex-basis'].map((n, i) => [n, flexOf(value)[i]])
   if (name === 'flex-flow') return parts.map((p) => [/wrap/.test(p) ? 'flex-wrap' : 'flex-direction', p])
   if (name === 'gap') return [['row-gap', parts[0]], ['column-gap', parts[1] ?? parts[0]]]
@@ -212,6 +229,7 @@ const INITIAL = Object.freeze({
   'flex-grow': '0', 'flex-shrink': '1', 'flex-basis': 'auto', 'flex-wrap': 'nowrap', 'flex-direction': 'row', order: '0', 'align-self': 'auto', 'justify-content': 'normal',
   width: 'auto', height: 'auto', 'min-width': 'auto', 'max-width': 'none', 'row-gap': '0', 'column-gap': '0', 'white-space': 'normal', 'overflow-x': 'visible', 'overflow-y': 'visible', 'text-overflow': 'clip',
   ...Object.fromEntries(['margin', 'padding'].flatMap((box) => SIDES.map((side) => [box + '-' + side, '0']))),
+  ...Object.fromEntries(SIDES.flatMap((side) => [['border-' + side + '-width', 'medium'], ['border-' + side + '-style', 'none'], ['border-' + side + '-color', 'currentcolor']])),
 })
 /** Of those, the ones a child takes from its parent. */
 const INHERITED = new Set(['white-space'])
@@ -243,6 +261,17 @@ export function cascadeOf(tab, width) {
     return won
   }
   const inherited = (node, name) => { for (let at = node; at; at = parents.get(at)) { const hit = own(at).get(name); if (hit) return hit.value } return undefined }
-  const substituted = (node, value) => value.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/g, (all, name, fallback) => inherited(node, name) ?? fallback ?? all)
+  // The page's <html>, which no component draws, may still declare a property that all inherit (the shared look's steps).
+  const root = Object.assign({}, ...rules.filter(({ complex }) => complex.length === 1 && complex[0].parts.length === 1 && complex[0].parts[0].pseudo === 'root').map(({ decls }) => decls))
+  /** `value` with each var() replaced by its property's value, else by its fallback; one that has neither stays. */
+  function substituted(node, value) {
+    const start = value.indexOf('var(')
+    if (start < 0) return value
+    let end = start + 'var'.length
+    for (let depth = 0; end < value.length; end++) { if (value[end] === '(') depth++; if (value[end] === ')' && --depth === 0) break }
+    const [name, ...fallback] = splitTop(value.slice(start + 'var('.length, end), /,/)
+    const found = inherited(node, name) ?? root[name] ?? (fallback.length > 0 ? fallback.join(',') : undefined)
+    return value.slice(0, start) + (found === undefined ? value.slice(start, end + 1) : substituted(node, found)) + substituted(node, value.slice(end + 1))
+  }
   return (node, name) => { const value = INHERITED.has(name) ? inherited(node, name) : own(node).get(name)?.value; return value === undefined ? INITIAL[name] : substituted(node, value) }
 }

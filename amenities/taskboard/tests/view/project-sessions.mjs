@@ -20,10 +20,10 @@ export const TCP = Object.freeze({
   action: Object.freeze({ open: 'open-project-session', retryStart: 'retry-start' }),
   copy: Object.freeze({
     en: Object.freeze({
-      unavailable: 'Not done: this Project session is not available right now.',
-      retry: 'Retry', retryStart: 'Retry start',
+      unavailable: 'Session Not Available',
+      retry: 'Retry', retryStart: 'Retry Start',
     }),
-    zh: Object.freeze({ unavailable: '未完成：该项目会话当前不可用。' }),
+    zh: Object.freeze({ unavailable: '会话不可用' }),
   }),
   sid: Object.freeze({ foreign: 'session-fbtest-tcp-foreign' }),
   /** What the owner typed over the procedure's name (R8). */

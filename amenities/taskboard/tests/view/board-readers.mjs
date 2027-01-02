@@ -90,12 +90,8 @@ export const openCounts = (tasks) => Object.fromEntries(HOME.pulse.map((s) => [s
 export const zoneOf = (tab, name) => tab.byAttr(HOME.hook.zone, name)[0]
 /** Main's Home is on screen: only it draws the numerals. */
 export const onHome = (tab) => tab.byAttr(HOME.hook.pulse).length > 0
-// The breadcrumb jumps the owner can see: one inside a hidden element (the closed "…" list) does not count.
-export function crumbs(tab) {
-  const parents = parentsOf(tab)
-  const hidden = (n) => { for (let at = n; at; at = parents.get(at)) if (attrOn(at.props?.hidden)) return true; return false }
-  return tab.byAttr(V3.hook.crumb).filter((n) => !hidden(n)).map((n) => n.props[V3.hook.crumb])
-}
+// The breadcrumb's jumps; the folded levels are rows of the "…" menu (tbui-readers menuRows).
+export const crumbs = (tab) => tab.byAttr(V3.hook.crumb).map((n) => n.props[V3.hook.crumb])
 export const current = (tab) => norm(textOf(findAll(tab.byAttr(V3.hook.breadcrumb), (n) => n.props?.[V3.hook.current] === 'page')[0] ?? { children: [] }))
 // The Project summary, its status bar's segments (BAR), its count legend of a status, and a task list's tally line.
 export const summary = (tab) => tab.byAttr(HOOK.summary)[0]

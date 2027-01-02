@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
   chunk: 'client.cards.js',
   factory() {
     function part({
-      React, h, ui, BOARD, S, HOOK, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
+      React, h, ui, BOARD, FB, S, HOOK, list, request, outcomeOf, useLanguage, useWrite, isOpen, openStatusesOf,
       vocabText, statusText, plural, reducedMotion, classes, joinText, button, iconButton, native, chevron, disclosure, Chip, Notice,
       codePoints, overChars, sendable, pressed, SessionList, wakeText, runningOf, countText, tallyText, DeleteDialog, pageFocused, marked,
       StepBadge, stepNameOf, LoopMark, ProcHead, sessionsOfStep, isStepReview, stageNumbers, stageLabel, currentStepsOf, stepReviewsOf, QuoteGlyph, Collapse,
@@ -58,7 +58,7 @@ window.__ModuleLoader__.load({
         const long = codePoints(text) > BOARD.note.clampChars || text.includes(BOARD.note.lineBreak)
         const open = view.flipped(BOARD.flip.note + id)
         return h('div', { className: S.noteBox },
-          h('p', { className: classes(S.note, long && !open && S.clamp), [HOOK.note]: true }, text),
+          h('p', { className: classes(S.note, long && !open && FB.two), [HOOK.note]: true }, text),
           long ? disclosure({ className: S.link, open, onClick: () => view.flip(BOARD.flip.note + id) }, view.t(open ? 'showLess' : 'showMore')) : null)
       }
 
@@ -122,11 +122,11 @@ window.__ModuleLoader__.load({
         return !(selecting && event.currentTarget?.contains?.(selection.anchorNode))
       }
       /** The card's one large target: its title as a native button with the quote mark (the rest of the card forwards a plain click to it). */
-      const QuoteButton = ({ task, view }) => native({
+      const QuoteButton = ({ task, view, name }) => native({
         className: S.quote, [HOOK.quote]: task.id, [HOOK.title]: true,
         'aria-label': view.t('quoteTask', { title: task.title }), title: view.t('quoteTask', { title: task.title }),
         onClick: (event) => view.quote(task, event),
-      }, h('span', { className: S.title }, task.title), h(QuoteGlyph))
+      }, h('span', { className: classes(S.title, name) }, task.title), h(QuoteGlyph))
       const cardClick = (task, view) => (event) => { if (quotesOnClick(event)) view.quote(task, event) }
       /** Where the "Quoted" tip shows in the board's scrolled content: above a pointer's click, else above the activated control. */
       function tipAt(root, event) {
@@ -222,7 +222,7 @@ window.__ModuleLoader__.load({
         const onKeyDown = (event) => { if (pressed(event, BOARD.key.enter)) { event.preventDefault(); confirm() } else closeOnEscape(view)(event) }
         return h('div', { className: classes(S.confirm, S.enter), [HOOK.confirm]: BOARD.owner.reopen.name },
           h('input', {
-            type: BOARD.native.text, className: classes(S.input, over && S.invalid), 'aria-invalid': over || undefined, [HOOK.reopenInput]: true, value: text,
+            type: BOARD.native.text, className: classes(FB.field, S.input), 'aria-invalid': over || undefined, [HOOK.reopenInput]: true, value: text,
             placeholder: view.t('reopenPlaceholder'), 'aria-label': view.t('reopenPlaceholder'), disabled: view.busy,
             onChange: (event) => setText(event.target.value), onKeyDown,
           }),
@@ -331,7 +331,7 @@ window.__ModuleLoader__.load({
         return h('li', { className: S.condensed, [HOOK.task]: task.id, [HOOK.status]: task.status, [HOOK.condensed]: true },
           h('div', { className: S.line, onClick: cardClick(task, view) },
             h('span', { className: S.mark, 'aria-hidden': true }, h(Mark, { size: BOARD.smallIcon })),
-            h(QuoteButton, { task, view }),
+            h(QuoteButton, { task, view, name: FB.name }),
             h(StatusMarks, { t, task }),
             hasDetails ? disclosure({ className: S.toggle, open, label: t('showDetails'), onClick: () => view.flip(BOARD.flip.details + task.id) }, chevron()) : null,
             view.readOnly ? null : h(OwnerSlot, { task, kind: BOARD.owner.reopen, view })),
@@ -374,8 +374,8 @@ window.__ModuleLoader__.load({
       })
 
       /** Delete project's confirmation with the server preview's facts (the manager tool's); procedures only when there are any. */
-      const ProjectDeleteDialog = ({ view, deletion: { preview, titleId, confirm, cancel } }) => h(DeleteDialog, {
-        t: view.t, titleId, title: view.t('deleteTitle', { path: preview.project_path }), busy: view.busy,
+      const ProjectDeleteDialog = ({ view, deletion: { preview, confirm, cancel } }) => h(DeleteDialog, {
+        t: view.t, title: view.t('deleteTitle', { path: preview.project_path }), busy: view.busy,
         facts: [['projectsToDelete', preview.projects], ['tasksToDrop', preview.tasks], ['sessionsToStop', preview.sessions],
           ...(preview.procedures > 0 ? [['proceduresToDelete', preview.procedures]] : []), ...(preview.presets > 0 ? [['presetsToDelete', preview.presets]] : []), ['taskDestination', preview.destination.project_path]],
         confirm: { label: 'deleteProject', action: BOARD.action.confirmDelete }, onConfirm: confirm, onCancel: cancel,
@@ -387,7 +387,7 @@ window.__ModuleLoader__.load({
        * for at one place is dropped once the owner moved on (even back) or is outside the page, so a slow preview never opens
        * at another folder nor under what they do next: they press Delete again.
        */
-      function useProjectDelete({ t, write, forest, places, titleId }) {
+      function useProjectDelete({ t, write, forest, places }) {
         const [preview, setPreview] = React.useState(undefined)
         const ask = async () => {
           const asked = places.moves.current
@@ -401,7 +401,7 @@ window.__ModuleLoader__.load({
           setPreview(undefined)
           if (done) places.visit({ at: forest.byId.get(shown.id)?.parent_project_id ?? BOARD.home, back: true, keepOutcome: true })
         }
-        return { preview, titleId, ask, confirm, cancel: () => setPreview(undefined) }
+        return { preview, ask, confirm, cancel: () => setPreview(undefined) }
       }
       return { needsOf, taskDecision, useQuote, sentQuoteRule, SentQuote, Summary, StatusSections, TaskNode, ProjectDeleteDialog, useProjectDelete }
     }

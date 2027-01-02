@@ -1,8 +1,8 @@
 /**
  * A dialog that an answer opens, not a press: Delete project asks the server for its preview first, and by the answer the owner may
  * be typing in the main DSH window (Fishball is a frame of it) or have left the board's tab. From the requirements alone, over the
- * rendered board in DSH's own right sidebar (view/dsh-sidebar.mjs). Modelled here: whether the page has the keyboard, the window's
- * focus event and showModal(). The browser's own word on the same: dialog-focus-hosted.test.mjs.
+ * rendered board in DSH's own right sidebar (view/dsh-sidebar.mjs) and with DSH's own dialog (view/dsh-layers.mjs). Modelled here: whether
+ * the page has the keyboard and the window's focus event. The browser's own word on the same: dialog-focus-hosted.test.mjs.
  * Techniques: ST (press, go out or leave the tab, answer, come back), EP (the ways a board leaves the screen).
  */
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred, until } from 'fishball-test-helpers/wait'
 import { DIR, FIXTURE, V3 } from './view/constants.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
-import { activeElementIs, cancelIn, dialogs } from './view/tbui-readers.mjs'
+import { activeElementIs, cancelIn, deleteDialog, dialogs } from './view/tbui-readers.mjs'
 import { openOverflowDelete, previewAnswer } from './view/project-cases.mjs'
 import { dshSidebar } from './view/dsh-sidebar.mjs'
 import { LIBRARY, docs, frameOf, openLibrary, release, scene } from './view/project-sessions.mjs'
@@ -18,7 +18,7 @@ import { LIBRARY, docs, frameOf, openLibrary, release, scene } from './view/proj
 /** Time for what the page does once the owner is back. */
 const BACK_MS = 50
 const SID = release.projectSessionId
-/** The page's keyboard, as a browser has it: `opened` the modals opened, `takenAway` the focus() calls while the owner was outside. */
+/** The page's keyboard, as a browser has it: `opened` the dialogs that took the focus for the control they begin at, `takenAway` the focus() calls that took effect while the owner was outside. */
 function keyboardOf(tab) {
   const { document } = tab.world
   const element = tab.world.dom.Element.prototype
@@ -30,8 +30,11 @@ function keyboardOf(tab) {
     removeEventListener(type, fn) { if (type === 'focus') listeners.delete(fn) },
   }
   const { focus } = element
-  element.focus = function (...args) { if (!own.here) own.takenAway.push(this.tagName); focus.apply(this, args) }
-  element.showModal = function () { own.opened.push({ here: own.here, hidden: this.closest('[hidden]') !== null }); this.open = true }
+  element.focus = function (...args) {
+    if (this.hasAttribute('data-modal-autofocus')) own.opened.push({ here: own.here, hidden: this.closest('[hidden]') !== null })
+    focus.apply(this, args)
+    if (!own.here && this !== document.body && document.activeElement === this) own.takenAway.push(this.tagName)
+  }
   own.goOut = () => { own.here = false }
   own.comeBack = async () => { own.here = true; for (const fn of [...listeners]) { listeners.delete(fn); fn({ type: 'focus' }) } await until(() => own.opened.length > 0, BACK_MS); await tab.settle() }
   return own
@@ -51,7 +54,7 @@ async function asked(c, { project = release, onMain = false } = {}) {
     ...s, sidebar, keyboard, ask,
     async answer() { held.resolve(previewAnswer(project)); await s.tab.settle() },
     dialogs: () => s.tab.byAttr(V3.hook.deleteDialog).length,
-    onCancel: () => activeElementIs(s.tab, [cancelIn(s.tab, s.tab.byAttr(V3.hook.deleteDialog)[0])]),
+    onCancel: () => activeElementIs(s.tab, [cancelIn(s.tab, deleteDialog(s.tab))]),
   }
 }
 const IN_VIEW = Object.freeze({ here: true, hidden: false })
@@ -72,6 +75,20 @@ caseTest('DLT-ST-02', 'the owner is in the main DSH', 'ST: Delete project, then 
   await r.answer()
   assert.deepEqual([r.keyboard.opened, r.onCancel()], [[IN_VIEW], true], 'pressed again')
 })
+
+for (const [answer, body] of [['done', { ok: true, revision: 2, deleted: { operation_id: 'fbtest-op', id: release.id, project_path: release.name, removed_project_ids: [release.id], task_ids: [], destination: { id: TBUI.defaultId, project_path: TBUI.defaultName }, sessions: [] } }], ['refused', { ok: false, code: 'fbtest-refused' }]]) {
+  caseTest('DLT-ST-08', answer, 'ST: Delete project confirmed, then the owner goes to the main DSH before the write is ' + answer + ' → the confirmation closes and no focus is taken from where they are', async (c) => {
+    const r = await asked(c)
+    await r.answer()
+    const write = deferred()
+    r.tab.answer(TBUI.route.delete, () => write.promise)
+    await r.tab.press(r.tab.action(V3.action.confirmDelete)[0], 'Delete project')
+    r.keyboard.goOut()
+    write.resolve({ status: body.ok ? 200 : 409, json: body })
+    await r.tab.settle()
+    assert.deepEqual([r.dialogs(), r.keyboard.takenAway], [0, []])
+  })
+}
 
 /** What the owner does next inside Fishball: [label, the move, the way back to release's page, the dialogs it opens, on main's board]. */
 const NEXT = Object.freeze([
@@ -155,10 +172,10 @@ for (const [label, open] of PRESSED) {
       const before = sent()
       leave(sidebar.owner)
       await s.tab.settle()
-      assert.equal(s.tab.all().filter((n) => n.tag === 'dialog').length, 0, 'closed')
+      assert.equal(s.tab.byAttr('role', 'dialog').length, 0, 'closed')
       back(sidebar.owner)
       await s.tab.settle()
-      assert.deepEqual([s.tab.all().filter((n) => n.tag === 'dialog').length, sent()], [0, before])
+      assert.deepEqual([s.tab.byAttr('role', 'dialog').length, sent()], [0, before])
     })
   }
 }

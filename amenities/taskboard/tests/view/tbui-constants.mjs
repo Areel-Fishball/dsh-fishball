@@ -6,13 +6,13 @@ export const TBUI = Object.freeze({
   icons: Object.freeze(['folder', 'flag', 'rocket', 'book', 'wrench', 'flask']),
   defaultIcon: 'folder',
   state: Object.freeze({
-    starting: 'Starting', active: 'Active', startFailed: 'Start failed', running: 'Running', idle: 'Idle',
+    starting: 'Starting', active: 'Active', startFailed: 'Start Failed', running: 'Running', idle: 'Idle',
     archived: 'Archived', unavailable: 'Unavailable',
   }),
-  stateWords: Object.freeze(['Starting', 'Active', 'Start failed', 'Running', 'Idle', 'Archived', 'Unavailable']),
+  stateWords: Object.freeze(['Starting', 'Active', 'Start Failed', 'Running', 'Idle', 'Archived', 'Unavailable']),
   label: Object.freeze({
-    openSession: 'Open Project session', removedChangeIcon: 'Change icon', archive: 'Archive project',
-    unarchive: 'Unarchive project', retryStart: 'Retry start', startWithBrief: 'Start with brief',
+    openSession: 'Open Project Session', removedChangeIcon: 'Change icon', archive: 'Archive Project',
+    unarchive: 'Unarchive Project', retryStart: 'Retry Start', startWithBrief: 'Start with Brief',
     retry: 'Retry', cancel: 'Cancel',
   }),
   brief: Object.freeze({ goal: 'goal', criteria: 'criteria', background: 'background' }),
