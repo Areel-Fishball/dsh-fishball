@@ -8,6 +8,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { format } from 'node:util'
 import { importBound } from 'fishball-test-helpers/bind'
 
 const SRC = path.join(import.meta.dirname, '..', 'src', 'own-agents')
@@ -53,18 +54,22 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
   const { TEXT } = await module('constants.js')
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-'))
   const defs = new Map(agents.map((agent) => [agent.id, agent]))
-  const seen = { prompts: [], chosen: [], removed: [], pending: [] }
+  const seen = { prompts: [], chosen: [], removed: [], pending: [], warned: [] }
   const acp = new Map()
+  const effort = {}
   const rows = new Map()
   const table = { get: (id) => rows.get(id), put: async (id, value) => { rows.set(id, structuredClone(value)) }, delete: async (id) => rows.delete(id), entries: () => rows.entries() }
   const ntr = {
     all: async () => [...defs.values()], refusal: async (id) => (defs.has(id) ? undefined : TEXT.noAgent),
     copyRefusal: async () => (capabilities.mcpCapabilities.http ? undefined : TEXT.noMcp),
     definition: async (id) => defs.get(id), save: async (definition) => { defs.set(definition.id, definition) }, remove: async (id) => { defs.delete(id); seen.removed.push(id) },
-    agentSession: async (id) => acp.get(id), choose: async (id, choice) => { seen.chosen.push([id, choice]) },
+    session: async (id) => (acp.has(id) ? { id: acp.get(id), values: [effort.takes === false ? 'its own' : effort.chosen] } : undefined),
+    choose: async (id, choice) => { seen.chosen.push([id, choice]); effort.chosen = choice.effort },
   }
   const answers = []
-  async function * stream({ messages, model, sessionId, signal }) {
+  async function * stream({ messages, model, sessionId, signal, reasoningEffort }) {
+    // DSH knows nothing of the efforts of a copy's model before its agent has told them.
+    if (reasoningEffort !== undefined) { yield { type: 'finish', reason: { kind: 'error', failure: { message: `does not support reasoning effort "${reasoningEffort}"`, code: 'UNSUPPORTED_REASONING_EFFORT' } } }; return }
     const words = messages.length === 1 ? messages[0].content.map(({ text }) => text).join('\n') : undefined
     seen.prompts.push({ words, model })
     if (!acp.has(sessionId)) acp.set(sessionId, 'acp-' + (acp.size + 1))
@@ -73,11 +78,11 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
   const start = (home = 'h') => {
     let sessions
     const text = createAgentText({ get: () => ({ sessionText }) }, { get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
-    sessions = createSessions({ table, ntr, text, stream, folderOf: () => folder, image: async () => ({ type: 'image', data: 'AA==', mimeType: 'image/png' }), home, url: () => 'http://127.0.0.1:1/mcp', logger: LOGGER })
+    sessions = createSessions({ table, ntr, text, stream, folderOf: () => folder, image: async () => ({ type: 'image', data: 'AA==', mimeType: 'image/png' }), home, url: () => 'http://127.0.0.1:1/mcp', logger: { ...LOGGER, warn: (...args) => { seen.warned.push(format(...args)) } } })
     return sessions
   }
   const answer = (...chunks) => { const s = script(); if (chunks.length > 0) s.end(...chunks); answers.push(s); return s }
-  return { start, answer, seen, defs, rows, acp, folder }
+  return { start, answer, seen, defs, rows, acp, folder, effort }
 }
 const ask = (sessions, messages, more = {}) => take(sessions.turn({ sessionId: 's', model: 'cc', messages: [SYSTEM, ...messages], tools: [TOOL], ...more }))
 const conversationIn = (w, sessions) => {
@@ -730,3 +735,65 @@ for (const fresh of [true, false]) {
     await assert.rejects(ntr.toldModels('a', { fresh }), /^Error: Authentication required/)
   })
 }
+
+const BROKEN = { type: 'finish', reason: { kind: 'error', failure: { message: 'limit reached', code: 'acp_error' } } }
+const copiesOf = (w) => [...w.defs.keys()].filter((id) => id.startsWith('fishball-own-'))
+row('37', 'an effort reaches the agent in every turn that names another one, the first one too, and DSH is not asked to judge it', async () => {
+  const w = await world()
+  const sessions = w.start()
+  const log = [user('hello')]
+  for (const effort of ['default', 'high', 'high', 'low']) {
+    w.answer(...say('one'), STOP)
+    assert.equal(why(await ask(sessions, log, { model: 'cc@opus', reasoningEffort: effort })), 'stop', effort)
+    log.push({ ...said('cc@opus', 'one'), id: 'a' + log.length }, user('more'))
+  }
+  assert.deepEqual(w.seen.chosen.map(([, { effort }]) => effort), ['default', 'high', 'low'])
+  assert.deepEqual([copiesOf(w).length, w.seen.warned], [1, []])
+})
+for (const [what, ...broken] of [['says nothing', BROKEN], ['breaks off in its answer', ...say('on'), BROKEN]]) {
+  row('38', `another agent takes the conversation over and ${what}: the next message goes to the same copy, which has all it needs`, async () => {
+    const w = await world()
+    const sessions = w.start()
+    const log = [user('hello'), { ...said('cc@opus', 'ALPHA'), id: 'a1' }, user('go on')]
+    const turn = () => ask(sessions, log, { model: 'cx@gpt', reasoningEffort: 'medium' })
+    w.answer(...broken)
+    assert.equal(why(await turn()), 'error')
+    const copies = copiesOf(w)
+    log.push(user('again'))
+    w.answer(...broken)
+    assert.equal(why(await turn()), 'error')
+    log.push(user('and again'))
+    w.answer(...say('there'), STOP)
+    assert.equal(textIn(await turn()), 'there')
+    assert.deepEqual([copies.length, copiesOf(w), w.seen.removed], [1, copies, []])
+    const told = w.seen.prompts.filter(({ words }) => words.includes('<conversation-so-far>'))
+    assert.ok(told.length > 0 && told.every(({ words }) => words.includes('ALPHA')))
+    assert.ok(told.at(-1) === w.seen.prompts.at(-1) || what !== 'says nothing', 'an agent that said nothing is told everything again')
+  })
+}
+row('39', 'another model answered meanwhile: an agent that had answered gets a new session', async () => {
+  const w = await world()
+  const sessions = w.start()
+  const first = [user('hello'), { ...said('m', 'ALPHA', 'plain'), id: 'a1' }, user('go on')]
+  w.answer(...say('on'), STOP)
+  await ask(sessions, first)
+  const [copy] = copiesOf(w)
+  w.answer(...say('here'), STOP)
+  await ask(sessions, [...first, { ...said('cc', 'on'), id: 'a2' }, user('x'), { ...said('m', 'BETA', 'plain'), id: 'a3' }, user('back')])
+  assert.deepEqual(w.seen.removed, [copy])
+  assert.match(w.seen.prompts.at(-1).words, /<conversation-so-far>[^]*BETA/)
+})
+row('40', 'an agent that did not take the effort: one line in the log, and it is told again at the next message', async () => {
+  const w = await world()
+  const sessions = w.start()
+  w.effort.takes = false
+  w.answer(...say('one'), STOP)
+  await ask(sessions, [user('hello')], { reasoningEffort: 'high' })
+  assert.deepEqual(w.seen.warned.map((line) => /cc .*"high"/.test(line)), [true])
+  w.effort.takes = true
+  for (const n of [1, 2]) {
+    w.answer(...say('two'), STOP)
+    await ask(sessions, [user('hello'), said('cc', 'one'), user('more ' + n)], { reasoningEffort: 'high' })
+  }
+  assert.deepEqual([w.seen.chosen.length, w.seen.warned.length], [2, 1])
+})

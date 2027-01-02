@@ -59,7 +59,8 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
         const messages = blocks !== undefined ? [user] : [{ ...user, content: [{ type: 'text', text: '' }] },
           { id: randomUUID(), role: 'assistant', content: [], source: { kind: 'model', provider: NTR.provider, model } },
           { id: randomUUID(), role: 'tool', toolCallId: 'fishball', content: [], source: { kind: 'tool', callId: 'fishball' } }]
-        yield * stream({ provider: NTR.provider, model, sessionId: definition, messages, signal, ...(held.effort === undefined ? {} : { reasoningEffort: held.effort }) })
+        // Without the effort, which `ntr.choose` has told DSH-NTR: DSH refuses one that it does not know of this copy's model yet.
+        yield * stream({ provider: NTR.provider, model, sessionId: definition, messages, signal })
       },
       instructions: async () => (await text.of(sessionId)).text,
       async taken() {
@@ -92,12 +93,15 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     held.saved = true
   }
 
-  /** Whether the agent that spoke last in DSH's log is this one, so that its own session still knows the conversation. */
-  function goesOn(record, { agent, choice }, messages) {
+  /** Whether the agent's own session still knows the conversation, or is told it with the next message, so that no new one is needed. */
+  function goesOn(record, held, { agent, choice }, messages) {
     // No model named any more: only a new session of the agent is on its own default again.
     if (record?.agent !== agent || (record.choice !== undefined && choice === undefined)) return false
+    // It has answered nothing yet, as after a failed first message: it is still told everything.
+    if (!record.started) return true
     const last = messages.findLast(({ role }) => role === 'assistant')
-    return last === undefined || (last.source?.provider === OWN_AGENTS.provider && splitModel(last.source.model).agent === agent)
+    // `since`: nobody has spoken after it was told everything, as when its first answer broke off and DSH dropped it.
+    return last === undefined || (held?.since !== undefined && last.id === held.since) || (last.source?.provider === OWN_AGENTS.provider && splitModel(last.source.model).agent === agent)
   }
   async function renew(sessionId, agent) {
     await discard(sessionId)
@@ -116,9 +120,9 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     text.see?.(sessionId, messages.filter(({ role }) => role === 'system').map(({ content }) => textOf(content)).join('\n\n'))
     const known = table.get(sessionId)
     // After a restart DSH-NTR may have lost the agent's session; it would begin a new one without a word.
-    const lost = !live.has(sessionId) && known?.acpSession !== undefined && await ntr.agentSession(known.definition) !== known.acpSession
+    const lost = !live.has(sessionId) && known?.acpSession !== undefined && (await ntr.session(known.definition))?.id !== known.acpSession
     const record = lost ? undefined : known
-    const held = goesOn(record, { agent, choice }, messages) ? live.get(sessionId) ?? hold(sessionId, record) : await renew(sessionId, agent)
+    const held = goesOn(record, live.get(sessionId), { agent, choice }, messages) ? live.get(sessionId) ?? hold(sessionId, record) : await renew(sessionId, agent)
     const { conversation } = held
     Object.assign(held, { choice, effort: reasoningEffort })
     conversation.offer(tools)
@@ -156,6 +160,7 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
       yield failed(`${TEXT.save} ${error.message}`, NTR.initFailed)
       return
     }
+    if (!started) held.since = messages[last]?.id
     held.mark = pending.kind === 'none' ? undefined : pending.mark
     const blocks = [...instructionBlocks(pending), ...(started || last < 0 ? [] : earlierBlocks(messages.slice(0, last + 1))), ...said.flatMap(messageBlocks)]
     let silent = true
@@ -175,18 +180,25 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
   /** Once the prompt is over, and before DSH hears so: it reads no further than the end. */
   async function * recorded(sessionId, conversation, chunks) {
     for await (const chunk of chunks) {
-      if (chunk.type === 'finish' && !conversation.running()) await sameAgentSession(sessionId)
+      if (chunk.type === 'finish' && !conversation.running()) await settled(sessionId)
       yield chunk
     }
   }
 
-  /** An agent that quietly began a new session of its own knows nothing of the old one: it is told everything again at the next message. */
-  async function sameAgentSession(sessionId) {
+  /** What became of the agent's session: whether it is on the chosen effort, and whether it is still the same. */
+  async function settled(sessionId) {
     const record = table.get(sessionId)
     if (record === undefined) return
-    const now = await ntr.agentSession(record.definition).catch(() => undefined)
-    if (now === undefined || now === record.acpSession) return
-    await records.change(sessionId, { acpSession: now, ...(record.acpSession === undefined ? {} : { agentSession: randomUUID(), started: undefined }) })
+    const now = await ntr.session(record.definition).catch(() => undefined)
+    if (now === undefined) return
+    const held = live.get(sessionId)
+    if (held?.effort !== undefined && !now.values.includes(held.effort)) {
+      logger.warn('the agent %s did not take the reasoning effort "%s"; it is told again at the next message', record.agent, held.effort)
+      held.chosen = undefined
+    }
+    // An agent that quietly began a new session of its own knows nothing of the old one: it is told everything again at the next message.
+    if (now.id === record.acpSession) return
+    await records.change(sessionId, { acpSession: now.id, ...(record.acpSession === undefined ? {} : { agentSession: randomUUID(), started: undefined }) })
   }
 
   return Object.freeze({
