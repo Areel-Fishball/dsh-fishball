@@ -1399,6 +1399,8 @@ A permission DSH itself asks the owner for as a question, such as computer use o
 
 **Owner answers recorded with it:** existing Project sessions are not migrated; after main's Clear they stay under the old main; a Project session keeps the read-only `fishball-project` preset and its own tool root; Default is the board's display root only, never a data parent.
 
+**Research is a task of its own (the owner, 2027-01-02).** 「对于这种研究的问题，你需要开一个任务会话，把研究本身作为一个任务去做…因为往往项目会话的模型都不如任务会话」. Main's and a Project session's persona carry the same rule (`RESEARCH` in `src/persona.js`): a question that only looking into it can answer becomes a task whose deliverable is the answer; what one look at its tasks or a given file settles, the manager answers itself.
+
 ## 43. Installing plugins from the chat (2026-12-25)
 
 **What the owner asked for.** A device can run Fishball and nothing else. There the owner has no other agent to install a plugin with, so Fishball does it: "installing is needed, writing plugins is not"; a plugin the owner made themselves must install from its folder; and "the owner must not have to install anything extra to use every function". DSH already installs, checks and applies plugins while it runs (`ctx.pluginManager`). Fishball adds what is missing around it: choosing, asking, and folders. Nothing in DSH is changed.

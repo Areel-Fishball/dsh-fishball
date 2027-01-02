@@ -44,5 +44,10 @@ left to the task session, and that whoever is woken by a stop below judges its r
 session's first message for DESIGN §54: a change or a finding goes only to whom it affects, what was found out goes up, and a Project's findings are
 one preset of their own. That the list brings that record to a session is PRE-FIND-* in [presets-reach.test.mjs](<../presets-reach.test.mjs>).
 
+## Research is a task (RESEARCH-PERS-*)
+
+[research-cases.mjs](<research-cases.mjs>) reads the three role texts for the owner's rule of 2027-01-02: Everything and a Project session make a
+question that needs research a task of its own, in the same one line; the task session is not told to.
+
 The old suite ran on the two bundles of 0.2.1-rc.3 / 0.2.1-rc.2; it now runs on the current DSH only (the
 release matrix covers the other versions).
