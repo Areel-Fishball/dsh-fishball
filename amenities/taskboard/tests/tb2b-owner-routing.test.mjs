@@ -104,12 +104,7 @@ test('TB2b-OWNER-DT-03 step approval information fact is non-waking and addresse
   const task = await w.add(A, TB2B.title('step approve'), { procedure })
   const steps = w.task(task).procedure.stages[0].steps
   const reviewIds = {}
-  for (const step of steps) {
-    await w.attach(task, TB2B.worker('step-' + step.name), { stepId: step.id })
-    const filed = await w.step({ taskId: task, stepId: step.id, action: 'done', review: TB2B.review('step-' + step.name) })
-    assert.equal(filed?.ok, true, 'precondition: step review filed for ' + step.name + ': ' + json(filed))
-    reviewIds[step.name] = w.task(task).procedure.stages[0].steps.find((item) => item.id === step.id).review_record.id
-  }
+  for (const step of steps) reviewIds[step.name] = await w.stepToOwner(task, step.id, 'step-' + step.name)
   await w.tick()
   await w.flush()
   const mark = w.mark()

@@ -110,10 +110,14 @@ test('P01-TB-LANE-REMOUNT task tool descriptions and rendered lane wording keep 
     const taskboardNames = [...description.matchAll(/\btaskboard_[a-z_]+/g)].map((m) => m[0])
     for (const named of taskboardNames) assert.ok(P01.taskTools.includes(named), 'task tool ' + name + ' names non-task-callable ' + named)
   }
-  // Kept sessions (the owner, 2026-12-30): a step's end stops its session, which stays with the task; no release.
-  assert.match(before.taskboard_step, /work session is stopped and stays with your task/)
-  assert.doesNotMatch(before.taskboard_step, /\breleas|\bdetach/i)
-  assert.match(before.taskboard_step, /session_message/)
+  // DESIGN §53: the board runs the steps; the task says where, has one done again, judges where it is asked, and asks the owner for a skip.
+  assert.match(before.taskboard_step, /\bboard runs the steps\b/i, 'taskboard_step says who runs the steps')
+  for (const action of ['place', 'redo', 'done', 'skip', 'block']) assert.ok(before.taskboard_step.includes('"' + action + '"'), 'taskboard_step says what ' + action + ' is for')
+  assert.match(before.taskboard_step, /"done"[^"]*\bonly when\b/, 'and that done is not the task\'s own to say')
+  assert.match(before.taskboard_step, /"skip"[^"]*\basks the owner\b/, 'nor is a skip')
+  // Kept sessions (the owner, 2026-12-30): the session that did a step stays with the task and does it again; no release.
+  assert.match(before.taskboard_step, /"redo"[^"]*\bsession that did it\b[^"]*\bnewSession\b/)
+  assert.doesNotMatch(before.taskboard_step, /\breleas|\bdetach|\brevise\b|\bsession_start\b/i)
   // DESIGN §46.1, §46.2: its manager looks at the result, and it or the owner accepts it; the task itself does neither.
   assert.match(before.taskboard_submit_own, /your Project manager (?:looks at|checks)/i, 'taskboard_submit_own says who looks at the result')
   assert.match(before.taskboard_submit_own, /\bor the owner\b[^.]*\baccept/i, 'and who accepts it')

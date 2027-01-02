@@ -213,7 +213,7 @@ export function createTaskLead({ store, board, handoffs, worktrees, instance, ta
     if (failedMerge(task) !== undefined) {
       const { revision } = await board.write((doc, at) => {
         if (failedMerge(merged(doc)) === undefined) throw refusal(CODE.stale, FIELD.taskId)
-        return retryMerge(doc, merged(doc), at, newId)
+        return retryMerge(doc, merged(doc), at)
       })
       return { ok: true, revision, trying: true, ...own() }
     }

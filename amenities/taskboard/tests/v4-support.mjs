@@ -22,6 +22,7 @@ import { refusalValue } from '../src/input.js'
 import { START, ids, completed, importFacts, wakeHost } from './unit/scheduler.mjs'
 import { BOARD_WAKE, WATCH_WAKE } from './system/constants/wake.mjs'
 import { archiveStandIn } from './l03/archive-standin.mjs'
+import { returned } from './steps/returned.mjs'
 
 export { START }
 export const json = (value) => JSON.stringify(value)
@@ -330,6 +331,25 @@ export async function v4World(t, { limits = {}, states = {}, doc = emptyDoc() } 
       assert.equal(out?.ok, true, 'the owner accepts ' + taskId + ': ' + json(out))
     },
     sendBack: (taskId, feedback) => answer(() => service.sendBack({ taskId, reviewId: store.read().tasks.find((x) => x.id === taskId).review?.id, feedback })),
+    /**
+     * DESIGN §53.2: step `name` is handed in: its work session stops with `text` as its last reply (`more`: ./steps/returned.mjs), and the board does what
+     * follows. A new session is put on a step that has none. Answers the session id.
+     */
+    async handsIn(taskId, name, text, more) {
+      const stepId = stepNamed(w.task(taskId), name).id
+      const sessionId = store.read().bindings.find((binding) => binding.taskId === taskId && binding.stepId === stepId && binding.endedAt === null)?.sessionId ?? await w.attach(taskId, { stepId })
+      await returned(w, TARGET, sessionId, text, more)
+      await w.tick()
+      return sessionId
+    },
+    /** DESIGN §53.4: the manager of `taskId` asks to skip step `name`, and the owner agrees on their card. */
+    async skips(taskId, name) {
+      const stepId = stepNamed(w.task(taskId), name).id
+      const asked = await answer(() => service.step({ taskId, stepId, action: 'skip', note: 'fbtest not needed' }))
+      assert.equal(asked?.ok, true, 'precondition: the skip of ' + name + ' is asked: ' + json(asked))
+      await service.answerStep({ taskId, id: stepNamed(w.task(taskId), name).ask.id, agrees: true })
+      await w.tick()
+    },
     async letGo(sessionId) { await releaseSession(store, sessionId, at); await w.tick() },
   }
   w.laneOf = host.laneOf

@@ -3,8 +3,10 @@
  * members the lead listed (2026-11-29) shaped by core's published contracts. enqueueWake records every occurrence and, for a
  * wake while the case's turn budget lasts, starts one real manager turn; the bridge answers sessions_list and
  * session_stop / session_release from the case's tables (ok, refuse, throw or hold), an accepted stop making the session
- * idle and an accepted release unlisting it, as the connector does. Its state is one global object ext.mjs reads and sets.
+ * idle and an accepted release unlisting it, as the connector does, and takes the board's own session_start and session_message
+ * as core passes them on (DESIGN §53.1). Its state is one global object ext.mjs reads and sets.
  */
+import { randomUUID } from 'node:crypto'
 import { importRuntime } from 'fishball-test-helpers/runtime'
 import { FISHBALL_HOST } from 'fishball-shared/instance-follower'
 import { decodeWakeSource, turnOutcomeOf, WAKE_ORIGIN, wakeClassOf, wakeSource } from 'fishball-shared/wake-source'
@@ -20,7 +22,7 @@ export const state = (globalThis[FAKE_CORE.stateKey] ??= {
   manager: process.env[FAKE_CORE.managerEnv] || undefined,
   setups: [], applied: new WeakMap(), notices: [], keys: new Set(), journal: new Set(), turnBudget: 0,
   observers: new Set(), intercepts: [], dispatched: [], currentWork: true, currentWorkHold: false, heldChecks: [], bridgeCalls: [],
-  targets: [], sessions: {}, sessionOps: {}, heldOps: [], listHold: false, heldLists: [], targetListeners: new Set(), cards: [], asksOffered: false, cardListeners: new Set(), topics: new Map(), waitingProviders: new Map(),
+  targets: [], sessions: {}, boardSessions: new Map(), sessionOps: {}, heldOps: [], listHold: false, heldLists: [], targetListeners: new Set(), cards: [], asksOffered: false, cardListeners: new Set(), topics: new Map(), waitingProviders: new Map(),
   ownerInput: { mode: FAKE_CORE.ownerInput.contract, blocks: [] }, ownerInputCalls: [], ownerInputAnswers: [],
   taskSetups: [], projectSetups: [], taskToolCalls: [], taskPort: null,
   taskQueue: [], taskRefuse: false, projectQueue: [], projectWithdrawals: [],
@@ -70,7 +72,8 @@ function registerIn(key, pluginId, fn) {
  */
 function taskRoles() {
   if (!process.env[FAKE_CORE.taskRolesEnv]) return { manager: {}, instance: {} }
-  const boundTaskOf = (sessionId) => state.taskPort?.taskIdForSession(sessionId) ?? null
+  // The port the board holds, also where a file's own row keeps it (`boardPort`).
+  const boundTaskOf = (sessionId) => boardPort()?.taskIdForSession(sessionId) ?? null
   return {
     manager: { registerTaskSetup: (pluginId, fn) => registerIn('taskSetups', pluginId, fn) },
     instance: {
@@ -99,9 +102,11 @@ const waiting = (s) => s[SUMMARY.pending] === true
 const listedState = (s) => (waiting(s) ? SUMMARY.state.waiting : SUMMARY.state.running)
 function targetView(t) {
   const connected = t.state === FAKE_CORE.targetState.connected
-  const running = (state.sessions[t.targetId] ?? []).filter((s) => waiting(s) || inProgress(s)).map((s) => ({ sessionId: s.sessionId, title: s.title, state: listedState(s) }))
+  const running = listedOn(t.targetId).filter((s) => waiting(s) || inProgress(s)).map((s) => ({ sessionId: s.sessionId, title: s.title, state: listedState(s) }))
   return { targetId: t.targetId, endpointEpoch: t.endpointEpoch, serverName: t.name, name: t.name, kind: 'remote', state: t.state, runningSessions: connected ? running : null }
 }
+/** What the DSH `targetId` lists: the case's own sessions (ext.mjs coreSessions) and those the board started there (`boardSessions`, by id). */
+const listedOn = (targetId) => [...(state.sessions[targetId] ?? []), ...[...state.boardSessions.values()].filter((item) => item.targetId === targetId && !item.isHidden).map(({ summary }) => summary)]
 const targetsSnapshot = () => ({ version: FAKE_CORE.targetsVersion, targets: state.targets.map(targetView) })
 export function targetsChanged() { const snap = targetsSnapshot(); for (const fn of [...state.targetListeners]) fn(snap) }
 export function cardsChanged() { for (const fn of [...state.cardListeners]) fn(state.cards) }
@@ -117,6 +122,32 @@ async function sessionOp(t, op, args) {
   state.sessions[t.targetId] = op === FAKE_CORE.sessionRelease
     ? listed.filter((s) => s.sessionId !== args?.sessionId)
     : listed.map((s) => (s.sessionId === args?.sessionId ? { ...s, [SUMMARY.running]: false, [SUMMARY.subagents]: 0 } : s))
+  const own = state.boardSessions.get(args?.sessionId)
+  if (own && op === FAKE_CORE.sessionRelease) state.boardSessions.delete(args.sessionId)
+  else if (own) Object.assign(own.summary, { [SUMMARY.running]: false, [SUMMARY.subagents]: 0 })
+  targetsChanged()
+  return { ok: true }
+}
+const boardPort = () => state.taskPort ?? state.s04?.port ?? state.w02?.port
+/**
+ * CORE bridge startTask, for a start that names a task: the board's port is asked first, then the DSH starts the session, which is
+ * attached. A refusal of the port is the answer.
+ */
+async function sessionStart(t, { taskId, stepId, title }) {
+  const checked = await boardPort().check({ taskId, stepId })
+  if (checked.ok !== true) return checked
+  const sessionId = FAKE_CORE.startedSession + randomUUID()
+  state.boardSessions.set(sessionId, { targetId: t.targetId, summary: { sessionId, title, [SUMMARY.running]: true, [SUMMARY.subagents]: 0, [SUMMARY.pending]: false } })
+  targetsChanged()
+  const attached = await boardPort().attach({ taskId, stepId, targetId: t.targetId, endpointEpoch: t.endpointEpoch, sessionId })
+  return attached.ok === true ? { ok: true, sessionId } : attached
+}
+/** CORE bridge workTask, for a message that names a task: the board's port admits it, then the session works on. */
+async function sessionMessage(t, { taskId, stepId, sessionId }) {
+  const admitted = await boardPort().workSession({ taskId, stepId, targetId: t.targetId, endpointEpoch: t.endpointEpoch, sessionId, order: true })
+  if (admitted.ok !== true) return admitted
+  const summary = state.boardSessions.get(sessionId)?.summary ?? (state.sessions[t.targetId] ?? []).find((item) => item.sessionId === sessionId)
+  Object.assign(summary, { [SUMMARY.running]: true })
   targetsChanged()
   return { ok: true }
 }
@@ -423,11 +454,13 @@ export function apply(ctx) {
         if (!t) return { ok: false, code: FAKE_CORE.unknownTarget }
         if (t.state !== FAKE_CORE.targetState.connected) return { ok: false, code: FAKE_CORE.disconnected }
         if (FAKE_CORE.sessionOps.includes(op)) return sessionOp(t, op, args)
+        if (op === FAKE_CORE.sessionStart) return sessionStart(t, args)
+        if (op === FAKE_CORE.sessionMessage) return sessionMessage(t, args)
         if (op !== FAKE_CORE.sessionsList) return { ok: false, code: FAKE_CORE.unknownTarget }
         if (state.listHold) await new Promise((resolve) => state.heldLists.push(resolve))
         if (state.listFail === FAKE_CORE.listFail.throw) throw new Error(FAKE_CORE.listThrown)
         if (state.listFail === FAKE_CORE.listFail.refuse) return { ok: false, code: FAKE_CORE.listRefused }
-        return { ok: true, sessions: (state.sessions[t.targetId] ?? []).map((s) => ({ ...s })) }
+        return { ok: true, sessions: listedOn(t.targetId).map((s) => ({ ...s })) }
       },
     })
   }

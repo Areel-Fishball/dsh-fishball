@@ -257,7 +257,10 @@ export interface TargetSelector {
  * new URL or name. An expected `target.endpointEpoch` mismatch also fails closed at handle
  * creation/attention dispatch, with `supports` false and calls answering `unknown-target`; it must
  * not silently capture the current epoch instead. Source-derived selectors include that expected
- * epoch (above), closing the late-handle-creation race. Remote tool names and arguments are unchanged.
+ * epoch (above), closing the late-handle-creation race. Remote tool names are unchanged, and so are the
+ * arguments, except for a start and for a `session_message` or `session_redirect` that names a `taskId`: these go
+ * the way a task's own do (DESIGN §53). The task port is asked first (a message with `order`), `taskId` and `stepId`
+ * never reach the DSH, presets come along, and a refusal sends nothing.
  */
 export interface FishballTargetBound {
   bridge(pluginId: string, operations: readonly string[], target: TargetSelector): {

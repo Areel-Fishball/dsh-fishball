@@ -6,7 +6,8 @@ import { createNotifyTransport } from 'fishball-shared/notify-transport'
 import { NAMESPACE } from './constants/host.js'
 import { LOG, REVIEW_CARD } from './constants/presentation.js'
 import { PROJECT } from './constants/projects.js'
-import { SESSION_STATE, STATUS } from './constants/statuses.js'
+import { isClosed, SESSION_STATE, STATUS } from './constants/statuses.js'
+import { STEP_CARD } from './constants/steps.js'
 import { HOOK, linkedCard, pendingHook } from './blocks.js'
 import { ownerLifted } from './board-context.js'
 import { answeredBlock } from './exchanges.js'
@@ -18,7 +19,7 @@ import { CODE } from './constants/transitions.js'
 import { projection } from './projects.js'
 import { projectSessionArchived } from './project-handoff.js'
 import { REVIEW, reviewChecked, reviewOf } from './reviews.js'
-import { stepReviews } from './procedures.js'
+import { askedChange, stepReviews } from './procedures.js'
 import { UNSET_LANGUAGE } from './language.js'
 
 const STATUS_NOTICE = Object.freeze({
@@ -235,6 +236,45 @@ function reviewQuestionProvider({ store, onBoard, stateOf, owner, language }) {
   }
 }
 
+/** What somebody asks the owner about a task's steps: to leave one out, or another procedure (procedures.js `ask`; DESIGN §53.4). */
+const STEPS_SOURCE = NAMESPACE + ':steps'
+const stepAsks = (doc) => doc.tasks.filter((task) => task.procedure !== undefined && !isClosed(task)).flatMap((task) => [
+  ...task.procedure.stages.flatMap(({ steps }, stage) => steps.filter(({ ask }) => ask !== undefined).map((step) => ({ task, ask: step.ask, step: { name: step.name, stage: stage + 1, stages: task.procedure.stages.length } }))),
+  ...(task.procedure.ask === undefined ? [] : [{ task, ask: task.procedure.ask }]),
+])
+const stepCard = ({ task, ask, step }, { skip, change }) => ({
+  cardId: ask.id, askedAt: ask.at, projectId: task.project_id,
+  question: {
+    id: ask.id, header: task.title,
+    ...(step ? { question: skip.question(step), detail: skip.detail(ask.note) } : { question: change.question, detail: change.detail(askedChange(task.procedure)) }),
+    options: (step ? skip : change).options.map((label) => ({ label })), [REVIEW_CARD.choiceRequiredField]: true,
+  },
+})
+/** Whether the label agrees to what was asked, in every language (a card may have been open when that changed); undefined for none of them. */
+const agreesBy = new Map(Object.values(STEP_CARD).flatMap(({ skip, change }) => [skip, change].flatMap(({ options }) => options.map((label, index) => [label, index === 0]))))
+function stepQuestionProvider({ store, onBoard, owner, language }) {
+  const cards = () => stepAsks(store.read()).map((found) => stepCard(found, STEP_CARD[language.read()]))
+  return {
+    list: () => [],
+    onChange: cardChanges(cards, onBoard, language),
+    questions: {
+      list: cards,
+      async onAnswer({ cardId, questionId, selected, custom }) {
+        const found = stepAsks(store.read()).find(({ ask }) => ask.id === cardId && cardId === questionId)
+        if (!found) return
+        const agrees = selected?.length === 1 ? agreesBy.get(selected[0]) : undefined
+        const { refused } = REVIEW_CARD.copy[language.read()]
+        try {
+          if (agrees === undefined) throw Object.assign(new Error(CODE.invalidInput), { code: CODE.invalidInput })
+          const service = owner()
+          if (!service) throw Object.assign(new Error(CODE.unavailable), { code: CODE.unavailable })
+          await service.answerStep({ taskId: found.task.id, id: cardId, agrees, words: custom?.trim() || undefined })
+        } catch (error) { throw withReason(error, refused.other(error?.code ?? CODE.unavailable)) }
+      },
+    },
+  }
+}
+
 /**
  * The panels on the bound core (`current()`); answers their disposers. Review cards follow binding and session-state
  * changes too (onBoard hears both), and `language` (src/language.js `profileLanguage`) words them.
@@ -242,5 +282,6 @@ function reviewQuestionProvider({ store, onBoard, stateOf, owner, language }) {
 export function registerPanels({ instance, current, store, onBoard, stateOf, now, logger, owner, language = UNSET_LANGUAGE }) {
   const reviews = instance.waiting?.register(REVIEW_SOURCE, reviewQuestionProvider({ store, onBoard, stateOf, owner, language }))
   const feedback = instance.waiting?.register(FEEDBACK_SOURCE, feedbackProvider(store, now))
-  return [reviews, feedback, watchStatusNotices({ store, instance: current, logger, reviewsInPanel: Boolean(reviews) })].filter(Boolean)
+  const steps = instance.waiting?.register(STEPS_SOURCE, stepQuestionProvider({ store, onBoard, owner, language }))
+  return [reviews, feedback, steps, watchStatusNotices({ store, instance: current, logger, reviewsInPanel: Boolean(reviews) })].filter(Boolean)
 }

@@ -36,7 +36,7 @@ const FIELD_TEXT = Object.freeze({
   }),
   step: Object.freeze({
     taskId: OWN_PROJECT_TEXT.taskId, stepId: OWN_PROJECT_TEXT.stepId, action: OWN_PROJECT_TEXT.stepAction,
-    expectedVersion: OWN_PROJECT_TEXT.expectedVersion, review: OWN_PROJECT_TEXT.stepReview, stages: OWN_PROJECT_TEXT.stages, after: OWN_PROJECT_TEXT.after,
+    expectedVersion: OWN_PROJECT_TEXT.expectedVersion, newSession: OWN_PROJECT_TEXT.newSession, stages: OWN_PROJECT_TEXT.stages, after: OWN_PROJECT_TEXT.after,
     block: OWN_PROJECT_TEXT.block, note: OWN_PROJECT_TEXT.stepNote,
   }),
 })
@@ -61,7 +61,7 @@ const OPERATION = Object.freeze({
   task: Object.freeze({ tool: TOOL.task, run: (service, args, _exec, scope) => service.manageTask(args, scope) }),
   watch: Object.freeze({ tool: TOOL.watch, run: (service, args, _exec, scope) => service.manageWatch(args, scope) }),
   procedure: Object.freeze({ tool: TOOL.procedure, run: (service, args, _exec, scope) => service.procedure(args, scope) }),
-  step: Object.freeze({ tool: TOOL.step, run: (service, args, _exec, scope) => service.step(args, undefined, undefined, scope) }),
+  step: Object.freeze({ tool: TOOL.step, run: (service, args, _exec, scope) => service.step(args, scope) }),
 })
 
 /**

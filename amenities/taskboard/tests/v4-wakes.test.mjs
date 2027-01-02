@@ -1,7 +1,7 @@
 // Task Board v4 wakes (README §5.1, "Decisions taken in the build"; LEAD): new in_progress work wakes until a session
 // runs; a pending hook is quiet and a resolved one wakes; a fired watching task wakes with its content until it is
 // re-armed or dropped; Reopen and Send back wake at once with the owner's instruction and repeat while the unit awaits
-// Fishball; an unstaffed step "Needs a session". Unit rows: the service and scheduler over an in-memory board, each
+// Fishball; a step that the board knows no place for (DESIGN §53.1) is handed over. Unit rows: the service and scheduler over an in-memory board, each
 // stop a settled Fishball turn after the wake gap. Updated, A04 (2026-12-19): a fired watching task bound to its own
 // task Session gets the fire notice on its own lane only (never main), and main's stops never wake for it.
 import assert from 'node:assert/strict'
@@ -248,23 +248,20 @@ test('TB4-WK-ST-08: Send back of a reviewed task: in_progress with its idle sess
 })
 
 /**
- * A step's "Needs a session" entry (README §4; the card's label): the entry of that step alone, its step line with no
- * session, offering (PS1-WORKER, 2026-12-22) the start of its task session and taskboard_step skip.
+ * The entry of a step the board handed over because it knows no place for it (DESIGN §53.1, `handed: place`), to the manager of a task without a
+ * session of its own (C §5): the entry of that step alone, its step line with no session, offering the start of the task's session (PS1-WORKER,
+ * 2026-12-22) and the skip that asks the owner.
  */
-const stepNeedsSession = (text, stepId) => WAKE.entries(text).some((lines) => {
+const stepEntry = (text, stepId, offers) => WAKE.entries(text).some((lines) => {
   const steps = lines.filter((l) => l.trim().startsWith('· step '))
-  return steps.length === 1 && steps[0].includes(stepId) && steps[0].trim().endsWith(': no session')
-    && lines.some((l) => l.includes(WAKE.leadTask)) && lines.some((l) => l.includes('taskboard_step skip'))
+  return steps.length === 1 && steps[0].includes(stepId) && steps[0].trim().endsWith(': no session') && offers.every((offer) => lines.some((l) => l.includes(offer)))
 })
-/** The same entry on a task's own lane (P01): task-callable session_start with stepId and taskboard_step skip. */
-const taskStepNeedsSession = (text, stepId) => WAKE.entries(text).some((lines) => {
-  const steps = lines.filter((l) => l.trim().startsWith('· step '))
-  return steps.length === 1 && steps[0].includes(stepId) && steps[0].trim().endsWith(': no session')
-    && lines.some((l) => l.includes('session_start') && l.includes('stepId'))
-    && lines.some((l) => l.includes('taskboard_step') && l.includes('skip'))
-})
+const SKIP = 'taskboard_step {taskId, action: "skip", stepId, note}'
+const stepNeedsPlace = (text, stepId) => stepEntry(text, stepId, [WAKE.leadTask, SKIP])
+/** The same entry on a task's own lane (P01): its session says where the step runs, or asks to skip it. */
+const taskStepNeedsPlace = (text, stepId) => stepEntry(text, stepId, ['taskboard_step {taskId, action: "place", place: {', SKIP])
 
-test('TB4-WK-ST-09: a procedure task created in_progress: each stage-1 step with no session wakes "Needs a session"; a step with a running session is quiet; created blocked, it is quiet while its hook is pending and a stage-1 attach opens the stage', async (t) => {
+test('TB4-WK-ST-09: a procedure task created in_progress: each stage-1 step is handed over for want of a place and wakes; one with a running session is quiet, and so is one the board opens itself, its place known; created blocked, it is quiet while its hook is pending and a stage-1 attach opens the stage', async (t) => {
   const w = await v4World(t)
   const id = await w.addOne('fbtest wk proc', { status: STATUS.inProgress, procedure: PROCEDURE() })
   const [a, b] = ['A', 'B'].map((name) => stepNamed(w.task(id), name))
@@ -272,13 +269,17 @@ test('TB4-WK-ST-09: a procedure task created in_progress: each stage-1 step with
   let mark = w.notices.length
   await w.stop()
   let [text] = w.wakesOf(id, mark)
-  for (const step of [a, b]) assert.ok(stepNeedsSession(text, step.id), 'step ' + step.name + ' needs a session: ' + text)
+  for (const step of [a, b]) assert.ok(stepNeedsPlace(text, step.id), 'step ' + step.name + ' needs a place: ' + text)
   await w.attach(id, { stepId: a.id, state: SESSION_STATE.running })
   mark = w.notices.length
   await w.stop()
   text = w.wakesOf(id, mark)[0]
-  assert.ok(stepNeedsSession(text, b.id), 'B still needs one: ' + text)
-  assert.ok(!stepNeedsSession(text, a.id), 'A is staffed: ' + text)
+  assert.ok(stepNeedsPlace(text, b.id), 'B still needs one: ' + text)
+  assert.ok(!text.includes(a.id), 'A is staffed: ' + text)
+  const placed = await answer(() => w.service.stepOwn({ taskId: id, action: 'place', place: { folder: '/fbtest/repo' } }))
+  assert.equal(placed.ok, true, json(placed))
+  await handled(w, id) // so that a stop would wake for what is due
+  await stopsWake(w, id, false, 'B is the board\'s to open')
   const held = await w.addOne('fbtest wk proc blocked', { status: STATUS.blocked, block: BLOCK.time(), procedure: PROCEDURE() })
   await stopsWake(w, held, false, 'unopened behind a pending hook')
   await w.attach(held, { stepId: stepNamed(w.task(held), 'A').id })
@@ -303,19 +304,17 @@ test('TB4-WK-ST-10 (updated, A04): a watching task bound to its own task Session
   assert.deepEqual([fires[0].target.sessionId, fires[0].delivery.taskId, w.isCurrent(fires[0])], [SESSION, id, true])
   assert.ok(w.present(fires[0]).includes('the timer reached its deadline') && w.present(fires[0]).includes('React as its title says.'), w.present(fires[0]))
   // The opened reaction step is told on the task lane too (a derived fact, not a second fire notice).
-  assert.ok(lane.some((record) => taskStepNeedsSession(w.present(record), step.id)), 'the task lane carries the unstaffed reaction step with task-callable options: ' + json(lane.map((record) => w.present(record))))
+  assert.ok(lane.some((record) => taskStepNeedsPlace(w.present(record), step.id)), 'the task lane carries the reaction step that needs a place, with task-callable options: ' + json(lane.map((record) => w.present(record))))
   assert.equal(w.notices.length, mark, 'main is not woken for the watching task\'s fire')
   await w.stop()
   assert.equal(w.wakesOf(id, mark).length, 0, 'main gets no follow-up for the bound fired watching task')
   assert.equal(w.laneOf(id).filter((record) => record.payloadRef?.watchId).length, 1, 'no second fire notice beside the first')
 })
-test('TB4-WK-ST-11: a step review\'s Approve never wakes by itself: it is told once with wake false, the step ends and the next stage opens; only that stage\'s unstaffed step (the gate) wakes, never the approved step', async (t) => {
+test('TB4-WK-ST-11: a step review\'s Approve never wakes by itself: it is told once with wake false, the step ends and the next stage opens; only that stage\'s step that needs a place (the gate) wakes, never the approved step', async (t) => {
   const w = await v4World(t)
   const id = await w.addOne('fbtest wk step approve', { status: STATUS.inProgress, procedure: { name: 'fbtest review procedure', stages: [{ steps: [{ name: 'R', review: true }] }, { steps: [{ name: 'N' }] }] } })
   const r = stepNamed(w.task(id), 'R')
-  await w.attach(id, { stepId: r.id })
-  const filed = await answer(() => w.service.step({ taskId: id, stepId: r.id, action: 'done', review: REVIEW }))
-  assert.equal(filed.ok, true, json(filed))
+  await w.handsIn(id, 'R')
   const reviewId = stepNamed(w.task(id), 'R').review_record?.id
   assert.ok(reviewId, 'precondition: the step awaits the owner: ' + json(stepNamed(w.task(id), 'R')))
   await w.stop()
@@ -329,5 +328,5 @@ test('TB4-WK-ST-11: a step review\'s Approve never wakes by itself: it is told o
   assert.equal(told[0].wake, false, 'as information (wake false)')
   await w.stop()
   const texts = w.wakesOf(id, mark)
-  assert.ok(texts.length > 0 && texts.every((text) => stepNeedsSession(text, stepNamed(w.task(id), 'N').id) && !text.includes(r.id)), 'only the next stage\'s gate wakes: ' + json(texts))
+  assert.ok(texts.length > 0 && texts.every((text) => stepNeedsPlace(text, stepNamed(w.task(id), 'N').id) && !text.includes(r.id)), 'only the next stage\'s gate wakes: ' + json(texts))
 })

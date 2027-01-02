@@ -614,10 +614,9 @@ board domains once and starts empty. See [the Task Board contract](<docs/plugins
 
 The owner-approved [procedure design](<../docs/design/taskboard-procedure/README.md>) (implemented
 2026-12-04): reusable procedures (global or per Project, inherited by subprojects) of stages with
-parallel steps; each step worked by its own newly attached session; a finished step's session is
-released and the task held Blocked until the next step has one (that gate wakes Fishball once per
-settled stop); optional owner review per step; skip, redo and revise only through Fishball in chat;
-Awaiting review only after the last stage. The v3 board is wiped once (alpha policy). See
+parallel steps; each step worked by its own newly attached session; optional owner review per step;
+Awaiting review only after the last stage. Since 1.6.0 the board itself opens the steps' sessions and
+moves from step to step (§53). The v3 board is wiped once (alpha policy). See
 [the Task Board contract §9](<docs/plugins/fishball-taskboard.md#9-procedures>).
 
 ## Task Board procedure loops: the step judge
@@ -630,6 +629,9 @@ before, its step's wake held meanwhile (≤ 30 s). Owner-review steps and the la
 Fishball (the owner, 2026-12-07, superseding Q13), as does a redo past a pending owner review. Task statuses stay host rules, and the old note-append on every return is removed. Redo
 takes a note; steps count their runs; a rewind drops the stale owner decision. See
 [the Task Board contract §7](<docs/plugins/fishball-taskboard.md#7-auto-update-model-the-step-judge>).
+
+**Since 1.6.0 (§53)** the judge has two answers, done or redo, and judges every step with such instructions, one of the
+last stage and one marked for the owner's review too. What it cannot answer goes to the task session.
 
 ## Task Board Home: the cockpit
 
@@ -1357,7 +1359,7 @@ The owner approved the advisor's final report and the remaining PS1 answers. **m
 
 **Concepts (the owner's words, 2026-12-22).** A *Project* is a set of tasks. Its *Project session* passes messages on and coordinates them. A *task session* leads the engineering of its one task. A *work session* (worker) is an executor of one task, on any connected DSH.
 
-**Work sessions stay until the task closes (owner, 2026-12-30).** 「重构成只有任务会话被标注完成后归档时才释放所有的工作会话」, 「这样任务会话可以自由的复用所有的工作会话」. The end of a procedure step stops its work sessions and keeps them on the task, on no step; only the task's close (done or dropped) releases them, and no role can release a session a task holds. The task session decides each time whether to continue one or start a new one: a fix after a failed test goes back to the session that did the work, the test after it gets a new session that is told what was fixed. Near the connector's limit (90 of 100 managed sessions on one DSH) the board releases the idle ones longest without work. A reopened task does not get its old work sessions back. Rules: [fishball-taskboard, kept sessions](<docs/plugins/fishball-taskboard.md#31-status-rules-host-code-the-same-rules-for-every-manual-change>).
+**Work sessions stay until the task closes (owner, 2026-12-30).** 「重构成只有任务会话被标注完成后归档时才释放所有的工作会话」, 「这样任务会话可以自由的复用所有的工作会话」. The end of a procedure step stops its work sessions and keeps them on the task, on no step; only the task's close (done or dropped) releases them, and no role can release a session a task holds. Without a procedure the task session decides each time whether to continue one or start a new one: a fix after a failed test goes back to the session that did the work, the test after it gets a new session that is told what was fixed. With a procedure the board does the same by itself (§53). Near the connector's limit (90 of 100 managed sessions on one DSH) the board releases the idle ones longest without work. A reopened task does not get its old work sessions back. Rules: [fishball-taskboard, kept sessions](<docs/plugins/fishball-taskboard.md#31-status-rules-host-code-the-same-rules-for-every-manual-change>).
 
 **Who receives what (owner's acceptance requirement, 2026-12-22: main is woken as little as possible).** For a task outside Default Project main receives none of these:
 
@@ -1500,8 +1502,8 @@ Text from outside in these messages (an installer's output, the search's reason)
 
 | Point | Decision |
 |---|---|
-| Who sees a result first | A final review a task with its own session files (`taskboard_submit_own`, the last step's `done`) is *unchecked*. The Project session is woken for it, and its pass finishes the task while it may finish tasks (§46.2, the default). Else, and for a result sent to the owner directly (below), the owner then gets today's review card, the notice and the "needs you" row, never before the result is *checked*. The card itself does not change. |
-| What counts as checked | `review.passed` `{at, projectId, checked}`, `review.direct` (a reason), or a task without its own session. A review that a task's own session files is stored with `unchecked: true`; one without that mark is not waiting for a check. A review the manager files itself (`taskboard_update` to `awaiting_review`, its own `taskboard_step` done) is passed as it is filed: it looked at the result when it wrote it, and it asks the owner, with the setting of §46.2 on too. A review still pending from an earlier version has no such mark: it was submitted to the owner and stays with them, on their card (2027-01-01). A Project whose session was never started has nobody to check: its tasks' results go to the owner at once (`'unanswered'`). |
+| Who sees a result first | A final review a task with its own session files (`taskboard_submit_own`) is *unchecked*. The Project session is woken for it, and its pass finishes the task while it may finish tasks (§46.2, the default). Else, and for a result sent to the owner directly (below), the owner then gets today's review card, the notice and the "needs you" row, never before the result is *checked*. The card itself does not change. |
+| What counts as checked | `review.passed` `{at, projectId, checked}`, `review.direct` (a reason), or a task without its own session. A review that a task's own session files is stored with `unchecked: true`; one without that mark is not waiting for a check. A review the manager files itself (`taskboard_update` to `awaiting_review`) is passed as it is filed: it looked at the result when it wrote it, and it asks the owner, with the setting of §46.2 on too. A review still pending from an earlier version has no such mark: it was submitted to the owner and stays with them, on their card (2027-01-01). A Project whose session was never started has nobody to check: its tasks' results go to the owner at once (`'unanswered'`). |
 | `taskboard_task` `pass` `{taskId, reviewId, checked}` | `checked`: what the session looked at, 1–2000 characters, kept on the card, a finished one's too. Refused `REVIEW_REPLACED`, `REVIEW_STATUS_CHANGED` or `REVIEW_SESSION_BUSY` as the owner's decision is, `REQUEST_SETTLED` for a review already checked, and `PROCEDURE_INCOMPLETE` while steps are open that the task was given after it submitted (`send_back` lets it do them). The `reviewId` stands on the whole card only (`taskboard_read` with `taskIds`), never in the snapshot or the wake, so the card is read before it is passed. |
 | `taskboard_task` `ask_owner` `{taskId, reviewId, checked}` | The result is good, and the owner wants to accept this one themself: as a pass, but the owner always gets the review card and decides. What `pass` does when the owner accepts the task themself (§46.2). |
 | `taskboard_task` `send_back` `{taskId, reviewId, text}` | Returns the task to `in_progress` and gives its session the text as the manager's words, never the owner's. The same refusals; also `TASK_STOPPED_BY_OWNER`. |
@@ -1521,12 +1523,12 @@ The setting 「允许项目会话自行标注任务完成」 / "Let Project sess
 | `taskboard_update` to `done` | Allowed for a task `awaiting_review`, so for a submitted result alone. | Refused `OWNER_ACCEPTS_TASKS` from every status, with a hint to submit or pass a review (a watching task and an unfinished procedure keep their own refusals), and not among a card's allowed moves. |
 
 - **Only a submitted result finishes a task** (2027-01-01). `done` is no manual move from `in_progress`, `blocked` or `dropped` (`STATUS_TRANSITION_NOT_ALLOWED`; a session at work keeps its own refusal), with the setting on or off, and no wake offers it. So nobody finishes a result the owner sent back, a task they dropped, or one that waits for their answer. A task the owner stopped is finished neither by `pass` nor by `done` (`TASK_STOPPED_BY_OWNER`) until they continue it; asking them to accept it stays possible. A task without its own session gets its review from its manager, and the owner accepts it.
-- **A step marked for the owner's review stays** (2027-01-01). A manager's change of a task's procedure (`taskboard_update` `procedure`, `null` included; `taskboard_step` `revise`) may not leave fewer marked steps that the owner has not accepted than before, nor replace one that is with the owner now: refused `OWNER_REVIEW_REQUIRED`. `skip` stays possible, for the owner may say in the conversation that they need not see it, but the owner then accepts the task's result, with the setting on too: `pass` brings them the review card and `done` is refused `OWNER_ACCEPTS_TASKS`. Nothing is stored for it; the skipped step says it, and a redo takes it back.
+- **Only the owner skips a step, marked for their review or not** (2027-01-02, §53): a manager or a task session that wants one left out asks them on a card. So a step marked for their review cannot be lost without them.
 - **A result that was with the owner comes back to them** (2027-01-01). A task may submit again while its result waits on the owner's card, and its work may go on before they decided (a work session runs again, a requirement is added). The card goes then, and the Project session looks at the next result first, as at any other, but its `pass` brings that one to the owner's card instead of finishing the task, and `done` is refused `OWNER_ACCEPTS_TASKS` while it is unchecked. It holds however the result got to them (`ask_owner`, filed by the Project session, sent to them directly, left from 1.5.0), over send-backs of the Project session, a move and a restart. A task sent back three times in a row goes on going to the owner directly (§46.1), so its next result is on their card at once. The owner's decision ends it: after their send-back the next result is an ordinary one, so is one that follows their acceptance of a task that goes on with steps after it (§48), and a closed task keeps nothing of it. Stored on the task as `ownerDecides: true`.
 - The review's texts stay on a finished card as the approved review (`approvedReview`), with what the Project session looked at (`checked`).
 - No card tells the owner that such a task is finished, only the passing notice every finished task gives, so the guides have the Project session say in its own conversation what came out of it, once for each task: 「每件事做完来一次」 (2026-12-31).
 - A pass is refused as in §46.1 before anything is stopped. Cut off by a restart, it is finished from what the close recorded first, like the owner's acceptance.
-- **The owner's with the setting on too:** a result sent to them directly (§46.1, three times; §46.5, nobody acts), one the Project session asks them to accept (`ask_owner`) or filed itself, a step marked for their review, the result of a task such a step of which was skipped, the next result after one they had not decided on, every high-risk approval, their Stop, Drop and Reopen. The Project session's guide leaves such a result to the owner; its `done` is not refused, for the owner may tell it in its own conversation to finish the task.
+- **The owner's with the setting on too:** a result sent to them directly (§46.1, three times; §46.5, nobody acts), one the Project session asks them to accept (`ask_owner`) or filed itself, a step marked for their review, the next result after one they had not decided on, every high-risk approval, their Stop, Drop and Reopen. The Project session's guide leaves such a result to the owner; its `done` is not refused, for the owner may tell it in its own conversation to finish the task.
 - Switching it finishes nothing by itself: a result that is with the owner already stays with them.
 
 ### 46.3 Complete stillness
@@ -1619,16 +1621,16 @@ A task whose review is unchecked says 「检查中」 / "Checking" and is no "ne
 | Point | Decision |
 |---|---|
 | The record | A library procedure, and an inline one, has `stages` up to the final review and `after`, the stages once it is accepted, at most 20 together. `stages` may be empty when `after` is not: the task then works like one without a procedure until it is accepted. A task's own copy holds all of them in `stages`, with `reviewAt`, the number before the review. |
-| The merge step | `{merge: true}`, in `after` only and alone in its stage, since it needs the task's worktree for itself. The board runs it (`src/after-acceptance.js`) with the program of a manager's order (§47) once none of the task's work sessions is at work. No session is given it, and neither the task session nor the step judge ends, skips or redoes it. |
-| Any other step | As before the acceptance: the task session is woken for it and has a work session do it, with the instruction, the owner's review and the auto-judge a step may have. |
+| The merge step | `{merge: true}`, in `after` only and alone in its stage, since it needs the task's worktree for itself. The board runs it (`src/after-acceptance.js`) with the program of a manager's order (§47) once none of the task's work sessions is at work. No session is given it, and neither the task session nor the step judge ends or redoes it. |
+| Any other step | As before the acceptance: the board has a work session do it (§53), with the instruction, the owner's review and the auto-judge a step may have. |
 | The acceptance | The owner's, or a Project session's `pass` or `done` while it may finish tasks (§46.2). It sets `procedure.accepted`, opens the first stage of `after` and closes nothing: the task is open again and its status follows the steps. A work session that works on no step is stopped and stays on the task. |
 | The end | After the last step the board closes the task as done by itself, once the task session's own turn is over: sessions released, archived, its manager told, and what waited for it goes on. |
-| A step that fails | A merge that cannot be made blocks the step with the reason and is an open request to the manager (§47, *Who is asked*); the steps after it wait. The manager has it tried again, lets it wait for a task that resolves the conflict, after which it is tried again by itself, or leaves it out. A DSH that is not connected is waited for. |
+| A step that fails | A merge that cannot be made blocks the step with the reason and is an open request to the manager (§47, *Who is asked*); the steps after it wait. The manager has it tried again, or lets it wait for a task that resolves the conflict, after which it is tried again by itself. To go on without it is to skip the step, so the owner is asked for that on a card (§53). A DSH that is not connected is waited for. |
 | Redo and revise | After the acceptance only steps of `after` can be redone or revised: what the owner accepted does not change under them. A step of `after` marked for the owner's review stays, as any (§46.2). |
 | Reopen | Takes the acceptance back: the steps of `after` wait for the next one. |
 | The page | The editor shows the final review among the stages, with stages before and after it; a stage moves past the review with the same arrows. The card of an accepted task says "Accepted" beside its stage. |
 
-**Limits.** A merge ends the worktree. The next work session of the task gets a new one from the merged branch; a session from before cannot go on without it. What a step after the merge changes is on the task's branch again, unmerged, unless a second merge step follows. A step of `after` marked for the owner's review may be skipped when they say so, and no other review of the task follows that they could be asked in.
+**Limits.** A merge ends the worktree. The next work session of the task gets a new one from the merged branch; a session from before cannot go on without it. What a step after the merge changes is on the task's branch again, unmerged, unless a second merge step follows.
 
 ## 49. A Project session opens sub-Projects (1.6.0, 2027-01-01)
 
@@ -1759,3 +1761,60 @@ An agent has a system prompt of its own, so Fishball's text goes in front of a m
 | Not offered | Only an agent that reports that it takes no MCP servers over HTTP, whatever its name: it could have none of Fishball's tools. One that has reported nothing yet is offered, and its first session finds out. An agent's own terms and account rules apply, and the risk is its owner's: Fishball leaves none out for them, Antigravity included. |
 
 The turn step by step, the limits and everything of DSH-NTR that is relied on: [docs/design/own-sessions-on-agents](../docs/design/own-sessions-on-agents/README.md).
+
+## 53. The board drives a task's procedure (1.6.0, 2027-01-02)
+
+**Why.** The owner: 「流程开会话本身不是自动的吗？只有带有智能判断的步骤才会出现这种问题。如果现在的流程切换还是任务会话驱动的，那就要修。」 Until now the task session briefed and started each step's work session, was woken when it stopped, and decided whether the step was done, redone or skipped. Now the board does all of that (`amenities/taskboard/src/step-driver.js`); a model judges only where a step asks for a judgement, and where the board cannot go on. A task without a procedure is unchanged.
+
+### 53.1 Opening a step
+
+| Point | Decision |
+|---|---|
+| Where | The task session says it once, before the work starts: `taskboard_step` `{action: "place", place: {target, folder, work_preset?, agent?, model?, reasoningEffort?, preset?}}`, the arguments of a start without its words. With `stepId` it holds for that step alone. It is kept on the task (`place`) and on the step. A Project has no folder of its own, so the board knows none: a step without a place is the task session's to answer (`handed: place`), once. |
+| The session | The board calls the target's `session_start` itself, as a start of this task and step: the worktree (§47), the presets (§51.4) and the attach are those of every start. Parallel steps open together. |
+| What it is told | The step's name and instruction, the task's goal, criteria, background and requirements added since, the reports of the earlier steps, what a redone step was sent back for, and how to hand in (§53.2). |
+| A step sent back | Goes on in the session that did it; the steps after it get new sessions, which are told what was sent back and why. |
+| The first stage | Opens with the work on the task: at once, when the task's wait is over, or, for steps it was given after it submitted, when it is sent back. |
+| The next stage | Opens when every step of the stage is done or skipped. Steps after the acceptance (§48) alike. |
+| A call that fails | A start or a message the DSH does not take is tried again by itself, after three times the task session is woken. A DSH that is not connected is waited for and not counted. |
+| A wait that is over | A step that waited for a time or for other tasks goes on by itself: its session is told so, and one nobody worked on yet is opened. What the owner answered goes to the task session first. |
+| It waits | While the board is paused, the task is stopped, given up or at rest, its close runs, the step's DSH is not connected, or the owner has a card about the step (§53.4). |
+
+A start, a message and a judgement each stand on the step before they are made (`step.drive`), so a restart goes on where it was. A start whose answer was lost is looked for by its title, which no other start of the task has, before a new one is made. A word of the task session to a step's session settles what was handed over to it.
+
+### 53.2 Handing in
+
+The last reply of a step's work session starts with one line: `已完成` or `未完成：<reason>` (`Done`, `Not done: <reason>` for an owner whose DSH is not in Chinese). The board reads that line and nothing else. A line works for every DSH and every agent alike; a tool would need one kind for DSH sessions and another for agents. Both languages and plain Markdown around the line are accepted.
+
+| The session stopped | What the board does |
+|---|---|
+| `已完成` | Ends the step; a session that finds nothing to do writes the same and says so. |
+| Anything else: `未完成：…`, no such line, an error, an interruption, or it stands still and never said anything | Wakes the task session at once, which judges the reason first (§53.6). |
+| Stopped by the owner, or taken off the task | Wakes the task session: nobody starts again what the owner stopped. |
+| Waiting for a permission or an answer | Nothing: it has not stopped. |
+
+A return of a session on a step is the board's alone. It is not delivered to the task session, which reads the steps' reports on its card.
+
+### 53.3 Where a judgement is made
+
+- **Auto-judge instructions:** two answers, `done` or back to a step: this one or an earlier one. The Auto-update model gives it; without one, or when it gives no valid answer, the task session does, with the same two answers. A step that was sent back three times goes to the task session at the next time. A step sent back loses the decisions after it, so a step marked for the owner's review comes to them again.
+- **The owner's review:** the board puts the step's report on their card, after the auto-judge. Accept goes on. Send back redoes the step with their words.
+- **A step handed to the task session** (`step.drive.handed`, with why): it may send the session back to work and say what to do, have the step done by another one (`redo` with `newSession`), go back to an earlier step, ask its manager, or ask to wait. It can pass a step only where it was asked to judge it or where only the line was missing. It starts no session for a step and gives none to one: refused `STEP_BY_BOARD`.
+
+### 53.4 Who may take a step away
+
+Only the owner. `skip` of a task session or a manager, and a manager's change that drops or changes a step that has not begun (`revise`, `taskboard_update` `procedure`), ask them on a card in the Project's conversation: 「跳过这一步」 / 「照做」, 「按这个改」 / 「保持原样」. Also when they said it in the conversation. Until they answer, the board opens nothing that the card is about, and a session at work goes on. A change that only adds steps is made at once, and keeps the steps there are. Words beside the answer go to whoever asked, and a work session that starts on the step later reads them too. A later change takes the place of one they have not answered. The owner's answer is the step's: a skipped one stays skipped when an earlier step is redone, and a task session is not asked twice about one they want done.
+
+### 53.5 A procedure under way at the update
+
+Nothing is converted. A session at work goes on; it was never told of the line, so its stop wakes the task session, which passes the step when it is done. A step that has not been opened is opened by the board, once the task session has said where. What was skipped stays skipped.
+
+### 53.6 Whoever stops, the session above judges the reason
+
+The owner, 2027-01-02 (`cmsg_01S8pP5KiEcfXBUQpSEAev8ET7hGE88uoaNyu3TNeYqW1d`): 「工作会话停了，唤醒任务会话，任务会话停了，就唤醒项目会话。每一级被唤醒的上级会话都会检查停止的会话的停止理由是否具有正当性。」 This replaces the board's own asking and trying again of the first design, and holds with and without a procedure.
+
+- **A work session stopped → its task session.** The wake says how the session ended (finished its turn, failed, was stopped, was cut by a restart), gives its last words, and asks first whether that is a real reason to stop: something the session can neither do, decide nor get itself. Is it none (work left over, a question it can answer, a report of progress), the same session is sent back to work and told what to do. Is it one, the task session settles what was missing, asks its Project or asks to wait. A step handed in with `已完成` is no stop: the next one opens without the task session.
+- **A task session stopped → its Project session** (§46.3), asked the same.
+- **No endless rounds.** What a unit's work stopped with is counted while nobody can say that it moved on: for a step, each stop without `已完成` in a row; for a task without a procedure, each turn in a row that failed or was cut, since a turn that finished is ordinary work there. The first three go to the task session. The fourth to the sixth count as the task's own stillness: its Project session is asked, and the task session hears its words. At the seventh the owner gets a question card, and the count begins anew. The owner's own stop is theirs: it is not counted, and not judged; the task session asks them when nothing tells how it goes on.
+
+**Limits.** A session that writes `已完成` and is wrong is not noticed by the board: a step that matters gets auto-judge instructions or the owner's review. Whether every agent writes the line was not tried with real models; one that does not wakes the task session once more. Nobody is told that a step waits for a DSH that is away; its card shows it.

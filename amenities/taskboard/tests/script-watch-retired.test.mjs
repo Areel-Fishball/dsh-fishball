@@ -231,7 +231,10 @@ test('SW-U10 a watch that fired before the upgrade still satisfies its dependent
   const { state, firedAt, evidence, id } = first.task(at(1)).watch
   const now = w.task(at(1)).watch
   assert.deepEqual([now.state, now.firedAt, now.evidence, now.id, Object.hasOwn(now, 'hookId')], [state, firedAt, evidence, id, false])
-  for (const n of [2, 3]) assert.ok(blockIn(w.task(at(n))).unlockedAt, 'waiter ' + n + ' is released: ' + json(blockIn(w.task(at(n)))))
+  assert.ok(blockIn(w.task(at(2))).unlockedAt, 'the waiting task is released: ' + json(blockIn(w.task(at(2)))))
+  // DESIGN §53.1: a step whose wait is over goes on by itself.
+  const [step] = w.task(at(3)).procedure.stages[0].steps
+  assert.deepEqual([step.id, step.status, step.block], [stepOf(3), S.inProgress, undefined], 'the waiting step goes on')
   assert.deepEqual(notices(w), [], 'nothing was retired unfired')
   const read = []
   for (let i = 0; i < 3; i += 1) read.push(...await w.taskTurn(at(1)))
@@ -323,7 +326,11 @@ const OVER = Object.freeze([
   ['the waiting task\'s block is replaced', [waiter(2, at(1))], 2, (w) => update(w, at(2), { status: S.blocked, block: TIMER_BLOCK })],
   ['the waiting task is dropped', [waiter(2, at(1))], 2, (w) => update(w, at(2), { status: S.dropped })],
   ['the waiting step is blocked anew', [waiter(2, at(1), { step: true })], 2, (w) => w.manage(P.own, T.step, { taskId: at(2), stepId: stepOf(2), action: 'block', block: TIMER_BLOCK })],
-  ['the waiting step is skipped', [waiter(2, at(1), { step: true })], 2, (w) => w.manage(P.own, T.step, { taskId: at(2), stepId: stepOf(2), action: 'skip' })],
+  ['the owner agreed to skip the waiting step', [waiter(2, at(1), { step: true })], 2, async (w) => {
+    const asked = await w.manage(P.own, T.step, { taskId: at(2), stepId: stepOf(2), action: 'skip', note: 'fbtest not needed' })
+    await w.ownerAnswers(['Skip This Step'])
+    return asked
+  }],
 ])
 for (const [label, tasks, whose, change] of OVER) {
   test('SW-N6 a notice still waiting is withdrawn, and never read, once ' + label, async (t) => {

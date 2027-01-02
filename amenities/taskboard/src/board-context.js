@@ -14,12 +14,13 @@ import { cancelClosedHandoffs, HANDOFF, handoffInFlight, markHandoffError, openH
 import { FAILURE } from './constants/failures.js'
 import { failureRead, failureText, failureUnread, tellAgain, gaveUp, handled, readdressFailure, tellFailure, turnCompleted } from './failures.js'
 import { ACCEPTANCE_TEXT } from './constants/acceptance.js'
-import { askForReviews, judgeRest, leaveTold, passRefused, passUnanswered, withdrawSettled } from './acceptance.js'
+import { askForReviews, askForStops, judgeRest, leaveTold, passRefused, passUnanswered, withdrawSettled } from './acceptance.js'
 import { askForMerges, mergesMoved } from './merge-requests.js'
 import { notStarted, projectTurnEnded, startFactCurrent, startRead, startText, startUnread, tellWaitingStarts } from './project-start.js'
 import { claimOf } from './projects.js'
 import { pendingHook } from './blocks.js'
 import { runOf } from './procedures.js'
+import { neededSteps, openedProcedures, resumedSteps } from './steps.js'
 import { followsSteps } from './rules.js'
 import { activeBindings, anyIn, closeBindings, closingJournals, factAddress, hasTaskSession, managerAddress, unitOf, unitSessions, unitsOf, withWakeActivity, workersOf, boundTask, withNotice, withTaskWake } from './tasks.js'
 import { awaitsManager, exchangeCurrent, readdressRequests, redeliver, settleTelling, withdrawHolders, withdrawStranded } from './exchanges.js'
@@ -154,9 +155,10 @@ export const ownerLifted = (doc, taskId) => handled(isOwnerStopped(doc, taskId) 
 export function taskResumed(doc, taskId, sessionId) {
   const task = boundTask(doc, taskId, sessionId)
   if (!task) return {}
-  // The owner's words are new input: how often the task stood still before them no longer counts (acceptance.js judgeRest).
+  // The owner's words are new input: how often the task or its work stood still before them no longer counts (acceptance.js judgeRest, askForStops).
   const told = handled(doc, taskId)
-  const heard = told.wakes[taskId]?.still === undefined ? told : withTaskWake(told, taskId, ({ still: _before, ...record }) => record)
+  const heard = [taskId, ...unitsOf(task).map(({ id }) => id)].filter((id) => told.wakes[id]?.still !== undefined || told.wakes[id]?.stops !== undefined)
+    .reduce((next, id) => withTaskWake(next, id, ({ still: _stillness, stops: _stops, ...record }) => record), told)
   const next = isStopped(heard, taskId) ? withoutTaskStop(heard, taskId) : heard
   return next === doc ? {} : { doc: next }
 }
@@ -297,6 +299,8 @@ const bringsFind = ({ pendingKey, owner } = {}) => pendingKey !== undefined && p
 function isMoving({ taskMoving, warn }, taskId) {
   try { return taskMoving?.(taskId) === true } catch (error) { warn?.(error); return true }
 }
+/** `doc` with its procedures as far on as the board moves them by itself here (DESIGN §53): a wait that is over, and what a step needs its task session for. */
+const movedSteps = (doc, at) => neededSteps(resumedSteps(openedProcedures(doc, at), at), at)
 /**
  * Fold eligibility into the domain snapshot. An edge is the identity of a continuous need, not
  * a presentation: after acceptance only the edge remains. A new run of the same step is new work.
@@ -308,7 +312,7 @@ function isMoving({ taskMoving, warn }, taskId) {
  */
 function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMoving, warn, now, language }, turn) {
   // What something else settled meanwhile holds nobody back any more, so it goes before anything is derived.
-  const doc = withdrawSettled(mergesMoved(stored, now(), newId), stateOf)
+  const doc = withdrawSettled(askForStops(movedSteps(mergesMoved(stored, now()), now()), { at: now(), newId, stateOf, language: language.read() }), stateOf)
   const wakes = { ...doc.wakes }
   const facts = { ...doc.facts }
   const current = new Set()
@@ -501,10 +505,10 @@ function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMovin
   for (const id of Object.keys(wakes)) if (id.startsWith(ID.step) && !current.has(id)) delete wakes[id]
   // An incident ends with its task, and so does how it stood still. One of a cause this version does not know is over.
   for (const task of doc.tasks) {
-    const { failed, rest, still, lost, ...record } = wakes[task.id] ?? {}
+    const { failed, rest, still, stops, lost, ...record } = wakes[task.id] ?? {}
     const over = isClosed(task)
     const incident = !over && [undefined, ...Object.values(FAILURE.cause)].includes(failed?.cause) ? failed : undefined
-    const kept = { ...record, ...(incident === undefined ? {} : { failed: incident }), ...(over || rest === undefined ? {} : { rest }), ...(over || still === undefined ? {} : { still }), ...(over || lost === undefined ? {} : { lost }) }
+    const kept = { ...record, ...(incident === undefined ? {} : { failed: incident }), ...(over || rest === undefined ? {} : { rest }), ...(over || still === undefined ? {} : { still }), ...(over || stops === undefined ? {} : { stops }), ...(over || lost === undefined ? {} : { lost }) }
     if (Object.keys(kept).length > 0) wakes[task.id] = kept
     else delete wakes[task.id]
   }

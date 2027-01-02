@@ -3,7 +3,7 @@
 // howToVerify}) needs the task's procedure, if any, complete (every stage ended), at submission (taskboard_update) and at
 // the owner's Approve; step reviews stay independent; Send back and dropping stay allowed. Unit-integration rows over the
 // board's own services (v4-support.mjs: the real store, service and scheduler) — the surfaces behind taskboard_update,
-// taskboard_step, the attach of a start and the owner's Approve / Send back / Drop routes. "A board written by a previous
+// a step's hand-in and skip (DESIGN §53), the attach of a start and the owner's Approve / Send back / Drop routes. "A board written by a previous
 // build" is the stored document written directly and opened by a new world (the strict reader, no service write).
 // Techniques: a decision table (procedure state × task state → refused or accepted), boundary values on "every stage
 // ended" (one step left / the last step done or skipped), state transitions (submit → approve / send back / drop).
@@ -37,24 +37,17 @@ function assertIncomplete(w, out, before, label) {
   const after = w.task(before.id)
   assert.deepEqual([after.status, after.version, after.review ?? null], [before.status, before.version, before.review ?? null], label + ': nothing written: ' + json(after))
 }
-/** taskboard_step on the named step. */
-const stepTool = (w, id, name, action, extra = {}) => answer(() => w.service.step({ taskId: id, stepId: stepNamed(w.task(id), name).id, action, ...extra }))
-async function stepOk(w, id, name, action, extra) {
-  const out = await stepTool(w, id, name, action, extra)
-  assert.equal(out?.ok, true, 'precondition: step ' + name + ' ' + action + ': ' + json(out))
-  await w.tick()
-}
-/** A session attached to the named step, then that step done (extra: its review). */
-async function finishStep(w, id, name, extra) {
-  await w.attach(id, { stepId: stepNamed(w.task(id), name).id })
-  await stepOk(w, id, name, 'done', extra)
-}
 const approve = (w, id, reviewId = w.task(id).review?.id) => answer(() => w.service.approve({ taskId: id, expectedVersion: w.task(id).version, reviewId }))
 const sendBack = (w, id, reviewId = w.task(id).review?.id) => answer(() => w.service.sendBack({ taskId: id, reviewId, feedback: FEEDBACK }))
 const ownerDrop = (w, id) => answer(() => w.service.drop({ taskId: id, expectedVersion: w.task(id).version }))
 const isoIn = (w, ms) => new Date(w.now() + ms).toISOString()
 
 // ---------------------------------------------------------------- submission: refused while the procedure is incomplete
+/** C §9 (When it opens): the wait over, the first stage opened by itself: its steps `names` and the task in_progress. */
+function assertOpened(w, id, names) {
+  const task = w.task(id)
+  assert.deepEqual([task.status, task.block, names.map((name) => stepNamed(task, name).status)], [STATUS.inProgress, undefined, names.map(() => STATUS.inProgress)], 'precondition: opened: ' + json(task))
+}
 /**
  * [label, make(w): answers the task id in the state under test]. Every row: taskboard_update {status: awaiting_review,
  * review} → PROCEDURE_INCOMPLETE with the unfinished current-stage steps, nothing written.
@@ -65,30 +58,30 @@ const INCOMPLETE_SUBMISSIONS = Object.freeze([
     const source = await w.addOne('fbtest rr source')
     return w.addOne('fbtest rr dep', { status: STATUS.blocked, block: BLOCK.dependency(source), procedure: PROCEDURE([['A']]) })
   }],
-  ['unopened: its time hook resolved (unlocked in place), no session attached yet', async (w) => {
+  ['opened by itself: its time hook resolved, no session attached yet', async (w) => {
     const id = await w.addOne('fbtest rr time resolved', { status: STATUS.blocked, block: BLOCK.time(isoIn(w, DUE_MS)), procedure: PROCEDURE([['A']]) })
     await w.tick(DUE_MS + 1000)
-    assert.ok(w.task(id).block?.unlockedAt != null, 'precondition: the hook resolved: ' + json(w.task(id).block))
+    assertOpened(w, id, ['A'])
     return id
   }],
-  ['unopened: its dependency resolved (the source done), no session attached yet', async (w) => {
+  ['opened by itself: its dependency resolved (the source done), no session attached yet', async (w) => {
     const source = await w.addOne('fbtest rr resolved source')
     const id = await w.addOne('fbtest rr dep resolved', { status: STATUS.blocked, block: BLOCK.dependency(source), procedure: PROCEDURE([['A', 'B']]) })
     await w.finish(source)
     await w.tick()
-    assert.ok(w.task(id).block?.unlockedAt != null, 'precondition: the dependency resolved: ' + json(w.task(id).block))
+    assertOpened(w, id, ['A', 'B'])
     return id
   }],
   ['running: stage 1 open, two unstaffed steps', (w) => w.addOne('fbtest rr running', { status: STATUS.inProgress, procedure: PROCEDURE([['A', 'B'], ['C']]) })],
   ['running: a parallel stage with A done and B still open (only B listed)', async (w) => {
     const id = await w.addOne('fbtest rr parallel', { status: STATUS.inProgress, procedure: PROCEDURE([['A', 'B'], ['C']]) })
-    await finishStep(w, id, 'A')
+    await w.handsIn(id, 'A')
     return id
   }],
   ['running: one step left (stage 1 ended, the last stage\'s only step open)', async (w) => {
     const id = await w.addOne('fbtest rr one left', { status: STATUS.inProgress, procedure: PROCEDURE([['A', 'B'], ['C']]) })
-    await finishStep(w, id, 'A')
-    await stepOk(w, id, 'B', 'skip')
+    await w.handsIn(id, 'A')
+    await w.skips(id, 'B')
     assert.equal(stepNamed(w.task(id), 'C').status, STATUS.inProgress, 'precondition: the last stage is open')
     return id
   }],
@@ -127,7 +120,7 @@ test('TBRR-A-DT-02: re-filing (and filing from a stored state) counts as a submi
   await t.test('awaiting_review by a review step: re-filing a final review', async (t) => {
     const w = await v4World(t)
     const id = await w.addOne('fbtest rr refile step', { status: STATUS.inProgress, procedure: { name: 'fbtest rr', stages: [{ steps: [{ name: 'R', review: true }] }, { steps: [{ name: 'N' }] }] } })
-    await finishStep(w, id, 'R', { review: REVIEW })
+    await w.handsIn(id, 'R')
     const before = w.task(id)
     assert.deepEqual([before.status, stepNamed(before, 'R').status], [STATUS.awaitingReview, STATUS.awaitingReview], 'precondition: ' + json(before))
     assertIncomplete(w, await w.update({ id, ...FILE }), before, 'step review')
@@ -152,16 +145,16 @@ test('TBRR-A-DT-02: re-filing (and filing from a stored state) counts as a submi
 test('TBRR-A-DT-03: a final review is still accepted without a procedure, and once the procedure is complete (its last step done, or skipped): awaiting_review with the review (kind final)', async (t) => {
   for (const [label, make] of [
     ['no procedure', (w) => w.addOne('fbtest rr plain')],
-    ['the last step done without a review (complete, in_progress)', async (w) => {
+    ['the last step handed in as done (complete, in_progress)', async (w) => {
       const id = await w.addOne('fbtest rr done', { status: STATUS.inProgress, procedure: PROCEDURE([['A'], ['B']]) })
-      await finishStep(w, id, 'A')
-      await finishStep(w, id, 'B')
+      await w.handsIn(id, 'A')
+      await w.handsIn(id, 'B')
       return id
     }],
-    ['the last step skipped (complete)', async (w) => {
+    ['the last step skipped by the owner (complete)', async (w) => {
       const id = await w.addOne('fbtest rr skipped', { status: STATUS.inProgress, procedure: PROCEDURE([['A'], ['B']]) })
-      await finishStep(w, id, 'A')
-      await stepOk(w, id, 'B', 'skip')
+      await w.handsIn(id, 'A')
+      await w.skips(id, 'B')
       return id
     }],
   ]) {
@@ -177,12 +170,14 @@ test('TBRR-A-DT-03: a final review is still accepted without a procedure, and on
     })
   }
 })
-test('TBRR-A-ST-01: the last step done carrying a final review still moves the task to awaiting_review with that review (kind final); the earlier stage\'s done files no final review', async (t) => {
+test('TBRR-A-ST-01: a step\'s hand-in files no final review, the last one\'s neither: the task stays in_progress until one is submitted, which moves it to awaiting_review with that review (kind final)', async (t) => {
   const w = await v4World(t)
   const id = await w.addOne('fbtest rr last', { status: STATUS.inProgress, procedure: PROCEDURE([['A'], ['B']]) })
-  await finishStep(w, id, 'A')
+  await w.handsIn(id, 'A')
   assert.equal(w.task(id).review, undefined, 'no final review before the last stage')
-  await finishStep(w, id, 'B', { review: REVIEW })
+  await w.handsIn(id, 'B')
+  assert.deepEqual([w.task(id).status, w.task(id).review], [STATUS.inProgress, undefined], 'nor after the last one')
+  assert.equal((await w.update({ id, ...FILE }))?.ok, true, 'filed')
   const task = w.task(id)
   assert.deepEqual([task.status, task.review?.kind, task.review?.whatToReview], [STATUS.awaitingReview, FINAL, REVIEW.whatToReview], json(task))
   assert.ok(stepsOf(task).every((s) => ENDED.includes(s.status)), 'complete: ' + json(task.procedure))
@@ -203,7 +198,7 @@ const STORED = Object.freeze({
   running: ['a running procedure (stage 1 open)', (w) => w.addOne('fbtest rr stored running', { status: STATUS.inProgress, procedure: PROCEDURE([['A', 'B'], ['C']]) })],
   oneLeft: ['a running procedure with one step left', async (w) => {
     const id = await w.addOne('fbtest rr stored one left', { status: STATUS.inProgress, procedure: PROCEDURE([['A'], ['B']]) })
-    await finishStep(w, id, 'A')
+    await w.handsIn(id, 'A')
     return id
   }],
 })
@@ -240,11 +235,12 @@ test('TBRR-A-ST-03: the owner\'s Send back of such a stored final review still w
     })
   }
 })
-test('TBRR-A-ST-04: a final review filed by the last step done (complete procedure) is approved as before: done, and the task blocked on it by a dependency is released', async (t) => {
+test('TBRR-A-ST-04: a final review filed once the last step is done (complete procedure) is approved as before: done, and the task blocked on it by a dependency is released', async (t) => {
   const w = await v4World(t)
   const id = await w.addOne('fbtest rr approve complete', { status: STATUS.inProgress, procedure: PROCEDURE([['A']]) })
   const dependent = await w.addOne('fbtest rr approve dependent', { status: STATUS.blocked, block: BLOCK.dependency(id) })
-  await finishStep(w, id, 'A', { review: REVIEW })
+  await w.handsIn(id, 'A')
+  await w.ok({ id, ...FILE })
   assert.equal(w.task(id).status, STATUS.awaitingReview, 'precondition')
   const out = await approve(w, id)
   assert.equal(out?.ok, true, json(out))
@@ -261,7 +257,7 @@ const REVIEW_STEP = Object.freeze({ name: 'fbtest rr review step', stages: [{ st
 async function stepInReview(t) {
   const w = await v4World(t)
   const id = await w.addOne('fbtest rr step review', { status: STATUS.inProgress, procedure: REVIEW_STEP })
-  await finishStep(w, id, 'R', { review: REVIEW })
+  await w.handsIn(id, 'R')
   const r = stepNamed(w.task(id), 'R')
   assert.ok(r.status === STATUS.awaitingReview && r.review_record?.id, 'precondition: R awaits the owner: ' + json(r))
   return { w, id, reviewId: r.review_record.id }
@@ -273,7 +269,7 @@ test('TBRR-A-ST-05: a review step\'s review is decided while the procedure is in
     assert.equal(out?.ok, true, json(out))
     await w.tick()
     assert.deepEqual([stepNamed(w.task(id), 'R').status, stepNamed(w.task(id), 'N').status], [STATUS.done, PENDING], 'R ended; P still open')
-    await finishStep(w, id, 'P')
+    await w.handsIn(id, 'P')
     assert.equal(stepNamed(w.task(id), 'N').status, STATUS.inProgress, 'the procedure advanced: ' + json(w.task(id).procedure))
     assert.notEqual(w.task(id).status, STATUS.done, 'a step approval never closes the task')
   })

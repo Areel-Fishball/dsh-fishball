@@ -224,13 +224,13 @@ test('TB2A-PROJ-WRITES-DT/ST: Project update/append/step succeed on own tasks an
   const app = await w.callProject(info, T.append, { id: tid(1), text: 'fbtest own addition' }, { callId: 'call-own-append' })
   assert.equal(app?.ok, true, 'own append: ' + json(app))
   assert.deepEqual(w.doc().tasks.find((task) => task.id === tid(1)).additions.map((a) => a.text), ['fbtest own addition'])
-  // Own step revise succeeds (full actions, including revise).
+  // Own step revise succeeds (full actions, including revise); a change that only adds steps is made at once (DESIGN §53.4).
   const procTask = await w.callProject(info, T.add, { tasks: [{ title: 'fbtest own procedure task', ...BRIEF, status: S.inProgress, procedure: { name: 'fbtest own inline', stages: [{ steps: [{ name: 'A' }] }, { steps: [{ name: 'B' }] }] } }] }, { callId: 'call-own-add-proc' })
   assert.equal(procTask?.ok, true, json(procTask))
   const ownProcTaskId = procTask.created[0].id
-  const stepOut = await w.callProject(info, T.step, { taskId: ownProcTaskId, action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'C' }] }] }, { callId: 'call-own-step-revise' })
+  const stepOut = await w.callProject(info, T.step, { taskId: ownProcTaskId, action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'B' }] }, { steps: [{ name: 'C' }] }] }, { callId: 'call-own-step-revise' })
   assert.equal(stepOut?.ok, true, 'own step revise: ' + json(stepOut))
-  assert.deepEqual(w.doc().tasks.find((task) => task.id === ownProcTaskId).procedure.stages.at(-1).steps.map((step) => step.name), ['C'])
+  assert.deepEqual(w.doc().tasks.find((task) => task.id === ownProcTaskId).procedure.stages.map(({ steps }) => steps.map((step) => step.name)), [['A'], ['B'], ['C']])
 
   // Foreign and missing tasks refuse task-not-in-project with no board/connector side effects.
   const foreign = tid(5)

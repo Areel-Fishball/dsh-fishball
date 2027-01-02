@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A, evaluateContexts } from './tb2a/world.mjs'
 import { P, QUESTION, T1, W1, accepted, fixture, json, next, procedureTask, refused, seedSession, withWords, world } from './ps1-worker/world.mjs'
+import { flow, stepWorld } from './steps/world.mjs'
 
 const A = W1.action
 const C = W1.code
@@ -124,11 +125,13 @@ test('PS1W-ASK-BVA-02 twenty open requests are accepted, the twenty-first is lim
 })
 
 test('PS1W-ASK-DT-01 a request on a step: an open step is recorded with its stepId; an unknown step, a step of a later stage, a finished step and a step on a task without a procedure are STEP_NOT_FOUND, nothing written', async (t) => {
-  const w = await led(t)
-  const { id, left, right, later } = await procedureTask(w)
+  const w = await stepWorld(t, { doc: fixture({ led: [T1.own] }) })
+  const id = await flow(w, [['Left', 'Right'], 'Later'])
+  const [left, right, later] = ['Left', 'Right', 'Later'].map((name) => w.step(id, name).id)
   const filed = await w.ask(id, next('step question'), { stepId: right })
   assert.equal(w.request(id, filed.id).stepId, right)
-  accepted(await w.manage(P.own, W1.step, { taskId: id, stepId: left, action: 'done' }), 'precondition: the left step ends')
+  await w.handsIn(id, 'Left')
+  assert.equal(w.step(id, 'Left').status, 'done', 'precondition: the left step ends')
   for (const [label, taskId, stepId] of [['unknown', id, 'fbtest-none'], ['later stage', id, later], ['done', id, left], ['no procedure', T1.own, right]]) {
     refused(await unchanged(w, label, () => w.own(taskId, W1.ask, { taskId, question: 'fbtest', stepId })), C.stepNotFound, undefined, label)
   }

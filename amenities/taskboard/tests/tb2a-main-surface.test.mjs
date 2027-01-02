@@ -258,13 +258,13 @@ test('TB2A-MAIN-DEFAULT-EP/DT: main own-Project entries are pinned to p_default:
   assert.equal(appended?.ok, true, 'main append Default: ' + json(appended))
   assert.equal(w.doc().tasks.find((task) => task.id === tid(1)).additions.length, 1)
 
-  // step revise is available on a Default task.
+  // step revise is available on a Default task; a change that only adds steps is made at once (DESIGN §53.4).
   const withProcedure = await w.callMain(T.add, { tasks: [{ title: 'fbtest default procedure task', ...TASK_BRIEF, status: S.inProgress, procedure: { name: 'fbtest inline', stages: [{ steps: [{ name: 'A' }] }, { steps: [{ name: 'B' }] }] } }] }, { callId: 'call-main-add-procedure', turn: 1, ownerWords })
   assert.equal(withProcedure?.ok, true, json(withProcedure))
   const procTaskId = withProcedure.created[0].id
-  const revised = await w.callMain(T.step, { taskId: procTaskId, action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'C' }] }] }, { callId: 'call-main-step-revise-own' })
+  const revised = await w.callMain(T.step, { taskId: procTaskId, action: 'revise', expectedVersion: 1, stages: [{ steps: [{ name: 'B' }] }, { steps: [{ name: 'C' }] }] }, { callId: 'call-main-step-revise-own' })
   assert.equal(revised?.ok, true, 'main step revise Default: ' + json(revised))
-  assert.deepEqual(w.doc().tasks.find((task) => task.id === procTaskId).procedure.stages.at(-1).steps.map((step) => step.name), ['C'])
+  assert.deepEqual(w.doc().tasks.find((task) => task.id === procTaskId).procedure.stages.map(({ steps }) => steps.map((step) => step.name)), [['A'], ['B'], ['C']])
 
   // Foreign and missing tasks are refused task-not-in-project before side effects for every own-Project entry.
   const missing = tid(999)

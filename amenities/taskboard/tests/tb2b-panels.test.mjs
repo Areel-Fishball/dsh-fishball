@@ -83,10 +83,7 @@ test('TB2b-PANEL-PROJ-01 projected review (final and step) and feedback cards ex
   const feedbackCardId = w.task(feedbackA).block.hook.requestId
   const stepTask = await w.add(CHILD, TB2B.title('panel step review child'), { procedure: { name: 'p', stages: [{ steps: [{ name: 'R1', review: true }] }] } })
   const step = w.task(stepTask).procedure.stages[0].steps[0]
-  await w.attach(stepTask, TB2B.worker('panel-step'), { stepId: step.id })
-  const filed = await w.step({ taskId: stepTask, stepId: step.id, action: 'done', review: TB2B.review('panel-step') })
-  assert.equal(filed?.ok, true, 'precondition: step review filed: ' + json(filed))
-  const stepReviewId = w.task(stepTask).procedure.stages[0].steps[0].review_record.id
+  const stepReviewId = await w.stepToOwner(stepTask, step.id, 'panel-step')
   await w.tick()
   await w.flush()
 
@@ -211,9 +208,7 @@ test('TB2b-PANEL-ANSWER-01 review card answers route to owning Project manager /
   // 2) Step approve card in A -> non-waking information fact to Project A.
   const stepTask = await w.add(A, TB2B.title('panel step A'), { procedure: { name: 'p', stages: [{ steps: [{ name: 'R1', review: true }] }] } })
   const step = w.task(stepTask).procedure.stages[0].steps[0]
-  await w.attach(stepTask, TB2B.worker('panel-answer-step'), { stepId: step.id })
-  await w.step({ taskId: stepTask, stepId: step.id, action: 'done', review: TB2B.review('panel-step') })
-  const stepReview = w.task(stepTask).procedure.stages[0].steps[0].review_record.id
+  const stepReview = await w.stepToOwner(stepTask, step.id, 'panel-answer-step')
   // 3) Send back on non-Default unbound task -> instruction to Project A.
   const backA = await w.add(A, TB2B.title('panel back A'))
   const backAReview = await w.fileReview(backA)

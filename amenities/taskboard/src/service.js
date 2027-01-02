@@ -26,8 +26,12 @@ import { activeBindings, attach, hasTaskSession, isActive, isKept, runsProcedure
 import { closeNotice, createCloseService, stepCloseNotice } from './close.js'
 import { createWorktrees, withWorktree } from './worktrees.js'
 import { acceptedDoc, createAfterAcceptance, stepless } from './after-acceptance.js'
+import { createStepDriver } from './step-driver.js'
+import { createStepJudge } from './step-judge.js'
+import { sentOn } from './steps.js'
 import { PROCEDURE } from './constants/procedures.js'
-import { goesOnAfter } from './procedures.js'
+import { STEP_HINT } from './constants/steps.js'
+import { goesOnAfter, isIncomplete } from './procedures.js'
 import { toolPassIntent, toolUpdateIntent } from './whole-close.js'
 import { boardView, taskView } from './view.js'
 import { reviewOf, workersRefusal } from './reviews.js'
@@ -36,6 +40,7 @@ import { claimOf, projectById, projection, requireSeen, requireSeenTask, seenPro
 import { availableTo } from './procedures.js'
 import { boundProjectSessionId, isHidden, isTaskHidden, projectSessionArchived } from './project-handoff.js'
 import { createOwnerService } from './owner.js'
+import { UNSET_LANGUAGE } from './language.js'
 import { createTaskLead } from './task-lead.js'
 import { FAILURE } from './constants/failures.js'
 import { giveUp, handled } from './failures.js'
@@ -82,9 +87,10 @@ const ownerOf = (doc, taskSessionId) => doc.tasks.find((task) => task.taskSessio
  * `taskSessions()`: whether each new work card gets its own task Session now;
  * on by default, read at each add/recovery so the owner's setting applies without remounting.
  * `suggestions`: the next steps of the emptied board or Project (suggestions.js); the owner's page reads them on their own route only.
+ * `language`: the owner's (language.js), for the line a step is handed in with.
  * `notify()`: publishes a fresh board frame (the row's one change fan-out to SSE and page topics).
  */
-export function createService({ store, sessions, stateOf, scheduler, instance, model, now, limits = defaultLimits, cards = () => undefined, taskSessions = () => TASK_SESSIONS_SETTING.defaultValue, notify, logger, suggestions }) {
+export function createService({ store, sessions, stateOf, scheduler, instance, model, now, limits = defaultLimits, cards = () => undefined, taskSessions = () => TASK_SESSIONS_SETTING.defaultValue, notify, logger, suggestions, language = UNSET_LANGUAGE }) {
   const board = boardStore({ store, scheduler, now, admit: (doc) => projects.admit(doc) })
   const handoffs = createHandoffRunner({ store, instance, board, logger })
   const splitTaskSessions = () => (typeof taskSessions === 'function' ? taskSessions() : taskSessions) === true
@@ -110,11 +116,20 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   }
   const taskOut = (taskId) => view({ taskIds: [taskId] }).tasks[0]
 
-  const closes = createCloseService({ board, instance, scheduler })
+  const closes = createCloseService({ board, instance, scheduler, ended: () => driver.settle() })
   const worktrees = createWorktrees({ board, store, instance, now })
-  const accepted = createAfterAcceptance({ board, store, closes, worktrees, stateOf, moving: (taskId) => scheduler.moving?.(taskId) === true, now })
+  /** Whether the task's own Session is in a turn or about to have one. */
+  const moving = (taskId) => scheduler.moving?.(taskId) === true
+  const accepted = createAfterAcceptance({ board, store, closes, worktrees, stateOf, moving, now })
   const reviews = createOwnerService({ board, inventory: sessions, closes, sessionsFor, stateOf, taskOut, instance })
-  const procedures = createProcedureService({ board, closes, sessionsFor, taskOut, cards })
+  const connectedTargets = () => sessions.targets().filter(({ state }) => state === HOST.targetConnected)
+  const { runStep: changeStep, ...procedures } = createProcedureService({ board, closes, sessionsFor, taskOut, targets: connectedTargets, cards })
+  /** Whether a close of `task` is under way, as it is now. */
+  const isClosing = (task, doc = store.read()) => closes.closingFor(task.id, { taskSessionId: task.taskSessionId ?? null, generation: task[TASK_SESSION.generationField] ?? TASK_SESSION.firstGeneration }, doc)
+  const driver = createStepDriver({
+    board, store, sessions, instance, judge: createStepJudge({ store, model, logger }), runStep: changeStep, moving, isClosing, isOwned: closes.owns, language, now,
+    adopt: (target, claim) => attachOn(currentEpoch(target), claim),
+  })
   const projects = createProjectService({ board, closes, scheduler, instance, notify, archivedOf: projectArchived, recoverStarts: () => recoverHandoffs(), stopsSettled: (taskId) => lead.settled(taskId) })
   const exchanges = createProjectExchange({ board, instance, archived: projectArchived })
 
@@ -167,7 +182,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
    */
   function readOwn({ taskId }) {
     const doc = store.read()
-    return { ok: true, task: taskView(doc, taskIn(doc, taskId), { stateOf }) }
+    return { ok: true, task: taskView(doc, taskIn(doc, taskId), { stateOf, targets: sessions.targets(), whole: true }) }
   }
 
   /**
@@ -312,8 +327,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
    * `author`: the calling Agent's id, from the execution. Answers the own card as readOwn does.
    */
   async function giveUpOwn({ taskId, reason, progress }, author) {
-    const closing = (task, doc) => closes.closingFor(task.id, { taskSessionId: task.taskSessionId ?? null, generation: task[TASK_SESSION.generationField] ?? TASK_SESSION.firstGeneration }, doc)
-    await board.write((doc) => ({ doc: giveUp(doc, { taskId, reason, progress }, author, newId(SCHEDULE.notice.failed), closing) }))
+    await board.write((doc) => ({ doc: giveUp(doc, { taskId, reason, progress }, author, newId(SCHEDULE.notice.failed), isClosing) }))
     return { ...readOwn({ taskId }), failure: { cause: FAILURE.cause.giveUp } }
   }
   async function reportOwn({ taskId, text, expectedVersion }) {
@@ -435,6 +449,12 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
   function checkStartable(doc, taskId) {
     if (isAtRest(doc, taskId)) throw refusal(CODE.taskStopped, WORKER.taskField, undefined, { hint: EXCHANGE_TEXT.stoppedStart })
   }
+  /** The sessions of a procedure's steps are the board's own to start and to give their work (DESIGN §53.1): until it is through, nobody else starts one. */
+  function checkByBoard({ taskId, stepId }, scope) {
+    const doc = store.read()
+    if (scope !== undefined) taskInScope(doc, taskId, 'taskId', scope)
+    if (isIncomplete(openTaskIn(doc, taskId).procedure) && !driver.isOpening(stepId)) throw refusal(CODE.stepByBoard, WORKER.stepField, undefined, { hint: STEP_HINT.byBoard })
+  }
   /** The attach of `args.sessionId` on the one target epoch `target` (`{targetId, endpointEpoch}`), already resolved. */
   async function attachOn(target, args, scope) {
     // A fresh, complete read proves the session exists there and is managed by this Fishball.
@@ -551,7 +571,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       const task = doc.tasks.find((item) => item.id === taskId)
       if (task === undefined) return null
       const standing = { taskSessionId: task.taskSessionId ?? null, generation: task[TASK_SESSION.generationField] ?? TASK_SESSION.firstGeneration }
-      const closing = closes.closingFor(taskId, standing, doc)
+      const closing = isClosing(task, doc)
       return { ...standing, open: !isClosed(task) && !closing, closing, ...(isAtRest(doc, taskId) || scheduler.stopping?.(task.taskSessionId) === true ? { stopped: true } : {}) }
     },
     /**
@@ -581,6 +601,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     }),
     check: portMethod(async ({ taskId, stepId, projectId }) => {
       checkStartable(store.read(), taskId)
+      checkByBoard({ taskId, stepId }, portScope(projectId))
       attachedDoc(store.read(), { taskId, stepId }, undefined, now(), portScope(projectId))
       return { ok: true }
     }),
@@ -597,7 +618,7 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
      * An `order` (new work for the worker) is refused while the task is stopped, as a start is; reading and stopping it
      * is not.
      * An order that names a step gives a session on no step that step (the owner, 2026-12-30: a task uses its sessions
-     * again), by the attach's own rules and before anything is sent. A kept session (tasks.js isKept) takes the other calls
+     * again), by the attach's own rules and before anything is sent; only the board's own order does (step-driver.js). A kept session (tasks.js isKept) takes the other calls
      * whatever step they name; an order without one is a question aside while a procedure runs, else its work goes on
      * outside any step.
      */
@@ -611,10 +632,16 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
       const binding = activeBindings(store.read(), taskId).find((item) => sessionKey(item) === key)
       if (binding === undefined) throw refusal(CODE.workSessionNotBound, WORKER.sessionField)
       const boundStep = binding.stepId ?? null
-      if (order === true && (isKept(binding) || takesStep(taskById(taskId), binding, stepId))) return reuse(binding, stepId, scope)
+      const takes = takesStep(taskById(taskId), binding, stepId)
+      if (order === true && takes) checkByBoard({ taskId, stepId }, scope)
+      if (order === true && (isKept(binding) || takes)) return reuse(binding, stepId, scope)
       if (isKept(binding)) return { ok: true, bindingId: binding.bindingId, stepId: boundStep }
       if ((stepId ?? null) !== boundStep) throw refusal(CODE.workSessionNotBound, WORKER.stepField)
-      if (order === true) checkStartable(store.read(), taskId)
+      if (order === true) {
+        checkStartable(store.read(), taskId)
+        // Its task session sends it on: what the board had handed over of the step is settled by that.
+        await board.write((doc) => { const next = sentOn(doc, taskId, stepId); return next === doc ? {} : { doc: next } })
+      }
       return { ok: true, bindingId: binding.bindingId, stepId: boundStep }
     }),
     /**
@@ -921,8 +948,8 @@ export function createService({ store, sessions, stateOf, scheduler, instance, m
     manageWatch, saveWatch: saveOwnerWatch, pauseWatch: ownerWatch(WATCH_ACTION.pause), resumeWatch: ownerWatch(WATCH_ACTION.resume),
     ...reviews, ...procedures, ...projects, ...exchanges,
     recoverClose: closes.recover,
-    /** What the board does by itself once tasks are accepted or closed, as far as their targets are there (worktrees.js, after-acceptance.js). */
-    settle() { worktrees.settle(); accepted.settle() },
-    dispose() { worktrees.dispose(); accepted.dispose() },
+    /** What the board does by itself for its procedures and for tasks that are accepted or closed, as far as their targets are there (step-driver.js, worktrees.js, after-acceptance.js). */
+    settle() { worktrees.settle(); accepted.settle(); driver.settle() },
+    dispose() { worktrees.dispose(); accepted.dispose(); driver.dispose() },
   })
 }

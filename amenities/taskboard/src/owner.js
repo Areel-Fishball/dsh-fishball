@@ -292,17 +292,17 @@ export function createOwnerService({ board, inventory, closes, sessionsFor, stat
       const task = taskIn(doc, args.taskId)
       const refused = decisionRefusal(task, args.reviewId, sessionsFor(doc)(task.id))
       if (refused) throw refused
-      // A step review sent back returns that step to in_progress, as a task Send back does the task; the task's status follows.
+      // A step review sent back returns that step to in_progress, as a task Send back does the task; the task's status follows. The board
+      // gives the owner's words to the session that did the step (DESIGN §53.3), and the manager hears of it without a wake.
       const step = stepReviewOf(task, args.reviewId)
       const next = step
-        ? settleProcedure(withTask(doc, task, revisedTask(task, { procedure: sentBackStep(task.procedure, step.id) }, at)), task.id, at)
+        ? settleProcedure(withTask(doc, task, revisedTask(task, { procedure: sentBackStep(task.procedure, step.id, feedback) }, at)), task.id, at)
         : decided(withChange(doc, task, { status: STATUS.inProgress, ...roundOver(task) }, at), task.id)
       const recipient = factAddress(task)
       const toTask = recipient.recipient === FACT_RECIPIENT.task
-      const decision = step
-        ? { action: REVIEW.step.sentBack, detail: (toTask ? REVIEW.step.sentBackDetailTask : REVIEW.step.sentBackDetail)(step), stepId: step.id }
-        : { action: REVIEW.sentBack, detail: toTask ? REVIEW.sentBackDetailTask : REVIEW.sentBackDetail }
-      return { doc: ownerLifted(recordDecision(next, args, { ...decision, feedback, instruction: true, ...recipient }, at), task.id) }
+      const decision = step ? { action: REVIEW.step.sentBack, detail: REVIEW.step.sentBackDetail(step), stepId: step.id, wake: false, manager: true }
+        : { action: REVIEW.sentBack, detail: toTask ? REVIEW.sentBackDetailTask : REVIEW.sentBackDetail, instruction: true, ...recipient }
+      return { doc: ownerLifted(recordDecision(next, args, { ...decision, feedback }, at), task.id) }
     })
     return { ...result, task: taskOut(args.taskId) }
   }

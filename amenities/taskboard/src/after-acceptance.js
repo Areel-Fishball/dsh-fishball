@@ -14,7 +14,7 @@ import { newId } from './board-context.js'
 import { BLOCK } from './blocks.js'
 import { closeNotice } from './close.js'
 import { refusal } from './input.js'
-import { acceptedProcedure, changedStep, isThrough, mergeStep, stepped, withStep } from './procedures.js'
+import { acceptedProcedure, changedStep, isHeld, isThrough, mergeStep, stepped, withStep } from './procedures.js'
 import { isAtRest } from './project-suspend.js'
 import { roundOver, textsOf } from './reviews.js'
 import { activeBindings, anyIn, decided, settleProcedure, sessionsOf, withActivity, withChange } from './tasks.js'
@@ -50,10 +50,10 @@ export function createAfterAcceptance({ board, store, closes, worktrees, stateOf
   const atWork = (doc, task) => WORKING.some((state) => anyIn(sessionsOf(doc, task.id, stateOf), state))
   /** As its DSH says, a session that finished its step included: none may write while the worktree is merged. */
   const inWorktree = (doc, task) => activeBindings(doc, task.id).some((binding) => WORKING.includes(stateOf(binding)))
-  /** The merge step to run now, or undefined. */
+  /** The merge step to run now, or undefined: none while the owner has a card about it. */
   function merging(doc, task) {
     const step = mergeStep(task)
-    return step !== undefined && !doc.paused && !isAtRest(doc, task.id) && !(silences.get(step.id)?.until > now()) ? step : undefined
+    return step !== undefined && step.ask === undefined && !isHeld(task.procedure) && !doc.paused && !isAtRest(doc, task.id) && !(silences.get(step.id)?.until > now()) ? step : undefined
   }
   const finishes = (doc, task) => !isClosed(task) && isThrough(task.procedure)
   const due = (doc) => doc.tasks.filter((task) => task.procedure?.accepted === true && (finishes(doc, task) || merging(doc, task) !== undefined))
@@ -73,7 +73,7 @@ export function createAfterAcceptance({ board, store, closes, worktrees, stateOf
     if (task === undefined || isClosed(task) || mergeStep(task)?.id !== stepId) return {}
     const failed = results.filter((result) => !result.merged)
     if (failed.length === 0) {
-      const { procedure, step } = stepped(task.procedure, { action: PROCEDURE.stepAction.done, stepId, host: true }, { at, newId })
+      const { procedure, step } = stepped(task.procedure, { action: PROCEDURE.stepAction.done, stepId }, { at })
       return { doc: settleProcedure(withActivity(withChange(doc, task, { procedure }, at), taskId, ACTIVITY.step, PROCEDURE.activity(PROCEDURE.stepAction.done, step), at), taskId, at) }
     }
     const text = failed.map((result) => result.text).join(' ')

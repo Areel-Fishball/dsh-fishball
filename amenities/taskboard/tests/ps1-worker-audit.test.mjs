@@ -1,11 +1,12 @@
 // Regressions of the independent PS1-WORKER audit of eea5733e6 (2026-12-22), named after its findings: the board's half.
 // Each row states the required behaviour; world: ./ps1-worker/world.mjs (the real row over a fake core).
 // Updated, DESIGN §46: main alone asks the owner (the Project sessions hand a request up to it), a task's own session is reminded of
-// nothing, and a manager's done needs the owner's setting.
+// nothing, and a manager's done needs the owner's setting. DESIGN §53: the board runs a procedure's steps (./steps/world.mjs).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { TB2A } from './tb2a/world.mjs'
 import { P, QUESTION, T1, TARGET, W1, accepted, fixture, json, next, procedureTask, refused, seedSession, withWords, world } from './ps1-worker/world.mjs'
+import { A as STEP, S, flow, stepWorld } from './steps/world.mjs'
 
 const A = W1.action
 const O = W1.outcome
@@ -128,18 +129,17 @@ for (const unit of ['the whole task', 'a step']) for (const running of [true, fa
 const abnormal = (w, manager, taskId) => w.managerLane(manager, taskId).filter((r) => r.wake && /abnormal/i.test(r.summary)).length
 
 test('AUD-P1-08a the task session ending abnormally while one of its steps is being closed is told to the manager once', async (t) => {
-  const w = await led(t)
-  const { id, left, workers } = await procedureTask(w)
+  const w = await stepWorld(t)
+  const id = await flow(w, [['Left', 'Right'], 'Later'])
+  const session = w.on(id, 'Left')
   const gate = Promise.withResolvers()
-  w.io.stopPlan.set(workers.left, () => gate.promise)
-  const closing = watched(w.manage(P.own, W1.step, { taskId: id, stepId: left, action: 'done' }))
-  await w.settle()
-  assert.equal(closing.settled, false, 'precondition: the step close is held')
+  w.io.stopPlan.set(session, () => gate.promise)
+  await w.handsIn(id, 'Left')
+  assert.deepEqual([w.dsh.stops, w.step(id, 'Left').status], [[session], S.inProgress], 'precondition: the step close is held')
   await w.taskTurn(id, O.interrupted)
   gate.resolve()
-  accepted(await closing.promise)
-  await w.settle()
-  assert.equal(abnormal(w, P.own, id), 1)
+  await w.quiet()
+  assert.deepEqual([w.step(id, 'Left').status, abnormal(w, P.own, id)], [S.done, 1])
 })
 
 test('AUD-P1-08b the same end while the whole task is being closed tells nobody', async (t) => {
@@ -176,21 +176,21 @@ for (const count of [39, 40, 41]) {
 
 // ------------------------------------------------------------------- P2-05: the step's own argument in the texts
 
-test('AUD-P2-05 every option of a step\'s wake to the task session that messages its work session names stepId: an unfinished step and one whose block resolved', async (t) => {
-  const w = await led(t)
-  const { id, left, workers } = await procedureTask(w)
-  // Its work session ran and stopped again: news of the unfinished step.
-  for (const state of ['running', 'idle']) await w.setWorker(workers.left, state)
-  const messaging = async () => (await w.taskTurn(id)).filter((r) => r.wake).flatMap((r) => r.text.split('\n')).filter((line) => /^\s*[A-Z]\. /.test(line) && line.includes('session_message'))
-  const unfinished = await messaging()
-  assert.ok(unfinished.length > 0, 'precondition: a messaging option')
-  for (const line of unfinished) assert.match(line, /\bstepId\b/, line)
-  const block = { reason: 'fbtest soon', hook: { kind: 'time', at: new Date(Date.now() + 400).toISOString() } }
-  accepted(await w.manage(P.own, W1.step, { taskId: id, stepId: left, action: 'block', block }), 'block')
-  await w.settle(80)
-  const resumed = (await messaging()).filter((line) => /resume/i.test(line))
-  assert.ok(resumed.length > 0, 'precondition: the resume option')
-  for (const line of resumed) assert.match(line, /\bstepId\b/, line)
+test('AUD-P2-05 every option of a step\'s wake to the task session that messages its work session names stepId: a step that was handed over and one whose question the owner answered', async (t) => {
+  const w = await stepWorld(t)
+  const id = await flow(w, [['Left', 'Right'], 'Later'])
+  const messaging = async (label) => {
+    const lines = (await w.wokenWith(id)).flatMap((text) => text.split('\n')).filter((line) => /^\s*[A-Z]\. /.test(line) && line.includes('session_message'))
+    assert.ok(lines.length > 0, 'precondition: a messaging option, ' + label)
+    return lines
+  }
+  await w.handsIn(id, 'Left', 'Not done: fbtest the server is away')
+  for (const line of await messaging('handed over')) assert.match(line, /\bstepId\b/, line)
+  // A wait for a time ends without the task session (DESIGN §53.1); what the owner answered is its to read first.
+  const block = { reason: 'fbtest the owner decides', hook: { kind: 'userFeedback', question: QUESTION } }
+  accepted(await w.managerStep(id, STEP.block, { stepId: w.step(id, 'Left').id, block }), 'block')
+  await w.ownerAnswers()
+  for (const line of await messaging('answered')) assert.match(line, /\bstepId\b/, line)
 })
 
 // ------------------------------------------------------------------------- risk: a task that moved away and back

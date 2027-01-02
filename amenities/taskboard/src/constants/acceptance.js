@@ -17,6 +17,8 @@ export const ACCEPTANCE = Object.freeze({
   sentBack: 3,
   /** Of this many stillnesses in a row without progress the Project session is told; the next one is the owner's. */
   stills: 3,
+  /** Of this many stops in a row of the same work before it was done, the task session judges the reason, of the next ones its Project session; then the owner is asked (DESIGN §53.6). */
+  stops: Object.freeze({ own: 3, project: 3 }),
   /** A session that refused a task's pauses this many times in a row is not asked for the next one. */
   refusals: 3,
   /** What the Project session looked at before it passed a result. */
@@ -74,15 +76,16 @@ export const ACCEPTANCE_TEXT = Object.freeze({
     'Options:',
     `A. Merge → ${TOOL.task} {action: "${TASK_ACTION.merge}", taskId: ${item.failure === undefined ? 'the finished task' : `"${task.id}"`}}${item.failure === undefined ? '; the answer says what happened' : ' tries it again'}. Changes of the owner's in the way are theirs to commit or put away first.`,
     `B. A conflict → create a task that merges that branch into its own and resolves it, and let this one wait for it: ${call(TASK_ACTION.block, `${item.stepId === undefined ? '' : 'stepId, '}taskIds, reason`)}.${item.failure === undefined ? '' : ' The merge is tried again by itself once that one is finished and merged.'}`,
-    `C. ${item.failure === undefined ? 'It needs none of these changes' : 'The owner wants to go on without the merge'} → ${TOOL.task} {action: "${TASK_ACTION.withoutMerge}", taskId: "${task.id}"}.`,
+    `C. ${item.failure === undefined ? 'It needs none of these changes' : 'It should go on without the merge'} → ${TOOL.task} {action: "${TASK_ACTION.withoutMerge}", taskId: "${task.id}"}${item.failure === undefined ? '' : ': the owner is asked on a card'}.`,
     `D. You cannot settle it → ${call(TASK_ACTION.escalate, 'requestId, reason')}: ${top ? 'the owner gets a card that asks whether to merge' : 'it goes to the Project session above yours, and to the owner when no session above settles it'}.`,
   ].join('\n'),
   /** A task that stands still. */
   still: (task, item) => [
+    item.stops !== undefined ? `Work of task ${quoted(task)} (${at(item)}) has stopped ${item.stops} times in a row before it was done, though its session sent it on.${item.stops >= ACCEPTANCE.stops.own + ACCEPTANCE.stops.project ? ' At the next one the owner is asked.' : ''}` :
     `Task ${quoted(task)} stands still (${at(item)}): its session ended its turn, none of its work sessions runs, and it is still ${task.status}${task.status === STATUS.blocked ? ' though what it waited for is over' : ''}.${item.count > 1 ? ` It is the ${item.count}${item.count === 2 ? 'nd' : 'rd'} time in a row without any progress${item.count >= ACCEPTANCE.stills ? '; at the next one the owner is asked' : ''}.` : ''}`,
-    `Read its card with ${TOOL.read} {taskIds: ["${task.id}"]} (its latest report, steps and sessions) and find out why. Nothing goes on until you act.`,
+    `Read its card with ${TOOL.read} {taskIds: ["${task.id}"]} (its latest report, steps and sessions), find out why it stopped, and judge that reason first. Real is only what its session can neither do, decide nor get itself; work left over, a question it can answer itself or a report of progress is none. Nothing goes on until you act.`,
     'Options:',
-    `A. It can go on → ${call(TASK_ACTION.message, 'text')}: ask what holds it up, or say what you expect next.`,
+    `A. No real reason, or one you can settle → ${call(TASK_ACTION.message, 'text')}: say how it goes on, or ask what holds it up.`,
     `B. It has to wait for other tasks → ${call(TASK_ACTION.block, 'taskIds, reason')}, adding them with ${TOOL.add} first when they do not exist; for a time or the owner's word → ${TOOL.update} with status "${STATUS.blocked}" and a hook.`,
     `C. It is finished → tell it to submit its result with ${TOOL.submitOwn}.`,
     `D. No longer wanted → ${TOOL.update} with status "${STATUS.dropped}".`,
@@ -101,13 +104,14 @@ export const ACCEPTANCE_TEXT = Object.freeze({
   why: Object.freeze({
     card: 'the owner’s answer to its own question card (a high-risk approval)',
     review: (step) => `the owner’s review of its step ${step.id} ${JSON.stringify(step.name)}`,
+    skip: (step) => `the owner’s word on skipping its step ${step.id} ${JSON.stringify(step.name)}`,
     watch: 'its own watch to find something',
   }),
   dropped: (task, awaited) => `Task ${quoted(task)} waits for task ${quoted(awaited)}, which was dropped, so that wait never ends. Change its plan: let it wait for another task with ${call(TASK_ACTION.block, 'taskIds, reason')}, let it go on with "${TASK_ACTION.message}", or drop it.`,
   activity: Object.freeze({
     asksPause: (id) => `asked to pause (${id})`, approved: (id) => `pause approved (${id})`, refused: (id) => `pause refused (${id})`,
     lapsed: (id) => `pause no longer needed (${id})`, submitted: 'result with its Project session', passed: 'result passed by its Project session',
-    direct: 'result goes to the owner directly', sentBack: 'result sent back by its Project session', still: (count) => `stands still (${count})`, asksMerge: (id) => `needs a merge settled (${id})`,
+    direct: 'result goes to the owner directly', sentBack: 'result sent back by its Project session', still: (count) => `stands still (${count})`, stops: (count) => `work stopped ${count} times in a row`, asksMerge: (id) => `needs a merge settled (${id})`,
     raised: (id, name) => `${id} passed on to ${name}`, held: 'made to wait by its Project session',
   }),
   /** Refusal hints. */
@@ -120,11 +124,16 @@ export const ACCEPTANCE_TEXT = Object.freeze({
   }),
 })
 /** The owner's question when no session settled something (stall.js blockedOnOwner), in the owner's language. */
+const STOPS = ACCEPTANCE.stops.own + ACCEPTANCE.stops.project + 1
 export const OWNER_CARD = Object.freeze({
   en: Object.freeze({
     still: Object.freeze({
       reason: () => `No progress after standing still ${ACCEPTANCE.stills} times in a row`,
       question: (name) => `${name} stood still ${ACCEPTANCE.stills} times in a row without progress: how should it go on (for example another way, wait until a time, or drop it)?`,
+    }),
+    stops: Object.freeze({
+      reason: () => `Work stopped ${STOPS} times in a row before it was done`,
+      question: (name) => `${name} stopped ${STOPS} times in a row before it was done: how should it go on (for example another way, wait until a time, or drop it)?`,
     }),
     silent: Object.freeze({
       reason: () => 'Stood still without any Project session acting',
@@ -144,6 +153,10 @@ export const OWNER_CARD = Object.freeze({
     still: Object.freeze({
       reason: () => `连续 ${ACCEPTANCE.stills} 次停下且无进展`,
       question: (name) => `${name} 连续 ${ACCEPTANCE.stills} 次停下且无进展：接下来怎么做（例如换个做法、等到某个时间，或放弃它）？`,
+    }),
+    stops: Object.freeze({
+      reason: () => `连续 ${STOPS} 次没做完就停下`,
+      question: (name) => `${name} 连续 ${STOPS} 次没做完就停下：接下来怎么做（例如换个做法、等到某个时间，或放弃它）？`,
     }),
     silent: Object.freeze({
       reason: () => '停下后无项目会话处理',

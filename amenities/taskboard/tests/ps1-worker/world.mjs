@@ -69,9 +69,9 @@ export async function until(check, label, timeoutMs = 4000) {
  * One booted board. taskSessions is the row's setting (off here: the default, on since the owner's 2026-12-22 decision, is
  * ps1-worker-default-on's), config the whole row config when a case gives one; member(instance) may drop or
  * replace members before the instance is published; workers are the sessions its DSH has from the start ([id, state]);
- * disk: a stored board (../script-watch/world.mjs) to start from instead of doc; archived, language: ../tb2a/world.mjs.
+ * disk: a stored board (../script-watch/world.mjs) to start from instead of doc; archived, language, services: ../tb2a/world.mjs.
  */
-export async function world(t, { doc = fixture(), taskSessions = false, config = { taskSessions }, member = (instance) => instance, workers = [], disk, archived, language } = {}) {
+export async function world(t, { doc = fixture(), taskSessions = false, config = { taskSessions }, member = (instance) => instance, workers = [], disk, archived, language, services } = {}) {
   const io = { task: [], project: [], inTurn: new Set(), waiting: new Map(), taskEnds: new Set(), projectEnds: new Set(), mainEnds: new Set(), targetListeners: new Set(), workers: new Map(workers), connected: true, stopPlan: new Map(), order: [], stopActivity: [], epoch: TARGET.endpointEpoch, get seq() { return queueSeq }, set seq(value) { queueSeq = value }, turns: new Map() }
   const subscribe = (set) => (fn) => { set.add(fn); return () => set.delete(fn) }
   const summary = ([sessionId, state]) => ({ sessionId, title: 'fbtest worker', workspaceId: null, running: state === 'running', runningSubagents: 0, pendingInteraction: state === 'waiting' })
@@ -163,7 +163,7 @@ export async function world(t, { doc = fixture(), taskSessions = false, config =
       }),
     })
   }
-  const base = await indexWorld(t, { doc, config, extend, disk, archived, language })
+  const base = await indexWorld(t, { doc, config, extend, disk, archived, language, services })
   const infos = new Map()
   const infoOf = async (manager) => {
     if (manager === P.default) return base.mainInfo()
@@ -402,6 +402,14 @@ export async function workerReturns(w, workerId, payload) {
   const { handler } = w.state.intercepts.filter(({ registration }) => registration.types.includes(event.type) && (registration.filter?.(event) ?? true))[0]
   await handler(event, { accept: async () => true, commit: async (send) => send(), release: async () => true })
   await w.settle(12)
+}
+
+/** The turn of worker session workerId ends with text as its last reply; with this one it hands in the step it is on (DESIGN §53.2). */
+export function handsIn(w, workerId, text = 'Done\nfbtest all of it') {
+  w.io.workers.set(workerId, 'idle')
+  const said = { text, truncated: false }
+  const turnFinal = { version: 1, turnId: next('turn'), sequence: 1, reason: W1.outcome.completed, message: said }
+  return workerReturns(w, workerId, { outcome: W1.outcome.completed, finalMessage: said, assignment: { id: 'asg-fbtest', purpose: 'work' }, turnFinal })
 }
 
 /** A restart over w's stored board: core's queue outlives it, so what waited on the lanes waits there still. */

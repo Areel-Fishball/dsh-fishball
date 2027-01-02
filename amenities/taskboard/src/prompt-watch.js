@@ -13,9 +13,10 @@ import { CHECK_STATUS, PROMPT_WATCH as WATCH, WATCH_HOLD } from './constants/pro
 import { isClosed, isWatching, SESSION_STATE, STATUS, WATCH_STATE } from './constants/statuses.js'
 import { CODE } from './constants/transitions.js'
 import { checkFields, codePoints, explicitInstant, extraKey, invalid, isRecord, nonblank, refusal, revisedTask, taskText } from './input.js'
-import { awaitsReview, runOf } from './procedures.js'
+import { awaitsReview } from './procedures.js'
 import { isSuspended } from './project-suspend.js'
 import { claimOf } from './projects.js'
+import { driveOf } from './steps.js'
 import { hasTaskSession, managerAddress, withNotice, withTasks, withTaskWake } from './tasks.js'
 import { halted, isPromptWatch } from './watch/classification.js'
 import { isStopped, isUnlocked } from './wake.js'
@@ -82,16 +83,17 @@ const atWork = (session) => session.state === SESSION_STATE.running || session.s
 const stoppedSilently = (session, since) => session === undefined || (session.state === SESSION_STATE.idle && reportedAt(session) <= since)
 /**
  * What `unit` of `task` needs its Session for besides the watch, each named so that the same need later is another one: a hook that
- * resolved, a step that became due, a procedure to hand in, words nobody has acted on (of its wake record: the owner's `owner`, a review
+ * resolved, a step the board handed over, a procedure to hand in, words nobody has acted on (of its wake record: the owner's `owner`, a review
  * sent back or a reopening, and the manager's `words`, a message, an answer or an added requirement), a work session of `out` that
  * stopped without a report. Work that merely stands still is none: that is what the watch is waited for.
  */
 function needsOf(task, unit, own, out = {}, { owner, words }) {
   const due = isUnlocked(unit) ? unit.block.id
     : unit.status !== STATUS.inProgress ? undefined
-      : unit !== task ? (own.length === 0 && unit.staffedRun !== runOf(unit) ? WATCH.need.step(runOf(unit)) : undefined)
+      : unit !== task ? (driveOf(unit).handed === undefined ? undefined : WATCH.need.step(driveOf(unit).handed.at))
         : awaitsReview(task.procedure) ? WATCH.need.review : undefined
-  const stopped = Object.entries(out).filter(([id, since]) => stoppedSilently(own.find(({ bindingId }) => bindingId === id), since))
+  // What a step's session stopped with is the board's to go by (steps.js).
+  const stopped = unit === task ? Object.entries(out).filter(([id, since]) => stoppedSilently(own.find(({ bindingId }) => bindingId === id), since)) : []
   return [...(due === undefined ? [] : [due]), ...[owner?.noticeId, words].filter((id) => id !== undefined), ...stopped.map(([id, since]) => WATCH.need.worker(id, since))]
 }
 /**

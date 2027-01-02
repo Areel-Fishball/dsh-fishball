@@ -3,8 +3,10 @@
 // board as it is and writes nothing (no commit: same revision, versions, activity, bindings and procedure; nothing
 // reserved); service.taskPort.attach(TaskStartAttach) attaches the started session, the only way a work session comes to a
 // task. A refusal resolves {ok: false, code, field?}, the same from both for the same input; neither method rejects.
+// Updated, DESIGN §53: while a procedure runs the board itself starts its steps' sessions, so the check of any other start, which
+// comes before it, is refused STEP_BY_BOARD; the attach of the board's own start (./steps/world.mjs: a whole one) has its rules as before.
 // Techniques: decision table (task state x step argument -> code, across check and attach), state
-// transitions (an unopened procedure stays unopened through checks; the attach opens it and claims the step), EP (a
+// transitions (an unopened procedure stays unopened through refused checks; the attach opens it and claims the step), EP (a
 // missing, non-string or non-record argument). Written by the implementing agent: this session could not start a subagent.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -14,6 +16,7 @@ import { BLOCK, PROCEDURE, STATUS, json, stepNamed, v4World } from './v4-support
 const CODE = Object.freeze({
   notFound: 'not-found', taskClosed: 'TASK_CLOSED', stepRequired: 'STEP_REQUIRED', alreadyBound: 'SESSION_ALREADY_BOUND',
   stepNotFound: 'STEP_NOT_FOUND', stepNotOpen: 'STEP_NOT_OPEN', alreadyStaffed: 'STEP_ALREADY_STAFFED', invalidInput: 'invalid-input',
+  byBoard: 'STEP_BY_BOARD',
 })
 const FIELD = Object.freeze({ taskId: 'taskId', stepId: 'stepId', sessionId: 'sessionId' })
 /** Test data: well-formed IDs no task holds, and the endpoint epoch of v4-support's one fake target (not exported there). */
@@ -30,6 +33,11 @@ function attachArgs(w, taskId, stepId, sessionId = newSession()) {
 }
 /** A refusal's comparable part. */
 const refusalOf = (out) => ({ ok: out?.ok, code: out?.code, field: out?.field })
+/** A start that is the board's own to make: refused, with a hint (contract §3 Own steps). */
+function refusedByBoard(out, label = '') {
+  assert.deepEqual([out?.ok, out?.code], [false, CODE.byBoard], label + json(out))
+  assert.ok(typeof out.hint === 'string' && out.hint.trim() !== '', label + 'a hint: ' + json(out))
+}
 
 /** `work` committed nothing: the very same document (no write at all), so no revision, version, activity or binding change. */
 async function writesNothing(w, work) {
@@ -64,26 +72,26 @@ test('TBPORT-ST-01: check on an open task answers {ok: true} and writes nothing 
   assert.equal(w.doc().activity[id][0].kind, 'attach', 'the attach is logged')
 })
 
-test('TBPORT-ST-02: check of a first-stage step of an unopened procedure is ok and leaves it unopened with no claim; the attach opens it and claims the step; a later check of that step is STEP_ALREADY_STAFFED', async (t) => {
+test('TBPORT-ST-02: check of a first-stage step of an unopened procedure, a start of its task\'s own, is refused STEP_BY_BOARD and leaves it unopened with no claim; the attach of the board\'s start opens it and claims the step; a second attach on that step is STEP_ALREADY_STAFFED', async (t) => {
   const w = await v4World(t)
   const id = await w.addOne('fbtest port unopened', { status: STATUS.blocked, block: BLOCK.time(), procedure: PROCEDURE([['A', 'B'], ['C']]) })
   const stepA = stepNamed(w.task(id), 'A')
   const procedure = json(w.task(id).procedure)
   for (let i = 0; i < 2; i += 1) {
-    const out = await writesNothing(w, () => port(w).check({ taskId: id, stepId: stepA.id }))
-    assert.deepEqual(out, { ok: true })
+    refusedByBoard(await writesNothing(w, () => port(w).check({ taskId: id, stepId: stepA.id })))
   }
   assert.equal(json(w.task(id).procedure), procedure, 'the procedure is unchanged (not opened, no worker)')
   const out = await port(w).attach(attachArgs(w, id, stepA.id))
   assert.equal(out?.ok, true, json(out))
   assert.notEqual(stepNamed(w.task(id), 'A').status, stepA.status, 'the attach opened the first stage')
   assert.equal(w.doc().bindings.find((b) => b.bindingId === out.bindingId)?.stepId, stepA.id)
-  const again = await writesNothing(w, () => port(w).check({ taskId: id, stepId: stepA.id }))
+  const again = await writesNothing(w, () => port(w).attach(attachArgs(w, id, stepA.id)))
   assert.deepEqual(refusalOf(again), { ok: false, code: CODE.alreadyStaffed, field: FIELD.stepId })
 })
 
 /**
- * Decision table: the board state and the arguments, and the one code check and attach both answer.
+ * Decision table: the board state and the arguments, and the one code check and attach both answer; on an incomplete procedure
+ * (`byBoard`) that is the attach's, and the check is refused before any of it.
  * `setup(w)` answers {taskId, stepId?}; each caller gets a session of its own, so only the task and step decide.
  */
 const ROWS = Object.freeze([
@@ -113,7 +121,8 @@ const ROWS = Object.freeze([
   ['non-string taskId', CODE.invalidInput, FIELD.taskId, async () => ({ taskId: 42 })],
 ])
 for (const [label, code, field, setup] of ROWS) {
-  test('TBPORT-DT-01 ' + label + ': check and attach both refuse ' + code + ' (field ' + field + ') and the board is unchanged', async (t) => {
+  const byBoard = label.startsWith('incomplete procedure')
+  test('TBPORT-DT-01 ' + label + ': ' + (byBoard ? 'check refuses STEP_BY_BOARD, attach ' : 'check and attach both refuse ') + code + ' (field ' + field + ') and the board is unchanged', async (t) => {
     const w = await v4World(t)
     const { taskId, stepId } = await setup(w)
     const answers = await writesNothing(w, async () => ({
@@ -121,7 +130,9 @@ for (const [label, code, field, setup] of ROWS) {
       attach: await port(w).attach(attachArgs(w, taskId, stepId)),
     }))
     const expected = { ok: false, code, field }
-    for (const [caller, out] of Object.entries(answers)) assert.deepEqual(refusalOf(out), expected, caller + ': ' + json(out))
+    if (byBoard) refusedByBoard(answers.check, 'check: ')
+    else assert.deepEqual(refusalOf(answers.check), expected, 'check: ' + json(answers.check))
+    assert.deepEqual(refusalOf(answers.attach), expected, 'attach: ' + json(answers.attach))
   })
 }
 

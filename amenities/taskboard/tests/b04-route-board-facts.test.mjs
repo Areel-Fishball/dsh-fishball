@@ -56,7 +56,8 @@ const B04 = Object.freeze({
     time: 'its time was reached',
     /** DESIGN §46.4: the awaited task is finished, by the owner's acceptance or its manager's pass alike. */
     finished: (id) => 'task ' + id + ' is finished',
-    attended: 'no attached session is running',
+    /** DESIGN §53.6: a task session whose work stopped is asked first whether that is a real reason to stop. */
+    attended: 'real reason to stop',
     unattended: 'no session is attached',
     step: 'no session',
   }),
@@ -444,7 +445,7 @@ for (const on of [true, false]) {
   })
 }
 
-test('B04-3a (ST last worker running → idle, R1 R2 R5 R6): A keeps its task Session; its running worker goes idle: A\'s lane gets one waking record naming "no attached session is running"; the same idle state re-reported, refreshes and main\'s completed stops add nothing; main and B nothing', async (t) => {
+test('B04-3a (ST last worker running → idle, R1 R2 R5 R6): A keeps its task Session; its running worker goes idle: A\'s lane gets one waking record asking whether that is a real reason to stop; the same idle state re-reported, refreshes and main\'s completed stops add nothing; main and B nothing', async (t) => {
   const w = await b04World(t)
   const { id: a, worker } = await workingTask(w, 'A')
   const b = await bystander(w)
@@ -659,7 +660,7 @@ test('B04-R1-step (EP step unit): a bound task whose running procedure has due s
 
 // ------------------------------------------------------------------------------------------------ review extension
 
-test('B04-3a-2 (ST two workers, R1 R2): A with its own Session has two running workers: the first going idle while the other still runs gives A nothing and main nothing; the last going idle gives A exactly one record naming "no attached session is running"', async (t) => {
+test('B04-3a-2 (ST two workers, R1 R2): A with its own Session has two running workers: the first going idle while the other still runs gives A nothing and main nothing; the last going idle gives A exactly one record asking whether that is a real reason to stop', async (t) => {
   const w = await b04World(t)
   const { id: a, worker: first } = await workingTask(w, 'A')
   const second = await w.attach(a, 'A2', SESSION_STATE.running)

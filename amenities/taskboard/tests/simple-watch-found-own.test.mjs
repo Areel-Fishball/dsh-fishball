@@ -2,14 +2,15 @@
  * Watches (docs/design/simple-watch): what the task's own session is told, from the requirement alone. A find of a work task's watch, whoever
  * set it, reaches that task's session once, with the found text. Left unhandled where nobody works on the task, that is one stillness its manager
  * is asked about (updated, DESIGN §46.3: the session is reminded of nothing); where the task waits for something else or a work session is on
- * it, nothing follows. And work the owner sent back while the task's own watch runs is due as without a watch, until its session answers.
+ * it, nothing follows. And work the owner sent back while the task's own watch runs is due as without a watch, until its session answers; a
+ * step they sent back is the board's to give to its work session (DESIGN §53), so it is due here once that one stops with it undone.
  * World: ./simple-watch/world.mjs.
  * Techniques: decision table (what the task is doing x who set the watch; what was sent back x the answer), state transition (find, Stop, close,
  * move, restart), BVA (tellings), EP.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { QUESTION, procedureTask, workerReturns } from './ps1-worker/world.mjs'
+import { QUESTION, TARGET, handsIn, procedureTask, workerReturns } from './ps1-worker/world.mjs'
 import { HOUR, MINUTE, NOTHING, O, P, PROMPT, ROUTE, S, STATE, T1, TOOL, accepted, clone, found, json, watchBoard, watchWorld } from './simple-watch/world.mjs'
 
 const EVERY = 10
@@ -62,8 +63,7 @@ const returned = async (w) => {
   await workerReturns(w, WORKER, { outcome: O.completed, finalMessage: { text: 'fbtest all done', truncated: false } })
 }
 const REVIEW = { whatToReview: 'fbtest what', howToVerify: 'fbtest how' }
-const stepDone = async (w, { id }, stepId, more) => accepted(await w.own(id, 'taskboard_step', { taskId: id, action: 'done', stepId, ...more }))
-/** A task whose first step, to be reviewed or not, has an idle worker. */
+/** A task whose first step, to be reviewed or not, has an idle worker; nobody said where its steps run. */
 const procedure = (review) => async (w) => {
   const item = { title: 'fbtest steps', goal: 'fbtest g', criteria: 'fbtest c', background: 'fbtest b', status: S.inProgress, procedure: { name: 'fbtest p', stages: ['one', 'two'].map((name) => ({ steps: [{ name, review }] })) } }
   const { id } = accepted(await w.manage(P.own, TOOL.add, { tasks: [item] })).created[0]
@@ -72,8 +72,8 @@ const procedure = (review) => async (w) => {
   await w.worker(id, WORKER, 'idle', { stepId: first })
   return { id, first }
 }
-/** A task at a step that nobody has worked on yet. */
-const nextStep = async (w) => { const { left, right, ...x } = await procedureTask(w); for (const step of [left, right]) await stepDone(w, x, step); return x }
+/** A task whose first stage was handed in, at a step the board cannot open: its session has to say where that one runs. */
+const nextStep = async (w) => { const { workers, ...x } = await procedureTask(w); for (const session of [workers.left, workers.right]) await handsIn(w, session); return x }
 /** `make`: the task (else T1.own), before `who` sets its watch; `then`: after it. */
 async function arrange(t, { make, then }, who) {
   const w = await watchWorld(t)
@@ -88,7 +88,7 @@ const stood = async (w, { id }) => assert.deepEqual(await told(w, id), WOKEN, 'p
 for (const [doing, row, who] of [
   ['in progress', {}, OWN], ['in progress, what the board\'s start told it not read yet', {}, OWNER], ['in progress, standing still before', { then: stood }, MANAGER],
   ['at a step whose worker stands still', { make: procedure(false) }, OWN],
-  ['at a due step, standing still before', { make: nextStep, then: stood }, MANAGER],
+  ['at a step the board cannot open, standing still before', { make: nextStep, then: stood }, MANAGER],
 ]) {
   test('SW-FND-01 ' + doing + ', ' + who + ' finds something: its session is told at once what was found, and no more; left so, its manager is asked about one stillness', async (t) => {
     const { w, id } = await arrange(t, row, who)
@@ -108,7 +108,7 @@ test('SW-FND-01 in progress with its manager\'s words not read yet: the find is 
 
 const BLOCKED = Object.freeze({ then: block(() => ({ kind: 'time', at: Date.now() + 5000 * HOUR })) })
 const IN_REVIEW = Object.freeze({ then: async (w, { id }) => accepted(await w.own(id, 'taskboard_submit_own', { taskId: id, review: REVIEW })) })
-const STEP_IN_REVIEW = Object.freeze({ make: procedure(true), then: (w, x) => stepDone(w, x, x.first, { review: REVIEW }) })
+const STEP_IN_REVIEW = Object.freeze({ make: procedure(true), then: (w) => handsIn(w, WORKER) })
 const standing = (w, id) => { const { status, block: wait, review, procedure: steps } = w.task(id); return clone({ status, wait, review, steps }) }
 for (const [doing, row, other] of [
   ['blocked until a time far away', BLOCKED, MANAGER], ['blocked on an open task', { then: block(() => ({ kind: 'dependency', taskId: T1.own2 })) }, MANAGER],
@@ -246,10 +246,30 @@ test('SW-FND-10 a watching task, and a work task without a session of its own: t
 
 const WORDS = 'fbtest once more, with the blue lamp'
 const sendBack = async (w, id, { id: reviewId }) => accepted(await w.ownerPost('/api/fishball-taskboard/send-back', { taskId: id, reviewId, feedback: WORDS }))
-/** `make`, `then`: as above; `back`: the owner's words; `work`: its session puts a worker to it. */
+const STOPPED = 'fbtest which blue is meant?'
+/** Core passes a message to the session of the first step on: it has the step, as the board says, and is at work. */
+async function goesOn(w, { id, first }) {
+  accepted(await w.port().workSession({ taskId: id, stepId: first, targetId: TARGET.targetId, endpointEpoch: w.io.epoch, sessionId: WORKER, order: true }))
+  await w.setWorker(WORKER, 'running')
+}
+/** The owner sends the first step back, and its session goes on with it; answers what that one was told. */
+async function stepBack(w, x) {
+  const sent = () => w.bridgeCalls.filter(({ method }) => method === 'session_message').map(({ payload }) => payload)
+  const before = sent().length
+  await sendBack(w, x.id, w.task(x.id).procedure.stages[0].steps[0].review_record)
+  await w.look()
+  const messages = sent().slice(before)
+  assert.deepEqual(messages.map(({ sessionId, stepId }) => [sessionId, stepId]), [[WORKER, x.first]], 'the board gives it back to the session that did it')
+  await goesOn(w, x)
+  return messages[0].message
+}
+/** `make`, `then`: as above; `back`: the owner's words; `words`: what its session hears of it, when not them; `work`: its session puts a worker to it; `ends`: that one is done. */
 const BACK = Object.freeze({
   'the owner sends the whole task back': { ...IN_REVIEW, back: (w, { id }) => sendBack(w, id, w.task(id).review), work: run },
-  'the owner sends a step back': { ...STEP_IN_REVIEW, back: (w, { id }) => sendBack(w, id, w.task(id).procedure.stages[0].steps[0].review_record), work: (w) => w.setWorker(WORKER, 'running') },
+  'the owner sends a step back, whose session then stops with it undone': {
+    ...STEP_IN_REVIEW, words: STOPPED, work: goesOn, ends: (w) => handsIn(w, WORKER),
+    async back(w, x) { await stepBack(w, x); await handsIn(w, WORKER, 'Not done: ' + STOPPED) },
+  },
   'the owner reopens the task and its manager resumes the watch': {
     then: async (w, { id }) => accepted(await w.finish(P.own, id)), work: run,
     async back(w, { id }) {
@@ -263,7 +283,7 @@ async function sentBack(t, row, who = OWN) {
   for (let i = 0; i < 2; i += 1) await turn(w, id)
   await row.back(w, x)
   await w.look()
-  assertWaits(w, id, WORDS)
+  assertWaits(w, id, row.words ?? WORDS)
   assert.equal(w.watch(id)?.state, who === OWN ? STATE.armed : undefined, 'precondition')
   return { w, x, id }
 }
@@ -274,7 +294,7 @@ for (const [what, row] of Object.entries(BACK)) {
       assert.deepEqual(await told(w, id), WOKEN)
     })
   }
-  for (const [answer, act, after] of [['sets its watch again', (w, x) => SET[OWN](w, x.id)], ['puts a worker to it, which returns', row.work, returned]]) {
+  for (const [answer, act, after] of [['sets its watch again', (w, x) => SET[OWN](w, x.id)], ['puts a worker to it, which returns', row.work, row.ends ?? returned]]) {
     test('SW-FND-12 ' + what + '; its session reads the words and ' + answer + ': it only waits for its watch from then on', async (t) => {
       const { w, x, id } = await sentBack(t, row)
       assert.equal((await turn(w, id, () => act(w, x))).length, 1)
@@ -282,6 +302,14 @@ for (const [what, row] of Object.entries(BACK)) {
       assert.deepEqual(await told(w, id), QUIET)
     })
   }
+  test('SW-FND-13 ' + what + ', and its session sets its watch before and again after it read the words: it only waits for its watch from then on', async (t) => {
+    const { w, id } = await sentBack(t, row)
+    await SET[OWN](w, id)
+    assert.equal((await turn(w, id, () => SET[OWN](w, id))).length, 1)
+    assert.deepEqual(await told(w, id), QUIET)
+  })
+  // That a work session stopped is no word of the owner's: a watch set before it was read is simple-watch-own-wait's SW-WAIT-04.
+  if (row.words !== undefined) continue
   test('SW-FND-13 ' + what + ', and its session sets its watch before it read the words: that is no answer, it is told them and may stand still as if it had not', async (t) => {
     const { w, id } = await sentBack(t, row)
     await SET[OWN](w, id)
@@ -297,10 +325,14 @@ for (const [what, row] of Object.entries(BACK)) {
     assertWaits(w, id, WORDS)
     assert.deepEqual(await told(w, id), WOKEN)
   })
-  test('SW-FND-13 ' + what + ', and its session sets its watch before and again after it read the words: it only waits for its watch from then on', async (t) => {
-    const { w, id } = await sentBack(t, row)
-    await SET[OWN](w, id)
-    assert.equal((await turn(w, id, () => SET[OWN](w, id))).length, 1)
+}
+
+for (const who of [OWN, NONE]) {
+  test('SW-FND-16 the owner sends a step back, ' + who + ': the session that did it gets their words from the board, and the task\'s own session is told nothing while that one works', async (t) => {
+    const { w, x, id } = await arrange(t, STEP_IN_REVIEW, who)
+    for (let i = 0; i < 2; i += 1) await turn(w, id)
+    const message = await stepBack(w, x)
+    assert.ok(message.includes(WORDS), message)
     assert.deepEqual(await told(w, id), QUIET)
   })
 }

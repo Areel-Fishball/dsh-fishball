@@ -15,6 +15,8 @@
  *      id): no port or an older one → board-not-loaded, a throwing read → operation-failed, an unlisted id → forbidden; a
  *      session a task holds → forbidden naming the task for an order. Nothing is sent but that list read. X12 plugin clients
  *      are unchanged.
+ *   DRIVE (DESIGN §53.1, 2027-01-02) a plugin client's message or redirect that names a `taskId` goes the way the task's own does: the port is
+ *      asked first, as for an order, and only what it admits is sent, without taskId and stepId (the presets: ../bridge-preset.test.mjs).
  *   REL (owner, 2026-12-30: work sessions stay until their task closes) main's session_release of a session a task holds now
  *      (workOwner non-null) → forbidden with the taskId and a message that it stays with its task until that is done or
  *      dropped, and that session_stop stops its work; task start on without a port → board-not-loaded; a throwing owner read → operation-failed; nothing sent in
@@ -288,11 +290,55 @@ export function registerRoleToolsBridgeCases() {
     }
   })
 
-  caseTest(ID, 'C3 X12', 'a plugin\'s scoped client is unchanged: message, redirect and both starts reach the link, also for a session a task holds', async () => {
+  caseTest(ID, 'C3 X12', 'a plugin\'s scoped client is unchanged: message and redirect that name no task and both starts reach the link, also for a session a task holds', async () => {
     const w = await roleWorld()
     const client = w.facade.bridge('fbtest-plugin', [...ORDERS, ...STARTS])
     for (const raw of ORDERS) assert.equal((await client.call(raw, orderArgs('w-own-1')))?.ok, true, raw)
     for (const raw of STARTS) assert.equal((await client.call(raw, { folder: 'fbtest-ws', title: 'T', message: 'M', attachments: [], taskId: 't_fbtest_root' }))?.ok, true, raw)
     assert.deepEqual(w.link.calls.map((c) => c.name), [...ORDERS, ...STARTS])
+  })
+
+  const clientOf = (w, operations = ORDERS) => w.facade.bridge('fbtest-plugin', operations)
+  caseTest(ID, 'DRIVE DT sent', 'a plugin client\'s message / redirect asks the port for an order with this target\'s epoch when it names a task, and is then sent once without taskId and stepId; one without a task is sent as given and asks the board nothing, with or without a port', async () => {
+    for (const raw of ORDERS) {
+      const args = orderArgs('w-own-1')
+      for (const step of [{}, { stepId: 's1' }]) {
+        const w = await roleWorld()
+        assert.equal((await clientOf(w).call(raw, { ...args, taskId: 't_fbtest_own', ...step }))?.ok, true, raw)
+        assert.deepEqual(w.order.map((e) => [e.at === 'link' ? e.name : e.at, e.args]), [
+          ['workSession', { taskId: 't_fbtest_own', ...step, ...TARGET, sessionId: 'w-own-1', order: true }], [raw, args]], raw + ': asked, then sent without task fields')
+      }
+      for (const policy of ['port', 'empty', 'none']) {
+        const w = await roleWorld({ policy })
+        assert.equal((await clientOf(w).call(raw, args))?.ok, true, raw + ' ' + policy)
+        assert.deepEqual(w.order, [{ at: 'link', name: raw, args }], raw + ' ' + policy)
+      }
+    }
+  })
+
+  caseTest(ID, 'DRIVE DT refused', 'nothing is sent of a message / redirect that names a task when the port refuses it (its answer comes back unchanged), throws or is not held, when the taskId is blank, or when the client\'s list does not hold the operation', async () => {
+    const stepByBoard = { ok: false, code: 'STEP_BY_BOARD', field: 'stepId', hint: 'fbtest hint' }
+    const notBound = { ok: false, code: CODE.notBound, field: 'sessionId' }
+    for (const raw of ORDERS) {
+      const call = (w, more = {}, operations) => clientOf(w, operations).call(raw, { ...orderArgs('w-own-1'), taskId: 't_fbtest_own', stepId: 's1', ...more })
+      for (const refusal of [stepByBoard, notBound]) {
+        const w = await roleWorld({ port: { work: refusal } })
+        assert.deepEqual(await call(w), refusal, raw)
+        assert.deepEqual(w.link.calls, [], raw + ' ' + refusal.code)
+      }
+      const broken = await roleWorld()
+      broken.port.workSession = async () => { throw new Error('fbtest workSession failure') }
+      const unheld = { empty: await roleWorld({ policy: 'empty' }), none: await roleWorld({ policy: 'none' }) }
+      const other = await roleWorld()
+      for (const [label, w, code, more, operations] of [
+        ['throws', broken, CODE.failed], ['no port', unheld.empty, CODE.boardNotLoaded], ['no policy', unheld.none, CODE.boardNotLoaded],
+        ['blank', await roleWorld(), MCP.refusal.invalidArguments, { taskId: ' ' }], ['not listed', other, CODE.forbidden, {}, [LISTED]],
+      ]) {
+        const result = await call(w, more, operations)
+        assert.deepEqual([result?.ok, result?.code], [false, code], raw + ' ' + label + ': ' + show(result))
+        assert.deepEqual(w.link.calls, [], raw + ' ' + label)
+      }
+      assert.deepEqual(boardWrites(other), [], raw + ': out of the client\'s list, the board is not asked')
+    }
   })
 }

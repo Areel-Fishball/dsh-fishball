@@ -10,7 +10,7 @@ import { TOOL } from './host.js'
  * alone starts work sessions. A work session stays with the task that started it, for good (the owner, 2027-01-01; DESIGN §47).
  */
 export const TASK_START_TEXT = Object.freeze({
-  rule: `Engineering work is led by the task's own task session: ${TOOL.task} {action: "start", taskId} gives a task one, and only it starts, briefs and redirects work sessions (its session_start requires taskId, plus stepId for a procedure step, and attaches the session). You have no tool to start or message a work session, and a work session never changes to another task: it belongs to the task session that started it, also when its task moves to another Project.`,
+  rule: `Engineering work is led by the task's own task session: ${TOOL.task} {action: "start", taskId} gives a task one, and only it starts, briefs and redirects work sessions (its session_start requires taskId, and attaches the session; the board itself opens those of a procedure’s steps). You have no tool to start or message a work session, and a work session never changes to another task: it belongs to the task session that started it, also when its task moves to another Project.`,
   /** Staff the task: its manager gives it a task session. */
   lead: `start its task session with ${TOOL.task} {action: "start", taskId}`,
 })
@@ -70,7 +70,7 @@ export const TRANSITION_HINT = Object.freeze({
   [TRANSITION_CODE.initialRequired]: `Give each new task a status (a watching task, kind "${TASK_KIND.watching}": ${STATUS.watching}). ` + CREATE_HINT,
   [TRANSITION_CODE.initialNotAllowed]: `A new work task starts ${STATUS.inProgress} or ${STATUS.blocked}; a watching task (kind "${TASK_KIND.watching}") starts ${STATUS.watching}. ` + CREATE_HINT,
   [TRANSITION_CODE.taskKindWatching]: `An old trigger belongs to a watching task only, and only its own task session arms it with ${TOOL.watchOwn}. A watching task is watching or dropped; it is never blocked, in review or done.`,
-  [TRANSITION_CODE.procedureIncomplete]: `This task follows a procedure: its status follows its current steps until the last stage ends, and its final review waits for that end, even before the procedure opens. Change a step instead: staff it (${TASK_START_TEXT.lead}, which staffs its steps; staffing a first-stage step opens an unopened procedure) or taskboard_step (done, skip, redo, block); the last done may carry the review that moves it to awaiting_review. You can always set dropped.`,
+  [TRANSITION_CODE.procedureIncomplete]: `This task follows a procedure: its status follows its current steps until the last stage ends, and its final review waits for that end, even before the procedure opens. The board runs the steps; the task submits its result after the last one. A task that has no task session: ${TASK_START_TEXT.lead}. Change a step with ${TOOL.step}. You can always set dropped.`,
   [TRANSITION_CODE.ownerAccepts]: `The owner accepts this task themself: it is done once they accept its review. When its task session has submitted it, look at the result and pass it with ${TOOL.task} {action: "pass", taskId, reviewId, checked}; the owner is asked then. A task without a task session: status "${STATUS.awaitingReview}" with a review. Not wanted any more: "${STATUS.dropped}".`,
 })
 /** Statuses removed in v4, refused invalid-input on `status` with the replacement named. */
@@ -167,7 +167,8 @@ export const CODE = Object.freeze({
   stepNotOpen: 'STEP_NOT_OPEN',
   stepRequired: 'STEP_REQUIRED',
   stepAlreadyStaffed: 'STEP_ALREADY_STAFFED',
-  reviewRequired: 'REVIEW_REQUIRED',
+  /** What the board does itself with a procedure's steps: start their sessions, end them, merge (DESIGN §53). */
+  stepByBoard: 'STEP_BY_BOARD',
   /** L03: the owner's approval closed the task but its task Session archive did not complete or verify. */
   archiveIncomplete: 'TASK_ARCHIVE_INCOMPLETE',
   /** L07/L08: the owner's reopen could not restore the closed task's original Session; the card stays closed. */

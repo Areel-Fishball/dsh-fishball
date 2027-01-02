@@ -1,6 +1,6 @@
 /**
  * World ops over one more provider of DSH's (LISTED), whose models a case decides: what GET models is made from. Its
- * models never answer anything; the scripted provider beside it (the judge's model, DSH's default) stays as it is.
+ * models answer as the scripted provider beside it does (the judge's model, DSH's default), which stays as it is.
  */
 import { FakeAdapter } from 'fishball-test-helpers/fake-llm'
 import { deferred } from 'fishball-test-helpers/wait'
@@ -11,7 +11,10 @@ export function listedModelOps(ctx) {
   let registration
   let prepared = 0
   let hold
-  const named = (info) => ({ ...info, provider: LISTED.provider, name: models.find(({ id }) => id === info.id)?.name ?? info.id })
+  const named = (info) => {
+    const { name = info.id, reasoning } = models.find(({ id }) => id === info.id) ?? {}
+    return { ...info, provider: LISTED.provider, name, ...(reasoning === undefined ? {} : { reasoning }) }
+  }
   class ListedAdapter extends FakeAdapter {
     providerInfo(provider) { return { id: provider, name: LISTED.providerName } }
     async listModels(provider) {
@@ -29,7 +32,7 @@ export function listedModelOps(ctx) {
   }
   return {
     /**
-     * The provider's models are `list` ([{id, name}]) from now on. Its first use registers it, which DSH tells; after that
+     * The provider's models are `list` ([{id, name, reasoning?}]; `reasoning`: dsh-llm's LlmModelReasoningInfo) from now on. Its first use registers it, which DSH tells; after that
      * DSH tells the change only when `told` (its llm service then publishes llm/adapters-updated).
      */
     listedModels({ list, told = false }) {

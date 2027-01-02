@@ -123,6 +123,14 @@ export const ops = ({ ctx, model, world }) => {
     core().api.targetsChanged()
     return { ok: true, revision, ...seeded.result }
   }
+  async function callTool({ sessionId, name, args, callId = EXT.callPrefix + ++callSeq, rootCallId = callId, asSessionId }) {
+    const agent = await world.agentOf(sessionId)
+    const definition = ctx.tools.get(name, agent)
+    if (!definition) return { missing: true }
+    const caller = asSessionId === undefined ? agent : await world.agentOf(asSessionId)
+    const execute = () => definition.execute(args, { callId, rootCallId, name, arguments: args, agent: caller, signal: new AbortController().signal })
+    try { return { value: await (asSessionId === undefined ? execute() : asForced(execute)) } } catch (error) { return { threw: world.errorInfo(error) } }
+  }
   return {
     ...listedModelOps(ctx),
     /**
@@ -163,6 +171,24 @@ export const ops = ({ ctx, model, world }) => {
     /** A listing only a fresh read sees (the targets' listeners are told later: coreTargetsNotify), a race stand-in. */
     coreSessionsQuiet({ targetId, sessions }) { core().sessions[targetId] = sessions.map((x) => ({ ...x })); return true },
     coreTargetsNotify() { core().api.targetsChanged(); return true },
+    /**
+     * A session the board started itself (fake-core.mjs sessionStart): its flags now, or `gone` from its DSH; `quiet` as coreSessionsQuiet. Answers
+     * whether it is one.
+     */
+    coreBoardSession({ sessionId, running = false, runningSubagents = 0, pendingInteraction = false, gone = false, quiet = false }) {
+      const own = core().boardSessions.get(sessionId)
+      if (own === undefined) return false
+      if (gone) core().boardSessions.delete(sessionId)
+      else Object.assign(own.summary, { running, runningSubagents, pendingInteraction })
+      if (!quiet) core().api.targetsChanged()
+      return true
+    },
+    /** Lists, of the sessions the board started, only `sessionIds` (omitted: all again); answers how many of these there are. */
+    coreBoardSessionsShown({ sessionIds } = {}) {
+      for (const [id, own] of core().boardSessions) own.isHidden = sessionIds !== undefined && !sessionIds.includes(id)
+      core().api.targetsChanged()
+      return [...core().boardSessions.values()].filter(({ isHidden }) => !isHidden).length
+    },
     /** `offered`: whether ui.asks exists at all (R6: the real core offers none). */
     coreCards({ cards, offered = false }) { core().cards = cards; core().asksOffered = offered; core().api.cardsChanged(); return true },
     coreRefuse({ value }) { core().refuse = value; return true },
@@ -394,13 +420,22 @@ export const ops = ({ ctx, model, world }) => {
      * (DSH 0.3.0-rc.2 PTC: callId "<outer>:ptc:<n>", rootCallId the model's outer call).
      * `asSessionId`: a forced call, the definition of `sessionId`'s scope executed with that other session's Agent.
      */
-    async tool({ sessionId, name, args, callId = EXT.callPrefix + ++callSeq, rootCallId = callId, asSessionId }) {
-      const agent = await world.agentOf(sessionId)
-      const definition = ctx.tools.get(name, agent)
-      if (!definition) return { missing: true }
-      const caller = asSessionId === undefined ? agent : await world.agentOf(asSessionId)
-      const execute = () => definition.execute(args, { callId, rootCallId, name, arguments: args, agent: caller, signal: new AbortController().signal })
-      try { return { value: await (asSessionId === undefined ? execute() : asForced(execute)) } } catch (error) { return { threw: world.errorInfo(error) } }
+    tool: callTool,
+    /**
+     * A tool of the task's own session, called as a turn of it calls one. Where that session is no real one of this DSH (boardEnsureTaskSession), the
+     * board's task setups mount it on a stand-in with its id.
+     */
+    async taskTool({ taskId, name, args }) {
+      const sessionId = boardPort().taskSessionIdFor(taskId)
+      const call = { sessionId, name, args: { taskId, ...args } }
+      if (core().api.agents()?.get(sessionId) !== undefined) return callTool(call)
+      const tools = new Map()
+      const agent = { id: sessionId, session: { id: sessionId } }
+      const scope = { tools: { register(definition) { tools.set(definition.name, definition); return () => {} } }, on: () => () => {}, effect: () => {} }
+      for (const setup of core().taskSetups) await setup.fn(scope, agent, { role: FAKE_CORE.role.task, sessionId, taskId })
+      if (!tools.has(name)) return { missing: true }
+      const callId = EXT.callPrefix + ++callSeq
+      try { return { value: await tools.get(name).execute(call.args, { callId, rootCallId: callId, name, arguments: call.args, agent, signal: new AbortController().signal }) } } catch (error) { return { threw: world.errorInfo(error) } }
     },
     async toolDescription({ sessionId, name }) { const d = ctx.tools.get(name, await world.agentOf(sessionId)); return d ? String(d.description ?? '') : null },
     async toolParameters({ sessionId, name }) { return ctx.tools.get(name, await world.agentOf(sessionId))?.parameters ?? null },

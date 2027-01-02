@@ -98,7 +98,7 @@ const REQUIRED = Object.freeze({
 const LIST = (type) => Object.freeze({ type: 'array', items: Object.freeze({ type }) })
 const RECORD = Object.freeze({ type: 'object' })
 const SHOWN = Object.freeze({
-  tasks: LIST('object'), stages: LIST('object'), taskIds: LIST('string'), block: RECORD, review: RECORD, ownerQuestion: RECORD, hook: RECORD,
+  tasks: LIST('object'), stages: LIST('object'), taskIds: LIST('string'), block: RECORD, place: RECORD, newSession: Object.freeze({ type: 'boolean' }), review: RECORD, ownerQuestion: RECORD, hook: RECORD,
   expectedVersion: Object.freeze({ type: 'integer' }), delete: Object.freeze({ type: 'boolean' }), takeTasks: Object.freeze({ type: 'boolean' }), watch: undefined, procedure: undefined, svg: undefined,
 })
 /** The parameters as the model reads them. The tool's own check stays as it was: the board answers what is missing and still reads a list sent as text. */

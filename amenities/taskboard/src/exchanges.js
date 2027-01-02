@@ -59,7 +59,7 @@ const VIEW = Object.freeze({
   [ABOUT.block]: ({ text, wait }) => ({ about: ABOUT.block, reason: text, ...(wait.needs === undefined ? { until: wait.at } : { needs: wait.needs }) }),
   // Its id is on the card, so that the card is read before the result is passed.
   [ABOUT.review]: () => ({ about: ABOUT.review }),
-  [ABOUT.still]: ({ count }) => ({ about: ABOUT.still, count }),
+  [ABOUT.still]: ({ count, stops }) => ({ about: ABOUT.still, ...(stops === undefined ? { count } : { stops }) }),
   [ABOUT.merge]: ({ text, taskIds }) => ({ about: ABOUT.merge, ...(taskIds === undefined ? { reason: text } : { unmerged: taskIds }) }),
 })
 /** The open requests the session of Project `projectId` has to settle, as its live view lists them; `tasks`: those it may know of. */

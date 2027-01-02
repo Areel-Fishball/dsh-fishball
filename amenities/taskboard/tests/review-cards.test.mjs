@@ -11,17 +11,17 @@ import { until } from 'fishball-test-helpers/wait'
 import { APPROVE, CARD_ANSWER, FAKE_CORE, FIXTURE, PROCEDURE, REVIEW_CARD, SEND_BACK, SESSION_STATE, STATUS, TARGET, TOOL, WAIT, codePoints } from './system/constants.mjs'
 import { inputs, letGo, row, sessionOf, setWorker, worker } from './system/cases.mjs'
 import { activityHas, openTask, reviewTask, sessionOps } from './system/owner.mjs'
-import { inReview, reviewStep, staff, startedTask, STEP_REVIEW, stepOk, stepsOf, taskWith, assertStatuses } from './system/procedures.mjs'
+import { finish, inReview, reviewStep, startedTask, stepsOf, taskWith, assertStatuses } from './system/procedures.mjs'
 import { answerOutcome, answerReview, assertRoster, reviewCard, reviewCards } from './system/waiting.mjs'
 import { connected, failed, json, sharedWorld } from './system/world.mjs'
 
 const world = sharedWorld('tb-review-cards')
-const { status: STEP_STATUS, step: STEP } = PROCEDURE
+const { status: STEP_STATUS } = PROCEDURE
 const { option: OPTION, question: QUESTION } = REVIEW_CARD
 const watch = Object.freeze({ kind: FAKE_CORE.watch.waiting, name: REVIEW_CARD.source })
 const changes = (tb) => tb.call('coreWatchCount', watch)
-/** Test data: session titles that tell rosters apart; an untitled session is listed by its id. */
-const TITLE = Object.freeze({ a: 'fbtest step A worker', b: 'fbtest step B worker', untitled: '' })
+/** Test data: an untitled session is listed by its id. */
+const TITLE = Object.freeze({ untitled: '' })
 /** Test data: the feedback typed on a card (surrounding blanks are trimmed by the decision). */
 const typed = (label) => '  ' + SEND_BACK.feedback(label) + ' \n'
 /** Test data: a multibyte/astral card answer of exactly `length` code points, trimmed and complete. */
@@ -102,14 +102,16 @@ row(world, 'RC-T1-02', 'no roster', 'T1: an awaiting_review task without a sessi
   await tb.quiet()
   for (const other of others) assert.equal(await reviewCard(tb, other), undefined, 'no card for ' + json((await tb.task(other)).status))
 })
-row(world, 'RC-T1-03', 'step review cards', 'T1: a running procedure [Prep] → [A ‖ B] → [Z] with both review steps A and B done with a review: one card per step review (cardId its record id), header the task title, "' + QUESTION.step(2, 3, '<step>') + '", options exactly [' + OPTION.step + ', ' + OPTION.sendBack + '], each roster only that step\'s own worker; a task\'s final review of the same procedure reads the final question with [Accept]', async (tb) => {
+row(world, 'RC-T1-03', 'step review cards', 'T1: a running procedure [Prep] → [A ‖ B] → [Z] (updated, DESIGN §53.3) with both review steps A and B handed in by the sessions the board gave them: one card per step review (cardId its record id), header the task title, "' + QUESTION.step(2, 3, '<step>') + '", options exactly [' + OPTION.step + ', ' + OPTION.sendBack + '], each roster only that step\'s own session, by the title the board started it with; a task\'s final review of the same procedure reads the final question with [Accept]', async (tb) => {
   const id = await startedTask(tb, 'review card steps', [['Prep'], [reviewStep('A'), reviewStep('B')], ['Z']])
-  await staff(tb, id, 'A', { title: TITLE.a })
-  await staff(tb, id, 'B', { title: TITLE.b })
-  for (const name of ['A', 'B']) await stepOk(tb, id, name, STEP.done, STEP_REVIEW)
+  const worked = {}
+  for (const name of ['A', 'B']) worked[name] = (await finish(tb, id, name)).s
   await tb.quiet()
   const t = await tb.task(id)
-  await inputs([['A', TITLE.a], ['B', TITLE.b]], async (name, title) => {
+  const titles = Object.fromEntries(Object.entries(worked).map(([name, s]) => [name, sessionOf(t, s)?.title]))
+  // §53.1: no other start of the task has that title, so it tells the rosters apart.
+  assert.ok(titles.A?.startsWith('A · ') && titles.B?.startsWith('B · '), 'precondition: each session has its step\'s title: ' + json(t.sessions))
+  await inputs(Object.entries(titles), async (name, title) => {
     const record = stepsOf(t)[name].review_record
     const card = await cardById(tb, record.id)
     assertCard(card, t, record, QUESTION.step(2, 3, name), OPTION.step)
@@ -240,7 +242,7 @@ row(world, 'RC-T3-05', 'replaced review', 'T3: after the worker ran and Fishball
   await inputs([[OPTION.final, { selected: [OPTION.final] }], ['send back', { selected: [OPTION.sendBack], custom: typed('old card') }]], (label, answer) => assertNoOp(tb, f.id, f.reviewId, answer, label))
   assert.deepEqual([(await reviewCard(tb, f.id))?.cardId, await cardById(tb, f.reviewId)], [now.review.id, undefined])
 })
-row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: [' + OPTION.final + '] is refused (not this card\'s option; v2) and changes nothing; [' + OPTION.step + '] approves the step (done, decision approved; the task advances to B, its worker kept on no step); [' + OPTION.sendBack + '] with a typed text sends the step back (in_progress, no record, the session kept, one wake keyed owner:<recordId>); either way the card leaves', async (tb) => {
+row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: [' + OPTION.final + '] is refused (not this card\'s option; v2) and changes nothing; [' + OPTION.step + '] approves the step (done, decision approved; the task advances to B, its worker kept on no step); [' + OPTION.sendBack + '] with a typed text sends the step back (in_progress, no record, its session at work on it again; updated, §53.3: no wake, its manager told once, keyed owner:<recordId>); either way the card leaves', async (tb) => {
   const spec = [[reviewStep('R')], ['B']]
   const id = await taskWith(tb, 'review card step approve', spec)
   const { s, recordId } = await inReview(tb, id, 'R')
@@ -257,10 +259,11 @@ row(world, 'RC-T3-06', 'step decisions', 'T3 on a step review of [R] → [B]: ['
   const mark = await tb.noticeMark()
   await answerReview(tb, review.recordId, { selected: [OPTION.sendBack], custom: typed('step') })
   const sent = await tb.taskWhen(back, (t) => stepsOf(t).R?.status === STEP_STATUS.inProgress && !stepsOf(t).R.review_record, 'the step is sent back')
-  assert.deepEqual([Boolean(sessionOf(sent, review.s)), await cardById(tb, review.recordId)], [true, undefined], json(sent))
+  assert.deepEqual([sessionOf(sent, review.s)?.stepId, await cardById(tb, review.recordId)], [stepsOf(sent).R.id, undefined], json(sent))
+  await tb.taskWhen(back, (t) => sessionOf(t, review.s)?.state === SESSION_STATE.running, 'the board gives the step back to its session')
   await tb.quiet()
-  const wakes = (await tb.wakes(mark)).filter((n) => String(n.dedupeKey).endsWith(SEND_BACK.dedupeEnd(review.recordId)))
-  assert.equal(wakes.length, 1, 'one owner wake: ' + json(wakes))
+  const told = (await tb.notices(mark)).filter((n) => String(n.dedupeKey).endsWith(SEND_BACK.dedupeEnd(review.recordId)))
+  assert.deepEqual(told.map((n) => n.wake), [false], 'its manager is told once, without a wake: ' + json(told))
 })
 
 // ================================================================ D2: why a reply was refused (item D, 2026-12-11)

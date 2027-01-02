@@ -151,10 +151,11 @@ export function registerPersonaCases() {
     assert.equal(text.includes(W.sessionRelease), false, 'names session_release')
   })
   // The owner, 2026-12-30: 「这样任务会话可以自由的复用所有的工作会话」 (DESIGN "Work sessions stay until the task closes").
-  test(name('PS1W-PERSONA-EP-04', 'the Task persona: its work sessions stay its own until the task is done or dropped; one on no step gets its next step by session_message with that stepId; continuing one and starting a new one are two decisions: a fix goes back to the session that did the work, a retest gets a new session that is told what was fixed'), async () => {
+  test(name('PS1W-PERSONA-EP-04', 'the Task persona: its work sessions stay its own until the task is done or dropped, and it gives none of them a step (DESIGN §53.3); continuing one and starting a new one are two decisions: a fix goes back to the session that did the work, a retest gets a new session that is told what was fixed'), async () => {
     const lines = personaLines(await taskPersonaText())
     const stay = lines.find((l) => /\bwork sessions stay yours until your task is done or dropped\b/i.test(l)) ?? ''
-    expectWords(stay, [/\bon no step\b[^.]*\bsession_message\b[^.]*\bstepId\b/i])
+    expectWords(stay, [/\byou release none yourself\b/i])
+    assert.doesNotMatch(stay, /\bstepId\b/)
     const decide = lines.find((l) => /\btwo decisions\b/i.test(l)) ?? ''
     expectWords(decide, [/\bcontinuing\b[^.;]*\bstarting a new one\b/i, /\bfix\b[^.]*\bgoes back to the session that did the work\b/i,
       /\btest a fix again in a new session\b/i, /\btell the new test session what was fixed\b/i])

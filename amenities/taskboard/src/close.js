@@ -314,7 +314,8 @@ async function closeTaskSessionResources(instance, taskId, identity) {
   }
 }
 
-export function createCloseService({ board, instance, scheduler }) {
+/** `ended()`: called once a close let go of its sessions. */
+export function createCloseService({ board, instance, scheduler, ended = () => {} }) {
   const enqueue = serialQueue()
   // A close still owns its worker until stop/release finishes, even after detachment.
   const closingSessions = new Set()
@@ -558,6 +559,7 @@ export function createCloseService({ board, instance, scheduler }) {
       // Closes are serialized, so nothing else can own a reservation here.
       closingSessions.clear()
       unhold()
+      ended()
     }
   }
 

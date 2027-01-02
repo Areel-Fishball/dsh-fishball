@@ -26,7 +26,8 @@ export function worldOptions({ core = true, packages = [SUBJECT.dir], env = {}, 
   // config itself passes `config` (null: nothing stored).
   if (config !== null) overlay.push({ id: SUBJECT.name, config })
   // `extension`: a feature's own world ops over ext.mjs; `rows`: its own overlay entries.
-  return { packages, extension, env, overlay: [...overlay, ...rows] }
+  // Every core this board runs with has the task role's members (fake-core.mjs taskRoles): a procedure needs its task's own session (DESIGN §53.1).
+  return { packages, extension, env: { [FAKE_CORE.taskRolesEnv]: '1', ...env }, overlay: [...overlay, ...rows] }
 }
 export function sharedWorld(label, options = {}) {
   let world

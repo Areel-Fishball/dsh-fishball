@@ -7,7 +7,7 @@ import { BINDING_HISTORY, FIXTURE, PROCEDURE, ROUTE, STATUS, TARGET, TOOL } from
 import { letGo, refusedWith, row, worker } from './system/cases.mjs'
 import { bodyOf as ownerBodyOf, drop, ensureTaskSession, reopen, reopenBodyOf } from './system/owner.mjs'
 import { json, sharedWorld } from './system/world.mjs'
-import { bodyOf, createProcedure, procedureTask, staff } from './system/procedures.mjs'
+import { answerSteps, bodyOf, createProcedure, procedureTask, staff } from './system/procedures.mjs'
 
 const world = sharedWorld('tb-procedure-history')
 /** BVA: the history holds exactly its size, then one more binding closes than it holds. */
@@ -48,12 +48,13 @@ row(world, 'R3-P2-never-attached:', 'once staffed', 'a procedure task staffed on
     }
   }
 })
-row(world, 'R3-P2-never-attached:', 'never attached', 'contrast, with the history past its size: a procedure task (in_progress, v4) that never had a binding may still replace its procedure and remove it', async (tb) => {
+row(world, 'R3-P2-never-attached:', 'never attached', 'contrast, with the history past its size: a procedure task (in_progress, v4) that never had a binding may still replace its procedure and remove it, each once the owner agreed (§53.4)', async (tb) => {
   const lib = await libraryOf(tb)
   assert.ok((await tb.storedBindings()).filter((b) => b.endedAt).length >= BINDING_HISTORY.closedBindings, 'precondition: the history is full')
   const id = await procedureTask(tb, 'never attached', lib.start.id)
-  await tb.ok(TOOL.update, { id, procedure: lib.other.id })
+  const agreed = async (next) => { await tb.ok(TOOL.update, { id, procedure: next }); await answerSteps(tb, id, PROCEDURE.card.change.agree) }
+  await agreed(lib.other.id)
   assert.equal((await tb.task(id)).procedure?.source?.id, lib.other.id)
-  await tb.ok(TOOL.update, { id, procedure: null })
+  await agreed(null)
   assert.equal((await tb.task(id)).procedure ?? null, null)
 })

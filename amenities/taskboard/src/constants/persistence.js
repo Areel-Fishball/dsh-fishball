@@ -38,6 +38,8 @@ export const ID = Object.freeze({
   binding: 'b_',
   procedure: 'pr_',
   step: 'ps_',
+  /** A card that asks the owner about a step or a procedure (procedures.js); also its question's id. */
+  ask: 'pa_',
   /** One committed requirement addition on a card (split task B06); also its stable queue identity. */
   addition: 'ad_',
   /** One manager ↔ Task exchange entry (exchanges.js); also its queue identity. */

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { STATUS } from './v4-support.mjs'
 import { P, T1, TARGET, W1, accepted, clone, fixture, json, next, world } from './ps1-worker/world.mjs'
+import { flow, stepWorld } from './steps/world.mjs'
 
 const BOARD = '/api/fishball-taskboard/board'
 const LED = Object.freeze([T1.own, T1.own2, T1.sib, T1.def])
@@ -165,24 +166,20 @@ test('OWT-EP-02 malformed arguments are refused as a value, never by a rejection
 })
 
 // ================================================================ a kept session (DT: a procedure runs or not × what the owner did)
-/** A one-stage task with sessions on steps A and B; `ended`: the steps that ended, whose sessions are kept. */
-async function flowTask(w, ended) {
-  const { created: [{ id }] } = accepted(await w.manage(P.own, 'taskboard_add', { tasks: [{ title: next('flow'), goal: 'fbtest goal', criteria: 'fbtest criteria', background: 'fbtest background', status: STATUS.inProgress, procedure: { name: 'fbtest flow', stages: [{ steps: [{ name: 'A' }, { name: 'B' }] }] } }] }))
-  accepted(await w.act(P.own, W1.action.start, { taskId: id }), 'precondition: started')
-  const [a, b] = w.task(id).procedure.stages[0].steps.map((step) => step.id)
-  const sessions = { a: 'session-fbtest-told-a-' + id, b: 'session-fbtest-told-b-' + id }
-  await w.worker(id, sessions.a, IDLE, { stepId: a })
-  await w.worker(id, sessions.b, IDLE, { stepId: b })
-  for (const stepId of [a, b].slice(0, ended)) accepted(await w.own(id, W1.step, { taskId: id, stepId, action: 'done' }), 'precondition: the step ends')
+/** A board that runs a task's steps (./steps/world.mjs): a one-stage task with its sessions on steps A and B, `ended` of which were handed in, so that their sessions are kept. */
+async function flowTask(t, ended) {
+  const w = await stepWorld(t, { doc: fixture({ led: LED }) })
+  const id = await flow(w, [['A', 'B']])
+  const sessions = { a: w.on(id, 'A'), b: w.on(id, 'B') }
+  for (const name of ['A', 'B'].slice(0, ended)) await w.handsIn(id, name)
   await w.taskTurn(id)
-  return { id, sessions, stepB: b }
+  return { w, id, sessions, stepB: w.step(id, 'B').id }
 }
 const [STEP_ENDED, ALL_ENDED] = [1, 2]
 for (const [did, words] of DID) {
   const writes = words() !== undefined
   test('OWT-DT-03 a kept session, no procedure running, the owner ' + did + ': it ' + (writes ? 'counts as working again, so while it runs the task is not followed up' : 'stays kept') + '; the other one stays kept, and both stay on the task', async (t) => {
-    const w = await led(t)
-    const { id, sessions } = await flowTask(w, ALL_ENDED)
+    const { w, id, sessions } = await flowTask(t, ALL_ENDED)
     assert.deepEqual((await kept(w, id)).sort(), [sessions.a, sessions.b], 'precondition: both kept')
     accepted(await told(w, sessions.a, words()))
     assert.deepEqual((await kept(w, id)).sort(), writes ? [sessions.b] : [sessions.a, sessions.b])
@@ -194,8 +191,7 @@ for (const [did, words] of DID) {
     assert.equal(followed.length > 0, !writes, 'followed up while it runs: ' + json(followed))
   })
   test('OWT-DT-04 a kept session while the procedure still runs, the owner ' + did + ': it stays kept, on no step; the running step and its session are untouched; the line and the notice are there all the same', async (t) => {
-    const w = await led(t)
-    const { id, sessions, stepB } = await flowTask(w, STEP_ENDED)
+    const { w, id, sessions, stepB } = await flowTask(t, STEP_ENDED)
     assert.deepEqual(await kept(w, id), [sessions.a], 'precondition')
     const [before, lines, text] = [clone(await facts(w, id)), await lineTexts(w, id), words()]
     const { added } = await newRecords(w, async () => accepted(await told(w, sessions.a, text)))
@@ -206,8 +202,7 @@ for (const [did, words] of DID) {
   })
 }
 test('OWT-DT-05 a session at work on a step, written to: it stays on its step, not kept, with the task\'s version and steps as they were', async (t) => {
-  const w = await led(t)
-  const { id, sessions } = await flowTask(w, STEP_ENDED)
+  const { w, id, sessions } = await flowTask(t, STEP_ENDED)
   const before = await facts(w, id)
   accepted(await told(w, sessions.b, next('owner words')))
   assert.deepEqual(await facts(w, id), before)

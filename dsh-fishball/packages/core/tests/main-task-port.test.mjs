@@ -8,6 +8,8 @@
  *   M3 `register` returns a function that withdraws the port. A second `register` while one is held throws a
  *      `TypeError` and registers nothing: the first port stays. After a withdrawal the holder is empty again (M1),
  *      a new port can be registered, and the earlier registration's function no longer removes anything.
+ *   M4 a plugin's message or redirect that names a task (DESIGN §53.1, 2027-01-02) asks the port held for an order with the target's own epoch, then
+ *      reaches the connector without `taskId` and `stepId`; refused, or with no port held, nothing is called. One that names no task asks nobody.
  * Techniques: EP over the guarded start tools (contracts `TASK_START.tools`); state transitions of the holder
  * (empty → held → second register refused → withdrawn → held by another). Level: core's real main row booted in an
  * in-process DSH (manager/ptc-host.mjs) with core's link swapped for the wire area's scripted link
@@ -18,7 +20,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { SEAM_TARGETS, UI_SEAM } from 'fishball-shared/ui-seam'
-import { TASK_START } from '../contracts/constants.js'
+import { MCP, TASK_START } from '../contracts/constants.js'
 import { ManagerHostWorld, sdkMissing } from './manager/ptc-host.mjs'
 import { installLoader, loadCaller } from './manager/traced-receiver.mjs'
 import { importWithLink } from './support/link-swap.mjs'
@@ -28,7 +30,8 @@ const ID = 'TASKSTART-MAIN'
 const MAIN_ROW = path.join(import.meta.dirname, '..', 'src', 'main', 'index.js')
 const SCRIPTED = path.join(import.meta.dirname, 'wire', 'running-sessions-link.mjs')
 const START_TOOLS = Object.freeze(Object.values(TASK_START.tools))
-const WATCHED = Object.freeze([...START_TOOLS, ...TASK_START.cleanup])
+const MESSAGES = Object.freeze([MCP.tools.sessionMessage, MCP.tools.sessionRedirect])
+const WATCHED = Object.freeze([...START_TOOLS, ...TASK_START.cleanup, ...MESSAGES])
 const FIXTURE = Object.freeze({
   tempPrefix: 'fbtest-task-port-',
   caller: 'fbtest-taskboard',
@@ -75,7 +78,7 @@ class TaskPortWorld extends ManagerHostWorld {
     assert.equal(links.length, 1, 'the added target made its link through the scripted module')
     const [scripted] = links
     const log = []
-    scripted.link.tools = () => START_TOOLS.map((name) => ({ name, inputSchema: { type: 'object', properties: { worktree: { type: 'string' } } } }))
+    scripted.link.tools = () => [...START_TOOLS, ...MESSAGES].map((name) => ({ name, inputSchema: { type: 'object', properties: { worktree: { type: 'string' } } } }))
     scripted.link.callTool = async (name, args) => {
       if (WATCHED.includes(name)) log.push('connector:' + name + ':' + JSON.stringify(args))
       return START_TOOLS.includes(name) ? { ok: true, sessionId: FIXTURE.session } : { ok: true }
@@ -149,4 +152,28 @@ caseTest(ID, 'M3 ST', 'one port: a second register throws TypeError and the firs
   assert.equal(a.calls.check.length, START_TOOLS.length, 'the withdrawn port is not asked again')
   withdrawB()
   await expectNotLoaded(world, 'both withdrawn')
+}))
+
+caseTest(ID, 'M4 DT', 'a plugin\'s message and redirect that name a task: the port is asked first, and only what it admits is sent, without the task and its step; without a port nothing is sent; one that names no task goes straight', options, (t) => withWorld(t, async (world) => {
+  const sent = { sessionId: FIXTURE.session, message: 'fbtest go on' }
+  const asked = []
+  let answer = { ok: true, bindingId: FIXTURE.binding }
+  const port = { ...fakePort(world.log, 'A'), async workSession(args) { asked.push(structuredClone(args)); world.log.push('A:workSession'); return answer } }
+  const withdraw = world.taskPort.register(port)
+  for (const tool of MESSAGES) {
+    const connector = 'connector:' + tool + ':' + JSON.stringify(sent)
+    assert.equal((await world.start(tool, { ...FIXTURE.task, ...sent }))?.ok, true, tool)
+    assert.deepEqual(world.log.splice(0), ['A:workSession', connector], tool + ': asked, then sent')
+    answer = { ok: false, code: 'STEP_BY_BOARD', field: 'stepId' }
+    assert.deepEqual(await world.start(tool, { ...FIXTURE.task, ...sent }), answer, tool + ': the refusal as it is')
+    assert.deepEqual(world.log.splice(0), ['A:workSession'], tool + ': nothing sent')
+    const order = { ...FIXTURE.task, ...world.target, sessionId: FIXTURE.session, order: true }
+    assert.deepEqual(asked.splice(0), [order, order], tool + ': for an order, on this epoch')
+    answer = { ok: true, bindingId: FIXTURE.binding }
+    assert.equal((await world.start(tool, sent))?.ok, true, tool)
+    assert.deepEqual(world.log.splice(0), [connector], tool + ' of no task')
+  }
+  withdraw()
+  for (const tool of MESSAGES) assert.equal((await world.start(tool, { ...FIXTURE.task, ...sent }))?.code, TASK_START.refusal.boardNotLoaded, tool)
+  assert.deepEqual(world.log, [], 'no port: nothing was called')
 }))

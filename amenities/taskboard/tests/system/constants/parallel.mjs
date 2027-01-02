@@ -3,18 +3,23 @@
  * 分别唤醒 fishball，分别管理，区别只是两个都完成了才推进到下一步"; m06860–m06870), docs/design/taskboard-procedure §0 and the
  * lead's wake texts of 2026-12-06: each due step of the current stage is its own wake entry. The wake prompt optimization
  * (the lead, 2026-12-08; design docs/design/wake-prompt-optimization §8.3) replaced each step's fixed instruction with a
- * "Why:" line and lettered options by the step's state: a step with no session gets its task's own session started (PS1-WORKER, 2026-12-22: taskboard_task start)
- * or skips with taskboard_step; an in_progress one is judged and ended with taskboard_step (done / redo / block); a
- * blocked one whose hook resolved is staffed the same way, or ended with taskboard_step.
+ * "Why:" line and lettered options by the step's state.
  */
 const LEAD = 'taskboard_task {action: "start"'
 const STEP = 'taskboard_step'
-/** The tools a due step's options name, by the step's status. */
+const act = (action) => STEP + ' {taskId, action: "' + action + '"'
+const AGAIN = Object.freeze(['session_message', act('redo')])
 /**
- * v4 §4: todo is gone; a step with no session in its current run ("Needs a session", an in_progress step) offers the
- * task session's start as well: `unstaffed`.
+ * DESIGN §53.3: the tools a due step's options name. The manager of a task without its own session has that one started, or has the step done
+ * again; the task's own session, by why the step is handed over to it (or `blocked`: its wait is over): it says where
+ * the step runs, sends the session back to work, has it done again, and passes it only where it is asked to judge it or the line alone was missing.
  */
-const OPTION_TOOLS = Object.freeze({ unstaffed: Object.freeze([LEAD, STEP]), in_progress: Object.freeze([STEP]), blocked: Object.freeze([STEP]) })
+const OPTION_TOOLS = Object.freeze([LEAD, act('redo')])
+const OWN_OPTION_TOOLS = Object.freeze({
+  place: Object.freeze([act('place')]), 'not-done': AGAIN, cut: AGAIN, stopped: AGAIN, line: Object.freeze([...AGAIN, act('done')]),
+  gone: Object.freeze([act('redo')]), failed: Object.freeze([act('redo')]), judge: Object.freeze([act('done'), act('redo')]), backs: Object.freeze([act('done'), act('redo')]),
+  blocked: AGAIN,
+})
 /** R8: the owner's sidebar status notice of one step edge (the task status names of the board). */
 const SIDEBAR = Object.freeze({
   op: 'embed-ui.notify',
@@ -23,7 +28,9 @@ const SIDEBAR = Object.freeze({
 })
 export const PARALLEL = Object.freeze({
   sidebar: SIDEBAR,
-  optionTools: OPTION_TOOLS,
+  optionTools: OPTION_TOOLS, ownOptionTools: OWN_OPTION_TOOLS,
+  /** A work session's start, which is nobody's for a step but the board's. */
+  workStart: 'session_start',
   /** Each task's follow-up has its own heading even with multiple due steps. */
   heading: 'Task board: 1 task needs your follow-up.',
   /** An entry's session and step lines start with this (two-space indent); `stepPrefix` finds a step's line. */

@@ -267,12 +267,12 @@ test('ACL-BVA-03 a running procedure\'s request nobody acts on at Everything blo
   }
 })
 
-/** Steps by name, and what happens to them in a row: the task ends one, its manager (`project`) skips one or has one wait. */
+/** Steps by name, and what happens to them in a row: one is handed in, the owner lets its manager (`project`) leave one out, or that has one wait. */
 const byName = (w, id, name) => w.stepsOf(id).find((step) => step.name === name)
 const asked = (name) => (w, id) => w.ask(id, 'fbtest which format?', name === undefined ? {} : { stepId: byName(w, id, name).id })
-const done = (name) => async (w, id) => ok(await w.own(id, 'taskboard_step', { stepId: byName(w, id, name).id, action: 'done' }))
-const led = (action, more) => (name) => async (w, id, project) => ok(await w.lead(project, 'taskboard_step', { taskId: id, stepId: byName(w, id, name).id, action, ...more }))
-const [skip, waits] = [led('skip'), led('block', { block: PAUSE.time() })]
+const done = (name) => (w, id) => w.handsIn(id, byName(w, id, name).id)
+const skip = (name) => (w, id, project) => w.leftOut(project, id, byName(w, id, name).id)
+const waits = (name) => async (w, id, project) => ok(await w.lead(project, 'taskboard_step', { taskId: id, stepId: byName(w, id, name).id, action: 'block', block: PAUSE.time() }))
 /** A task of `stages` whose question `file` nobody at `levels` settles, after `then` happened: the owner is asked it once, `due` waits for them (undefined: the task itself), and their answer reaches the task. */
 async function endsWithOwner(t, label, { stages, file, then, due }, levels) {
   const where = label + ', from ' + NAME[levels[0]]
@@ -329,8 +329,8 @@ test('ACL-DT-05 a pause left by every session: one asked for before the task had
   const [a, b] = w.stepsOf(id).map((step) => step.id)
   const ask = async (stepId) => ok(await w.own(id, 'taskboard_step', { stepId, action: 'block', block: PAUSE.needs() })).requestId
   const requests = [await ask(a), await ask(b)]
-  ok(await w.own(id, 'taskboard_step', { stepId: a, action: 'done' }))
-  ok(await w.lead(P.main, 'taskboard_step', { taskId: id, stepId: b, action: 'skip' }))
+  await w.handsIn(id, a)
+  await w.leftOut(P.main, id, b)
   assert.deepEqual(requests.map((requestId) => w.exchange(id, requestId).state), ['withdrawn', 'withdrawn'])
   const read = w.reader(P.main)
   await w.turns(P.main, SPEC.tells + 1)

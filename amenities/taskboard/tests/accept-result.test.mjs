@@ -213,14 +213,16 @@ test('ACR-ST-03 a review nobody acts on, with the setting on and off, is told at
   }
 })
 
-test('ACR-DT-04 what counts as checked: a review its manager files (the status, or its own last step) is passed as filed, a task without its own session has nothing to check, and what the task\'s session files (submit, its last step) is unchecked', async (t) => {
-  const last = (w, id) => w.stepsOf(id)[0].id
+test('ACR-DT-04 what counts as checked: a review its manager files is passed as filed, a task without its own session has nothing to check, and what the task\'s session submits is unchecked, each also once its procedure is through', async (t) => {
+  const byManager = (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.awaitingReview, review: REVIEW })
+  const submits = (w, id) => w.own(id, 'taskboard_submit_own', { review: REVIEW })
+  const through = (file) => async (w, id) => { await w.handsIn(id, w.stepsOf(id)[0].id); return file(w, id) }
   const cases = {
-    'the manager sets awaiting_review': [{}, (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.awaitingReview, review: REVIEW }), 'passed'],
-    'the manager\'s own last step': [{ procedure: procedure(['a']) }, (w, id) => w.lead(P.top, 'taskboard_step', { taskId: id, stepId: last(w, id), action: 'done', review: REVIEW }), 'passed'],
-    'no session of its own': [{ led: false }, (w, id) => w.lead(P.top, 'taskboard_update', { id, status: STATUS.awaitingReview, review: REVIEW }), 'nothing to check'],
-    'the task submits': [{}, (w, id) => w.own(id, 'taskboard_submit_own', { review: REVIEW }), 'unchecked'],
-    'the task\'s own last step': [{ procedure: procedure(['a']) }, (w, id) => w.own(id, 'taskboard_step', { stepId: last(w, id), action: 'done', review: REVIEW }), 'unchecked'],
+    'the manager sets awaiting_review': [{}, byManager, 'passed'],
+    'the manager sets awaiting_review after the last step': [{ procedure: procedure(['a']) }, through(byManager), 'passed'],
+    'no session of its own': [{ led: false }, byManager, 'nothing to check'],
+    'the task submits': [{}, submits, 'unchecked'],
+    'the task submits after the last step': [{ procedure: procedure(['a']) }, through(submits), 'unchecked'],
   }
   for (const [label, [given, file, expected]] of Object.entries(cases)) {
     const w = await acceptWorld(t)
@@ -242,7 +244,7 @@ test('ACR-ST-04 a step marked for the owner goes straight to the owner and stays
     const id = await w.add({ procedure: procedure(['a!'], ['b']) })
     const [step] = w.stepsOf(id)
     const read = w.reader(P.top)
-    assert.equal((await w.own(id, 'taskboard_step', { stepId: step.id, action: 'done', review: REVIEW })).ok, true)
+    await w.handsIn(id, step.id)
     const reviewId = w.stepsOf(id)[0].review_record.id
     assert.deepEqual([w.reviews().map(({ cardId }) => cardId), about(read(), id).length, w.open(id, 'review').length], [[reviewId], 0, 0], 'setting ' + on)
     const before = json(w.doc())
@@ -331,7 +333,7 @@ const PLACES = Object.freeze({
   'awaiting_review, sent back three times': { at: STATUS.awaitingReview, go: TO_OWNER['sent back three times'].go },
   'awaiting_review, nobody acted on it': { at: STATUS.awaitingReview, go: TO_OWNER['nobody acted on it'].go },
   'sent back by the owner': { at: STATUS.inProgress, go: async (w, id) => { await w.submit(id); await refusedByOwner(w, id) } },
-  'a complete procedure': { at: STATUS.inProgress, given: { procedure: procedure(['a']) }, go: (w, id) => w.own(id, 'taskboard_step', { stepId: w.stepsOf(id)[0].id, action: 'done' }) },
+  'a complete procedure': { at: STATUS.inProgress, given: { procedure: procedure(['a']) }, go: (w, id) => w.handsIn(id, w.stepsOf(id)[0].id) },
   dropped: { at: STATUS.dropped, go: drop },
 })
 

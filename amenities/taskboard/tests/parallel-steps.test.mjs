@@ -1,12 +1,15 @@
 /**
  * The owner's parallel-steps rule (m06828): each open step of a parallel stage is handled like its own task for
- * wakes. v4: the task is created in_progress (a status is required), so stage 1 opens at once. Scheduler and memory wake host over a board built with the board's own pure operations.
+ * wakes. v4: the task is created in_progress (a status is required), so stage 1 opens at once. Since 1.6.0 the board runs the steps (DESIGN §53),
+ * so a step wakes somebody once it is handed over: nobody said where it runs, or its work session stopped without handing it in (`stopped`).
+ * Scheduler and memory wake host over a board built with the board's own pure operations.
  */
 import { test } from 'node:test'
 import { WORK_BRIEF } from './work-brief.mjs'
 import assert from 'node:assert/strict'
 import { addTasks } from '../src/board.js'
 import { stepped } from '../src/procedures.js'
+import { afterStop, returned } from '../src/steps.js'
 import { START, boardScheduler, ids } from './unit/scheduler.mjs'
 import { emptyDoc } from '../src/store.js'
 import { attach, closeBindings, keepBindings, settleProcedure, withChange } from '../src/tasks.js'
@@ -28,7 +31,9 @@ function board(staff) {
   return { doc, taskId, steps, newId }
 }
 
-/** taskboard_step done as the service commits it: the step ends, its sessions stay on the task off the step, the hold settles. */
+/** A step's work session ends its turn without the line that hands the step in, as its return commits it (§53.2). */
+const stop = (doc, taskId, stepId) => afterStop(doc, { taskId, stepId }, (item) => returned(item, { outcome: 'completed', text: 'fbtest some of it' }, START))
+/** A step handed in as done, as the board commits it: the step ends, its sessions stay on the task off the step, the hold settles. */
 function finish(doc, taskId, stepId, newId) {
   const task = doc.tasks.find((item) => item.id === taskId)
   const { procedure } = stepped(task.procedure, { action: 'done', stepId }, { at: START, newId })
@@ -38,10 +43,10 @@ function finish(doc, taskId, stepId, newId) {
 
 const CASES = [
   { name: 'A done (its session kept), B never staffed', staff: ['a', 'b'], done: ['a'], detachB: true, states: {}, wakes: ['b'] },
-  { name: 'A done (its session kept), B idle', staff: ['a', 'b'], done: ['a'], states: { 's-b': 'idle' }, wakes: ['b'] },
+  { name: 'A done (its session kept), B stopped', staff: ['a', 'b'], done: ['a'], stopped: ['b'], states: { 's-b': 'idle' }, wakes: ['b'] },
   { name: 'A running, B never staffed', staff: ['a'], done: [], states: { 's-a': 'running' }, wakes: ['b'] },
-  { name: 'A running, B idle', staff: ['a', 'b'], done: [], states: { 's-a': 'running', 's-b': 'idle' }, wakes: ['b'] },
-  { name: 'A idle, B never staffed: one turn names both', staff: ['a'], done: [], states: { 's-a': 'idle' }, wakes: ['a', 'b'] },
+  { name: 'A running, B stopped', staff: ['a', 'b'], done: [], stopped: ['b'], states: { 's-a': 'running', 's-b': 'idle' }, wakes: ['b'] },
+  { name: 'A stopped, B never staffed: one turn names both', staff: ['a'], done: [], stopped: ['a'], states: { 's-a': 'idle' }, wakes: ['a', 'b'] },
   { name: 'both running: no wake', staff: ['a', 'b'], done: [], states: { 's-a': 'running', 's-b': 'running' }, wakes: [] },
 ]
 
@@ -49,6 +54,7 @@ for (const row of CASES) test('parallel steps: ' + row.name, async (t) => {
   let { doc, taskId, steps, newId } = board(row.staff)
   if (row.detachB) doc = settleProcedure(closeBindings(doc, (binding) => binding.stepId === steps.b, 'released', START), taskId, START)
   for (const name of row.done) doc = finish(doc, taskId, steps[name], newId)
+  for (const name of row.stopped ?? []) doc = stop(doc, taskId, steps[name])
   const { evaluate, notices: wakes } = boardScheduler(t, doc, { states: row.states, newId })
   await evaluate('stop-1')
   assert.equal(wakes.length, row.wakes.length ? 1 : 0, 'one Fishball turn when any step needs attention')

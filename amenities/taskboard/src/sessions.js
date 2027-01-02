@@ -21,10 +21,9 @@ const observed = (session) => (sessionWaiting(session) ? SESSION_STATE.waiting :
 
 /**
  * @param deps.instance() - the bound core; deps.onChange() - after any observed state changed;
- *   deps.onGone(targetId, endpointEpoch, listedIds) - after a complete read (the caller closes the rest);
- *   deps.onIdle(targetId, endpointEpoch, sessionId) - a running session seen idle, before onChange (a step judge holds its wake).
+ *   deps.onGone(targetId, endpointEpoch, listedIds) - after a complete read (the caller closes the rest).
  */
-export function createSessions({ instance, onGone, onChange, onIdle, logger }) {
+export function createSessions({ instance, onGone, onChange, logger }) {
   /** key → {state, title, listed} of the last read (a missing key is unknown; unlisted entries are display history). */
   const seen = new Map()
   const completeEpochs = new Set()
@@ -42,7 +41,6 @@ export function createSessions({ instance, onGone, onChange, onIdle, logger }) {
   function put(key, next) {
     const before = seen.get(key)
     if (before?.state === next.state && before?.title === next.title && before?.listed === next.listed) return false
-    if (before?.state === SESSION_STATE.running && next.state === SESSION_STATE.idle) onIdle?.(...JSON.parse(key))
     seen.set(key, next)
     return true
   }
