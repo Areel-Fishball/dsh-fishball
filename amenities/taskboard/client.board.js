@@ -554,11 +554,12 @@ window.__ModuleLoader__.load({
 
       /**
        * The open tab's label in the language of now: DSH keeps the tab type's own `title` as it read when the tab was opened,
-       * and only this seat's text is live. Text alone, as DSH draws the kept title, so nothing but the words changes.
+       * and only this seat's text is live. DSH fades the last 30px of an open tab's label for its close button, so the words
+       * keep that much room behind them (the owner, 2027-01-02: "Task board" read "Task boar").
        */
       const makeTabTitle = (ctx, t) => function TaskboardTabTitle() {
         useLanguage(ctx)
-        return t('title')
+        return h('span', { className: S.tabTitle }, t('title'))
       }
 
       /** The board's tab in `sessionId`'s right column, displayed or not; undefined without one, or on an SDK without `tabsIn`. */

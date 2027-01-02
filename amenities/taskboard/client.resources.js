@@ -179,6 +179,8 @@ window.__ModuleLoader__.load({
         header: Object.freeze({ slot: 'conversation.session.header.actions', id: 'fishball-taskboard', order: 92 }),
         tabSlot: 'sidebar.right.pane.tab',
         tabTitleSlot: 'sidebar.right.pane.tab.title',
+        /** What DSH fades at the end of an open tab's label (CSS px; its dockkit, 0.4.0). */
+        tabFadePx: 30,
         guide: Object.freeze({ id: 'board', order: 60 }),
         tooltip: Object.freeze({ side: 'bottom', align: 'end', portal: true }),
         button: Object.freeze({ type: 'button', size: 'sm', variant: 'ghost' }),
@@ -400,7 +402,7 @@ window.__ModuleLoader__.load({
           dialog: 'fb-tb-dialog', dialogHead: 'fb-tb-dialog-head', dialogActions: 'fb-tb-dialog-actions', danger: 'fb-tb-danger',
           suggestion: 'fb-tb-suggestion', source: 'fb-tb-source', nextStatus: 'fb-tb-next-status', spin: 'fb-tb-spin', failedMark: 'fb-tb-failed-mark',
           quote: 'fb-tb-quote', quoteMark: 'fb-tb-quote-mark', running: 'fb-tb-running', leadFailure: 'fb-tb-lead-failure', owners: 'fb-tb-owners', approve: 'fb-tb-approve', slot: 'fb-tb-slot', confirm: 'fb-tb-confirm', input: 'fb-tb-input',
-          toggle: 'fb-tb-toggle', chevron: 'fb-tb-chevron', mirror: 'fb-tb-mirror', condensed: 'fb-tb-condensed', line: 'fb-tb-line', mark: 'fb-tb-mark', details: 'fb-tb-details',
+          toggle: 'fb-tb-toggle', chevron: 'fb-tb-chevron', mirror: 'fb-tb-mirror', tabTitle: 'fb-tb-tab-title', condensed: 'fb-tb-condensed', line: 'fb-tb-line', mark: 'fb-tb-mark', details: 'fb-tb-details',
           group: 'fb-tb-group', groupToggle: 'fb-tb-group-toggle', memo: 'fb-tb-memo', section: 'fb-tb-section', subheading: 'fb-tb-subheading',
           notice: 'fb-tb-notice', error: 'fb-tb-error', empty: 'fb-tb-empty', select: 'fb-tb-select',
           sessions: 'fb-tb-sessions', session: 'fb-tb-session', sessionOpen: 'fb-tb-session-open', shortId: 'fb-tb-short-id', badge: 'fb-tb-badge',

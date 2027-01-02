@@ -211,6 +211,7 @@ window.__ModuleLoader__.load({
         `.${S.slot} button{box-sizing:border-box;width:${BOARD.slotPx}px;height:${BOARD.slotPx}px;min-width:${BOARD.slotPx}px;padding:0;display:inline-flex;align-items:center;justify-content:center}`,
         `.${S.slot} svg{flex:none}`,
         `.${S.mirror}{display:inline-flex;transform:scaleX(-1)}`,
+        `.${S.tabTitle}{padding-inline-end:${BOARD.tabFadePx}px}`,
         `.${S.running}{font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-primary)}`,
         `.${S.running}::before{content:"";display:inline-block;width:6px;height:6px;margin-inline-end:6px;border-radius:50%;background:${accentVar}}`,
         `.${S.leadFailure}{color:${errorVar}}`,
