@@ -18,6 +18,9 @@ every session it concerns.
 - **A task counts as done without a click from you.** When a task hands in its result, its Project's session checks it and finishes the task, or sends it back. It asks you when a
   decision is yours, and a result it brought to you once stays yours to decide. To accept every result yourself, as before, open Fishball's settings, **Add-ons**, and switch off
   **Let Project sessions mark tasks as finished**. High-risk approvals still come to you.
+- **A procedure runs by itself.** Fishball opens a working session for each step, and starts the next step as soon as that session reports that its step is done. Before, the task's
+  session did this by hand. A working session that stops before its step is done wakes the task's session, which sends it back to work unless it has a real reason to stop. A step is
+  left out, or taken out of a running procedure, only when you say so on a card.
 - **Finished code stays on the task's own branch until it is merged.** In a Git repository each task gets a folder and a branch of its own (`fishball/…`), and your open files stay as
   they are. Nothing is merged by itself. Tell the Project's session to merge it, or give the task a merge step after its acceptance. The task's card says **Not Merged** until then. Nothing is
   pushed. What you have not committed does not come along; the task tells you when it needs it.
