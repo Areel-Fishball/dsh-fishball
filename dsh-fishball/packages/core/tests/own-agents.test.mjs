@@ -367,8 +367,10 @@ async function reporting(agents, { drops = [] } = {}) {
   const defs = new Map(agents.map((agent) => [agent.id, agent]))
   const write = () => fs.writeFile(file, JSON.stringify({ agents: [...defs.values()] }))
   await write()
+  /** What DSH-NTR waits for before its next lists of agents, one function for each. */
+  const before = []
   const answers = {
-    'agents/list': () => ({ agents: [...defs.values()].map(({ id, command }) => ({ id, command, state: 'stopped', ...running.get(id) })) }),
+    'agents/list': async () => { await before.shift()?.(); return { agents: [...defs.values()].map(({ id, command }) => ({ id, command, state: 'stopped', ...running.get(id) })) } },
     async 'agent/save'({ saveMode, ...definition }) {
       if (drops.includes(definition.command)) delete definition.mcpServers
       defs.set(definition.id, definition)
@@ -383,7 +385,7 @@ async function reporting(agents, { drops = [] } = {}) {
     'sessions/list': () => ({ sessions: [] }), 'pending/list': () => ({ permissions: [], elicitations: [] }), 'session/chat-model-set': () => ({}),
     'agent/catalog': () => ({ variants: [], probed: true }),
   }
-  const before = [globalThis.fetch, process.env.DSH_NTR_STATE_DIR]
+  const real = [globalThis.fetch, process.env.DSH_NTR_STATE_DIR]
   globalThis.fetch = async (url, { body }) => { const { method, payload } = JSON.parse(body); return new Response(JSON.stringify({ result: { ok: true, value: await answers[method](payload) } })) }
   process.env.DSH_NTR_STATE_DIR = folder
   const start = () => createNtr({ 'connection:authentication': { register() {} }, connection: {}, webServer: { port: 1 } }, { logger: LOGGER })
@@ -393,7 +395,7 @@ async function reporting(agents, { drops = [] } = {}) {
     await ntr.save({ id, command: defs.get(agent).command, mcpServers: [{ name: 'fishball' }] })
     return ntr.copyRefusal(id, agent)
   }
-  return { start, ids, copy, running, defs, file, close() { [globalThis.fetch] = before; if (before[1] === undefined) delete process.env.DSH_NTR_STATE_DIR; else process.env.DSH_NTR_STATE_DIR = before[1] } }
+  return { start, ids, copy, running, defs, file, before, close() { [globalThis.fetch] = real; if (real[1] === undefined) delete process.env.DSH_NTR_STATE_DIR; else process.env.DSH_NTR_STATE_DIR = real[1] } }
 }
 const HTTP = { mcpCapabilities: { http: true } }
 row('23', 'an agent is offered by what it reports, whatever it is called: one nobody knows, one that told nothing yet, one without MCP over HTTP, and that one once it can', async (t) => {
@@ -935,29 +937,40 @@ async function plugged(t) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-row-'))
   const { ctx } = await storageContext(home)
   const adapters = []
+  const agentAnswers = []
   const services = {
-    llm: { registerAdapter: (_ids, adapter) => { adapters.push(adapter) }, async * stream() { yield * OK }, resolveModelInfo: async () => ({ name: 'n' }) },
+    llm: { registerAdapter: (_ids, adapter) => { adapters.push(adapter) }, async * stream({ signal }) { const mine = agentAnswers.shift(); yield * mine === undefined ? OK : mine.read(signal) }, resolveModelInfo: async () => ({ name: 'n' }) },
     settings: { describe: () => [] }, profileContext: { home }, ntrLlm: {}, webServer: { port: 1 }, connection: {}, 'connection:authentication': { register() {} },
   }
   for (const [name, service] of Object.entries(services)) ctx.provide(name, service)
   let fiber
   t.after(async () => { await ctx.fiber.dispose(); w.close(); await fs.rm(home, { recursive: true, force: true }) })
   const until = async (holds) => { while (!holds() && !t.signal.aborted) await tick() }
+  const turn = (sessionId) => take(adapters.at(-1).stream({ sessionId, model: 'cc', messages: [SYSTEM, user('hello')], tools: [TOOL] }))
   return {
-    ctx, until, defs: w.defs,
+    ctx, until, defs: w.defs, before: w.before,
     async start() { const from = adapters.length; fiber = ctx.plugin(row); await until(() => adapters.length > from) },
     stop: () => fiber.dispose(),
     adapter: () => adapters.at(-1),
     /** One answered turn of the session; its copy's id. */
     async used(sessionId) {
       const before = new Set(w.defs.keys())
-      assert.equal(why(await take(adapters.at(-1).stream({ sessionId, model: 'cc', messages: [SYSTEM, user('hello')], tools: [TOOL] }))), 'stop')
+      assert.equal(why(await turn(sessionId)), 'stop')
       return [...w.defs.keys()].find((id) => !before.has(id))
     },
-    /** DSH's lists of sessions come up. */
-    lists(archived, stored) {
+    /** A turn of the session that runs until `end(words)`, which resolves with what it came to. */
+    async begun(sessionId) {
+      const before = new Set(w.defs.keys())
+      const mine = script()
+      agentAnswers.push(mine)
+      const over = turn(sessionId)
+      await until(() => agentAnswers.length === 0)
+      return { copy: [...w.defs.keys()].find((id) => !before.has(id)), end: (words) => { mine.end(...say(words), STOP); return over } }
+    },
+    /** DSH's lists of sessions come up; the one of the stored sessions is told after `wait`. */
+    lists(archived, stored, wait = async () => {}) {
       ctx.provide('workspaceRegistry', { archivedSessionIds: archived })
-      ctx.provide('sessionPersistence', { list: async () => stored.map((id) => ({ header: { id } })) })
+      ctx.provide('sessionPersistence', { async list() { await wait(); return stored.map((id) => ({ header: { id } })) } })
     },
   }
 }
@@ -1029,3 +1042,31 @@ row('51', 'DSH-NTR\'s file is never seen half written, however often it is writt
   } finally { over = true }
   assert.ok(writes > 1)
 })
+for (const [list, held] of [['DSH\'s list of stored sessions', 'lists'], ['DSH-NTR\'s list of agents', 'before']]) {
+  row('87', `sessions that begin while the tidying at the start waits for ${list} keep their copy and their turn, a one-question one until its turn ends; what an earlier start left goes`, async (t) => {
+    const w = await plugged(t)
+    await w.start()
+    const ONCE = 'session-fishball-check-'
+    const kept = [await w.used('live')]
+    for (const id of ['vanished', ONCE + 'old']) await w.used(id)
+    await w.stop()
+    await w.start()
+    const list = Promise.withResolvers()
+    let asked = false
+    const wait = () => { asked = true; return list.promise }
+    if (held === 'before') w.before.push(wait)
+    w.lists([], ['live', ONCE + 'old'], held === 'lists' ? wait : undefined)
+    await w.until(() => asked)
+    const turns = [await w.begun('new'), await w.begun(ONCE + 'new')]
+    kept.push(...turns.map(({ copy }) => copy))
+    list.resolve()
+    await w.until(() => w.defs.size <= OTHERS.length + kept.length)
+    await tick(50)
+    assert.deepEqual([...w.defs.keys()], [...OTHERS, ...kept])
+    for (const { end } of turns) assert.deepEqual(failureIn(await end('done')), ['done', 'stop', undefined, undefined])
+    for (const id of ['new', ONCE + 'new']) w.ctx.emit('session/event', { id }, { type: 'turn/end', data: {} })
+    await w.until(() => !w.defs.has(kept[2]))
+    await tick(50)
+    assert.deepEqual([...w.defs.keys()], [...OTHERS, ...kept.slice(0, 2)])
+  })
+}

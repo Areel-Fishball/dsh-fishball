@@ -211,8 +211,10 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     /** At the start: copies without a record, and records of sessions nobody opens again. */
     async tidy(over) {
       for (const [sessionId] of [...table.entries()]) if (over(sessionId)) await forget(sessionId)
+      const all = await ntr.all()
+      // Read after DSH-NTR's list: a copy that came meanwhile has its record first.
       const kept = new Set([...table.entries()].map(([, { definition }]) => definition))
-      for (const { id } of await ntr.all()) if (id.startsWith(prefix) && !kept.has(id)) await drop(id)
+      for (const { id } of all) if (id.startsWith(prefix) && !kept.has(id)) await drop(id)
     },
     close() { for (const { conversation } of live.values()) conversation.stop() },
   })

@@ -36,7 +36,7 @@ DSH's log is the one record, whoever answers.
 Every copy is a row in DSH-NTR's settings, because DSH-NTR takes MCP servers for an agent and not for a conversation. So only a session that an agent runs has one:
 - **It comes** with the session's first message to an agent, not with the session.
 - **It goes at once** when the session is archived or deleted, or when a model of DSH has answered in it. A restored session, or one that goes back to an agent, gets a new copy and the conversation from DSH's log.
-- **At the start,** as soon as DSH's lists of sessions are there, the copies go whose session is archived or no longer stored. A session that went back to a model of DSH under an earlier version loses its copy at its next answer.
+- **At the start,** as soon as DSH's lists of sessions are there, the copies go that an earlier start left and whose session is archived or no longer stored. A session that begins while the lists are read keeps its copy. A session that went back to a model of DSH under an earlier version loses its copy at its next answer.
 
 Only copies of this Fishball are touched: their ids begin with `fishball-own-` and a hash of its home.
 

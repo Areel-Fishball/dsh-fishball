@@ -47,6 +47,8 @@ export function apply(ctx) {
 async function start(inner, ntr) {
   const logger = inner.logger(OWN_AGENTS.name)
   const { table, close } = await openOwnAgentSessions(inner, { defineDomain, domainTable })
+  /** Only what an earlier start left is tidied up: a session that begins while DSH's lists are read is in none of them. */
+  const earlier = new Set([...table.entries()].map(([sessionId]) => sessionId))
   const language = profileLanguage(inner)
   let sessions
   const server = await openToolsServer((token) => sessions?.conversationOf(token))
@@ -89,6 +91,6 @@ async function start(inner, ntr) {
   async function tidy({ workspaceRegistry, sessionPersistence }) {
     const stored = new Set((await sessionPersistence.list()).map(({ header }) => header.id))
     const archived = new Set(workspaceRegistry.archivedSessionIds)
-    return sessions.tidy((sessionId) => isOneShot(sessionId) || archived.has(sessionId) || !stored.has(sessionId))
+    return sessions.tidy((sessionId) => earlier.has(sessionId) && (isOneShot(sessionId) || archived.has(sessionId) || !stored.has(sessionId)))
   }
 }
