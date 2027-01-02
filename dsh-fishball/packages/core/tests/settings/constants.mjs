@@ -353,7 +353,7 @@ export const APPEARANCE = Object.freeze({
  * The chosen colour's check mark and the narrow layout (lead's defect list D5/D6, 2026-12-21), restated from the
  * approved prototype docs/design/main-session-appearance/index.html: line 76 (the chosen Custom's tick: primary ink on
  * the card's paper, 2px padding, round; preset ticks white with no backing) and lines 114-137 (the 665px and 380px
- * container tiers). A probe is [part, computed property, value]; 'shown' is whether the part is laid out at all.
+ * container tiers), its distances on the steps of ui/src/look.js since 2027-01-02. A probe is [part, computed property, value]; 'shown' is whether the part is laid out at all.
  */
 const probes = (part, properties, value) => properties.map((property) => Object.freeze([part, property, value]))
 const SIDES = Object.freeze(['top', 'right', 'bottom', 'left'])
@@ -379,22 +379,22 @@ export const APPEARANCE_LOOK = Object.freeze({
   ]),
   /** ≤665px (index.html 114-137). */
   stack: Object.freeze([
-    ...probes('swatch', ['padding-left', 'padding-right'], '7px'), ...probes('swatch', ['column-gap'], '6px'), ...probes('swatch', ['font-size'], '12px'),
+    ...probes('swatch', ['padding-left', 'padding-right'], '8px'), ...probes('swatch', ['column-gap'], '6px'), ...probes('swatch', ['font-size'], '12px'),
     ...probes('choice', ['padding-top', 'padding-bottom'], '6px'), ...probes('choice', ['padding-left', 'padding-right'], '0px'),
     ...probes('glyph', ['width', 'height'], '22px'),
     ...probes('tick', ['top', 'right'], '3px'),
     ...probes('colors', ['margin-top'], '16px'),
-    ...probes('sidebar', ['padding-top'], '13px'), ...probes('sidebar', ['padding-right', 'padding-bottom', 'padding-left'], '8px'),
-    ...probes('brand', ['padding-bottom'], '18px'),
+    ...probes('sidebar', ['padding-top'], '12px'), ...probes('sidebar', ['padding-right', 'padding-bottom', 'padding-left'], '8px'),
+    ...probes('brand', ['padding-bottom'], '16px'),
   ]),
   /** ≤380px, over the 665px tier (index.html 126-137). */
   tiny: Object.freeze([
     ...probes('choice', ['font-size'], '11px'),
     ...probes('palette', ['row-gap', 'column-gap'], '6px'),
-    ...probes('swatch', sides('padding'), '5px'), ...probes('swatch', ['column-gap'], '5px'), ...probes('swatch', ['font-size'], '11px'),
+    ...probes('swatch', sides('padding'), '6px'), ...probes('swatch', ['column-gap'], '6px'), ...probes('swatch', ['font-size'], '11px'),
     ...probes('dot', ['width', 'height'], '18px'),
     ...probes('stage', sides('padding'), '10px'),
-    ...probes('tick', sides('padding'), '1px'),
+    ...probes('tick', sides('padding'), '2px'),
     ...probes('toggle', ['shown'], false),
   ]),
   /** DSH's two themes as documentOf draws them (dark: body[data-ds-dark-theme]). */

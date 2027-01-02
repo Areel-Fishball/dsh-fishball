@@ -719,7 +719,8 @@ window.__ModuleLoader__.load({
       `.${CLS.embedCode}{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}`,
       // The header is a window-drag area on macOS Desktop, as DSH's own; its buttons are not.
       `.${CLS.embedActions}{display:flex;flex:none;align-items:center;gap:${DSH_SESSION_HEADER.gap};margin-inline-start:auto;-webkit-app-region:no-drag}`,
-      `.${CLS.embedFrame}{display:block;flex:1;width:100%;min-height:0;border:0;background:var(--dsw-alias-bg-base)}.${CLS.embedFrame}[hidden]{display:none}`,
+      `.${CLS.embedFrame}{display:block;flex:1;width:100%;min-height:0;border:0;background:var(--dsw-alias-bg-base);transition:opacity var(--ds-transition-duration) var(--ds-ease-in-out)}.${CLS.embedFrame}[hidden]{display:none}`,
+      `@starting-style{.${CLS.embedFrame}{opacity:0}}@media (prefers-reduced-motion:reduce){.${CLS.embedFrame}{transition:none}}`,
       // Not ready, failed or still checking: DSH's empty/error state (dsh-client-ui-schedule .empty), centred in the view.
       `.${CLS.embedError}{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${DSH_EMPTY_STATE.gap};padding:${DSH_EMPTY_STATE.padding};text-align:center;color:var(--dsw-alias-label-tertiary);font-size:${DSH_EMPTY_STATE.font};line-height:1.6}`,
       `.${CLS.embedError}>*{max-width:${DSH_EMPTY_STATE.maxWidth}}`,

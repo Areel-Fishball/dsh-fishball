@@ -172,8 +172,8 @@ function containerHolds(prelude, width) {
 /** Whether a rule under these at-rules applies with the board width px wide, motion not reduced. */
 const applies = (at, width) => at.every((prelude) => {
   if (/^@container\b/.test(prelude)) return containerHolds(prelude, width)
-  // Not a resting element's style: what the pointer is over, keyframes, the first frame of an entry, and reduced motion.
-  if (/^@(-webkit-)?(keyframes|starting-style)\b/.test(prelude) || /^@media\s*\(hover\s*:\s*hover\)$/.test(prelude) || /^@media\b.*prefers-reduced-motion\s*:\s*reduce/.test(prelude)) return false
+  // Not a resting element's style: what the pointer is over, a touch screen, keyframes, the first frame of an entry, and reduced motion.
+  if (/^@(-webkit-)?(keyframes|starting-style)\b/.test(prelude) || /^@media\s*\((hover\s*:\s*hover|pointer\s*:\s*coarse)\)$/.test(prelude) || /^@media\b.*prefers-reduced-motion\s*:\s*reduce/.test(prelude)) return false
   if (/^@supports\b/.test(prelude)) return true
   throw new Error('css-cascade: does not know ' + prelude)
 })

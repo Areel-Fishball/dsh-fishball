@@ -3,9 +3,10 @@
  * it, in place of the system's select.
  *
  * The pages are classic browser modules, which can import no package module, so the region below is copied into each of them by
- * `node scripts/client-stamps.mjs` (REGION_COPIES): edit it here only, then run the script. It needs the `look` region's variables in the
- * page. This module exports the same names for tests.
+ * `node scripts/client-stamps.mjs` (REGION_COPIES): edit it here only, then run the script. It reads the
+ * `look` region. This module exports the same names for tests.
  */
+import { FB } from './look.js'
 
 // #region choice
 const CHOICE = Object.freeze({
@@ -20,10 +21,10 @@ const CHOICE = Object.freeze({
 /** One rule to a string, as `insertRule` takes them. */
 const CHOICE_RULES = Object.freeze([
   `.${CHOICE.box},.${CHOICE.box}>span{display:block;min-width:0}`,
-  `.${CHOICE.button}{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-12);width:100%;height:36px;padding:0 var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
+  `.${CHOICE.button}{display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-12);text-align:start;cursor:pointer}`,
   `.${CHOICE.button}>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
   `.${CHOICE.button}>svg{flex:none}`,
-  `.${CHOICE.button}:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}`,
+  `.${CHOICE.button}:disabled{cursor:default}`,
   `@media(hover:hover){.${CHOICE.button}:enabled:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
 ])
 /**
@@ -67,7 +68,7 @@ function createChoice({ React, Menu, Chevron }) {
     return h('span', { className: CHOICE.box, onKeyDown }, h(Menu, {
       open, onClose: close, items: offered, selectedId: value, portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true, listClassName: list,
       onSelect: (next) => { close(); if (next !== value) onSelect(next) },
-      anchor: h('button', { type: 'button', className: CHOICE.button, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setPressed(!open), ...props },
+      anchor: h('button', { type: 'button', className: FB.field + ' ' + CHOICE.button, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setPressed(!open), ...props },
         h('span', { id }, shown), h(Chevron)),
     }))
   }

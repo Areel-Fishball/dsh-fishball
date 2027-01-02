@@ -54,19 +54,64 @@ window.__ModuleLoader__.load({
     /** `SettingsFormModel` stages every field as text; `enabled` has these two spellings. */
     const FLAG = Object.freeze({ on: 'true', off: 'false' })
 
+    // #region look
+    /** The classes that more than one page uses, each on an element beside the page's own class, which then holds only what differs. */
+    const FB = Object.freeze({
+      /** What is typed in: a filled box, as the choice's button; `aria-invalid` marks it. */
+      field: 'fb-field',
+      /** A name that takes the free width and ends in an ellipsis, in its own text direction; `meta`: the small word or time after it. */
+      name: 'fb-name', meta: 'fb-meta',
+      /** A sentence about what went wrong under a form, and the form's buttons. */
+      error: 'fb-error', acts: 'fb-acts',
+      /** Out of sight and there for assistive technology: words, and a native radio under the choice that is drawn for it. */
+      unseen: 'fb-unseen', radio: 'fb-radio',
+      /** A square button with an icon only, of the height of DSH's small one. */
+      icon: 'fb-icon-button',
+      /** What lies over its whole parent and takes no pointer. */
+      over: 'fb-over',
+      /** Two lines of a text at most, and the seat of a small glyph. */
+      two: 'fb-two-lines', glyph: 'fb-glyph',
+    })
+    /**
+     * One rule to a string, as `insertRule` takes them. Several packages put these rules into one document, so `:where` lets each page's own class
+     * win wherever its sheet stands. The variables: the steps of a margin, a padding or a gap, each named by its pixels; what is round at any size; how something fades in or out; Fishball's word logo.
+     */
+    const LOOK_RULES = Object.freeze([
+      ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px;--fb-fade:opacity var(--ds-transition-duration) var(--ds-ease-in-out);--fb-wordmark:900 18px/1 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;--fb-wordmark-tracking:-.5px}',
+      '@media (prefers-reduced-motion:reduce){:root{--fb-fade:none}}',
+      `:where(.${FB.field}){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:var(--fb-space-6) var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
+      `.${FB.field}:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
+      `.${FB.field}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}:disabled{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-error-primary)}`,
+      // A phone's browser zooms into a field with smaller letters.
+      `@media (pointer:coarse){:is(input,textarea).${FB.field}{font:var(--dsw-font-base-16)}}`,
+      `:where(.${FB.name}){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
+      `:where(.${FB.meta}){flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.error}){margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.acts}){display:flex;justify-content:flex-end;gap:var(--fb-space-6)}`,
+      `:where(.${FB.unseen}){position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}`,
+      `:where(.${FB.radio}){position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
+      `:where(.${FB.over}){position:absolute;inset:0;pointer-events:none}`,
+      `:where(.${FB.two}){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}`,
+      `:where(.${FB.glyph}){flex:none;display:inline-flex;color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.icon}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
+    ])
+    // #endregion look
     const CLS = Object.freeze({ card: 'fb-instance-card', head: 'fb-instance-head', title: 'fb-instance-title', row: 'fb-instance-row', part: 'fb-instance-part', toggle: 'fb-instance-toggle', hint: 'fb-instance-hint', error: 'fb-instance-error', code: 'fb-instance-code' })
     /** DSH's theme tokens only, so light and dark follow DSH; the gaps copy its settings rows. */
     const css = [
-      `.${CLS.card}{display:grid;min-width:0;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);line-height:1.5}`,
-      `.${CLS.part}{display:grid;gap:12px;padding:12px 16px;min-width:0}`,
+      ...LOOK_RULES,
+      `.${CLS.card}{display:grid;min-width:0;border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-settings-card-fill);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);line-height:1.5}`,
+      `.${CLS.part}{display:grid;gap:var(--fb-space-12);padding:var(--fb-space-12) var(--fb-space-16);min-width:0}`,
       `.${CLS.part}+.${CLS.part}{border-top:.5px solid var(--dsw-alias-border-l2)}`,
-      `.${CLS.head},.${CLS.row}{display:flex;align-items:center;flex-wrap:wrap;gap:8px}`,
+      `.${CLS.head},.${CLS.row}{display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-8)}`,
       `.${CLS.title}{margin:0;font:var(--dsw-font-s-strong-14)}`,
-      `.${CLS.toggle}{display:flex;align-items:center;justify-content:space-between;gap:16px;font-weight:500}`,
-      `.${CLS.hint},.${CLS.error}{margin:0;font-size:12px;overflow-wrap:anywhere}`,
+      `.${CLS.toggle}{display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-16);font-weight:500}`,
+      `.${CLS.hint},.${CLS.error}{margin:0;font-size:var(--dsw-font-xxs-12-font-size);overflow-wrap:anywhere}`,
       `.${CLS.hint}{color:var(--dsw-alias-label-tertiary)}`,
       `.${CLS.error}{color:var(--dsw-alias-state-error-primary)}`,
-      `.${CLS.code}{font-family:var(--dsw-font-markdown-code-font-family);font-size:12px;color:var(--dsw-alias-label-secondary)}`,
+      `.${CLS.code}{font-family:var(--dsw-font-markdown-code-font-family);font-size:var(--dsw-font-xxs-12-font-size);color:var(--dsw-alias-label-secondary)}`,
     ].join('')
 
     // Flat key→text maps (the locale service looks a key up verbatim).

@@ -1563,7 +1563,7 @@ window.__ModuleLoader__.load({
                   // written or only its tooltip shown.
                   onPick: (index) => { if (composer.editable) { deck.pick(index, text); focusComposer(refs.root.current) } }, onSkip: deck.skip, onZoom: setZoom, renderRow, projects,
                 }) : null,
-                h('div', { ref: refs.ghosts, className: C.ghosts })),
+                h('div', { ref: refs.ghosts, className: kit.FB.over + ' ' + C.ghosts })),
               h(ImageViewer, { image: zoom, onClose: () => setZoom(null) })))
         }
       }

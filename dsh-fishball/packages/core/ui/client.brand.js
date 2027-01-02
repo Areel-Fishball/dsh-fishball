@@ -517,10 +517,10 @@ window.__ModuleLoader__.load({
       `.${C.art}{display:inline-flex;line-height:0;transform-origin:${BRAND.animation.origin}}`,
       `.${C.art}.${C.wag}{animation:${BRAND.animation.wag} ${BRAND.animation.seconds}s ease-in-out infinite}`,
       // The light sits on the mark's corner, in a ring of the sidebar's ground so it separates on both themes.
-      `.${C.light}{position:absolute;right:-2px;bottom:-2px;display:inline-flex;padding:1px;border-radius:999px;background:var(--dsw-specific-sidebar-fill,var(--dsw-alias-bg-layer-1))}`,
+      `.${C.light}{position:absolute;right:-2px;bottom:-2px;display:inline-flex;padding:var(--fb-space-2);border-radius:var(--fb-radius-round);background:var(--dsw-specific-sidebar-fill,var(--dsw-alias-bg-layer-1))}`,
       // The tag and the pill read these; the mark and the name set the accent to the theme colour inline.
       `.${C.mark},.${C.name}{${BRAND.accentVar}:${BRAND.accent.fishball.color};${BRAND.badgeVar}:${BRAND.accent.fishball.badge}}`,
-      `.${C.badge}{position:absolute;top:-6px;right:-8px;min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:var(${BRAND.badgeVar});color:#fff;font:800 10px/16px sans-serif;text-align:center;box-shadow:0 0 0 2px var(--dsw-specific-sidebar-fill,var(--dsw-alias-bg-layer-1))}`,
+      `.${C.badge}{position:absolute;top:-6px;right:-8px;display:grid;place-items:center;min-width:16px;height:16px;box-sizing:border-box;padding:0 var(--fb-space-4);border-radius:var(--dsw-radius-sm);background:var(${BRAND.badgeVar});color:var(--dsw-alias-label-on-color);font:var(--dsw-font-xxxs-strong-11);box-shadow:0 0 0 2px var(--dsw-specific-sidebar-fill,var(--dsw-alias-bg-layer-1))}`,
       // V1's word logo (BRAND.wordmark): the shell's name size, lifted; the tag is placed against it.
       // The face sits on the name, as in V1, so the tag inherits the word's tracking instead of the
       // shell's wider .brandName letter-spacing; the tag then sets only its own font.
@@ -528,7 +528,7 @@ window.__ModuleLoader__.load({
       `.${C.word}{white-space:nowrap}`,
       // V1's sticker (BRAND.sticker), overlaid on the corner so it cannot push the sidebar controls.
       `.${C.tag}{position:absolute;right:${BRAND.sticker.right};bottom:${BRAND.sticker.bottom};padding:0 ${BRAND.sticker.paddingX};border-radius:${BRAND.sticker.radius};background:${BRAND.sticker.fill};color:${BRAND.sticker.textColor};font:${BRAND.sticker.fontWeight} ${BRAND.sticker.fontSize}/${BRAND.sticker.lineHeight} ${BRAND.latinFont};box-shadow:${BRAND.sticker.ring},${BRAND.sticker.shadowOffset} var(${BRAND.accentVar});white-space:nowrap;pointer-events:none}`,
-      `.${C.hidden}{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}`,
+      `.${C.hidden}{position:absolute;width:1px;height:1px;margin:calc(-1 * var(--fb-space-2));padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}`,
       keyframes(BRAND.animation.wag, BRAND.animation.wagKeyframes),
       // The art's face (the chosen icon's tile) inside the animated wrapper, so a fade
       // and the wag never share one element's animation.

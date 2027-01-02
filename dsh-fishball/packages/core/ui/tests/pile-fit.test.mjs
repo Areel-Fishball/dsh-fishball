@@ -55,7 +55,7 @@ const PROBE = Object.freeze({
  */
 const BASE = Object.freeze({
   box: Object.freeze({
-    height: '40px', 'margin-top': '9px',
+    height: '40px', 'margin-top': '8px',
     'padding-top': '0px', 'padding-right': '6px', 'padding-bottom': '0px', 'padding-left': '8px',
     'border-top-width': '1px', 'border-right-width': '1px', 'border-bottom-width': '1px', 'border-left-width': '1px',
     'border-top-left-radius': '12px', 'border-top-right-radius': '12px', 'border-bottom-left-radius': '12px', 'border-bottom-right-radius': '12px',

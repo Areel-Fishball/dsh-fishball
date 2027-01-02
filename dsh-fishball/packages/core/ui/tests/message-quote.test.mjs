@@ -100,8 +100,10 @@ test('quote click: a message that is not on the page: the sentence unfolds, and 
     bar().props.onClick()
     await page.settle()
     assert.equal(Object.hasOwn(bar().props, Q.quoteExpanded), unfolded)
+    // Two lines of it while it is folded, by the shared class.
+    assert.equal([bar().children].flat().find(({ tag }) => tag === 'span').props.className, unfolded ? undefined : 'fb-two-lines')
   }
   assert.deepEqual(page.log.errors, [])
   const styles = page.styles().join('\n')
-  for (const name of [Q.quoteBar, Q.quoteExpanded, Q.quoteHighlight]) assert.ok(styles.includes(name), name)
+  for (const name of [Q.quoteBar, 'fb-two-lines', Q.quoteHighlight]) assert.ok(styles.includes(name), name)
 })

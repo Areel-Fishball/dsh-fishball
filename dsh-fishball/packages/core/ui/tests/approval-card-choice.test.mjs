@@ -155,7 +155,7 @@ for (const lang of ['en', 'zh']) {
       const seen = await untilValue(() => sendOf(d), (now) => (now.attr !== null) === want)
       if (!want) { assert.deepEqual(seen, own, note + ': DSH\'s own button'); return }
       assert.equal(seen.attr, FACE_WORDS[lang].rejects, note)
-      assert.ok(seen.words.includes(FACE_WORDS[lang].rejects) && seen.pads.some((pad) => show(pad) === show(['18px', '18px'])), note + ': ' + show(seen))
+      assert.ok(seen.words.includes(FACE_WORDS[lang].rejects) && seen.pads.some((pad) => show(pad) === show(['16px', '16px'])), note + ': ' + show(seen))
     }
     await rejects(false, 'nothing')
     await d.setDraft(' ')

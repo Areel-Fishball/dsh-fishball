@@ -62,7 +62,7 @@ window.__ModuleLoader__.load({
        */
       hasSupport: 'selector(:has(a))',
       narrow: Object.freeze({ query: '(max-width: 480px)', clearancePx: 44, sheetGutterPx: 48, layer: 25, instant: 'data-fishball-narrow-instant', settleFrames: 2 }),
-      css: Object.freeze({ iconButton: 'fishball-page-icon-button', rail: 'fishball-page-rail-button', status: 'fishball-page-status', row: 'fishball-page-row', hidden: 'fishball-page-visually-hidden', reopenError: 'fishball-page-reopen-error' }),
+      css: Object.freeze({ iconButton: 'fishball-page-icon-button', rail: 'fishball-page-rail-button', status: 'fishball-page-status', row: 'fishball-page-row', reopenError: 'fishball-page-reopen-error' }),
       // The active-locale prefix that selects TEXT.zh; every other language reads TEXT.en.
       chinese: 'zh',
       main: '[data-slot="main.conversation"]',
@@ -128,7 +128,7 @@ window.__ModuleLoader__.load({
       placeholder: 'conversation.input.placeholder',
       icon: 14,
       hook: Object.freeze({ dock: 'data-fishball-work-dock', state: 'data-fishball-work-state', item: 'data-fishball-work-item', failure: 'data-fishball-work-failure' }),
-      css: Object.freeze({ dock: 'fishball-work-dock', panel: 'fishball-work-panel', row: 'fishball-work-row', text: 'fishball-work-text', word: 'fishball-work-word', crumb: 'fishball-work-crumb' }),
+      css: Object.freeze({ dock: 'fishball-work-dock', panel: 'fishball-work-panel', row: 'fishball-work-row', text: 'fishball-work-text', crumb: 'fishball-work-crumb' }),
       /** What acts on this DSH and not on the work session: the composer's tools (its plus, access mode and plan), its model and the menus of `/` and `@`. */
       composer: Object.freeze(['[data-composer-card]>:last-child>:first-child', '[data-slot="conversation.input.right"]', '[data-slot="conversation.input.model"]', '[data-trigger-menu]']),
       /** The crumb of the work session's task: DSH's own names the task's session by its id, which this page shows nowhere. */
@@ -367,7 +367,7 @@ window.__ModuleLoader__.load({
       css: Object.freeze({
         root: 'fishball-sessions', main: 'fishball-sessions-main', list: 'fishball-sessions-list',
         row: 'fishball-session', icon: 'fishball-session-icon', name: 'fishball-session-name', meta: 'fishball-session-meta',
-        add: 'fishball-session-add', act: 'fishball-session-act', form: 'fishball-session-form', formRow: 'fishball-session-form-row', field: 'fishball-session-field', formActs: 'fishball-session-form-acts', formError: 'fishball-session-form-error',
+        add: 'fishball-session-add', act: 'fishball-session-act', form: 'fishball-session-form', formRow: 'fishball-session-form-row', field: 'fishball-session-field',
         // The form's choices of an icon (iconPickerView) and of a colour, and the menu's own button on a touch screen.
         icons: 'fishball-form-icons', cell: 'fishball-form-icon-cell', radio: 'fishball-form-radio', choice: 'fishball-form-icon', remove: 'fishball-form-icon-remove', draw: 'fishball-form-icon-draw', ask: 'fishball-form-icon-ask',
         colors: 'fishball-form-colors', dot: 'fishball-form-color', noColor: 'fishball-form-color-none', more: 'fishball-session-more',
@@ -875,9 +875,47 @@ window.__ModuleLoader__.load({
     }
     // #endregion appearance-settings
     // #region look
-    /** One rule to a string, as `insertRule` takes them: the steps of a margin, a padding or a gap, each named by its pixels, and the corner of what is round at any size. */
+    /** The classes that more than one page uses, each on an element beside the page's own class, which then holds only what differs. */
+    const FB = Object.freeze({
+      /** What is typed in: a filled box, as the choice's button; `aria-invalid` marks it. */
+      field: 'fb-field',
+      /** A name that takes the free width and ends in an ellipsis, in its own text direction; `meta`: the small word or time after it. */
+      name: 'fb-name', meta: 'fb-meta',
+      /** A sentence about what went wrong under a form, and the form's buttons. */
+      error: 'fb-error', acts: 'fb-acts',
+      /** Out of sight and there for assistive technology: words, and a native radio under the choice that is drawn for it. */
+      unseen: 'fb-unseen', radio: 'fb-radio',
+      /** A square button with an icon only, of the height of DSH's small one. */
+      icon: 'fb-icon-button',
+      /** What lies over its whole parent and takes no pointer. */
+      over: 'fb-over',
+      /** Two lines of a text at most, and the seat of a small glyph. */
+      two: 'fb-two-lines', glyph: 'fb-glyph',
+    })
+    /**
+     * One rule to a string, as `insertRule` takes them. Several packages put these rules into one document, so `:where` lets each page's own class
+     * win wherever its sheet stands. The variables: the steps of a margin, a padding or a gap, each named by its pixels; what is round at any size; how something fades in or out; Fishball's word logo.
+     */
     const LOOK_RULES = Object.freeze([
-      ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px}',
+      ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px;--fb-fade:opacity var(--ds-transition-duration) var(--ds-ease-in-out);--fb-wordmark:900 18px/1 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;--fb-wordmark-tracking:-.5px}',
+      '@media (prefers-reduced-motion:reduce){:root{--fb-fade:none}}',
+      `:where(.${FB.field}){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:var(--fb-space-6) var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
+      `.${FB.field}:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
+      `.${FB.field}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}:disabled{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-error-primary)}`,
+      // A phone's browser zooms into a field with smaller letters.
+      `@media (pointer:coarse){:is(input,textarea).${FB.field}{font:var(--dsw-font-base-16)}}`,
+      `:where(.${FB.name}){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
+      `:where(.${FB.meta}){flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.error}){margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.acts}){display:flex;justify-content:flex-end;gap:var(--fb-space-6)}`,
+      `:where(.${FB.unseen}){position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}`,
+      `:where(.${FB.radio}){position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
+      `:where(.${FB.over}){position:absolute;inset:0;pointer-events:none}`,
+      `:where(.${FB.two}){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}`,
+      `:where(.${FB.glyph}){flex:none;display:inline-flex;color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.icon}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
     ])
     // #endregion look
     // #region choice
@@ -893,10 +931,10 @@ window.__ModuleLoader__.load({
     /** One rule to a string, as `insertRule` takes them. */
     const CHOICE_RULES = Object.freeze([
       `.${CHOICE.box},.${CHOICE.box}>span{display:block;min-width:0}`,
-      `.${CHOICE.button}{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-12);width:100%;height:36px;padding:0 var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
+      `.${CHOICE.button}{display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-12);text-align:start;cursor:pointer}`,
       `.${CHOICE.button}>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
       `.${CHOICE.button}>svg{flex:none}`,
-      `.${CHOICE.button}:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}`,
+      `.${CHOICE.button}:disabled{cursor:default}`,
       `@media(hover:hover){.${CHOICE.button}:enabled:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
     ])
     /**
@@ -940,7 +978,7 @@ window.__ModuleLoader__.load({
         return h('span', { className: CHOICE.box, onKeyDown }, h(Menu, {
           open, onClose: close, items: offered, selectedId: value, portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true, listClassName: list,
           onSelect: (next) => { close(); if (next !== value) onSelect(next) },
-          anchor: h('button', { type: 'button', className: CHOICE.button, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setPressed(!open), ...props },
+          anchor: h('button', { type: 'button', className: FB.field + ' ' + CHOICE.button, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setPressed(!open), ...props },
             h('span', { id }, shown), h(Chevron)),
         }))
       }
@@ -973,17 +1011,16 @@ window.__ModuleLoader__.load({
     /** The picker's own style rules, one to a string as `insertRule` takes them, beside each caller's for a choice (`css.choice`): the cross, the plus and the question before a removal. */
     const iconPickerRules = (K) => [
       `.${K.cell}{position:relative;display:grid;min-width:0}`,
-      `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:-6px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:.5px solid var(--dsw-alias-border-l4);border-radius:50%;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer}`,
-      `.${K.remove}::before{content:"";position:absolute;inset:-4px}`,
+      `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:calc(-1 * var(--fb-space-6));display:grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-soft);color:var(--dsw-alias-label-secondary);cursor:pointer;transition:var(--fb-fade)}`,
+      `.${K.remove}::before{content:"";position:absolute;inset:calc(-1 * var(--fb-space-4))}`,
       // Without a pointer that hovers it always shows.
       `@media (hover:hover){.${K.cell}:not(:hover):not(:focus-within)>.${K.remove}{opacity:0}.${K.remove}:hover{color:var(--dsw-alias-label-primary)}}`,
-      `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
+      `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--fb-space-6);box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
       `@media (hover:hover){.${K.draw}:hover:enabled{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}`,
       `:is(.${K.draw},.${K.remove}):focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}`,
-      `.${K.ask}{display:grid;gap:6px;margin-top:8px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,10px);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
+      `.${K.ask}{display:grid;gap:var(--fb-space-6);margin-top:var(--fb-space-8);padding:var(--fb-space-10) var(--fb-space-12);border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,var(--dsw-radius-md));color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
       `.${K.ask}>p{margin:0}`,
       `.${K.ask}>p:first-child{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}`,
-      `.${K.ask}>div{display:flex;justify-content:flex-end;gap:6px}`,
     ]
     /**
      * The React picker (`h` is React.createElement; `css` the caller's class names; `Button` its button). Its props:
@@ -1021,10 +1058,10 @@ window.__ModuleLoader__.load({
         const asking = items.find((item) => item.saved && item.id === asked)
         const close = () => { setAsked(null); (grid.current?.querySelector('input:checked') ?? grid.current?.querySelector('input'))?.focus() }
         const choice = ({ id, label, glyph, saved, input }) => tip(label, h('label', { key: id },
-          h('input', { type: 'radio', className: K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
+          h('input', { type: 'radio', className: FB.radio + ' ' + K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
             ...(captions ? {} : { 'aria-label': label }),
             ...(saved ? { 'aria-keyshortcuts': SAVED_ICONS.removeKeys[0], onKeyDown: (event) => { if (SAVED_ICONS.removeKeys.includes(event.key)) { event.preventDefault(); setAsked(id) } } } : {}), ...input }),
-          h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', null, label) : null, mark)))
+          h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', { className: saved ? FB.two : undefined }, label) : null, mark)))
         return h(React.Fragment, null,
           h('div', { ref: grid, className: K.icons },
             items.map((item) => (!item.saved ? h(React.Fragment, { key: item.id }, choice(item)) : h('div', { key: item.id, className: K.cell, 'data-fishball-saved-icon': item.id }, choice(item),
@@ -1423,9 +1460,9 @@ window.__ModuleLoader__.load({
         `${frame}>${hook.centre}{grid-column:2;grid-row:1}`,
         `${frame}>${hook.rightbar}{grid-column:3;grid-row:1}`,
         `${root} ${hook.handle}{display:none}`,
-        `${bar}{position:fixed;left:0;right:0;bottom:0;top:auto;height:${narrow.clearancePx}px;width:auto;z-index:${narrow.layer};box-sizing:border-box;border-right:none;border-top:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-specific-sidebar-fill)}`,
-        `${sidebar}{flex-direction:row!important;align-items:center;gap:4px;width:100%!important;height:${narrow.clearancePx}px!important;flex-shrink:0;margin-top:auto;padding:4px 0 4px 8px!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}`,
-        `${sidebar}>*{display:flex;flex-direction:row!important;align-items:center!important;flex:none!important;gap:4px!important;height:auto!important;margin:0!important;padding:0!important}`,
+        `${bar}{position:fixed;left:0;right:0;bottom:0;top:auto;height:${narrow.clearancePx}px;width:auto;z-index:${narrow.layer};box-sizing:border-box;border:none;background:var(--dsw-specific-sidebar-fill)}`,
+        `${sidebar}{flex-direction:row!important;align-items:center;gap:var(--fb-space-4);width:100%!important;height:${narrow.clearancePx}px!important;flex-shrink:0;margin-top:auto;padding:var(--fb-space-4) 0 var(--fb-space-4) var(--fb-space-8)!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}`,
+        `${sidebar}>*{display:flex;flex-direction:row!important;align-items:center!important;flex:none!important;gap:var(--fb-space-4)!important;height:auto!important;margin:0!important;padding:0!important}`,
         // Keep focus scrolling native. If the entire row scrolls, Chromium considers a panel
         // behind the sticky foot visible and won't scroll it into view on Tab. Use the actual
         // panel nav as the scrollport, with the toggle and footer outside its clip.
@@ -1435,14 +1472,14 @@ window.__ModuleLoader__.load({
         `${upper}>:not(${hook.scrollport}){display:none}`,
         `${upper}>${hook.scrollport}{display:flex;flex:0 1 auto;min-width:0;margin:0;padding:0;overflow:visible}`,
         `${upper}>${hook.scrollport}::before,${upper}>${hook.scrollport}::after{display:none}`,
-        `${sidebar} nav{flex:0 1 auto;flex-direction:row;align-items:center;gap:4px;min-width:0;margin:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}`,
+        `${sidebar} nav{flex:0 1 auto;flex-direction:row;align-items:center;gap:var(--fb-space-4);min-width:0;margin:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}`,
         `${sidebar} nav>*{flex:none}`,
         // The list lives in the sheet; the bar is navigation only.
         `${sidebar} ${hook.workspaces}{display:none!important}`,
         // So does the Project sessions list, though it sits in the foot the bar keeps for Settings.
         `${sidebar} .${SIDEBAR.css.root}{display:none!important}`,
-        `${sidebar}>${hook.foot}{position:sticky;right:0;margin-left:auto!important;padding:0 8px!important;align-self:stretch;background:var(--dsw-specific-sidebar-fill);box-shadow:-.5px 0 0 var(--dsw-alias-border-l3)}`,
-        `${each(`${sidebar} `, hook.regions)}{display:flex!important;flex-direction:row;align-items:center;gap:4px;width:auto!important}`,
+        `${sidebar}>${hook.foot}{position:sticky;right:0;margin-left:auto!important;padding:0 var(--fb-space-8)!important;align-self:stretch;background:var(--dsw-specific-sidebar-fill);box-shadow:-.5px 0 0 var(--dsw-alias-border-l3)}`,
+        `${each(`${sidebar} `, hook.regions)}{display:flex!important;flex-direction:row;align-items:center;gap:var(--fb-space-4);width:auto!important}`,
         // The rail's toggle shows the brand mark until hovered; in the bar it shows DSH's own
         // open-sidebar glyph, its sibling, so it is not taken for this page's main session row.
         `${rail} button>span:has(>[data-slot="sidebar.brand.mark"]){display:none!important}`,
@@ -1536,17 +1573,15 @@ window.__ModuleLoader__.load({
       return [
         ...[...composer, more, `${crumbs}>:not(:last-child)`].map((selector) => `${page} ${selector}{display:none!important}`),
         // As DSH's own crumb (dsh-client-ui-conversation ConversationRoot), before the separator that DSH draws.
-        `.${css.crumb}{order:-1;display:inline-block;min-width:0;max-width:220px;overflow:hidden;padding:4px 8px;border:none;border-radius:var(--dsw-radius-md);background:transparent;font:inherit;font-size:14px;line-height:20px;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap;cursor:pointer}`,
+        `.${css.crumb}{order:-1;display:inline-block;min-width:0;max-width:220px;overflow:hidden;padding:var(--fb-space-4) var(--fb-space-8);border:none;border-radius:var(--dsw-radius-md);background:transparent;font:inherit;font-size:var(--dsw-font-s-14-font-size);line-height:var(--dsw-font-xs-13-line-height);color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap;cursor:pointer}`,
         `@media (hover:hover){.${css.crumb}:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
-        `.${css.dock}{box-sizing:border-box;flex:none;width:calc(100% - 2*var(--dsh-composer-side-clearance) - 2*${inset});max-width:calc(var(--dsh-composer-card-max-width) - 2*${inset});margin:0 auto calc(0px - var(--dsh-composer-stack-gap) - 3px);padding:0 ${inset}}`,
-        `.${css.panel}{width:100%;box-sizing:border-box;margin:0;padding:2px 0;list-style:none;border:.5px solid var(--dsw-alias-border-l1);border-bottom:none;border-radius:var(--dsw-radius-lg) var(--dsw-radius-lg) 0 0;background:var(--dsw-specific-menu)}`,
-        `.${css.row}{display:flex;align-items:center;gap:10px;min-height:36px;box-sizing:border-box;padding:4px 8px 4px 12px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary)}`,
+        `.${css.dock}{box-sizing:border-box;flex:none;width:calc(100% - 2*var(--dsh-composer-side-clearance) - 2*${inset});max-width:calc(var(--dsh-composer-card-max-width) - 2*${inset});margin:0 auto calc(0px - var(--dsh-composer-stack-gap) - var(--fb-space-4));padding:0 ${inset}}`,
+        `.${css.panel}{width:100%;box-sizing:border-box;margin:0;padding:var(--fb-space-2) 0;list-style:none;border-radius:var(--dsw-radius-lg) var(--dsw-radius-lg) 0 0;background:var(--dsw-specific-menu)}`,
+        `.${css.row}{display:flex;align-items:center;gap:var(--fb-space-10);min-height:36px;box-sizing:border-box;padding:var(--fb-space-4) var(--fb-space-8) var(--fb-space-4) var(--fb-space-12);font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary)}`,
         `.${css.row}[role="alert"]{color:var(--dsw-alias-state-error-primary)}`,
-        `.${css.text}{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
         `.${css.row}[role="alert"] .${css.text}{white-space:normal}`,
-        `.${css.word}{flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
         // As a row of the panel's own lists (dsh-client-ui-session-panel ActivitySection).
-        `.${PANEL.css.none}{margin:0;padding:4px 6px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-tertiary)}`,
+        `.${PANEL.css.none}{margin:0;padding:var(--fb-space-4) var(--fb-space-6);font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-tertiary)}`,
       ]
     }
 
@@ -1585,20 +1620,18 @@ window.__ModuleLoader__.load({
         // Square icon buttons: DSH's sm Button is 28px high; in the rail and the bar 36px, as DSH's
         // own rail rows. Restated, not shared, with fishball-ui's `fb-ui-icon-button` (client.js):
         // this page is its own package and loads no chunk of fishball-ui's client.
-        `.${PAGE.css.iconButton}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
         `.${PAGE.css.iconButton}[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary)}`,
         // Every icon-only page control in the rail and the bar (Retry, the Settings launcher in
         // DSH's own settings seat) is 36px square, as DSH's own rail rows are.
         `.${PAGE.css.rail}{width:36px;height:36px;border-radius:var(--dsw-radius-md)}`,
-        `.${PAGE.css.hidden}{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}`,
         // A wide row: icon and name, as DSH's own panel rows and Settings trigger.
-        `.${PAGE.css.row}{width:100%;justify-content:flex-start;gap:8px;height:36px;padding:0 8px;color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
-        `.${PAGE.css.status}{display:inline-flex;align-items:center;gap:6px;padding:0 4px;min-width:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary)}`,
+        `.${PAGE.css.row}{width:100%;justify-content:flex-start;gap:var(--fb-space-8);height:36px;padding:0 var(--fb-space-8);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
+        `.${PAGE.css.status}{display:inline-flex;align-items:center;gap:var(--fb-space-6);padding:0 var(--fb-space-4);min-width:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary)}`,
         `.${PAGE.css.status}[${PAGE.statusKind}="unavailable"],.${PAGE.css.status}[${PAGE.statusKind}="failed"]{color:var(--dsw-alias-state-error-primary)}`,
         ...sessionRules(),
         // U13a: the first-message reopen refusal above the composer (kept in the dock, role=alert).
         ...workRules(root),
-        `.${PAGE.css.reopenError}{margin:0 0 6px;padding:6px 12px;border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-module-platform);box-shadow:inset 0 0 0 .5px var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
+        `.${PAGE.css.reopenError}{margin:0 0 var(--fb-space-6);padding:var(--fb-space-6) var(--fb-space-12);border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-module-platform);box-shadow:inset 0 0 0 .5px var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
         // The restyle needs `:has()`; a browser without it keeps DSH's own narrow layout rather than
         // failing the whole page on an unparsable rule.
         ...(CSS.supports(PAGE.hasSupport) ? [
@@ -1611,7 +1644,7 @@ window.__ModuleLoader__.load({
         `${root} [${WAKE_INPUT.noticeBody}]{white-space:pre-wrap;overflow-wrap:anywhere}`,
         // Fishball's messages (MESSAGE): the mark (AVATAR) and the name above Fishball's bubble,
         // the user’s own bubble left as DSH draws it, with its thin stroke.
-        `${root} ${message}{position:relative;margin:6px 12% 6px 0;padding:20px 0 0 36px}`,
+        `${root} ${message}{position:relative;margin:var(--fb-space-6) 12% var(--fb-space-6) 0;padding:var(--fb-space-20) 0 0 var(--fb-space-32)}`,
         `${root} ${message}::after{content:"Fishball";position:absolute;top:0;left:36px;font:var(--dsw-font-xxs-strong-12);color:var(--dsw-alias-label-tertiary)}`,
         `${root} ${PAGE.main} ${OWNER.row} [class$="_bubble"]{background:var(--dsw-specific-bubble);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2)}`,
         `${root} ${avatarOf}{content:"";position:absolute;left:2px;top:22px;width:24px;height:24px}`,
@@ -1622,7 +1655,7 @@ window.__ModuleLoader__.load({
         `${root}[${PAGE.mainView}]:not([${AVATAR.iconAttr}]) ${avatarOf}{background:none}`,
         `${root}[${PAGE.mainView}][${AVATAR.iconAttr}] ${avatarOf}{background:var(${AVATAR.avatarVar.light}) center/contain no-repeat;-webkit-mask:none;mask:none}`,
         `${root}[${PAGE.mainView}][${AVATAR.iconAttr}] ${DRAWN_ICON.dark} ${avatarOf}{background-image:var(${AVATAR.avatarVar.dark})}`,
-        `${root} ${message}>[data-slot="conversation.chat.node"]>*{padding:8px 14px;border-radius:var(--dsw-radius-xs) var(--dsw-radius-xl) var(--dsw-radius-xl) var(--dsw-radius-xl);background:var(--dsw-alias-bg-module-platform);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);min-width:0}`,
+        `${root} ${message}>[data-slot="conversation.chat.node"]>*{padding:var(--fb-space-8) var(--fb-space-12);border-radius:var(--dsw-radius-xs) var(--dsw-radius-xl) var(--dsw-radius-xl) var(--dsw-radius-xl);background:var(--dsw-alias-bg-module-platform);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);min-width:0}`,
         // Project conversation (PS1/CUI2): the same Fishball row/bubble/avatar seat as main, with
         // only the sender name and built-in SVG icon replaced live by the page's approved Project
         // target. Main keeps the fixed "Fishball" label and its appearance tile above. No owner
@@ -1640,8 +1673,7 @@ window.__ModuleLoader__.load({
         // The main session row's appearance tile, light or dark.
         ...appearanceTileRules({ tileClass: AVATAR.tile, vars: AVATAR.vars }),
         // The owner's sentence above the Markdown inside the bubble: two lines, until a click that finds no message to go to unfolds it.
-        `${root} ${message} [${MESSAGE.quoteBar}]{display:block;width:100%;margin:0 0 6px;padding:4px 8px;border:0;border-left:2px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xs);background:var(--dsw-specific-bubble);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);text-align:left;cursor:pointer}`,
-        `${root} ${message} [${MESSAGE.quoteBar}]:not([${MESSAGE.quoteExpanded}])>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}`,
+        `${root} ${message} [${MESSAGE.quoteBar}]{display:block;width:100%;margin:0 0 var(--fb-space-6);padding:var(--fb-space-4) var(--fb-space-8);border:0;border-left:2px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);text-align:left;cursor:pointer}`,
         `${root} .${MESSAGE.quoteHighlight}{box-shadow:0 0 0 2px var(${AVATAR.themeVar},var(--dsw-alias-border-l2))!important;transition:box-shadow .2s ease}`,
         // Tables stay inside the bubble and scroll there (the user, 2026-11-28: wide tables were cut
         // off at the bubble's edge). DSH's wide-table wrapper (`.md-table-wide`) breaks out of the
@@ -2459,7 +2491,7 @@ window.__ModuleLoader__.load({
         target.classList.add(MESSAGE.quoteHighlight)
         setTimeout(() => target.classList.remove(MESSAGE.quoteHighlight), MESSAGE.quoteHighlightMs)
       }
-      return h('button', { type: 'button', [MESSAGE.quoteBar]: '', ...(open ? { [MESSAGE.quoteExpanded]: '' } : {}), title: quote, onClick }, h('span', null, quote))
+      return h('button', { type: 'button', [MESSAGE.quoteBar]: '', ...(open ? { [MESSAGE.quoteExpanded]: '' } : {}), title: quote, onClick }, h('span', { className: open ? undefined : FB.two }, quote))
     }
 
     /** One message Node: Fishball's bubble around DSH's own Markdown, with the chat's labels. */
@@ -3849,16 +3881,16 @@ window.__ModuleLoader__.load({
         return h('div', { ref: setAnchor, className: css.dock, [hook.dock]: '' }, relay === undefined && failure === null ? null : h('ul', { className: css.panel },
           relay === undefined ? null : h('li', { className: css.row, [hook.state]: offline ? relay.code : relay.state },
             h(StateDot, { state: offline ? WORK.offlineDot : WORK.dot[relay.state] }),
-            h('span', { className: css.text }, relay.target),
-            h('span', { className: css.word, role: 'status' }, offline ? client().explain(relay.code) : card === undefined ? text[relay.state] : text.waitingOwner),
+            h('span', { className: FB.name + ' ' + css.text }, relay.target),
+            h('span', { className: FB.meta, role: 'status' }, offline ? client().explain(relay.code) : card === undefined ? text[relay.state] : text.waitingOwner),
             card === undefined || offline ? null : button(text.toCard, () => showCard(card)),
             relay.state === STATE.idle || offline ? null : button(text.stop, () => void ask({ action: ACTION.stop }))),
           (relay?.pending ?? []).map((item) => h('li', { key: item.submissionId, className: css.row, [hook.item]: item.lost ? 'lost' : 'queued' },
             h(IconQueueOutlineRegular, { size: WORK.icon }),
-            h('span', { className: css.text, title: item.text }, item.text),
-            h('span', { className: css.word }, item.lost ? text.lost : text.queued),
+            h('span', { className: FB.name + ' ' + css.text, title: item.text }, item.text),
+            h('span', { className: FB.meta }, item.lost ? text.lost : text.queued),
             item.lost ? h(React.Fragment, null, button(text.again, () => void again(item)), button(text.forget, () => void ask({ action: ACTION.forget, submissionId: item.submissionId }))) : null)),
-          failure === null ? null : h('li', { className: css.row, role: 'alert', [hook.failure]: '' }, h('span', { className: css.text }, failure))))
+          failure === null ? null : h('li', { className: css.row, role: 'alert', [hook.failure]: '' }, h('span', { className: FB.name + ' ' + css.text }, failure))))
       }
     }
     /** The way from a relayed work session back to its task, by the task's own name; to main from one that no task holds. */
@@ -4373,7 +4405,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: css.colors, role: 'radiogroup', 'aria-label': text.color }, [null, ...Object.keys(MAIN_APPEARANCE.colors)].map((color) => {
         const key = color ?? 'none'
         return h(React.Fragment, { key }, formTip(text.colors[key], h('label', null,
-          h('input', { type: 'radio', className: css.radio, name, value: key, checked: color === chosen, disabled, 'aria-label': text.colors[key], onChange: () => onPick(color) }),
+          h('input', { type: 'radio', className: FB.radio + ' ' + css.radio, name, value: key, checked: color === chosen, disabled, 'aria-label': text.colors[key], onChange: () => onPick(color) }),
           h('span', { className: color === null ? css.dot + ' ' + css.noColor : css.dot, [hook.color]: key, style: color === null ? undefined : { background: MAIN_APPEARANCE.colors[color] } }))))
       }))
     }
@@ -4477,22 +4509,22 @@ window.__ModuleLoader__.load({
         // The lower half of the sidebar: it fills the foot's actions region above Settings
         // (sessionFootRules) and scrolls its Project rows on its own. The line is a neutral grey at every
         // level: a Project's colour marks identity only (amenities/taskboard/docs/project-icon.md).
-        `.${C.root}{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 8px 0 0;${V.line}:color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent)}`,
+        `.${C.root}{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 var(--fb-space-8) 0 0;${V.line}:color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent)}`,
         `.${C.root}{${inks(L.ink)};${V.tint}:var(${AVATAR.hoverVar.light})}`,
         `${DRAWN_ICON.dark} .${C.root}{${inks(L.inkDark)};${V.tint}:var(${AVATAR.hoverVar.dark})}`,
-        `${rail}{align-items:center;margin:0;padding-top:4px}`,
+        `${rail}{align-items:center;margin:0;padding-top:var(--fb-space-4)}`,
         // The main session stays in place as the tree's title; only what is under it scrolls.
-        `.${C.main}{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:none;min-width:0}`,
+        `.${C.main}{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:var(--fb-space-2);flex:none;min-width:0}`,
         `${rail} .${C.main}{flex-direction:column}`,
         // Wide: the row, its status and Retry need more than the column's usual width together. The row and Retry share the first
         // line, Retry at its end; a status with a Retry (every one but `starting`) takes the next, under the name.
         `.${C.main}>.${C.treeRow}{flex:1 1 auto;width:auto}`,
         `.${C.main}>.${PAGE.css.row}{width:auto;margin-inline-start:auto}`,
-        `.${C.main}>.${C.treeRow}~.${PAGE.css.status}:not([${PAGE.statusKind}="${NAV_STATUS.starting.kind}"]){order:1;flex-basis:100%;box-sizing:border-box;padding:0 4px 6px ${startOf(0, TREE.stepMaxPx) + M.seatPx + M.seatGapPx}px}`,
-        `.${C.list}{display:flex;flex-direction:column;gap:${TREE.gapPx}px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:${TREE.gapPx}px 0 8px;list-style:none}`,
+        `.${C.main}>.${C.treeRow}~.${PAGE.css.status}:not([${PAGE.statusKind}="${NAV_STATUS.starting.kind}"]){order:1;flex-basis:100%;box-sizing:border-box;padding:0 var(--fb-space-4) var(--fb-space-6) ${startOf(0, TREE.stepMaxPx) + M.seatPx + M.seatGapPx}px}`,
+        `.${C.list}{display:flex;flex-direction:column;gap:${TREE.gapPx}px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:${TREE.gapPx}px 0 var(--fb-space-8);list-style:none}`,
         // DSH's rail is 1px narrower than its 36px cells, which must not bring a scrollbar under them.
         `${rail} .${C.list}{align-items:center;overflow-x:hidden}`,
-        `.${C.row}{${V.rowBg}:transparent;display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:${TREE.rowPx}px;box-sizing:border-box;padding:6px 8px;border:none;border-radius:var(--dsw-radius-md);background:var(${V.rowBg});color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:left;cursor:pointer}`,
+        `.${C.row}{${V.rowBg}:transparent;display:flex;align-items:center;gap:var(--fb-space-8);width:100%;min-width:0;min-height:${TREE.rowPx}px;box-sizing:border-box;padding:var(--fb-space-6) var(--fb-space-8);border:none;border-radius:var(--dsw-radius-md);background:var(${V.rowBg});color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:left;cursor:pointer}`,
         `${rail} .${C.row}{width:36px;height:36px;padding:0;justify-content:center}`,
         // Hover: the row's own background with main's theme colour (hoverTintOf) mixed in, never a second layer. Before the look is
         // published (syncAppearance) there is no theme colour: a row then takes DSH's hover fill, the current one keeps its own.
@@ -4504,48 +4536,44 @@ window.__ModuleLoader__.load({
         `.${C.icon}{flex:none;display:inline-flex;color:var(--dsw-alias-label-secondary)}`,
         `.${C.row}[aria-current="true"] .${C.icon}{color:inherit}`,
         // A long, RTL or Unicode name is cut visually; its full path is in its tooltip and accessible name.
-        `.${C.name}{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
-        `.${C.meta}{flex:none;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
         `.${C.row}[${H.state}="${SIDEBAR.unavailable}"] .${C.meta}{color:var(--dsw-alias-state-error-primary)}`,
         // The rows without a session of their own, in the second label colour: the one that shows the other tasks, and the last, which makes a Project.
         `.${C.act} .${C.name}{color:var(--dsw-alias-label-secondary)}`,
         // The plus at a Project's right end, main's included; a larger hit area where the finger presses.
-        `.${C.add}{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:${TREE.addPx}px;height:${TREE.addPx}px;margin-inline:4px -4px;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:none;color:var(--dsw-alias-label-tertiary);cursor:pointer}`,
-        `.${C.add}::before{content:"";position:absolute;inset:-6px -4px}`,
+        `.${C.add}{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:${TREE.addPx}px;height:${TREE.addPx}px;margin-inline:var(--fb-space-4) calc(-1 * var(--fb-space-4));padding:0;border:none;border-radius:var(--dsw-radius-sm);background:none;color:var(--dsw-alias-label-tertiary);cursor:pointer}`,
+        `.${C.add}::before{content:"";position:absolute;inset:calc(-1 * var(--fb-space-6)) calc(-1 * var(--fb-space-4))}`,
         `@media (hover:hover){.${C.add}:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}`,
         `.${C.add}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
-        `.${C.main}>.${C.add}{position:absolute;top:${(M.rowPx - TREE.addPx) / 2}px;inset-inline-end:4px;margin:0}`,
+        `.${C.main}>.${C.add}{position:absolute;top:${(M.rowPx - TREE.addPx) / 2}px;inset-inline-end:var(--fb-space-4);margin:0}`,
         `.${C.main}:has(>.${C.add})>.${C.treeRow}{padding-inline-end:${TREE.addPx + 8}px}`,
         // The search beside it, and its field and results, which take the tree's place.
         `.${C.main}>.${F.open}{inset-inline-end:${TREE.addPx + 8}px}`,
         `.${C.main}:has(>.${F.open})>.${C.treeRow}{padding-inline-end:${2 * TREE.addPx + 12}px}`,
-        `.${F.box}{flex:none;display:flex;align-items:center;gap:6px;margin:2px 4px 4px;padding-inline:8px 2px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-tertiary)}`,
+        `.${F.box}{flex:none;display:flex;align-items:center;gap:var(--fb-space-6);margin:var(--fb-space-2) var(--fb-space-4) var(--fb-space-4);width:auto;padding-block:0;padding-inline:var(--fb-space-8) var(--fb-space-2);color:var(--dsw-alias-label-tertiary)}`,
         `.${F.box}:focus-within{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
         `.${F.input}{flex:1;min-width:0;height:30px;padding:0;border:none;outline:none;background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13)}`,
         `.${F.input}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
         `.${F.box}>.${F.clear}{margin:0}`,
         `.${F.results} ul{display:flex;flex-direction:column;gap:${TREE.gapPx}px;margin:0;padding:0;list-style:none}`,
-        `.${F.hit}{display:flex;align-items:flex-start;width:100%;min-width:0;box-sizing:border-box;padding:7px 8px;border:none;border-radius:var(--dsw-radius-md);background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
+        `.${F.hit}{display:flex;align-items:flex-start;width:100%;min-width:0;box-sizing:border-box;padding:var(--fb-space-8) var(--fb-space-8);border:none;border-radius:var(--dsw-radius-md);background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
         `@media (hover:hover){.${F.hit}:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
         `.${F.hit}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}`,
         `.${F.text}{flex:1;min-width:0;display:flex;flex-direction:column}`,
-        `.${F.head}{display:flex;align-items:baseline;gap:8px;min-width:0}`,
+        `.${F.head}{display:flex;align-items:baseline;gap:var(--fb-space-8);min-width:0}`,
         `.${F.line}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
         `.${F.line} mark{background:none;color:var(--dsw-alias-label-primary);font-weight:600}`,
         // An archived task is history, as an archived Project's row.
         `.${F.hit}[${SEARCH.hook.hit}="closed"] .${C.name}{color:var(--dsw-alias-label-tertiary)}`,
         `.${F.hit}[${SEARCH.hook.hit}="closed"] .${C.seat}{opacity:${TREE.archivedFade}}`,
-        `:is(.${F.heading},.${F.note}){margin:0;padding:8px 8px 4px;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
+        `:is(.${F.heading},.${F.note}){margin:0;padding:var(--fb-space-8) var(--fb-space-8) var(--fb-space-4);font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}`,
         // The form of a new task or Project, in the tree where it will stand.
-        `.${C.formRow}{position:relative;padding:2px 8px 6px 0;padding-inline-start:var(${V.start})}`,
-        `.${C.form}{display:flex;flex-direction:column;gap:6px;margin:0}`,
-        `.${C.field}{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base,transparent);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);resize:none}`,
+        `.${C.formRow}{position:relative;padding:var(--fb-space-2) var(--fb-space-8) var(--fb-space-6) 0;padding-inline-start:var(${V.start})}`,
+        `.${C.form}{display:flex;flex-direction:column;gap:var(--fb-space-6);margin:0}`,
+        `.${C.field}{resize:none}`,
         `textarea.${C.field}{field-sizing:content;min-height:52px;max-height:160px}`,
-        `.${C.field}:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
         // Its choices of an icon and a colour: native radios out of sight, so the keyboard works as in any group of them.
         `.${C.icons}{display:grid;grid-template-columns:repeat(auto-fill,${TREE.choicePx}px);gap:${TREE.choiceGapPx}px}`,
         `.${C.form} label{position:relative;display:block;cursor:pointer}`,
-        `.${C.radio}{position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
         `.${C.choice},.${C.draw}{width:${TREE.choicePx}px;height:${TREE.choicePx}px;border-radius:var(--dsw-radius-sm)}`,
         `.${C.choice}{display:grid;place-items:center;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary)}`,
         `@media (hover:hover){label:hover>.${C.choice}{background:var(--dsw-alias-interactive-bg-hover)}}`,
@@ -4558,10 +4586,8 @@ window.__ModuleLoader__.load({
         `.${C.radio}:focus-visible+span{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}`,
         ...iconPickerRules(C),
         // A right click opens a row's menu; where nothing hovers, a button does.
-        `.${C.more}{flex:none;display:inline-flex;margin-inline-start:10px}`,
+        `.${C.more}{flex:none;display:inline-flex;margin-inline-start:var(--fb-space-10)}`,
         `@media (hover:hover){.${C.more}{display:none}}`,
-        `.${C.formActs}{display:flex;justify-content:flex-end;gap:6px}`,
-        `.${C.formError}{margin:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-state-error-primary)}`,
         // An archived Project's row is history: its name and icon are dimmed.
         `.${C.treeRow}[${H.archived}] .${C.name}{color:var(--dsw-alias-label-tertiary)}`,
         `.${C.treeRow}[${H.archived}] .${C.seat}{opacity:${TREE.archivedFade}}`,
@@ -4569,7 +4595,6 @@ window.__ModuleLoader__.load({
         // the level's indent.
         `.${C.list}[role="${TREE.role.tree}"]{container-type:inline-size}`,
         `.${C.treeRow}{position:relative;gap:0;height:${TREE.rowPx}px;padding-inline-start:var(${V.start})}`,
-        `.${C.lines}{position:absolute;inset:0;pointer-events:none}`,
         `.${C.line}{position:absolute;width:0;border-inline-start:1px solid var(${V.line})}`,
         `.${C.hook}{position:absolute;box-sizing:border-box;border-inline-start:1px solid var(${V.line});border-block-end:1px solid var(${V.line})}`,
         // A light stands on the top right corner of its row's icon, on every row and in the rail alike (the owner, 2026-12-30). Running is DSH's
@@ -4581,7 +4606,7 @@ window.__ModuleLoader__.load({
         // where the system forces its own colours, which would otherwise erase a shape made of its background.
         `.${C.light}{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;forced-color-adjust:none}`,
         `${light(TREE.signal.unread)}{width:8px;height:8px;border-radius:50%;corner-shape:round;background:${ink('unread')}}`,
-        `${light(TREE.signal.failed)}{width:10px;height:10px;border-radius:2.5px;background:${ink('failed')};color:${ink('cross')}}`,
+        `${light(TREE.signal.failed)}{width:10px;height:10px;border-radius:var(--dsw-radius-xs);background:${ink('failed')};color:${ink('cross')}}`,
         // 8.48px on its corner is 12px across.
         `${light(TREE.signal.waiting)}{width:8.48px;height:8.48px;transform:rotate(45deg);background:${ink('waiting')};border:1px solid ${ink('edge')}}`,
         // The triangle: DSH's workspace-tree triangle, a quarter turn when open; its hit area reaches past
@@ -4589,7 +4614,7 @@ window.__ModuleLoader__.load({
         `.${C.twistie}{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:${TREE.twistiePx}px;height:20px;margin-inline-end:${TREE.twistieGapPx}px;color:var(--dsw-alias-label-tertiary)}`,
         `.${C.twistie} svg{flex:none;transition:transform 150ms var(--ds-ease-in-out)}`,
         `.${C.twistie}:not([${H.twistie}="${SIDEBAR.twistie.none}"]){cursor:pointer}`,
-        `.${C.twistie}:not([${H.twistie}="${SIDEBAR.twistie.none}"])::before{content:"";position:absolute;inset:-8px -8px -8px -10px}`,
+        `.${C.twistie}:not([${H.twistie}="${SIDEBAR.twistie.none}"])::before{content:"";position:absolute;inset:calc(-1 * var(--fb-space-8)) calc(-1 * var(--fb-space-8)) calc(-1 * var(--fb-space-8)) calc(-1 * var(--fb-space-10))}`,
         `.${C.twistie}[${H.twistie}="${SIDEBAR.twistie.open}"] svg{transform:rotate(90deg)}`,
         `@media (hover:hover){.${C.twistie}:not([${H.twistie}="${SIDEBAR.twistie.none}"]):hover{color:var(--dsw-alias-label-primary)}}`,
         `.${C.row}[${H.currentInside}] .${C.twistie}{color:var(--dsw-alias-state-business-primary)}`,
@@ -4602,16 +4627,16 @@ window.__ModuleLoader__.load({
         `.${C.face}{width:100%;height:100%;display:inline-flex;align-items:center;justify-content:center;line-height:0}`,
         // Unread: the name in bold (its light is the dot), and the time when it is the row's own.
         `.${C.row}[${H.unread}] .${C.name}{font-weight:600}`,
-        `.${C.activity}{flex:none;display:inline-flex;align-items:center;gap:6px;margin-inline-start:8px;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}`,
+        `.${C.activity}{flex:none;display:inline-flex;align-items:center;gap:var(--fb-space-6);margin-inline-start:var(--fb-space-8);font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}`,
         `.${C.row}[${H.unread}] [${H.time}]:not([${H.time}="${SIDEBAR.inherited}"]){color:var(--dsw-alias-label-primary);font-weight:600}`,
         `[${H.time}="${SIDEBAR.inherited}"]{color:var(--dsw-alias-label-caption)}`,
         `.${C.row}[aria-current="true"] .${C.activity}{color:inherit}`,
         // What a folded branch hides: the hidden sessions' own red and yellow lights, a spinner while one runs, and
         // how many ask for the owner. The lights come first, so the spinner, the count and the time keep their places.
-        `.${C.heldLights}{flex:none;display:inline-flex;gap:2px}`,
+        `.${C.heldLights}{flex:none;display:inline-flex;gap:var(--fb-space-2)}`,
         `.${C.heldLight}{width:${L.px}px;height:${L.px}px;display:inline-flex;align-items:center;justify-content:center}`,
         `.${C.heldRun}{display:inline-flex;line-height:0}`,
-        `.${C.heldCount}{--fishball-tone:var(--dsw-alias-state-success-primary);display:inline-flex;align-items:center;gap:4px;height:16px;padding:0 6px;border-radius:8px;box-sizing:border-box;font:600 11px/16px var(--dsw-font-family);color:var(--fishball-tone);background:color-mix(in srgb,var(--fishball-tone) 14%,transparent)}`,
+        `.${C.heldCount}{--fishball-tone:var(--dsw-alias-state-success-primary);display:inline-flex;align-items:center;gap:var(--fb-space-4);height:16px;padding:0 var(--fb-space-6);border-radius:var(--dsw-radius-sm);box-sizing:border-box;font:var(--dsw-font-xxxs-strong-11);color:var(--fishball-tone);background:color-mix(in srgb,var(--fishball-tone) 14%,transparent)}`,
         `.${C.heldCount}::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}`,
         `.${C.heldCount}[${H.dotState}="${TREE.signal.waiting}"]{--fishball-tone:var(--dsw-alias-state-warn-primary)}`,
         `.${C.heldCount}[${H.dotState}="${TREE.signal.failed}"]{--fishball-tone:var(--dsw-alias-state-error-primary)}`,
@@ -4900,7 +4925,7 @@ window.__ModuleLoader__.load({
         const railTooltip = (narrow, wide, label, child, props) => h(Tooltip, { ...(narrow ? PAGE.tooltip.bar : PAGE.tooltip.rail), label, disabled: wide, ...props }, child)
         function PageControl({ wide, kind, label, Icon, shortcutKeys, className, controlRef, ...props }) {
           const narrow = useNarrow()
-          const classes = [PAGE.css.iconButton, wide ? PAGE.css.row : PAGE.css.rail, className].filter(Boolean).join(' ')
+          const classes = [FB.icon, PAGE.css.iconButton, wide ? PAGE.css.row : PAGE.css.rail, className].filter(Boolean).join(' ')
           const button = h(Button, { ...PAGE.button, type: 'button', ...props, ref: controlRef, className: classes, [PAGE.navKind]: kind, 'aria-label': label },
             h(Icon, { size: wide ? PAGE.icon.wide : PAGE.icon.rail }), wide ? h('span', null, label) : null)
           return railTooltip(narrow, wide, label, button, { shortcutKeys })
@@ -4924,16 +4949,16 @@ window.__ModuleLoader__.load({
             style: wide ? { [TREE.var.start]: startOf(0, TREE.stepMaxPx) + 'px' } : undefined,
           },
           h(Seat, { size: wide ? seatPx : TREE.railSeatPx, badge: light ?? (wide ? undefined : childLight) }, icon),
-          wide ? h('span', { className: css.name }, name) : null,
+          wide ? h('span', { className: FB.name + ' ' + css.name }, name) : null,
           wide ? meta : null)
           return railTooltip(narrow, wide, label, row, { disabled: false, ...(wide ? PAGE.tooltip.row : {}) })
         }
         /** A state word in place of the time (starting, start failed, unavailable). */
-        const stateWord = (text, state) => h('span', { className: SIDEBAR.css.meta }, text.state[state])
+        const stateWord = (text, state) => h('span', { className: FB.meta + ' ' + SIDEBAR.css.meta }, text.state[state])
         /** A row's time (a `time` element drawing `label`), dimmed when it is a visible descendant's message, or null. */
         function timeOf(at, label, inherited) {
           if (at === null) return null
-          return h('time', { className: SIDEBAR.css.meta, dateTime: new Date(at).toISOString(), [SIDEBAR.hook.time]: inherited ? SIDEBAR.inherited : '' }, label)
+          return h('time', { className: FB.meta + ' ' + SIDEBAR.css.meta, dateTime: new Date(at).toISOString(), [SIDEBAR.hook.time]: inherited ? SIDEBAR.inherited : '' }, label)
         }
         /** A folded row's red and yellow lights for the sessions it hides (`below`: childLights), or nothing. */
         function HeldLights({ below }) {
@@ -5005,7 +5030,7 @@ window.__ModuleLoader__.load({
         /** The lines of a tree row (treeLines) at the tree's step. */
         function Lines({ row, step }) {
           const { css, hook } = SIDEBAR
-          return h('span', { className: css.lines, 'aria-hidden': 'true', [hook.lines]: '' },
+          return h('span', { className: FB.over + ' ' + css.lines, 'aria-hidden': 'true', [hook.lines]: '' },
             treeLines(row, step).map((line, index) => h('span', {
               key: index, className: line.hook ? css.hook : css.line, [line.hook ? hook.hookLine : hook.line]: '', style: line.style,
             })))
@@ -5069,7 +5094,7 @@ window.__ModuleLoader__.load({
               railTooltip(narrow, wide, status.text,
                 h('span', { className: PAGE.css.status, role: 'status', title: wide ? status.text : undefined, [PAGE.statusKind]: status.kind },
                   h(StateDot, { state: status.dot }), wide ? h('span', { 'aria-hidden': 'true' }, text.state[status.kind]) : null,
-                  h('span', { className: PAGE.css.hidden }, status.text))),
+                  h('span', { className: FB.unseen }, status.text))),
               status.retry ? h(PageControl, { wide, kind: NAV.retry, label: text.retry, Icon: IconRefreshOutlineRegular, onClick: () => session.retry() }) : null))
         }
         const shortcutCatalog = { subscribe: listener => ctx.shortcuts.catalog.subscribe(listener), get: () => ctx.shortcuts.catalog.getSnapshot() }
@@ -5105,7 +5130,7 @@ window.__ModuleLoader__.load({
           h(Lines, { row, step }),
           h(Twistie, { state: SIDEBAR.twistie.none }),
           h(Seat, { size: TREE.seatPx }, more ? null : h(IconPlusOutlineRegular, { size: TREE.taskGlyphPx })),
-          h('span', { className: css.name }, label),
+          h('span', { className: FB.name + ' ' + css.name }, label),
           h(Activity, { hidden, time: null }))
         }
         /**
@@ -5175,7 +5200,7 @@ window.__ModuleLoader__.load({
             if (drafting.get() === draft) drafting.set(null)
             onDone(answer)
           }
-          const field = (tag, key, label, props) => h(tag, { className: css.field, 'aria-label': label, placeholder: label, value: value[key], disabled: busy, rows: tag === 'input' ? undefined : 2, onChange: event => change({ [key]: event.target.value }), ...props })
+          const field = (tag, key, label, props) => h(tag, { className: FB.field + ' ' + css.field, 'aria-label': label, placeholder: label, value: value[key], disabled: busy, rows: tag === 'input' ? undefined : 2, onChange: event => change({ [key]: event.target.value }), ...props })
           const draw = () => { change({ waits: icons.map(({ id }) => id) }); askForDrawing(text.drawFor(value.name.trim())) }
           return h('form', {
             ref: root, className: css.form, 'aria-label': task ? undefined : edit ? text.editProject(has.name) : text.newProject, [hook.form]: task ? draft.projectId : edit ? draftKey(draft) : TREE.createKey, onSubmit: submit,
@@ -5199,8 +5224,8 @@ window.__ModuleLoader__.load({
           field('textarea', 'goal', task ? text.taskGoal : text.projectGoal, !edit || about !== undefined ? about === null ? { placeholder: text.goalUnread } : undefined : { disabled: true, placeholder: text.goalLoading }),
           presets.length === 0 ? null : h(Choice, { label: text.projectPreset, value: preset ?? '', disabled: busy, onSelect: (name) => change({ preset: name === '' ? undefined : name }),
             items: [{ id: '', label: text.noPreset }, ...presets.map(({ name, title }) => ({ id: name, label: text.withPreset(title) }))] }),
-          refused === null ? null : h('p', { className: css.formError, role: 'alert' }, edit && refused === 'other' ? text.notSaved : text.refused[refused]),
-          h('div', { className: css.formActs },
+          refused === null ? null : h('p', { className: FB.error, role: 'alert' }, edit && refused === 'other' ? text.notSaved : text.refused[refused]),
+          h('div', { className: FB.acts },
             h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: busy, onClick: close }, text.cancel),
             h(Button, { type: 'submit', size: 'sm', variant: 'primary', disabled: !ready }, task ? text.startTask : edit ? text.save : text.startProject)))
         }
@@ -5222,7 +5247,7 @@ window.__ModuleLoader__.load({
             h(Button, { type: 'button', size: 'md', variant: 'outline', disabled: state.busy, onClick: close }, text.cancel),
             h(Button, { type: 'button', size: 'md', variant: 'primary', disabled: state.busy || open > 0, onClick: () => void archive(), [SIDEBAR.hook.archive]: projectId }, text.archive)) },
           open > 0 ? h('p', null, text.archiveOpen(open)) : null,
-          state.failed ? h('p', { className: SIDEBAR.css.formError, role: 'alert' }, text.archiveFailed) : null)
+          state.failed ? h('p', { className: FB.error, role: 'alert' }, text.archiveFailed) : null)
         }
         /** The menu's own button of a Project's row, for a touch screen (DSH's); nothing without that service. */
         const MenuButton = ({ menu, record, text }) => h('span', { className: SIDEBAR.css.more }, menu.button?.(SIDEBAR.menu.button, { target: menuTarget(record.id), label: text.menuOf(isolated(nameOf(record))), size: 'row' }))
@@ -5272,7 +5297,7 @@ window.__ModuleLoader__.load({
           h(Twistie, { state: !row.has ? SIDEBAR.twistie.none : row.open ? SIDEBAR.twistie.open : SIDEBAR.twistie.closed, onToggle: toggle }),
           h(Seat, { size: TREE.seatPx, badge: light }, task ? h('span', { className: css.face }, h(IconChecklistOutlineRegular, { size: TREE.taskGlyphPx })) : h(Face, { look: iconLookOf(record, TREE.seatPx, TREE.glyphPx) })),
           // Chromium drops the ellipsis of a name that shrinks in place, so a changed right edge remounts it.
-          h('span', { key: [...below.map(({ light }) => light), hidden?.running > 0, hidden?.asks].join(), className: css.name }, nameOf(record)),
+          h('span', { key: [...below.map(({ light }) => light), hidden?.running > 0, hidden?.asks].join(), className: FB.name + ' ' + css.name }, nameOf(record)),
           state !== undefined ? h('span', { className: css.activity }, h(HeldLights, { below }), stateWord(text, state))
             : h(Activity, { hidden, below, time: timeOf(at, time, row.open && at !== facts.at) }),
           task ? null : h(MenuButton, { menu, record, text }),
@@ -5586,14 +5611,14 @@ window.__ModuleLoader__.load({
               if (row?.id !== draft.edit) return null
               const back = () => requestAnimationFrame(() => list?.querySelector(`[${SIDEBAR.hook.item}="${CSS.escape(row.id)}"]`)?.focus())
               return h('li', { key: row.id, role: 'none', className: SIDEBAR.css.formRow, style: { [TREE.var.start]: startOf(row.level, step) + 'px' } },
-                h('span', { className: SIDEBAR.css.lines, 'aria-hidden': 'true' }, editLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
+                h('span', { className: FB.over + ' ' + SIDEBAR.css.lines, 'aria-hidden': 'true' }, editLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
                 h(DraftForm, { key: draft.edit, draft, record: tree.record(row.id), icons, text, onDone: back }))
             }
             const creates = draft.projectId === undefined
             if (creates ? row?.kind !== SIDEBAR.kind.create : draft.projectId !== (row === null ? PROJECT.defaultId : row.id)) return null
             const level = row === null ? 1 : row.level + 1
             return h('li', { key: 'form', role: 'none', className: SIDEBAR.css.formRow, style: { [TREE.var.start]: startOf(level, step) + 'px' } },
-              h('span', { className: SIDEBAR.css.lines, 'aria-hidden': 'true' }, formLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
+              h('span', { className: FB.over + ' ' + SIDEBAR.css.lines, 'aria-hidden': 'true' }, formLines(row, step).map((line, index) => h('span', { key: index, className: line.hook ? SIDEBAR.css.hook : SIDEBAR.css.line, style: line.style }))),
               h(DraftForm, { key: draft.projectId ?? TREE.createKey, draft, icons, text, onDone: (answer) => {
                 // Under a Project that is not open the new task would not show: it is opened, and its Project's tasks with it.
                 if (!creates && (row?.id ?? TREE.home) !== shownIn) openNewTask(answer.created?.[0])
@@ -5699,7 +5724,7 @@ window.__ModuleLoader__.load({
         function SearchBox({ text, query, asked }) {
           const input = React.useRef(null)
           React.useLayoutEffect(() => { input.current.focus(); input.current.select() }, [asked])
-          return h('div', { className: SEARCH.css.box, role: 'search', [SEARCH.hook.box]: '' },
+          return h('div', { className: FB.field + ' ' + SEARCH.css.box, role: 'search', [SEARCH.hook.box]: '' },
             h(IconSearchOutlineRegular, { size: SEARCH.iconPx }),
             h('input', {
               ref: input, type: 'text', className: SEARCH.css.input, value: query, maxLength: SEARCH.queryChars, 'aria-label': text.search.label, placeholder: text.search.placeholder,
@@ -5738,7 +5763,7 @@ window.__ModuleLoader__.load({
               },
               h(Seat, { size: TREE.seatPx }, icon),
               h('span', { className: css.text },
-                h('span', { className: css.head }, h('span', { className: SIDEBAR.css.name }, name), h('span', { className: SIDEBAR.css.meta }, meta)),
+                h('span', { className: css.head }, h('span', { className: FB.name + ' ' + SIDEBAR.css.name }, name), h('span', { className: FB.meta + ' ' + SIDEBAR.css.meta }, meta)),
                 excerpt === undefined && !filled(place) ? null : h('span', { className: css.line }, excerpt === undefined ? place : h(Excerpt, excerpt)))))))))),
             note === null ? null : h('p', { className: css.note, role: 'status', [hook.note]: '' }, note))
         }

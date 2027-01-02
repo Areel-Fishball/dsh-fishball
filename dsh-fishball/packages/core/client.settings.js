@@ -27,6 +27,50 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     // Copied from fishball-ui's src/drawn-icon.js, src/main-appearance.js and src/saved-icons.js by scripts/client-stamps.mjs: edit them there.
+    // #region look
+    /** The classes that more than one page uses, each on an element beside the page's own class, which then holds only what differs. */
+    const FB = Object.freeze({
+      /** What is typed in: a filled box, as the choice's button; `aria-invalid` marks it. */
+      field: 'fb-field',
+      /** A name that takes the free width and ends in an ellipsis, in its own text direction; `meta`: the small word or time after it. */
+      name: 'fb-name', meta: 'fb-meta',
+      /** A sentence about what went wrong under a form, and the form's buttons. */
+      error: 'fb-error', acts: 'fb-acts',
+      /** Out of sight and there for assistive technology: words, and a native radio under the choice that is drawn for it. */
+      unseen: 'fb-unseen', radio: 'fb-radio',
+      /** A square button with an icon only, of the height of DSH's small one. */
+      icon: 'fb-icon-button',
+      /** What lies over its whole parent and takes no pointer. */
+      over: 'fb-over',
+      /** Two lines of a text at most, and the seat of a small glyph. */
+      two: 'fb-two-lines', glyph: 'fb-glyph',
+    })
+    /**
+     * One rule to a string, as `insertRule` takes them. Several packages put these rules into one document, so `:where` lets each page's own class
+     * win wherever its sheet stands. The variables: the steps of a margin, a padding or a gap, each named by its pixels; what is round at any size; how something fades in or out; Fishball's word logo.
+     */
+    const LOOK_RULES = Object.freeze([
+      ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px;--fb-fade:opacity var(--ds-transition-duration) var(--ds-ease-in-out);--fb-wordmark:900 18px/1 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;--fb-wordmark-tracking:-.5px}',
+      '@media (prefers-reduced-motion:reduce){:root{--fb-fade:none}}',
+      `:where(.${FB.field}){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:var(--fb-space-6) var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
+      `.${FB.field}:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
+      `.${FB.field}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}:disabled{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-error-primary)}`,
+      // A phone's browser zooms into a field with smaller letters.
+      `@media (pointer:coarse){:is(input,textarea).${FB.field}{font:var(--dsw-font-base-16)}}`,
+      `:where(.${FB.name}){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
+      `:where(.${FB.meta}){flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.error}){margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.acts}){display:flex;justify-content:flex-end;gap:var(--fb-space-6)}`,
+      `:where(.${FB.unseen}){position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}`,
+      `:where(.${FB.radio}){position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
+      `:where(.${FB.over}){position:absolute;inset:0;pointer-events:none}`,
+      `:where(.${FB.two}){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}`,
+      `:where(.${FB.glyph}){flex:none;display:inline-flex;color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.icon}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
+    ])
+    // #endregion look
     // #region drawn-icon
     /**
      * The drawn-icon whitelist and palette (the contract's restatement in the browser):
@@ -328,17 +372,16 @@ window.__ModuleLoader__.load({
     /** The picker's own style rules, one to a string as `insertRule` takes them, beside each caller's for a choice (`css.choice`): the cross, the plus and the question before a removal. */
     const iconPickerRules = (K) => [
       `.${K.cell}{position:relative;display:grid;min-width:0}`,
-      `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:-6px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:.5px solid var(--dsw-alias-border-l4);border-radius:50%;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer}`,
-      `.${K.remove}::before{content:"";position:absolute;inset:-4px}`,
+      `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:calc(-1 * var(--fb-space-6));display:grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-soft);color:var(--dsw-alias-label-secondary);cursor:pointer;transition:var(--fb-fade)}`,
+      `.${K.remove}::before{content:"";position:absolute;inset:calc(-1 * var(--fb-space-4))}`,
       // Without a pointer that hovers it always shows.
       `@media (hover:hover){.${K.cell}:not(:hover):not(:focus-within)>.${K.remove}{opacity:0}.${K.remove}:hover{color:var(--dsw-alias-label-primary)}}`,
-      `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
+      `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--fb-space-6);box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
       `@media (hover:hover){.${K.draw}:hover:enabled{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}`,
       `:is(.${K.draw},.${K.remove}):focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}`,
-      `.${K.ask}{display:grid;gap:6px;margin-top:8px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,10px);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
+      `.${K.ask}{display:grid;gap:var(--fb-space-6);margin-top:var(--fb-space-8);padding:var(--fb-space-10) var(--fb-space-12);border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,var(--dsw-radius-md));color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
       `.${K.ask}>p{margin:0}`,
       `.${K.ask}>p:first-child{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}`,
-      `.${K.ask}>div{display:flex;justify-content:flex-end;gap:6px}`,
     ]
     /**
      * The React picker (`h` is React.createElement; `css` the caller's class names; `Button` its button). Its props:
@@ -376,10 +419,10 @@ window.__ModuleLoader__.load({
         const asking = items.find((item) => item.saved && item.id === asked)
         const close = () => { setAsked(null); (grid.current?.querySelector('input:checked') ?? grid.current?.querySelector('input'))?.focus() }
         const choice = ({ id, label, glyph, saved, input }) => tip(label, h('label', { key: id },
-          h('input', { type: 'radio', className: K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
+          h('input', { type: 'radio', className: FB.radio + ' ' + K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
             ...(captions ? {} : { 'aria-label': label }),
             ...(saved ? { 'aria-keyshortcuts': SAVED_ICONS.removeKeys[0], onKeyDown: (event) => { if (SAVED_ICONS.removeKeys.includes(event.key)) { event.preventDefault(); setAsked(id) } } } : {}), ...input }),
-          h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', null, label) : null, mark)))
+          h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', { className: saved ? FB.two : undefined }, label) : null, mark)))
         return h(React.Fragment, null,
           h('div', { ref: grid, className: K.icons },
             items.map((item) => (!item.saved ? h(React.Fragment, { key: item.id }, choice(item)) : h('div', { key: item.id, className: K.cell, 'data-fishball-saved-icon': item.id }, choice(item),
@@ -1038,75 +1081,71 @@ window.__ModuleLoader__.load({
       return [
         '.' + K.root + '{container-type:inline-size;' + V.surface + ':var(' + V.light.surface + ');' + V.ink + ':var(' + V.light.ink + ')}',
         DRAWN_ICON.dark + ' .' + K.root + '{' + V.surface + ':var(' + V.dark.surface + ');' + V.ink + ':var(' + V.dark.ink + ')}',
-        '.' + K.columns + '{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;min-width:0}',
+        '.' + K.columns + '{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--fb-space-24);min-width:0}',
         '.' + K.pickers + '{min-width:0}',
         '.' + K.group + '{min-width:0;margin:0;padding:0;border:0}',
-        '.' + K.group + '+.' + K.group + '{margin-top:20px}',
-        '.' + K.legend + '{margin-bottom:10px;padding:0;font:var(--dsw-font-xs-strong-13)}',
-        '.' + K.icons + ',.' + K.palette + '{display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}',
+        '.' + K.group + '+.' + K.group + '{margin-top:var(--fb-space-20)}',
+        '.' + K.legend + '{margin-bottom:var(--fb-space-10);padding:0;font:var(--dsw-font-xs-strong-13)}',
+        '.' + K.icons + ',.' + K.palette + '{display:grid;gap:var(--fb-space-8);grid-template-columns:repeat(4,minmax(0,1fr))}',
         '.' + K.palette + '{grid-template-columns:repeat(3,minmax(0,1fr))}',
         '.' + K.root + ' label{position:relative;min-width:0;cursor:pointer}',
         // Native radios stay in the tab order and take arrows and Space; only their look is the option's.
-        '.' + K.radio + '{position:absolute;width:1px;height:1px;margin:0;opacity:0}',
         '.' + K.radio + ':focus-visible+span{' + focus + '}',
-        '.' + K.choice + ',.' + K.swatch + '{display:flex;align-items:center;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,10px);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}',
-        '.' + K.choice + '{flex-direction:column;justify-content:center;gap:5px;min-height:68px;padding:8px 2px;text-align:center}',
+        '.' + K.choice + ',.' + K.swatch + '{display:flex;align-items:center;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,var(--dsw-radius-md));color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}',
+        '.' + K.choice + '{flex-direction:column;justify-content:center;gap:var(--fb-space-6);min-height:68px;padding:var(--fb-space-8) var(--fb-space-2);text-align:center}',
         '.' + K.choice + '>svg{color:var(--dsw-alias-label-primary)}',
         '.' + K.choice + '>span{max-width:100%;overflow-wrap:anywhere}',
-        // The owner's drawn icons, whose names are the model's: two lines of one at most.
+        // The owner's drawn icons.
         ...iconPickerRules(K),
-        '.' + K.cell + '>label{display:grid}.' + K.cell + ' .' + K.choice + '>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}',
-        '.' + K.draw + '{grid-column:span 2;min-height:68px;border-radius:var(--dsw-radius-lg,10px)}',
+        '.' + K.cell + '>label{display:grid}',
+        '.' + K.draw + '{grid-column:span 2;min-height:68px;border-radius:var(--dsw-radius-lg,var(--dsw-radius-md))}',
         // A label may break inside its swatch rather than overflow it on the narrowest cards.
-        '.' + K.swatch + '{gap:8px;min-height:40px;padding:6px 10px;font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
+        '.' + K.swatch + '{gap:var(--fb-space-8);min-height:40px;padding:var(--fb-space-6) var(--fb-space-10);font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}',
         'label:hover>.' + K.choice + ',label:hover>.' + K.swatch + '{background:var(--dsw-alias-interactive-bg-hover)}',
         // Chosen: the text, the outline and the tick together, never colour alone.
         '.' + K.radio + ':checked+span{color:var(--dsw-alias-label-primary);background:' + mix(accent, share.chosen, 'var(--dsw-alias-settings-card-fill)') + ';border-color:var(' + V.ink + ');box-shadow:inset 0 0 0 .5px var(' + V.ink + ')}',
         '.' + K.radio + ':checked+.' + K.choice + '>svg{color:var(' + V.ink + ')}',
         '.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xs-strong-13)}',
-        '.' + K.tick + '{display:none;position:absolute;top:6px;right:6px;padding:2px;border-radius:50%;background:var(' + V.ink + ');color:var(--dsw-alias-settings-card-fill);line-height:0}',
+        '.' + K.tick + '{display:none;position:absolute;top:6px;right:6px;padding:var(--fb-space-2);border-radius:50%;background:var(' + V.ink + ');color:var(--dsw-alias-settings-card-fill);line-height:0}',
         '.' + K.radio + ':checked+.' + K.choice + '>.' + K.tick + '{display:block}',
         '.' + K.dot + '{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);color:' + LOOK.swatchInk + '}',
         '.' + K.dot + '>svg{display:none}',
         '.' + K.radio + ':checked+.' + K.swatch + '>.' + K.dot + '>svg{display:block}',
         // Custom's dot is any colour, white included, so its tick sits on the card's paper in the primary ink (the mockup's).
         // border-box keeps that backing inside the swatchTickPx box: content-box would add the padding and cover the compact dot.
-        '.' + K.radio + ':checked+.' + K.custom + '>.' + K.dot + '>svg{box-sizing:border-box;padding:2px;border-radius:50%;background:var(--dsw-alias-settings-card-fill);color:var(--dsw-alias-label-primary)}',
-        '.' + K.editor + '{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:12px}',
+        '.' + K.radio + ':checked+.' + K.custom + '>.' + K.dot + '>svg{box-sizing:border-box;padding:var(--fb-space-2);border-radius:50%;background:var(--dsw-alias-settings-card-fill);color:var(--dsw-alias-label-primary)}',
+        '.' + K.editor + '{display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-8) var(--fb-space-12);margin-top:var(--fb-space-12)}',
         '.' + K.hex + '{width:112px;font-family:var(--dsw-font-markdown-code-font-family,ui-monospace,monospace)}',
-        '.' + K.error + '{margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}',
         '.' + K.figure + '{display:flex;flex-direction:column;min-width:0;margin:0}',
-        '.' + K.caption + '{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;font:var(--dsw-font-xs-strong-13)}',
+        '.' + K.caption + '{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--fb-space-8);margin-bottom:var(--fb-space-10);font:var(--dsw-font-xs-strong-13)}',
         '.' + K.summary + '{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}',
-        '.' + K.stage + '{flex:1;display:grid;place-items:center;grid-template-columns:minmax(0,1fr);min-height:260px;box-sizing:border-box;padding:20px 16px;border-radius:var(--dsw-radius-lg,12px);'
+        '.' + K.stage + '{flex:1;display:grid;place-items:center;grid-template-columns:minmax(0,1fr);min-height:260px;box-sizing:border-box;padding:var(--fb-space-20) var(--fb-space-16);border-radius:var(--dsw-radius-lg,var(--dsw-radius-md));'
           + 'background-color:' + mix(accent, share.stage, 'var(--dsw-alias-bg-layer-2)') + ';background-image:radial-gradient(' + mix(accent, share.dots, 'transparent') + ' .8px,transparent .9px);background-size:14px 14px;'
           + 'border:.5px solid ' + mix(accent, share.stageBorder, 'var(--dsw-alias-border-l2)') + '}',
-        '.' + K.sidebar + '{width:min(100%,256px);box-sizing:border-box;padding:16px 10px 12px;border-radius:14px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 10px 22px -8px rgba(0,0,0,.18),0 0 0 .5px var(--dsw-alias-border-l2)}',
-        '.' + K.brand + '{display:flex;align-items:center;gap:10px;padding:0 8px 20px;border-bottom:.5px solid var(--dsw-alias-border-l2)}',
+        '.' + K.sidebar + '{width:min(100%,256px);box-sizing:border-box;padding:var(--fb-space-16) var(--fb-space-10) var(--fb-space-12);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-panel)}',
+        '.' + K.brand + '{display:flex;align-items:center;gap:var(--fb-space-10);padding:0 var(--fb-space-8) var(--fb-space-20);border-bottom:.5px solid var(--dsw-alias-border-l2)}',
         '.' + K.panel + '{margin-left:auto;color:var(--dsw-alias-label-secondary)}',
         // fishball-ui's wordmark and sticker (client.brand.js BRAND.wordmark / sticker), its hard shadow the accent.
-        '.' + K.word + '{position:relative;top:-2px;font:900 18px/1 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:-.5px;white-space:nowrap}',
-        '.' + K.tag + '{position:absolute;right:-16px;bottom:-9px;padding:0 4px;border-radius:1px;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-label-primary-inverted);font:800 9px/11px Helvetica,Arial,sans-serif;letter-spacing:0;white-space:nowrap;'
+        '.' + K.word + '{position:relative;top:-2px;font:var(--fb-wordmark);letter-spacing:var(--fb-wordmark-tracking);white-space:nowrap}',
+        '.' + K.tag + '{position:absolute;right:-16px;bottom:-9px;padding:0 var(--fb-space-4);border-radius:1px;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-label-primary-inverted);font:800 9px/11px Helvetica,Arial,sans-serif;letter-spacing:0;white-space:nowrap;'
           + 'box-shadow:0 0 0 1.5px var(--dsw-alias-label-primary-inverted),2px 2px 0 1.5px ' + accent + '}',
-        '.' + K.row + '{display:flex;align-items:center;gap:9px;height:38px;padding:0 10px;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13)}',
-        '.' + K.row + ':not(.' + K.main + '){padding-left:22px}',
-        '.' + K.main + '{height:44px;margin-top:10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);font-size:15px}',
-        '.' + K.name + '{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-        '.' + K.time + '{flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}',
+        '.' + K.row + '{display:flex;align-items:center;gap:var(--fb-space-8);height:38px;padding:0 var(--fb-space-10);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xs-13)}',
+        '.' + K.row + ':not(.' + K.main + '){padding-left:var(--fb-space-20)}',
+        '.' + K.main + '{height:44px;margin-top:var(--fb-space-10);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);font-size:var(--dsw-font-base-16-font-size)}',
         ...appearanceTileRules({ tileClass: K.tile, vars: V }),
-        '.' + K.foot + '{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 16px;border-top:.5px solid var(--dsw-alias-settings-card-stroke)}',
+        '.' + K.foot + '{display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-10);padding:var(--fb-space-10) var(--fb-space-16);border-top:.5px solid var(--dsw-alias-settings-card-stroke)}',
         '.' + K.status + '{color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}',
         '.' + K.status + ':focus-visible{' + focus + '}',
-        '.' + K.controls + '{display:flex;gap:8px;margin-left:auto}',
+        '.' + K.controls + '{display:flex;gap:var(--fb-space-8);margin-left:auto}',
         // Narrow: pickers over the preview, and the preview keeps only the brand and the main session; the options'
         // type, spacing and glyphs shrink as the mockup's (index.html, 665px and 380px).
-        '@container (max-width:' + LOOK.narrowPx + 'px){.' + K.columns + '{grid-template-columns:minmax(0,1fr);gap:18px}.' + K.stage + '{min-height:0;padding:14px}'
-          + '.' + K.row + ':not(.' + K.main + '){display:none}.' + K.icons + '{gap:6px}'
-          + '.' + K.sidebar + '{padding:13px 8px 8px}.' + K.brand + '{padding-bottom:18px}.' + K.group + '+.' + K.group + '{margin-top:16px}'
-          + tiles + '{min-height:60px;padding:6px 0}.' + K.choice + '>svg{width:22px;height:22px}.' + K.choice + '>.' + K.tick + '{top:3px;right:3px}'
-          + '.' + K.swatch + '{gap:6px;padding-inline:7px;font:var(--dsw-font-xxs-12)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxs-strong-12)}}',
-        '@container (max-width:' + LOOK.compactPx + 'px){' + tiles + '{font:var(--dsw-font-xxxs-11)}.' + K.palette + '{gap:6px}.' + K.stage + '{padding:10px}.' + K.tick + '{padding:1px}.' + K.panel + '{display:none}'
-          + '.' + K.swatch + '{gap:5px;padding:5px;font:var(--dsw-font-xxxs-11)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxxs-strong-11)}.' + K.dot + '{width:18px;height:18px}}',
+        '@container (max-width:' + LOOK.narrowPx + 'px){.' + K.columns + '{grid-template-columns:minmax(0,1fr);gap:var(--fb-space-16)}.' + K.stage + '{min-height:0;padding:var(--fb-space-12)}'
+          + '.' + K.row + ':not(.' + K.main + '){display:none}.' + K.icons + '{gap:var(--fb-space-6)}'
+          + '.' + K.sidebar + '{padding:var(--fb-space-12) var(--fb-space-8) var(--fb-space-8)}.' + K.brand + '{padding-bottom:var(--fb-space-16)}.' + K.group + '+.' + K.group + '{margin-top:var(--fb-space-16)}'
+          + tiles + '{min-height:60px;padding:var(--fb-space-6) 0}.' + K.choice + '>svg{width:22px;height:22px}.' + K.choice + '>.' + K.tick + '{top:3px;right:3px}'
+          + '.' + K.swatch + '{gap:var(--fb-space-6);padding-inline:var(--fb-space-8);font:var(--dsw-font-xxs-12)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxs-strong-12)}}',
+        '@container (max-width:' + LOOK.compactPx + 'px){' + tiles + '{font:var(--dsw-font-xxxs-11)}.' + K.palette + '{gap:var(--fb-space-6)}.' + K.stage + '{padding:var(--fb-space-10)}.' + K.tick + '{padding:var(--fb-space-2)}.' + K.panel + '{display:none}'
+          + '.' + K.swatch + '{gap:var(--fb-space-6);padding:var(--fb-space-6);font:var(--dsw-font-xxxs-11)}.' + K.radio + ':checked+.' + K.swatch + '{font:var(--dsw-font-xxxs-strong-11)}.' + K.dot + '{width:18px;height:18px}}',
       ].join('\n')
     })()
     const AppearanceTile = appearanceTileView(h, { tileClass: LOOK.css.tile, vars: LOOK.vars })
@@ -1249,7 +1288,7 @@ window.__ModuleLoader__.load({
       const hexErrorId = hexId + '-error'
       const K = LOOK.css
       // Locked while a save runs, so no edit can land between the write and the saved value it is compared with.
-      const radio = (group, value, checked, onChange, hook) => h('input', { type: 'radio', className: K.radio, name: name + group, value, checked, disabled: busy, onChange, ...hook })
+      const radio = (group, value, checked, onChange, hook) => h('input', { type: 'radio', className: FB.radio + ' ' + K.radio, name: name + group, value, checked, disabled: busy, onChange, ...hook })
       const pickIcon = (icon) => edit({ icon })
       const preset = (icon) => {
         // Shown only because the chosen drawing is missing: a checked radio fires no change, nor, in Chromium, a click
@@ -1280,8 +1319,8 @@ window.__ModuleLoader__.load({
       }
       const hexError = invalid ? t('appearance.hexInvalid') : null
       const sampleRow = ({ icon, key }) => h('div', { key, className: K.row, 'data-fishball-appearance-preview-row': icon },
-        appearanceGlyphSvg(h, presetGlyph(icon), LOOK.rowPx), h('span', { className: K.name, title: t('appearance.' + key) }, t('appearance.' + key)),
-        h('span', { className: K.time }, t('appearance.' + key + 'Time')))
+        appearanceGlyphSvg(h, presetGlyph(icon), LOOK.rowPx), h('span', { className: FB.name + ' ' + K.name, title: t('appearance.' + key) }, t('appearance.' + key)),
+        h('span', { className: FB.meta + ' ' + K.time }, t('appearance.' + key + 'Time')))
       return h(kit.Card, {
         k: 'fb.card.appearance', title: t('appearance.title'), purpose: null, state: card.state, dirty,
         'data-fishball-appearance': true,
@@ -1307,7 +1346,7 @@ window.__ModuleLoader__.load({
               h('label', { htmlFor: hexId }, t('appearance.hex')),
               h(kit.TextInput, { id: hexId, className: K.hex, value: draft.hex, invalid, errorId: hexErrorId, disabled: busy, autoComplete: 'off', spellCheck: false,
                 onChange: (event) => { typedHex.current = true; edit({ hex: event.target.value }) }, 'data-fishball-appearance-hex': true }),
-              hexError === null ? null : h('p', { id: hexErrorId, className: K.error, role: 'alert', 'data-fishball-appearance-hex-error': true }, hexError)))),
+              hexError === null ? null : h('p', { id: hexErrorId, className: FB.error + ' ' + K.error, role: 'alert', 'data-fishball-appearance-hex-error': true }, hexError)))),
         h('figure', { className: K.figure },
           h('figcaption', { className: K.caption }, t('appearance.preview'),
             h('span', { className: K.summary, 'aria-live': 'polite', 'data-fishball-appearance-summary': true }, iconName(look.icon) + ' · ' + colorName(lastValid.current))),
@@ -1320,7 +1359,7 @@ window.__ModuleLoader__.load({
                   h('path', { d: LOOK.panel, fill: 'none', stroke: 'currentColor', strokeWidth: LOOK.stroke.panel, strokeLinejoin: 'round' }))),
               // The sidebar's order (fishball-page SessionList): main's row as the title, then the Projects under it.
               h('div', { className: K.row + ' ' + K.main, 'data-fishball-appearance-preview-main': true },
-                h(AppearanceTile, { look, drawn: shown, size: LOOK.mainTilePx }), h('span', { className: K.name }, t('appearance.mainSession')), h('span', { className: K.time }, t('appearance.mainTime'))),
+                h(AppearanceTile, { look, drawn: shown, size: LOOK.mainTilePx }), h('span', { className: FB.name + ' ' + K.name }, t('appearance.mainSession')), h('span', { className: FB.meta + ' ' + K.time }, t('appearance.mainTime'))),
               LOOK.sample.map(sampleRow)))))))
     }
 
@@ -1365,7 +1404,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => { token.track(list.map(tokenRefOf)) }, [targets])
       React.useSyncExternalStore(token.subscribe, token.get)
       const [adding, setAdding] = React.useState(false)
-      return h('div', { style: { display: 'grid', gap: '12px', minWidth: 0 }, 'data-fishball-targets': true },
+      return h('div', { className: kit.css.stack, 'data-fishball-targets': true },
         h(kit.Line, null,
           h('h3', { className: kit.css.title, style: { flex: '1 1 auto' } }, kit.copy.label('fb.card.targets')),
           h(kit.Button, { type: 'button', size: PAGE.button.size, variant: PAGE.button.outline, disabled: card.disabled, onClick: () => setAdding(true), 'data-fishball-target-add-open': true },
@@ -1397,7 +1436,7 @@ window.__ModuleLoader__.load({
         await refresh()
       }
       return h(kit.Collapse, { open },
-        h('form', { onSubmit: (event) => void submit(event), style: { display: 'grid', gap: '10px', padding: '12px 16px', border: '1px dashed var(--dsw-alias-border-l4)', borderRadius: 'var(--dsw-radius-xl)' }, 'data-fishball-target-add-form': true },
+        h('form', { onSubmit: (event) => void submit(event), className: kit.css.stack + ' ' + kit.css.draft, 'data-fishball-target-add-form': true },
           h(kit.Line, null,
             h('div', { className: kit.css.grow }, h(kit.TextInput, { ref: input, id, value: draft, placeholder: PAGE.addPlaceholder, 'aria-label': kit.copy.label('fb.mcpUrl'), invalid: Boolean(error), errorId: id + '-error',
               disabled: card.disabled, onChange: (event) => { setDraft(event.target.value); setError(null) }, 'data-fishball-target-add-url': true })),
@@ -1513,7 +1552,7 @@ window.__ModuleLoader__.load({
         'data-fishball-target': target.targetId, 'data-fishball-target-state': target.state,
         headProps: parent ? undefined : { role: 'button', tabIndex: 0, 'aria-expanded': open, style: { cursor: 'pointer' }, onClick: (event) => { if (!event.target.closest('button')) setOpen(!open) },
           onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setOpen(!open) } } },
-      }, parent ? body : h(kit.Collapse, { open }, h('div', { style: { display: 'grid', gap: '12px' } }, body)), dialog)
+      }, parent ? body : h(kit.Collapse, { open }, h('div', { className: kit.css.stack }, body)), dialog)
     }
 
     /** The external agents of one connected DSH, or without `targetId` of Fishball's own, and the button that puts DSH-NTR there (DESIGN §50). */
@@ -1705,7 +1744,7 @@ window.__ModuleLoader__.load({
       const open = (name) => ctx.get(PAGE.navigation)?.openBundle?.(name)
       return h(kit.Card, { k: 'fb.card.plugins', saved, state: bundles === undefined ? kit.state.loading : bundles === null ? kit.state.unavailable : undefined, onRetry: () => void read() },
         failed ? h(kit.FieldError, { text: card.t('saveFailed') }) : null,
-        bundles?.length ? h('div', { className: kit.css.list, style: { margin: '0 -16px -16px' } },
+        bundles?.length ? h('div', { className: kit.css.list },
           bundles.map((bundle) => h(kit.Item, {
             key: bundle.name, name: bundle.name, sub: bundle.version, 'data-fishball-plugin': bundle.name,
             tags: h(kit.Button, { type: 'button', size: PAGE.button.size, variant: PAGE.button.ghost, 'aria-label': bundle.name, onClick: () => open(bundle.name) }, h(IconRightUpOutlineRegular, { size: PAGE.icon })),

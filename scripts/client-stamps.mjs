@@ -89,7 +89,9 @@ const REGION_COPIES = Object.freeze([
   Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/external-agents.js', region: 'external-agents',
     to: Object.freeze(['dsh-fishball/packages/core/client.settings.js', 'dsh-fishball/packages/core/ui/client.guide-model.js']) }),
   // The variables of the look, and the one choice from a list, which uses them.
-  ...['look', 'choice'].map((region) => Object.freeze({ from: `dsh-fishball/packages/core/ui/src/${region}.js`, region, to: OWN_PAGES })),
+  Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/look.js', region: 'look',
+    to: Object.freeze([...OWN_PAGES, 'dsh-fishball/packages/core/client.settings.js', 'dsh-fishball-instance/packages/dsh-instance/client.card.js']) }),
+  Object.freeze({ from: 'dsh-fishball/packages/core/ui/src/choice.js', region: 'choice', to: OWN_PAGES }),
 ])
 const REGION = Object.freeze({ start: (name) => '// #region ' + name, end: (name) => '// #endregion ' + name })
 

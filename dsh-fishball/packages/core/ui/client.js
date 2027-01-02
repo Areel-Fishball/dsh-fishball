@@ -28,9 +28,47 @@ window.__ModuleLoader__.load({
     const { Button, Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
     // #region look
-    /** One rule to a string, as `insertRule` takes them: the steps of a margin, a padding or a gap, each named by its pixels, and the corner of what is round at any size. */
+    /** The classes that more than one page uses, each on an element beside the page's own class, which then holds only what differs. */
+    const FB = Object.freeze({
+      /** What is typed in: a filled box, as the choice's button; `aria-invalid` marks it. */
+      field: 'fb-field',
+      /** A name that takes the free width and ends in an ellipsis, in its own text direction; `meta`: the small word or time after it. */
+      name: 'fb-name', meta: 'fb-meta',
+      /** A sentence about what went wrong under a form, and the form's buttons. */
+      error: 'fb-error', acts: 'fb-acts',
+      /** Out of sight and there for assistive technology: words, and a native radio under the choice that is drawn for it. */
+      unseen: 'fb-unseen', radio: 'fb-radio',
+      /** A square button with an icon only, of the height of DSH's small one. */
+      icon: 'fb-icon-button',
+      /** What lies over its whole parent and takes no pointer. */
+      over: 'fb-over',
+      /** Two lines of a text at most, and the seat of a small glyph. */
+      two: 'fb-two-lines', glyph: 'fb-glyph',
+    })
+    /**
+     * One rule to a string, as `insertRule` takes them. Several packages put these rules into one document, so `:where` lets each page's own class
+     * win wherever its sheet stands. The variables: the steps of a margin, a padding or a gap, each named by its pixels; what is round at any size; how something fades in or out; Fishball's word logo.
+     */
     const LOOK_RULES = Object.freeze([
-      ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px}',
+      ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px;--fb-fade:opacity var(--ds-transition-duration) var(--ds-ease-in-out);--fb-wordmark:900 18px/1 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;--fb-wordmark-tracking:-.5px}',
+      '@media (prefers-reduced-motion:reduce){:root{--fb-fade:none}}',
+      `:where(.${FB.field}){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:var(--fb-space-6) var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
+      `.${FB.field}:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
+      `.${FB.field}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}:disabled{color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.field}[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--dsw-alias-state-error-primary)}`,
+      // A phone's browser zooms into a field with smaller letters.
+      `@media (pointer:coarse){:is(input,textarea).${FB.field}{font:var(--dsw-font-base-16)}}`,
+      `:where(.${FB.name}){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
+      `:where(.${FB.meta}){flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.error}){margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
+      `:where(.${FB.acts}){display:flex;justify-content:flex-end;gap:var(--fb-space-6)}`,
+      `:where(.${FB.unseen}){position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}`,
+      `:where(.${FB.radio}){position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
+      `:where(.${FB.over}){position:absolute;inset:0;pointer-events:none}`,
+      `:where(.${FB.two}){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}`,
+      `:where(.${FB.glyph}){flex:none;display:inline-flex;color:var(--dsw-alias-label-tertiary)}`,
+      `.${FB.icon}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
     ])
     // #endregion look
     // #region choice
@@ -46,10 +84,10 @@ window.__ModuleLoader__.load({
     /** One rule to a string, as `insertRule` takes them. */
     const CHOICE_RULES = Object.freeze([
       `.${CHOICE.box},.${CHOICE.box}>span{display:block;min-width:0}`,
-      `.${CHOICE.button}{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-12);width:100%;height:36px;padding:0 var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14);text-align:start;cursor:pointer}`,
+      `.${CHOICE.button}{display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-12);text-align:start;cursor:pointer}`,
       `.${CHOICE.button}>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
       `.${CHOICE.button}>svg{flex:none}`,
-      `.${CHOICE.button}:disabled{color:var(--dsw-alias-label-tertiary);cursor:default}`,
+      `.${CHOICE.button}:disabled{cursor:default}`,
       `@media(hover:hover){.${CHOICE.button}:enabled:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
     ])
     /**
@@ -93,7 +131,7 @@ window.__ModuleLoader__.load({
         return h('span', { className: CHOICE.box, onKeyDown }, h(Menu, {
           open, onClose: close, items: offered, selectedId: value, portal: true, autoFocus: true, align: 'end', minWidthFromAnchor: true, listClassName: list,
           onSelect: (next) => { close(); if (next !== value) onSelect(next) },
-          anchor: h('button', { type: 'button', className: CHOICE.button, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setPressed(!open), ...props },
+          anchor: h('button', { type: 'button', className: FB.field + ' ' + CHOICE.button, value, disabled, 'aria-label': label, 'aria-describedby': id, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setPressed(!open), ...props },
             h('span', { id }, shown), h(Chevron)),
         }))
       }
@@ -245,16 +283,15 @@ window.__ModuleLoader__.load({
      *   elevation, the xl radius;
      * - `iconButton`: a square, icon-only DSH sm Button, as DSH's own header actions are.
      */
-    const CSS = Object.freeze({ dock: 'fb-ui-dock', card: 'fb-ui-card', iconButton: 'fb-ui-icon-button' })
+    const CSS = Object.freeze({ dock: 'fb-ui-dock', card: 'fb-ui-card', iconButton: FB.icon })
     const baseCss = [
       ...LOOK_RULES, ...CHOICE_RULES,
       // The composer variables are the conversation's (dsh-client-ui-conversation), not the theme's;
       // the fallbacks keep the width valid if a dock ever renders outside it.
-      `.${CSS.dock}{box-sizing:border-box;width:calc(100% - 2 * var(--dsh-composer-side-clearance, 0px) - 4 * var(--dsh-composer-dock-inset, 0px));max-width:calc(var(--dsh-composer-card-max-width, 100%) - 4 * var(--dsh-composer-dock-inset, 0px));margin:0 auto 8px;display:grid;gap:8px}`,
+      `.${CSS.dock}{box-sizing:border-box;width:calc(100% - 2 * var(--dsh-composer-side-clearance, 0px) - 4 * var(--dsh-composer-dock-inset, 0px));max-width:calc(var(--dsh-composer-card-max-width, 100%) - 4 * var(--dsh-composer-dock-inset, 0px));margin:0 auto var(--fb-space-8);display:grid;gap:var(--fb-space-8)}`,
       `.${CSS.card}{box-sizing:border-box;min-width:0;border-radius:var(--dsw-radius-xl);background:var(--dsw-specific-input-major);--dsw-elevation-stroke-color:var(--dsw-alias-border-l2);box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);overflow:hidden}`,
-      `.${CSS.iconButton}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
       // The stale notice: DSH's warn ink on its warn band, as the open ask card's band.
-      `.${STREAM_CSS.notice}{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;padding:8px 16px;background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
+      `.${STREAM_CSS.notice}{display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-8);margin:0;padding:var(--fb-space-8) var(--fb-space-16);background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
     ].join('')
 
     /**
@@ -565,7 +602,7 @@ window.__ModuleLoader__.load({
      */
     const kit = Object.freeze({
       /** The shared class names (`CSS`); their sheet is mounted once by this row. */
-      css: CSS,
+      css: CSS, FB,
       Choice: createChoice({ React, Menu, Chevron: IconChevronDownOutlineRegular }),
       HEALTH,
       topic: PAGE_STREAM.topic,
@@ -673,4 +710,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 791902031202614e */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): e2dfcb73005c5f37 */

@@ -11,43 +11,132 @@
       "why": "2027-01-02, the join of 1.6.0: these styles came with features that were written before this check or beside it (the settings, the guide, the Fishball page, the saved icons). The owner ordered: join first, mend afterwards. No style was written in the join."
     }
   ],
+  "falseAlarms": [
+    {
+      "file": "dsh-fishball/packages/core/client.settings.js",
+      "rule": "no-transition",
+      "selector": "+ '.' + K.row + ':not(.' + K.main + ')",
+      "why": "Goes with the width of the window or the column, not with an event."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/client.asks-style.js",
+      "rule": "no-transition",
+      "selector": "[${ASKS_UI.hook.rejects}]>*",
+      "why": "The icon gives its place to the words, and those fade in."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/client.strip.js",
+      "rule": "no-transition",
+      "selector": ".${C.root}[${TARGETS_UI.folded}]:not([${TARGETS_UI.foldMotion.leaving}])>.${C.body}",
+      "why": "A script plays the folding, and this holds only once it has ended."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "border-on-fill",
+      "selector": ".${C.noColor}",
+      "why": "A ring with a line through it, the sign for no colour; the background is the line."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "border-on-fill",
+      "selector": "${light(TREE.signal.waiting)}",
+      "why": "The diamond of a status light, a shape of 12 px with its outline, no area."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "fade: Object.freeze([",
+      "why": "The first picture of a fade that a script plays, no style."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${upper}>:not(${hook.scrollport})",
+      "why": "A part of DSH that this page never shows."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${rail} button>span:has(>[data-slot=\"sidebar.brand.mark\"])",
+      "why": "Goes with the width of the window or the column, not with an event."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${sidebar} :is(button,span):has(${PAGE.brandName})",
+      "why": "Goes with the width of the window or the column, not with an event."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${drawerRoot} nav button>span[aria-hidden]+span",
+      "why": "Goes with the width of the window or the column, not with an event."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${root} [${PAGE.hidden}]",
+      "why": "A part of DSH that this page never shows."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${root} [data-conversation-header-leading],${root}:not([${PAGE.workView}]) [data-slot=\"conversation.session.header.lineage\"],${root} [data-slot=\"conversation.hero.workspace\"]",
+      "why": "A part of DSH that this page never shows."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${root}:not([${PAGE.ready}]) ${PAGE.main},${root}:not([${PAGE.ready}]) ${PAGE.main} *",
+      "why": "The page before it is ready; the next rule but one fades it in."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${root}[${PAGE.ready}]${fishballView} ${PAGE.main} :is(${CHAT.process},${CHAT.tailActions}[${CHAT.hidden}])",
+      "why": "A part of DSH that this page never shows."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${root}[${PAGE.ready}]${fishballView} ${PAGE.main} ${HISTORY_PREVIEW}",
+      "why": "A part of DSH that this page never shows."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "${root} ${PAGE.buttonTag}:has(${PAGE.brandName}):not([${PAGE.brandControl}])",
+      "why": "A part of DSH that this page never shows."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": ".${C.heldLights}~[${H.time}]",
+      "why": "Goes with the width of the window or the column, not with an event."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": "[${H.held}]~[${H.time}]",
+      "why": "Goes with the width of the window or the column, not with an event."
+    },
+    {
+      "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
+      "rule": "no-transition",
+      "selector": ".${C.treeRow} [${H.time}]",
+      "why": "Goes with the width of the window or the column, not with an event."
+    }
+  ],
   "known": {
     "amenities/taskboard/client.style.js": {
       "raw-color": 6,
       "raw-size": 135,
       "border-on-fill": 22,
       "no-transition": 1,
-      "repeated-style": 10
-    },
-    "dsh-fishball-instance/packages/dsh-instance/client.card.js": {
-      "raw-size": 6,
-      "border-on-fill": 1
-    },
-    "dsh-fishball-instance/packages/dsh-instance/ui/src/client/client.shell.js": {
-      "no-transition": 1
-    },
-    "dsh-fishball/packages/core/client.settings-kit.js": {
-      "raw-size": 35,
-      "border-on-fill": 1,
-      "own-style": 1,
-      "repeated-style": 2
-    },
-    "dsh-fishball/packages/core/client.settings.js": {
-      "raw-color": 1,
-      "raw-size": 42,
-      "no-transition": 1,
-      "own-style": 4,
-      "repeated-style": 1
+      "repeated-style": 12
     },
     "dsh-fishball/packages/core/ui/client.asks-style.js": {
-      "raw-size": 65,
-      "border-on-fill": 7,
-      "no-transition": 1,
-      "repeated-style": 1
-    },
-    "dsh-fishball/packages/core/ui/client.brand.js": {
-      "raw-color": 1,
-      "raw-size": 6
+      "border-on-fill": 4
     },
     "dsh-fishball/packages/core/ui/client.guide-style.js": {
       "raw-color": 2,
@@ -58,24 +147,8 @@
     "dsh-fishball/packages/core/ui/client.guide.js": {
       "own-style": 1
     },
-    "dsh-fishball/packages/core/ui/client.js": {
-      "raw-size": 4
-    },
-    "dsh-fishball/packages/core/ui/client.strip.js": {
-      "raw-size": 33,
-      "no-transition": 1,
-      "repeated-style": 3
-    },
     "dsh-fishball/packages/core/ui/fishball-page/client.js": {
-      "raw-size": 51,
-      "border-on-fill": 7,
-      "no-transition": 14,
-      "repeated-style": 12
-    },
-    "dsh-fishball/packages/core/ui/src/saved-icons.js": {
-      "raw-size": 6,
-      "border-on-fill": 1,
-      "no-transition": 1
+      "repeated-style": 1
     }
   }
 }

@@ -5,9 +5,10 @@
  *
  * Both are classic browser modules, which can import no package module, so the region below is copied into them verbatim by
  * `node scripts/client-stamps.mjs` (REGION_COPIES): edit it here only, then run the script. This module exports the same
- * names for tests. The region reads the drawn-icon and main-appearance regions only inside its functions.
+ * names for tests. The region reads the look, drawn-icon and main-appearance regions only inside its functions.
  */
 import { drawnIconOf } from './drawn-icon.js'
+import { FB } from './look.js'
 import { MAIN_APPEARANCE, appearanceGlyphSvg } from './main-appearance.js'
 
 // #region saved-icons
@@ -36,17 +37,16 @@ const askForDrawing = (words) => window.dispatchEvent(new CustomEvent(SAVED_ICON
 /** The picker's own style rules, one to a string as `insertRule` takes them, beside each caller's for a choice (`css.choice`): the cross, the plus and the question before a removal. */
 const iconPickerRules = (K) => [
   `.${K.cell}{position:relative;display:grid;min-width:0}`,
-  `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:-6px;display:grid;place-items:center;width:16px;height:16px;padding:0;border:.5px solid var(--dsw-alias-border-l4);border-radius:50%;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);cursor:pointer}`,
-  `.${K.remove}::before{content:"";position:absolute;inset:-4px}`,
+  `.${K.remove}{position:absolute;z-index:1;top:-6px;inset-inline-end:calc(-1 * var(--fb-space-6));display:grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-soft);color:var(--dsw-alias-label-secondary);cursor:pointer;transition:var(--fb-fade)}`,
+  `.${K.remove}::before{content:"";position:absolute;inset:calc(-1 * var(--fb-space-4))}`,
   // Without a pointer that hovers it always shows.
   `@media (hover:hover){.${K.cell}:not(:hover):not(:focus-within)>.${K.remove}{opacity:0}.${K.remove}:hover{color:var(--dsw-alias-label-primary)}}`,
-  `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
+  `.${K.draw}{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--fb-space-6);box-sizing:border-box;padding:0;border:1px dashed var(--dsw-alias-border-l4);background:none;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12);cursor:pointer}`,
   `@media (hover:hover){.${K.draw}:hover:enabled{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}`,
   `:is(.${K.draw},.${K.remove}):focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}`,
-  `.${K.ask}{display:grid;gap:6px;margin-top:8px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,10px);color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
+  `.${K.ask}{display:grid;gap:var(--fb-space-6);margin-top:var(--fb-space-8);padding:var(--fb-space-10) var(--fb-space-12);border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg,var(--dsw-radius-md));color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
   `.${K.ask}>p{margin:0}`,
   `.${K.ask}>p:first-child{color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-strong-13);overflow-wrap:anywhere}`,
-  `.${K.ask}>div{display:flex;justify-content:flex-end;gap:6px}`,
 ]
 /**
  * The React picker (`h` is React.createElement; `css` the caller's class names; `Button` its button). Its props:
@@ -84,10 +84,10 @@ function iconPickerView(h, React, { css: K, Button }) {
     const asking = items.find((item) => item.saved && item.id === asked)
     const close = () => { setAsked(null); (grid.current?.querySelector('input:checked') ?? grid.current?.querySelector('input'))?.focus() }
     const choice = ({ id, label, glyph, saved, input }) => tip(label, h('label', { key: id },
-      h('input', { type: 'radio', className: K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
+      h('input', { type: 'radio', className: FB.radio + ' ' + K.radio, name, value: id, checked: id === chosen, disabled, onChange: () => onPick(id),
         ...(captions ? {} : { 'aria-label': label }),
         ...(saved ? { 'aria-keyshortcuts': SAVED_ICONS.removeKeys[0], onKeyDown: (event) => { if (SAVED_ICONS.removeKeys.includes(event.key)) { event.preventDefault(); setAsked(id) } } } : {}), ...input }),
-      h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', null, label) : null, mark)))
+      h('span', { className: K.choice }, appearanceGlyphSvg(h, glyph, px), captions ? h('span', { className: saved ? FB.two : undefined }, label) : null, mark)))
     return h(React.Fragment, null,
       h('div', { ref: grid, className: K.icons },
         items.map((item) => (!item.saved ? h(React.Fragment, { key: item.id }, choice(item)) : h('div', { key: item.id, className: K.cell, 'data-fishball-saved-icon': item.id }, choice(item),
