@@ -16,8 +16,9 @@ import { earlierBlocks, instructionBlocks, messageBlocks, textOf } from './promp
  * @param {(block: object) => Promise<object>} deps.image - an image block of DSH as MCP content
  * @param {string} deps.home - a mark of this Fishball in the ids of its definitions
  * @param {() => string} deps.url - where the tools are served
+ * @param {() => string} deps.language - of what the owner reads
  */
-export function createSessions({ table, ntr, text, stream, folderOf, image, home, url, logger }) {
+export function createSessions({ table, ntr, text, stream, folderOf, image, home, url, language, logger }) {
   const prefix = `${DEFINITION.prefix}${home}-`
   /** session id -> `{definition, token, conversation, saved, answered}` of this process */
   const live = new Map()
@@ -68,6 +69,7 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
         await records.change(sessionId, { started: true })
         if (held.mark !== undefined) await text.delivered(sessionId, { agentSession: records.get(sessionId).agentSession, mark: held.mark })
       },
+      language,
       compacted: () => text.compacted(sessionId, { agentSession: records.get(sessionId).agentSession }),
     })
     live.set(sessionId, held)

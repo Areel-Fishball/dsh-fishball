@@ -4,7 +4,7 @@
  * and a call waits here from the moment the agent makes it until the agent has taken its result.
  */
 import { randomUUID } from 'node:crypto'
-import { NTR, TEXT } from './constants.js'
+import { NTR, OWN_AGENTS, TEXT } from './constants.js'
 
 const words = (text) => ({ type: 'text', text })
 const ended = { async next() { return { done: true } } }
@@ -16,8 +16,9 @@ const ended = { async next() { return { done: true } } }
  * @param {() => Promise<string>} deps.instructions - Fishball's instructions, whole
  * @param {(finished: boolean) => Promise<void>} deps.taken - told once the agent has answered anything to a prompt
  * @param {() => Promise<void>} deps.compacted - told when the agent reports a compaction
+ * @param {() => string} deps.language - of what the owner reads
  */
-export function createConversation({ prompt, instructions, taken, compacted }) {
+export function createConversation({ prompt, instructions, taken, compacted, language }) {
   let offered = []
   let offeredKey
   let turn
@@ -26,6 +27,15 @@ export function createConversation({ prompt, instructions, taken, compacted }) {
   const queue = []
   const listeners = new Set()
   let ring = () => {}
+
+  /** The agent has begun to answer. */
+  const answered = (mine) => (mine.taken ??= taken())
+  /** Why a turn that is over came to nothing: without a word and without a call of a tool, or as DSH-NTR says; `undefined` for any other. */
+  function outcomeOf({ did, nothing }) {
+    if (did && nothing === undefined) return undefined
+    const refused = nothing?.groups.refused !== undefined
+    return { message: [(refused ? TEXT.refused : TEXT.empty)[language()], nothing?.groups.reason].filter(Boolean).join(' '), code: OWN_AGENTS.emptyTurn }
+  }
 
   const answer = (call, result) => { call.result = result; call.done.resolve() }
   function stop() {
@@ -41,6 +51,8 @@ export function createConversation({ prompt, instructions, taken, compacted }) {
     turn.next = undefined
     turn.card = false
     turn.over = false
+    // What DSH-NTR wrote after an earlier prompt of this turn is not the outcome of this one.
+    turn.nothing = undefined
   }
   /** Results the agent did not wait for: it ended its answer first, so they go to it as a further prompt. */
   function leftovers() {
@@ -79,7 +91,7 @@ export function createConversation({ prompt, instructions, taken, compacted }) {
         return
       }
       const over = got?.done || (got?.value?.type === 'finish' && got.value.reason.kind === 'stop' && !mine.card)
-      if (over || (got !== undefined && got.value.type !== 'finish')) mine.taken ??= taken()
+      if (queue.length > 0) mine.did = true
       if (over) { mine.over = true; mine.source = ended }
       if (got !== undefined) mine.next = undefined
       if ((got === undefined || over) && queue.length > 0) {
@@ -91,7 +103,7 @@ export function createConversation({ prompt, instructions, taken, compacted }) {
           yield { type: 'tool-call-delta', index, id, name, argumentsDelta: call.arguments }
           yield { type: 'block-end', index, block: { type: 'tool-call', ...call } }
         }
-        await mine.taken
+        await answered(mine)
         yield { type: 'finish', reason: { kind: 'tool-calls' } }
         return
       }
@@ -99,10 +111,11 @@ export function createConversation({ prompt, instructions, taken, compacted }) {
       if (over) {
         const rest = leftovers()
         if (rest.length > 0) { begin(rest); continue }
-        await mine.taken
+        const failure = outcomeOf(mine)
+        if (failure === undefined) await answered(mine)
         if (turn === mine) turn = undefined
         yield * close()
-        yield { type: 'finish', reason: { kind: 'stop' } }
+        yield { type: 'finish', reason: failure === undefined ? { kind: 'stop' } : { kind: 'error', failure } }
         return
       }
       const chunk = got.value
@@ -113,10 +126,15 @@ export function createConversation({ prompt, instructions, taken, compacted }) {
         yield chunk
         return
       }
-      if (chunk.type === 'block-start' && chunk.blockType === NTR.card) { mine.card = true; continue }
+      if (chunk.type === 'block-start' && chunk.blockType === NTR.card) { mine.card = mine.did = true; continue }
       if (chunk.type === 'usage') { yield chunk; continue }
       if (chunk.type !== 'text-delta' && chunk.type !== 'reasoning-delta') continue
       const compaction = chunk.type === 'text-delta' ? NTR.compaction.exec(chunk.text)?.[1] : undefined
+      if (chunk.type === 'text-delta') {
+        if (NTR.quiet.test(chunk.text)) continue
+        const nothing = NTR.nothing.exec(chunk.text)
+        if (nothing !== null) { mine.nothing = nothing; continue }
+      }
       if (compaction !== undefined) { if (compaction.startsWith(NTR.compacted)) await compacted(); continue }
       const type = chunk.type === 'text-delta' ? 'text' : 'reasoning'
       if (block?.type !== type) {
@@ -126,6 +144,10 @@ export function createConversation({ prompt, instructions, taken, compacted }) {
         yield { type: 'block-start', index, blockType: type }
       }
       block.text += chunk.text
+      if (chunk.text.trim() !== '') {
+        if (type === 'text') mine.did = true
+        void answered(mine)
+      }
       yield { ...chunk, index: block.at }
     }
   }

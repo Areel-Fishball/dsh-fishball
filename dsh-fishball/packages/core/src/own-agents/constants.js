@@ -17,6 +17,8 @@ export const OWN_AGENTS = Object.freeze({
   textFailed: 'fishball_instructions_unreadable',
   /** What a model may hold, as DSH must know it. The agent keeps its own context, so DSH's own compaction has no reason to run. */
   contextWindow: 1_000_000,
+  /** The agent's turn came to nothing. */
+  emptyTurn: 'fishball_agent_no_answer',
   /** How long a model list waits for an agent that has never told its models. DSH gives a list about five seconds. */
   askMs: 4_000,
   /** Between an agent and its model in a model id, as DSH-NTR writes it. */
@@ -71,6 +73,12 @@ export const NTR = Object.freeze({
   compacted: 'completed',
 })
 
+  /**
+   * The lines it writes in the agent's place when a prompt ended without a word. They are no answer: after a tool call the turn is simply over (`quiet`),
+   * the others say that it came to nothing, `refused` with the agent's own reason.
+   */
+  quiet: /^\s*\[dsh-ntr\] agent "[^"]*" executed its tool call/,
+  nothing: /^\s*\[dsh-ntr\] (?:agent "[^"]*" (?:ended the turn with no|produced no|deferred this turn|(?<refused>refused this turn)(?:: (?<reason>[^]*?))?\.\s*$)|this conversation has no in-flight)/,
 export const DEFINITION = Object.freeze({
   prefix: 'fishball-own-',
   title: 'Fishball session',
@@ -137,4 +145,6 @@ export const TEXT = Object.freeze({
   save: 'The agent could not be started.',
   noText: 'The instructions of this session could not be read.',
   purpose: 'A coding agent does not answer this kind of request.',
+  empty: Object.freeze({ [CARD_LANGUAGE.en]: 'The agent ended its turn without an answer.', [CARD_LANGUAGE.zh]: '智能体结束了这一轮，但什么都没有回答。' }),
+  refused: Object.freeze({ [CARD_LANGUAGE.en]: 'The agent refused this turn.', [CARD_LANGUAGE.zh]: '智能体拒绝了这一轮。' }),
 })

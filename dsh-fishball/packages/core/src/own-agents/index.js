@@ -65,6 +65,7 @@ async function start(inner, ntr) {
     folderOf: (sessionId) => inner.get('agents')?.get(sessionId)?.session?.header?.cwd,
     home: createHash('sha256').update(fishballDirectoryOf(inner) ?? '').digest('hex').slice(0, 8),
     url: () => server.url,
+    language: language.read,
   })
   inner.effect(() => watchPermissions({ ntr, running: sessions.running, logger }))
   // DSH may end a turn between two steps, where no request of ours is open: the agent's prompt ends with it.

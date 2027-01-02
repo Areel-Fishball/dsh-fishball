@@ -78,6 +78,7 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
       let end
       for await (const chunk of oneShot.stream(request)) {
         if (chunk.type === 'text-delta') {
+          if (NTR.nothing.test(chunk.text)) continue
           text += chunk.text
           yield { type: 'text-delta', index: 0, text: chunk.text }
         } else if (chunk.type === 'finish') {
@@ -93,6 +94,7 @@ export function createAdapter({ ntr, sessions, language, llm, oneShot, askMs = O
       // Only now that its program runs may DSH-NTR know that it takes no tools; a conversation would be refused.
       const refusal = end.reason.kind === 'stop' && purpose === undefined ? await ntr.refusal(agent) : undefined
       if (refusal !== undefined) yield failed(refusal, 'MODEL_UNSUPPORTED')
+      else if (end.reason.kind === 'stop' && text.trim() === '') yield failed(TEXT.empty[language()], OWN_AGENTS.emptyTurn)
       else yield end.reason.kind === 'stop' ? end : { type: 'finish', reason: { kind: end.reason.kind, failure: { message: message ?? TEXT.stopped, code: signedOut ? 'AUTH' : end.reason.kind } } }
       return
     }
