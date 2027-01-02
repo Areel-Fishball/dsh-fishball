@@ -202,7 +202,7 @@ const OLD = Object.freeze([
   ['no trigger', { state: null, title: null, kind: null }, 'old', /no armed watch/i, /没有已布置的观察/],
   ['a scheduled watch', { state: 'ended', title: 'fbtest old', kind: 'scheduled' }, 'old', /no longer checks: create a new watch and drop this one/i, /不再检查：新建观察，再放弃这个/],
   ['a script that had fired', { state: 'fired', title: 'fbtest old', kind: 'poll', firedAt: AT }, 'old', /fired, no longer checks/i, /已触发，不再检查/],
-  ['a retired script', { state: 'retired', title: 'fbtest old', kind: 'poll' }, 'retired', /Script Watch Retired.*no longer checks, the condition may not be met/i, /脚本观察已停用.*不再检查，条件未必已满足/],
+  ['a retired script', { state: 'retired', title: 'fbtest old', kind: 'poll' }, 'retired', /Script Watch Retired.*no longer checks, the condition may not have been met/i, /脚本观察已停用.*不再检查，条件未必已满足/],
 ])
 for (const [at, lang] of ['en', 'zh'].entries()) {
   caseTest('SWU-OLD-EP-01', 'old cards ' + lang, '(' + lang + ') an old watching card says what it was (' + OLD.map(([label]) => label).join(', ') + ') in one line with its title, names no "poll" and can only be dropped; a task blocked on the retired script says so too', async (c) => {
