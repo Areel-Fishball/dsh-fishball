@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
         guide: '鱼丸引导', skipAll: '跳过引导', back: '上一步', next: '下一步', later: '跳过', steps: ['智能体', '模型', 'DSH', '第一句话'],
         stepOf: (n, all, name) => `第 ${n} 步，共 ${all} 步：${name}`,
         connect: {
-          title: '接入外部智能体', lead: '代替 API 驱动鱼丸', none: '未找到智能体', press: '接入', retry: '重试', skip: '跳过，配置 API',
+          title: '接入外部智能体', lead: '代替 API 驱动鱼丸', intro: 'DSH-NTR 是一个第三方插件，让你电脑上的 AI 智能体来驱动鱼丸。想用订阅而不是 API，就需要安装它。', such: 'Claude Code、Codex、Antigravity、Cursor、Grok、GLM 等智能体', none: '未找到智能体', press: '接入', retry: '重试', skip: '跳过，配置 API',
           state: { connecting: '接入中……', connected: '已接入', 'signed-out': '未登录', silent: '未响应', unsupported: '不支持' },
         },
         model: {
@@ -50,7 +50,7 @@ window.__ModuleLoader__.load({
         guide: 'Fishball guide', skipAll: 'Skip guide', back: 'Back', next: 'Next', later: 'Skip', steps: ['Agents', 'Model', 'DSH', 'First message'],
         stepOf: (n, all, name) => `Step ${n} of ${all}: ${name}`,
         connect: {
-          title: 'Connect External Agents', lead: 'They run Fishball in place of an API', none: 'No Agents Found', press: 'Connect', retry: 'Retry', skip: 'Skip to API Setup',
+          title: 'Connect External Agents', lead: 'They run Fishball in place of an API', intro: 'DSH-NTR is a third-party plugin that lets AI agents on your computer run Fishball. To use a subscription instead of an API, you need to install it.', such: 'Agents such as Claude Code, Codex, Antigravity, Cursor, Grok and GLM', none: 'No Agents Found', press: 'Connect', retry: 'Retry', skip: 'Skip to API Setup',
           state: { connecting: 'Connecting…', connected: 'Connected', 'signed-out': 'Not Signed In', silent: 'Not Responding', unsupported: 'Not Supported' },
         },
         model: {

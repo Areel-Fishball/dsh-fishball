@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     const C = Object.freeze({
       id: 'fishball-guide-style', root: 'fb-guide', drag: 'fb-guide-drag', card: 'fb-guide-card', top: 'fb-guide-top', dot: 'fb-guide-dot', body: 'fb-guide-body', page: 'fb-guide-page', lead: 'fb-guide-lead', foot: 'fb-guide-foot', gap: 'fb-guide-gap',
       button: 'fb-guide-b', main: 'fb-guide-b-main', quiet: 'fb-guide-b-quiet', field: 'fb-guide-field', pair: 'fb-guide-pair', pairName: 'fb-guide-pair-name', pick: 'fb-guide-pick', models: 'fb-guide-models', row: 'fb-guide-row', test: 'fb-guide-test', words: 'fb-guide-words', name: 'fb-guide-name', small: 'fb-guide-small', acts: 'fb-guide-acts',
-      icon: 'fb-guide-icon', bad: 'fb-guide-bad', how: 'fb-guide-how', code: 'fb-guide-code', state: 'fb-guide-state', say: 'fb-guide-say', tips: 'fb-guide-tips', hello: 'fb-guide-hello', mid: 'fb-guide-hello-mid', spot: 'fb-guide-hello-spot', helloLead: 'fb-guide-hello-lead', ask: 'fb-guide-ask', send: 'fb-guide-send', enter: 'fb-guide-enter', back: 'fb-guide-back',
+      icon: 'fb-guide-icon', mark: 'fb-guide-mark', stack: 'fb-guide-stack', bad: 'fb-guide-bad', how: 'fb-guide-how', code: 'fb-guide-code', state: 'fb-guide-state', say: 'fb-guide-say', tips: 'fb-guide-tips', hello: 'fb-guide-hello', mid: 'fb-guide-hello-mid', spot: 'fb-guide-hello-spot', helloLead: 'fb-guide-hello-lead', ask: 'fb-guide-ask', send: 'fb-guide-send', enter: 'fb-guide-enter', back: 'fb-guide-back',
       fx: 'fb-guide-fx', fish: 'fb-guide-fish', tail: 'fb-guide-tail', gift: 'fb-guide-gift', chip: 'fb-guide-chip', note: 'fb-guide-note', prompt: 'fb-guide-prompt',
       noteGapPx: 12, noteMs: 9000, noteNarrowMs: 2400,
     })
@@ -61,6 +61,8 @@ window.__ModuleLoader__.load({
       // How the test message to a chosen model went stands under it, over the whole card.
       `.${C.acts},.${C.test}{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.${C.acts}{grid-column:2/-1}.${C.test}{grid-column:1/-1;flex-wrap:nowrap;align-items:center;min-height:32px}.${C.test}>span{flex:1}`,
       `.${C.icon}{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff}.${C.icon}>svg{width:20px;height:20px}`,
+      // An agent's mark fills its tile; the few in the introduction lie over each other.
+      `.${C.mark}{background-size:cover;box-shadow:inset 0 0 0 .5px ${LINE}}.${C.stack}{display:grid;grid-auto-flow:column;grid-auto-columns:28px}.${C.stack}>*{box-shadow:inset 0 0 0 .5px ${LINE},0 0 0 2px ${BASE}}`,
       `.${C.root} .${C.bad}{color:var(--dsw-alias-state-error-primary)}p.${C.bad}{margin:12px 0 0}`,
       `.${C.how}{list-style:none;margin:0;padding:0;counter-reset:fb-guide;display:grid;gap:16px}.${C.how}>li{counter-increment:fb-guide;position:relative;padding-left:32px}.${C.how} .${C.field}{margin-top:8px}`,
       `.${C.how}>li::before{content:counter(fb-guide);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--dsw-alias-border-l2);font-size:12px;font-weight:600;line-height:22px;text-align:center}`,

@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const GUIDE = Object.freeze({
       name: 'fishball-ui: guide',
       inject: Object.freeze(['slots', 'locale', 'configForms', 'remote', 'remote.models', 'remote.credentials']),
-      parts: Object.freeze(['./client.guide-words.js', './client.guide-style.js', './client.guide-motion.js', './client.guide-model.js', './client.guide-steps.js']),
+      parts: Object.freeze(['./client.guide-words.js', './client.guide-agents.js', './client.guide-style.js', './client.guide-motion.js', './client.guide-model.js', './client.guide-steps.js']),
       loading: 'fishball-ui: guide parts', unavailable: 'fishball-ui: guide part unavailable',
       /** After DSH's notice (-100), before its provider steps (0). fishball-page (PAGE.guide) opens the step by this id when it hears `open`. */
       slot: 'settings.onboarding', id: 'fishball-guide', order: -50, open: 'fishball:guide',
