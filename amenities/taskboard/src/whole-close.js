@@ -28,7 +28,7 @@ export const ownerDropIntent = (args) => Object.freeze({
 export const ownerApproveIntent = (args, decision) => Object.freeze({
   kind: CLOSE_SOURCE.ownerApprove, taskId: args.taskId, expectedVersion: args.expectedVersion, reviewId: args.reviewId,
   decision: Object.freeze({
-    action: decision.action, detail: decision.detail, feedback: decision.feedback,
+    action: decision.action, detail: decision.detail, ...(decision.feedback === undefined ? {} : { feedback: decision.feedback }),
     closed: decision.closed,
   }),
 })

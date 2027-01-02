@@ -258,6 +258,8 @@ window.__ModuleLoader__.load({
        */
       function FrontCard({ entry, copy, lang, labels, status, text, chosen, locked, tip, refused, scroll, reviewed, onScroll, onPick, onSkip, onReviewed, onZoom, renderRow, projects }) {
         const review = entry.card?.approval ? { held: allowHeldOf(entry, reviewed), reviewed: reviewed === entry.key, onReviewed } : undefined
+        // An approval's two answers stay in view under the scroll area, however low the window is (the owner, 2027-01-02).
+        const answer = entry.answerable ? h(AnswerBlock, { entry, copy, text, chosen, locked, tip, refused, review, onPick, onSkip }) : null
         return h('article', { className: C.layer + ' ' + C.front, 'data-key': entry.key, [A.kind]: entry.kind, [A.side]: LAYOUT.side.left, [HOOK.card]: entry.key, [HOOK.front]: true },
           h(Tab, { entry, copy, title: tabTitle(entry, copy) }),
           h('div', { className: C.body },
@@ -265,7 +267,8 @@ window.__ModuleLoader__.load({
               h('div', { ref: scroll, className: C.scroll, onScroll, [ASKS_UI.scrollHook]: true },
                 status,
                 h(Message, { entry, copy, lang, labels, onZoom, projects, review }, entry.row ? renderRow(entry.row) : null),
-                entry.answerable ? h(AnswerBlock, { entry, copy, text, chosen, locked, tip, refused, review, onPick, onSkip }) : null))))
+                review ? null : answer)),
+            review ? answer : null))
       }
 
       /**

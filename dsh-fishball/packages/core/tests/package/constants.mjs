@@ -33,4 +33,9 @@ export const CORE = Object.freeze({
   }),
   /** Core's own settings page root (F-SETTINGS, 1.34 item 4), a marker core ships. */
   corePage: 'data-fishball-core-settings',
+  /** The sentence DSH's own settings show (the owner, 2027-01-02): where it is, by language what ends it and what it is written in, and what it leaves out. */
+  card: Object.freeze({
+    locale: './locale/*.json', unsaid: /private|skill|私有|技能/i,
+    description: Object.freeze({ en: Object.freeze({ end: '.', letters: /^[\x20-\x7e]+$/ }), zh: Object.freeze({ end: '。', letters: /\p{Script=Han}/u }) }),
+  }),
 })

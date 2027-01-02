@@ -21,7 +21,7 @@ import { claimOf } from './projects.js'
 import { pendingHook } from './blocks.js'
 import { runOf } from './procedures.js'
 import { followsSteps } from './rules.js'
-import { anyIn, closingJournals, factAddress, hasTaskSession, managerAddress, unitOf, unitSessions, unitsOf, withWakeActivity, workersOf, boundTask, withNotice, withTaskWake } from './tasks.js'
+import { activeBindings, anyIn, closeBindings, closingJournals, factAddress, hasTaskSession, managerAddress, unitOf, unitSessions, unitsOf, withWakeActivity, workersOf, boundTask, withNotice, withTaskWake } from './tasks.js'
 import { awaitsManager, exchangeCurrent, readdressRequests, redeliver, settleTelling, withdrawHolders, withdrawStranded } from './exchanges.js'
 import { answered, awaitsFishball, boardHead, boardNotice, boardTail, canRemind, completionFact, GROUP, isEligible, isManagerStopped, isOwnerStopped, isStopped, procedureStallEntry, toTaskOnly, WAKE_TEXT, wakeEntry, wokenUnits } from './wake.js'
 import { backingOff, blockable, blocksNow, consumed, elapsed, handlingMark, judged, stallBlocked, stands, unjudged } from './stall.js'
@@ -270,6 +270,26 @@ function followUp({ wakes, facts }, task, key, units, address, restarted = false
 const misrouted = (task, wake) => hasTaskSession(task) && wake.edge !== undefined && wake.recipient !== FACT_RECIPIENT.task
   && wake.owner === undefined && (!isWatching(task) || (wake.recipient === FACT_RECIPIENT.project && wake.edge === firedWatchNotice(task)))
 
+/** What a unit's wake record keeps of the reminder it had: without it the unit is reminded anew. */
+const REMINDED = Object.freeze(['edge', 'latest', 'admission', 'admittedMark', 'judgedSeq', 'stall', 'streak'])
+/**
+ * `doc` with the sessions `match` selects over, for their DSH is gone for good (tasks.js closeBindings). Each open task they worked for
+ * is reminded anew, also where it had been before, and its next reminder names them (`wakes[taskId].lost`): nothing else tells
+ * its Session, which would wait for them. A reminder still on its way stands; it names them too.
+ */
+export function endLostSessions(doc, match, reason, at) {
+  const ending = activeBindings(doc).filter(match)
+  const next = closeBindings(doc, match, reason, at)
+  return ending.reduce((result, { taskId, sessionId, stepId }) => {
+    const task = result.tasks.find((item) => item.id === taskId)
+    if (task === undefined || isClosed(task)) return result
+    const told = withTaskWake(result, taskId, (record) => ({ ...record, lost: [...(record.lost ?? []), sessionId] }))
+    const { [stepId ?? taskId]: wake, ...others } = told.wakes
+    return wake === undefined || wake.pendingKey !== undefined ? told
+      : { ...told, wakes: { ...others, [stepId ?? taskId]: Object.fromEntries(Object.entries(wake).filter(([field]) => !REMINDED.includes(field))) } }
+  }, next)
+}
+
 /** Whether what waits for a task's Session on `wake` is a reminder, whose entry names the find: not the words of its owner or manager. */
 const bringsFind = ({ pendingKey, owner } = {}) => pendingKey !== undefined && pendingKey !== owner?.noticeId
   && ![SCHEDULE.notice.addition, SCHEDULE.notice.exchange].some((prefix) => pendingKey.startsWith(prefix))
@@ -362,7 +382,7 @@ function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMovin
         delete wake.judgedSeq
       }
       if (found !== undefined && wake.pendingKey === undefined && toTaskOnly(wake)) {
-        for (const field of ['edge', 'latest', 'admission', 'admittedMark', 'judgedSeq', 'stall', 'streak']) delete wake[field]
+        for (const field of REMINDED) delete wake[field]
       }
       if (wake.dependency?.pending && wake.dependency.id === unit.block?.id && unit.block.unlockedAt == null) {
         const noticeId = newId(SCHEDULE.notice.wake)
@@ -481,10 +501,10 @@ function derive(stored, { stateOf, held, newId, restart, taskRecovery, taskMovin
   for (const id of Object.keys(wakes)) if (id.startsWith(ID.step) && !current.has(id)) delete wakes[id]
   // An incident ends with its task, and so does how it stood still. One of a cause this version does not know is over.
   for (const task of doc.tasks) {
-    const { failed, rest, still, ...record } = wakes[task.id] ?? {}
+    const { failed, rest, still, lost, ...record } = wakes[task.id] ?? {}
     const over = isClosed(task)
     const incident = !over && [undefined, ...Object.values(FAILURE.cause)].includes(failed?.cause) ? failed : undefined
-    const kept = { ...record, ...(incident === undefined ? {} : { failed: incident }), ...(over || rest === undefined ? {} : { rest }), ...(over || still === undefined ? {} : { still }) }
+    const kept = { ...record, ...(incident === undefined ? {} : { failed: incident }), ...(over || rest === undefined ? {} : { rest }), ...(over || still === undefined ? {} : { still }), ...(over || lost === undefined ? {} : { lost }) }
     if (Object.keys(kept).length > 0) wakes[task.id] = kept
     else delete wakes[task.id]
   }
@@ -755,7 +775,7 @@ function projection(doc, { stateOf, held, stopping }, available) {
         const instruction = ref.blockId ? (role === HOST.role.task ? WAKE_TEXT.dependencyChangedOwn : WAKE_TEXT.dependencyChanged) : undefined
         // FIX-WAKELOOP: a manager-lane unit with ineffective answers carries the strengthened line (stall.js); a task's own lane never stalls.
         const stall = role === HOST.role.task ? undefined : doc.wakes[unit.id]?.stall
-        if (step || !followsSteps(task)) lines.push(wakeEntry({ task, step, sessions, now: at, tally, instruction, role, stall, restarted: ref.restarted === true }))
+        if (step || !followsSteps(task)) lines.push(wakeEntry({ task, step, sessions, now: at, tally, instruction, role, stall, restarted: ref.restarted === true, lost: doc.wakes[task.id]?.lost }))
         else {
           // A running procedure's own task (its owner instruction) stalls like any unit: once it has, it gets an entry too.
           const entry = procedureStallEntry({ task, sessions, now: at, tally, role, stall })
@@ -870,6 +890,8 @@ function settleFact(doc, record, outcome, at, failed = false) {
       }
       next = { ...next, wakes: { ...next.wakes, [id]: rest } }
     }
+    // Its reminder named the sessions that are gone for good (endLostSessions).
+    if (over && ref.units !== undefined && !ref.blockId) next = withTaskWake(next, taskId, ({ lost: _named, ...record }) => record)
     if (outcome !== FACT.admitted || (legacy ? ref.wake === false : context) || ref.blockId || !doc.tasks.some((task) => task.id === taskId)) continue
     const ids = new Set([taskId, ...(ref.units ?? []).map(({ id }) => id)])
     if (ref.stepId) ids.add(ref.stepId)

@@ -94,7 +94,10 @@ function judged(doc, binding) {
   const live = doc.bindings.some((item) => item.bindingId === binding.bindingId && isActive(item) && item.stepId === binding.stepId)
   return doc.updater.model !== null && live && step?.status === STATUS.inProgress && step.autoJudge ? { task, step } : undefined
 }
-const handedOff = (doc, { task, step }, handoff) => withTask(doc, task, { ...task, procedure: withStep(task.procedure, step.id, (item) => ({ ...item, handoff })) })
+/** `doc` with the step's `handoff`; without one the step's earlier one is taken away. */
+const handedOff = (doc, { task, step }, handoff) => withTask(doc, task, {
+  ...task, procedure: withStep(task.procedure, step.id, ({ handoff: _earlier, ...item }) => ({ ...item, ...(handoff === undefined ? {} : { handoff }) })),
+})
 /** Fishball's to decide (Q5, Q6, the owner's review): unsure, any verdict on an owner-review or last-stage step, a redo past or to an owner review. */
 const forFishball = ({ task, step }, verdict, redoStepId) => verdict === JUDGE.verdict.unsure || step.review || task.procedure.stage === reviewAt(task.procedure) - 1
   || (verdict === JUDGE.verdict.redo && (currentSteps(task.procedure).some((item) => item.status === STATUS.awaitingReview) || redoesReview(task.procedure, redoStepId)))

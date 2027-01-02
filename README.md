@@ -225,7 +225,7 @@ dsh plugin --profile web remove dsh-fishball-bundle
 dsh plugin --profile web add "https://github.com/Areel-Fishball/dsh-fishball/releases/download/staging-build/dsh-fishball-staging.tgz?$(date +%s)"
 ```
 
-**Back to the release:** quit DSH and start it in a new terminal window, where your own home is in use as before. If you installed the preview in your own home, remove it first, as above, then run `dsh plugin --profile web add dsh-fishball-bundle@1.6.0`, and put your backup of that home back if Fishball does not open your data.
+**Back to the release:** quit DSH and start it in a new terminal window, where your own home is in use as before. If you installed the preview in your own home, remove it first, as above, then run `dsh plugin --profile web add dsh-fishball-bundle`, and put your backup of that home back if Fishball does not open your data.
 
 DSH offers no updates for the preview. Its version on the **Plugins** page, such as `<version>-staging.20270102093000.1a2b3c4-5d6e7f8`, names the time and the commits of Fishball and the connector; please add it to a report.
 

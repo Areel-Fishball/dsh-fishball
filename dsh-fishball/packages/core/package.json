@@ -4,7 +4,8 @@
     "test": "node ../../scripts/test.mjs fishball-core"
   },
   "version": "1.6.0",
-  "description": "Fishball's core plugin, the backend: the Fishball manager session and its preset, persona and private Skills tools, the link, Connect, the interception service, status, the ask-card store, pairing, the guard rows (fishball-ui's UI guard rows included) and its own plugin settings page. Every other UI change inside Fishball is the fishball-ui plugin's.",
+  "//description": "The text at the top of Fishball's settings: DSH reads it in the page's language from ./locale/*.json (meta.description) and falls back to this one.",
+  "description": "Fishball gives your work to sessions, follows it, and comes to you when a decision is yours.",
   "icon": "./assets/fishball-core-icon.svg",
   "license": "MIT",
   "repository": {
@@ -33,6 +34,7 @@
     "./session-route": "./src/session/route.js",
     "./session-activity": "./src/session/activity.js",
     "./own-agents": "./src/own-agents/index.js",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "//files": "contracts/constants.js is K3's one data-only runtime module (K3 amendment 2026-11-14); src/ imports it, so it ships, while the contract's .d.ts files are types only and do not. Core keeps no copy of the connector's files and generates nothing from it (F-OWN-SCHEMA, design §1.0b row 1): its link reads K3a's MCP and LINK in contracts/constants.js, checked against the connector by contract tests.",
@@ -44,6 +46,7 @@
     "client.fishball-settings.js",
     "contracts/constants.js",
     "host/",
+    "locale/*.json",
     "src/",
     "cordis.patch.yml",
     "LICENSE",

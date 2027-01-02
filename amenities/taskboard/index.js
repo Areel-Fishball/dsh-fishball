@@ -35,14 +35,15 @@ import { migrateWatchBoard } from './src/watch/migration.js'
 import { retireScriptWatches } from './src/watch/retirement.js'
 import { registerPrompt } from './src/prompt.js'
 import { activeBindings, closeBindings } from './src/tasks.js'
+import { endLostSessions } from './src/board-context.js'
 import { claimOf, mainIconOf } from './src/projects.js'
 
 /**
  * Close the active bindings `match` selects, as `reason`; a failed write leaves them for the next
  * inventory. A Project deletion's claimed bindings are left to that deletion's own close.
  */
-const closeUnclaimed = (store, match, reason, at) => store.change((doc) => {
-  const next = closeBindings(doc, (item) => !claimOf(doc)?.tasks.has(item.taskId) && match(item), reason, at)
+const closeUnclaimed = (store, match, reason, at, close = closeBindings) => store.change((doc) => {
+  const next = close(doc, (item) => !claimOf(doc)?.tasks.has(item.taskId) && match(item), reason, at)
   return next === doc ? {} : { doc: next }
 }).catch(() => {})
 
@@ -260,11 +261,17 @@ export async function apply(ctx, config) {
 
     /**
      * Re-read every connected target (so unassigned sessions are listed too). A binding closes as retired
-     * only on proof (its target is connected on another epoch); a missing target or a failed list proves
-     * nothing: its bindings stay, unknown.
+     * only on proof (its target is connected on another epoch, or core says it is gone for good); a target missing
+     * from the list or a failed list proves nothing: its bindings stay, unknown.
      */
     async function refresh() {
       if (!current()) return
+      // No state of theirs changes with it, so nothing else would evaluate the tasks they held.
+      if (activeBindings(store.read()).some((item) => sessions.gone(item.targetId))) {
+        await closeUnclaimed(store, (item) => sessions.gone(item.targetId), END_REASON.retired, now(), endLostSessions)
+        if (!current()) return
+        void scheduler.evaluate()
+      }
       const targets = sessions.targets()
       const retired = (item) => targets.some((each) => each.targetId === item.targetId && each.endpointEpoch !== item.endpointEpoch && each.state === HOST.targetConnected)
       await closeUnclaimed(store, retired, END_REASON.retired, now())

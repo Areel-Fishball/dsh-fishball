@@ -89,7 +89,7 @@ export const MULTI = Object.freeze({
   uiMembers: Object.freeze(['managerSessionId', 'targets']),
   /** NO-DIRECT-TO-USER part 2 (the user, 2026-11-30): `asks` (the permission cards) is withdrawn too. */
   withdrawnUiMembers: Object.freeze(['link', 'connect', 'pairing', 'guards', 'asks']),
-  targetsMembers: Object.freeze(['list', 'onChange', 'add', 'remove', 'setUrl', 'begin', 'cancel', 'retry', 'open', 'close', 'choose']),
+  targetsMembers: Object.freeze(['list', 'gone', 'onChange', 'add', 'remove', 'setUrl', 'begin', 'cancel', 'retry', 'open', 'close', 'choose']),
   // Project icon (2026-12-20): main's self-drawn icon (null when none) joins the snapshot.
   statusMembers: Object.freeze(['fishball', 'set', 'targets', 'brand', 'mainIcon', 'mainIconBoard']),
   withdrawnStatusMembers: Object.freeze(['link', 'connect', 'line', 'control', 'contributedTools', 'guards']),

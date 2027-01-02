@@ -1,7 +1,8 @@
 /**
  * B-R4 (review of f08cff6b0, 2026-12-23), the first message in a closed task's view: a reopen the board refuses because the
- * task's session has not ended what it was doing before the close (reason task-reopen-still-running) says so, in English and
- * Chinese, and to try again later; any other failure keeps its own text. The draft is kept either way. Written from that rule
+ * task's session has not ended what it was doing before the close (reason task-reopen-still-running) says so in one sentence, in
+ * English and Chinese, and to send it again later (its words: 2027-01-02); any other failure keeps its own text. The draft is
+ * kept either way. Written from that rule
  * over the page's component harness (./support/nav-page.mjs), with DSH's composer as a stand-in card that sends by Enter.
  * Techniques: decision table (language x answer).
  *
@@ -75,20 +76,24 @@ async function sent(t, lang, answer, { again = false } = {}) {
   const alerts = findAll(page.nodes(), (node) => node.props?.role === 'alert' && node.props['data-fishball-reopen-error'] !== undefined)
   return { alerts: [...new Set(alerts.map((node) => textOf(node)))], posts, draft: input.draft, watching: listeners.has('keydown') }
 }
-/** What each language must say: the earlier work has not ended; try again later. */
-const SAYS = Object.freeze({ en: [/\bnot (?:yet )?(?:ended|finished)\b/i, /\bagain\b/i], zh: [/没有?结束|未结束/, /再试/] })
+/** What each language says, in one sentence: not sent, the earlier work goes on, send it again later. */
+const SAYS = Object.freeze({
+  en: 'Message not sent: this session is still finishing earlier work; send it again in a while.',
+  zh: '消息未发送：会话还在结束之前的工作，请稍后再发。',
+})
+/** The part of it that no other failure may say. */
+const EARLIER = Object.freeze({ en: /earlier work/i, zh: /之前的工作/ })
 
 for (const lang of NAV_PAGE.langs) {
-  test('BR4c (' + lang + ') the first message to a closed task refused as still running says its earlier work has not ended and to try again later; other reasons keep their text; the draft stays', async (t) => {
+  test('BR4c (' + lang + ') the first message to a closed task refused as still running says in one sentence that earlier work is still ending and to send it again later; other reasons keep their text; the draft stays', async (t) => {
     const still = await sent(t, lang, refusal(STILL))
     assert.deepEqual([still.posts.length, still.posts[0].taskId, still.draft], [1, TASK.taskId, DRAFT])
-    assert.equal(still.alerts.length, 1, JSON.stringify(still.alerts))
-    for (const words of SAYS[lang]) assert.match(still.alerts[0], words)
+    assert.deepEqual(still.alerts, [SAYS[lang]])
     const others = []
     for (const reason of ['task-reopen-resume-failed', undefined]) others.push(...(await sent(t, lang, refusal(reason))).alerts)
     assert.deepEqual(new Set(others).size, 1, JSON.stringify(others))
     assert.notEqual(others[0], still.alerts[0])
-    assert.doesNotMatch(others[0], SAYS[lang][0])
+    assert.doesNotMatch(others[0], EARLIER[lang])
   })
 }
 

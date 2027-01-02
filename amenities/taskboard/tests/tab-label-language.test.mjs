@@ -1,12 +1,14 @@
 // The open board tab's label follows DSH's language, written from the requirements and DSH's contract alone
 // (dsh-client-ui-sidebar-right contract/slots.d.ts: a chip, or a floating panel's header, shows the type's entry in the keyed
 // seat sidebar.right.pane.tab.title, else the title captured when the tab was opened). The tab is neither reopened nor
-// remounted for it. DSH's controller, layout store, tab registry and tab information are the served client of the DSH under
+// remounted for it. DSH fades the last 30px of an open tab's label, so the words keep that much room behind them (2027-01-02):
+// they stand alone in one element with that padding. DSH's controller, layout store, tab registry and tab information are the served client of the DSH under
 // test (view/dsh-sidebar.mjs). EP / BVA / DT / ST.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { FIXTURE, HOME, Q, TASKBOARD, V3 } from './view/constants.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
+import { textOf } from 'fishball-test-helpers/react-shim'
 import { inputValue, show, truthy } from './view/tbui-readers.mjs'
 import { pulseOf, sectionToggle } from './view/board-readers.mjs'
 import { TAB_SEAT, dshSidebar, savedLayouts } from './view/dsh-sidebar.mjs'
@@ -18,6 +20,9 @@ const TITLE = Object.freeze({ en: 'Task board', zh: '任务板' })
 const SWITCHES = Object.freeze({ en: Object.freeze(['zh', 'zh', 'en', 'zh']), zh: Object.freeze(['en', 'en', 'zh', 'en']) })
 const OTHER = Object.freeze({ en: 'zh', zh: 'en' })
 const LANGS = Object.freeze(Object.keys(TITLE))
+/** The room behind the words: what DSH fades at the end of an open tab's label. */
+const ROOM = /(?:^|[;{\s])padding-inline-end:\s*(\d+)px/
+const FADED_PX = 30
 const [MAIN, PROJECT, FOREIGN] = [FIXTURE.manager, docs.projectSessionId, TCP.sid.foreign]
 const SESSIONS = Object.freeze([['main', MAIN], ['a Project session', PROJECT], ['a session that is not Fishball\'s', FOREIGN]])
 const FRAME = () => frameOf(1, { procedures: [LIBRARY], more: [BLOCKED] })
@@ -37,12 +42,19 @@ async function opened(c, sid, { lang = 'en', storage, ...options } = {}) {
 }
 async function switchTo(s, lang) { s.tab.world.setLang(lang); await s.tab.settle() }
 async function moved(s, move) { move(s.sidebar.owner); await s.tab.settle() }
-/** Every board of session `sid` is labelled with exactly the plain title of `lang`: one text, no icon, no element. */
+/** The room (px) that the page's style rules give behind what an element of `className` holds. */
+const roomOf = (s, className) => Math.max(0, ...className.split(/\s+/).flatMap((name) => s.tab.sheets().flatMap((css) => css.split('}')).filter((rule) => rule.split('{')[0].trim() === '.' + name)).map((rule) => Number(ROOM.exec(rule)?.[1] ?? 0)))
+/** Every board of session `sid` is labelled with exactly the title of `lang`: one text, no icon, in one element that keeps room behind it. */
 function assertLabel(s, sid, lang, label) {
   const titles = s.sidebar.titles(s.tab, sid)
   const boards = s.sidebar.boards(sid)
   assert.ok(boards.length > 0, label + ': an open board tab')
-  for (const { id } of boards) assert.deepEqual(titles.get(id), [TITLE[lang]], label + ': the tab\'s label in ' + lang + ' is ' + show(titles.get(id)) + ', expected ' + show([TITLE[lang]]))
+  for (const { id } of boards) {
+    const title = titles.get(id)
+    assert.equal(textOf({ children: title }), TITLE[lang], label + ': the tab\'s label in ' + lang + ' is ' + show(title))
+    assert.deepEqual(title.map((node) => node.children), [[TITLE[lang]]], label + ': the words alone in one element: ' + show(title))
+    assert.ok(roomOf(s, title[0].props.className) >= FADED_PX, label + ': at least ' + FADED_PX + 'px behind the words: ' + show(title))
+  }
 }
 /** What a language switch must leave alone: the column (tabs, panes, hosts), the opens each tab had, the flashes and the tabs' lifetimes. */
 const column = (s, sid) => ({ layout: s.sidebar.layoutOf(sid), opens: s.sidebar.opens(sid), flashes: s.sidebar.flashes(sid), lifetimes: s.sidebar.lifetimes(sid) })

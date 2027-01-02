@@ -85,6 +85,8 @@ export const WAKE_TEXT = Object.freeze({
   cutByRestart: '; Fishball restarted since: a turn that was running then was interrupted and did not finish, so read the session (session_read) before you wait for it',
   session: (session, now) => `  · session ${session.sessionId} on ${session.targetId}: ${session.state}${session.kept ? ' (its step ended; you can use it again)' : ''}`
     + (session.lastReport ? '; last report' + (now === undefined ? '' : ` (${session.lastReport.outcome},${ago(session.lastReport.at, now)})`) + ' ' + JSON.stringify(session.lastReport.text) : ''),
+  /** A session whose DSH is gone for good (board-context.js endLostSessions). */
+  lost: (sessionId) => `  · session ${sessionId}: it no longer exists, because its DSH was removed from Fishball for good. Nothing more comes from it, so do not wait for it or message it`,
   why: 'Why: ',
   /** A watching task's Why (the owner, 2026-12-09): what it watched for and fired on, then its reaction (its note). */
   watchFired: (watch, now) => `its watch ${JSON.stringify(watch.title)} (${watch.kind}) fired${ago(watch.firedAt, now)}${watch.evidence ? ': ' + watch.evidence : ''}.`,
@@ -364,9 +366,9 @@ const offeredTexts = (items, context) => items.filter((item) => offered(item, co
  * A task's entry, or a due `step`'s: that step with its own sessions only. `instruction`: a context entry's
  * own Why (a changed dependency), with no options; `now` adds the ages; `stall` (FIX-WAKELOOP, a manager-lane unit's
  * wakes.stall) adds the strengthened line once it has STALL.promptAfter ineffective answers. `kind`: the entry's kind when
- * its unit's status alone does not tell it (procedureStallEntry), else kindOf decides.
+ * its unit's status alone does not tell it (procedureStallEntry), else kindOf decides. `lost`: the task's sessions that are gone for good.
  */
-export function wakeEntry({ task, sessions, step = null, instruction: context, now, tally, role = HOST.role.main, stall, kind: given, restarted = false }) {
+export function wakeEntry({ task, sessions, step = null, instruction: context, now, tally, role = HOST.role.main, stall, kind: given, restarted = false, lost = [] }) {
   const unit = step ?? task
   const own = unitSessions(task, unit, sessions)
   const steps = step ? [step] : task.procedure ? currentSteps(task.procedure) : []
@@ -378,6 +380,7 @@ export function wakeEntry({ task, sessions, step = null, instruction: context, n
     // A task never moved since it was created (v4 creates in_progress or blocked directly) has been in its status since then.
     WAKE_TEXT.entry(task, { since: task.statusAt ?? task.createdAt, now, tally }),
     ...own.map((session) => WAKE_TEXT.session(session, now) + (restarted && session.state === SESSION_STATE.idle ? WAKE_TEXT.cutByRestart : '')),
+    ...lost.map(WAKE_TEXT.lost),
     ...steps.map((item) => WAKE_TEXT.step(item, unitSessions(task, item, sessions))),
     INDENT + WAKE_TEXT.why + (context ?? whyOf(kind, task, unit, now)) + (isWatching(task) || !isPromptWatch(task) || task.watch.found === undefined || task.watch.firedAt === undefined ? '' : WAKE_TEXT.watchFound(task.watch.found.text)),
     ...(kind && strengthened(stall) ? [INDENT + WAKE_TEXT.stalled(stall.count, blockable(task, unit, own))] : []),

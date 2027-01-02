@@ -1,0 +1,625 @@
+// What the board's tools answer, sent through DSH's own check (owner's report, 2027-01-02: the model read "returned invalid output:
+// value is not lossless JSON" for a step it had finished). Black box, from the requirements only:
+// P1 every answer of every board tool, and every refusal it returns, is lossless JSON (no undefined, NaN, function, cycle), and so
+//    is what the model reads of it; P2 the stored board never holds a key whose value is undefined (after each call, and in between).
+// The tools are the ones the row registers for main, a Project's session and a task's session, each wrapped as it is registered
+// (`checkedWorld`), so every call of a case is checked, whoever makes it. The check is DSH's: `isJsonValue` of dsh-util-values, by
+// whose rules its tool pipeline (dsh-tools, snapshotToolValue) refuses an answer; it says only yes or no, so the path in a message
+// is found by asking it again about each value inside.
+// World: ./task-worktrees/world.mjs (the real row; a target that answers a merge). Techniques: ST (a procedure's whole life; a task
+// without one; a step a model judges), EP (each role's tools, each action of them), DT (a refusal by role),
+// BVA (one closed task too many). The last two rows sum up what the others did.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { importDsh } from 'fishball-test-helpers/dsh'
+import { TB2A } from './tb2a/world.mjs'
+import { P, QUESTION, TARGET, W1, accepted, json, next, until, work } from './ps1-worker/world.mjs'
+import { MERGED, S, board as worktreeBoard, kept, made, quiet } from './task-worktrees/world.mjs'
+
+const { isJsonValue } = await importDsh('dsh-util-values')
+
+const ROLE = Object.freeze({ main: 'main', project: 'project', task: 'task' })
+const T = Object.freeze({
+  ...TB2A.tool,
+  readOwn: 'taskboard_read_own', blockOwn: 'taskboard_block_own', submitOwn: 'taskboard_submit_own', watchOwn: 'taskboard_watch_own',
+  appendOwn: 'taskboard_append_own', askProject: 'taskboard_ask_project', reportOwn: 'taskboard_report_own', giveUpOwn: 'taskboard_give_up_own',
+})
+/** The actions of each tool that has some, as its description names them; then those a task's own step tool offers. */
+const ACTIONS = Object.freeze({
+  [T.task]: ['start', 'message', 'answer', 'escalate', 'stop', 'resume', 'pass', 'ask_owner', 'send_back', 'approve_block', 'refuse_block', 'block', 'merge', 'go_without_merge'],
+  [T.step]: ['done', 'skip', 'redo', 'block', 'revise'],
+  [T.procedure]: ['list', 'create', 'update', 'delete'],
+  [T.watch]: ['pause', 'resume'],
+  [T.projectExchange]: ['ask', 'answer'],
+})
+const TASK_STEP_ACTIONS = Object.freeze(['done', 'skip', 'redo', 'block'])
+/** Registered tools no case can drive to a successful answer here, `role tool`: why. */
+const NOT_DRIVEN = Object.freeze({})
+
+const ROUTE = Object.freeze({ approve: '/api/fishball-taskboard/approve', sendBack: '/api/fishball-taskboard/send-back', reopen: '/api/fishball-taskboard/reopen' })
+const STEP = Object.freeze({ pending: 'pending', inProgress: 'in_progress', blocked: 'blocked', review: 'awaiting_review', done: 'done', skipped: 'skipped' })
+/** The fields of a task's and a step's record that say why it waits; gone, not undefined, once it goes on. */
+const WAITS = Object.freeze({ reason: 'blockedReason', block: 'block' })
+const waitsFor = (record) => Object.values(WAITS).filter((field) => Object.hasOwn(record, field))
+const LOOKED = 'fbtest compared it with the goal'
+const REVIEW = Object.freeze({ whatToReview: 'fbtest what', howToVerify: 'fbtest how' })
+const BRIEF = Object.freeze({ goal: 'fbtest goal', criteria: 'fbtest criteria', background: 'fbtest background' })
+const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" fill="currentColor"/></svg>'
+const CARD = Object.freeze({ cardId: 'card-fbtest-answers', questionId: 'question-fbtest-answers' })
+const DAY_MS = 86_400_000
+/** How soon a short wait for a time is over. */
+const SOON_MS = 250
+
+// ------------------------------------------------------------------------------------------------ the check
+
+/** Every path inside `value` that DSH's check refuses by itself, as `$.task.blockedReason = undefined`. */
+function violations(value, at = '$', above = []) {
+  if (isJsonValue(value)) return []
+  if (value === null || typeof value !== 'object') return [at + ' = ' + String(value)]
+  if (above.includes(value)) return [at + ' = a cycle']
+  const inner = Object.entries(value).flatMap(([key, item]) => violations(item, at + (Array.isArray(value) ? '[' + key + ']' : '.' + key), [...above, value]))
+  return inner.length > 0 ? inner : [at + ' = no plain JSON by itself (' + (value.constructor?.name ?? 'no prototype') + ')']
+}
+/** Every path under which a stored board holds an undefined, its records named by their id. */
+function holes(value, at = 'board') {
+  if (value === undefined) return [at]
+  if (value === null || typeof value !== 'object') return []
+  return Object.entries(value).flatMap(([key, item]) => holes(item, at + (Array.isArray(value) ? '[' + (item?.id ?? key) + ']' : '.' + key)))
+}
+
+/** `role tool action` of every call that answered ok, and `role tool` of every tool the row registered, over all cases. */
+const driven = new Set()
+const registered = new Set()
+/** The paths, without ids, at which any stored board of any case held an undefined, those of a write in the middle of a call too. */
+const between = new Set()
+const nameOf = (...parts) => parts.filter((part) => part !== undefined).join(' ')
+
+/** A board on which every tool, as the row registers it, has each answer checked; `w.wrong` and `w.holes`: what was found, each once. */
+async function checkedWorld(t, options = {}) {
+  const w = await worktreeBoard(t, { answer: () => MERGED, ...options })
+  // Members of core this world has not: the archive of a task's session that its manager ends, a Project's conversation, and who
+  // watches the ends of the work sessions' turns, which the row asks for as it attaches.
+  const observers = new Set()
+  Object.assign(w.instance.events, { isCurrentWorkTurn: async () => true, observeTurnFinished(fn) { observers.add(fn); return () => observers.delete(fn) } })
+  await w.leave()
+  await w.comeBack()
+  w.instance.projectSessions.conversation = async () => [{ seq: 1, at: 1, speaker: 'owner', text: 'fbtest said before' }]
+  w.instance.taskSessions.archiveTask = async (taskId) => ({ ok: true, taskId, cleared: { pending: 0, continuation: false }, archive: { attempted: true, archived: true } })
+  const [wrong, holed] = [new Set(), new Set()]
+  const calls = []
+  let seen = 0
+  /** The board as stored now, after the call `name`. */
+  const checkBoard = (name) => { for (const path of holes(w.doc())) holed.add(name + ': ' + path) }
+  const set = w.domain.global.set
+  w.domain.global.set = (doc) => { for (const path of holes(doc)) between.add(path.replaceAll(/\[[^\]]*\]/g, '[]')); return set(doc) }
+  const checked = (role, tool) => {
+    registered.add(nameOf(role, tool.name))
+    return {
+      ...tool,
+      async execute(args, exec) {
+        const call = nameOf(role, tool.name, args?.action)
+        let value
+        try { value = await tool.execute(args, exec) } catch (error) { wrong.add(call + ' threw ' + String(error?.message ?? error)); throw error }
+        const found = violations(value)
+        for (const path of found) wrong.add(call + (value?.ok === true ? '' : ' refused ' + value?.code) + ': ' + path)
+        // DSH asks for what the model reads, and for the page's own fields, only of an answer it took.
+        if (found.length === 0) {
+          for (const path of violations(tool.output.render(args, value))) wrong.add(call + ' as the model reads it: ' + path)
+          for (const path of violations(tool.output.presentationMeta?.(args, value) ?? {})) wrong.add(call + ' for the page: ' + path)
+        }
+        calls.push({ role, name: tool.name, action: args?.action, ok: value?.ok })
+        if (value?.ok === true) driven.add(call)
+        checkBoard(call)
+        return value
+      },
+    }
+  }
+  const wrap = (setups, role) => setups.forEach((setup, at) => {
+    setups[at] = { ...setup, fn: (scope, ...rest) => setup.fn({ ...scope, tools: { ...scope.tools, register: (tool) => scope.tools.register(checked(role, tool)) } }, ...rest) }
+  })
+  wrap(w.state.mainSetups, ROLE.main)
+  wrap(w.state.projectSetups, ROLE.project)
+  wrap(w.state.taskSetups, ROLE.task)
+  return Object.assign(w, {
+    calls,
+    /** The work session's turn ended, as core tells the board. */
+    async returned(session, payload) {
+      const { targetId, endpointEpoch, serverName, name } = TARGET
+      const event = { source: { targetId, endpointEpoch, serverName, name }, eventId: next('event'), type: 'turn-finished', at: Date.now(), payload: { sessionId: session, ...payload } }
+      assert.ok(observers.size > 0, 'precondition: the board watches the ends of turns')
+      for (const fn of [...observers]) await fn(event)
+      await w.settle(12)
+    },
+    /** Nothing found yet, on a board that was really called. */
+    assertClean(label) {
+      assert.ok(calls.length > seen, label + ': the tools were called')
+      seen = calls.length
+      checkBoard(label)
+      assert.deepEqual([...wrong], [], label + ': DSH takes every answer')
+      assert.deepEqual([...holed], [], label + ': no key of the stored board is undefined')
+    },
+  })
+}
+
+// ------------------------------------------------------------------------------------------------ what the sessions do
+
+const stepsOf = (w, id) => w.task(id).procedure.stages.flatMap(({ steps }) => steps)
+const stepAt = (w, id, at) => stepsOf(w, id)[at]
+const statuses = (w, id) => stepsOf(w, id).map(({ status }) => status)
+/** The task's own session, and its manager's, on its step `at`. */
+const ownStep = async (w, id, at, action, more = {}) => accepted(await w.own(id, T.step, { taskId: id, stepId: stepAt(w, id, at).id, action, ...more }), 'own step ' + action + ' ' + at)
+const leadStep = async (w, lead, id, at, action, more = {}) => accepted(await w.manage(lead, T.step, { taskId: id, ...(at === undefined ? {} : { stepId: stepAt(w, id, at).id }), action, ...more }), 'step ' + action + ' ' + at)
+const own = async (w, id, name, args = {}) => accepted(await w.own(id, name, { taskId: id, ...args }), name)
+const act = async (w, lead, action, args) => accepted(await w.act(lead, action, args), action)
+const use = async (w, lead, name, args = {}) => accepted(await w.manage(lead, name, args), nameOf(name, args.action))
+/** A refusal as a value, by `code` when the case names one. */
+function isRefused(out, code, label) {
+  assert.equal(out?.ok, false, label + ' refused: ' + json(out))
+  if (code === undefined) assert.equal(typeof out.code, 'string', label + ': ' + json(out))
+  else assert.equal(out.code, code, label + ': ' + json(out))
+}
+const soon = (times = 1) => new Date(Date.now() + times * SOON_MS).toISOString()
+const tomorrow = () => new Date(Date.now() + DAY_MS).toISOString()
+
+/** Everybody who can read the task reads it, as an index and whole; answers its card. */
+async function readAll(w, lead, id) {
+  await use(w, P.default, T.read)
+  await use(w, P.default, T.read, { taskIds: [id] })
+  await use(w, lead, T.read)
+  const [card] = (await use(w, lead, T.read, { taskIds: [id] })).tasks
+  if (![S.done, S.dropped].includes(w.task(id).status) && w.sessionOf(id)) await own(w, id, T.readOwn)
+  assert.equal(card.id, id)
+  return card
+}
+/** A new, idle work session on step `at` of `id` (undefined: on none), in the task's worktree. */
+let sessions = 0
+const staff = async (w, id, at) => {
+  const session = 'session-fbtest-answers-' + ++sessions
+  await w.worker(id, session, 'idle', { worktree: made(id), ...(at === undefined ? {} : { stepId: stepAt(w, id, at).id }) })
+  return session
+}
+/** The owner decides on the review that waits for them: the task's, or its step `at`. */
+async function owner(w, id, route, { at, ...more } = {}) {
+  const { version, review } = w.task(id)
+  const reviewId = at === undefined ? review.id : stepAt(w, id, at).review_record.id
+  return accepted(await w.ownerPost(route, { taskId: id, reviewId, ...(route === ROUTE.approve ? { expectedVersion: version } : {}), ...more }), route)
+}
+/** A Project main creates, with its own session at work. */
+async function project(w, name = next('Project').replaceAll('.', '')) {
+  const out = await use(w, P.default, T.project, { action: 'create', name, ...BRIEF })
+  await w.settle(12)
+  const created = w.doc().projects.find((item) => item.name === name)
+  assert.equal(created?.projectSessionStatus, TB2A.session.status.active, 'precondition: its session: ' + json(out))
+  return created.id
+}
+/** A task of `lead` with its own session at work. */
+async function led(w, lead, more = {}) {
+  const { created: [{ id }] } = await use(w, lead, T.add, { tasks: [work(more)] })
+  await act(w, lead, 'start', { taskId: id })
+  return id
+}
+/** `id` submits its result; what its manager judges it with. */
+async function submitted(w, lead, id, words = { checked: LOOKED }) {
+  await own(w, id, T.submitOwn, { review: REVIEW })
+  await readAll(w, lead, id)
+  return { taskId: id, reviewId: w.task(id).review.id, ...words }
+}
+/** An idle work session of `id` runs, so that the task goes on. */
+async function staffOn(w, id) {
+  const known = w.doc().bindings.find((item) => item.taskId === id && item.endedAt === undefined)?.sessionId ?? await staff(w, id)
+  await w.setWorker(known, 'running')
+  await w.setWorker(known, 'idle')
+}
+
+// ------------------------------------------------------------------------------------------------ P1, P2
+
+test('ANSWER-EP-01 control: the check is DSH\'s own and refuses what a JSON text would lose, by its path', () => {
+  const cycle = { task: {} }
+  cycle.task.self = cycle
+  assert.deepEqual([{ task: { id: 't', list: [1, null, 'x'] } }, { a: undefined }, { a: [{ b: Number.NaN }] }, { a() {} }, cycle].map((value) => violations(value).map((path) => path.split(' = ')[0])), [[], ['$.a'], ['$.a[0].b'], ['$.a'], ['$.task.self']])
+  assert.deepEqual(holes({ tasks: [{ id: 't_1', title: 'x', [WAITS.reason]: undefined }], paused: null }), ['board.tasks[t_1].' + WAITS.reason])
+})
+
+test('ANSWER-ST-01 a procedure\'s whole life, parallel steps, a wait, the owner\'s review of a step, the acceptance, its merge and a reopening: DSH takes every answer, a reason to wait is gone once the step goes on, and the stored board never holds an undefined', async (t) => {
+  const w = await checkedWorld(t, { answer: ({ merge }) => (merge ? kept('conflict') : kept()) })
+  const lead = await project(w)
+  const stages = [
+    { steps: [{ name: 'Left', instruction: 'fbtest left' }, { name: 'Right' }] },
+    { steps: [{ name: 'Look', review: true }, { name: 'Extra' }] },
+    { steps: [{ name: 'Last' }] },
+  ]
+  const after = [{ steps: [{ merge: true }] }, { steps: [{ name: 'Tell' }] }]
+  const { procedure } = await use(w, lead, T.procedure, { action: 'create', name: 'fbtest library', stages })
+  await use(w, lead, T.procedure, { action: 'update', id: procedure.id, expectedVersion: procedure.version, after })
+  await use(w, lead, T.procedure, { action: 'list' })
+  const id = await led(w, lead, { procedure: procedure.id })
+  const other = await led(w, lead)
+  await readAll(w, lead, id)
+  w.assertClean('started')
+
+  const session = await staff(w, id, 0)
+  await staff(w, id, 1)
+  await readAll(w, lead, id)
+  // Left asks to wait: refused, asked again and approved for the other task; Right is made to wait by the manager.
+  const needs = { reason: 'fbtest no design yet', hook: { kind: 'prerequisites', needs: ['fbtest the design'] } }
+  const first = await ownStep(w, id, 0, 'block', { block: needs })
+  await act(w, lead, 'refuse_block', { taskId: id, requestId: first.requestId, text: 'fbtest go on' })
+  const second = await ownStep(w, id, 0, 'block', { block: needs })
+  await act(w, lead, 'approve_block', { taskId: id, requestId: second.requestId, taskIds: [other], text: 'fbtest wait for it' })
+  await readAll(w, lead, id)
+  await leadStep(w, lead, id, 1, 'block', { block: { reason: 'fbtest until tonight', hook: { kind: 'time', at: soon() } } })
+  assert.deepEqual([w.task(id).status, statuses(w, id).slice(0, 2)], [S.blocked, [STEP.blocked, STEP.blocked]])
+  const waiting = await readAll(w, lead, id)
+  assert.deepEqual(waiting.procedure.stages[0].steps.map(({ block }) => block.reason), [needs.reason, 'fbtest until tonight'], 'the card says why they wait')
+  w.assertClean('blocked')
+  // Right goes on by being done again, Left as what it waited for is finished.
+  await until(() => stepAt(w, id, 1).block?.unlockedAt !== undefined, 'the time came')
+  const redone = await leadStep(w, lead, id, 1, 'redo', { note: 'fbtest again' })
+  const right = ({ procedure: { stages: [{ steps }] } }) => steps[1]
+  for (const card of [redone.task, w.task(id), await readAll(w, lead, id)]) assert.deepEqual([right(card).status, waitsFor(right(card))], [STEP.inProgress, []], json(right(card)))
+  w.assertClean('going on')
+
+  // The task's own question card: it waits for the owner's answer, and goes on with it.
+  await ownStep(w, id, 1, 'block', { block: { reason: 'fbtest only the owner may say', hook: { kind: 'userFeedback', ...CARD } } })
+  await readAll(w, lead, id)
+  const answered = { taskId: id, sessionId: w.sessionOf(id), ...CARD, answer: { id: CARD.questionId, selected: ['fbtest yes'] } }
+  assert.equal(accepted(await w.port().feedbackAnswered(answered)).resolved, true)
+  await readAll(w, lead, id)
+  await ownStep(w, id, 1, 'done')
+  await readAll(w, lead, id)
+  await act(w, lead, 'pass', await submitted(w, lead, other))
+  await quiet(w)
+  await until(() => stepAt(w, id, 0).block?.unlockedAt !== undefined, 'what it waited for is settled')
+  await readAll(w, lead, id)
+  // Its work session goes on, asks the owner something itself, and goes on again: only meanwhile the task has a reason to wait.
+  await w.setWorker(session, 'running')
+  assert.deepEqual([w.task(id).status, waitsFor(stepAt(w, id, 0))], [S.inProgress, []], json(stepAt(w, id, 0)))
+  await w.setWorker(session, 'waiting')
+  assert.equal((await readAll(w, lead, id))[WAITS.reason], 'waiting_for_owner')
+  await w.setWorker(session, 'idle')
+  for (const card of [w.task(id), await readAll(w, lead, id)]) assert.deepEqual([card.status, waitsFor(card), waitsFor(card.procedure.stages[0].steps[0])], [S.inProgress, [], []], json(card))
+  w.assertClean('its work session no longer waits for the owner')
+  await ownStep(w, id, 0, 'done')
+  assert.deepEqual(statuses(w, id).slice(0, 4), [STEP.done, STEP.done, STEP.inProgress, STEP.inProgress])
+  await readAll(w, lead, id)
+  w.assertClean('the first stage is done')
+
+  // What a task and its manager say to each other, and on the card.
+  const question = await w.ask(id, next('which one?'), { stepId: stepAt(w, id, 2).id })
+  await readAll(w, lead, id)
+  await act(w, lead, 'answer', { taskId: id, requestId: question.id, text: 'fbtest the first' })
+  const hard = await w.ask(id, next('may I?'), { stepId: stepAt(w, id, 2).id })
+  await act(w, lead, 'escalate', { taskId: id, requestId: hard.id, reason: 'fbtest only the owner may decide' })
+  await act(w, P.default, 'escalate', { taskId: id, requestId: hard.id, reason: 'fbtest only the owner may decide', ownerQuestion: QUESTION })
+  await readAll(w, lead, id)
+  await w.ownerAnswers()
+  await readAll(w, lead, id)
+  await own(w, id, T.reportOwn, { text: 'fbtest half way' })
+  await own(w, id, T.appendOwn, { text: 'fbtest also the index' })
+  await use(w, lead, T.append, { id, text: 'fbtest and the cover' })
+  await use(w, lead, T.update, { id, title: 'fbtest renamed', note: 'fbtest noted' })
+  await act(w, lead, 'message', { taskId: id, text: 'fbtest how far are you?' })
+  await readAll(w, lead, id)
+  w.assertClean('exchanged')
+
+  // The owner's review of a step, sent back once; the step beside it is left out.
+  await ownStep(w, id, 3, 'skip')
+  await ownStep(w, id, 2, 'done', { review: REVIEW })
+  assert.equal(stepAt(w, id, 2).status, STEP.review)
+  await readAll(w, lead, id)
+  await owner(w, id, ROUTE.sendBack, { at: 2, feedback: 'fbtest not yet' })
+  await readAll(w, lead, id)
+  await leadStep(w, lead, id, 2, 'done', { review: REVIEW })
+  await readAll(w, lead, id)
+  await owner(w, id, ROUTE.approve, { at: 2 })
+  assert.deepEqual(statuses(w, id).slice(2, 5), [STEP.done, STEP.skipped, STEP.inProgress])
+  await readAll(w, lead, id)
+  w.assertClean('the owner reviewed a step')
+
+  // What follows is changed, the last step done and redone by the task itself.
+  await leadStep(w, lead, id, undefined, 'revise', { after })
+  await ownStep(w, id, 4, 'done')
+  await ownStep(w, id, 4, 'redo', { note: 'fbtest once more' })
+  await readAll(w, lead, id)
+  await leadStep(w, lead, id, 4, 'done')
+  await readAll(w, lead, id)
+  // The result: sent back by its manager, submitted again, accepted; it goes on with its merge, which fails first.
+  await act(w, lead, 'send_back', { ...await submitted(w, lead, id, {}), text: 'fbtest the cover is missing' })
+  await readAll(w, lead, id)
+  await act(w, lead, 'pass', await submitted(w, lead, id))
+  await quiet(w)
+  assert.deepEqual([w.task(id).status, statuses(w, id).slice(5)], [S.blocked, [STEP.blocked, STEP.pending]])
+  const unmerged = await readAll(w, lead, id)
+  assert.match(unmerged.procedure.stages[3].steps[0].block.reason, /conflict/i)
+  w.plan.answer = () => MERGED
+  await leadStep(w, lead, id, 5, 'redo')
+  await quiet(w)
+  assert.deepEqual([w.task(id).status, statuses(w, id).slice(5), waitsFor(w.task(id)), waitsFor(stepAt(w, id, 5))], [S.inProgress, [STEP.done, STEP.inProgress], [], []])
+  await readAll(w, lead, id)
+  w.assertClean('accepted and merged')
+  await ownStep(w, id, 6, 'done')
+  await w.taskTurn(id)
+  await quiet(w)
+  await until(() => w.task(id).status === S.done, 'the task is done after its last step')
+  await readAll(w, lead, id)
+  w.assertClean('done')
+
+  // The owner has it again; its manager drops it.
+  accepted(await w.ownerPost(ROUTE.reopen, { taskId: id, expectedVersion: w.task(id).version, instruction: 'fbtest go on' }), 'reopen')
+  await readAll(w, lead, id)
+  await use(w, lead, T.update, { id, status: S.dropped })
+  await readAll(w, lead, id)
+  await use(w, lead, T.procedure, { action: 'delete', id: procedure.id })
+  await readAll(w, lead, id)
+  w.assertClean('dropped')
+})
+
+test('ANSWER-ST-02 a task without a procedure: it waits, asks the owner, is stopped, gives up, is sent back and accepted, its work is merged or left out for who waits for it: DSH takes every answer, and the stored board never holds an undefined', async (t) => {
+  const w = await checkedWorld(t, { answer: () => kept() })
+  const lead = await project(w)
+  const [id, other] = [await led(w, lead), await led(w, lead)]
+  await readAll(w, lead, id)
+  // Its waits: as its manager judges them, by its own question card, by its manager alone.
+  const soonOver = (reason) => ({ reason, hook: { kind: 'time', at: soon() } })
+  const unlocked = () => until(() => w.task(id).block?.unlockedAt !== undefined, 'the wait is over')
+  const resumed = async () => {
+    await staffOn(w, id)
+    assert.deepEqual([w.task(id).status, waitsFor(w.task(id)), waitsFor(await readAll(w, lead, id))], [S.inProgress, [], []], json(w.task(id)))
+  }
+  const refusedWait = await own(w, id, T.blockOwn, { block: { reason: 'fbtest later', hook: { kind: 'time', at: tomorrow() } } })
+  await act(w, lead, 'refuse_block', { taskId: id, requestId: refusedWait.requestId, text: 'fbtest now' })
+  await readAll(w, lead, id)
+  const wait = await own(w, id, T.blockOwn, { block: { reason: 'fbtest until then', hook: { kind: 'time', at: soon(8) } } })
+  await act(w, lead, 'approve_block', { taskId: id, requestId: wait.requestId })
+  const blocked = await readAll(w, lead, id)
+  assert.deepEqual([blocked.status, blocked.block.reason], [S.blocked, 'fbtest until then'], json(blocked.block))
+  w.assertClean('blocked')
+  await unlocked()
+  await readAll(w, lead, id)
+  await resumed()
+  w.assertClean('resumed')
+  await own(w, id, T.blockOwn, { block: { reason: 'fbtest only the owner may say', hook: { kind: 'userFeedback', ...CARD } } })
+  await readAll(w, lead, id)
+  accepted(await w.port().feedbackAnswered({ taskId: id, sessionId: w.sessionOf(id), ...CARD, answer: { id: CARD.questionId, selected: [], custom: 'fbtest yes' } }))
+  await resumed()
+  await use(w, lead, T.update, { id, status: S.blocked, block: soonOver('fbtest its manager says so') })
+  await readAll(w, lead, id)
+  await unlocked()
+  await resumed()
+  w.assertClean('resumed by everybody')
+
+  // Its own watch, the Stop of its manager, and a task given up.
+  await own(w, id, T.watchOwn, { watch: { prompt: 'fbtest is it there?', everyMinutes: 30 } })
+  await readAll(w, lead, id)
+  await use(w, lead, T.watch, { action: 'pause', id })
+  await use(w, lead, T.watch, { action: 'resume', id })
+  await own(w, id, T.watchOwn, { watch: null })
+  await readAll(w, lead, id)
+  await act(w, lead, 'stop', { taskId: id })
+  await readAll(w, lead, id)
+  await act(w, lead, 'resume', { taskId: id, text: 'fbtest go on' })
+  await own(w, id, T.giveUpOwn, { reason: 'fbtest no way', progress: 'fbtest half' })
+  await readAll(w, lead, id)
+  await act(w, lead, 'message', { taskId: id, text: 'fbtest try the other way' })
+  await readAll(w, lead, id)
+  w.assertClean('watched, stopped, given up')
+
+  // Its result: back from its manager, left to the owner, back from them, and accepted.
+  await act(w, lead, 'send_back', { ...await submitted(w, lead, id, {}), text: 'fbtest something is missing' })
+  await readAll(w, lead, id)
+  await act(w, lead, 'ask_owner', await submitted(w, lead, id))
+  await readAll(w, lead, id)
+  await owner(w, id, ROUTE.sendBack, { feedback: 'fbtest not yet' })
+  await readAll(w, lead, id)
+  await act(w, lead, 'send_back', { ...await submitted(w, lead, id, {}), text: 'fbtest still missing' })
+  await act(w, lead, 'ask_owner', await submitted(w, lead, id))
+  await owner(w, id, ROUTE.approve)
+  await quiet(w)
+  assert.equal(w.task(id).status, S.done)
+  await readAll(w, lead, id)
+  w.assertClean('done, not merged')
+
+  // Who waits for that work goes on without it, or with it once it is merged.
+  await act(w, lead, 'block', { taskId: other, taskIds: [id], reason: 'fbtest needs its work' })
+  await readAll(w, lead, other)
+  await act(w, lead, 'go_without_merge', { taskId: other })
+  await readAll(w, lead, other)
+  await act(w, lead, 'merge', { taskId: id })
+  w.plan.answer = () => MERGED
+  await act(w, lead, 'merge', { taskId: id })
+  await readAll(w, lead, id)
+  // Filed and finished by its manager alone.
+  await use(w, lead, T.update, { id: other, status: S.awaitingReview, review: REVIEW })
+  await readAll(w, lead, other)
+  await use(w, lead, T.update, { id: other, status: S.done })
+  await readAll(w, lead, other)
+  w.assertClean('merged')
+})
+
+test('ANSWER-EP-02 main\'s own tools and the Projects\': cards that never started, watching tasks, procedures, memos, icons, messages and questions between Projects, a sub-Project opened and taken back: DSH takes every answer, and the stored board never holds an undefined', async (t) => {
+  const w = await checkedWorld(t)
+  const lead = await project(w)
+  // A card without a session: a procedure set, taken away and set again; moved; waiting from the start.
+  const inline = (name) => ({ name, stages: [{ steps: [{ name: 'One' }] }] })
+  for (const manager of [P.default, lead]) {
+    const { created } = await use(w, manager, T.add, { tasks: [
+      work({ procedure: inline('fbtest inline') }), work({ note: 'fbtest noted', status: S.blocked, block: { reason: 'fbtest until tomorrow', hook: { kind: 'time', at: tomorrow() } } }),
+      { kind: 'watching', status: S.watching, watch: { prompt: 'fbtest is it out?', everyMinutes: 60 } },
+    ] })
+    const [card, later, watching] = created.map(({ id }) => id)
+    const cleared = await use(w, manager, T.update, { id: card, procedure: null })
+    assert.deepEqual([cleared.task, w.task(card)].map((record) => Object.hasOwn(record, 'procedure')), [false, false])
+    await readAll(w, manager, card)
+    await use(w, manager, T.update, { id: card, procedure: inline('fbtest another') })
+    await use(w, manager, T.step, { taskId: card, stepId: stepAt(w, card, 0).id, action: 'done' })
+    await readAll(w, manager, card)
+    await readAll(w, manager, later)
+    await use(w, manager, T.append, { id: card, text: 'fbtest more' })
+    await use(w, manager, T.update, { id: watching, watch: { everyMinutes: 30 } })
+    await use(w, manager, T.watch, { action: 'pause', id: watching })
+    await readAll(w, manager, watching)
+    await use(w, manager, T.watch, { action: 'resume', id: watching })
+    await use(w, manager, T.update, { id: watching, status: S.dropped })
+    await act(w, manager, 'start', { taskId: card })
+    await readAll(w, manager, card)
+    const { procedure } = await use(w, manager, T.procedure, { action: 'create', ...inline('fbtest library') })
+    await use(w, manager, T.procedure, { action: 'list' })
+    await use(w, manager, T.procedure, { action: 'delete', id: procedure.id })
+    await use(w, manager, T.setProjectIcon, { svg: ICON })
+    await use(w, manager, T.read)
+    await use(w, manager, T.setProjectIcon, { svg: null })
+    await use(w, manager, T.projectSearch)
+    await use(w, manager, T.projectSearch, { q: 'fbtest' })
+    w.assertClean('the tools of ' + (manager === P.default ? 'main' : 'a Project'))
+  }
+  // Main alone: its memos, a message to a Project, a start again.
+  const added = await use(w, P.default, T.memo, { text: 'fbtest memo' })
+  const memoId = added.memo?.id ?? w.doc().memos.at(-1).id
+  await use(w, P.default, T.memo, { id: memoId, text: 'fbtest memo, changed' })
+  await use(w, P.default, T.read)
+  await use(w, P.default, T.memo, { id: memoId, delete: true })
+  await use(w, P.default, T.projectMessage, { project: lead, text: 'fbtest go on' })
+  await use(w, P.default, T.project, { action: 'start', id: lead })
+  // A question each way.
+  for (const [from, to] of [[P.default, lead], [lead, P.default]]) {
+    const { exchangeId } = await use(w, from, T.projectExchange, { action: 'ask', projectId: to, text: 'fbtest which one?' })
+    await use(w, to, T.projectExchange, { action: 'answer', exchangeId, text: 'fbtest the first' })
+  }
+  w.assertClean('main and between Projects')
+  // A sub-Project with tasks of its parent, taken back with them; a whole Project reclaimed by main.
+  const going = []
+  for (let more = 0; more < 5; more += 1) going.push(await led(w, lead))
+  await w.projectTurn(lead)
+  await use(w, lead, T.project, { action: 'create', name: 'fbtest Sub', ...BRIEF, taskIds: going })
+  await w.settle(12)
+  const sub = w.doc().projects.find(({ name }) => name === 'fbtest Sub')
+  await readAll(w, sub.id, going[0])
+  await use(w, sub.id, T.update, { id: going[1], project_id: lead })
+  await use(w, lead, T.read, { taskIds: [going[1]] })
+  await use(w, lead, T.project, { action: 'archive', id: sub.id, takeTasks: true })
+  await readAll(w, lead, going[0])
+  await use(w, P.default, T.project, { action: 'archive', id: lead, takeTasks: true })
+  await readAll(w, P.default, going[0])
+  w.assertClean('reclaimed')
+})
+
+/** How a judged step's work session returns: stopped, which leaves nothing to judge, or with a report, which this world's missing model cannot judge. */
+const STOPPED = Object.freeze({ outcome: 'stopped' })
+const REPORTED = Object.freeze({ outcome: 'completed', turnFinal: { reason: 'completed', message: { text: 'fbtest all is there', truncated: false } } })
+for (const [label, returns, verdict] of [
+  ['it was stopped, so nothing is judged', [STOPPED]],
+  ['no model answers, so its manager is to judge', [REPORTED], 'unsure'],
+  ['its manager is to judge, and then it was stopped', [REPORTED, STOPPED]],
+]) {
+  test('ANSWER-ST-04 a step that a model judges, its work session returned: ' + label + ': DSH takes every answer about the task afterwards, and the stored board never holds an undefined', async (t) => {
+    const w = await checkedWorld(t)
+    w.seed((doc) => { doc.updater = { model: { provider: 'fbtest', model: 'fbtest-none' } } })
+    const lead = await project(w)
+    const id = await led(w, lead, { procedure: { name: 'fbtest judged', stages: [{ steps: [{ name: 'Judged', autoJudge: 'fbtest is it all there?' }, { name: 'Beside' }] }, { steps: [{ name: 'Last' }] }] } })
+    const session = await staff(w, id, 0)
+    for (const payload of returns) { await w.returned(session, payload); await readAll(w, lead, id) }
+    assert.equal(stepAt(w, id, 0).handoff?.verdict, verdict, 'precondition: who judges: ' + json(stepAt(w, id, 0)))
+    await ownStep(w, id, 1, 'done')
+    await use(w, lead, T.update, { id, note: 'fbtest noted' })
+    await ownStep(w, id, 0, 'done')
+    await readAll(w, lead, id)
+    w.assertClean(label)
+  })
+}
+
+test('ANSWER-BVA-01 one closed task over what the board keeps, held only by its unmerged work: the answer of its merge, by which it leaves the board, is one DSH takes', async (t) => {
+  const w = await checkedWorld(t, { answer: () => kept(), config: { taskSessions: false, maxClosedTasks: 1 } })
+  const lead = await project(w)
+  const [older, newer] = [await led(w, lead), await led(w, lead)]
+  await staff(w, older)
+  await act(w, lead, 'pass', await submitted(w, lead, older))
+  await quiet(w)
+  // Everybody was told of it, so that only the work holds it; the newer one still has that before it.
+  await w.projectTurn(lead)
+  await w.projectTurn(lead)
+  await act(w, lead, 'pass', await submitted(w, lead, newer))
+  await quiet(w)
+  assert.ok([older, newer].every((id) => w.task(id)?.status === S.done), 'precondition: both are kept')
+  w.plan.answer = () => MERGED
+  await act(w, lead, 'merge', { taskId: older })
+  assert.equal(w.task(older), undefined, 'precondition: it left the board')
+  w.assertClean('merged')
+})
+
+test('ANSWER-DT-01 what each tool refuses, by role: nothing given, something it does not know, something that is not there, and what the rules forbid: DSH takes every refusal, and nothing undefined is stored', async (t) => {
+  const w = await checkedWorld(t, { answer: () => kept() })
+  const lead = await project(w)
+  const stages = [{ steps: [{ name: 'Look', review: true }, { name: 'Right' }] }, { steps: [{ name: 'Last' }] }]
+  const [id, plain] = [await led(w, lead, { procedure: { name: 'fbtest inline', stages } }), await led(w, lead)]
+  const session = await staff(w, id, 0)
+  const gone = { id: 't_fbtest_gone', taskId: 't_fbtest_gone' }
+  const callers = [
+    [await w.infoOf(P.default), (name, args) => w.manage(P.default, name, args)],
+    [await w.infoOf(lead), (name, args) => w.manage(lead, name, args)],
+    [await w.taskInfoOf(id), (name, args) => w.own(id, name, { taskId: id, ...args })],
+  ]
+  for (const [{ tools }, call] of callers) {
+    for (const name of tools.keys()) {
+      isRefused(await call(name, { fbtest: 'unknown' }), undefined, name)
+      const actions = Object.hasOwn(ACTIONS, name) ? [...ACTIONS[name], 'fbtest'] : [undefined]
+      for (const action of actions) for (const more of [{}, gone, { text: 7, block: null, review: [], stages: {}, watch: 7, hook: 7 }]) await call(name, { ...(action === undefined ? {} : { action }), ...more })
+    }
+  }
+  w.assertClean('asked for nonsense')
+  /** [who, the tool, its arguments, the refusal]; in this order, over one board. */
+  const step = (at) => stepAt(w, id, at).id
+  await w.setWorker(session, 'running')
+  const rows = [
+    ['own', T.step, { action: 'done', stepId: step(0), review: REVIEW }, 'REVIEW_SESSION_BUSY'],
+    ['own', T.step, { action: 'done', stepId: step(2) }, 'STEP_NOT_OPEN'],
+    ['own', T.step, { action: 'skip', stepId: step(0) }, 'OWNER_REVIEW_REQUIRED'],
+    ['own', T.step, { action: 'done', stepId: step(1), expectedVersion: 999 }, 'stale'],
+    ['own', T.step, { action: 'done', stepId: 'ps_fbtest' }, W1.code.stepNotFound],
+    ['own', T.submitOwn, { review: REVIEW }, 'PROCEDURE_INCOMPLETE'],
+    ['own', T.askProject, { question: 'fbtest?', stepId: 'ps_fbtest' }, undefined],
+    ['lead', T.update, { id, status: S.awaitingReview, review: REVIEW }, 'PROCEDURE_INCOMPLETE'],
+    ['lead', T.update, { id, procedure: null }, 'PROCEDURE_STARTED'],
+    ['lead', T.update, { id: plain, status: S.done }, undefined],
+    ['lead', T.step, { taskId: plain, action: 'done', stepId: 'ps_fbtest' }, 'NO_PROCEDURE'],
+    ['lead', T.task, { action: 'pass', taskId: plain, reviewId: 'review-fbtest', checked: LOOKED }, undefined],
+    ['lead', T.task, { action: 'answer', taskId: plain, requestId: 'ex_fbtest', text: 'fbtest' }, W1.code.requestNotFound],
+    ['lead', T.task, { action: 'merge', taskId: plain }, undefined],
+    ['lead', T.task, { action: 'go_without_merge', taskId: plain }, undefined],
+    ['lead', T.task, { action: 'resume', taskId: plain }, W1.code.notStopped],
+    ['lead', T.task, { action: 'block', taskId: plain, taskIds: [plain], reason: 'fbtest itself' }, undefined],
+    ['lead', T.project, { action: 'create', name: 'fbtest Sub', ...BRIEF }, TB2A.code.projectNeedsTasks],
+    ['main', T.project, { action: 'archive', id: lead }, 'project-open-work'],
+    ['main', T.project, { action: 'create', name: w.doc().projects.find((item) => item.id === lead).name, ...BRIEF }, TB2A.code.projectNameTaken],
+    ['main', T.project, { action: 'rename', id: lead }, TB2A.code.projectNotAllowed],
+    ['main', T.projectMessage, { project: P.default, text: 'fbtest' }, TB2A.code.defaultProject],
+    ['main', T.projectExchange, { action: 'ask', projectId: P.default, text: 'fbtest?' }, 'project-not-related'],
+  ]
+  const call = { own: (name, args) => w.own(id, name, { taskId: id, ...args }), lead: (name, args) => w.manage(lead, name, args), main: (name, args) => w.manage(P.default, name, args) }
+  for (const [who, name, args, code] of rows) {
+    isRefused(await call[who](name, args), code, nameOf(who, name, args.action))
+  }
+  const stranger = { agent: { id: 'session-fbtest-stranger', session: { id: 'session-fbtest-stranger' } } }
+  isRefused(await w.manage(lead, T.append, { id: plain, text: 'fbtest' }, stranger), TB2A.code.projectNotOwned, 'another session, as a Project\'s')
+  isRefused(await w.own(id, T.reportOwn, { taskId: id, text: 'fbtest' }, stranger), W1.code.notOwned, 'another session, as a task\'s')
+  isRefused(await w.own(id, T.reportOwn, { taskId: plain, text: 'fbtest' }), W1.code.notOwned, 'another task')
+  w.assertClean('refused by the rules')
+  await use(w, lead, T.update, { id, status: S.dropped })
+  isRefused(await w.manage(lead, T.append, { id, text: 'fbtest' }), W1.code.closed)
+  isRefused(await w.act(lead, 'message', { taskId: id, text: 'fbtest' }), W1.code.closed)
+  w.assertClean('closed')
+})
+
+test('ANSWER-ST-03 nor does any board that was stored in between, in the middle of a call or by the board itself', () => {
+  assert.deepEqual([...between], [])
+})
+
+test('ANSWER-EP-03 every tool the board registers, for each role, was called with success at least once, and so was each of their actions', () => {
+  const calls = [...driven]
+  const isDriven = (tool) => calls.some((call) => call === tool || call.startsWith(tool + ' '))
+  assert.ok(registered.size > 0, 'the row registered its tools')
+  assert.deepEqual([...registered].filter((tool) => !isDriven(tool) && !Object.hasOwn(NOT_DRIVEN, tool)), [], 'tools that never answered ok')
+  assert.deepEqual(Object.keys(NOT_DRIVEN).filter((tool) => !registered.has(tool) || isDriven(tool)), [], 'an exception that is none')
+  const actions = Object.entries(ACTIONS).flatMap(([name, all]) => all.map((action) => [name, action]))
+  assert.deepEqual(actions.filter(([name, action]) => !Object.values(ROLE).some((role) => driven.has(nameOf(role, name, action)))), [], 'actions that never answered ok')
+  assert.deepEqual(TASK_STEP_ACTIONS.filter((action) => !driven.has(nameOf(ROLE.task, T.step, action))), [], 'of a task\'s own step tool')
+})

@@ -54,9 +54,14 @@ export const checkVersion = (record, expected) => {
   if (expected !== undefined && expected !== record.version) throw refusal(CODE.stale, 'expectedVersion')
 }
 
+/**
+ * `record` with `changes`, one version on; the record itself when they change nothing. A field changed to undefined is taken away, since
+ * DSH refuses a tool's answer that holds an undefined.
+ */
 export function revisedTask(record, changes, at) {
   if (Object.entries(changes).every(([name, value]) => record[name] === value)) return record
-  return { ...record, ...changes, version: record.version + 1, updatedAt: at }
+  const kept = Object.fromEntries(Object.entries({ ...record, ...changes }).filter(([, value]) => value !== undefined))
+  return { ...kept, version: record.version + 1, updatedAt: at }
 }
 
 /** The owner's IANA zone is a display preference, not a wake gate. */

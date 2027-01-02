@@ -184,6 +184,13 @@ window.__ModuleLoader__.load({
         // An approval's option says at its end edge what it still needs.
         `.${C.optBody}:has(>.${C.optHint}){display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}`,
         `.${C.optHint}{margin-inline-start:auto;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}`,
+        // An approval's answers stand level (the owner, 2027-01-02, "两个按钮改成齐平的"): under the scroll area, side by side, as high as
+        // the higher of the two. The row is the block's first line, so a window too low for the block still shows it.
+        `.${C.body}>.${C.answer}{flex:none}`,
+        `.${C.body}>.${C.answer} .${C.options}{grid-template-columns:repeat(2,minmax(0,1fr))}`,
+        `.${C.body}>.${C.answer} .${C.optSeat}{display:grid}`,
+        // In a narrow window the note wraps below its label, and starts where the label does.
+        `.${C.seat}[${A.narrow}] .${C.optHint}{margin-inline-start:0}`,
         // An approval card: the warning, the request's facts, one argument, the session's reason.
         `.${C.risk}{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:9px 12px;border:1px solid color-mix(in srgb,var(--fb-kind) 55%,var(--fb-edge-base));border-inline-start-width:4px;border-radius:var(--dsw-radius-sm);background:color-mix(in srgb,var(--fb-kind) 9%,var(--fb-surf));color:var(--fb-kind);font:var(--dsw-font-s-strong-14);overflow-wrap:anywhere}`,
         `.${C.risk} svg{flex:none}`,
