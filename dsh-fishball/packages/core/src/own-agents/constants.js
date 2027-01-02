@@ -9,16 +9,18 @@ export const OWN_AGENTS = Object.freeze({
   inject: Object.freeze(['llm', 'settings', 'storage', 'storageDomain']),
   /** What exists only beside DSH-NTR and DSH's web listener: without them no agent is offered. */
   beside: Object.freeze(['ntrLlm', 'webServer', 'connection', 'connection:authentication']),
+  /** DSH's lists of sessions: which there are, and which are archived. */
+  lists: Object.freeze(['workspaceRegistry', 'sessionPersistence']),
   /** DSH's event for a settings entry that appeared or changed, with its name. */
   settingsUpdated: 'settings/document-updated',
   /** What the settings page's line needs. */
   page: Object.freeze(['connection', 'pluginManager']),
   store: Object.freeze({ domain: 'fishball_own_agents', version: 1, table: 'sessions' }),
   textFailed: 'fishball_instructions_unreadable',
-  /** What a model may hold, as DSH must know it. The agent keeps its own context, so DSH's own compaction has no reason to run. */
-  contextWindow: 1_000_000,
   /** The agent's turn came to nothing. */
   emptyTurn: 'fishball_agent_no_answer',
+  /** What a model may hold, as DSH must know it. The agent keeps its own context, so DSH's own compaction has no reason to run. */
+  contextWindow: 1_000_000,
   /** How long a model list waits for an agent that has never told its models. DSH gives a list about five seconds. */
   askMs: 4_000,
   /** Between an agent and its model in a model id, as DSH-NTR writes it. */
@@ -71,14 +73,14 @@ export const NTR = Object.freeze({
   /** The lines its stream carries when the agent reports a compaction of its context, and the word of one that is done. */
   compaction: /^\s*\[dsh-ntr\] context compaction (\S+)/,
   compacted: 'completed',
-})
-
   /**
    * The lines it writes in the agent's place when a prompt ended without a word. They are no answer: after a tool call the turn is simply over (`quiet`),
    * the others say that it came to nothing, `refused` with the agent's own reason.
    */
   quiet: /^\s*\[dsh-ntr\] agent "[^"]*" executed its tool call/,
   nothing: /^\s*\[dsh-ntr\] (?:agent "[^"]*" (?:ended the turn with no|produced no|deferred this turn|(?<refused>refused this turn)(?:: (?<reason>[^]*?))?\.\s*$)|this conversation has no in-flight)/,
+})
+
 export const DEFINITION = Object.freeze({
   prefix: 'fishball-own-',
   title: 'Fishball session',
@@ -143,8 +145,8 @@ export const TEXT = Object.freeze({
   noAgent: 'This agent is not set up any more.',
   noMcp: 'This agent takes no MCP servers over HTTP, so it cannot run a Fishball session.',
   save: 'The agent could not be started.',
-  noText: 'The instructions of this session could not be read.',
-  purpose: 'A coding agent does not answer this kind of request.',
   empty: Object.freeze({ [CARD_LANGUAGE.en]: 'The agent ended its turn without an answer.', [CARD_LANGUAGE.zh]: '智能体结束了这一轮，但什么都没有回答。' }),
   refused: Object.freeze({ [CARD_LANGUAGE.en]: 'The agent refused this turn.', [CARD_LANGUAGE.zh]: '智能体拒绝了这一轮。' }),
+  noText: 'The instructions of this session could not be read.',
+  purpose: 'A coding agent does not answer this kind of request.',
 })

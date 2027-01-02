@@ -68,14 +68,27 @@ async function start(inner, ntr) {
     language: language.read,
   })
   inner.effect(() => watchPermissions({ ntr, running: sessions.running, logger }))
+  /** A session that no agent runs any more leaves nothing in DSH-NTR's list. */
+  const forget = (id) => { if (sessions.has(id)) void sessions.forget(id).catch((error) => logger.warn('a session was not forgotten: %s', error.message)) }
   // DSH may end a turn between two steps, where no request of ours is open: the agent's prompt ends with it.
-  inner.on('session/event', ({ id }, { type }) => {
+  inner.on('session/event', ({ id }, { type, data }) => {
+    // Another model has answered: what the agent knows of the conversation is old now, and it would begin anew in any case (sessions.js `goesOn`).
+    if (type === 'assistant/message' && data.message.source?.provider !== OWN_AGENTS.provider) return forget(id)
     if (type !== 'turn/end') return
     sessions.stop(id)
-    if (isOneShot(id)) void sessions.forget(id).catch((error) => logger.warn('a session was not forgotten: %s', error.message))
+    if (isOneShot(id)) forget(id)
   }, { global: true })
   inner.effect(() => async () => { sessions.close(); server.close(); await close() })
   inner.llm.registerAdapter([OWN_AGENTS.provider], createAdapter({ ntr, sessions, language: language.read, llm: inner.llm, oneShot: inner.ntrLlm }))
-  const archived = () => inner.get('workspaceRegistry')?.archivedSessionIds ?? []
-  void sessions.tidy((sessionId) => isOneShot(sessionId) || archived().includes(sessionId)).catch((error) => logger.warn('old agents were not tidied up: %s', error.message))
+  // Only once DSH's list of sessions is there: the archived ones are not known before.
+  inner.inject(OWN_AGENTS.lists, (ready) => {
+    ready.on('workspace/session-archived', ({ sessionId }) => forget(sessionId))
+    ready.on('workspace/session-deleted', ({ sessionIds }) => { for (const id of sessionIds) forget(id) })
+    void tidy(ready).catch((error) => logger.warn('old agents were not tidied up: %s', error.message))
+  })
+  async function tidy({ workspaceRegistry, sessionPersistence }) {
+    const stored = new Set((await sessionPersistence.list()).map(({ header }) => header.id))
+    const archived = new Set(workspaceRegistry.archivedSessionIds)
+    return sessions.tidy((sessionId) => isOneShot(sessionId) || archived.has(sessionId) || !stored.has(sessionId))
+  }
 }

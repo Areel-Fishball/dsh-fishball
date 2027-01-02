@@ -206,6 +206,8 @@ export function createSessions({ table, ntr, text, stream, folderOf, image, home
     conversationOf: (token) => byToken.get(token)?.conversation,
     stop: (sessionId) => live.get(sessionId)?.conversation.stop(),
     running: () => new Map([...live.values()].filter(({ conversation }) => conversation.running()).map(({ definition, conversation }) => [definition, [...conversation.tools().map(({ name }) => name), ...Object.values(TOOLS.own)]])),
+    /** Whether a coding agent has a copy for this session. */
+    has: (sessionId) => table.get(sessionId) !== undefined,
     /** At the start: copies without a record, and records of sessions nobody opens again. */
     async tidy(over) {
       for (const [sessionId] of [...table.entries()]) if (over(sessionId)) await forget(sessionId)
