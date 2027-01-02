@@ -17,10 +17,10 @@ outside `**` markers, because DSH's chat renderer shows `**还在进行中：**d
 ## Required task start (PTS-*)
 
 [task-start-cases.mjs](<task-start-cases.mjs>) reads the Task persona (`TASK_PERSONA_ROLE`) and the
-fishball-task-dispatch skill's text: both state that `session_start` requires `taskId`, that `stepId` is
-optional but needed by an unfinished procedure, that the start attaches the session (nothing to attach
+fishball-task-dispatch skill's text: both state that `session_start` requires `taskId`, that the board opens the
+sessions of a procedure's steps and a start of the task's own is refused meanwhile (DESIGN §53), that the start attaches the session (nothing to attach
 afterwards), and that `board-not-loaded` is retryable with no replacement session in another folder
-(PTS-01); no document and no role's persona names `taskboard_attach` or `taskboard_detach`, which nobody is offered (PTS-02); the other rules stay
+(PTS-01); neither has a rule by which a task staffs a step (PTS-07); no document and no role's persona names `taskboard_attach` or `taskboard_detach`, which nobody is offered (PTS-02); the other rules stay
 (PTS-03); the persona row still carries the persona text (PTS-04); main's and the Project persona hold no
 part of the rule and the skill sends a manager to the task's session (PTS-05); the skill's sections 2 to 4 say that work
 sessions stay until the task closes (PTS-06; owner, 2026-12-30). These cases were written by the implementing
@@ -32,6 +32,11 @@ agent, as no test subagent was available.
 and it or the owner accepts it (never the owner alone), a Project session tells the owner what came out of a task it
 finished, a wait is a request the manager judges, a question climbs level by level and no turn ends standing still; and the
 rules §46 replaced are gone.
+
+## Steps and stops (STEP-PERS-*)
+
+[step-cases.mjs](<step-cases.mjs>) reads the Task and the Project persona for DESIGN §53: the board runs a procedure's steps, what of them is
+left to the task session, and that whoever is woken by a stop below judges its reason first.
 
 The old suite ran on the two bundles of 0.2.1-rc.3 / 0.2.1-rc.2; it now runs on the current DSH only (the
 release matrix covers the other versions).

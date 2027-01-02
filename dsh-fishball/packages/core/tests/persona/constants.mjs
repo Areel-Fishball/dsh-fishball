@@ -78,8 +78,9 @@ export const TASK_START_RULE = Object.freeze({
   /** One rule per row: [row name, pattern a passage of the rule must match]. */
   rules: Object.freeze([
     ['taskId required', /\brequire[sd]?\b[^.]*\btaskId\b/i],
-    ['stepId optional', /\bstepId\b[^.]*\boptional\b/i],
-    ['unfinished procedure needs the step', /\bunfinished procedure\b[^.]*\bneeds?\b[^.]*\bstep/i],
+    // DESIGN §53.1, §53.3: the board opens the sessions of a procedure's steps itself.
+    ['the board opens a procedure\'s steps', /\bprocedure\b[^.]*\bboard (?:itself )?opens\b[^.]*\bsessions?\b/i],
+    ['a start is refused while it runs', /\bprocedure\b[^.]*\bstart\b[^.]*\brefused\b/i],
     ['the start attaches the new session', /\bstart itself attaches\b[^.]*\bnew session\b/i],
     ['nothing to attach after the start', /\bstart itself attaches\b[^.]*\b(?:nothing to attach|no (?:second )?attach)\b/i],
     ['board-not-loaded is retryable', /\bboard-not-loaded\b[^.]*\bretryable\b/i],
@@ -93,10 +94,10 @@ export const TASK_START_RULE = Object.freeze({
     'Never substitute another folder or Ungrouped.',
     'On workspaceError, report the failure and existing session ID; do not start a replacement.',
   ]),
-  keptSkill: Object.freeze([
-    '(`STEP_ALREADY_STAFFED`)',
-    '**its own step**',
-    'Omit `stepId` when there is no unfinished procedure.',
+  /** The step rules §53 replaced: nobody but the board starts a session for a step or gives one to a session. */
+  goneSteps: Object.freeze([
+    /\bSTEP_ALREADY_STAFFED\b/, /\bits own step\b/i, /\bunfinished procedure\b[^.]*\bneeds?\b[^.]*\bstep/i, /\bunstaffed\b/i, /\bstepId\b[^.]*\boptional\b/i,
+    /\bstepId\b[^.]*\bgives? it that step\b/i,
   ]),
   /**
    * Work sessions stay until the task closes (owner, 2026-12-30): per section of the skill, what it says; and what it no
@@ -104,10 +105,23 @@ export const TASK_START_RULE = Object.freeze({
    */
   staySkill: Object.freeze({
     2: Object.freeze([/\bone unit at a time per session\b/i, /\bnew managed session for each new unit\b/i, /\bfurther unit only when what it already knows helps\b/i]),
-    3: Object.freeze([/\bstay with the task until it is done or dropped\b[^.]*\bonly then are they released\b[^.]*\byou release none\b/i, /`session_message` with your `taskId` and the next `stepId` gives it that step/]),
+    3: Object.freeze([/\bstay with the task until it is done or dropped\b[^.]*\bonly then are they released\b[^.]*\byou release none\b/i]),
     4: Object.freeze([/\bcheck fails\b[^.]*\bback to the session that did the work\b/i, /\bverify the unit again\b[^.]*\bin a new session told what was fixed\b/i]),
   }),
   goneSkill: Object.freeze([/session_release/, /\bsecond unit\b/i, /\brework in a fresh session\b/i]),
+})
+
+/**
+ * Who runs a procedure, and what every session asks first that is woken because one below it stopped (DESIGN §53, 2027-01-02; step-cases.mjs).
+ * The tool and its actions as the board's contract has them.
+ */
+export const STEP_RULE = Object.freeze({
+  task: 'TASK_PERSONA_ROLE',
+  project: 'PROJECT_PERSONA_ROLE',
+  tool: 'taskboard_step',
+  place: 'taskboard_step {taskId, action: "place", place}',
+  /** What it told a task session before: that it runs the steps, gives a session the next one, and does those after the acceptance itself. */
+  gone: Object.freeze([/\badvance your own procedure steps\b/i, /\bdone, skip, redo\b/i, /\bwoken for those steps\b/i, /\bgives it that step\b/i, /\bdecide the steps\b/i]),
 })
 
 /**

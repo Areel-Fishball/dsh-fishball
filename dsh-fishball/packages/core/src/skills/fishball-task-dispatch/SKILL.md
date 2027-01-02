@@ -20,20 +20,19 @@ Engineering decisions, including how to split the work, are yours. Take business
 
 ## 3. Start every session on the same task
 
-Start each session, including testers, on the same task: `session_start` requires `taskId`. `stepId` is optional: a task with an unfinished procedure needs the step. The start itself attaches the new session to that task and step; there is nothing to attach afterwards.
+Start each session, including testers, on the same task: `session_start` requires `taskId`. The start itself attaches the new session to that task; there is nothing to attach afterwards. While a procedure of your task runs, the board opens its steps' work sessions and gives them their work, and a start of yours is refused (`STEP_BY_BOARD`): say where they run with `taskboard_step` action `place` when the board asks.
 
-- A task accepts multiple sessions, but a procedure step rejects a second live binding (`STEP_ALREADY_STAFFED`). A task with an unfinished procedure needs a `stepId`, so each unit gets **its own step**. Choose an unstaffed open step in the current stage, or a first-stage step if the procedure has not opened. Omit `stepId` when there is no unfinished procedure.
-- Confirm success by checking the start's result and recording the returned session ID. A refused start attaches nothing: never claim attachment after a refusal or error. On `STEP_ALREADY_STAFFED`, start with another suitable open step on the same task and check again, or report the failure.
+- Confirm success by checking the start's result and recording the returned session ID. A refused start attaches nothing: never claim attachment after a refusal or error.
 - A session runs on DSH itself unless the owner or the task calls for an external agent: then pass an `agent` of `agents_list` and no preset. An agent is fixed with the first message, so another one needs a new session.
 - A `board-not-loaded` refusal is retryable: retry the same start with the same arguments. Never start a replacement session in another folder.
 - In a Git repository all sessions of your task share one worktree, made from the project's last commit. Name the project's folder, never the worktree's path. Check the work there, not in the project's folder: nothing reaches that before the task is accepted.
-- Your work sessions stay with the task until it is done or dropped, and only then are they released; you release none. A session whose step ended is free to work again: `session_message` with your `taskId` and the next `stepId` gives it that step.
+- Your work sessions stay with the task until it is done or dropped, and only then are they released; you release none.
 
 ## 4. Verify each unit separately and rework failures
 
 A passing report is not verification. Check the actual output against **that unit's acceptance check**. Run the check yourself only if it fits your coordination role. Otherwise staff an independent test or audit session with the requirement, artifact and check. It must not trust the producing session: have it perform the check from scratch and return the observed result.
 
-Record the method, expected result and measured evidence for each unit. If a check fails, send the discrepancy and the original check back to the session that did the work, for its context (`taskboard_step` redo its step first when that step has ended). Use a new session for the rework when the old one drifted. Then verify the unit again independently, in a new session told what was fixed, so it also finds what the fix broke. Keep failed or unverified units visible; never hide them in a passing summary.
+Record the method, expected result and measured evidence for each unit. If a check fails, send the discrepancy and the original check back to the session that did the work, for its context. Work of a procedure's step that has ended goes back with `taskboard_step` action `redo` and a note of what to fix; the board sends it. Use a new session for the rework when the old one drifted. Then verify the unit again independently, in a new session told what was fixed, so it also finds what the fix broke. Keep failed or unverified units visible; never hide them in a passing summary.
 
 ## 5. Deliver one combined result
 

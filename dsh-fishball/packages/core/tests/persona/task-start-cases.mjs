@@ -3,12 +3,14 @@
  * (src/skills/fishball-task-dispatch/SKILL.md) both state the start rule. PS1-WORKER C6 (the approved model, 2026-12-22):
  * only a task's own Session starts work sessions, so the persona's rule is the Task persona's (TASK_PERSONA_ROLE) and
  * main's and the Project persona hold no part of it; the skill is for the Task and sends a manager to its session.
+ * Updated, DESIGN §53 (2027-01-02): the board opens the sessions of a procedure's steps, so the rule has no `stepId` any more.
  *
  * | id     | technique              | requirement                                                       | expected |
  * |--------|------------------------|-------------------------------------------------------------------|----------|
  * | PTS-01 | DT (document x rule)   | each of the seven parts of the rule, in each document              | one passage of the document names session_start and taskId and matches the part |
  * | PTS-02 | EP (invalid: old rule) | nobody is offered taskboard_attach or taskboard_detach             | no document and no role's persona names them |
- * | PTS-03 | EP (kept rules)        | F04 removes the loader instruction only                            | folder and skill step rules remain (Task persona); no generic loader instruction |
+ * | PTS-03 | EP (kept rules)        | F04 removes the loader instruction only                            | folder rules remain (Task persona); no generic loader instruction |
+ * | PTS-07 | EP (invalid: old rule) | DESIGN §53.3: a task starts no session for a step and gives none to one | neither document has a rule that staffs a step |
  * | PTS-05 | DT (role x start)      | only the Task persona holds the start rules; the skill is the Task's | no part of the rule or kept start rule in main's or the Project persona; the skill names the Task as the only starter and sends managers to its session |
  * | PTS-04 | EP (runtime unchanged) | the persona row still carries the persona text                     | PERSONA_ROW.config.prefix is PERSONA_ROLE |
  */
@@ -53,15 +55,15 @@ export function registerTaskStartCases() {
     caseTest('PTS-02', document, 'names no tool that attaches or detaches a session', async () => {
       assertNamesNoAbsentTool((await DOCUMENTS[document].passages()).join(PERSONA_BOLD.lineBreak))
     })
+    caseTest('PTS-07', document, 'has no rule any more by which a task staffs a step of its procedure', async () => {
+      const text = (await DOCUMENTS[document].passages()).join(PERSONA_BOLD.lineBreak)
+      assert.deepEqual(R.goneSteps.filter((pattern) => pattern.test(text)).map(String), [])
+    })
   }
   caseTest('PTS-03', 'persona', 'keeps the other start rules (in the Task persona)', async () => {
     const text = (await persona())[R.taskRoleExport]
     for (const rule of R.keptPersona) assert.ok(text.includes(rule), 'missing: ' + rule)
     assert.doesNotMatch(text, R.genericLoader)
-  })
-  caseTest('PTS-03', 'skill', 'keeps the step rules', async () => {
-    const text = await readFile(R.skillFile, 'utf8')
-    for (const rule of R.keptSkill) assert.ok(text.includes(rule), 'missing: ' + rule)
   })
   for (const [section, patterns] of Object.entries(R.staySkill)) {
     caseTest('PTS-06', 'skill section ' + section, 'work sessions stay until the task closes (owner, 2026-12-30): one unit at a time, no release, rework by the session that did it, a new session to verify again', async () => {
