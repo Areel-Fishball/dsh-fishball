@@ -4,6 +4,7 @@
  * Techniques: ST (a turn over DSH's steps), EP, BVA (how long a call is held), error guessing (a lost session, a closed connection).
  */
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
@@ -11,6 +12,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { format } from 'node:util'
 import { importBound } from 'fishball-test-helpers/bind'
+import { storageContext } from './identity/storage.mjs'
 
 const SRC = path.join(import.meta.dirname, '..', 'src', 'own-agents')
 const module = (file) => importBound(path.join(SRC, file))
@@ -24,6 +26,8 @@ const TOOL = { name: 'board', description: 'd', parameters: { type: 'object', pr
 
 const STOP = { type: 'finish', reason: { kind: 'stop' } }
 const say = (text) => [{ type: 'block-start', index: 0, blockType: 'text' }, { type: 'text-delta', index: 0, text }]
+/** An answer whose words do not matter: one without any is a failure. */
+const OK = [...say('ok'), STOP]
 /** An agent's answer the case writes while it is read. */
 function script() {
   const waiting = []
@@ -49,7 +53,7 @@ const callIn = (chunks) => chunks.find(({ type, block }) => type === 'block-end'
 const why = (chunks) => chunks.at(-1).reason.kind
 
 /** sessions.js over a made-up DSH-NTR. */
-async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: { A: '1' }, defaultMode: 'bypassPermissions', mcpServers: [{ name: 'x' }] }, { id: 'cx', title: 'CX', command: 'codex-acp' }], capabilities = { mcpCapabilities: { http: true } }, sessionText } = {}) {
+async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp'], env: { A: '1' }, defaultMode: 'bypassPermissions', mcpServers: [{ name: 'x' }] }, { id: 'cx', title: 'CX', command: 'codex-acp' }], capabilities = { mcpCapabilities: { http: true } }, sessionText, language = () => 'en' } = {}) {
   const { createSessions } = await module('sessions.js')
   const { createAgentText } = await module('text.js')
   const { TEXT } = await module('constants.js')
@@ -79,7 +83,7 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
   const start = (home = 'h') => {
     let sessions
     const text = createAgentText({ get: () => ({ sessionText }) }, { get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
-    sessions = createSessions({ table, ntr, text, stream, folderOf: () => folder, image: async () => ({ type: 'image', data: 'AA==', mimeType: 'image/png' }), home, url: () => 'http://127.0.0.1:1/mcp', logger: { ...LOGGER, warn: (...args) => { seen.warned.push(format(...args)) } } })
+    sessions = createSessions({ table, ntr, text, stream, folderOf: () => folder, image: async () => ({ type: 'image', data: 'AA==', mimeType: 'image/png' }), home, url: () => 'http://127.0.0.1:1/mcp', language, logger: { ...LOGGER, warn: (...args) => { seen.warned.push(format(...args)) } } })
     return sessions
   }
   const answer = (...chunks) => { const s = script(); if (chunks.length > 0) s.end(...chunks); answers.push(s); return s }
@@ -98,10 +102,10 @@ row('01', 'the first prompt carries the role, a later one only the words, a chan
   w.answer(...say('one'), STOP)
   assert.equal(textIn(await ask(sessions, [user('hello')])), 'one')
   assert.match(w.seen.prompts[0].words, /<fishball-instructions>\nYOUR ROLE\n[^]*hello$/)
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('hello'), said('cc', 'one'), user('more')])
   assert.equal(w.seen.prompts[1].words, 'more')
-  w.answer(STOP)
+  w.answer(...OK)
   await take(sessions.turn({ sessionId: 's', model: 'cc', messages: [{ ...SYSTEM, content: [{ type: 'text', text: 'NEW ROLE' }] }, said('cc', 'x'), user('third')] }))
   assert.match(w.seen.prompts[2].words, /replaces="earlier">\nNEW ROLE[^]*third$/)
 })
@@ -109,7 +113,7 @@ row('01', 'the first prompt carries the role, a later one only the words, a chan
 row('02', 'the copy of the definition: program and environment kept, mode and other servers not, nothing written into the folder', async () => {
   const w = await world()
   const sessions = w.start()
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('hello')])
   const copy = [...w.defs.values()].at(-1)
   assert.match(copy.id, /^fishball-own-h-[0-9a-f]{16}$/)
@@ -150,7 +154,7 @@ row('05', 'a card of DSH-NTR is passed over and its prompt read on; a compaction
   const chunks = await ask(sessions, [user('hello')])
   assert.deepEqual([textIn(chunks), why(chunks), w.seen.prompts.length], ['ab', 'stop', 2])
   assert.equal(w.seen.prompts[1].words, undefined, 'no new words')
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('hello'), said('cc', 'ab'), user('more')])
   assert.match(w.seen.prompts[2].words, /YOUR ROLE/)
   assert.doesNotMatch(w.seen.prompts[2].words, /conversation-so-far/)
@@ -159,14 +163,14 @@ row('05', 'a card of DSH-NTR is passed over and its prompt read on; a compaction
 row('06', 'another agent, and a model of DSH in between, get the conversation; the old copy goes', async () => {
   const w = await world()
   const sessions = w.start()
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('hello')])
   const [old] = [...w.rows.values()].map(({ definition }) => definition)
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('hello'), said('cc', 'hi there'), user('now you')], { model: 'cx' })
   assert.match(w.seen.prompts[1].words, /YOUR ROLE[^]*user: hello\n\nassistant: hi there[^]*now you$/)
   assert.deepEqual(w.seen.removed, [old])
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('hello'), said('m', 'by a model', 'deepseek'), user('back')], { model: 'cx' })
   assert.match(w.seen.prompts[2].words, /assistant: by a model[^]*back$/)
 })
@@ -175,32 +179,32 @@ row('07', 'a model is chosen once per change; without one again the agent starts
   const w = await world()
   const sessions = w.start()
   for (const [model, effort] of [['cc@opus', 'high'], ['cc@opus', 'high'], ['cc@haiku', undefined]]) {
-    w.answer(STOP)
+    w.answer(...OK)
     await ask(sessions, [said('cc', 'x'), user('y')], { model, reasoningEffort: effort })
   }
   const [{ definition }] = [...w.rows.values()]
   assert.deepEqual(w.seen.chosen, [[definition, { model: definition + '@opus', effort: 'high' }], [definition, { model: definition + '@haiku', effort: undefined }]])
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [said('cc', 'x'), user('y')])
   assert.notEqual([...w.rows.values()][0].definition, definition)
 })
 
 row('08', 'after a restart the same agent session goes on; one that DSH-NTR lost gets everything again', async () => {
   const w = await world()
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(w.start(), [user('hello')])
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(w.start(), [user('hello'), said('cc', 'hi'), user('two')])
   assert.equal(w.seen.prompts[1].words, 'two')
   w.acp.clear()
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(w.start(), [user('hello'), said('cc', 'hi'), user('three')])
   assert.match(w.seen.prompts[2].words, /YOUR ROLE[^]*assistant: hi[^]*three$/)
 })
 
 row('09', 'an agent that cannot take its session up again after a restart is given a new one, once', async () => {
   const w = await world()
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(w.start(), [user('hello')])
   const broken = { type: 'finish', reason: { kind: 'error', failure: { message: 'no', code: 'session_init_failed' } } }
   w.answer(broken)
@@ -296,7 +300,7 @@ row('13', 'permissions: a Fishball tool by its whole name passes, however the ag
 row('14', 'at the start copies without a session go, those of another Fishball stay', async () => {
   const w = await world()
   const sessions = w.start()
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('hello')])
   const [{ definition }] = [...w.rows.values()]
   for (const id of ['fishball-own-h-old', 'fishball-own-other-1']) w.defs.set(id, { id })
@@ -344,7 +348,7 @@ row('15', 'a request without a session and without tools is one answer of the ag
   const asked = []
   const oneShot = { async * stream({ signal, ...request }) { asked.push({ ...request, aborted: signal.aborted }); yield { type: 'text-delta', text: 'next' }; yield STOP } }
   const sessions = { turn: () => { throw new Error('no session may start') } }
-  const adapter = createAdapter({ ntr: { refusal: async () => undefined, all: async () => [] }, sessions, language: () => 'en', llm: { resolveModelInfo: async () => ({ name: 'n' }) }, oneShot })
+  const adapter = createAdapter({ ntr: { refusal: async () => undefined, all: async () => [], catalog: async () => ({ variants: [], probed: true }) }, sessions, language: () => 'en', llm: { resolveModelInfo: async () => ({ name: 'n' }) }, oneShot })
   const { stream } = await adapter.prepareCall('fishball-agents', 'cc@opus')
   const options = { model: 'cc@opus', system: 'RULES', messages: [user('DATA')], signal: never }
   const chunks = await take(stream(options))
@@ -375,6 +379,9 @@ async function reporting(agents, { drops = [] } = {}) {
       setTimeout(() => running.delete(definition.id), 600)
       return {}
     },
+    async 'agent/delete'({ agentId }) { defs.delete(agentId); await write(); return {} },
+    'sessions/list': () => ({ sessions: [] }), 'pending/list': () => ({ permissions: [], elicitations: [] }), 'session/chat-model-set': () => ({}),
+    'agent/catalog': () => ({ variants: [], probed: true }),
   }
   const before = [globalThis.fetch, process.env.DSH_NTR_STATE_DIR]
   globalThis.fetch = async (url, { body }) => { const { method, payload } = JSON.parse(body); return new Response(JSON.stringify({ result: { ok: true, value: await answers[method](payload) } })) }
@@ -386,7 +393,7 @@ async function reporting(agents, { drops = [] } = {}) {
     await ntr.save({ id, command: defs.get(agent).command, mcpServers: [{ name: 'fishball' }] })
     return ntr.copyRefusal(id, agent)
   }
-  return { start, ids, copy, running, close() { [globalThis.fetch] = before; if (before[1] === undefined) delete process.env.DSH_NTR_STATE_DIR; else process.env.DSH_NTR_STATE_DIR = before[1] } }
+  return { start, ids, copy, running, defs, file, close() { [globalThis.fetch] = before; if (before[1] === undefined) delete process.env.DSH_NTR_STATE_DIR; else process.env.DSH_NTR_STATE_DIR = before[1] } }
 }
 const HTTP = { mcpCapabilities: { http: true } }
 row('23', 'an agent is offered by what it reports, whatever it is called: one nobody knows, one that told nothing yet, one without MCP over HTTP, and that one once it can', async (t) => {
@@ -438,7 +445,7 @@ row('18', 'a session of Fishball gets the text with its presets, not DSH\'s requ
   const text = presetsText({ fishball: 'ROLE', general: 'WISH' })
   const w = await world({ sessionText: text })
   const sessions = w.start()
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('one')])
   assert.match(w.seen.prompts[0].words, /<fishball-instructions>\nROLE\|WISH\n/)
   assert.equal(w.seen.prompts[0].words.includes('YOUR ROLE'), false)
@@ -447,10 +454,10 @@ row('18', 'a session of Fishball gets the text with its presets, not DSH\'s requ
   await ask(sessions, [user('one'), said('cc', 'x'), user('two')])
   assert.match(w.seen.prompts[1].words, /replaces="earlier">\nNEW WISH\n[^]*two$/)
   assert.deepEqual(text.told.calls, [true])
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('one'), said('cc', 'x'), user('three')])
   assert.match(w.seen.prompts[2].words, /<fishball-instructions>\nROLE\|NEW WISH\n/)
-  w.answer(STOP)
+  w.answer(...OK)
   await ask(sessions, [user('check')], { sessionId: 'fishball-check-1' })
   assert.match(w.seen.prompts[3].words, /YOUR ROLE/)
 })
@@ -773,7 +780,7 @@ for (const [what, ...broken] of [['says nothing', BROKEN], ['breaks off in its a
       assert.match(w.seen.prompts.at(-1).words, /YOUR ROLE/)
       if (before.length > 0) assert.match(w.seen.prompts.at(-1).words, /<conversation-so-far>[^]*ALPHA/)
       log.push({ ...said(model + '@gpt', 'there'), id: 'a9' }, user('on'))
-      w.answer(STOP)
+      w.answer(...OK)
       await turn()
       assert.deepEqual(copiesOf(w), copies, 'once it has answered its copy stays')
     })
@@ -818,4 +825,207 @@ row('41', 'each call of DSH-NTR has a connection of its own, and one that fails 
   assert.equal(sockets.size, 3)
   await new Promise((resolve) => { server.close(resolve) })
   await assert.rejects(ntr.session('x'), /^Error: sessions\/list: ECONNREFUSED$/)
+})
+
+const failureIn = (chunks) => [textIn(chunks), why(chunks), chunks.at(-1).reason.failure?.code, chunks.at(-1).reason.failure?.message]
+const NO_ANSWER = 'fishball_agent_no_answer'
+const EMPTY = { en: 'The agent ended its turn without an answer.', zh: '智能体结束了这一轮，但什么都没有回答。' }
+const REFUSED = { en: 'The agent refused this turn.', zh: '智能体拒绝了这一轮。' }
+const thinking = [{ type: 'block-start', index: 0, blockType: 'reasoning' }, { type: 'reasoning-delta', index: 0, text: 'hm' }]
+for (const [what, ...chunks] of [['nothing at all'], ['blank text', ...say(' \n')], ['thinking only', ...thinking], ['thinking and blank text', ...thinking, ...say('\n')]]) {
+  row('42', `a turn that ends with ${what} is an error in the owner's language, and the next message goes on`, async () => {
+    for (const language of ['en', 'zh']) {
+      const w = await world({ language: () => language })
+      const sessions = w.start()
+      w.answer(...chunks, STOP)
+      assert.deepEqual(failureIn(await ask(sessions, [user('hello')])).slice(1), ['error', NO_ANSWER, EMPTY[language]])
+      w.answer(...say('here'), STOP)
+      const next = await ask(sessions, [user('hello'), user('again')])
+      assert.deepEqual([textIn(next), why(next), copiesOf(w).length], ['here', 'stop', 1])
+      assert.match(w.seen.prompts.at(-1).words, /again$/)
+    }
+  })
+}
+
+/** DSH-NTR's own sentences (0.9.2: src/bridge/turn-stream.ts, turn-facts.ts, manager.ts), and what the owner reads for them. */
+const NOTE = (rest) => `\n[dsh-ntr] agent "cc" ${rest}\n`
+const QUIET = NOTE('executed its tool call(s) but sent no text reply this turn — the tool details are in the ACP transcript view.')
+const ENDED = (reason) => NOTE(`ended the turn with no visible output${reason}. Some agents fold upstream failures — auth, billing, rate limits — into a normal stop; try resending, and check the agent process logs if it repeats.`)
+const NOTES = [
+  ['no output', ENDED(''), EMPTY], ['no output, with the stop reason', ENDED(' (stop reason: end_turn)'), EMPTY],
+  ['output in a background run', NOTE('produced no visible output this turn; it may have been folded into a background run; its output is in the ACP transcript view.'), EMPTY],
+  ['a deferred turn', NOTE('deferred this turn to a background task run; its output is in the ACP transcript view. Send again after the background run finishes.'), EMPTY],
+  ['no turn in flight', '\n[dsh-ntr] this conversation has no in-flight ACP turn to resume; the tool details are in the ACP transcript view.\n', EMPTY],
+  ['a refusal', NOTE('refused this turn.'), REFUSED], ['a refusal with its reason', NOTE('refused this turn: not allowed: ask "me".\nReally.'), REFUSED, ' not allowed: ask "me".\nReally'],
+  ['a refusal whose reason ends with a dot', NOTE('refused this turn: I cannot..'), REFUSED, ' I cannot.'],
+]
+for (const [what, note, text, reason = ''] of NOTES) {
+  row('43', `DSH-NTR's note of ${what} is not shown as an answer: the turn fails`, async () => {
+    for (const language of ['en', 'zh']) {
+      const w = await world({ language: () => language })
+      w.answer(...say(note), STOP)
+      assert.deepEqual(failureIn(await ask(w.start(), [user('hello')])), ['', 'error', NO_ANSWER, text[language] + reason])
+    }
+  })
+}
+for (const [what, ...end] of [['no words'], ['DSH-NTR\'s note that it only ran tools', ...say(QUIET)]]) {
+  row('44', `after a tool call, Fishball's or the agent's own, a turn may end with ${what}: a normal stop, the note not shown`, async () => {
+    const w = await world()
+    const sessions = w.start()
+    const agent = w.answer()
+    const first = ask(sessions, [user('hello')])
+    await tick(20)
+    const conversation = conversationIn(w, sessions)
+    const waiting = conversation.wait(conversation.call('board', {}), { holdMs: 5_000, gone: never })
+    const call = callIn(await first)
+    const second = ask(sessions, [said('cc', ''), { role: 'tool', toolCallId: call.id, content: [{ type: 'text', text: 'R' }] }])
+    await waiting
+    agent.end(...end, STOP)
+    assert.deepEqual(failureIn(await second), ['', 'stop', undefined, undefined])
+    w.answer({ type: 'block-start', index: 0, blockType: 'tool-call' }, STOP)
+    w.answer(...end, STOP)
+    assert.deepEqual(failureIn(await ask(sessions, [said('cc', ''), user('more')])), ['', 'stop', undefined, undefined])
+  })
+}
+row('45', 'the one answer without a session: empty, blank or only a note of DSH-NTR is a failure with the same code, words beside a note are the answer', async () => {
+  const { createAdapter } = await module('adapter.js')
+  const once = async (language, ...texts) => {
+    const oneShot = { async * stream() { for (const text of texts) yield { type: 'text-delta', text }; yield STOP } }
+    const { stream } = createAdapter({ ntr: { refusal: async () => undefined }, language: () => language, oneShot })
+    return failureIn(await take(stream({ model: 'cc', messages: [user('x')], signal: never })))
+  }
+  for (const language of ['en', 'zh']) for (const texts of [[], [' \n']]) assert.deepEqual((await once(language, ...texts)).slice(1), ['error', NO_ANSWER, EMPTY[language]])
+  for (const [what, note] of NOTES) assert.deepEqual((await once('en', note)).slice(0, 3), ['', 'error', NO_ANSWER], what)
+  assert.deepEqual(await once('en', 'yes', ENDED('')), ['yes', 'stop', undefined, undefined])
+})
+
+/** adapter.js over an agent that tells its efforts when `tell` says so; `asked` counts the questions. */
+async function telling({ probed = false, tell }) {
+  const { createAdapter } = await module('adapter.js')
+  const w = { asked: 0, probed }
+  const ntr = {
+    refusal: async () => undefined, all: async () => [{ id: 'cc' }], agents: async () => [{ id: 'cc', title: 'CC' }], catalog: async () => ({ variants: [], probed: w.probed }),
+    async ask() { w.asked += 1; await tick(20); await tell(w.asked); w.probed = true },
+  }
+  const reasoning = { efforts: ['high'] }
+  const adapter = createAdapter({ ntr, language: () => 'en', llm: { resolveModelInfo: async () => (w.probed && !probed ? { name: 'n', reasoning } : { name: 'n' }) } })
+  return Object.assign(w, { reasoning, list: () => adapter.listModels(), resolve: async () => (await adapter.resolveModel('p', 'cc@opus')).reasoning })
+}
+row('46', 'an agent that has told nothing yet tells before its model is used for the first time, once for two at a time; one that has told and has no efforts is not asked', async () => {
+  const w = await telling({ tell: async () => {} })
+  assert.deepEqual(await Promise.all([w.resolve(), w.resolve()]), [w.reasoning, w.reasoning])
+  assert.equal(w.asked, 1)
+  const plain = await telling({ probed: true, tell: async () => {} })
+  assert.deepEqual([await plain.resolve(), plain.asked], [undefined, 0])
+})
+row('47', 'an agent whose question failed is asked again when its model is used, not when the models are listed', async () => {
+  const w = await telling({ tell: async (time) => { if (time < 3) throw new Error('not signed in') } })
+  for (const _ of [1, 2]) await w.list()
+  assert.equal(w.asked, 1)
+  assert.deepEqual([await w.resolve(), w.asked], [undefined, 2])
+  await w.list()
+  assert.equal(w.asked, 2)
+  assert.deepEqual([await w.resolve(), w.asked], [w.reasoning, 3])
+})
+
+/** The whole row (index.js) on DSH's own Cordis and storage, with stand-ins for DSH's other services and DSH-NTR's answers (`reporting`). */
+async function plugged(t) {
+  const row = await module('index.js')
+  const w = await reporting([{ id: 'cc', command: 'made-up', reports: HTTP }, { id: 'fishball-own-other-1', command: 'made-up' }])
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-row-'))
+  const { ctx } = await storageContext(home)
+  const adapters = []
+  const services = {
+    llm: { registerAdapter: (_ids, adapter) => { adapters.push(adapter) }, async * stream() { yield * OK }, resolveModelInfo: async () => ({ name: 'n' }) },
+    settings: { describe: () => [] }, profileContext: { home }, ntrLlm: {}, webServer: { port: 1 }, connection: {}, 'connection:authentication': { register() {} },
+  }
+  for (const [name, service] of Object.entries(services)) ctx.provide(name, service)
+  let fiber
+  t.after(async () => { await ctx.fiber.dispose(); w.close(); await fs.rm(home, { recursive: true, force: true }) })
+  const until = async (holds) => { while (!holds() && !t.signal.aborted) await tick() }
+  return {
+    ctx, until, defs: w.defs,
+    async start() { const from = adapters.length; fiber = ctx.plugin(row); await until(() => adapters.length > from) },
+    stop: () => fiber.dispose(),
+    adapter: () => adapters.at(-1),
+    /** One answered turn of the session; its copy's id. */
+    async used(sessionId) {
+      const before = new Set(w.defs.keys())
+      assert.equal(why(await take(adapters.at(-1).stream({ sessionId, model: 'cc', messages: [SYSTEM, user('hello')], tools: [TOOL] }))), 'stop')
+      return [...w.defs.keys()].find((id) => !before.has(id))
+    },
+    /** DSH's lists of sessions come up. */
+    lists(archived, stored) {
+      ctx.provide('workspaceRegistry', { archivedSessionIds: archived })
+      ctx.provide('sessionPersistence', { list: async () => stored.map((id) => ({ header: { id } })) })
+    },
+  }
+}
+const OTHERS = ['cc', 'fishball-own-other-1']
+row('48', 'a copy goes when its session is archived, deleted or answered by another provider\'s model; the agent\'s own answer, another session\'s events and the end of a turn leave it', async (t) => {
+  const w = await plugged(t)
+  w.lists([], [])
+  await w.start()
+  const copies = {}
+  for (const id of ['archived', 'deleted', 'answered', 'live']) copies[id] = await w.used(id)
+  const answered = (id, message) => w.ctx.emit('session/event', { id }, { type: 'assistant/message', data: { message } })
+  answered('live', said('cc', 'x'))
+  answered('unknown', said('m', 'x', 'deepseek'))
+  w.ctx.emit('session/event', { id: 'live' }, { type: 'turn/end', data: {} })
+  await tick(50)
+  assert.deepEqual([...w.defs.keys()], [...OTHERS, ...Object.values(copies)])
+  for (const [id, tell] of [
+    ['archived', () => w.ctx.emit('workspace/session-archived', { sessionId: 'archived' })],
+    ['deleted', () => w.ctx.emit('workspace/session-deleted', { sessionIds: ['unknown', 'deleted'] })],
+    ['answered', () => answered('answered', said('m', 'x', 'deepseek'))],
+  ]) {
+    tell()
+    await w.until(() => !w.defs.has(copies[id]))
+    delete copies[id]
+    await tick(20)
+    assert.deepEqual([...w.defs.keys()], [...OTHERS, ...Object.values(copies)], id)
+  }
+})
+row('49', 'at the start, once DSH\'s lists of sessions are there and not before: the copies of archived, vanished and one-question sessions go, a live one, another Fishball\'s and the owner\'s agents stay', async (t) => {
+  const w = await plugged(t)
+  await w.start()
+  const copies = []
+  for (const id of ['live', 'archived', 'vanished', 'session-fishball-check-1']) copies.push(await w.used(id))
+  await w.stop()
+  await w.start()
+  await tick(50)
+  assert.deepEqual([...w.defs.keys()], [...OTHERS, ...copies])
+  w.lists(['archived'], ['live', 'archived', 'session-fishball-check-1'])
+  await w.until(() => w.defs.size <= OTHERS.length + 1)
+  await tick(50)
+  assert.deepEqual([...w.defs.keys()], [...OTHERS, copies[0]])
+})
+row('50', 'a session that was never used has no copy, also where its model was looked up', async (t) => {
+  const w = await plugged(t)
+  w.lists([], [])
+  await w.start()
+  assert.deepEqual((await w.adapter().listModels()).map(({ id }) => id), ['cc'])
+  await w.adapter().prepareCall('fishball-agents', 'cc')
+  w.ctx.emit('workspace/session-archived', { sessionId: 'never' })
+  await tick(50)
+  assert.deepEqual([...w.defs.keys()], OTHERS)
+})
+row('51', 'DSH-NTR\'s file is never seen half written, however often it is written in place beside a read', async (t) => {
+  const agents = [{ id: 'cc', command: 'made-up' }, { id: 'big', command: 'x'.repeat(4_000_000) }]
+  const w = await reporting(agents)
+  t.after(w.close)
+  const ntr = w.start()
+  t.after(ntr.close)
+  const whole = JSON.stringify({ agents })
+  let writes = 0
+  let over = false
+  const write = () => { if (over) return; writeFileSync(w.file, whole); writes += 1; setImmediate(write) }
+  write()
+  try {
+    for (let i = 0; i < 40; i += 1) {
+      const [{ command }] = await Promise.all([ntr.definition('cc'), ntr.all(), new Promise((resolve) => setImmediate(resolve))])
+      assert.equal(command, 'made-up')
+    }
+  } finally { over = true }
+  assert.ok(writes > 1)
 })
