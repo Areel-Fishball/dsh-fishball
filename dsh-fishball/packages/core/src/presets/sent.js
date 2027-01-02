@@ -1,6 +1,6 @@
 /**
- * What a work session got of the presets (DESIGN §51.4): the text as its start gave it, one file for each session, so that it can be given
- * once more, word for word, after its DSH compacted it. Compactions are read from the connector's record of the session.
+ * What a work session got of the presets (DESIGN §51.4): its task, the kind of work it was started with and the text it got last, one file for
+ * each session, so that it can be given its presets once more after its DSH compacted it. Compactions are read from the connector's record of the session.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
@@ -50,24 +50,24 @@ export function createSentPresets({ home, linkOf, logger, now = Date.now }) {
   }
 
   return Object.freeze({
-    /** `text` went with the start of `worker` (`{targetId, endpointEpoch, sessionId}`). Never rejects: the session runs already. */
-    async started(worker, text) {
-      if (text !== '') await write(worker, { text, after: 0 }).catch((error) => logger.warn(LOG.kept, codeOf(error)))
+    /** `kept` (`{taskId, kind, text}`) went with the start of `worker` (`{targetId, endpointEpoch, sessionId}`). Never rejects: the session runs already. */
+    async started(worker, kept) {
+      await write(worker, { ...kept, after: 0 }).catch((error) => logger.warn(LOG.kept, codeOf(error)))
     },
     /**
-     * What the next message to `worker` has to carry once more: `{text, sent}`, `text` being `''` when nothing was compacted or it cannot be
-     * told. `sent()` after the message was taken; without it the next message carries the text again.
+     * Whether the next message to `worker` has to carry its presets once more: `{kept, sent}`, `kept` being what `started` was given, or undefined
+     * when nothing was compacted or it cannot be told. `sent(text)` after the message was taken; without it the next message carries them again.
      */
     async due(worker) {
-      const nothing = { text: '', sent: async () => {} }
+      const nothing = { kept: undefined, sent: async () => {} }
       const kept = await read(worker)
       if (typeof kept?.text !== 'string') return nothing
       try {
         const { compacted, after } = await compactedSince(worker, kept.after ?? 0)
         if (!compacted && after === kept.after) return nothing
-        const sent = () => write(worker, { ...kept, after }).catch((error) => logger.warn(LOG.kept, codeOf(error)))
-        if (compacted) return { text: kept.text, sent }
-        await sent()
+        const sent = (text) => write(worker, { ...kept, text, after }).catch((error) => logger.warn(LOG.kept, codeOf(error)))
+        if (compacted) return { kept, sent }
+        await sent(kept.text)
       } catch (error) { logger.warn(LOG.read, codeOf(error)) }
       return nothing
     },

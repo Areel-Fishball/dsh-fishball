@@ -426,7 +426,7 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
     return { port, task: projectId === undefined ? task : { ...task, [PROJECT.projectArgument]: projectId } }
   }
 
-  const NO_PRESETS = Object.freeze({ ok: true, text: '', kept: '', choices: Object.freeze({}), sent: () => {} })
+  const NO_PRESETS = Object.freeze({ ok: true, text: '', kept: undefined, choices: Object.freeze({}), sent: () => {} })
   /** The `presets` port's answer (presets/index.js `work`), or the refusal when it fails; no port, or a call without words, has nothing to add. */
   async function askPresets(message, ask) {
     if (taskStart.presets === undefined || typeof message !== 'string') return NO_PRESETS
@@ -501,7 +501,7 @@ export function createBridge({ link, ctx, gate = OPEN_GATE, imagesSupported = as
       // An attach the board accepted was written while this epoch was still current (the board checks it at the write),
       // so the start stands even if the epoch retired since: that binding is the retired epoch's, as any other is then.
       if (attached.ok === true) {
-        if (preset.kept !== '') await taskStart.presets.started({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId }, preset.kept)
+        if (preset.kept !== undefined) await taskStart.presets.started({ targetId: target.targetId, endpointEpoch: target.endpointEpoch, sessionId }, preset.kept)
         return result
       }
       // The session already works for another task: nothing of this start is left to undo, and it is not this task's to stop.

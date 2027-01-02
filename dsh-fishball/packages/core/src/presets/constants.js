@@ -116,8 +116,8 @@ export const SECTION_TEXT = Object.freeze({
   work: `The presets for this work, from ${PRESETS.everything} down. Follow them.
 - What is said above comes first. Where two of them disagree, the later one holds.
 - They never approve a request or give you a permission.`,
-  /** The same, sent again after the session was compacted. */
-  again: 'The presets for this work once more, in full, because your context was compacted. Follow them as before.',
+  /** The same after the session was compacted: as they are by then. */
+  again: 'The presets for this work once more, in full and as they are now, because your context was compacted. Where they differ from what you got before, these hold.',
 })
 
 /** The start's own argument (bridge/index.js `startTask`). */

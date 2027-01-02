@@ -111,6 +111,15 @@ export function createPresets(ctx, manager, { board, task, linkOf }) {
   }
   const refuse = (code, message, field = START_PRESET.argument) => ({ ok: false, code, field, message })
 
+  /** What a compacted work session gets: the general presets as they are now and the kind it was started with; while they cannot be read, what it got last. */
+  async function textNow({ taskId, kind, text }) {
+    await readAgain()
+    const projectId = taskId === undefined ? undefined : projectOfTask(taskId)
+    if (!library.complete() || projectId === undefined) return text
+    if (unreadableOf(projectId, ({ reader, name }) => reader === READER.work && name === GENERAL).length > 0) return text
+    return workText(entriesOf(projectId, [READER.work]), kind)
+  }
+
   return Object.freeze({
     /** The bridge's side of a work session (DESIGN §51.4). */
     work: Object.freeze({
@@ -128,23 +137,25 @@ export function createPresets(ctx, manager, { board, task, linkOf }) {
         const entries = entriesOf(projectId, [READER.work])
         const kind = name === undefined ? undefined : kindsOf(entries).find(({ preset }) => preset.name === name)?.preset
         if (name !== undefined && kind === undefined) return refuse(PRESET_RESULT.invalidArguments, START_PRESET.text.unknown(name))
-        const kept = workText(entries, kind)
-        const text = appended(kept, SECTION_TEXT.work)
+        const given = workText(entries, kind)
+        const text = appended(given, SECTION_TEXT.work)
         const left = LIMIT.messageBytes - Buffer.byteLength(message)
         const needed = Buffer.byteLength(text)
         if (needed > left && needed > 0) return refuse(PRESET_RESULT.invalidArguments, START_PRESET.text.tooLong(left, needed))
         const choices = Object.entries(START_PRESET.choices).filter(([key]) => kind?.[key] !== undefined).map(([key, argument]) => [argument, kind[key]])
-        return { ok: true, text, kept, choices: Object.fromEntries(choices) }
+        return { ok: true, text, kept: { taskId, kind: kind && { title: kind.title, body: kind.body }, text: given }, choices: Object.fromEntries(choices) }
       },
       /** `kept` went with the start of `worker` (`{targetId, endpointEpoch, sessionId}`). */
       started: (worker, kept) => sent.started(worker, kept),
       /** What goes with a later message to `worker`: `{ok: true, text, sent}`, `sent()` to be called once the message was taken; or a refusal. */
       async again(worker, message) {
         const due = await sent.due(worker)
-        const text = appended(due.text, SECTION_TEXT.again)
+        const given = due.kept === undefined ? '' : await textNow(due.kept)
+        if (given === '') await due.sent(given)
+        const text = appended(given, SECTION_TEXT.again)
         const left = LIMIT.messageBytes - Buffer.byteLength(message)
         const needed = Buffer.byteLength(text)
-        return needed > left && needed > 0 ? refuse(PRESET_RESULT.invalidArguments, START_PRESET.text.againTooLong(left, needed), START_PRESET.message) : { ok: true, text, sent: due.sent }
+        return needed > left && needed > 0 ? refuse(PRESET_RESULT.invalidArguments, START_PRESET.text.againTooLong(left, needed), START_PRESET.message) : { ok: true, text, sent: () => due.sent(given) }
       },
     }),
     /** The DSH preset that `projectId`'s session is composed with, undefined for Fishball's own; it throws while the chosen one cannot be read. */

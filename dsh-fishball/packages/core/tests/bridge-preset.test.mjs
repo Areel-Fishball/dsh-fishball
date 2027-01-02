@@ -22,7 +22,9 @@ const ARGS = Object.freeze({ folder: 'fbtest-ws', title: 'T', message: 'Do it.' 
 /** What a start for task `t1` sends without presets: its worktree, and the note on it, which the presets go below (DESIGN §47). */
 const SENT = Object.freeze({ ...ARGS, worktree: 't1', message: ARGS.message + '\n\n' + TASK.text.worktreeNote })
 const { [SUBJECT.factory]: createBridge } = await importBound(SUBJECT.entry)
-const gives = (choices = {}) => ({ start: () => ({ ok: true, text: ADDED, kept: 'The presets.', choices }) })
+/** What the port keeps for a session is the port's own: the bridge only hands it on. */
+const KEPT = Object.freeze({ fbtest: 'kept', parts: Object.freeze(['The presets.']) })
+const gives = (choices = {}) => ({ start: () => ({ ok: true, text: ADDED, kept: KEPT, choices }) })
 
 /** One façade; `given`: the presets port's answers by method, undefined for a policy without one; `answers`: what the target answers in turn, else an accepted call. */
 function world(given, answers = []) {
@@ -57,7 +59,7 @@ for (const path of ['scoped client', 'model tool']) {
     assert.deepEqual(seen.asked, [{ taskId: 't1', message: SENT.message, name: 'ui-copy' }])
     assert.deepEqual(seen.sent, [{ name: START, args: { ...SENT, message: SENT.message + ADDED } }])
     assert.deepEqual(seen.attached.map(({ taskId, sessionId }) => [taskId, sessionId]), [['t1', SESSION]])
-    assert.deepEqual(seen.started, [[WORKER, 'The presets.']])
+    assert.deepEqual(seen.started, [[WORKER, KEPT]])
   })
 }
 
@@ -83,11 +85,15 @@ for (const name of [['ui-copy'], 1, {}, null]) {
   })
 }
 
-for (const [row, given] of [['no port', undefined], ['an empty text', { start: () => ({ ok: true, text: '', kept: '', choices: {} }) }]]) {
-  caseTest('BRIDGE-PRESET-DT', row, 'the message goes as it is, and nothing is kept', async () => {
+const nothing = (more) => ({ start: () => ({ ok: true, text: '', choices: {}, ...more }) })
+for (const [row, given, started] of [
+  ['no port', undefined, []], ['an empty text and nothing to keep', nothing(), []], ['an empty text, kept undefined', nothing({ kept: undefined }), []],
+  ['an empty text with something to keep', nothing({ kept: KEPT }), [[WORKER, KEPT]]], ['an empty text, kept empty too', nothing({ kept: '' }), [[WORKER, '']]],
+]) {
+  caseTest('BRIDGE-PRESET-DT', row, 'the message goes as it is, and what the port gave to keep, if anything, is handed on unchanged', async () => {
     const { seen, paths } = world(given)
     assert.equal((await paths['model tool']({ ...ARGS, taskId: 't1' })).ok, true)
-    assert.deepEqual([seen.sent, seen.started], [[{ name: START, args: { ...SENT } }], []])
+    assert.deepEqual([seen.sent, seen.started], [[{ name: START, args: { ...SENT } }], started])
   })
 }
 
