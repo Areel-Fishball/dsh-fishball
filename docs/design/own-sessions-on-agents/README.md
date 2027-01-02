@@ -71,7 +71,7 @@ An agent's own terms and account rules apply, and the risk is its owner's; no ag
 
 ## DSH-NTR 0.9.2: what is relied on
 
-Only `ntrLlm` is promised to others. To be tried with each version:
+Only `ntrLlm` is promised to others. Each `/acp/` call takes a connection of its own: DSH's listener closes a kept one after a few seconds, and when the process stood still meanwhile, a call just sent on it ended as "fetch failed". To be tried with each version:
 - provider `acp`: model `<agent>@<model>`, a conversation id of ours, one message with `source.kind: user`, going on with a prompt when the last message is a tool's, cards as `tool-call` blocks, failures `session_init_failed`, the line `[dsh-ntr] context compaction …`
 - `/acp/`: `agents/list`, `agents/detect` (the agents it could start, with their commands), a saved definition ending the agent's running program, the error text `Authentication required…` of a start without a sign-in, `agent/catalog`, `agent/probe-models`, `agent/save`, `agent/delete`, `sessions/list`, `session/chat-model-set`, `session/chat-effort-set`, `pending/list`, `transcript/get`, `permission/respond`, `elicitation/respond`
 - `sessions/list`: `configOptions` with the values in force. An effort set before the first prompt is put on the session that the prompt opens, and on one that is resumed

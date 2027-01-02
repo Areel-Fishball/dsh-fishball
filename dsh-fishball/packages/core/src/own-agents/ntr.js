@@ -33,9 +33,10 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
 
   async function rpc(method, payload = {}) {
     const answer = await fetch(`http://127.0.0.1:${ctx.webServer.port}${NTR.path}${method}`, {
-      method: 'POST', headers: { 'content-type': 'application/json', [HEADER]: key },
+      // A connection of its own: this process may stand still for seconds, and its listener then closes a kept one that a call was just sent on.
+      method: 'POST', headers: { 'content-type': 'application/json', connection: 'close', [HEADER]: key },
       body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method, payload }),
-    })
+    }).catch((error) => { throw new Error(`${method}: ${error.cause?.code ?? error.message}`, { cause: error }) })
     const { result } = await answer.json()
     if (result?.ok !== true) throw new Error(result?.error?.message ?? `${method}: ${answer.status}`)
     return result.value

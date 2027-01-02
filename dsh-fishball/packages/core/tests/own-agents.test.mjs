@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -796,4 +797,18 @@ row('40', 'an agent that did not take the effort: one line in the log, and it is
     await ask(sessions, [user('hello'), said('cc', 'one'), user('more ' + n)], { reasoningEffort: 'high' })
   }
   assert.deepEqual([w.seen.chosen.length, w.seen.warned.length], [2, 1])
+})
+row('41', 'each call of DSH-NTR has a connection of its own, and one that fails says which and why', async (t) => {
+  const { createNtr } = await module('ntr.js')
+  const sockets = new Set()
+  const server = http.createServer((request, response) => { sockets.add(request.socket); request.resume().on('end', () => response.end(JSON.stringify({ result: { ok: true, value: { sessions: [] } } }))) })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const webServer = { port: server.address().port }
+  const ntr = createNtr({ 'connection:authentication': { register() {} }, connection: {}, webServer }, { logger: LOGGER })
+  t.after(ntr.close)
+  for (const _ of [1, 2, 3]) assert.equal(await ntr.session('x'), undefined)
+  assert.equal(sockets.size, 3)
+  await new Promise((resolve) => { server.close(resolve) })
+  await assert.rejects(ntr.session('x'), /^Error: sessions\/list: ECONNREFUSED$/)
 })
