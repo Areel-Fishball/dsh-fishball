@@ -24,7 +24,7 @@ const steps = (w) => w.sent.filter(({ path, body }) => path === undefined || bod
 function assertTokenKept(w, token) {
   assert.deepEqual(w.sent.filter((one) => show(one).includes(token)).map(({ call, path }) => call ?? path), ['credentials.set'])
 }
-const saysWhy = (state) => assertWords((t) => t.join[state], 'join state ' + state)
+const saysWhy = (state) => assertWords((t) => t.dsh.join[state], 'join state ' + state)
 
 export function registerJoinCases() {
   for (const [part, url, token] of [['no token', TYPED.url, ''], ['a blank token', TYPED.url, ' \t'], ['no address', '', TYPED.token], ['a blank address', '  ', TYPED.token], ['neither', '', '']]) {

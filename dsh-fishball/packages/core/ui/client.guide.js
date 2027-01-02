@@ -1,6 +1,6 @@
 /**
  * fishball-ui's first-run guide (docs/design/first-run-guide.md), one for the desktop app and an instance's page: the
- * external agents, the models, the DSH that does the work and the first message, with Fishball's fish beside them. It is a step of DSH's own
+ * external agents, the models, the DSH that does the work and the first message, with Fishball's fish swimming through all of them. It is a step of DSH's own
  * onboarding (`settings.onboarding`), so DSH decides when it may show: while the main session is blank, or when
  * asked for from core's settings page. Once finished or skipped it stays away (core's `guideDone`).
  *
@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const GUIDE = Object.freeze({
       name: 'fishball-ui: guide',
       inject: Object.freeze(['slots', 'locale', 'configForms', 'remote', 'remote.models', 'remote.credentials']),
-      parts: Object.freeze(['./client.guide-words.js', './client.guide-agents.js', './client.guide-style.js', './client.guide-motion.js', './client.guide-model.js', './client.guide-steps.js']),
+      parts: Object.freeze(['./client.guide-words.js', './client.guide-agents.js', './client.guide-scene.js', './client.guide-style.js', './client.guide-motion.js', './client.guide-model.js', './client.guide-steps.js']),
       loading: 'fishball-ui: guide parts', unavailable: 'fishball-ui: guide part unavailable',
       /** After DSH's notice (-100), before its provider steps (0). fishball-page (PAGE.guide) opens the step by this id when it hears `open`. */
       slot: 'settings.onboarding', id: 'fishball-guide', order: -50, open: 'fishball:guide',
@@ -30,7 +30,9 @@ window.__ModuleLoader__.load({
       home: '[data-fishball-nav="fishball"]', homePicture: 'svg',
       /** The state for the desktop app and tests, on `<html>`. */
       mark: 'data-fishball-guide',
-      openMs: 900, takenMs: 250, chipStayMs: 620, fadeMs: 300, sessionMs: 3000, checkMs: 100,
+      openMs: 900, takenMs: 250, sessionMs: 3000, checkMs: 100,
+      /** How long the fish smiles when something joined it, tasted well or is ready, and how long after that it begins. */
+      smile: Object.freeze({ joined: Object.freeze([900, 500]), eaten: Object.freeze([1500, 330]), ready: Object.freeze([1500, 900]), arrived: Object.freeze([1500, 700]) }),
     })
     /**
      * The desktop app's cover: a member of the address's fragment says that it is there, an event says that it goes and where its fish was.
@@ -80,7 +82,7 @@ window.__ModuleLoader__.load({
     const isRead = (snapshot) => snapshot.value !== undefined
 
     function applyGuide(kit, ctx) {
-      const { STEP, GUIDE_CSS: C, WORDS, GuideButton: Button } = kit
+      const { PAGE, GUIDE_CSS: C, WORDS, MEAL, TEST_STATE, DSH_VIEW, GuideButton: Button, useCell } = kit
       const form = ctx.configForms.get(GUIDE.settings.form)
       const finish = () => { void Promise.resolve(form.mutate([{ kind: 'set', op: 'set', path: [GUIDE.settings.done], value: true }])).catch((error) => ctx.logger?.warn?.(GUIDE.name, error)) }
       const asks = kit.topicStream({ topic: kit.topic.asks, valid: (frame) => frame !== null && typeof frame === 'object' })
@@ -98,12 +100,12 @@ window.__ModuleLoader__.load({
       /** In every composer's dock: keeps the composer's actions and whether it holds something, and in the main session says that no model is chosen yet, for who skipped the guide. */
       const Input = ({ sessionId, inputActions, useInput }) => {
         const holds = useInput(unsent)
-        const { sessionId: kept } = kit.useCell(leftAlone)
+        const { sessionId: kept } = useCell(leftAlone)
         // The owner sent or emptied it: the hint has done its part.
         React.useEffect(() => { if (kept === sessionId && !holds) leftAlone.set({ sessionId: null }) }, [kept, holds])
         React.useLayoutEffect(() => { const input = { actions: inputActions, holds }; inputs.set(sessionId, input); return () => { if (inputs.get(sessionId) === input) inputs.delete(sessionId) } }, [sessionId, inputActions, holds])
         const main = React.useSyncExternalStore(asks.subscribe, () => asks.get().frame?.managerSessionId)
-        const { ready, chosen } = kit.useCell(models)
+        const { ready, chosen } = useCell(models)
         const t = WORDS[kit.useLang(ctx)].prompt
         if (kept === sessionId && holds) return h('div', { className: C.prompt, role: 'status', 'data-fishball-draw-unsent': '' }, h('span', null, t.drawUnsent))
         if (sessionId !== main || !ready || chosen) return null
@@ -163,10 +165,43 @@ window.__ModuleLoader__.load({
         return shown ? createPortal(h(Pages, { complete, renderFactorySlot }), document.body) : null
       }
 
-      function createGuide() {
-        const fish = kit.createFish()
-        const guide = { fish, met: new Set(), models, agents: kit.createAgents(ctx), tests: kit.createTests(ctx, models), own: kit.cell({ connected: false, pending: false }) }
-        return guide
+      const createGuide = () => ({ stage: kit.createStage(), models, tests: kit.createTests(ctx, models), meal: kit.createMeal(), agents: kit.createAgents(ctx), local: kit.createLocal() })
+      /** The value that `value` had at the last drawing, undefined at the first. */
+      const useBefore = (value) => {
+        const before = React.useRef(undefined)
+        React.useEffect(() => { before.current = value })
+        return before.current
+      }
+
+      /** The default model and that of the task sessions: what a choice does, and how the fish takes it. */
+      function useModels({ stage, tests, meal }, open) {
+        const now = useCell(models)
+        const results = useCell(tests)
+        const eaten = useCell(meal)
+        const { chosen, tasks } = now
+        const wanted = [chosen?.key, tasks?.problem === 'gone' ? undefined : tasks?.key].filter(Boolean)
+        const stateOf = (key) => tests.resultOf(results, key).state
+        const gone = eaten.state === MEAL.hold && !now.models.some(({ key }) => key === eaten.key)
+        React.useEffect(() => { if (gone) meal.stop() }, [gone])
+        const testing = wanted.find((key) => stateOf(key) === TEST_STATE.testing)
+        React.useEffect(() => (open ? tests.watch() : undefined), [open])
+        // What is being tested waits at the mouth, one after the other, also when it was chosen before the guide opened.
+        React.useEffect(() => { if (open && eaten.state === MEAL.none && testing !== undefined) meal.hold(testing) }, [open, eaten.state, testing])
+        const at = eaten.state === MEAL.hold && wanted.includes(eaten.key) ? stateOf(eaten.key) : undefined
+        React.useEffect(() => { if (at === TEST_STATE.ok || at === TEST_STATE.failed) meal.answer(at === TEST_STATE.ok) }, [at, eaten.key])
+        React.useEffect(() => { if (!open) meal.stop() }, [open])
+        React.useEffect(() => {
+          if (eaten.state === MEAL.eaten) { stage.gulp(); stage.smile(...GUIDE.smile.eaten) }
+          if (eaten.state === MEAL.out) stage.spit(eaten.key)
+        }, [eaten.state])
+        // What could not be saved is not tested either.
+        const saved = (answer) => void Promise.resolve(answer).then(() => { if (models.get().failed) meal.stop() })
+        // The same one again is nothing new to save, and is tested anew.
+        const taste = (key, same, save) => { meal.hold(key); if (same) void tests.again(); else saved(save(key)) }
+        const first = (key) => taste(key, key === chosen?.key, models.choose)
+        const second = (key) => { if (key !== '' && key !== chosen?.key) return taste(key, key === tasks?.key, models.chooseForTasks); meal.stop(); saved(models.chooseForTasks(key)) }
+        const harder = (think) => (effort) => { stage.gulp('fish', 5); think(effort) }
+        return { models: now, results, tests, meal: eaten, eat: meal, feed: { first, second }, think: { first: harder(models.think), second: harder(models.thinkForTasks) } }
       }
 
       function Pages({ complete, renderFactorySlot }) {
@@ -174,93 +209,82 @@ window.__ModuleLoader__.load({
         const t = WORDS[lang]
         const guideRef = React.useRef(null)
         const guide = (guideRef.current ??= createGuide())
-        const { fish } = guide
+        const { stage, agents, local } = guide
         const [phase, setPhase] = React.useState(PHASE.cover)
-        const [{ step, join, back }, setPage] = React.useState({ step: STEP.connect, join: false, back: false })
-        const [missing, setMissing] = React.useState(false)
+        const [step, setStep] = React.useState(PAGE.agents)
+        /** The page that adds a provider, and the one that connects a DSH that is there already. */
+        const [form, setForm] = React.useState(false)
+        const [linking, setLinking] = React.useState(false)
         const [text, setText] = React.useState('')
         const [trouble, setTrouble] = React.useState('')
         const sending = React.useRef(false)
-        const stay = React.useRef(undefined)
-        const spot = React.useRef(null)
+        const field = React.useRef(null)
+        const root = React.useRef(null)
         const now = React.useRef({})
-        now.current = { step, join, phase }
-        const { chosen } = kit.useCell(guide.models)
-        const { state: joining } = kit.useCell(guide.agents)
-        const own = kit.useCell(guide.own)
-        const passed = guide.tests.passed(kit.useCell(guide.tests))
+        now.current.phase = phase
+        const own = kit.useOwnAgents(React, lang)
+        const model = useModels(guide, step === PAGE.model && !form)
+        const joining = useCell(agents)
+        const localNow = useCell(local)
+        const { targets } = joining
 
         React.useEffect(() => asks.subscribe(() => {}), [])
-        React.useEffect(() => guide.models.watch(), [guide])
+        React.useEffect(() => models.watch(), [])
+        React.useEffect(() => (step === PAGE.dsh ? agents.watch() : undefined), [step])
+        React.useEffect(() => (step === PAGE.dsh ? local.watch() : undefined), [step])
         // The fish: taken over from the desktop app's page at the place it was drawn, or from the middle of this one.
         React.useEffect(() => {
-          const root = document.documentElement
-          const open = () => { setPhase(PHASE.open); root.setAttribute(GUIDE.mark, PHASE.open); fish.toStep(now.current.step) }
-          const start = (at, ms) => { fish.face('smile', GUIDE.openMs * 2); fish.appear(at); fish.wait(ms, open) }
+          const page = document.documentElement
+          const open = () => { setPhase(PHASE.open); page.setAttribute(GUIDE.mark, PHASE.open); stage.go() }
           const begin = (place) => {
+            stage.appear(place)
+            stage.smile(GUIDE.openMs)
             // The app's page has already smiled for a while.
-            if (place !== undefined) return start(place, GUIDE.takenMs)
-            start({ x: window.innerWidth / 2, y: window.innerHeight / 2, size: kit.FISH_PX }, GUIDE.openMs)
-            fish.pop()
+            stage.wait(place === undefined ? GUIDE.openMs : GUIDE.takenMs, open)
           }
-          root.setAttribute(GUIDE.mark, PHASE.cover)
+          page.setAttribute(GUIDE.mark, PHASE.cover)
           const leaveCover = cover.on() ? cover.wait(begin) : begin()
-          const moved = () => { if (now.current.phase === PHASE.open && now.current.step !== STEP.say && stay.current === undefined) fish.toStep(now.current.step) }
-          window.addEventListener('resize', moved)
           return () => {
             leaveCover?.()
-            window.removeEventListener('resize', moved)
-            root.removeAttribute(GUIDE.mark)
-            guide.agents.stop()
-            // After a finish the fish is on its way home and goes by itself.
-            if (now.current.phase !== PHASE.left) fish.close()
+            page.removeAttribute(GUIDE.mark)
+            agents.stop()
+            guide.meal.stop()
+            if (!now.current.leaves) stage.close()
           }
         }, [guide])
-        const go = (next, { waits = false } = {}) => {
-          fish.drop(stay.current)
-          stay.current = undefined
-          setMissing(false)
-          setTrouble(false)
-          setPage({ step: next, join: false, back: next < step })
-          if (!waits && next !== STEP.say) fish.toStep(next)
+        // DSH ends the step as soon as the main session has its first message. They still swim home then, in what was drawn last.
+        React.useLayoutEffect(() => {
+          const drawn = root.current
+          return () => {
+            if (!now.current.leaves) return
+            now.current.leaves = () => { drawn.remove(); stage.close(); complete() }
+            drawn.setAttribute('data-fishball-guide-phase', PHASE.left)
+            queueMicrotask(() => document.body.append(drawn))
+          }
+        }, [])
+        const go = (next) => {
+          setForm(false)
+          setLinking(false)
+          setTrouble('')
+          setStep(next)
         }
-        // On the last page the fish rests in the page itself, wherever that puts its place. Its turn on arrival comes once.
-        React.useEffect(() => {
-          if (step !== STEP.say || phase !== PHASE.open) return undefined
-          const rest = () => fish.rest(kit.middle(spot.current), spot.current.offsetWidth)
-          if (chosen && !guide.arrived) { guide.arrived = true; fish.arrive() }
-          rest()
-          window.addEventListener('resize', rest)
-          document.addEventListener('scroll', rest, true)
-          return () => { window.removeEventListener('resize', rest); document.removeEventListener('scroll', rest, true) }
-        })
-        const next = (event) => {
-          if (step !== STEP.model) return go(step + 1)
-          if (!chosen) return setMissing(true)
-          if (!passed) return
-          // The page goes on at once; only the fish stays for its present.
-          go(STEP.agents, { waits: true })
-          stay.current = null
-          fish.give(kit.pressedAt(event), () => {
-            if (stay.current !== null || now.current.phase !== PHASE.open) return
-            stay.current = fish.wait(fish.calm() ? 0 : GUIDE.chipStayMs, () => { stay.current = undefined; fish.toStep(now.current.step) })
-          })
-        }
-        const openJoin = () => { guide.agents.type({}); setPage({ step, join: true, back: false }) }
-        const closeJoin = () => { guide.agents.stop(); setPage({ step, join: false, back: true }) }
-        const connect = async () => { if (await guide.agents.join() && now.current.join) setPage((page) => ({ ...page, join: false, back: true })) }
-        /** Closes the guide: the fish swims to the main session's picture and says that it lives there. */
+        /** Closes the guide: all swim to the main session's picture, and a note there says that the fish lives there. */
         const leave = () => {
           if (now.current.phase === PHASE.left) return
           now.current.phase = PHASE.left
+          now.current.leaves = complete
           setPhase(PHASE.left)
-          fish.drop(stay.current)
-          fish.goHome(() => homeRow()?.querySelector(GUIDE.homePicture), lang)
-          setTimeout(() => { finish(); complete() }, GUIDE.fadeMs)
+          finish()
+          stage.leave(() => homeRow()?.querySelector(GUIDE.homePicture), (picture) => {
+            const ends = now.current.leaves
+            now.current.leaves = undefined
+            ends()
+            if (picture !== undefined) kit.sayHome(picture, lang)
+          })
         }
         const send = async () => {
           const words = text.trim()
-          if (words === '' || !chosen || sending.current || now.current.phase === PHASE.left) return
+          if (words === '' || !model.models.chosen || sending.current || now.current.phase === PHASE.left) return
           sending.current = true
           const input = await openMain()
           sending.current = false
@@ -272,24 +296,31 @@ window.__ModuleLoader__.load({
           input.actions.submit()
           leave()
         }
+        const view = kit.dshView({ local: localNow, targets, state: joining.state, form: linking })
+        const works = view === DSH_VIEW.ready || view === DSH_VIEW.linked
+        const page = kit.pages[step]({
+          t, lang, go, own, toApi: () => { go(PAGE.model); setForm(true) },
+          ...model, form, setForm, renderFactorySlot,
+          agents, joining, local, localNow, linking, setLinking, grow: () => stage.gulp('kid', 8),
+          text, setText, send: () => void send(), trouble, leave, field, kid: works,
+        })
 
-        const root = (...parts) => h('section', { className: C.root, role: 'dialog', 'aria-modal': 'true', 'aria-label': t.guide, inert: phase !== PHASE.open, 'data-fishball-guide-phase': phase, 'data-fishball-guide-step': join ? 'join' : step }, h('div', { className: C.drag }), ...parts)
-        if (step === STEP.say) return root(h(kit.SayPage, { key: 'say', guide, lang, text, setText, send: () => void send(), trouble, leave, back: () => go(STEP.agents), choose: () => go(STEP.model), spot }))
-        const Page = join ? kit.JoinPage : [kit.ConnectPage, kit.ModelPage, kit.AgentsPage][step]
-        const foot = join
-          ? [h(Button, { key: 'back', onClick: closeJoin }, t.join.back), h('span', { key: 'gap', className: C.gap }), h(Button, { key: 'later', tone: C.quiet, onClick: () => { guide.agents.stop(); go(STEP.say) } }, t.later),
-            joining === 'waiting' ? h(Button, { key: 'stop', onClick: () => guide.agents.stop() }, t.join.stop) : h(Button, { key: 'connect', tone: C.main, 'data-fishball-guide-next': '', onClick: () => void connect() }, t.join.go)]
-          : [step > STEP.connect ? h(Button, { key: 'back', onClick: () => go(step - 1) }, t.back) : null, h('span', { key: 'gap', className: C.gap }),
-            step === STEP.model ? h(Button, { key: 'later', tone: C.quiet, onClick: () => go(STEP.agents) }, t.later) : null,
-            h(Button, { key: 'next', tone: C.main, 'data-fishball-guide-next': '', disabled: (step === STEP.model && chosen !== undefined && !passed) || undefined, onClick: next }, step === STEP.connect && !own.connected && !own.pending ? t.connect.skip : t.next)]
-        return root(
-          h('div', { className: C.card },
-            h('div', { className: C.top },
-              h('span', { role: 'img', 'aria-label': t.stepOf(step + 1, t.steps.length, t.steps[step]), style: { display: 'flex', gap: '6px' } }, t.steps.map((name, index) => h('i', { key: name, className: C.dot, 'data-on': index <= step ? '' : undefined }))),
-              h(Button, { tone: C.quiet, 'data-fishball-guide-skip': '', onClick: () => leave() }, t.skipAll)),
-            h('div', { className: C.body, key: join ? 'join' : step },
-              h('div', { className: C.page, 'data-back': back ? '' : undefined }, h(Page, { guide, lang, renderFactorySlot, missing, openJoin }))),
-            h('div', { className: C.foot }, foot)))
+        // It is glad of each agent that joins, of a DSH that is ready, and of the end.
+        const friends = kit.joinedOf(own).length
+        const before = useBefore(friends) ?? 0
+        React.useEffect(() => { if (friends > before && phase === PHASE.open) stage.smile(...GUIDE.smile.joined) }, [friends, phase])
+        React.useEffect(() => { if (works && step === PAGE.dsh) { stage.gulp('kid', 8); stage.smile(...GUIDE.smile.ready) } }, [works, step])
+        React.useEffect(() => { if (step === PAGE.say && model.models.chosen) stage.smile(...GUIDE.smile.arrived) }, [step])
+
+        const feed = (key) => (page.name === 'tasks' ? model.feed.second : model.feed.first)(key)
+        return h('section', { ref: root, className: C.root, role: 'dialog', 'aria-modal': 'true', 'aria-label': t.guide, inert: phase !== PHASE.open, 'data-fishball-guide-phase': phase, 'data-fishball-guide-step': step, 'data-fishball-guide-name': page.name },
+          h('div', { className: C.drag }),
+          h('div', { className: C.page },
+            h(kit.Scene, { stage, lang, step, own, page: { chosen: [], ...page }, models: step === PAGE.model ? model.models.models : [], meal: model.meal, feed, choosing: page.choosing === true, fed: page.fed },
+              h('div', { className: C.top },
+                h('span', { className: C.dots, role: 'img', 'aria-label': t.stepOf(step + 1, t.steps.length, t.steps[step]) }, t.steps.map((name, index) => h('i', { key: name, className: C.dot, 'data-on': index <= step ? '' : undefined }))),
+                step === PAGE.say ? null : h(Button, { tone: C.text, 'data-fishball-guide-skip': '', onClick: () => go(PAGE.say) }, t.skipAll))),
+            h(kit.Foot, { ...page, open: phase === PHASE.open }, page.set)))
       }
 
       ctx.effect(() => models.start(), GUIDE.name + ': models')
