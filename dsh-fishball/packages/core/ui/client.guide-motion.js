@@ -269,8 +269,9 @@ window.__ModuleLoader__.load({
           const now = performance.now()
           const node = document.createElement('div')
           node.className = C.gift + ' ' + C.icon
-          node.style.background = color
-          node.append(drawing('0 0 24 24', path(picture, { fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })))
+          const ready = picture.startsWith('data:')
+          if (ready) { node.className += ' ' + C.mark; node.style.backgroundImage = `url("${picture}")` } else node.style.background = color
+          if (!ready) node.append(drawing('0 0 24 24', path(picture, { fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })))
           layer.append(node)
           const before = friends.filter((p) => !p.gone)
           // Several at once start one after another, so that each stays readable.

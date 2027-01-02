@@ -12,20 +12,20 @@ import { guidePage } from './page.mjs'
 import { buttonsNamed, pageOf, pressText } from './step.mjs'
 
 const ROUTE = Object.freeze({ list: 'api/fishball/own-agents', install: 'api/fishball/own-agents/install', connect: 'api/fishball/own-agents/connect' })
-const MARK = Object.freeze({ plugin: 'data-fishball-guide-own-agents', install: 'data-fishball-guide-own-agents-install', agent: 'data-fishball-guide-agent', state: 'data-fishball-guide-agent-state', connect: 'data-fishball-guide-agent-connect' })
+const MARK = Object.freeze({ such: 'data-fishball-guide-such', plugin: 'data-fishball-guide-own-agents', install: 'data-fishball-guide-own-agents-install', agent: 'data-fishball-guide-agent', state: 'data-fishball-guide-agent-state', connect: 'data-fishball-guide-agent-connect' })
 const WANTED = '0.9.2'
 /** "About every 1.5 s", and a time in which an asking that went on would show. */
 const POLL = Object.freeze({ least: 1300, most: 1800, watchMs: 6000 })
 const NESTED = 'http://fbtest.example/fishball-child/'
 const SAYS = Object.freeze({
   zh: Object.freeze({
-    title: '接入外部智能体', lead: '代替 API 驱动鱼丸', none: '未安装', busy: '安装中……', install: '安装 DSH-NTR', update: '更新 DSH-NTR', noVersion: '不支持当前 DSH 版本', empty: '未找到智能体',
+    title: '接入外部智能体', lead: '代替 API 驱动鱼丸', intro: 'DSH-NTR 是一个第三方插件，让你电脑上的 AI 智能体来驱动鱼丸。想用订阅而不是 API，就需要安装它。', none: '未安装', busy: '安装中……', install: '安装 DSH-NTR', update: '更新 DSH-NTR', noVersion: '不支持当前 DSH 版本', empty: '未找到智能体',
     connect: '接入', retry: '重试', skip: '跳过，配置 API', next: '下一步', agentLead: '选择外部智能体，或添加供应商',
     problem: Object.freeze({ 'no-pnpm': '未找到 pnpm', network: '网络连接失败', 'restart-required': '重启 DSH 后生效', failed: '安装失败' }),
     state: Object.freeze({ connecting: '接入中……', connected: '已接入', 'signed-out': '未登录', silent: '未响应', unsupported: '不支持' }),
   }),
   en: Object.freeze({
-    title: 'Connect External Agents', lead: 'They run Fishball in place of an API', none: 'Not Installed', busy: 'Installing…', install: 'Install DSH-NTR', update: 'Update DSH-NTR', noVersion: 'Not Supported on This DSH Version', empty: 'No Agents Found',
+    title: 'Connect External Agents', lead: 'They run Fishball in place of an API', intro: 'DSH-NTR is a third-party plugin that lets AI agents on your computer run Fishball. To use a subscription instead of an API, you need to install it.', none: 'Not Installed', busy: 'Installing…', install: 'Install DSH-NTR', update: 'Update DSH-NTR', noVersion: 'Not Supported on This DSH Version', empty: 'No Agents Found',
     connect: 'Connect', retry: 'Retry', skip: 'Skip to API Setup', next: 'Next', agentLead: 'Choose an external agent, or add a provider',
     problem: Object.freeze({ 'no-pnpm': 'pnpm Not Found', network: 'Network Error', 'restart-required': 'Restart DSH to finish', failed: 'Installation Failed' }),
     state: Object.freeze({ connecting: 'Connecting…', connected: 'Connected', 'signed-out': 'Not Signed In', silent: 'Not Responding', unsupported: 'Not Supported' }),
@@ -38,6 +38,12 @@ const choice = (agent, state, name = 'FBTEST ' + agent) => ({ agent, name, ...(s
 const ready = (...choices) => ({ state: 'ready', version: WANTED, choices })
 const ABSENT = Object.freeze({ state: 'not-installed', offered: WANTED })
 const json = (value) => ({ status: 200, json: { ok: true, agents: [], ...value } })
+
+/** DSH-NTR 0.9.2's own ids (src/client/store/presets.ts): those with a mark, those that are one agent twice, and those without. */
+const MARKED = Object.freeze(['claude', 'codex', 'agy', 'cursor', 'grok', 'glm', 'qwen', 'opencode', 'copilot', 'qoder', 'codebuddy', 'doubao', 'devin', 'junie', 'vibe', 'cline', 'kilo', 'goose', 'pi', 'auggie', 'phanthy'])
+const TWICE = Object.freeze({ 'qoder-cn': 'qoder', 'qoder-acp': 'qoder', 'qoder-cn-acp': 'qoder' })
+const UNMARKED = Object.freeze(['gemini', 'kiro', 'kimi', 'omp'])
+const markIn = ({ props }) => props.style?.backgroundImage
 
 /** The guide on its first page. `now` is what core's list says, or a function that answers the read itself; `on` answers a press. */
 async function connectPage(t, now, options = {}) {
@@ -85,12 +91,12 @@ function assertPolled(reads, from) {
 export function registerConnectCases() {
   for (const lang of LANGS) {
     const say = SAYS[lang]
-    caseTest('GUIDE-CONNECT-EP-01', lang, 'the guide opens on this page, the first of four, with its title and lead and no Back; the model page has Back to it', async (t) => {
+    caseTest('GUIDE-CONNECT-EP-01', lang, 'the guide opens on this page, the first of four, with its title, what the plugin is and no Back; the model page has Back to it', async (t) => {
       const page = await connectPage(t, ABSENT, { lang })
       const { guide } = page
       const { back } = PAGES[lang]
       const texts = guide.nodes().map((node) => guide.text(node).trim())
-      assert.deepEqual([pageOf(guide, lang), texts.includes(say.title), texts.includes(say.lead), buttonsNamed(guide, back).length], [PAGES.connect, true, true, 0])
+      assert.deepEqual([pageOf(guide, lang), texts.includes(say.title), texts.includes(say.intro), buttonsNamed(guide, back).length], [PAGES.connect, true, true, 0])
       await assertPasses(page, lang)
       await pressText(guide, back)
       assert.equal(pageOf(guide, lang), PAGES.connect)
@@ -232,6 +238,42 @@ export function registerConnectCases() {
       await assertPasses(page)
     })
   }
+  for (const [part, now, told] of [
+    ['not installed', ABSENT, true], ['installing', { state: 'installing' }, true], ['a failed installation', { ...ABSENT, problem: 'network' }, true], ['switched off', { state: 'off' }, true], ['not supported', { state: 'unsupported' }, true],
+    ['the list cannot be read', () => 'reject', true], ['no agent found', ready(), false], ['agents', ready(choice('claude')), false],
+  ]) {
+    for (const lang of LANGS) {
+      caseTest('GUIDE-CONNECT-DT-15', `${part}, ${lang}`, told ? 'says what the plugin is for, with the few marks as one named picture' : 'the plugin is there, so the short lead and no such picture', async (t) => {
+        const { guide } = await connectPage(t, now, { lang })
+        const texts = guide.nodes().map((node) => guide.text(node).trim())
+        const say = SAYS[lang]
+        const pictures = guide.nodes().filter(({ props }) => props[MARK.such] !== undefined)
+        assert.deepEqual([texts.includes(say.intro), texts.includes(say.lead), pictures.length], [told, !told, told ? 1 : 0])
+        if (!told) return
+        const [stack] = pictures
+        assert.equal(stack.props.role, 'img')
+        for (const name of ['Claude Code', 'Codex', 'Antigravity']) assert.ok(stack.props['aria-label'].includes(name), name)
+        const tiles = guide.within(stack).filter((node) => markIn(node) !== undefined)
+        assert.deepEqual([tiles.length, new Set(tiles.map(markIn)).size, tiles.every(({ props }) => props['aria-hidden'] === 'true')], [6, 6, true])
+      })
+    }
+  }
+  caseTest('GUIDE-CONNECT-EP-16', 'marks', 'every agent of DSH-NTR 0.9.2 → its own mark from the page itself, on white; the same agent under another id has the same; one without a mark, and a made-up one, the neutral picture', async (t) => {
+    const ids = [...MARKED, ...Object.keys(TWICE), ...UNMARKED, 'fbtest-made-up', 'constructor']
+    const page = await connectPage(t, ready(...ids.map((id) => choice(id))))
+    const marks = new Map(ids.map((id) => [id, page.guide.within(page.row(id)).map(markIn).find(Boolean)]))
+    assert.deepEqual(ids.filter((id) => marks.get(id) === undefined), [...UNMARKED, 'fbtest-made-up', 'constructor'])
+    assert.equal(new Set(MARKED.map((id) => marks.get(id))).size, MARKED.length)
+    for (const [id, other] of Object.entries(TWICE)) assert.equal(marks.get(id), marks.get(other))
+    for (const id of MARKED) {
+      const svg = decodeURIComponent(/^url\("data:image\/svg\+xml,([^"]+)"\)$/.exec(marks.get(id))[1])
+      assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="-[\d.]+ -[\d.]+ [\d.]+ [\d.]+"><path fill="#fff" /)
+      assert.doesNotMatch(svg, /currentColor|<script|href|<image|<style|[^#]url\(http/)
+      assert.equal(svg.split('<').length > 3 && svg.endsWith('</svg>'), true, id)
+    }
+    // Antigravity is purple (the owner, 2027-01-02).
+    assert.match(decodeURIComponent(marks.get('agy')), /#7C3AED/)
+  })
   caseTest('GUIDE-CONNECT-EP-13', 'markup', 'an agent nobody knows, its name full of markup → a row like any other, the name as text', async (t) => {
     const name = '<b>FBTEST</b> & <img src=x>'
     const page = await connectPage(t, ready(choice('fbtest-made-up', undefined, name)))

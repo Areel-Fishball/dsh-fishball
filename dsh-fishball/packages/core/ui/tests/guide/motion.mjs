@@ -132,6 +132,7 @@ export function registerMotionCases() {
   for (const [part, then] of [
     ['nothing', () => {}], ['another place', ({ fish }) => fish.rest(START, MOTION.size)], ['Back and again', ({ fish, pass }) => { fish.toStep(1); pass(MOTION.restMs); fish.rest(MOTION.at, MOTION.size) }],
     ['a friend', ({ fish }) => fish.befriend(...FRIEND, START)],
+    ['a friend with a mark of its own', ({ fish }) => fish.befriend('data:image/svg+xml,FBTEST', FRIEND[1], START)],
   ]) {
     caseTest('GUIDE-TURN-ST-03', part, `it has turned, then ${part} → it does not turn again`, () => {
       const page = createFish()

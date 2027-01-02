@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { Menu, IconChevronDownOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const STEP = Object.freeze({ connect: 0, model: 1, agents: 2, say: 3 })
-    /** Our own neutral pictures: names are written as text, and no vendor's logo is used. */
+    /** Our own neutral pictures; the agents' marks are client.guide-agents.js's. */
     const DSH = Object.freeze({ picture: 'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.8 7.9L12 12l7.2-4.1M12 12v8.2', color: '#009579' })
     const AGENT = Object.freeze({ picture: 'M5 7l5 5-5 5M12.5 17.5H19', color: DSH.color, plugin: 'DSH-NTR' })
     const JOIN_COMMAND = 'dsh plugin --profile web add dsh-agent-connector'
@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     /** The one part of DSH the first step draws as it is: its Models page. */
     const MODELS = Object.freeze({ slot: 'settings.section.view', props: Object.freeze({ id: 'models', close() {} }) })
 
-    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, useOwnAgents, CHOICE, middle }) {
+    function part({ React, h, WORDS, GUIDE_CSS: C, TARGET_STATE, isParent, isUnproven, createLocal, useAgentsLine, useOwnAgents, CHOICE, middle, markOf, SHOWN }) {
       const cx = (...names) => names.filter(Boolean).join(' ')
       const Button = ({ tone, className, ...props }) => h('button', { type: 'button', className: cx(C.button, tone, className), ...props })
       const Head = ({ title, lead }) => {
@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
         React.useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
         return h(React.Fragment, null, h('h2', { ref: heading, tabIndex: -1 }, title), h('p', { className: C.lead }, lead))
       }
-      const Icon = ({ color, path }) => h('span', { className: C.icon, style: { background: color }, 'aria-hidden': 'true' },
+      const Icon = ({ color, path, image }) => image ? h('span', { className: cx(C.icon, C.mark), style: { backgroundImage: `url("${image}")` }, 'aria-hidden': 'true' }) : h('span', { className: C.icon, style: { background: color }, 'aria-hidden': 'true' },
         h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: path })))
       const Row = ({ icon, name, note, bad, end, acts, ...props }) => h('div', { className: C.row, ...props }, icon,
         h('div', null, h('span', { className: C.name }, name), note ? h('span', { className: cx(C.small, bad && C.bad), role: bad ? 'alert' : undefined }, note) : null), end ?? h('span'), acts ? h('div', { className: C.acts }, acts) : null)
@@ -57,12 +57,12 @@ window.__ModuleLoader__.load({
         problem ? h(Button, { onClick: () => void again(), 'data-fishball-guide-test-again': '' }, t.again) : null)
 
       /** Every row whose connection stands becomes a friend of the fish once: `found(id)` is the row, `met` holds who it knows. */
-      const befriend = (guide, ids, found, { picture, color }) => {
+      const befriend = (guide, ids, found, { picture, color }, imageOf) => {
         for (const id of ids) {
           const row = guide.met.has(id) ? undefined : found(id)
           if (row === undefined) continue
           guide.met.add(id)
-          guide.fish.befriend(picture, color, middle(row.firstElementChild))
+          guide.fish.befriend(imageOf?.(id) ?? picture, color, middle(row.firstElementChild))
         }
       }
 
@@ -78,15 +78,18 @@ window.__ModuleLoader__.load({
           const shown = choices ?? []
           const some = (...states) => shown.some((choice) => states.includes(choice.state))
           guide.own.set({ connected: some(CHOICE.connected), pending: some(CHOICE.connecting) })
-          befriend(guide, shown.filter((choice) => choice.state === CHOICE.connected).map(({ agent }) => agent), (id) => [...body.current.querySelectorAll('[data-fishball-guide-agent]')].find((node) => node.dataset.fishballGuideAgent === id), AGENT)
+          befriend(guide, shown.filter((choice) => choice.state === CHOICE.connected).map(({ agent }) => agent), (id) => [...body.current.querySelectorAll('[data-fishball-guide-agent]')].find((node) => node.dataset.fishballGuideAgent === id), AGENT, markOf)
         }, [choices])
         const row = ({ agent, name, state: now }) => {
           const wrong = now === CHOICE.signedOut || now === CHOICE.silent || now === CHOICE.unsupported
           const press = now === undefined ? t.press : now === CHOICE.signedOut || now === CHOICE.silent ? t.retry : undefined
-          return h(Row, { key: agent, 'data-fishball-guide-agent': agent, 'data-fishball-guide-agent-state': now ?? '', icon: h(Icon, { path: AGENT.picture, color: AGENT.color }), name, note: t.state[now], bad: wrong,
+          return h(Row, { key: agent, 'data-fishball-guide-agent': agent, 'data-fishball-guide-agent-state': now ?? '', icon: h(Icon, { path: AGENT.picture, color: AGENT.color, image: markOf(agent) }), name, note: t.state[now], bad: wrong,
             end: press === undefined ? null : h(Button, { onClick: () => void connect(agent), 'aria-label': `${press} ${name}`, 'data-fishball-guide-agent-connect': '' }, press) })
         }
-        return h('div', { ref: body }, h(Head, t),
+        // Until the plugin is there: what it is, and who it brings.
+        const unknown = line !== undefined && choices === undefined
+        return h('div', { ref: body }, h(Head, unknown ? { ...t, lead: t.intro } : t),
+          unknown ? h('div', { className: C.stack, role: 'img', 'aria-label': t.such, 'data-fishball-guide-such': '' }, SHOWN.map((id) => h(Icon, { key: id, image: markOf(id) }))) : null,
           line === undefined ? null : h(Row, { 'data-fishball-guide-own-agents': state, icon: h(Icon, { path: DSH.picture, color: DSH.color }), name: AGENT.plugin, note: line.text, bad: line.tone === bad,
             end: line.press === undefined ? null : h(Button, { onClick: () => void install(), 'data-fishball-guide-own-agents-install': '' }, line.press) }),
           choices?.map(row), choices?.length === 0 ? h('p', { className: C.small, 'data-fishball-guide-own-agents-none': '' }, t.none) : null)
