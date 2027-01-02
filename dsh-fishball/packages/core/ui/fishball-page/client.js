@@ -4326,11 +4326,22 @@ window.__ModuleLoader__.load({
       return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysBack).getTime()
     }
     /**
+     * The date formatter of a language and one of SIDEBAR.format, made once: making one costs far more than
+     * using it, and a list asks for one a row at every change. A formatter keeps the time zone it was made
+     * in, so another UTC offset than then has its own.
+     */
+    const formatters = new Map()
+    function formatterOf(language, options, now) {
+      const key = [language, new Date(now).getTimezoneOffset(), ...Object.entries(options)].join()
+      if (!formatters.has(key)) formatters.set(key, new Intl.DateTimeFormat(language, options))
+      return formatters.get(key)
+    }
+    /**
      * A row's time as the design dates it: today the clock time, then "Yesterday", a weekday within
      * the week, a date this year, else a full date; formatted in the page copy's language.
      */
     function activityLabel(at, now, text) {
-      const format = (options) => new Intl.DateTimeFormat(text.intl, options).format(new Date(at))
+      const format = (options) => formatterOf(text.intl, options, now).format(new Date(at))
       if (at >= startOfDay(now)) return format(SIDEBAR.format.clock)
       if (at >= startOfDay(now, 1)) return text.yesterday
       if (at >= startOfDay(now, SIDEBAR.weekdayDays)) return format(SIDEBAR.format.weekday)

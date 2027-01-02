@@ -226,6 +226,32 @@ for (const [row, sessionId, own] of [['Everything', MAIN, null], ['a Project', n
     assert.deepEqual([p.state.opens, p.current(), p.kind()], [[MAIN, card.taskSessionId], card.taskSessionId, 'task'])
   })
 }
+/** One date formatter a kind of label (time, weekday, date, full date): making them a row at every change stopped the page (2027-01-03). */
+caseTest('PANEL-BRANCH-BVA-01', 'many tasks', '200 open tasks, their last messages today, within the week, this year and last year, and 20 changes after that: the rows say so, and the page has made no more than 4 date formatters', async (t) => {
+  const ages = [[MINUTE, '15:29'], [3 * DAY, 'Mon'], [60 * DAY, '11/1'], [400 * DAY, '11/26/2025']]
+  const cards = Array.from({ length: 200 }, (_, at) => taskOf(null, { key: ' ' + at }))
+  const last = Object.fromEntries(cards.map(({ taskSessionId }, at) => [taskSessionId, NOW - ages[at % ages.length][0]]))
+  const made = t.mock.fn(Intl.DateTimeFormat)
+  const p = await sessionPage(t, { board: boardFrame({ cards }), last, intl: { DateTimeFormat: made } })
+  const list = p.follow(MAIN, LIST.tasks)
+  for (let at = 0; at < 20; at += 1) await p.setStatus(cards[at].taskSessionId, { running: true })
+  const said = new Map(list.rows().map(({ id, time }) => [id, time]))
+  assert.deepEqual(cards.map(({ id }) => said.get(id)), cards.map((_, at) => ages[at % ages.length][1]))
+  assert.ok(made.mock.callCount() <= ages.length, `${made.mock.callCount()} formatters`)
+})
+for (const zone of ['Asia/Kolkata', 'America/New_York']) caseTest('PANEL-BRANCH-ST-03', zone, 'the computer moves to ' + zone + ' while the page is open: the next change of the list says the times of the new zone', async (t) => {
+  const before = process.env.TZ
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before })
+  const at = NOW - MINUTE
+  const card = taskOf(null)
+  const p = await sessionPage(t, { board: boardFrame({ cards: [card] }), last: { [card.taskSessionId]: at } })
+  const list = p.follow(MAIN, LIST.tasks)
+  assert.equal(list.rows()[0].time, '15:29')
+  process.env.TZ = zone
+  const there = new Date(at)
+  await p.setStatus(card.taskSessionId, { running: true })
+  assert.equal(list.rows()[0].time, [there.getHours(), there.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':'))
+})
 caseTest('PANEL-BRANCH-EP-02', 'style', 'in the list of task sessions DSH\'s trailing text of a row takes at most half of the row and ends in an ellipsis; the list of work sessions keeps DSH\'s own', async (t) => {
   const p = await sessionPage(t, { board: BRANCH })
   const rules = p.page.styles().join('\n').matchAll(/([^{}]+)\{([^{}]*)\}/g)

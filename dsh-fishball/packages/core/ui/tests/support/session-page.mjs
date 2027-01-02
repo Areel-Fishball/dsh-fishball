@@ -157,8 +157,9 @@ function composerOf(page, React) {
  * list than theirs; `last` and `failed` ({session id: ms / true}) and `statuses` ({session id: DSH's status}) say how sessions are;
  * `answer(body)` what core says to a request of a relayed session; `search(request)` DSH's frames of a search; `closed` the
  * answer of the board's closed sessions (their own by default); `without` client services this page does not have; `listOwner` more owner props of the sidebar's list.
+ * `intl` stands in for the page's own Intl.
  */
-export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boardFrame(), relays = {}, listed = [], last = {}, failed = {}, statuses = {}, answer = () => ({ ok: true }), search, closed, without = [], listOwner = {}, ...nav } = {}) {
+export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boardFrame(), relays = {}, listed = [], last = {}, failed = {}, statuses = {}, answer = () => ({ ok: true }), search, closed, without = [], listOwner = {}, intl, ...nav } = {}) {
   const clock = virtualClock()
   const now = NOW - clock.now
   const stream = pageStream()
@@ -219,6 +220,7 @@ export async function sessionPage(t, { lang = LANGS[0], wide = true, board = boa
       context = ctx
       clock.install(given.sandbox)
       given.sandbox.Date = class extends Date { constructor(...args) { if (args.length === 0) super(now + clock.now); else super(...args) } static now() { return now + clock.now } }
+      if (intl !== undefined) given.sandbox.Intl = intl
       const fetchOwn = given.sandbox.fetch
       given.sandbox.fetch = async (input, init) => {
         if (new URL(String(input), NAV_PAGE.baseURI).pathname !== ROUTE.closed) return fetchOwn(input, init)
