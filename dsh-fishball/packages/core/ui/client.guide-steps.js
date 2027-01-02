@@ -116,7 +116,7 @@ window.__ModuleLoader__.load({
         const [waits, missing, failed] = [state === CHOICE.connecting, state === CHOICE.missing, other.tried && WRONG.includes(state)]
         const items = others.map(({ agent, name, state: one }) => ({ id: agent, label: one === CHOICE.missing ? `${name} · ${w.state.missing}` : name }))
         return {
-          name: 'other', title: w.other.title, ...(waits ? { lead: w.state.connecting } : missing ? { lead: w.other.missing, said: SAID.bad } : failed ? { lead: w.state[state], said: SAID.bad } : { lead: w.other.lead }),
+          name: 'other', title: w.other.title, ...(waits ? { lead: w.state.connecting } : missing && other.pick !== undefined ? { lead: w.other.missing, said: SAID.bad } : failed ? { lead: w.state[state], said: SAID.bad } : { lead: w.other.lead }),
           back: { label: back, press: () => setOther(undefined) },
           main: { label: w.other.go, off: waits || missing || picked === undefined, press: () => { setOther({ pick, tried: true }); void connect(pick) } },
           scene: { other: true, sign: waits ? { who: 'fish', what: 'ring' } : failed ? { who: 'fish', what: 'cross' } : undefined },

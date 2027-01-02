@@ -282,6 +282,13 @@ export function registerConnectCases() {
       assert.deepEqual([page.says(), signOf(page)], [[other.title, other.lead, 'plain'], undefined])
     })
   }
+  caseTest('GUIDE-CONNECT-DT-22', 'none installed', 'none of the others is on this computer → the page opens with its ordinary line, and Connect is off; only one that is then chosen is said to be missing', async (t) => {
+    const page = await connectPage(t, ready(choice(A), choice('kilo', 'missing'), choice('qwen', 'missing')))
+    await page.guide.pressHook(MARK.other)
+    assert.deepEqual([page.says(), page.acts()], [[other.title, other.lead, 'plain'], [PAGES.en.back, `(${other.go})`]])
+    await menuButton(page.guide, other.who).choose('FBTEST qwen')
+    assert.deepEqual([page.says(), page.acts()], [[other.title, other.missing, 'bad'], [PAGES.en.back, `(${other.go})`]])
+  })
   caseTest('GUIDE-CONNECT-DT-22', 'none left', 'every agent that DSH-NTR knows stands on the first page already → the page for another one offers nothing and nothing can be pressed but Back', async (t) => {
     const page = await connectPage(t, ready(choice(A), choice('kilo', 'connected')))
     await page.guide.pressHook(MARK.other)
