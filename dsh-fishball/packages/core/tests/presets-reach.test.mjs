@@ -111,3 +111,26 @@ test('PRE-LIVE-ST a library that cannot be read says so instead of "none"', asyn
   await main.call('list') // reads the library anew
   for (const session of [main, await w.project('p_own'), task]) assert.equal(session.list(), SECTION_TEXT.unread([]))
 })
+
+// A Project's findings (DESIGN §54.3): a preset like any other, whose name differs in each Project.
+test('PRE-FIND-EP a Project session keeps its findings for "work" without a quote, and the list brings them to a task session that is open and to a new one', async (t) => {
+  const w = await world(t)
+  const [own, open] = [await w.project('p_own'), await w.task()]
+  const result = await own.call('save', { name: 'findings-website', for: 'work', title: 'Findings', when: 'What came up in earlier tasks.', body: 'The build needs an empty cache.' })
+  assert.equal(result.ok, true, JSON.stringify(result))
+  for (const session of [open, await w.task()]) {
+    assert.ok(session.list().includes('- findings-website (Own): Findings. What came up in earlier tasks.'), session.list())
+    assert.deepEqual((await session.found('findings-website')).map(({ body }) => body.trim()), ['The build needs an empty cache.'])
+  }
+})
+
+test('PRE-FIND-EP the findings of a Project and of the one above it both stand in a task\'s list and can both be read, none of a sibling', async (t) => {
+  const w = await world(t)
+  const by = await writers(w)
+  for (const name of ['Near', 'Own', 'Side']) await by[name].save(`findings-${name.toLowerCase()}`, { body: `Found in ${name}.` })
+  const task = await w.task()
+  assert.deepEqual(named(task.list()), ['findings-own', 'findings-near'])
+  for (const name of ['Near', 'Own']) {
+    assert.deepEqual((await task.found(`findings-${name.toLowerCase()}`)).map(({ project, body }) => [project, body.trim()]), [[name, `Found in ${name}.`]])
+  }
+})

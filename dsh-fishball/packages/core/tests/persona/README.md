@@ -38,5 +38,11 @@ rules §46 replaced are gone.
 [step-cases.mjs](<step-cases.mjs>) reads the Task and the Project persona for DESIGN §53: the board runs a procedure's steps, what of them is
 left to the task session, and that whoever is woken by a stop below judges its reason first.
 
+## What others have to know (PASS-PERS-*)
+
+[pass-on-cases.mjs](<pass-on-cases.mjs>) reads the Task persona, the two texts on presets (`WRITER_TEXT`, `READER_TEXT`) and the note below a work
+session's first message for DESIGN §54: a change or a finding goes only to whom it affects, what was found out goes up, and a Project's findings are
+one preset of their own. That the list brings that record to a session is PRE-FIND-* in [presets-reach.test.mjs](<../presets-reach.test.mjs>).
+
 The old suite ran on the two bundles of 0.2.1-rc.3 / 0.2.1-rc.2; it now runs on the current DSH only (the
 release matrix covers the other versions).
