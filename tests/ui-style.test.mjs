@@ -16,7 +16,7 @@ for (const [what, css, found] of [
   ['a filled area alone', '.a{border:0;background:var(--fill)}', []],
   ['hidden at once', '.a[data-shut]{display:none}', [RULE.motion]], ['hidden with a transition of its own', '.a[data-shut]{opacity:0;transition:var(--soft)}', []],
   ['hidden with a transition of its class', '.a{transition:var(--soft)} .a[data-shut]{opacity:0}', []], ['never shown', '.a{display:none}', []],
-  ['a style for one element', '#one{color:var(--ink)}', [RULE.own]], ['an inline style with a value', 'style={{ width: 20 }}', [RULE.own]], ['an inline style from data', 'style={{ width }}', []],
+  ['a style for one element', '#one{color:var(--ink)}', [RULE.own]], ['an inline style with a value', 'style={{ width: 20 }}', [RULE.own]], ['a colour function in an inline style', "style={{ color: 'rgb(0 0 0 / .1)' }}", [RULE.own]], ['a colour inside a longer value of an inline style', "style={{ background: 'linear-gradient(#fff, #000)' }}", [RULE.own]], ['a variable of a colour in an inline style', "style={{ color: 'var(--ink, #000)' }}", []], ['an inline style from data', 'style={{ width }}', []],
   ['the same rule twice', '.a{top:0;left:0;color:var(--ink)} .b{left:0;color:var(--ink);top:0}', [RULE.repeat]], ['two small ones alike', '.a{top:0;left:0} .b{top:0;left:0}', []],
   ['a named colour', '.a{color:red}', [RULE.color]], ['a longer named colour', '.a{background:dimgray}', [RULE.color]], ['a word that is no colour', '.a{color:transparent;background:url(red.png);animation-name:red}', []],
   ['a name in a variable', '.a{color:var(--red-strong)}', []], ['a line height', '.a{line-height:20px}', [RULE.size]], ['a line height without a unit', '.a{line-height:1.5}', []],

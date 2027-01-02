@@ -40,6 +40,7 @@ const INLINE = /style(?:=\{|:\s*)\{([^{}]*)\}/g
 const SET = /\.style(?:\.(?!cssText\b)\w+|\[[^\]]+\])\s*=(?!=)\s*(['"`][^'"`]*)|\.setProperty\(\s*['"`](?!--)[^'"`]+['"`]\s*,\s*(['"`][^'"`]*)/g
 const SET_TEXT = /(?:\.cssText\s*=|setAttribute\(\s*['"`]style['"`]\s*,|\bstyle=)\s*(['"`])((?:(?!\1).)*)/g
 const FIXED = new RegExp(`^['"\`](?:[^'"\`]*\\d(?:px|r?em)|#|${NAMED})`, 'i')
+const isFixed = (value) => FIXED.test(value) || (/^['"`]/.test(value) && COLOUR.test(withoutVariables(value)))
 const HIDES = /^(display:none|visibility:hidden|opacity:0)$/
 /** An attribute, or a second class on the same element. */
 const STATE = /\[|:not\(|:has\(|\.[\w-]+\.[\w-]/
@@ -116,8 +117,8 @@ export function problemsIn(source, seen = new Map()) {
     }
   }
   const set = (match) => problems.push({ rule: RULE.own, line: lineAt(match.index), text: written(match[0]).slice(0, 120) })
-  for (const match of text.matchAll(INLINE)) if (match[1].split(':').slice(1).some((value) => /^\s*-?\d*[1-9]/.test(value) || FIXED.test(value.trim()))) set(match)
-  for (const match of text.matchAll(SET)) if (FIXED.test(match[1] ?? match[2])) set(match)
+  for (const match of text.matchAll(INLINE)) if (match[1].split(':').slice(1).some((value) => /^\s*-?\d*[1-9]/.test(value) || isFixed(value.trim()))) set(match)
+  for (const match of text.matchAll(SET)) if (isFixed(match[1] ?? match[2])) set(match)
   for (const match of text.matchAll(SET_TEXT)) if (problemsInStyle(match[2])) set(match)
   return problems
 }

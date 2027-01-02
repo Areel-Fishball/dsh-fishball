@@ -9,7 +9,10 @@
 // #region look
 /** The classes that more than one page uses, each on an element beside the page's own class, which then holds only what differs. */
 const FB = Object.freeze({
-  /** What is typed in: a filled box, as the choice's button; `aria-invalid` marks it. */
+  /**
+   * What is typed in: a filled box, as the choice's button; `aria-invalid` marks it. Its edge shows only where the system draws its own colours. On a ground
+   * that swallows the fill, as the sidebar's, set `--fb-field-fill` around it.
+   */
   field: 'fb-field',
   /** A name that takes the free width and ends in an ellipsis, in its own text direction; `meta`: the small word or time after it. */
   name: 'fb-name', meta: 'fb-meta',
@@ -31,7 +34,7 @@ const FB = Object.freeze({
 const LOOK_RULES = Object.freeze([
   ':root{--fb-space-2:2px;--fb-space-4:4px;--fb-space-6:6px;--fb-space-8:8px;--fb-space-10:10px;--fb-space-12:12px;--fb-space-16:16px;--fb-space-20:20px;--fb-space-24:24px;--fb-space-32:32px;--fb-space-44:44px;--fb-radius-round:999px;--fb-fade:opacity var(--ds-transition-duration) var(--ds-ease-in-out);--fb-wordmark:900 18px/1 "Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;--fb-wordmark-tracking:-.5px}',
   '@media (prefers-reduced-motion:reduce){:root{--fb-fade:none}}',
-  `:where(.${FB.field}){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:var(--fb-space-6) var(--fb-space-12);border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
+  `:where(.${FB.field}){box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:var(--fb-space-6) var(--fb-space-12);border:1px solid transparent;border-radius:var(--dsw-radius-md);background:var(--fb-field-fill,var(--dsw-alias-bg-module-platform));color:var(--dsw-alias-label-primary);font:var(--dsw-font-s-14)}`,
   `.${FB.field}:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-1px}`,
   `.${FB.field}::placeholder{color:var(--dsw-alias-label-tertiary)}`,
   `.${FB.field}:disabled{color:var(--dsw-alias-label-tertiary)}`,

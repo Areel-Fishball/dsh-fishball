@@ -73,7 +73,7 @@ function iconPickerView(h, React, { css: K, Button }) {
       onKeyDown: (event) => { if (event.key === SAVED_ICONS.closeKey) { event.preventDefault(); event.stopPropagation(); close() } } },
     h('p', null, text.ask(item.label)),
     h('p', { role: state.failed ? 'alert' : undefined }, state.failed ? text.failed : text.note),
-    h('div', null,
+    h('div', { className: FB.acts },
       h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: state.busy, onClick: close }, text.keep),
       h(Button, { type: 'button', size: 'sm', variant: 'primary', disabled: state.busy, onClick: () => void remove(), 'data-fishball-icon-remove-confirm': true }, text.remove)))
   }
