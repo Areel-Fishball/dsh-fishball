@@ -95,7 +95,7 @@ export async function sidebarPage(t, { lang = 'en', mark = true, navigation = tr
     async open(label) { if (expanded(row(label)) !== 'true') await p.press(row(label)) },
     press: (node) => p.press(node),
     /** Buttons and links under `among` whose own text is `label`. */
-    control: (among, label) => among.filter((n) => (n.tag === 'button' || n.tag === 'a') && textOf(n).trim() === label),
+    control: (among, label) => among.filter((n) => (n.tag === 'button' || n.tag === 'a') && (textOf(n).trim() || n.props['aria-label']) === label),
     byHook: (name, among = p.nodes()) => among.filter((n) => has(n, name)),
     text,
     textOf,

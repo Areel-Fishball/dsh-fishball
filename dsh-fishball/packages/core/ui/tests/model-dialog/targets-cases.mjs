@@ -565,7 +565,7 @@ export function registerTargetsCases() {
       const frame = (await viewModule()).targetsView(snapshotOf([v]), EN, zone)
       await p.deliver(frame)
       await p.toggle(v.name)
-      const actions = () => p.item(v.name).filter((n) => (n.tag === 'button' || n.tag === 'input') && !isRow(n) && n.props[HEALTH_HOOK.retry] === undefined && p.textOf(n).trim() !== frame.words.settings)
+      const actions = () => p.item(v.name).filter((n) => (n.tag === 'button' || n.tag === 'input') && !isRow(n) && n.props[HEALTH_HOOK.retry] === undefined && n.props['aria-label'] !== frame.words.settings)
       assert.ok(actions().some(enabled), 'precondition: an enabled action')
       await p.fail(closed)
       assert.ok(p.byHook(HEALTH_HOOK.notice, p.sidebarNodes()).length >= 1, 'no stream notice in the sidebar')

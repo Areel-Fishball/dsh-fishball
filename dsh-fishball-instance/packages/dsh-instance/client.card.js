@@ -72,6 +72,8 @@ window.__ModuleLoader__.load({
       icon: 'fb-icon-button',
       /** What lies over its whole parent and takes no pointer. */
       over: 'fb-over',
+      /** Things in one line, which wraps where it is narrow. */
+      row: 'fb-row',
       /** Two lines of a text at most, and the seat of a small glyph. */
       two: 'fb-two-lines', glyph: 'fb-glyph',
     })
@@ -93,6 +95,7 @@ window.__ModuleLoader__.load({
       `:where(.${FB.meta}){flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
       `:where(.${FB.error}){margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
       `:where(.${FB.acts}){display:flex;justify-content:flex-end;gap:var(--fb-space-6)}`,
+      `:where(.${FB.row}){display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-8)}`,
       `:where(.${FB.unseen}){position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}`,
       `:where(.${FB.radio}){position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
       `:where(.${FB.over}){position:absolute;inset:0;pointer-events:none}`,
@@ -101,14 +104,13 @@ window.__ModuleLoader__.load({
       `.${FB.icon}{width:28px;padding:0;color:var(--dsw-alias-label-secondary)}`,
     ])
     // #endregion look
-    const CLS = Object.freeze({ card: 'fb-instance-card', head: 'fb-instance-head', title: 'fb-instance-title', row: 'fb-instance-row', part: 'fb-instance-part', toggle: 'fb-instance-toggle', hint: 'fb-instance-hint', error: 'fb-instance-error', code: 'fb-instance-code' })
+    const CLS = Object.freeze({ card: 'fb-instance-card', title: 'fb-instance-title', part: 'fb-instance-part', toggle: 'fb-instance-toggle', hint: 'fb-instance-hint', error: 'fb-instance-error', code: 'fb-instance-code' })
     /** DSH's theme tokens only, so light and dark follow DSH; the gaps copy its settings rows. */
     const css = [
       ...LOOK_RULES,
       `.${CLS.card}{display:grid;min-width:0;border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-settings-card-fill);box-shadow:inset 0 0 0 .5px var(--dsw-alias-settings-card-stroke);color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);line-height:1.5}`,
       `.${CLS.part}{display:grid;gap:var(--fb-space-12);padding:var(--fb-space-12) var(--fb-space-16);min-width:0}`,
       `.${CLS.part}+.${CLS.part}{border-top:.5px solid var(--dsw-alias-border-l2)}`,
-      `.${CLS.head},.${CLS.row}{display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-8)}`,
       `.${CLS.title}{margin:0;font:var(--dsw-font-s-strong-14)}`,
       `.${CLS.toggle}{display:flex;align-items:center;justify-content:space-between;gap:var(--fb-space-16);font-weight:500}`,
       `.${CLS.hint},.${CLS.error}{margin:0;font-size:var(--dsw-font-xxs-12-font-size);overflow-wrap:anywhere}`,
@@ -283,10 +285,10 @@ window.__ModuleLoader__.load({
     /** The state line: the title, the state, its code and the two marks. */
     function Head({ t, status, state }) {
       const dot = STATE.dot[state]
-      return h('div', { className: CLS.head, role: 'status' },
+      return h('div', { className: FB.row, role: 'status' },
         h('h3', { className: CLS.title }, t('title')),
         h(Tag, { tone: STATE.tone[state] ?? STATE.neutral },
-          h('span', { className: CLS.row },
+          h('span', { className: FB.row },
             dot === undefined ? h(StateDot, { state: STATE.pendingDot, size: STATE.pendingDotPx }) : h(StateDot, { state: dot, size: STATE.dotPx }),
             t('state.' + state))),
         status?.withoutPlugins === true ? h(Tag, { tone: STATE.warning }, h('span', { 'data-fishball-instance-without-plugins': true }, t('withoutPlugins'))) : null,
@@ -335,7 +337,7 @@ window.__ModuleLoader__.load({
       const button = (props, text) => h(Button, { type: 'button', size: 'sm', variant: 'outline', ...props }, text)
       const busy = running !== null
       return h(React.Fragment, null,
-        h('div', { className: CLS.row },
+        h('div', { className: FB.row },
           failed ? h(React.Fragment, null,
             button({ variant: 'primary', disabled: busy, 'aria-busy': running === 'restart', 'data-fishball-instance-retry': true, onClick: () => void restart(false) }, running === 'restart' ? t('restarting') : t('retry')),
             button({ disabled: busy, 'data-fishball-instance-safe-start': true, onClick: () => void restart(true) }, t('safeStart')))

@@ -33,37 +33,36 @@ window.__ModuleLoader__.load({
     const FILTERS = Object.freeze([null, PRESETS.reader.project, PRESETS.reader.work])
     const C = Object.freeze({
       id: 'fishball-presets-style', root: 'fb-presets', head: 'fb-presets-head', names: 'fb-presets-names', title: 'fb-presets-title', facts: 'fb-presets-facts', body: 'fb-presets-body', column: 'fb-presets-column',
-      tools: 'fb-presets-tools', search: 'fb-presets-search', filters: 'fb-presets-filters', level: 'fb-presets-level', name: 'fb-presets-name', count: 'fb-presets-count',
+      search: 'fb-presets-search', filters: 'fb-presets-filters', level: 'fb-presets-level', name: 'fb-presets-name', count: 'fb-presets-count',
       list: 'fb-presets-list', row: 'fb-presets-row', words: 'fb-presets-words', line: 'fb-presets-line', quiet: 'fb-presets-quiet', failed: 'fb-presets-failed',
     })
     const focus = 'outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px'
     const css = [
-      `.${C.root}{--fb-presets-space-xs:2px;--fb-presets-space-s:4px;--fb-presets-space-m:8px;--fb-presets-space-l:12px;--fb-presets-space-xl:20px;--fb-presets-space-end:72px;display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);animation:fb-presets-in .22s cubic-bezier(.2,.8,.2,1)}`,
+      `.${C.root}{--fb-presets-space-end:72px;display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);animation:fb-presets-in .22s cubic-bezier(.2,.8,.2,1)}`,
       '@keyframes fb-presets-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}',
-      `.${C.head}{display:flex;align-items:center;gap:var(--fb-presets-space-m);flex:none;min-height:56px;box-sizing:border-box;padding:var(--fb-presets-space-m) var(--fb-presets-space-xl) var(--fb-presets-space-m) var(--fb-presets-space-l);border-bottom:.5px solid var(--dsw-alias-border-l2)}`,
-      `.${C.names},.${C.words}{flex:1;min-width:0;display:grid;gap:var(--fb-presets-space-xs)}`,
+      `.${C.head}{display:flex;align-items:center;gap:var(--fb-space-8);flex:none;min-height:56px;box-sizing:border-box;padding:var(--fb-space-8) var(--fb-space-20) var(--fb-space-8) var(--fb-space-12);border-bottom:.5px solid var(--dsw-alias-border-l2)}`,
+      `.${C.names},.${C.words}{flex:1;min-width:0;display:grid;gap:var(--fb-space-2)}`,
       `.${C.title}{margin:0;font:var(--dsw-font-s-strong-14);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}`,
       `.${C.facts}{min-width:0;font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
       `.${C.body}{flex:1;min-height:0;overflow-y:auto}`,
-      `.${C.column}{box-sizing:border-box;width:100%;max-width:848px;margin:0 auto;padding:var(--fb-presets-space-xl) var(--fb-presets-space-xl) var(--fb-presets-space-end);display:flex;flex-direction:column;gap:var(--fb-presets-space-m)}`,
-      `.${C.tools}{display:flex;flex-wrap:wrap;align-items:center;gap:var(--fb-presets-space-m)}`,
-      `.${C.search}{flex:1 1 240px;min-width:0;display:flex;align-items:center;gap:var(--fb-presets-space-m);box-sizing:border-box;height:32px;padding:0 var(--fb-presets-space-l);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}`,
+      `.${C.column}{box-sizing:border-box;width:100%;max-width:848px;margin:0 auto;padding:var(--fb-space-20) var(--fb-space-20) var(--fb-presets-space-end);display:flex;flex-direction:column;gap:var(--fb-space-8)}`,
+      `.${C.search}{flex:1 1 240px;width:auto;display:flex;align-items:center;gap:var(--fb-space-8);padding-block:0;color:var(--dsw-alias-label-secondary)}`,
       `.${C.search} input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13)}`,
       `.${C.search}:focus-within{${focus}}`,
-      `.${C.filters}{display:flex;gap:var(--fb-presets-space-s)}`,
-      `.${C.level}{display:flex;align-items:center;gap:var(--fb-presets-space-s);min-width:0;margin:0;padding:var(--fb-presets-space-l) 0 var(--fb-presets-space-s);border:0;background:none;color:inherit;text-align:start}`,
+      `.${C.filters}{display:flex;gap:var(--fb-space-4)}`,
+      `.${C.level}{display:flex;align-items:center;gap:var(--fb-space-4);min-width:0;margin:0;padding:var(--fb-space-12) 0 var(--fb-space-4);border:0;background:none;color:inherit;text-align:start}`,
       `button.${C.level},.${C.row}{cursor:pointer}`,
       `.${C.level} svg{flex:none;transition:transform var(--ds-transition-duration,.2s)}`,
       `.${C.name}{font:var(--dsw-font-s-strong-14);overflow-wrap:anywhere}`,
       `.${C.count},.${C.quiet}{font:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary);white-space:nowrap}`,
       `.${C.list}{display:grid;margin:0;padding:0;list-style:none}`,
       `.${C.list}>li+li{border-top:.5px solid var(--dsw-alias-border-l2)}`,
-      `.${C.row}{display:flex;align-items:center;gap:var(--fb-presets-space-l);width:100%;box-sizing:border-box;padding:var(--fb-presets-space-m);border:0;border-radius:var(--dsw-radius-sm);background:none;color:inherit;text-align:start}`,
+      `.${C.row}{display:flex;align-items:center;gap:var(--fb-space-12);width:100%;box-sizing:border-box;padding:var(--fb-space-8);border:0;border-radius:var(--dsw-radius-sm);background:none;color:inherit;text-align:start}`,
       `@media (hover:hover){.${C.row}:hover{background:var(--dsw-alias-interactive-bg-hover)}}`,
       `:is(.${C.row},button.${C.level}):focus-visible{${focus}}`,
       `.${C.line}{font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}`,
-      `.${C.failed}{display:flex;align-items:center;gap:var(--fb-presets-space-l);font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-secondary)}`,
-      `@media (max-width:480px){.${C.column}{padding-inline:var(--fb-presets-space-l)}}`,
+      `.${C.failed}{display:flex;align-items:center;gap:var(--fb-space-12);font:var(--dsw-font-xs-13);color:var(--dsw-alias-label-secondary)}`,
+      `@media (max-width:480px){.${C.column}{padding-inline:var(--fb-space-12)}}`,
       `@media (prefers-reduced-motion:reduce){.${C.root}{animation:none}.${C.level} svg{transition:none}}`,
     ].join('')
 
@@ -149,14 +148,14 @@ window.__ModuleLoader__.load({
     }
 
     /** The search and the filter stay while a preset's page is open and when it is left: `asked` is the panel's. */
-    function List({ state, asked, setAsked, store, t }) {
+    function List({ state, asked, setAsked, store, kit, t }) {
       const { words, reader } = asked
       const needle = words.trim().toLowerCase()
       const found = state.presets.filter((preset) => shows(preset, reader, needle, t))
       const levels = state.projects.map((project, index) => ({ project, own: index === 0, presets: found.filter(({ projectId }) => projectId === project.id) })).filter(({ presets }) => presets.length > 0)
       return h(React.Fragment, null,
-        h('div', { className: C.tools },
-          h('label', { className: C.search }, h(IconSearchOutlineRegular, { size: PRESETS.icon, 'aria-hidden': true }),
+        h('div', { className: kit.FB.row },
+          h('label', { className: kit.FB.field + ' ' + C.search }, h(IconSearchOutlineRegular, { size: PRESETS.icon, 'aria-hidden': true }),
             h('input', { type: 'search', value: words, placeholder: t.search, 'aria-label': t.search, onChange: (event) => setAsked({ ...asked, words: event.target.value }) })),
           h('div', { className: C.filters, role: 'group' }, FILTERS.map((value) => h(Button, {
             key: String(value), type: 'button', size: 'sm', variant: value === reader ? 'outline' : 'ghost', 'aria-pressed': value === reader, [PRESETS.hook.filter]: String(value), onClick: () => setAsked({ ...asked, reader: value }),
@@ -255,7 +254,7 @@ window.__ModuleLoader__.load({
             h('div', { className: C.body, tabIndex: 0 }, h('div', { className: C.column },
               state.status === PRESETS.status.failed ? h('div', { className: C.failed, role: 'alert' }, t.failed, h(Button, { type: 'button', size: 'sm', variant: 'outline', onClick: () => { void store.load() }, [PRESETS.hook.action]: PRESETS.action.retry }, t.retry))
                 : state.status === PRESETS.status.loading ? h('p', { className: C.line, role: 'status' }, t.loading)
-                  : preset === undefined ? h(List, { state, asked, setAsked, store, t }) : h(MarkdownText, { text: preset.body, labels: { code: kit.blockLabels(lang) } }))))
+                  : preset === undefined ? h(List, { state, asked, setAsked, store, kit, t }) : h(MarkdownText, { text: preset.body, labels: { code: kit.blockLabels(lang) } }))))
         }
 
         ctx.effect(() => kit.mountStyle(C.id, css), PRESETS.name + ': styles')

@@ -24,6 +24,8 @@ const FB = Object.freeze({
   icon: 'fb-icon-button',
   /** What lies over its whole parent and takes no pointer. */
   over: 'fb-over',
+  /** Things in one line, which wraps where it is narrow. */
+  row: 'fb-row',
   /** Two lines of a text at most, and the seat of a small glyph. */
   two: 'fb-two-lines', glyph: 'fb-glyph',
 })
@@ -45,6 +47,7 @@ const LOOK_RULES = Object.freeze([
   `:where(.${FB.meta}){flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
   `:where(.${FB.error}){margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
   `:where(.${FB.acts}){display:flex;justify-content:flex-end;gap:var(--fb-space-6)}`,
+  `:where(.${FB.row}){display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-8)}`,
   `:where(.${FB.unseen}){position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}`,
   `:where(.${FB.radio}){position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
   `:where(.${FB.over}){position:absolute;inset:0;pointer-events:none}`,
