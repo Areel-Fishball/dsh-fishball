@@ -205,7 +205,11 @@ export function createTaskLead({ store, board, handoffs, worktrees, instance, ta
   async function merge({ taskId }, scope) {
     const merged = (doc) => (holdsMergeOf(doc, scope.projectId, taskId) ? doc.tasks.find(({ id }) => id === taskId) : taskInScope(doc, taskId, FIELD.taskId, scope))
     const task = merged(store.read())
-    const own = () => (task.project_id === scope.projectId ? { task: taskOut(taskId) } : {})
+    // A closed task past the board's cap leaves the board once its work is merged, so there is none to show then.
+    const own = () => {
+      const shown = task.project_id === scope.projectId ? taskOut(taskId) : undefined
+      return shown === undefined ? {} : { task: shown }
+    }
     if (failedMerge(task) !== undefined) {
       const { revision } = await board.write((doc, at) => {
         if (failedMerge(merged(doc)) === undefined) throw refusal(CODE.stale, FIELD.taskId)
