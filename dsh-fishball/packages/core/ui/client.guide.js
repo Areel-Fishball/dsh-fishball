@@ -212,7 +212,8 @@ window.__ModuleLoader__.load({
         const { stage, agents, local } = guide
         const [phase, setPhase] = React.useState(PHASE.cover)
         const [step, setStep] = React.useState(PAGE.agents)
-        /** The page that adds a provider, and the one that connects a DSH that is there already. */
+        /** The page for an agent of another kind (client.guide-steps.js, otherPage), the one that adds a provider, and the one that connects a DSH that is there already. */
+        const [other, setOther] = React.useState(undefined)
         const [form, setForm] = React.useState(false)
         const [linking, setLinking] = React.useState(false)
         const [text, setText] = React.useState('')
@@ -263,6 +264,7 @@ window.__ModuleLoader__.load({
           }
         }, [])
         const go = (next) => {
+          setOther(undefined)
           setForm(false)
           setLinking(false)
           setTrouble('')
@@ -299,7 +301,7 @@ window.__ModuleLoader__.load({
         const view = kit.dshView({ local: localNow, targets, state: joining.state, form: linking })
         const works = view === DSH_VIEW.ready || view === DSH_VIEW.linked
         const page = kit.pages[step]({
-          t, lang, go, own, toApi: () => { go(PAGE.model); setForm(true) },
+          t, lang, go, own, other, setOther, toApi: () => { go(PAGE.model); setForm(true) },
           ...model, form, setForm, renderFactorySlot,
           agents, joining, local, localNow, linking, setLinking, grow: () => stage.gulp('kid', 8),
           text, setText, send: () => void send(), trouble, leave, field, kid: works,
@@ -309,6 +311,9 @@ window.__ModuleLoader__.load({
         const friends = kit.joinedOf(own).length
         const before = useBefore(friends) ?? 0
         React.useEffect(() => { if (friends > before && phase === PHASE.open) stage.smile(...GUIDE.smile.joined) }, [friends, phase])
+        // The one that was pressed for on the page of the others stands with them now.
+        const came = other?.tried && own.choices?.some(({ agent, state }) => state === kit.CHOICE.connected && agent === other.pick)
+        React.useEffect(() => { if (came) setOther(undefined) }, [came])
         React.useEffect(() => { if (works && step === PAGE.dsh) { stage.gulp('kid', 8); stage.smile(...GUIDE.smile.ready) } }, [works, step])
         React.useEffect(() => { if (step === PAGE.say && model.models.chosen) stage.smile(...GUIDE.smile.arrived) }, [step])
 
@@ -316,7 +321,7 @@ window.__ModuleLoader__.load({
         return h('section', { ref: root, className: C.root, role: 'dialog', 'aria-modal': 'true', 'aria-label': t.guide, inert: phase !== PHASE.open, 'data-fishball-guide-phase': phase, 'data-fishball-guide-step': step, 'data-fishball-guide-name': page.name },
           h('div', { className: C.drag }),
           h('div', { className: C.page },
-            h(kit.Scene, { stage, lang, step, own, page: { chosen: [], ...page }, models: step === PAGE.model ? model.models.models : [], meal: model.meal, feed, choosing: page.choosing === true, fed: page.fed },
+            h(kit.Scene, { stage, lang, step, own, toOther: () => setOther({ pick: undefined, tried: false }), page: { chosen: [], ...page }, models: step === PAGE.model ? model.models.models : [], meal: model.meal, feed, choosing: page.choosing === true, fed: page.fed },
               h('div', { className: C.top },
                 h('span', { className: C.dots, role: 'img', 'aria-label': t.stepOf(step + 1, t.steps.length, t.steps[step]) }, t.steps.map((name, index) => h('i', { key: name, className: C.dot, 'data-on': index <= step ? '' : undefined }))),
                 step === PAGE.say ? null : h(Button, { tone: C.text, 'data-fishball-guide-skip': '', onClick: () => go(PAGE.say) }, t.skipAll))),

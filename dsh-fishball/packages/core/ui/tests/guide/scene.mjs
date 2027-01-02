@@ -164,6 +164,14 @@ export function registerSceneCases() {
       shown({ page: PAGE.agents, school: SCHOOL.choose }), shown({ page: PAGE.model }), shown({ page: PAGE.dsh }), shown({ page: PAGE.dsh, copied: false }), shown({ page: PAGE.dsh, kid: KID.away, copied: false }), shown({ page: PAGE.say }), shown({ page: PAGE.say, pieces: 0 }), shown({ page: PAGE.say, kid: KID.away }),
     ], [[3, 0, 0, false], [2, 0, 5, false], [2, 2, 0, true], [2, 0, 0, true], [2, 0, 0, false], [2, 0, 0, true], [2, 0, 0, false], [2, 0, 0, false]])
   })
+  caseTest('GUIDE-SCENE-EP-13', 'another one', 'an agent of another kind is being set up → all keep their places, beside the fish as in rows of their own; those that joined are seen as before, the rest faint', () => {
+    for (const [w, h] of SIZES) for (const count of [6, 24]) {
+      const [found, joined] = [agents(count), agents(2)]
+      const at = { ...BASE, school: SCHOOL.choose, found, joined }
+      const [before, after] = [place(at, w, h).tiles, place({ ...at, other: true }, w, h).tiles]
+      for (const id of found) assert.deepEqual([...after[id]], [...before[id].slice(0, 3), joined.includes(id) ? 1 : 0.16], `${w} x ${h}: ${id}`)
+    }
+  })
   caseTest('GUIDE-SCENE-ST-09', 'gone', 'all swim away from the last page → the fish, its school and the small fish are out of the scene to the right', () => {
     for (const [w, h] of SIZES) {
       const { drawn } = seen({ ...BASE, page: PAGE.say, found: agents(6), joined: agents(6), kid: KID.here, pieces: 4, gone: true }, w, h)

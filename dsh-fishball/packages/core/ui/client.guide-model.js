@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
      * provider that is there already comes only as a changed setting; `llm/adapters-updated` comes for a provider that is added, renamed or removed.
      */
     const MODEL = Object.freeze({
-      form: 'agent-default-model', settleMs: 600, retryMs: 3000, separator: '\n', own: 'fishball-core', tasks: 'taskModel',
+      form: 'agent-default-model', agents: 'fishball-agents', settleMs: 600, retryMs: 3000, separator: '\n', own: 'fishball-core', tasks: 'taskModel',
       changed: Object.freeze(['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated', 'credentials/record-updated', 'credentials/reference-updated']),
     })
     /** The test message to the chosen models (core's src/model/test.js MODEL_TEST). */
@@ -58,7 +58,7 @@ window.__ModuleLoader__.load({
       targetIdField: 'targetId',
       state: Object.freeze({ notInstalled: 'not-installed', installing: 'installing', off: 'off', ready: 'ready', untested: 'untested', unsupported: 'unsupported' }),
       /** How connecting one agent of `choices` stands (core's src/own-agents/constants.js CONNECT.state); without a state it is not added. */
-      choice: Object.freeze({ connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
+      choice: Object.freeze({ missing: 'missing', connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
       problem: Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' }),
       /** A connector from before external agents lists no such tool. */
       oldConnector: 'unsupported-operation',
@@ -164,16 +164,16 @@ window.__ModuleLoader__.load({
       })
     }
 
-    function part({ press }) {
+    function part({ press, MAIN }) {
       /**
        * The models there are, the default one, and the one of the task sessions (core's `taskModel`, as Settings > General saves it):
-       * `{ready, models, chosen, effort, efforts, tasks, failed}`. `tasks` is undefined while core's settings are not read, else `{key, name, effort,
+       * `{ready, models, provided, chosen, effort, efforts, tasks, failed}`. `provided`: some are a provider's own, not an external agent's. `tasks` is undefined while core's settings are not read, else `{key, name, effort,
        * efforts, problem}`: without a key task sessions follow the default model; `problem` says why the saved choice cannot be used as it is.
        */
       function createModels(ctx) {
         const form = ctx.configForms.get(MODEL.form)
         const own = ctx.configForms.get(MODEL.own)
-        const store = cell({ ready: false, models: [], chosen: undefined, effort: '', efforts: [], tasks: undefined, failed: false })
+        const store = cell({ ready: false, models: [], provided: false, chosen: undefined, effort: '', efforts: [], tasks: undefined, failed: false })
         const entry = (group, model) => Object.freeze({ key: group.id + MODEL.separator + model.id, provider: group.id, id: model.id, group: group.name, title: model.name, name: `${model.name} · ${group.name}`, efforts: model.reasoning?.efforts ?? [] })
         const tasksOf = (settings, models) => {
           if (settings === undefined) return undefined
@@ -196,7 +196,7 @@ window.__ModuleLoader__.load({
           const silent = saved.model ? (catalog.failures ?? []).find(({ id }) => id === saved.provider) : undefined
           if (silent !== undefined) models.push(entry(silent, { id: saved.model, name: saved.model }))
           const chosen = models.find(({ provider, id }) => provider === saved.provider && id === saved.model)
-          store.set({ ready: true, models, chosen, effort: saved.reasoningEffort ?? '', efforts: chosen?.efforts ?? [], tasks: tasksOf(own.getSnapshot().value, models) })
+          store.set({ ready: true, models, provided: models.some(({ provider }) => provider !== MODEL.agents), chosen, effort: saved.reasoningEffort ?? '', efforts: chosen?.efforts ?? [], tasks: tasksOf(own.getSnapshot().value, models) })
         }
         const load = async () => {
           const mine = ++asked
@@ -476,14 +476,20 @@ window.__ModuleLoader__.load({
       const post = (path, body) => press(path, body).then((answer) => answer?.body)
       /**
        * The external agents of Fishball's own DSH: `choices`, those that can be connected, is undefined while DSH-NTR doesn't run. `line` is what is to
-       * be said of DSH-NTR itself, undefined once it runs and needs no press; `none` tells where to add an agent.
+       * be said of DSH-NTR itself, undefined once it runs and needs no press; `none` tells where to add an agent. `shown`: those that stand on the page, the
+       * main ones and, in the order in which they came, others that are connected; `others`: the rest, those on this computer first.
        */
       const useOwnAgents = (React, lang) => {
         const [answer, install, connect] = useExternalAgents(React, post, undefined, EXTERNAL_AGENTS.own.route)
         const line = externalAgentsLine(externalAgentsWords(lang, true), answer)
         const { choices, problem } = answer ?? {}
-        const shown = choices === undefined || line.press !== undefined ? line : undefined
-        return { state: answer?.state ?? answer?.code ?? '', problem, line: shown, none: externalAgentsWords(lang, true).none, install, choices, connect }
+        const { connected, missing } = EXTERNAL_AGENTS.choice
+        const came = React.useRef([])
+        came.current = [...new Set([...came.current, ...(choices ?? []).filter(({ state }) => state === connected).map(({ agent }) => agent)])].filter((id) => !MAIN.includes(id))
+        const find = (id) => choices?.find(({ agent }) => agent === id)
+        const shown = [...MAIN.map(find), ...came.current.map(find).filter((one) => one?.state === connected)].filter(Boolean)
+        const others = (choices ?? []).filter((one) => !shown.includes(one)).sort((a, b) => (a.state === missing) - (b.state === missing))
+        return { shown, others, state: answer?.state ?? answer?.code ?? '', problem, line: choices === undefined || line.press !== undefined ? line : undefined, none: externalAgentsWords(lang, true).none, install, choices, connect }
       }
       return Object.freeze({
         cell, createModels, createTests, createMeal, createAgents, createLocal, dshView, stepsDone, useOwnAgents, agentsName: (lang) => EXTERNAL_AGENTS.words[lang].name,

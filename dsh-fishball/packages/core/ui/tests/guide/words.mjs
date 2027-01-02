@@ -30,14 +30,14 @@ export function assertWords(pick, what) {
 
 /** The leads of the approved mock-up (2027-01-02), which are sentences with a stop; `last`, the last page's line. */
 const LEADS = Object.freeze([
-  'agents.intro.lead', 'agents.installing.lead', 'agents.choose.lead', 'agents.all.lead', 'model.lead', 'model.empty', 'model.tasks.lead', 'model.form.lead', 'dsh.lead', 'say.lead',
+  'agents.intro.lead', 'agents.installing.lead', 'agents.choose.lead', 'agents.all.lead', 'agents.other.lead', 'model.lead', 'model.empty', 'model.tasks.lead', 'model.form.lead', 'dsh.lead', 'say.lead',
 ])
-/** Of these the ones that have two sentences there. */
-const LONG = Object.freeze(['agents.intro.lead', 'agents.choose.lead'])
+/** Of these the one that has two sentences there. */
+const LONG = Object.freeze(['agents.intro.lead'])
 const STOP = /[。．]|\.(?=\s|$)/g
 /** The words that are looked up by a code or a field's name, by their group: every one that is shown there. Connecting an agent: core's own-agents CONNECT.state, without the one that is seen and not said. */
 const BY_CODE = Object.freeze({
-  'agents.state': Object.freeze(['connecting', 'signed-out', 'silent', 'unsupported']),
+  'agents.state': Object.freeze(['missing', 'connecting', 'signed-out', 'silent', 'unsupported']),
   'model.test.problem': Object.freeze(['sign-in', 'model', 'quota', 'busy', 'unreachable', 'silent', 'failed']),
   'dsh.step': LOCAL.steps, 'dsh.problem': Object.freeze([...LOCAL.problems, 'save']), 'dsh.needs': Object.freeze(['none', 'login', 'plugins']),
   'dsh.join': Object.freeze(['url', 'token', ...TARGET.refusals, 'empty', 'refused', 'unreachable', 'incompatible', 'unproven', 'failed']),
@@ -87,7 +87,7 @@ export function registerWordCases() {
     caseTest('GUIDE-WORDS-EP-05', 'end stop, ' + lang, 'only the leads of the approved mock-up end with a full stop', () => {
       assert.deepEqual(textsOf(guideWords()[lang]).filter(([key, text]) => !LEADS.includes(key) && /[。．.]$/.test(text)), [])
     })
-    caseTest('GUIDE-WORDS-EP-06', 'one sentence, ' + lang, 'every text is one sentence, but for two leads of the approved mock-up', () => {
+    caseTest('GUIDE-WORDS-EP-06', 'one sentence, ' + lang, 'every text is one sentence, but for one lead of the approved mock-up', () => {
       assert.deepEqual(textsOf(guideWords()[lang]).filter(([key, text]) => !LONG.includes(key) && (text.slice(0, -1).match(STOP) ?? []).length > 0), [])
     })
   }

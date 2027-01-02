@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { STAND_IN } from 'fishball-test-helpers/dsh-primitives'
+import { AGENT_PROVIDER } from 'fishball-shared/agent-provider'
 import { CATALOG, CHOICE, GROUPS, HOOK, LANGS, MODEL, SETTING, TASK, TIME, catalogOf } from './constants.mjs'
 import { MODEL_TEST, guidePage } from './page.mjs'
 
@@ -158,16 +159,24 @@ export function registerChoiceCases() {
         assert.deepEqual([page.taskModel.there(), page.next(), page.alerts()], [done, done, []])
       })
     }
-    caseTest('GUIDE-CHOICE-DT-02', 'buttons, ' + lang, 'nothing is chosen → the page has Skip guide, Back, Add a provider and Next, the button of the one choice and the models that swim; no tooltip and no other button', async (t) => {
+    caseTest('GUIDE-CHOICE-DT-02', 'buttons, ' + lang, 'nothing is chosen → the page has Skip guide, Back, Manage Providers and Next, the button of the one choice and the models that swim; no tooltip and no other button', async (t) => {
       const { guide, model } = await modelPage(t, { lang })
       const named = [HOOK.skip, HOOK.back, HOOK.side, HOOK.next].map((hook) => guide.one(hook))
       assert.ok(named.every((node) => node?.tag === 'button'), 'a button is missing')
-      assert.equal(guide.text(guide.one(HOOK.side)), words.add)
+      assert.equal(guide.text(guide.one(HOOK.side)), words.manage)
       const others = guide.nodes().filter((node) => node.tag === 'button' && String(node.props['aria-hidden']) !== 'true' && !named.includes(node) && node !== model.button())
       assert.deepEqual(others, guide.byHook(CHOICE.swims))
       assert.deepEqual(guide.nodes().filter(({ props }) => props[STAND_IN.tooltip] !== undefined || props.role === 'tooltip'), [])
     })
-    caseTest('GUIDE-CHOICE-ST-08', lang, `"${words.add}" opens DSH's own Models form in the page, with nothing to choose beside it; "${words.form.back}" comes back to the choice, and a model that DSH has since then swims and is offered`, async (t) => {
+    for (const [part, groups, label] of [['no provider', [], words.add], ['external agents alone', [{ ...FIRST, id: AGENT_PROVIDER }], words.add], ['a provider beside them', [{ ...FIRST, id: AGENT_PROVIDER }, SECOND], words.manage]]) {
+      caseTest('GUIDE-CHOICE-DT-11', `${part}, ${lang}`, `${part} → the button and the title of the page it opens both say "${label}"`, async (t) => {
+        const page = await modelPage(t, { lang, groups, ...ownParts() })
+        const button = page.guide.text(page.guide.one(HOOK.side))
+        await page.guide.pressHook(HOOK.side)
+        assert.deepEqual([button, page.title()], [label, label])
+      })
+    }
+    caseTest('GUIDE-CHOICE-ST-08', lang, `"${words.manage}" opens DSH's own Models form in the page, with nothing to choose beside it; "${words.form.back}" comes back to the choice, and a model that DSH has since then swims and is offered`, async (t) => {
       const parts = ownParts()
       const page = await changingPage(t, { lang, groups: [FIRST], open: parts.open })
       const { guide } = page

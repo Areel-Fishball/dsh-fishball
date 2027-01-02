@@ -13,16 +13,17 @@ window.__ModuleLoader__.load({
         agents: {
           intro: { title: '带上你已有的智能体', lead: 'DSH-NTR 是一个第三方插件，让你电脑上的 AI 智能体来驱动鱼丸。想用订阅而不是 API，就需要安装它。' },
           installing: { title: '正在接上它们', lead: '正在安装 DSH-NTR。' },
-          choose: { title: '点一下，让它加入', lead: '这些是在你电脑上找到的智能体，接入后由它们来驱动鱼丸。' },
+          choose: { title: '点一下，让它加入', lead: '接入后由它们来驱动鱼丸。' },
           all: { title: '都跟上了', lead: '接下来选一个默认模型。' }, none: '未找到智能体',
           install: '安装 DSH-NTR', busy: '正在安装…', api: 'API 接入', press: '接入', retry: '重试',
-          connected: '已接入', state: { connecting: '接入中……', 'signed-out': '未登录', silent: '未响应', unsupported: '不支持' },
+          other: { tile: '其他', title: '接入其他智能体', lead: '从 DSH-NTR 支持的智能体里选一个。', who: '智能体', missing: '未安装，先在电脑上安装它', go: '接入' },
+          connected: '已接入', state: { missing: '未安装', connecting: '接入中……', 'signed-out': '未登录', silent: '未响应', unsupported: '不支持' },
         },
         model: {
           title: '喂它一个默认模型', lead: '它和你沟通，统筹一切任务，但不负责具体的执行。', label: '默认模型', none: '请选择模型', empty: '还没有模型，先添加一个供应商。',
           tasks: { title: '再喂一个干活的模型', lead: '任务会话用它完成实际工作，最好选强模型。', label: '任务会话模型', follow: '跟随默认模型' },
-          effort: '推理强度', standard: '默认', add: '添加供应商', failed: '保存失败', unfit: '不支持已选的推理强度，请另选',
-          form: { title: '添加供应商', lead: '保存后，它的模型会游过来。', done: '返回模型' },
+          effort: '推理强度', standard: '默认', add: '添加供应商', manage: '管理供应商', failed: '保存失败', unfit: '不支持已选的推理强度，请另选',
+          form: { lead: '保存后，它的模型会游过来。', done: '返回模型' },
           test: {
             testing: '测试中……', ok: '配置成功', again: '重新测试',
             problem: { 'sign-in': '未登录，或 API Key 无效', model: '该模型不可用，请另选一个', quota: '额度已用完，请另选一个', busy: '请求过多，稍后重新测试', unreachable: '连接失败，检查网络和 API 地址', silent: '未响应，检查供应商或智能体', failed: '测试失败，检查供应商或智能体的配置' },
@@ -51,16 +52,17 @@ window.__ModuleLoader__.load({
         agents: {
           intro: { title: 'Bring the agents you already have', lead: 'DSH-NTR is a third-party plugin that lets AI agents on your computer run Fishball. To use a subscription instead of an API, you need to install it.' },
           installing: { title: 'Connecting them', lead: 'Installing DSH-NTR.' },
-          choose: { title: 'Press one to let it join', lead: 'These agents were found on your computer. Once connected, they run Fishball.' },
+          choose: { title: 'Press one to let it join', lead: 'Once connected, they run Fishball.' },
           all: { title: 'All of them are in', lead: 'Next, choose a default model.' }, none: 'No Agents Found',
           install: 'Install DSH-NTR', busy: 'Installing…', api: 'Or by API', press: 'Connect', retry: 'Retry',
-          connected: 'Connected', state: { connecting: 'Connecting…', 'signed-out': 'Not Signed In', silent: 'Not Responding', unsupported: 'Not Supported' },
+          other: { tile: 'Other', title: 'Connect Another Agent', lead: 'Choose one that DSH-NTR supports.', who: 'Agent', missing: 'Not installed, install it on the computer first', go: 'Connect' },
+          connected: 'Connected', state: { missing: 'Not Installed', connecting: 'Connecting…', 'signed-out': 'Not Signed In', silent: 'Not Responding', unsupported: 'Not Supported' },
         },
         model: {
           title: 'Feed it a default model', lead: 'It talks with you and coordinates every task, but does none of the work itself.', label: 'Default model', none: 'Choose a model', empty: 'No models yet, add a provider first.',
           tasks: { title: 'Now one for the real work', lead: 'Task sessions do the actual work with it, so a strong model is best.', label: 'Task session model', follow: 'Follow default model' },
-          effort: 'Reasoning effort', standard: 'Default', add: 'Add a provider', failed: 'Save Failed', unfit: 'The chosen reasoning effort is not supported, choose another',
-          form: { title: 'Add a provider', lead: 'Once saved, its models swim over.', done: 'Back to Models' },
+          effort: 'Reasoning effort', standard: 'Default', add: 'Add a provider', manage: 'Manage Providers', failed: 'Save Failed', unfit: 'The chosen reasoning effort is not supported, choose another',
+          form: { lead: 'Once saved, its models swim over.', done: 'Back to Models' },
           test: {
             testing: 'Testing…', ok: 'Setup Complete', again: 'Test Again',
             problem: { 'sign-in': 'Not signed in, or the API key is invalid', model: 'Model not available, choose another', quota: 'Quota used up, choose another', busy: 'Too many requests, test again later', unreachable: 'Connection failed, check the network and API address', silent: 'No response, check the provider or agent', failed: 'Test failed, check the setup of the provider or agent' },

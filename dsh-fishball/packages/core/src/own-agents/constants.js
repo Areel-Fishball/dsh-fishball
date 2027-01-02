@@ -42,9 +42,9 @@ export const PLUGIN = Object.freeze({
   unavailable: Object.freeze({ status: 503, code: 'unavailable' }),
 })
 
-/** An agent that the first-run guide connects (connect.js). `signedOut`: how ACP's own error for a missing sign-in begins; DSH-NTR hands on its text, not its code. */
+/** An agent that the first-run guide connects (connect.js). `missing`: DSH-NTR doesn't find its program on this computer. `signedOut`: how ACP's own error for a missing sign-in begins; DSH-NTR hands on its text, not its code. */
 export const CONNECT = Object.freeze({
-  state: Object.freeze({ connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
+  state: Object.freeze({ missing: 'missing', connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
   signedOut: /^Authentication required/,
 })
 

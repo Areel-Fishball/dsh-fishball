@@ -26,18 +26,18 @@ export function createConnect({ ntr, logger }) {
   }
 
   return Object.freeze({
-    /** The agents DSH-NTR has or could start on this computer: `{agent, name, state?}`, without a state while it is not added. */
+    /** The agents DSH-NTR has or knows: `{agent, name, state?}`, without a state while one could be added. */
     async choices() {
-      return (await ntr().found()).map(({ id, name, added }) => {
-        const state = states.get(id) ?? (added ? STATE.connected : undefined)
+      return (await ntr().found()).map(({ id, name, added, missing }) => {
+        const state = states.get(id) ?? (added ? STATE.connected : missing ? STATE.missing : undefined)
         return { agent: id, name, ...(state === undefined ? {} : { state }) }
       })
     },
-    /** Starts connecting `id` and answers at once; `choices` tells how it goes. An agent DSH-NTR doesn't name is not touched. */
+    /** Starts connecting `id` and answers at once; `choices` tells how it goes. An agent that DSH-NTR doesn't name or doesn't find is not touched. */
     async connect(id) {
       const line = ntr()
       const agent = (await line.found()).find((one) => one.id === id)
-      if (agent === undefined || states.get(id) === STATE.connecting) return
+      if (agent === undefined || agent.missing || states.get(id) === STATE.connecting) return
       states.set(id, STATE.connecting)
       void run(line, agent).then((state) => states.set(id, state))
     },

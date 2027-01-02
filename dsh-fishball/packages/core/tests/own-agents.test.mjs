@@ -586,6 +586,13 @@ row('25', 'the choices: an agent that is not added has no state, an added one is
   assert.deepEqual((await plugin.list()).choices, [{ agent: 'a', name: '<b>A</b>' }, { agent: 'b', name: 'B', state: 'connected' }])
   assert.deepEqual(calls, [], 'a look starts nothing')
 })
+row('36', 'an agent that is not on this computer is told as missing, and a connect for it starts nothing', async () => {
+  const { ntr, calls } = agentsToConnect([{ id: 'a', missing: true }])
+  const { plugin } = await ownDsh({ ...THERE, ntr })
+  assert.equal(stateOf(await plugin.connect('a')), 'missing')
+  await tick()
+  assert.deepEqual([stateOf(await plugin.list()), calls], ['missing', []])
+})
 row('26', 'the detection fails: the list still has the agents, and no choice', async () => {
   const { plugin } = await ownDsh({ ...THERE, ntr: { found: failing('no such method') } })
   assert.deepEqual(await plugin.list(), { ok: true, state: 'ready', version: WANTED, agents: CODEX, choices: [] })
@@ -674,11 +681,11 @@ async function answering(t, answers, options = {}) {
   return { ntr, sent }
 }
 const detected = (id, more = {}) => ({ id, name: id.toUpperCase(), detected: true, defaultCommand: id + '-cli', defaultArgs: ['acp'], ...more })
-row('31', 'the agents found: on this computer or set up already, by the owner\'s own name, without Fishball\'s copies and without a key', async (t) => {
+row('31', 'the agents found: all that DSH-NTR knows, and which of them are neither on this computer nor set up, by the owner\'s own name, without Fishball\'s copies and without a key', async (t) => {
   const currentConfig = { title: 'Mine', command: 'x', args: [], env: { KEY: 'fbtest-secret' } }
   const { ntr } = await answering(t, { 'agents/detect': () => ({ agents: [detected('a'), detected('gone', { detected: false }), detected('b', { detected: false, currentConfig }), detected('c', { currentConfig: { ...currentConfig, title: undefined } }), detected('fishball-own-h-1', { currentConfig })] }) })
   const found = await ntr.found()
-  assert.deepEqual(found.map(({ id, name, added }) => [id, name, added]), [['a', 'A', false], ['b', 'Mine', true], ['c', 'C', true]])
+  assert.deepEqual(found.map(({ id, name, added, missing }) => [id, name, added, missing]), [['a', 'A', false, false], ['gone', 'GONE', false, true], ['b', 'Mine', true, false], ['c', 'C', true, false]])
   assert.equal(JSON.stringify(found).includes('fbtest-secret'), false)
 })
 for (const [part, owner, defaultEnv, env] of [

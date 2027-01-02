@@ -452,7 +452,7 @@ window.__ModuleLoader__.load({
       targetIdField: 'targetId',
       state: Object.freeze({ notInstalled: 'not-installed', installing: 'installing', off: 'off', ready: 'ready', untested: 'untested', unsupported: 'unsupported' }),
       /** How connecting one agent of `choices` stands (core's src/own-agents/constants.js CONNECT.state); without a state it is not added. */
-      choice: Object.freeze({ connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
+      choice: Object.freeze({ missing: 'missing', connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
       problem: Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' }),
       /** A connector from before external agents lists no such tool. */
       oldConnector: 'unsupported-operation',
