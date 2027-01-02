@@ -3,7 +3,7 @@
  * this computer, with a key that lives in this process only.
  */
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import fs from 'node:fs/promises'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -43,9 +43,12 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
   }
 
   const file = path.join(process.env[NTR.state.variable] || path.join(os.homedir(), ...NTR.state.folder), NTR.state.file)
-  /** All definitions whole: the list of the RPC leaves out their environment and their MCP servers. */
+  /**
+   * All definitions whole: the list of the RPC leaves out their environment and their MCP servers. Read in one step: DSH-NTR runs in this process and
+   * writes the file in place in one step too, so nothing comes between, while a read beside it can find the file half written.
+   */
   async function stored() {
-    try { return JSON.parse(await fs.readFile(file, 'utf8')).agents ?? [] } catch (error) {
+    try { return JSON.parse(fs.readFileSync(file, 'utf8')).agents ?? [] } catch (error) {
       if (error.code === 'ENOENT') return []
       throw error
     }
