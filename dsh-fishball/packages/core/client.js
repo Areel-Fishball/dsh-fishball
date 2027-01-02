@@ -49,4 +49,4 @@ window.__ModuleLoader__.load({
     return { name: CORE.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): d62e82ae57a16edf */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 3d14ad6de53e1d9e */

@@ -23,9 +23,9 @@ export const NAV = Object.freeze({
   }),
   /** The status texts (unchanged) and their data-fishball-nav-status words and StateDots. */
   status: Object.freeze({
-    unavailable: Object.freeze({ en: 'Fishball session unavailable', zh: 'Fishball 会话不可用', dot: 'error' }),
-    failed: Object.freeze({ en: 'Fishball shortcut protection unavailable', zh: 'Fishball 快捷键保护不可用', dot: 'error' }),
-    pending: Object.freeze({ en: 'Preparing Fishball shortcut protection', zh: '正在准备 Fishball 快捷键保护', dot: 'ongoing' }),
+    unavailable: Object.freeze({ en: 'Session Unavailable', zh: '会话不可用', dot: 'error' }),
+    failed: Object.freeze({ en: 'Shortcut Protection Unavailable', zh: '快捷键保护不可用', dot: 'error' }),
+    pending: Object.freeze({ en: 'Preparing Shortcut Protection…', zh: '快捷键保护准备中……', dot: 'ongoing' }),
   }),
   statusRole: 'status',
   haspopup: 'dialog',

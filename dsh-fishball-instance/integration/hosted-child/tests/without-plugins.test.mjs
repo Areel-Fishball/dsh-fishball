@@ -1,5 +1,5 @@
 /**
- * Disable third-party plugins (README "Disable third-party plugins") in a real hosted child: a good and a bad plugin
+ * Disable Third-Party Plugins (README "Disable Third-Party Plugins") in a real hosted child: a good and a bad plugin
  * installed from folders on Fishball's own Plugins page. The bad one ends the process when it is applied and
  * switches off the child's web server, one of Fishball's own rows, so a start is ready only when both its row
  * is off and that change is put back.
@@ -39,7 +39,7 @@ eachSdk((sdk) => {
     evidence: w.evidence,
     async close() { try { await w.close() } finally { for (const remove of cleanup.splice(0)) await remove() } },
   }
-  perSdk(sdk, 'third-party plugins disabled', world, (row) => {
+  perSdk(sdk, 'Third-Party Plugins Disabled', world, (row) => {
     const step = (part, title, fn, id = 'WP-ST-01') => row(id, part, title, async () => {
       if (!folders) {
         const root = tempRoot({ defer: (remove) => cleanup.push(remove) })

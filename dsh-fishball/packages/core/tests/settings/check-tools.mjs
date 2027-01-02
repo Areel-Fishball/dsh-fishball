@@ -1,5 +1,5 @@
 /**
- * The card "Connected tools for watch checks" (Approvals tab; docs/design/simple-watch): core's setting `checkTools`, the exact names of
+ * The card "Connected Tools for Watch Checks" (Approvals tab; docs/design/simple-watch): core's setting `checkTools`, the exact names of
  * the connected (MCP) tools a watch's check may use. Requirements: one switch for each tool connected now (GET api/fishball/check-tools)
  * and for each named one that is not, marked as not connected; a switch writes the whole list at once; names are never typed; without any
  * tool, and when the list cannot be read, the card says so. Techniques: DT (connected x named), ST (on, off), EP (en, zh; stored values).
@@ -14,8 +14,8 @@ const ITEM = 'data-fishball-check-tool'
 const PATH = 'api/fishball/check-tools'
 const [SEARCH, SEND, GONE] = ['mcp__mail__search', 'mcp__mail__send_email', 'mcp__gone__tool']
 const WORDS = Object.freeze({
-  en: { title: 'Connected tools for watch checks', warns: /without asking you/, gone: /not connected/i, none: /No external tools are connected/, unavailable: /unavailable/i },
-  zh: { title: '观察检查可用的外部工具', warns: /都不会询问你/, gone: /未连接/, none: /没有已连接的外部工具/, unavailable: /不可用|无法/ },
+  en: { title: 'Connected Tools for Watch Checks', warns: /without asking you/, gone: /not connected/i, none: /No External Tools/, unavailable: /unavailable/i },
+  zh: { title: '观察检查可用的外部工具', warns: /都不会询问你/, gone: /未连接/, none: /没有外部工具/, unavailable: /不可用|无法/ },
 })
 async function open(t, { tools, stored, lang = 'en', answer = { status: 200, json: { tools } } }) {
   const world = settingsWorld({ lang, core: stored === undefined ? {} : { checkTools: stored } })

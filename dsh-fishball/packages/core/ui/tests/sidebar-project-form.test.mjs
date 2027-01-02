@@ -145,7 +145,7 @@ for (const lang of LANGS) {
       const { alert, ...rest } = formOf(p)
       said[label] = alert
       assert.deepEqual({ ...rest, alert: null }, kept, label)
-      assert.match(alert ?? '', lang === 'zh' ? /[\u4e00-\u9fff]/ : /^[A-Z][^\u4e00-\u9fff]+\.$/, label)
+      assert.match(alert ?? '', lang === 'zh' ? /[\u4e00-\u9fff]/ : /^[A-Z][^\u4e00-\u9fff]+[^.]$/, label)
       assert.ok(!alert.includes(label), 'the code itself: ' + alert)
     }
     assert.deepEqual([said['project-name-taken'], said['project-archived']], [p.words.taken, p.words.archived])

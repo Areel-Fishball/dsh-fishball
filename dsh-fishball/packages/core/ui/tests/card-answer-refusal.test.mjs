@@ -17,7 +17,7 @@ const opened = openedWith(live)
 
 const CODE = 'invalid-arguments'
 /** Today's generic sentence and how a code follows a sentence, by language. */
-const GENERIC = Object.freeze({ en: 'Fishball could not use that request.', zh: 'Fishball 无法处理这个请求。' })
+const GENERIC = Object.freeze({ en: 'Invalid Request', zh: '请求无效' })
 const CODE_TAIL = Object.freeze({ en: ' (' + CODE + ')', zh: '（' + CODE + '）' })
 const HAN = /\p{Script=Han}/u
 const NAMED = Object.freeze(['approve-not-clicked', 'file-unavailable'])

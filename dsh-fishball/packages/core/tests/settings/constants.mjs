@@ -120,7 +120,7 @@ export const MARK = Object.freeze({
 export const TABS = Object.freeze([
   Object.freeze({ id: 'general', label: 'General', purpose: 'The DSH default model Fishball follows, Fishball\'s appearance and the identity it shows to each DSH.' }),
   Object.freeze({ id: 'connections', label: 'Connections', purpose: 'The DSHs Fishball manages, and how it signs in to them.' }),
-  Object.freeze({ id: 'approvals', label: 'Approvals & wake', purpose: 'When Fishball must ask you first, and how events wake it.' }),
+  Object.freeze({ id: 'approvals', label: 'Approvals & Wake', purpose: 'When Fishball must ask you first, and how events wake it.' }),
   Object.freeze({ id: 'addons', label: 'Add-ons', purpose: 'Optional helpers that run inside Fishball, each with its own switch.' }),
   Object.freeze({ id: 'plugins', label: 'Plugins', purpose: 'Plugins installed in Fishball\'s own DSH. Any change restarts Fishball.' }),
 ])
@@ -145,18 +145,18 @@ export const CARD = Object.freeze({
 
 /** The kit's English words (copy.js labels and mockup.js T), as the page shows them. */
 export const WORD = Object.freeze({
-  saved: '✓ Saved', save: 'Save', discard: 'Discard', discardQ: 'Discard changes?',
-  restartNeeded: 'Restart needed', restartFishball: 'Restart Fishball',
-  builtIn: 'Built in', noTargets: 'No DSH targets', unavailable: 'Unavailable', notSet: 'Not set', modelDefault: 'Model default', follow: 'Follow Fishball',
+  saved: '✓ Saved', save: 'Save', discard: 'Discard', discardQ: 'Discard Changes?',
+  restartNeeded: 'Restart Needed', restartFishball: 'Restart Fishball',
+  builtIn: 'Built in', noTargets: 'No DSH Targets', unavailable: 'Unavailable', notSet: 'Not Set', modelDefault: 'Model Default', follow: 'Follow Fishball',
   /** The Test's results (requirement C) as the page names them. */
-  test: Object.freeze({ reachable: 'Reachable', unreachable: 'Not reachable', 'not-fishball': 'Not Fishball', 'blocks-framing': 'Blocks framing' }),
+  test: Object.freeze({ reachable: 'Reachable', unreachable: 'Not Reachable', 'not-fishball': 'Not Fishball', 'blocks-framing': 'Blocks Framing' }),
   /** Field labels the staged rows are found by (copy.js label). */
   label: Object.freeze({
-    name: 'Name', id: 'Fishball id', quickAccessUrl: 'Quick access URL', clientMetadataUrl: 'Client metadata URL',
-    quietWindow: 'Quiet window', largestBatch: 'Largest batch', effort: 'Reasoning effort',
+    name: 'Name', id: 'Fishball ID', quickAccessUrl: 'Quick Access URL', clientMetadataUrl: 'Client Metadata URL',
+    quietWindow: 'Quiet window', largestBatch: 'Largest batch', effort: 'Reasoning Effort',
   }),
   /** The design's validation phrases (one short phrase under the field). */
-  invalid: Object.freeze({ id: 'A–Z a–z 0–9 _ -', n0: '≥ 0', n1: '≥ 1', notUrl: 'Not a URL', noUser: 'No user or password', noQuery: 'No ? or # part', useHttps: 'Use https' }),
+  invalid: Object.freeze({ id: 'A–Z a–z 0–9 _ -', n0: '≥ 0', n1: '≥ 1', notUrl: 'Invalid URL', noUser: 'No User or Password', noQuery: 'No ? or # part', useHttps: 'Use https' }),
   /** The removed Sidebar logo control's two options (never drawn now). */
   brand: Object.freeze({ fishball: 'Fishball', deepseek: 'DeepSeek' }),
 })
@@ -285,35 +285,35 @@ export const freshToken = () => 'fbtest-token-' + randomBytes(18).toString('base
  * words, the stored tokens and the preset colours. Sources: the requirements only.
  */
 export const APPEARANCE = Object.freeze({
-  title: 'Fishball appearance',
+  title: 'Fishball Appearance',
   /** The stored field (core's namespace) and its two members. */
   setting: 'appearance',
   /** The preset icons in order, then the drawing token, with their labels. */
   icons: Object.freeze(['fishball', 'chat', 'folder', 'flag', 'rocket', 'book', 'wrench', 'flask']),
   drawing: 'drawing',
-  iconLabel: Object.freeze({ fishball: 'Fishball', chat: 'Chat', folder: 'Folder', flag: 'Flag', rocket: 'Rocket', book: 'Book', wrench: 'Wrench', flask: 'Flask', drawing: 'Drawn icon' }),
+  iconLabel: Object.freeze({ fishball: 'Fishball', chat: 'Chat', folder: 'Folder', flag: 'Flag', rocket: 'Rocket', book: 'Book', wrench: 'Wrench', flask: 'Flask', drawing: 'Drawn Icon' }),
   /** What a drawn icon without a name is called, the choice that draws one, and the cross of a kept one, by language (2026-12-31, "Drawn icons"). */
-  drawn: Object.freeze({ en: 'Drawn icon', zh: '画的图标' }),
-  drawLabel: Object.freeze({ en: 'Draw one in Everything', zh: '去 Everything 画一个' }),
-  removeLabel: Object.freeze({ en: (name) => 'Remove ' + name, zh: (name) => '删掉' + name }),
+  drawn: Object.freeze({ en: 'Drawn Icon', zh: '画的图标' }),
+  drawLabel: Object.freeze({ en: 'Draw One in Everything', zh: '去 Everything 画一个' }),
+  removeLabel: Object.freeze({ en: (name) => 'Remove ' + name, zh: (name) => '删除' + name }),
   /** The preset colours in order (key → hex), then Custom. */
   colors: Object.freeze({ magenta: '#EC0A6E', coral: '#DE5946', amber: '#D78017', leaf: '#579538', mint: '#009579', blue: '#3974ED', violet: '#8756CB', slate: '#697991' }),
   custom: 'custom',
   colorLabel: Object.freeze({ magenta: 'Magenta', coral: 'Coral', amber: 'Amber', leaf: 'Leaf', mint: 'Mint', blue: 'Blue', violet: 'Violet', slate: 'Slate', custom: 'Custom' }),
   /** The legacy DeepSeek theme's colour, shown as Custom when nothing newer decides it. */
   legacyDeepseek: Object.freeze({ brandStyle: 'deepseek', hex: '#4D6BFE' }),
-  legend: Object.freeze({ icons: 'Icon', colors: 'Theme color' }),
-  hexLabel: 'Hex color',
+  legend: Object.freeze({ icons: 'Icon', colors: 'Theme Color' }),
+  hexLabel: 'Hex Color',
   /** The summary's separator ("Rocket · Violet"). */
   separator: ' · ',
   /** The status words: a save announces saved; a failure asks to retry (“retry” or “try again”). */
-  status: Object.freeze({ saved: /saved/i, retry: /retry|try again/i }),
+  status: Object.freeze({ saved: /saved/i, retry: /save failed/i }),
   /**
    * The stale notice (lead’s defect list D1/D2, 2026-12-21): the status line’s data-fishball-appearance-status value and
    * its words when the source changed under an unsaved draft (a new drawing under a dirty Session drawing draft, or the
    * saved value changed elsewhere).
    */
-  stale: Object.freeze({ kind: 'stale', text: 'Changed elsewhere. Check before saving.' }),
+  stale: Object.freeze({ kind: 'stale', text: 'Changed elsewhere, check before saving' }),
   /** The status line’s other data-fishball-appearance-status values these rows name. */
   kind: Object.freeze({ clean: 'clean', dirty: 'dirty', saved: 'saved', failed: 'failed' }),
   /** The container width at and below which pickers and preview stack. */

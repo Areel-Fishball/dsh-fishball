@@ -35,7 +35,7 @@ export const U09 = Object.freeze({
   view: Object.freeze({ list: 'list', rail: 'rail' }),
   state: SEAM_TARGETS.state,
   /** The badge word while the stream is not live (unchanged context). */
-  staleWord: Object.freeze({ en: 'Out of date', zh: '已过时' }),
+  staleWord: Object.freeze({ en: 'Outdated', zh: '过时' }),
   /** A rail dot's label: `<name> · <badge>`. */
   labelJoin: ' · ',
   lang: Object.freeze({ en: 'en', zh: 'zh' }),

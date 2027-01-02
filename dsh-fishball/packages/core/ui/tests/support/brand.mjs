@@ -62,7 +62,7 @@ export const STATUS = Object.freeze({
   connected: Object.freeze({ state: 'idle', text: 'Connected', dot: 'done' }),
   working: Object.freeze({ state: 'working', text: 'Working', dot: 'ongoing' }),
   offline: Object.freeze({ state: 'offline', text: 'Offline', dot: 'error' }),
-  attention: Object.freeze({ state: 'attention', text: 'Waiting for you', dot: 'warning' }),
+  attention: Object.freeze({ state: 'attention', text: 'Waiting for You', dot: 'warning' }),
 })
 
 /** Badge boundaries: 1..99 is the number, above that "99+", zero shows no badge. */

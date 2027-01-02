@@ -189,7 +189,7 @@ eachSdk((sdk) => {
     })
   }
   // ------------------------------------------------------------------ the plugins' own page
-  for (const [lang, manage, own] of [['en', /manage plugins/i, /Open Fishball.*on its Plugins page/i], ['zh', /管理插件/, /打开 Fishball.*插件页/]]) {
+  for (const [lang, manage, own] of [['en', /manage plugins/i, /on Fishball's Plugins page/], ['zh', /管理插件/, /在 Fishball 的插件页/]]) {
     caseTest(sdk, 'CARD-TEXT-EP', lang, `${lang}: no text of the page names a Manage plugins button; a start without the plugins and an unexpected stop send people to Fishball's own Plugins page`, async (t) => {
       const { page, tree } = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.ready, { withoutPlugins: true }) }) })
       const texts = [...page.dictionaries.values()].flatMap((dicts) => Object.values(dicts[lang]))

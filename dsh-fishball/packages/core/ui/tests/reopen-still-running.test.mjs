@@ -78,8 +78,8 @@ async function sent(t, lang, answer, { again = false } = {}) {
 }
 /** What each language says, in one sentence: not sent, the earlier work goes on, send it again later. */
 const SAYS = Object.freeze({
-  en: 'Message not sent: this session is still finishing earlier work; send it again in a while.',
-  zh: '消息未发送：会话还在结束之前的工作，请稍后再发。',
+  en: 'Not Sent, earlier work is still finishing',
+  zh: '未发送，之前的工作还在收尾',
 })
 /** The part of it that no other failure may say. */
 const EARLIER = Object.freeze({ en: /earlier work/i, zh: /之前的工作/ })

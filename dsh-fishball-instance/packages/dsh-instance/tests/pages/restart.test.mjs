@@ -1,8 +1,8 @@
 /**
- * The card's state, and its Restart, Start again and Disable third-party plugins (README "Settings card",
- * "Disable third-party plugins"): Restart asks first, and its confirmation also offers Disable third-party
- * plugins; it shows while the child is ready or stopped and is disabled while it starts or stops.
- * After a failed start Start again and Disable third-party plugins take the place of the other buttons. All
+ * The card's state, and its Restart, Start Again and Disable Third-Party Plugins (README "Settings card",
+ * "Disable Third-Party Plugins"): Restart asks first, and its confirmation also offers Disable Third-Party
+ * Plugins; it shows while the child is ready or stopped and is disabled while it starts or stops.
+ * After a failed start Start Again and Disable Third-Party Plugins take the place of the other buttons. All
  * four POST restart, `{}` or `{withoutPlugins: true}`.
  *
  * | Case | Technique | Input | Expected |
@@ -12,9 +12,9 @@
  * | CARD-FAILED-EP | EP | failed with a code and a detail | both show, and the code's hook |
  * | CARD-SAFE-DT ×3 | DT over withoutPlugins × state | true ready / true starting / false ready | the mark ×2 / none |
  * | CARD-FLOW ×2 | ST (en / zh) | click → Cancel → click → Restart → held answer → answer | nothing until confirmed; one POST {}; Restarting… disabled; back to Restart |
- * | CARD-FLOW safe | ST | click → Disable third-party plugins | one POST {withoutPlugins: true}, the dialog closed |
- * | CARD-SAFE-EP ×2 | EP over the language | Disable third-party plugins on a failed card and in the confirmation | its name, and that it is for one start and uninstalls nothing |
- * | CARD-RETRY ×2 | ST | failed → Retry / Disable third-party plugins, held, answered starting | POST at once, no dialog, both disabled while held, then Restart back |
+ * | CARD-FLOW safe | ST | click → Disable Third-Party Plugins | one POST {withoutPlugins: true}, the dialog closed |
+ * | CARD-SAFE-EP ×2 | EP over the language | Disable Third-Party Plugins on a failed card and in the confirmation | its name, and that it is for one start and uninstalls nothing |
+ * | CARD-RETRY ×2 | ST | failed → Retry / Disable Third-Party Plugins, held, answered starting | POST at once, no dialog, both disabled while held, then Restart back |
  * | CARD-REFUSE ×3 | EP over refused | instance-disabled, another code, none | an alert: its words / the code / none |
  * | CARD-LIVE | ST | polled ready → starting → failed → stopped → disabled → ready | the buttons follow each |
  * | CARD-POLL | EP over visibility (page clock) | visible / hidden / visible / unmounted, 2.5 s each | ≥ 2 reads / none / ≥ 2 / none |
@@ -79,7 +79,7 @@ eachSdk((sdk) => {
 
   // ------------------------------------------------------------------ Restart and its confirmation
   for (const lang of PAGE_UI.langs) {
-    caseTest(sdk, 'CARD-FLOW', lang, `${lang}: click → a dialog with Cancel, Disable third-party plugins and Restart (nothing posted) → Cancel (nothing) → click → Restart → "Restarting…" disabled until answered → Restart`, async (t) => {
+    caseTest(sdk, 'CARD-FLOW', lang, `${lang}: click → a dialog with Cancel, Disable Third-Party Plugins and Restart (nothing posted) → Cancel (nothing) → click → Restart → "Restarting…" disabled until answered → Restart`, async (t) => {
       const { page, tree, answer } = await heldRestart(t, sdk, STATE.ready, lang)
       const label = wordsOf(button(tree(), 'restart'))
       assert.deepEqual(openDialogs(tree()), [], 'a dialog is open before Restart was pressed')
@@ -109,7 +109,7 @@ eachSdk((sdk) => {
       assert.deepEqual(alerts(tree()), [], 'an alert after a plain answer')
     })
   }
-  caseTest(sdk, 'CARD-FLOW', 'safe', 'the confirmation\'s Disable third-party plugins posts {withoutPlugins: true} once and closes the dialog', async (t) => {
+  caseTest(sdk, 'CARD-FLOW', 'safe', 'the confirmation\'s Disable Third-Party Plugins posts {withoutPlugins: true} once and closes the dialog', async (t) => {
     const { page, tree } = await openSettings(t, sdk)
     await page.press(button(tree(), 'restart'))
     await page.press(button(openDialogs(tree()), 'restartSafe'))
@@ -143,7 +143,7 @@ eachSdk((sdk) => {
     })
   }
 
-  for (const [part, refused, words] of [['instance-disabled', RESTART.refusal, /switched off/], ['other code', RESTART.otherRefusal, new RegExp(RESTART.otherRefusal)], ['none', undefined, undefined]]) {
+  for (const [part, refused, words] of [['instance-disabled', RESTART.refusal, /^Instance Off$/], ['other code', RESTART.otherRefusal, new RegExp(RESTART.otherRefusal)], ['none', undefined, undefined]]) {
     caseTest(sdk, 'CARD-REFUSE', part, `restart answers ${refused === undefined ? 'without refused → no alert' : 'refused ' + refused + ' → an alert says so'}`, async (t) => {
       const world = scriptedInstance({ handlers: { ['POST ' + ROUTE.restart]: () => statusOf(STATE.ready, refused === undefined ? {} : { refused }) } })
       const { page, tree } = await openSettings(t, sdk, { world })

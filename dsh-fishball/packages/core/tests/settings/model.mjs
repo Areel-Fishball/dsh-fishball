@@ -307,7 +307,7 @@ export function registerModelCases() {
     })
   }
   for (const [part, effort] of [['none', undefined], ['one the model does not offer', 'no-such-effort']]) {
-    caseTest('SET4-MOD-DT-06', part, `the DSH default model's saved effort is ${part} → "Not set" is shown first, as chosen, and cannot be chosen; a level that is chosen is saved and "Not set" is gone`, async (t) => {
+    caseTest('SET4-MOD-DT-06', part, `the DSH default model's saved effort is ${part} → "Not Set" is shown first, as chosen, and cannot be chosen; a level that is chosen is saved and "Not Set" is gone`, async (t) => {
       const page = await settingsPage(t, { dshDefault: selection(BETA, effort) }, TAB.general)
       const levels = BETA.efforts.map(({ name }) => [name, true])
       assert.deepEqual([await page.offered(effortControl(page)), page.chosen(effortControl(page)), page.writes()], [[[WORD.notSet, false], ...levels], WORD.notSet, []])

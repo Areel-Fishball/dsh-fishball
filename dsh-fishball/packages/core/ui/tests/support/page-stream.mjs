@@ -29,8 +29,8 @@ export const HEALTH_HOOK = Object.freeze({
 })
 /** The notice words of each health state and the Reconnect label (R-FIX-FUI F3 copy). */
 export const NOTICE_TEXT = Object.freeze({
-  stale: Object.freeze({ en: 'Reconnecting to Fishball… What is shown here may be out of date.', zh: '正在重新连接 Fishball… 此处显示的内容可能已过时。' }),
-  closed: Object.freeze({ en: 'The connection to Fishball was lost. What is shown here may be out of date.', zh: '与 Fishball 的连接已断开。此处显示的内容可能已过时。' }),
+  stale: Object.freeze({ en: 'Reconnecting, this may be outdated…', zh: '重新连接中，内容可能过时……' }),
+  closed: Object.freeze({ en: 'Disconnected, this may be outdated', zh: '连接已断开，内容可能过时' }),
   retry: Object.freeze({ en: 'Reconnect', zh: '重新连接' }),
 })
 

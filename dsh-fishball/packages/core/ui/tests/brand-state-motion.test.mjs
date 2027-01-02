@@ -329,7 +329,7 @@ t('U08-2', 'idle → working, then repeats', 'idle after readiness → the manag
   assertSettled(p, S.working, 'after the repeats')
 })
 
-t('U08-3', 'working → attention → still attention', 'working, then an open card → attention, one replacement, badge 1, Waiting for you (1); then the manager stops running with the card open → attention holds: no replacement, the wag off, count and description unchanged, and the brand button still opens the manager session', async (c) => {
+t('U08-3', 'working → attention → still attention', 'working, then an open card → attention, one replacement, badge 1, Waiting for You (1); then the manager stops running with the card open → attention holds: no replacement, the wag off, count and description unchanged, and the brand button still opens the manager session', async (c) => {
   const p = await readyPage(c, SETUP.working)
   assert.ok(p.artClasses().includes(U08.wag.fishball), 'precondition: working wags')
   const run = await play(p, () => p.deliver(TOPIC.asks, asks(1)))

@@ -14,14 +14,14 @@ export const OTHER = DECK_LIVE.other
 
 /** The requirements' words (en, and zh where the requirement gives it). */
 export const WORDS = Object.freeze({
-  waiting: 'Waiting for you',
-  openLabel: Object.freeze({ en: 'Open the questions', zh: '打开问题' }),
+  waiting: 'Waiting for You',
+  openLabel: Object.freeze({ en: 'Open the Questions', zh: '打开问题' }),
   tag: Object.freeze({ question: 'Question', approval: 'Approval', review: 'Review' }),
   reviewTag: Object.freeze({ en: 'Review', zh: '复核' }),
   /** "Sent N answers · waiting for Fishball" (a prefix: the count's noun may be singular for 1). */
   sent: (n) => 'Sent ' + n + ' answer',
   sentTail: 'waiting for Fishball',
-  taskReview: Object.freeze({ en: 'Task review', zh: '任务复核' }),
+  taskReview: Object.freeze({ en: 'Task Review', zh: '任务复核' }),
   /** R3: the removed answered marks (✓ on tabs, "✓ n" on the pile). */
   tick: '✓',
   cap: '99+',
@@ -42,7 +42,7 @@ export const WORDS = Object.freeze({
   mark: '\u2060',
   /** R5 / R2: an unknown refusal code is shown as-is after fishball-ui's conflict sentence (client.js's shared refusal words). */
   /** H2 (the audit fixes, 2026-12-12): the reason of DSH's composer block while an answer posts. */
-  posting: Object.freeze({ en: 'Sending your answer…', zh: '正在发送回答…' }),
+  posting: Object.freeze({ en: 'Sending…', zh: '发送中……' }),
   refusedCode: Object.freeze({ en: (code) => 'Fishball refused that. (' + code + ')', zh: (code) => 'Fishball 拒绝了此操作。（' + code + '）' }),
 })
 

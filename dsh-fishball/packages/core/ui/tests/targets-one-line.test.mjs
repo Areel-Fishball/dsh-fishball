@@ -24,7 +24,7 @@ after(stopFrameEnvironment)
 const { connected: OK, connecting: BUSY, failed: BAD } = U09.state
 const UNSET = U09.state.notSet
 const { en: EN, zh: ZH } = U09.lang
-const TITLE = Object.freeze({ en: 'DSH targets', zh: 'DSH 目标' })
+const TITLE = Object.freeze({ en: 'DSH Targets', zh: 'DSH 目标' })
 const SUMMARY = 'data-fishball-targets-summary'
 const show = (v) => JSON.stringify(v)
 const rowsOf = (states) => states.map((state, i) => ({ i, ...(typeof state === 'string' ? { state } : state) }))
@@ -39,17 +39,17 @@ const isFolded = (p) => p.viewRoot().props[SIDEBAR.foldedHook] !== undefined
 const summary = (p) => p.nodes().find((n) => n.props[SUMMARY] !== undefined)
 const label = (p) => p.foldButton().props['aria-label']
 
-caseTest('TOL-ST-01', 'load, open, fold', 'the list loads as one line: a button named "DSH targets · Connected 2/2", collapsed, over the folded content; pressed → open, named "DSH targets", its rows as before; pressed again → one line', async (t) => {
+caseTest('TOL-ST-01', 'load, open, fold', 'the list loads as one line: a button named "DSH Targets · Connected 2/2", collapsed, over the folded content; pressed → open, named "DSH Targets", its rows as before; pressed again → one line', async (t) => {
   const p = await foldedPage(t, [OK, OK])
   assert.equal(isFolded(p), true, 'folded at load')
   assert.equal(p.foldButton().tag, 'button')
-  assert.equal(label(p), 'DSH targets · Connected 2/2')
+  assert.equal(label(p), 'DSH Targets · Connected 2/2')
   assert.equal(String(p.foldButton().props['aria-expanded']), 'false')
   const body = p.nodes().find((n) => n.props.id !== undefined && n.props.id === p.foldButton().props['aria-controls'])
   assert.ok(body && p.below(body).some((n) => n.props[U09.hook.target] !== undefined), 'the button controls the rows')
   await p.press(p.foldButton())
   assert.equal(isFolded(p), false, 'opened')
-  assert.deepEqual([label(p), String(p.foldButton().props['aria-expanded'])], ['DSH targets', 'true'])
+  assert.deepEqual([label(p), String(p.foldButton().props['aria-expanded'])], ['DSH Targets', 'true'])
   assert.equal(summary(p), undefined, 'the rows say it now')
   assert.equal(p.targetIds().length, 2)
   await p.press(p.foldButton())
@@ -67,7 +67,7 @@ const LINES = Object.freeze([
   ['one failed', [BAD], 'failed', 'Failed'],
   ['failed beside every other state', [OK, UNSET, BUSY, BAD], 'failed', 'Failed 1/4'],
   ['connecting over not set', [OK, UNSET, BUSY], 'connecting', 'Connecting 1/3'],
-  ['not set over connected', [OK, UNSET, UNSET], 'not-set', 'Not set 2/3'],
+  ['not set over connected', [OK, UNSET, UNSET], 'not-set', 'Not Set 2/3'],
   ['a pairing warning over a failure', [BAD, waiting], 'waiting', null],
 ])
 for (const [row, states, key, text] of LINES) {
@@ -84,22 +84,22 @@ for (const [row, states, key, text] of LINES) {
 caseTest('TOL-EP-01', 'zh', '(zh) the line reads "DSH 目标 · 失败 1/2"', async (t) => {
   assert.equal(label(await foldedPage(t, [OK, BAD], { lang: ZH })), 'DSH 目标 · 失败 1/2')
 })
-caseTest('TOL-ST-02', 'a change while folded', 'folded, a target fails → the line says so with one replacement; the page connection lost → "Out of date"', async (t) => {
+caseTest('TOL-ST-02', 'a change while folded', 'folded, a target fails → the line says so with one replacement; the page connection lost → "Outdated"', async (t) => {
   const p = await foldedPage(t, [OK, OK])
   const from = p.mark()
   await p.deliver(await stripFrame(rowsOf([OK, BAD])))
   await p.rest()
-  assert.equal(label(p), 'DSH targets · Failed 1/2')
+  assert.equal(label(p), 'DSH Targets · Failed 1/2')
   assert.ok(p.log.styles.slice(from.styles).some((w) => w.prop === U09.transform && w.value !== ''), 'the line moved')
   assert.equal(isFolded(p), true, 'it stays folded')
   await p.fail(false)
-  assert.equal(label(p), 'DSH targets · ' + U09.staleWord.en)
+  assert.equal(label(p), 'DSH Targets · ' + U09.staleWord.en)
 })
 
 caseTest('TOL-ST-03', 'the rail', 'folded, the collapsed sidebar shows one dot named as the line; pressed → the sidebar widens and the list is open; collapsed again → one dot per target', async (t) => {
   const p = await foldedPage(t, [OK, BAD, OK], { wide: false })
   const dots = () => p.below(p.viewRoot()).filter((n) => n.tag === 'button')
-  assert.deepEqual(dots().map((n) => n.props['aria-label']), ['DSH targets · Failed 1/3'])
+  assert.deepEqual(dots().map((n) => n.props['aria-label']), ['DSH Targets · Failed 1/3'])
   await p.press(dots()[0])
   assert.equal(p.mounts.expands, 1, 'the sidebar widens')
   await p.setWide(true)

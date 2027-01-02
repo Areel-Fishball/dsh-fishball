@@ -19,7 +19,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { CLIENT, FIXTURE, FORBIDDEN, MOVED, NESTED_CLIENT, UI_PACKAGE, UI_PACKAGES } from './constants.mjs'
-import { CHUNK_FAILS, baseFile, describeRef, loadChunk, loadClient, manifestNames, manifestOf, platform, references, startClient, stylesOf } from './subject.mjs'
+import { CHUNK_FAILS, describeRef, loadChunk, loadClient, manifestNames, manifestOf, platform, references, startClient, stylesOf } from './subject.mjs'
 
 const show = (v) => JSON.stringify(v)
 const FORBIDDEN_NAMES = Object.freeze([...FORBIDDEN.dshSide, FORBIDDEN.core])
@@ -76,15 +76,17 @@ export function registerPackageCases() {
   })
 
   // ================================================================ moved unchanged (interface item 10)
-  // Re-baselined (R-FIX-FUI F1): PAIRING_TEXT gained the card's `title`, `chooseFailed` and `locale`;
-  // every key core's copy had still answers as it did.
-  caseTest('UI-UC-06', 'moved', `src/pairing/text.js: PAIRING_TEXT answers as ui/pairing/text.js did at ${MOVED.ref} for every key it had (every formatter, en and zh), and adds title, chooseFailed and locale`, async (t) => {
-    const now = (await importOwn(MOVED.pairing.after))[MOVED.pairing.export]
-    const before = (await import(pathToFileURL(baseFile(t, MOVED.ref, MOVED.pairing.before)).href))[MOVED.pairing.export]
-    const picture = (o, keysOf) => Object.fromEntries(Object.entries(o).map(([lang, words]) => [lang, Object.fromEntries(keysOf(lang).map((k) => [k, typeof words[k] === 'function' ? words[k](...MOVED.args) : words[k]]))]))
-    const oldKeys = (lang) => Object.keys(before[lang])
-    assert.deepEqual(picture(now, oldKeys), picture(before, oldKeys))
-    for (const lang of Object.keys(before)) assert.deepEqual(Object.keys(now[lang]).filter((k) => !oldKeys(lang).includes(k)).sort(), [...MOVED.pairing.added].sort(), lang)
+  // The words themselves changed with the owner's rules for texts (2027-01-02), so they are no longer compared with core's old copy.
+  caseTest('UI-UC-06', 'moved', 'src/pairing/text.js: PAIRING_TEXT has the same words and formatters in en and zh, each says something, and none of the short ones ends in a full stop', async () => {
+    const words = (await importOwn(MOVED.pairing.after))[MOVED.pairing.export]
+    const LONG = ['warnMatch', 'warnMismatch']
+    assert.deepEqual(Object.keys(words.zh), Object.keys(words.en))
+    for (const added of MOVED.pairing.added) assert.ok(Object.hasOwn(words.en, added), added)
+    for (const [lang, of] of Object.entries(words)) for (const [key, word] of Object.entries(of)) {
+      const text = typeof word === 'function' ? word(...MOVED.args) : word
+      assert.ok(text.trim().length > 0, lang + ' ' + key)
+      if (!LONG.includes(key)) assert.doesNotMatch(text, /[.。]$/, lang + ' ' + key)
+    }
   })
   caseTest('UI-UC-06', 'moved', `src/status/index.js exports ${MOVED.status.exports.join(', ')}`, async () => {
     const mod = await importOwn(MOVED.status.after)

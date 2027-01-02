@@ -1,6 +1,6 @@
 /**
  * The Task session model card (General tab): core's own `taskModel` setting, never DSH's default. Requirements:
- * the model select offers "Follow Fishball" and the catalog's models, the effort control "Model default" and the model's
+ * the model select offers "Follow Fishball" and the catalog's models, the effort control "Model Default" and the model's
  * efforts (./model.mjs); the card says it affects task sessions only, shows the model in use and where it comes from, resets to
  * inherit, and names a saved effort the model does not support and a saved model DSH does not offer.
  *
@@ -86,7 +86,7 @@ export function registerTaskModelCases() {
 
   // RV-S10 (the owner, 2026-12-22): an unsupported effort stops task sessions with an error; the card says so and claims no
   // other effort in use.
-  const STOPS = { en: { error: /\bturns end in an error\b/i, fallback: /\bis used\b/i }, zh: { error: /以错误结束/, fallback: /因此使用/ } }
+  const STOPS = { en: { error: /\btask sessions will fail\b/i, fallback: /\bis used\b/i }, zh: { error: /任务会话会失败/, fallback: /因此使用/ } }
   for (const [lang, words] of Object.entries(STOPS)) {
     caseTest('SET-TASKMODEL-DT-02', 'unsupported effort, ' + lang, 'a saved effort the model lacks is named once with what happens: task sessions end in an error and do not use the model\'s default; no default effort is shown in use; nothing is written', async (t) => {
       for (const [model, name] of [[REASONING, 'with efforts'], [PLAIN, 'without efforts']]) {
@@ -102,7 +102,7 @@ export function registerTaskModelCases() {
   }
 
   for (const [part, reasoningEffort, chosen] of [['none', undefined, WORD.modelDefault], ['one it offers', 'low', nameOf(REASONING.reasoning.efforts, 'low')], ['one it does not offer', 'no-such-effort', WORD.modelDefault]]) {
-    caseTest('SET-TASKMODEL-DT-06', part, `the saved effort is ${part} → "${chosen}" is chosen, "Model default" comes first and every option can be chosen; nothing is written; a level that is chosen is saved beside the same model`, async (t) => {
+    caseTest('SET-TASKMODEL-DT-06', part, `the saved effort is ${part} → "${chosen}" is chosen, "Model Default" comes first and every option can be chosen; nothing is written; a level that is chosen is saved beside the same model`, async (t) => {
       const page = await open(t, saved(REASONING, reasoningEffort))
       assert.deepEqual([await page.offered(effort(page)), page.chosen(effort(page))], [[WORD.modelDefault, ...REASONING.reasoning.efforts.map(({ name }) => name)].map((name) => [name, true]), chosen])
       assert.deepEqual(page.writes(), [])
@@ -116,7 +116,7 @@ export function registerTaskModelCases() {
     const page = await open(t, saved('gone-model'))
     assert.ok(marked(page, EFFECTIVE).includes('gone-model'))
     assert.match(marked(page, SOURCE), /set here/i)
-    assert.equal(page.phrases(card(page)).filter((phrase) => /not available/i.test(phrase)).length, 1)
+    assert.equal(page.phrases(card(page)).filter((phrase) => /model unavailable/i.test(phrase)).length, 1)
     assert.ok(resetButton(page))
     assert.deepEqual(page.writes(), [])
   })
@@ -130,7 +130,7 @@ export function registerTaskModelCases() {
   caseTest('SET-TASKMODEL-EP-01', 'zh', 'the card is in Chinese', async (t) => {
     const page = await open(t, saved('gone-model'), { lang: 'zh' })
     const text = textOf(card(page))
-    for (const word of ['任务会话模型', '在此设置', '恢复为跟随 Fishball', '该模型不可用']) assert.ok(text.includes(word), word + ': ' + text)
+    for (const word of ['任务会话模型', '在此设置', '恢复为跟随 Fishball', '模型不可用']) assert.ok(text.includes(word), word + ': ' + text)
     assert.match((await optionsOf(page))[0], /跟随 Fishball/)
   })
 }

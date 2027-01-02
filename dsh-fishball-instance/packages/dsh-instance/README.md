@@ -109,11 +109,12 @@ Manually added targets still lose their old credentials when retargeted to anoth
 
 - **A switched-off entry stays off**, after a reinstall too. Switch it on in the connector, then press
   **Reconnect** or restart Fishball.
-- **A deleted entry** is not made again by a start or by **Start again**; the page shows the notice
+- **A deleted entry** is not made again by a start or by **Start Again**; the page shows the notice
   `hosted-entry-deleted`. **Reconnect** makes a new one, which does not get the old pairing or its sessions.
   A child that holds nothing at all (a new installation) gets an entry without asking.
 - **Reconnect** does the same handover and waits a few seconds for Fishball to come online. The page
-  distinguishes "re-bound," "new token stored and paired," and "token stored, pairing not confirmed."
+  distinguishes **Reconnected** (re-bound to its entry), **Paired** (a new token stored and paired) and
+  **Token Saved, pairing not confirmed**.
 
 Needs `dsh-agent-connector` 1.6.0 or later in the main DSH; with an older one Fishball starts, but without its
 own DSH as a target.
@@ -127,21 +128,21 @@ Settings:
   hosted token's notice.
 - **Open Fishball:** the same trusted panel as the sidebar while its row `dsh-instance-ui` is on; otherwise the child's
   Fishball page in a new tab. Use `127.0.0.1` or `localhost`; another hostname answers `hostname-refused`.
-- **Restart:** after a confirmation, which also offers **Disable third-party plugins**. Shown while the
+- **Restart:** after a confirmation, which also offers **Disable Third-Party Plugins**. Shown while the
   child is ready or stopped; disabled while it starts or stops.
-- After a failed start, **Start again** and **Disable third-party plugins** take the place of the other buttons.
+- After a failed start, **Start Again** and **Disable Third-Party Plugins** take the place of the other buttons.
 - **Reconnect:** only while Fishball has run for 5 seconds without a confirmed connection to this DSH
   (`linked` in the status is not `true`).
 - **Enabled** and **Fishball port** (`childPort`, 1–65535, empty = automatic), with one Save. Saving
   Enabled off stops the child at once, on starts it; private data is kept. The port applies at the next
-  start (below); **Restart needed** shows while the saved port differs from the running start's.
+  start (below); **Restart Needed** shows while the saved port differs from the running start's.
 
 Routes, owner-only and page-relative: `GET api/dsh-instance/status` → `{state, code, detail, notice,
 withoutPlugins, linked, launch: {requestedPort, port, busy, configuredPort}}` (`busy` is always false:
 below); `POST restart` `{withoutPlugins?: true}` → the status after it, with `refused: 'instance-disabled'`
 while the instance is off; `POST reconnect`; `POST open` `{lang}` → `{ok, url}`.
 
-### Disable third-party plugins
+### Disable Third-Party Plugins
 
 `withoutPlugins` leaves every plugin the user installed or turned on, DSH's own optional ones included, out
 of that one start, for when one keeps Fishball from starting or breaks its page. Their rows are switched
@@ -166,13 +167,13 @@ Fishball's own port may be published and bound (settings redesign, Decision 2).
   start: the instance reads it at each launch, checks that `127.0.0.1:<port>` is free and starts
   Fishball on it. If the port is busy, or is a low port this user may not bind, the start fails:
   the card shows `failed` with the code `CHILD_PORT_BUSY`, its reason and the port in the
-  detail, and **Start again** works once the port is free or changed. Fishball never moves to
+  detail, and **Start Again** works once the port is free or changed. Fishball never moves to
   another port then: a tunnel pointed at the fixed port would publish whatever process holds it, and
   the framed Quick access URL, which may carry `?token=`, would reach that process (Decision 1, revised
   by the owner on 2026-12-08 after security finding I-01; it used to fall back to an automatic port
   with a warning). Without a saved port Fishball starts on an automatic port, as before. While the
   saved port differs from the running start's, the
-  card shows **Restart needed**. Fishball's own settings do not show the
+  card shows **Restart Needed**. Fishball's own settings do not show the
   port: Fishball is a complete DSH the instance manages.
 - **Public URL** is Fishball's **Quick access URL** (`quickAccessUrl` in core's row; the main DSH's
   Fishball entry frames it). The child-side row reads it through DSH's settings and reports it to this DSH over the authenticated lifecycle wire (channel

@@ -230,7 +230,7 @@ for (const n of [5, 6, 7]) {
     const row = await more()
     assert.deepEqual([(await order(p)).slice(1, -1), row.name, row.label], [all.slice(0, 5), 'Show ' + (n - 5) + ' more', 'Show ' + (n - 5) + ' more'])
     if (n === 6) await p.click(row.key); else { await p.focus(row.key); await p.key('enter') }
-    assert.deepEqual([(await order(p)).slice(1, -1), (await more()).name], [all, 'Show fewer tasks'])
+    assert.deepEqual([(await order(p)).slice(1, -1), (await more()).name], [all, 'Show Fewer Tasks'])
     await p.click((await more()).key)
     assert.deepEqual((await order(p)).slice(1, -1), all.slice(0, 5), 'fewer again')
     assert.equal(await p.current(), sid('a'), 'nothing opened')
@@ -273,7 +273,7 @@ caseTest('TASKS-KEY-ST-01', 'arrows', 'Right on a Project whose tasks show goes 
 
 // ------------------------------------------------------------------------------------------------ T7: adding
 const WORDS = Object.freeze({
-  en: { goal: 'What should be done?', name: 'Name', why: 'What is it for?', cancel: 'Cancel', task: 'Add and start', project: 'Create and start', create: 'New Project', plus: 'Add a task to \u2068Project a\u2069' },
+  en: { goal: 'What should be done?', name: 'Name', why: 'What is it for?', cancel: 'Cancel', task: 'Add and Start', project: 'Create and Start', create: 'New Project', plus: 'Add a task to \u2068Project a\u2069' },
   zh: { goal: '要做什么？', name: '名称', why: '它是做什么的？', cancel: '取消', task: '添加并开始', project: '新建并开始', create: '新建项目', plus: '在\u2068Project a\u2069下加任务' },
 })
 for (const lang of ['en', 'zh']) {
@@ -374,8 +374,8 @@ for (const [lang, label, none, named] of [['en', 'Preset', 'No Preset', 'Preset:
   })
 }
 const REFUSED = Object.freeze({
-  en: { 'project-name-taken': 'A Project with this name exists already.', 'project-archived': 'This Project is archived.', 'limit-reached': 'The board is full: finish or drop a task first.', other: 'Not added. Check the text and try again.' },
-  zh: { 'project-name-taken': '已经有同名的项目。', 'project-archived': '这个项目已归档。', 'limit-reached': '任务已满，请先完成或放弃一些。', other: '没有加上，请检查内容后再试。' },
+  en: { 'project-name-taken': 'Name Taken', 'project-archived': 'Project Archived', 'limit-reached': 'Board Full, finish or drop a task first', other: 'Adding Failed' },
+  zh: { 'project-name-taken': '已有同名项目', 'project-archived': '项目已归档', 'limit-reached': '任务已满，先完成或放弃一些', other: '添加失败' },
 })
 for (const lang of ['en', 'zh']) {
   caseTest('ADD-REFUSED-EP-01', lang, '(' + lang + ') each refusal, an unknown one and an answer that is none keep the form and its text and say why in an alert; sent again and taken, it closes', async (c) => {

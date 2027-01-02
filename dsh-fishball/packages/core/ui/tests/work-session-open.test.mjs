@@ -25,8 +25,8 @@ const [BUILD, LOGS] = [{ sessionId: 'work-build', title: 'Fix the build' }, { se
 const relayOf = ({ sessionId }) => PREFIX + sessionId
 const TARGET = targetView(0, { runningSessions: [BUILD, LOGS] })
 const WORDS = Object.freeze({
-  en: Object.freeze({ opening: 'Reading the session…', unopened: 'The session did not open, try again', unanswered: 'Fishball did not answer, try again' }),
-  zh: Object.freeze({ opening: '正在读取会话…', unopened: '没有打开，请再试一次', unanswered: '鱼丸没有回应，请再试一次' }),
+  en: Object.freeze({ opening: 'Loading…', unopened: 'Opening Failed', unanswered: 'Not Responding' }),
+  zh: Object.freeze({ opening: '加载中……', unopened: '打开失败', unanswered: '未响应' }),
 })
 
 /**
@@ -182,13 +182,13 @@ for (const lang of ['en', 'zh']) {
 }
 /** Core's refusal → what the owner reads, in both languages; one the page has no words for is named by its code. */
 for (const [code, en, zh] of [
-  ['disconnected', 'This device is not connected', '这台设备没有连接'],
-  [REFUSAL.unknownTarget, 'Fishball no longer manages this session', '鱼丸已不再管理这个会话'],
-  ['unknown-session', 'Fishball no longer manages this session', '鱼丸已不再管理这个会话'],
-  [REFUSAL.unsupported, 'Update the connector on this device first', '请先更新这台设备上的连接器'],
-  [REFUSAL.closed, 'Open this session again from its task', '这个页面已经失效，请从任务里重新打开'],
-  [REFUSAL.unsure, 'The message may have arrived, so check the conversation before you send it again', '没有收到回应，消息可能已经送到，请先看看对话再决定要不要重发'],
-  [REFUSAL.failed, `That did not go through, try again (${REFUSAL.failed})`, `没有完成，请再试一次（${REFUSAL.failed}）`],
+  ['disconnected', 'Device Not Connected', '设备未连接'],
+  [REFUSAL.unknownTarget, 'No Longer Managed', '已不再管理'],
+  ['unknown-session', 'No Longer Managed', '已不再管理'],
+  [REFUSAL.unsupported, 'Update the connector on this device', '更新这台设备上的连接器'],
+  [REFUSAL.closed, 'Page Expired, open it again from its task', '页面已失效，从任务里重新打开'],
+  [REFUSAL.unsure, 'Delivery Unknown, check the conversation before sending again', '是否送达未知，重发前先看对话'],
+  [REFUSAL.failed, `Action Failed (${REFUSAL.failed})`, `操作失败（${REFUSAL.failed}）`],
 ]) {
   for (const [lang, words] of [['en', en], ['zh', zh]]) {
     caseTest('WORK-REFUSED-DT-01', `${code}, ${lang}`, `core refuses with ${code} → "${words}", nothing opens and no row is current`, async (t) => {

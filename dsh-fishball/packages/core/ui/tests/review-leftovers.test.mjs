@@ -412,8 +412,8 @@ deckCase('RVL-2-ST-08', 'control: Skip over the mark left alone', 'F1 control ST
 // ============================================================================ R8 the queue line's language
 const LINE = Object.freeze({
   hook: 'data-fishball-deck-queued',
-  en: Object.freeze({ queued: (n) => (n === 1 ? '1 reply queued' : n + ' replies queued'), retry: 'Retry', finishing: 'Finishing round…', uncertain: 'Answer not confirmed.', notClosed: 'Round not closed.', refresh: 'Refresh to answer these questions.' }),
-  zh: Object.freeze({ queued: (n) => n + ' 条回复待发送', retry: '重试', finishing: '正在结束本轮…', uncertain: '回答未确认。', notClosed: '本轮未结束。', refresh: '请刷新后回答这些问题。' }),
+  en: Object.freeze({ queued: (n) => (n === 1 ? '1 reply queued' : n + ' replies queued'), retry: 'Retry', finishing: 'Finishing the Round…', uncertain: 'Answer Not Confirmed', notClosed: 'Round Not Closed', refresh: 'Refresh to answer' }),
+  zh: Object.freeze({ queued: (n) => n + ' 条回复待发送', retry: '重试', finishing: '本轮结束中……', uncertain: '回答未确认', notClosed: '本轮未结束', refresh: '刷新后可回答' }),
 })
 /** The texts of the queue line on screen, part by part (its count, its note, its button). */
 const partsOf = (d) => d.run('[...document.querySelectorAll("[' + LINE.hook + ']")].filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0).flatMap((el) => [...el.children].map((part) => part.textContent.trim()))')

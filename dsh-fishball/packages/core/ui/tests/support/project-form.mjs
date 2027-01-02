@@ -41,14 +41,14 @@ export const HOOK = Object.freeze({
 const FRAME = Object.freeze({ holds: 'data-shell-bottom', collapsed: 'data-sidebar-collapsed', drawer: 'data-sidebar-drawer' })
 export const WORDS = Object.freeze({
   en: Object.freeze({
-    name: 'Name', goal: 'What is it for?', cancel: 'Cancel', save: 'Save', create: 'Create and start', edit: 'Edit', archive: 'Archive', unarchive: 'Unarchive', unnamed: 'Drawn icon', draw: 'Draw one in Everything',
+    name: 'Name', goal: 'What is it for?', cancel: 'Cancel', save: 'Save', create: 'Create and Start', edit: 'Edit', archive: 'Archive', unarchive: 'Unarchive', unnamed: 'Drawn Icon', draw: 'Draw One in Everything',
     remove: (name) => 'Remove ' + name, archiveTitle: (name) => 'Archive \u201c' + name + '\u201d?', open: (count) => 'Unfinished tasks: ' + count, above: (name) => 'Unarchive \u201c' + name + '\u201d first',
-    drawForNew: ' For a new Project: ', drawFor: (name) => ' For the Project \u201c' + name + '\u201d: ', taken: 'A Project with this name exists already.', archived: 'This Project is archived.',
+    drawForNew: ' For a new Project: ', drawFor: (name) => ' For the Project \u201c' + name + '\u201d: ', taken: 'Name Taken', archived: 'Project Archived',
   }),
   zh: Object.freeze({
     name: '名称', goal: '它是做什么的？', cancel: '取消', save: '保存', create: '新建并开始', edit: '编辑', archive: '归档', unarchive: '取消归档', unnamed: '画的图标', draw: '去 Everything 画一个',
-    remove: (name) => '删掉' + name, archiveTitle: (name) => '归档\u201c' + name + '\u201d？', open: (count) => '还有 ' + count + ' 个未完成的任务', above: (name) => '先取消归档\u201c' + name + '\u201d',
-    drawForNew: ' 给新项目用：', drawFor: (name) => ' 给项目「' + name + '」用：', taken: '已经有同名的项目。', archived: '这个项目已归档。',
+    remove: (name) => '删除' + name, archiveTitle: (name) => '归档\u201c' + name + '\u201d？', open: (count) => '还有 ' + count + ' 个未完成的任务', above: (name) => '先取消归档\u201c' + name + '\u201d',
+    drawForNew: ' 给新项目用：', drawFor: (name) => ' 给项目「' + name + '」用：', taken: '已有同名项目', archived: '项目已归档',
   }),
 })
 

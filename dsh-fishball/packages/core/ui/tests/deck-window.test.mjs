@@ -41,7 +41,7 @@ const WIN = Object.freeze({
   tall: 1300, tallViewport: Object.freeze({ width: 1200, height: 1400 }),
   /** How long a row watches that a window stays open (past the close motion). */
   stayMs: 800, idleMs: 3200,
-  title: Object.freeze({ en: 'Waiting for you', zh: '等你处理' }),
+  title: Object.freeze({ en: 'Waiting for You', zh: '等你处理' }),
   /** A flat line: a painted pseudo-element at most this tall (px). */
   lineMaxPx: 2,
   floating: 'fbtest-floating-layer',

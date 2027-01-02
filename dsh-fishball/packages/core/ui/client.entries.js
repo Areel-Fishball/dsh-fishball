@@ -7,7 +7,7 @@
  *
  * F-SETTINGS built these inside core's settings chunk; F-UI moved them here unchanged, because they
  * are UI changes inside Fishball (R-FB-14), while core keeps its plugin settings page:
- * - "Fishball settings" opens core's settings page (its bundle page on DSH's Plugins page);
+ * - "Fishball Settings" opens core's settings page (its bundle page on DSH's Plugins page);
  * - DSH's own Settings has no button here (the owner, 2026-12-30): the sidebar's Settings opens it;
  * - the `view=settings` fragment continuation opens core's settings page.
  */
@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
       icon: 16,
     })
 
-    const en = { entryFishball: 'Fishball settings' }
+    const en = { entryFishball: 'Fishball Settings' }
     const zh = { entryFishball: 'Fishball 设置' }
 
     /** Re-render on a locale change (the dictionaries are looked up at render time). */

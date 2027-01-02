@@ -2,7 +2,7 @@
  * Vocabulary for the asks area (USE-CASES.md). Since the user's final decision of 2026-11-30 ("Do not
  * allow cards to go directly to the user. Managed sessions' questions can only go to Fishball. Only
  * Fishball may ask the user. Delete ALL code for managed sessions asking the user directly.") the
- * "Waiting for you" feed holds Fishball's own question cards only: no permission card, no target
+ * "Waiting for You" feed holds Fishball's own question cards only: no permission card, no target
  * `ask_user({offer_id})`, no escalation. Every product value comes from the requirements the test
  * author was given or from K1 / K3 contracts, never from the implementation. DSH's own vocabulary is
  * the installed SDK's. The rest is fixture data and harness timing.

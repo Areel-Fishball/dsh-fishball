@@ -1,5 +1,5 @@
 /**
- * What leaves the user's plugins out of one start (README "Disable third-party plugins"; overlay.js rowsOff
+ * What leaves the user's plugins out of one start (README "Disable Third-Party Plugins"; overlay.js rowsOff
  * JSDoc), over DSH's own composition and patch rules (dsh-app-boot composeEntries): Fishball's layers
  * and the plugin's are composed together, rowsOff's operations are applied after them as the launch
  * overlay is, and the rows that then run, with their options, must be those of the composition without

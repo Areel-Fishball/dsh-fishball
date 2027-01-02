@@ -325,7 +325,7 @@ export async function openPage(t, world, { host = PAGE_HOST.loopback, ui = true,
   const PageEventSource = eventSourceClass(world, page, sandbox.sandbox, beforeFrame)
   sandbox.sandbox.EventSource = PageEventSource
   sandbox.window.EventSource = PageEventSource
-  // window.open records its arguments (Open in new window) and opens nothing.
+  // window.open records its arguments (Open in New Window) and opens nothing.
   sandbox.sandbox.open = sandbox.window.open = (...args) => { page.opened.push(args); return null }
   prepareBrowser?.(sandbox, frames)
 
