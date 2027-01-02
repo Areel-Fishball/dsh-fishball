@@ -115,9 +115,9 @@ export const TASK_OPERATIONS = Object.freeze([
    */
   Object.freeze({
     name: TOOL.askProject,
-    description: 'Ask your Project manager for a business decision, a scope or priority change, an extra authorization, or coordination with another task. Ask here first, before any owner card: your manager answers within what the owner already decided, or passes it on to the Project session above, and only what no Project can decide goes to the owner; your task is then blocked until they answer. Engineering choices are yours; do not ask for them. The answer reaches you as a message that says who decided it; a manager\'s answer never approves a high-risk permission request. While a request is open your task may stand still: stop only what depends on it, stop anything unsafe at once, and end your turn when nothing else is left. It is recorded on your own card; a refusal changes nothing.',
+    description: 'Ask your Project manager for a business decision, a scope or priority change, an extra authorization, or coordination with another task, or to tell it at once what affects other tasks. Ask here first, before any owner card: your manager answers within what the owner already decided, or passes it on to the Project session above, and only what no Project can decide goes to the owner; your task is then blocked until they answer. Engineering choices are yours; do not ask for them. The answer reaches you as a message that says who decided it; a manager\'s answer never approves a high-risk permission request. While a request is open your task may stand still: stop only what depends on it, stop anything unsafe at once, and end your turn when nothing else is left. It is recorded on your own card; a refusal changes nothing.',
     fields: Object.freeze({
-      question: 'Required: what you need decided, with the facts, the options, their effects and your recommendation.',
+      question: 'Required: what you need decided, with the facts, the options, their effects and your recommendation; or what it has to know now, saying that you need no decision.',
       stepId: 'Optional: the id (ps_…) of the one current step that waits for the answer; required for your manager to escalate it while your task runs a procedure.',
     }),
     run: (service, { taskId, question, stepId }) => service.askProject({ taskId, question, stepId }),

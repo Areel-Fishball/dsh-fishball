@@ -124,6 +124,9 @@ export const STEP_RULE = Object.freeze({
   gone: Object.freeze([/\badvance your own procedure steps\b/i, /\bdone, skip, redo\b/i, /\bwoken for those steps\b/i, /\bgives it that step\b/i, /\bdecide the steps\b/i]),
 })
 
+/** What others have to know is passed on, and kept (DESIGN §54, 2027-01-02; pass-on-cases.mjs). */
+export const PASS_ON = Object.freeze({ task: 'TASK_PERSONA_ROLE', append: 'taskboard_append_own', ask: 'taskboard_ask_project' })
+
 /**
  * Who accepts a result, who approves a wait and where a question goes (DESIGN §46, 2026-12-31 and 2027-01-01; acceptance-cases.mjs). Tool names, inputs
  * and hooks as the board's contract has them (docs/plugins/fishball-taskboard.md).

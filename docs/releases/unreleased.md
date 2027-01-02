@@ -36,6 +36,8 @@ every session it concerns.
 ### Projects that look after themselves
 
 - **A Project's session accepts results**, judges whether a task may wait, and is told when a task has stopped. Only what needs you reaches you.
+- **What one task learns, the others know.** When a change or a discovery affects other work, the Project's session tells the tasks it concerns, and only those. Working sessions and
+  tasks report the traps they ran into, and the Project's session keeps them for later tasks. You find them among the Project's **Presets**.
 - **Sub-Projects.** When a Project grows, its session gives a theme a sub-Project of its own, takes the tasks along and tells you in one sentence. Ask for one, or say that you don't want it.
 - **Steps after the acceptance.** A procedure can go on once the result is accepted, for example with a ready-made merge step.
 

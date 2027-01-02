@@ -1719,7 +1719,7 @@ Main and Project sessions have the general presets for `project`; a task session
 Main writes Everything's and each Project session its own Project's: `fishball_preset_save` (creates or changes) and `fishball_preset_remove`, beside `fishball_preset_list` and `fishball_preset_read`. Task sessions only list and read those for `work`, behind the bound-task guard. Nobody writes another Project's.
 
 - A write or removal of a general preset needs `quote`: one **whole** message of the owner in this conversation, or their whole answer to one question of a card (「必须要引用整个消息的原文」). The program checks it, else `no-evidence`. A part, a line they quoted from somebody else, another program's message or another session's card does not count.
-- A kind is the session's own work and needs none; the owner is told in one line. What results were sent back for goes there.
+- A kind is the session's own work and needs none; the owner is told in one line. What results were sent back for goes there. The one kind that holds a Project's findings (§54.3) is kept without a word to the owner.
 - A change names only what changes, and of the text either all or one passage (`replace: {old, new}`, there exactly once). The files are read before each write: a text that the owner changed by hand since it was last seen is not written over whole (`edited-by-hand`).
 
 ### 51.4 Work sessions
@@ -1818,3 +1818,28 @@ The owner, 2027-01-02 (`cmsg_01S8pP5KiEcfXBUQpSEAev8ET7hGE88uoaNyu3TNeYqW1d`): �
 - **No endless rounds.** What a unit's work stopped with is counted while nobody can say that it moved on: for a step, each stop without `已完成` in a row; for a task without a procedure, each turn in a row that failed or was cut, since a turn that finished is ordinary work there. The first three go to the task session. The fourth to the sixth count as the task's own stillness: its Project session is asked, and the task session hears its words. At the seventh the owner gets a question card, and the count begins anew. The owner's own stop is theirs: it is not counted, and not judged; the task session asks them when nothing tells how it goes on.
 
 **Limits.** A session that writes `已完成` and is wrong is not noticed by the board: a step that matters gets auto-judge instructions or the owner's review. Whether every agent writes the line was not tried with real models; one that does not wakes the task session once more. Nobody is told that a step waits for a DSH that is away; its card shows it.
+
+## 54. What others have to know is passed on, and kept (1.6.0, 2027-01-02)
+
+**Why.** The owner (`cmsg_01S8pP5KiEcfXBUQpSEAev8E38una1XnJqPeZELCrRKRwa`): 「让项目会话和任务会话会自动的把需要注意的事传达给其他需要知道的下级会话。比如A做了改动，会影响到BCD，而不会影响到E，就只通知BCD新的改动。并要求所有工作会话，任务会话向上传达自己的发现，比如有哪些工作中的trap需要注意。这些都会被上级会话记录，并归档作为项目记忆。」, and 「写进伪系统提示词就行了」. So this is text only: no tool, storage, page or setting of its own, and the board checks none of it.
+
+### 54.1 Down, only to whom it concerns
+
+| From | To | With | Said in |
+|---|---|---|---|
+| A Project session, main for Everything's own tasks | each open task that the change or finding affects, at once; no other | `taskboard_task` `message`, with what it means for that task | the managers' rules (`manager-rules.js`) |
+| The same | a Project above or below that it may affect, never the one it came from | `taskboard_project_exchange` `ask`: does it affect yours? That one tells its own tasks. | the same |
+| A task session | its work sessions at work that it affects | `session_message` | the task's role (`persona.js`) |
+| The same | steps the board opens later | `taskboard_append_own`: each step's first message has the additions (§53.1) | the same |
+
+### 54.2 Up
+
+- **A work session** says in its last reply what it found out that others have to know. The bridge asks for it below the first message of every start, a task session's and the board's alike (`TASK.text.worktreeNote`).
+- **A task session** keeps what will matter again in its latest report, complete before it submits or gives up. A report wakes nobody, so what affects another task already now goes to its manager at once as a request (`taskboard_ask_project`) that needs no decision; the manager answers in a few words.
+- No rounds: a message asks for no answer, a request and a question get one, and a question never goes back where the news came from.
+
+### 54.3 The record
+
+A Project's findings are one preset of its own for `work`, `findings-<a word for the Project>`, written by its Project session from its tasks' reports and requests (§51.3). The name differs in each Project, because of kinds with one name only the nearest is seen (§51.1), and here those from above are wanted too. In it stands what will matter again, a line or two each, as facts the Project session judged true: never an order, a permission or progress. A line that is wrong or over is corrected or removed. The list of presets stands in every prompt, so a new or compacted session sees the record there: a Project session reads it before it briefs a task, a task session before it starts work sessions or says where its steps run, and each passes on what concerns the work. It is not chosen for a start.
+
+**Limits.** Whether a model does all this was not tried with real ones. A step that is handed in as done does not wake its task session (§53.2), so what it found reaches the later steps at once and other tasks only at that session's next turn. A work session whose own context is compacted keeps the request of §54.2 only as far as its summary does.
