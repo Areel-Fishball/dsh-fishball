@@ -80,7 +80,7 @@ function externalAgentsLine(t, answer) {
 const isBusy = (answer) => answer?.state === EXTERNAL_AGENTS.state.installing || answer?.choices?.some(({ state }) => state === EXTERNAL_AGENTS.choice.connecting) === true
 /**
  * The line's data for one connected DSH: `[answer, install, connect]`, read on mount, when the page gets the focus (the owner comes back from that DSH) and again
- * while an installation runs or an agent of Fishball's own DSH is being connected (`connect(agent)`, only with that DSH's `route`; `own`, `{name, command}`, in place of an agent's id is one the owner sets up). `post(path, body)` answers the route's JSON, or undefined; `route`: the two paths. Nothing settles after unmount.
+ * while an installation runs or an agent of Fishball's own DSH is being connected (`connect(agent)`, only with that DSH's `route`). `post(path, body)` answers the route's JSON, or undefined; `route`: the two paths. Nothing settles after unmount.
  */
 function useExternalAgents(React, post, targetId, route = EXTERNAL_AGENTS.route) {
   const [answer, setAnswer] = React.useState(undefined)
@@ -107,10 +107,9 @@ function useExternalAgents(React, post, targetId, route = EXTERNAL_AGENTS.route)
     setAnswer((now) => ({ ...now, state: EXTERNAL_AGENTS.state.installing, offered: undefined, problem: undefined }))
     return ask(route.install)
   }, [ask])
-  const connect = React.useCallback((agent, own) => {
-    const { connecting: state } = EXTERNAL_AGENTS.choice
-    setAnswer((now) => ({ ...now, choices: own === undefined ? now.choices.map((one) => (one.agent === agent ? { ...one, state } : one)) : [...now.choices.filter((one) => one.own !== true || one.state === EXTERNAL_AGENTS.choice.connected).map((one) => ({ ...one, own: undefined })), { agent: '', name: own.name, state, own: true }] }))
-    return ask(route.connect, own === undefined ? { agent } : { own })
+  const connect = React.useCallback((agent) => {
+    setAnswer((now) => ({ ...now, choices: now.choices.map((one) => (one.agent === agent ? { ...one, state: EXTERNAL_AGENTS.choice.connecting } : one)) }))
+    return ask(route.connect, { agent })
   }, [ask])
   return [answer, install, connect]
 }

@@ -45,8 +45,6 @@ export const PLUGIN = Object.freeze({
 /** An agent that the first-run guide connects (connect.js). `missing`: DSH-NTR doesn't find its program on this computer. `signedOut`: how ACP's own error for a missing sign-in begins; DSH-NTR hands on its text, not its code. */
 export const CONNECT = Object.freeze({
   state: Object.freeze({ missing: 'missing', connecting: 'connecting', connected: 'connected', signedOut: 'signed-out', silent: 'silent', unsupported: 'unsupported' }),
-  /** The id of an agent with the owner's own command, as DSH-NTR takes ids: this, as much of its name as an id can hold, and something new, for DSH-NTR takes no id twice that was deleted. */
-  own: Object.freeze({ prefix: 'own', nameChars: 40, newBytes: 3 }),
   signedOut: /^Authentication required/,
 })
 

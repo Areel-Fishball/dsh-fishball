@@ -109,25 +109,18 @@ window.__ModuleLoader__.load({
         return { ...foot, name: 'choose', ...words, side: joined.length > 0 ? undefined : api, main: { ...next, off: joined.length === 0 } }
       }
 
-      /** An agent of any other kind: one that DSH-NTR knows, or one that the owner names with the command that starts it. `other`: `{pick, name, command, tried}`, with `tried` once it was pressed for as it stands. */
-      function otherPage({ t: { back, agents: w }, own, other, setOther }) {
-        const { others, mine, connect } = own
-        const pick = other.pick ?? others.find(({ state }) => state !== CHOICE.missing)?.agent ?? OTHER
-        const sets = pick === OTHER
-        const state = (sets ? mine : others.find(({ agent }) => agent === pick))?.state
-        const [waits, failed] = [state === CHOICE.connecting, other.tried && WRONG.includes(state)]
-        const change = (more) => setOther({ ...other, pick, tried: false, ...more })
-        const press = () => { change({ tried: true }); void (sets ? connect(undefined, { name: other.name.trim(), command: other.command.trim() }) : connect(pick)) }
-        const field = (name, more) => h('label', { key: name, className: C.field }, h('span', null, w.other[name]),
-          h('input', { className: FB.field, value: other[name], disabled: waits, autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, 'data-fishball-guide-field': name, onChange: (event) => change({ [name]: event.target.value }), ...more }))
-        const items = [...others.map(({ agent, name, state: one }) => ({ id: agent, label: one === CHOICE.missing ? `${name} · ${w.state.missing}` : name })), { id: OTHER, label: w.other.own }]
+      /** An agent of any other kind that DSH-NTR knows. `other`: `{pick, tried}`, with `tried` once it was pressed for. */
+      function otherPage({ t: { back, agents: w }, own: { others, connect }, other, setOther }) {
+        const picked = others.find(({ agent }) => agent === other.pick) ?? others[0]
+        const { agent: pick, state } = picked ?? {}
+        const [waits, missing, failed] = [state === CHOICE.connecting, state === CHOICE.missing, other.tried && WRONG.includes(state)]
+        const items = others.map(({ agent, name, state: one }) => ({ id: agent, label: one === CHOICE.missing ? `${name} · ${w.state.missing}` : name }))
         return {
-          name: 'other', title: w.other.title, ...(waits ? { lead: w.state.connecting } : failed || state === CHOICE.missing ? { lead: failed ? w.state[state] : w.other.missing, said: SAID.bad } : { lead: w.other.lead }),
+          name: 'other', title: w.other.title, ...(waits ? { lead: w.state.connecting } : missing ? { lead: w.other.missing, said: SAID.bad } : failed ? { lead: w.state[state], said: SAID.bad } : { lead: w.other.lead }),
           back: { label: back, press: () => setOther(undefined) },
-          main: { label: w.other.go, off: waits || state === CHOICE.missing || sets && (other.name.trim() === '' || other.command.trim() === ''), press },
+          main: { label: w.other.go, off: waits || missing || picked === undefined, press: () => { setOther({ pick, tried: true }); void connect(pick) } },
           scene: { other: true, sign: waits ? { who: 'fish', what: 'ring' } : failed ? { who: 'fish', what: 'cross' } : undefined },
-          set: [h('label', { key: 'who', className: C.field }, h('span', null, w.other.who), h(Choice, { label: w.other.who, value: pick, items, disabled: waits, onSelect: (id) => change({ pick: id }), 'data-fishball-guide-other-agent': '' })),
-            ...(sets ? [field('name'), field('command', { placeholder: 'my-agent --acp' })] : [])],
+          set: h('label', { className: C.field }, h('span', null, w.other.who), h(Choice, { label: w.other.who, value: pick, items, disabled: waits || picked === undefined, onSelect: (id) => setOther({ pick: id, tried: false }), 'data-fishball-guide-other-agent': '' })),
         }
       }
 

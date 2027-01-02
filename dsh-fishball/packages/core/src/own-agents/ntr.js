@@ -115,11 +115,10 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
     },
     /**
      * Adds an agent of `found` to DSH-NTR's list, with the owner's variables from the start. One that is there is saved as it stands: that ends
-     * its program, which would go on with the sign-in it began with, and starts a new one. `own`: the owner's own command, which replaces the one
-     * it was saved with. DSH-NTR takes that command as one line and splits it itself, as it does with the one typed in its settings.
+     * its program, which would go on with the sign-in it began with, and starts a new one.
      */
-    async add({ id, definition, own = false }) {
-      return save(asOwner((own ? undefined : (await definitions()).find((agent) => agent.id === id)) ?? definition, owner()))
+    async add({ id, definition }) {
+      return save(asOwner((await definitions()).find((agent) => agent.id === id) ?? definition, owner()))
     },
     catalog,
     ask,

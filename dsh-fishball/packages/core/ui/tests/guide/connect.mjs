@@ -26,7 +26,7 @@ const SAYS = Object.freeze({
     install: '安装 DSH-NTR', busy: '正在安装…', update: '更新 DSH-NTR', api: 'API 接入', next: '下一步', connect: '接入', retry: '重试', form: '管理供应商', models: '返回模型',
     noVersion: '不支持当前 DSH 版本', off: '前往「插件」启用 DSH-NTR', unsupported: '不支持', unread: '读取失败',
     problem: Object.freeze({ 'no-pnpm': '未找到 pnpm', network: '网络连接失败', 'restart-required': '重启 DSH 后生效', failed: '安装失败' }),
-    other: Object.freeze({ tile: '其他', title: '接入其他智能体', lead: '选一个，或者自行配置。', who: '智能体', missing: '未安装，先在电脑上安装它', own: '自行配置', fields: ['名称', '启动命令'], go: '接入' }),
+    other: Object.freeze({ tile: '其他', title: '接入其他智能体', lead: '从 DSH-NTR 支持的智能体里选一个。', who: '智能体', missing: '未安装，先在电脑上安装它', go: '接入' }),
     connected: '已接入', missing: '未安装', state: Object.freeze({ connecting: '接入中……', 'signed-out': '未登录', silent: '未响应', unsupported: '不支持' }),
   }),
   en: Object.freeze({
@@ -35,15 +35,15 @@ const SAYS = Object.freeze({
     install: 'Install DSH-NTR', busy: 'Installing…', update: 'Update DSH-NTR', api: 'Or by API', next: 'Next', connect: 'Connect', retry: 'Retry', form: 'Manage Providers', models: 'Back to Models',
     noVersion: 'Not Supported on This DSH Version', off: 'Turn on DSH-NTR in Plugins', unsupported: 'Not Supported', unread: 'Loading Failed',
     problem: Object.freeze({ 'no-pnpm': 'pnpm Not Found', network: 'Network Error', 'restart-required': 'Restart DSH to finish', failed: 'Installation Failed' }),
-    other: Object.freeze({ tile: 'Other', title: 'Connect Another Agent', lead: 'Choose one, or set up your own.', who: 'Agent', missing: 'Not installed, install it on the computer first', own: 'Set Up Your Own', fields: ['Name', 'Start command'], go: 'Connect' }),
+    other: Object.freeze({ tile: 'Other', title: 'Connect Another Agent', lead: 'Choose one that DSH-NTR supports.', who: 'Agent', missing: 'Not installed, install it on the computer first', go: 'Connect' }),
     connected: 'Connected', missing: 'Not Installed', state: Object.freeze({ connecting: 'Connecting…', 'signed-out': 'Not Signed In', silent: 'Not Responding', unsupported: 'Not Supported' }),
   }),
 })
 /** The states that can be pressed for again. */
 const AGAIN = Object.freeze(['signed-out', 'silent'])
 const WRONG = Object.freeze([...AGAIN, 'unsupported'])
-/** The five agents that always stand on the page, in the page's order. */
-const MAIN = Object.freeze(['claude', 'codex', 'agy', 'cursor', 'grok'])
+/** The six agents that always stand on the page, in the page's order. */
+const MAIN = Object.freeze(['claude', 'codex', 'agy', 'glm', 'grok', 'opencode'])
 const [A, B, C] = MAIN
 /** What stands last among them, by its id in the scene. */
 const OTHER = '+'
@@ -193,14 +193,14 @@ export function registerConnectCases() {
         assert.deepEqual([page.guide.scene().found, page.guide.scene().joined], [[...states.map((_, at) => MAIN[at]), OTHER], states.flatMap((state, at) => (state === 'connected' ? [MAIN[at]] : []))])
       })
     }
-    caseTest('GUIDE-CONNECT-DT-17', lang, 'DSH-NTR knows more agents than the five main ones → the five in their own order, also one that is not installed; of the others only one that is connected, after them; last the tile for any other', async (t) => {
-      const page = await connectPage(t, ready(choice('kilo'), choice('grok'), choice('pi', 'missing'), choice('cursor', 'missing'), choice('goose', 'connected'), choice('agy'), choice('codex'), choice('qwen', 'silent'), choice('claude')), { lang })
-      assert.deepEqual(page.agents(), [...MAIN.map((id) => [id, id === 'cursor' ? 'missing' : '']), ['goose', 'connected']])
+    caseTest('GUIDE-CONNECT-DT-17', lang, 'DSH-NTR knows more agents than the six main ones → the six in their own order, also one that is not installed; of the others only one that is connected, after them; last the tile for any other', async (t) => {
+      const page = await connectPage(t, ready(choice('kilo'), choice('opencode', 'missing'), choice('glm'), choice('grok'), choice('pi', 'missing'), choice('cursor'), choice('goose', 'connected'), choice('agy'), choice('codex'), choice('qwen', 'silent'), choice('claude')), { lang })
+      assert.deepEqual(page.agents(), [...MAIN.map((id) => [id, id === 'opencode' ? 'missing' : '']), ['goose', 'connected']])
       assert.deepEqual(page.guide.scene().found, [...MAIN, 'goose', OTHER])
       const other = page.guide.one(MARK.other)
       assert.deepEqual([other.tag, page.lines(other), Boolean(other.props.disabled), other.props['aria-hidden'], nameOf(other)], ['button', [say.other.tile], false, undefined, say.other.title])
     })
-    caseTest('GUIDE-CONNECT-ST-19', lang, 'the tile for any other is pressed → a page with its title and a choice of the agents that do not stand on the first one, those on this computer first and last one of the owner\'s own; Back closes it, and nothing was asked for', async (t) => {
+    caseTest('GUIDE-CONNECT-ST-19', lang, 'the tile for any other is pressed → a page with its title and a choice of the agents that do not stand on the first one, those on this computer first; Back closes it, and nothing was asked for', async (t) => {
       const page = await connectPage(t, ready(choice('claude'), choice('pi', 'missing'), choice('goose', 'connected'), choice('kilo'), choice('qwen', 'silent')), { lang })
       await page.guide.pressHook(MARK.other)
       const { other } = say
@@ -209,7 +209,7 @@ export function registerConnectCases() {
       const which = menuButton(page.guide, other.who)
       assert.equal(which.says(), 'FBTEST kilo')
       await which.press()
-      assert.deepEqual(which.lines(), ['FBTEST kilo', 'FBTEST qwen', `FBTEST pi · ${say.missing}`, other.own])
+      assert.deepEqual(which.lines(), ['FBTEST kilo', 'FBTEST qwen', `FBTEST pi · ${say.missing}`])
       await which.pick('FBTEST pi')
       assert.deepEqual([page.says(), page.acts()], [[other.title, other.missing, 'bad'], [PAGES[lang].back, off(other.go)]])
       await pressText(page.guide, PAGES[lang].back)
@@ -282,45 +282,11 @@ export function registerConnectCases() {
       assert.deepEqual([page.says(), signOf(page)], [[other.title, other.lead, 'plain'], undefined])
     })
   }
-  for (const lang of LANGS) {
-    caseTest('GUIDE-CONNECT-ST-22', lang, 'the owner sets one up → a name and a start command, both needed, posted as typed but for the blanks around them; where it fails both stay, and the next press posts what was put right; once connected it stands on the first page, and the next one begins empty', async (t) => {
-      const say = SAYS[lang]
-      const page = await connectPage(t, ready(choice(A)), { lang })
-      const { guide } = page
-      const go = () => page.acts().at(-1)
-      const fields = () => guide.byHook(HOOK.field).map(({ props }) => [props[HOOK.field], props.value])
-      const type = async (name, value) => { await guide.page.edit(guide.one(HOOK.field, name), value); await guide.settle() }
-      await guide.pressHook(MARK.other)
-      assert.deepEqual([fields(), go(), menuButton(guide, say.other.who).says()], [[['name', ''], ['command', '']], `(${say.other.go})`, say.other.own])
-      for (const label of say.other.fields) assert.ok(guide.nodes().some((node) => node.tag === 'label' && guide.text(node).trim() === label), 'no field ' + label)
-      await type('name', ' FBTEST mine ')
-      assert.equal(go(), `(${say.other.go})`, 'without a command')
-      await type('command', '  ')
-      assert.equal(go(), `(${say.other.go})`, 'with a blank one')
-      const typed = ' "/opt/my agent/run" --acp $HOME; x '
-      await type('command', typed)
-      const mine = (state, agent = 'own-1') => ({ ...choice(agent, state, 'FBTEST mine'), own: true })
-      page.on.connect = () => { page.now = ready(choice(A), mine('silent')); return json(page.now) }
-      await pressText(guide, say.other.go)
-      assert.deepEqual([page.posts(ROUTE.connect), page.says(), fields()], [[{ own: { name: 'FBTEST mine', command: typed.trim() } }], [say.other.title, say.state.silent, 'bad'], [['name', ' FBTEST mine '], ['command', typed]]])
-      await menuButton(guide, say.other.who).press()
-      assert.deepEqual(menuButton(guide, say.other.who).lines(), [say.other.own], 'the one being set up is offered as one DSH-NTR knows')
-      await menuButton(guide, say.other.who).press()
-      await type('command', 'run --acp')
-      assert.deepEqual(page.says(), [say.other.title, say.other.lead, 'plain'])
-      const gate = deferred()
-      page.on.connect = async () => { await gate.promise; return json(page.now) }
-      await pressText(guide, say.other.go)
-      assert.deepEqual([page.says()[1], go(), guide.byHook(HOOK.field).every(({ props }) => props.disabled)], [say.state.connecting, `(${say.other.go})`, true])
-      assert.deepEqual(guide.scene().found, [A, OTHER], 'the others are gone while it connects')
-      page.now = ready(choice(A), mine('connected'))
-      gate.resolve()
-      await guide.settle()
-      assert.deepEqual([page.posts(ROUTE.connect).at(-1), page.says()[0], page.agents()], [{ own: { name: 'FBTEST mine', command: 'run --acp' } }, say.choose[0], [[A, ''], ['own-1', 'connected']]])
-      await guide.pressHook(MARK.other)
-      assert.deepEqual([page.says()[0], fields()], [say.other.title, [['name', ''], ['command', '']]])
-    })
-  }
+  caseTest('GUIDE-CONNECT-DT-22', 'none left', 'every agent that DSH-NTR knows stands on the first page already → the page for another one offers nothing and nothing can be pressed but Back', async (t) => {
+    const page = await connectPage(t, ready(choice(A), choice('kilo', 'connected')))
+    await page.guide.pressHook(MARK.other)
+    assert.deepEqual([page.acts(), Boolean(menuButton(page.guide, other.who).button().props.disabled)], [[PAGES.en.back, `(${other.go})`], true])
+  })
   caseTest('GUIDE-CONNECT-ST-09', 'joining', 'one agent is connected already, one connects → it swims behind the fish once it is connected and not before, and the fish smiles once; on the next pages they swim along and cannot be pressed, and back here all is as before', async (t) => {
     const rest = choice(C, 'silent')
     const page = await connectPage(t, ready(choice(A, 'connected'), choice(B), rest))

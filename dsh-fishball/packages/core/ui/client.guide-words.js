@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
           choose: { title: '点一下，让它加入', lead: '接入后由它们来驱动鱼丸。' },
           all: { title: '都跟上了', lead: '接下来选一个默认模型。' }, none: '未找到智能体',
           install: '安装 DSH-NTR', busy: '正在安装…', api: 'API 接入', press: '接入', retry: '重试',
-          other: { tile: '其他', title: '接入其他智能体', lead: '选一个，或者自行配置。', who: '智能体', missing: '未安装，先在电脑上安装它', own: '自行配置', name: '名称', command: '启动命令', go: '接入' },
+          other: { tile: '其他', title: '接入其他智能体', lead: '从 DSH-NTR 支持的智能体里选一个。', who: '智能体', missing: '未安装，先在电脑上安装它', go: '接入' },
           connected: '已接入', state: { missing: '未安装', connecting: '接入中……', 'signed-out': '未登录', silent: '未响应', unsupported: '不支持' },
         },
         model: {
@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
           choose: { title: 'Press one to let it join', lead: 'Once connected, they run Fishball.' },
           all: { title: 'All of them are in', lead: 'Next, choose a default model.' }, none: 'No Agents Found',
           install: 'Install DSH-NTR', busy: 'Installing…', api: 'Or by API', press: 'Connect', retry: 'Retry',
-          other: { tile: 'Other', title: 'Connect Another Agent', lead: 'Choose one, or set up your own.', who: 'Agent', missing: 'Not installed, install it on the computer first', own: 'Set Up Your Own', name: 'Name', command: 'Start command', go: 'Connect' },
+          other: { tile: 'Other', title: 'Connect Another Agent', lead: 'Choose one that DSH-NTR supports.', who: 'Agent', missing: 'Not installed, install it on the computer first', go: 'Connect' },
           connected: 'Connected', state: { missing: 'Not Installed', connecting: 'Connecting…', 'signed-out': 'Not Signed In', silent: 'Not Responding', unsupported: 'Not Supported' },
         },
         model: {
