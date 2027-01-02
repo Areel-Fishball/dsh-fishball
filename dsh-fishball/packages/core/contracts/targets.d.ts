@@ -209,6 +209,11 @@ export type TargetActionResult = { readonly ok: true; readonly targetId?: Target
  */
 export interface FishballTargets {
   list(): TargetsSnapshot
+  /**
+   * Whether that target is gone for good: its user removed it, or it was one of 1.5.0's own coding agents. False for one that is only
+   * offline. Nothing that ran on it can be reached again.
+   */
+  gone(targetId: TargetId): boolean
   onChange(fn: (snapshot: TargetsSnapshot) => void): () => void
   add(url: string, options?: { readonly managed?: boolean }): Promise<TargetActionResult>
   remove(targetId: TargetId, options?: { readonly confirmed?: boolean }): Promise<TargetActionResult>

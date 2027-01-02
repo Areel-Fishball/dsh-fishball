@@ -9,8 +9,8 @@ every session it concerns.
 
 1. **Update the connector on your other computers first.** Fishball now starts work only through `dsh-agent-connector` 1.6.0 or later. The DSH that Fishball is installed in
    gets it with the update. On every other DSH that you connected, update the connector there; until then no work session starts on it, and the task says why.
-2. **Finish or drop tasks that still use the built-in Codex, Claude Code or Antigravity.** Those are gone (see [External agents](#external-agents-run-through-dsh-ntr)).
-   The update stops their sessions, and an unfinished task that still holds one may not go on by itself. If that happened, drop the task and reopen it.
+2. **The built-in Codex, Claude Code and Antigravity stop with the update** (see [External agents](#external-agents-run-through-dsh-ntr)). An unfinished task that used one goes on by
+   itself: its own session is told that the working session no longer exists, and decides how to do the rest.
 3. **Copy your DSH home** (`~/.dsh`, or your `$DSH_HOME`) with DSH quit, if you may want to go back. 1.5.0 can't read everything that 1.6.0 writes.
 
 ## What works differently now

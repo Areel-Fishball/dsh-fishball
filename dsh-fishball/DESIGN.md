@@ -1689,6 +1689,7 @@ sessions of a DSH. Fishball recommends it, puts it into the DSH below when the o
 | The limit | No sandbox of DSH holds an agent, and it asks only where the owner's own rules of that agent make it ask. Fishball cannot stop what it was not asked about. |
 | The second lock on full access | A row that runs with full access is never low, except an external agent's: its mode says nothing, because it is always the same. |
 | The leftovers of 1.5.0 | The target of Fishball's own agents is removed at the start. Its settings are not read and its session files stay on disk, unread. |
+| A session whose DSH is gone for good | The owner, 2027-01-02: once every session of a task has stopped, the task's own session is woken and goes on by itself. So a session ends on the board (`retired`) when its target is removed: a leftover of 1.5.0, or a DSH that the owner removed in the settings. Core says so (`FishballTargets.gone`, from the stored targets), and one reminder names the session and that nothing more comes from it. A target that is only offline stays `unknown`. A Project's session still judges only a task whose own session stopped after that. |
 
 ## 51. Presets: what every session starts with (1.6.0, 2027-01-02)
 

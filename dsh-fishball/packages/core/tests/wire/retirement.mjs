@@ -4,11 +4,14 @@
  * EP/DT: ambient A remains effective vs. writable B masks A; only B may bind to the replacement.
  * ST: B is accepted → save unsets B and exposes A → retry and restart still select B.
  * ST: E1 observes A then B → renewal clears B and exposes A → E2 still refuses A across restart.
+ *
+ * `gone` (contracts/targets.d.ts, 2027-01-02): for good or only away. EP: unknown, offline, a parent that is not hosted now, 1.5.0's leftover
+ * (deleted at the start, or its deletion failed); ST: added → removed → restart.
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
-import { SEAM_PAIRING } from 'fishball-shared/ui-seam'
+import { SEAM_PAIRING, SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import { caseName } from 'fishball-test-helpers/cases'
 import { newToken as token } from 'fishball-test-helpers/fake-connector'
 import { importWithLink } from '../support/link-swap.mjs'
@@ -21,6 +24,9 @@ const NEXT = MULTI.url.remote
 const CONFIRMED = { confirmed: true }
 const CONTINUE = SEAM_PAIRING.choice.continue
 const DECISION_MS = 5000
+/** The id and the kind of the record 1.5.0 kept for the coding agents it ran itself, and an id of no target (test data). */
+const LEFTOVER = 'local'
+const UNKNOWN = 't-' + 'z'.repeat(16)
 const RETIRE_BY = Object.freeze({ remove: 'remove', close: 'close', replace: 'replace' })
 const SPY = path.join(import.meta.dirname, 'retirement-link.mjs')
 
@@ -229,4 +235,40 @@ export function registerRetirementCases() {
     await assertUnmasked(again.credentials)
     assertSelectedB('cold restart', restarted.sends)
   }, NEXT)
+
+  row('gone: a target that was added and is offline is not; once its user removed it, it is, also after a restart; one that nobody knows is', async (t) => {
+    const durable = stores()
+    const w = await world(t, undefined, durable)
+    const { targetId } = await w.service.add(OLD)
+    const { targetId: other } = await w.service.add(NEXT)
+    assert.notEqual(w.view(targetId).state, SEAM_TARGETS.state.connected, 'precondition: offline')
+    assert.deepEqual([targetId, other, UNKNOWN].map(w.service.gone), [false, false, true])
+    assert.equal((await w.service.remove(targetId, CONFIRMED)).ok, true)
+    assert.deepEqual([targetId, other, UNKNOWN].map(w.service.gone), [true, false, true])
+    await w.controller.close()
+    const again = await world(t, undefined, durable)
+    assert.deepEqual([targetId, other, UNKNOWN].map(again.service.gone), [true, false, true], 'after a restart')
+  })
+
+  row('gone: the parent of a child that is not hosted at the moment is not, though it is not listed', async (t) => {
+    const durable = stores()
+    const hosted = await world(t, OLD, durable)
+    assert.equal(hosted.service.gone(TARGETS.parentId), false, 'hosted')
+    await hosted.controller.close()
+    const alone = await world(t, undefined, durable)
+    assert.equal(alone.view(TARGETS.parentId), undefined, 'precondition: not hosted')
+    assert.equal(alone.service.gone(TARGETS.parentId), false)
+  })
+
+  for (const [part, fails] of [['deleted at the start', false], ['whose deletion fails', true]]) row('gone: the leftover of 1.5.0 ' + part + ' is, and the others are not', async (t) => {
+    const durable = stores()
+    const first = await world(t, undefined, durable)
+    const { targetId } = await first.service.add(OLD)
+    await first.controller.close()
+    durable.targets.put(LEFTOVER, { ...durable.targets.get(targetId), id: LEFTOVER, kind: LEFTOVER, url: '', order: 99 })
+    if (fails) durable.targets.delete = async () => { throw new Error('fbtest storage') }
+    const w = await world(t, undefined, durable)
+    assert.equal(durable.targets.get(LEFTOVER) !== undefined, fails, 'precondition: the stored record')
+    assert.deepEqual([LEFTOVER, targetId].map(w.service.gone), [true, false])
+  })
 }

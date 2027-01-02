@@ -4,6 +4,7 @@
  * - `running` / `idle`: fishball-shared's `sessionRunning` (core's sidebar rule: the root turn or a
  *   direct subagent runs); a trusted `turn-finished` marks it idle at once;
  * - `waiting`: it waits on the owner (`sessionWaiting`); waiting beats running;
+ * - a session whose target is gone for good (core's `gone`) has no state: the board ends its binding (index.js);
  * - `unknown`: target not connected, epoch replaced, no successful read yet, or left out by a full
  *   page. Unknown never wakes Fishball and never moves a task (the user, 2026-11-29).
  * Only the last successful read of an epoch proves membership (`listed`); a complete read that no longer
@@ -30,6 +31,8 @@ export function createSessions({ instance, onGone, onChange, onIdle, logger }) {
   const reads = new Map()
 
   const targets = () => { try { return instance()?.ui?.targets?.list()?.targets ?? [] } catch { return [] } }
+  /** Whether core knows that target is gone for good (a core without the member never says so): its sessions are over, not unknown. */
+  const gone = (targetId) => { try { return instance()?.ui?.targets?.gone?.(targetId) === true } catch { return false } }
   const targetOf = (targetId) => targets().find((target) => target.targetId === targetId)
   const connected = (targetId, endpointEpoch) => {
     const target = targetOf(targetId)
@@ -99,6 +102,7 @@ export function createSessions({ instance, onGone, onChange, onIdle, logger }) {
 
   return Object.freeze({
     targets,
+    gone,
     stateOf: (targetId, endpointEpoch, sessionId) => stateIn(targetId, endpointEpoch, seen.get(sessionKey(targetId, endpointEpoch, sessionId))),
     complete: (targetId, endpointEpoch) => completeEpochs.has(TEXT.epochKey(targetId, endpointEpoch)),
     /** How many sessions the last read of this epoch listed. */

@@ -344,6 +344,8 @@ export function createTargets(ctx, { tables, identityRecords, events, recovered,
 
   const service = Object.freeze({
     list: () => snapshot,
+    // By the stored record, not by the list: a parent that is not hosted now has no row, but its DSH may be back. 1.5.0's own agents never are.
+    gone: (targetId) => [undefined, RETIRED_KIND].includes(records.get(targetId)?.kind),
     onChange: (fn) => subscribe(listeners, fn),
     async add(url, options) {
       const endpoint = canonical(url)

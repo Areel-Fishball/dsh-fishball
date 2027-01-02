@@ -140,6 +140,7 @@ export const UI = Object.freeze({
   groups: Object.freeze({
     targets: Object.freeze({
       list: Object.freeze({ params: 0 }),
+      gone: Object.freeze({ params: 1 }),
       onChange: Object.freeze({ params: 1 }),
       add: Object.freeze({ params: 2, optionalFrom: 1 }),
       remove: Object.freeze({ params: 2, optionalFrom: 1 }),
