@@ -3,7 +3,7 @@
  * collapsed field shows and says it shows, Show all, and the checkbox without which Allow once stays shut.
  * Line feeds count as characters in the 180, and a line feed at a text's end starts a line of its own (the lead, 2026-12-24).
  * Techniques: BVA (3 / 4 lines, 180 / 181 code points of one text and of the three lines shown with the two line feeds between
- * them, a line feed at the end, astral letters, masked parts, hidden characters), EP (danger parts across the cut, several fields), ST (collapsed → expanded → reviewed → each
+ * them, a line feed at the end, astral letters, hidden characters), EP (danger parts across the cut, several fields), ST (collapsed → expanded → reviewed → each
  * event that takes the tick back).
  */
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ import { after } from 'node:test'
 import { deckLive } from './support/deck-live.mjs'
 import { answerBody, deckFrame, entryKey } from './support/deck-cards.mjs'
 import { assertPosts, closeDeck, confirmBy, deckCase, pickedLabels, show, switchTo, until } from './support/deck-steps.mjs'
-import { ASKED, FACE_WORDS, MASKED, NOTE, PRESS, allow, allowBody, approvalCard, assertNothingChosen, astral, commandCard, danger, faceOf, field, fieldOf, glyphs, openApproval, optionOf, pressOn, rejectBody, reviewAll, showCard, shownOf, squash, untilFace, visible } from './support/approval-card.mjs'
+import { ASKED, FACE_WORDS, NOTE, PRESS, allow, allowBody, approvalCard, assertNothingChosen, astral, commandCard, danger, faceOf, field, fieldOf, glyphs, openApproval, optionOf, pressOn, rejectBody, reviewAll, showCard, shownOf, squash, untilFace, visible } from './support/approval-card.mjs'
 
 const live = deckLive()
 after(() => live.stop())
@@ -59,20 +59,17 @@ for (const lang of ['en', 'zh']) {
     assert.deepEqual(seen, want)
   })
 }
-/** [row, the command's parts, its letters shown, its masked blocks, its danger letters, the heading's total (null: whole)]. */
+/** [row, the command's parts, its letters shown, its danger letters, the heading's total (null: whole)]. */
 const PARTS = Object.freeze([
-  ['a masked part makes 180', [glyphs(100), MASKED, glyphs(79, 100)], glyphs(179), 1, [], null],
-  ['a masked part makes 181', [glyphs(100), MASKED, glyphs(80, 100)], glyphs(119) + glyphs(60, 120), 1, [], 181],
-  ['a masked part hidden by the cut', [glyphs(130), MASKED, glyphs(80, 130)], glyphs(120) + glyphs(60, 150), 0, [], 211],
-  ['a danger part across both cuts', [glyphs(100), danger(glyphs(100, 100)), glyphs(40, 200)], glyphs(120) + glyphs(60, 180), 0, glyphs(20, 100) + glyphs(20, 180), 240],
+  ['a danger part across both cuts', [glyphs(100), danger(glyphs(100, 100)), glyphs(40, 200)], glyphs(120) + glyphs(60, 180), glyphs(20, 100) + glyphs(20, 180), 240],
 ])
-deckCase('APPR-C3-BVA-02', 'masked and danger parts', 'C3 BVA: ' + PARTS.map(([row]) => row).join('; ') + ' → a masked part counts as one, a danger part cut in two stays marked in both pieces', async (t) => {
+deckCase('APPR-C3-BVA-02', 'danger parts', 'C3 BVA: ' + PARTS.map(([row]) => row).join('; ') + ' → a danger part cut in two stays marked in both pieces', async (t) => {
   const { d } = await openApproval(live, t)
-  for (const [row, parts, kept, masked, dangerous, total] of PARTS) {
+  for (const [row, parts, kept, dangerous, total] of PARTS) {
     const face = await showCard(d, commandCard(...parts))
     const command = fieldOf(face)
-    const source = parts.map((part) => part.text ?? (typeof part === 'string' ? part : '')).join('')
-    assert.deepEqual([shownOf(command?.text, source), command?.masked.length, shownOf(command?.danger.join(''), source), face.expand !== null], [kept, masked, [...dangerous].join(''), total !== null], row)
+    const source = parts.map((part) => part.text ?? part).join('')
+    assert.deepEqual([shownOf(command?.text, source), shownOf(command?.danger.join(''), source), face.expand !== null], [kept, [...dangerous].join(''), total !== null], row)
     if (total !== null) assert.ok(squash(face.approval).includes(FACE_WORDS.en.characters(180, total)), row + ': ' + squash(face.approval))
   }
 })

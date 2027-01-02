@@ -858,8 +858,8 @@ export declare const ASSESSMENT: {
     readonly fullAccess: "full-access"; readonly recursiveDelete: "recursive-delete"; readonly delete: "delete"; readonly overwrite: "overwrite"
     readonly publish: "publish"; readonly upload: "upload"; readonly system: "system"; readonly credential: "credential"; readonly unknown: "unknown"
   }
-  readonly mark: { readonly danger: "danger"; readonly masked: "masked" }
-  readonly blocked: { readonly incomplete: "incomplete"; readonly hidden: "hidden" }
+  readonly mark: { readonly danger: "danger" }
+  readonly blocked: { readonly incomplete: "incomplete" }
 }
 export declare const AUTHORIZE_EXTENSION: { readonly agentIdParam: "agent_id" }
 export declare const BEARER_CHALLENGE: { readonly scheme: "Bearer"; readonly basicScheme: "Basic"; readonly params: readonly ["error", "error_description", "scope", "resource_metadata"]; readonly queryParameter: "access_token"; readonly queryClientSecret: "client_secret" }

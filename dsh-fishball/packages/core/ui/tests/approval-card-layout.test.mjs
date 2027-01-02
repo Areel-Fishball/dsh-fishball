@@ -8,7 +8,7 @@ import { after } from 'node:test'
 import { deckLive } from './support/deck-live.mjs'
 import { answerBody, entryKey } from './support/deck-cards.mjs'
 import { allowReady, assertPosts, confirmBy, deckCase, frontKey, pickedLabels, show, until } from './support/deck-steps.mjs'
-import { ASKED, MASKED, NOTE, PRESS, allowBody, approvalCard, danger, faceOf, field, openApproval, pressOn, rejectBody, showCard, unavailableCard, untilFace } from './support/approval-card.mjs'
+import { ASKED, NOTE, PRESS, allowBody, approvalCard, danger, faceOf, field, openApproval, pressOn, rejectBody, showCard, unavailableCard, untilFace } from './support/approval-card.mjs'
 
 const live = deckLive()
 after(() => live.stop())
@@ -20,7 +20,7 @@ const word = (n, piece = 'fbtest') => piece.repeat(Math.ceil(n / piece.length)).
 const TITLE = Object.freeze({ unbroken: word(200, 'untitled'), spaced: word(200, 'long title ') })
 const wide = (more = {}, assessment = {}) => approvalCard({
   target: word(90), title: TITLE.unbroken, toolName: word(80), reason: word(160), ...more,
-  assessment: { risk: 'high', labels: ['full-access', 'recursive-delete', 'credential', word(90)], mode: word(60), requestedMode: word(60), workdir: '/' + word(200), fields: [field('command', word(170)), field(word(80), 'curl ', danger(word(70)), MASKED, word(70))], ...assessment },
+  assessment: { risk: 'high', labels: ['full-access', 'recursive-delete', 'credential', word(90)], mode: word(60), requestedMode: word(60), workdir: '/' + word(200), fields: [field('command', word(170)), field(word(80), 'curl ', danger(word(70)), word(70))], ...assessment },
 })
 const long = () => wide({}, { fields: [field('command', word(900)), field('patch', Array.from({ length: 12 }, () => word(200)).join('\n'))] })
 /** [row, the card, what is done before it is measured]. */

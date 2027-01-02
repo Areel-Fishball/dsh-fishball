@@ -18,7 +18,7 @@ export const CARD = Object.freeze({
   notClicked: 'approve-not-clicked',
   refusal: Object.freeze({ expired: 'expired' }),
   gone: Object.freeze({ ended: 'request-ended', changed: 'request-changed', moved: 'request-moved', unreadable: 'request-unreadable' }),
-  blocked: Object.freeze({ incomplete: 'request-incomplete', hidden: 'request-hidden' }),
+  blocked: Object.freeze({ incomplete: 'request-incomplete' }),
   proof: Object.freeze({
     required: 'user-approval-required', invalid: 'user-approval-invalid', unknown: 'user-approval-unknown', notGiven: 'user-approval-not-given',
     used: 'user-approval-used', otherRequest: 'user-approval-other-request', project: 'user-approval-project-card', outdated: 'user-approval-outdated',

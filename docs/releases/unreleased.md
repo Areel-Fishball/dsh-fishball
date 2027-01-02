@@ -24,6 +24,7 @@ every session it concerns.
 - **Your old private Skills are no longer read.** Presets take their place. The files stay where they are (`skills` in the home of Fishball's own DSH), and nothing is moved: tell
   Fishball what should go on to hold, and it keeps that as a preset.
 - **Fishball no longer runs Codex, Claude Code and Antigravity itself.** The plugin DSH-NTR does, with the rules you gave each agent.
+- **A request shows its whole command.** Words that look like a password or a key are no longer covered, and a request can no longer become impossible to approve because of one.
 - **Closed tasks leave the board.** Search for them in the sidebar.
 - **A Project can be archived only when no task is open in it or below it**, and a sub-Project can be restored only once the Projects above it are.
 

@@ -33,7 +33,7 @@ function asksFullAccess(row) {
 }
 
 const isText = (value) => typeof value === 'string'
-const isPart = (part) => isRecord(part) && (part.mark === undefined || isText(part.mark)) && (part.mark === APPROVAL_CARD.masked ? part.text === undefined : isText(part.text))
+const isPart = (part) => isRecord(part) && (part.mark === undefined || isText(part.mark)) && isText(part.text)
 /**
  * A row's assessment, or undefined when it has none a card can stand on: an older connector's, a malformed one, or one
  * that calls a full-access request low.

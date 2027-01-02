@@ -485,8 +485,8 @@ export const AGENTS_STATE = Object.freeze({
 export const AGENTS_PROBLEM = Object.freeze({ noPnpm: 'no-pnpm', network: 'network', restart: 'restart-required', failed: 'failed' })
 /**
  * The connector's own judgement of a permission request (`assessment`, APPROVAL-CARD amendment, README): never the
- * answering agent's. `unknown` counts as high wherever risk decides something. `blocked`: why the call cannot be shown
- * well enough to be approved from its description.
+ * answering agent's. `unknown` counts as high wherever risk decides something. `blocked`: why the call cannot be
+ * approved from its description: its arguments are not whole.
  */
 export const ASSESSMENT = Object.freeze({
   risk: Object.freeze({ ...RISK, unknown: 'unknown' }),
@@ -494,8 +494,8 @@ export const ASSESSMENT = Object.freeze({
     fullAccess: 'full-access', recursiveDelete: 'recursive-delete', delete: 'delete', overwrite: 'overwrite', publish: 'publish',
     upload: 'upload', system: 'system', credential: 'credential', unknown: 'unknown',
   }),
-  mark: Object.freeze({ danger: 'danger', masked: 'masked' }),
-  blocked: Object.freeze({ incomplete: 'incomplete', hidden: 'hidden' }),
+  mark: Object.freeze({ danger: 'danger' }),
+  blocked: Object.freeze({ incomplete: 'incomplete' }),
 })
 export const IMAGE_MEDIA = Object.freeze({ prefix: 'image/', png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' })
 export const IMAGE_TYPES = Object.freeze([IMAGE_MEDIA.png, IMAGE_MEDIA.jpeg, IMAGE_MEDIA.webp, IMAGE_MEDIA.gif])

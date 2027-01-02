@@ -3,7 +3,7 @@
  * over a booted core with fake target DSHs (./support/approval-cards.mjs, ./support/live-requests.mjs). Written from the contract alone.
  *
  * Techniques: ST AC-HANG-ST (a DSH hangs → others go on → the limit), BVA (an answer just inside the limit), DT AC-AFTER-DT (what core
- * learns during the read x decision), DT AC-UNUSABLE-DT (assessed low yet full access, or a mask that carries text), DT AC-UNTOLD-DT (how a
+ * learns during the read x decision), DT AC-UNUSABLE-DT (assessed low yet full access), DT AC-UNTOLD-DT (how a
  * rejection fails x whose request), ST AC-ENDED-ROUND (over with no word to core → refused → skipped), ST AC-UNTOLD-ST (over as it fails; restarted while it was being sent).
  */
 import assert from 'node:assert/strict'
@@ -127,11 +127,10 @@ for (const [label, asker, reason, happen] of LEARNT) test('AC-AFTER-DT the reque
 // ================================================================================== an assessment core does not believe (C5, DT)
 const FULL = 'danger-full-access'
 const sandboxed = (mode) => ({ arguments: JSON.stringify({ command: 'ls -la src', sandbox_permissions: mode }), argumentsStatus: K1.ARGUMENTS_STATUS.complete })
-const TEXT_IN_MASK = Object.freeze({ ...ASSESSED.low, fields: [{ name: 'command', parts: [{ text: 'ls ' }, { mark: 'masked', text: 'src' }] }] })
 /** [row, the request's options, whether it may be used] */
 const BELIEVED = Object.freeze([
   ['the session runs with full access', { marks: { sandboxMode: FULL } }, false], ['DSH\'s reason asks for it', { marks: { reason: 'escalate sandbox to ' + FULL + ': fbtest needs it' } }, false],
-  ['the call asks for it', { marks: sandboxed(FULL) }, false], ['a masked part carries text', { assessment: TEXT_IN_MASK }, false],
+  ['the call asks for it', { marks: sandboxed(FULL) }, false],
   ['an external agent asks, which no sandbox of DSH holds', { marks: { sandboxMode: FULL, agent: 'codex' } }, true], ['an external agent\'s reason asks for it', { marks: { agent: 'codex', reason: 'escalate sandbox to ' + FULL + ': fbtest needs it' } }, false],
   ['workspace-write everywhere', { marks: { sandboxMode: 'workspace-write', reason: 'escalate sandbox to workspace-write: not ' + FULL, ...sandboxed('workspace-write') } }, true],
   ['the command only mentions it', { marks: { reason: 'fbtest: what does ' + FULL + ' mean', arguments: JSON.stringify({ command: 'grep sandbox_permissions=' + FULL + ' notes.txt' }), argumentsStatus: K1.ARGUMENTS_STATUS.complete } }, true],
@@ -149,12 +148,10 @@ for (const [label, options, usable] of BELIEVED) test('AC-UNUSABLE-DT assessed l
   await never('on')
   await switchedOff(w, () => never('off'))
 })
-test('AC-UNUSABLE-DT a prompt: a masked part that carries text → no card and no allow; its id named with another session → no allow, on or off', TIMED, async () => {
-  const masked = await promptOf({ assessment: TEXT_IN_MASK })
-  await notFiled(w, main, masked, 'text in the mask')
+test('AC-UNUSABLE-DT a prompt: its id named with another session → no allow, on or off', TIMED, async () => {
   const shown = await promptOf({ assessment: ASSESSED.low })
   const elsewhere = { ...shown, sessionId: (await w.worker(null)).sessionId }
-  const never = async (note) => { for (const request of [masked, elsewhere]) await refuses(w, main, request, argsOf(request, D.allow, LOW), undefined, note) }
+  const never = async (note) => { await refuses(w, main, elsewhere, argsOf(elsewhere, D.allow, LOW), undefined, note) }
   await never('on')
   await switchedOff(w, () => never('off'))
   await passes(w, main, shown, argsOf(shown, D.allow), argsOf(shown, D.allow, LOW), 'its own session')
