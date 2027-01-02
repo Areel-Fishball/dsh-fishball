@@ -180,8 +180,8 @@ window.__ModuleLoader__.load({
         // It stays red under the pointer, where DSH's primary button takes its own colour.
         `button.${S.danger}:is(*,:hover:not(:disabled)){background:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-label-on-color)}`,
         // The filled areas; a field on one is filled as the pane is.
-        `:is(.${S.section},.${S.folder},.${S.card},li.${S.condensed},.${S.stepNode},.${S.homeRow},.${S.projectStrip},.${S.projectMeta}){background:${layer}}`,
-        `:is(.${S.section},.${S.card},li.${S.condensed},.${S.stepNode},.${S.projectStrip},.${S.projectMeta},.${S.archivedBanner},.${S.watchForm}){--fb-field-fill:${page}}`,
+        `:is(.${S.section},.${S.folder},.${S.card},.${S.condensed},.${S.stepNode},.${S.homeRow},.${S.projectStrip},.${S.projectMeta}){background:${layer}}`,
+        `:is(.${S.section},.${S.card},.${S.condensed},.${S.stepNode},.${S.projectStrip},.${S.projectMeta},.${S.archivedBanner},.${S.watchForm}){--fb-field-fill:${page}}`,
         // A card quotes its task when its plain parts are clicked (TaskCard): it reads as one target.
         `.${S.card}{display:flex;flex-direction:column;gap:var(--fb-space-6);padding:var(--fb-space-10) var(--fb-space-12);border-radius:var(--dsw-radius-md);min-width:0;cursor:pointer}`,
         `:is(.${S.card}:not(.${S.memo}),.${S.line},.${S.folder}):hover{background:${mix(accentVar, BOARD.mix.hover, layer)}}`,

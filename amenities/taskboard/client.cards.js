@@ -122,11 +122,11 @@ window.__ModuleLoader__.load({
         return !(selecting && event.currentTarget?.contains?.(selection.anchorNode))
       }
       /** The card's one large target: its title as a native button with the quote mark (the rest of the card forwards a plain click to it). */
-      const QuoteButton = ({ task, view, name = S.title }) => native({
+      const QuoteButton = ({ task, view, name }) => native({
         className: S.quote, [HOOK.quote]: task.id, [HOOK.title]: true,
         'aria-label': view.t('quoteTask', { title: task.title }), title: view.t('quoteTask', { title: task.title }),
         onClick: (event) => view.quote(task, event),
-      }, h('span', { className: name }, task.title), h(QuoteGlyph))
+      }, h('span', { className: classes(S.title, name) }, task.title), h(QuoteGlyph))
       const cardClick = (task, view) => (event) => { if (quotesOnClick(event)) view.quote(task, event) }
       /** Where the "Quoted" tip shows in the board's scrolled content: above a pointer's click, else above the activated control. */
       function tipAt(root, event) {
