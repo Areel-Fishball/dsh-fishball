@@ -6,7 +6,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SEAM_TARGETS } from 'fishball-shared/ui-seam'
 import * as K1 from 'fishball-test-helpers/connector-contract/mcp-schema'
-import { PLUGIN } from '../../src/own-agents/constants.js'
 import { EXTERNAL_AGENTS, externalAgentsLine, externalAgentsWords } from '../src/external-agents.js'
 
 const S = K1.AGENTS_STATE
@@ -65,7 +64,8 @@ for (const [part, answer, zh, en] of [
 
 test('EXT-AGENTS-OWN-EP the routes for Fishball\'s own DSH are core\'s, and its words name no other DSH', () => {
   const { own } = EXTERNAL_AGENTS
-  assert.deepEqual({ ...own.route }, { list: PLUGIN.route.list.slice(1), install: PLUGIN.route.install.slice(1), connect: PLUGIN.route.connect.slice(1) })
+  // Core's half says the same of its own (packages/core/tests/own-agents.test.mjs, OWNA-30).
+  assert.deepEqual({ ...own.route }, { list: 'api/fishball/own-agents', install: 'api/fishball/own-agents/install', connect: 'api/fishball/own-agents/connect' })
   assert.deepEqual(Object.keys(own.words.zh), Object.keys(own.words.en))
   assert.equal(externalAgentsWords('zh', false), EXTERNAL_AGENTS.words.zh)
 })

@@ -618,6 +618,10 @@ row('29', 'a second press while it connects starts nothing; after a failure a pr
   assert.equal(await ended(plugin), 'connected')
   assert.deepEqual(calls.slice(2), [['add', 'a'], ['toldModels', 'a', false]])
 })
+row('30', 'the routes are those the page asks (ui/tests/external-agents.test.mjs, EXT-AGENTS-OWN-EP)', async () => {
+  const { PLUGIN } = await module('constants.js')
+  assert.deepEqual({ ...PLUGIN.route }, { list: '/api/fishball/own-agents', install: '/api/fishball/own-agents/install', connect: '/api/fishball/own-agents/connect' })
+})
 for (const [part, body, connects] of [['its agent', '{"agent":"a"}', true], ['a broken body', '{"agent":', false], ['no body', undefined, false], ['null', 'null', false]]) {
   row('30', `the route for connect, ${part}: ${connects ? 'it connects' : 'like no id'}`, async () => {
     const { PLUGIN } = await module('constants.js')
