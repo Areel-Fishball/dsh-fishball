@@ -1,5 +1,5 @@
 /**
- * The local DSH's row on the guide's second page. Techniques: EP (what the route answers, how a read or a press fails), DT (state × step /
+ * The local DSH's row on the guide's second page, and below it the one that chooses its default model. Techniques: EP (what the route answers, how a read or a press fails), DT (state × step /
  * problem / model → words, marks and buttons; the local DSH × the other ones → the rows and the offer to connect one), ST (the way from absent
  * to connected; the ways out of the step), BVA (the time between two reads).
  */
@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { deferred } from 'fishball-test-helpers/wait'
 import { HOOK, LANGS, LOCAL, MODEL, SETTING, TARGET, TIME } from './constants.mjs'
+import { menuButton } from './choice.mjs'
 import { MODEL_TEST, guidePage } from './page.mjs'
 import { pressText } from './step.mjs'
 import { guideWords } from './world.mjs'
@@ -33,13 +34,15 @@ const FAILURES = Object.freeze({
   null: () => json(null), 'a text': () => json('running'), 'no state': () => json({}), 'a number as state': () => json({ state: 1 }), 'null as state': () => json({ state: null }),
 })
 
-/** The guide on its second page. `local` is what the route answers and `targets` what core lists, once `listed` is settled; both can be changed later. */
-async function localPage(t, { local, targets = [], listed, opened = true, ...options } = {}) {
-  const desk = { answer: typeof local === 'function' ? local : () => json(local), targets, act: () => json({ ok: true }), reads: [] }
+/** The guide on its second page. `local` is what the route answers, `models` what the one of its models does (none: it is missing) and `targets` what core lists, once `listed` is settled; both can be changed later. */
+async function localPage(t, { local, models = FAILURES.missing, targets = [], listed, opened = true, ...options } = {}) {
+  const desk = { answer: typeof local === 'function' ? local : () => json(local), targets, act: () => json({ ok: true }), reads: [], models, modelReads: 0, choices: [] }
   const guide = await guidePage(t, {
     saved: { [SETTING.done]: false }, model: { provider: MODEL.provider, model: MODEL.id }, virtual: true, elements: true, ...options,
     prepare(world) {
       world.route(ROUTE, (call) => { desk.reads.push(Date.now()); return desk.answer(call) }, { method: 'GET' })
+      world.route(LOCAL.modelsRoute, () => { desk.modelReads += 1; return desk.models() }, { method: 'GET' })
+      world.route(LOCAL.modelsRoute, (call) => { desk.choices.push(call.json()); return desk.choose(call.json()) }, { method: 'POST' })
       for (const act of ['install', 'start', 'stop', 'move', 'open']) world.route(`${ROUTE}/${act}`, (call) => desk.act(call), { method: 'POST' })
       world.route(TARGET.route.list, async () => { await listed; return json({ version: 1, targets: desk.targets }) }, { method: 'GET' })
     },
@@ -192,6 +195,224 @@ export function registerAgentCases() {
   })
 }
 
+/** Models that the local DSH can have as its default: of two providers, with one model id at both, and two external agents, one with a model of its own. */
+const OPTIONS = Object.freeze([
+  { provider: MODEL.provider, model: MODEL.id, name: 'FBTEST One', group: 'FBTEST Provider' }, { provider: MODEL.provider, model: MODEL.second, name: 'FBTEST Two', group: 'FBTEST Provider' },
+  { provider: MODEL.other, model: MODEL.id, name: 'FBTEST Three', group: 'FBTEST Other' },
+  { provider: 'acp', model: 'codex', name: 'FBTEST Codex' }, { provider: 'acp', model: 'claude@opus', name: 'FBTEST Claude' },
+])
+const [ONE, TWO, THREE, , AGENT] = OPTIONS
+const choiceOf = ({ provider, model }) => ({ provider, model })
+const modelsOf = (chosen, options = OPTIONS) => () => json({ ok: true, options, ...(chosen === undefined ? {} : { chosen: choiceOf(chosen) }) })
+/** Ways in which there is no model to choose. */
+const NO_MODELS = Object.freeze({
+  'no options': modelsOf(undefined, []), 'no options, one chosen': modelsOf(ONE, []), refused: () => json({ ok: false }), 'refused with a status': () => ({ status: HTTP.conflict, json: { ok: false } }),
+  missing: FAILURES.missing, 'a server error': FAILURES['a server error'], 'no connection': FAILURES['no connection'], 'no JSON': FAILURES['no JSON'], null: FAILURES.null,
+})
+/** The page with the local DSH's models: `menu`, the button that opens them, `key()` the row's mark, undefined without the row, `said()` the row's alerts. A choice is taken, as its route does, unless the case sets `choose`. */
+async function modelPage(t, { local = running(), models = modelsOf(ONE), lang = 'en', targets = CONNECTED, ...options } = {}) {
+  const page = await localPage(t, { local, models, lang, targets, ...options })
+  page.choose = (chosen) => { page.models = modelsOf(chosen); return page.models() }
+  const rows = () => page.guide.byHook(LOCAL.choice.hook)
+  return Object.assign(page, {
+    menu: menuButton(page.guide, LOCAL.choice[lang]),
+    key() { assert.ok(rows().length <= 1, 'more than one row'); return rows()[0]?.props[LOCAL.choice.hook] },
+    said: () => page.guide.within(rows()[0]).filter(({ props }) => props.role === 'alert').map((node) => page.guide.text(node).trim()),
+    focus: () => page.guide.tells(new Event('focus')),
+  })
+}
+/** Long enough for the state to be read several times. */
+const POLLS_MS = LOCAL.gap.idle[1] * 4
+
+/** The local DSH's default model, and the plugins that are copied into it. */
+export function registerLocalModelCases() {
+  for (const lang of LANGS) {
+    for (const [part, chosen] of [['a model', TWO], ['the same model id at another provider', THREE], ['an external agent', AGENT], ['none', undefined]]) {
+      caseTest('GUIDE-LOCAL-MODEL-DT-01', `${part}, ${lang}`, `it runs with models, chosen: ${part} → one row named as its default model, with the chosen one's name; its menu has the models under their providers' names and the agents under that of the external agents' line`, async (t) => {
+        const page = await modelPage(t, { models: modelsOf(chosen), lang })
+        const { guide, menu } = page
+        assert.equal(page.key() === '', chosen === undefined, 'the mark: ' + page.key())
+        if (chosen !== undefined) assert.ok(menu.says().includes(chosen.name), menu.says())
+        else assert.deepEqual(OPTIONS.filter(({ name }) => menu.says().includes(name)), [])
+        await menu.press()
+        const lines = menu.lines()
+        const agents = lines.at(-3)
+        assert.deepEqual(lines, [['FBTEST Provider'], ONE.name, TWO.name, ['FBTEST Other'], THREE.name, agents, 'FBTEST Codex', AGENT.name])
+        assert.ok(Array.isArray(agents) && agents[0].trim() !== '' && guide.text(guide.one(AGENTS.line)).startsWith(agents[0]), show(agents))
+        assert.deepEqual(menu.selected(), chosen === undefined ? [] : [chosen.name])
+      })
+    }
+    caseTest('GUIDE-LOCAL-MODEL-EP-09', lang, 'plugins are being copied → the row says so, which is no alert and has no button; once they are there it says what it says when connected', async (t) => {
+      const page = await modelPage(t, { local: running({ copying: true }), lang })
+      const [line, ...more] = page.lines()
+      assert.deepEqual([more, page.alerts(), page.acts()], [[], [], []])
+      assert.match(line, lang === 'zh' ? /复制.*插件|插件.*复制/ : /cop(?:y|ied).*plugin|plugin.*cop(?:y|ied)/i)
+      page.says(running())
+      await page.guide.pass(TIME.laterMs)
+      assert.deepEqual([page.lines().length, page.lines()[0] === line, page.alerts()], [1, false, []])
+    })
+    caseTest('GUIDE-LOCAL-MODEL-EP-10', lang, 'some plugins could not be installed → one alert says so, with the button that opens its page', async (t) => {
+      const page = await modelPage(t, { local: running({ missing: ['fbtest-a', 'fbtest-b'] }), lang })
+      assert.equal(page.alerts().length, 1)
+      assert.deepEqual([page.lines(), page.acts()], [page.alerts(), ['open']])
+      assert.match(page.alerts()[0], lang === 'zh' ? /插件/ : /plugin/i)
+    })
+  }
+
+  for (const [part, models] of Object.entries(NO_MODELS)) {
+    caseTest('GUIDE-LOCAL-MODEL-EP-02', part, `its models: ${part} → no row to choose one, and the rest of the page is as without that route`, async (t) => {
+      const page = await modelPage(t, { models })
+      await page.guide.pass(TIME.laterMs)
+      assert.ok(page.modelReads > 0, 'never read')
+      assert.equal(page.key(), undefined)
+      assert.deepEqual([page.row().props[LOCAL.row], page.rows(), page.lines().length, page.alerts(), page.acts(), page.offer(), page.guide.byHook(AGENTS.line).length], ['running', [ID], 1, [], [], [JOIN.some], 1])
+      page.says({ state: 'stopped' })
+      await page.guide.pass(TIME.laterMs)
+      assert.deepEqual([page.row().props[LOCAL.row], page.acts()], ['stopped', ['start']])
+    })
+  }
+  for (const state of LOCAL.states.filter((one) => one !== 'running')) {
+    caseTest('GUIDE-LOCAL-MODEL-DT-03', state, `it is ${state} → its models are not read, and there is no row to choose one`, async (t) => {
+      const page = await modelPage(t, { local: { state, targetId: ID } })
+      await page.guide.pass(TIME.laterMs)
+      assert.deepEqual([page.modelReads, page.key()], [0, undefined])
+    })
+  }
+  caseTest('GUIDE-LOCAL-MODEL-ST-03', 'running and stopped', 'absent, running, stopped → the row to choose a model is there only while it runs', async (t) => {
+    const page = await modelPage(t, { local: { state: 'absent' } })
+    const there = [page.key() !== undefined]
+    for (const local of [running(), { state: 'stopped' }]) { page.says(local); await page.guide.pass(TIME.laterMs); there.push(page.key() !== undefined) }
+    assert.deepEqual(there, [false, true, false])
+  })
+
+  for (const [part, next] of [['a model', TWO], ['the same model id at another provider', THREE], ['an external agent', AGENT]]) {
+    caseTest('GUIDE-LOCAL-MODEL-ST-04', part, `${part} is chosen → its provider and model are posted once, and the row shows it, also after later reads`, async (t) => {
+      const page = await modelPage(t)
+      const before = page.key()
+      await page.menu.choose(next.name)
+      for (const wait of [0, POLLS_MS]) {
+        await page.guide.pass(wait)
+        assert.deepEqual(page.choices, [choiceOf(next)])
+        assert.ok(page.menu.says().includes(next.name), page.menu.says())
+        assert.notEqual(page.key(), before)
+        assert.deepEqual(page.said(), [])
+      }
+    })
+  }
+  for (const [part, fails] of [['ok: false', () => json({ ok: false })], ['a conflict', () => ({ status: HTTP.conflict, json: { ok: false } })], ['a server error', FAILURES['a server error']], ['no connection', () => 'reject']]) {
+    caseTest('GUIDE-LOCAL-MODEL-ST-05', part, `a choice fails (${part}) → the row says so as an alert and the old choice stays; one that works then is shown, without the alert`, async (t) => {
+      const page = await modelPage(t)
+      const [before, takes] = [page.key(), page.choose]
+      page.choose = fails
+      await page.menu.choose(TWO.name)
+      assert.deepEqual([page.choices.length, page.key(), page.said().length, page.alerts()], [1, before, 1, []])
+      assert.notEqual(page.said()[0], '')
+      assert.ok(page.menu.says().includes(ONE.name), page.menu.says())
+      page.choose = takes
+      await page.menu.choose(TWO.name)
+      assert.ok(page.menu.says().includes(TWO.name), page.menu.says())
+      assert.deepEqual(page.said(), [])
+    })
+  }
+  caseTest('GUIDE-LOCAL-MODEL-ST-12', 'an older read', 'the focus starts a read, another model is chosen and taken, and only then that read answers with the old one → the row shows the new choice', async (t) => {
+    const page = await modelPage(t)
+    const gate = deferred()
+    page.models = async () => { await gate.promise; return modelsOf(ONE)() }
+    await page.focus()
+    await page.menu.choose(TWO.name)
+    gate.resolve()
+    await page.guide.pass(POLLS_MS)
+    assert.deepEqual(page.choices, [choiceOf(TWO)])
+    assert.ok(page.menu.says().includes(TWO.name), page.menu.says())
+  })
+  caseTest('GUIDE-LOCAL-MODEL-EP-06', 'the chosen one', 'what is chosen already is chosen → nothing is sent and the row stays', async (t) => {
+    const page = await modelPage(t)
+    const before = page.key()
+    await page.menu.choose(ONE.name)
+    assert.deepEqual([page.choices, page.key(), page.said()], [[], before, []])
+  })
+
+  const NAMES = Object.freeze(['fbtest-a'])
+  /** What the local DSH's own row says: its problem with the model, or the plugins that are not there, or nothing bad. */
+  for (const [model, missing, options, says] of [
+    ['none', undefined, false, 'none'], ['none', undefined, true, undefined], ['login', undefined, false, 'login'], ['login', undefined, true, 'login'], ['ok', undefined, true, undefined],
+    ['none', NAMES, false, 'none'], ['none', NAMES, true, 'missing'], ['login', NAMES, false, 'login'], ['login', NAMES, true, 'login'], ['ok', NAMES, false, 'missing'], ['ok', NAMES, true, 'missing'],
+  ]) {
+    caseTest('GUIDE-LOCAL-MODEL-DT-07', `${model}, ${missing === undefined ? 'all plugins' : 'plugins missing'}, ${options ? 'models' : 'no models'}`, `its model is ${model}, ${missing === undefined ? 'no plugin is missing' : 'plugins are missing'}, ${options ? 'there are models' : 'there is no model'} to choose → ${says === undefined ? 'nothing bad and no button' : `the alert on "${says}" alone, with the button that opens its page`}`, async (t) => {
+      const page = await modelPage(t, { local: running({ model, missing }), models: options ? modelsOf() : NO_MODELS['no options'] })
+      const { local } = guideWords().en.agents
+      const texts = { none: local.model.none, login: local.model.login, missing: local.missing }
+      assert.deepEqual([page.alerts(), page.acts()], says === undefined ? [[], []] : [[texts[says]], ['open']])
+      assert.equal(page.key() !== undefined, options)
+    })
+  }
+
+  caseTest('GUIDE-LOCAL-MODEL-ST-08', 'when they are read', 'the model or the copying changes, or the window gets the focus → the models are read once more and shown; the state read again, or another part of it changed → not', async (t) => {
+    const page = await modelPage(t, { models: modelsOf(undefined, OPTIONS.slice(0, 1)) })
+    const reads = []
+    const after = async (change) => { const before = page.modelReads; await change(); await page.guide.pass(POLLS_MS); reads.push(page.modelReads - before) }
+    assert.equal(page.modelReads, 1)
+    await after(() => {})
+    await after(() => page.says(running({ model: 'login' })))
+    await after(() => page.says(running({ model: 'login', missing: NAMES })))
+    await after(() => page.says(running({ model: 'login', copying: true })))
+    page.models = modelsOf(AGENT)
+    await after(() => page.says(running({ model: 'login' })))
+    assert.ok(page.menu.says().includes(AGENT.name), page.menu.says())
+    page.models = modelsOf(THREE)
+    await after(() => page.focus())
+    assert.ok(page.menu.says().includes(THREE.name), page.menu.says())
+    assert.deepEqual(reads, [0, 1, 0, 1, 1, 1])
+  })
+  caseTest('GUIDE-LOCAL-MODEL-ST-08', 'a failed read', 'the first read fails and the route works later → the row comes, and no read follows', async (t) => {
+    const page = await modelPage(t, { models: FAILURES['no connection'] })
+    assert.equal(page.key(), undefined)
+    page.models = modelsOf(ONE)
+    await page.guide.pass(POLLS_MS)
+    assert.ok(page.menu.says().includes(ONE.name))
+    const { modelReads } = page
+    await page.guide.pass(POLLS_MS)
+    assert.equal(page.modelReads, modelReads)
+  })
+  caseTest('GUIDE-LOCAL-MODEL-ST-08', 'a read that fails after a good one', 'the focus comes back and the route fails → the row stays as it was', async (t) => {
+    const page = await modelPage(t)
+    const before = page.key()
+    page.models = FAILURES['no connection']
+    await page.focus()
+    await page.guide.pass(POLLS_MS)
+    assert.deepEqual([page.key(), page.menu.says().includes(ONE.name)], [before, true])
+  })
+  for (const [way, leave] of [['Next', (page) => page.guide.pressHook(HOOK.next)], ['closed', (page) => page.guide.close()]]) {
+    caseTest('GUIDE-LOCAL-MODEL-ST-08', `left, ${way}`, `the step is left (${way}) and the window gets the focus → neither the state nor the models are read`, async (t) => {
+      const page = await modelPage(t)
+      await leave(page)
+      const before = [page.reads.length, page.modelReads]
+      await page.focus()
+      await page.guide.pass(LOCAL.quietMs)
+      assert.deepEqual([page.reads.length, page.modelReads], before)
+    })
+  }
+
+  caseTest('GUIDE-LOCAL-MODEL-ST-11', 'copied', 'the copying ends → the external agents of that DSH are read anew and shown, without the focus', async (t) => {
+    const page = await modelPage(t, { local: { state: 'absent' }, targets: [] })
+    let now = { state: 'not-installed', offered: '0.9.2' }
+    let asked = 0
+    page.guide.world.route(AGENTS.list, (call) => { assert.equal(call.json().targetId, ID); asked += 1; return json({ ok: true, agents: [], ...now }) }, { method: 'POST' })
+    page.says(running({ copying: true }))
+    page.targets = CONNECTED
+    await page.guide.pass(TIME.laterMs)
+    assert.equal(page.guide.one(AGENTS.line).props[AGENTS.line], 'not-installed')
+    now = { state: 'ready', version: '0.9.2', agents: [{ name: 'Codex' }] }
+    const before = asked
+    await page.guide.pass(POLLS_MS)
+    assert.equal(asked, before, 'read although nothing changed')
+    page.says(running())
+    await page.guide.pass(TIME.laterMs)
+    const [line, ...more] = page.guide.byHook(AGENTS.line)
+    assert.deepEqual([asked - before, more.length, line.props[AGENTS.line], page.guide.text(line).includes('Codex')], [1, 0, 'ready', true])
+  })
+}
+
 export function registerLocalCases() {
   for (const [part, answer] of Object.entries(FAILURES)) {
     caseTest('GUIDE-LOCAL-EP-01', part, `the route gives ${part} → no local row; the other DSHs and the offer to connect one are as before`, async (t) => {
@@ -252,7 +473,8 @@ export function registerLocalCases() {
         const { fetches } = page.guide.world
         const before = fetches.length
         await page.press(act)
-        const asked = fetches.slice(before).filter(({ path }) => path.includes(ROUTE)).map(({ method, path }) => method + ' ' + path)
+        // A read of its models that failed is made again with each read of the state, so it is not counted here.
+        const asked = fetches.slice(before).filter(({ path }) => path.includes(ROUTE) && !path.endsWith(LOCAL.modelsRoute)).map(({ method, path }) => method + ' ' + path)
         assert.deepEqual(asked, [`POST /${ROUTE}/${act}`, `GET /${ROUTE}`])
       }
     })

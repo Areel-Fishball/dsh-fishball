@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
       refusals: Object.freeze(['target-duplicate', 'target-invalid', 'target-insecure']),
     })
     /** The desktop app's local DSH: a plugin of that app has these routes (fishball-desktop docs/LOCAL-DSH.md). Without them there is none to offer. */
-    const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
+    const LOCAL = Object.freeze({ route: 'api/fishball-local-dsh', models: 'api/fishball-local-dsh/models', running: 'running', busy: Object.freeze(['working', 'stopping']), pollMs: 400 })
     /** A connection's state is asked for this often while the step is open. A failure seen at once is the one from before the token. */
     const JOIN = Object.freeze({ pollMs: 500, staleMs: 1500, giveUpMs: 20_000 })
     const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -366,13 +366,27 @@ window.__ModuleLoader__.load({
         })
       }
 
-      /** The local DSH: `{status}`, what its route answers; undefined while unknown, and where there is none. */
+      /**
+       * The local DSH: `{status, models, chosen, failed}`. `status` is what its route answers; undefined while unknown, and where there is none. `models` are
+       * those that can be its default model, external agents too, and `chosen` is that one's key.
+       */
       function createLocal() {
-        const store = cell({ status: undefined })
+        const store = cell({ status: undefined, models: [], chosen: '', failed: false })
+        const keyOf = ({ provider, model }) => provider + MODEL.separator + model
+        const show = ({ options, chosen }) => store.set({ models: options.map((one) => Object.freeze({ ...one, key: keyOf(one) })), chosen: chosen === undefined ? '' : keyOf(chosen) })
+        /** For which state of the local DSH its models were read: another model, or plugins that are there now, may change them. */
+        let seen
         const load = async () => {
           const answer = await read(LOCAL.route)
           // An answer that fails once does not take the row away.
-          if (typeof answer?.state === 'string' && JSON.stringify(answer) !== JSON.stringify(store.get().status)) store.set({ status: Object.freeze(answer) })
+          if (typeof answer?.state !== 'string') return
+          if (JSON.stringify(answer) !== JSON.stringify(store.get().status)) store.set({ status: Object.freeze(answer) })
+          const now = answer.state === LOCAL.running ? JSON.stringify([answer.model, answer.copying]) : undefined
+          if (now === undefined || now === seen) return
+          const { chosen } = store.get()
+          const models = await read(LOCAL.models)
+          // What was chosen meanwhile is newer.
+          if (models?.ok === true && store.get().chosen === chosen) { seen = now; show(models) }
         }
         /** The next read of the open step. A press asks for one at once. */
         let ask
@@ -383,6 +397,13 @@ window.__ModuleLoader__.load({
             if (name === 'open' && typeof answer?.body?.url === 'string') window.open(answer.body.url, '_blank', 'noopener')
             return ask?.()
           }),
+          async choose(key) {
+            const { provider, model } = store.get().models.find((one) => one.key === key)
+            const { body } = await press(LOCAL.models, { provider, model }) ?? {}
+            store.set({ failed: body?.ok !== true })
+            if (body?.ok === true) show(body)
+            return ask?.()
+          },
           watch() {
             let open = true
             let id
@@ -393,9 +414,12 @@ window.__ModuleLoader__.load({
               await load()
               if (open && now === turn) id = setTimeout(mine, LOCAL.busy.includes(store.get().status?.state) ? LOCAL.pollMs : JOIN.pollMs * 2)
             }
+            /** The owner comes back from its page, where they may have added a provider or an agent. */
+            const back = () => { seen = undefined; void mine() }
             ask = mine
             void mine()
-            return () => { open = false; clearTimeout(id); if (ask === mine) ask = undefined }
+            window.addEventListener('focus', back)
+            return () => { open = false; clearTimeout(id); window.removeEventListener('focus', back); if (ask === mine) ask = undefined }
           },
         })
       }
@@ -418,7 +442,7 @@ window.__ModuleLoader__.load({
         const shown = choices === undefined ? line : line.press === undefined ? undefined : { ...line, text: undefined }
         return { state: answer?.state ?? answer?.code ?? '', bad: EXTERNAL_AGENTS.tone.bad, line: shown, install, choices, connect }
       }
-      return Object.freeze({ cell, createModels, createTests, createAgents, createLocal, useAgentsLine, useOwnAgents, CHOICE: EXTERNAL_AGENTS.choice, isParent, isUnproven, TARGET_STATE: TARGETS.state })
+      return Object.freeze({ cell, createModels, createTests, createAgents, createLocal, useAgentsLine, useOwnAgents, agentsName: (lang) => EXTERNAL_AGENTS.words[lang].name, CHOICE: EXTERNAL_AGENTS.choice, isParent, isUnproven, TARGET_STATE: TARGETS.state })
     }
     return { part }
   },

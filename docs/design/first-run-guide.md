@@ -35,7 +35,7 @@ One guide for the desktop app and for an instance's page. The owner confirmed th
 
 ## What it does not do
 
-- It has no DSH of its own to install. The desktop app has one, behind the route `api/fishball-local-dsh` (fishball-desktop, docs/LOCAL-DSH.md); where that route is missing, as in an instance, the row is missing too. That DSH gets a copy of Fishball's models once and then has its own, so where it has none that it can use, the row opens its page. The row says the step that is under way and why something failed, and is the same row as that DSH's own in Fishball's list.
+- It has no DSH of its own to install. The desktop app has one, behind the route `api/fishball-local-dsh` (fishball-desktop, docs/LOCAL-DSH.md); where that route is missing, as in an instance, the row is missing too. That DSH takes over once what is set up in Fishball's DSH, and then has its own. While its plugins are copied, and where one failed, the row says so. Under it stands its default model, one of its own or one of its external agents (`api/fishball-local-dsh/models`). Where there is nothing to choose, the row opens its page. The row says the step that is under way and why something failed, and is the same row as that DSH's own in Fishball's list.
 - It offers no plugins: Fishball recommends none (the owner, 2026-12-30). They are installed on DSH's own Plugins page.
 - It asks for no key of an external agent and signs in to none, installs no agent, and adds none with a command of the owner's own. In Fishball's own DSH that is in Settings > NTR; for a connected DSH the owner adds the agents there, in that DSH's Settings > NTR.
 

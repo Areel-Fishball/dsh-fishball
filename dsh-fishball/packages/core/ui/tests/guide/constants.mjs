@@ -116,9 +116,9 @@ export const TIME = Object.freeze({ stepMs: 100, answersMs: 700, laterMs: 3000, 
 /** Core's routes for plugins, which the guide leaves alone. */
 export const PLUGIN_ROUTES = Object.freeze(['api/fishball/recommended', 'api/fishball/plugins/folder'])
 
-/** The desktop app's local DSH on the DSH page: its route, its row's marks, everything its answer can say, and how often it is read. */
+/** The desktop app's local DSH on the DSH page: its route, its row's marks, everything its answer can say, and how often it is read; the route of its models, and the mark and name of the row that chooses one. */
 export const LOCAL = Object.freeze({
-  route: 'api/fishball-local-dsh', row: 'data-fishball-guide-local', act: 'data-fishball-guide-local-act',
+  route: 'api/fishball-local-dsh', modelsRoute: 'api/fishball-local-dsh/models', choice: Object.freeze({ hook: 'data-fishball-guide-local-model', zh: '默认模型', en: 'Default Model' }), row: 'data-fishball-guide-local', act: 'data-fishball-guide-local-act',
   states: Object.freeze(['absent', 'working', 'running', 'stopping', 'stopped', 'failed']), steps: Object.freeze(['prepare', 'start', 'pair', 'connect']),
   problems: Object.freeze(['disk', 'port', 'start', 'ended', 'connect', 'token', 'remove']), models: Object.freeze(['ok', 'none', 'login']),
   targetId: 'fbtest-local-target',
