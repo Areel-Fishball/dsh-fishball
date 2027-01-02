@@ -232,9 +232,9 @@ export const POLISH = Object.freeze({
   id: Object.freeze({ hint: 'UIPD-DRAW-HINT', notReady: 'UIPD-DRAW-NOTREADY', chrome: 'UIPD-DRAW-CHROME', place: 'UIPD-DRAW-PLACE' }),
   noInstanceTitle: Object.freeze({ en: "Fishball isn't running here", zh: 'Fishball 不在这里运行' }),
   noInstance: Object.freeze({ en: TEXT.hint, zh: '此处没有正在运行的 Fishball 子实例。请打开你的 Fishball 实例自己的页面。' }),
-  notReady: Object.freeze({ en: (state) => `Fishball isn't ready (${state}).`, zh: (state) => `Fishball 尚未就绪（${state}）。` }),
+  notReady: Object.freeze({ en: (state) => `Not Ready (${state})`, zh: (state) => `未就绪（${state}）` }),
   frameState: Object.freeze({
-    en: Object.freeze({ disabled: 'disabled', waiting: 'waiting', starting: 'starting', stopping: 'stopping', stopped: 'stopped', failed: 'failed', ready: 'running' }),
+    en: Object.freeze({ disabled: 'Disabled', waiting: 'Waiting', starting: 'Starting', stopping: 'Stopping', stopped: 'Stopped', failed: 'Failed', ready: 'Running' }),
     zh: Object.freeze({ disabled: '已禁用', waiting: '等待中', starting: '启动中', stopping: '停止中', stopped: '已停止', failed: '失败', ready: '运行中' }),
   }),
   /** The safe details' leading words (unchanged): "State <code>state</code>", "Code <code>code</code>". */
@@ -277,7 +277,7 @@ export const FRAME_READY = Object.freeze({
   message: Object.freeze({ type: 'fishball:frame-ready', version: 1 }),
   deadlineMs: 15_000,
   again: 'Reload Page',
-  timeout: "Fishball didn't load",
+  timeout: "Loading Failed",
   /** The smallest step past a boundary (one millisecond past the deadline, one version past the contract's). */
   step: 1,
 })
@@ -343,7 +343,7 @@ export const RESTART = Object.freeze({
   /** How long one request may stay unanswered before it counts as lost, and how often a lost admission is asked again. */
   requestMs: 5000, retries: 2,
   /** The alert of an admission that opened no page. */
-  notOpened: 'The Fishball page could not be opened.',
+  notOpened: 'Opening Failed',
   awayPolls: 5, longPolls: 30, steadyPolls: 8, fewPolls: 3,
   /** More than one complete restart within one hidden period. */
   several: 3,
@@ -360,7 +360,7 @@ export const RESTART = Object.freeze({
   testMs: 20000,
 })
 
-/** Open in new window (PLAN.md Q7, U8; the lead's contract): its label, window.open's target and features. */
+/** Open in New Window (PLAN.md Q7, U8; the lead's contract): its label, window.open's target and features. */
 export const OPEN_WINDOW = Object.freeze({
-  id: 'OPEN-WINDOW', label: Object.freeze({ en: 'Open in new window', zh: '在新窗口打开' }), target: '_blank', features: 'noopener,noreferrer',
+  id: 'OPEN-WINDOW', label: Object.freeze({ en: 'Open in New Window', zh: '在新窗口打开' }), target: '_blank', features: 'noopener,noreferrer',
 })

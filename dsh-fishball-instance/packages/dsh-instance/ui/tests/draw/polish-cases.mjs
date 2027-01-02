@@ -3,7 +3,7 @@
  * POLISH). The restyle keeps every hook, role and route; these rows pin what it added:
  * - UIPD-DRAW-HINT (EP over the language): the no-instance view leads with `noInstanceTitle`
  *   above the unchanged hint, under a decorative fish glyph (no `data-fishball-mark`);
- * - UIPD-DRAW-NOTREADY (EP over the K3 not-ready states in en; code-bearing failed case also in zh): the lead line "Fishball isn't ready (<state words>)." above the
+ * - UIPD-DRAW-NOTREADY (EP over the K3 not-ready states in en; code-bearing failed case also in zh): the lead line "Not Ready (<state words>)" above the
  *   unchanged "State <code>" (and "Code <code>") lines; the state tag holds a StateDot;
  * - UIPD-DRAW-CHROME: the header's decorative fish before "Fishball", Refresh with its icon;
  * - UIPD-DRAW-PLACE (EP): with no sidebar fish, the notice starts in the corner (left = bottom = 16)

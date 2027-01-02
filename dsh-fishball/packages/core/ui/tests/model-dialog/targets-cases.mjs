@@ -65,7 +65,7 @@ export function registerTargetsCases() {
   })
   t('TGT-VIEW-EP-04', 'unproven', 'a target that did not prove itself has a sentence of its own, en and zh, that says to update the connector', async () => {
     const line = { kind: SEAM_STATUS.link.unreachable, code: SEAM_STATUS.unproven }
-    for (const [lang, words] of [[EN, /did not send the token\. Update the connector/], [ZH, /没有发送令牌。请把那边的 connector 更新/]]) assert.match(show(await oneFrame({ state: ST.failed, line }, lang)), words)
+    for (const [lang, words] of [[EN, /update its connector to 1\.5\.0/], [ZH, /更新它的连接器到 1\.5\.0/]]) assert.match(show(await oneFrame({ state: ST.failed, line }, lang)), words)
   })
   t('TGT-VIEW-DT-01', 'off and absent', 'an off core cannot expose even a supplied target; an absent snapshot also projects off', async () => {
     const { targetsView } = await viewModule()
@@ -437,7 +437,7 @@ export function registerTargetsCases() {
       if (!refused) continue
       assert.equal(alerts[0].props.role, SIDEBAR.alertRole, label)
       const text = p.textOf(alerts[0]).trim()
-      assert.ok(text.length > (code?.length ?? 0) + 10, label)
+      assert.ok(text.length > (code?.length ?? 0) + ' ()'.length, label)
       if (code) assert.ok(text.includes(code), label)
       if (['400', '404', '409 no code', '503', 'network'].includes(label)) texts.push(code ? text.replace(code, '') : text)
     }
@@ -565,7 +565,7 @@ export function registerTargetsCases() {
       const frame = (await viewModule()).targetsView(snapshotOf([v]), EN, zone)
       await p.deliver(frame)
       await p.toggle(v.name)
-      const actions = () => p.item(v.name).filter((n) => (n.tag === 'button' || n.tag === 'input') && !isRow(n) && n.props[HEALTH_HOOK.retry] === undefined && p.textOf(n).trim() !== frame.words.settings)
+      const actions = () => p.item(v.name).filter((n) => (n.tag === 'button' || n.tag === 'input') && !isRow(n) && n.props[HEALTH_HOOK.retry] === undefined && n.props['aria-label'] !== frame.words.settings)
       assert.ok(actions().some(enabled), 'precondition: an enabled action')
       await p.fail(closed)
       assert.ok(p.byHook(HEALTH_HOOK.notice, p.sidebarNodes()).length >= 1, 'no stream notice in the sidebar')

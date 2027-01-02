@@ -1,6 +1,6 @@
 /**
  * Requirement (4), the DSH targets on Connections (PLAN-MULTI §3.1, SEAM_TARGETS routes, Q07): the list (one
- * card per target, in list order; "No DSH targets" when empty), the Add DSH panel with the MCP URL rule (https,
+ * card per target, in list order; "No DSH Targets" when empty), the Add DSH panel with the MCP URL rule (https,
  * http only on localhost / 127.0.0.1 / [::1], no user or password), the parent card (MCP URL read-only, its token
  * saved under DSH_AGENT_TOKEN), an added target's card that folds open from its head (its token saved under its
  * own reference), a URL change and Remove that ask for confirmation first, and Connect / Retry / Cancel posting
@@ -62,7 +62,7 @@ export function registerTargetCases() {
   }
 
   for (const [part, targets] of [['empty', []], ['parent and two', [parentView(), A(), B()]]]) {
-    caseTest('SET4-TGT-EP-01', part, 'GET api/fishball/targets lists ' + part + ' → one card per target, in list order' + (targets.length ? '' : '; the empty line "No DSH targets"'), async (t) => {
+    caseTest('SET4-TGT-EP-01', part, 'GET api/fishball/targets lists ' + part + ' → one card per target, in list order' + (targets.length ? '' : '; the empty line "No DSH Targets"'), async (t) => {
       const { page } = await targetsPage(t, targets)
       assert.deepEqual(page.byAttr(MARK.target).map((n) => n.props[MARK.target]), targets.map((v) => v.targetId))
       assert.equal(page.text([page.byAttr(MARK.targets)[0]]).includes(WORD.noTargets), targets.length === 0)

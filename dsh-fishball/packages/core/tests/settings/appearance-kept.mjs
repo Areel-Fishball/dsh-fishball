@@ -1,6 +1,6 @@
 /**
  * The drawn icons the owner keeps, in the Fishball appearance card (the owner, 2026-12-31: 「新建的图标会被保存下来，用户可以一键复用新建的图标，
- * 也可以从快捷选择中删掉那个新建的自定义图标」). Requirements: DESIGN.md "Fishball appearance", "Drawn icons";
+ * 也可以从快捷选择中删掉那个新建的自定义图标」). Requirements: DESIGN.md "Fishball Appearance", "Drawn icons";
  * amenities/taskboard/docs/project-icon.md "Saved icons", "Worn at once"; the card's DOM contract as in ./constants.mjs. Harness and the
  * card's finders: ./appearance.mjs, whose cases are the card without a board's word on what is kept.
  *

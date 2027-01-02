@@ -38,14 +38,14 @@ window.__ModuleLoader__.load({
     })
     const TEXT = Object.freeze({
       en: Object.freeze({
-        opening: 'Reading the session…', offline: 'This device is not connected', gone: 'Fishball no longer manages this session', unsupported: 'Update the connector on this device first',
-        ended: 'Open this session again from its task', unopened: 'The session did not open, try again', unsure: 'The message may have arrived, so check the conversation before you send it again',
-        unanswered: 'Fishball did not answer, try again', other: (code) => `That did not go through, try again (${code})`,
+        opening: 'Loading…', offline: 'Device Not Connected', gone: 'No Longer Managed', unsupported: 'Update the connector on this device',
+        ended: 'Page Expired, open it again from its task', unopened: 'Opening Failed', unsure: 'Delivery Unknown, check the conversation before sending again',
+        unanswered: 'Not Responding', other: (code) => `Action Failed (${code})`,
       }),
       zh: Object.freeze({
-        opening: '正在读取会话…', offline: '这台设备没有连接', gone: '鱼丸已不再管理这个会话', unsupported: '请先更新这台设备上的连接器',
-        ended: '这个页面已经失效，请从任务里重新打开', unopened: '没有打开，请再试一次', unsure: '没有收到回应，消息可能已经送到，请先看看对话再决定要不要重发',
-        unanswered: '鱼丸没有回应，请再试一次', other: (code) => `没有完成，请再试一次（${code}）`,
+        opening: '加载中……', offline: '设备未连接', gone: '已不再管理', unsupported: '更新这台设备上的连接器',
+        ended: '页面已失效，从任务里重新打开', unopened: '打开失败', unsure: '是否送达未知，重发前先看对话',
+        unanswered: '未响应', other: (code) => `操作失败（${code}）`,
       }),
     })
 

@@ -1,6 +1,6 @@
 /**
  * The closed pile line fits its dock (the owner's bug, 2026-12-11: in a narrow session column a long front
- * title made the "Waiting for you" banner wider than the composer, so it stuck out past its right edge).
+ * title made the "Waiting for You" banner wider than the composer, so it stuck out past its right edge).
  * Black-box rows written from the requirements alone, measured by Chromium's own layout on the live deck page
  * (./support/deck-live.mjs: fishball-ui's real entry and asks chunks on DSH's page styles, the pile drawn in the
  * `conversation.input.dock` seat); a row narrows the conversation column in place.
@@ -11,7 +11,7 @@
  * dot, chevron; the answered tick is gone with the native composer requirements' R3, 2026-12-11) keep their size; R4 at wide widths nothing changes: the banner's height, width
  * (100% of the dock), padding, border, radius, colours and font, and the dock's width formula.
  * Parts are found without class names the requirements leave open: the label is the button's child holding
- * "Waiting for you", the peek is `.fb-deck-peek`, the mini tabs are the absolutely positioned children, and
+ * "Waiting for You", the peek is `.fb-deck-peek`, the mini tabs are the absolutely positioned children, and
  * every other child is a fixed part (the dot through the hook the deck's other rows read).
  *
  * Techniques: EP of column widths (wide, narrow, below the fixed parts' sum) × title shapes (short, long words,

@@ -20,8 +20,8 @@ import { SEAM_WORK_SESSION } from './support/seam.mjs'
 
 const { action: ACTION, state: STATE } = SEAM_WORK_SESSION
 const WORDS = Object.freeze({
-  en: Object.freeze({ main: 'Everything', running: 'Running', waiting: 'Waits for its task', answer: 'Waits for your answer', card: 'Go to the card', idle: 'Idle', stop: 'Stop this turn', queued: 'Queued', lost: 'Not delivered', again: 'Send again', forget: 'Remove', textOnly: 'Remove the attachment, a working session takes only text', unsent: 'Not sent, send it once the device is connected', placeholder: 'Message this working session' }),
-  zh: Object.freeze({ main: 'Everything', running: '运行中', waiting: '等任务会话处理', answer: '等你答复', card: '去看卡片', idle: '空闲', stop: '停止这一轮', queued: '排队中', lost: '没送到', again: '再发一次', forget: '移除', textOnly: '工作会话只能收文字，请先移除附件', unsent: '没有发出，等设备连上再发', placeholder: '给这个工作会话发消息' }),
+  en: Object.freeze({ main: 'Everything', running: 'Running', waiting: 'Waits for Its Task', answer: 'Waiting for You', card: 'Go to the Card', idle: 'Idle', stop: 'Stop This Turn', queued: 'Queued', lost: 'Not Delivered', again: 'Send Again', forget: 'Remove', textOnly: 'Text only, remove the attachment', unsent: 'Not Sent, device not connected', placeholder: 'Message this work session' }),
+  zh: Object.freeze({ main: 'Everything', running: '运行中', waiting: '等任务会话处理', answer: '等你处理', card: '去看卡片', idle: '空闲', stop: '停止这一轮', queued: '排队中', lost: '未送达', again: '再发一次', forget: '移除', textOnly: '只能发文字，先移除附件', unsent: '未发送，设备未连接', placeholder: '给这个工作会话发消息' }),
 })
 const alpha = projectOf('alpha', 'Alpha')
 const work = workOf('build', 'Fix the build', { state: STATE.running })
@@ -491,7 +491,7 @@ for (const lang of LANGS) {
 for (const [row, label, says] of [
   ['Stop', WORDS.en.stop, 'refused: ' + DISCONNECTED],
   ['Remove', WORDS.en.forget, 'refused: ' + DISCONNECTED],
-  ['Send again', WORDS.en.again, WORDS.en.unsent],
+  ['Send Again', WORDS.en.again, WORDS.en.unsent],
 ]) {
   caseTest('WORK-SEND-DT-02', row, `${row} refused because the device is not connected → "${says}", and the lost text stays`, async (t) => {
     const p = await writing(t, { relay: { state: STATE.running, pending: [LOST] }, answer: () => ({ ok: false, code: DISCONNECTED }) })

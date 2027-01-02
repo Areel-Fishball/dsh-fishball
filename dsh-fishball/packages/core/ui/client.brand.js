@@ -131,7 +131,7 @@ window.__ModuleLoader__.load({
         ring: '0 0 0 1.5px var(--dsw-alias-label-primary-inverted)', shadowOffset: '2px 2px 0 1.5px',
       }),
       text: Object.freeze({
-        en: { idle: 'Connected', working: 'Working', offline: 'Offline', attention: 'Waiting for you ({count})' },
+        en: { idle: 'Connected', working: 'Working', offline: 'Offline', attention: 'Waiting for You ({count})' },
         zh: { idle: '已连接', working: '工作中', offline: '离线', attention: '等你处理（{count}）' },
       }),
     })

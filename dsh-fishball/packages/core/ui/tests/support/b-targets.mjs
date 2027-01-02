@@ -50,11 +50,11 @@ export const FRAME = Object.freeze({
   lineOrder: Object.freeze(['why', 'contributed-tools', 'identity']),
   /** Q01's placeholders, chosen by URL (review amendment (a)): no URL → unset, a URL → unnamed, whatever the state. */
   placeholder: Object.freeze({
-    unset: Object.freeze({ en: 'Not set', zh: '未设置' }),
-    unnamed: Object.freeze({ en: 'Name unavailable', zh: '名字未知' }),
+    unset: Object.freeze({ en: 'Not Set', zh: '未设置' }),
+    unnamed: Object.freeze({ en: 'Name Unavailable', zh: '名字未知' }),
   }),
-  /** The empty list text starts with this (requirement B: "No DSH target yet…"). */
-  emptyStart: Object.freeze({ en: 'No DSH target yet' }),
+  /** The empty list text starts with this (where to add one). */
+  emptyStart: Object.freeze({ en: 'Add a DSH target' }),
   /** The control labels: the strip's Connect / Cancel copy, unchanged (UI-POLISH-F SPEC §2). */
   control: Object.freeze({ connect: Object.freeze({ en: 'Connect', zh: '连接' }), cancel: Object.freeze({ en: 'Cancel', zh: '取消' }) }),
   retryWord: 'Reconnect',
@@ -83,14 +83,14 @@ export const SIDEBAR = Object.freeze({
   urlHook: 'data-fishball-target-url',
   detailsHook: 'data-fishball-target-details',
   /** Review amendment (d): Connect answering needs-configuration is a refusal with this sentence (and the code). */
-  needsConfiguration: Object.freeze({ outcome: 'needs-configuration', en: 'Connect needs configuration in Fishball settings first.', zh: '请先在 Fishball 设置中完成连接配置。' }),
+  needsConfiguration: Object.freeze({ outcome: 'needs-configuration', en: 'Set up Connect in Settings > Fishball > Connections', zh: '前往「设置 > Fishball > 连接」完成配置' }),
   pairingFailedHook: 'data-fishball-pairing-failed',
   settingsHook: 'data-fishball-target-settings',
   alertRole: 'alert',
   coreBundle: 'fishball-core',
   pluginsPanel: 'plugins',
   approvalOutcome: 'approval-url',
-  approvalLabel: Object.freeze({ en: 'Open the approval page', zh: '打开授权页面' }),
+  approvalLabel: Object.freeze({ en: 'Open the Approval Page', zh: '打开授权页面' }),
   newTab: '_blank',
   dialogRoles: Object.freeze(['dialog', 'alertdialog']),
   overlaySlot: 'shell.overlay',

@@ -14,7 +14,7 @@
  *   expanded it answers it).
  *
  * H2 (the audit fixes, 2026-12-12): from the moment an answer (or skip) post starts until it settles, the deck raises DSH's
- * composer block for that conversation (conversation.blocks.set(sessionId, {reason: 'Sending your answer…' / '正在发送回答…'}))
+ * composer block for that conversation (conversation.blocks.set(sessionId, {reason: 'Sending…' / '发送中……'}))
  * and clears it (set(sessionId, undefined)) when the post settles (taken, refused, or the request failing); a DSH without
  * blocks is tolerated; sends stay swallowed even from a locked composer; DSH's editor, focused when the post started, gets
  * the focus back once it settles.
@@ -337,7 +337,7 @@ async function assertBlockReleased(d, note) {
   await sleep(QUIET_MS)
   assert.deepEqual(await d.blocks(), [raised('en'), CLEARED], note + ': the block raised, then cleared')
 }
-deckCase('SEND-GUARD-NM1-ST-01', 'while serializing', 'N-M1: A answered by Enter with "Lint" and an image, DSH\'s serialization held → from the Enter on the block is raised ("Sending your answer…"); Enter and the send button swallowed (no chat message, no POST, no second serialization); a click on the option Docs writes nothing; A stays in front; serialized → exactly one POST', async (t) => {
+deckCase('SEND-GUARD-NM1-ST-01', 'while serializing', 'N-M1: A answered by Enter with "Lint" and an image, DSH\'s serialization held → from the Enter on the block is raised ("Sending…"); Enter and the send button swallowed (no chat message, no POST, no second serialization); a click on the option Docs writes nothing; A stays in front; serialized → exactly one POST', async (t) => {
   const { d, A } = await serializing(t)
   assert.deepEqual(await untilValue(() => d.blocks(), (b) => b.length > 0), [raised('en')], 'the block raised from the Enter on')
   const writes = (await d.setDrafts()).length

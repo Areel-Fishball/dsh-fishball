@@ -16,8 +16,8 @@ const LIST = Object.freeze({ tasks: 'fishball-tasks', work: 'fishball-work' })
 /** DSH's own section of the panel, registered at priority 0 (dsh-client-ui-session-panel). */
 const ENVIRONMENT = Object.freeze({ id: 'environment', priority: 0 })
 const WORDS = Object.freeze({
-  en: Object.freeze({ tasks: 'Task sessions', work: 'Working sessions', noTasks: 'No task session yet', noWork: 'No working session yet', here: 'Shown here', untitled: 'Untitled session', running: 'Running', waiting: 'Waits for its task', answer: 'Waits for your answer', idle: 'Idle', unknown: 'Unknown', yesterday: 'Yesterday' }),
-  zh: Object.freeze({ tasks: '任务会话', work: '工作会话', noTasks: '还没有任务会话', noWork: '还没有工作会话', here: '正在看', untitled: '未命名的会话', running: '运行中', waiting: '等任务会话处理', answer: '等你答复', idle: '空闲', unknown: '未知', yesterday: '昨天' }),
+  en: Object.freeze({ tasks: 'Task Sessions', work: 'Work Sessions', noTasks: 'No Task Sessions', noWork: 'No Work Sessions', here: 'Shown Here', untitled: 'Untitled Session', running: 'Running', waiting: 'Waits for Its Task', answer: 'Waiting for You', idle: 'Idle', unknown: 'Unknown', yesterday: 'Yesterday' }),
+  zh: Object.freeze({ tasks: '任务会话', work: '工作会话', noTasks: '暂无任务会话', noWork: '暂无工作会话', here: '正在看', untitled: '未命名会话', running: '运行中', waiting: '等任务会话处理', answer: '等你处理', idle: '空闲', unknown: '未知', yesterday: '昨天' }),
 })
 const DAY = 24 * 60 * MINUTE
 const RELAY_OTHER = 'fbtest-other-session'

@@ -37,8 +37,8 @@ const HOOK = Object.freeze({
   nav: 'data-fishball-nav', status: 'data-fishball-nav-status',
 })
 const COPY = Object.freeze({
-  fishball: 'Fishball', failed: 'Fishball shortcut protection unavailable',
-  pending: 'Preparing Fishball shortcut protection', unavailable: 'Fishball session unavailable',
+  fishball: 'Fishball', failed: 'Shortcut Protection Unavailable',
+  pending: 'Preparing Shortcut Protection…', unavailable: 'Session Unavailable',
 })
 const PAGE_VIEW = 'fishballPageView'
 const TASK = Object.freeze({ a: Object.freeze({ taskId: 't_fbtest_u13_a', sessionId: TASK_A }), b: Object.freeze({ taskId: 't_fbtest_u13_b', sessionId: TASK_B }) })

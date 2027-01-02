@@ -31,8 +31,8 @@ export const CARD = Object.freeze({
 /** The three fields: setting name and copy.js label. */
 export const FIELD = Object.freeze({
   interval: Object.freeze({ name: 'intervalSeconds', label: 'Interval' }),
-  inARow: Object.freeze({ name: 'maxConsecutive', label: 'Most in a row' }),
-  compact: Object.freeze({ name: 'compactThresholdTokens', label: 'Compact above' }),
+  inARow: Object.freeze({ name: 'maxConsecutive', label: 'Most in a Row' }),
+  compact: Object.freeze({ name: 'compactThresholdTokens', label: 'Compact Above' }),
 })
 
 export const set = (field, value) => ({ op: 'set', path: [FIELD[field].name], value })

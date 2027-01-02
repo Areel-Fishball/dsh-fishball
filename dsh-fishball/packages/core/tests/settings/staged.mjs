@@ -4,7 +4,7 @@
  * http(s), no credentials) and advanced (client metadata URL: https). Editing marks the card dirty (a dot on the
  * card and on its tab) and shows Discard / Save; Save validates (the phrase under the field, the first invalid
  * field focused) and writes all the card's fields in one mutate, an empty field unset; Discard restores the
- * stored values; leaving a dirty tab asks "Discard changes?".
+ * stored values; leaving a dirty tab asks "Discard Changes?".
  *
  * Techniques: ST (edit → dirty → Discard; dirty tab → leave → keep / discard), DT (one Save per card: the ops
  * written), BVA / EP (each rule's invalid partitions and boundaries → phrase, focus, nothing written).
@@ -119,7 +119,7 @@ export function registerStagedCases() {
     })
   }
 
-  caseTest('SET4-STG-ST-02', 'leave a dirty tab', 'with the identity card dirty, choosing Connections asks "Discard changes?" and stays on General; keeping the edit leaves the draft; choosing again and confirming Discard opens Connections and the draft is gone; nothing written', async (t) => {
+  caseTest('SET4-STG-ST-02', 'leave a dirty tab', 'with the identity card dirty, choosing Connections asks "Discard Changes?" and stays on General; keeping the edit leaves the draft; choosing again and confirming Discard opens Connections and the draft is gone; nothing written', async (t) => {
     const c = await openCard(t, 'identity')
     await c.type('name', 'Draft name')
     await c.page.selectTab(TAB.connections)

@@ -45,6 +45,8 @@ window.__ModuleLoader__.load({
       icon: 'fb-icon-button',
       /** What lies over its whole parent and takes no pointer. */
       over: 'fb-over',
+      /** Things in one line, which wraps where it is narrow. */
+      row: 'fb-row',
       /** Two lines of a text at most, and the seat of a small glyph. */
       two: 'fb-two-lines', glyph: 'fb-glyph',
     })
@@ -68,6 +70,7 @@ window.__ModuleLoader__.load({
       `:where(.${FB.meta}){flex:none;color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-xxs-12)}`,
       `:where(.${FB.error}){margin:0;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12)}`,
       `:where(.${FB.acts}){display:flex;justify-content:flex-end;gap:var(--fb-space-6)}`,
+      `:where(.${FB.row}){display:flex;align-items:center;flex-wrap:wrap;gap:var(--fb-space-8)}`,
       `:where(.${FB.unseen}){position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}`,
       `:where(.${FB.radio}){position:absolute;width:1px;height:1px;margin:0;opacity:0}`,
       `:where(.${FB.over}){position:absolute;inset:0;pointer-events:none}`,
@@ -198,33 +201,33 @@ window.__ModuleLoader__.load({
     const EXPIRED = 'expired'
     const refusalWords = Object.freeze({
       en: {
-        [REFUSAL.badRequest]: 'Fishball could not use that request.',
-        [REFUSAL.notFound]: 'That DSH is no longer in Fishball\'s list.',
-        [REFUSAL.conflict]: 'Fishball refused that.',
-        [REFUSAL.expired]: 'This request is no longer open.',
-        [REFUSAL.unavailable]: 'Fishball\'s core is not running, so nothing was done.',
-        [REFUSAL.failed]: 'That did not go through. Try again.',
-        [REFUSAL.configuration]: 'Connect needs configuration in Fishball settings first.',
-        [SEND_REFUSAL.notClicked]: 'Nothing was approved: click the approving option, then send again. If that does not help, refresh the page.',
-        [SEND_REFUSAL.fileUnavailable]: 'An attached file is not available here. Remove it, attach it again, then send.',
-        [SEND_REFUSAL.filesNotTaken]: 'Files cannot be sent with this answer. Send it as text only, or add the files in the task’s own view.',
+        [REFUSAL.badRequest]: 'Invalid Request',
+        [REFUSAL.notFound]: 'DSH No Longer in the List',
+        [REFUSAL.conflict]: 'Refused',
+        [REFUSAL.expired]: 'Request Closed',
+        [REFUSAL.unavailable]: 'Fishball Core Not Running',
+        [REFUSAL.failed]: 'Action Failed',
+        [REFUSAL.configuration]: 'Set up Connect in Settings > Fishball > Connections',
+        [SEND_REFUSAL.notClicked]: 'Not Approved, click the approving option first',
+        [SEND_REFUSAL.fileUnavailable]: 'File Unavailable, attach it again',
+        [SEND_REFUSAL.filesNotTaken]: 'Only text can be sent here',
         code: (text, code) => `${text} (${code})`,
         /** Two sentences as one line. */
-        join: (first, second) => `${first} ${second}`,
+        join: (first, second) => `${first}, ${second}`,
       },
       zh: {
-        [REFUSAL.badRequest]: 'Fishball 无法处理这个请求。',
-        [REFUSAL.notFound]: '这个 DSH 已不在 Fishball 的列表中。',
-        [REFUSAL.conflict]: 'Fishball 拒绝了此操作。',
-        [REFUSAL.expired]: '这个请求已经结束。',
-        [REFUSAL.unavailable]: 'Fishball 核心未运行，所以没有执行任何操作。',
-        [REFUSAL.failed]: '操作没有完成，请重试。',
-        [REFUSAL.configuration]: '请先在 Fishball 设置中完成连接配置。',
-        [SEND_REFUSAL.notClicked]: '没有批准任何操作：请先点选批准选项再发送；如仍不行，请刷新页面。',
-        [SEND_REFUSAL.fileUnavailable]: '附件在这里不可用，请移除后重新添加再发送。',
-        [SEND_REFUSAL.filesNotTaken]: '这个回答不能带附件。请只发送文字，或在任务自己的页面里添加附件。',
+        [REFUSAL.badRequest]: '请求无效',
+        [REFUSAL.notFound]: 'DSH 已不在列表中',
+        [REFUSAL.conflict]: '已拒绝',
+        [REFUSAL.expired]: '请求已结束',
+        [REFUSAL.unavailable]: 'Fishball 核心未运行',
+        [REFUSAL.failed]: '操作失败',
+        [REFUSAL.configuration]: '前往「设置 > Fishball > 连接」完成配置',
+        [SEND_REFUSAL.notClicked]: '未批准，先点选批准选项',
+        [SEND_REFUSAL.fileUnavailable]: '附件不可用，重新添加',
+        [SEND_REFUSAL.filesNotTaken]: '这里只能发送文字',
         code: (text, code) => `${text}（${code}）`,
-        join: (first, second) => `${first}${second}`,
+        join: (first, second) => `${first}，${second}`,
       },
     })
     /** The refusal kind of one answer `{status, body}` (`kit.press`), or null for a success. */
@@ -276,8 +279,8 @@ window.__ModuleLoader__.load({
       return React.useSyncExternalStore(store.subscribe, () => store.get(key))
     }
     const streamText = {
-      en: { stale: 'Reconnecting to Fishball… What is shown here may be out of date.', closed: 'The connection to Fishball was lost. What is shown here may be out of date.', retry: 'Reconnect', staleBadge: 'Out of date' },
-      zh: { stale: '正在重新连接 Fishball… 此处显示的内容可能已过时。', closed: '与 Fishball 的连接已断开。此处显示的内容可能已过时。', retry: '重新连接', staleBadge: '已过时' },
+      en: { stale: 'Reconnecting, this may be outdated…', closed: 'Disconnected, this may be outdated', retry: 'Reconnect', staleBadge: 'Outdated' },
+      zh: { stale: '重新连接中，内容可能过时……', closed: '连接已断开，内容可能过时', retry: '重新连接', staleBadge: '过时' },
     }
 
     /**
@@ -715,4 +718,4 @@ window.__ModuleLoader__.load({
     return { name: UI.name, apply }
   },
 })
-/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): fb3a1a48a599552f */
+/* Side-chunk stamp (DSH revisions client.*.js by client.js alone; scripts/client-stamps.mjs): 8a7a2697b1f24cdc */

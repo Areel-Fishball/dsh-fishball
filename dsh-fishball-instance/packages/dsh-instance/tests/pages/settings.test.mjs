@@ -15,7 +15,7 @@
  * | CARD-EP-01 ×4 | EP over place × language | Plugins page / Fishball section, en / zh | the same buttons and fields, worded in the language |
  * | CARD-EDGE-EP ×2 | EP over place | Plugins page / Fishball section | the card's edge is DSH's hairline for cards, an inset shadow of .5px in its card stroke, and no border |
  * | CARD-OPEN-DT ×3 | DT over the panel | opens / declines / no connector UI | the panel alone / a new tab ×2 |
- * | CARD-TEXT-EP ×2 | EP over the language | every text; a start without the plugins, a failed one | no Manage plugins button named; Fishball's Plugins page is |
+ * | CARD-TEXT-EP ×2 | EP over the language | every text; a start without the plugins | no Manage plugins button named; Fishball's Plugins page is (an unexpected stop: restart.test.mjs CARD-EXITED-EP) |
  * | CARD-OPEN-EP ×3 | EP over a failed answer | hostname-refused en / zh, no answer | an alert, no tab |
  * | CARD-LINK-BVA ×2 | BVA on 5 s | ready, linked false / null | Reconnect hidden at 4999 ms, shown at 5000, hidden once linked |
  * | CARD-LINK-ST ×3 | ST | linked throughout / linked at 3 s, lost at 10 s / a restart at 3 s | never / 5 s after the loss / 5 s after ready again |
@@ -189,15 +189,13 @@ eachSdk((sdk) => {
     })
   }
   // ------------------------------------------------------------------ the plugins' own page
-  for (const [lang, manage, own] of [['en', /manage plugins/i, /Open Fishball.*on its Plugins page/i], ['zh', /管理插件/, /打开 Fishball.*插件页/]]) {
-    caseTest(sdk, 'CARD-TEXT-EP', lang, `${lang}: no text of the page names a Manage plugins button; a start without the plugins and an unexpected stop send people to Fishball's own Plugins page`, async (t) => {
+  for (const [lang, manage, own] of [['en', /manage plugins/i, /on Fishball's Plugins page/], ['zh', /管理插件/, /在 Fishball 的插件页/]]) {
+    caseTest(sdk, 'CARD-TEXT-EP', lang, `${lang}: no text of the page names a Manage plugins button; a start without the plugins sends people to Fishball's own Plugins page`, async (t) => {
       const { page, tree } = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.ready, { withoutPlugins: true }) }) })
       const texts = [...page.dictionaries.values()].flatMap((dicts) => Object.values(dicts[lang]))
       assert.ok(texts.length > 0, 'no dictionary')
       assert.deepEqual(texts.filter((text) => manage.test(text)), [])
       assert.match(wordsOf(tree()), own)
-      const failed = await openSettings(t, sdk, { lang, world: scriptedInstance({ status: statusOf(STATE.failed) }) })
-      assert.match(wordsOf(failed.tree()), own)
     })
   }
   for (const [part, lang, answer, words] of [

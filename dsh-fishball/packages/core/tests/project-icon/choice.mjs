@@ -5,7 +5,7 @@
  *
  * `choice()` is the choice in force, saved or not: `icon` a preset or `drawing`, `color` a preset's key or the Custom hex, `before`
  * the icon worn until the drawing took its place, when that is known. What is in force without a save, and that a value which is
- * none reads as unset, is DESIGN "Fishball appearance" and core's README. `choose` saves the whole choice in one write, answers
+ * none reads as unset, is DESIGN "Fishball Appearance" and core's README. `choose` saves the whole choice in one write, answers
  * whether it was saved and never throws.
  *
  * Techniques: DT (saved or not x main's drawing x the parts of the choice; how a save fails), EP (`before` known / unknown / none),

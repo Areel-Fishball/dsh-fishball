@@ -13,7 +13,7 @@ keeps running with this row switched off. It needs no connector.
   visitor in itself (for example `https://fishball.example.com/?token=…`, redeemed by your edge) and
   permit framing by your DSH address. A change applies without a restart. Without a URL the frame opens
   through a one-time local admission, so it works only on a DSH page opened under `127.0.0.1`,
-  `localhost` or `[::1]`. **Open in new window** in the header opens a framed URL in its own window
+  `localhost` or `[::1]`. **Open in New Window** in the header opens a framed URL in its own window
   (Safari, or a site that refuses framing). Use an `https:` address when DSH itself is served over
   HTTPS: browsers block an `http:` frame there as mixed content, and the entry shows "Fishball didn't
   load" after 15 s.

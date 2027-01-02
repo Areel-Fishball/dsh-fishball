@@ -25,8 +25,8 @@ const ISOLATES = /[\u2068\u2069]/g
 /** DSH's filter of archived sessions. */
 const ASKED = Object.freeze({ active: 'exclude', closed: 'only' })
 const WORDS = Object.freeze({
-  en: Object.freeze({ open: 'Search', close: 'Close search', label: 'Search sessions and tasks', closed: 'Archived', done: 'Done', dropped: 'Dropped', none: 'Nothing found', busy: 'Searching…', more: 'There are more: add a word to narrow it down', namesOnly: 'Only names were searched: what was said cannot be searched now', cancel: 'Cancel' }),
-  zh: Object.freeze({ open: '搜索', close: '关闭搜索', label: '搜索会话和任务', closed: '已归档', done: '已完成', dropped: '已放弃', none: '没有找到', busy: '正在搜索…', more: '还有更多，再加一个词缩小范围', namesOnly: '只搜了名字：说过的话现在搜不了', cancel: '取消' }),
+  en: Object.freeze({ open: 'Search', close: 'Close Search', label: 'Search Sessions and Tasks', closed: 'Archived', done: 'Done', dropped: 'Dropped', none: 'Not Found', busy: 'Searching…', more: 'More results, add a word', namesOnly: 'Only names were searched', cancel: 'Cancel' }),
+  zh: Object.freeze({ open: '搜索', close: '关闭搜索', label: '搜索会话和任务', closed: '已归档', done: '已完成', dropped: '已放弃', none: '没有找到', busy: '搜索中……', more: '还有更多，再加一个词', namesOnly: '只搜了名字', cancel: '取消' }),
 })
 const en = WORDS.en
 /** Longer than the page waits for more typing, shorter than it waits before it asks an unfinished index again. */

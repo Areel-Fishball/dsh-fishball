@@ -69,7 +69,7 @@ const commands = (ids) => ids.map(command)
 const desired = (id) => ({ code: DESIRED[id], modifiers: [...ALL_FOUR] })
 // Sidebar Project sessions (2026-12-20): the explicit return to Fishball is the Project sessions list's main row
 // (accessible name 'Everything'), no longer the removed 'Fishball' footer entry.
-const STATUS = Object.freeze({ en: 'Fishball shortcut protection unavailable', zh: 'Fishball 快捷键保护不可用', retry: 'Retry', fishball: 'Everything' })
+const STATUS = Object.freeze({ en: 'Shortcut Protection Unavailable', zh: '快捷键保护不可用', retry: 'Retry', fishball: 'Everything' })
 const MAC = 'web:macos'
 const LINUX_PLATFORM = 'Linux x86_64'
 /** Bounded wait for asynchronous page work (host-side only; never a product readiness oracle). */
@@ -971,7 +971,7 @@ lite('LITE-ST-04', 'Allow initial selection and explicit return but never correc
 // ---------------------------------------------------------------------------------------------
 // B3 (round-2 bug 4, requirement R4): a reopen/reload where DSH itself already shows (or restores)
 // the manager made the one-time openSession(manager) reject, and the navigation kept showing
-// "Fishball session unavailable" + Retry next to the manager's own conversation.
+// "Session Unavailable" + Retry next to the manager's own conversation.
 // R4: while the main view shows the manager AND the gate is protected (<html data-fishball-session>),
 // the navigation (nav[aria-label="fishball-page"]) holds no role=status node and no Retry button,
 // whatever openSession answered. A rejected open while the view shows another session still shows
@@ -980,11 +980,11 @@ lite('LITE-ST-04', 'Allow initial selection and explicit return but never correc
 //   shows manager | open rejected | expected nav
 //   yes           | yes (early)   | no status, no Retry        (B3-ST-01, B3-EP-01)
 //   yes           | yes (late)    | no status, no Retry        (B3-ST-02)
-//   no            | yes           | "Fishball session unavailable" + Retry  (B3-ST-03)
+//   no            | yes           | "Session Unavailable" + Retry  (B3-ST-03)
 //   yes (Retry)   | no            | no status, no Retry        (B3-ST-04)
 // ---------------------------------------------------------------------------------------------
 const B3 = Object.freeze({
-  unavailable: 'Fishball session unavailable',
+  unavailable: 'Session Unavailable',
   retry: STATUS.retry,
   /** Host-side wait before a "nothing appears" read (harness budget, not a product oracle). */
   quietMs: WAIT.quietMs,
@@ -1029,7 +1029,7 @@ lite('B3-ST-02', 'R4 view shows the manager, then the pending openSession reject
   await assertNoSessionStatus(page, 'late rejection while the manager is shown')
 })
 
-lite('B3-ST-03', 'R4 rejected openSession while the main view shows ANOTHER session → "Fishball session unavailable" + Retry', 'State Transition: open rejected, view shows other session (negative partition)', async (t) => {
+lite('B3-ST-03', 'R4 rejected openSession while the main view shows ANOTHER session → "Session Unavailable" + Retry', 'State Transition: open rejected, view shows other session (negative partition)', async (t) => {
   const page = await scenario(t, { commands: commands(RELEVANT), openFails: 1, restoredSession: FIXTURE.ordinary })
   await page.settled()
   const nav = await waitFor(async () => { const n = await page.eval('__lite.navStatus()'); return n && n.statuses.some((text) => text.includes(B3.unavailable)) ? n : null }, 'session-unavailable status in the navigation')

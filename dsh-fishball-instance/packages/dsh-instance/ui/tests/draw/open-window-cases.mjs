@@ -1,5 +1,5 @@
 /**
- * Open in new window (constants.mjs OPEN_WINDOW; PLAN.md Q7, U8). A decision table over the window: framing a url (H1),
+ * Open in New Window (constants.mjs OPEN_WINDOW; PLAN.md Q7, U8). A decision table over the window: framing a url (H1),
  * its admission (H3), the hostname refusal (H4), the child not ready (H6), no instance; it gives the button or none. EP
  * of the language (label, opened lang).
  */
@@ -17,7 +17,7 @@ const rowCase = (sdk, part, title, fn) => test(caseName(sdk, O.id, part, title),
 const openButtons = (view, lang) => byTag(view.tree(), TAG.button).filter((b) => [b.props[ATTR.ariaLabel], b.props.title, textIn(b)].includes(O.label[lang]))
 /** One button labelled in `lang`; its click calls window.open(url, target, features) exactly once. */
 async function assertOpens(page, view, url, lang = en) {
-  assert.ok(await page.waitFor(() => openButtons(view, lang).length === 1), 'no single Open in new window button: ' + textIn(view.tree()))
+  assert.ok(await page.waitFor(() => openButtons(view, lang).length === 1), 'no single Open in New Window button: ' + textIn(view.tree()))
   await press(page, openButtons(view, lang)[0])
   assert.deepEqual(page.opened, [[url, O.target, O.features]])
 }
@@ -41,10 +41,10 @@ export function registerOpenWindowCases(sdk) {
     ['H6 child not ready', (t) => hostedView(t, sdk, URL_SET, CHILD.notReady[1], PAGE_HOST.tunnel), ATTR.embedState],
     ['no instance', async (t) => { const { w, page } = await world(t, sdk, { host: { hosted: NO_URL } }); return { page, view: await openThenLoseInstance(page, w) } }, ATTR.noInstance],
   ]) {
-    rowCase(sdk, part, `${part}: no Open in new window`, async (t) => {
+    rowCase(sdk, part, `${part}: no Open in New Window`, async (t) => {
       const { page, view } = await open(t)
       assert.ok(await page.waitFor(() => withAttr(view.tree(), attr).length > 0), 'the window did not reach its state: ' + textIn(view.tree()))
-      assert.deepEqual(TEXT.langs.flatMap((lang) => openButtons(view, lang)), [], 'an Open in new window button')
+      assert.deepEqual(TEXT.langs.flatMap((lang) => openButtons(view, lang)), [], 'an Open in New Window button')
     })
   }
 }

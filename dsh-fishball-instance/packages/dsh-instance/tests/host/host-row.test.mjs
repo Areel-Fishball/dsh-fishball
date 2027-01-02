@@ -1,7 +1,7 @@
 /**
  * The host row (host.js apply) over a fake row context and a fake runtime (row-world.mjs): the real
  * hosted record on disk, the real hosted-token rules, locator, routes and credential client.
- * Requirements: README ("The child", "The hosted token", "Settings card", "Disable third-party plugins"); R-FIX-INSTANCE F01
+ * Requirements: README ("The child", "The hosted token", "Settings card", "Disable Third-Party Plugins"); R-FIX-INSTANCE F01
  * (MULTI-2 supersedes its remote matrix: the launched handoff is always the actual parent), F05
  * (a reload never loses the successor's entry), F07 (off/on during the start), F08 (no hosted
  * record through an aliased main home); K3 ChildStatus (PROFILE_INCOMPATIBLE names the bundle; no
@@ -79,7 +79,7 @@ eachSdk((sdk) => {
     assert.equal(await linked(), true)
   })
 
-  // ============================================================ README "Disable third-party plugins": for one start only
+  // ============================================================ README "Disable Third-Party Plugins": for one start only
   const restart = (w, body = {}) => w.call('POST', ROUTE.restart, { body })
   const saysWithout = async (w) => (await w.call('GET', ROUTE.status)).json.withoutPlugins
   const launchedWithout = (w) => w.ctl.launches.map((launch) => launch.withoutPlugins)

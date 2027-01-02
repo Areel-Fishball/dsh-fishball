@@ -29,7 +29,7 @@ const DETAIL = Object.freeze({
 const FIXTURE = Object.freeze({
   git: '.git',
   childTransitions: Object.freeze(['START', 'READY', 'CHILD_BOOT', 'CHILD_LISTEN', 'CHILD_READY']),
-  copy: Object.freeze({ en: /canonical real path.*symlink.*\/private\/tmp/i, zh: /真实路径.*符号链接.*\/private\/tmp/ }),
+  copy: Object.freeze({ en: /must be a real path, not a symlink such as \/tmp/, zh: /必须是真实路径，不能是 \/tmp 这类符号链接/ }),
 })
 const codedError = (code, message) => Object.assign(new Error(message), { code })
 

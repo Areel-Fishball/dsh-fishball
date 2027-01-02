@@ -194,7 +194,7 @@ deckCase('DECK-ENTRY-ST-01', 'arrival order', 'R2/R8: entries follow askedAt (wh
 })
 
 /**
- * R8 kinds (DT): source × core's approval request → tag, the "Approval needed" chip, the Task review chip. A review is a
+ * R8 kinds (DT): source × core's approval request → tag, the "Approval Needed" chip, the Task review chip. A review is a
  * card of source 'fishball-taskboard:review'; a card with core's `approval` is Approval (approval-card-face.test.mjs has its
  * face); any other projected or own card is a Question.
  */
@@ -205,7 +205,7 @@ const KINDS = Object.freeze([
   ['review source', () => reviewCard('fbtest-kind-review', 'FBTEST-K review'), 'review'],
   ['other projected source, no approve', () => projectedCard([single('q', 'FBTEST-K projected plain?', ['Fine', 'Not fine'])], 'fishball-taskboard:feedback'), 'question'],
 ])
-deckCase('DECK-ENTRY-DT-01', 'kinds', 'R8: ' + KINDS.map(([row, , kind]) => row + ' → ' + kind).join('; ') + '; only an approval shows the "Approval needed" chip; only a review shows the Task review chip', async (t) => {
+deckCase('DECK-ENTRY-DT-01', 'kinds', 'R8: ' + KINDS.map(([row, , kind]) => row + ' → ' + kind).join('; ') + '; only an approval shows the "Approval Needed" chip; only a review shows the Task review chip', async (t) => {
   const cards = KINDS.map(([, make]) => make())
   const d = await opened(t, deckFrame(cards))
   for (const [i, [row, , kind]] of KINDS.entries()) {

@@ -1,6 +1,6 @@
 /**
  * Vocabulary of the pages area. Product values come from the requirements: the instance README
- * ("Settings card", "Disable third-party plugins", the states under "Ready") and DSH's plugin-manager README
+ * ("Settings card", "Disable Third-Party Plugins", the states under "Ready") and DSH's plugin-manager README
  * (slot names and keys). Data hooks (`data-fishball-*`, `data-dsh-instance-*`) are the card's own
  * published handles; `data-fbtest-*` / `data-primitive` are the helpers' stand-in handles.
  */
@@ -47,9 +47,9 @@ export const ACTIONS = Object.freeze(['open', 'restart', 'retry', 'safeStart', '
 
 /** The English labels as the README names them; `cancel` and `restarting` are the dialog's and the pending button's. */
 export const LABEL = Object.freeze({
-  open: 'Open Fishball', restart: 'Restart', retry: 'Start again', safeStart: 'Disable third-party plugins',
-  reconnect: 'Reconnect', restartSafe: 'Disable third-party plugins', enabled: 'Enabled', port: 'Fishball port', save: 'Save',
-  cancel: 'Cancel', restarting: 'Restarting…', restartNeeded: 'Restart needed',
+  open: 'Open Fishball', restart: 'Restart', retry: 'Start Again', safeStart: 'Disable Third-Party Plugins',
+  reconnect: 'Reconnect', restartSafe: 'Disable Third-Party Plugins', enabled: 'Enabled', port: 'Fishball Port', save: 'Save',
+  cancel: 'Cancel', restarting: 'Restarting…', restartNeeded: 'Restart Needed',
 })
 
 /** The restart route's bodies and refusals (routes.js JSDoc). */
@@ -76,7 +76,7 @@ export const STORED_COPY = Object.freeze({
   zh: Object.freeze({ stored: /(?:保存|存储)/, pairingBoundary: /(?:不|未).*配对|配对.*(?:不|未|待)/ }),
 })
 
-/** The status's `launch` ports of the Restart needed cases: a requested port, an automatic one, another saved one. */
+/** The status's `launch` ports of the Restart Needed cases: a requested port, an automatic one, another saved one. */
 export const PORTS = Object.freeze({ requested: 8443, actual: 52011, other: 9000 })
 
 /**
@@ -104,23 +104,23 @@ export const INSTALL = Object.freeze({
   hook: Object.freeze({ button: 'data-fishball-install-to', present: 'data-fishball-present', step: 'data-fishball-install' }),
   words: Object.freeze({
     en: Object.freeze({
-      install: 'Install to Fishball', use: 'Use in Fishball', working: 'Working…', present: 'In Fishball', presentOff: 'In Fishball, switched off',
-      confirm: 'Install', cancel: 'Cancel', cancelInstall: 'Cancel installation', close: 'Close',
-      notRunning: /not running/, ownCopy: /its own copy/, sameFolder: /same folder/, trust: /with your permissions/, unchanged: /This DSH does not change/,
-      cancelling: /Cancelling/, tooLate: /too late to cancel/, done: /is installed in Fishball\.$/, doneRestart: /runs after Fishball restarts/,
+      install: 'Install to Fishball', use: 'Use in Fishball', working: 'Working…', present: 'In Fishball', presentOff: 'In Fishball, Off',
+      confirm: 'Install', cancel: 'Cancel', cancelInstall: 'Cancel Installation', close: 'Close',
+      notRunning: /^Fishball Not Running$/, ownCopy: /its own copy/, sameFolder: /same folder/, trust: /with your permissions/, unchanged: /This DSH does not change/,
+      cancelling: /Cancelling/, tooLate: /^Too Late to Cancel$/, done: / Installed$/, doneRestart: / Installed, restart Fishball to run it$/,
       failed: Object.freeze({
-        'not-ready': /not installed.*not running/, 'no-answer': /did not answer/, 'already-installed': /already has/, 'not-installable': /cannot be installed/,
-        cancelled: /cancelled.*Nothing changed/, 'not-found': /no registry has/, network: /could not be reached/, 'build-blocked': /install scripts.*Plugins page/,
+        'not-ready': /^Installation Failed, Fishball not running$/, 'no-answer': /^Not Responding, check Settings > Fishball$/, 'already-installed': /^Already Installed$/, 'not-installable': /^Not Installable$/,
+        cancelled: /^Cancelled$/, 'not-found': /^Package Not Found$/, network: /^Registry Unreachable$/, 'build-blocked': /install scripts.*Plugins page/,
       }),
     }),
     zh: Object.freeze({
-      install: '安装到 Fishball', use: '在 Fishball 中使用', working: '处理中…', present: 'Fishball 中已有', presentOff: 'Fishball 中已有，未启用',
+      install: '安装到 Fishball', use: '在 Fishball 中使用', working: '处理中……', present: 'Fishball 中已有', presentOff: 'Fishball 中已有，未启用',
       confirm: '安装', cancel: '取消', cancelInstall: '取消安装', close: '关闭',
-      notRunning: /未在运行/, ownCopy: /一份自己的/, sameFolder: /同一个文件夹/, trust: /你的权限/, unchanged: /本 DSH 不会改变/,
-      cancelling: /正在取消/, tooLate: /来不及取消/, done: /已安装到 Fishball。$/, doneRestart: /重启 Fishball 后/,
+      notRunning: /^Fishball 未运行$/, ownCopy: /一份自己的/, sameFolder: /同一个文件夹/, trust: /你的权限/, unchanged: /本 DSH 不会改变/,
+      cancelling: /^取消中……$/, tooLate: /^来不及取消$/, done: / 已安装$/, doneRestart: / 已安装，重启 Fishball 后运行$/,
       failed: Object.freeze({
-        'not-ready': /没有安装.*未在运行/, 'no-answer': /没有响应/, 'already-installed': /已有这个插件/, 'not-installable': /不能安装/,
-        cancelled: /已取消.*没有任何改变/, 'not-found': /安装源里没有/, network: /连不上安装源/, 'build-blocked': /安装脚本.*插件页/,
+        'not-ready': /^安装失败，Fishball 未运行$/, 'no-answer': /^未响应，检查「设置 > Fishball」$/, 'already-installed': /^已安装$/, 'not-installable': /^不支持安装$/,
+        cancelled: /^已取消$/, 'not-found': /^没有找到这个包$/, network: /^无法连接安装源$/, 'build-blocked': /安装脚本.*插件页/,
       }),
     }),
   }),
