@@ -52,7 +52,7 @@
       "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",
       "rule": "no-transition",
       "selector": "${upper}>:not(${hook.scrollport})",
-      "why": "A part of DSH that this page never shows."
+      "why": "Goes with the width of the window, not with an event."
     },
     {
       "file": "dsh-fishball/packages/core/ui/fishball-page/client.js",

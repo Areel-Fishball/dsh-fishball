@@ -198,6 +198,19 @@ export function registerAppearanceKeptCases() {
       assert.deepEqual([c.crosses(), c.checked(M.icon), c.writes(), c.buttons()], [[UNNAMED.id], ['rocket'], [], CLEAN])
     })
   }
+  caseTest('APPEAR-REMOVE-EP-02', 'the buttons', 'the question\u2019s two buttons stand in one element with the shared class of a row of buttons, which the card\u2019s styles put at the end with a gap', async (t) => {
+    const c = await openKept(t, { core: stored('rocket', 'violet'), candidate: null })
+    await c.cross(STAR.id)
+    const [asked] = c.marked(M.ask)
+    const buttons = findAll([asked], (n) => n.tag === 'button')
+    assert.equal(buttons.length, 2)
+    const around = findAll([asked], (n) => n.props.className !== undefined && buttons.every((button) => n !== button && findAll([n], (one) => one === button).length === 1)).at(-1)
+    assert.ok(String(around.props.className).split(/\s+/).includes('fb-acts'), 'around them: ' + around.props.className)
+    const styles = [...c.page.world.page.styleTexts(), ...findAll(c.page.all(), (n) => n.tag === 'style').map(textOf)].join('\n')
+    const rule = /:where\(\.fb-acts\)\{([^}]*)\}/.exec(styles)?.[1].split(';') ?? []
+    for (const declared of ['display:flex', 'justify-content:flex-end']) assert.ok(rule.includes(declared), declared + ' in ' + rule)
+    assert.match(rule.find((one) => one.startsWith('gap:')) ?? 'no gap', /^gap:var\(--fb-space-[1-9]\d*\)$/)
+  })
   caseTest('APPEAR-REMOVE-EP-01', 'keys', 'Delete and Backspace on a kept icon ask as its cross does; other keys there and Delete on a preset do not', async (t) => {
     const c = await openKept(t, { core: stored('rocket', 'violet'), candidate: null })
     for (const [value, key] of [[STAR.id, 'x'], [STAR.id, 'Enter'], ['rocket', 'Delete']]) { await c.key(value, key); assert.equal(c.question(), undefined, value + ' ' + key) }

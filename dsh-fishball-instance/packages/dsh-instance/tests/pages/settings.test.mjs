@@ -13,6 +13,7 @@
  * | HOST-EP-01 row 4 summary | EP over the view | view summary | the one-liner, no form |
  * | HOST-EP-01 row 4 no token | EP | every action pressed | no password field; no request or text names a token or the credential reference |
  * | CARD-EP-01 ×4 | EP over place × language | Plugins page / Fishball section, en / zh | the same buttons and fields, worded in the language |
+ * | CARD-EDGE-EP ×2 | EP over place | Plugins page / Fishball section | the card's edge is DSH's hairline for cards, an inset shadow of .5px in its card stroke, and no border |
  * | CARD-OPEN-DT ×3 | DT over the panel | opens / declines / no connector UI | the panel alone / a new tab ×2 |
  * | CARD-TEXT-EP ×2 | EP over the language | every text; a start without the plugins, a failed one | no Manage plugins button named; Fishball's Plugins page is |
  * | CARD-OPEN-EP ×3 | EP over a failed answer | hostname-refused en / zh, no answer | an alert, no tab |
@@ -146,6 +147,19 @@ eachSdk((sdk) => {
   })
 
   // ------------------------------------------------------------------ one card, both places and languages
+  for (const place of PLACES) {
+    caseTest(sdk, 'CARD-EDGE-EP', place[0], "the card's edge is DSH's hairline for cards, as on Fishball's other settings cards: an inset shadow of .5px in the card stroke, no border", async (t) => {
+      const { page, tree } = await openSettings(t, sdk, { place })
+      const classes = String(tree().find((n) => typeof n !== 'string').props.className).split(/\s+/)
+      const styles = [...page.document.querySelectorAll('style')].map((one) => one.textContent).join('\n')
+      // The declarations of every rule for the card itself.
+      const declared = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector.split(',').some((one) => classes.includes(one.trim().slice(1))))
+        .flatMap(([, , body]) => body.split(';').filter(Boolean).map((one) => [one.slice(0, one.indexOf(':')).trim(), one.slice(one.indexOf(':') + 1).trim()]))
+      assert.deepEqual(declared.filter(([name]) => name === 'box-shadow'), [['box-shadow', 'inset 0 0 0 .5px var(--dsw-alias-settings-card-stroke)']], show(declared))
+      assert.deepEqual(declared.filter(([name]) => /^(border(?!-radius)|outline)/.test(name)), [], 'no second edge')
+    })
+  }
+
   for (const place of PLACES) for (const lang of PAGE_UI.langs) {
     caseTest(sdk, 'CARD-EP-01', `${place[0]} ${lang}`, 'ready: Open Fishball (with an icon), Restart, Enabled, the Fishball port and Save, in the language', async (t) => {
       const page = await openInstancePage(t, { sdk, lang, respond: scriptedInstance().respond })

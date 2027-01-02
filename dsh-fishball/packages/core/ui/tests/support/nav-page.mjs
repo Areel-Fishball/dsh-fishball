@@ -189,7 +189,7 @@ export async function navPage(t, { lang = NAV_PAGE.langs[0], openFails = 0, hold
     rendered?.(at)
     const known = elements.get(at)
     // The stand-in holds no DOM descendants of its own (the shim's tree does), so its queries find none.
-    const el = known?.el ?? element?.(at, tag) ?? { tagName: tag.toUpperCase(), fbtestAt: at, contains: () => false, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ x: 0, y: 0, width: 0, height: 0 }), focus() {}, blur() {}, addEventListener() {}, removeEventListener() {} }
+    const el = known?.el ?? element?.(at, tag) ?? { tagName: tag.toUpperCase(), fbtestAt: at, contains: () => false, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ x: 0, y: 0, width: 0, height: 0 }), focus() {}, select() {}, blur() {}, addEventListener() {}, removeEventListener() {} }
     if (known?.ref === props.ref) return
     elements.set(at, { el, ref: props.ref })
     if (typeof props.ref === 'function') queueMicrotask(() => props.ref(el))
