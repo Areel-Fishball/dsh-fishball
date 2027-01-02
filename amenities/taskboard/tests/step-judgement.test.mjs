@@ -368,3 +368,17 @@ test('SJ-ST-17 the task session can have no step redone while one is with the ow
   await redoes(w, id, 'Plan', 'fbtest again')
   assert.deepEqual(w.standing(id), [['Plan', S.inProgress], ['Draft', S.pending], ['Lists', S.pending]])
 })
+
+test('SJ-DT-18 a step for the owner whose session stopped without a word and that the task session found done is on their card all the same, by its name', async (t) => {
+  const w = await stepWorld(t)
+  for (const words of [undefined, ' \n']) {
+    const id = await flow(w, [reviewed('Draft'), 'Report'])
+    await w.ends(w.on(id, 'Draft'), words)
+    accepted(await w.ownStep(id, A.done, { stepId: w.step(id, 'Draft').id }), json(words)); await w.quiet()
+    assert.deepEqual(w.standing(id), [['Draft', S.review], ['Report', S.pending]], json(words))
+    const card = sole(reviewCards(w, id), json(words))
+    assert.ok(json(card).includes('Draft'), json(card))
+    await w.answers(card, CARD.approve)
+    assert.deepEqual(w.standing(id), [['Draft', S.done], ['Report', S.inProgress]], json(words))
+  }
+})

@@ -39,12 +39,12 @@ export function createProcedureService({ board, closes, sessionsFor, taskOut, ta
     // A task awaiting its final review has a complete procedure: the owner decides it first.
     if (reviewOf(task)) throw refusal(CODE.procedureComplete, 'taskId')
     const sessions = sessionsFor(doc)(task.id)
-    // A step marked for the owner's review puts its report on their card, once its session is verified idle.
+    // A step marked for the owner's review puts its report, or its name where its session left no words, on their card, once its session is verified idle.
     const stepReview = (step) => {
       const busy = workersRefusal(sessions.filter((session) => session.stepId === args.stepId))
       if (busy) throw busy
       const { max } = REVIEW.text
-      return normalizeReview({ whatToReview: clip(reportBody(step.report?.text ?? step.name), max), howToVerify: clip([step.instruction, task.criteria, step.name].find(nonblank), max) }, at, newId, REVIEW.kind.step)
+      return normalizeReview({ whatToReview: clip(reportBody(step.report?.text ?? '') || step.name, max), howToVerify: clip([step.instruction, task.criteria, step.name].find(nonblank), max) }, at, newId, REVIEW.kind.step)
     }
     // A step is blocked by the task's own rule for → blocked: its table, its session locks and its hooks.
     // A step whose session is observed waiting is judged as blocked (waiting_for_owner), the status the host
