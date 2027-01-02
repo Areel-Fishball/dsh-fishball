@@ -32,8 +32,7 @@ export const REVIEW = Object.freeze({
   step: Object.freeze({
     approved: 'Step review approved', sentBack: 'Step review sent back',
     approvedDetail: (step) => `Step ${step.id} ${JSON.stringify(step.name)} is done. This is information only.`,
-    sentBackDetail: (step) => `Step ${step.id} ${JSON.stringify(step.name)} is in_progress again; its idle session stays attached. Address the owner’s reason or question.`,
-    sentBackDetailTask: (step) => `Step ${step.id} ${JSON.stringify(step.name)} is in_progress again; continue the work and mark it done with ${TOOL.step}, starting a work session with session_start and its stepId if needed. Address the owner’s reason or question.`,
+    sentBackDetail: (step) => `Step ${step.id} ${JSON.stringify(step.name)} is in_progress again: the board gives these words to the session that did it. This is information only.`,
   }),
 })
 

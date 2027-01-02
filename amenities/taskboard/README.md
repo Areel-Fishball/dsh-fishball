@@ -35,8 +35,8 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   core's Project cards/message/final replies; no memo, no project message, no owner routes, read-only
   files (`read`/`read_image`). Task sessions get only their own-card
   operations: `taskboard_read_own`, `taskboard_block_own`, `taskboard_submit_own`, `taskboard_watch_own`,
-  `taskboard_append_own`, `taskboard_report_own`, `taskboard_ask_project`, `taskboard_give_up_own` and restricted `taskboard_step` (done, skip, redo,
-  block; never stage revision), guarded by the bound `taskId`.
+  `taskboard_append_own`, `taskboard_report_own`, `taskboard_ask_project`, `taskboard_give_up_own` and restricted `taskboard_step` (place, redo,
+  block, done where the board asks; a skip asks the owner; never stage revision), guarded by the bound `taskId`.
 - **Project sessions (PS1).** Each non-Default Project gets one blank ordinary DSH session under a
   reserved `session-fishball-project-…` id in `<profile home>/fishball/projects/<projectId>` with
   preset `fishball-project` (dedicated read-only project tool root, read/read_image only, built-in
@@ -112,12 +112,13 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   one or more parallel steps. A task copies one when it is added. Each step of the current stage is an
   internal task (no child task on the board) with its own status, session, hooks and wakes; a work
   task's status follows them (blocked > awaiting_review > in_progress) and cannot be set while the
-  procedure runs, except dropped. A finished step's session is stopped and stays on the task, free for its next step, until the
-  task is done or dropped; a step
-  without the owner's review is done at once, a review step waits as `awaiting_review` (Review stage
-  n/N, Approve or Send back). Once all steps are done or skipped the next stage's steps are created
-  `in_progress`. A step with no session wakes Fishball as "Needs a session". A procedure on a
-  `blocked` task stays unopened until a session is attached to a first-stage step; on a watching task
+  procedure runs, except dropped. The board runs the steps itself (`src/step-driver.js`; fishball-core's DESIGN §53): it opens each step's
+  work session where the task session said, and reads the first line of its last reply. `Done` ends the step: one
+  without the owner's review at once, one with auto-judge instructions once it is judged, a review step waits as `awaiting_review` (Review stage
+  n/N, Approve or Send back); once all steps of the stage are done or skipped the next stage opens. Any other stop wakes the task session, which
+  judges whether the reason is a real one. Only the owner leaves a step out. A finished step's session is stopped and stays on the task,
+  for when its step is done again, until the task is done or dropped. A procedure on a
+  `blocked` task stays unopened until the wait is over; on a watching task
   it is the reaction, opened when the watch fires. After the last stage the
   task files its final review, which the owner Accepts.
 - **Acceptance evidence**: the board and `taskboard_read` (by task id) return the last accepted final review as
@@ -204,9 +205,9 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
   gives each new work task its own task session: when off, `taskboard_add` creates board cards only (no task
   session, handoff journal or tasks folder) and `recoverHandoffs` finishes only starts a manager asked for. See the contract §2 "Caps" and
   "Automatic task sessions".
-- **Returns**: an attached session's `turn-finished` is the board's (no competing core wake); with an
-  owner-picked Auto-update model, a returning step with auto-judge instructions is judged by one forced
-  `step_transition` call (done, redo or a handoff to Fishball). Task statuses stay host rules.
+- **Returns**: an attached session's `turn-finished` is the board's (no competing core wake); of a session on a
+  procedure step it says whether the step is done. With an owner-picked Auto-update model, a step with auto-judge instructions is then judged
+  by one forced `step_transition` call (done or redo), else by its task session. Task statuses stay host rules.
 - **Task board tab** on the Fishball page. **Home** is a cockpit: a dark band with four numerals
   (In progress, Blocked, Awaiting review and Watching; no bars), then **Needs you** (with Approve), Running and Blocked rows across Projects
   (two rows, the third peeking; a zone has no click of its own: its heading or body presses its numeral — Needs you Awaiting review, Running In progress, Blocked Blocked — which is highlighted and lists that status), next steps and memos; the band's Procedures button
@@ -259,11 +260,12 @@ This board is first published in `1.1.0-alpha.1` ([recovered releases](<../../do
 | `src/board.js`, `src/rules.js`, `src/tasks.js` | task/memo rules; the status rules; bindings, activity and host-forced statuses |
 | `src/input.js` | the input boundary (refusals, key checks, bounded text, explicit instants, versioned records, action → keys dispatch) |
 | `src/projects.js`, `src/procedures.js` | Projects: names, paths, counts, the deletion scope and its fence; procedures: the library, a task's copy and its hold, the step actions |
+| `src/steps.js`, `src/step-driver.js`, `src/step-judge.js` | what the board does next for a procedure's steps, and its texts to their work sessions; the calls that carry it out; the step judge |
 | `src/wake.js`, `src/scheduler.js` | reminder eligibility, wake text and delivery |
 | `src/blocks.js`, `src/prompt-watch.js` | block resolution; watches: definition, countdown, checks, what holds one |
 | `src/check-runner.js` | the checks that run now, and their cancelling |
 | `src/watches.js`, `src/watch/*.js` | the triggers of old watching tasks; what a stored watch is, the upgrade of removed script watches and the board's backups |
-| `src/sessions.js`, `src/updater.js`, `src/model.js`, `src/updater-constants.js` | session states; returns and the step judge; the model port |
+| `src/sessions.js`, `src/updater.js`, `src/model.js`, `src/updater-constants.js` | session states; returns; the model port and the judge's request |
 | `src/service.js`, `src/tools.js`, `src/project-tools.js`, `src/project-entries.js`, `src/project-handoff.js`, `src/project-prompt.js`, `src/config.js` | shared task operations composing the services below; main coordinator tools; own-Project tool text/entries; Project handoff/brief/live view helpers; Project-filtered prompt/live context; typed settings (`taskSessions` default on); `src/routes.js`, `src/view.js`: owner routes and board/Project view |
 | `src/close.js`, `src/owner.js`, `src/reviews.js` | the one close queue, its recovery and the connector's stop and release; the owner's Drop, Approve, Send back and Reopen; review payloads and the decision rule |
 | `src/procedure-service.js`, `src/project-service.js`, `src/board-context.js` | steps and the procedure library; Projects, create/start/handoff, owner icon/rename/archive/unarchive/start routes and deletion (archive Project sessions before task close); the services' shared Store, fact routing/move bookkeeping and helpers |

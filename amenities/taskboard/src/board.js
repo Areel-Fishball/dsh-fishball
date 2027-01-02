@@ -19,7 +19,7 @@ import { armWatch, checkWatchAuthor, firedWatch, isPromptWatch } from './watches
 import { checkNoRetiredWaiters } from './watch/retirement.js'
 import { claimOf, projectById, projection, resolveProject } from './projects.js'
 import { boundProjectSessionId, isTaskHidden, projectSessionArchived } from './project-handoff.js'
-import { checkOwnersSteps, rearmed, snapshotOf } from './procedures.js'
+import { rearmed, replaced, snapshotOf } from './procedures.js'
 import { DEFAULT_LIMITS } from './limits.js'
 import { NO_OWNER_WORDS } from './owner-words.js'
 import { hasTaskSession, withNotice, withTasks } from './tasks.js'
@@ -262,17 +262,16 @@ function taskIndex(doc, args) {
 }
 
 /**
- * A procedure set, replaced or removed (null) only on a task that never had a binding, else PROCEDURE_STARTED, and never to lose a
- * step marked for the owner's review (procedures.js checkOwnersSteps).
+ * A procedure set, replaced or removed (null) only on a task that never had a binding, else PROCEDURE_STARTED. What would lose or change a
+ * step is the owner's to allow, who is asked on a card (procedures.js replaced).
  * `everAttached` is the durable fact; the bounded binding history only still answers for a task attached before
  * that fact was recorded.
  */
-function replacedProcedure(doc, task, value, newId) {
+function replacedProcedure(doc, task, value, at, newId) {
   const attached = task.everAttached || doc.bindings.some((binding) => binding.taskId === task.id)
   if (attached) throw refusal(CODE.procedureStarted, 'procedure')
   const procedure = value === null ? undefined : snapshotOf(doc, task.project_id, value, newId, 'procedure', opensNow(task))
-  checkOwnersSteps(task.procedure, procedure, 'procedure')
-  return procedure
+  return replaced(task.procedure, procedure, { id: newId(ID.ask), at }, newId)
 }
 
 /**
@@ -293,7 +292,7 @@ export function updateTask(doc, args, at, sessionsOf, { newId, author, feedback,
   const sets = Object.hasOwn(args, 'watch') && (args.status === undefined || isPromptWatch(previous))
   const changes = Object.fromEntries(names.filter((name) => name !== 'procedure').map((name) => [name, TASK_FIELD[name](args[name], name)]))
   checkVersion(previous, args.expectedVersion)
-  if (Object.hasOwn(args, 'procedure')) changes.procedure = replacedProcedure(doc, previous, args.procedure, newId)
+  if (Object.hasOwn(args, 'procedure')) changes.procedure = replacedProcedure(doc, previous, args.procedure, at, newId)
   if (changes.status !== undefined) {
     // A procedure set in the same call governs the status at once (its steps derive it): refused, never half applied.
     const task = Object.hasOwn(changes, 'procedure') ? { ...previous, procedure: changes.procedure } : previous

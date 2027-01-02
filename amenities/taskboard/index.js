@@ -132,9 +132,10 @@ export async function apply(ctx, config) {
       if (!current()) return
       notifyChanged()
       void scheduler.evaluate()
+      bound?.settle()
     }
     const sessions = createSessions({
-      instance: current, logger, onIdle: (...session) => current() && returns.awaitReturn(...session),
+      instance: current, logger,
       onChange: sessionsChanged,
       onGone: (targetId, endpointEpoch, listed) => {
         if (!current()) return
@@ -213,7 +214,7 @@ export async function apply(ctx, config) {
     })
     disposers.push(suggestions.dispose)
     // C04: a task's own block on its question card asks core's task cards whether that question is still open.
-    const service = createService({ store, sessions, stateOf, scheduler, instance: current, model, now, limits, cards: () => current()?.taskCards, taskSessions, notify: notifyChanged, logger, suggestions })
+    const service = createService({ store, sessions, stateOf, scheduler, instance: current, model, now, limits, cards: () => current()?.taskCards, taskSessions, notify: notifyChanged, logger, suggestions, language })
     // First on the close queue, before any route or tool can start a close over its journal.
     void service.recoverClose().catch(() => {})
     bound = service
@@ -282,9 +283,8 @@ export async function apply(ctx, config) {
     disposers.push(instance.ui?.targets?.onChange?.(targetsChanged) ?? (() => {}))
 
     // Returns: attached sessions' turn-finished belong to the board (no competing core wake).
-    const returns = createReturns({ store, sessions, scheduler, model, judgeStep: service.judged, instance: current, now, logger })
+    const returns = createReturns({ store, sessions, scheduler, now })
     returnsReady.resolve(returns)
-    disposers.push(instance.events.observeTurnFinished((event) => returns.observe(event)))
 
     // Every frame names main's session, and the tab recognises main by it. Core names it once main is attached, after
     // the setup below has run, so a page opened first (any restart) holds a frame without it and refuses main until

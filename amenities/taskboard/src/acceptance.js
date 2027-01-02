@@ -26,9 +26,9 @@ import { finalApprovalRefusal, transitionRefusal } from './rules.js'
 import { blockable, blockedOnOwner, handlingMark } from './stall.js'
 import { FACT_RECIPIENT } from './constants/scheduling.js'
 import {
-  hasTaskSession, managerAddress, runsProcedure, settleProcedure, unitOf, unitSessions, unitsOf, withActivity, withChange, withExchange, withNotice, withTask, withTaskWake, workersOf,
+  hasTaskSession, managerAddress, runsProcedure, settleProcedure, unitOf, unitSessions, unitsOf, withActivity, withChange, withExchange, withNotice, withoutStops, withTask, withTaskWake, workersOf,
 } from './tasks.js'
-import { answered, canRemind, isUnlocked, toTaskOnly } from './wake.js'
+import { answered, awaitsFishball, canRemind, isUnlocked, toTaskOnly } from './wake.js'
 
 const taskIn = (doc, id) => doc.tasks.find((task) => task.id === id)
 const requestsAbout = (task, about) => openRequests(task).filter((item) => aboutOf(item) === about)
@@ -205,7 +205,11 @@ function stands(doc, task, item, sessions) {
       const unit = unitOf(task, item.stepId)
       return unit !== undefined && (unit.status === STATUS.inProgress || unit.status === STATUS.blocked) && !answered(unitSessions(task, unit, sessions))
     }
-    case ABOUT.still: return doc.wakes[task.id]?.still?.mark === handlingMark(doc, task) && !answered(sessions)
+    case ABOUT.still: {
+      if (item.stops === undefined) return doc.wakes[task.id]?.still?.mark === handlingMark(doc, task) && !answered(sessions)
+      const unit = unitOf(task, item.stepId)
+      return unit !== undefined && doc.wakes[unit.id]?.stops?.asked === item.stops && !answered(unitSessions(task, unit, sessions))
+    }
     case ABOUT.merge: return mergeStands(doc, task, item)
     default: return true
   }
@@ -220,6 +224,8 @@ export const withdrawSettled = (doc, stateOf) => doc.tasks.reduce((next, task) =
 function unknownWait(doc, task, sessions) {
   const units = unitsOf(task)
   if (units.some((unit) => linkedCard(pendingHook(unit)) !== undefined)) return ACCEPTANCE_TEXT.why.card
+  const asking = units.find((unit) => unit.ask?.own === true)
+  if (asking !== undefined) return ACCEPTANCE_TEXT.why.skip(asking)
   const [step] = stepReviews(task)
   if (step !== undefined) return ACCEPTANCE_TEXT.why.review(step)
   return units.some((unit) => waitsForWatch(task, unit, unitSessions(task, unit, sessions), doc.wakes[unit.id])) ? ACCEPTANCE_TEXT.why.watch : undefined
@@ -254,6 +260,24 @@ export function judgeRest(doc, task, due, { at, newId, sessions, held, moving, l
   }
   return fileRequest(counted, task, { about: ABOUT.still, count }, () => ACCEPTANCE_TEXT.activity.still(count), at, newId).doc
 }
+/**
+ * `doc` with everybody asked whose turn it is once the same work stopped again and again before it was done (DESIGN §53.6; `wakes[unitId].stops`, tasks.js
+ * withStop): the task's Project session, as for a task that stands still, and at last the owner. Until then its own Session is woken each time (wake.js).
+ */
+export const askForStops = (doc, { at, newId, stateOf, language }) => doc.tasks.reduce((next, { id }) => unitsOf(taskIn(next, id)).reduce((result, { id: unitId }) => {
+  const task = taskIn(result, id)
+  const unit = unitOf(task, unitId)
+  const { count = 0, asked } = result.wakes[unitId]?.stops ?? {}
+  if (count <= ACCEPTANCE.stops.own || asked === count || !hasTaskSession(task) || isAtRest(result, id) || gaveUp(result, id) || !awaitsFishball(task, unit)) return result
+  const sessions = workersOf(result, task, stateOf)
+  if (!canRemind(unit, unitSessions(task, unit, sessions))) return result
+  if (count > ACCEPTANCE.stops.own + ACCEPTANCE.stops.project) {
+    const owners = askOwnerAbout(result, task, [unit], 'stops', { at, newId, sessions, language })
+    return owners === undefined ? result : withoutStops(owners, unitId)
+  }
+  const marked = withTaskWake(result, unitId, (record) => ({ ...record, stops: { count, asked: count } }))
+  return fileRequest(marked, task, { about: ABOUT.still, stops: count, ...(unit === task ? {} : { stepId: unitId }) }, () => ACCEPTANCE_TEXT.activity.stops(count), at, newId).doc
+}, next), doc)
 /** `doc` with the first of `units` that may be blocked asked of the owner, or undefined when none may (an old watching task). `card`: OWNER_CARD's. */
 function askOwnerAbout(doc, task, units, card, { at, newId, sessions, language }) {
   const unit = units.find((item) => blockable(task, item, unitSessions(task, item, sessions)))
@@ -275,7 +299,7 @@ function passedOn(doc, task, item, { at, newId, sessions, language, refused = fa
     case ABOUT.still: {
       const over = withdrawn(doc, task, item)
       const current = taskIn(over, task.id)
-      const due = unitsOf(current).filter(isDue)
+      const due = unitsOf(current).filter((unit) => awaitsFishball(current, unit) && (item.stepId === undefined || item.stepId === unit.id))
       return askOwnerAbout(over, current, due, 'silent', { at, newId, sessions, language }) ?? doc
     }
     case ABOUT.merge: return raisedRequest(doc, task, item, {}, at)?.doc ?? askOwnerToMerge(doc, task, item, { at, newId, language })

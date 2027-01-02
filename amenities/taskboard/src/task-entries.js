@@ -37,7 +37,7 @@ const OWN_FIELD = Object.freeze({
  * C04 let that block wait for the owner's decision: a link to a question its own Session filed with ask_user.
  * L02 added its submission: its manager looks at it, and accepts it or has the owner do so (DESIGN §46.1, §46.2).
  * A02 added a watching task's arm of its own watch with a definition it submits; docs/design/simple-watch the watch with a prompt.
- * B07 added a restricted taskboard_step for the task's own step: done/skip/block on the current stage, redo on the current or an earlier stage (no revise or procedure library edit).
+ * B07 added a restricted taskboard_step for the task's own steps, which the board runs since 1.6.0: place, redo, done where it is asked, a skip the owner answers, block (no revise or procedure library edit).
  * B06 added appending one ordered requirement addition to its own card.
  * U12 added publishing the latest report on its own card.
  * PS1-WORKER added asking its Project manager (exchanges.js), the task's first address for a business decision.
@@ -149,19 +149,20 @@ export const TASK_OPERATIONS = Object.freeze([
     run: (service, { taskId, reason, progress }, exec) => service.giveUpOwn({ taskId, reason, progress }, exec.agent.id),
   }),
   /**
-   * B07: the task's own procedure step, under the same name as main's step tool but only in a task Session's scope and with
-   * the guard's taskId. It keeps the existing step rules and close, but never accepts `stages`/`revise` (no procedure editing).
+   * B07: the steps of the task's own procedure, under the same name as its manager's step tool but only in a task Session's scope and with the
+   * guard's taskId. The board runs the steps (DESIGN §53): a task says where, judges what the board asks it to, sends steps back, and asks.
    */
   Object.freeze({
     name: TOOL.step,
-    description: 'Advance your own task\'s procedure step: done, skip and block act on a step of your own task\'s current stage; redo may target a step of the current or an earlier stage. action "done" ends an open step: its work session is stopped and stays with your task, on no step; a step flagged for the owner\'s review instead needs review {whatToReview, howToVerify} and waits for the owner, and done of the last step may carry your task\'s final review, which your Project manager looks at first. "skip" ends an unfinished non-review current step. "redo" reopens a non-review step as a new run that needs a work session, only when no current step awaits the owner\'s review and it rewinds no owner-approved step; its own and any later unfinished steps\' sessions are stopped and stay with your task; optional note says what to fix. To put a session of your task that is on no step to work on a step, send it session_message with that stepId; or start a new one. "block" asks to let the step wait, with exactly one hook as in taskboard_block_own: your Project manager judges it and the answer carries your requestId; only for "userFeedback" it blocks at once: first file the question with ask_user and name its cardId and questionId here. A task can never skip or redo past the owner\'s review (OWNER_REVIEW_REQUIRED), give up a step waiting on its own pending owner question (OWNER_QUESTION_PENDING), and editing later stages is not available to a task. It changes only your own task; a refusal changes nothing.',
+    description: `What the board leaves to you of your own task's procedure. The board runs the steps itself: it opens one work session for each step of the current stage, gives it its work, ends the step when that session hands it in, and opens the next stage. action "place" {place, stepId?}: where these work sessions run; the board waits for it before the first step, and once is enough; with stepId for one step that runs elsewhere. "redo" {stepId, note, newSession?}: have a step of the current or an earlier stage done again by the session that did it, or with newSession true by a new one; the steps after it run again too; not while a step is with the owner. "done" {stepId}: only when the board asked you whether the step is done, or when its work session finished it and left out the first line. "skip" {stepId, note}: asks the owner on a card whether the step may be left out; it is done unless they say so. "block" {stepId, block}: ask to let the step wait, with exactly one hook as in ${TOOL.blockOwn}: your Project manager judges it, and the answer carries your requestId; only "userFeedback" blocks at once, after you filed that question with ask_user. To change the later steps, ask your Project manager. It changes only your own task; a refusal says why and changes nothing.`,
     fields: Object.freeze({
-      action: `Required: ${PROCEDURE.stepAction.done} | ${PROCEDURE.stepAction.skip} | ${PROCEDURE.stepAction.redo} | ${PROCEDURE.stepAction.block}.`,
-      stepId: 'Required: the id (ps_…) of a step of your own task: a current-stage step for done, skip or block; redo may name a step of the current or an earlier stage.',
-      expectedVersion: OWN_FIELD.expectedVersion,
-      review: `Required with ${PROCEDURE.stepAction.done} on a review step: {whatToReview, howToVerify} (each nonblank, up to ${REVIEW.text.max} characters); the step waits for the owner, never self-approved. On the last step it may carry your task\'s final review.`,
-      note: `Optional with ${PROCEDURE.stepAction.redo}: why the step is redone, up to ${PROCEDURE.noteChars.max} characters; kept on the step for its next work session.`,
+      action: `Required: ${[PROCEDURE.stepAction.place, PROCEDURE.stepAction.redo, PROCEDURE.stepAction.done, PROCEDURE.stepAction.skip, PROCEDURE.stepAction.block].join(' | ')}.`,
+      stepId: 'The id (ps_…) of a step of your own task; required except with place.',
+      place: 'Required with place: {folder, target?, work_preset?, agent?, model?, reasoningEffort?, preset?}, as session_start takes them. folder: the project\'s own folder, never a worktree. target: the DSH, by its name or id; you may leave it out when only one is connected.',
+      note: `Required with redo and skip: why, up to ${PROCEDURE.noteChars.max} characters. The step\'s next work session gets it, or the owner reads it on the card.`,
+      newSession: 'Optional with redo: true for a new work session, for example when a check must be independent.',
       block: OWN_FIELD.block,
+      expectedVersion: OWN_FIELD.expectedVersion,
     }),
     run: (service, args, exec) => service.stepOwn(args, exec?.signal),
   }),

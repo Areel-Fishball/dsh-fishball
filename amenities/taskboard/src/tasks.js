@@ -158,6 +158,10 @@ export function withTaskWake(doc, taskId, change) {
   const next = change({ ...record })
   return { ...doc, wakes: Object.keys(next).length ? { ...others, [taskId]: next } : others }
 }
+/** `doc` with one stop more of the work of `unitId` (a step, or a task without one) before that was done, in a row (DESIGN §53.6; acceptance.js askForStops). */
+export const withStop = (doc, unitId) => withTaskWake(doc, unitId, (record) => ({ ...record, stops: { ...record.stops, count: stopsOf(doc, unitId) + 1 } }))
+export const withoutStops = (doc, unitId) => withTaskWake(doc, unitId, ({ stops: _over, ...record }) => record)
+export const stopsOf = (doc, unitId) => doc.wakes[unitId]?.stops?.count ?? 0
 /** `taskId`'s task when the board binds it to its own Session `sessionId`, else undefined. */
 export const boundTask = (doc, taskId, sessionId) => doc.tasks.find((task) => task.id === taskId && hasTaskSession(task) && task.taskSessionId === sessionId)
 /**
