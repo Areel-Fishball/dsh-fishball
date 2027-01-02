@@ -110,7 +110,7 @@ const ENDS = Object.freeze([
     async (b) => { await b.ask('deliver', frameOf(2, [card(1, { status: 'done', version: 2 }), card(2)])); await b.ask('answer', OWNER('approve'), decided) }],
   ['Drop, its answer first', onRelease(card(1), card(2)), async (b) => { await b.click(action('drop')); await b.click(action('confirm-drop')) },
     async (b) => { await b.ask('answer', OWNER('drop'), decided); await b.ask('deliver', frameOf(2, [card(1, { status: 'dropped', version: 2 }), card(2)])) }],
-  ['Delete project refused', onRelease(), async (b) => { await b.click(action('more-project')); await b.click(action('delete-project')); await b.ask('answer', TBUI.route.delete, preview(release)); await b.click(action('confirm-delete-project')) },
+  ['Delete project refused', onRelease(), async (b) => { await b.click(action('more-project')); await b.click('[role="menuitem"]'); await b.ask('answer', TBUI.route.delete, preview(release)); await b.click(action('confirm-delete-project')) },
     (b) => b.ask('answer', TBUI.route.delete, refused), 'more-project'],
   ['a procedure saved', { sessionId: FIXTURE.manager, frame: frameOf(1) }, async (b) => { await b.click(action('procedures')); await b.click('[data-fishball-procedure="' + LIBRARY.id + '"]'); await b.click('[data-fishball-field="name"]'); await b.type(' b'); await b.click(action('save-procedure')) },
     (b) => b.ask('answer', AUTO_JUDGE.route, ok({ procedure: { ...LIBRARY, version: 2 } })), 'h2 "' + HOME.libraryTitle + '"'],

@@ -10,10 +10,10 @@ window.__ModuleLoader__.load({
   chunk: 'client.project.js',
   factory() {
     function part({
-      React, h, ui, BOARD, S, HOOK, request, classes, sendable, overChars, pressed, button, iconButton, native, Notice, marked, moveFocus, useDialogFocus,
+      React, h, ui, BOARD, FB, S, HOOK, request, classes, sendable, overChars, pressed, button, iconButton, native, AskDialog, Notice, marked, moveFocus,
       ProjectIcon, projectIconLabel, seatAttrs, projectStateOf, canOpenProjectSession, projectOpenLine,
     }) {
-      const { IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconTrashOutlineRegular, IconUnarchiveOutlineRegular } = ui
+      const { IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconTrashOutlineRegular, IconUnarchiveOutlineRegular, Menu } = ui
       /** The three required brief fields for a legacy Project's Start with brief form. */
       const BRIEF_FIELDS = Object.freeze([
         Object.freeze({ key: 'goal', label: 'briefGoal', area: false }),
@@ -153,24 +153,14 @@ window.__ModuleLoader__.load({
           goal ? h('div', { className: S.settingsRow, [HOOK.projectGoal]: project.id }, h('span', { className: S.tally }, t('purpose')), h('span', { className: S.purpose }, goal)) : null,
           presets === undefined ? null : native({ className: S.settingsRow, [HOOK.projectPresets]: project.id, onClick: () => { page?.get?.(BOARD.presets.client)?.open({ projectId: project.id }) } },
             h('span', { className: S.tally }, t('presets')), h('span', { className: S.grow }, t('presetsCount', { own, above: presets.length - own })),
-            h('span', { className: S.ahead, 'aria-hidden': true }, h(IconChevronRightOutlineRegular, { size: BOARD.smallIcon }))))
+            h('span', { className: FB.glyph, 'aria-hidden': true }, h(IconChevronRightOutlineRegular, { size: BOARD.smallIcon }))))
       }
 
-      /** Archive confirmation: Cancel and primary Archive project; Escape/Cancel closes. `open`: its open tasks, which are said and hold the archive. */
-      function ArchiveDialog({ t, project, open, onConfirm, onCancel, busy, titleId }) {
-        const ref = React.useRef(null)
-        useDialogFocus(ref)
-        return h('dialog', {
-          ref, className: classes(S.dialog, S.enter), [HOOK.archiveDialog]: project.id, 'aria-labelledby': titleId,
-          onCancel: (event) => { event.preventDefault(); onCancel() },
-          onKeyDown: (event) => { if (event.key === BOARD.key.escape) { event.preventDefault(); event.stopPropagation(); onCancel() } },
-        },
-          h('div', { className: classes(S.dialogHead, S.archiveHead) }, h(IconArchiveOutlineRegular, { size: BOARD.icon }), h('h3', { id: titleId }, t('archiveTitle', { name: project.name }))),
-          open > 0 ? h('p', { className: S.dialogText }, t('archiveOpen', { count: open })) : null,
-          h('div', { className: S.dialogActions },
-            button(t('cancel'), onCancel, { variant: BOARD.variant.outline, [HOOK.action]: BOARD.action.cancel }),
-            button(t('archiveProject'), onConfirm, { variant: BOARD.variant.primary, disabled: busy || open > 0, [HOOK.action]: BOARD.action.confirmArchive })))
-      }
+      /** Archive's confirmation. `open`: its open tasks, which are said and hold the archive. */
+      const ArchiveDialog = ({ t, project, open, onConfirm, onCancel, busy }) => h(AskDialog, {
+        t, title: t('archiveTitle', { name: project.name }), description: open > 0 ? t('archiveOpen', { count: open }) : undefined,
+        confirm: { label: 'archiveProject', action: BOARD.action.confirmArchive }, disabled: busy || open > 0, onConfirm, onCancel,
+      })
 
       /**
        * A Project page's header: Default gets only its icon and editable name (no strip, Open, Archive or
@@ -207,9 +197,7 @@ window.__ModuleLoader__.load({
         const [ended, setEnded] = React.useState(0)
         const toTitle = () => setEnded((count) => count + 1)
         const hadPreview = React.useRef(false)
-        const menuId = React.useId()
         const briefId = React.useId()
-        const archiveTitleId = React.useId()
         const defaultId = board.defaultProjectId
         const over = overChars(nameDraft, BOARD.projectNameChars)
         const nameReady = sendable(nameDraft, BOARD.projectNameChars)
@@ -235,14 +223,6 @@ window.__ModuleLoader__.load({
           if (!briefOpen) return
           briefFirstRef.current?.focus?.({ preventScroll: true })
         }, [briefOpen])
-        // A press outside the overflow closes it, as Escape does.
-        React.useEffect(() => {
-          if (!menuOpen) return undefined
-          const doc = menuRef.current?.ownerDocument ?? rootRef?.current?.ownerDocument ?? document
-          const close = (event) => { if (!menuRef.current?.contains(event.target)) setMenuOpen(false) }
-          doc.addEventListener('pointerdown', close)
-          return () => doc.removeEventListener('pointerdown', close)
-        }, [menuOpen, rootRef])
         // Delete's confirmation (existing preview dialog) returns focus near its trigger when cancelled.
         React.useEffect(() => {
           const open = Boolean(deletion?.preview)
@@ -309,12 +289,10 @@ window.__ModuleLoader__.load({
           })
         }
         const askDelete = () => { setMenuOpen(false); supersede(dropLookup); write.clear(); void deletion?.ask?.() }
-        const closeMenu = () => { setMenuOpen(false); menuRef.current?.querySelector?.('button')?.focus?.({ preventScroll: true }) }
         const onKeyDown = (event) => {
           if (!pressed(event, BOARD.key.escape)) return
           if (editingName) { event.preventDefault(); event.stopPropagation(); cancelEditName() }
           else if (briefOpen) { event.preventDefault(); event.stopPropagation(); setBriefOpen(false); rootRef?.current?.querySelector?.(`[${HOOK.action}="${BOARD.action.startWithBrief}"]`)?.focus?.({ preventScroll: true }) }
-          else if (menuOpen) { event.preventDefault(); event.stopPropagation(); closeMenu() }
         }
 
         const editor = isDefault || archived ? undefined : page?.get?.(BOARD.pageView.client)?.editProject
@@ -327,7 +305,7 @@ window.__ModuleLoader__.load({
         const nameControl = editingName
           ? h('form', { className: S.projectRename, onSubmit: submitName, noValidate: true },
             h('input', {
-              ref: nameInputRef, type: BOARD.native.text, className: classes(S.input, over && S.invalid), value: nameDraft,
+              ref: nameInputRef, type: BOARD.native.text, className: classes(FB.field, S.input), value: nameDraft,
               'aria-label': t('projectName'), 'aria-invalid': over || undefined, [HOOK.projectNameInput]: true, disabled: write.busy,
               onChange: (event) => setNameDraft(event.target.value),
               onKeyDown: (event) => {
@@ -341,7 +319,7 @@ window.__ModuleLoader__.load({
             ref: titleRef, className: S.projectName, [HOOK.projectName]: true, [HOOK.action]: BOARD.action.renameProject,
             'aria-label': t('renameProjectOf', { name: project.name }), title: t('renameProject'), onClick: startEditName,
           }, project.name)
-        const stateChip = state ? h('span', { className: S.projectState, [HOOK.projectState]: state }, t('projectState.' + state)) : null
+        const stateChip = state ? h('span', { className: S.chip, [HOOK.projectState]: state }, t('projectState.' + state)) : null
         // Why a start or the first turn failed (projects.js entry `startError`), beside Retry start.
         const startError = state === BOARD.projectState.startFailed && project.startError
           ? h('span', { className: S.leadFailure, [HOOK.projectStartError]: project.startError }, t('projectStartError', { code: project.startError })) : null
@@ -358,7 +336,7 @@ window.__ModuleLoader__.load({
             h('p', { className: S.archivedText }, above === undefined ? t('archivedBanner') : t('unarchiveAbove', { name: above.name })),
             h('form', { className: S.unarchiveForm, onSubmit: submitUnarchive },
               h('input', {
-                type: BOARD.native.text, className: S.input, value: instruction, disabled: write.busy || above !== undefined,
+                type: BOARD.native.text, className: classes(FB.field, S.input), value: instruction, disabled: write.busy || above !== undefined,
                 'aria-label': t('unarchiveLabel'), placeholder: t('unarchivePlaceholder'), [HOOK.unarchiveInput]: true,
                 onChange: (event) => setInstruction(event.target.value),
               }),
@@ -368,26 +346,21 @@ window.__ModuleLoader__.load({
           : null
         const briefForm = briefOpen && state === BOARD.projectState.unavailable
           ? h('form', { id: briefId, className: classes(S.briefForm, S.enter), [HOOK.startBrief]: project.id, onSubmit: submitBrief, noValidate: true },
-            BRIEF_FIELDS.map((field, index) => h('label', { key: field.key, className: S.briefField },
+            BRIEF_FIELDS.map((field, index) => h('label', { key: field.key, className: S.field },
               h('span', null, t(field.label)),
               field.area
                 ? h('textarea', {
-                  className: S.briefArea, value: brief[field.key], disabled: write.busy, 'aria-label': t(field.label),
+                  className: classes(FB.field, S.area), value: brief[field.key], disabled: write.busy, 'aria-label': t(field.label),
                   onChange: (event) => setBrief((current) => ({ ...current, [field.key]: event.target.value })),
                 })
                 : h('input', {
-                  ref: index === 0 ? briefFirstRef : undefined, type: BOARD.native.text, className: S.input, value: brief[field.key], disabled: write.busy,
+                  ref: index === 0 ? briefFirstRef : undefined, type: BOARD.native.text, className: FB.field, value: brief[field.key], disabled: write.busy,
                   'aria-label': t(field.label),
                   onChange: (event) => setBrief((current) => ({ ...current, [field.key]: event.target.value })),
                   onKeyDown: (event) => { if (pressed(event, BOARD.key.enter)) { event.preventDefault(); void submitBrief(event) } },
                 }))),
             h('div', { className: S.projectActions },
               button(t('start'), (event) => { event.preventDefault(); void submitBrief(event) }, { variant: BOARD.variant.primary, disabled: write.busy || !briefReady, [HOOK.action]: BOARD.action.confirmStartBrief })))
-          : null
-        const menu = menuOpen
-          ? h('div', { id: menuId, role: 'menu', className: classes(S.projectMenu, S.enter), [HOOK.projectMenu]: true, 'aria-label': t('moreProjectActions') },
-            native({ role: 'menuitem', className: S.menuItem, [HOOK.action]: BOARD.action.deleteProject, onClick: askDelete },
-              h(IconTrashOutlineRegular, { size: BOARD.smallIcon }), t('deleteProject')))
           : null
         const actions = [
           canOpen ? button(t('openProjectSession'), () => { void openSession() }, { key: 'open-session', variant: BOARD.variant.primary, className: S.sessionSlot, disabled: opening, [HOOK.action]: BOARD.action.openProjectSession }) : null,
@@ -396,10 +369,13 @@ window.__ModuleLoader__.load({
           }) : null,
           state === BOARD.projectState.startFailed ? button(t('retryStart'), () => { void retryStart() }, { key: 'retry-start', variant: BOARD.variant.primary, disabled: write.busy, [HOOK.action]: BOARD.action.retryStart }) : null,
           canArchive ? h(React.Fragment, { key: 'archive' }, iconButton(t('archiveProject'), IconArchiveOutlineRegular, () => { supersede(dropLookup); write.clear(); setArchiveOpen(true) }, { disabled: write.busy || opening, [HOOK.action]: BOARD.action.archiveProject })) : null,
-          !archived ? h('span', { key: 'more', className: S.projectMore, ref: menuRef },
-            iconButton(t('moreProjectActions'), IconChevronDownOutlineRegular, () => setMenuOpen((open) => !open), {
-              [HOOK.action]: BOARD.action.moreProject, 'aria-haspopup': 'menu', 'aria-expanded': menuOpen, 'aria-controls': menuId, disabled: write.busy,
-            }), menu) : null,
+          !archived ? h('span', { key: 'more', ref: menuRef }, h(Menu, {
+            open: menuOpen, onClose: () => setMenuOpen(false), portal: true, autoFocus: true, align: 'end',
+            items: [{ id: BOARD.action.deleteProject, label: t('deleteProject'), icon: h(IconTrashOutlineRegular, { size: BOARD.icon }), danger: true }], onSelect: askDelete,
+            anchor: iconButton(t('moreProjectActions'), IconChevronDownOutlineRegular, () => setMenuOpen((open) => !open), {
+              [HOOK.action]: BOARD.action.moreProject, 'aria-haspopup': 'menu', 'aria-expanded': menuOpen, disabled: write.busy,
+            }),
+          })) : null,
         ].filter(Boolean)
         return h(React.Fragment, null,
           h('div', { className: classes(S.projectHeader, S.enter), onKeyDown },
@@ -409,7 +385,7 @@ window.__ModuleLoader__.load({
               actions.length ? h('div', { className: S.projectActions }, actions) : null,
               briefForm, line),
             h(ProjectSettings, { t, project, page, visible, revision: board.revision, edit: editor === undefined ? undefined : () => { editor(project.id) } })),
-          archiveOpen ? h(ArchiveDialog, { t, project, open: openTaskCount(board, project.id), titleId: archiveTitleId, busy: write.busy, onConfirm: () => { void confirmArchive() }, onCancel: () => setArchiveOpen(false) }) : null)
+          archiveOpen ? h(ArchiveDialog, { t, project, open: openTaskCount(board, project.id), busy: write.busy, onConfirm: () => { void confirmArchive() }, onCancel: () => setArchiveOpen(false) }) : null)
       }
 
       return { ProjectHeader }

@@ -4,11 +4,12 @@
 // information are the served client of the DSH under test (view/dsh-sidebar.mjs). EP / DT / ST, from the requirements alone.
 import assert from 'node:assert/strict'
 import { caseTest } from 'fishball-test-helpers/cases'
+import { textOf } from 'fishball-test-helpers/react-shim'
 import { FIXTURE, Q, TASKBOARD } from './view/constants.mjs'
 import { task } from './view/page.mjs'
 import { TBUI } from './view/tbui-constants.mjs'
 import { callShape, callsTo, okJson, tbuiProject } from './view/tbui-page.mjs'
-import { PATTERN, findControls, isDisabled, show } from './view/tbui-readers.mjs'
+import { PATTERN, findControls, isDisabled, menuRows, norm, show } from './view/tbui-readers.mjs'
 import { dshSidebar, savedLayouts } from './view/dsh-sidebar.mjs'
 import { LIBRARY, TCP, docs, failBay, notes, shelf, frameOf, scene, visit, askMain, assertArchivedPage, openLibrary, assertClean, assertHome, rootOf, assertPlace } from './view/project-sessions.mjs'
 
@@ -201,7 +202,7 @@ export function registerEntrySidebar() {
         assertPlace(s, { board: project.name, open: [] }, 'from ' + from)
         assert.deepEqual(s.tab.action(start).map(isDisabled), [false], from + ': ' + start)
         await s.tab.press(s.tab.action('more-project')[0], 'More project actions')
-        assert.equal(s.tab.action('delete-project').length, 1, from + ': Delete project')
+        assert.deepEqual(menuRows(s.tab).map((n) => norm(textOf(n))), ['Delete project'], from + ': Delete project')
       }
       assertClean(s.tab, label)
     })

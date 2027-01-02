@@ -7,12 +7,12 @@ window.__ModuleLoader__.load({
   chunk: 'client.procedure.js',
   factory() {
     function part({
-      React, h, ui, BOARD, S, HOOK, list, vocabText, statusText, plural, classes, joinText, button, iconButton, disclosure, Chip, Empty,
+      React, h, ui, BOARD, FB, S, HOOK, list, vocabText, statusText, plural, classes, joinText, button, iconButton, chevron, disclosure, Chip, Collapse, Empty,
       SessionList, Glyph, glyphIcon, DeleteDialog, FolderSection, FolderRow, Screen, codePoints,
     }) {
-      const { IconCloseOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular } = ui
+      const { Checkbox, IconCloseOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular } = ui
       /** A step's status: the task status names (a step is an internal task), or its own pending and skipped. */
-      const StepBadge = ({ t, state, step }) => (step?.merge && state === BOARD.blocked ? h('span', { className: S.stepBadge, [HOOK.stepState]: state }, t('mergeFailed')) : h('span', { className: S.stepBadge, [HOOK.stepState]: state },
+      const StepBadge = ({ t, state, step }) => (step?.merge && state === BOARD.blocked ? h('span', { className: S.badge, [HOOK.stepState]: state }, t('mergeFailed')) : h('span', { className: S.badge, [HOOK.stepState]: state },
         state === BOARD.done ? h(Glyph, { glyph: BOARD.tickGlyph, size: BOARD.glyphPx.step }) : null, vocabText(t, BOARD.vocab.step, state, statusText(t, state))))
       /** A step's name; the ready-made merge step has the page's own word. */
       const stepNameOf = (t, step) => (step.merge ? t('merge') : step.name)
@@ -120,18 +120,23 @@ window.__ModuleLoader__.load({
       /** The host's refusal field of one step's input (procedures.js normalizeStages). */
       const stepField = (draft, stage, index, key) => (stage < draft.reviewAt ? 'stages[' + stage : 'after[' + (stage - draft.reviewAt)) + '].steps[' + index + '].' + key
 
+      /** A text of a step behind its `label`, open at first where it has one (`first`); the board's own disclosure and motion. */
+      function Fold({ first, label, children }) {
+        const [open, setOpen] = React.useState(Boolean(first))
+        return h('div', { className: S.group }, disclosure({ open, className: S.groupToggle, onClick: () => setOpen(!open) }, chevron(), label), h(Collapse, { open }, children))
+      }
+
       /** The flowchart editor: the name, then each stage's parallel steps (name, owner review, instruction) and tools. The host's refusal marks its field. */
       function ProcedureEditor({ t, draft, setDraft, busy, invalidField, save, remove, frame }) {
         const limits = BOARD.procedure
         const change = (fn) => setDraft((current) => { const next = structuredClone(current); fn(next); return next })
         const input = (field, value, label, onChange, className) => ({
-          className: classes(S.input, className, invalidField === field && S.invalid), 'aria-invalid': invalidField === field || undefined, [HOOK.field]: field,
+          className: classes(FB.field, className), 'aria-invalid': invalidField === field || undefined, [HOOK.field]: field,
           value, 'aria-label': label, placeholder: label, disabled: busy, onChange: (event) => onChange(event.target.value),
         })
         const setStep = (stage, index, key, value) => change((next) => { next.stages[stage].steps[index][key] = value })
         // Instruction and Auto-judge instructions; `max` adds the scale mark and the "n / max" count.
-        const textField = (step, stage, index, key, max) => h('details', { open: step.shown[key] || undefined },
-          h('summary', null, max ? h('span', { className: S.judge }, h(Glyph, { glyph: BOARD.judgeGlyph, size: BOARD.glyphPx.judgeSummary })) : null, t(key)),
+        const textField = (step, stage, index, key, max) => h(Fold, { first: step.shown[key], label: [max ? h('span', { key: 'mark', className: S.judge }, h(Glyph, { glyph: BOARD.judgeGlyph, size: BOARD.glyphPx.judgeSummary })) : null, t(key)] },
           h('textarea', input(stepField(draft, stage, index, key), step[key], t(key), (value) => setStep(stage, index, key, value), S.area)),
           max ? h('span', { className: S.charCount, [HOOK.charCount]: true, 'aria-hidden': true }, codePoints(step[key]) + limits.countSeparator + max) : null)
         const stepOf = (step, stage, index) => (step.merge ? h('div', { key: step.key, className: classes(S.stepNode, S.enter), [HOOK.merge]: true },
@@ -141,9 +146,9 @@ window.__ModuleLoader__.load({
             draft.stages[stage].steps.length > 1
               ? iconButton(t('removeStep'), IconCloseOutlineRegular, () => change((next) => next.stages[stage].steps.splice(index, 1)), { disabled: busy, [HOOK.action]: BOARD.action.removeStep })
               : null),
-          h('label', { className: S.check },
-            h('input', { type: BOARD.native.checkbox, checked: step.review, disabled: busy, onChange: (event) => setStep(stage, index, 'review', event.target.checked) }),
-            h('span', { className: S.loop }, h(Glyph, { glyph: BOARD.loopGlyph, size: BOARD.glyphPx.loop })), t('ownerReview')),
+          h('div', { className: S.procHead },
+            h(Checkbox, { checked: step.review, disabled: busy, label: t('ownerReview'), onChange: (checked) => setStep(stage, index, 'review', checked) }),
+            h('span', { className: S.loop }, h(Glyph, { glyph: BOARD.loopGlyph, size: BOARD.glyphPx.loop }))),
           textField(step, stage, index, 'instruction'),
           textField(step, stage, index, 'autoJudge', limits.autoJudgeChars)))
         // Next to the final review a stage moves past it, and stays where it is among the stages. A merge has no place before it.
@@ -175,7 +180,7 @@ window.__ModuleLoader__.load({
             h('label', { className: S.field }, h('span', null, t('procedureName')),
               h('input', { type: BOARD.native.text, ...input('name', draft.name, t('procedureName'), (value) => change((next) => { next.name = value })) }))),
           h(Flow, { t, stages: draft.stages, reviewAt: draft.reviewAt, stepOf, edit: { tools, connector } }),
-          h('div', { className: S.dialogActions },
+          h('div', { className: FB.acts },
             draft.id ? button(t('deleteProcedure'), remove, { variant: BOARD.variant.outline, disabled: busy, [HOOK.action]: BOARD.action.deleteProcedure }) : null,
             h('span', { className: S.grow }),
             button(t('cancel'), frame.back.onClick, { variant: BOARD.variant.outline, disabled: busy, [HOOK.action]: BOARD.action.cancel }),
@@ -183,7 +188,7 @@ window.__ModuleLoader__.load({
       }
 
       /** The editor's screen and its Delete confirmation; `done()` returns to the library once a write finished, unless the owner has left the editor by then. A refused field stays marked until the next edit. */
-      function ProcedureEditorScreen({ t, board, draft, setDraft, write, frame, visible, titleId, done }) {
+      function ProcedureEditorScreen({ t, board, draft, setDraft, write, frame, visible, done }) {
         const [invalidField, setInvalidField] = React.useState(undefined)
         const [removing, setRemoving] = React.useState(false)
         // As the Archive dialog (ProjectHeader): never behind a board out of sight.
@@ -214,7 +219,7 @@ window.__ModuleLoader__.load({
           // An edit clears the host's last refusal mark: it named the draft as it was saved.
           h(ProcedureEditor, { t, draft, setDraft: (next) => { setInvalidField(undefined); setDraft(next) }, busy: write.busy, invalidField, save, remove: () => setRemoving(true), frame }),
           removing ? h(DeleteDialog, {
-            t, titleId, title: t('deleteNamed', { name: savedName }), facts: [['tasksUsing', saved?.tasks_using ?? 0]], busy: write.busy,
+            t, title: t('deleteNamed', { name: savedName }), facts: [['tasksUsing', saved?.tasks_using ?? 0]], busy: write.busy,
             confirm: { label: 'deleteProcedure', action: BOARD.action.confirmDeleteProcedure }, onConfirm: remove, onCancel: () => setRemoving(false),
             hook: { [HOOK.deleteDialog]: draft.id },
           }) : null)

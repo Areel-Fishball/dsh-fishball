@@ -246,7 +246,19 @@ export function dialogs(tab) {
 export function archiveDialog(tab, projectName) {
   return dialogs(tab).find((d) => norm(textOf(d)).includes(projectName)) ?? dialogs(tab)[0]
 }
-export function cancelIn(tab, root) { return findControls(tab, PATTERN.cancel, { root })[0] }
+/** The dialog of a deletion: the one that lists its facts. */
+export const deleteDialog = (tab) => dialogs(tab).find((d) => tab.byAttr(V3.hook.deleteDialog, undefined, [d]).length > 0)
+/** What lies under an open dialog of DSH's, over the page: a press beside the dialog is a press on it. */
+export const maskOf = (tab, dialog) => parentMap(tab).get(dialog).children.find((n) => n !== dialog && typeof n.props?.onClick === 'function')
+/** The rows of the open menu, and a press on the one that says `name`. */
+export const menuRows = (tab) => tab.byAttr('role', 'menuitem')
+export async function chooseRow(tab, name) {
+  const rows = menuRows(tab).filter((n) => norm(textOf(n)) === name)
+  assert.equal(rows.length, 1, 'menu rows that say ' + name + ': ' + show(menuRows(tab).map((n) => norm(textOf(n)))))
+  await tab.press(rows[0], name)
+}
+/** A dialog's Cancel button; its × is named the same. */
+export const cancelIn = (tab, root) => tab.action(V3.action.cancel, [root])[0]
 export function confirmArchiveIn(tab, root) {
   return findControls(tab, [/\barchive project\b/i, /^archive$/i, /^confirm\b/i], { root }).find((n) => !matchesAnyName(tab, n, PATTERN.cancel))
 }
@@ -261,7 +273,8 @@ export function failureRetry(tab) {
 }
 export function overflowControl(tab) {
   const controls = controlsIn(tab)
-  const popup = controls.find((n) => n.props?.['aria-haspopup'] === 'menu' || n.props?.['aria-haspopup'] === 'true')
+  // The directory's "…" opens a menu too.
+  const popup = controls.find((n) => n.props?.['aria-haspopup'] === 'menu' && n.props?.['data-fishball-action'] !== V3.action.ancestors)
   if (popup) return popup
   return controls.find((n) => matchesAnyName(tab, n, [/^more\b/i, /\bmore project actions\b/i, /\bproject actions\b/i, /^overflow$/i]) || namesOf(tab, n).some((v) => ['▾', '…', '⋯'].includes(v))) ?? null
 }

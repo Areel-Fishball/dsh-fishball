@@ -56,7 +56,8 @@ for (const [lang, cost] of Object.entries(COST)) {
   caseTest('SWU-FORM-BVA-01', 'interval ' + lang, '(' + lang + ') the form starts at 60 minutes; for ' + INTERVALS.map(([text]) => JSON.stringify(text)).join(', ') + ' it names the most turns a day, less than one, or what to enter, and only a whole number from 1 can be saved', async (c) => {
     const tab = await boardOf(c, [task(1)], { lang })
     await openNew(tab)
-    assert.equal(fieldIn(tab, formOf(tab, 'new'), 'watchMinutes').props.value, '60')
+    const { type, inputMode, value } = fieldIn(tab, formOf(tab, 'new'), 'watchMinutes').props
+    assert.deepEqual([type, inputMode, value], ['text', 'numeric', '60'])
     assert.equal(isOff(saveIn(tab, formOf(tab, 'new'))), true, 'nothing to watch for yet')
     await tab.type(fieldIn(tab, formOf(tab, 'new'), 'watchPrompt'), PROMPT)
     for (const [text, turns] of INTERVALS) {

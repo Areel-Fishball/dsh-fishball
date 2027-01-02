@@ -117,6 +117,7 @@ window.__ModuleLoader__.load({
     }
     // #endregion choice
     const part = ({ React, ui }) => Object.freeze({
+      FB,
       Choice: createChoice({ React, Menu: ui.Menu, Chevron: ui.IconChevronDownOutlineRegular }), lookCss: [...LOOK_RULES, ...CHOICE_RULES].join(''),
     })
     return { part }

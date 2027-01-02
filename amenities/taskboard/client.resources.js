@@ -139,8 +139,8 @@ window.__ModuleLoader__.load({
         /** A Project start's failed handoff: the codes safe to show (one lowercase token, never a path or message), and the host's own untyped code (PROJECT.run.failedCode) shown for any other. */
         handoff: Object.freeze({ code: /^[a-z][a-z0-9_-]{0,63}$/, failed: 'handoff-failed' }),
         screen: Object.freeze({ board: 'board', settings: 'settings', procedures: 'procedures', editor: 'editor', flow: 'flow', task: 'task' }),
-        /** Home's cockpit (docs/design/taskboard-home): the light ink on accent fills and a pressed numeral's tone share. */
-        cockpit: Object.freeze({ ink: '#fff', pressed: '30%' }),
+        /** Home's cockpit (docs/design/taskboard-home): the light ink on accent fills and a pressed quote box's tone share. */
+        cockpit: Object.freeze({ ink: 'var(--dsw-alias-label-on-color)', pressed: '30%' }),
         /** Home's zones (docs/design/taskboard-home), in their order: what needs the owner, what runs, what is stuck. */
         zone: Object.freeze({ needs: 'needs', running: 'running', blocked: 'blocked', filter: 'filter', unassigned: 'unassigned', memos: 'memos', next: 'next' }),
         /**
@@ -151,8 +151,8 @@ window.__ModuleLoader__.load({
         zoneStatus: Object.freeze({ needs: 'awaiting_review', running: 'in_progress', blocked: 'blocked' }),
         /** The numerals' grid: `narrowPulse` per row below `narrowPx`. */
         grid: Object.freeze({ narrowPx: 380, narrowPulse: 2 }),
-        /** Home's type and badge sizes (CSS px): the cockpit title, a numeral and its line, and a zone count. */
-        homePx: Object.freeze({ title: 16, numeral: 22, numeralLine: 26, zoneCount: 18 }),
+        /** The size of Home's zone count (CSS px). */
+        homePx: Object.freeze({ zoneCount: 18 }),
         /** How much of a Home row the state may take before it ellipsizes. */
         rowStateShare: '60%',
         /**
@@ -326,7 +326,7 @@ window.__ModuleLoader__.load({
         // themeHover: the main session's theme colour (--fb-tb-theme, docs/project-icon.md "Main theme colour") at 30%,
         // mixed into the hovered button's own background colour: a next step's and the Project page
         // avatar's; no overlay element or image layer is stacked on either (the hover rule).
-        mix: Object.freeze({ headingIcon: '9%', chip: '14%', summary: '4%', memo: '5%', glowBorder: '55%', glowRing: '14%', doneFill: '6%', error: '8%', reviewBorder: '45%', reviewFill: '5%', badge: '45%', hover: '6%', themeHover: '30%', approveText: '60%', approveHover: '8%', accentText: '70%', warnText: '45%', judgeMark: '12%' }),
+        mix: Object.freeze({ headingIcon: '9%', chip: '14%', summary: '4%', memo: '5%', glowRing: '14%', doneFill: '6%', error: '8%', reviewBorder: '45%', reviewFill: '5%', badge: '45%', hover: '6%', themeHover: '30%', approveText: '60%', approveHover: '8%', accentText: '70%', warnText: '45%', judgeMark: '12%' }),
         /** Locale key prefixes of the server's vocabularies; a value without copy is shown as given (or not at all, `wake.`). */
         vocab: Object.freeze({ status: 'status.', session: 'session.', wake: 'wake.', step: 'step.', next: 'next.' }),
         /** The public hooks of the tab's markup (what tests and other parts may read). */
@@ -353,8 +353,8 @@ window.__ModuleLoader__.load({
           projectStrip: 'data-fishball-project-strip', projectPresets: 'data-fishball-project-presets', projectGoal: 'data-fishball-project-goal', projectStartError: 'data-fishball-project-start-error', projectMeta: 'data-fishball-project-meta', projectState: 'data-fishball-project-state',
           projectName: 'data-fishball-project-name', projectNameInput: 'data-fishball-project-name-input', projectAvatar: 'data-fishball-project-avatar',
           projectGlyph: 'data-fishball-project-glyph',
-          projectLine: 'data-fishball-project-line', archiveDialog: 'data-fishball-archive-dialog', archivedBanner: 'data-fishball-archived-banner',
-          unarchiveInput: 'data-fishball-unarchive-input', projectMenu: 'data-fishball-project-menu', startBrief: 'data-fishball-start-brief',
+          projectLine: 'data-fishball-project-line', archivedBanner: 'data-fishball-archived-banner',
+          unarchiveInput: 'data-fishball-unarchive-input', startBrief: 'data-fishball-start-brief',
           // A Project's icon colour (the palette key) and its drawn SVG (its revision).
           iconColor: 'data-fishball-icon-color', drawnIcon: 'data-fishball-drawn-icon',
         }),
@@ -394,20 +394,20 @@ window.__ModuleLoader__.load({
           root: 'fb-tb', heading: 'fb-tb-heading', list: 'fb-tb-list', head: 'fb-tb-head',
           card: 'fb-tb-card', title: 'fb-tb-title', memoText: 'fb-tb-memo-text', meta: 'fb-tb-meta', note: 'fb-tb-note', noteBox: 'fb-tb-note-box',
           reportBox: 'fb-tb-report-box', reportLabel: 'fb-tb-report-label', report: 'fb-tb-report',
-          clamp: 'fb-tb-clamp', link: 'fb-tb-link',
+          link: 'fb-tb-link',
           chip: 'fb-tb-chip', summary: 'fb-tb-summary', counts: 'fb-tb-counts', count: 'fb-tb-count', scope: 'fb-tb-scope', tally: 'fb-tb-tally',
           sticky: 'fb-tb-sticky', homeCrumb: 'fb-tb-home-crumb', crumbs: 'fb-tb-crumbs', crumb: 'fb-tb-crumb', current: 'fb-tb-current', separator: 'fb-tb-separator',
-          more: 'fb-tb-more', ancestors: 'fb-tb-ancestors', ancestor: 'fb-tb-ancestor', headingIcon: 'fb-tb-heading-icon', mainMark: 'fb-tb-main-mark', projectMark: 'fb-tb-project-mark',
-          folders: 'fb-tb-folders', sectionBar: 'fb-tb-section-bar', folder: 'fb-tb-folder', folderIcon: 'fb-tb-folder-icon', grow: 'fb-tb-grow', ahead: 'fb-tb-ahead',
-          dialog: 'fb-tb-dialog', dialogHead: 'fb-tb-dialog-head', dialogActions: 'fb-tb-dialog-actions', danger: 'fb-tb-danger',
+          headingIcon: 'fb-tb-heading-icon', mainMark: 'fb-tb-main-mark', projectMark: 'fb-tb-project-mark',
+          folders: 'fb-tb-folders', sectionBar: 'fb-tb-section-bar', folder: 'fb-tb-folder', folderIcon: 'fb-tb-folder-icon', grow: 'fb-tb-grow',
+          danger: 'fb-tb-danger',
           suggestion: 'fb-tb-suggestion', source: 'fb-tb-source', nextStatus: 'fb-tb-next-status', spin: 'fb-tb-spin', failedMark: 'fb-tb-failed-mark',
           quote: 'fb-tb-quote', quoteMark: 'fb-tb-quote-mark', running: 'fb-tb-running', leadFailure: 'fb-tb-lead-failure', owners: 'fb-tb-owners', approve: 'fb-tb-approve', slot: 'fb-tb-slot', confirm: 'fb-tb-confirm', input: 'fb-tb-input',
           toggle: 'fb-tb-toggle', chevron: 'fb-tb-chevron', mirror: 'fb-tb-mirror', tabTitle: 'fb-tb-tab-title', condensed: 'fb-tb-condensed', line: 'fb-tb-line', mark: 'fb-tb-mark', details: 'fb-tb-details',
           group: 'fb-tb-group', groupToggle: 'fb-tb-group-toggle', memo: 'fb-tb-memo', section: 'fb-tb-section', subheading: 'fb-tb-subheading',
-          notice: 'fb-tb-notice', error: 'fb-tb-error', empty: 'fb-tb-empty', select: 'fb-tb-select',
+          notice: 'fb-tb-notice', error: 'fb-tb-error', empty: 'fb-tb-empty',
           sessions: 'fb-tb-sessions', session: 'fb-tb-session', sessionOpen: 'fb-tb-session-open', shortId: 'fb-tb-short-id', badge: 'fb-tb-badge',
-          screen: 'fb-tb-screen', top: 'fb-tb-top', corner: 'fb-tb-corner', srOnly: 'fb-tb-sr-only',
-          stepBadge: 'fb-tb-step-badge', watchBadge: 'fb-tb-watch-badge', loop: 'fb-tb-loop', judge: 'fb-tb-judge', judgeMark: 'fb-tb-judge-mark', judgeText: 'fb-tb-judge-text', charCount: 'fb-tb-char-count',
+          screen: 'fb-tb-screen', top: 'fb-tb-top', corner: 'fb-tb-corner',
+          watchBadge: 'fb-tb-watch-badge', loop: 'fb-tb-loop', judge: 'fb-tb-judge', judgeMark: 'fb-tb-judge-mark', judgeText: 'fb-tb-judge-text', charCount: 'fb-tb-char-count', facts: 'fb-tb-facts',
           cardProc: 'fb-tb-card-proc', procHead: 'fb-tb-proc-head', cardSteps: 'fb-tb-card-steps', cardStep: 'fb-tb-card-step', cardStepHead: 'fb-tb-card-step-head', stepName: 'fb-tb-step-name', noSession: 'fb-tb-no-session',
           flow: 'fb-tb-flow', flowView: 'fb-tb-flow-view', stage: 'fb-tb-stage', parallel: 'fb-tb-parallel', stageSteps: 'fb-tb-stage-steps', stepNode: 'fb-tb-step-node', stepTop: 'fb-tb-step-top',
           quoteTip: 'fb-tb-quote-tip', cockpit: 'fb-tb-cockpit', pulse: 'fb-tb-pulse', pulseTile: 'fb-tb-pulse-tile', zone: 'fb-tb-zone', zoneHead: 'fb-tb-zone-head', zoneCount: 'fb-tb-zone-count',
@@ -415,15 +415,14 @@ window.__ModuleLoader__.load({
           zoneToggle: 'fb-tb-zone-toggle', peek: 'fb-tb-peek', peekCrop: 'fb-tb-peek-crop', quoteBox: 'fb-tb-quote-box', stack: 'fb-tb-stack', segment: 'fb-tb-segment', currentQuote: 'fb-tb-current-quote', tipBelow: 'fb-tb-tip-below',
           // The shared motions: each class names its own @keyframes.
           enter: 'fb-tb-enter', exit: 'fb-tb-exit', move: 'fb-tb-move', recolor: 'fb-tb-recolor', expand: 'fb-tb-expand', collapse: 'fb-tb-collapse',
-          stageTools: 'fb-tb-stage-tools', connector: 'fb-tb-connector', endNode: 'fb-tb-end-node', field: 'fb-tb-field', area: 'fb-tb-area', check: 'fb-tb-check', invalid: 'fb-tb-invalid', grid: 'fb-tb-grid',
+          stageTools: 'fb-tb-stage-tools', connector: 'fb-tb-connector', endNode: 'fb-tb-end-node', field: 'fb-tb-field', area: 'fb-tb-area', grid: 'fb-tb-grid',
           projectStrip: 'fb-tb-project-strip', projectSettings: 'fb-tb-project-settings', settingsHead: 'fb-tb-settings-head', settingsRow: 'fb-tb-settings-row', purpose: 'fb-tb-purpose', projectMeta: 'fb-tb-project-meta', projectAvatar: 'fb-tb-project-avatar', projectIdentity: 'fb-tb-project-identity',
-          projectName: 'fb-tb-project-name', projectState: 'fb-tb-project-state', projectActions: 'fb-tb-project-actions', projectMore: 'fb-tb-project-more',
-          projectMenu: 'fb-tb-project-menu', menuItem: 'fb-tb-menu-item',
+          projectName: 'fb-tb-project-name', projectActions: 'fb-tb-project-actions',
           projectIcon: 'fb-tb-project-icon', projectRename: 'fb-tb-project-rename', projectLine: 'fb-tb-project-line',
           archivedBanner: 'fb-tb-archived-banner', archivedText: 'fb-tb-archived-text', unarchiveForm: 'fb-tb-unarchive-form', archivedDanger: 'fb-tb-archived-danger',
-          briefForm: 'fb-tb-brief-form', briefField: 'fb-tb-brief-field', briefArea: 'fb-tb-brief-area', dialogText: 'fb-tb-dialog-text',
+          briefForm: 'fb-tb-brief-form',
           sessionSlot: 'fb-tb-session-slot',
-          archiveHead: 'fb-tb-archive-head', projectHeader: 'fb-tb-project-header',
+          projectHeader: 'fb-tb-project-header',
           watchCard: 'fb-tb-watch-card', watchTop: 'fb-tb-watch-top', watchTitleRow: 'fb-tb-watch-title-row', watchChip: 'fb-tb-watch-chip', watchActions: 'fb-tb-watch-actions', watchBox: 'fb-tb-watch-box',
           watchPrompt: 'fb-tb-watch-prompt', watchLine: 'fb-tb-watch-line', watchHeld: 'fb-tb-watch-held', watchForm: 'fb-tb-watch-form', watchLabel: 'fb-tb-watch-label', watchMinutes: 'fb-tb-watch-minutes',
         }),

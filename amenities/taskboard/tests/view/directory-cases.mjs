@@ -2,15 +2,16 @@
  * The title bar and directory (TBD-*; DIR, the owner, 2026-12-05): the directory nav on every child screen, with Back on
  * all but a Project's page (the owner, 2026-12-24), the current level its h2 (aria-current page, focused after a move);
  * a crumb to its level, Back to the place a screen was opened from, restoring that place's scroll offset; forward moves
- * open at the top; the "…" list's motion (DISCLOSE); the current Project's quote (PQ). The fold's boundary is TBPV-BVA-02.
+ * open at the top; the "…" menu of the folded levels; the current Project's quote (PQ). The fold's boundary is TBPV-BVA-02.
  */
 import assert from 'node:assert/strict'
 import { until } from 'fishball-test-helpers/wait'
 import { caseTest } from 'fishball-test-helpers/cases'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
-import { DIR, DISCLOSE, FIXTURE, HOME, HOOK, MOTION, Q, TIP, V3 } from './constants.mjs'
+import { DIR, FIXTURE, HOME, Q, TIP, V3 } from './constants.mjs'
 import { DEFAULT_PROJECT, board, boardTab, layoutRoot, project, quoteSpy, task, throwingQuoteSpy } from './page.mjs'
-import { POINTER, assertCloses, assertOpens, assertTip, assertTipLifetime, attrOn, clickBubbling, composerQuote, crumbs, current, norm, reducedMotion, show } from './board-readers.mjs'
+import { POINTER, assertTip, assertTipLifetime, clickBubbling, composerQuote, crumbs, current, norm, show } from './board-readers.mjs'
+import { chooseRow, menuRows } from './tbui-readers.mjs'
 
 const H = { ...V3.hook, sticky: HOME.hook.sticky, count: HOME.hook.count, procedure: DIR.procedure }
 const A = DIR.action
@@ -31,9 +32,9 @@ const TASKS = () => [
   task(3, { project: G }), task(4, { project: K }), task(5),
 ]
 const frame = () => ({ ...board(TASKS(), PROJECTS), procedures: [LIBRARY] })
-/** The tab at `open`; `media` the page's matchMedia (board-readers reducedMotion), when given. */
-async function at(c, open, quotes = quoteSpy(), media = undefined) {
-  const tab = await boardTab(c, { open, quotes, media })
+/** The tab at `open`; `dom`: with page elements that take the focus. */
+async function at(c, open, quotes = quoteSpy(), dom = false) {
+  const tab = await boardTab(c, { open, quotes, dom })
   await tab.deliver(frame())
   return tab
 }
@@ -100,50 +101,28 @@ export function registerDirectoryCases() {
       assert.deepEqual(crumbs(tab), [DIR.crumb.home, ...ancestors.map((x) => x.id)], 'the crumbs')
       assert.ok(!norm(textOf(band)).includes(DIR.copy.title), 'no "Task board" title on a Project')
       assert.deepEqual([tab.action(A.settings).length, tab.action(A.procedures).length, tab.action(A.deleteProject).length], [0, 1, 0], 'the corner tools: no direct Delete')
-      const more = findAll(tab.tree(), (n) => n.tag === HOOK.button && n.props?.['aria-haspopup'] === 'menu' && !attrOn(n.props.hidden))[0]
+      const more = tab.action(V3.action.moreProject)[0]
       if (deletable) {
         assert.ok(more, 'an active Project has the overflow trigger')
         await tab.press(more, 'Project overflow')
-        assert.equal(tab.action(A.deleteProject).length, 1, 'Delete lives in the overflow menu')
+        assert.deepEqual(menuRows(tab).map((n) => norm(textOf(n))), [V3.copy.deleteProject], 'Delete lives in the overflow menu')
       } else assert.equal(more, undefined, 'Default Project has no overflow Delete')
     })
   }
 
-  // ================================================================ the fold's list (ST; the fold's boundary 3 / 4 levels is TBPV-BVA-02)
-  // Updated, DISCLOSE: run with reduced motion, where the list closes at once (with motion it stays for the exit: TBM-ST-03).
-  caseTest('TBD-ST-01', 'ancestors list', '(updated, DISCLOSE: reduced motion) at 5 levels the "…" control opens the list of the folded levels in order (aria-expanded true); Escape closes it; opened again, a press outside closes it', async (c) => {
-    const tab = await at(c, K.id, quoteSpy(), reducedMotion)
-    const more = () => tab.action(A.ancestors)[0]
-    const folded = () => crumbs(tab).filter((id) => [R.id, C.id].includes(id))
-    assert.deepEqual([String(more().props[H.expanded]), folded()], ['false', []], 'closed at rest')
-    await tab.press(more(), '…')
-    assert.deepEqual([String(more().props[H.expanded]), folded()], ['true', [R.id, C.id]], 'open, the folded levels in order')
-    await escape(tab, more())
-    assert.deepEqual([String(more().props[H.expanded]), folded()], ['false', []], 'Escape closes it')
-    await tab.press(more(), '…')
-    await outsidePress(tab)
-    assert.deepEqual([String(more().props[H.expanded]), folded()], ['false', []], 'a press outside closes it')
-  })
-
-  // DISCLOSE (change A): the list's motion per way of closing it (DT closer × motion; the reduced-motion rule does not depend
-  // on the closer, so one closer stands for it).
-  const CLOSERS = Object.freeze({
-    toggle: (tab) => tab.press(tab.action(A.ancestors)[0], '…'),
-    Escape: (tab) => escape(tab, tab.action(A.ancestors)[0]),
-    'press outside': (tab) => outsidePress(tab),
-  })
-  for (const [closer, reduced] of [['toggle', false], ['Escape', false], ['press outside', false], ['press outside', true]]) {
-    caseTest('TBM-ST-03', closer + (reduced ? ', reduced motion' : ''), 'at 5 levels the "…" list opens ' + (reduced ? '' : 'wearing ' + MOTION.cls.expand + ' ') + 'and closes by ' + closer + ': aria-expanded false at once, ' + (reduced ? 'hidden at once' : 'still visible wearing ' + MOTION.cls.collapse + ', then hidden'), async (c) => {
-      const tab = await at(c, K.id, quoteSpy(), reduced ? reducedMotion : undefined)
-      const listId = () => tab.action(A.ancestors)[0]?.props[DISCLOSE.hook.controls]
-      const list = () => tab.byAttr(DISCLOSE.hook.id, listId())[0]
-      const hidden = () => attrOn(list()?.props[DISCLOSE.hook.hidden])
-      const d = {
-        what: 'the "…" list', control: () => tab.action(A.ancestors)[0], region: () => [DISCLOSE.hook.id, listId()],
-        shown: () => Boolean(list()) && !hidden(), closed: () => Boolean(list()) && hidden(),
-      }
-      await assertOpens(tab, d, () => tab.press(d.control(), '…'), reduced)
-      await assertCloses(tab, d, () => CLOSERS[closer](tab), reduced)
+  // ================================================================ the fold's menu (ST; the fold's boundary 3 / 4 levels and a choice are TBPV-BVA-02)
+  // DSH's own Menu, whose look and motion are DSH's: what the "…" list wore of the board's motion (TBM-ST-03) is gone.
+  for (const [closer, close] of Object.entries({ toggle: (tab) => tab.press(tab.action(A.ancestors)[0], '…'), Escape: escape, 'press outside': outsidePress })) {
+    caseTest('TBD-ST-01', closer, 'at 5 levels the "…" control (aria-haspopup menu) opens the menu of the folded levels by name, in order (aria-expanded true); ' + closer + ' closes it and stays on the page', async (c) => {
+      const tab = await at(c, K.id, quoteSpy(), true)
+      const more = () => tab.action(A.ancestors)[0]
+      const shown = () => [more().props['aria-haspopup'], String(more().props[H.expanded]), menuRows(tab).map((n) => norm(textOf(n)))]
+      assert.deepEqual(shown(), ['menu', 'false', []], 'closed at rest')
+      tab.elementOf(more()).focus()
+      await tab.press(more(), '…')
+      assert.deepEqual(shown(), ['menu', 'true', [R.name, C.name]], 'open, the folded levels in order')
+      await close(tab)
+      assert.deepEqual([shown(), current(tab)], [['menu', 'false', []], K.name])
     })
   }
 
@@ -233,14 +212,14 @@ export function registerDirectoryCases() {
       assert.deepEqual([current(tab), crumbs(tab), tab.fetches().length], before, 'the same screen, no request')
     })
   }
-  caseTest('TBD-EP-03', 'ancestors', 'at 5 levels only the current level quotes: the Home fish, the parent and the folded levels (the "…" list open) carry no quote, and pressing a crumb moves without quoting', async (c) => {
+  caseTest('TBD-EP-03', 'ancestors', 'at 5 levels only the current level quotes: the Home fish, the parent and the folded levels (the "…" menu open) carry no quote, and choosing a level moves without quoting', async (c) => {
     const tab = await at(c, K.id)
-    assert.deepEqual(navQuotes(tab).map((n) => n.props[Q.hook.quote]), [K.id], 'closed list')
+    assert.deepEqual(navQuotes(tab).map((n) => n.props[Q.hook.quote]), [K.id], 'the menu closed')
     await tab.press(tab.action(A.ancestors)[0], '…')
-    assert.deepEqual(navQuotes(tab).map((n) => n.props[Q.hook.quote]), [K.id], 'the "…" list open')
-    await tab.press(tab.byAttr(H.crumb, R.id)[0], R.name)
+    assert.deepEqual(navQuotes(tab).map((n) => n.props[Q.hook.quote]), [K.id], 'the "…" menu open')
+    await chooseRow(tab, R.name)
     await tab.press(tab.byAttr(H.crumb, DIR.crumb.home)[0], 'Home')
-    assert.deepEqual([tab.quotes.calls, nav(tab).length], [[], 0], 'crumbs moved to Root one, then Home, and quoted nothing')
+    assert.deepEqual([tab.quotes.calls, nav(tab).length], [[], 0], 'moved to Root one, then Home, and quoted nothing')
   })
   caseTest('TBD-EP-03', 'child screens', 'the procedure library, the editor, a task\'s flow and Settings: no quote in the directory', async (c) => {
     const tab = await at(c, C.id)
@@ -249,7 +228,9 @@ export function registerDirectoryCases() {
     none('the library')
     await tab.press(tab.byAttr(H.procedure, LIBRARY.id)[0], 'the procedure')
     none('the editor')
-    await tab.press(tab.byAttr(H.crumb, C.id)[0], C.name)
+    // In the editor Child two is a folded level.
+    await tab.press(tab.action(A.ancestors)[0], '…')
+    await chooseRow(tab, C.name)
     await tab.press(findAll(tab.byAttr(H.procedure, FIXTURE.id(FLOW_TASK)), (n) => n.props?.['data-fishball-action'] === A.taskProcedure)[0], 'the task\'s Procedure link')
     none('the task flow')
     await tab.press(homeCrumb(tab), 'Home')
@@ -258,12 +239,9 @@ export function registerDirectoryCases() {
   })
 }
 
-/** Escape pressed with focus on the node: React's bubbling handlers, then the document's and window's listeners. */
-async function escape(tab, node) {
-  await tab.keyBubbling(node, DIR.key.escape)
-  if (String(node.props?.[H.expanded]) !== 'false') await tab.dispatchDocument('keydown', { key: DIR.key.escape, code: DIR.key.escape, target: tab.world.dom.body })
-}
-/** A press outside the list: pointerdown and mousedown on the page body, to the document's and window's listeners. */
+/** Escape as DSH's menu hears it: on the document. */
+const escape = (tab) => tab.dispatchDocument('keydown', { key: DIR.key.escape, code: DIR.key.escape, target: tab.activeElement() })
+/** A press outside the menu: pointerdown and mousedown on the page body, to the document's and window's listeners. */
 async function outsidePress(tab) {
   for (const type of DIR.outsidePress) await tab.dispatchDocument(type, { button: 0, target: tab.world.dom.body })
 }

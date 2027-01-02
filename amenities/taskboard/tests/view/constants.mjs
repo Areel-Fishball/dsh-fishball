@@ -119,9 +119,9 @@ export const V3 = Object.freeze({
     crumb: 'data-fishball-crumb', breadcrumb: 'data-fishball-breadcrumb', deleteDialog: 'data-fishball-delete-dialog',
     section: 'data-fishball-status-section', sectionToggle: 'data-fishball-section-toggle', current: 'aria-current', pressed: 'aria-pressed', expanded: 'aria-expanded',
   }),
-  action: Object.freeze({ ancestors: 'ancestors', deleteProject: 'delete-project', confirmDelete: 'confirm-delete-project', cancel: 'cancel' }),
+  action: Object.freeze({ ancestors: 'ancestors', moreProject: 'more-project', deleteProject: 'delete-project', confirmDelete: 'confirm-delete-project', cancel: 'cancel' }),
   copy: Object.freeze({
-    scope: 'Project + subprojects',
+    scope: 'Project + subprojects', deleteProject: 'Delete project',
     tally: (n, m) => n + ' task' + (n === 1 ? '' : 's') + ' · ' + m + ' unfinished',
     deleteTitle: 'Delete ',
     deleted: (name) => 'Project deleted: ' + name + '.',
@@ -160,8 +160,7 @@ export const ZONE = Object.freeze({
 })
 // SHARE (the owner, 2026-12-06): Home's pulse numeral lists its group (a status's open tasks across Projects, in the "filter"
 // section). The owner, 2026-12-09: a zone has no listing of its own; every click on it (heading, body, peek) calls the click
-// of its numeral (`presses`). Copy from the board's en / zh resources, unchanged by the decision; `transparent`: the computed
-// values of no background (test reading of R7).
+// of its numeral (`presses`). Copy from the board's en / zh resources, unchanged by the decision.
 export const SHARE = Object.freeze({
   // The trigger unification (the owner, 2026-12-09): a numeral and a zone heading carry the numeral's group as JSON in
   // `group`, { status } (`groupKey`; the zone listing's { zone } is gone); an empty one stays focusable: no native
@@ -184,7 +183,6 @@ export const SHARE = Object.freeze({
   approves: 'awaiting_review',
   // R2 / R5 boundaries: rows per zone around ZONE.rows (0: the zone is not shown).
   rows: Object.freeze([0, ZONE.rows - 1, ZONE.rows, ZONE.rows + 1, ZONE.rows + 2]),
-  transparent: Object.freeze(['transparent', 'rgba(0, 0, 0, 0)']),
 })
 export const DIR = Object.freeze({
   procedure: 'data-fishball-procedure',
@@ -217,7 +215,7 @@ export const MOTION = Object.freeze({
   reduce: Object.freeze({ pattern: /prefers-reduced-motion\s*:\s*reduce/, feature: Object.freeze({ name: 'prefers-reduced-motion', value: 'reduce' }) }),
   settleMs: 400,
 })
-// DISCLOSE (the owner, 2026-12-06): a section, a closed task's details and the "…" list open wearing fb-tb-expand and close
+// DISCLOSE (the owner, 2026-12-06): a section, a closed task's details and a step's text in the editor open wearing fb-tb-expand and close
 // at once (aria-expanded) while the region keeps its content wearing fb-tb-collapse. Test reading of "height 0, opacity 0".
 export const DISCLOSE = Object.freeze({
   hook: Object.freeze({ details: 'data-fishball-task-details', controls: 'aria-controls', expanded: V3.hook.expanded, hidden: 'hidden', id: 'id', count: HOME.hook.count }),
@@ -238,8 +236,9 @@ export const AUTO_JUDGE = Object.freeze({
   field: (i, j) => 'stages[' + i + '].steps[' + j + '].autoJudge',
   counter: (n) => n + ' / 1000',
   hook: Object.freeze({ field: 'data-fishball-field', counter: 'data-fishball-char-count', judge: 'data-fishball-judge', judgeText: 'data-fishball-judge-text', invalid: 'aria-invalid', expanded: 'aria-expanded', placeholder: 'placeholder' }),
-  tag: Object.freeze({ details: 'details', summary: 'summary', textarea: 'textarea', span: 'span', p: 'p' }),
-  save: 'Save', route: '/api/fishball-taskboard/procedure',
+  instruction: Object.freeze({ en: 'Instruction', zh: '说明' }),
+  tag: Object.freeze({ textarea: 'textarea', span: 'span', p: 'p' }),
+  review: 'Owner review', save: 'Save', route: '/api/fishball-taskboard/procedure',
 })
 // BAR (the owner, 2026-12-06; supersedes HOME Q1 for Project pages): one group "Open tasks by status" in the Project summary,
 // a segment per non-zero open status in pulse order, named like its count legend: a disclosure button when the Project has

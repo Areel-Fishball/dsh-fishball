@@ -1,7 +1,7 @@
 /**
  * The procedure auto-judge on the owner page (TBJ-V-*; the lead's requirements of 2026-12-07, J §7; copy and hooks in
- * view/constants.mjs AUTO_JUDGE): the editor's second step disclosure "Auto-judge instructions" (after Instruction, open
- * when the step has text) with its field and code-point counter, Save sending every step's autoJudge, a refusal marking
+ * view/constants.mjs AUTO_JUDGE): the editor's second step disclosure "Auto-judge instructions" (after Instruction, open at first
+ * when the step has text; a button with aria-expanded) with its field and code-point counter, Save sending every step's autoJudge, a refusal marking
  * its field; the task flow's judge button showing and hiding a step's autoJudge. The privacy note: view/cases.mjs.
  */
 import assert from 'node:assert/strict'
@@ -9,7 +9,7 @@ import { caseTest } from 'fishball-test-helpers/cases'
 import { contains, findAll, textOf } from 'fishball-test-helpers/react-shim'
 import { AUTO_JUDGE as AJ, DIR, FIXTURE, HARNESS, R3 } from './constants.mjs'
 import { board, boardTab, task } from './page.mjs'
-import { attrOn, norm, parentsOf, show, truthy } from './board-readers.mjs'
+import { attrOn, norm, parentsOf, show, soon, truthy } from './board-readers.mjs'
 
 const H = AJ.hook
 const JUDGED = 'fbtest judge ' + R3.astral + ' 判断 the report names the release'
@@ -38,18 +38,14 @@ async function editor(c, lang = 'en') {
   return tab
 }
 const fieldOf = (tab, j) => tab.byAttr(H.field, AJ.field(0, j))[0]
-const detailsOf = (tab, node) => { const parents = parentsOf(tab); for (let at = parents.get(node); at; at = parents.get(at)) if (at.tag === AJ.tag.details) return at; return undefined }
-const counterIn = (details) => findAll([details], (n) => n.props?.[H.counter] !== undefined)[0]
-const judgeSummaries = (tab, lang) => findAll(tab.tree(), (n) => n.tag === AJ.tag.summary && norm(textOf(n)) === AJ.label[lang])
-/** Step j's auto-judge field, opening its disclosure first when the field is not drawn while closed. */
+/** The disclosures that say `label`, one per step; what each holds is beside its button. */
+const disclosures = (tab, label) => tab.buttons().filter((n) => n.props[H.expanded] !== undefined && norm(textOf(n)) === label)
+const judges = (tab, lang = 'en') => disclosures(tab, AJ.label[lang])
+const expanded = (button) => String(button.props[H.expanded])
+const counterOf = (tab, j, lang = 'en') => norm(textOf(findAll([parentsOf(tab).get(judges(tab, lang)[j])], (n) => n.props?.[H.counter] !== undefined)[0]))
+/** Step j's auto-judge field, its disclosure opened first when it is closed. */
 async function judgeField(tab, j, lang = 'en') {
-  if (!fieldOf(tab, j)) {
-    const summary = judgeSummaries(tab, lang)[j]
-    await tab.press(summary, 'the auto-judge summary of step ' + j)
-    const details = parentsOf(tab).get(summary)
-    details?.props?.onToggle?.({ currentTarget: { open: true }, target: { open: true } })
-    await tab.settle()
-  }
+  if (expanded(judges(tab, lang)[j]) === 'false') await tab.press(judges(tab, lang)[j], 'the auto-judge disclosure of step ' + j)
   return fieldOf(tab, j)
 }
 /** Answers the procedure route with `answer` and records the bodies sent. */
@@ -60,27 +56,37 @@ const autoJudgesOf = (body) => body?.stages?.flatMap((s) => s.steps.map((x) => x
 
 export function registerProcedureJudgeCases() {
   for (const lang of Object.keys(AJ.label)) {
-    caseTest('TBJ-V-02', 'editor ' + lang, '(' + lang + ') each step has a second disclosure after Instruction: summary "' + AJ.label[lang] + '", a textarea [' + H.field + '=stages[0].steps[j].autoJudge] labelled and placeholdered so, a counter "<code points> / 1000"; open when the step has autoJudge text (A), closed without (B)', async (c) => {
+    caseTest('TBJ-V-02', 'editor ' + lang, '(' + lang + ') each step has a second disclosure after Instruction: a button "' + AJ.label[lang] + '" with aria-expanded, a textarea [' + H.field + '=stages[0].steps[j].autoJudge] labelled and placeholdered so, a counter "<code points> / 1000"; open when the step has autoJudge text (A), closed without (B)', async (c) => {
       const tab = await editor(c, lang)
       const a = fieldOf(tab, 0)
-      assert.ok(a, 'A\'s field: ' + show(tab.byAttr(H.field).map((n) => n.props[H.field])))
-      const details = [detailsOf(tab, a)]
-      // details[0]: A's auto-judge disclosure.
-      const all = findAll(tab.tree(), (n) => n.tag === AJ.tag.details)
-      assert.deepEqual([a.tag, a.props.value ?? textOf(a), a.props['aria-label'], a.props[H.placeholder]], [AJ.tag.textarea, JUDGED, AJ.label[lang], AJ.label[lang]], 'A\'s textarea')
-      assert.ok(attrOn(details[0]?.props?.open), 'A\'s disclosure starts open')
-      assert.equal(norm(textOf(counterIn(details[0]))), AJ.counter(codePoints(JUDGED)), 'A\'s counter')
-      const at = all.indexOf(details[0])
-      assert.ok(at > 0 && !findAll([all[at - 1]], (n) => n.props?.[H.field] === AJ.field(0, 0)).length && findAll([all[at - 1]], (n) => [AJ.tag.textarea, 'input'].includes(n.tag)).length > 0, 'after the Instruction disclosure')
-      const summaries = judgeSummaries(tab, lang)
-      assert.equal(summaries.length, 2, 'one auto-judge summary per step')
-      const bDetails = parentsOf(tab).get(summaries[1])
-      assert.ok(bDetails?.tag === AJ.tag.details && !attrOn(bDetails.props.open), 'B\'s disclosure starts closed')
+      assert.deepEqual([a?.tag, a?.props.value, a?.props['aria-label'], a?.props[H.placeholder]], [AJ.tag.textarea, JUDGED, AJ.label[lang], AJ.label[lang]], 'A\'s textarea')
+      const [texts, names] = [judges(tab, lang), tab.buttons().filter((n) => n.props[H.expanded] !== undefined).map((n) => norm(textOf(n)))]
+      assert.deepEqual(names, [1, 2].flatMap(() => [AJ.instruction[lang], AJ.label[lang]]), 'two disclosures per step, in order')
+      assert.deepEqual([disclosures(tab, AJ.instruction[lang]).map(expanded), texts.map(expanded)], [['true', 'false'], ['true', 'false']], 'open at first where the step has the text')
+      assert.ok(contains(parentsOf(tab).get(texts[0]), a), 'A\'s field is in A\'s disclosure')
+      assert.deepEqual([counterOf(tab, 0, lang), fieldOf(tab, 1)], [AJ.counter(codePoints(JUDGED)), undefined], 'A\'s counter; B\'s field is not there')
       const b = await judgeField(tab, 1, lang)
-      assert.ok(b && contains(detailsOf(tab, b), b), 'B\'s field')
-      assert.equal(norm(textOf(counterIn(detailsOf(tab, b)))), AJ.counter(0), 'B\'s counter')
+      assert.ok(b && contains(parentsOf(tab).get(judges(tab, lang)[1]), b), 'B\'s field')
+      assert.equal(counterOf(tab, 1, lang), AJ.counter(0), 'B\'s counter')
     })
   }
+  caseTest('TBJ-V-07', 'editor fold', 'text typed into a step\'s Instruction and Auto-judge fields is still there after each was closed (its field gone once the motion is over) and opened again, and Save sends it', async (c) => {
+    const tab = await editor(c)
+    const calls = routeCalls(tab, saved(2))
+    const typed = { instruction: 'fbtest typed instruction', autoJudge: 'fbtest typed judge' }
+    const field = (key) => tab.byAttr(H.field, 'stages[0].steps[0].' + key)[0]
+    for (const [key, label] of [['instruction', AJ.instruction.en], ['autoJudge', AJ.label.en]]) {
+      const fold = () => disclosures(tab, label)[0]
+      await tab.type(field(key), typed[key])
+      await tab.press(fold(), 'close ' + label)
+      assert.equal(expanded(fold()), 'false', label)
+      assert.ok(await soon(tab, () => field(key) === undefined), label + ': closed')
+      await tab.press(fold(), 'open ' + label)
+      assert.deepEqual([expanded(fold()), field(key)?.props.value], ['true', typed[key]], label)
+    }
+    await save(tab)
+    assert.deepEqual(calls.map((body) => body.stages[0].steps[0]).map(({ instruction, autoJudge }) => ({ instruction, autoJudge })), [typed])
+  })
   caseTest('TBJ-V-03', 'editor save', 'Save sends every step\'s autoJudge (A\'s unchanged, B\'s ""); in a newly opened editor, text typed into B\'s field updates its counter in code points and Save sends it', async (c) => {
     const tab = await editor(c)
     const calls = routeCalls(tab, saved(2))
@@ -91,9 +97,20 @@ export function registerProcedureJudgeCases() {
     const sent = routeCalls(again, saved(2))
     const typed = 'fbtest ' + R3.astral.repeat(3) + ' 判断'
     await again.type(await judgeField(again, 1), typed)
-    assert.equal(norm(textOf(counterIn(detailsOf(again, fieldOf(again, 1))))), AJ.counter(codePoints(typed)), 'the counter counts code points')
+    assert.equal(counterOf(again, 1), AJ.counter(codePoints(typed)), 'the counter counts code points')
     await save(again)
     assert.deepEqual(sent.map(autoJudgesOf), [[JUDGED, typed]])
+  })
+  caseTest('TBJ-V-08', 'editor owner review', 'each step has a checkbox named "' + AJ.review + '", off for both; ticked on B, Save sends review true for B alone', async (c) => {
+    const tab = await editor(c)
+    const calls = routeCalls(tab, saved(2))
+    const boxes = () => findAll(tab.tree(), (n) => n.tag === 'label' && norm(textOf(n)) === AJ.review).flatMap((label) => findAll([label], (n) => n.props?.type === 'checkbox'))
+    assert.deepEqual(boxes().map((n) => n.props.checked), [false, false])
+    boxes()[1].props.onChange({ target: { checked: true } })
+    await tab.settle()
+    assert.deepEqual(boxes().map((n) => n.props.checked), [false, true])
+    await save(tab)
+    assert.deepEqual(calls.map((body) => body.stages[0].steps.map((step) => step.review)), [[false, true]])
   })
   caseTest('TBJ-V-04', 'editor refusal', 'a 400 invalid-input refusal at ' + AJ.field(0, 1) + ' marks B\'s field aria-invalid "true", not A\'s', async (c) => {
     const tab = await editor(c)
