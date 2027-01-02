@@ -28,7 +28,16 @@ The agent works in its own loop: one turn is one prompt of its own session, and 
 DSH's log is the one record, whoever answers.
 - **To an agent,** also back to one that was there before another model answered: a new session of the agent, with Fishball's instructions, the newest part of the conversation (`EARLIER`: 120,000 characters, 2,000 of each tool result) and the new message.
 - **To a model of DSH:** it reads on in the log. The agent's words and its calls of Fishball's tools stand there. What the agent only did or read with its own tools does not.
-- **Another model of the same agent:** its session goes on.
+- **Another model or reasoning effort of the same agent:** its session goes on.
+- **A message that failed before the agent answered anything,** or whose first answer after a switch broke off: the next one gets a new copy, with the whole conversation. So it has what the owner has repaired since, a sign-in or the agent's setting. The old copy goes.
+
+## Model and reasoning effort
+
+Both are told to DSH-NTR before the prompt (`session/chat-model-set`, `session/chat-effort-set`), and DSH-NTR sets them on the agent's session before it sends the prompt. The request through DSH's provider `acp` names the model alone. DSH refuses an effort that it doesn't know of that very model, and of a copy's model DSH-NTR knows none until the copy has run on it. The choice was already checked against the owner's own agent, where the lists take it from.
+
+After each prompt the values of the agent's session are read. If the effort isn't among them, DSH's logger gets a warning (0.4.0-rc.2 keeps its lines in memory only) and the next message tells it again. An agent that tells its efforts only some time after its start answers the first message on its own effort.
+
+A choice without an effort tells nothing, so a running session stays on the effort it had if the model has it.
 
 ## Instructions
 
@@ -62,7 +71,8 @@ An agent's own terms and account rules apply, and the risk is its owner's; no ag
 
 ## DSH-NTR 0.9.2: what is relied on
 
-Only `ntrLlm` is promised to others. To be tried with each version:
+Only `ntrLlm` is promised to others. Each `/acp/` call takes a connection of its own: DSH's listener closes a kept one after a few seconds, and when the process stood still meanwhile, a call just sent on it ended as "fetch failed". To be tried with each version:
 - provider `acp`: model `<agent>@<model>`, a conversation id of ours, one message with `source.kind: user`, going on with a prompt when the last message is a tool's, cards as `tool-call` blocks, failures `session_init_failed`, the line `[dsh-ntr] context compaction …`
 - `/acp/`: `agents/list`, `agents/detect` (the agents it could start, with their commands), a saved definition ending the agent's running program, the error text `Authentication required…` of a start without a sign-in, `agent/catalog`, `agent/probe-models`, `agent/save`, `agent/delete`, `sessions/list`, `session/chat-model-set`, `session/chat-effort-set`, `pending/list`, `transcript/get`, `permission/respond`, `elicitation/respond`
+- `sessions/list`: `configOptions` with the values in force. An effort set before the first prompt is put on the session that the prompt opens, and on one that is resumed
 - `agents.json` in `DSH_NTR_STATE_DIR` or `~/.dsh/dsh-ntr`: the fields of a definition, its environment included

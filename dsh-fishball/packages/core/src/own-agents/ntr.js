@@ -33,9 +33,10 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
 
   async function rpc(method, payload = {}) {
     const answer = await fetch(`http://127.0.0.1:${ctx.webServer.port}${NTR.path}${method}`, {
-      method: 'POST', headers: { 'content-type': 'application/json', [HEADER]: key },
+      // A connection of its own: this process may stand still for seconds, and its listener then closes a kept one that a call was just sent on.
+      method: 'POST', headers: { 'content-type': 'application/json', connection: 'close', [HEADER]: key },
       body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method, payload }),
-    })
+    }).catch((error) => { throw new Error(`${method}: ${error.cause?.code ?? error.message}`, { cause: error }) })
     const { result } = await answer.json()
     if (result?.ok !== true) throw new Error(result?.error?.message ?? `${method}: ${answer.status}`)
     return result.value
@@ -140,8 +141,11 @@ export function createNtr(ctx, { owner = () => undefined, logger } = {}) {
     ownerChanged: () => void kept.look(),
     close: () => kept.close(),
     remove: (agentId) => { takesTools.delete(agentId); return rpc(NTR.rpc.delete, { agentId }) },
-    /** The agent's own session behind a conversation, as DSH-NTR knows it. */
-    agentSession: async (conversation) => (await rpc(NTR.rpc.sessions)).sessions.find((session) => session.dshSessionId === conversation && !session.closed)?.acpSessionId,
+    /** The agent's own session behind a conversation, as DSH-NTR knows it, and the values its settings have now. */
+    async session(conversation) {
+      const found = (await rpc(NTR.rpc.sessions)).sessions.find(({ dshSessionId, closed }) => dshSessionId === conversation && !closed)
+      return found && { id: found.acpSessionId, values: (found.configOptions ?? []).map(({ currentValue }) => currentValue) }
+    },
     /** DSH-NTR keeps a conversation on the model it began with, whatever a later request names, until it is told. */
     async choose(conversation, { model, effort }) {
       await rpc(NTR.rpc.model, { dshSessionId: conversation, modelId: model })

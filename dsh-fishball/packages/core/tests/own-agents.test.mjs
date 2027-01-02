@@ -5,9 +5,11 @@
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { format } from 'node:util'
 import { importBound } from 'fishball-test-helpers/bind'
 
 const SRC = path.join(import.meta.dirname, '..', 'src', 'own-agents')
@@ -53,18 +55,22 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
   const { TEXT } = await module('constants.js')
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'own-agents-'))
   const defs = new Map(agents.map((agent) => [agent.id, agent]))
-  const seen = { prompts: [], chosen: [], removed: [], pending: [] }
+  const seen = { prompts: [], chosen: [], removed: [], pending: [], warned: [] }
   const acp = new Map()
+  const effort = {}
   const rows = new Map()
   const table = { get: (id) => rows.get(id), put: async (id, value) => { rows.set(id, structuredClone(value)) }, delete: async (id) => rows.delete(id), entries: () => rows.entries() }
   const ntr = {
     all: async () => [...defs.values()], refusal: async (id) => (defs.has(id) ? undefined : TEXT.noAgent),
     copyRefusal: async () => (capabilities.mcpCapabilities.http ? undefined : TEXT.noMcp),
     definition: async (id) => defs.get(id), save: async (definition) => { defs.set(definition.id, definition) }, remove: async (id) => { defs.delete(id); seen.removed.push(id) },
-    agentSession: async (id) => acp.get(id), choose: async (id, choice) => { seen.chosen.push([id, choice]) },
+    session: async (id) => (acp.has(id) ? { id: acp.get(id), values: [effort.takes === false ? 'its own' : effort.chosen] } : undefined),
+    choose: async (id, choice) => { seen.chosen.push([id, choice]); effort.chosen = choice.effort },
   }
   const answers = []
-  async function * stream({ messages, model, sessionId, signal }) {
+  async function * stream({ messages, model, sessionId, signal, reasoningEffort }) {
+    // DSH knows nothing of the efforts of a copy's model before its agent has told them.
+    if (reasoningEffort !== undefined) { yield { type: 'finish', reason: { kind: 'error', failure: { message: `does not support reasoning effort "${reasoningEffort}"`, code: 'UNSUPPORTED_REASONING_EFFORT' } } }; return }
     const words = messages.length === 1 ? messages[0].content.map(({ text }) => text).join('\n') : undefined
     seen.prompts.push({ words, model })
     if (!acp.has(sessionId)) acp.set(sessionId, 'acp-' + (acp.size + 1))
@@ -73,11 +79,11 @@ async function world({ agents = [{ id: 'cc', title: 'CC', command: 'npx', args: 
   const start = (home = 'h') => {
     let sessions
     const text = createAgentText({ get: () => ({ sessionText }) }, { get: (...args) => sessions.records.get(...args), change: (...args) => sessions.records.change(...args) })
-    sessions = createSessions({ table, ntr, text, stream, folderOf: () => folder, image: async () => ({ type: 'image', data: 'AA==', mimeType: 'image/png' }), home, url: () => 'http://127.0.0.1:1/mcp', logger: LOGGER })
+    sessions = createSessions({ table, ntr, text, stream, folderOf: () => folder, image: async () => ({ type: 'image', data: 'AA==', mimeType: 'image/png' }), home, url: () => 'http://127.0.0.1:1/mcp', logger: { ...LOGGER, warn: (...args) => { seen.warned.push(format(...args)) } } })
     return sessions
   }
   const answer = (...chunks) => { const s = script(); if (chunks.length > 0) s.end(...chunks); answers.push(s); return s }
-  return { start, answer, seen, defs, rows, acp, folder }
+  return { start, answer, seen, defs, rows, acp, folder, effort }
 }
 const ask = (sessions, messages, more = {}) => take(sessions.turn({ sessionId: 's', model: 'cc', messages: [SYSTEM, ...messages], tools: [TOOL], ...more }))
 const conversationIn = (w, sessions) => {
@@ -730,3 +736,86 @@ for (const fresh of [true, false]) {
     await assert.rejects(ntr.toldModels('a', { fresh }), /^Error: Authentication required/)
   })
 }
+
+const BROKEN = { type: 'finish', reason: { kind: 'error', failure: { message: 'limit reached', code: 'acp_error' } } }
+const copiesOf = (w) => [...w.defs.keys()].filter((id) => id.startsWith('fishball-own-'))
+row('37', 'an effort reaches the agent in every turn that names another one, the first one too, and DSH is not asked to judge it', async () => {
+  const w = await world()
+  const sessions = w.start()
+  const log = [user('hello')]
+  for (const effort of ['default', 'high', 'high', 'low']) {
+    w.answer(...say('one'), STOP)
+    assert.equal(why(await ask(sessions, log, { model: 'cc@opus', reasoningEffort: effort })), 'stop', effort)
+    log.push({ ...said('cc@opus', 'one'), id: 'a' + log.length }, user('more'))
+  }
+  assert.deepEqual(w.seen.chosen.map(([, { effort }]) => effort), ['default', 'high', 'low'])
+  assert.deepEqual([copiesOf(w).length, w.seen.warned], [1, []])
+})
+for (const [what, ...broken] of [['says nothing', BROKEN], ['breaks off in its answer', ...say('on'), BROKEN]]) {
+  for (const [who, model, ...before] of [['another agent takes the conversation over', 'cx', user('hello'), { ...said('cc@opus', 'ALPHA'), id: 'a1' }], ['the first agent of a conversation', 'cx']]) {
+    // That one has begun the conversation and keeps its session.
+    if (broken.length > 1 && before.length === 0) continue
+    row('38', `${who} and ${what}: each next message has the definition as its owner has it then, the conversation, and no copy is left over`, async () => {
+      const w = await world()
+      const sessions = w.start()
+      const log = [...before, user('go on')]
+      const turn = () => ask(sessions, log, { model: model + '@gpt', reasoningEffort: 'medium' })
+      for (const _ of [1, 2]) {
+        w.answer(...broken)
+        assert.equal(why(await turn()), 'error')
+        log.push(user('again'))
+      }
+      w.defs.set(model, { ...w.defs.get(model), command: 'repaired', env: { KEY: 'new' } })
+      w.answer(...say('there'), STOP)
+      assert.equal(textIn(await turn()), 'there')
+      const copies = copiesOf(w)
+      assert.deepEqual([copies.length, w.defs.get(copies[0]).command, w.defs.get(copies[0]).env], [1, 'repaired', { KEY: 'new' }])
+      assert.match(w.seen.prompts.at(-1).words, /YOUR ROLE/)
+      if (before.length > 0) assert.match(w.seen.prompts.at(-1).words, /<conversation-so-far>[^]*ALPHA/)
+      log.push({ ...said(model + '@gpt', 'there'), id: 'a9' }, user('on'))
+      w.answer(STOP)
+      await turn()
+      assert.deepEqual(copiesOf(w), copies, 'once it has answered its copy stays')
+    })
+  }
+}
+row('39', 'another model answered meanwhile: an agent that had answered gets a new session', async () => {
+  const w = await world()
+  const sessions = w.start()
+  const first = [user('hello'), { ...said('m', 'ALPHA', 'plain'), id: 'a1' }, user('go on')]
+  w.answer(...say('on'), STOP)
+  await ask(sessions, first)
+  const [copy] = copiesOf(w)
+  w.answer(...say('here'), STOP)
+  await ask(sessions, [...first, { ...said('cc', 'on'), id: 'a2' }, user('x'), { ...said('m', 'BETA', 'plain'), id: 'a3' }, user('back')])
+  assert.deepEqual(w.seen.removed, [copy])
+  assert.match(w.seen.prompts.at(-1).words, /<conversation-so-far>[^]*BETA/)
+})
+row('40', 'an agent that did not take the effort: one line in the log, and it is told again at the next message', async () => {
+  const w = await world()
+  const sessions = w.start()
+  w.effort.takes = false
+  w.answer(...say('one'), STOP)
+  await ask(sessions, [user('hello')], { reasoningEffort: 'high' })
+  assert.deepEqual(w.seen.warned.map((line) => /cc .*"high"/.test(line)), [true])
+  w.effort.takes = true
+  for (const n of [1, 2]) {
+    w.answer(...say('two'), STOP)
+    await ask(sessions, [user('hello'), said('cc', 'one'), user('more ' + n)], { reasoningEffort: 'high' })
+  }
+  assert.deepEqual([w.seen.chosen.length, w.seen.warned.length], [2, 1])
+})
+row('41', 'each call of DSH-NTR has a connection of its own, and one that fails says which and why', async (t) => {
+  const { createNtr } = await module('ntr.js')
+  const sockets = new Set()
+  const server = http.createServer((request, response) => { sockets.add(request.socket); request.resume().on('end', () => response.end(JSON.stringify({ result: { ok: true, value: { sessions: [] } } }))) })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const webServer = { port: server.address().port }
+  const ntr = createNtr({ 'connection:authentication': { register() {} }, connection: {}, webServer }, { logger: LOGGER })
+  t.after(ntr.close)
+  for (const _ of [1, 2, 3]) assert.equal(await ntr.session('x'), undefined)
+  assert.equal(sockets.size, 3)
+  await new Promise((resolve) => { server.close(resolve) })
+  await assert.rejects(ntr.session('x'), /^Error: sessions\/list: ECONNREFUSED$/)
+})
